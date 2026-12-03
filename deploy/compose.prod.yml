@@ -1,0 +1,57 @@
+# 正式环境 / staging：一台 VPS，四个容器。配置在同目录的 .env（参考 .env.example）。
+#   docker compose -f compose.prod.yml --env-file .env up -d
+name: chat
+
+services:
+  web:
+    image: ${REGISTRY}/chat-frontend:${APP_TAG}
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+
+  app:
+    image: ${REGISTRY}/chat-backend:${APP_TAG}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      CHAT_FILES_ROOT: /var/lib/chat/files
+    volumes:
+      # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
+      - ../data/files:/var/lib/chat/files
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

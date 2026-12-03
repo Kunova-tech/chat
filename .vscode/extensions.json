@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "vscjava.vscode-java-pack",
+    "vmware.vscode-boot-dev-pack",
+    "oxc.oxc-vscode",
+    "editorconfig.editorconfig",
+    "ms-azuretools.vscode-containers"
+  ]
+}

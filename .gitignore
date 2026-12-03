@@ -1,0 +1,23 @@
+# 依赖和构建产物
+node_modules/
+dist/
+out/
+build/
+.gradle/
+*.log
+
+# 本地开发时上传的文件（backend/data/files）
+data/
+
+# 本地环境变量和密钥：绝不提交（ADR 安全规则）
+.env
+.env.*
+!.env.example
+
+# 编辑器和系统
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db

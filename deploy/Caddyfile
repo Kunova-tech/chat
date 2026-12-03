@@ -1,0 +1,28 @@
+# 自动申请和续期 HTTPS 证书；接口和 WebSocket 转给后端，其余是前端静态文件。
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		-Server
+	}
+
+	@backend path /api/* /ws /ws/* /actuator/health
+	handle @backend {
+		reverse_proxy app:8080
+	}
+
+	# 其他 actuator 接口不对外
+	handle /actuator/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

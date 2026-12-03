@@ -1,0 +1,35 @@
+# HTTP 接口契约。先改这里再写代码；前端用 openapi-typescript 从这里生成类型。
+openapi: 3.1.0
+info:
+  title: Chat API
+  version: 0.1.0
+  description: |
+    约定：
+    - 所有接口在 /api 下，JSON，字段用 camelCase。
+    - 登录状态靠 Cookie；所有写请求带 X-XSRF-TOKEN 请求头（值来自 XSRF-TOKEN Cookie）。
+    - 出错时返回 { "code": "机器可读的错误码", "message": "给人看的说明" }，前端按 code 判断。
+    - 列表接口用游标分页（before / after seq），不用页码。
+servers:
+  - url: /
+paths:
+  /actuator/health:
+    get:
+      summary: 健康检查（UptimeRobot 和部署脚本用）
+      security: []
+      responses:
+        "200":
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: UP }
+components:
+  schemas:
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, example: conversation.not_member }
+        message: { type: string }

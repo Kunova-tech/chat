@@ -1,0 +1,52 @@
+# 架构说明
+
+完整计划（范围、风险、时间线）在团队文档「Teams 式聊天室第一版：架构与搭建计划」里，这里是给开发看的精简版。
+
+## 一句话
+
+一个 Spring Boot 4 后端（模块化单体）+ PostgreSQL + Redis，前端 React（网页、手机 PWA、Windows 桌面版共用），
+上传的文件存在 VPS 硬盘上。正式环境是一台 VPS 上的四个容器：Caddy、后端、PostgreSQL、Redis。
+
+```
+浏览器 / PWA / 桌面版 ──HTTP（写、上传下载文件）──┐
+          ▲                                        ▼
+          └────────WebSocket（推送）──────── Caddy ── Spring Boot ── PostgreSQL
+                                                         │        Redis
+                                                         └── /opt/chat/data/files（VPS 硬盘）
+```
+
+## 后端模块（backend/src/main/java/app/chat/）
+
+| 模块 | 负责 |
+| --- | --- |
+| identity | 注册、登录、登录会话、邀请链接、隐私同意 |
+| team | 团队、成员、角色（admin / member / guest） |
+| conversation | 会话、消息、seq、回复串、表情、未读、@提及 |
+| file | 文件存储接口（FileStorage，第一版存硬盘）、附件、缩略图 |
+| search | 消息搜索（pg_trgm） |
+| realtime | WebSocket 推送、在线状态 |
+| notification | 浏览器 / 桌面推送、免打扰 |
+| shared | 权限策略、错误码、安全配置（所有模块都可以用） |
+
+模块只能调用其他模块公开的类；`ModularityTests` 会在越界时失败。
+
+## 消息怎么流动
+
+1. 前端生成 `client_msg_id`，先显示「发送中」。
+2. `POST /api/conversations/{id}/messages`。
+3. 后端在一个事务里：`last_seq + 1`，插入消息（按 `client_msg_id` 去重）。
+4. 返回 `seq`，前端标为「已发送」。
+5. 通过 WebSocket 把 `message.created` 推给会话的其他成员（格式见 [events.md](events.md)）。
+6. 客户端发现 seq 跳号或刚重连 → `GET /api/conversations/{id}/messages?after={seq}` 补拉。
+
+推送允许丢，写入不允许丢。
+
+## 数据模型（第一版 12 张表）
+
+users · teams · team_members · invites · conversations · conversation_members · messages ·
+message_reactions · attachments · mentions · push_subscriptions · consents。
+除 users 外都带 `team_id`。字段细节以 Flyway 脚本为准。
+
+## 关键决定
+
+见 [adr/](adr/README.md)。

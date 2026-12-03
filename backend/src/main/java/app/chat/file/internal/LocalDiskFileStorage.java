@@ -1,0 +1,91 @@
+package app.chat.file.internal;
+
+import app.chat.file.FileStorage;
+import app.chat.file.FileTooLargeException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * 把文件存在本机目录里（正式环境是 VPS 上的 /var/lib/chat/files，每天随备份一起加密传到异地）。
+ * key 形如 "ab/abcdef01-...": 前两位做子目录，避免一个目录里堆几十万个文件。
+ */
+@Component
+class LocalDiskFileStorage implements FileStorage {
+
+    private static final Pattern KEY = Pattern.compile("[0-9a-f]{2}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    private final Path root;
+
+    LocalDiskFileStorage(@Value("${chat.files.root}") Path root) throws IOException {
+        this.root = root.toAbsolutePath().normalize();
+        Files.createDirectories(this.root);
+    }
+
+    @Override
+    public String newKey() {
+        String id = UUID.randomUUID().toString();
+        return id.substring(0, 2) + "/" + id;
+    }
+
+    @Override
+    public long store(String key, InputStream content, long maxBytes) throws IOException {
+        Path target = resolve(key);
+        Files.createDirectories(target.getParent());
+        // 先写临时文件，写完再改名：写到一半出错不会留下残缺文件
+        Path temp = Files.createTempFile(target.getParent(), ".upload-", ".tmp");
+        try {
+            long written;
+            try (OutputStream out = Files.newOutputStream(temp)) {
+                written = copyWithLimit(content, out, maxBytes);
+            }
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+            return written;
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    @Override
+    public InputStream open(String key) throws IOException {
+        return Files.newInputStream(resolve(key));
+    }
+
+    @Override
+    public void delete(String key) throws IOException {
+        Files.deleteIfExists(resolve(key));
+    }
+
+    /** 只接受 newKey() 生成的格式，并确认最终路径还在根目录里，防止 ../ 之类跳出去。 */
+    private Path resolve(String key) {
+        if (key == null || !KEY.matcher(key).matches()) {
+            throw new IllegalArgumentException("Invalid storage key");
+        }
+        Path path = root.resolve(key).normalize();
+        if (!path.startsWith(root)) {
+            throw new IllegalArgumentException("Invalid storage key");
+        }
+        return path;
+    }
+
+    private static long copyWithLimit(InputStream in, OutputStream out, long maxBytes) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        long total = 0;
+        int n;
+        while ((n = in.read(buffer)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                throw new FileTooLargeException(maxBytes);
+            }
+            out.write(buffer, 0, n);
+        }
+        return total;
+    }
+}

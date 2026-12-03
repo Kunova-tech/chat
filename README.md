@@ -1,0 +1,48 @@
+# Chat
+
+和 Teams 差不多的团队聊天室：团队和频道、私聊和小群、回复串、表情、文件、搜索、通知，
+网页、手机 PWA 和 Windows 桌面版三端通用。
+
+完整计划和每个设计决定见 [docs/architecture.md](docs/architecture.md) 和 [docs/adr/](docs/adr/)。
+
+## 目录
+
+| 目录 | 内容 |
+| --- | --- |
+| `backend/` | Spring Boot 4 · Java 25 · Gradle。按模块分包，模块边界由测试检查 |
+| `frontend/` | React · TypeScript · Vite · PWA |
+| `desktop/` | Electron 外壳：托盘、开机启动、原生通知、自动更新 |
+| `deploy/` | Docker Compose、Caddy、备份脚本 |
+| `docs/` | 架构说明、ADR、接口契约、事件格式、运维手册 |
+
+## 本地跑起来
+
+需要：Docker Desktop、Node 24、任意 JDK 17 以上（Gradle 会自动下载 Java 25）。
+
+```powershell
+# 1. 启动 PostgreSQL、Redis、Mailpit（上传的文件存在 backend/data/files）
+docker compose -f deploy/compose.dev.yml up -d
+
+# 2. 启动后端（http://localhost:8080）
+cd backend; ./gradlew bootRun
+
+# 3. 另开一个终端，启动前端（http://localhost:5173）
+cd frontend; npm install; npm run dev
+
+# 4. 可选：启动桌面版，加载本地前端
+cd desktop; npm install; npm run dev
+```
+
+## 测试
+
+```powershell
+cd backend; ./gradlew test      # 包含模块边界检查；开着 Docker 时还会用真实数据库启动整个应用
+cd frontend; npm test; npm run lint
+```
+
+## 规则
+
+- main 分支永远可以部署。功能分支开 PR，至少一人 review，CI 全绿才能合并。
+- 改了架构就补一页 ADR；改了接口或推送事件就同步改 `docs/api/openapi.yaml` 或 `docs/events.md`。
+- 数据库结构只通过 `backend/src/main/resources/db/migration/` 里的 Flyway 脚本修改。
+- 密钥只放在服务器的 `.env`，不进仓库。

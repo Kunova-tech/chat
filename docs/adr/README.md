@@ -1,0 +1,19 @@
+# 架构决定记录（ADR）
+
+每个不能随便改的决定写成一页。新人先读完这些。要推翻一个决定，新写一页 ADR 说明原因，把旧的标成「已被 ADR-xxxx 取代」，不要直接改旧的。
+
+| 编号 | 决定 |
+| --- | --- |
+| [0001](0001-self-build.md) | 自建，不在开源聊天系统上改 |
+| [0002](0002-modular-monolith.md) | 一个后端服务（模块化单体） |
+| [0003](0003-http-write-ws-push.md) | 发消息走 HTTP，WebSocket 只做推送 |
+| [0004](0004-per-conversation-seq.md) | 每个会话的消息有递增编号 seq |
+| [0005](0005-client-msg-id.md) | 客户端生成 client_msg_id，服务器按它去重 |
+| [0006](0006-unified-conversation.md) | 频道、小群、私聊都是会话 |
+| [0007](0007-stomp-user-queue.md) | WebSocket 用 STOMP，按用户推送 |
+| [0008](0008-file-storage.md) | 文件存 VPS 硬盘，存储做成可替换的接口 |
+| [0009](0009-cookie-session.md) | HttpOnly Cookie 会话，存 Redis |
+| [0010](0010-tenant-isolation.md) | 每条数据带 team_id，权限检查集中 |
+| [0011](0011-no-content-in-logs.md) | 日志不记消息内容 |
+| [0012](0012-flyway-only.md) | 表结构只通过 Flyway 修改 |
+| [0013](0013-electron-desktop.md) | 桌面版用 Electron 外壳 |

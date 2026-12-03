@@ -1,0 +1,52 @@
+# 推到 main → 部署 staging；打 vX.Y.Z 标签 → 部署正式环境。回滚 = 重新部署上一个标签。
+# 需要的 secrets（仓库 Settings → Secrets → Actions）：
+#   STAGING_SSH_HOST / PROD_SSH_HOST、DEPLOY_SSH_USER、DEPLOY_SSH_KEY
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: tag
+        run: echo "tag=${{ github.ref_type == 'tag' && github.ref_name || format('main-{0}', github.sha) }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/chat-backend:${{ steps.tag.outputs.tag }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/chat-frontend:${{ steps.tag.outputs.tag }}
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+    steps:
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ github.ref_type == 'tag' && secrets.PROD_SSH_HOST || secrets.STAGING_SSH_HOST }}
+          USER: ${{ secrets.DEPLOY_SSH_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          TAG: ${{ needs.images.outputs.tag }}
+        run: |
+          install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
+          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" \
+            "cd /opt/chat/deploy && sed -i 's/^APP_TAG=.*/APP_TAG=$TAG/' .env && docker compose -f compose.prod.yml --env-file .env pull && docker compose -f compose.prod.yml --env-file .env up -d"
