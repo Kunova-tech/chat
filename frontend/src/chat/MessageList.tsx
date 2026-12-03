@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
@@ -12,8 +12,10 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon, LockIcon } from '../ui/icons'
-import { useMessageStore, type PendingMessage } from './messageStore'
-import { displayName, othersIn, useMemberMap } from './names'
+import { Bubble, MessageItem, MessageText } from './MessageItem'
+import { mentionTokens } from './messageFormat'
+import { rootsOf, useMessageStore, type PendingMessage } from './messageStore'
+import { othersIn, useMemberMap, type MemberMap } from './names'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
 
@@ -23,14 +25,25 @@ const NEAR_BOTTOM_PX = 80
 
 const isActive = () => document.visibilityState === 'visible' && document.hasFocus()
 
-export function MessageList({ team, conversation: c, title }: { team: Team; conversation: Conversation; title: string }) {
-  const { t, i18n } = useTranslation()
+interface Props {
+  team: Team
+  conversation: Conversation
+  title: string
+  onOpenThread: (rootId: string) => void
+}
+
+export function MessageList({ team, conversation: c, title, onOpenThread }: Props) {
+  const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
   const members = useMemberMap(team.id)
   const entry = useMessageStore((s) => s.byConversation[c.id])
-  const pending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
-  const messages = entry?.messages ?? []
+  const allPending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
+  const pending = useMemo(() => allPending.filter((p) => p.threadRootId === null), [allPending])
+  const all = entry?.messages
+  // 主列表只有主消息；回复在回复串面板里
+  const messages = useMemo(() => rootsOf(all ?? []), [all])
+  const [activeId, setActiveId] = useState<string | null>(null)
   const loaded = entry?.loaded ?? false
   const [loadError, setLoadError] = useState<unknown>(null)
   // 打开会话那一刻读到哪里，用来画「新消息」分隔线。之后读到哪里不影响它
@@ -81,7 +94,9 @@ export function MessageList({ team, conversation: c, title }: { team: Team; conv
   }, [])
 
   const firstSeq = messages[0]?.seq
-  const tailKey = `${messages.at(-1)?.seq ?? 0}:${pending.length}`
+  // 最后一条变高（加了表情、有了回复）也算底部有变化，在底部时要跟着滚
+  const last = messages.at(-1)
+  const tailKey = `${last?.seq ?? 0}:${last?.updatedSeq ?? 0}:${pending.length}`
 
   useLayoutEffect(() => {
     const el = scroller.current
@@ -139,7 +154,7 @@ export function MessageList({ team, conversation: c, title }: { team: Team; conv
   }
 
   // 在看着最新消息、窗口在前台时，标记已读（稍等一下，避免连续的消息每条都发一次请求）
-  const lastSeq = Math.max(c.lastSeq, messages.at(-1)?.seq ?? 0)
+  const lastSeq = Math.max(c.lastSeq, all?.at(-1)?.seq ?? 0)
   useEffect(() => {
     if (!loaded || !active || !atBottom || lastSeq <= c.lastReadSeq) return
     const timer = setTimeout(() => {
@@ -178,15 +193,14 @@ export function MessageList({ team, conversation: c, title }: { team: Team; conv
       previous.senderId === m.senderId &&
       new Date(m.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_WINDOW_MS
     rows.push(
-      <MessageRow
-        key={m.seq}
-        mine={m.senderId === me.id}
+      <MessageItem
+        key={m.id}
+        message={m}
         grouped={grouped}
-        author={displayName(members, m.senderId, t)}
-        authorId={m.senderId}
-        body={m.body}
-        createdAt={m.createdAt}
-        lang={i18n.language}
+        members={members}
+        onOpenThread={onOpenThread}
+        active={activeId === m.id}
+        onActivate={setActiveId}
       />,
     )
     previous = m
@@ -210,7 +224,7 @@ export function MessageList({ team, conversation: c, title }: { team: Team; conv
         <div role="log" aria-label={title} aria-live="polite" aria-relevant="additions">
           {rows}
           {pending.map((p) => (
-            <PendingRow key={p.clientMsgId} pending={p} />
+            <PendingRow key={p.clientMsgId} pending={p} members={members} />
           ))}
         </div>
       </div>
@@ -222,14 +236,6 @@ export function MessageList({ team, conversation: c, title }: { team: Team; conv
       )}
     </div>
   )
-}
-
-function time(iso: string, lang: string) {
-  return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
-}
-
-function fullTime(iso: string, lang: string) {
-  return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(iso))
 }
 
 /** 今天 / 昨天 / 具体日期 */
@@ -250,43 +256,7 @@ function DayDivider({ iso }: { iso: string }) {
   )
 }
 
-interface RowProps {
-  mine: boolean
-  grouped: boolean
-  author: string
-  authorId: string
-  body: string
-  createdAt: string
-  lang: string
-  status?: ReactNode
-  dim?: boolean
-}
-
-/** 一条消息。内容按纯文本显示（React 会转义），不解析 HTML */
-function MessageRow({ mine, grouped, author, authorId, body, createdAt, lang, status, dim }: RowProps) {
-  return (
-    <div className={`msg${mine ? ' is-mine' : ''}${grouped ? ' is-grouped' : ''}${dim ? ' is-pending' : ''}`}>
-      {!mine && <div className="msg-avatar">{!grouped && <Avatar name={author} seed={authorId} size={36} />}</div>}
-      <div className="msg-main">
-        {!grouped && (
-          <div className="msg-meta">
-            {!mine && <span className="msg-author">{author}</span>}
-            <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
-              {time(createdAt, lang)}
-            </time>
-          </div>
-        )}
-        <div className="msg-body">
-          {mine ? <span className="visually-hidden">{author}: </span> : null}
-          {body}
-        </div>
-        {status}
-      </div>
-    </div>
-  )
-}
-
-function PendingRow({ pending: p }: { pending: PendingMessage }) {
+export function PendingRow({ pending: p, members }: { pending: PendingMessage; members: MemberMap }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const discard = () => useMessageStore.getState().removePending(p.conversationId, p.clientMsgId)
@@ -305,17 +275,9 @@ function PendingRow({ pending: p }: { pending: PendingMessage }) {
       </p>
     )
   return (
-    <MessageRow
-      mine
-      grouped={false}
-      author={me.displayName}
-      authorId={me.id}
-      body={p.body}
-      createdAt={p.createdAt}
-      lang={i18n.language}
-      status={status}
-      dim
-    />
+    <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p.createdAt} lang={i18n.language} below={status} dim>
+      <MessageText body={p.body} tokens={mentionTokens(p, members, me.id, t)} />
+    </Bubble>
   )
 }
 

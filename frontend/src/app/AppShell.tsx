@@ -10,6 +10,7 @@ import { ConversationList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
 import { LinkIcon, LogOutIcon, PlusIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
+import { useAccountPreferences } from '../lib/accountPreferences'
 import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -21,6 +22,7 @@ export function AppShell() {
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
+  useAccountPreferences()
 
   return (
     <div className={`app${current ? '' : ' app-no-team'}`}>
@@ -81,9 +83,10 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
           <LogOutIcon />
         </button>
         {me.data && (
-          <span title={me.data.displayName}>
+          <Link to="/profile" className="rail-me" title={t('profile.open', { name: me.data.displayName })}>
             <Avatar name={me.data.displayName} seed={me.data.id} size={36} />
-          </span>
+            <span className="visually-hidden">{t('profile.open', { name: me.data.displayName })}</span>
+          </Link>
         )}
       </div>
     </nav>

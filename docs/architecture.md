@@ -37,10 +37,21 @@
 3. 后端在一个事务里：`last_seq + 1`（这一行被锁住直到提交，所以号码连续），插入消息（按 `client_msg_id` 去重，重复提交返回原来那条）。
 4. 返回 `seq`，前端用服务器的这条替换掉「发送中」的那条。
 5. 事务提交后，通过 WebSocket 把 `message.created` 推给会话所有成员（格式见 [events.md](events.md)）。
-6. 客户端发现 seq 跳号或刚重连 → `GET /api/conversations/{id}/messages?after={seq}` 补拉。
+6. 客户端发现号码跳了或刚重连 → `GET /api/conversations/{id}/messages?after={syncSeq}` 补拉。
 
-推送允许丢，写入不允许丢。前端所有来源的消息（第一页、翻历史、推送、补拉）都按 seq 合并去重，
-所以到达顺序不同，显示顺序也一样。代码在 `frontend/src/chat/sync.ts` 和 `messageStore.ts`。
+回复、编辑、撤回、表情走同样的路：先锁会话、取一个号、写库，提交后推 `message.updated`（回复是 `message.created`，
+再加一条原消息回复数变化的 `message.updated`，两条同一个号）。每条消息有不变的 `seq`（排序）和最后一次变化的
+`updatedSeq`。前端给每个会话记「已同步到第几号」，漏了就从那里补拉，离线期间旧消息的变化也会回来（ADR-0015）。
+
+推送允许丢，写入不允许丢。前端所有来源的消息（第一页、翻历史、回复串、推送、补拉）都按 id 合并、
+只留 `updatedSeq` 最新的版本、按 seq 排序，所以到达顺序不同，显示结果也一样。主列表只显示主消息，
+回复在右侧的回复串面板里（地址栏 `?thread=消息id`）。代码在 `frontend/src/chat/sync.ts` 和 `messageStore.ts`。
+
+@提及：正文仍是纯文本「@名字」，发送时另带 `mentionIds`（只保留会话成员）和 `mentionsAll`（只在频道里有效）。
+会话列表的 `mentionCount` 是未读里 @我 或 @频道 的条数，侧栏显示为「需要你处理」。
+
+改名字、语言、深浅色：identity 模块发 `UserEvents.ProfileChanged`，realtime 模块推 `me.updated` 给自己的所有设备、
+改了名字时再推 `user.updated` 给同团队的人。
 
 团队模块通过 `TeamEvents`（建团队、有人加入、有人被移出）通知会话模块，在同一个事务里同步执行：
 新团队自动建默认频道，新成员（访客除外）自动进默认频道，被移出团队的人退出这个团队的所有会话。

@@ -65,6 +65,18 @@ class ConversationService {
                 new ConversationDtos.ReadUpdated(lastRead))));
     }
 
+    /** 置顶只影响自己；变了就通知自己的其他设备。 */
+    @Transactional
+    Conversation pin(UUID conversationId, UUID userId, boolean pinned) {
+        requireMember(conversationId, userId);
+        boolean changed = conversations.setPinned(conversationId, userId, pinned);
+        var result = get(conversationId, userId);
+        if (changed) {
+            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", conversationId, null, result));
+        }
+        return result;
+    }
+
     @Transactional
     Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate) {
         if (requireTeamRole(teamId, userId) == Role.GUEST) {

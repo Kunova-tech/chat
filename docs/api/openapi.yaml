@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Chat API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     约定：
     - 所有接口在 /api 下，JSON，字段用 camelCase。
@@ -549,8 +549,9 @@ paths:
     get:
       tags: [messages]
       summary: |
-        读消息。不带参数：最新的 limit 条。before=seq：更早的 limit 条（翻历史）。
-        after=seq：之后的消息，按 seq 升序（断线补齐）。返回的列表永远按 seq 升序。
+        读消息。不带参数：最新的 limit 条。before=seq：更早的 limit 条（翻历史）。这两种只返回主消息，不含回复。
+        after=syncSeq：断线补齐，返回 updatedSeq 大于它的所有消息（新消息、回复、被编辑/撤回/加表情的旧消息），
+        按 updatedSeq 升序。其他情况返回的列表按 seq 升序。
       parameters:
         - { name: before, in: query, schema: { type: integer, format: int64 } }
         - { name: after, in: query, schema: { type: integer, format: int64 } }
@@ -562,7 +563,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [messages, hasMore]
+                required: [messages, hasMore, syncSeq]
                 properties:
                   messages:
                     type: array
@@ -570,6 +571,10 @@ paths:
                   hasMore:
                     type: boolean
                     description: 这个方向上还有没返回的消息
+                  syncSeq:
+                    type: integer
+                    format: int64
+                    description: 拿到这些消息后，客户端已同步到第几号（见 docs/events.md）。翻历史时可以忽略
     post:
       tags: [messages]
       summary: 发消息。同一个 clientMsgId 重复提交时返回已经存在的那条（200），不会出现两条
@@ -583,6 +588,13 @@ paths:
               properties:
                 clientMsgId: { type: string, format: uuid }
                 body: { type: string, minLength: 1, maxLength: 4000, description: 纯文本，前端按文字显示，不解析 HTML }
+                threadRootId: { type: string, format: uuid, description: 回复某条主消息时填。回复不能再被回复 }
+                mentionIds:
+                  type: array
+                  maxItems: 50
+                  items: { type: string, format: uuid }
+                  description: 被 @ 的人。不在会话里的人会被忽略。正文里照常写「@名字」，前端据此高亮
+                mentionsAll: { type: boolean, description: "@频道（只在频道里有效）" }
       responses:
         "201":
           description: 已发送
@@ -596,6 +608,112 @@ paths:
               schema: { $ref: "#/components/schemas/Message" }
         "403": { description: not_member }
         "409": { description: client_msg_id_reused（这个 clientMsgId 在别的会话里用过） }
+
+  /api/conversations/{conversationId}/pin:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    put:
+      tags: [conversations]
+      summary: 置顶或取消置顶（只影响自己）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pinned]
+              properties:
+                pinned: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+
+  /api/messages/{messageId}:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    patch:
+      tags: [messages]
+      summary: 编辑自己的消息。撤回过的不能编辑
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+                mentionIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+                mentionsAll: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "403": { description: "not_author：只能编辑自己的消息" }
+        "409": { description: message_deleted }
+    delete:
+      tags: [messages]
+      summary: 撤回自己的消息。正文清空、表情清空，所有人看到「消息已撤回」
+      responses:
+        "200":
+          description: 撤回后的消息
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "403": { description: not_author }
+
+  /api/messages/{messageId}/replies:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    get:
+      tags: [messages]
+      summary: 回复串：某条主消息下的回复，按 seq 升序。第一版最多返回最早的 500 条
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, hasMore]
+                properties:
+                  messages: { type: array, items: { $ref: "#/components/schemas/Message" } }
+                  hasMore: { type: boolean }
+
+  /api/messages/{messageId}/reactions:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    post:
+      tags: [messages]
+      summary: 加一个表情回应。已经加过同一个表情时什么都不变
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emoji]
+              properties:
+                emoji: { type: string, enum: ["👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀"] }
+      responses:
+        "200":
+          description: 消息的最新状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "409": { description: message_deleted }
+    delete:
+      tags: [messages]
+      summary: 取消自己的一个表情回应
+      parameters:
+        - { name: emoji, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 消息的最新状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
 
   /api/conversations/{conversationId}/read:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -631,6 +749,7 @@ paths:
 components:
   parameters:
     ConversationId: { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+    MessageId: { name: messageId, in: path, required: true, schema: { type: string, format: uuid } }
     TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
     InviteToken:
       name: token
@@ -795,7 +914,7 @@ components:
 
     Conversation:
       type: object
-      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, memberIds]
+      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, mentionCount, pinned, memberIds]
       properties:
         id: { type: string, format: uuid }
         teamId: { type: string, format: uuid }
@@ -807,6 +926,8 @@ components:
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }
+        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
+        pinned: { type: boolean, description: 我有没有置顶它 }
         lastMessageAt: { type: [string, "null"], format: date-time }
         memberIds:
           type: array
@@ -815,15 +936,28 @@ components:
 
     Message:
       type: object
-      required: [id, conversationId, seq, senderId, clientMsgId, body, createdAt]
+      required: [id, conversationId, seq, updatedSeq, senderId, clientMsgId, body, replyCount, mentionIds, mentionsAll, reactions, createdAt]
       properties:
         id: { type: string, format: uuid }
         conversationId: { type: string, format: uuid }
-        seq: { type: integer, format: int64 }
+        seq: { type: integer, format: int64, description: 创建时的编号，永远不变 }
+        updatedSeq: { type: integer, format: int64, description: 最后一次变化（编辑、撤回、表情、新回复）的编号 }
         senderId: { type: string, format: uuid }
         clientMsgId: { type: string, format: uuid }
         body: { type: string }
-        threadRootId: { type: [string, "null"], format: uuid }
+        threadRootId: { type: [string, "null"], format: uuid, description: 是回复时，指向主消息 }
+        replyCount: { type: integer, description: 主消息下有几条回复（不含撤回的） }
+        lastReplyAt: { type: [string, "null"], format: date-time }
+        mentionIds: { type: array, items: { type: string, format: uuid } }
+        mentionsAll: { type: boolean }
+        reactions:
+          type: array
+          items:
+            type: object
+            required: [emoji, userIds]
+            properties:
+              emoji: { type: string }
+              userIds: { type: array, items: { type: string, format: uuid } }
         editedAt: { type: [string, "null"], format: date-time }
-        deletedAt: { type: [string, "null"], format: date-time }
+        deletedAt: { type: [string, "null"], format: date-time, description: 撤回时间；撤回后 body 为空字符串 }
         createdAt: { type: string, format: date-time }

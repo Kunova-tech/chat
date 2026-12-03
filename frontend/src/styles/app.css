@@ -495,3 +495,69 @@
     flex-direction: column;
   }
 }
+
+/* 个人资料 */
+.rail-me {
+  display: grid;
+  border-radius: 50%;
+}
+
+.rail-me:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 3px;
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 32px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+}
+
+.profile-card-text {
+  min-width: 0;
+}
+
+.profile-name {
+  font-size: var(--text-lg);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.profile-email {
+  font-size: var(--text-sm);
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.profile-section {
+  margin: 0 0 32px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.profile-section .segmented {
+  margin-top: 8px;
+}
+
+.profile-section .field-hint {
+  margin-top: 8px;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-saved {
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--ok);
+}

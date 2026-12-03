@@ -30,6 +30,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // e2e/ 下是 Playwright 的测试，不归 vitest 跑
+    include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
   },
 })

@@ -56,7 +56,12 @@ public class StompTestClient implements AutoCloseable {
 
     /** 等到第一个满足条件的事件（之前的其他事件丢掉），超时返回 null。 */
     public JsonNode await(Predicate<JsonNode> match) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 5_000;
+        return await(match, 5_000);
+    }
+
+    /** 等到第一个满足条件的事件，最多等 millis 毫秒。 */
+    public JsonNode await(Predicate<JsonNode> match, long millis) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + millis;
         while (System.currentTimeMillis() < deadline) {
             var next = events.poll(deadline - System.currentTimeMillis(), TimeUnit.MILLISECONDS);
             if (next != null && match.test(next)) {
@@ -68,6 +73,16 @@ public class StompTestClient implements AutoCloseable {
 
     public JsonNode await(String type) throws InterruptedException {
         return await(e -> type.equals(e.path("type").asString()));
+    }
+
+    /** 验收标准：另一台设备 1 秒内看到。 */
+    public JsonNode withinOneSecond(String type) throws InterruptedException {
+        return await(e -> type.equals(e.path("type").asString()), 1_000);
+    }
+
+    /** 收到过的事件全部丢掉，从现在开始等。 */
+    public void drain() {
+        events.clear();
     }
 
     public boolean isConnected() {

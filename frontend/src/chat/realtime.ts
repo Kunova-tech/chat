@@ -2,8 +2,10 @@
 import { Client } from '@stomp/stompjs'
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
+import { meKey } from '../api/account'
 import { findConversation, patchConversation, upsertConversation } from '../api/conversations'
-import type { Conversation, RealtimeEvent } from '../api/types'
+import type { Conversation, Me, Member, Message, RealtimeEvent } from '../api/types'
+import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { bindQueryClient, receive, resyncAll } from './sync'
 
@@ -66,32 +68,50 @@ function resync(queryClient: QueryClient) {
   void resyncAll()
 }
 
+export const mentionsMe = (m: Message, meId: string) => m.senderId !== meId && (m.mentionsAll || m.mentionIds.includes(meId))
+
 function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
   switch (event.type) {
     case 'message.created': {
       const message = event.data
-      receive(message)
+      receive(event.seq, message)
       if (!findConversation(queryClient, event.conversationId)) {
         void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[2] === 'conversations' })
         return
       }
       patchConversation(queryClient, event.conversationId, (c) => {
-        if (message.seq <= c.lastSeq && message.senderId !== meId) return c
+        if (event.seq <= c.lastSeq && message.senderId !== meId) return c
         const mine = message.senderId === meId
+        const counts = !mine && message.seq > c.lastReadSeq
         return {
           ...c,
-          lastSeq: Math.max(c.lastSeq, message.seq),
+          lastSeq: Math.max(c.lastSeq, event.seq),
           lastMessageAt: message.createdAt,
           lastReadSeq: mine ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
-          unreadCount: mine ? c.unreadCount : message.seq > c.lastReadSeq ? c.unreadCount + 1 : c.unreadCount,
+          unreadCount: counts ? c.unreadCount + 1 : c.unreadCount,
+          mentionCount: counts && mentionsMe(message, meId) ? c.mentionCount + 1 : c.mentionCount,
         }
       })
+      return
+    }
+    case 'message.updated': {
+      const message = event.data
+      receive(event.seq, message)
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, lastSeq: Math.max(c.lastSeq, event.seq) }))
+      // 别人撤回了我还没读的消息：未读数和 @ 数要重新算，让服务器算
+      if (message.deletedAt && message.senderId !== meId) {
+        const c = findConversation(queryClient, event.conversationId)
+        if (c && message.seq > c.lastReadSeq) {
+          void queryClient.invalidateQueries({ queryKey: ['teams', c.teamId, 'conversations'] })
+        }
+      }
       return
     }
     case 'read.updated':
       patchConversation(queryClient, event.conversationId, (c) => readUpTo(c, event.data.lastReadSeq, meId))
       return
     case 'conversation.added':
+    case 'conversation.updated':
       upsertConversation(queryClient, event.data)
       return
     case 'conversation.removed':
@@ -114,6 +134,28 @@ function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
         queryClient.setQueryData(key, next)
       }
       return
+    case 'user.updated':
+      for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
+        if (key[2] !== 'members' || !list) continue
+        queryClient.setQueryData(
+          key,
+          list.map((m) => (m.userId === event.data.userId ? { ...m, displayName: event.data.displayName } : m)),
+        )
+      }
+      return
+    case 'me.updated': {
+      queryClient.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, ...event.data } : me))
+      applyAccountPreferences(event.data)
+      // 自己的名字也出现在成员列表里
+      for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
+        if (key[2] !== 'members' || !list) continue
+        queryClient.setQueryData(
+          key,
+          list.map((m) => (m.userId === meId ? { ...m, displayName: event.data.displayName } : m)),
+        )
+      }
+      return
+    }
   }
 }
 
@@ -122,10 +164,15 @@ export function readUpTo(c: Conversation, lastReadSeq: number, meId: string): Co
   const read = Math.max(c.lastReadSeq, lastReadSeq)
   const local = useMessageStore.getState().byConversation[c.id]
   let unread = c.unreadCount
-  if (read >= c.lastSeq) unread = 0
-  else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
-    unread = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt).length
+  let mentions = c.mentionCount
+  if (read >= c.lastSeq) {
+    unread = 0
+    mentions = 0
+  } else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
+    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt)
+    unread = left.length
+    mentions = left.filter((m) => mentionsMe(m, meId)).length
   }
-  return { ...c, lastReadSeq: read, unreadCount: unread }
+  return { ...c, lastReadSeq: read, unreadCount: unread, mentionCount: mentions }
 }
 

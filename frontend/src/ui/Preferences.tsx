@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe, useUpdateMe } from '../api/account'
 import { setLanguage, toLocale, type Lang } from '../i18n'
-import { applyTheme, type Resolved } from '../lib/theme'
+import { applyTheme, useResolvedTheme, type Resolved } from '../lib/theme'
 import { GlobeIcon, MoonIcon, SunIcon } from './icons'
 
 /** 深浅色切换。登录后也保存到账号，换设备还在。 */
@@ -10,9 +9,7 @@ export function ThemeToggle() {
   const { t } = useTranslation()
   const me = useMe()
   const update = useUpdateMe()
-  const [theme, setTheme] = useState<Resolved>(
-    (document.documentElement.dataset.theme as Resolved | undefined) ?? 'dark',
-  )
+  const theme = useResolvedTheme()
   const next: Resolved = theme === 'dark' ? 'light' : 'dark'
   return (
     <button
@@ -22,7 +19,6 @@ export function ThemeToggle() {
       title={next === 'dark' ? t('common.themeDark') : t('common.themeLight')}
       onClick={() => {
         applyTheme(next)
-        setTheme(next)
         if (me.data) update.mutate({ theme: next })
       }}
     >

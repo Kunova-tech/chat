@@ -2,6 +2,7 @@ package app.chat.conversation.internal;
 
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
+import app.chat.conversation.internal.MessageRepository.Reaction;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -27,33 +28,48 @@ final class ConversationDtos {
     record AddMembersRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
     }
 
-    record SendRequest(@NotNull UUID clientMsgId, @NotBlank @Size(max = 4000) String body) {
+    record SendRequest(@NotNull UUID clientMsgId, @NotBlank @Size(max = 4000) String body, UUID threadRootId,
+                       @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll) {
+    }
+
+    record EditRequest(@NotBlank @Size(max = 4000) String body, @Size(max = 50) List<@NotNull UUID> mentionIds,
+                       Boolean mentionsAll) {
+    }
+
+    record ReactionRequest(@NotBlank @Size(max = 16) String emoji) {
+    }
+
+    record PinRequest(@NotNull Boolean pinned) {
     }
 
     record ReadRequest(@NotNull @PositiveOrZero Long seq) {
     }
 
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
-                        boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, Instant lastMessageAt,
-                        List<UUID> memberIds) {
+                        boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
+                        boolean pinned, Instant lastMessageAt, List<UUID> memberIds) {
 
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
-                row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.lastMessageAt(),
-                memberIds == null ? List.of() : memberIds);
+                row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
+                row.pinned(), row.lastMessageAt(), memberIds == null ? List.of() : memberIds);
         }
     }
 
-    record Message(UUID id, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
-                   UUID threadRootId, Instant editedAt, Instant deletedAt, Instant createdAt) {
+    record Message(UUID id, UUID conversationId, long seq, long updatedSeq, UUID senderId, UUID clientMsgId,
+                   String body, UUID threadRootId, int replyCount, Instant lastReplyAt, List<UUID> mentionIds,
+                   boolean mentionsAll, List<Reaction> reactions, Instant editedAt, Instant deletedAt,
+                   Instant createdAt) {
 
-        static Message of(MessageRow row) {
-            return new Message(row.id(), row.conversationId(), row.seq(), row.senderId(), row.clientMsgId(),
-                row.body(), row.threadRootId(), row.editedAt(), row.deletedAt(), row.createdAt());
+        static Message of(MessageRow row, List<UUID> mentionIds, List<Reaction> reactions) {
+            return new Message(row.id(), row.conversationId(), row.seq(), row.updatedSeq(), row.senderId(),
+                row.clientMsgId(), row.body(), row.threadRootId(), row.replyCount(), row.lastReplyAt(),
+                mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
+                reactions == null ? List.of() : reactions, row.editedAt(), row.deletedAt(), row.createdAt());
         }
     }
 
-    record MessagePage(List<Message> messages, boolean hasMore) {
+    record MessagePage(List<Message> messages, boolean hasMore, Long syncSeq) {
     }
 
     record ReadUpdated(long lastReadSeq) {

@@ -49,6 +49,8 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             .setHeartbeatValue(new long[] {10_000, 10_000})
             .setTaskScheduler(heartbeat);
         registry.setUserDestinationPrefix("/user");
+        // 同一个连接上的推送按发出的顺序送达（新回复先于它的原消息更新）
+        registry.setPreservePublishOrder(true);
     }
 
     @Override

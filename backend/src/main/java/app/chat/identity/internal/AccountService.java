@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.UserEvents.ProfileChanged;
 import app.chat.identity.internal.Dtos.Me;
 import app.chat.identity.internal.UserTokenRepository.Purpose;
 import app.chat.shared.mail.Mailer;
@@ -8,6 +9,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,10 +34,12 @@ class AccountService {
     private final String policyVersion;
     /** 邮箱不存在时也算一次哈希，让响应时间看不出邮箱是否存在。 */
     private final String dummyHash;
+    private final ApplicationEventPublisher events;
 
     AccountService(UserRepository users, UserTokenRepository tokens, ConsentRepository consents,
-                   PasswordEncoder encoder, Mailer mailer, AuthEmails emails,
+                   PasswordEncoder encoder, Mailer mailer, AuthEmails emails, ApplicationEventPublisher events,
                    @Value("${chat.privacy.policy-version}") String policyVersion) {
+        this.events = events;
         this.users = users;
         this.tokens = tokens;
         this.consents = consents;
@@ -147,10 +151,14 @@ class AccountService {
     @Transactional
     Me updateProfile(UUID userId, String displayName, String locale, String theme) {
         var user = users.findById(userId).orElseThrow();
-        users.updateProfile(userId,
-            displayName == null ? user.displayName() : displayName.trim(),
-            locale == null ? user.locale() : locale,
-            theme == null ? user.theme() : theme);
+        var name = displayName == null ? user.displayName() : displayName.trim();
+        var newLocale = locale == null ? user.locale() : locale;
+        var newTheme = theme == null ? user.theme() : theme;
+        users.updateProfile(userId, name, newLocale, newTheme);
+        boolean nameChanged = !name.equals(user.displayName());
+        if (nameChanged || !newLocale.equals(user.locale()) || !newTheme.equals(user.theme())) {
+            events.publishEvent(new ProfileChanged(userId, name, newLocale, newTheme, nameChanged));
+        }
         return me(userId);
     }
 

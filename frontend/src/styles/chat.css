@@ -676,3 +676,448 @@
     animation: none;
   }
 }
+
+/* ---------- 冲刺 3：置顶、@、回复串、表情、编辑、撤回 ---------- */
+.convo-section-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 有人 @ 了你：比未读更醒目 */
+.convo-mention {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: 800;
+}
+
+.convo-item.needs-you .convo-name {
+  font-weight: 700;
+  color: var(--mist);
+}
+
+.icon-button.is-on {
+  color: var(--violet);
+  border-color: rgb(138 105 232 / 0.4);
+  background: var(--violet-soft);
+}
+
+.icon-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 会话和回复串左右并排 */
+.convo-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.convo-split > .convo {
+  min-width: 0;
+}
+
+.thread {
+  width: min(400px, 42%);
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.thread-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.thread-title {
+  font-size: var(--text-md);
+  font-weight: 720;
+}
+
+.thread-sub {
+  font-size: var(--text-xs);
+  color: var(--slate);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 20px 12px;
+}
+
+.thread .msg-main {
+  max-width: 88%;
+}
+
+.thread-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 4px;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  color: var(--slate);
+}
+
+.thread-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.composer-thread {
+  padding: 6px 16px 14px;
+}
+
+/* 消息操作：鼠标移上去（手机上点一下气泡）出现在气泡旁边 */
+.msg-bubble-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.msg.is-mine .msg-bubble-wrap {
+  flex-direction: row-reverse;
+}
+
+.msg-bubble-wrap > .msg-body {
+  min-width: 0;
+}
+
+.msg-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--deep-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.msg:hover .msg-tools,
+.msg:focus-within .msg-tools,
+.msg.is-active .msg-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .msg:hover:not(.is-active, :focus-within) .msg-tools {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.msg-tool {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.msg-tool:hover,
+.msg-tool[aria-expanded='true'] {
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+.msg-tool:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+
+.msg-tool-wrap {
+  position: relative;
+}
+
+.emoji-picker {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--deep);
+  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.55);
+}
+
+.msg.is-mine .emoji-picker {
+  left: auto;
+  right: 0;
+}
+
+.emoji-picker button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.emoji-picker button:hover,
+.emoji-picker button:focus-visible {
+  background: var(--violet-soft);
+  outline: none;
+}
+
+/* 表情回应 */
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.msg.is-mine .reactions {
+  justify-content: flex-end;
+}
+
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: var(--deep);
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.reaction:hover {
+  border-color: var(--violet);
+}
+
+.reaction.is-mine {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+.reaction-count {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reply-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.reply-summary:hover {
+  background: var(--violet-soft);
+}
+
+.reply-summary-time {
+  font-weight: 400;
+  color: var(--slate);
+}
+
+/* @ 提及 */
+.mention {
+  color: var(--violet);
+  font-weight: 650;
+}
+
+.mention.is-me {
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--violet);
+  color: var(--on-accent);
+}
+
+.msg.is-mentioned .msg-body {
+  box-shadow: inset 3px 0 0 var(--violet);
+}
+
+.msg-edited {
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+
+/* 撤回的消息只留一个虚线框 */
+.msg-body:has(.msg-recalled) {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.msg-recalled {
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+/* 原地编辑 */
+.msg-body:has(.msg-edit) {
+  display: block;
+  width: min(560px, 100%);
+}
+
+.msg-edit {
+  display: grid;
+  gap: 8px;
+}
+
+.msg-edit textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--mist);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+}
+
+.msg-edit textarea:focus {
+  outline: none;
+  border-color: var(--violet);
+}
+
+.msg-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.msg-edit-hint {
+  margin-right: auto;
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+
+/* 输入 @ 时的候选人 */
+.composer {
+  position: relative;
+}
+
+.mention-list {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: clamp(16px, 3vw, 28px);
+  z-index: 5;
+  width: min(340px, calc(100% - 32px));
+  max-height: 290px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--deep);
+  box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.6);
+}
+
+.mention-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.mention-list li.is-highlighted {
+  background: var(--violet-soft);
+}
+
+.mention-name {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-hint {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--slate);
+  white-space: nowrap;
+}
+
+.mention-all-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+@media (max-width: 760px) {
+  .thread {
+    width: 100%;
+    border-left: 0;
+    background: none;
+  }
+
+  .thread-scroll {
+    padding: 8px 14px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-tools {
+    transition: none;
+  }
+}

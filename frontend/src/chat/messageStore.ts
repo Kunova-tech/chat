@@ -6,6 +6,10 @@ export interface PendingMessage {
   clientMsgId: string
   conversationId: string
   body: string
+  /** 回复串里发的，这里是原消息的 id */
+  threadRootId: string | null
+  mentionIds: string[]
+  mentionsAll: boolean
   createdAt: string
   /** sending：在发或者等网络恢复后自动重发；failed：服务器拒绝了，要用户处理 */
   status: 'sending' | 'failed'
@@ -13,18 +17,25 @@ export interface PendingMessage {
 }
 
 export interface ConversationMessages {
-  /** 按 seq 升序，没有重复 */
+  /** 知道的所有消息（主消息和回复），按 seq 升序，没有重复 */
   messages: Message[]
-  /** 第一页拉下来了。没拉之前推送来的消息也先存着 */
+  /** 第一页拉下来了。没拉之前的推送不存，打开时会拉最新的 */
   loaded: boolean
-  /** 比最早那条更早的还有没有 */
+  /** 主消息比最早那条更早的还有没有 */
   hasOlder: boolean
+  /** 已同步到第几号（docs/events.md）。比它新的变化要么推送来，要么补拉 */
+  syncSeq: number
+  /** 哪些回复串已经把全部回复拉下来了 */
+  threadsLoaded: Record<string, true>
 }
 
 interface State {
   byConversation: Record<string, ConversationMessages>
   pending: Record<string, PendingMessage[]>
   merge: (conversationId: string, messages: Message[], extra?: Partial<Omit<ConversationMessages, 'messages'>>) => void
+  /** 同步位置只往前走 */
+  advance: (conversationId: string, syncSeq: number) => void
+  confirm: (conversationId: string, clientMsgIds: string[]) => void
   addPending: (message: PendingMessage) => void
   updatePending: (conversationId: string, clientMsgId: string, change: Partial<PendingMessage>) => void
   removePending: (conversationId: string, clientMsgId: string) => void
@@ -32,11 +43,20 @@ interface State {
   reset: () => void
 }
 
-const EMPTY: ConversationMessages = { messages: [], loaded: false, hasOlder: true }
+const EMPTY: ConversationMessages = { messages: [], loaded: false, hasOlder: true, syncSeq: 0, threadsLoaded: {} }
+
+function withoutConfirmed(state: State, conversationId: string, ids: Iterable<string>) {
+  const list = state.pending[conversationId]
+  if (!list) return state.pending
+  const confirmed = new Set(ids)
+  const rest = list.filter((p) => !confirmed.has(p.clientMsgId))
+  return rest.length === list.length ? state.pending : { ...state.pending, [conversationId]: rest }
+}
 
 /**
- * 每个会话的消息。消息来自三个地方：第一页 / 翻历史、推送、断线后补拉，
- * 都经过 merge：按 seq 去重、排序，所以不管到达顺序如何，显示的顺序都一样。
+ * 每个会话的消息。消息来自四个地方：第一页 / 翻历史、回复串、推送、断线后补拉，
+ * 都经过 merge：按 id 去重，同一条消息只用更新的版本（updatedSeq 更大），按 seq 排序。
+ * 所以不管到达顺序如何，显示的结果都一样。
  */
 export const useMessageStore = create<State>()((set) => ({
   byConversation: {},
@@ -44,16 +64,28 @@ export const useMessageStore = create<State>()((set) => ({
   merge: (conversationId, incoming, extra) =>
     set((state) => {
       const current = state.byConversation[conversationId] ?? EMPTY
-      const bySeq = new Map(current.messages.map((m) => [m.seq, m]))
-      for (const m of incoming) bySeq.set(m.seq, m)
-      const messages = [...bySeq.values()].sort((a, b) => a.seq - b.seq)
-      const confirmed = new Set(incoming.map((m) => m.clientMsgId))
-      const pending = state.pending[conversationId]?.filter((p) => !confirmed.has(p.clientMsgId))
+      const byId = new Map(current.messages.map((m) => [m.id, m]))
+      for (const m of incoming) {
+        const existing = byId.get(m.id)
+        if (!existing || m.updatedSeq >= existing.updatedSeq) byId.set(m.id, m)
+      }
+      const messages = [...byId.values()].sort((a, b) => a.seq - b.seq)
+      const next: ConversationMessages = { ...current, ...extra, messages }
+      if (extra?.syncSeq !== undefined) next.syncSeq = Math.max(current.syncSeq, extra.syncSeq)
+      if (extra?.threadsLoaded) next.threadsLoaded = { ...current.threadsLoaded, ...extra.threadsLoaded }
       return {
-        byConversation: { ...state.byConversation, [conversationId]: { ...current, ...extra, messages } },
-        pending: pending ? { ...state.pending, [conversationId]: pending } : state.pending,
+        byConversation: { ...state.byConversation, [conversationId]: next },
+        pending: withoutConfirmed(state, conversationId, incoming.map((m) => m.clientMsgId)),
       }
     }),
+  advance: (conversationId, syncSeq) =>
+    set((state) => {
+      const current = state.byConversation[conversationId]
+      if (!current || syncSeq <= current.syncSeq) return state
+      return { byConversation: { ...state.byConversation, [conversationId]: { ...current, syncSeq } } }
+    }),
+  confirm: (conversationId, clientMsgIds) =>
+    set((state) => ({ pending: withoutConfirmed(state, conversationId, clientMsgIds) })),
   addPending: (message) =>
     set((state) => ({
       pending: {
@@ -85,13 +117,20 @@ export const useMessageStore = create<State>()((set) => ({
   reset: () => set({ byConversation: {}, pending: {} }),
 }))
 
+export type SyncStep = 'advance' | 'applied' | 'gap'
+
 /**
- * 从哪一条之后开始缺消息：第一页最早那条往后，seq 应该是连续的。
- * 返回缺口前最后一条的 seq；没有缺口返回 null。
+ * 收到一个带号的事件时怎么办：正好是下一号就往前走；号不比已同步的大，说明已经有了（同一号的
+ * 第二个事件，或者补拉先拿到了）；号更大说明中间漏了，要补拉。
  */
-export function firstGap(messages: Message[]): number | null {
-  for (let i = 1; i < messages.length; i++) {
-    if (messages[i].seq !== messages[i - 1].seq + 1) return messages[i - 1].seq
-  }
-  return null
+export function syncStep(syncSeq: number, eventSeq: number): SyncStep {
+  if (eventSeq === syncSeq + 1) return 'advance'
+  if (eventSeq <= syncSeq) return 'applied'
+  return 'gap'
 }
+
+/** 主列表只显示主消息 */
+export const rootsOf = (messages: Message[]) => messages.filter((m) => m.threadRootId === null)
+
+/** 某个回复串的回复，按发送顺序 */
+export const repliesOf = (messages: Message[], rootId: string) => messages.filter((m) => m.threadRootId === rootId)

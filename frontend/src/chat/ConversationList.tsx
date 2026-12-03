@@ -5,7 +5,7 @@ import { useMe } from '../api/account'
 import { useConversations, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { CompassIcon, HashIcon, LockIcon, PlusIcon } from '../ui/icons'
+import { CompassIcon, HashIcon, LockIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { BrowseChannelsDialog, NewChannelDialog, PeopleDialog } from './dialogs'
 import { conversationTitle, othersIn, useMemberMap } from './names'
 
@@ -15,16 +15,36 @@ export function ConversationList({ team }: { team: Team }) {
   const conversations = useConversations(team.id)
   const [dialog, setDialog] = useState<'channel' | 'browse' | 'direct' | null>(null)
   const canCreateChannel = team.role !== 'guest'
-  const list = conversations.data ?? []
+  const all = conversations.data ?? []
+  const byRecent = (a: Conversation, b: Conversation) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
+  // 置顶的单独放最上面，下面的分组里就不再出现
+  const pinned = all.filter((c) => c.pinned).sort(byRecent)
+  const list = all.filter((c) => !c.pinned)
   const channels = list
     .filter((c) => c.type === 'channel')
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || (a.name ?? '').localeCompare(b.name ?? ''))
   const directs = list
     .filter((c) => c.type !== 'channel')
-    .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))
+    .sort(byRecent)
 
   return (
     <div className="convo-list">
+      {pinned.length > 0 && (
+        <section aria-labelledby="pinned-heading">
+          <div className="convo-section-head">
+            <h2 id="pinned-heading">
+              <PinIcon width={13} height={13} />
+              {t('chat.pinned')}
+            </h2>
+          </div>
+          <ul>
+            {pinned.map((c) => (
+              <ConversationItem key={c.id} team={team} conversation={c} />
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="channels-heading">
         <div className="convo-section-head">
           <h2 id="channels-heading">{t('chat.channels')}</h2>
@@ -71,7 +91,7 @@ export function ConversationList({ team }: { team: Team }) {
             <PlusIcon />
           </button>
         </div>
-        {directs.length === 0 && conversations.isSuccess ? (
+        {directs.length === 0 && conversations.isSuccess && !pinned.some((c) => c.type !== 'channel') ? (
           <button type="button" className="convo-empty" onClick={() => setDialog('direct')}>
             {t('chat.noDirects')}
           </button>
@@ -99,12 +119,13 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
   if (!me) return null
   const title = conversationTitle(c, members, me.id, t)
   const unread = c.unreadCount > 0
+  const needsYou = c.mentionCount > 0
   const others = othersIn(c, me.id)
   const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
 
   return (
     <li>
-      <NavLink to={`/t/${team.id}/c/${c.id}`} className={`convo-item${unread ? ' is-unread' : ''}`}>
+      <NavLink to={`/t/${team.id}/c/${c.id}`} className={`convo-item${unread ? ' is-unread' : ''}${needsYou ? ' needs-you' : ''}`}>
         <span className="convo-icon">
           {c.type === 'channel' ? (
             c.isPrivate ? <LockIcon /> : <HashIcon />
@@ -119,6 +140,11 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
           {title}
           {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: online ? t('chat.online') : t('chat.offline') })}</span>}
         </span>
+        {needsYou && (
+          <span className="convo-mention" title={t('chat.needsYou')}>
+            @<span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>
+          </span>
+        )}
         {unread && (
           <span className="convo-badge">
             {c.unreadCount > 99 ? '99+' : c.unreadCount}

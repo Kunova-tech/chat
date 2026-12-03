@@ -1,19 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../api/types'
 import { uuid } from '../lib/uuid'
-import { firstGap, useMessageStore } from './messageStore'
+import { repliesOf, rootsOf, syncStep, useMessageStore } from './messageStore'
 
-const msg = (seq: number, clientMsgId = `c${seq}`): Message => ({
+const msg = (seq: number, clientMsgId = `c${seq}`, change: Partial<Message> = {}): Message => ({
   id: `m${seq}`,
   conversationId: 'conv',
   seq,
+  updatedSeq: seq,
   senderId: 'u1',
   clientMsgId,
   body: `message ${seq}`,
   threadRootId: null,
+  replyCount: 0,
+  lastReplyAt: null,
+  mentionIds: [],
+  mentionsAll: false,
+  reactions: [],
   editedAt: null,
   deletedAt: null,
   createdAt: new Date(2026, 11, 3, 10, seq).toISOString(),
+  ...change,
+})
+
+const pending = (clientMsgId: string) => ({
+  clientMsgId,
+  conversationId: 'conv',
+  body: clientMsgId,
+  threadRootId: null,
+  mentionIds: [],
+  mentionsAll: false,
+  createdAt: '',
+  status: 'sending' as const,
 })
 
 const seqs = () => useMessageStore.getState().byConversation.conv.messages.map((m) => m.seq)
@@ -32,16 +50,42 @@ describe('message store', () => {
 
   it('replaces the pending copy once the server confirms it', () => {
     const store = useMessageStore.getState()
-    store.addPending({ clientMsgId: 'mine', conversationId: 'conv', body: 'hi', createdAt: '', status: 'sending' })
-    store.addPending({ clientMsgId: 'other', conversationId: 'conv', body: 'yo', createdAt: '', status: 'sending' })
+    store.addPending(pending('mine'))
+    store.addPending(pending('other'))
     store.merge('conv', [msg(1, 'mine')])
     expect(useMessageStore.getState().pending.conv.map((p) => p.clientMsgId)).toEqual(['other'])
   })
 
-  it('finds where a gap starts', () => {
-    expect(firstGap([msg(4), msg(5), msg(6)])).toBeNull()
-    expect(firstGap([msg(4), msg(5), msg(8), msg(9)])).toBe(5)
-    expect(firstGap([])).toBeNull()
+  it('keeps the newest version of a message whatever order the changes arrive in', () => {
+    const { merge } = useMessageStore.getState()
+    merge('conv', [msg(1)])
+    merge('conv', [msg(1, 'c1', { updatedSeq: 4, body: '' , deletedAt: '2026-12-03T10:00:00Z' })]) // 撤回
+    merge('conv', [msg(1, 'c1', { updatedSeq: 3, body: 'edited' })]) // 更早的编辑后到
+    const [m] = useMessageStore.getState().byConversation.conv.messages
+    expect(m.body).toBe('')
+    expect(m.deletedAt).not.toBeNull()
+  })
+
+  it('only moves the sync position forward', () => {
+    const store = useMessageStore.getState()
+    store.merge('conv', [], { loaded: true, syncSeq: 5 })
+    store.advance('conv', 6)
+    store.advance('conv', 4)
+    store.merge('conv', [], { syncSeq: 3 })
+    expect(useMessageStore.getState().byConversation.conv.syncSeq).toBe(6)
+  })
+
+  it('separates the main list from thread replies', () => {
+    const all = [msg(1), msg(2, 'c2', { threadRootId: 'm1' }), msg(3), msg(4, 'c4', { threadRootId: 'm1' })]
+    expect(rootsOf(all).map((m) => m.seq)).toEqual([1, 3])
+    expect(repliesOf(all, 'm1').map((m) => m.seq)).toEqual([2, 4])
+  })
+
+  it('decides what to do with a numbered event', () => {
+    expect(syncStep(5, 6)).toBe('advance')
+    expect(syncStep(6, 6)).toBe('applied') // 新回复和它的原消息共用一个号
+    expect(syncStep(6, 3)).toBe('applied')
+    expect(syncStep(5, 8)).toBe('gap')
   })
 })
 

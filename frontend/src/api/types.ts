@@ -63,16 +63,37 @@ export interface Conversation {
   unreadCount: number
   lastMessageAt: string | null
   memberIds: string[]
+  /** 未读里 @我 或 @频道 的条数 */
+  mentionCount: number
+  /** 自己置顶了这个会话 */
+  pinned: boolean
+}
+
+export const REACTION_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '👀'] as const
+export type ReactionEmoji = (typeof REACTION_EMOJI)[number]
+
+export interface Reaction {
+  emoji: string
+  userIds: string[]
 }
 
 export interface Message {
   id: string
   conversationId: string
+  /** 创建时的号，永远不变 */
   seq: number
+  /** 最后一次变化（编辑、撤回、表情、回复数）的号 */
+  updatedSeq: number
   senderId: string
   clientMsgId: string
+  /** 撤回后是空字符串 */
   body: string
   threadRootId: string | null
+  replyCount: number
+  lastReplyAt: string | null
+  mentionIds: string[]
+  mentionsAll: boolean
+  reactions: Reaction[]
   editedAt: string | null
   deletedAt: string | null
   createdAt: string
@@ -81,13 +102,19 @@ export interface Message {
 export interface MessagePage {
   messages: Message[]
   hasMore: boolean
+  /** 这一页之后，会话已同步到第几号；翻历史时是 null */
+  syncSeq: number | null
 }
 
 /** WebSocket 推送的事件，见 docs/events.md */
 export type RealtimeEvent =
   | { type: 'message.created'; conversationId: string; seq: number; occurredAt: string; data: Message }
+  | { type: 'message.updated'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number } }
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
+  | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
+  | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string } }
+  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme'> }

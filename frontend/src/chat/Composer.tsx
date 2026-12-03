@@ -1,19 +1,78 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMe } from '../api/account'
 import type { Conversation } from '../api/types'
-import { SendIcon } from '../ui/icons'
+import { Avatar } from '../ui/Avatar'
+import { AtIcon, SendIcon } from '../ui/icons'
+import { displayName, type MemberMap } from './names'
 import { send } from './sync'
 
 const MAX = 4000
-/** 切换会话时草稿不丢 */
+const MAX_SUGGESTIONS = 8
+/** 切换会话时草稿不丢（主输入框和每个回复串各一份） */
 const drafts = new Map<string, string>()
 
-export function Composer({ conversation, placeholder }: { conversation: Conversation; placeholder: string }) {
+interface Props {
+  conversation: Conversation
+  members: MemberMap
+  placeholder: string
+  /** 在回复串里：发出的是这条消息的回复 */
+  threadRootId?: string
+  autoFocus?: boolean
+}
+
+interface Suggestion {
+  key: string
+  /** 插进正文的文字，例如 @王芳 */
+  label: string
+  name: string
+  hint?: string
+  userId?: string
+}
+
+/** 光标前面正在输入的 @… */
+function mentionQuery(text: string, caret: number) {
+  const match = /(^|\s)@([^\s@]{0,20})$/.exec(text.slice(0, caret))
+  return match ? { query: match[2], start: caret - match[2].length - 1 } : null
+}
+
+export function Composer({ conversation: c, members, placeholder, threadRootId, autoFocus = true }: Props) {
   const { t } = useTranslation()
-  const [text, setText] = useState(() => drafts.get(conversation.id) ?? '')
+  const me = useMe().data!
+  const draftKey = `${c.id}:${threadRootId ?? ''}`
+  const [text, setText] = useState(() => drafts.get(draftKey) ?? '')
+  const [caret, setCaret] = useState(0)
+  const [highlight, setHighlight] = useState(0)
+  const [dismissed, setDismissed] = useState<number | null>(null)
+  // 从候选里选过的人：发送时正文里还有「@名字」的才算 @ 了他
+  const picked = useRef(new Map<string, string>())
+  const pickedAll = useRef<string | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const id = useId()
   const body = text.trim()
   const tooLong = text.length > MAX
+
+  const query = mentionQuery(text, caret)
+  const open = query !== null && dismissed !== query.start
+
+  const suggestions = useMemo<Suggestion[]>(() => {
+    if (!query) return []
+    const q = query.query.toLowerCase()
+    const list: Suggestion[] = []
+    if (c.type === 'channel') {
+      const label = `@${t('chat.mentionAllName')}`
+      if (MENTION_ALL_MATCH.some((word) => word.startsWith(q))) {
+        list.push({ key: 'all', label, name: label.slice(1), hint: t('chat.mentionAllHint') })
+      }
+    }
+    for (const userId of c.memberIds) {
+      if (userId === me.id) continue
+      const name = displayName(members, userId, t)
+      if (!name.toLowerCase().includes(q)) continue
+      list.push({ key: userId, label: `@${name}`, name, userId })
+    }
+    return list.slice(0, MAX_SUGGESTIONS)
+  }, [query, c.type, c.memberIds, me.id, members, t])
 
   // 输入框跟着内容长高，最多到一定高度后出现滚动条
   useLayoutEffect(() => {
@@ -23,61 +82,143 @@ export function Composer({ conversation, placeholder }: { conversation: Conversa
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`
   }, [text])
 
-  const update = (value: string) => {
+  const update = (value: string, at?: number) => {
     setText(value)
-    drafts.set(conversation.id, value)
+    setCaret(at ?? value.length)
+    setHighlight(0)
+    drafts.set(draftKey, value)
+  }
+
+  const choose = (s: Suggestion) => {
+    if (!query) return
+    const insert = `${s.label} `
+    const next = text.slice(0, query.start) + insert + text.slice(caret)
+    const at = query.start + insert.length
+    if (s.userId) picked.current.set(s.userId, s.label)
+    else pickedAll.current = s.label
+    update(next, at)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(at, at)
+    })
   }
 
   const submit = () => {
     if (!body || tooLong) return
-    send(conversation.id, body)
+    const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
+    const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
+    send(c.id, { body, threadRootId: threadRootId ?? null, mentionIds, mentionsAll })
+    picked.current.clear()
+    pickedAll.current = null
     update('')
-    window.dispatchEvent(new CustomEvent('chat:sent', { detail: conversation.id }))
+    window.dispatchEvent(new CustomEvent('chat:sent', { detail: threadRootId ?? c.id }))
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // 中文输入法选字时按回车是确认候选词，不是发送
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+    // 中文输入法选字时按键是给输入法的
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (open && suggestions.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const step = e.key === 'ArrowDown' ? 1 : -1
+        setHighlight((h) => (h + step + suggestions.length) % suggestions.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        choose(suggestions[Math.min(highlight, suggestions.length - 1)])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setDismissed(query!.start)
+        return
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       submit()
     }
   }
 
+  const listId = `${id}-mentions`
+  const showList = open && suggestions.length > 0
+
   return (
     <form
-      className="composer"
+      className={`composer${threadRootId ? ' composer-thread' : ''}`}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
+      {showList && (
+        <ul className="mention-list" id={listId} role="listbox" aria-label={t('chat.mentionSomeone')}>
+          {suggestions.map((s, i) => (
+            <li
+              key={s.key}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === highlight}
+              className={i === highlight ? 'is-highlighted' : undefined}
+              // 用 mousedown，不让输入框先失去焦点
+              onMouseDown={(e) => {
+                e.preventDefault()
+                choose(s)
+              }}
+              onMouseEnter={() => setHighlight(i)}
+            >
+              {s.userId ? (
+                <Avatar name={s.name} seed={s.userId} size={24} />
+              ) : (
+                <span className="mention-all-icon" aria-hidden="true">
+                  <AtIcon width={15} height={15} />
+                </span>
+              )}
+              <span className="mention-name">{s.name}</span>
+              {s.hint && <span className="mention-hint">{s.hint}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className={`composer-box${tooLong ? ' is-invalid' : ''}`}>
-        <label htmlFor="composer-input" className="visually-hidden">
+        <label htmlFor={`${id}-input`} className="visually-hidden">
           {placeholder}
         </label>
         <textarea
-          id="composer-input"
+          id={`${id}-input`}
           ref={ref}
           rows={1}
           value={text}
           placeholder={placeholder}
-          autoFocus
-          aria-describedby="composer-hint"
+          autoFocus={autoFocus}
+          role="combobox"
+          aria-expanded={showList}
+          aria-controls={showList ? listId : undefined}
+          aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
+          aria-autocomplete="list"
+          aria-describedby={`${id}-hint`}
           aria-invalid={tooLong || undefined}
-          onChange={(e) => update(e.target.value)}
+          onChange={(e) => update(e.target.value, e.target.selectionStart)}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
+          onBlur={() => query && setDismissed(query.start)}
+          onFocus={() => setDismissed(null)}
         />
         <button type="submit" className="composer-send" disabled={!body || tooLong} aria-label={t('chat.send')} title={t('chat.send')}>
           <SendIcon />
         </button>
       </div>
-      <p className="composer-hint" id="composer-hint">
+      <p className="composer-hint" id={`${id}-hint`}>
         {text.length > MAX - 500 ? (
           <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
         ) : (
-          t('chat.composerHint')
+          t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')
         )}
       </p>
     </form>
   )
 }
+
+/** 输入 @ 后面跟这些字的开头，也提示 @频道 */
+const MENTION_ALL_MATCH = ['频道', 'channel', 'pindao', 'all', '所有人']

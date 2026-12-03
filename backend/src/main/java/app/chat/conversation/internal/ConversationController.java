@@ -4,8 +4,11 @@ import app.chat.conversation.internal.ConversationDtos.AddMembersRequest;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.CreateChannelRequest;
 import app.chat.conversation.internal.ConversationDtos.DirectRequest;
+import app.chat.conversation.internal.ConversationDtos.EditRequest;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
+import app.chat.conversation.internal.ConversationDtos.PinRequest;
+import app.chat.conversation.internal.ConversationDtos.ReactionRequest;
 import app.chat.conversation.internal.ConversationDtos.ReadRequest;
 import app.chat.conversation.internal.ConversationDtos.SendRequest;
 import app.chat.shared.security.CurrentUser;
@@ -15,9 +18,12 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -90,8 +96,44 @@ class ConversationController {
     @PostMapping("/api/conversations/{conversationId}/messages")
     ResponseEntity<Message> send(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                  @Valid @RequestBody SendRequest body) {
-        var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body());
+        var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body(), body.threadRootId(),
+            body.mentionIds(), Boolean.TRUE.equals(body.mentionsAll()));
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.message());
+    }
+
+    @PutMapping("/api/conversations/{conversationId}/pin")
+    Conversation pin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                     @Valid @RequestBody PinRequest body) {
+        return conversations.pin(conversationId, user.id(), body.pinned());
+    }
+
+    @PatchMapping("/api/messages/{messageId}")
+    Message edit(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
+                 @Valid @RequestBody EditRequest body) {
+        return messages.edit(messageId, user.id(), body.body(), body.mentionIds(),
+            Boolean.TRUE.equals(body.mentionsAll()));
+    }
+
+    @DeleteMapping("/api/messages/{messageId}")
+    Message recall(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        return messages.recall(messageId, user.id());
+    }
+
+    @GetMapping("/api/messages/{messageId}/replies")
+    MessagePage replies(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        return messages.replies(messageId, user.id());
+    }
+
+    @PostMapping("/api/messages/{messageId}/reactions")
+    Message react(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
+                  @Valid @RequestBody ReactionRequest body) {
+        return messages.react(messageId, user.id(), body.emoji(), true);
+    }
+
+    @DeleteMapping("/api/messages/{messageId}/reactions")
+    Message unreact(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
+                    @RequestParam String emoji) {
+        return messages.react(messageId, user.id(), emoji, false);
     }
 
     @PostMapping("/api/conversations/{conversationId}/read")

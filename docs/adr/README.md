@@ -18,3 +18,4 @@
 | [0012](0012-flyway-only.md) | 表结构只通过 Flyway 修改 |
 | [0013](0013-electron-desktop.md) | 桌面版用 Electron 外壳 |
 | [0014](0014-jdbc-client.md) | 数据访问用 JdbcClient 写 SQL，不用 JPA |
+| [0015](0015-change-seq-sync-cursor.md) | 编辑、撤回、表情也取号，客户端按同步位置补拉 |

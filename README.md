@@ -67,6 +67,19 @@ cd backend; ./gradlew test      # 包含模块边界检查；开着 Docker 时�
 cd frontend; npm test; npm run lint
 ```
 
+### 端到端测试
+
+两个用户在两个浏览器里：注册、建团队、加入，然后发消息并 @对方、加表情、在回复串里回复、编辑、撤回，
+每一步检查另一边 **1 秒内** 看到。先按「本地跑起来」启动 Docker 服务和后端（前端没开会自动开）：
+
+```powershell
+cd frontend; npm run e2e
+```
+
+Windows 上默认用系统自带的 Edge，不用下载浏览器。其他系统和 CI 用 Playwright 自带的 Chromium，先 `npx playwright install chromium`；
+在 Windows 上想用它时设 `$env:E2E_CHANNEL='chromium'`。每次跑都注册新的随机账号（`@e2e.test`），
+不影响测试账号。注意后端限制每个 IP 每小时最多发 30 封邮件，一小时内连续跑十几次会因为收不到验证邮件而失败。
+
 ## 规则
 
 - main 分支永远可以部署。功能分支开 PR，至少一人 review，CI 全绿才能合并。

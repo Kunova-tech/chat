@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { api, post } from './client'
+import { api, del, patch, post, put } from './client'
 import type { Conversation, Message, MessagePage } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
@@ -99,8 +99,31 @@ export const fetchMessages = (conversationId: string, params: { before?: number;
   return api<MessagePage>(`/api/conversations/${conversationId}/messages${qs ? `?${qs}` : ''}`)
 }
 
-export const sendMessage = (conversationId: string, clientMsgId: string, body: string) =>
-  post<Message>(`/api/conversations/${conversationId}/messages`, { clientMsgId, body })
+export interface Outgoing {
+  body: string
+  threadRootId?: string | null
+  mentionIds?: string[]
+  mentionsAll?: boolean
+}
+
+export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>
+  post<Message>(`/api/conversations/${conversationId}/messages`, { clientMsgId, ...message })
+
+export const editMessage = (messageId: string, change: Omit<Outgoing, 'threadRootId'>) =>
+  patch<Message>(`/api/messages/${messageId}`, change)
+
+export const recallMessage = (messageId: string) => del<Message>(`/api/messages/${messageId}`)
+
+export const fetchReplies = (rootId: string) => api<MessagePage>(`/api/messages/${rootId}/replies`)
+
+export const addReaction = (messageId: string, emoji: string) =>
+  post<Message>(`/api/messages/${messageId}/reactions`, { emoji })
+
+export const removeReaction = (messageId: string, emoji: string) =>
+  del<Message>(`/api/messages/${messageId}/reactions?emoji=${encodeURIComponent(emoji)}`)
+
+export const pinConversation = (conversationId: string, pinned: boolean) =>
+  put<Conversation>(`/api/conversations/${conversationId}/pin`, { pinned })
 
 export const markRead = (conversationId: string, seq: number) =>
   post<void>(`/api/conversations/${conversationId}/read`, { seq })

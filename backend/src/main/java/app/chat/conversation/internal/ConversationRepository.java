@@ -20,7 +20,7 @@ class ConversationRepository implements ConversationAccess {
     /** 一个会话，以某个人的视角：lastReadSeq 和 unreadCount 是他的（不是成员时为 0）。 */
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
-                           long lastReadSeq, long unreadCount) {
+                           long lastReadSeq, long unreadCount, long mentionCount, boolean pinned) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -34,7 +34,15 @@ class ConversationRepository implements ConversationAccess {
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
-                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL) END AS unread_count
+                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL) END AS unread_count,
+               CASE WHEN m.user_id IS NULL THEN 0 ELSE (
+                   SELECT count(*) FROM messages x
+                   WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
+                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
+                     AND (x.mentions_all OR EXISTS (
+                         SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
+                   AS mention_count,
+               coalesce(m.pinned, false) AS pinned
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -164,6 +172,14 @@ class ConversationRepository implements ConversationAccess {
             .param("team", teamId).param("user", userId).query(UUID.class).list();
     }
 
+    boolean setPinned(UUID conversationId, UUID userId, boolean pinned) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET pinned = :pinned
+                WHERE conversation_id = :c AND user_id = :user AND pinned <> :pinned
+                """)
+            .param("c", conversationId).param("user", userId).param("pinned", pinned).update() == 1;
+    }
+
     /** 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。 */
     Optional<Long> markRead(UUID conversationId, UUID userId, long seq) {
         return jdbc.sql("""
@@ -192,6 +208,8 @@ class ConversationRepository implements ConversationAccess {
             lastMessageAt == null ? null : lastMessageAt.toInstant(),
             rs.getBoolean("member"),
             rs.getLong("last_read_seq"),
-            rs.getLong("unread_count"));
+            rs.getLong("unread_count"),
+            rs.getLong("mention_count"),
+            rs.getBoolean("pinned"));
     }
 }

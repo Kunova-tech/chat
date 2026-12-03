@@ -1,10 +1,20 @@
 // 消息的拉取、补齐和发送。所有写操作走 HTTP（ADR-0003），推送只用来更快地知道有新东西。
 import type { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
-import { fetchMessages, patchConversation, sendMessage } from '../api/conversations'
+import {
+  addReaction,
+  editMessage,
+  fetchMessages,
+  fetchReplies,
+  patchConversation,
+  recallMessage,
+  removeReaction,
+  sendMessage,
+  type Outgoing,
+} from '../api/conversations'
 import type { Message } from '../api/types'
 import { uuid } from '../lib/uuid'
-import { firstGap, useMessageStore, type PendingMessage } from './messageStore'
+import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
 
 const PAGE = 50
 const CATCH_UP_PAGE = 200
@@ -18,27 +28,41 @@ export function bindQueryClient(client: QueryClient | null) {
 
 const store = () => useMessageStore.getState()
 
-/** 打开会话时：拉最新一页，再补齐中间可能漏掉的 */
+/** 打开会话时：第一次拉最新一页，之前打开过就只补齐 */
 export async function loadLatest(conversationId: string) {
-  const page = await fetchMessages(conversationId, { limit: PAGE })
-  store().merge(conversationId, page.messages, { loaded: true, hasOlder: page.hasMore })
+  if (!store().byConversation[conversationId]?.loaded) {
+    const page = await fetchMessages(conversationId, { limit: PAGE })
+    store().merge(conversationId, page.messages, {
+      loaded: true,
+      hasOlder: page.hasMore,
+      syncSeq: page.syncSeq ?? 0,
+    })
+  }
   await catchUp(conversationId)
 }
 
-/** 往上翻历史 */
+/** 往上翻历史（只翻主消息，回复在回复串里看） */
 export async function loadOlder(conversationId: string) {
-  const oldest = store().byConversation[conversationId]?.messages[0]?.seq
+  const oldest = store().byConversation[conversationId]?.messages.find((m) => m.threadRootId === null)?.seq
   if (oldest === undefined) return
   const page = await fetchMessages(conversationId, { before: oldest, limit: PAGE })
   store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
+}
+
+/** 打开回复串：拉这条消息的全部回复。之后的新回复和变化靠推送和补拉 */
+export async function loadThread(conversationId: string, rootId: string) {
+  // 先让会话有同步位置，回复拉下来以后的变化才不会漏
+  await loadLatest(conversationId)
+  const page = await fetchReplies(rootId)
+  store().merge(conversationId, page.messages, { threadsLoaded: { [rootId]: true } })
 }
 
 const running = new Map<string, Promise<void>>()
 const again = new Set<string>()
 
 /**
- * 补齐一个已打开过的会话：先补中间的缺口，再拉到最新。同一个会话同时只跑一个，
- * 跑的过程中又被叫到，就在结束后再跑一轮。
+ * 从已同步的位置补拉到最新：这期间新发的、被编辑、撤回、加表情的消息都会回来。
+ * 同一个会话同时只跑一个，跑的过程中又被叫到，就在结束后再跑一轮。
  */
 export function catchUp(conversationId: string): Promise<void> {
   const current = running.get(conversationId)
@@ -64,19 +88,33 @@ async function catchUpOnce(conversationId: string) {
   for (;;) {
     const entry = store().byConversation[conversationId]
     if (!entry?.loaded) return
-    const gap = firstGap(entry.messages)
-    const after = gap ?? entry.messages.at(-1)?.seq ?? 0
-    const page = await fetchMessages(conversationId, { after, limit: CATCH_UP_PAGE })
-    store().merge(conversationId, page.messages)
-    if (page.messages.length === 0 || (gap === null && !page.hasMore)) return
+    const page = await fetchMessages(conversationId, { after: entry.syncSeq, limit: CATCH_UP_PAGE })
+    store().merge(conversationId, page.messages, page.syncSeq === null ? undefined : { syncSeq: page.syncSeq })
+    if (!page.hasMore) return
   }
 }
 
-/** 收到一条消息后：已打开过的会话如果出现缺口，补拉 */
-export function receive(message: Message) {
-  store().merge(message.conversationId, [message])
-  const entry = store().byConversation[message.conversationId]
-  if (entry?.loaded && firstGap(entry.messages) !== null) void catchUp(message.conversationId)
+/**
+ * 收到一个带号的消息事件（新消息、新回复、消息变化）。没打开过的会话不存，打开时会拉最新的；
+ * 但自己在别的设备发出的消息要从「发送中」里拿掉。
+ */
+export function receive(seq: number, message: Message) {
+  const conversationId = message.conversationId
+  const entry = store().byConversation[conversationId]
+  if (!entry?.loaded) {
+    store().confirm(conversationId, [message.clientMsgId])
+    return
+  }
+  const step = syncStep(entry.syncSeq, seq)
+  store().merge(conversationId, [message])
+  if (step === 'advance') store().advance(conversationId, seq)
+  else if (step === 'gap') void catchUp(conversationId)
+}
+
+/** 自己的操作，服务器返回了消息的最新状态。不动同步位置：同一号可能还有别的变化要等推送或补拉 */
+function accept(message: Message) {
+  if (store().byConversation[message.conversationId]?.loaded) store().merge(message.conversationId, [message])
+  else store().confirm(message.conversationId, [message.clientMsgId])
 }
 
 /** 重新连上之后：所有打开过的会话都补到最新，没发出去的消息重发 */
@@ -88,16 +126,32 @@ export async function resyncAll() {
   await Promise.allSettled(ids.map(catchUp))
 }
 
+export async function edit(message: Message, change: Omit<Outgoing, 'threadRootId'>) {
+  accept(await editMessage(message.id, change))
+}
+
+export async function recall(message: Message) {
+  accept(await recallMessage(message.id))
+}
+
+export async function toggleReaction(message: Message, emoji: string, meId: string) {
+  const mine = message.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
+  accept(await (mine ? removeReaction(message.id, emoji) : addReaction(message.id, emoji)))
+}
+
 const delivering = new Set<string>()
 /** 每个会话一条发送队列：断网时攒下的几条，恢复后按写的顺序一条一条发，顺序不会乱 */
 const queues = new Map<string, Promise<void>>()
 
 /** 发消息：先显示在列表里，再发给服务器。断网时留在「发送中」，网络恢复后用同一个 clientMsgId 重发，不会重复 */
-export function send(conversationId: string, body: string) {
+export function send(conversationId: string, message: Outgoing) {
   const pending: PendingMessage = {
     clientMsgId: uuid(),
     conversationId,
-    body,
+    body: message.body,
+    threadRootId: message.threadRootId ?? null,
+    mentionIds: message.mentionIds ?? [],
+    mentionsAll: message.mentionsAll ?? false,
     createdAt: new Date().toISOString(),
     status: 'sending',
   }
@@ -129,8 +183,13 @@ async function attempt(p: PendingMessage) {
   try {
     const still = store().pending[p.conversationId]?.find((x) => x.clientMsgId === p.clientMsgId)
     if (!still || still.status !== 'sending') return
-    const message = await sendMessage(p.conversationId, p.clientMsgId, p.body)
-    receive(message)
+    const message = await sendMessage(p.conversationId, p.clientMsgId, {
+      body: p.body,
+      threadRootId: p.threadRootId,
+      mentionIds: p.mentionIds,
+      mentionsAll: p.mentionsAll,
+    })
+    accept(message)
     if (queryClient) {
       patchConversation(queryClient, p.conversationId, (c) => ({
         ...c,

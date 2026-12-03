@@ -50,6 +50,10 @@ public class ApiClient {
         return send("PATCH", path, body);
     }
 
+    public Response put(String path, Object body) {
+        return send("PUT", path, body);
+    }
+
     public Response delete(String path) {
         return send("DELETE", path, null);
     }
