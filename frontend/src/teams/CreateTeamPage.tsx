@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useCreateTeam } from '../api/teams'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -36,7 +36,9 @@ export function CreateTeamPage() {
           {t('teams.createSubmit')}
         </Button>
       </form>
-      <p className="muted small">{t('teams.orJoin')}</p>
+      <p className="muted small">
+        <Link to="/welcome">{t('teams.orJoin')}</Link>
+      </p>
     </div>
   )
 }

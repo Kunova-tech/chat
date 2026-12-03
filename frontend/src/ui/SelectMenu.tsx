@@ -1,0 +1,187 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { CheckIcon, ChevronDownIcon } from './icons'
+
+export interface SelectOption<T extends string> {
+  value: T
+  label: string
+  /** 选项下面一行小字，说明这个选项是什么意思 */
+  hint?: string
+  /** 不能选时写原因，显示在选项下面 */
+  disabledReason?: string
+  /** 按钮和选项前面的小圆点颜色（CSS 颜色或变量） */
+  dot?: string
+}
+
+interface Props<T extends string> {
+  value: T
+  options: SelectOption<T>[]
+  onChange: (value: T) => void
+  /** 给读屏用的名字，例如「修改 王芳 的角色」 */
+  label: string
+  disabled?: boolean
+  className?: string
+}
+
+const GAP = 6
+const MENU_WIDTH = 264
+
+/**
+ * 代替原生 <select> 的下拉菜单：按钮 + 弹出的选项列表（listbox）。
+ * 列表用 fixed 定位贴着按钮，不会被表格或滚动区域裁掉；下面放不下就往上弹。
+ * 键盘：上下键移动、Enter 或空格选、Esc 关闭并回到按钮、Home / End 到头尾。
+ */
+export function SelectMenu<T extends string>({ value, options, onChange, label, disabled, className }: Props<T>) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [style, setStyle] = useState<CSSProperties>({})
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const id = useId()
+  const current = options.find((o) => o.value === value) ?? options[0]
+  const enabled = (i: number) => !options[i]?.disabledReason
+
+  const place = () => {
+    const rect = button.current?.getBoundingClientRect()
+    if (!rect) return
+    const height = list.current?.offsetHeight ?? 0
+    const below = window.innerHeight - rect.bottom
+    const up = below < height + GAP + 8 && rect.top > below
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8))
+    setStyle(up ? { left, bottom: window.innerHeight - rect.top + GAP } : { left, top: rect.bottom + GAP })
+  }
+
+  // 打开时先量好位置再显示，避免闪一下
+  useLayoutEffect(() => {
+    if (open) place()
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    list.current?.focus()
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (!list.current?.contains(target) && !button.current?.contains(target)) setOpen(false)
+    }
+    // 页面滚动或窗口大小变了，菜单会和按钮错位，直接关掉
+    const onMove = (e: Event) => {
+      if (!list.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    window.addEventListener('scroll', onMove, true)
+    window.addEventListener('resize', onMove)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('scroll', onMove, true)
+      window.removeEventListener('resize', onMove)
+    }
+  }, [open])
+
+  const show = () => {
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)))
+    setOpen(true)
+  }
+
+  const close = () => {
+    setOpen(false)
+    button.current?.focus()
+  }
+
+  const choose = (i: number) => {
+    if (!enabled(i)) return
+    if (options[i].value !== value) onChange(options[i].value)
+    close()
+  }
+
+  const step = (from: number, dir: 1 | -1) => {
+    for (let n = 1; n <= options.length; n++) {
+      const i = (from + dir * n + options.length) % options.length
+      if (enabled(i)) return i
+    }
+    return from
+  }
+
+  const onButtonKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      show()
+    }
+  }
+
+  const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActive((a) => step(a, e.key === 'ArrowDown' ? 1 : -1))
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault()
+      setActive(e.key === 'Home' ? step(options.length - 1, 1) : step(0, -1))
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      choose(active)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    } else if (e.key === 'Tab') {
+      setOpen(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={['select-menu', className].filter(Boolean).join(' ')}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-list` : undefined}
+        aria-label={`${label} ${current.label}`}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onButtonKey}
+      >
+        <Dot color={current.dot} />
+        <span className="select-menu-value">{current.label}</span>
+        <ChevronDownIcon width={15} height={15} className="select-menu-chevron" />
+      </button>
+      {open && (
+        <ul
+          ref={list}
+          id={`${id}-list`}
+          className="select-menu-list"
+          role="listbox"
+          aria-label={label}
+          aria-activedescendant={`${id}-${active}`}
+          tabIndex={-1}
+          style={{ ...style, width: MENU_WIDTH }}
+          onKeyDown={onListKey}
+        >
+          {options.map((o, i) => (
+            <li
+              key={o.value}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={o.value === value}
+              aria-disabled={o.disabledReason ? true : undefined}
+              className={i === active ? 'is-active' : undefined}
+              onPointerEnter={() => enabled(i) && setActive(i)}
+              onClick={() => choose(i)}
+            >
+              <Dot color={o.dot} />
+              <span className="select-menu-text">
+                <span className="select-menu-label">{o.label}</span>
+                {(o.disabledReason ?? o.hint) && <span className="select-menu-hint">{o.disabledReason ?? o.hint}</span>}
+              </span>
+              {o.value === value && <CheckIcon width={16} height={16} className="select-menu-check" />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+function Dot({ color }: { color?: string }): ReactNode {
+  if (!color) return null
+  return <span className="select-menu-dot" style={{ background: color }} aria-hidden="true" />
+}

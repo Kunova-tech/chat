@@ -17,7 +17,9 @@ final class Dtos {
         @NotBlank @Size(min = 10, max = 128) String password,
         @NotBlank @Size(max = 64) String displayName,
         @NotBlank String policyVersion,
-        @Pattern(regexp = "zh-CN|en") String locale) {
+        @Pattern(regexp = "zh-CN|en") String locale,
+        /** 验证邮箱后回到哪里。只接受邀请链接，避免邮件里出现任意跳转 */
+        @Pattern(regexp = "/invite/[A-Za-z0-9_-]{16,128}") String next) {
     }
 
     record LoginRequest(@NotBlank String email, @NotBlank String password) {

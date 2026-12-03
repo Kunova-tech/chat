@@ -11,7 +11,7 @@ import { useRealtime } from '../chat/useRealtime'
 import { LinkIcon, LogOutIcon, PlusIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
-import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
+import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import '../styles/app.css'
 import '../styles/chat.css'
 
@@ -72,6 +72,7 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
         </li>
       </ul>
       <div className="rail-bottom">
+        <LanguageMenu />
         <ThemeToggle />
         <button
           type="button"
@@ -134,9 +135,6 @@ function TeamSidebar({ team }: { team: Team }) {
         )}
       </nav>
       <ConversationList team={team} />
-      <div className="sidebar-foot">
-        <LanguageSwitch />
-      </div>
     </aside>
   )
 }

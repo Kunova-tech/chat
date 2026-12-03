@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { pinConversation, upsertConversation, useConversations, useLeaveConversation, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
@@ -17,8 +17,6 @@ import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
 import { conversationTitle, othersIn, useMemberMap } from './names'
-import { ThreadPanel } from './ThreadPanel'
-import { MOBILE, useMediaQuery } from './useMediaQuery'
 
 export function ConversationPage() {
   const { t } = useTranslation()
@@ -50,11 +48,6 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
   const title = conversationTitle(c, members, me.id, t)
   const others = othersIn(c, me.id)
   const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
-  const [params, setParams] = useSearchParams()
-  const threadId = params.get('thread')
-  const mobile = useMediaQuery(MOBILE)
-  const openThread = useCallback((rootId: string) => setParams({ thread: rootId }), [setParams])
-  const closeThread = useCallback(() => setParams({}), [setParams])
 
   useEffect(() => rememberOpened(team.id, c.id), [team.id, c.id])
 
@@ -66,52 +59,41 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
     }
   }, [c.type, title, team.name])
 
-  const thread = threadId ? (
-    <ThreadPanel key={threadId} conversation={c} rootId={threadId} members={members} title={title} onClose={closeThread} />
-  ) : null
-
-  // 手机上回复串占满屏幕
-  if (thread && mobile) return <div className="convo-split">{thread}</div>
-
   return (
-    <div className="convo-split">
-      <div className="convo">
-        <header className="convo-head">
-          <Link to={`/t/${team.id}`} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
-            <ArrowLeftIcon />
-          </Link>
-          <span className="convo-head-icon" aria-hidden="true">
-            {c.type === 'channel' ? (
-              c.isPrivate ? (
-                <LockIcon />
-              ) : (
-                <HashIcon />
-              )
+    <div className="convo">
+      <header className="convo-head">
+        <Link to={`/t/${team.id}`} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
+          <ArrowLeftIcon />
+        </Link>
+        <span className="convo-head-icon" aria-hidden="true">
+          {c.type === 'channel' ? (
+            c.isPrivate ? (
+              <LockIcon />
             ) : (
-              <Avatar name={title} seed={others[0] ?? c.id} size={28} />
-            )}
-          </span>
-          <div className="convo-head-text">
-            <h1 className="convo-title">{title}</h1>
-            <p className="convo-sub">
-              {c.type === 'dm'
-                ? online
-                  ? t('chat.online')
-                  : t('chat.offline')
-                : [c.topic, t('teams.memberCount', { count: c.memberIds.length })].filter(Boolean).join('，')}
-            </p>
-          </div>
-          <ConversationActions team={team} conversation={c} title={title} />
-        </header>
-        <MessageList team={team} conversation={c} title={title} onOpenThread={openThread} />
-        <Composer
-          conversation={c}
-          members={members}
-          autoFocus={!thread}
-          placeholder={t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })}
-        />
-      </div>
-      {thread}
+              <HashIcon />
+            )
+          ) : (
+            <Avatar name={title} seed={others[0] ?? c.id} size={28} />
+          )}
+        </span>
+        <div className="convo-head-text">
+          <h1 className="convo-title">{title}</h1>
+          <p className="convo-sub">
+            {c.type === 'dm'
+              ? online
+                ? t('chat.online')
+                : t('chat.offline')
+              : [c.topic, t('teams.memberCount', { count: c.memberIds.length })].filter(Boolean).join('，')}
+          </p>
+        </div>
+        <ConversationActions team={team} conversation={c} title={title} />
+      </header>
+      <MessageList team={team} conversation={c} title={title} />
+      <Composer
+        conversation={c}
+        members={members}
+        placeholder={t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })}
+      />
     </div>
   )
 }

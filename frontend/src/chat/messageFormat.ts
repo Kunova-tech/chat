@@ -18,9 +18,19 @@ export interface Token {
   me: boolean
 }
 
-export function mentionTokens(m: Pick<Message, 'mentionIds' | 'mentionsAll'>, members: MemberMap, meId: string, t: TFunction): Token[] {
-  const tokens: Token[] = m.mentionIds.map((id) => ({ text: `@${displayName(members, id, t)}`, me: id === meId }))
+/**
+ * 要标出来的 @：只有被 @ 的人自己看得到高亮（他的名字，或者 @频道）。
+ * 发消息的人和其他人看到的是普通文字。
+ */
+export function mentionTokens(
+  m: Pick<Message, 'senderId' | 'mentionIds' | 'mentionsAll'>,
+  members: MemberMap,
+  meId: string,
+  t: TFunction,
+): Token[] {
+  if (m.senderId === meId) return []
+  const tokens: Token[] = []
+  if (m.mentionIds.includes(meId)) tokens.push({ text: `@${displayName(members, meId, t)}`, me: true })
   if (m.mentionsAll) for (const text of MENTION_ALL_LABELS) tokens.push({ text, me: true })
   return tokens
 }
-

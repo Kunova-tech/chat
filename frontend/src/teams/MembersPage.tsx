@@ -9,9 +9,12 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { SelectMenu } from '../ui/SelectMenu'
 import { useCurrentTeam } from './useCurrentTeam'
 
 const ROLES: Role[] = ['admin', 'member', 'guest']
+/** 角色前面的小圆点：管理员紫色，成员绿色，访客灰色 */
+const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--ok)', guest: 'var(--slate)' }
 
 export function MembersPage() {
   const { t, i18n } = useTranslation()
@@ -25,6 +28,14 @@ export function MembersPage() {
   const [status, setStatus] = useState('')
   const isAdmin = team.role === 'admin'
   const leaving = pending?.userId === me.id
+  const list = members.data ?? []
+  // 只剩自己：退出就是删除团队。还有别人但自己是唯一的管理员：退出后管理员交给入队最早的成员（没有成员才轮到访客），
+  // 和服务器的规则一样；列表本来就按入队时间排
+  const alone = leaving && list.length === 1
+  const adminCount = list.filter((m) => m.role === 'admin').length
+  const lastAdmin = leaving && !alone && pending?.role === 'admin' && adminCount === 1
+  const others = list.filter((m) => m.userId !== me.id)
+  const successor = lastAdmin ? (others.find((m) => m.role === 'member') ?? others[0]) : undefined
 
   return (
     <div className="page">
@@ -62,13 +73,21 @@ export function MembersPage() {
                 <td className="col-email muted">{m.email ?? ''}</td>
                 <td>
                   {isAdmin ? (
-                    <select
-                      className="select select-inline"
+                    <SelectMenu
                       value={m.role}
-                      aria-label={t('teams.members.changeRole', { name: m.displayName })}
+                      label={t('teams.members.changeRole', { name: m.displayName })}
                       disabled={changeRole.isPending}
-                      onChange={(e) => {
-                        const role = e.target.value as Role
+                      options={ROLES.map((r) => ({
+                        value: r,
+                        label: t(`teams.role.${r}`),
+                        hint: t(`teams.members.roleHint.${r}`),
+                        dot: ROLE_DOT[r],
+                        // 自己是唯一的管理员时不能降级，团队至少要有一位管理员（退出团队时会自动交给别人）
+                        disabledReason: isMe && m.role === 'admin' && r !== 'admin' && adminCount === 1
+                          ? t('teams.members.onlyAdminLocked')
+                          : undefined,
+                      }))}
+                      onChange={(role) =>
                         changeRole.mutate(
                           { userId: m.userId, role },
                           {
@@ -76,14 +95,8 @@ export function MembersPage() {
                               setStatus(t('teams.members.roleChanged', { name: m.displayName, role: t(`teams.role.${role}`) })),
                           },
                         )
-                      }}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {t(`teams.role.${r}`)}
-                        </option>
-                      ))}
-                    </select>
+                      }
+                    />
                   ) : (
                     <span className={`badge${m.role === 'admin' ? ' badge-admin' : ''}`}>{t(`teams.role.${m.role}`)}</span>
                   )}
@@ -105,7 +118,9 @@ export function MembersPage() {
       <Dialog
         open={pending !== null}
         title={
-          leaving
+          alone
+            ? t('teams.members.deleteTitle', { name: team.name })
+            : leaving
             ? t('teams.members.leaveTitle', { name: team.name })
             : t('teams.members.removeTitle', { name: pending?.displayName ?? '' })
         }
@@ -127,12 +142,20 @@ export function MembersPage() {
                 })
               }
             >
-              {leaving ? t('teams.members.leaveConfirm') : t('teams.members.removeConfirm')}
+              {alone ? t('teams.members.deleteConfirm') : leaving ? t('teams.members.leaveConfirm') : t('teams.members.removeConfirm')}
             </Button>
           </>
         }
       >
-        <p className="dialog-text">{leaving ? t('teams.members.leaveBody') : t('teams.members.removeBody')}</p>
+        <p className="dialog-text">
+          {alone
+            ? t('teams.members.deleteBody')
+            : successor
+              ? t('teams.members.handoverBody', { name: successor.displayName })
+              : leaving
+                ? t('teams.members.leaveBody')
+                : t('teams.members.removeBody')}
+        </p>
         <ErrorNotice error={remove.error} />
       </Dialog>
     </div>

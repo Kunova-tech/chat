@@ -96,7 +96,7 @@ class ConversationController {
     @PostMapping("/api/conversations/{conversationId}/messages")
     ResponseEntity<Message> send(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                  @Valid @RequestBody SendRequest body) {
-        var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body(), body.threadRootId(),
+        var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body(), body.replyToId(),
             body.mentionIds(), Boolean.TRUE.equals(body.mentionsAll()));
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.message());
     }
@@ -117,11 +117,6 @@ class ConversationController {
     @DeleteMapping("/api/messages/{messageId}")
     Message recall(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
         return messages.recall(messageId, user.id());
-    }
-
-    @GetMapping("/api/messages/{messageId}/replies")
-    MessagePage replies(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
-        return messages.replies(messageId, user.id());
     }
 
     @PostMapping("/api/messages/{messageId}/reactions")

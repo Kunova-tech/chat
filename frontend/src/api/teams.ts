@@ -72,9 +72,10 @@ export function useRevokeInvite(teamId: string) {
   })
 }
 
-export function useInvitePreview(token: string) {
+/** viewerId：换了登录的账号要重新查「是不是已经在团队里」 */
+export function useInvitePreview(token: string, viewerId: string | null) {
   return useQuery({
-    queryKey: ['invite', token],
+    queryKey: ['invite', token, viewerId],
     queryFn: () => api<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
     retry: false,
   })

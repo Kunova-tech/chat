@@ -101,7 +101,7 @@ export const fetchMessages = (conversationId: string, params: { before?: number;
 
 export interface Outgoing {
   body: string
-  threadRootId?: string | null
+  replyToId?: string | null
   mentionIds?: string[]
   mentionsAll?: boolean
 }
@@ -109,12 +109,10 @@ export interface Outgoing {
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>
   post<Message>(`/api/conversations/${conversationId}/messages`, { clientMsgId, ...message })
 
-export const editMessage = (messageId: string, change: Omit<Outgoing, 'threadRootId'>) =>
+export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId'>) =>
   patch<Message>(`/api/messages/${messageId}`, change)
 
 export const recallMessage = (messageId: string) => del<Message>(`/api/messages/${messageId}`)
-
-export const fetchReplies = (rootId: string) => api<MessagePage>(`/api/messages/${rootId}/replies`)
 
 export const addReaction = (messageId: string, emoji: string) =>
   post<Message>(`/api/messages/${messageId}/reactions`, { emoji })

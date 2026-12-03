@@ -1,18 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
-import { REACTION_EMOJI, type Message } from '../api/types'
+import { REACTION_EMOJI, type Message, type ReplyPreview } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PencilIcon, ReplyIcon, SmileIcon, UndoIcon } from '../ui/icons'
 import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
+import { useMessageStore } from './messageStore'
 import { displayName, type MemberMap } from './names'
 import { mentionsMe } from './realtime'
+import { startReply } from './replyDraft'
 import { edit, recall, toggleReaction } from './sync'
 
 interface BubbleProps {
+  /** 有 id 的才能被引用跳转过来 */
+  id?: string
   mine: boolean
   grouped: boolean
   author: string
@@ -20,7 +24,9 @@ interface BubbleProps {
   createdAt: string
   lang: string
   children: ReactNode
-  /** 气泡下面：表情、回复数、发送状态 */
+  /** 气泡里正文上面：回复的引用 */
+  quote?: ReactNode
+  /** 气泡下面：表情、发送状态 */
   below?: ReactNode
   /** 鼠标移上去出现的操作 */
   tools?: ReactNode
@@ -31,10 +37,10 @@ interface BubbleProps {
 }
 
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
-export function Bubble({ mine, grouped, author, authorId, createdAt, lang, children, below, tools, dim, mentioned, active, onTap }: BubbleProps) {
+export function Bubble({ id, mine, grouped, author, authorId, createdAt, lang, children, quote, below, tools, dim, mentioned, active, onTap }: BubbleProps) {
   const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', mentioned && 'is-mentioned', active && 'is-active']
   return (
-    <div className={classes.filter(Boolean).join(' ')}>
+    <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
       {!mine && <div className="msg-avatar">{!grouped && <Avatar name={author} seed={authorId} size={36} />}</div>}
       <div className="msg-main">
         {!grouped && (
@@ -49,6 +55,7 @@ export function Bubble({ mine, grouped, author, authorId, createdAt, lang, child
           {/* 手机上没有鼠标悬停：点一下气泡显示操作 */}
           <div className="msg-body" onClick={onTap}>
             {mine ? <span className="visually-hidden">{author}: </span> : null}
+            {quote}
             {children}
           </div>
           {tools}
@@ -59,7 +66,37 @@ export function Bubble({ mine, grouped, author, authorId, createdAt, lang, child
   )
 }
 
-/** 把正文里被 @ 的名字标出来。只标真的 @ 了的人（mentionIds），不猜 */
+/** 回复里引用的原消息。优先用本地的最新版本（原消息被编辑、撤回后马上跟着变），没有再用服务器给的预览 */
+export function Quote({ conversationId, replyToId, preview, members }: {
+  conversationId: string
+  replyToId: string
+  preview: ReplyPreview | null
+  members: MemberMap
+}) {
+  const { t } = useTranslation()
+  const local = useMessageStore((s) => s.byConversation[conversationId]?.messages.find((m) => m.id === replyToId))
+  const senderId = local?.senderId ?? preview?.senderId
+  const deleted = local ? local.deletedAt !== null : (preview?.deleted ?? true)
+  const body = local?.body ?? preview?.body ?? ''
+  const jump = (e: MouseEvent) => {
+    e.stopPropagation()
+    const target = document.getElementById(`msg-${replyToId}`)
+    if (!target) return
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    target.classList.remove('is-flash')
+    void target.offsetWidth
+    target.classList.add('is-flash')
+    window.setTimeout(() => target.classList.remove('is-flash'), 1600)
+  }
+  return (
+    <button type="button" className="quote" onClick={jump} title={t('chat.jumpToOriginal')}>
+      <span className="quote-author">{senderId ? displayName(members, senderId, t) : ''}</span>
+      <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>{deleted ? t('chat.quoteDeleted') : body}</span>
+    </button>
+  )
+}
+
+/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens） */
 export function MessageText({ body, tokens }: { body: string; tokens: Token[] }) {
   if (tokens.length === 0) return <>{body}</>
   const sorted = [...tokens].sort((a, b) => b.text.length - a.text.length)
@@ -90,14 +127,11 @@ interface ItemProps {
   message: Message
   grouped: boolean
   members: MemberMap
-  /** 在回复串面板里：不显示「回复」和回复数 */
-  inThread?: boolean
-  onOpenThread?: (rootId: string) => void
   active: boolean
   onActivate: (id: string | null) => void
 }
 
-export function MessageItem({ message: m, grouped, members, inThread, onOpenThread, active, onActivate }: ItemProps) {
+export function MessageItem({ message: m, grouped, members, active, onActivate }: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const mine = m.senderId === me.id
@@ -144,11 +178,9 @@ export function MessageItem({ message: m, grouped, members, inThread, onOpenThre
           </button>
           {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
         </div>
-        {!inThread && onOpenThread && (
-          <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => onOpenThread(m.id)}>
-            <ReplyIcon width={16} height={16} />
-          </button>
-        )}
+        <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => startReply(m)}>
+          <ReplyIcon width={16} height={16} />
+        </button>
         {mine && (
           <button type="button" className="msg-tool" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => setEditing(true)}>
             <PencilIcon width={16} height={16} />
@@ -193,13 +225,6 @@ export function MessageItem({ message: m, grouped, members, inThread, onOpenThre
           })}
         </div>
       )}
-      {!inThread && m.replyCount > 0 && onOpenThread && (
-        <button type="button" className="reply-summary" onClick={() => onOpenThread(m.id)}>
-          <ReplyIcon width={14} height={14} />
-          {t(m.replyCount === 1 ? 'chat.replyOne' : 'chat.replyCount', { count: m.replyCount })}
-          {m.lastReplyAt && <span className="reply-summary-time">{t('chat.lastReply', { time: time(m.lastReplyAt, i18n.language) })}</span>}
-        </button>
-      )}
       {error ? <ErrorNotice error={error} /> : null}
     </>
   )
@@ -207,6 +232,12 @@ export function MessageItem({ message: m, grouped, members, inThread, onOpenThre
   return (
     <>
       <Bubble
+        id={m.id}
+        quote={
+          m.replyToId && !deleted ? (
+            <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
+          ) : null
+        }
         mine={mine}
         grouped={grouped}
         author={author}
@@ -269,7 +300,7 @@ export function MessageItem({ message: m, grouped, members, inThread, onOpenThre
           </>
         }
       >
-        <p className="dialog-text">{m.threadRootId === null && m.replyCount > 0 ? t('chat.recallBodyThread') : t('chat.recallBody')}</p>
+        <p className="dialog-text">{t('chat.recallBody')}</p>
         <ErrorNotice error={error} />
       </Dialog>
     </>

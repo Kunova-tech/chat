@@ -11,6 +11,22 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /** 账号：注册、验证、登录、退出、找回密码，以及冲刺 1 的安全验收项。 */
 class AccountFlowTests extends IntegrationTest {
 
+    @Test
+    void signingUpFromAnInviteKeepsTheInviteInTheVerificationLink() {
+        var email = uniqueEmail("invited");
+        var res = client().post("/api/auth/register", Map.of(
+            "email", email, "password", PASSWORD, "displayName", "Invited", "policyVersion", policyVersion,
+            "locale", "zh-CN", "next", "/invite/abcdefghijklmnop1234"));
+        assertThat(res.status()).isEqualTo(202);
+        assertThat(mail.last(email).text()).contains("next=%2Finvite%2Fabcdefghijklmnop1234");
+
+        // 只接受邀请链接，不能把验证邮件变成跳到任意地址
+        var evil = client().post("/api/auth/register", Map.of(
+            "email", uniqueEmail("evil"), "password", PASSWORD, "displayName", "Evil", "policyVersion", policyVersion,
+            "next", "https://evil.example/invite/abcdefghijklmnop1234"));
+        assertThat(evil.code()).isEqualTo("validation_failed");
+    }
+
     @Autowired
     JdbcClient jdbc;
 

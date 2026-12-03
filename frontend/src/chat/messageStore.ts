@@ -6,8 +6,8 @@ export interface PendingMessage {
   clientMsgId: string
   conversationId: string
   body: string
-  /** 回复串里发的，这里是原消息的 id */
-  threadRootId: string | null
+  /** 回复哪条消息 */
+  replyToId: string | null
   mentionIds: string[]
   mentionsAll: boolean
   createdAt: string
@@ -17,16 +17,14 @@ export interface PendingMessage {
 }
 
 export interface ConversationMessages {
-  /** 知道的所有消息（主消息和回复），按 seq 升序，没有重复 */
+  /** 知道的所有消息，按 seq 升序，没有重复 */
   messages: Message[]
   /** 第一页拉下来了。没拉之前的推送不存，打开时会拉最新的 */
   loaded: boolean
-  /** 主消息比最早那条更早的还有没有 */
+  /** 比最早那条更早的还有没有 */
   hasOlder: boolean
   /** 已同步到第几号（docs/events.md）。比它新的变化要么推送来，要么补拉 */
   syncSeq: number
-  /** 哪些回复串已经把全部回复拉下来了 */
-  threadsLoaded: Record<string, true>
 }
 
 interface State {
@@ -43,7 +41,7 @@ interface State {
   reset: () => void
 }
 
-const EMPTY: ConversationMessages = { messages: [], loaded: false, hasOlder: true, syncSeq: 0, threadsLoaded: {} }
+const EMPTY: ConversationMessages = { messages: [], loaded: false, hasOlder: true, syncSeq: 0 }
 
 function withoutConfirmed(state: State, conversationId: string, ids: Iterable<string>) {
   const list = state.pending[conversationId]
@@ -54,7 +52,7 @@ function withoutConfirmed(state: State, conversationId: string, ids: Iterable<st
 }
 
 /**
- * 每个会话的消息。消息来自四个地方：第一页 / 翻历史、回复串、推送、断线后补拉，
+ * 每个会话的消息。消息来自三个地方：第一页 / 翻历史、推送、断线后补拉，
  * 都经过 merge：按 id 去重，同一条消息只用更新的版本（updatedSeq 更大），按 seq 排序。
  * 所以不管到达顺序如何，显示的结果都一样。
  */
@@ -72,7 +70,6 @@ export const useMessageStore = create<State>()((set) => ({
       const messages = [...byId.values()].sort((a, b) => a.seq - b.seq)
       const next: ConversationMessages = { ...current, ...extra, messages }
       if (extra?.syncSeq !== undefined) next.syncSeq = Math.max(current.syncSeq, extra.syncSeq)
-      if (extra?.threadsLoaded) next.threadsLoaded = { ...current.threadsLoaded, ...extra.threadsLoaded }
       return {
         byConversation: { ...state.byConversation, [conversationId]: next },
         pending: withoutConfirmed(state, conversationId, incoming.map((m) => m.clientMsgId)),
@@ -128,9 +125,3 @@ export function syncStep(syncSeq: number, eventSeq: number): SyncStep {
   if (eventSeq <= syncSeq) return 'applied'
   return 'gap'
 }
-
-/** 主列表只显示主消息 */
-export const rootsOf = (messages: Message[]) => messages.filter((m) => m.threadRootId === null)
-
-/** 某个回复串的回复，按发送顺序 */
-export const repliesOf = (messages: Message[], rootId: string) => messages.filter((m) => m.threadRootId === rootId)

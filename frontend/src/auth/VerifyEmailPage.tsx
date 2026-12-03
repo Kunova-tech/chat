@@ -22,12 +22,13 @@ export function VerifyEmailPage() {
     started.current = true
     verify.mutate(token, {
       onSuccess: () => {
-        const next = safeNext(localStorage.getItem('afterVerify'))
+        // 邮件链接里带的优先（可能在另一个浏览器或设备上打开），其次是注册时存在本机的
+        const next = safeNext(params.get('next') ?? localStorage.getItem('afterVerify'))
         localStorage.removeItem('afterVerify')
         navigate(next, { replace: true })
       },
     })
-  }, [token, verify, navigate])
+  }, [token, verify, navigate, params])
 
   if (token && !verify.isError) {
     return (

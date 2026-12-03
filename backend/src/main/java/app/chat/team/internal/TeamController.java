@@ -102,8 +102,8 @@ class TeamController {
     }
 
     @GetMapping("/api/invites/{token}")
-    InvitePreview preview(@PathVariable @Pattern(regexp = TOKEN) String token) {
-        return invites.preview(token);
+    InvitePreview preview(@AuthenticationPrincipal CurrentUser user, @PathVariable @Pattern(regexp = TOKEN) String token) {
+        return invites.preview(token, user == null ? null : user.id());
     }
 
     @PostMapping("/api/invites/{token}/accept")

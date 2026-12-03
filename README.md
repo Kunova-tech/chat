@@ -1,9 +1,10 @@
 # Chat
 
-和 Teams 差不多的团队聊天室：团队和频道、私聊和小群、回复串、表情、文件、搜索、通知，
+和 Teams 差不多的团队聊天室：团队和频道、私聊和小群、引用回复、表情、文件、搜索、通知，
 网页、手机 PWA 和 Windows 桌面版三端通用。
 
-完整计划和每个设计决定见 [docs/architecture.md](docs/architecture.md) 和 [docs/adr/](docs/adr/)。
+完整计划和每个设计决定见 [docs/architecture.md](docs/architecture.md) 和 [docs/adr/](docs/adr/)，
+每次改了什么见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 目录
 
@@ -69,7 +70,7 @@ cd frontend; npm test; npm run lint
 
 ### 端到端测试
 
-两个用户在两个浏览器里：注册、建团队、加入，然后发消息并 @对方、加表情、在回复串里回复、编辑、撤回，
+两个用户在两个浏览器里：注册、在欢迎页建团队或粘贴邀请链接加入，然后发消息并 @对方、加表情、引用回复、编辑、撤回，
 每一步检查另一边 **1 秒内** 看到。先按「本地跑起来」启动 Docker 服务和后端（前端没开会自动开）：
 
 ```powershell

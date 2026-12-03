@@ -29,7 +29,15 @@ export function RegisterPage() {
     e.preventDefault()
     if (!policy.data) return
     mutation.mutate(
-      { email, password, displayName, policyVersion: policy.data.version, locale: toLocale(i18n.language) },
+      {
+        email,
+        password,
+        displayName,
+        policyVersion: policy.data.version,
+        locale: toLocale(i18n.language),
+        // 从邀请链接来注册的：验证邮件里的链接会带上它，换了浏览器或设备打开邮件也能接着加入
+        next: next.startsWith('/invite/') ? next : undefined,
+      },
       {
         onSuccess: () => {
           // 验证邮件可能在新标签页打开，所以把「验证后去哪」存在本机

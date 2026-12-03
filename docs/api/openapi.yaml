@@ -332,11 +332,10 @@ paths:
         "409": { description: last_admin }
     delete:
       tags: [teams]
-      summary: 移除成员（管理员），或自己退出团队。最后一个管理员不能退出
+      summary: 移除成员（管理员），或自己退出团队。唯一的管理员退出时，管理员交给入队最早的成员（没有成员才轮到访客）；只剩自己时退出会删除整个团队
       responses:
         "204": { description: 已移除 }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "409": { description: last_admin }
 
   /api/teams/{teamId}/invites:
     parameters: [{ $ref: "#/components/parameters/TeamId" }]
@@ -388,7 +387,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/InviteToken" }]
     get:
       tags: [invites]
-      summary: 邀请预览：团队名和邀请人。不需要登录
+      summary: 邀请预览：团队名和邀请人。不需要登录；登录了会告诉你是不是已经在这个团队里
       security: []
       responses:
         "200":
@@ -588,7 +587,7 @@ paths:
               properties:
                 clientMsgId: { type: string, format: uuid }
                 body: { type: string, minLength: 1, maxLength: 4000, description: 纯文本，前端按文字显示，不解析 HTML }
-                threadRootId: { type: string, format: uuid, description: 回复某条主消息时填。回复不能再被回复 }
+                replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted）。回复直接显示在聊天里" }
                 mentionIds:
                   type: array
                   maxItems: 50
@@ -664,23 +663,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
         "403": { description: not_author }
-
-  /api/messages/{messageId}/replies:
-    parameters: [{ $ref: "#/components/parameters/MessageId" }]
-    get:
-      tags: [messages]
-      summary: 回复串：某条主消息下的回复，按 seq 升序。第一版最多返回最早的 500 条
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [messages, hasMore]
-                properties:
-                  messages: { type: array, items: { $ref: "#/components/schemas/Message" } }
-                  hasMore: { type: boolean }
 
   /api/messages/{messageId}/reactions:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
@@ -809,6 +791,10 @@ components:
         displayName: { type: string, minLength: 1, maxLength: 64 }
         policyVersion: { type: string, description: 用户勾选同意的隐私政策版本 }
         locale: { type: string, enum: [zh-CN, en] }
+        next:
+          type: string
+          pattern: "^/invite/[A-Za-z0-9_-]{16,128}$"
+          description: 从邀请链接来注册时填。验证邮件里的链接会带上它，验证后回到邀请页（换设备打开邮件也行）
 
     LoginRequest:
       type: object
@@ -905,12 +891,14 @@ components:
 
     InvitePreview:
       type: object
-      required: [teamName, inviterName, role, memberCount]
+      required: [teamName, inviterName, role, memberCount, teamId]
       properties:
         teamName: { type: string }
         inviterName: { type: string }
         role: { type: string, enum: [member, guest] }
         memberCount: { type: integer }
+        teamId: { type: string, format: uuid }
+        alreadyMember: { type: [boolean, "null"], description: 当前登录的人是不是已经在团队里；没登录时为 null }
 
     Conversation:
       type: object
@@ -936,18 +924,25 @@ components:
 
     Message:
       type: object
-      required: [id, conversationId, seq, updatedSeq, senderId, clientMsgId, body, replyCount, mentionIds, mentionsAll, reactions, createdAt]
+      required: [id, conversationId, seq, updatedSeq, senderId, clientMsgId, body, mentionIds, mentionsAll, reactions, createdAt]
       properties:
         id: { type: string, format: uuid }
         conversationId: { type: string, format: uuid }
         seq: { type: integer, format: int64, description: 创建时的编号，永远不变 }
-        updatedSeq: { type: integer, format: int64, description: 最后一次变化（编辑、撤回、表情、新回复）的编号 }
+        updatedSeq: { type: integer, format: int64, description: 最后一次变化（编辑、撤回、表情）的编号 }
         senderId: { type: string, format: uuid }
         clientMsgId: { type: string, format: uuid }
         body: { type: string }
-        threadRootId: { type: [string, "null"], format: uuid, description: 是回复时，指向主消息 }
-        replyCount: { type: integer, description: 主消息下有几条回复（不含撤回的） }
-        lastReplyAt: { type: [string, "null"], format: date-time }
+        replyToId: { type: [string, "null"], format: uuid, description: 是引用回复时，指向被回复的消息 }
+        replyTo:
+          type: [object, "null"]
+          description: 被回复消息的预览（发这条回复时读到的状态）。原消息之后被编辑或撤回，客户端用本地的最新版本显示
+          required: [id, senderId, body, deleted]
+          properties:
+            id: { type: string, format: uuid }
+            senderId: { type: string, format: uuid }
+            body: { type: string, description: 最多 200 字；撤回后为空字符串 }
+            deleted: { type: boolean }
         mentionIds: { type: array, items: { type: string, format: uuid } }
         mentionsAll: { type: boolean }
         reactions:

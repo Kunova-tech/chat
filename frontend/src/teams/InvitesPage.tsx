@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router'
 import { useCreateInvite, useInvites, useRevokeInvite, type CreateInviteInput } from '../api/teams'
@@ -107,12 +107,14 @@ function CreateInviteDialog({ teamId, open, onClose }: { teamId: string; open: b
   const { t } = useTranslation()
   const create = useCreateInvite(teamId)
   const [form, setForm] = useState<CreateInviteInput>({ role: 'member', expiresInHours: 24 * 7, maxUses: null })
-  const [copied, setCopied] = useState(false)
+  // copied：真的复制上了；manual：浏览器不让复制，已选中链接，请用户自己按 Ctrl+C
+  const [copied, setCopied] = useState<'copied' | 'manual' | null>(null)
+  const linkInput = useRef<HTMLInputElement>(null)
   const url = create.data?.url
 
   function close() {
     create.reset()
-    setCopied(false)
+    setCopied(null)
     onClose()
   }
 
@@ -123,8 +125,10 @@ function CreateInviteDialog({ teamId, open, onClose }: { teamId: string; open: b
 
   async function copy() {
     if (!url) return
-    await copyText(url)
-    setCopied(true)
+    if (await copyText(url)) return setCopied('copied')
+    setCopied('manual')
+    linkInput.current?.focus()
+    linkInput.current?.select()
   }
 
   if (url) {
@@ -137,12 +141,25 @@ function CreateInviteDialog({ teamId, open, onClose }: { teamId: string; open: b
       >
         <p className="dialog-text">{t('teams.invites.readyBody')}</p>
         <div className="copy-field">
-          <input className="input" readOnly value={url} aria-label={t('teams.invites.title')} onFocus={(e) => e.target.select()} />
+          <input
+            ref={linkInput}
+            className="input"
+            readOnly
+            value={url}
+            aria-label={t('teams.invites.title')}
+            aria-describedby={copied === 'manual' ? 'invite-copy-manual' : undefined}
+            onFocus={(e) => e.target.select()}
+          />
           <Button variant="quiet" onClick={copy}>
-            {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied ? t('teams.invites.copied') : t('teams.invites.copy')}
+            {copied === 'copied' ? <CheckIcon /> : <CopyIcon />}
+            {copied === 'copied' ? t('teams.invites.copied') : t('teams.invites.copy')}
           </Button>
         </div>
+        {copied === 'manual' && (
+          <p className="field-hint" id="invite-copy-manual" role="status">
+            {t('teams.invites.copyManual')}
+          </p>
+        )}
       </Dialog>
     )
   }

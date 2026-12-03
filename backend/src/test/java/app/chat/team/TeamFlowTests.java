@@ -76,8 +76,13 @@ class TeamFlowTests extends IntegrationTest {
         assertThat(preview.status()).isEqualTo(200);
         assertThat(preview.json().path("teamName").asString()).isEqualTo("Studio");
         assertThat(preview.json().path("inviterName").asString()).isEqualTo("Owner");
+        // 没登录时不知道是谁
+        assertThat(preview.json().path("alreadyMember").isNull()).isTrue();
+        // 用已经在团队里的账号打开，页面要能告诉他「你已经在里面了」
+        assertThat(owner.get("/api/invites/" + token).json().path("alreadyMember").asBoolean()).isTrue();
 
         var newcomer = signedUp(uniqueEmail("newcomer"), "Newcomer");
+        assertThat(newcomer.get("/api/invites/" + token).json().path("alreadyMember").asBoolean()).isFalse();
         var joined = newcomer.post("/api/invites/" + token + "/accept", null);
         assertThat(joined.status()).isEqualTo(200);
         assertThat(joined.json().path("role").asString()).isEqualTo("member");
@@ -182,7 +187,6 @@ class TeamFlowTests extends IntegrationTest {
 
         assertThat(owner.patch("/api/teams/" + teamId + "/members/" + ownerId, Map.of("role", "member")).code())
             .isEqualTo("last_admin");
-        assertThat(owner.delete("/api/teams/" + teamId + "/members/" + ownerId).code()).isEqualTo("last_admin");
 
         var other = signedUp(uniqueEmail("other"), "Other");
         other.post("/api/invites/" + tokenOf(inviteUrl(owner, teamId, "member", null)) + "/accept", null);
@@ -193,6 +197,53 @@ class TeamFlowTests extends IntegrationTest {
         assertThat(owner.patch("/api/teams/" + teamId + "/members/" + ownerId, Map.of("role", "member")).status())
             .isEqualTo(200);
         assertThat(owner.get("/api/teams/" + teamId).json().path("role").asString()).isEqualTo("member");
+    }
+
+    @Test
+    void whenTheOnlyAdminLeavesTheLongestStandingMemberTakesOver() {
+        var owner = signedUp(uniqueEmail("owner"), "Owner");
+        var teamId = createTeam(owner, "Handover");
+        var ownerId = owner.get("/api/me").json().path("id").asString();
+        // 访客最早进来，但接手的是成员里入队最早的
+        var guest = signedUp(uniqueEmail("guest"), "Guest");
+        guest.post("/api/invites/" + tokenOf(inviteUrl(owner, teamId, "guest", null)) + "/accept", null);
+        var memberToken = tokenOf(inviteUrl(owner, teamId, "member", null));
+        var first = signedUp(uniqueEmail("first"), "First");
+        first.post("/api/invites/" + memberToken + "/accept", null);
+        var second = signedUp(uniqueEmail("second"), "Second");
+        second.post("/api/invites/" + memberToken + "/accept", null);
+
+        assertThat(owner.delete("/api/teams/" + teamId + "/members/" + ownerId).status()).isEqualTo(204);
+        assertThat(owner.get("/api/teams/" + teamId).code()).isEqualTo("team_not_found");
+        assertThat(first.get("/api/teams/" + teamId).json().path("role").asString()).isEqualTo("admin");
+        assertThat(second.get("/api/teams/" + teamId).json().path("role").asString()).isEqualTo("member");
+        assertThat(guest.get("/api/teams/" + teamId).json().path("role").asString()).isEqualTo("guest");
+    }
+
+    @Test
+    void whenOnlyGuestsAreLeftTheLongestStandingGuestTakesOver() {
+        var owner = signedUp(uniqueEmail("owner"), "Owner");
+        var teamId = createTeam(owner, "Guests");
+        var ownerId = owner.get("/api/me").json().path("id").asString();
+        var guest = signedUp(uniqueEmail("guest"), "Guest");
+        guest.post("/api/invites/" + tokenOf(inviteUrl(owner, teamId, "guest", null)) + "/accept", null);
+
+        assertThat(owner.delete("/api/teams/" + teamId + "/members/" + ownerId).status()).isEqualTo(204);
+        assertThat(guest.get("/api/teams/" + teamId).json().path("role").asString()).isEqualTo("admin");
+    }
+
+    @Test
+    void theOnlyMemberLeavingDeletesTheTeam() {
+        var owner = signedUp(uniqueEmail("owner"), "Owner");
+        var teamId = createTeam(owner, "Solo");
+        var ownerId = owner.get("/api/me").json().path("id").asString();
+        var token = tokenOf(inviteUrl(owner, teamId, "member", null));
+
+        assertThat(owner.delete("/api/teams/" + teamId + "/members/" + ownerId).status()).isEqualTo(204);
+        assertThat(owner.get("/api/teams").json().size()).isZero();
+        assertThat(owner.get("/api/teams/" + teamId).code()).isEqualTo("team_not_found");
+        // 团队的邀请链接也跟着没了
+        assertThat(client().get("/api/invites/" + token).status()).isEqualTo(410);
     }
 
     @Test

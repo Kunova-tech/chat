@@ -12,9 +12,8 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon, LockIcon } from '../ui/icons'
-import { Bubble, MessageItem, MessageText } from './MessageItem'
-import { mentionTokens } from './messageFormat'
-import { rootsOf, useMessageStore, type PendingMessage } from './messageStore'
+import { Bubble, MessageItem, Quote } from './MessageItem'
+import { useMessageStore, type PendingMessage } from './messageStore'
 import { othersIn, useMemberMap, type MemberMap } from './names'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
@@ -29,20 +28,17 @@ interface Props {
   team: Team
   conversation: Conversation
   title: string
-  onOpenThread: (rootId: string) => void
 }
 
-export function MessageList({ team, conversation: c, title, onOpenThread }: Props) {
+export function MessageList({ team, conversation: c, title }: Props) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
   const members = useMemberMap(team.id)
   const entry = useMessageStore((s) => s.byConversation[c.id])
-  const allPending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
-  const pending = useMemo(() => allPending.filter((p) => p.threadRootId === null), [allPending])
+  const pending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
   const all = entry?.messages
-  // 主列表只有主消息；回复在回复串面板里
-  const messages = useMemo(() => rootsOf(all ?? []), [all])
+  const messages = useMemo(() => all ?? [], [all])
   const [activeId, setActiveId] = useState<string | null>(null)
   const loaded = entry?.loaded ?? false
   const [loadError, setLoadError] = useState<unknown>(null)
@@ -198,7 +194,6 @@ export function MessageList({ team, conversation: c, title, onOpenThread }: Prop
         message={m}
         grouped={grouped}
         members={members}
-        onOpenThread={onOpenThread}
         active={activeId === m.id}
         onActivate={setActiveId}
       />,
@@ -276,7 +271,10 @@ export function PendingRow({ pending: p, members }: { pending: PendingMessage; m
     )
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p.createdAt} lang={i18n.language} below={status} dim>
-      <MessageText body={p.body} tokens={mentionTokens(p, members, me.id, t)} />
+      {p.replyToId && (
+        <Quote conversationId={p.conversationId} replyToId={p.replyToId} preview={null} members={members} />
+      )}
+      {p.body}
     </Bubble>
   )
 }

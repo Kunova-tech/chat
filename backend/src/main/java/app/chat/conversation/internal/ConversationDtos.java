@@ -28,7 +28,7 @@ final class ConversationDtos {
     record AddMembersRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
     }
 
-    record SendRequest(@NotNull UUID clientMsgId, @NotBlank @Size(max = 4000) String body, UUID threadRootId,
+    record SendRequest(@NotNull UUID clientMsgId, @NotBlank @Size(max = 4000) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll) {
     }
 
@@ -56,14 +56,28 @@ final class ConversationDtos {
         }
     }
 
+    /** 回复里引用的原消息：谁发的、开头一段。撤回了的话 body 为空、deleted 为 true，不再露出内容 */
+    record ReplyPreview(UUID id, UUID senderId, String body, boolean deleted) {
+
+        static final int MAX = 200;
+
+        static ReplyPreview of(MessageRow row) {
+            if (row.deleted()) {
+                return new ReplyPreview(row.id(), row.senderId(), "", true);
+            }
+            var body = row.body().length() > MAX ? row.body().substring(0, MAX) : row.body();
+            return new ReplyPreview(row.id(), row.senderId(), body, false);
+        }
+    }
+
     record Message(UUID id, UUID conversationId, long seq, long updatedSeq, UUID senderId, UUID clientMsgId,
-                   String body, UUID threadRootId, int replyCount, Instant lastReplyAt, List<UUID> mentionIds,
+                   String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, Instant editedAt, Instant deletedAt,
                    Instant createdAt) {
 
-        static Message of(MessageRow row, List<UUID> mentionIds, List<Reaction> reactions) {
+        static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions) {
             return new Message(row.id(), row.conversationId(), row.seq(), row.updatedSeq(), row.senderId(),
-                row.clientMsgId(), row.body(), row.threadRootId(), row.replyCount(), row.lastReplyAt(),
+                row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, row.editedAt(), row.deletedAt(), row.createdAt());
         }

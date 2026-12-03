@@ -35,6 +35,7 @@ export interface RegisterInput {
   displayName: string
   policyVersion: string
   locale: 'zh-CN' | 'en'
+  next?: string
 }
 
 export const register = (input: RegisterInput) => post<void>('/api/auth/register', input)

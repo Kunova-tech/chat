@@ -46,6 +46,9 @@ export interface InvitePreview {
   inviterName: string
   role: Exclude<Role, 'admin'>
   memberCount: number
+  teamId: string
+  /** 登录了才有：现在登录的账号是不是已经在这个团队里 */
+  alreadyMember: boolean | null
 }
 
 export type ConversationType = 'channel' | 'group' | 'dm'
@@ -77,6 +80,13 @@ export interface Reaction {
   userIds: string[]
 }
 
+export interface ReplyPreview {
+  id: string
+  senderId: string
+  body: string
+  deleted: boolean
+}
+
 export interface Message {
   id: string
   conversationId: string
@@ -88,9 +98,9 @@ export interface Message {
   clientMsgId: string
   /** 撤回后是空字符串 */
   body: string
-  threadRootId: string | null
-  replyCount: number
-  lastReplyAt: string | null
+  /** 回复了哪条消息；replyTo 是它的预览（谁发的、开头一段，撤回了就只剩 deleted） */
+  replyToId: string | null
+  replyTo: ReplyPreview | null
   mentionIds: string[]
   mentionsAll: boolean
   reactions: Reaction[]

@@ -131,6 +131,11 @@ class TeamRepository implements TeamMembership {
             .param("team", teamId).param("user", userId).param("role", role.value()).update();
     }
 
+    /** 团队的频道、消息、邀请等都跟着删（外键 ON DELETE CASCADE） */
+    void delete(UUID teamId) {
+        jdbc.sql("DELETE FROM teams WHERE id = :team").param("team", teamId).update();
+    }
+
     void removeMember(UUID teamId, UUID userId) {
         jdbc.sql("DELETE FROM team_members WHERE team_id = :team AND user_id = :user")
             .param("team", teamId).param("user", userId).update();

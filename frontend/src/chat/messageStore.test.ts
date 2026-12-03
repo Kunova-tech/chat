@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../api/types'
 import { uuid } from '../lib/uuid'
-import { repliesOf, rootsOf, syncStep, useMessageStore } from './messageStore'
+import { syncStep, useMessageStore } from './messageStore'
 
 const msg = (seq: number, clientMsgId = `c${seq}`, change: Partial<Message> = {}): Message => ({
   id: `m${seq}`,
@@ -11,9 +11,8 @@ const msg = (seq: number, clientMsgId = `c${seq}`, change: Partial<Message> = {}
   senderId: 'u1',
   clientMsgId,
   body: `message ${seq}`,
-  threadRootId: null,
-  replyCount: 0,
-  lastReplyAt: null,
+  replyToId: null,
+  replyTo: null,
   mentionIds: [],
   mentionsAll: false,
   reactions: [],
@@ -27,7 +26,7 @@ const pending = (clientMsgId: string) => ({
   clientMsgId,
   conversationId: 'conv',
   body: clientMsgId,
-  threadRootId: null,
+  replyToId: null,
   mentionIds: [],
   mentionsAll: false,
   createdAt: '',
@@ -73,12 +72,6 @@ describe('message store', () => {
     store.advance('conv', 4)
     store.merge('conv', [], { syncSeq: 3 })
     expect(useMessageStore.getState().byConversation.conv.syncSeq).toBe(6)
-  })
-
-  it('separates the main list from thread replies', () => {
-    const all = [msg(1), msg(2, 'c2', { threadRootId: 'm1' }), msg(3), msg(4, 'c4', { threadRootId: 'm1' })]
-    expect(rootsOf(all).map((m) => m.seq)).toEqual([1, 3])
-    expect(repliesOf(all, 'm1').map((m) => m.seq)).toEqual([2, 4])
   })
 
   it('decides what to do with a numbered event', () => {

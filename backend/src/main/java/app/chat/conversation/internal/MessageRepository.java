@@ -19,8 +19,7 @@ import org.springframework.stereotype.Repository;
 class MessageRepository {
 
     record MessageRow(UUID id, UUID teamId, UUID conversationId, long seq, long updatedSeq, UUID senderId,
-                      UUID clientMsgId, String body, UUID threadRootId, int replyCount, Instant lastReplyAt,
-                      boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt) {
+                      UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt) {
 
         boolean deleted() {
             return deletedAt != null;
@@ -31,8 +30,8 @@ class MessageRepository {
     }
 
     private static final String SELECT = """
-        SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, thread_root_id,
-               reply_count, last_reply_at, mentions_all, edited_at, deleted_at, created_at
+        SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, reply_to_id,
+               mentions_all, edited_at, deleted_at, created_at
         FROM messages
         """;
 
@@ -85,16 +84,16 @@ class MessageRepository {
     }
 
     MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
-                      UUID threadRootId, boolean mentionsAll) {
+                      UUID replyToId, boolean mentionsAll) {
         var id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO messages (id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body,
-                                      thread_root_id, mentions_all)
+                                      reply_to_id, mentions_all)
                 VALUES (:id, :team, :c, :seq, :seq, :sender, :client, :body, :root, :all)
                 """)
             .param("id", id).param("team", teamId).param("c", conversationId).param("seq", seq)
             .param("sender", senderId).param("client", clientMsgId).param("body", body)
-            .param("root", threadRootId).param("all", mentionsAll)
+            .param("root", replyToId).param("all", mentionsAll)
             .update();
         return findById(id).orElseThrow();
     }
@@ -122,31 +121,19 @@ class MessageRepository {
         jdbc.sql("UPDATE messages SET updated_seq = :seq WHERE id = :id").param("id", id).param("seq", seq).update();
     }
 
-    /** 主消息的回复数变了（新回复 +1，回复被撤回 -1）。 */
-    void touchThreadRoot(UUID rootId, int delta, long seq) {
-        jdbc.sql("""
-                UPDATE messages
-                SET reply_count = greatest(reply_count + :delta, 0),
-                    last_reply_at = CASE WHEN :delta > 0 THEN now() ELSE last_reply_at END,
-                    updated_seq = :seq
-                WHERE id = :id
-                """)
-            .param("id", rootId).param("delta", delta).param("seq", seq).update();
-    }
-
-    /** 最新的 limit 条主消息，按 seq 降序。 */
-    List<MessageRow> latestRoots(UUID conversationId, int limit) {
+    /** 最新的 limit 条消息，按 seq 降序。 */
+    List<MessageRow> latest(UUID conversationId, int limit) {
         return jdbc.sql(SELECT + """
-                 WHERE conversation_id = :c AND thread_root_id IS NULL ORDER BY seq DESC LIMIT :limit
+                 WHERE conversation_id = :c ORDER BY seq DESC LIMIT :limit
                 """)
             .param("c", conversationId).param("limit", limit)
             .query(MessageRepository::map).list();
     }
 
-    /** seq 比 before 小的 limit 条主消息，按 seq 降序。 */
-    List<MessageRow> rootsBefore(UUID conversationId, long before, int limit) {
+    /** seq 比 before 小的 limit 条消息，按 seq 降序。 */
+    List<MessageRow> before(UUID conversationId, long before, int limit) {
         return jdbc.sql(SELECT + """
-                 WHERE conversation_id = :c AND thread_root_id IS NULL AND seq < :before ORDER BY seq DESC LIMIT :limit
+                 WHERE conversation_id = :c AND seq < :before ORDER BY seq DESC LIMIT :limit
                 """)
             .param("c", conversationId).param("before", before).param("limit", limit)
             .query(MessageRepository::map).list();
@@ -162,10 +149,15 @@ class MessageRepository {
             .query(MessageRepository::map).list();
     }
 
-    List<MessageRow> replies(UUID rootId, int limit) {
-        return jdbc.sql(SELECT + " WHERE thread_root_id = :root ORDER BY seq LIMIT :limit")
-            .param("root", rootId).param("limit", limit)
-            .query(MessageRepository::map).list();
+    /** 被回复的消息（引用里要显示），一次查完 */
+    Map<UUID, MessageRow> findByIds(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var result = new HashMap<UUID, MessageRow>();
+        jdbc.sql(SELECT + " WHERE id IN (:ids)").param("ids", ids)
+            .query(MessageRepository::map).list().forEach(r -> result.put(r.id(), r));
+        return result;
     }
 
     // ---- 表情 ----
@@ -243,9 +235,7 @@ class MessageRepository {
             rs.getObject("sender_id", UUID.class),
             rs.getObject("client_msg_id", UUID.class),
             rs.getString("body"),
-            rs.getObject("thread_root_id", UUID.class),
-            rs.getInt("reply_count"),
-            instant(rs, "last_reply_at"),
+            rs.getObject("reply_to_id", UUID.class),
             rs.getBoolean("mentions_all"),
             instant(rs, "edited_at"),
             instant(rs, "deleted_at"),

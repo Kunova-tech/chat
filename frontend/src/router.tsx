@@ -17,6 +17,7 @@ import { JoinPage } from './teams/JoinPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { ProfilePage } from './profile/ProfilePage'
+import { WelcomePage } from './teams/WelcomePage'
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <GuestOnly><LoginPage /></GuestOnly> },
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/teams/new', element: <CreateTeamPage /> },
       { path: '/profile', element: <ProfilePage /> },
+      { path: '/welcome', element: <WelcomePage /> },
       {
         path: '/t/:teamId',
         element: <TeamGate />,

@@ -1,6 +1,8 @@
 package app.chat.identity.internal;
 
 import app.chat.shared.mail.MailMessage;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
@@ -15,8 +17,10 @@ class AuthEmails {
         this.publicUrl = publicUrl.replaceAll("/+$", "");
     }
 
-    MailMessage verify(String to, String name, String locale, String token) {
-        var link = publicUrl + "/verify-email?token=" + token;
+    /** next：验证后要去的页面（只会是邀请链接），换了设备或浏览器打开邮件也能接着加入团队 */
+    MailMessage verify(String to, String name, String locale, String token, String next) {
+        var link = publicUrl + "/verify-email?token=" + token
+            + (next == null ? "" : "&next=" + URLEncoder.encode(next, StandardCharsets.UTF_8));
         return zh(locale)
             ? build(to, "验证你的邮箱", name + "，你好：",
                 "点下面的按钮验证邮箱，完成注册。链接 24 小时内有效。", "验证邮箱", link,

@@ -59,7 +59,8 @@ class AccountService {
     }
 
     @Transactional
-    void register(String rawEmail, String password, String displayName, String acceptedPolicy, String locale) {
+    void register(String rawEmail, String password, String displayName, String acceptedPolicy, String locale,
+                  String next) {
         if (!policyVersion.equals(acceptedPolicy)) {
             throw new ApiException(HttpStatus.CONFLICT, "policy_outdated", "Privacy policy has changed");
         }
@@ -72,7 +73,7 @@ class AccountService {
                 mailer.send(emails.alreadyRegistered(email, user.displayName(), user.locale()));
             } else {
                 var token = tokens.issue(user.id(), Purpose.verify_email, VERIFY_TTL);
-                mailer.send(emails.verify(email, user.displayName(), user.locale(), token));
+                mailer.send(emails.verify(email, user.displayName(), user.locale(), token, next));
             }
             return;
         }
@@ -80,7 +81,7 @@ class AccountService {
         var id = users.insert(email, encoder.encode(password), name, lang);
         consents.accept(id, policyVersion);
         var token = tokens.issue(id, Purpose.verify_email, VERIFY_TTL);
-        mailer.send(emails.verify(email, name, lang, token));
+        mailer.send(emails.verify(email, name, lang, token, next));
     }
 
     @Transactional
@@ -89,7 +90,7 @@ class AccountService {
             .filter(user -> !user.verified())
             .ifPresent(user -> {
                 var token = tokens.issue(user.id(), Purpose.verify_email, VERIFY_TTL);
-                mailer.send(emails.verify(user.email(), user.displayName(), user.locale(), token));
+                mailer.send(emails.verify(user.email(), user.displayName(), user.locale(), token, null));
             });
     }
 

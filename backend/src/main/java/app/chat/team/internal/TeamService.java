@@ -11,6 +11,7 @@ import app.chat.team.internal.TeamDtos.Member;
 import app.chat.team.internal.TeamDtos.Team;
 import app.chat.team.internal.TeamRepository.TeamRow;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -94,7 +95,10 @@ class TeamService {
             .filter(m -> m.userId().equals(targetId)).findFirst().orElseThrow();
     }
 
-    /** 管理员移除别人，或者任何人自己退出。 */
+    /**
+     * 管理员移除别人，或者任何人自己退出。团队里只剩自己时退出就是删除团队（页面上会先确认）。
+     * 唯一的管理员退出时，管理员交给入队最早的人（先找成员，没有成员才找访客），团队总有一个管理员。
+     */
     @Transactional
     void removeMember(UUID teamId, UUID actorId, UUID targetId) {
         var actor = requireMember(teamId, actorId);
@@ -103,11 +107,26 @@ class TeamService {
         }
         teams.lock(teamId);
         var target = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
+        if (actorId.equals(targetId) && teams.memberCount(teamId) == 1) {
+            events.publishEvent(new MemberRemoved(teamId, targetId));
+            teams.delete(teamId);
+            return;
+        }
         if (target == Role.ADMIN && teams.adminCount(teamId) <= 1) {
-            throw lastAdmin();
+            // 只有自己退出会走到这里：移除别人的人本身是管理员，管理员至少有两个
+            var successor = successor(teamId, targetId).orElseThrow(TeamService::lastAdmin);
+            teams.setRole(teamId, successor, Role.ADMIN);
         }
         teams.removeMember(teamId, targetId);
         events.publishEvent(new MemberRemoved(teamId, targetId));
+    }
+
+    /** 唯一的管理员走了以后接手的人：入队最早的成员，没有成员就是入队最早的访客 */
+    private Optional<UUID> successor(UUID teamId, UUID leavingId) {
+        var others = teams.members(teamId).stream().filter(m -> !m.userId().equals(leavingId)).toList();
+        return others.stream().filter(m -> m.role() == Role.MEMBER).findFirst()
+            .or(() -> others.stream().findFirst())
+            .map(TeamRepository.MemberRow::userId);
     }
 
     TeamRow requireMember(UUID teamId, UUID userId) {

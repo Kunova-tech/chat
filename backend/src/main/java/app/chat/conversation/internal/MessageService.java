@@ -2,6 +2,7 @@ package app.chat.conversation.internal;
 
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
+import app.chat.conversation.internal.ConversationDtos.ReplyPreview;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.realtime.EventPusher;
@@ -16,15 +17,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 发消息、回复、编辑、撤回、表情回应、读消息。不把消息内容写进日志（ADR-0011）。
+ * 发消息（可以引用一条消息作为回复）、编辑、撤回、表情回应、读消息。不把消息内容写进日志（ADR-0011）。
  *
- * <p>所有改动都从会话的同一个计数器取号（ADR-0004）：新消息的号是它的 seq，编辑、撤回、表情、新回复的号写进
+ * <p>所有改动都从会话的同一个计数器取号（ADR-0004）：新消息的号是它的 seq，编辑、撤回、表情的号写进
  * 消息的 updated_seq。断线补拉按 updated_seq 拉，离线期间的改动一条不少（docs/events.md）。
  */
 @Service
@@ -35,7 +37,6 @@ class MessageService {
 
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
-    static final int MAX_REPLIES = 500;
     /** 表情回应只能用这几个，前端的选择器也只有这几个 */
     static final Set<String> EMOJI = Set.of("👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀");
 
@@ -58,7 +59,7 @@ class MessageService {
      * 发消息或回复。同一个 clientMsgId 重发时返回已有的那条（ADR-0005）。两个请求同时到达时，后插入的那个
      * 撞上唯一约束，整个事务回滚（拿到的 seq 也一起回滚，不会留下空号），再读出先插入的那条。
      */
-    SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID threadRootId,
+    SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll) {
         var existing = messages.findByClientId(senderId, clientMsgId);
         if (existing.isPresent()) {
@@ -67,29 +68,24 @@ class MessageService {
         try {
             return tx.execute(status -> {
                 var conversation = conversations.requireMember(conversationId, senderId);
-                MessageRow root = null;
-                if (threadRootId != null) {
-                    root = messages.findById(threadRootId)
-                        .filter(r -> r.conversationId().equals(conversationId) && r.threadRootId() == null)
-                        .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "invalid_thread",
-                            "Replies go under a top-level message of the same conversation"));
-                    if (root.deleted()) {
+                if (replyToId != null) {
+                    var original = messages.findById(replyToId)
+                        .filter(r -> r.conversationId().equals(conversationId))
+                        .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "invalid_reply",
+                            "You can only reply to a message in the same conversation"));
+                    if (original.deleted()) {
                         throw messageDeleted();
                     }
                 }
                 long seq = messages.nextSeq(conversationId);
                 var row = messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
-                    threadRootId, mentionsAll && conversation.isChannel());
+                    replyToId, mentionsAll && conversation.isChannel());
                 saveMentions(row, conversation, senderId, mentionIds);
                 // 自己发的消息不算未读
                 conversationRows.markRead(conversationId, senderId, seq);
                 var recipients = conversationRows.memberIds(conversationId);
                 var message = view(row);
                 pusher.push(recipients, RealtimeEvent.of("message.created", conversationId, seq, message));
-                if (root != null) {
-                    messages.touchThreadRoot(root.id(), 1, seq);
-                    pushUpdated(recipients, root.id(), seq);
-                }
                 return new SendResult(message, true);
             });
         } catch (DuplicateKeyException e) {
@@ -120,7 +116,7 @@ class MessageService {
         });
     }
 
-    /** 撤回自己的消息：正文、表情、提及都清掉，行留着。是回复的话，主消息的回复数减一。 */
+    /** 撤回自己的消息：正文、表情、提及都清掉，行留着。引用它的回复以后只显示「已撤回」。 */
     Message recall(UUID messageId, UUID userId) {
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
@@ -130,13 +126,7 @@ class MessageService {
             }
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.markDeleted(messageId, seq);
-            var recipients = conversationRows.memberIds(current.conversationId());
-            var result = pushUpdated(recipients, messageId, seq);
-            if (current.threadRootId() != null) {
-                messages.touchThreadRoot(current.threadRootId(), -1, seq);
-                pushUpdated(recipients, current.threadRootId(), seq);
-            }
-            return result;
+            return pushUpdated(conversationRows.memberIds(current.conversationId()), messageId, seq);
         });
     }
 
@@ -178,20 +168,12 @@ class MessageService {
             return new MessagePage(views(page), hasMore, syncSeq);
         }
         var rows = new ArrayList<>(before != null
-            ? messages.rootsBefore(conversationId, before, size + 1)
-            : messages.latestRoots(conversationId, size + 1));
+            ? messages.before(conversationId, before, size + 1)
+            : messages.latest(conversationId, size + 1));
         boolean hasMore = rows.size() > size;
         var page = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
         Collections.reverse(page);
         return new MessagePage(views(page), hasMore, before == null ? upTo : null);
-    }
-
-    MessagePage replies(UUID rootId, UUID userId) {
-        var root = messages.findById(rootId).orElseThrow(MessageService::notFound);
-        conversations.requireMember(root.conversationId(), userId);
-        var rows = messages.replies(rootId, MAX_REPLIES + 1);
-        boolean hasMore = rows.size() > MAX_REPLIES;
-        return new MessagePage(views(rows.subList(0, Math.min(MAX_REPLIES, rows.size()))), hasMore, null);
     }
 
     // ---- 内部 ----
@@ -241,7 +223,13 @@ class MessageService {
         var ids = rows.stream().map(MessageRow::id).toList();
         var mentions = messages.mentionIds(ids);
         var reactions = messages.reactions(ids);
-        return rows.stream().map(r -> Message.of(r, mentions.get(r.id()), reactions.get(r.id()))).toList();
+        var originals = messages.findByIds(rows.stream().map(MessageRow::replyToId).filter(Objects::nonNull)
+            .collect(Collectors.toSet()));
+        return rows.stream().map(r -> {
+            var original = r.replyToId() == null ? null : originals.get(r.replyToId());
+            return Message.of(r, original == null ? null : ReplyPreview.of(original), mentions.get(r.id()),
+                reactions.get(r.id()));
+        }).toList();
     }
 
     private SendResult duplicate(MessageRow row, UUID conversationId, UUID senderId) {

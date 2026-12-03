@@ -25,10 +25,10 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   return children
 }
 
-/** 首页：去第一个团队，没有团队就去创建 */
+/** 首页：去第一个团队，没有团队就去欢迎页（加入或创建） */
 export function HomeRedirect() {
   const teams = useTeams()
   if (teams.isPending) return <FullPageLoading />
   const first = teams.data?.[0]
-  return <Navigate to={first ? `/t/${first.id}` : '/teams/new'} replace />
+  return <Navigate to={first ? `/t/${first.id}` : '/welcome'} replace />
 }

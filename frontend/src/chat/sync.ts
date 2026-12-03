@@ -5,7 +5,6 @@ import {
   addReaction,
   editMessage,
   fetchMessages,
-  fetchReplies,
   patchConversation,
   recallMessage,
   removeReaction,
@@ -41,20 +40,12 @@ export async function loadLatest(conversationId: string) {
   await catchUp(conversationId)
 }
 
-/** 往上翻历史（只翻主消息，回复在回复串里看） */
+/** 往上翻历史 */
 export async function loadOlder(conversationId: string) {
-  const oldest = store().byConversation[conversationId]?.messages.find((m) => m.threadRootId === null)?.seq
+  const oldest = store().byConversation[conversationId]?.messages[0]?.seq
   if (oldest === undefined) return
   const page = await fetchMessages(conversationId, { before: oldest, limit: PAGE })
   store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
-}
-
-/** 打开回复串：拉这条消息的全部回复。之后的新回复和变化靠推送和补拉 */
-export async function loadThread(conversationId: string, rootId: string) {
-  // 先让会话有同步位置，回复拉下来以后的变化才不会漏
-  await loadLatest(conversationId)
-  const page = await fetchReplies(rootId)
-  store().merge(conversationId, page.messages, { threadsLoaded: { [rootId]: true } })
 }
 
 const running = new Map<string, Promise<void>>()
@@ -126,7 +117,7 @@ export async function resyncAll() {
   await Promise.allSettled(ids.map(catchUp))
 }
 
-export async function edit(message: Message, change: Omit<Outgoing, 'threadRootId'>) {
+export async function edit(message: Message, change: Omit<Outgoing, 'replyToId'>) {
   accept(await editMessage(message.id, change))
 }
 
@@ -149,7 +140,7 @@ export function send(conversationId: string, message: Outgoing) {
     clientMsgId: uuid(),
     conversationId,
     body: message.body,
-    threadRootId: message.threadRootId ?? null,
+    replyToId: message.replyToId ?? null,
     mentionIds: message.mentionIds ?? [],
     mentionsAll: message.mentionsAll ?? false,
     createdAt: new Date().toISOString(),
@@ -185,7 +176,7 @@ async function attempt(p: PendingMessage) {
     if (!still || still.status !== 'sending') return
     const message = await sendMessage(p.conversationId, p.clientMsgId, {
       body: p.body,
-      threadRootId: p.threadRootId,
+      replyToId: p.replyToId,
       mentionIds: p.mentionIds,
       mentionsAll: p.mentionsAll,
     })

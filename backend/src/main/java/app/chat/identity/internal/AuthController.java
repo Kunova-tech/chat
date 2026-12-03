@@ -48,7 +48,8 @@ class AuthController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     void register(@Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
         throttle.checkMail(AccountService.normalizeEmail(body.email()), request.getRemoteAddr());
-        accounts.register(body.email(), body.password(), body.displayName(), body.policyVersion(), body.locale());
+        accounts.register(body.email(), body.password(), body.displayName(), body.policyVersion(), body.locale(),
+            body.next());
     }
 
     @PostMapping("/api/auth/resend-verification")

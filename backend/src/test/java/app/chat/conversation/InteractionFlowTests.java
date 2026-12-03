@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 冲刺 3：回复串、表情、编辑、撤回、@提及、置顶、个人资料。
+ * 冲刺 3：引用回复、表情、编辑、撤回、@提及、置顶、个人资料。
  * 验收标准是「每个操作另一台设备 1 秒内看到」，所以推送都用 withinOneSecond 等。
  */
 class InteractionFlowTests extends IntegrationTest {
@@ -60,36 +60,40 @@ class InteractionFlowTests extends IntegrationTest {
     }
 
     @Test
-    void repliesFormAThreadUnderTheirRootMessage() throws Exception {
+    void repliesShowInTheChatWithAQuoteOfTheOriginal() throws Exception {
         var t = team();
-        var root = send(t.admin(), t.channel(), "周五发布可以吗？");
-        var rootId = root.path("id").asString();
+        var original = send(t.admin(), t.channel(), "周五发布可以吗？");
+        var originalId = original.path("id").asString();
 
-        try (var memberSocket = StompTestClient.connect(port, t.member())) {
-            var reply = send(t.member(), t.channel(), Map.of("body", "可以", "threadRootId", rootId));
-            assertThat(reply.path("threadRootId").asString()).isEqualTo(rootId);
+        try (var adminSocket = StompTestClient.connect(port, t.admin())) {
+            var reply = send(t.member(), t.channel(), Map.of("body", "可以", "replyToId", originalId));
+            assertThat(reply.path("replyToId").asString()).isEqualTo(originalId);
+            assertThat(reply.path("replyTo").path("body").asString()).isEqualTo("周五发布可以吗？");
+            assertThat(reply.path("replyTo").path("senderId").asString()).isEqualTo(t.adminId());
 
-            var created = memberSocket.withinOneSecond("message.created");
+            var created = adminSocket.withinOneSecond("message.created");
             assertThat(created).isNotNull();
-            assertThat(created.path("data").path("threadRootId").asString()).isEqualTo(rootId);
-            var updated = memberSocket.withinOneSecond("message.updated");
-            assertThat(updated).isNotNull();
-            assertThat(updated.path("data").path("id").asString()).isEqualTo(rootId);
-            assertThat(updated.path("data").path("replyCount").asInt()).isEqualTo(1);
-            assertThat(updated.path("seq").asLong()).isEqualTo(reply.path("seq").asLong());
+            assertThat(created.path("data").path("replyTo").path("id").asString()).isEqualTo(originalId);
+            // 原消息本身没有变化，不再推它的更新
+            assertThat(adminSocket.await(e -> "message.updated".equals(e.path("type").asString()), 300)).isNull();
+
+            // 回复的回复也可以
+            var replyId = reply.path("id").asString();
+            var nested = send(t.admin(), t.channel(), Map.of("body", "好", "replyToId", replyId));
+            assertThat(nested.path("replyTo").path("body").asString()).isEqualTo("可以");
         }
 
-        var replies = t.admin().get("/api/messages/" + rootId + "/replies").json();
-        assertThat(bodies(replies.path("messages"))).containsExactly("可以");
-        // 主列表只有主消息
+        // 回复和普通消息一样在主列表里，按顺序
         var main = t.admin().get("/api/conversations/" + t.channel() + "/messages").json();
-        assertThat(bodies(main.path("messages"))).containsExactly("周五发布可以吗？");
-        assertThat(main.path("messages").get(0).path("replyCount").asInt()).isEqualTo(1);
-        // 回复不能再被回复
-        var replyId = replies.path("messages").get(0).path("id").asString();
-        var nested = t.admin().post("/api/conversations/" + t.channel() + "/messages",
-            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "x", "threadRootId", replyId));
-        assertThat(nested.code()).isEqualTo("invalid_thread");
+        assertThat(bodies(main.path("messages"))).containsExactly("周五发布可以吗？", "可以", "好");
+        assertThat(main.path("messages").get(1).path("replyTo").path("body").asString()).isEqualTo("周五发布可以吗？");
+
+        // 不能引用别的会话里的消息
+        var dm = t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())))
+            .json().path("id").asString();
+        var crossed = t.admin().post("/api/conversations/" + dm + "/messages",
+            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "x", "replyToId", originalId));
+        assertThat(crossed.code()).isEqualTo("invalid_reply");
     }
 
     @Test
@@ -119,26 +123,37 @@ class InteractionFlowTests extends IntegrationTest {
     @Test
     void recallClearsTheMessageForEveryone() throws Exception {
         var t = team();
-        var root = send(t.admin(), t.channel(), "根消息");
-        var reply = send(t.member(), t.channel(),
-            Map.of("body", "发错了", "threadRootId", root.path("id").asString()));
-        var replyPath = "/api/messages/" + reply.path("id").asString();
-        t.admin().post(replyPath + "/reactions", Map.of("emoji", "👍"));
+        var original = send(t.member(), t.channel(), "发错了，内含密码");
+        var path = "/api/messages/" + original.path("id").asString();
+        t.admin().post(path + "/reactions", Map.of("emoji", "👍"));
+        var reply = send(t.admin(), t.channel(), Map.of("body", "？", "replyToId", original.path("id").asString()));
 
-        assertThat(t.admin().delete(replyPath).code()).isEqualTo("not_author");
+        assertThat(t.admin().delete(path).code()).isEqualTo("not_author");
         try (var adminSocket = StompTestClient.connect(port, t.admin())) {
-            var recalled = t.member().delete(replyPath);
+            var recalled = t.member().delete(path);
             assertThat(recalled.status()).isEqualTo(200);
             var event = adminSocket.withinOneSecond("message.updated");
             assertThat(event).isNotNull();
             assertThat(event.path("data").path("body").asString()).isEmpty();
             assertThat(event.path("data").path("deletedAt").isNull()).isFalse();
             assertThat(event.path("data").path("reactions").size()).isZero();
-            var rootEvent = adminSocket.withinOneSecond("message.updated");
-            assertThat(rootEvent.path("data").path("replyCount").asInt()).isZero();
         }
-        assertThat(t.member().patch(replyPath, Map.of("body", "再改")).code()).isEqualTo("message_deleted");
-        assertThat(t.admin().post(replyPath + "/reactions", Map.of("emoji", "👍")).code()).isEqualTo("message_deleted");
+        assertThat(t.member().patch(path, Map.of("body", "再改")).code()).isEqualTo("message_deleted");
+        assertThat(t.admin().post(path + "/reactions", Map.of("emoji", "👍")).code()).isEqualTo("message_deleted");
+        // 撤回的消息不能再被回复，引用它的回复也不再露出内容
+        assertThat(t.admin().post("/api/conversations/" + t.channel() + "/messages",
+            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "x", "replyToId", original.path("id").asString()))
+            .code()).isEqualTo("message_deleted");
+        var messages = t.admin().get("/api/conversations/" + t.channel() + "/messages").json().path("messages");
+        JsonNode quoted = null;
+        for (var m : messages) {
+            if (m.path("id").asString().equals(reply.path("id").asString())) {
+                quoted = m.path("replyTo");
+            }
+        }
+        assertThat(quoted).isNotNull();
+        assertThat(quoted.path("deleted").asBoolean()).isTrue();
+        assertThat(quoted.path("body").asString()).isEmpty();
     }
 
     @Test

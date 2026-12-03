@@ -23,13 +23,13 @@
   消息的 `seq` 是它创建时的号，永远不变；`updatedSeq` 是它最后一次变化的号。
 - 客户端给每个打开过的会话记一个「已同步到第几号」（`syncSeq`）：收到 `seq = syncSeq + 1` 的事件就往前走一格；
   `seq` 更大说明中间漏了，用 `after=syncSeq` 补拉。补拉按 `updatedSeq` 返回所有变过的消息（包括离线期间被编辑、
-  撤回、加表情的旧消息），响应里的 `syncSeq` 就是新的位置。同一个号可能有两个事件（新回复和它的原消息），按已同步处理。
+  撤回、加表情的旧消息），响应里的 `syncSeq` 就是新的位置。号不比已同步的大的事件按已同步处理。
 - 新增事件类型先在这里登记再写代码。
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息或新回复 | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi） |
-| `message.updated` | 编辑、撤回、表情增减、原消息的回复数变化 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi） |
+| `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
 | `read.updated` | 自己在某台设备上读到某处 | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道） | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.updated` | 自己在某台设备上置顶或取消置顶 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |

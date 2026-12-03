@@ -1,23 +1,22 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import type { Conversation } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, SendIcon } from '../ui/icons'
+import { AtIcon, CloseIcon, SendIcon } from '../ui/icons'
 import { displayName, type MemberMap } from './names'
+import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
-/** 切换会话时草稿不丢（主输入框和每个回复串各一份） */
+/** 切换会话时草稿不丢 */
 const drafts = new Map<string, string>()
 
 interface Props {
   conversation: Conversation
   members: MemberMap
   placeholder: string
-  /** 在回复串里：发出的是这条消息的回复 */
-  threadRootId?: string
   autoFocus?: boolean
 }
 
@@ -36,11 +35,13 @@ function mentionQuery(text: string, caret: number) {
   return match ? { query: match[2], start: caret - match[2].length - 1 } : null
 }
 
-export function Composer({ conversation: c, members, placeholder, threadRootId, autoFocus = true }: Props) {
+export function Composer({ conversation: c, members, placeholder, autoFocus = true }: Props) {
   const { t } = useTranslation()
   const me = useMe().data!
-  const draftKey = `${c.id}:${threadRootId ?? ''}`
+  const draftKey = c.id
   const [text, setText] = useState(() => drafts.get(draftKey) ?? '')
+  const replyTo = useReplyDraft((s) => s.byConversation[c.id])
+  const setReply = useReplyDraft((s) => s.set)
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
@@ -73,6 +74,15 @@ export function Composer({ conversation: c, members, placeholder, threadRootId, 
     }
     return list.slice(0, MAX_SUGGESTIONS)
   }, [query, c.type, c.memberIds, me.id, members, t])
+
+  // 点了某条消息的「回复」：光标放进输入框
+  useEffect(() => {
+    const onFocus = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === c.id) ref.current?.focus()
+    }
+    window.addEventListener('chat:focus-composer', onFocus)
+    return () => window.removeEventListener('chat:focus-composer', onFocus)
+  }, [c.id])
 
   // 输入框跟着内容长高，最多到一定高度后出现滚动条
   useLayoutEffect(() => {
@@ -107,11 +117,12 @@ export function Composer({ conversation: c, members, placeholder, threadRootId, 
     if (!body || tooLong) return
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
     const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
-    send(c.id, { body, threadRootId: threadRootId ?? null, mentionIds, mentionsAll })
+    send(c.id, { body, replyToId: replyTo?.id ?? null, mentionIds, mentionsAll })
     picked.current.clear()
     pickedAll.current = null
     update('')
-    window.dispatchEvent(new CustomEvent('chat:sent', { detail: threadRootId ?? c.id }))
+    setReply(c.id, undefined)
+    window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -135,6 +146,11 @@ export function Composer({ conversation: c, members, placeholder, threadRootId, 
         return
       }
     }
+    if (e.key === 'Escape' && replyTo) {
+      e.preventDefault()
+      setReply(c.id, undefined)
+      return
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       submit()
@@ -146,7 +162,7 @@ export function Composer({ conversation: c, members, placeholder, threadRootId, 
 
   return (
     <form
-      className={`composer${threadRootId ? ' composer-thread' : ''}`}
+      className="composer"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
@@ -180,6 +196,28 @@ export function Composer({ conversation: c, members, placeholder, threadRootId, 
             </li>
           ))}
         </ul>
+      )}
+      {replyTo && (
+        <div className="reply-bar">
+          <div className="reply-bar-text">
+            <span className="reply-bar-title">
+              {t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) })}
+            </span>
+            <span className="reply-bar-body">{replyTo.body}</span>
+          </div>
+          <button
+            type="button"
+            className="icon-button icon-button-small"
+            aria-label={t('chat.cancelReply')}
+            title={t('chat.cancelReply')}
+            onClick={() => {
+              setReply(c.id, undefined)
+              ref.current?.focus()
+            }}
+          >
+            <CloseIcon />
+          </button>
+        </div>
       )}
       <div className={`composer-box${tooLong ? ' is-invalid' : ''}`}>
         <label htmlFor={`${id}-input`} className="visually-hidden">

@@ -5,11 +5,11 @@
 
 ## 决定
 
-conversations.type 取 channel / group / dm；所有消息都在 messages 表。回复串是 thread_root_id 指向原消息的普通消息。
+conversations.type 取 channel / group / dm；所有消息都在 messages 表。回复是 reply_to_id 指向原消息的普通消息，直接显示在聊天里（引用回复；原来的回复串在 V5 去掉了）。
 
 ## 原因
 
-回复串、表情、搜索、文件、未读做一次，三种场景都能用。
+回复、表情、搜索、文件、未读做一次，三种场景都能用。
 
 ## 代价和放弃的方案
 

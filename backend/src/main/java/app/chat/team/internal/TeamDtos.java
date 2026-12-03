@@ -37,6 +37,8 @@ final class TeamDtos {
                   Instant createdAt, String createdByName, String url) {
     }
 
-    record InvitePreview(String teamName, String inviterName, String role, int memberCount) {
+    /** alreadyMember：登录了才有值，告诉页面「你已经在这个团队里」；teamId 用来直接打开 */
+    record InvitePreview(String teamName, String inviterName, String role, int memberCount, UUID teamId,
+                         Boolean alreadyMember) {
     }
 }

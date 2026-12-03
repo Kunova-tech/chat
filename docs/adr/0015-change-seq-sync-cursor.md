@@ -6,15 +6,15 @@
 
 ## 决定
 
-会话的 `last_seq` 计数器不只给新消息用：新回复、编辑、撤回、表情增减、原消息回复数变化，每一次变化都取一个号。
+会话的 `last_seq` 计数器不只给新消息用：编辑、撤回、表情增减，每一次变化都取一个号。
 
 - `messages.seq` 是消息创建时的号，永远不变，用来排序。
 - `messages.updated_seq` 是这条消息最后一次变化的号。
-- `GET /api/conversations/{id}/messages?after=X` 返回 `updated_seq` 在 `(X, 上限]` 之间的所有消息（包括回复和旧消息），
+- `GET /api/conversations/{id}/messages?after=X` 返回 `updated_seq` 在 `(X, 上限]` 之间的所有消息（包括旧消息），
   按 `updated_seq` 排序；响应里的 `syncSeq` 是客户端的新位置。上限是查询前读到的 `last_seq`：取号要锁住会话这一行，
   比上限小的号要么已经提交，要么永远不会出现。
 - 客户端给每个打开过的会话记一个 `syncSeq`。事件 `seq = syncSeq + 1` 就前进，`seq <= syncSeq` 说明已经有了，
-  更大说明漏了，从 `syncSeq` 补拉。同一个号可能有两个事件（新回复和它的原消息）。
+  更大说明漏了，从 `syncSeq` 补拉。
 - 合并时同一条消息只用 `updatedSeq` 更大的版本，所以推送、补拉、自己操作的返回不管谁先到，结果都一样。
 - 内容没变的编辑、重复加同一个表情不取号。
 

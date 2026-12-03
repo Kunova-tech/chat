@@ -713,87 +713,6 @@
   cursor: default;
 }
 
-/* 会话和回复串左右并排 */
-.convo-split {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-.convo-split > .convo {
-  min-width: 0;
-}
-
-.thread {
-  width: min(400px, 42%);
-  flex: none;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--line);
-  background: var(--panel);
-}
-
-.thread-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 10px 16px 10px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.thread-head-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.thread-title {
-  font-size: var(--text-md);
-  font-weight: 720;
-}
-
-.thread-sub {
-  font-size: var(--text-xs);
-  color: var(--slate);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 8px 20px 12px;
-}
-
-.thread .msg-main {
-  max-width: 88%;
-}
-
-.thread-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 18px 0 4px;
-  font-size: var(--text-xs);
-  font-weight: 650;
-  color: var(--slate);
-}
-
-.thread-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
-.composer-thread {
-  padding: 6px 16px 14px;
-}
-
 /* 消息操作：鼠标移上去（手机上点一下气泡）出现在气泡旁边 */
 .msg-bubble-wrap {
   display: flex;
@@ -943,37 +862,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.reply-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 3px 8px 3px 4px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--violet);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.reply-summary:hover {
-  background: var(--violet-soft);
-}
-
-.reply-summary-time {
-  font-weight: 400;
-  color: var(--slate);
-}
-
-/* @ 提及 */
-.mention {
-  color: var(--violet);
-  font-weight: 650;
-}
-
+/* @ 提及：只有被 @ 的人自己看到高亮 */
 .mention.is-me {
   padding: 0 4px;
   border-radius: 6px;
@@ -1120,4 +1009,108 @@
   .msg-tools {
     transition: none;
   }
+}
+
+/* 引用回复：气泡里先显示原消息，点一下跳过去 */
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  max-width: 420px;
+  margin: 1px 0 6px;
+  padding: 5px 10px;
+  border: 0;
+  border-left: 3px solid var(--violet);
+  border-radius: 4px 8px 8px 4px;
+  background: rgb(138 105 232 / 0.09);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.quote:hover {
+  background: rgb(138 105 232 / 0.16);
+}
+
+.quote:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.quote-author {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--violet);
+}
+
+.quote-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.quote-body.is-deleted {
+  font-style: italic;
+}
+
+.msg.is-flash .msg-body {
+  animation: msg-flash 1.4s ease-out;
+}
+
+@keyframes msg-flash {
+  0%,
+  30% {
+    box-shadow: 0 0 0 3px var(--violet);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg.is-flash .msg-body {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--violet);
+  }
+}
+
+/* 正在回复哪条消息：输入框上方 */
+.reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 6px 6px 6px 12px;
+  border-left: 3px solid var(--violet);
+  border-radius: 4px 10px 10px 4px;
+  background: var(--deep);
+}
+
+.reply-bar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.reply-bar-title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--violet);
+}
+
+.reply-bar-body {
+  font-size: var(--text-sm);
+  color: var(--slate);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

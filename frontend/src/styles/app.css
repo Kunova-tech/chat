@@ -88,6 +88,57 @@
   gap: 10px;
 }
 
+/* 团队栏里的语言菜单：从按钮右边弹出 */
+.lang-menu {
+  position: relative;
+}
+
+.lang-menu-list {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: 0;
+  z-index: 20;
+  min-width: 140px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--deep);
+  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.55);
+}
+
+.lang-menu-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lang-menu-list button:hover,
+.lang-menu-list button:focus-visible {
+  background: var(--violet-soft);
+  outline: none;
+}
+
+.lang-menu-list button[aria-checked='true'] {
+  font-weight: 700;
+}
+
+.lang-menu-list svg {
+  color: var(--violet);
+}
+
 /* 团队导航 */
 .sidebar {
   display: flex;
@@ -142,14 +193,6 @@
   color: var(--mist);
   background: var(--violet-soft);
   box-shadow: inset 3px 0 0 var(--violet);
-}
-
-.sidebar-foot {
-  margin-top: auto;
-}
-
-.sidebar-foot .lang-switch {
-  background: transparent;
 }
 
 /* 内容区 */
@@ -268,15 +311,6 @@
 
 .col-action {
   text-align: right;
-}
-
-.select-inline {
-  width: auto;
-  min-width: 96px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 10px;
-  font-size: var(--text-sm);
 }
 
 /* 邀请列表 */
@@ -560,4 +594,53 @@
   font-size: var(--text-sm);
   font-weight: 650;
   color: var(--ok);
+}
+
+/* 还没有团队时的欢迎页 */
+.welcome-option {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+}
+
+.welcome-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--r-tile);
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.welcome-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.welcome-title {
+  margin-bottom: 10px;
+  font-size: var(--text-md);
+  font-weight: 720;
+}
+
+.welcome-form .field {
+  margin-bottom: 12px;
+}
+
+.welcome-create {
+  margin-top: 12px;
+}
+
+/* 邀请页：现在用哪个账号加入 */
+.join-as {
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+  overflow-wrap: anywhere;
 }

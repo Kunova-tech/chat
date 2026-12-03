@@ -63,11 +63,13 @@ class InviteService {
         invites.revoke(inviteId);
     }
 
-    InvitePreview preview(String token) {
+    InvitePreview preview(String token, UUID viewerId) {
         var invite = usable(invites.findByToken(token, false).orElse(null));
         var teamName = teams.findName(invite.teamId()).orElseThrow(InviteService::invalid);
         var inviter = users.find(invite.createdBy()).map(u -> u.displayName()).orElse("");
-        return new InvitePreview(teamName, inviter, invite.role().value(), teams.memberCount(invite.teamId()));
+        Boolean member = viewerId == null ? null : teams.roleOf(invite.teamId(), viewerId).isPresent();
+        return new InvitePreview(teamName, inviter, invite.role().value(), teams.memberCount(invite.teamId()),
+            invite.teamId(), member);
     }
 
     /** 加入团队。已经是成员时直接返回团队，不占用次数。 */
