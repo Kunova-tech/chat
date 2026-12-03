@@ -1,0 +1,116 @@
+import { create } from 'zustand'
+import { ApiError } from '../api/client'
+import { MAX_FILE_BYTES, MAX_FILES, uploadFile } from '../api/files'
+import type { Attachment } from '../api/types'
+import { uuid } from '../lib/uuid'
+
+/**
+ * 输入框里还没发出去的附件。选好文件马上开始上传，发送时只带上传好的 id。
+ * 放在全局：切到别的会话再回来，上传不中断，草稿也还在。
+ */
+export interface AttachmentDraft {
+  key: string
+  name: string
+  size: number
+  /** 图片在本地先显示一个预览（blob: 地址），不用等上传完 */
+  previewUrl: string | null
+  status: 'uploading' | 'done' | 'failed'
+  progress: number
+  attachment?: Attachment
+  errorCode?: string
+}
+
+interface State {
+  byConversation: Record<string, AttachmentDraft[]>
+  update: (conversationId: string, key: string, change: Partial<AttachmentDraft>) => void
+  set: (conversationId: string, list: AttachmentDraft[]) => void
+}
+
+export const useAttachmentDrafts = create<State>()((set) => ({
+  byConversation: {},
+  update: (conversationId, key, change) =>
+    set((s) => ({
+      byConversation: {
+        ...s.byConversation,
+        [conversationId]: (s.byConversation[conversationId] ?? []).map((d) => (d.key === key ? { ...d, ...change } : d)),
+      },
+    })),
+  set: (conversationId, list) => set((s) => ({ byConversation: { ...s.byConversation, [conversationId]: list } })),
+}))
+
+const files = new Map<string, File>()
+const uploads = new Map<string, AbortController>()
+const drafts = (conversationId: string) => useAttachmentDrafts.getState().byConversation[conversationId] ?? []
+
+/** 加文件。返回没加进去的原因（太大、太多），全都加进去了返回 null */
+export function addFiles(conversationId: string, picked: Iterable<File>): 'too_large' | 'too_many' | null {
+  let problem: 'too_large' | 'too_many' | null = null
+  const list = [...drafts(conversationId)]
+  for (const file of picked) {
+    if (list.length >= MAX_FILES) {
+      problem = 'too_many'
+      break
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      problem = 'too_large'
+      continue
+    }
+    const draft: AttachmentDraft = {
+      key: uuid(),
+      name: file.name || 'file',
+      size: file.size,
+      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+      status: 'uploading',
+      progress: 0,
+    }
+    files.set(draft.key, file)
+    list.push(draft)
+  }
+  useAttachmentDrafts.getState().set(conversationId, list)
+  for (const d of list) if (d.status === 'uploading' && !uploads.has(d.key)) start(conversationId, d.key)
+  return problem
+}
+
+function start(conversationId: string, key: string) {
+  const file = files.get(key)
+  if (!file) return
+  const controller = new AbortController()
+  uploads.set(key, controller)
+  const { update } = useAttachmentDrafts.getState()
+  update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined })
+  uploadFile(conversationId, file, (progress) => update(conversationId, key, { progress }), controller.signal)
+    .then((attachment) => update(conversationId, key, { status: 'done', progress: 1, attachment }))
+    .catch((e: unknown) => {
+      if (controller.signal.aborted) return
+      update(conversationId, key, { status: 'failed', errorCode: e instanceof ApiError ? e.code : 'unknown' })
+    })
+    .finally(() => uploads.delete(key))
+}
+
+export function retryUpload(conversationId: string, key: string) {
+  start(conversationId, key)
+}
+
+export function removeDraft(conversationId: string, key: string) {
+  uploads.get(key)?.abort()
+  const list = drafts(conversationId)
+  const gone = list.find((d) => d.key === key)
+  if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
+  files.delete(key)
+  useAttachmentDrafts.getState().set(conversationId, list.filter((d) => d.key !== key))
+}
+
+/** 发送后清空。预览地址留给「发送中」的那条消息用，过一会儿再释放 */
+export function takeDrafts(conversationId: string): Attachment[] {
+  const list = drafts(conversationId)
+  const done = list.filter((d) => d.status === 'done' && d.attachment).map((d) => d.attachment!)
+  for (const d of list) {
+    files.delete(d.key)
+    if (d.previewUrl) {
+      const url = d.previewUrl
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    }
+  }
+  useAttachmentDrafts.getState().set(conversationId, [])
+  return done
+}

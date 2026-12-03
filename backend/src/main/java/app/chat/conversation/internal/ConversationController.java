@@ -7,6 +7,7 @@ import app.chat.conversation.internal.ConversationDtos.DirectRequest;
 import app.chat.conversation.internal.ConversationDtos.EditRequest;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
+import app.chat.conversation.internal.ConversationDtos.NotifyRequest;
 import app.chat.conversation.internal.ConversationDtos.PinRequest;
 import app.chat.conversation.internal.ConversationDtos.ReactionRequest;
 import app.chat.conversation.internal.ConversationDtos.ReadRequest;
@@ -97,7 +98,8 @@ class ConversationController {
     ResponseEntity<Message> send(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                  @Valid @RequestBody SendRequest body) {
         var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body(), body.replyToId(),
-            body.mentionIds(), Boolean.TRUE.equals(body.mentionsAll()));
+            body.mentionIds(), Boolean.TRUE.equals(body.mentionsAll()),
+            body.attachmentIds() == null ? List.of() : body.attachmentIds());
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.message());
     }
 
@@ -105,6 +107,12 @@ class ConversationController {
     Conversation pin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                      @Valid @RequestBody PinRequest body) {
         return conversations.pin(conversationId, user.id(), body.pinned());
+    }
+
+    @PutMapping("/api/conversations/{conversationId}/notifications")
+    Conversation notifications(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                               @Valid @RequestBody NotifyRequest body) {
+        return conversations.setNotifyLevel(conversationId, user.id(), body.level());
     }
 
     @PatchMapping("/api/messages/{messageId}")

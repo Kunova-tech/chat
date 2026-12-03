@@ -5,7 +5,7 @@ import { useMe } from '../api/account'
 import { useConversations, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { CompassIcon, HashIcon, LockIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { BrowseChannelsDialog, NewChannelDialog, PeopleDialog } from './dialogs'
 import { conversationTitle, othersIn, useMemberMap } from './names'
 
@@ -122,10 +122,14 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
   const needsYou = c.mentionCount > 0
   const others = othersIn(c, me.id)
   const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
+  const muted = c.notifyLevel === 'none'
 
   return (
     <li>
-      <NavLink to={`/t/${team.id}/c/${c.id}`} className={`convo-item${unread ? ' is-unread' : ''}${needsYou ? ' needs-you' : ''}`}>
+      <NavLink
+        to={`/t/${team.id}/c/${c.id}`}
+        className={`convo-item${unread ? ' is-unread' : ''}${needsYou ? ' needs-you' : ''}${muted ? ' is-muted' : ''}`}
+      >
         <span className="convo-icon">
           {c.type === 'channel' ? (
             c.isPrivate ? <LockIcon /> : <HashIcon />
@@ -140,6 +144,12 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
           {title}
           {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: online ? t('chat.online') : t('chat.offline') })}</span>}
         </span>
+        {muted && (
+          <span className="convo-muted" title={t('chat.muted')}>
+            <BellOffIcon width={14} height={14} />
+            <span className="visually-hidden">{t('chat.muted')}</span>
+          </span>
+        )}
         {needsYou && (
           <span className="convo-mention" title={t('chat.needsYou')}>
             @<span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>

@@ -1,0 +1,177 @@
+package app.chat.notification.internal;
+
+import app.chat.conversation.MessageEvents.MessagePosted;
+import app.chat.identity.UserDirectory;
+import app.chat.identity.UserSummary;
+import jakarta.annotation.PreDestroy;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 有新消息时决定给谁发浏览器推送，并发出去。
+ *
+ * <p>规则：
+ * <ul>
+ *   <li>会话设成「不通知」（none）的人不发；</li>
+ *   <li>频道只在 @我 或 @频道 时发；私聊和小群每条都发，设成「只看 @我」（mentions）的只在 @我 时发；</li>
+ *   <li>正在免打扰时段的人不发；</li>
+ *   <li>页面开着并且在看的时候由浏览器里的 service worker 决定不弹（服务器不知道用户在不在看）。</li>
+ * </ul>
+ * 消息提交成功后才处理，在单独的虚拟线程里发，推送服务慢不会拖慢发消息。
+ */
+@Component
+class PushNotifier {
+
+    private static final Logger log = LoggerFactory.getLogger(PushNotifier.class);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final NotificationRepository repository;
+    private final PushGateway gateway;
+    private final UserDirectory users;
+    private final Clock clock;
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+    PushNotifier(NotificationRepository repository, PushGateway gateway, UserDirectory users) {
+        this.repository = repository;
+        this.gateway = gateway;
+        this.users = users;
+        this.clock = Clock.systemUTC();
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(MessagePosted event) {
+        executor.execute(() -> {
+            try {
+                deliver(event);
+            } catch (RuntimeException e) {
+                log.error("Push delivery for message {} failed", event.messageId(), e);
+            }
+        });
+    }
+
+    @PreDestroy
+    void stop() {
+        executor.close();
+    }
+
+    /** 这个人要不要因为这条消息收到推送（不算免打扰） */
+    static boolean wants(MessagePosted event, UUID userId, String level) {
+        if ("none".equals(level)) {
+            return false;
+        }
+        boolean mentioned = event.mentionsAll() || event.mentionIds().contains(userId);
+        if ("channel".equals(event.conversationType())) {
+            return mentioned;
+        }
+        return "all".equals(level) || mentioned;
+    }
+
+    private void deliver(MessagePosted event) {
+        var wanted = new HashSet<UUID>();
+        event.recipients().forEach((userId, level) -> {
+            if (wants(event, userId, level)) {
+                wanted.add(userId);
+            }
+        });
+        var subscriptions = repository.subscriptions(wanted);
+        if (subscriptions.isEmpty()) {
+            return;
+        }
+        var now = clock.instant();
+        var quiet = repository.quietHours(wanted);
+        var people = new HashSet<UUID>(wanted);
+        people.add(event.senderId());
+        Map<UUID, UserSummary> names = users.findAll(people);
+        var sender = names.get(event.senderId());
+        for (var subscription : subscriptions) {
+            var userId = subscription.userId();
+            if (quiet.getOrDefault(userId, QuietHours.DEFAULT).quietAt(now)) {
+                continue;
+            }
+            var recipient = names.get(userId);
+            boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
+            boolean mentioned = event.mentionsAll() || event.mentionIds().contains(userId);
+            var payload = payload(event, sender == null ? "?" : sender.displayName(), english);
+            var push = new PushGateway.Push(payload, topic(event.conversationId()), mentioned || "dm".equals(event.conversationType()));
+            send(subscription, push);
+        }
+    }
+
+    /** 给自己所有设备发一条测试推送，返回发成功的设备数 */
+    int sendTest(UUID userId, boolean english) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("title", english ? "Notifications are on" : "通知已开启");
+        body.put("body", english ? "You'll get a notification here when someone messages or mentions you."
+            : "以后有人私聊你或 @你 时，会在这里提醒你。");
+        body.put("url", "/profile");
+        body.put("tag", "test");
+        var push = new PushGateway.Push(JSON.writeValueAsString(body).getBytes(StandardCharsets.UTF_8), "test", true);
+        int sent = 0;
+        for (var subscription : repository.subscriptions(List.of(userId))) {
+            if (send(subscription, push) == PushGateway.Outcome.SENT) {
+                sent++;
+            }
+        }
+        return sent;
+    }
+
+    private PushGateway.Outcome send(NotificationRepository.Subscription subscription, PushGateway.Push push) {
+        var outcome = gateway.send(subscription.target(), push);
+        switch (outcome) {
+            case SENT -> repository.touch(subscription.id());
+            case GONE -> repository.delete(subscription.id());
+            case FAILED -> {
+                // 下一条消息再试；订阅本身还有效
+            }
+        }
+        return outcome;
+    }
+
+    /**
+     * 推送内容（明文 JSON，发出前加密）。标题是发消息的人，频道和小群后面加会话名；
+     * 正文是消息开头一段，只有附件时写「N 个文件」。
+     */
+    static byte[] payload(MessagePosted event, String senderName, boolean english) {
+        var title = new StringBuilder(senderName);
+        if ("channel".equals(event.conversationType()) && event.conversationName() != null) {
+            title.append(" · #").append(event.conversationName());
+        } else if ("group".equals(event.conversationType()) && event.conversationName() != null
+            && !event.conversationName().isBlank()) {
+            title.append(" · ").append(event.conversationName());
+        }
+        var lines = new ArrayList<String>();
+        if (!event.preview().isEmpty()) {
+            lines.add(event.preview());
+        }
+        if (event.attachmentCount() > 0 && event.preview().isEmpty()) {
+            int n = event.attachmentCount();
+            lines.add("📎 " + (english ? n + (n == 1 ? " file" : " files") : n + " 个文件"));
+        }
+        var body = new LinkedHashMap<String, Object>();
+        body.put("title", title.toString());
+        body.put("body", String.join("\n", lines));
+        body.put("url", "/t/" + event.teamId() + "/c/" + event.conversationId());
+        body.put("tag", event.conversationId().toString());
+        body.put("conversationId", event.conversationId().toString());
+        body.put("messageId", event.messageId().toString());
+        return JSON.writeValueAsString(body).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Topic 请求头最多 32 个 base64url 字符：去掉横线的 UUID 正好 32 个 */
+    private static String topic(UUID conversationId) {
+        return conversationId.toString().replace("-", "");
+    }
+}

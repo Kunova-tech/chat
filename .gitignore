@@ -1,6 +1,8 @@
 # 依赖和构建产物
 node_modules/
 dist/
+# vite-plugin-pwa 开发时生成的 service worker
+dev-dist/
 out/
 build/
 # VS Code Java 插件的编译输出

@@ -1,0 +1,67 @@
+// 上传和打开附件。上传用 XMLHttpRequest：fetch 拿不到上传进度
+import { ApiError } from './client'
+import type { Attachment } from './types'
+
+/** 和后端一样：单个文件最大 25 MB，一条消息最多 10 个 */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024
+export const MAX_FILES = 10
+
+export const fileUrl = (id: string, download = false) => `/api/files/${id}${download ? '?download=true' : ''}`
+export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
+
+function csrfToken(): string | undefined {
+  const raw = document.cookie
+    .split('; ')
+    .find((c) => c.startsWith('XSRF-TOKEN='))
+    ?.split('=')[1]
+  return raw ? decodeURIComponent(raw) : undefined
+}
+
+/** 传到某个会话，先不属于任何消息；发消息时带上返回的 id。onProgress 是 0–1 */
+export async function uploadFile(
+  conversationId: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<Attachment> {
+  if (!csrfToken()) await fetch('/api/auth/csrf', { credentials: 'include' })
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `/api/conversations/${conversationId}/attachments`)
+    xhr.withCredentials = true
+    const token = csrfToken()
+    if (token) xhr.setRequestHeader('X-XSRF-TOKEN', token)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total)
+    }
+    xhr.onload = () => {
+      let body: { code?: string } = {}
+      try {
+        body = JSON.parse(xhr.responseText)
+      } catch {
+        // 代理返回的 HTML 错误页之类
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as Attachment)
+      else reject(new ApiError(xhr.status, body.code ?? (xhr.status === 413 ? 'file_too_large' : 'unknown')))
+    }
+    xhr.onerror = () => reject(new ApiError(0, 'network'))
+    xhr.onabort = () => reject(new ApiError(0, 'aborted'))
+    signal?.addEventListener('abort', () => xhr.abort())
+    const form = new FormData()
+    form.append('file', file, file.name)
+    xhr.send(form)
+  })
+}
+
+/** 1.2 MB 这种写法 */
+export function formatSize(bytes: number, lang: string): string {
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : 1
+  return `${value.toLocaleString(lang, { maximumFractionDigits: digits })} ${units[unit]}`
+}

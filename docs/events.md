@@ -32,7 +32,7 @@
 | `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
 | `read.updated` | 自己在某台设备上读到某处 | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道） | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
-| `conversation.updated` | 自己在某台设备上置顶或取消置顶 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
+| `conversation.updated` | 自己在某台设备上置顶或取消置顶、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.removed` | 离开会话或被移出团队 | 离开的人 | 有 / 无 | `{}` |
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
 | `presence.changed` | 有人上线或下线（第一个连接建立、最后一个连接断开） | 和他同在某个团队的人 | 无 / 无 | `{ "userId": "…", "online": true }` |
@@ -40,3 +40,34 @@
 | `me.updated` | 自己在某台设备上改了名字、语言或深浅色 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark" }` |
 
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。
+
+Message 里的 `attachments` 是这条消息的文件和图片（格式同 openapi 的 Attachment）。附件发出后不能改，
+撤回消息时 `attachments` 变成空数组。文件内容不走 WebSocket，前端用 `/api/files/{id}` 下载。
+
+## 浏览器推送（Web Push）
+
+页面关着时，@ 通知走浏览器厂商的推送服务，不走 WebSocket（ADR-0016）。服务器发给 service worker
+（`frontend/public/push-sw.js`）的内容是加密的 JSON：
+
+```json
+{
+  "title": "张伟 · #综合",
+  "body": "@李娜 下午三点开会",
+  "url": "/t/{teamId}/c/{conversationId}",
+  "tag": "{conversationId}",
+  "conversationId": "…",
+  "messageId": "…"
+}
+```
+
+- `title`：发送人，频道加「 · #频道名」，小群加「 · 群名」，私聊只有名字。
+- `body`：正文前 140 个字（空白合并成一个空格）；只有文件时是「📎 N 个文件」（按收件人的语言）。
+- 同一个会话的通知用同一个 `tag`，新的替换旧的，不会堆一排。
+- 什么时候发：
+  - 会话通知级别是「不通知」：不发。
+  - 频道：只有 @我 或 @频道 才发。
+  - 私聊、小群：「所有消息」每条都发，「仅 @我」只在 @我 时发。
+  - 免打扰里一律不发：每天的时段，或者选了的「全天」日子（两个开关互不相干，按收件人设置的时区算）。发送人自己不收。
+- 有一个正在看的窗口（获得焦点且可见）时，service worker 不弹通知，页面里已经能看到了；测试推送例外。
+- 点通知：已经开着的窗口跳到那个会话，没有就新开一个。
+

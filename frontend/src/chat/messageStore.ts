@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Message } from '../api/types'
+import type { Attachment, Message } from '../api/types'
 
 /** 自己刚发、服务器还没确认的消息 */
 export interface PendingMessage {
@@ -10,6 +10,7 @@ export interface PendingMessage {
   replyToId: string | null
   mentionIds: string[]
   mentionsAll: boolean
+  attachments: Attachment[]
   createdAt: string
   /** sending：在发或者等网络恢复后自动重发；failed：服务器拒绝了，要用户处理 */
   status: 'sending' | 'failed'

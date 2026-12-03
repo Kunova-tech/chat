@@ -17,6 +17,7 @@ import { JoinPage } from './teams/JoinPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { ProfilePage } from './profile/ProfilePage'
+import { SearchPage } from './search/SearchPage'
 import { WelcomePage } from './teams/WelcomePage'
 
 export const routes: RouteObject[] = [
@@ -42,6 +43,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <ChatHome /> },
           { path: 'c/:conversationId', element: <ConversationPage /> },
+          { path: 'search', element: <SearchPage /> },
           { path: 'members', element: <MembersPage /> },
           { path: 'invites', element: <InvitesPage /> },
         ],

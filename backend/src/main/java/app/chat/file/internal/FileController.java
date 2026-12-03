@@ -1,0 +1,75 @@
+package app.chat.file.internal;
+
+import app.chat.file.internal.AttachmentService.Upload;
+import app.chat.shared.security.CurrentUser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * 上传和下载。下载的响应头防止用户上传的文件在我们的域名下被当成网页执行：
+ * 只有图片在页面里直接显示，其他一律当附件下载；不让浏览器猜类型；CSP sandbox。
+ */
+@RestController
+class FileController {
+
+    private final AttachmentService attachments;
+
+    FileController(AttachmentService attachments) {
+        this.attachments = attachments;
+    }
+
+    @PostMapping(path = "/api/conversations/{conversationId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<Upload> upload(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                  @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(attachments.upload(conversationId, user.id(), file));
+    }
+
+    @GetMapping("/api/files/{attachmentId}")
+    ResponseEntity<InputStreamResource> download(@AuthenticationPrincipal CurrentUser user,
+                                                 @PathVariable UUID attachmentId,
+                                                 @RequestParam(defaultValue = "false") boolean download)
+        throws IOException {
+        return serve(attachments.download(attachmentId, user.id(), false), download);
+    }
+
+    @GetMapping("/api/files/{attachmentId}/thumbnail")
+    ResponseEntity<InputStreamResource> thumbnail(@AuthenticationPrincipal CurrentUser user,
+                                                  @PathVariable UUID attachmentId) throws IOException {
+        return serve(attachments.download(attachmentId, user.id(), true), false);
+    }
+
+    private ResponseEntity<InputStreamResource> serve(AttachmentService.Download file, boolean forceDownload)
+        throws IOException {
+        var row = file.row();
+        boolean inline = row.image() && !forceDownload;
+        var type = inline ? MediaType.parseMediaType(file.mimeType()) : MediaType.APPLICATION_OCTET_STREAM;
+        var disposition = ContentDisposition.builder(inline ? "inline" : "attachment")
+            .filename(row.fileName(), StandardCharsets.UTF_8).build();
+        var builder = ResponseEntity.ok()
+            .contentType(type)
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
+            // 同一个 id 的内容永远不变，浏览器可以一直缓存（只缓存在自己的设备上）
+            .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable());
+        if (file.key().equals(row.objectKey())) {
+            builder.contentLength(row.size());
+        }
+        return builder.body(new InputStreamResource(attachments.open(file.key())));
+    }
+}

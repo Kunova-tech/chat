@@ -4,6 +4,7 @@ import app.chat.identity.UserDirectory;
 import app.chat.team.TeamEvents.MemberJoined;
 import app.chat.team.TeamEvents.MemberRemoved;
 import app.chat.team.TeamEvents.TeamCreated;
+import app.chat.team.TeamEvents.TeamDeleted;
 import org.springframework.context.ApplicationEventPublisher;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
@@ -109,6 +110,7 @@ class TeamService {
         var target = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
         if (actorId.equals(targetId) && teams.memberCount(teamId) == 1) {
             events.publishEvent(new MemberRemoved(teamId, targetId));
+            events.publishEvent(new TeamDeleted(teamId));
             teams.delete(teamId);
             return;
         }

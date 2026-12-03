@@ -1,0 +1,214 @@
+package app.chat.notification;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.chat.support.ApiClient;
+import app.chat.support.IntegrationTest;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECGenParameterSpec;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** 冲刺 4 验收：关掉页面也能收到 @ 通知（推送服务换成了 RecordingPushGateway） */
+class NotificationFlowTests extends IntegrationTest {
+
+    record Team(String id, ApiClient admin, String adminId, ApiClient member, String memberId, String general) {
+    }
+
+    private Team team() {
+        var admin = signedUp(uniqueEmail("admin"), "Admin");
+        var member = signedUp(uniqueEmail("member"), "Member");
+        var teamId = admin.post("/api/teams", Map.of("name", "Push")).json().path("id").asString();
+        var url = admin.post("/api/teams/" + teamId + "/invites",
+            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
+        assertThat(member.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
+            .status()).isEqualTo(200);
+        String general = null;
+        for (var c : admin.get("/api/teams/" + teamId + "/conversations").json()) {
+            if (c.path("isDefault").asBoolean()) {
+                general = c.path("id").asString();
+            }
+        }
+        return new Team(teamId, admin, me(admin), member, me(member), general);
+    }
+
+    private static String me(ApiClient client) {
+        return client.get("/api/me").json().path("id").asString();
+    }
+
+    /** 像浏览器 pushManager.subscribe() 一样订阅，返回订阅地址 */
+    private static String subscribe(ApiClient client, String host) throws Exception {
+        var endpoint = "https://" + host + "/fcm/send/" + UUID.randomUUID();
+        subscribeAt(client, endpoint);
+        return endpoint;
+    }
+
+    private static String dm(Team t) {
+        return t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())))
+            .json().path("id").asString();
+    }
+
+    private static void send(ApiClient client, String conversationId, String body, List<String> mentionIds) {
+        var res = client.post("/api/conversations/" + conversationId + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", body, "mentionIds", mentionIds));
+        assertThat(res.status()).isEqualTo(201);
+    }
+
+    /** 再发一条一定会推送的私聊，等它到了，之前那条要是该推送也早就到了 */
+    private void flush(Team t, String endpoint, int expected) {
+        send(t.admin(), dm(t), "flush", List.of());
+        pushes.await(endpoint, expected);
+        assertThat(pushes.to(endpoint)).hasSize(expected);
+    }
+
+    @Test
+    void aMentionInAChannelReachesTheClosedBrowser() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+
+        send(t.admin(), t.general(), "大家好", List.of());
+        send(t.admin(), t.general(), "@Member 看一下设计稿", List.of(t.memberId()));
+
+        var push = pushes.await(endpoint, 1).getFirst();
+        assertThat(push.payload().path("title").asString()).isEqualTo("Admin · #综合");
+        assertThat(push.payload().path("body").asString()).isEqualTo("@Member 看一下设计稿");
+        assertThat(push.payload().path("url").asString()).isEqualTo("/t/" + t.id() + "/c/" + t.general());
+        assertThat(push.urgent()).isTrue();
+        assertThat(push.topic()).isEqualTo(t.general().replace("-", ""));
+        // 没有 @ 的那条频道消息没推送
+        flush(t, endpoint, 2);
+    }
+
+    @Test
+    void directMessagesNotifyButNotTheSenderAndNotWhenMuted() throws Exception {
+        var t = team();
+        var memberDevice = subscribe(t.member(), "wns2-by3p.notify.windows.com");
+        var adminDevice = subscribe(t.admin(), "updates.push.services.mozilla.com");
+        var conversation = dm(t);
+
+        send(t.admin(), conversation, "在吗", List.of());
+        var push = pushes.await(memberDevice, 1).getFirst();
+        assertThat(push.payload().path("title").asString()).isEqualTo("Admin");
+        assertThat(push.payload().path("body").asString()).isEqualTo("在吗");
+        assertThat(pushes.to(adminDevice)).isEmpty();
+
+        var muted = t.member().put("/api/conversations/" + conversation + "/notifications", Map.of("level", "none"));
+        assertThat(muted.status()).isEqualTo(200);
+        assertThat(muted.json().path("notifyLevel").asString()).isEqualTo("none");
+        send(t.admin(), conversation, "还在吗", List.of());
+        // 另一边的私聊（admin 收）确认后台线程已经处理过
+        send(t.member(), conversation, "flush", List.of());
+        pushes.await(adminDevice, 1);
+        Thread.sleep(200);
+        assertThat(pushes.to(memberDevice)).hasSize(1);
+
+        var invalid = t.member().put("/api/conversations/" + conversation + "/notifications", Map.of("level", "loud"));
+        assertThat(invalid.status()).isEqualTo(400);
+    }
+
+    @Test
+    void quietHoursHoldBackPushes() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        var now = LocalTime.now(ZoneOffset.UTC);
+        var format = DateTimeFormatter.ofPattern("HH:mm");
+        var saved = t.member().put("/api/notifications/settings", Map.of("quietEnabled", true,
+            "quietFrom", now.minusHours(1).format(format), "quietTo", now.plusHours(1).format(format),
+            "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC"));
+        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        assertThat(t.member().get("/api/notifications/settings").json().path("quietEnabled").asBoolean()).isTrue();
+
+        send(t.admin(), dm(t), "深夜打扰", List.of());
+        Thread.sleep(500);
+        assertThat(pushes.to(endpoint)).isEmpty();
+
+        t.member().put("/api/notifications/settings", Map.of("quietEnabled", false, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC"));
+        send(t.admin(), dm(t), "白天", List.of());
+        assertThat(pushes.await(endpoint, 1).getFirst().payload().path("body").asString()).isEqualTo("白天");
+    }
+
+    @Test
+    void settingsHaveDefaultsAndAreValidated() {
+        var t = team();
+        var defaults = t.member().get("/api/notifications/settings").json();
+        assertThat(defaults.path("quietEnabled").asBoolean()).isFalse();
+        assertThat(defaults.path("quietFrom").asString()).isEqualTo("22:00");
+        assertThat(defaults.path("quietTo").asString()).isEqualTo("08:00");
+        assertThat(defaults.path("quietDaysEnabled").asBoolean()).isFalse();
+        assertThat(defaults.path("quietDays").toString()).isEqualTo("[6,7]");
+        var fridays = t.member().put("/api/notifications/settings", Map.of("quietEnabled", false, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", true, "quietDays", List.of(6, 5), "timeZone", "Asia/Kuala_Lumpur"));
+        assertThat(fridays.status()).as(fridays.body()).isEqualTo(200);
+        assertThat(t.member().get("/api/notifications/settings").json().path("quietDays").toString()).isEqualTo("[5,6]");
+        var badDay = t.member().put("/api/notifications/settings", Map.of("quietEnabled", true, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", true, "quietDays", List.of(8), "timeZone", "UTC"));
+        assertThat(badDay.status()).isEqualTo(400);
+        var badZone = t.member().put("/api/notifications/settings", Map.of("quietEnabled", true, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "Mars/Olympus"));
+        assertThat(badZone.status()).isEqualTo(400);
+        var badTime = t.member().put("/api/notifications/settings", Map.of("quietEnabled", true, "quietFrom", "25:00",
+            "quietTo", "08:00", "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC"));
+        assertThat(badTime.status()).isEqualTo(400);
+    }
+
+    @Test
+    void onlyKnownPushServicesAreAccepted() throws Exception {
+        var t = team();
+        var key = t.member().get("/api/notifications/push-key").json().path("publicKey").asString();
+        assertThat(Base64.getUrlDecoder().decode(key)).hasSize(65);
+
+        for (var endpoint : List.of("http://fcm.googleapis.com/fcm/send/x", "https://169.254.169.254/latest",
+            "https://localhost/push", "https://fcm.googleapis.com.evil.test/x", "https://fcm.googleapis.com:8443/x")) {
+            var res = t.member().post("/api/notifications/subscriptions", Map.of("endpoint", endpoint,
+                "keys", Map.of("p256dh", key, "auth", "AAAAAAAAAAAAAAAAAAAAAA")));
+            assertThat(res.status()).as(endpoint).isEqualTo(400);
+            assertThat(res.code()).isEqualTo("invalid_subscription");
+        }
+        var badKeys = t.member().post("/api/notifications/subscriptions", Map.of(
+            "endpoint", "https://fcm.googleapis.com/fcm/send/x", "keys", Map.of("p256dh", "AAAA", "auth", "AAAA")));
+        assertThat(badKeys.code()).isEqualTo("invalid_subscription");
+    }
+
+    @Test
+    void expiredSubscriptionsAreRemovedAndUnsubscribeStopsPushes() throws Exception {
+        var t = team();
+        // 推送服务对带 gone 的地址返回 410（见 RecordingPushGateway）
+        var gone = subscribe(t.member(), "fcm.googleapis.com/gone");
+        var live = subscribe(t.member(), "fcm.googleapis.com");
+
+        assertThat(t.member().post("/api/notifications/test", null).json().path("sent").asInt()).isEqualTo(1);
+        assertThat(pushes.to(live).getFirst().payload().path("title").asString()).isEqualTo("通知已开启");
+        assertThat(pushes.to(gone)).isEmpty();
+        // 失效的订阅已经删掉：重新订阅同一个地址不会撞上，而且换成另一个用户
+        subscribeAt(t.admin(), gone);
+        assertThat(t.member().post("/api/notifications/test", null).json().path("sent").asInt()).isEqualTo(1);
+
+        var removed = t.member().post("/api/notifications/subscriptions/remove", Map.of("endpoint", live));
+        assertThat(removed.status()).isEqualTo(204);
+        assertThat(t.member().post("/api/notifications/test", null).json().path("sent").asInt()).isEqualTo(0);
+    }
+
+    private static void subscribeAt(ApiClient client, String endpoint) throws Exception {
+        var generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        var key = (ECPublicKey) generator.generateKeyPair().getPublic();
+        var raw = new byte[65];
+        raw[0] = 4;
+        var x = key.getW().getAffineX().toByteArray();
+        var y = key.getW().getAffineY().toByteArray();
+        System.arraycopy(x, Math.max(0, x.length - 32), raw, 1 + 32 - Math.min(32, x.length), Math.min(32, x.length));
+        System.arraycopy(y, Math.max(0, y.length - 32), raw, 33 + 32 - Math.min(32, y.length), Math.min(32, y.length));
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        var res = client.post("/api/notifications/subscriptions", Map.of("endpoint", endpoint,
+            "keys", Map.of("p256dh", encoder.encodeToString(raw), "auth", encoder.encodeToString(new byte[16]))));
+        assertThat(res.status()).as(res.body()).isEqualTo(204);
+    }
+}

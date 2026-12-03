@@ -70,6 +70,52 @@ export interface Conversation {
   mentionCount: number
   /** 自己置顶了这个会话 */
   pinned: boolean
+  /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道只在 @ 时提醒） */
+  notifyLevel: NotifyLevel
+}
+
+export type NotifyLevel = 'all' | 'mentions' | 'none'
+
+export interface Attachment {
+  id: string
+  fileName: string
+  mimeType: string
+  size: number
+  /** 图片才有；手机照片已经按拍摄方向换算过 */
+  width: number | null
+  height: number | null
+  /** 能在页面里直接显示的图片（png、jpeg、gif、webp，按文件内容判断） */
+  image: boolean
+  /** 有缩略图（/api/files/{id}/thumbnail） */
+  thumbnail: boolean
+}
+
+export interface SearchHit {
+  messageId: string
+  conversationId: string
+  seq: number
+  senderId: string
+  body: string
+  /** 是附件文件名匹配上的时候，那个文件名 */
+  fileName: string | null
+  createdAt: string
+}
+
+export interface SearchPage {
+  results: SearchHit[]
+  hasMore: boolean
+}
+
+/** 免打扰：每天的时段和「哪几天全天」是两个互不相干的开关 */
+export interface NotificationSettings {
+  quietEnabled: boolean
+  /** HH:mm */
+  quietFrom: string
+  quietTo: string
+  quietDaysEnabled: boolean
+  /** 1 = 周一……7 = 周日 */
+  quietDays: number[]
+  timeZone: string
 }
 
 export const REACTION_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '👀'] as const
@@ -104,6 +150,8 @@ export interface Message {
   mentionIds: string[]
   mentionsAll: boolean
   reactions: Reaction[]
+  /** 撤回后是空的 */
+  attachments: Attachment[]
   editedAt: string | null
   deletedAt: string | null
   createdAt: string

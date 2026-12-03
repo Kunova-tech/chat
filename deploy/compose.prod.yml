@@ -24,6 +24,10 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       REDIS_HOST: redis
       CHAT_FILES_ROOT: /var/lib/chat/files
+      # 浏览器推送的密钥（ADR-0016）。生成一次后不要换，换了所有人要重新打开通知
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      PUSH_SUBJECT: ${PUSH_SUBJECT}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files

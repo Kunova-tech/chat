@@ -10,6 +10,7 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
+import { NotificationSettings } from '../notifications/NotificationSettings'
 
 const MAX_NAME = 64
 
@@ -118,6 +119,8 @@ export function ProfilePage() {
         <p className="field-hint">{t('profile.syncHint')}</p>
         {prefs.error ? <ErrorNotice error={prefs.error} /> : null}
       </fieldset>
+
+      <NotificationSettings />
     </div>
   )
 }

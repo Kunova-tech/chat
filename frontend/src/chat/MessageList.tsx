@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { markRead, patchConversation } from '../api/conversations'
@@ -12,6 +13,8 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon, LockIcon } from '../ui/icons'
+import { AttachmentList } from './Attachments'
+import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
 import { othersIn, useMemberMap, type MemberMap } from './names'
@@ -21,6 +24,8 @@ import { catchUp, loadLatest, loadOlder, retry } from './sync'
 const NO_PENDING: PendingMessage[] = []
 const GROUP_WINDOW_MS = 5 * 60 * 1000
 const NEAR_BOTTOM_PX = 80
+/** 从搜索结果跳过来时，最多往前翻这么多页找那条消息 */
+const MAX_JUMP_PAGES = 20
 
 const isActive = () => document.visibilityState === 'visible' && document.hasFocus()
 
@@ -160,6 +165,60 @@ export function MessageList({ team, conversation: c, title }: Props) {
     return () => clearTimeout(timer)
   }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, atBottom, me.id])
 
+  // 从搜索结果打开（?m=消息id&seq=号）：往前翻到那条消息，滚过去闪一下
+  const [params, setParams] = useSearchParams()
+  const target = params.get('m')
+  const targetSeq = Number(params.get('seq') ?? 0)
+  const [jumpTick, setJumpTick] = useState(0)
+  const [jumpMissed, setJumpMissed] = useState(false)
+  const jumpPages = useRef({ target: '', pages: 0 })
+  useEffect(() => {
+    if (!loaded || !target || loadingOlder.current) return
+    if (jumpPages.current.target !== target) jumpPages.current = { target, pages: 0 }
+    const done = () =>
+      setParams(
+        (p) => {
+          p.delete('m')
+          p.delete('seq')
+          return p
+        },
+        { replace: true },
+      )
+    const el = document.getElementById(`msg-${target}`)
+    if (el) {
+      positioned.current = true
+      nearBottom.current = false
+      el.scrollIntoView({ block: 'center' })
+      flashMessage(el)
+      done()
+      return
+    }
+    const oldest = messages[0]?.seq
+    const scrollerEl = scroller.current
+    if (entry?.hasOlder && oldest !== undefined && oldest > targetSeq && jumpPages.current.pages < MAX_JUMP_PAGES && scrollerEl) {
+      jumpPages.current.pages++
+      loadingOlder.current = true
+      anchor.current = { height: scrollerEl.scrollHeight, top: scrollerEl.scrollTop }
+      loadOlder(c.id)
+        .catch(setLoadError)
+        .finally(() => {
+          loadingOlder.current = false
+          setJumpTick((n) => n + 1)
+        })
+      return
+    }
+    // 太早了没翻到，或者已经撤回了
+    setJumpMissed(true)
+    done()
+  }, [loaded, target, targetSeq, messages, entry?.hasOlder, c.id, jumpTick, setParams])
+
+  // 「没翻到」的提示过几秒自己消失
+  useEffect(() => {
+    if (!jumpMissed) return
+    const timer = setTimeout(() => setJumpMissed(false), 6000)
+    return () => clearTimeout(timer)
+  }, [jumpMissed])
+
   const jumpToBottom = () => {
     const el = scroller.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
@@ -187,6 +246,9 @@ export function MessageList({ team, conversation: c, title }: Props) {
       !newDay &&
       !unreadStart &&
       previous.senderId === m.senderId &&
+      // 撤回的消息是居中的一行字，前后的消息都重新显示头像和名字
+      previous.deletedAt === null &&
+      m.deletedAt === null &&
       new Date(m.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_WINDOW_MS
     rows.push(
       <MessageItem
@@ -207,6 +269,11 @@ export function MessageList({ team, conversation: c, title }: Props) {
         <div ref={topSentinel} aria-hidden="true" />
         {loaded && !entry?.hasOlder && <Intro conversation={c} title={title} meId={me.id} />}
         {loaded && entry?.hasOlder && <p className="msg-loading-older">{t('common.loading')}</p>}
+        {jumpMissed && (
+          <p className="msg-jump-missed" role="status">
+            {t('search.notLoaded')}
+          </p>
+        )}
         {!loaded && !loadError && <p className="msg-loading">{t('common.loading')}</p>}
         {loadError ? (
           <div className="msg-error">
@@ -270,11 +337,13 @@ export function PendingRow({ pending: p, members }: { pending: PendingMessage; m
       </p>
     )
   return (
-    <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p.createdAt} lang={i18n.language} below={status} dim>
+    <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p.createdAt} lang={i18n.language} below={status} dim
+      bare={p.body === '' && !p.replyToId && p.attachments.length > 0}>
       {p.replyToId && (
         <Quote conversationId={p.conversationId} replyToId={p.replyToId} preview={null} members={members} />
       )}
       {p.body}
+      <AttachmentList attachments={p.attachments ?? []} />
     </Bubble>
   )
 }

@@ -15,6 +15,7 @@
   --panel: rgb(20 30 56 / 0.62);
   --danger: #f0718a;
   --ok: #4fd1a5;
+  --warn: #f2b65a;
   --violet-soft: rgb(138 105 232 / 0.16);
   --on-accent: #ffffff;
   --glow:
@@ -53,6 +54,7 @@
   --panel: rgb(255 255 255 / 0.78);
   --danger: #c2334f;
   --ok: #13805c;
+  --warn: #965a00;
   --violet-soft: rgb(110 79 216 / 0.1);
   --glow:
     radial-gradient(40% 36% at 40% 16%, rgb(214 206 255), transparent 76%),

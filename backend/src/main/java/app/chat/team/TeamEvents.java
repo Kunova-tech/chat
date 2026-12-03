@@ -22,4 +22,8 @@ public final class TeamEvents {
     /** 有人退出或被移出团队。 */
     public record MemberRemoved(UUID teamId, UUID userId) {
     }
+
+    /** 团队马上要被删除（最后一个人退出时）。在删除之前、同一个事务里发出，文件模块据此删掉硬盘上的文件。 */
+    public record TeamDeleted(UUID teamId) {
+    }
 }

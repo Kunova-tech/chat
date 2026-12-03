@@ -30,6 +30,14 @@ tags:
     description: |
       发消息走 HTTP（ADR-0003）。每条消息有会话内递增的 seq（ADR-0004），
       客户端生成 clientMsgId 去重（ADR-0005）。推送格式见 docs/events.md。
+  - name: files
+    description: |
+      附件先上传再随消息发出。文件存在服务器硬盘上（ADR-0008），打开文件和看消息一样只看是不是会话成员。
+  - name: search
+    description: 搜消息正文和附件文件名，只在自己是成员的会话里搜（权限写在 SQL 里）。
+  - name: notifications
+    description: |
+      浏览器推送（Web Push + VAPID，内容加密）和免打扰。推送内容格式见 docs/events.md「浏览器推送」，规则见 ADR-0016。
 
 paths:
   /actuator/health:
@@ -586,7 +594,10 @@ paths:
               required: [clientMsgId, body]
               properties:
                 clientMsgId: { type: string, format: uuid }
-                body: { type: string, minLength: 1, maxLength: 4000, description: 纯文本，前端按文字显示，不解析 HTML }
+                body:
+                  type: string
+                  maxLength: 4000
+                  description: 纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）
                 replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted）。回复直接显示在聊天里" }
                 mentionIds:
                   type: array
@@ -594,6 +605,13 @@ paths:
                   items: { type: string, format: uuid }
                   description: 被 @ 的人。不在会话里的人会被忽略。正文里照常写「@名字」，前端据此高亮
                 mentionsAll: { type: boolean, description: "@频道（只在频道里有效）" }
+                attachmentIds:
+                  type: array
+                  maxItems: 10
+                  items: { type: string, format: uuid }
+                  description: |
+                    先用 POST /api/conversations/{id}/attachments 传好的附件，按顺序显示。只能用自己在这个会话里传的、
+                    还没发出去的附件，否则 400 invalid_attachment
       responses:
         "201":
           description: 已发送
@@ -605,6 +623,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "validation_failed（没有正文也没有附件）、invalid_attachment" }
         "403": { description: not_member }
         "409": { description: client_msg_id_reused（这个 clientMsgId 在别的会话里用过） }
 
@@ -628,6 +647,208 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
+
+  /api/conversations/{conversationId}/notifications:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    put:
+      tags: [notifications]
+      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @频道 时推送
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level]
+              properties:
+                level: { type: string, enum: [all, mentions, none] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "403": { description: not_member }
+
+  /api/conversations/{conversationId}/attachments:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [files]
+      summary: |
+        上传一个文件（multipart，字段名 file），最大 25 MB，每人每小时 200 个。传完先不属于任何消息，
+        只有自己看得到；发消息时放进 attachmentIds。24 小时内没发出去的自动删除。
+        类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: 已上传
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Attachment" }
+        "400": { description: file_empty }
+        "403": { description: not_member }
+        "404": { description: conversation_not_found }
+        "413": { description: file_too_large }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/files/{attachmentId}:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: |
+        下载附件。会话成员才能打开（不是成员 403 not_member）；还没发出去的附件只有上传的人能打开（别人 404）。
+        图片直接显示（inline），其他文件一律 application/octet-stream 下载；带 nosniff 和 sandbox CSP。
+        内容永远不变，浏览器私有缓存一年
+      parameters:
+        - { name: download, in: query, schema: { type: boolean, default: false }, description: 图片也当附件下载 }
+      responses:
+        "200": { description: 文件内容 }
+        "403": { description: not_member }
+        "404": { description: file_not_found（不存在、已撤回、或者是别人还没发出去的附件） }
+
+  /api/files/{attachmentId}/thumbnail:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: 图片的缩略图（最长边 480，已按 EXIF 方向转正）。没有缩略图的返回原图。权限同上
+      responses:
+        "200": { description: 图片 }
+        "403": { description: not_member }
+        "404": { description: file_not_found }
+
+  /api/teams/{teamId}/search:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [search]
+      summary: |
+        在团队里搜消息正文和附件文件名（不分大小写，% 和 _ 按普通字符），只搜自己在的会话，撤回的不算。
+        最新的在前；下一页把这一页最后一条的 messageId 传给 before
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+        - { name: conversationId, in: query, schema: { type: string, format: uuid }, description: 只在这个会话里搜 }
+        - { name: before, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, hasMore]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchHit" }
+                  hasMore: { type: boolean }
+        "400": { description: validation_failed（空的或超过 100 字） }
+        "404": { description: team_not_found }
+
+  /api/notifications/push-key:
+    get:
+      tags: [notifications]
+      summary: 服务器的 VAPID 公钥（base64url），给 pushManager.subscribe 的 applicationServerKey
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey: { type: string }
+
+  /api/notifications/subscriptions:
+    post:
+      tags: [notifications]
+      summary: |
+        这台设备打开浏览器推送，请求体就是 PushSubscription.toJSON()。重复提交没关系；同一个推送地址之前属于别的账号时
+        改成现在的账号。推送地址只接受浏览器厂商的推送服务（配置项 chat.push.allowed-hosts），否则 400 invalid_subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri, maxLength: 1000 }
+                keys:
+                  type: object
+                  required: [p256dh, auth]
+                  properties:
+                    p256dh: { type: string, description: 65 字节的 P-256 公钥，base64url }
+                    auth: { type: string, description: 16 字节，base64url }
+      responses:
+        "204": { description: 已保存 }
+        "400": { description: invalid_subscription }
+
+  /api/notifications/subscriptions/remove:
+    post:
+      tags: [notifications]
+      summary: 这台设备关掉推送（退出登录前也调）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string }
+      responses:
+        "204": { description: 已删除 }
+
+  /api/notifications/test:
+    post:
+      tags: [notifications]
+      summary: 给自己的所有设备发一条测试推送。每人每小时 10 次
+      responses:
+        "200":
+          description: 发成功的设备数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent]
+                properties:
+                  sent: { type: integer }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/notifications/settings:
+    get:
+      tags: [notifications]
+      summary: 免打扰设置（没保存过时是默认值）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSettings" }
+    put:
+      tags: [notifications]
+      summary: 保存免打扰设置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationSettings" }
+      responses:
+        "200":
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSettings" }
+        "400": { description: validation_failed（时间不是 HH:mm，或者不认识的时区） }
 
   /api/messages/{messageId}:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
@@ -732,6 +953,7 @@ components:
   parameters:
     ConversationId: { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
     MessageId: { name: messageId, in: path, required: true, schema: { type: string, format: uuid } }
+    AttachmentId: { name: attachmentId, in: path, required: true, schema: { type: string, format: uuid } }
     TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
     InviteToken:
       name: token
@@ -902,7 +1124,7 @@ components:
 
     Conversation:
       type: object
-      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, mentionCount, pinned, memberIds]
+      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, mentionCount, pinned, notifyLevel, memberIds]
       properties:
         id: { type: string, format: uuid }
         teamId: { type: string, format: uuid }
@@ -916,6 +1138,7 @@ components:
         unreadCount: { type: integer, format: int64 }
         mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
+        notifyLevel: { type: string, enum: [all, mentions, none], description: 我对这个会话的通知设置 }
         lastMessageAt: { type: [string, "null"], format: date-time }
         memberIds:
           type: array
@@ -924,7 +1147,7 @@ components:
 
     Message:
       type: object
-      required: [id, conversationId, seq, updatedSeq, senderId, clientMsgId, body, mentionIds, mentionsAll, reactions, createdAt]
+      required: [id, conversationId, seq, updatedSeq, senderId, clientMsgId, body, mentionIds, mentionsAll, reactions, attachments, createdAt]
       properties:
         id: { type: string, format: uuid }
         conversationId: { type: string, format: uuid }
@@ -953,6 +1176,52 @@ components:
             properties:
               emoji: { type: string }
               userIds: { type: array, items: { type: string, format: uuid } }
+        attachments:
+          type: array
+          description: 按发送时的顺序；撤回后为空（文件也删了）
+          items: { $ref: "#/components/schemas/Attachment" }
         editedAt: { type: [string, "null"], format: date-time }
         deletedAt: { type: [string, "null"], format: date-time, description: 撤回时间；撤回后 body 为空字符串 }
         createdAt: { type: string, format: date-time }
+
+    Attachment:
+      type: object
+      required: [id, fileName, mimeType, size, image, thumbnail]
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string, maxLength: 255, description: 去掉了路径和控制字符 }
+        mimeType: { type: string, description: 图片按文件内容判断；其他按扩展名猜，只用来显示图标 }
+        size: { type: integer, format: int64 }
+        width: { type: [integer, "null"], description: 图片的宽（已按 EXIF 方向换算） }
+        height: { type: [integer, "null"] }
+        image: { type: boolean, description: 能直接显示的图片（png、jpeg、gif、webp） }
+        thumbnail: { type: boolean, description: 有缩略图 }
+
+    SearchHit:
+      type: object
+      required: [messageId, conversationId, seq, senderId, body, createdAt]
+      properties:
+        messageId: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        seq: { type: integer, format: int64 }
+        senderId: { type: string, format: uuid }
+        body: { type: string }
+        fileName: { type: [string, "null"], description: 是附件文件名匹配上时，那个文件名 }
+        createdAt: { type: string, format: date-time }
+
+    NotificationSettings:
+      type: object
+      description: 免打扰。「每天的时段」和「哪几天全天」是两个互不相干的开关，任一个命中就不推送。
+      required: [quietEnabled, quietFrom, quietTo, quietDaysEnabled, quietDays, timeZone]
+      properties:
+        quietEnabled: { type: boolean, description: 每天 quietFrom 到 quietTo 免打扰 }
+        quietFrom: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", example: "22:00" }
+        quietTo: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", example: "08:00", description: 比 quietFrom 早表示跨午夜 }
+        quietDaysEnabled: { type: boolean, description: quietDays 里的日子全天免打扰（不管 quietEnabled 开没开） }
+        quietDays:
+          type: array
+          maxItems: 7
+          items: { type: integer, minimum: 1, maximum: 7 }
+          example: [6, 7]
+          description: 1 = 周一……7 = 周日，返回时从小到大排。默认 [6, 7]
+        timeZone: { type: string, maxLength: 64, example: Asia/Shanghai, description: IANA 时区，免打扰按它算 }

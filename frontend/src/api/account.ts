@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, patch, post } from './client'
 import type { Me, Theme } from './types'
+import { disablePush } from '../notifications/push'
 
 export const meKey = ['me'] as const
 
@@ -72,7 +73,11 @@ export function useVerifyEmail() {
 export function useLogout() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => post<void>('/api/auth/logout'),
+    // 先取消这台设备的通知，不然下一个用这台电脑的人会收到你的消息推送
+    mutationFn: async () => {
+      await disablePush()
+      await post<void>('/api/auth/logout')
+    },
     onSettled: () => {
       client.clear()
       client.setQueryData(meKey, null)

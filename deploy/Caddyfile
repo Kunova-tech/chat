@@ -6,7 +6,8 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		# ? 表示后端没给时才加：文件下载接口自己带了更严的 sandbox CSP，不能被这里覆盖
+		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 		-Server
 	}
 

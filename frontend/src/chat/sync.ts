@@ -11,7 +11,7 @@ import {
   sendMessage,
   type Outgoing,
 } from '../api/conversations'
-import type { Message } from '../api/types'
+import type { Attachment, Message } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
 
@@ -135,7 +135,7 @@ const delivering = new Set<string>()
 const queues = new Map<string, Promise<void>>()
 
 /** 发消息：先显示在列表里，再发给服务器。断网时留在「发送中」，网络恢复后用同一个 clientMsgId 重发，不会重复 */
-export function send(conversationId: string, message: Outgoing) {
+export function send(conversationId: string, message: Omit<Outgoing, 'attachmentIds'> & { attachments?: Attachment[] }) {
   const pending: PendingMessage = {
     clientMsgId: uuid(),
     conversationId,
@@ -143,6 +143,7 @@ export function send(conversationId: string, message: Outgoing) {
     replyToId: message.replyToId ?? null,
     mentionIds: message.mentionIds ?? [],
     mentionsAll: message.mentionsAll ?? false,
+    attachments: message.attachments ?? [],
     createdAt: new Date().toISOString(),
     status: 'sending',
   }
@@ -179,6 +180,7 @@ async function attempt(p: PendingMessage) {
       replyToId: p.replyToId,
       mentionIds: p.mentionIds,
       mentionsAll: p.mentionsAll,
+      attachmentIds: p.attachments.map((a) => a.id),
     })
     accept(message)
     if (queryClient) {

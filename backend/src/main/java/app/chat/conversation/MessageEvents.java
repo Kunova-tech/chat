@@ -1,0 +1,24 @@
+package app.chat.conversation;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** 会话模块发出的消息事件。通知模块靠它决定给谁发浏览器推送；会话模块不依赖通知模块。 */
+public final class MessageEvents {
+
+    private MessageEvents() {
+    }
+
+    /**
+     * 有一条新消息（事务提交后才处理）。
+     *
+     * @param recipients 除了发消息的人以外的会话成员，值是他对这个会话的通知设置：all / mentions / none
+     * @param preview    正文开头一段，只用于通知；附件消息没有正文时为空字符串
+     */
+    public record MessagePosted(UUID messageId, UUID teamId, UUID conversationId, String conversationType,
+                                String conversationName, long seq, UUID senderId, String preview,
+                                int attachmentCount, Set<UUID> mentionIds, boolean mentionsAll,
+                                Map<UUID, String> recipients) {
+    }
+}

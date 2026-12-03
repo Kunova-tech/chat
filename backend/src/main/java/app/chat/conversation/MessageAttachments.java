@@ -1,0 +1,33 @@
+package app.chat.conversation;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 消息上的附件。接口在会话模块，由文件模块实现：文件模块要用 {@link ConversationAccess} 检查下载权限，
+ * 会话模块要在消息里带上附件，这样依赖只有「文件 → 会话」一个方向，模块之间没有环。
+ */
+public interface MessageAttachments {
+
+    /** 一条消息最多带几个附件 */
+    int MAX_PER_MESSAGE = 10;
+
+    /**
+     * 发消息时把已经上传好的附件挂到这条消息上，在发消息的同一个事务里调用。
+     * 附件必须是这个人在这个会话里上传、还没挂到别的消息上的，否则抛 400 invalid_attachment，整条消息不会发出。
+     */
+    void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds);
+
+    /** 一批消息的附件，按上传时的顺序。没有附件的消息不在结果里。 */
+    Map<UUID, List<Attachment>> forMessages(Collection<UUID> messageIds);
+
+    /** 撤回消息时删掉它的附件（记录马上删，硬盘上的文件等事务提交后删）。 */
+    void removeForMessage(UUID messageId);
+
+    /** 消息里显示的附件信息。width / height 只有图片才有 */
+    record Attachment(UUID id, String fileName, String mimeType, long size, Integer width, Integer height,
+                      boolean image, boolean thumbnail) {
+    }
+}

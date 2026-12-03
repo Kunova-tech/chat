@@ -1,0 +1,98 @@
+// 这台设备的浏览器推送：订阅、取消、页面打开时补报给服务器
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router'
+import { api, post } from '../api/client'
+
+export type PushState = 'unsupported' | 'insecure' | 'denied' | 'on' | 'off'
+
+/** 浏览器只在 https 或 localhost 下提供 service worker 和推送 */
+function supported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+}
+
+async function registration(): Promise<ServiceWorkerRegistration> {
+  const ready = navigator.serviceWorker.ready
+  const timeout = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('no service worker')), 10_000))
+  return Promise.race([ready, timeout])
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  if (!supported() || !window.isSecureContext) return null
+  const reg = await navigator.serviceWorker.getRegistration()
+  return (await reg?.pushManager.getSubscription()) ?? null
+}
+
+export async function pushState(): Promise<PushState> {
+  if (!window.isSecureContext) return 'insecure'
+  if (!supported()) return 'unsupported'
+  if (Notification.permission === 'denied') return 'denied'
+  if (Notification.permission !== 'granted') return 'off'
+  return (await currentSubscription()) ? 'on' : 'off'
+}
+
+function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
+  const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4))
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length))
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes
+}
+
+function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array) {
+  if (!a || a.byteLength !== b.length) return false
+  const view = new Uint8Array(a)
+  return view.every((x, i) => x === b[i])
+}
+
+const report = (sub: PushSubscription) => post<void>('/api/notifications/subscriptions', sub.toJSON())
+
+/** 打开通知：要权限、订阅、告诉服务器。返回最后的状态 */
+export async function enablePush(): Promise<PushState> {
+  const state = await pushState()
+  if (state === 'insecure' || state === 'unsupported' || state === 'denied') return state
+  if ((await Notification.requestPermission()) !== 'granted') return 'denied'
+  const reg = await registration()
+  const { publicKey } = await api<{ publicKey: string }>('/api/notifications/push-key')
+  const key = keyBytes(publicKey)
+  let sub = await reg.pushManager.getSubscription()
+  // 服务器换过密钥的话旧订阅不能用了，重新订阅
+  if (sub && !sameKey(sub.options.applicationServerKey, key)) {
+    await sub.unsubscribe()
+    sub = null
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  await report(sub)
+  return 'on'
+}
+
+/** 关掉这台设备的通知（退出登录时也调，免得下一个用这台电脑的人收到你的消息） */
+export async function disablePush(): Promise<void> {
+  const sub = await currentSubscription()
+  if (!sub) return
+  await post<void>('/api/notifications/subscriptions/remove', { endpoint: sub.endpoint }).catch(() => undefined)
+  await sub.unsubscribe().catch(() => undefined)
+}
+
+export const sendTestPush = () => post<{ sent: number }>('/api/notifications/test')
+
+/**
+ * 页面打开时：已经订阅了就再报给服务器一次（服务器可能删过失效的订阅，或者这台电脑换了账号登录）；
+ * 点了通知、页面已经开着时，service worker 发消息让页面跳到对应的会话。
+ */
+export function usePushSubscriptionRefresh() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!supported() || !window.isSecureContext) return
+    if (Notification.permission === 'granted') {
+      void currentSubscription()
+        .then((sub) => (sub ? report(sub) : undefined))
+        .catch(() => undefined)
+    }
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: string; url?: string } | null
+      if (data?.type === 'chat:navigate' && typeof data.url === 'string' && data.url.startsWith('/')) navigate(data.url)
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [navigate])
+}

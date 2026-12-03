@@ -1,15 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
+import { ApiError } from '../api/client'
+import { formatSize } from '../api/files'
 import type { Conversation } from '../api/types'
+import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, CloseIcon, SendIcon } from '../ui/icons'
+import { AtIcon, CloseIcon, FileIcon, PaperclipIcon, SendIcon, UndoIcon } from '../ui/icons'
+import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
 import { displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
+const NO_FILES: AttachmentDraft[] = []
 /** 切换会话时草稿不丢 */
 const drafts = new Map<string, string>()
 
@@ -52,6 +57,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const id = useId()
   const body = text.trim()
   const tooLong = text.length > MAX
+  const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
+  const uploading = files.some((f) => f.status === 'uploading')
+  const brokenFile = files.some((f) => f.status === 'failed')
+  const ready = files.filter((f) => f.status === 'done').length
+  const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
+  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+
+  const attach = (list: Iterable<File>) => {
+    setFileNotice(addFiles(c.id, list))
+    ref.current?.focus()
+  }
 
   const query = mentionQuery(text, caret)
   const open = query !== null && dismissed !== query.start
@@ -113,11 +130,30 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     })
   }
 
+  // 别的会话里拖进来的文件（ConversationPage 处理拖放）也提示超限
+  useEffect(() => {
+    const onNotice = (e: Event) => {
+      const detail = (e as CustomEvent<{ conversationId: string; problem: 'too_large' | 'too_many' | null }>).detail
+      if (detail.conversationId === c.id) setFileNotice(detail.problem)
+    }
+    window.addEventListener('chat:file-notice', onNotice)
+    return () => window.removeEventListener('chat:file-notice', onNotice)
+  }, [c.id])
+
+  /** 粘贴截图：剪贴板里只有文件、没有文字时当附件加进来 */
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = [...e.clipboardData.files]
+    if (pasted.length === 0 || e.clipboardData.types.includes('text/plain')) return
+    e.preventDefault()
+    attach(pasted)
+  }
+
   const submit = () => {
-    if (!body || tooLong) return
+    if (!canSend) return
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
     const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
-    send(c.id, { body, replyToId: replyTo?.id ?? null, mentionIds, mentionsAll })
+    send(c.id, { body, replyToId: replyTo?.id ?? null, mentionIds, mentionsAll, attachments: takeDrafts(c.id) })
+    setFileNotice(null)
     picked.current.clear()
     pickedAll.current = null
     update('')
@@ -219,7 +255,34 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           </button>
         </div>
       )}
+      {files.length > 0 && (
+        <ul className="composer-files" aria-label={t('chat.filesCount', { count: files.length })}>
+          {files.map((f) => (
+            <FileChip key={f.key} draft={f} conversationId={c.id} />
+          ))}
+        </ul>
+      )}
       <div className={`composer-box${tooLong ? ' is-invalid' : ''}`}>
+        <button
+          type="button"
+          className="composer-attach"
+          aria-label={t('chat.attach')}
+          title={t('chat.attach')}
+          onClick={() => picker.current?.click()}
+        >
+          <PaperclipIcon />
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          tabIndex={-1}
+          onChange={(e) => {
+            if (e.target.files) attach(e.target.files)
+            e.target.value = ''
+          }}
+        />
         <label htmlFor={`${id}-input`} className="visually-hidden">
           {placeholder}
         </label>
@@ -240,21 +303,82 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           onChange={(e) => update(e.target.value, e.target.selectionStart)}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           onBlur={() => query && setDismissed(query.start)}
           onFocus={() => setDismissed(null)}
         />
-        <button type="submit" className="composer-send" disabled={!body || tooLong} aria-label={t('chat.send')} title={t('chat.send')}>
+        <button
+          type="submit"
+          className="composer-send"
+          disabled={!canSend}
+          aria-label={t('chat.send')}
+          title={uploading ? t('chat.waitUpload') : t('chat.send')}
+        >
           <SendIcon />
         </button>
       </div>
       <p className="composer-hint" id={`${id}-hint`}>
         {text.length > MAX - 500 ? (
           <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
+        ) : fileNotice ? (
+          <span className="composer-over" role="status">
+            {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
+          </span>
+        ) : uploading ? (
+          t('chat.waitUpload')
         ) : (
           t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')
         )}
       </p>
     </form>
+  )
+}
+
+/** 输入框上方一个待发的附件：图片显示本地预览，其他显示文件图标；上传中有进度条 */
+function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conversationId: string }) {
+  const { t, i18n } = useTranslation()
+  const percent = Math.round(f.progress * 100)
+  const meta =
+    f.status === 'uploading'
+      ? t('chat.uploading', { percent })
+      : f.status === 'failed'
+        ? t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })
+        : formatSize(f.size, i18n.language)
+  return (
+    <li className={`composer-file is-${f.status}`}>
+      <span className="composer-file-thumb" aria-hidden="true">
+        {f.previewUrl ? <img src={f.previewUrl} alt="" /> : <FileIcon width={20} height={20} />}
+      </span>
+      <span className="composer-file-text">
+        <span className="composer-file-name">{f.name}</span>
+        <span className="composer-file-meta" role={f.status === 'failed' ? 'alert' : undefined}>
+          {meta}
+        </span>
+      </span>
+      {f.status === 'failed' && (
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={t('chat.retryUpload')}
+          title={t('chat.retryUpload')}
+          onClick={() => retryUpload(conversationId, f.key)}
+        >
+          <UndoIcon />
+        </button>
+      )}
+      <button
+        type="button"
+        className="icon-button icon-button-small"
+        aria-label={t('chat.removeFile', { name: f.name })}
+        title={t('chat.removeFile', { name: f.name })}
+        onClick={() => removeDraft(conversationId, f.key)}
+      >
+        <CloseIcon />
+      </button>
+      {f.status === 'uploading' && (
+        <span className="composer-file-progress" style={{ width: `${percent}%` }} aria-hidden="true" />
+      )}
+    </li>
   )
 }
 

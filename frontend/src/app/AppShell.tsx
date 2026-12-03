@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { useLogout, useMe } from '../api/account'
@@ -8,10 +9,11 @@ import { Avatar } from '../ui/Avatar'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { ConversationList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
-import { LinkIcon, LogOutIcon, PlusIcon, UsersIcon } from '../ui/icons'
+import { LinkIcon, LogOutIcon, PlusIcon, SearchIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
+import { usePushSubscriptionRefresh } from '../notifications/push'
 import '../styles/app.css'
 import '../styles/chat.css'
 
@@ -23,6 +25,21 @@ export function AppShell() {
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
   useAccountPreferences()
+  usePushSubscriptionRefresh()
+  const navigate = useNavigate()
+
+  // Ctrl+K / ⌘K：到当前团队的搜索页
+  useEffect(() => {
+    if (!current) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        navigate(`/t/${current.id}/search`)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [current, navigate])
 
   return (
     <div className={`app${current ? '' : ' app-no-team'}`}>
@@ -105,6 +122,7 @@ function TeamTabs({ team }: { team: Team }) {
       <NavLink to={base} end>
         {t('teams.nav.chat')}
       </NavLink>
+      <NavLink to={`${base}/search`}>{t('search.title')}</NavLink>
       <NavLink to={`${base}/members`}>{t('teams.nav.members')}</NavLink>
       {team.role === 'admin' && <NavLink to={`${base}/invites`}>{t('teams.nav.invites')}</NavLink>}
     </nav>
@@ -123,6 +141,10 @@ function TeamSidebar({ team }: { team: Team }) {
         </p>
       </div>
       <nav className="sidebar-nav" aria-label={team.name}>
+        <NavLink to={`${base}/search`} className="nav-item" title="Ctrl+K">
+          <SearchIcon />
+          {t('chat.searchMessages')}
+        </NavLink>
         <NavLink to={`${base}/members`} className="nav-item">
           <UsersIcon />
           {t('teams.nav.members')}

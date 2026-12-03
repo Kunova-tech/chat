@@ -1,5 +1,7 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.MessageAttachments;
+import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
 import app.chat.conversation.internal.ConversationDtos.ReplyPreview;
@@ -18,13 +20,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 发消息（可以引用一条消息作为回复）、编辑、撤回、表情回应、读消息。不把消息内容写进日志（ADR-0011）。
+ * 发消息（可以引用一条消息作为回复、带附件）、编辑、撤回、表情回应、读消息。不把消息内容写进日志（ADR-0011）。
  *
  * <p>所有改动都从会话的同一个计数器取号（ADR-0004）：新消息的号是它的 seq，编辑、撤回、表情的号写进
  * 消息的 updated_seq。断线补拉按 updated_seq 拉，离线期间的改动一条不少（docs/events.md）。
@@ -44,14 +47,19 @@ class MessageService {
     private final ConversationRepository conversationRows;
     private final MessageRepository messages;
     private final EventPusher pusher;
+    private final MessageAttachments attachments;
+    private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
 
     MessageService(ConversationService conversations, ConversationRepository conversationRows,
-                   MessageRepository messages, EventPusher pusher, TransactionTemplate tx) {
+                   MessageRepository messages, EventPusher pusher, MessageAttachments attachments,
+                   ApplicationEventPublisher events, TransactionTemplate tx) {
         this.conversations = conversations;
         this.conversationRows = conversationRows;
         this.messages = messages;
         this.pusher = pusher;
+        this.attachments = attachments;
+        this.events = events;
         this.tx = tx;
     }
 
@@ -60,7 +68,11 @@ class MessageService {
      * 撞上唯一约束，整个事务回滚（拿到的 seq 也一起回滚，不会留下空号），再读出先插入的那条。
      */
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
-                    Collection<UUID> mentionIds, boolean mentionsAll) {
+                    Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds) {
+        var files = attachmentIds.stream().distinct().toList();
+        if (body.isBlank() && files.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "A message needs text or an attachment");
+        }
         var existing = messages.findByClientId(senderId, clientMsgId);
         if (existing.isPresent()) {
             return duplicate(existing.get(), conversationId, senderId);
@@ -80,12 +92,19 @@ class MessageService {
                 long seq = messages.nextSeq(conversationId);
                 var row = messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
                     replyToId, mentionsAll && conversation.isChannel());
+                if (!files.isEmpty()) {
+                    attachments.attach(row.id(), conversationId, senderId, files);
+                }
                 saveMentions(row, conversation, senderId, mentionIds);
                 // 自己发的消息不算未读
                 conversationRows.markRead(conversationId, senderId, seq);
-                var recipients = conversationRows.memberIds(conversationId);
+                var levels = conversationRows.notifyLevels(conversationId);
                 var message = view(row);
-                pusher.push(recipients, RealtimeEvent.of("message.created", conversationId, seq, message));
+                pusher.push(levels.keySet(), RealtimeEvent.of("message.created", conversationId, seq, message));
+                levels.remove(senderId);
+                events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversationId,
+                    conversation.type(), conversation.name(), seq, senderId, preview(body), files.size(),
+                    Set.copyOf(message.mentionIds()), row.mentionsAll(), levels));
                 return new SendResult(message, true);
             });
         } catch (DuplicateKeyException e) {
@@ -126,6 +145,7 @@ class MessageService {
             }
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.markDeleted(messageId, seq);
+            attachments.removeForMessage(messageId);
             return pushUpdated(conversationRows.memberIds(current.conversationId()), messageId, seq);
         });
     }
@@ -225,11 +245,18 @@ class MessageService {
         var reactions = messages.reactions(ids);
         var originals = messages.findByIds(rows.stream().map(MessageRow::replyToId).filter(Objects::nonNull)
             .collect(Collectors.toSet()));
+        var files = attachments.forMessages(ids);
         return rows.stream().map(r -> {
             var original = r.replyToId() == null ? null : originals.get(r.replyToId());
             return Message.of(r, original == null ? null : ReplyPreview.of(original), mentions.get(r.id()),
-                reactions.get(r.id()));
+                reactions.get(r.id()), files.get(r.id()));
         }).toList();
+    }
+
+    /** 通知里显示的正文开头。通知内容经推送服务转发时是加密的，只有收件人的浏览器能解开 */
+    private static String preview(String body) {
+        var text = body.strip().replaceAll("\\s+", " ");
+        return text.length() > 140 ? text.substring(0, 140) + "…" : text;
     }
 
     private SendResult duplicate(MessageRow row, UUID conversationId, UUID senderId) {

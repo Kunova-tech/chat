@@ -1,0 +1,104 @@
+package app.chat.notification.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.chat.conversation.MessageEvents.MessagePosted;
+import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** 谁会收到推送、内容长什么样、免打扰时段 */
+class PushRulesTests {
+
+    private static final UUID ME = UUID.randomUUID();
+    private static final UUID OTHER = UUID.randomUUID();
+
+    private static MessagePosted event(String type, Set<UUID> mentions, boolean all, String preview, int files) {
+        return new MessagePosted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), type,
+            "channel".equals(type) ? "design" : null, 1, OTHER, preview, files, mentions, all, Map.of(ME, "all"));
+    }
+
+    @Test
+    void channelsOnlyNotifyOnMentions() {
+        assertThat(PushNotifier.wants(event("channel", Set.of(), false, "hi", 0), ME, "all")).isFalse();
+        assertThat(PushNotifier.wants(event("channel", Set.of(ME), false, "hi", 0), ME, "all")).isTrue();
+        assertThat(PushNotifier.wants(event("channel", Set.of(), true, "hi", 0), ME, "mentions")).isTrue();
+        assertThat(PushNotifier.wants(event("channel", Set.of(ME), false, "hi", 0), ME, "none")).isFalse();
+    }
+
+    @Test
+    void directMessagesNotifyUnlessMutedOrMentionsOnly() {
+        assertThat(PushNotifier.wants(event("dm", Set.of(), false, "hi", 0), ME, "all")).isTrue();
+        assertThat(PushNotifier.wants(event("group", Set.of(), false, "hi", 0), ME, "all")).isTrue();
+        assertThat(PushNotifier.wants(event("group", Set.of(), false, "hi", 0), ME, "mentions")).isFalse();
+        assertThat(PushNotifier.wants(event("group", Set.of(ME), false, "hi", 0), ME, "mentions")).isTrue();
+        assertThat(PushNotifier.wants(event("dm", Set.of(), false, "hi", 0), ME, "none")).isFalse();
+    }
+
+    @Test
+    void payloadNamesTheSenderAndChannel() {
+        var channel = new String(PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", false),
+            StandardCharsets.UTF_8);
+        assertThat(channel).contains("\"title\":\"Ann · #design\"").contains("\"body\":\"看一下\"").contains("\"url\":\"/t/");
+        var files = new String(PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", false), StandardCharsets.UTF_8);
+        assertThat(files).contains("\"title\":\"Ann\"").contains("3 个文件");
+        var english = new String(PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", true), StandardCharsets.UTF_8);
+        assertThat(english).contains("1 file\"");
+    }
+
+    private static final Set<DayOfWeek> NONE = Set.of();
+
+    @Test
+    void quietHoursWrapAroundMidnightInTheUsersTimeZone() {
+        var night = new QuietHours(true, LocalTime.of(22, 0), LocalTime.of(8, 0), false, NONE, "Asia/Shanghai");
+        // 上海 2026-12-02（周三）23:30 = UTC 15:30
+        assertThat(night.quietAt(Instant.parse("2026-12-02T15:30:00Z"))).isTrue();
+        // 上海 07:59
+        assertThat(night.quietAt(Instant.parse("2026-12-02T23:59:00Z"))).isTrue();
+        // 上海 08:00
+        assertThat(night.quietAt(Instant.parse("2026-12-03T00:00:00Z"))).isFalse();
+        // 上海 14:00
+        assertThat(night.quietAt(Instant.parse("2026-12-03T06:00:00Z"))).isFalse();
+
+        var lunch = new QuietHours(true, LocalTime.of(12, 0), LocalTime.of(13, 0), false, NONE, "Europe/London");
+        assertThat(lunch.quietAt(Instant.parse("2026-12-03T12:30:00Z"))).isTrue();
+        assertThat(lunch.quietAt(Instant.parse("2026-12-03T13:00:00Z"))).isFalse();
+
+        var off = new QuietHours(false, LocalTime.of(0, 0), LocalTime.of(23, 59), false, QuietHours.WEEKEND, "Asia/Shanghai");
+        assertThat(off.quietAt(Instant.parse("2026-12-05T06:00:00Z"))).isFalse();
+    }
+
+    @Test
+    void chosenDaysAreQuietAllDayEvenWithoutDailyHours() {
+        // 只开「周六周日全天」，每天的时段关着：以前做不到
+        var weekends = new QuietHours(false, LocalTime.of(22, 0), LocalTime.of(8, 0), true, QuietHours.WEEKEND,
+            "Asia/Shanghai");
+        // 上海 2026-12-05 周六 14:00
+        assertThat(weekends.quietAt(Instant.parse("2026-12-05T06:00:00Z"))).isTrue();
+        // 上海 2026-12-04 周五 14:00、23:30（每天的时段没开）
+        assertThat(weekends.quietAt(Instant.parse("2026-12-04T06:00:00Z"))).isFalse();
+        assertThat(weekends.quietAt(Instant.parse("2026-12-04T15:30:00Z"))).isFalse();
+
+        // 周五周六休息的地方
+        var friSat = new QuietHours(true, LocalTime.of(22, 0), LocalTime.of(8, 0), true,
+            Set.of(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), "Asia/Kuala_Lumpur");
+        assertThat(friSat.quietAt(Instant.parse("2026-12-04T06:00:00Z"))).isTrue();
+        // 周日 14:00 不是全天的日子，也不在 22:00–08:00
+        assertThat(friSat.quietAt(Instant.parse("2026-12-06T06:00:00Z"))).isFalse();
+        // 周日 23:30 在每天的时段里
+        assertThat(friSat.quietAt(Instant.parse("2026-12-06T15:30:00Z"))).isTrue();
+    }
+
+    @Test
+    void daysRoundTripThroughTheBitMask() {
+        assertThat(QuietHours.mask(QuietHours.WEEKEND)).isEqualTo(96);
+        assertThat(QuietHours.days(96)).isEqualTo(QuietHours.WEEKEND);
+        assertThat(QuietHours.days(QuietHours.mask(Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY))))
+            .containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
+    }
+}

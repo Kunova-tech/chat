@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 所有继承它的测试共用同一个 Spring 上下文和容器。本机没开 Docker 时跳过；CI 上一定会跑。
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "chat.files.root=build/test-files", "chat.push.key-file=build/test-vapid.properties"})
 @Import(IntegrationTest.Infra.class)
 public abstract class IntegrationTest {
 
@@ -49,6 +50,12 @@ public abstract class IntegrationTest {
         RecordingMailer recordingMailer() {
             return new RecordingMailer();
         }
+
+        @Bean
+        @Primary
+        RecordingPushGateway recordingPushGateway() {
+            return new RecordingPushGateway();
+        }
     }
 
     @Value("${local.server.port}")
@@ -59,6 +66,9 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected RecordingMailer mail;
+
+    @Autowired
+    protected RecordingPushGateway pushes;
 
     @Autowired
     private StringRedisTemplate redis;

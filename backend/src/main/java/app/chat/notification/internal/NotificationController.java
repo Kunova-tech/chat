@@ -1,0 +1,168 @@
+package app.chat.notification.internal;
+
+import app.chat.identity.UserDirectory;
+import app.chat.shared.ratelimit.RateLimiter;
+import app.chat.shared.security.CurrentUser;
+import app.chat.shared.web.ApiException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.net.URI;
+import java.time.DateTimeException;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class NotificationController {
+
+    private static final String TIME = "^([01][0-9]|2[0-3]):[0-5][0-9]$";
+    private static final int TESTS_PER_HOUR = 10;
+
+    /** 和浏览器 PushSubscription.toJSON() 的格式一样，前端直接把它发过来 */
+    record SubscribeRequest(@NotBlank @Size(max = 1000) String endpoint, @NotNull @Valid Keys keys) {
+    }
+
+    record Keys(@NotBlank @Size(max = 200) String p256dh, @NotBlank @Size(max = 100) String auth) {
+    }
+
+    record UnsubscribeRequest(@NotBlank @Size(max = 1000) String endpoint) {
+    }
+
+    record PushKey(String publicKey) {
+    }
+
+    /** quietEnabled：每天的时段开没开；quietDaysEnabled + quietDays：哪几天全天（1 = 周一……7 = 周日）。两个开关互不影响 */
+    record Settings(boolean quietEnabled, @NotNull @Pattern(regexp = TIME) String quietFrom,
+                    @NotNull @Pattern(regexp = TIME) String quietTo, boolean quietDaysEnabled,
+                    @NotNull @Size(max = 7) List<@NotNull @Min(1) @Max(7) Integer> quietDays,
+                    @NotBlank @Size(max = 64) String timeZone) {
+
+        static Settings of(QuietHours quiet) {
+            return new Settings(quiet.daily(), quiet.from().toString(), quiet.to().toString(), quiet.daysEnabled(),
+                quiet.days().stream().map(DayOfWeek::getValue).sorted().toList(), quiet.timeZone());
+        }
+    }
+
+    record TestResult(int sent) {
+    }
+
+    private final NotificationRepository repository;
+    private final PushNotifier notifier;
+    private final VapidKeys keys;
+    private final UserDirectory users;
+    private final RateLimiter limiter;
+    private final List<String> allowedHosts;
+
+    NotificationController(NotificationRepository repository, PushNotifier notifier, VapidKeys keys, UserDirectory users,
+                           RateLimiter limiter, @Value("${chat.push.allowed-hosts}") List<String> allowedHosts) {
+        this.repository = repository;
+        this.notifier = notifier;
+        this.keys = keys;
+        this.users = users;
+        this.limiter = limiter;
+        this.allowedHosts = allowedHosts.stream().map(h -> h.strip().toLowerCase(Locale.ROOT)).toList();
+    }
+
+    @GetMapping("/api/notifications/push-key")
+    PushKey pushKey() {
+        return new PushKey(keys.publicKeyText());
+    }
+
+    /** 这台设备打开通知。同一个浏览器重复调用没关系（每次打开页面都会补一次，防止服务器上丢了） */
+    @PostMapping("/api/notifications/subscriptions")
+    ResponseEntity<Void> subscribe(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody SubscribeRequest request) {
+        requireKnownPushService(request.endpoint());
+        try {
+            WebPushCrypto.publicKey(WebPushCrypto.unbase64(request.keys().p256dh()));
+            if (WebPushCrypto.unbase64(request.keys().auth()).length != 16) {
+                throw new IllegalArgumentException("auth must be 16 bytes");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_subscription", "Push subscription keys are invalid");
+        }
+        repository.subscribe(user.id(), request.endpoint(), request.keys().p256dh(), request.keys().auth());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 这台设备关掉通知（或者退出登录前） */
+    @PostMapping("/api/notifications/subscriptions/remove")
+    ResponseEntity<Void> unsubscribe(@AuthenticationPrincipal CurrentUser user,
+                                     @Valid @RequestBody UnsubscribeRequest request) {
+        repository.unsubscribe(user.id(), request.endpoint());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 给自己的所有设备发一条测试通知，确认真的能收到 */
+    @PostMapping("/api/notifications/test")
+    TestResult test(@AuthenticationPrincipal CurrentUser user) {
+        long wait = limiter.acquire("push-test:" + user.id(), TESTS_PER_HOUR, Duration.ofHours(1));
+        if (wait > 0) {
+            throw ApiException.tooManyAttempts(wait);
+        }
+        boolean english = users.find(user.id()).map(u -> u.locale() != null && u.locale().startsWith("en")).orElse(false);
+        return new TestResult(notifier.sendTest(user.id(), english));
+    }
+
+    @GetMapping("/api/notifications/settings")
+    Settings settings(@AuthenticationPrincipal CurrentUser user) {
+        return Settings.of(repository.quietHours(user.id()));
+    }
+
+    @PutMapping("/api/notifications/settings")
+    Settings saveSettings(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody Settings request) {
+        try {
+            ZoneId.of(request.timeZone());
+        } catch (DateTimeException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Unknown time zone");
+        }
+        var days = request.quietDays().stream().map(DayOfWeek::of).collect(Collectors.toSet());
+        var quiet = new QuietHours(request.quietEnabled(), LocalTime.parse(request.quietFrom()),
+            LocalTime.parse(request.quietTo()), request.quietDaysEnabled(), days, request.timeZone());
+        repository.saveQuietHours(user.id(), quiet);
+        return Settings.of(quiet);
+    }
+
+    /**
+     * 推送地址只接受几家浏览器厂商的推送服务。服务器会往这个地址发请求，不限制的话别人可以填内网地址，
+     * 让我们的服务器去访问内网（SSRF）。
+     */
+    private void requireKnownPushService(String endpoint) {
+        URI uri;
+        try {
+            uri = URI.create(endpoint);
+        } catch (IllegalArgumentException e) {
+            throw invalidEndpoint();
+        }
+        var host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        if (!"https".equals(uri.getScheme()) || uri.getPort() != -1 && uri.getPort() != 443 || uri.getUserInfo() != null) {
+            throw invalidEndpoint();
+        }
+        boolean known = allowedHosts.stream().anyMatch(allowed -> allowed.startsWith("*.")
+            ? host.endsWith(allowed.substring(1)) : host.equals(allowed));
+        if (!known) {
+            throw invalidEndpoint();
+        }
+    }
+
+    private static ApiException invalidEndpoint() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_subscription", "Unknown push service");
+    }
+}

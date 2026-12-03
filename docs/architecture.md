@@ -23,7 +23,7 @@
 | team | 团队、成员、角色（admin / member / guest） |
 | conversation | 会话、消息、seq、引用回复、表情、未读、@提及 |
 | file | 文件存储接口（FileStorage，第一版存硬盘）、附件、缩略图 |
-| search | 消息搜索（pg_trgm） |
+| search | 消息和文件名搜索（pg_trgm），只读 SQL |
 | realtime | WebSocket 推送、在线状态 |
 | notification | 浏览器 / 桌面推送、免打扰 |
 | shared | 权限策略、错误码、安全配置（所有模块都可以用） |
@@ -61,11 +61,37 @@
 还没加入任何团队的人登录后到欢迎页（`/welcome`）：粘贴同事给的邀请链接加入，或者自己建团队。
 从邀请链接来注册时，验证邮件的链接带着 `next=/invite/…`，换设备打开邮件也能回到邀请页。
 
-## 数据模型（第一版 12 张表）
+## 文件和图片
 
-users · teams · team_members · invites · conversations · conversation_members · messages ·
-message_reactions · attachments · mentions · push_subscriptions · consents。
-除 users 外都带 `team_id`。字段细节以 Flyway 脚本为准。
+1. 选文件（按钮、拖进聊天、粘贴截图）后马上上传：`POST /api/conversations/{id}/attachments`，单个最大 25 MB，
+   一条消息最多 10 个。这时附件还没挂到消息上，只有上传的人看得到（输入框里的预览）。
+2. 发消息时带 `attachmentIds`，在发消息的同一个事务里挂上去。只能挂自己在这个会话上传、还没挂过的。
+   24 小时还没发出去的由 `FileMaintenance` 定时删掉。
+3. 下载 `GET /api/files/{id}`：登录了但不在这个会话里返回 403 `not_member`（计划的验收要求；文件 id 是随机 UUID，猜不到），没登录 401。图片在页面里直接显示，其他文件一律当附件下载，
+   响应带 `nosniff` 和 `sandbox` 的 CSP，改了扩展名的网页不会在我们的域名下运行。
+4. 文件类型只看文件开头的字节，不信浏览器给的类型。PNG / JPEG 生成最长边 480 的缩略图（按 EXIF 方向转正），
+   超过 5000 万像素的不做（防解压炸弹）。
+
+文件放在 `FileStorage` 后面（第一版是硬盘目录 `chat.files.root`，ADR-0008），数据库只存 key 和文件名、大小、尺寸。
+
+## 搜索
+
+`GET /api/teams/{teamId}/search?q=`：在自己所在的会话里搜正文和文件名（`ILIKE '%词%'`，中文不用分词），
+撤回的消息搜不到。pg_trgm 的 GIN 索引让它不用全表扫。成员检查写在 SQL 里（join conversation_members），
+搜不到别人会话的内容。结果按时间倒序，用最后一条的 id 翻页。前端 Ctrl+K 打开搜索页，点结果跳到那条消息
+（不在已加载的范围就往前翻页找，最多翻 20 页）。
+
+## 通知
+
+会话模块发消息后发 `MessageEvents.MessagePosted`（带每个收件人对这个会话的通知级别），notification 模块在事务提交后
+按规则挑出要提醒的人，发浏览器推送（Web Push）。规则、加密、密钥见 ADR-0016 和 [events.md](events.md)「浏览器推送」。
+每个会话的通知级别（所有消息 / 仅 @我 / 不通知）在会话标题栏的铃铛里改；免打扰在个人资料页「通知」里改，跟着账号走：「每天定时」和「某几天全天」是两个独立的开关，改了马上保存。
+
+## 数据模型（14 张表）
+
+users · user_tokens · consents · teams · team_members · invites · conversations · conversation_members · messages ·
+message_reactions · mentions · attachments · push_subscriptions · notification_settings。
+业务数据（团队、会话、消息、附件）都带 `team_id`；跟着人走的（users、user_tokens、consents、push_subscriptions、notification_settings）不带。字段细节以 Flyway 脚本为准。
 
 ## 关键决定
 

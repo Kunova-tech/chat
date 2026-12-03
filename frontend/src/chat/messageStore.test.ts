@@ -16,6 +16,7 @@ const msg = (seq: number, clientMsgId = `c${seq}`, change: Partial<Message> = {}
   mentionIds: [],
   mentionsAll: false,
   reactions: [],
+  attachments: [],
   editedAt: null,
   deletedAt: null,
   createdAt: new Date(2026, 11, 3, 10, seq).toISOString(),
@@ -29,6 +30,7 @@ const pending = (clientMsgId: string) => ({
   replyToId: null,
   mentionIds: [],
   mentionsAll: false,
+  attachments: [],
   createdAt: '',
   status: 'sending' as const,
 })

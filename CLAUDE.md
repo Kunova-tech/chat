@@ -8,13 +8,15 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 - [CHANGELOG.md](CHANGELOG.md) 的「未发布」：上次提交之后改了什么还没提交。
 - `git log` 和 `git status`：每个 Sprint 一个提交，提交信息分 Backend / Frontend / Docs 写了改动清单。
 - 动到哪块就读哪份：接口 `docs/api/openapi.yaml`，推送事件 `docs/events.md`，同步规则 ADR-0015，
-  权限 ADR-0010，数据访问 ADR-0014（JdbcClient，不用 JPA）。
+  权限 ADR-0010，数据访问 ADR-0014（JdbcClient，不用 JPA），浏览器推送 ADR-0016。
 
 ## 代码在哪
 
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
   - identity：账号、登录、邮件；team：团队、成员、邀请；conversation：会话、消息、表情、@；realtime：推送、在线。
+  - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
+    notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、profile），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
@@ -45,6 +47,14 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - 邮件限流：每个 IP 每小时 30 封。连续跑 e2e 收不到验证邮件时，清 Redis 里的 `chat:limit:mail:*`。
 - e2e 在 Windows 上用系统 Edge（`channel: 'msedge'`），不用下载浏览器。
 - 原生 `<dialog>` + `showModal()` 做弹窗（`ui/Dialog.tsx`），自带焦点限制和 Esc。
+- 浏览器推送（service worker、Notification）只在 https 或 localhost 下有，局域网 IP 上测不了，通知设置会显示原因。
+  要测推送用 `http://localhost:5173`。VAPID 密钥没设环境变量时自动生成在 `backend/data/vapid.properties`，
+  删了它所有设备要重新打开通知。上传的文件在 `backend/data/files/`。
+- 开发时 vite-plugin-pwa 也生成 service worker（`frontend/dev-dist/`，不提交）。页面行为怪、像是旧代码时，
+  先在开发者工具 Application → Service Workers 里注销再刷新。
+- Vite 偶尔没发现用脚本改过的文件，页面还是旧的：`touch` 一下那个文件。
+- Bash 的 heredoc 会吃掉反斜杠：要写含 `\` 的代码（正则、Java 字符串）用 Write 工具。
+- 后端测试用 `RecordingPushGateway` 代替真的推送服务，endpoint 里带 `gone` 的模拟订阅失效。
 
 ## 和用户合作
 

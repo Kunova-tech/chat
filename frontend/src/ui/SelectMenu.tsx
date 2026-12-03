@@ -20,6 +20,10 @@ interface Props<T extends string> {
   label: string
   disabled?: boolean
   className?: string
+  /** 换掉按钮里的内容（例如只放一个图标）；不给就显示当前选项 */
+  trigger?: ReactNode
+  /** 按钮的提示文字 */
+  title?: string
 }
 
 const GAP = 6
@@ -30,7 +34,7 @@ const MENU_WIDTH = 264
  * 列表用 fixed 定位贴着按钮，不会被表格或滚动区域裁掉；下面放不下就往上弹。
  * 键盘：上下键移动、Enter 或空格选、Esc 关闭并回到按钮、Home / End 到头尾。
  */
-export function SelectMenu<T extends string>({ value, options, onChange, label, disabled, className }: Props<T>) {
+export function SelectMenu<T extends string>({ value, options, onChange, label, disabled, className, trigger, title }: Props<T>) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const [style, setStyle] = useState<CSSProperties>({})
@@ -131,7 +135,8 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
       <button
         ref={button}
         type="button"
-        className={['select-menu', className].filter(Boolean).join(' ')}
+        className={trigger ? className : ['select-menu', className].filter(Boolean).join(' ')}
+        title={title}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
@@ -140,9 +145,13 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onButtonKey}
       >
-        <Dot color={current.dot} />
-        <span className="select-menu-value">{current.label}</span>
-        <ChevronDownIcon width={15} height={15} className="select-menu-chevron" />
+        {trigger ?? (
+          <>
+            <Dot color={current.dot} />
+            <span className="select-menu-value">{current.label}</span>
+            <ChevronDownIcon width={15} height={15} className="select-menu-chevron" />
+          </>
+        )}
       </button>
       {open && (
         <ul

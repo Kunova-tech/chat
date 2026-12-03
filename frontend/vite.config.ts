@@ -10,6 +10,14 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // 浏览器推送和点通知打开会话（public/push-sw.js）
+        importScripts: ['/push-sw.js'],
+        // 接口和文件地址不能被换成 index.html：在新标签打开图片、下载文件都走网络
+        navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/actuator/],
+      },
+      // 开发时也注册 service worker，在 localhost 上能测通知（局域网 IP 不是安全上下文，浏览器不会注册）
+      devOptions: { enabled: true, navigateFallbackAllowlist: [/^\/$/] },
       manifest: {
         name: 'Chat',
         short_name: 'Chat',

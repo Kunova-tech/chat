@@ -644,3 +644,102 @@
   color: var(--slate);
   overflow-wrap: anywhere;
 }
+
+/* 个人资料里的通知（冲刺 4） */
+.profile-section-title {
+  font-size: var(--text-lg);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.notify-device,
+.notify-quiet {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.notify-device-state {
+  color: var(--slate);
+}
+
+.notify-device-state.is-on {
+  color: var(--ok);
+  font-weight: 650;
+}
+
+.quiet-block {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel);
+}
+
+.quiet-body {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.quiet-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.quiet-times label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.quiet-times .input {
+  width: 9.5em;
+}
+
+.quiet-days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+
+@media (max-width: 480px) {
+  .quiet-block {
+    padding: 12px;
+  }
+
+  .quiet-days {
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .quiet-days label {
+    height: 34px;
+    font-size: var(--text-xs);
+  }
+}
+
+.quiet-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 32px;
+}
+
+.profile-section .switch-row .field-hint,
+.profile-section .quiet-footer .field-hint {
+  margin-top: 0;
+}
+
+.quiet-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}

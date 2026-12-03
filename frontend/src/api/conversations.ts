@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
-import type { Conversation, Message, MessagePage } from './types'
+import type { Conversation, Message, MessagePage, NotifyLevel } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
 export const presenceKey = (teamId: string) => ['teams', teamId, 'presence'] as const
@@ -104,6 +104,8 @@ export interface Outgoing {
   replyToId?: string | null
   mentionIds?: string[]
   mentionsAll?: boolean
+  /** 先上传好的附件（uploadFile 返回的 id） */
+  attachmentIds?: string[]
 }
 
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>
@@ -119,6 +121,9 @@ export const addReaction = (messageId: string, emoji: string) =>
 
 export const removeReaction = (messageId: string, emoji: string) =>
   del<Message>(`/api/messages/${messageId}/reactions?emoji=${encodeURIComponent(emoji)}`)
+
+export const setNotifyLevel = (conversationId: string, level: NotifyLevel) =>
+  put<Conversation>(`/api/conversations/${conversationId}/notifications`, { level })
 
 export const pinConversation = (conversationId: string, pinned: boolean) =>
   put<Conversation>(`/api/conversations/${conversationId}/pin`, { pinned })

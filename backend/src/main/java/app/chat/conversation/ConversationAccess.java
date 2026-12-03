@@ -1,5 +1,6 @@
 package app.chat.conversation;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -9,4 +10,7 @@ import java.util.UUID;
 public interface ConversationAccess {
 
     boolean isMember(UUID conversationId, UUID userId);
+
+    /** 会话属于哪个团队；会话不存在时为空。 */
+    Optional<UUID> teamOf(UUID conversationId);
 }

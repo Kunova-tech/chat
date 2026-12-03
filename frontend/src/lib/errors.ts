@@ -20,6 +20,16 @@ const KNOWN = new Set([
   'cannot_leave',
   'cannot_add_to_dm',
   'not_team_member',
+  'not_author',
+  'message_not_found',
+  'message_deleted',
+  'invalid_emoji',
+  'file_too_large',
+  'file_empty',
+  'file_not_found',
+  'invalid_attachment',
+  'invalid_subscription',
+  'aborted',
 ])
 
 /** 把接口错误码翻成用户能看懂的一句话 */

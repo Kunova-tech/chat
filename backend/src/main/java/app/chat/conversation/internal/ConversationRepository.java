@@ -20,7 +20,8 @@ class ConversationRepository implements ConversationAccess {
     /** 一个会话，以某个人的视角：lastReadSeq 和 unreadCount 是他的（不是成员时为 0）。 */
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
-                           long lastReadSeq, long unreadCount, long mentionCount, boolean pinned) {
+                           long lastReadSeq, long unreadCount, long mentionCount, boolean pinned,
+                           String notifyLevel) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -42,7 +43,8 @@ class ConversationRepository implements ConversationAccess {
                      AND (x.mentions_all OR EXISTS (
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
-               coalesce(m.pinned, false) AS pinned
+               coalesce(m.pinned, false) AS pinned,
+               coalesce(m.notify_level, 'all') AS notify_level
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -57,6 +59,12 @@ class ConversationRepository implements ConversationAccess {
     public boolean isMember(UUID conversationId, UUID userId) {
         return jdbc.sql("SELECT 1 FROM conversation_members WHERE conversation_id = :c AND user_id = :user")
             .param("c", conversationId).param("user", userId).query(Integer.class).optional().isPresent();
+    }
+
+    @Override
+    public Optional<UUID> teamOf(UUID conversationId) {
+        return jdbc.sql("SELECT team_id FROM conversations WHERE id = :c").param("c", conversationId)
+            .query(UUID.class).optional();
     }
 
     Optional<ConversationRow> find(UUID conversationId, UUID viewerId) {
@@ -98,6 +106,17 @@ class ConversationRepository implements ConversationAccess {
     List<UUID> memberIds(UUID conversationId) {
         return jdbc.sql("SELECT user_id FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
             .param("c", conversationId).query(UUID.class).list();
+    }
+
+    /** 成员和他们对这个会话的通知设置（all / mentions / none），给浏览器推送用 */
+    Map<UUID, String> notifyLevels(UUID conversationId) {
+        var result = new java.util.LinkedHashMap<UUID, String>();
+        jdbc.sql("SELECT user_id, notify_level FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
+            .param("c", conversationId)
+            .query(rs -> {
+                result.put(rs.getObject(1, UUID.class), rs.getString(2));
+            });
+        return result;
     }
 
     Map<UUID, List<UUID>> memberIds(Collection<UUID> conversationIds) {
@@ -180,6 +199,14 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).param("user", userId).param("pinned", pinned).update() == 1;
     }
 
+    boolean setNotifyLevel(UUID conversationId, UUID userId, String level) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET notify_level = :level
+                WHERE conversation_id = :c AND user_id = :user AND notify_level <> :level
+                """)
+            .param("c", conversationId).param("user", userId).param("level", level).update() == 1;
+    }
+
     /** 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。 */
     Optional<Long> markRead(UUID conversationId, UUID userId, long seq) {
         return jdbc.sql("""
@@ -210,6 +237,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getLong("last_read_seq"),
             rs.getLong("unread_count"),
             rs.getLong("mention_count"),
-            rs.getBoolean("pinned"));
+            rs.getBoolean("pinned"),
+            rs.getString("notify_level"));
     }
 }

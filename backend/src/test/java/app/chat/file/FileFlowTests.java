@@ -1,0 +1,223 @@
+package app.chat.file;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.chat.support.ApiClient;
+import app.chat.support.IntegrationTest;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+/** 冲刺 4 的文件验收：25 MB 能传、超过不行、非成员打不开（403）、没发出去的附件只有自己看得到、撤回删文件。 */
+class FileFlowTests extends IntegrationTest {
+
+    private static final int MB = 1024 * 1024;
+
+    record Team(String id, ApiClient admin, ApiClient member, String memberId, ApiClient outsider, String general) {
+    }
+
+    /** 管理员、成员、另一个成员（outsider，用来测不在某个会话里的人） */
+    private Team team() {
+        var admin = signedUp(uniqueEmail("admin"), "Admin");
+        var member = signedUp(uniqueEmail("member"), "Member");
+        var outsider = signedUp(uniqueEmail("outsider"), "Outsider");
+        var teamId = admin.post("/api/teams", Map.of("name", "Files")).json().path("id").asString();
+        for (var client : List.of(member, outsider)) {
+            var url = admin.post("/api/teams/" + teamId + "/invites",
+                Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
+            assertThat(client.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
+                .status()).isEqualTo(200);
+        }
+        String general = null;
+        for (var c : admin.get("/api/teams/" + teamId + "/conversations").json()) {
+            if (c.path("isDefault").asBoolean()) {
+                general = c.path("id").asString();
+            }
+        }
+        return new Team(teamId, admin, member, me(member), outsider, general);
+    }
+
+    private static String me(ApiClient client) {
+        return client.get("/api/me").json().path("id").asString();
+    }
+
+    private static String dm(Team t) {
+        var res = t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())));
+        assertThat(res.status()).isIn(200, 201);
+        return res.json().path("id").asString();
+    }
+
+    private static byte[] png(int width, int height) throws Exception {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        g.setColor(Color.ORANGE);
+        g.fillRect(0, 0, width, height);
+        g.dispose();
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+
+    private static JsonNode upload(ApiClient client, String conversationId, String name, String type, byte[] content) {
+        var res = client.upload("/api/conversations/" + conversationId + "/attachments", name, type, content);
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        return res.json();
+    }
+
+    private static JsonNode sendWith(ApiClient client, String conversationId, String body, String... attachmentIds) {
+        var res = client.post("/api/conversations/" + conversationId + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", body, "attachmentIds", List.of(attachmentIds)));
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        return res.json();
+    }
+
+    @Test
+    void imagesGetSizeAndThumbnailAndOtherMembersCanOpenThem() throws Exception {
+        var t = team();
+        var uploaded = upload(t.admin(), t.general(), "photo.png", "image/png", png(1600, 900));
+        assertThat(uploaded.path("image").asBoolean()).isTrue();
+        assertThat(uploaded.path("mimeType").asString()).isEqualTo("image/png");
+        assertThat(uploaded.path("width").asInt()).isEqualTo(1600);
+        assertThat(uploaded.path("height").asInt()).isEqualTo(900);
+        assertThat(uploaded.path("thumbnail").asBoolean()).isTrue();
+        var id = uploaded.path("id").asString();
+
+        var message = sendWith(t.admin(), t.general(), "", id);
+        assertThat(message.path("body").asString()).isEmpty();
+        assertThat(message.path("attachments").get(0).path("id").asString()).isEqualTo(id);
+        assertThat(message.path("attachments").get(0).path("fileName").asString()).isEqualTo("photo.png");
+
+        var original = t.member().download("/api/files/" + id);
+        assertThat(original.statusCode()).isEqualTo(200);
+        assertThat(original.headers().firstValue("Content-Type")).hasValue("image/png");
+        assertThat(original.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(original.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("inline");
+
+        var thumbnail = t.member().download("/api/files/" + id + "/thumbnail");
+        assertThat(thumbnail.statusCode()).isEqualTo(200);
+        var small = ImageIO.read(new ByteArrayInputStream(thumbnail.body()));
+        assertThat(Math.max(small.getWidth(), small.getHeight())).isEqualTo(480);
+        assertThat(small.getWidth()).isGreaterThan(small.getHeight());
+
+        // 消息列表里也带着附件
+        var page = t.member().get("/api/conversations/" + t.general() + "/messages").json();
+        assertThat(page.path("messages").get(0).path("attachments").size()).isEqualTo(1);
+    }
+
+    @Test
+    void aTwentyFiveMegabyteFileUploadsAndOneByteMoreIsRejected() {
+        var t = team();
+        var big = new byte[25 * MB];
+        big[0] = 'P';
+        big[1] = 'K';
+        var uploaded = upload(t.admin(), t.general(), "design.zip", "application/zip", big);
+        assertThat(uploaded.path("size").asLong()).isEqualTo(25L * MB);
+        assertThat(uploaded.path("image").asBoolean()).isFalse();
+        assertThat(uploaded.path("mimeType").asString()).isEqualTo("application/zip");
+        var id = uploaded.path("id").asString();
+        sendWith(t.admin(), t.general(), "设计稿", id);
+        var download = t.member().download("/api/files/" + id);
+        assertThat(download.statusCode()).isEqualTo(200);
+        assertThat(download.body()).hasSize(25 * MB);
+        assertThat(download.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("attachment");
+
+        var tooBig = t.admin().upload("/api/conversations/" + t.general() + "/attachments", "big.bin",
+            "application/octet-stream", new byte[25 * MB + 1]);
+        assertThat(tooBig.status()).isEqualTo(413);
+        assertThat(tooBig.code()).isEqualTo("file_too_large");
+    }
+
+    @Test
+    void peopleOutsideTheConversationGet403() throws Exception {
+        var t = team();
+        var conversation = dm(t);
+        var id = upload(t.admin(), conversation, "secret.png", "image/png", png(10, 10)).path("id").asString();
+        sendWith(t.admin(), conversation, "只给你看", id);
+
+        assertThat(t.member().download("/api/files/" + id).statusCode()).isEqualTo(200);
+        var outsider = t.outsider().download("/api/files/" + id);
+        assertThat(outsider.statusCode()).isEqualTo(403);
+        assertThat(t.outsider().download("/api/files/" + id + "/thumbnail").statusCode()).isEqualTo(403);
+        // 别人也不能往自己不在的会话里传文件
+        var upload = t.outsider().upload("/api/conversations/" + conversation + "/attachments", "x.txt", "text/plain",
+            "hi".getBytes(StandardCharsets.UTF_8));
+        assertThat(upload.status()).isEqualTo(403);
+        // 没登录
+        assertThat(client().download("/api/files/" + id).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void anUnsentAttachmentIsOnlyVisibleToTheUploaderAndCannotBeBorrowed() {
+        var t = team();
+        var id = upload(t.admin(), t.general(), "draft.txt", "text/plain", "草稿".getBytes(StandardCharsets.UTF_8))
+            .path("id").asString();
+        assertThat(t.admin().download("/api/files/" + id).statusCode()).isEqualTo(200);
+        assertThat(t.member().download("/api/files/" + id).statusCode()).isEqualTo(404);
+
+        // 别人拿到 id 也不能挂到自己的消息上
+        var borrowed = t.member().post("/api/conversations/" + t.general() + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "看这个", "attachmentIds", List.of(id)));
+        assertThat(borrowed.status()).isEqualTo(400);
+        assertThat(borrowed.code()).isEqualTo("invalid_attachment");
+
+        // 一个附件只能发一次
+        sendWith(t.admin(), t.general(), "", id);
+        var again = t.admin().post("/api/conversations/" + t.general() + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "再发一次", "attachmentIds", List.of(id)));
+        assertThat(again.code()).isEqualTo("invalid_attachment");
+    }
+
+    @Test
+    void aMessageNeedsTextOrAnAttachment() {
+        var t = team();
+        var res = t.admin().post("/api/conversations/" + t.general() + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "  "));
+        assertThat(res.status()).isEqualTo(400);
+        assertThat(res.code()).isEqualTo("validation_failed");
+        var empty = t.admin().upload("/api/conversations/" + t.general() + "/attachments", "empty.txt", "text/plain",
+            new byte[0]);
+        assertThat(empty.status()).isEqualTo(400);
+        assertThat(empty.code()).isEqualTo("file_empty");
+    }
+
+    @Test
+    void recallingAMessageDeletesItsFiles() throws Exception {
+        var t = team();
+        var id = upload(t.admin(), t.general(), "oops.png", "image/png", png(20, 20)).path("id").asString();
+        var message = sendWith(t.admin(), t.general(), "发错了", id);
+        assertThat(t.member().download("/api/files/" + id).statusCode()).isEqualTo(200);
+
+        assertThat(t.admin().delete("/api/messages/" + message.path("id").asString()).status()).isIn(200, 204);
+        assertThat(t.member().download("/api/files/" + id).statusCode()).isEqualTo(404);
+        assertThat(t.admin().download("/api/files/" + id).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void aWebPageRenamedToPngIsNotServedAsAnImage() {
+        var t = team();
+        var html = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8);
+        var uploaded = upload(t.admin(), t.general(), "cat.png", "image/png", html);
+        assertThat(uploaded.path("image").asBoolean()).isFalse();
+        var id = uploaded.path("id").asString();
+        sendWith(t.admin(), t.general(), "", id);
+        var download = t.member().download("/api/files/" + id);
+        assertThat(download.headers().firstValue("Content-Type")).hasValue("application/octet-stream");
+        assertThat(download.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("attachment");
+    }
+
+    @Test
+    void fileNamesLoseTheirPaths() {
+        var t = team();
+        var uploaded = upload(t.admin(), t.general(), "..\\..\\windows\\evil.txt", "text/plain",
+            "x".getBytes(StandardCharsets.UTF_8));
+        assertThat(uploaded.path("fileName").asString()).isEqualTo("evil.txt");
+    }
+}

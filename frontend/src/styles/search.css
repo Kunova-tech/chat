@@ -1,0 +1,105 @@
+/* 搜索页（冲刺 4） */
+.search-form {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.search-field {
+  position: relative;
+  flex: 1;
+}
+
+.search-field .input {
+  padding-left: 42px;
+}
+
+.search-field-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  margin-top: -9px;
+  color: var(--slate);
+  pointer-events: none;
+}
+
+.search-status {
+  margin: 0 0 10px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.search-results {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.search-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--mist);
+  text-decoration: none;
+}
+
+.search-result:hover {
+  background: var(--violet-soft);
+}
+
+.search-result:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.search-result-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.search-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.search-result-sender {
+  font-weight: 700;
+  color: var(--mist);
+}
+
+.search-result-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.search-result-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.search-result mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--violet) 32%, transparent);
+  color: inherit;
+}
+
+@media (max-width: 560px) {
+  .search-form .btn {
+    display: none;
+  }
+}

@@ -44,6 +44,19 @@ class ApiExceptionHandler {
             .body(new ApiError("malformed_request", "Request body is not valid JSON"));
     }
 
+    /** 上传的文件超过 spring.servlet.multipart 的上限（25 MB） */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> handle(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(new ApiError("file_too_large", "Files can be at most 25 MB"));
+    }
+
+    /** multipart 请求里没有 file 这一项 */
+    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
+    ResponseEntity<ApiError> handle(org.springframework.web.multipart.support.MissingServletRequestPartException e) {
+        return ResponseEntity.badRequest().body(new ApiError("validation_failed", "A file is required"));
+    }
+
     /** 把 Bean Validation 的注解名换成前端认识的错误码。 */
     private static String fieldCode(String constraint) {
         if (constraint == null) {

@@ -1,17 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
-import { pinConversation, upsertConversation, useConversations, useLeaveConversation, usePresence } from '../api/conversations'
-import type { Conversation, Team } from '../api/types'
+import {
+  pinConversation,
+  setNotifyLevel,
+  upsertConversation,
+  useConversations,
+  useLeaveConversation,
+  usePresence,
+} from '../api/conversations'
+import type { Conversation, NotifyLevel, Team } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ArrowLeftIcon, DoorIcon, HashIcon, LockIcon, PinIcon, UserPlusIcon } from '../ui/icons'
+import { ArrowLeftIcon, BellIcon, BellOffIcon, DoorIcon, HashIcon, LockIcon, PaperclipIcon, PinIcon, UserPlusIcon } from '../ui/icons'
+import { SelectMenu, type SelectOption } from '../ui/SelectMenu'
+import { addFiles } from './attachmentDrafts'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
@@ -51,6 +60,37 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
 
   useEffect(() => rememberOpened(team.id, c.id), [team.id, c.id])
 
+  // 把文件拖到会话的任何地方都能加到输入框。dragenter/leave 在子元素间也会触发，所以数一下层数
+  const [dragging, setDragging] = useState(false)
+  const depth = useRef(0)
+  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  const drop = {
+    onDragEnter: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      depth.current++
+      setDragging(true)
+    },
+    onDragOver: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      depth.current = Math.max(0, depth.current - 1)
+      if (depth.current === 0) setDragging(false)
+    },
+    onDrop: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth.current = 0
+      setDragging(false)
+      const problem = addFiles(c.id, e.dataTransfer.files)
+      window.dispatchEvent(new CustomEvent('chat:file-notice', { detail: { conversationId: c.id, problem } }))
+      window.dispatchEvent(new CustomEvent('chat:focus-composer', { detail: c.id }))
+    },
+  }
+
   useEffect(() => {
     const previous = document.title
     document.title = `${c.type === 'channel' ? '#' : ''}${title} · ${team.name}`
@@ -60,7 +100,13 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
   }, [c.type, title, team.name])
 
   return (
-    <div className="convo">
+    <div className={`convo${dragging ? ' is-dragging' : ''}`} {...drop}>
+      {dragging && (
+        <div className="convo-drop" aria-hidden="true">
+          <PaperclipIcon width={28} height={28} />
+          <span>{t('chat.dropHere')}</span>
+        </div>
+      )}
       <header className="convo-head">
         <Link to={`/t/${team.id}`} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
           <ArrowLeftIcon />
@@ -116,8 +162,36 @@ function ConversationActions({ team, conversation: c, title }: { team: Team; con
     }
   }
 
+  const muted = c.notifyLevel === 'none'
+  const notifyOptions: SelectOption<NotifyLevel>[] =
+    c.type === 'channel'
+      ? [
+          { value: 'all', label: t('chat.notifyChannel.all'), hint: t('chat.notifyHint') },
+          { value: 'none', label: t('chat.notifyChannel.none') },
+        ]
+      : [
+          { value: 'all', label: t('chat.notify.all'), hint: t('chat.notifyHint') },
+          { value: 'mentions', label: t('chat.notify.mentions') },
+          { value: 'none', label: t('chat.notify.none') },
+        ]
+  // 频道里 mentions 和 all 效果一样（都只在 @ 时提醒），菜单里只给两项
+  const notifyValue: NotifyLevel = c.type === 'channel' && c.notifyLevel === 'mentions' ? 'all' : c.notifyLevel
+  const changeNotify = (level: NotifyLevel) =>
+    void setNotifyLevel(c.id, level)
+      .then((updated) => upsertConversation(client, updated))
+      .catch(() => undefined)
+
   return (
     <div className="convo-actions">
+      <SelectMenu
+        value={notifyValue}
+        options={notifyOptions}
+        onChange={changeNotify}
+        label={t('chat.notifications')}
+        title={muted ? t('chat.muted') : t('chat.notifications')}
+        className={`icon-button${muted ? ' is-on' : ''}`}
+        trigger={muted ? <BellOffIcon /> : <BellIcon />}
+      />
       <button
         type="button"
         className={`icon-button${c.pinned ? ' is-on' : ''}`}

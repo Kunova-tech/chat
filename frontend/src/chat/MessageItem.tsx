@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { REACTION_EMOJI, type Message, type ReplyPreview } from '../api/types'
 import { Avatar } from '../ui/Avatar'
+import { AttachmentList } from './Attachments'
+import { flashMessage } from './flash'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { PencilIcon, ReplyIcon, SmileIcon, UndoIcon } from '../ui/icons'
+import { PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { displayName, type MemberMap } from './names'
@@ -31,14 +33,17 @@ interface BubbleProps {
   /** 鼠标移上去出现的操作 */
   tools?: ReactNode
   dim?: boolean
+  /** 只有附件、没有文字：不画气泡底色，图片直接露出来 */
+  bare?: boolean
   mentioned?: boolean
   active?: boolean
   onTap?: () => void
 }
 
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
-export function Bubble({ id, mine, grouped, author, authorId, createdAt, lang, children, quote, below, tools, dim, mentioned, active, onTap }: BubbleProps) {
-  const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', mentioned && 'is-mentioned', active && 'is-active']
+export function Bubble(props: BubbleProps) {
+  const { id, mine, grouped, author, authorId, createdAt, lang, children, quote, below, tools, dim, bare, mentioned, active, onTap } = props
+  const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', mentioned && 'is-mentioned', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
       {!mine && <div className="msg-avatar">{!grouped && <Avatar name={author} seed={authorId} size={36} />}</div>}
@@ -83,14 +88,14 @@ export function Quote({ conversationId, replyToId, preview, members }: {
     const target = document.getElementById(`msg-${replyToId}`)
     if (!target) return
     target.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    target.classList.remove('is-flash')
-    void target.offsetWidth
-    target.classList.add('is-flash')
-    window.setTimeout(() => target.classList.remove('is-flash'), 1600)
+    flashMessage(target)
   }
   return (
     <button type="button" className="quote" onClick={jump} title={t('chat.jumpToOriginal')}>
-      <span className="quote-author">{senderId ? displayName(members, senderId, t) : ''}</span>
+      <span className="quote-author">
+        <ReplyIcon width={13} height={13} aria-hidden="true" />
+        {t('chat.quoteOf', { name: senderId ? displayName(members, senderId, t) : '' })}
+      </span>
       <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>{deleted ? t('chat.quoteDeleted') : body}</span>
     </button>
   )
@@ -162,8 +167,20 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
     void run(() => toggleReaction(m, emoji, me.id))
   }
 
+  // 撤回的消息不再是气泡：居中一行灰字，和普通消息、回复里的引用一眼分得开（参照微信、Teams）
+  if (deleted) {
+    return (
+      <div className="msg-system" id={`msg-${m.id}`}>
+        <span className="msg-recalled">{mine ? t('chat.recalledMine') : t('chat.recalled', { name: author })}</span>
+        <time dateTime={m.createdAt} title={fullTime(m.createdAt, i18n.language)}>
+          {time(m.createdAt, i18n.language)}
+        </time>
+      </div>
+    )
+  }
+
   const tools =
-    deleted || editing ? null : (
+    editing ? null : (
       <div className="msg-tools" role="toolbar" aria-label={t('chat.messageActions')}>
         <div className="msg-tool-wrap">
           <button
@@ -181,7 +198,8 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
         <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => startReply(m)}>
           <ReplyIcon width={16} height={16} />
         </button>
-        {mine && (
+        {/* 只有附件、没有文字的消息没什么可编辑的 */}
+        {mine && m.body !== '' && (
           <button type="button" className="msg-tool" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => setEditing(true)}>
             <PencilIcon width={16} height={16} />
           </button>
@@ -189,12 +207,12 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
         {mine && (
           <button
             type="button"
-            className="msg-tool"
+            className="msg-tool is-danger"
             aria-label={t('chat.recall')}
             title={t('chat.recall')}
             onClick={() => setConfirmRecall(true)}
           >
-            <UndoIcon width={16} height={16} />
+            <TrashIcon width={16} height={16} />
           </button>
         )}
       </div>
@@ -202,7 +220,7 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
 
   const below = (
     <>
-      {!deleted && m.reactions.length > 0 && (
+      {m.reactions.length > 0 && (
         <div className="reactions">
           {m.reactions.map((r) => {
             const pressed = r.userIds.includes(me.id)
@@ -234,7 +252,7 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
       <Bubble
         id={m.id}
         quote={
-          m.replyToId && !deleted ? (
+          m.replyToId ? (
             <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
           ) : null
         }
@@ -246,13 +264,12 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
         lang={i18n.language}
         tools={tools}
         below={below}
-        mentioned={!deleted && mentionsMe(m, me.id)}
+        mentioned={mentionsMe(m, me.id)}
+        bare={!editing && m.body === '' && !m.replyToId && (m.attachments?.length ?? 0) > 0}
         active={active}
         onTap={() => onActivate(active ? null : m.id)}
       >
-        {deleted ? (
-          <span className="msg-recalled">{mine ? t('chat.recalledMine') : t('chat.recalled', { name: author })}</span>
-        ) : editing ? (
+        {editing ? (
           <EditBox
             message={m}
             onDone={() => setEditing(false)}
@@ -270,12 +287,13 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
           />
         ) : (
           <>
-            <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />
+            {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
             {m.editedAt && (
               <span className="msg-edited" title={fullTime(m.editedAt, i18n.language)}>
                 {t('chat.edited')}
               </span>
             )}
+            <AttachmentList attachments={m.attachments ?? []} />
           </>
         )}
       </Bubble>

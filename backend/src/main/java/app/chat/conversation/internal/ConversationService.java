@@ -77,6 +77,18 @@ class ConversationService {
         return result;
     }
 
+    /** 这个会话的通知设置只影响自己；变了就通知自己的其他设备。 */
+    @Transactional
+    Conversation setNotifyLevel(UUID conversationId, UUID userId, String level) {
+        requireMember(conversationId, userId);
+        boolean changed = conversations.setNotifyLevel(conversationId, userId, level);
+        var result = get(conversationId, userId);
+        if (changed) {
+            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", conversationId, null, result));
+        }
+        return result;
+    }
+
     @Transactional
     Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate) {
         if (requireTeamRole(teamId, userId) == Role.GUEST) {

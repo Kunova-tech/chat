@@ -1,0 +1,305 @@
+package app.chat.file.internal;
+
+import app.chat.conversation.ConversationAccess;
+import app.chat.conversation.MessageAttachments;
+import app.chat.file.FileStorage;
+import app.chat.file.FileTooLargeException;
+import app.chat.file.internal.AttachmentRepository.AttachmentRow;
+import app.chat.shared.ratelimit.RateLimiter;
+import app.chat.shared.web.ApiException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * 上传、下载附件，并实现会话模块的 {@link MessageAttachments}。
+ * 能不能下载只看「是不是这个会话的成员」（ADR-0010），每次下载都查，没有公开链接（ADR-0008）。
+ * 日志只记 id 和大小，不记文件名（ADR-0011）。
+ */
+@Service
+class AttachmentService implements MessageAttachments {
+
+    private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
+
+    /** 单个文件上限（计划：25 MB）。和 spring.servlet.multipart.max-file-size 一致 */
+    static final long MAX_BYTES = 25L * 1024 * 1024;
+    /** 每人每小时最多上传几个文件，防止有人把硬盘塞满 */
+    static final int UPLOADS_PER_HOUR = 200;
+    private static final int HEAD = 128 * 1024;
+    private static final Set<String> THUMBNAIL_TYPES = Set.of("image/png", "image/jpeg");
+    private static final Set<String> SIZED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
+
+    record Upload(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
+                  boolean thumbnail) {
+    }
+
+    record Download(AttachmentRow row, String key, String mimeType, boolean thumbnail) {
+    }
+
+    private final AttachmentRepository attachments;
+    private final FileStorage storage;
+    private final ConversationAccess access;
+    private final RateLimiter limiter;
+
+    AttachmentService(AttachmentRepository attachments, FileStorage storage, ConversationAccess access,
+                      RateLimiter limiter) {
+        this.attachments = attachments;
+        this.storage = storage;
+        this.access = access;
+        this.limiter = limiter;
+    }
+
+    Upload upload(UUID conversationId, UUID userId, MultipartFile file) {
+        var teamId = access.teamOf(conversationId).orElseThrow(() ->
+            new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
+        if (!access.isMember(conversationId, userId)) {
+            throw notMember();
+        }
+        long wait = limiter.acquire("upload:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
+        if (wait > 0) {
+            throw ApiException.tooManyAttempts(wait);
+        }
+        var key = storage.newKey();
+        String thumbKey = null;
+        try {
+            long size;
+            try (InputStream in = file.getInputStream()) {
+                size = storage.store(key, in, MAX_BYTES);
+            }
+            if (size == 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "file_empty", "The file is empty");
+            }
+            var name = cleanName(file.getOriginalFilename());
+            var head = readHead(key);
+            var mime = Images.sniff(head, head.length);
+            Integer width = null;
+            Integer height = null;
+            if (mime == null) {
+                mime = byExtension(name);
+            } else if (SIZED_TYPES.contains(mime)) {
+                try {
+                    var dims = sizeOf(key);
+                    if (dims != null) {
+                        int orientation = mime.equals("image/jpeg") ? Images.exifOrientation(head, head.length) : 1;
+                        boolean swap = Images.swapsSides(orientation);
+                        width = swap ? dims.height() : dims.width();
+                        height = swap ? dims.width() : dims.height();
+                        thumbKey = thumbnail(key, mime, dims, orientation);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    // 开头像图片、却解不开：当普通文件存，不在页面里当图片显示
+                    log.info("attachment.not_an_image size={}", size);
+                    mime = "application/octet-stream";
+                    width = null;
+                    height = null;
+                }
+            }
+            var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, key, thumbKey, name,
+                mime, size, width, height, Instant.now());
+            attachments.insert(row);
+            log.info("attachment.uploaded id={} size={} image={} thumbnail={}", row.id(), size, row.image(),
+                thumbKey != null);
+            return new Upload(row.id(), name, mime, size, width, height, row.image(), thumbKey != null);
+        } catch (FileTooLargeException e) {
+            deleteQuietly(key, thumbKey);
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 25 MB");
+        } catch (IOException e) {
+            deleteQuietly(key, thumbKey);
+            throw new UncheckedIOException(e);
+        } catch (RuntimeException e) {
+            deleteQuietly(key, thumbKey);
+            throw e;
+        }
+    }
+
+    /** 下载原文件或缩略图。还没发出去的附件只有上传的人能看（输入框里的预览） */
+    Download download(UUID attachmentId, UUID userId, boolean thumbnail) {
+        var row = attachments.find(attachmentId).orElseThrow(AttachmentService::notFound);
+        if (row.messageId() == null) {
+            if (!row.uploaderId().equals(userId)) {
+                throw notFound();
+            }
+        } else if (!access.isMember(row.conversationId(), userId)) {
+            throw notMember();
+        }
+        if (!thumbnail) {
+            return new Download(row, row.objectKey(), row.mimeType(), false);
+        }
+        if (row.thumbKey() != null) {
+            return new Download(row, row.thumbKey(), row.mimeType().equals("image/png") ? "image/png" : "image/jpeg", true);
+        }
+        if (row.image()) {
+            // 小图、gif、webp 没有单独的缩略图，直接给原图
+            return new Download(row, row.objectKey(), row.mimeType(), true);
+        }
+        throw notFound();
+    }
+
+    InputStream open(String key) throws IOException {
+        return storage.open(key);
+    }
+
+    // ---- MessageAttachments ----
+
+    @Override
+    public void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds) {
+        if (attachmentIds.size() > MAX_PER_MESSAGE) {
+            throw invalidAttachment();
+        }
+        for (int i = 0; i < attachmentIds.size(); i++) {
+            if (!attachments.claim(attachmentIds.get(i), messageId, conversationId, senderId, i)) {
+                throw invalidAttachment();
+            }
+        }
+    }
+
+    @Override
+    public Map<UUID, List<Attachment>> forMessages(Collection<UUID> messageIds) {
+        return attachments.forMessages(messageIds).entrySet().stream().collect(Collectors.toMap(
+            Map.Entry::getKey,
+            e -> e.getValue().stream().map(AttachmentService::view).toList()));
+    }
+
+    @Override
+    public void removeForMessage(UUID messageId) {
+        deleteAfterCommit(attachments.deleteForMessage(messageId));
+    }
+
+    // ---- 清理（FileMaintenance 调用）----
+
+    /** 记录已经删了（或者马上会被级联删掉），等事务提交后再删硬盘上的文件；没有事务就马上删 */
+    void deleteAfterCommit(List<String> keys) {
+        if (keys.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    keys.forEach(k -> deleteQuietly(k, null));
+                }
+            });
+        } else {
+            keys.forEach(k -> deleteQuietly(k, null));
+        }
+    }
+
+    List<String> keysForTeam(UUID teamId) {
+        return attachments.keysForTeam(teamId);
+    }
+
+    List<String> deleteUnclaimedBefore(Instant cutoff) {
+        return attachments.deleteUnclaimedBefore(cutoff);
+    }
+
+    // ---- 内部 ----
+
+    private String thumbnail(String key, String mime, Images.Size dims, int orientation) throws IOException {
+        long pixels = (long) dims.width() * dims.height();
+        if (!THUMBNAIL_TYPES.contains(mime) || pixels > Images.MAX_PIXELS) {
+            return null;
+        }
+        // 已经够小、方向也正的图不用另存一份
+        if (Math.max(dims.width(), dims.height()) <= Images.THUMB && orientation == 1) {
+            return null;
+        }
+        Images.Thumbnail thumb;
+        try (InputStream in = storage.open(key)) {
+            thumb = Images.thumbnail(in, dims, orientation);
+        }
+        if (thumb == null) {
+            return null;
+        }
+        var thumbKey = storage.newKey();
+        storage.store(thumbKey, new ByteArrayInputStream(thumb.bytes()), MAX_BYTES);
+        return thumbKey;
+    }
+
+    private Images.Size sizeOf(String key) throws IOException {
+        try (InputStream in = storage.open(key)) {
+            return Images.size(in);
+        }
+    }
+
+    private byte[] readHead(String key) throws IOException {
+        try (InputStream in = storage.open(key)) {
+            return in.readNBytes(HEAD);
+        }
+    }
+
+    private void deleteQuietly(String key, String thumbKey) {
+        for (var k : new String[] {key, thumbKey}) {
+            if (k == null) {
+                continue;
+            }
+            try {
+                storage.delete(k);
+            } catch (IOException | RuntimeException e) {
+                log.warn("attachment.delete_failed key={}", k);
+            }
+        }
+    }
+
+    private static Attachment view(AttachmentRow row) {
+        return new Attachment(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
+            row.image(), row.thumbKey() != null || row.image());
+    }
+
+    /** 去掉路径和控制字符，最多 255 个字符。只用来显示和下载时的文件名，硬盘上的名字由服务器生成 */
+    static String cleanName(String original) {
+        var name = original == null ? "" : original;
+        name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+        name = name.replaceAll("[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069]", "").strip();
+        if (name.isEmpty()) {
+            name = "file";
+        }
+        return name.length() > 255 ? name.substring(name.length() - 255) : name;
+    }
+
+    /** 不是图片时按扩展名给个类型，只用来在页面上选图标；下载时一律当附件下载 */
+    static String byExtension(String name) {
+        int dot = name.lastIndexOf('.');
+        var ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return switch (ext) {
+            case "pdf" -> "application/pdf";
+            case "doc", "docx" -> "application/msword";
+            case "xls", "xlsx", "csv" -> "application/vnd.ms-excel";
+            case "ppt", "pptx" -> "application/vnd.ms-powerpoint";
+            case "zip", "rar", "7z", "gz", "tar" -> "application/zip";
+            case "txt", "md", "log" -> "text/plain";
+            case "mp4", "mov", "webm" -> "video/" + (ext.equals("mov") ? "quicktime" : ext);
+            case "mp3", "wav", "m4a", "ogg" -> "audio/" + (ext.equals("mp3") ? "mpeg" : ext);
+            default -> "application/octet-stream";
+        };
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "file_not_found", "File not found");
+    }
+
+    private static ApiException notMember() {
+        return new ApiException(HttpStatus.FORBIDDEN, "not_member", "You are not in this conversation");
+    }
+
+    private static ApiException invalidAttachment() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_attachment",
+            "Attachments must be your own uploads in this conversation that are not sent yet");
+    }
+}
