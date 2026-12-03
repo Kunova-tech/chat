@@ -78,7 +78,7 @@ class InviteService {
             return teamService.get(invite.teamId(), userId);
         }
         usable(invite);
-        teams.addMember(invite.teamId(), userId, invite.role());
+        teamService.addMember(invite.teamId(), userId, invite.role());
         invites.incrementUse(invite.id());
         return teamService.get(invite.teamId(), userId);
     }

@@ -1,0 +1,154 @@
+// 消息的拉取、补齐和发送。所有写操作走 HTTP（ADR-0003），推送只用来更快地知道有新东西。
+import type { QueryClient } from '@tanstack/react-query'
+import { ApiError } from '../api/client'
+import { fetchMessages, patchConversation, sendMessage } from '../api/conversations'
+import type { Message } from '../api/types'
+import { uuid } from '../lib/uuid'
+import { firstGap, useMessageStore, type PendingMessage } from './messageStore'
+
+const PAGE = 50
+const CATCH_UP_PAGE = 200
+
+let queryClient: QueryClient | null = null
+
+/** realtime 启动时传进来，发送成功后顺便更新会话列表缓存 */
+export function bindQueryClient(client: QueryClient | null) {
+  queryClient = client
+}
+
+const store = () => useMessageStore.getState()
+
+/** 打开会话时：拉最新一页，再补齐中间可能漏掉的 */
+export async function loadLatest(conversationId: string) {
+  const page = await fetchMessages(conversationId, { limit: PAGE })
+  store().merge(conversationId, page.messages, { loaded: true, hasOlder: page.hasMore })
+  await catchUp(conversationId)
+}
+
+/** 往上翻历史 */
+export async function loadOlder(conversationId: string) {
+  const oldest = store().byConversation[conversationId]?.messages[0]?.seq
+  if (oldest === undefined) return
+  const page = await fetchMessages(conversationId, { before: oldest, limit: PAGE })
+  store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
+}
+
+const running = new Map<string, Promise<void>>()
+const again = new Set<string>()
+
+/**
+ * 补齐一个已打开过的会话：先补中间的缺口，再拉到最新。同一个会话同时只跑一个，
+ * 跑的过程中又被叫到，就在结束后再跑一轮。
+ */
+export function catchUp(conversationId: string): Promise<void> {
+  const current = running.get(conversationId)
+  if (current) {
+    again.add(conversationId)
+    return current
+  }
+  const run = (async () => {
+    try {
+      do {
+        again.delete(conversationId)
+        await catchUpOnce(conversationId)
+      } while (again.has(conversationId))
+    } finally {
+      running.delete(conversationId)
+    }
+  })()
+  running.set(conversationId, run)
+  return run
+}
+
+async function catchUpOnce(conversationId: string) {
+  for (;;) {
+    const entry = store().byConversation[conversationId]
+    if (!entry?.loaded) return
+    const gap = firstGap(entry.messages)
+    const after = gap ?? entry.messages.at(-1)?.seq ?? 0
+    const page = await fetchMessages(conversationId, { after, limit: CATCH_UP_PAGE })
+    store().merge(conversationId, page.messages)
+    if (page.messages.length === 0 || (gap === null && !page.hasMore)) return
+  }
+}
+
+/** 收到一条消息后：已打开过的会话如果出现缺口，补拉 */
+export function receive(message: Message) {
+  store().merge(message.conversationId, [message])
+  const entry = store().byConversation[message.conversationId]
+  if (entry?.loaded && firstGap(entry.messages) !== null) void catchUp(message.conversationId)
+}
+
+/** 重新连上之后：所有打开过的会话都补到最新，没发出去的消息重发 */
+export async function resyncAll() {
+  const ids = Object.entries(store().byConversation)
+    .filter(([, entry]) => entry.loaded)
+    .map(([id]) => id)
+  retryPending()
+  await Promise.allSettled(ids.map(catchUp))
+}
+
+const delivering = new Set<string>()
+/** 每个会话一条发送队列：断网时攒下的几条，恢复后按写的顺序一条一条发，顺序不会乱 */
+const queues = new Map<string, Promise<void>>()
+
+/** 发消息：先显示在列表里，再发给服务器。断网时留在「发送中」，网络恢复后用同一个 clientMsgId 重发，不会重复 */
+export function send(conversationId: string, body: string) {
+  const pending: PendingMessage = {
+    clientMsgId: uuid(),
+    conversationId,
+    body,
+    createdAt: new Date().toISOString(),
+    status: 'sending',
+  }
+  store().addPending(pending)
+  void deliver(pending)
+}
+
+export function retry(conversationId: string, clientMsgId: string) {
+  store().updatePending(conversationId, clientMsgId, { status: 'sending', errorCode: undefined })
+  const pending = store().pending[conversationId]?.find((p) => p.clientMsgId === clientMsgId)
+  if (pending) void deliver(pending)
+}
+
+export function retryPending() {
+  for (const list of Object.values(store().pending)) {
+    for (const p of list) if (p.status === 'sending') void deliver(p)
+  }
+}
+
+function deliver(p: PendingMessage): Promise<void> {
+  if (delivering.has(p.clientMsgId)) return queues.get(p.conversationId) ?? Promise.resolve()
+  delivering.add(p.clientMsgId)
+  const next = (queues.get(p.conversationId) ?? Promise.resolve()).then(() => attempt(p))
+  queues.set(p.conversationId, next)
+  return next
+}
+
+async function attempt(p: PendingMessage) {
+  try {
+    const still = store().pending[p.conversationId]?.find((x) => x.clientMsgId === p.clientMsgId)
+    if (!still || still.status !== 'sending') return
+    const message = await sendMessage(p.conversationId, p.clientMsgId, p.body)
+    receive(message)
+    if (queryClient) {
+      patchConversation(queryClient, p.conversationId, (c) => ({
+        ...c,
+        lastSeq: Math.max(c.lastSeq, message.seq),
+        lastReadSeq: Math.max(c.lastReadSeq, message.seq),
+        lastMessageAt: message.createdAt,
+      }))
+    }
+  } catch (e) {
+    const retryable = !(e instanceof ApiError) || e.status === 0 || e.status >= 500
+    // 网络问题：保持「发送中」，等重新连上再发；服务器明确拒绝：标成失败
+    if (!retryable) {
+      store().updatePending(p.conversationId, p.clientMsgId, {
+        status: 'failed',
+        errorCode: e instanceof ApiError ? e.code : 'unknown',
+      })
+    }
+  } finally {
+    delivering.delete(p.clientMsgId)
+  }
+}

@@ -47,3 +47,47 @@ export interface InvitePreview {
   role: Exclude<Role, 'admin'>
   memberCount: number
 }
+
+export type ConversationType = 'channel' | 'group' | 'dm'
+
+export interface Conversation {
+  id: string
+  teamId: string
+  type: ConversationType
+  name: string | null
+  topic: string | null
+  isPrivate: boolean
+  isDefault: boolean
+  lastSeq: number
+  lastReadSeq: number
+  unreadCount: number
+  lastMessageAt: string | null
+  memberIds: string[]
+}
+
+export interface Message {
+  id: string
+  conversationId: string
+  seq: number
+  senderId: string
+  clientMsgId: string
+  body: string
+  threadRootId: string | null
+  editedAt: string | null
+  deletedAt: string | null
+  createdAt: string
+}
+
+export interface MessagePage {
+  messages: Message[]
+  hasMore: boolean
+}
+
+/** WebSocket 推送的事件，见 docs/events.md */
+export type RealtimeEvent =
+  | { type: 'message.created'; conversationId: string; seq: number; occurredAt: string; data: Message }
+  | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number } }
+  | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
+  | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
+  | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
+  | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }

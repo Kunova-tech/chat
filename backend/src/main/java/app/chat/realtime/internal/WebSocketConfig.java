@@ -1,0 +1,87 @@
+package app.chat.realtime.internal;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.simp.config.ChannelRegistration;
+import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
+import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
+import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+
+/**
+ * STOMP over WebSocket，只用来推送（ADR-0003、ADR-0007）。
+ * - 握手走 HTTP，所以要先登录（Spring Security 用 Cookie 认证），身份就是用户 ID。
+ * - 只接受同源的 Origin；需要额外放行的来源写在 chat.ws.allowed-origins。
+ * - 客户端只能订阅自己的 /user/queue/events，不能 SEND。
+ */
+@Configuration
+@EnableWebSocketMessageBroker
+class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    static final String EVENTS = "/user/queue/events";
+
+    private final String[] allowedOrigins;
+
+    WebSocketConfig(@Value("${chat.ws.allowed-origins:}") String[] allowedOrigins) {
+        this.allowedOrigins = allowedOrigins;
+    }
+
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        registry.addEndpoint("/ws").setAllowedOriginPatterns(allowedOrigins);
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        var heartbeat = new ThreadPoolTaskScheduler();
+        heartbeat.setPoolSize(1);
+        heartbeat.setThreadNamePrefix("ws-heartbeat-");
+        heartbeat.initialize();
+        registry.enableSimpleBroker("/queue")
+            .setHeartbeatValue(new long[] {10_000, 10_000})
+            .setTaskScheduler(heartbeat);
+        registry.setUserDestinationPrefix("/user");
+    }
+
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(new InboundGuard());
+    }
+
+    /** 客户端发来的帧只放行连接、断开、订阅自己的事件队列。 */
+    static class InboundGuard implements ChannelInterceptor {
+
+        @Override
+        public Message<?> preSend(Message<?> message, MessageChannel channel) {
+            var accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+            if (accessor == null || accessor.getCommand() == null) {
+                return message; // 心跳
+            }
+            StompCommand command = accessor.getCommand();
+            switch (command) {
+                case CONNECT, STOMP -> {
+                    if (accessor.getUser() == null) {
+                        throw new MessageDeliveryException("Sign in first");
+                    }
+                }
+                case SUBSCRIBE -> {
+                    if (!EVENTS.equals(accessor.getDestination())) {
+                        throw new MessageDeliveryException("Only " + EVENTS + " can be subscribed");
+                    }
+                }
+                case DISCONNECT, UNSUBSCRIBE -> {
+                }
+                default -> throw new MessageDeliveryException("Writes go over HTTP");
+            }
+            return message;
+        }
+    }
+}

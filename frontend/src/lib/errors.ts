@@ -14,6 +14,12 @@ const KNOWN = new Set([
   'csrf_invalid',
   'validation_failed',
   'network',
+  'channel_name_taken',
+  'not_member',
+  'conversation_not_found',
+  'cannot_leave',
+  'cannot_add_to_dm',
+  'not_team_member',
 ])
 
 /** 把接口错误码翻成用户能看懂的一句话 */

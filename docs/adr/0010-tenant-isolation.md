@@ -1,11 +1,11 @@
 # ADR-0010：每条业务数据带 team_id，权限检查集中在一处
 
 - 状态：已接受
-- 日期：2026-12-03
+- 日期：2026-12-03（冲刺 2 更新：判断放在会话模块，不放 shared）
 
 ## 决定
 
-除 users 外每张业务表都有 team_id，所有查询按团队过滤。能不能读某个会话只由 shared 模块里的 ConversationAccessPolicy 判断：只看是不是会话成员，团队管理员不额外加权限。
+除 users 外每张业务表都有 team_id，所有查询按团队过滤。能不能读某个会话只由会话模块公开的 `ConversationAccess` 判断（会话模块内部是 `ConversationService.requireMember`）：只看是不是会话成员，团队管理员不额外加权限。会话不存在返回 404，存在但不是成员返回 403 `not_member`。
 
 ## 原因
 

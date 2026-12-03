@@ -1,6 +1,8 @@
 import type { RouteObject } from 'react-router'
 import { AppShell } from './app/AppShell'
 import { GuestOnly, HomeRedirect, RequireAuth } from './app/guards'
+import { ChatHome } from './chat/ChatHome'
+import { ConversationPage } from './chat/ConversationPage'
 import { CheckEmailPage } from './auth/CheckEmailPage'
 import { ConsentPage } from './auth/ConsentPage'
 import { ForgotPasswordPage } from './auth/ForgotPasswordPage'
@@ -14,7 +16,6 @@ import { InvitesPage } from './teams/InvitesPage'
 import { JoinPage } from './teams/JoinPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
-import { TeamHome } from './teams/TeamHome'
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <GuestOnly><LoginPage /></GuestOnly> },
@@ -35,7 +36,8 @@ export const routes: RouteObject[] = [
         path: '/t/:teamId',
         element: <TeamGate />,
         children: [
-          { index: true, element: <TeamHome /> },
+          { index: true, element: <ChatHome /> },
+          { path: 'c/:conversationId', element: <ConversationPage /> },
           { path: 'members', element: <MembersPage /> },
           { path: 'invites', element: <InvitesPage /> },
         ],

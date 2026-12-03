@@ -1,0 +1,131 @@
+// WebSocket 连接（STOMP）。只收推送，写操作都走 HTTP。见 docs/events.md
+import { Client } from '@stomp/stompjs'
+import type { QueryClient } from '@tanstack/react-query'
+import { create } from 'zustand'
+import { findConversation, patchConversation, upsertConversation } from '../api/conversations'
+import type { Conversation, RealtimeEvent } from '../api/types'
+import { useMessageStore } from './messageStore'
+import { bindQueryClient, receive, resyncAll } from './sync'
+
+export type ConnectionStatus = 'connecting' | 'online' | 'offline'
+
+export const useConnection = create<{ status: ConnectionStatus }>()(() => ({ status: 'connecting' }))
+
+let client: Client | null = null
+
+export function startRealtime(queryClient: QueryClient, meId: string) {
+  stopRealtime()
+  bindQueryClient(queryClient)
+  let everConnected = false
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+  const stomp = new Client({
+    brokerURL: `${scheme}://${location.host}/ws`,
+    reconnectDelay: 2000,
+    heartbeatIncoming: 10_000,
+    heartbeatOutgoing: 10_000,
+    onConnect: () => {
+      stomp.subscribe('/user/queue/events', (frame) => {
+        handle(queryClient, meId, JSON.parse(frame.body) as RealtimeEvent)
+      })
+      useConnection.setState({ status: 'online' })
+      // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉
+      if (everConnected) resync(queryClient)
+      everConnected = true
+    },
+    onWebSocketClose: () => {
+      useConnection.setState({ status: everConnected ? 'offline' : 'connecting' })
+    },
+  })
+  client = stomp
+  stomp.activate()
+  window.addEventListener('offline', onOffline)
+  window.addEventListener('online', onOnline)
+}
+
+export function stopRealtime() {
+  window.removeEventListener('offline', onOffline)
+  window.removeEventListener('online', onOnline)
+  void client?.deactivate()
+  client = null
+  bindQueryClient(null)
+}
+
+function onOffline() {
+  if (useConnection.getState().status === 'online') useConnection.setState({ status: 'offline' })
+}
+
+/** 网络恢复时，旧连接可能还没发现自己断了：直接断开重连，不等心跳超时 */
+function onOnline() {
+  if (client?.connected) client.forceDisconnect()
+}
+
+function resync(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({
+    predicate: (q) => q.queryKey[0] === 'teams' && (q.queryKey[2] === 'conversations' || q.queryKey[2] === 'presence'),
+  })
+  void resyncAll()
+}
+
+function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
+  switch (event.type) {
+    case 'message.created': {
+      const message = event.data
+      receive(message)
+      if (!findConversation(queryClient, event.conversationId)) {
+        void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[2] === 'conversations' })
+        return
+      }
+      patchConversation(queryClient, event.conversationId, (c) => {
+        if (message.seq <= c.lastSeq && message.senderId !== meId) return c
+        const mine = message.senderId === meId
+        return {
+          ...c,
+          lastSeq: Math.max(c.lastSeq, message.seq),
+          lastMessageAt: message.createdAt,
+          lastReadSeq: mine ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
+          unreadCount: mine ? c.unreadCount : message.seq > c.lastReadSeq ? c.unreadCount + 1 : c.unreadCount,
+        }
+      })
+      return
+    }
+    case 'read.updated':
+      patchConversation(queryClient, event.conversationId, (c) => readUpTo(c, event.data.lastReadSeq, meId))
+      return
+    case 'conversation.added':
+      upsertConversation(queryClient, event.data)
+      return
+    case 'conversation.removed':
+      for (const [key, list] of queryClient.getQueriesData<Conversation[]>({ queryKey: ['teams'] })) {
+        if (key[2] === 'conversations' && list) {
+          queryClient.setQueryData(key, list.filter((c) => c.id !== event.conversationId))
+        }
+      }
+      useMessageStore.getState().forget(event.conversationId)
+      return
+    case 'conversation.members':
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
+      return
+    case 'presence.changed':
+      for (const [key, set] of queryClient.getQueriesData<Set<string>>({ queryKey: ['teams'] })) {
+        if (key[2] !== 'presence' || !set) continue
+        const next = new Set(set)
+        if (event.data.online) next.add(event.data.userId)
+        else next.delete(event.data.userId)
+        queryClient.setQueryData(key, next)
+      }
+      return
+  }
+}
+
+/** 读到某处以后的未读数：消息在本地就自己数，否则只知道读完了没有 */
+export function readUpTo(c: Conversation, lastReadSeq: number, meId: string): Conversation {
+  const read = Math.max(c.lastReadSeq, lastReadSeq)
+  const local = useMessageStore.getState().byConversation[c.id]
+  let unread = c.unreadCount
+  if (read >= c.lastSeq) unread = 0
+  else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
+    unread = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt).length
+  }
+  return { ...c, lastReadSeq: read, unreadCount: unread }
+}
+

@@ -1,0 +1,64 @@
+package app.chat.conversation.internal;
+
+import app.chat.conversation.internal.ConversationRepository.ConversationRow;
+import app.chat.conversation.internal.MessageRepository.MessageRow;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** 会话和消息接口的请求和响应，字段和 docs/api/openapi.yaml 一致。 */
+final class ConversationDtos {
+
+    private ConversationDtos() {
+    }
+
+    record CreateChannelRequest(@NotBlank @Size(max = 80) String name, @Size(max = 250) String topic,
+                                Boolean isPrivate) {
+    }
+
+    record DirectRequest(@NotEmpty @Size(max = 8) List<@NotNull UUID> userIds) {
+    }
+
+    record AddMembersRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
+    }
+
+    record SendRequest(@NotNull UUID clientMsgId, @NotBlank @Size(max = 4000) String body) {
+    }
+
+    record ReadRequest(@NotNull @PositiveOrZero Long seq) {
+    }
+
+    record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
+                        boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, Instant lastMessageAt,
+                        List<UUID> memberIds) {
+
+        static Conversation of(ConversationRow row, List<UUID> memberIds) {
+            return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
+                row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.lastMessageAt(),
+                memberIds == null ? List.of() : memberIds);
+        }
+    }
+
+    record Message(UUID id, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
+                   UUID threadRootId, Instant editedAt, Instant deletedAt, Instant createdAt) {
+
+        static Message of(MessageRow row) {
+            return new Message(row.id(), row.conversationId(), row.seq(), row.senderId(), row.clientMsgId(),
+                row.body(), row.threadRootId(), row.editedAt(), row.deletedAt(), row.createdAt());
+        }
+    }
+
+    record MessagePage(List<Message> messages, boolean hasMore) {
+    }
+
+    record ReadUpdated(long lastReadSeq) {
+    }
+
+    record MembersChanged(List<UUID> memberIds) {
+    }
+}

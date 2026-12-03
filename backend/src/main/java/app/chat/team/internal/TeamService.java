@@ -1,6 +1,10 @@
 package app.chat.team.internal;
 
 import app.chat.identity.UserDirectory;
+import app.chat.team.TeamEvents.MemberJoined;
+import app.chat.team.TeamEvents.MemberRemoved;
+import app.chat.team.TeamEvents.TeamCreated;
+import org.springframework.context.ApplicationEventPublisher;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
 import app.chat.team.internal.TeamDtos.Member;
@@ -21,10 +25,12 @@ class TeamService {
 
     private final TeamRepository teams;
     private final UserDirectory users;
+    private final ApplicationEventPublisher events;
 
-    TeamService(TeamRepository teams, UserDirectory users) {
+    TeamService(TeamRepository teams, UserDirectory users, ApplicationEventPublisher events) {
         this.teams = teams;
         this.users = users;
+        this.events = events;
     }
 
     List<Team> myTeams(UUID userId) {
@@ -32,9 +38,21 @@ class TeamService {
     }
 
     @Transactional
-    Team create(UUID userId, String name) {
+    Team create(UUID userId, String name, String creatorLocale) {
         var id = teams.create(name.trim(), userId);
+        teams.addMember(id, userId, Role.ADMIN);
+        events.publishEvent(new TeamCreated(id, userId, creatorLocale));
+        events.publishEvent(new MemberJoined(id, userId, Role.ADMIN));
         return dto(teams.findForUser(id, userId).orElseThrow());
+    }
+
+    /** 邀请链接加入时调用。已经是成员时返回 false。 */
+    boolean addMember(UUID teamId, UUID userId, Role role) {
+        if (!teams.addMember(teamId, userId, role)) {
+            return false;
+        }
+        events.publishEvent(new MemberJoined(teamId, userId, role));
+        return true;
     }
 
     Team get(UUID teamId, UUID userId) {
@@ -89,6 +107,7 @@ class TeamService {
             throw lastAdmin();
         }
         teams.removeMember(teamId, targetId);
+        events.publishEvent(new MemberRemoved(teamId, targetId));
     }
 
     TeamRow requireMember(UUID teamId, UUID userId) {

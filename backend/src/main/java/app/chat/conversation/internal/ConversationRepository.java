@@ -1,0 +1,197 @@
+package app.chat.conversation.internal;
+
+import app.chat.conversation.ConversationAccess;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class ConversationRepository implements ConversationAccess {
+
+    /** 一个会话，以某个人的视角：lastReadSeq 和 unreadCount 是他的（不是成员时为 0）。 */
+    record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
+                           boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
+                           long lastReadSeq, long unreadCount) {
+
+        boolean isChannel() {
+            return "channel".equals(type);
+        }
+    }
+
+    private static final String SELECT = """
+        SELECT c.id, c.team_id, c.type, c.name, c.topic, c.is_private, c.is_default, c.last_seq, c.last_message_at,
+               m.user_id IS NOT NULL AS member,
+               coalesce(m.last_read_seq, 0) AS last_read_seq,
+               CASE WHEN m.user_id IS NULL THEN 0 ELSE (
+                   SELECT count(*) FROM messages x
+                   WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
+                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL) END AS unread_count
+        FROM conversations c
+        LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
+        """;
+
+    private final JdbcClient jdbc;
+
+    ConversationRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public boolean isMember(UUID conversationId, UUID userId) {
+        return jdbc.sql("SELECT 1 FROM conversation_members WHERE conversation_id = :c AND user_id = :user")
+            .param("c", conversationId).param("user", userId).query(Integer.class).optional().isPresent();
+    }
+
+    Optional<ConversationRow> find(UUID conversationId, UUID viewerId) {
+        return jdbc.sql(SELECT + " WHERE c.id = :id")
+            .param("id", conversationId).param("user", viewerId)
+            .query(ConversationRepository::map).optional();
+    }
+
+    /** 我在这个团队里加入的所有会话，最近有消息的排前面。 */
+    List<ConversationRow> listForMember(UUID teamId, UUID userId) {
+        return jdbc.sql(SELECT + """
+                 WHERE c.team_id = :team AND m.user_id IS NOT NULL
+                 ORDER BY c.is_default DESC, coalesce(c.last_message_at, c.created_at) DESC
+                """)
+            .param("team", teamId).param("user", userId)
+            .query(ConversationRepository::map).list();
+    }
+
+    /** 还没加入的公开频道。 */
+    List<ConversationRow> joinableChannels(UUID teamId, UUID userId) {
+        return jdbc.sql(SELECT + """
+                 WHERE c.team_id = :team AND c.type = 'channel' AND NOT c.is_private AND m.user_id IS NULL
+                 ORDER BY lower(c.name)
+                """)
+            .param("team", teamId).param("user", userId)
+            .query(ConversationRepository::map).list();
+    }
+
+    Optional<UUID> defaultChannel(UUID teamId) {
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND is_default")
+            .param("team", teamId).query(UUID.class).optional();
+    }
+
+    Optional<UUID> findByMemberKey(UUID teamId, String memberKey) {
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND member_key = :key")
+            .param("team", teamId).param("key", memberKey).query(UUID.class).optional();
+    }
+
+    List<UUID> memberIds(UUID conversationId) {
+        return jdbc.sql("SELECT user_id FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
+            .param("c", conversationId).query(UUID.class).list();
+    }
+
+    Map<UUID, List<UUID>> memberIds(Collection<UUID> conversationIds) {
+        var result = new HashMap<UUID, List<UUID>>();
+        if (conversationIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("""
+                SELECT conversation_id, user_id FROM conversation_members
+                WHERE conversation_id IN (:ids) ORDER BY joined_at
+                """)
+            .param("ids", conversationIds)
+            .query(rs -> {
+                result.computeIfAbsent(rs.getObject(1, UUID.class), k -> new java.util.ArrayList<>())
+                    .add(rs.getObject(2, UUID.class));
+            });
+        return result;
+    }
+
+    UUID createChannel(UUID teamId, String name, String topic, boolean isPrivate, boolean isDefault, UUID createdBy) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO conversations (id, team_id, type, name, topic, is_private, is_default, created_by)
+                VALUES (:id, :team, 'channel', :name, :topic, :private, :default, :user)
+                """)
+            .param("id", id).param("team", teamId).param("name", name).param("topic", topic)
+            .param("private", isPrivate).param("default", isDefault).param("user", createdBy)
+            .update();
+        return id;
+    }
+
+    /** 同样成员的私聊/小群已经存在时返回空（并发创建时由唯一索引兜底）。 */
+    Optional<UUID> createDirect(UUID teamId, String type, String memberKey, UUID createdBy) {
+        return jdbc.sql("""
+                INSERT INTO conversations (id, team_id, type, member_key, created_by)
+                VALUES (:id, :team, :type, :key, :user)
+                ON CONFLICT (team_id, member_key) WHERE member_key IS NOT NULL DO NOTHING
+                RETURNING id
+                """)
+            .param("id", UUID.randomUUID()).param("team", teamId).param("type", type)
+            .param("key", memberKey).param("user", createdBy)
+            .query(UUID.class).optional();
+    }
+
+    /** 小群成员变了以后，就不再是「这几个人的那个群」，打开同样成员的会话时会新建。 */
+    void clearMemberKey(UUID conversationId) {
+        jdbc.sql("UPDATE conversations SET member_key = NULL WHERE id = :c AND type = 'group'")
+            .param("c", conversationId).update();
+    }
+
+    /** 已经是成员时返回 false。 */
+    boolean addMember(UUID conversationId, UUID teamId, UUID userId) {
+        return jdbc.sql("""
+                INSERT INTO conversation_members (conversation_id, user_id, team_id)
+                VALUES (:c, :user, :team) ON CONFLICT DO NOTHING
+                """)
+            .param("c", conversationId).param("user", userId).param("team", teamId)
+            .update() == 1;
+    }
+
+    boolean removeMember(UUID conversationId, UUID userId) {
+        return jdbc.sql("DELETE FROM conversation_members WHERE conversation_id = :c AND user_id = :user")
+            .param("c", conversationId).param("user", userId).update() == 1;
+    }
+
+    /** 移出团队时，把他从这个团队的所有会话里删掉，返回这些会话的 ID。 */
+    List<UUID> removeFromTeam(UUID teamId, UUID userId) {
+        return jdbc.sql("""
+                DELETE FROM conversation_members WHERE team_id = :team AND user_id = :user
+                RETURNING conversation_id
+                """)
+            .param("team", teamId).param("user", userId).query(UUID.class).list();
+    }
+
+    /** 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。 */
+    Optional<Long> markRead(UUID conversationId, UUID userId, long seq) {
+        return jdbc.sql("""
+                UPDATE conversation_members m
+                SET last_read_seq = least(:seq, c.last_seq)
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
+                  AND least(:seq, c.last_seq) > m.last_read_seq
+                RETURNING m.last_read_seq
+                """)
+            .param("c", conversationId).param("user", userId).param("seq", seq)
+            .query(Long.class).optional();
+    }
+
+    private static ConversationRow map(ResultSet rs, int row) throws SQLException {
+        var lastMessageAt = rs.getObject("last_message_at", OffsetDateTime.class);
+        return new ConversationRow(
+            rs.getObject("id", UUID.class),
+            rs.getObject("team_id", UUID.class),
+            rs.getString("type"),
+            rs.getString("name"),
+            rs.getString("topic"),
+            rs.getBoolean("is_private"),
+            rs.getBoolean("is_default"),
+            rs.getLong("last_seq"),
+            lastMessageAt == null ? null : lastMessageAt.toInstant(),
+            rs.getBoolean("member"),
+            rs.getLong("last_read_seq"),
+            rs.getLong("unread_count"));
+    }
+}

@@ -1,0 +1,103 @@
+package app.chat.conversation.internal;
+
+import app.chat.conversation.internal.ConversationDtos.AddMembersRequest;
+import app.chat.conversation.internal.ConversationDtos.Conversation;
+import app.chat.conversation.internal.ConversationDtos.CreateChannelRequest;
+import app.chat.conversation.internal.ConversationDtos.DirectRequest;
+import app.chat.conversation.internal.ConversationDtos.Message;
+import app.chat.conversation.internal.ConversationDtos.MessagePage;
+import app.chat.conversation.internal.ConversationDtos.ReadRequest;
+import app.chat.conversation.internal.ConversationDtos.SendRequest;
+import app.chat.shared.security.CurrentUser;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class ConversationController {
+
+    private final ConversationService conversations;
+    private final MessageService messages;
+
+    ConversationController(ConversationService conversations, MessageService messages) {
+        this.conversations = conversations;
+        this.messages = messages;
+    }
+
+    @GetMapping("/api/teams/{teamId}/conversations")
+    List<Conversation> list(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId) {
+        return conversations.list(teamId, user.id());
+    }
+
+    @GetMapping("/api/teams/{teamId}/channels")
+    List<Conversation> joinable(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId) {
+        return conversations.joinable(teamId, user.id());
+    }
+
+    @PostMapping("/api/teams/{teamId}/channels")
+    @ResponseStatus(HttpStatus.CREATED)
+    Conversation createChannel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
+                               @Valid @RequestBody CreateChannelRequest body) {
+        return conversations.createChannel(teamId, user.id(), body.name(), body.topic(),
+            Boolean.TRUE.equals(body.isPrivate()));
+    }
+
+    @PostMapping("/api/teams/{teamId}/direct")
+    Conversation openDirect(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
+                            @Valid @RequestBody DirectRequest body) {
+        return conversations.openDirect(teamId, user.id(), body.userIds());
+    }
+
+    @GetMapping("/api/conversations/{conversationId}")
+    Conversation get(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        return conversations.get(conversationId, user.id());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/join")
+    Conversation join(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        return conversations.join(conversationId, user.id());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void leave(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        conversations.leave(conversationId, user.id());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/members")
+    Conversation addMembers(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                            @Valid @RequestBody AddMembersRequest body) {
+        return conversations.addMembers(conversationId, user.id(), body.userIds());
+    }
+
+    @GetMapping("/api/conversations/{conversationId}/messages")
+    MessagePage messages(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                         @RequestParam(required = false) Long before, @RequestParam(required = false) Long after,
+                         @RequestParam(required = false) Integer limit) {
+        return messages.list(conversationId, user.id(), before, after, limit);
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/messages")
+    ResponseEntity<Message> send(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                 @Valid @RequestBody SendRequest body) {
+        var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body());
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.message());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void read(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+              @Valid @RequestBody ReadRequest body) {
+        conversations.markRead(conversationId, user.id(), body.seq());
+    }
+}

@@ -270,3 +270,71 @@
   color: var(--violet);
   background: var(--violet-soft);
 }
+
+/* 图标按钮和语言切换：登录页和应用里都用 */
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel);
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  color: var(--mist);
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel);
+  color: var(--slate);
+}
+
+.lang-switch select {
+  border: 0;
+  background: transparent;
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lang-switch select:focus {
+  outline: none;
+}
+
+.lang-switch:focus-within {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.lang-switch option {
+  color: #141a2e;
+}
+
+.icon-button-small {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.icon-button-small:hover {
+  background: var(--violet-soft);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}

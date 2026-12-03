@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Chat API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     约定：
     - 所有接口在 /api 下，JSON，字段用 camelCase。
@@ -22,6 +22,14 @@ tags:
     description: 团队、成员、角色
   - name: invites
     description: 邀请链接。只存令牌的哈希，明文只在创建时返回一次。
+  - name: conversations
+    description: |
+      频道、小群、私聊都是会话（ADR-0006）。能不能读只看是不是会话成员，
+      团队管理员没有额外权限（ADR-0010）。不是成员返回 403 not_member。
+  - name: messages
+    description: |
+      发消息走 HTTP（ADR-0003）。每条消息有会话内递增的 seq（ADR-0004），
+      客户端生成 clientMsgId 去重（ADR-0005）。推送格式见 docs/events.md。
 
 paths:
   /actuator/health:
@@ -403,8 +411,226 @@ paths:
               schema: { $ref: "#/components/schemas/Team" }
         "410": { description: invite_invalid }
 
+  /api/teams/{teamId}/conversations:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [conversations]
+      summary: 我在这个团队里的所有会话（频道、小群、私聊），带未读数
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Conversation" }
+
+  /api/teams/{teamId}/channels:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [conversations]
+      summary: 可以加入的公开频道（我还不在里面的）。访客看不到
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Conversation" }
+    post:
+      tags: [conversations]
+      summary: 创建频道，创建人自动加入。访客不能创建
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                topic: { type: string, maxLength: 250 }
+                isPrivate: { type: boolean, default: false }
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "409": { description: channel_name_taken }
+
+  /api/teams/{teamId}/direct:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    post:
+      tags: [conversations]
+      summary: 打开和某些人的私聊（1 人）或小群（2–8 人）。同样的成员已经有会话时直接返回它
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  items: { type: string, format: uuid }
+                  description: 不含自己；都必须是团队成员
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+
+  /api/conversations/{conversationId}:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    get:
+      tags: [conversations]
+      summary: 会话详情（必须是成员）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "403": { description: not_member }
+        "404": { description: conversation_not_found }
+
+  /api/conversations/{conversationId}/join:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [conversations]
+      summary: 加入公开频道（访客不行）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+
+  /api/conversations/{conversationId}/leave:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [conversations]
+      summary: 退出频道或小群。默认频道和私聊不能退出
+      responses:
+        "204": { description: 已退出 }
+        "409": { description: cannot_leave }
+
+  /api/conversations/{conversationId}/members:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [conversations]
+      summary: 把团队成员加进私有频道或小群（会话成员都可以加）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds: { type: array, items: { type: string, format: uuid }, maxItems: 50 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: not_team_member }
+        "409": { description: cannot_add_to_dm（私聊不能加人，改为新建小群） }
+
+  /api/conversations/{conversationId}/messages:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    get:
+      tags: [messages]
+      summary: |
+        读消息。不带参数：最新的 limit 条。before=seq：更早的 limit 条（翻历史）。
+        after=seq：之后的消息，按 seq 升序（断线补齐）。返回的列表永远按 seq 升序。
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+        - { name: after, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, hasMore]
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: "#/components/schemas/Message" }
+                  hasMore:
+                    type: boolean
+                    description: 这个方向上还有没返回的消息
+    post:
+      tags: [messages]
+      summary: 发消息。同一个 clientMsgId 重复提交时返回已经存在的那条（200），不会出现两条
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientMsgId, body]
+              properties:
+                clientMsgId: { type: string, format: uuid }
+                body: { type: string, minLength: 1, maxLength: 4000, description: 纯文本，前端按文字显示，不解析 HTML }
+      responses:
+        "201":
+          description: 已发送
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "200":
+          description: 这个 clientMsgId 已经发过，返回原来那条
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "403": { description: not_member }
+        "409": { description: client_msg_id_reused（这个 clientMsgId 在别的会话里用过） }
+
+  /api/conversations/{conversationId}/read:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [messages]
+      summary: 标记读到第几条。只会往前走，不会倒退
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seq]
+              properties:
+                seq: { type: integer, format: int64 }
+      responses:
+        "204": { description: 已记录 }
+
+  /api/teams/{teamId}/presence:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [teams]
+      summary: 团队里现在在线的成员 ID
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string, format: uuid }
+
 components:
   parameters:
+    ConversationId: { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
     TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
     InviteToken:
       name: token
@@ -566,3 +792,38 @@ components:
         inviterName: { type: string }
         role: { type: string, enum: [member, guest] }
         memberCount: { type: integer }
+
+    Conversation:
+      type: object
+      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, memberIds]
+      properties:
+        id: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        type: { type: string, enum: [channel, group, dm] }
+        name: { type: [string, "null"], description: 只有频道有名字；私聊和小群用成员名字显示 }
+        topic: { type: [string, "null"] }
+        isPrivate: { type: boolean }
+        isDefault: { type: boolean }
+        lastSeq: { type: integer, format: int64 }
+        lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
+        unreadCount: { type: integer, format: int64 }
+        lastMessageAt: { type: [string, "null"], format: date-time }
+        memberIds:
+          type: array
+          items: { type: string, format: uuid }
+          description: 会话成员。频道里人很多时也全部返回（第一版团队规模内够用）
+
+    Message:
+      type: object
+      required: [id, conversationId, seq, senderId, clientMsgId, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        seq: { type: integer, format: int64 }
+        senderId: { type: string, format: uuid }
+        clientMsgId: { type: string, format: uuid }
+        body: { type: string }
+        threadRootId: { type: [string, "null"], format: uuid }
+        editedAt: { type: [string, "null"], format: date-time }
+        deletedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }

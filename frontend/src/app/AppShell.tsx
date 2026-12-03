@@ -1,14 +1,18 @@
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { useLogout, useMe } from '../api/account'
 import { useTeams } from '../api/teams'
 import type { Team } from '../api/types'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
-import { HomeIcon, LinkIcon, LogOutIcon, PlusIcon, UsersIcon } from '../ui/icons'
+import { ConnectionBanner } from '../chat/ConnectionBanner'
+import { ConversationList } from '../chat/ConversationList'
+import { useRealtime } from '../chat/useRealtime'
+import { LinkIcon, LogOutIcon, PlusIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
 import '../styles/app.css'
+import '../styles/chat.css'
 
 /** 进入应用后的布局：最左边团队栏，中间团队导航，右边内容（和 Teams 一样）。 */
 export function AppShell() {
@@ -16,12 +20,14 @@ export function AppShell() {
   const { teamId } = useParams()
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
+  useRealtime()
 
   return (
     <div className={`app${current ? '' : ' app-no-team'}`}>
       <TeamRail teams={teams.data ?? []} currentId={teamId} />
       {current && <TeamSidebar team={current} />}
       <main className="app-main" id="main">
+        <ConnectionBanner />
         {current && <TeamTabs team={current} />}
         <Outlet context={current} />
       </main>
@@ -84,14 +90,16 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
   )
 }
 
-/** 手机上侧栏隐藏，团队导航改成内容顶部的一排标签 */
+/** 手机上侧栏隐藏，团队导航改成内容顶部的一排标签。打开某个会话时不显示，让聊天占满屏幕 */
 function TeamTabs({ team }: { team: Team }) {
   const { t } = useTranslation()
+  const inConversation = useMatch('/t/:teamId/c/:conversationId')
   const base = `/t/${team.id}`
+  if (inConversation) return null
   return (
     <nav className="team-tabs" aria-label={team.name}>
       <NavLink to={base} end>
-        {t('teams.nav.home')}
+        {t('teams.nav.chat')}
       </NavLink>
       <NavLink to={`${base}/members`}>{t('teams.nav.members')}</NavLink>
       {team.role === 'admin' && <NavLink to={`${base}/invites`}>{t('teams.nav.invites')}</NavLink>}
@@ -111,10 +119,6 @@ function TeamSidebar({ team }: { team: Team }) {
         </p>
       </div>
       <nav className="sidebar-nav" aria-label={team.name}>
-        <NavLink to={base} end className="nav-item">
-          <HomeIcon />
-          {t('teams.nav.home')}
-        </NavLink>
         <NavLink to={`${base}/members`} className="nav-item">
           <UsersIcon />
           {t('teams.nav.members')}
@@ -126,6 +130,7 @@ function TeamSidebar({ team }: { team: Team }) {
           </NavLink>
         )}
       </nav>
+      <ConversationList team={team} />
       <div className="sidebar-foot">
         <LanguageSwitch />
       </div>

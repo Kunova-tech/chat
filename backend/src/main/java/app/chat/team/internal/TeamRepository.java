@@ -6,7 +6,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -42,6 +44,22 @@ class TeamRepository implements TeamMembership {
             .optional();
     }
 
+    @Override
+    public List<UUID> memberIds(UUID teamId) {
+        return jdbc.sql("SELECT user_id FROM team_members WHERE team_id = :team")
+            .param("team", teamId).query(UUID.class).list();
+    }
+
+    @Override
+    public Set<UUID> teammatesOf(UUID userId) {
+        return new HashSet<>(jdbc.sql("""
+                SELECT DISTINCT o.user_id FROM team_members m
+                JOIN team_members o ON o.team_id = m.team_id AND o.user_id <> m.user_id
+                WHERE m.user_id = :user
+                """)
+            .param("user", userId).query(UUID.class).list());
+    }
+
     List<TeamRow> findForUser(UUID userId) {
         return jdbc.sql(TEAM_SELECT + " ORDER BY m.joined_at")
             .param("user", userId)
@@ -70,7 +88,6 @@ class TeamRepository implements TeamMembership {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO teams (id, name, created_by) VALUES (:id, :name, :user)")
             .param("id", id).param("name", name).param("user", createdBy).update();
-        addMember(id, createdBy, Role.ADMIN);
         return id;
     }
 

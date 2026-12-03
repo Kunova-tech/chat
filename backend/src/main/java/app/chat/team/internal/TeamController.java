@@ -1,5 +1,7 @@
 package app.chat.team.internal;
 
+import app.chat.identity.UserDirectory;
+import app.chat.identity.UserSummary;
 import app.chat.shared.security.CurrentUser;
 import app.chat.team.Role;
 import app.chat.team.internal.TeamDtos.CreateInviteRequest;
@@ -31,10 +33,12 @@ class TeamController {
 
     private final TeamService teams;
     private final InviteService invites;
+    private final UserDirectory users;
 
-    TeamController(TeamService teams, InviteService invites) {
+    TeamController(TeamService teams, InviteService invites, UserDirectory users) {
         this.teams = teams;
         this.invites = invites;
+        this.users = users;
     }
 
     @GetMapping("/api/teams")
@@ -45,7 +49,8 @@ class TeamController {
     @PostMapping("/api/teams")
     @ResponseStatus(HttpStatus.CREATED)
     Team create(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody TeamNameRequest body) {
-        return teams.create(user.id(), body.name());
+        var locale = users.find(user.id()).map(UserSummary::locale).orElse("zh-CN");
+        return teams.create(user.id(), body.name(), locale);
     }
 
     @GetMapping("/api/teams/{teamId}")

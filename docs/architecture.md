@@ -33,13 +33,17 @@
 ## 消息怎么流动
 
 1. 前端生成 `client_msg_id`，先显示「发送中」。
-2. `POST /api/conversations/{id}/messages`。
-3. 后端在一个事务里：`last_seq + 1`，插入消息（按 `client_msg_id` 去重）。
-4. 返回 `seq`，前端标为「已发送」。
-5. 通过 WebSocket 把 `message.created` 推给会话的其他成员（格式见 [events.md](events.md)）。
+2. `POST /api/conversations/{id}/messages`。同一个会话的消息在前端排队一条一条发，断网时攒下的消息恢复后按写的顺序发出。
+3. 后端在一个事务里：`last_seq + 1`（这一行被锁住直到提交，所以号码连续），插入消息（按 `client_msg_id` 去重，重复提交返回原来那条）。
+4. 返回 `seq`，前端用服务器的这条替换掉「发送中」的那条。
+5. 事务提交后，通过 WebSocket 把 `message.created` 推给会话所有成员（格式见 [events.md](events.md)）。
 6. 客户端发现 seq 跳号或刚重连 → `GET /api/conversations/{id}/messages?after={seq}` 补拉。
 
-推送允许丢，写入不允许丢。
+推送允许丢，写入不允许丢。前端所有来源的消息（第一页、翻历史、推送、补拉）都按 seq 合并去重，
+所以到达顺序不同，显示顺序也一样。代码在 `frontend/src/chat/sync.ts` 和 `messageStore.ts`。
+
+团队模块通过 `TeamEvents`（建团队、有人加入、有人被移出）通知会话模块，在同一个事务里同步执行：
+新团队自动建默认频道，新成员（访客除外）自动进默认频道，被移出团队的人退出这个团队的所有会话。
 
 ## 数据模型（第一版 12 张表）
 

@@ -43,6 +43,9 @@ server:
 chat:
   # 邮件和邀请链接里用的网址
   public-url: ${PUBLIC_URL:http://localhost:5173}
+  ws:
+    # WebSocket 握手默认只接受同源（Origin 和 Host 一致）。前端和后端不同域名时，把前端的来源写在这里，逗号分隔
+    allowed-origins: ${WS_ALLOWED_ORIGINS:}
   mail:
     from: ${MAIL_FROM:Chat <no-reply@localhost>}
   privacy:
