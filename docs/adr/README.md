@@ -17,3 +17,4 @@
 | [0011](0011-no-content-in-logs.md) | 日志不记消息内容 |
 | [0012](0012-flyway-only.md) | 表结构只通过 Flyway 修改 |
 | [0013](0013-electron-desktop.md) | 桌面版用 Electron 外壳 |
+| [0014](0014-jdbc-client.md) | 数据访问用 JdbcClient 写 SQL，不用 JPA |

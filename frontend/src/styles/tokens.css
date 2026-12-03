@@ -1,0 +1,61 @@
+/* 设计规范见 docs/design.md。组件里只用这些变量，不写死颜色。 */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --night: #0c1628;
+  --deep: #141e38;
+  --deep-2: #1b2646;
+  --violet: #8a69e8;
+  --iris: #6650cb;
+  --mist: #f5f7fa;
+  --slate: #8c94a8;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --field: rgb(6 12 26 / 0.55);
+  --panel: rgb(20 30 56 / 0.62);
+  --danger: #f0718a;
+  --ok: #4fd1a5;
+  --violet-soft: rgb(138 105 232 / 0.16);
+  --on-accent: #ffffff;
+  --glow:
+    radial-gradient(38% 34% at 43% 18%, rgb(20 18 68), transparent 76%),
+    radial-gradient(52% 58% at 18% 78%, rgb(47 20 124), transparent 65%),
+    radial-gradient(48% 56% at 72% 30%, rgb(117 77 204 / 0.28), transparent 72%),
+    radial-gradient(34% 30% at 94% 88%, rgb(37 23 99), transparent 70%);
+
+  --font: 'DM Sans Variable', 'DM Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 52px;
+
+  --r-panel: 22px;
+  --r-control: 14px;
+  --r-tile: 12px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --night: #f4f5fa;
+  --deep: #ffffff;
+  --deep-2: #eef0f7;
+  --violet: #6e4fd8;
+  --iris: #5a3fc4;
+  --mist: #141a2e;
+  --slate: #5b6378;
+  --line: rgb(20 26 46 / 0.09);
+  --line-strong: rgb(20 26 46 / 0.16);
+  --field: #ffffff;
+  --panel: rgb(255 255 255 / 0.78);
+  --danger: #c2334f;
+  --ok: #13805c;
+  --violet-soft: rgb(110 79 216 / 0.1);
+  --glow:
+    radial-gradient(40% 36% at 40% 16%, rgb(214 206 255), transparent 76%),
+    radial-gradient(52% 58% at 16% 80%, rgb(200 184 255 / 0.8), transparent 65%),
+    radial-gradient(48% 56% at 74% 30%, rgb(170 140 240 / 0.25), transparent 72%);
+}

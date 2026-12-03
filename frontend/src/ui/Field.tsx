@@ -1,0 +1,87 @@
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { EyeIcon, EyeOffIcon } from './icons'
+
+interface Props extends InputHTMLAttributes<HTMLInputElement> {
+  label: string
+  hint?: ReactNode
+  error?: string
+}
+
+export function TextField({ label, hint, error, id, ...rest }: Props) {
+  const fallbackId = useId()
+  const inputId = id ?? fallbackId
+  const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={inputId}>
+        {label}
+      </label>
+      <div className="field-control">
+        <input
+          id={inputId}
+          className="input"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          {...rest}
+        />
+      </div>
+      {error ? (
+        <p className="field-error" id={`${inputId}-error`}>
+          {error}
+        </p>
+      ) : (
+        hint && (
+          <p className="field-hint" id={`${inputId}-hint`}>
+            {hint}
+          </p>
+        )
+      )}
+    </div>
+  )
+}
+
+export function PasswordField({ label, hint, error, id, ...rest }: Props) {
+  const { t } = useTranslation()
+  const [visible, setVisible] = useState(false)
+  const fallbackId = useId()
+  const inputId = id ?? fallbackId
+  const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={inputId}>
+        {label}
+      </label>
+      <div className="field-control">
+        <input
+          id={inputId}
+          className="input input-with-action"
+          type={visible ? 'text' : 'password'}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          {...rest}
+        />
+        <button
+          type="button"
+          className="input-action"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? t('auth.hidePassword') : t('auth.showPassword')}
+          aria-pressed={visible}
+        >
+          {visible ? <EyeOffIcon /> : <EyeIcon />}
+        </button>
+      </div>
+      {error ? (
+        <p className="field-error" id={`${inputId}-error`}>
+          {error}
+        </p>
+      ) : (
+        hint && (
+          <p className="field-hint" id={`${inputId}-hint`}>
+            {hint}
+          </p>
+        )
+      )}
+    </div>
+  )
+}

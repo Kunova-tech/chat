@@ -1,35 +1,568 @@
-# HTTP 接口契约。先改这里再写代码；前端用 openapi-typescript 从这里生成类型。
+# HTTP 接口契约。先改这里再写代码。
 openapi: 3.1.0
 info:
   title: Chat API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     约定：
     - 所有接口在 /api 下，JSON，字段用 camelCase。
-    - 登录状态靠 Cookie；所有写请求带 X-XSRF-TOKEN 请求头（值来自 XSRF-TOKEN Cookie）。
+    - 登录状态靠 HttpOnly Cookie（SESSION，30 天）。没有 JWT（ADR-0009）。
+    - 所有写请求带 X-XSRF-TOKEN 请求头，值来自 XSRF-TOKEN Cookie。
+      打开页面时先调 GET /api/auth/csrf 拿到这个 Cookie。
     - 出错时返回 { "code": "机器可读的错误码", "message": "给人看的说明" }，前端按 code 判断。
     - 列表接口用游标分页（before / after seq），不用页码。
 servers:
   - url: /
+tags:
+  - name: auth
+    description: 注册、登录、找回密码。不需要登录。
+  - name: me
+    description: 当前用户
+  - name: teams
+    description: 团队、成员、角色
+  - name: invites
+    description: 邀请链接。只存令牌的哈希，明文只在创建时返回一次。
+
 paths:
   /actuator/health:
     get:
       summary: 健康检查（UptimeRobot 和部署脚本用）
       security: []
       responses:
+        "200": { description: 服务正常 }
+
+  /api/auth/csrf:
+    get:
+      tags: [auth]
+      summary: 下发 XSRF-TOKEN Cookie
+      security: []
+      responses:
+        "204": { description: Cookie 已设置 }
+
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: 注册并发送验证邮件
+      description: |
+        邮箱已被注册时也返回 202，改为给这个邮箱发「你已有账号」的邮件，
+        这样别人不能用注册接口探测谁注册过。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "202": { description: 验证邮件已发送 }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "409":
+          description: "policy_outdated：同意的隐私政策版本不是当前版本"
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/auth/verify-email:
+    post:
+      tags: [auth]
+      summary: 用邮件里的令牌验证邮箱，成功后直接登录
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenRequest" }
+      responses:
         "200":
-          description: 服务正常
+          description: 已验证并登录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "410": { description: "token_invalid：令牌不存在、已用过或已过期（24 小时）" }
+
+  /api/auth/resend-verification:
+    post:
+      tags: [auth]
+      summary: 重新发送验证邮件（无论邮箱是否存在都返回 202）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailRequest" }
+      responses:
+        "202": { description: 已处理 }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: 用邮箱和密码登录
+      description: |
+        同一个邮箱连续失败 5 次、或同一个 IP 连续失败 20 次，锁 15 分钟。
+        登录成功会换新的会话 ID。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: 已登录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { description: "invalid_credentials：邮箱或密码不对（不区分哪个不对）" }
+        "403": { description: "email_not_verified：密码对，但邮箱还没验证" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: 退出当前设备
+      responses:
+        "204": { description: 已退出 }
+
+  /api/auth/password/forgot:
+    post:
+      tags: [auth]
+      summary: 发送重设密码邮件（无论邮箱是否存在都返回 202）
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailRequest" }
+      responses:
+        "202": { description: 已处理 }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/auth/password/reset:
+    post:
+      tags: [auth]
+      summary: 用邮件里的令牌设置新密码，并退出所有设备
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204": { description: 密码已更新 }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "410": { description: "token_invalid：令牌不存在、已用过或已过期（1 小时）" }
+
+  /api/me:
+    get:
+      tags: [me]
+      summary: 当前登录的用户
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    patch:
+      tags: [me]
+      summary: 改名字、语言、主题
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMeRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+
+  /api/me/password:
+    post:
+      tags: [me]
+      summary: 改密码，并退出其他所有设备
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "204": { description: 密码已更新 }
+        "400": { description: "wrong_password 或 validation_failed" }
+
+  /api/me/consents:
+    post:
+      tags: [me]
+      summary: 同意当前版本的隐私政策（政策更新后需要重新同意）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policyVersion]
+              properties:
+                policyVersion: { type: string, example: "2026-12-01" }
+      responses:
+        "204": { description: 已记录 }
+        "409": { description: policy_outdated }
+
+  /api/privacy/policy:
+    get:
+      tags: [me]
+      summary: 当前隐私政策版本
+      security: []
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  status: { type: string, example: UP }
+                  version: { type: string, example: "2026-12-01" }
+
+  /api/teams:
+    get:
+      tags: [teams]
+      summary: 我加入的团队
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Team" }
+    post:
+      tags: [teams]
+      summary: 创建团队，创建人成为管理员
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+
+  /api/teams/{teamId}:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [teams]
+      summary: 团队详情（必须是成员）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "404": { description: "team_not_found：团队不存在或你不是成员（两种情况不区分）" }
+    patch:
+      tags: [teams]
+      summary: 改团队名（管理员）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/teams/{teamId}/members:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [teams]
+      summary: 成员列表。只有管理员能看到其他人的邮箱
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Member" }
+
+  /api/teams/{teamId}/members/{userId}:
+    parameters:
+      - { $ref: "#/components/parameters/TeamId" }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [teams]
+      summary: 改角色（管理员）。不能把最后一个管理员降级
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: "#/components/schemas/Role" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Member" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: last_admin }
+    delete:
+      tags: [teams]
+      summary: 移除成员（管理员），或自己退出团队。最后一个管理员不能退出
+      responses:
+        "204": { description: 已移除 }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: last_admin }
+
+  /api/teams/{teamId}/invites:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    get:
+      tags: [invites]
+      summary: 邀请链接列表（管理员）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Invite" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [invites]
+      summary: 创建邀请链接（管理员）。返回里的 url 只出现这一次
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInviteRequest" }
+      responses:
+        "201":
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Invite" }
+                  - type: object
+                    required: [url]
+                    properties:
+                      url: { type: string, example: "https://chat.example.com/invite/3q2-7wEx..." }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/teams/{teamId}/invites/{inviteId}:
+    parameters:
+      - { $ref: "#/components/parameters/TeamId" }
+      - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [invites]
+      summary: 撤销邀请链接（管理员）。已加入的人不受影响
+      responses:
+        "204": { description: 已撤销 }
+
+  /api/invites/{token}:
+    parameters: [{ $ref: "#/components/parameters/InviteToken" }]
+    get:
+      tags: [invites]
+      summary: 邀请预览：团队名和邀请人。不需要登录
+      security: []
+      responses:
+        "200":
+          description: 链接有效
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitePreview" }
+        "410": { description: "invite_invalid：不存在、已过期、已撤销或次数用完" }
+
+  /api/invites/{token}/accept:
+    parameters: [{ $ref: "#/components/parameters/InviteToken" }]
+    post:
+      tags: [invites]
+      summary: 用邀请链接加入团队。已经是成员时直接返回团队，不占用次数
+      responses:
+        "200":
+          description: 已加入
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Team" }
+        "410": { description: invite_invalid }
+
 components:
+  parameters:
+    TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
+    InviteToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{16,128}$" }
+
+  responses:
+    Unauthenticated:
+      description: "unauthenticated：没有登录或会话已过期"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: "forbidden：你的角色不能做这件事"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationFailed:
+      description: "validation_failed：字段不合法，fields 里是每个字段的错误码"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: "too_many_attempts：太频繁。Retry-After 头是要等的秒数"
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
   schemas:
     Error:
       type: object
       required: [code]
       properties:
-        code: { type: string, example: conversation.not_member }
+        code: { type: string, example: invalid_credentials }
         message: { type: string }
+        fields:
+          type: object
+          additionalProperties: { type: string }
+          example: { password: too_short }
+
+    Role:
+      type: string
+      enum: [admin, member, guest]
+      description: |
+        admin 管理团队、成员、邀请；member 正常使用；
+        guest 只能看到被邀请进的频道（冲刺 2 起生效），看不到成员邮箱。
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName, policyVersion]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        displayName: { type: string, minLength: 1, maxLength: 64 }
+        policyVersion: { type: string, description: 用户勾选同意的隐私政策版本 }
+        locale: { type: string, enum: [zh-CN, en] }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string }
+        password: { type: string }
+
+    EmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    TokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string }
+        password: { type: string, minLength: 10, maxLength: 128 }
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 10, maxLength: 128 }
+
+    UpdateMeRequest:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 64 }
+        locale: { type: string, enum: [zh-CN, en] }
+        theme: { type: string, enum: [system, dark, light] }
+
+    Me:
+      type: object
+      required: [id, email, displayName, locale, theme, policyAccepted]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        locale: { type: string, enum: [zh-CN, en] }
+        theme: { type: string, enum: [system, dark, light] }
+        policyAccepted:
+          type: boolean
+          description: 是否同意了当前版本的隐私政策。false 时前端先显示同意页
+
+    Team:
+      type: object
+      required: [id, name, role, memberCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        memberCount: { type: integer }
+
+    Member:
+      type: object
+      required: [userId, displayName, role, joinedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: [string, "null"], description: 只有管理员和本人能看到 }
+        role: { $ref: "#/components/schemas/Role" }
+        joinedAt: { type: string, format: date-time }
+
+    CreateInviteRequest:
+      type: object
+      required: [role, expiresInHours]
+      properties:
+        role: { type: string, enum: [member, guest] }
+        expiresInHours: { type: integer, minimum: 1, maximum: 720 }
+        maxUses: { type: [integer, "null"], minimum: 1, maximum: 1000, description: null 表示不限次数 }
+
+    Invite:
+      type: object
+      required: [id, role, status, expiresAt, usedCount, createdAt, createdByName]
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [member, guest] }
+        status: { type: string, enum: [active, expired, revoked, used_up] }
+        expiresAt: { type: string, format: date-time }
+        maxUses: { type: [integer, "null"] }
+        usedCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        createdByName: { type: string }
+
+    InvitePreview:
+      type: object
+      required: [teamName, inviterName, role, memberCount]
+      properties:
+        teamName: { type: string }
+        inviterName: { type: string }
+        role: { type: string, enum: [member, guest] }
+        memberCount: { type: integer }

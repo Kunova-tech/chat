@@ -20,7 +20,7 @@
 需要：Docker Desktop、Node 24、任意 JDK 17 以上（Gradle 会自动下载 Java 25）。
 
 ```powershell
-# 1. 启动 PostgreSQL、Redis、Mailpit（上传的文件存在 backend/data/files）
+# 1. 启动 PostgreSQL、Redis、Mailpit、Adminer（上传的文件存在 backend/data/files）
 docker compose -f deploy/compose.dev.yml up -d
 
 # 2. 启动后端（http://localhost:8080）
@@ -32,6 +32,27 @@ cd frontend; npm install; npm run dev
 # 4. 可选：启动桌面版，加载本地前端
 cd desktop; npm install; npm run dev
 ```
+
+本地网址：
+
+| 网址 | 内容 |
+| --- | --- |
+| http://localhost:5173 | 聊天室（前端） |
+| http://localhost:8025 | Mailpit：注册验证、重设密码的邮件都在这里收 |
+| http://localhost:8081 | Adminer：在浏览器里看数据库。系统选 PostgreSQL，服务器 `postgres`，用户名、密码、数据库都是 `chat` |
+
+也可以用 DBeaver、pgAdmin 或 VS Code 的 PostgreSQL 插件连 `localhost:5432`（用户名、密码、数据库都是 `chat`）。
+
+### 测试账号和多台设备一起测
+
+```powershell
+# 创建两个已验证的测试账号，放进同一个「测试团队」（账号密码在脚本顶部）
+node deploy/dev/seed-accounts.mjs
+```
+
+要让同一个 Wi-Fi 下的手机或另一台电脑打开，前端用 `npm run dev:lan` 启动，
+后端启动前设置 `$env:PUBLIC_URL = "http://<本机局域网 IP>:5173"`（这样邀请链接里是能打开的地址）。
+另一台设备打开 `http://<本机局域网 IP>:5173`。
 
 ## 测试
 

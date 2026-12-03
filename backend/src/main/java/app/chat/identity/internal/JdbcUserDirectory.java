@@ -1,0 +1,37 @@
+package app.chat.identity.internal;
+
+import app.chat.identity.UserDirectory;
+import app.chat.identity.UserSummary;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+@Component
+class JdbcUserDirectory implements UserDirectory {
+
+    private final UserRepository users;
+
+    JdbcUserDirectory(UserRepository users) {
+        this.users = users;
+    }
+
+    @Override
+    public Optional<UserSummary> find(UUID userId) {
+        return users.findById(userId).map(JdbcUserDirectory::summary);
+    }
+
+    @Override
+    public Map<UUID, UserSummary> findAll(Collection<UUID> userIds) {
+        return users.findAll(userIds).stream()
+            .map(JdbcUserDirectory::summary)
+            .collect(Collectors.toMap(UserSummary::id, Function.identity()));
+    }
+
+    private static UserSummary summary(UserRow row) {
+        return new UserSummary(row.id(), row.displayName(), row.email());
+    }
+}

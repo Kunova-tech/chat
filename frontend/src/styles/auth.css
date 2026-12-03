@@ -1,0 +1,396 @@
+/* 登录类页面：深色光晕背景，左边故事，右边毛玻璃面板 */
+
+.auth {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 440px);
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    'top top'
+    'story panel'
+    'foot foot';
+  column-gap: clamp(32px, 7vw, 120px);
+  padding: 24px clamp(20px, 5vw, 72px);
+  background: var(--glow), var(--night);
+  background-attachment: fixed;
+}
+
+.auth-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.auth-home {
+  color: var(--mist);
+}
+
+.auth-home:hover {
+  text-decoration: none;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--mist);
+}
+
+.logo-word {
+  font-size: var(--text-lg);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+}
+
+.auth-prefs {
+  display: flex;
+  gap: 8px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel);
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  color: var(--mist);
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel);
+  color: var(--slate);
+}
+
+.lang-switch select {
+  border: 0;
+  background: transparent;
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lang-switch select:focus {
+  outline: none;
+}
+
+.lang-switch:focus-within {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.lang-switch option {
+  color: #141a2e;
+}
+
+.auth-story {
+  grid-area: story;
+  align-self: center;
+  padding: 48px 0;
+  max-width: 600px;
+}
+
+.auth-headline {
+  font-size: clamp(40px, 5.2vw, var(--text-3xl) + 12px);
+  font-weight: 760;
+  letter-spacing: -0.055em;
+  line-height: 1.04;
+  white-space: pre-line;
+}
+
+.auth-tagline {
+  margin-top: 18px;
+  max-width: 34em;
+  font-size: var(--text-lg);
+  line-height: 1.55;
+  color: var(--slate);
+}
+
+/* 对话示例 */
+.preview {
+  margin: 48px 0 0;
+  max-width: 460px;
+}
+
+.preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.preview-msg {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  animation: arrive 0.55s var(--ease) both;
+  animation-delay: calc(0.35s + var(--i) * 0.75s);
+}
+
+.preview-msg-self {
+  flex-direction: row-reverse;
+  margin-left: 48px;
+}
+
+.preview-bubble {
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px 18px 18px 6px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+}
+
+.preview-msg-self .preview-bubble {
+  border-color: transparent;
+  border-radius: 18px 18px 6px 18px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--violet) 88%, transparent), color-mix(in srgb, var(--iris) 88%, transparent));
+  color: var(--on-accent);
+}
+
+.preview-meta {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: var(--text-xs);
+}
+
+.preview-name {
+  font-weight: 700;
+}
+
+.preview-time {
+  color: var(--slate);
+}
+
+.preview-msg-self .preview-time {
+  color: rgb(255 255 255 / 0.72);
+}
+
+.preview-text {
+  margin-top: 2px;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.preview-typing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-left: 46px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+  animation: arrive 0.4s var(--ease) both;
+  animation-delay: calc(0.35s + var(--i) * 0.75s);
+}
+
+.typing-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.typing-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--violet);
+  animation: blink 1.2s infinite ease-in-out;
+}
+
+.typing-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.preview-static .preview-msg,
+.preview-static .preview-typing {
+  animation: none;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* 表单面板 */
+.auth-panel {
+  grid-area: panel;
+  align-self: center;
+  width: 100%;
+  padding: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  backdrop-filter: blur(22px) saturate(1.2);
+  box-shadow: 0 30px 80px -40px rgb(4 6 20 / 0.7);
+}
+
+.panel-heading {
+  margin-bottom: 26px;
+}
+
+.panel-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+
+.panel-subtitle {
+  margin-top: 6px;
+  color: var(--slate);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+}
+
+.form-row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: -8px;
+}
+
+.panel-switch {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--slate);
+  text-align: center;
+}
+
+.panel-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 20px;
+  border-radius: 16px;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.panel-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.auth-foot {
+  grid-area: foot;
+  display: flex;
+  gap: 20px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.auth-foot a {
+  color: var(--slate);
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'top'
+      'story'
+      'panel'
+      'foot';
+    row-gap: 24px;
+  }
+
+  .auth-story {
+    padding: 16px 0 0;
+  }
+
+  .auth-headline {
+    font-size: 36px;
+  }
+
+  .auth-tagline {
+    font-size: var(--text-md);
+  }
+
+  .preview {
+    display: none;
+  }
+
+  .auth-panel {
+    max-width: 480px;
+    padding: 28px 22px;
+  }
+}
+
+.verify-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--slate);
+}
+
+.privacy {
+  min-height: 100%;
+  padding: 32px clamp(20px, 6vw, 80px) 80px;
+  background: var(--glow), var(--night);
+}
+
+.privacy article {
+  max-width: 640px;
+  margin: 56px auto 0;
+}
+
+.privacy h1 {
+  font-size: var(--text-2xl);
+  letter-spacing: -0.045em;
+}
+
+.privacy section {
+  margin-top: 32px;
+}
+
+.privacy h2 {
+  font-size: var(--text-lg);
+  letter-spacing: -0.02em;
+}
+
+.privacy section p {
+  margin-top: 8px;
+  color: var(--slate);
+  line-height: 1.7;
+}

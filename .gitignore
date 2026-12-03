@@ -3,6 +3,8 @@ node_modules/
 dist/
 out/
 build/
+# VS Code Java 插件的编译输出
+backend/bin/
 .gradle/
 *.log
 

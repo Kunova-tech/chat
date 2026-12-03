@@ -1,0 +1,134 @@
+import { useTranslation } from 'react-i18next'
+import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { useLogout, useMe } from '../api/account'
+import { useTeams } from '../api/teams'
+import type { Team } from '../api/types'
+import { teamInitials } from '../lib/format'
+import { Avatar } from '../ui/Avatar'
+import { HomeIcon, LinkIcon, LogOutIcon, PlusIcon, UsersIcon } from '../ui/icons'
+import { LogoMark } from '../ui/Logo'
+import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
+import '../styles/app.css'
+
+/** 进入应用后的布局：最左边团队栏，中间团队导航，右边内容（和 Teams 一样）。 */
+export function AppShell() {
+  const { t } = useTranslation()
+  const { teamId } = useParams()
+  const teams = useTeams()
+  const current = teams.data?.find((team) => team.id === teamId)
+
+  return (
+    <div className={`app${current ? '' : ' app-no-team'}`}>
+      <TeamRail teams={teams.data ?? []} currentId={teamId} />
+      {current && <TeamSidebar team={current} />}
+      <main className="app-main" id="main">
+        {current && <TeamTabs team={current} />}
+        <Outlet context={current} />
+      </main>
+      <span className="visually-hidden" aria-live="polite">
+        {current?.name ?? t('teams.createTitle')}
+      </span>
+    </div>
+  )
+}
+
+function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
+  const { t } = useTranslation()
+  const me = useMe()
+  const logout = useLogout()
+  const navigate = useNavigate()
+  return (
+    <nav className="rail" aria-label={t('teams.rail')}>
+      <Link to="/" className="rail-logo" aria-label={t('app.name')}>
+        <LogoMark size={30} />
+      </Link>
+      <ul className="rail-teams">
+        {teams.map((team) => (
+          <li key={team.id}>
+            <Link
+              to={`/t/${team.id}`}
+              className={`rail-tile${team.id === currentId ? ' is-current' : ''}`}
+              aria-current={team.id === currentId ? 'page' : undefined}
+              title={team.name}
+            >
+              {teamInitials(team.name)}
+              <span className="visually-hidden">{team.name}</span>
+            </Link>
+          </li>
+        ))}
+        <li>
+          <Link to="/teams/new" className="rail-tile rail-add" title={t('teams.create')}>
+            <PlusIcon />
+            <span className="visually-hidden">{t('teams.create')}</span>
+          </Link>
+        </li>
+      </ul>
+      <div className="rail-bottom">
+        <ThemeToggle />
+        <button
+          type="button"
+          className="icon-button"
+          title={t('common.signOut')}
+          aria-label={t('common.signOut')}
+          onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
+        >
+          <LogOutIcon />
+        </button>
+        {me.data && (
+          <span title={me.data.displayName}>
+            <Avatar name={me.data.displayName} seed={me.data.id} size={36} />
+          </span>
+        )}
+      </div>
+    </nav>
+  )
+}
+
+/** 手机上侧栏隐藏，团队导航改成内容顶部的一排标签 */
+function TeamTabs({ team }: { team: Team }) {
+  const { t } = useTranslation()
+  const base = `/t/${team.id}`
+  return (
+    <nav className="team-tabs" aria-label={team.name}>
+      <NavLink to={base} end>
+        {t('teams.nav.home')}
+      </NavLink>
+      <NavLink to={`${base}/members`}>{t('teams.nav.members')}</NavLink>
+      {team.role === 'admin' && <NavLink to={`${base}/invites`}>{t('teams.nav.invites')}</NavLink>}
+    </nav>
+  )
+}
+
+function TeamSidebar({ team }: { team: Team }) {
+  const { t } = useTranslation()
+  const base = `/t/${team.id}`
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-head">
+        <h1 className="sidebar-team">{team.name}</h1>
+        <p className="sidebar-meta">
+          {t('teams.sidebarMeta', { role: t(`teams.role.${team.role}`), count: team.memberCount })}
+        </p>
+      </div>
+      <nav className="sidebar-nav" aria-label={team.name}>
+        <NavLink to={base} end className="nav-item">
+          <HomeIcon />
+          {t('teams.nav.home')}
+        </NavLink>
+        <NavLink to={`${base}/members`} className="nav-item">
+          <UsersIcon />
+          {t('teams.nav.members')}
+        </NavLink>
+        {team.role === 'admin' && (
+          <NavLink to={`${base}/invites`} className="nav-item">
+            <LinkIcon />
+            {t('teams.nav.invites')}
+          </NavLink>
+        )}
+      </nav>
+      <div className="sidebar-foot">
+        <LanguageSwitch />
+      </div>
+    </aside>
+  )
+}

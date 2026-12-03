@@ -1,29 +1,85 @@
 package app.chat.shared.security;
 
+import app.chat.shared.web.ApiError;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 骨架阶段的安全配置：除健康检查外全部需要登录。
- * 冲刺 1 在 identity 模块里加上 Cookie 会话登录（ADR-009）。
+ * 登录状态存在 HttpOnly Cookie 对应的 Redis 会话里（ADR-0009）。
+ * 写请求必须带 X-XSRF-TOKEN 请求头，值和 XSRF-TOKEN Cookie 相同。
+ * 未登录、没权限都返回 JSON，不跳转登录页。
  */
 @Configuration
 public class SecurityConfig {
 
+    private static final String[] PUBLIC_POST = {
+        "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-verification",
+        "/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset",
+    };
+
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper json) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy", "/api/invites/*").permitAll()
+                .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
                 .anyRequest().authenticated())
-            // 前端从 XSRF-TOKEN Cookie 读令牌，放进 X-XSRF-TOKEN 请求头
-            .csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()))
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                // 前端把 Cookie 原样放进请求头，所以用不做 XOR 编码的处理器
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+            .securityContext(context -> context.securityContextRepository(securityContextRepository()))
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+            // 未登录的请求不建会话（不然匿名请求会在 Redis 里堆满空会话）
+            .requestCache(cache -> cache.disable())
+            .logout(logout -> logout
+                .logoutUrl("/api/auth/logout")
+                .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint((request, response, e) -> {
+                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    json.writeValue(response.getOutputStream(),
+                        new ApiError("unauthenticated", "Sign in first"));
+                })
+                .accessDeniedHandler((request, response, e) -> {
+                    response.setStatus(HttpStatus.FORBIDDEN.value());
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    var error = e instanceof CsrfException
+                        ? new ApiError("csrf_invalid", "Missing or wrong X-XSRF-TOKEN header")
+                        : new ApiError("forbidden", "Not allowed");
+                    json.writeValue(response.getOutputStream(), error);
+                }))
             .httpBasic(AbstractHttpConfigurer::disable)
             .formLogin(AbstractHttpConfigurer::disable);
         return http.build();
+    }
+
+    @Bean
+    SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    /** Argon2id，参数用 Spring Security 推荐的默认值（16 MB 内存、2 轮）。 */
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
     }
 }

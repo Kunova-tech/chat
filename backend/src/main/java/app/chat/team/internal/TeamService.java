@@ -1,0 +1,119 @@
+package app.chat.team.internal;
+
+import app.chat.identity.UserDirectory;
+import app.chat.shared.web.ApiException;
+import app.chat.team.Role;
+import app.chat.team.internal.TeamDtos.Member;
+import app.chat.team.internal.TeamDtos.Team;
+import app.chat.team.internal.TeamRepository.TeamRow;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 团队和成员。所有权限检查都在这里（ADR-0010）：
+ * 不是成员一律当作团队不存在（404），是成员但角色不够返回 403。
+ */
+@Service
+class TeamService {
+
+    private final TeamRepository teams;
+    private final UserDirectory users;
+
+    TeamService(TeamRepository teams, UserDirectory users) {
+        this.teams = teams;
+        this.users = users;
+    }
+
+    List<Team> myTeams(UUID userId) {
+        return teams.findForUser(userId).stream().map(TeamService::dto).toList();
+    }
+
+    @Transactional
+    Team create(UUID userId, String name) {
+        var id = teams.create(name.trim(), userId);
+        return dto(teams.findForUser(id, userId).orElseThrow());
+    }
+
+    Team get(UUID teamId, UUID userId) {
+        return dto(requireMember(teamId, userId));
+    }
+
+    @Transactional
+    Team rename(UUID teamId, UUID userId, String name) {
+        requireAdmin(teamId, userId);
+        teams.rename(teamId, name.trim());
+        return get(teamId, userId);
+    }
+
+    List<Member> members(UUID teamId, UUID userId) {
+        var me = requireMember(teamId, userId);
+        var rows = teams.members(teamId);
+        var people = users.findAll(rows.stream().map(TeamRepository.MemberRow::userId).toList());
+        return rows.stream().map(row -> {
+            var person = people.get(row.userId());
+            // 只有管理员和本人能看到邮箱
+            boolean showEmail = me.role() == Role.ADMIN || row.userId().equals(userId);
+            return new Member(row.userId(),
+                person == null ? "" : person.displayName(),
+                showEmail && person != null ? person.email() : null,
+                row.role().value(), row.joinedAt());
+        }).toList();
+    }
+
+    @Transactional
+    Member changeRole(UUID teamId, UUID actorId, UUID targetId, Role role) {
+        requireAdmin(teamId, actorId);
+        teams.lock(teamId);
+        var current = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
+        if (current == Role.ADMIN && role != Role.ADMIN && teams.adminCount(teamId) <= 1) {
+            throw lastAdmin();
+        }
+        teams.setRole(teamId, targetId, role);
+        return members(teamId, actorId).stream()
+            .filter(m -> m.userId().equals(targetId)).findFirst().orElseThrow();
+    }
+
+    /** 管理员移除别人，或者任何人自己退出。 */
+    @Transactional
+    void removeMember(UUID teamId, UUID actorId, UUID targetId) {
+        var actor = requireMember(teamId, actorId);
+        if (!actorId.equals(targetId) && actor.role() != Role.ADMIN) {
+            throw ApiException.forbidden();
+        }
+        teams.lock(teamId);
+        var target = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
+        if (target == Role.ADMIN && teams.adminCount(teamId) <= 1) {
+            throw lastAdmin();
+        }
+        teams.removeMember(teamId, targetId);
+    }
+
+    TeamRow requireMember(UUID teamId, UUID userId) {
+        return teams.findForUser(teamId, userId).orElseThrow(
+            () -> new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found"));
+    }
+
+    TeamRow requireAdmin(UUID teamId, UUID userId) {
+        var team = requireMember(teamId, userId);
+        if (team.role() != Role.ADMIN) {
+            throw ApiException.forbidden();
+        }
+        return team;
+    }
+
+
+    static Team dto(TeamRow row) {
+        return new Team(row.id(), row.name(), row.role().value(), row.memberCount());
+    }
+
+    private static ApiException memberNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "member_not_found", "Not a member of this team");
+    }
+
+    private static ApiException lastAdmin() {
+        return new ApiException(HttpStatus.CONFLICT, "last_admin", "A team needs at least one admin");
+    }
+}

@@ -25,5 +25,14 @@ services:
     image: axllent/mailpit:latest
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
 
+  # 在浏览器里看数据库（类似 phpMyAdmin）：http://localhost:8081
+  # 系统选 PostgreSQL，服务器 postgres，用户名、密码、数据库都是 chat
+  adminer:
+    image: adminer:latest
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports: ["127.0.0.1:8081:8080"]
+    depends_on: [postgres]
+
 volumes:
   pgdata:

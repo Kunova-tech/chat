@@ -1,0 +1,96 @@
+package app.chat.support;
+
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 像浏览器一样调接口：自己保存 Cookie，写请求自动带上 X-XSRF-TOKEN。
+ * 每个 ApiClient 相当于一台独立的设备。
+ */
+public class ApiClient {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final String base;
+    private final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+    private final HttpClient http;
+
+    public ApiClient(int port) {
+        this.base = "http://localhost:" + port;
+        this.http = HttpClient.newBuilder().cookieHandler(cookies).build();
+    }
+
+    public record Response(int status, String body, HttpResponse<String> raw) {
+
+        public JsonNode json() {
+            return JSON.readTree(body);
+        }
+
+        public String code() {
+            return json().path("code").asString();
+        }
+    }
+
+    public Response get(String path) {
+        return send("GET", path, null);
+    }
+
+    public Response post(String path, Object body) {
+        return send("POST", path, body);
+    }
+
+    public Response patch(String path, Object body) {
+        return send("PATCH", path, body);
+    }
+
+    public Response delete(String path) {
+        return send("DELETE", path, null);
+    }
+
+    /** 不带 CSRF 请求头发写请求，用来测 CSRF 防护。 */
+    public Response postWithoutCsrf(String path, Object body) {
+        return send("POST", path, body, false);
+    }
+
+    public String cookie(String name) {
+        return cookies.getCookieStore().getCookies().stream()
+            .filter(c -> c.getName().equals(name)).map(HttpCookie::getValue).findFirst().orElse(null);
+    }
+
+    public HttpCookie cookieObject(String name) {
+        return cookies.getCookieStore().getCookies().stream()
+            .filter(c -> c.getName().equals(name)).findFirst().orElse(null);
+    }
+
+    private Response send(String method, String path, Object body) {
+        return send(method, path, body, true);
+    }
+
+    private Response send(String method, String path, Object body, boolean withCsrf) {
+        try {
+            if (withCsrf && !method.equals("GET") && cookie("XSRF-TOKEN") == null) {
+                get("/api/auth/csrf");
+            }
+            var builder = HttpRequest.newBuilder(URI.create(base + path))
+                .header("Content-Type", "application/json")
+                .method(method, body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+            var token = cookie("XSRF-TOKEN");
+            if (withCsrf && token != null) {
+                builder.header("X-XSRF-TOKEN", token);
+            }
+            var response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            return new Response(response.statusCode(), response.body(), response);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+}
