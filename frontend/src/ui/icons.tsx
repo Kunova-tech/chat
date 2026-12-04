@@ -252,3 +252,17 @@ export const BellOffIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0M3 3l18 18" />
   </svg>
 )
+
+export const ShieldIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 3 4.5 6v5.5c0 4.5 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5 7.5-9.5V6L12 3Z" />
+    <path d="m9 12 2.2 2.2L15.5 10" />
+  </svg>
+)
+
+export const PlatformIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 20.5V5.5L12 3l8 2.5v15M2.5 20.5h19" />
+    <path d="M8.5 9h2M13.5 9h2M8.5 13h2M13.5 13h2M10.5 20.5v-3.5h3v3.5" />
+  </svg>
+)

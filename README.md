@@ -39,15 +39,19 @@ cd desktop; npm install; npm run dev
 | 网址 | 内容 |
 | --- | --- |
 | http://localhost:5173 | 聊天室（前端） |
-| http://localhost:8025 | Mailpit：注册验证、重设密码的邮件都在这里收 |
+| http://localhost:8025 | Mailpit：批准申请后的临时密码、重设密码的邮件都在这里收 |
 | http://localhost:8081 | Adminer：在浏览器里看数据库。系统选 PostgreSQL，服务器 `postgres`，用户名、密码、数据库都是 `chat` |
 
 也可以用 DBeaver、pgAdmin 或 VS Code 的 PostgreSQL 插件连 `localhost:5432`（用户名、密码、数据库都是 `chat`）。
 
+开发库是空的（比如刚清空过）时，用开发用的平台管理员 `admin@dev` 登录，密码在 `backend/data/dev-admin.properties`
+（后端第一次启动时生成）。新人在登录页点「申请账号」，填公司 ID（开发库里是 `dev`）申请；也可以直接打开 `/join/<公司ID>`。
+
 ### 测试账号和多台设备一起测
 
 ```powershell
-# 创建两个已验证的测试账号，放进同一个「测试团队」（账号密码在脚本顶部）
+# 创建两个测试账号（陈晨、王芳），放进同一个「测试团队」（账号密码在脚本顶部）。
+# 开发库清空后再跑会重新建这两个账号，需要时再跑；先要后端跑过一次（生成 backend/data/dev-admin.properties）
 node deploy/dev/seed-accounts.mjs
 ```
 
@@ -73,7 +77,7 @@ cd frontend; npm test; npm run lint
 
 ### 端到端测试
 
-两个用户在两个浏览器里：注册、在欢迎页建团队或粘贴邀请链接加入，然后发消息并 @对方、加表情、引用回复、编辑、撤回，
+两个用户在两个浏览器里：新人在登录页点「申请账号」填公司 ID 申请、超级管理员批准、用邮件里的临时密码登录并改密码，再在欢迎页建团队或粘贴邀请链接加入，然后发消息并 @对方、加表情、引用回复、编辑、撤回，
 每一步检查另一边 **1 秒内** 看到。先按「本地跑起来」启动 Docker 服务和后端（前端没开会自动开）：
 
 ```powershell
@@ -81,8 +85,9 @@ cd frontend; npm run e2e
 ```
 
 Windows 上默认用系统自带的 Edge，不用下载浏览器。其他系统和 CI 用 Playwright 自带的 Chromium，先 `npx playwright install chromium`；
-在 Windows 上想用它时设 `$env:E2E_CHANNEL='chromium'`。每次跑都注册新的随机账号（`@e2e.test`），
-不影响测试账号。注意后端限制每个 IP 每小时最多发 30 封邮件，一小时内连续跑十几次会因为收不到验证邮件而失败。
+在 Windows 上想用它时设 `$env:E2E_CHANNEL='chromium'`。每次跑都在 `dev` 公司里申请新的随机账号（用户名登录，如 `xxx@dev`，邮件从 Mailpit 读临时密码），
+不影响测试账号；每次会留下几个 dev 公司的账号和一家 `e2e<时间>` 公司。注意申请和邮件共用「每个 IP 每小时 30 次」的额度，
+每跑一次 e2e 申请 6 次，一小时最多跑 5 次左右；申请返回 429 时清 Redis 里的 `chat:limit:mail:*`。
 
 ## 规则
 

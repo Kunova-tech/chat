@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>会话设成「不通知」（none）的人不发；</li>
  *   <li>频道只在 @我 或 @频道 时发；私聊和小群每条都发，设成「只看 @我」（mentions）的只在 @我 时发；</li>
  *   <li>正在免打扰时段的人不发；</li>
+ *   <li>账号停用了（或公司停用了）的人不发；</li>
  *   <li>页面开着并且在看的时候由浏览器里的 service worker 决定不弹（服务器不知道用户在不在看）。</li>
  * </ul>
  * 同一批人还会经 WebSocket 收到一条 {@code notification} 事件，Windows 桌面版用它弹系统通知
@@ -93,6 +94,8 @@ class PushNotifier {
                 wanted.add(userId);
             }
         });
+        // 停用了的账号（或停用了的公司）不再收任何提醒，订阅也许还没来得及删
+        wanted.retainAll(users.activeAmong(wanted));
         if (wanted.isEmpty()) {
             return;
         }

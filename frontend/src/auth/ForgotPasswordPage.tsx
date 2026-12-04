@@ -11,12 +11,12 @@ import { AuthLayout, PanelHeading } from './AuthLayout'
 
 export function ForgotPasswordPage() {
   const { t } = useTranslation()
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const mutation = useMutation({ mutationFn: forgotPassword })
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    mutation.mutate(email)
+    mutation.mutate(username)
   }
 
   if (mutation.isSuccess) {
@@ -25,7 +25,7 @@ export function ForgotPasswordPage() {
         <div className="panel-icon">
           <MailIcon />
         </div>
-        <PanelHeading title={t('auth.forgot.sentTitle')} subtitle={t('auth.forgot.sentBody', { email })} />
+        <PanelHeading title={t('auth.forgot.sentTitle')} subtitle={t('auth.forgot.sentBody')} />
         <p className="panel-switch">
           <Link to="/login">{t('auth.forgot.backToLogin')}</Link>
         </p>
@@ -39,16 +39,18 @@ export function ForgotPasswordPage() {
       <form className="form" onSubmit={submit} noValidate>
         <ErrorNotice error={mutation.error} />
         <TextField
-          label={t('auth.email')}
-          type="email"
-          autoComplete="email"
-          placeholder={t('auth.emailPlaceholder')}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          label={t('auth.username')}
+          hint={t('auth.usernameHint')}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={t('auth.usernamePlaceholder')}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
           required
           autoFocus
         />
-        <Button type="submit" block busy={mutation.isPending} disabled={!email}>
+        <Button type="submit" block busy={mutation.isPending} disabled={!username.trim()}>
           {t('auth.forgot.submit')}
         </Button>
       </form>

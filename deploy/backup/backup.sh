@@ -3,7 +3,9 @@
 #   0 3 * * * /opt/chat/deploy/backup/backup.sh >> /var/log/chat-backup.log 2>&1
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; source .env; set +a
+# 按 KEY=VALUE 读 .env（不当脚本执行，Windows 换行和带空格的值都没事），见 load-env.sh
+source backup/load-env.sh
+load_env .env
 
 echo "[$(date -Is)] backup start"
 docker compose -f compose.prod.yml exec -T postgres \

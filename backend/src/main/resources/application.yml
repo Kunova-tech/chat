@@ -22,10 +22,22 @@ spring:
         repository-type: indexed
         namespace: chat:session
   mail:
+    # 本地开发发到 Mailpit（不用登录、不加密）。正式环境用自己的 SMTP 账号：MAIL_HOST、MAIL_PORT、MAIL_USER、MAIL_PASSWORD
+    # 写在 deploy/.env 里，再设 MAIL_SMTP_AUTH=true，587 端口设 MAIL_STARTTLS=true，465 端口设 MAIL_SSL=true（见 docs/runbook.md）。密码不进仓库
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
     username: ${MAIL_USER:}
     password: ${MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${MAIL_SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${MAIL_STARTTLS:false}
+      "[mail.smtp.starttls.required]": ${MAIL_STARTTLS:false}
+      # 465 端口是一连上就加密（SSL/TLS），要设 MAIL_SSL=true、MAIL_STARTTLS=false；587 端口用 STARTTLS
+      "[mail.smtp.ssl.enable]": ${MAIL_SSL:false}
+      # 邮件服务器卡住时最多等 10 秒，不让批准、重发这些操作一直挂着
+      "[mail.smtp.connectiontimeout]": 10000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
   servlet:
     multipart:
       max-file-size: 25MB
@@ -46,14 +58,26 @@ server:
 chat:
   # 邮件和邀请链接里用的网址
   public-url: ${PUBLIC_URL:http://localhost:5173}
+  # 启动时把 kunzz 里这个邮箱的账号设成平台管理员和 kunzz 的超级管理员（正式环境设，见 docs/runbook.md）
+  platform-admin-email: ${PLATFORM_ADMIN_EMAIL:}
+  # 全新的数据库里 kunzz 还没有任何管理员时，用这两个值建上面那个邮箱的账号（真名必填，用户名不填就按真名建议），
+  # 临时密码发到那个邮箱。kunzz 已经有超级管理员或平台管理员就不建（见 docs/runbook.md）
+  platform-admin-name: ${PLATFORM_ADMIN_NAME:}
+  platform-admin-username: ${PLATFORM_ADMIN_USERNAME:}
+  dev-admin:
+    # 开发和 e2e 用的平台管理员 admin@dev，密码在 file 里（第一次启动随机生成）。prod 配置里关掉，代码也拒绝
+    enabled: ${CHAT_DEV_ADMIN_ENABLED:true}
+    file: ${CHAT_DEV_ADMIN_FILE:./data/dev-admin.properties}
   ws:
     # WebSocket 握手默认只接受同源（Origin 和 Host 一致）。前端和后端不同域名时，把前端的来源写在这里，逗号分隔
     allowed-origins: ${WS_ALLOWED_ORIGINS:}
   mail:
     from: ${MAIL_FROM:Chat <no-reply@localhost>}
+    # 邮件里的时间（比如临时密码什么时候过期）按这个时区写，后面注明 (UTC+8) 这样的时差
+    zone: ${MAIL_ZONE:Asia/Kuala_Lumpur}
   privacy:
     # 隐私政策改版时改这里，所有人下次打开会被要求重新同意
-    policy-version: "2026-12-01"
+    policy-version: "2026-12-05"
   files:
     # 上传文件存放的目录。正式环境挂载 VPS 上的 /var/lib/chat/files（ADR-0008）
     root: ${CHAT_FILES_ROOT:./data/files}
@@ -83,6 +107,9 @@ spring:
   config:
     activate:
       on-profile: prod
+chat:
+  dev-admin:
+    enabled: false   # 正式环境没有 admin@dev；平台管理员用 PLATFORM_ADMIN_EMAIL 指定
 server:
   forward-headers-strategy: native   # 在 Caddy 后面，取真实 IP 和 https
   servlet:

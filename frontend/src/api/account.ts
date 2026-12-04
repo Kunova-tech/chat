@@ -34,43 +34,35 @@ export function usePolicyVersion() {
   })
 }
 
-export interface RegisterInput {
-  email: string
-  password: string
-  displayName: string
-  policyVersion: string
-  locale: 'zh-CN' | 'en'
-  next?: string
-}
-
-export const register = (input: RegisterInput) => post<void>('/api/auth/register', input)
-export const resendVerification = (email: string) => post<void>('/api/auth/resend-verification', { email })
-export const forgotPassword = (email: string) => post<void>('/api/auth/password/forgot', { email })
+/** username 是「用户名@公司ID」；老账号还没有用户名时可以填邮箱 */
+export const forgotPassword = (username: string) => post<void>('/api/auth/password/forgot', { username })
 export const resetPassword = (token: string, password: string) =>
   post<void>('/api/auth/password/reset', { token, password })
 
-/** 登录、验证邮箱成功后把用户放进缓存，页面马上知道已登录 */
-function useSignedIn() {
-  const client = useQueryClient()
-  return (me: Me) => {
-    client.setQueryData(meKey, me)
-    void client.invalidateQueries({ queryKey: ['teams'] })
-  }
-}
-
+/**
+ * 登录成功后把用户放进缓存，页面马上知道已登录。
+ * 登录的不是缓存里那个人（比如上一个人被踢下线、没点退出）：先丢掉上一个人的所有缓存，
+ * 不然换成别家公司的超级管理员时，会先闪一下上一个人的管理后台列表
+ */
 export function useLogin() {
-  const signedIn = useSignedIn()
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { email: string; password: string }) => post<Me>('/api/auth/login', input),
-    onSuccess: signedIn,
+    mutationFn: (input: { username: string; password: string }) => post<Me>('/api/auth/login', input),
+    onSuccess: (me) => {
+      const before = client.getQueryData<Me | null>(meKey)
+      if (before?.id !== me.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+      client.setQueryData(meKey, me)
+      void client.invalidateQueries({ queryKey: ['teams'] })
+    },
   })
 }
 
-export function useVerifyEmail() {
-  const signedIn = useSignedIn()
+/** 用临时密码登录后设自己的密码；成功后重新问一次「你是谁」，守卫就放行了 */
+export function useSetInitialPassword() {
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: (token: string) => post<Me>('/api/auth/verify-email', { token }),
-    onSuccess: signedIn,
+    mutationFn: (newPassword: string) => post<void>('/api/me/password/initial', { newPassword }),
+    onSuccess: () => client.invalidateQueries({ queryKey: meKey }),
   })
 }
 
@@ -92,7 +84,7 @@ export function useLogout() {
 export function useUpdateMe() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: Partial<{ displayName: string; locale: 'zh-CN' | 'en'; theme: Theme }>) =>
+    mutationFn: (input: Partial<{ locale: 'zh-CN' | 'en'; theme: Theme }>) =>
       patch<Me>('/api/me', input),
     onSuccess: (me) => client.setQueryData(meKey, me),
   })

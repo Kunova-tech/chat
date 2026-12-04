@@ -4,7 +4,9 @@
 #   ./restore.sh <db快照> <files快照>     恢复指定快照（restic snapshots 查看）
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; source .env; set +a
+# 按 KEY=VALUE 读 .env（不当脚本执行，Windows 换行和带空格的值都没事），见 load-env.sh
+source backup/load-env.sh
+load_env .env
 SNAPSHOT="${1:-latest}"
 FILES_SNAPSHOT="${2:-latest}"
 

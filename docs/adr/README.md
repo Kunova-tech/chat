@@ -20,3 +20,4 @@
 | [0014](0014-jdbc-client.md) | 数据访问用 JdbcClient 写 SQL，不用 JPA |
 | [0015](0015-change-seq-sync-cursor.md) | 编辑、撤回、表情也取号，客户端按同步位置补拉 |
 | [0016](0016-web-push.md) | 页面关着时用标准 Web Push 发通知，加密签名用 JDK 自带的库 |
+| [0017](0017-companies-and-approval.md) | 同一个库按公司隔开，注册改成超级管理员审批 |

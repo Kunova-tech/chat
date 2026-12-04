@@ -8,24 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** 账号：注册、验证、登录、退出、找回密码，以及冲刺 1 的安全验收项。 */
+/** 账号：登录、退出、找回密码，以及冲刺 1 的安全验收项。申请加入公司见 ApplicationFlowTests。 */
 class AccountFlowTests extends IntegrationTest {
-
-    @Test
-    void signingUpFromAnInviteKeepsTheInviteInTheVerificationLink() {
-        var email = uniqueEmail("invited");
-        var res = client().post("/api/auth/register", Map.of(
-            "email", email, "password", PASSWORD, "displayName", "Invited", "policyVersion", policyVersion,
-            "locale", "zh-CN", "next", "/invite/abcdefghijklmnop1234"));
-        assertThat(res.status()).isEqualTo(202);
-        assertThat(mail.last(email).text()).contains("next=%2Finvite%2Fabcdefghijklmnop1234");
-
-        // 只接受邀请链接，不能把验证邮件变成跳到任意地址
-        var evil = client().post("/api/auth/register", Map.of(
-            "email", uniqueEmail("evil"), "password", PASSWORD, "displayName", "Evil", "policyVersion", policyVersion,
-            "next", "https://evil.example/invite/abcdefghijklmnop1234"));
-        assertThat(evil.code()).isEqualTo("validation_failed");
-    }
 
     @Autowired
     JdbcClient jdbc;
@@ -47,7 +31,7 @@ class AccountFlowTests extends IntegrationTest {
         var email = uniqueEmail("case");
         signedUp(email, "Case");
 
-        var login = client().post("/api/auth/login", Map.of("email", email.toUpperCase(), "password", PASSWORD));
+        var login = client().post("/api/auth/login", Map.of("username", email.toUpperCase(), "password", PASSWORD));
         assertThat(login.status()).isEqualTo(200);
     }
 
@@ -60,69 +44,18 @@ class AccountFlowTests extends IntegrationTest {
             .query(String.class).single();
         assertThat(hash).startsWith("$argon2id$");
 
+        // 重设密码的令牌：库里只有哈希，任何一行都不含明文
+        assertThat(client().post("/api/auth/password/forgot", Map.of("username", email)).status()).isEqualTo(202);
         var token = mail.lastToken(email);
-        var stored = jdbc.sql("SELECT count(*) FROM user_tokens WHERE token_hash = :t").param("t", token)
+        var stored = jdbc.sql("""
+                SELECT t.token_hash FROM user_tokens t JOIN users u ON u.id = t.user_id
+                WHERE u.email = :e AND t.purpose = 'reset_password'
+                """)
+            .param("e", email).query(String.class).single();
+        assertThat(stored).isNotEqualTo(token);
+        var plain = jdbc.sql("SELECT count(*) FROM user_tokens WHERE token_hash = :t").param("t", token)
             .query(Long.class).single();
-        assertThat(stored).isZero();
-    }
-
-    @Test
-    void registeringAnExistingEmailLooksTheSameAndSendsANotice() {
-        var email = uniqueEmail("dup");
-        signedUp(email, "Dup");
-
-        var again = client().post("/api/auth/register", Map.of(
-            "email", email, "password", "another-password-1", "displayName", "Someone",
-            "policyVersion", policyVersion));
-
-        assertThat(again.status()).isEqualTo(202);
-        assertThat(mail.last(email).subject()).isEqualTo("你已经有账号了");
-        var count = jdbc.sql("SELECT count(*) FROM users WHERE email = :e").param("e", email)
-            .query(Long.class).single();
-        assertThat(count).isEqualTo(1);
-    }
-
-    @Test
-    void registerRequiresTheCurrentPolicyVersion() {
-        var response = client().post("/api/auth/register", Map.of(
-            "email", uniqueEmail("old"), "password", PASSWORD, "displayName", "Old", "policyVersion", "2000-01-01"));
-
-        assertThat(response.status()).isEqualTo(409);
-        assertThat(response.code()).isEqualTo("policy_outdated");
-    }
-
-    @Test
-    void invalidFieldsReturnFieldCodes() {
-        var response = client().post("/api/auth/register", Map.of(
-            "email", "not-an-email", "password", "short", "displayName", "", "policyVersion", policyVersion));
-
-        assertThat(response.status()).isEqualTo(400);
-        assertThat(response.code()).isEqualTo("validation_failed");
-        assertThat(response.json().path("fields").path("email").asString()).isEqualTo("invalid_email");
-        assertThat(response.json().path("fields").path("password").asString()).isEqualTo("length");
-    }
-
-    @Test
-    void cannotSignInBeforeVerifyingEmail() {
-        var email = uniqueEmail("unverified");
-        client().post("/api/auth/register", Map.of(
-            "email", email, "password", PASSWORD, "displayName", "U", "policyVersion", policyVersion));
-
-        var login = client().post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
-
-        assertThat(login.status()).isEqualTo(403);
-        assertThat(login.code()).isEqualTo("email_not_verified");
-    }
-
-    @Test
-    void verificationLinkWorksOnlyOnce() {
-        var email = uniqueEmail("once");
-        signedUp(email, "Once");
-
-        var reuse = client().post("/api/auth/verify-email", Map.of("token", mail.lastToken(email)));
-
-        assertThat(reuse.status()).isEqualTo(410);
-        assertThat(reuse.code()).isEqualTo("token_invalid");
+        assertThat(plain).isZero();
     }
 
     @Test
@@ -130,9 +63,9 @@ class AccountFlowTests extends IntegrationTest {
         var email = uniqueEmail("same");
         signedUp(email, "Same");
 
-        var wrongPassword = client().post("/api/auth/login", Map.of("email", email, "password", "wrong-password-1"));
+        var wrongPassword = client().post("/api/auth/login", Map.of("username", email, "password", "wrong-password-1"));
         var unknownEmail = client().post("/api/auth/login",
-            Map.of("email", uniqueEmail("nobody"), "password", "wrong-password-1"));
+            Map.of("username", uniqueEmail("nobody"), "password", "wrong-password-1"));
 
         assertThat(wrongPassword.status()).isEqualTo(401);
         assertThat(unknownEmail.status()).isEqualTo(401);
@@ -146,10 +79,10 @@ class AccountFlowTests extends IntegrationTest {
         var attacker = client();
 
         for (int i = 0; i < 5; i++) {
-            assertThat(attacker.post("/api/auth/login", Map.of("email", email, "password", "guess-" + i)).status())
+            assertThat(attacker.post("/api/auth/login", Map.of("username", email, "password", "guess-" + i)).status())
                 .isEqualTo(401);
         }
-        var locked = attacker.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        var locked = attacker.post("/api/auth/login", Map.of("username", email, "password", PASSWORD));
 
         assertThat(locked.status()).isEqualTo(429);
         assertThat(locked.code()).isEqualTo("too_many_attempts");
@@ -162,7 +95,7 @@ class AccountFlowTests extends IntegrationTest {
         var email = uniqueEmail("cookie");
         signedUp(email, "Cookie");
 
-        var login = client().post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        var login = client().post("/api/auth/login", Map.of("username", email, "password", PASSWORD));
         var setCookie = login.raw().headers().allValues("set-cookie").stream()
             .filter(c -> c.startsWith("SESSION=")).findFirst().orElseThrow();
 
@@ -175,7 +108,7 @@ class AccountFlowTests extends IntegrationTest {
         var client = signedUp(email, "Fix");
         var before = client.cookie("SESSION");
 
-        client.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        client.post("/api/auth/login", Map.of("username", email, "password", PASSWORD));
 
         assertThat(before).isNotNull();
         assertThat(client.cookie("SESSION")).isNotNull().isNotEqualTo(before);
@@ -214,18 +147,18 @@ class AccountFlowTests extends IntegrationTest {
         var email = uniqueEmail("reset");
         var laptop = signedUp(email, "Reset");
         var phone = client();
-        phone.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        phone.post("/api/auth/login", Map.of("username", email, "password", PASSWORD));
 
-        assertThat(client().post("/api/auth/password/forgot", Map.of("email", email)).status()).isEqualTo(202);
+        assertThat(client().post("/api/auth/password/forgot", Map.of("username", email)).status()).isEqualTo(202);
         var token = mail.lastToken(email);
         var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "brand-new-password"));
 
         assertThat(reset.status()).isEqualTo(204);
         assertThat(laptop.get("/api/me").status()).isEqualTo(401);
         assertThat(phone.get("/api/me").status()).isEqualTo(401);
-        assertThat(client().post("/api/auth/login", Map.of("email", email, "password", PASSWORD)).status())
+        assertThat(client().post("/api/auth/login", Map.of("username", email, "password", PASSWORD)).status())
             .isEqualTo(401);
-        assertThat(client().post("/api/auth/login", Map.of("email", email, "password", "brand-new-password")).status())
+        assertThat(client().post("/api/auth/login", Map.of("username", email, "password", "brand-new-password")).status())
             .isEqualTo(200);
         assertThat(client().post("/api/auth/password/reset", Map.of("token", token, "password", "again-new-password"))
             .status()).isEqualTo(410);
@@ -235,7 +168,7 @@ class AccountFlowTests extends IntegrationTest {
     void forgotPasswordForUnknownEmailLooksTheSame() {
         var email = uniqueEmail("ghost");
 
-        var response = client().post("/api/auth/password/forgot", Map.of("email", email));
+        var response = client().post("/api/auth/password/forgot", Map.of("username", email));
 
         assertThat(response.status()).isEqualTo(202);
         assertThat(mail.to(email)).isEmpty();
@@ -246,7 +179,7 @@ class AccountFlowTests extends IntegrationTest {
         var email = uniqueEmail("change");
         var laptop = signedUp(email, "Change");
         var phone = client();
-        phone.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        phone.post("/api/auth/login", Map.of("username", email, "password", PASSWORD));
 
         var wrong = laptop.post("/api/me/password",
             Map.of("currentPassword", "not-my-password", "newPassword", "another-password-2"));
@@ -265,18 +198,19 @@ class AccountFlowTests extends IntegrationTest {
         var email = uniqueEmail("spam");
         var client = client();
         for (int i = 0; i < 5; i++) {
-            assertThat(client.post("/api/auth/password/forgot", Map.of("email", email)).status()).isEqualTo(202);
+            assertThat(client.post("/api/auth/password/forgot", Map.of("username", email)).status()).isEqualTo(202);
         }
 
-        assertThat(client.post("/api/auth/password/forgot", Map.of("email", email)).status()).isEqualTo(429);
+        assertThat(client.post("/api/auth/password/forgot", Map.of("username", email)).status()).isEqualTo(429);
     }
 
     @Test
     void updateProfileAndAcceptPolicy() {
         var client = signedUp(uniqueEmail("profile"), "Profile");
 
-        var updated = client.patch("/api/me", Map.of("displayName", "  New Name ", "locale", "en", "theme", "light"));
-        assertThat(updated.json().path("displayName").asString()).isEqualTo("New Name");
+        var updated = client.patch("/api/me", Map.of("locale", "en", "theme", "light"));
+        assertThat(updated.status()).isEqualTo(200);
+        assertThat(updated.json().path("displayName").asString()).isEqualTo("Profile");
         assertThat(updated.json().path("locale").asString()).isEqualTo("en");
         assertThat(updated.json().path("theme").asString()).isEqualTo("light");
 

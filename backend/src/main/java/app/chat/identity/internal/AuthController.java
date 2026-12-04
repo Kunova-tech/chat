@@ -1,12 +1,10 @@
 package app.chat.identity.internal;
 
-import app.chat.identity.internal.Dtos.EmailRequest;
+import app.chat.identity.internal.Dtos.ForgotPasswordRequest;
 import app.chat.identity.internal.Dtos.LoginRequest;
 import app.chat.identity.internal.Dtos.Me;
 import app.chat.identity.internal.Dtos.PolicyResponse;
-import app.chat.identity.internal.Dtos.RegisterRequest;
 import app.chat.identity.internal.Dtos.ResetPasswordRequest;
-import app.chat.identity.internal.Dtos.TokenRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -19,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+/** 登录、找回密码。新人不能自己注册，要在 /join/{公司ID} 申请（CompanyController）。 */
 @RestController
 class AuthController {
 
@@ -44,52 +43,31 @@ class AuthController {
         return new PolicyResponse(accounts.policyVersion());
     }
 
-    @PostMapping("/api/auth/register")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    void register(@Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
-        throttle.checkMail(AccountService.normalizeEmail(body.email()), request.getRemoteAddr());
-        accounts.register(body.email(), body.password(), body.displayName(), body.policyVersion(), body.locale(),
-            body.next());
-    }
-
-    @PostMapping("/api/auth/resend-verification")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    void resend(@Valid @RequestBody EmailRequest body, HttpServletRequest request) {
-        throttle.checkMail(AccountService.normalizeEmail(body.email()), request.getRemoteAddr());
-        accounts.resendVerification(body.email());
-    }
-
-    @PostMapping("/api/auth/verify-email")
-    Me verify(@Valid @RequestBody TokenRequest body, HttpServletRequest request, HttpServletResponse response) {
-        var userId = accounts.verifyEmail(body.token());
-        sessions.signIn(userId, request, response);
-        return accounts.me(userId);
-    }
-
+    /** 用「用户名@公司ID」登录（老账号用邮箱）。只有 invalid_credentials 算一次失败，临时密码过期不算。 */
     @PostMapping("/api/auth/login")
     Me login(@Valid @RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
-        var email = AccountService.normalizeEmail(body.email());
+        var login = AccountService.normalizeLogin(body.username());
         var ip = request.getRemoteAddr();
-        throttle.checkLogin(email, ip);
+        throttle.checkLogin(login, ip);
         UserRow user;
         try {
-            user = accounts.checkPassword(email, body.password());
+            user = accounts.checkLogin(login, body.password());
         } catch (ApiException e) {
             if ("invalid_credentials".equals(e.code())) {
-                throttle.loginFailed(email, ip);
+                throttle.loginFailed(login, ip);
             }
             throw e;
         }
-        throttle.loginSucceeded(email);
-        sessions.signIn(user.id(), request, response);
+        throttle.loginSucceeded(login);
+        sessions.signIn(request, response, user.id(), user.mustChangePassword());
         return accounts.me(user.id());
     }
 
     @PostMapping("/api/auth/password/forgot")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    void forgot(@Valid @RequestBody EmailRequest body, HttpServletRequest request) {
-        throttle.checkMail(AccountService.normalizeEmail(body.email()), request.getRemoteAddr());
-        accounts.forgotPassword(body.email());
+    void forgot(@Valid @RequestBody ForgotPasswordRequest body, HttpServletRequest request) {
+        throttle.checkForgot(AccountService.normalizeLogin(body.username()), request.getRemoteAddr());
+        accounts.forgotPassword(body.username());
     }
 
     @PostMapping("/api/auth/password/reset")
@@ -97,6 +75,6 @@ class AuthController {
     void reset(@Valid @RequestBody ResetPasswordRequest body) {
         var user = accounts.resetPassword(body.token(), body.password());
         sessions.signOutEverywhere(user.id(), null);
-        throttle.loginSucceeded(user.email());
+        throttle.loginSucceeded(accounts.loginName(user));
     }
 }

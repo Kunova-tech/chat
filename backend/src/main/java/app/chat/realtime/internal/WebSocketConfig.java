@@ -15,12 +15,14 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 /**
  * STOMP over WebSocket，只用来推送（ADR-0003、ADR-0007）。
  * - 握手走 HTTP，所以要先登录（Spring Security 用 Cookie 认证），身份就是用户 ID。
  * - 只接受同源的 Origin；需要额外放行的来源写在 chat.ws.allowed-origins。
  * - 客户端只能订阅自己的 /user/queue/events，不能 SEND。
+ * - 账号停用、重发临时密码时 SocketKicker 马上关掉这个人的连接。
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -29,14 +31,22 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     static final String EVENTS = "/user/queue/events";
 
     private final String[] allowedOrigins;
+    private final SocketKicker kicker;
 
-    WebSocketConfig(@Value("${chat.ws.allowed-origins:}") String[] allowedOrigins) {
+    WebSocketConfig(@Value("${chat.ws.allowed-origins:}") String[] allowedOrigins, SocketKicker kicker) {
         this.allowedOrigins = allowedOrigins;
+        this.kicker = kicker;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws").setAllowedOriginPatterns(allowedOrigins);
+    }
+
+    /** 记住每个人打开的连接，访问被收回时能找到并关掉。 */
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(kicker);
     }
 
     @Override

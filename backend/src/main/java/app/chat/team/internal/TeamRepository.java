@@ -79,15 +79,21 @@ class TeamRepository implements TeamMembership {
         return jdbc.sql("SELECT name FROM teams WHERE id = :team").param("team", teamId).query(String.class).optional();
     }
 
+    Optional<UUID> findCompany(UUID teamId) {
+        return jdbc.sql("SELECT company_id FROM teams WHERE id = :team").param("team", teamId)
+            .query(UUID.class).optional();
+    }
+
     int memberCount(UUID teamId) {
         return jdbc.sql("SELECT count(*) FROM team_members WHERE team_id = :team")
             .param("team", teamId).query(Integer.class).single();
     }
 
-    UUID create(String name, UUID createdBy) {
+    /** 团队属于建团队的人的公司。 */
+    UUID create(String name, UUID createdBy, UUID companyId) {
         var id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO teams (id, name, created_by) VALUES (:id, :name, :user)")
-            .param("id", id).param("name", name).param("user", createdBy).update();
+        jdbc.sql("INSERT INTO teams (id, name, created_by, company_id) VALUES (:id, :name, :user, :company)")
+            .param("id", id).param("name", name).param("user", createdBy).param("company", companyId).update();
         return id;
     }
 

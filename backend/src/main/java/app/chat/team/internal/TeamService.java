@@ -41,7 +41,8 @@ class TeamService {
 
     @Transactional
     Team create(UUID userId, String name, String creatorLocale) {
-        var id = teams.create(name.trim(), userId);
+        var companyId = users.find(userId).orElseThrow().companyId();
+        var id = teams.create(name.trim(), userId, companyId);
         teams.addMember(id, userId, Role.ADMIN);
         events.publishEvent(new TeamCreated(id, userId, creatorLocale));
         events.publishEvent(new MemberJoined(id, userId, Role.ADMIN));

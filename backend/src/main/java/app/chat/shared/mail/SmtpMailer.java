@@ -24,7 +24,7 @@ class SmtpMailer implements Mailer {
     }
 
     @Override
-    public void send(MailMessage message) {
+    public boolean deliver(MailMessage message) {
         try {
             var mime = sender.createMimeMessage();
             var helper = new MimeMessageHelper(mime, true, StandardCharsets.UTF_8.name());
@@ -33,9 +33,11 @@ class SmtpMailer implements Mailer {
             helper.setSubject(message.subject());
             helper.setText(message.text(), message.html());
             sender.send(mime);
+            return true;
         } catch (MessagingException | MailException e) {
             // 不记收件人和内容（ADR-0011）
             log.warn("Sending mail failed: {}", e.getClass().getSimpleName());
+            return false;
         }
     }
 }

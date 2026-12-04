@@ -5,6 +5,7 @@ import app.chat.identity.UserSummary;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,7 +32,12 @@ class JdbcUserDirectory implements UserDirectory {
             .collect(Collectors.toMap(UserSummary::id, Function.identity()));
     }
 
+    @Override
+    public Set<UUID> activeAmong(Collection<UUID> userIds) {
+        return users.activeAmong(userIds);
+    }
+
     private static UserSummary summary(UserRow row) {
-        return new UserSummary(row.id(), row.displayName(), row.email(), row.locale());
+        return new UserSummary(row.id(), row.displayName(), row.email(), row.locale(), row.companyId());
     }
 }

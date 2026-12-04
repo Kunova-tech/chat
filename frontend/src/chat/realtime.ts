@@ -20,6 +20,7 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
   stopRealtime()
   bindQueryClient(queryClient)
   let everConnected = false
+  let checkedSinceConnect = false
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const stomp = new Client({
     brokerURL: `${scheme}://${location.host}/ws`,
@@ -27,6 +28,7 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
     heartbeatIncoming: 10_000,
     heartbeatOutgoing: 10_000,
     onConnect: () => {
+      checkedSinceConnect = false
       stomp.subscribe('/user/queue/events', (frame) => {
         handle(queryClient, meId, JSON.parse(frame.body) as RealtimeEvent)
       })
@@ -37,6 +39,12 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
     },
     onWebSocketClose: () => {
       useConnection.setState({ status: everConnected ? 'offline' : 'connecting' })
+      // 连上过又断了：可能是被踢下线（停用、重发临时密码、公司停用）。问一次还登录着没有，没有就回登录页。
+      // 只在每次断开后问一次；网络断了、服务器停了就什么都不做，照旧显示「重新连接中」
+      if (everConnected && !checkedSinceConnect) {
+        checkedSinceConnect = true
+        void checkStillSignedIn(queryClient)
+      }
     },
   })
   client = stomp
@@ -51,6 +59,19 @@ export function stopRealtime() {
   void client?.deactivate()
   client = null
   bindQueryClient(null)
+}
+
+/**
+ * 问服务器「我还登录着吗」：回 401 就把缓存里的用户清掉，守卫会送去登录页。
+ * 不用 invalidateQueries：服务器停了的时候那样会让整个页面变成「连不上服务器」
+ */
+async function checkStillSignedIn(queryClient: QueryClient) {
+  try {
+    const res = await fetch('/api/me', { credentials: 'include' })
+    if (res.status === 401) queryClient.setQueryData<Me | null | undefined>(meKey, (me) => (me ? null : me))
+  } catch {
+    // 连不上服务器：等重连
+  }
 }
 
 function onOffline() {

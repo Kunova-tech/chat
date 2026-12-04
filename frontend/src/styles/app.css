@@ -766,3 +766,23 @@
   align-items: center;
   gap: 8px 12px;
 }
+
+.profile-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 20px;
+}
+
+.profile-facts dt {
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.profile-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-missing {
+  color: var(--slate);
+}

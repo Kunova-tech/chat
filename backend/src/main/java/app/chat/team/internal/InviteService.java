@@ -64,10 +64,11 @@ class InviteService {
     }
 
     InvitePreview preview(String token, UUID viewerId) {
-        var invite = usable(invites.findByToken(token, false).orElse(null));
+        var invite = sameCompany(invites.findByToken(token, false).orElse(null), viewerId);
+        usable(invite);
         var teamName = teams.findName(invite.teamId()).orElseThrow(InviteService::invalid);
         var inviter = users.find(invite.createdBy()).map(u -> u.displayName()).orElse("");
-        Boolean member = viewerId == null ? null : teams.roleOf(invite.teamId(), viewerId).isPresent();
+        boolean member = teams.roleOf(invite.teamId(), viewerId).isPresent();
         return new InvitePreview(teamName, inviter, invite.role().value(), teams.memberCount(invite.teamId()),
             invite.teamId(), member);
     }
@@ -75,7 +76,7 @@ class InviteService {
     /** 加入团队。已经是成员时直接返回团队，不占用次数。 */
     @Transactional
     Team accept(String token, UUID userId) {
-        var invite = invites.findByToken(token, true).orElseThrow(InviteService::invalid);
+        var invite = sameCompany(invites.findByToken(token, true).orElse(null), userId);
         if (teams.roleOf(invite.teamId(), userId).isPresent()) {
             return teamService.get(invite.teamId(), userId);
         }
@@ -89,6 +90,26 @@ class InviteService {
         var creator = users.find(row.createdBy()).map(u -> u.displayName()).orElse("");
         return new Invite(row.id(), row.role().value(), row.status(), row.expiresAt(), row.maxUses(),
             row.usedCount(), row.createdAt(), creator, url);
+    }
+
+    /**
+     * 邀请只在同一家公司内有效。链接不存在和团队在别的公司都回 404，
+     * 并且先于「链接是否过期」检查，外人看不出链接存不存在。
+     */
+    private InviteRow sameCompany(InviteRow invite, UUID userId) {
+        if (invite == null) {
+            throw notFound();
+        }
+        var teamCompany = teams.findCompany(invite.teamId()).orElse(null);
+        var userCompany = users.find(userId).map(u -> u.companyId()).orElse(null);
+        if (teamCompany == null || !teamCompany.equals(userCompany)) {
+            throw notFound();
+        }
+        return invite;
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "invite_not_found", "Invite not found");
     }
 
     private static InviteRow usable(InviteRow invite) {

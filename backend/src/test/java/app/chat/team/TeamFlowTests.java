@@ -6,6 +6,7 @@ import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -72,17 +73,15 @@ class TeamFlowTests extends IntegrationTest {
         assertThat(url).startsWith("http://localhost:5173/invite/");
         assertThat(token).matches("[A-Za-z0-9_-]{16,128}");
 
-        var preview = client().get("/api/invites/" + token);
+        var newcomer = signedUp(uniqueEmail("newcomer"), "Newcomer");
+        var preview = newcomer.get("/api/invites/" + token);
         assertThat(preview.status()).isEqualTo(200);
         assertThat(preview.json().path("teamName").asString()).isEqualTo("Studio");
         assertThat(preview.json().path("inviterName").asString()).isEqualTo("Owner");
-        // 没登录时不知道是谁
-        assertThat(preview.json().path("alreadyMember").isNull()).isTrue();
+        assertThat(preview.json().path("alreadyMember").asBoolean()).isFalse();
         // 用已经在团队里的账号打开，页面要能告诉他「你已经在里面了」
         assertThat(owner.get("/api/invites/" + token).json().path("alreadyMember").asBoolean()).isTrue();
 
-        var newcomer = signedUp(uniqueEmail("newcomer"), "Newcomer");
-        assertThat(newcomer.get("/api/invites/" + token).json().path("alreadyMember").asBoolean()).isFalse();
         var joined = newcomer.post("/api/invites/" + token + "/accept", null);
         assertThat(joined.status()).isEqualTo(200);
         assertThat(joined.json().path("role").asString()).isEqualTo("member");
@@ -124,7 +123,7 @@ class TeamFlowTests extends IntegrationTest {
         var revokedToken = tokenOf(revocable.json().path("url").asString());
         var inviteId = revocable.json().path("id").asString();
         assertThat(owner.delete("/api/teams/" + teamId + "/invites/" + inviteId).status()).isEqualTo(204);
-        assertThat(client().get("/api/invites/" + revokedToken).status()).isEqualTo(410);
+        assertThat(second.get("/api/invites/" + revokedToken).status()).isEqualTo(410);
         assertThat(second.post("/api/invites/" + revokedToken + "/accept", null).status()).isEqualTo(410);
 
         var expiring = tokenOf(inviteUrl(owner, teamId, "member", null));
@@ -243,7 +242,7 @@ class TeamFlowTests extends IntegrationTest {
         assertThat(owner.get("/api/teams").json().size()).isZero();
         assertThat(owner.get("/api/teams/" + teamId).code()).isEqualTo("team_not_found");
         // 团队的邀请链接也跟着没了
-        assertThat(client().get("/api/invites/" + token).status()).isEqualTo(410);
+        assertThat(signedUp(uniqueEmail("late"), "Late").get("/api/invites/" + token).status()).isEqualTo(404);
     }
 
     @Test
@@ -269,6 +268,48 @@ class TeamFlowTests extends IntegrationTest {
 
     @Test
     void malformedInviteTokenIsRejected() {
-        assertThat(client().get("/api/invites/short").status()).isEqualTo(400);
+        assertThat(signedUp(uniqueEmail("short"), "Short").get("/api/invites/short").status()).isEqualTo(400);
+    }
+
+    @Test
+    void teamBelongsToCreatorsCompany() {
+        var code = "acme-" + UUID.randomUUID().toString().substring(0, 8);
+        var creator = employee(code, "Creator");
+        var teamId = createTeam(creator, "Acme Team");
+
+        var teamCompany = jdbc.sql("SELECT company_id FROM teams WHERE id = :t").param("t", UUID.fromString(teamId))
+            .query(UUID.class).single();
+        assertThat(teamCompany).isEqualTo(accounts.company(code));
+    }
+
+    @Test
+    void otherCompanyCannotPreviewOrAccept() {
+        var owner = signedUp(uniqueEmail("owner"), "Owner");
+        var teamId = createTeam(owner, "Secret Team Name");
+        var token = tokenOf(inviteUrl(owner, teamId, "member", null));
+        var outsider = employee("acme-" + UUID.randomUUID().toString().substring(0, 8), "Outsider");
+
+        var preview = outsider.get("/api/invites/" + token);
+        assertThat(preview.status()).isEqualTo(404);
+        assertThat(preview.code()).isEqualTo("invite_not_found");
+        assertThat(preview.body()).doesNotContain("Secret Team Name").doesNotContain("Owner");
+        var accept = outsider.post("/api/invites/" + token + "/accept", null);
+        assertThat(accept.status()).isEqualTo(404);
+        assertThat(accept.code()).isEqualTo("invite_not_found");
+        assertThat(accept.body()).doesNotContain("Secret Team Name");
+
+        assertThat(owner.get("/api/teams/" + teamId).json().path("memberCount").asInt()).isEqualTo(1);
+        // 链接不存在的话，同样是 404，看不出链接是否存在
+        var unknown = outsider.get("/api/invites/" + "x".repeat(32));
+        assertThat(unknown.status()).isEqualTo(404);
+        assertThat(unknown.code()).isEqualTo("invite_not_found");
+    }
+
+    @Test
+    void anonymousPreviewNeedsLogin() {
+        var owner = signedUp(uniqueEmail("owner"), "Owner");
+        var token = tokenOf(inviteUrl(owner, createTeam(owner, "Login First"), "member", null));
+
+        assertThat(client().get("/api/invites/" + token).status()).isEqualTo(401);
     }
 }

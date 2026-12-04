@@ -73,11 +73,13 @@ export function useRevokeInvite(teamId: string) {
 }
 
 /** viewerId：换了登录的账号要重新查「是不是已经在团队里」 */
+/** 预览邀请要先登录（匿名是 401），所以没登录时不发请求 */
 export function useInvitePreview(token: string, viewerId: string | null) {
   return useQuery({
     queryKey: ['invite', token, viewerId],
     queryFn: () => api<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
     retry: false,
+    enabled: viewerId !== null,
   })
 }
 

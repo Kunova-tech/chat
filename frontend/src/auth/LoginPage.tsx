@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { resendVerification, useLogin } from '../api/account'
-import { ApiError } from '../api/client'
+import { useLogin } from '../api/account'
 import { safeNext } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -16,15 +15,24 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const login = useLogin()
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const passwordUpdated = (location.state as { passwordUpdated?: boolean } | null)?.passwordUpdated
 
-  const unverified = login.error instanceof ApiError && login.error.code === 'email_not_verified'
-
   function submit(e: FormEvent) {
     e.preventDefault()
-    login.mutate({ email, password }, { onSuccess: () => navigate(next, { replace: true }) })
+    login.mutate(
+      { username, password },
+      {
+        onSuccess: (me) => {
+          // 第一次登录要先设密码：把要去的地方带过去，设好以后再回来
+          const to = me.mustChangePassword
+            ? next === '/' ? '/set-password' : `/set-password?next=${encodeURIComponent(next)}`
+            : next
+          navigate(to, { replace: true })
+        },
+      },
+    )
   }
 
   return (
@@ -37,25 +45,15 @@ export function LoginPage() {
           </div>
         )}
         <ErrorNotice error={login.error} />
-        {unverified && (
-          <Button
-            type="button"
-            variant="text"
-            onClick={async () => {
-              await resendVerification(email).catch(() => undefined)
-              navigate('/check-email', { state: { email } })
-            }}
-          >
-            {t('auth.login.resendVerification')}
-          </Button>
-        )}
         <TextField
-          label={t('auth.email')}
-          type="email"
-          autoComplete="email"
-          placeholder={t('auth.emailPlaceholder')}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          label={t('auth.username')}
+          hint={t('auth.usernameHint')}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={t('auth.usernamePlaceholder')}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
           required
           autoFocus
         />
@@ -70,15 +68,12 @@ export function LoginPage() {
           <span />
           <Link to="/forgot-password">{t('auth.login.forgot')}</Link>
         </div>
-        <Button type="submit" block busy={login.isPending} disabled={!email || !password}>
+        <Button type="submit" block busy={login.isPending} disabled={!username || !password}>
           {t('auth.login.submit')}
         </Button>
       </form>
       <p className="panel-switch">
-        {t('auth.login.noAccount')}{' '}
-        <Link to={`/register${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>
-          {t('auth.login.register')}
-        </Link>
+        {t('auth.login.noAccount')} <Link to="/join">{t('auth.login.apply')}</Link>
       </p>
     </AuthLayout>
   )

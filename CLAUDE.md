@@ -14,11 +14,11 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
-  - identity：账号、登录、邮件；team：团队、成员、邀请；conversation：会话、消息、表情、@；realtime：推送、在线。
+  - identity：账号、公司、申请、管理后台、平台后台、登录、邮件；team：团队、成员、邀请；conversation：会话、消息、表情、@；realtime：推送、在线。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
-- 前端：`frontend/src/` 按功能分（auth、teams、chat、profile、search、notifications、desktop），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
+- 前端：`frontend/src/` 按功能分（auth、teams、chat、profile、search、notifications、desktop、admin、platform），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
@@ -47,7 +47,7 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - localStorage 和 Cookie 按地址分开：localhost、127.0.0.1、局域网 IP 是三个互不相干的登录。
 - 页面显示「连不上服务器」，或者已登录的浏览器一直转圈、没登录的却正常：多半是 Docker Desktop 停了（Postgres、Redis 在里面）。
   `docker info` 看一下，开 Docker Desktop 后 `docker compose -f deploy/compose.dev.yml up -d`，Redis 回来后后端要几秒才重新连上。
-- 邮件限流：每个 IP 每小时 30 封。连续跑 e2e 收不到验证邮件时，清 Redis 里的 `chat:limit:mail:*`。
+- 邮件限流：申请和邮件共用每个 IP 每小时 30 次。每次 e2e 申请 6 次，一小时最多约 5 次；申请返回 429 时清 Redis 里的 `chat:limit:mail:*`。
 - e2e 在 Windows 上用系统 Edge（`channel: 'msedge'`），不用下载浏览器。
 - 原生 `<dialog>` + `showModal()` 做弹窗（`ui/Dialog.tsx`），自带焦点限制和 Esc。
 - 浏览器推送（service worker、Notification）只在 https 或 localhost 下有，局域网 IP 上测不了，通知设置会显示原因。
@@ -64,7 +64,14 @@ cd backend; ./gradlew test                                       # 约 1 分钟
   `notification` 事件（服务器按推送规则算好），不是浏览器推送。改了 `preload.ts` 要同步改 `frontend/src/desktop/bridge.ts`。
 - 用 Python 改文件时，Windows 上 `open(p, 'w')` 会把换行写成 CRLF；有的文件本来就是 CRLF，按 `\n` 找不到原文。
   用 `newline=''` 读写，或者直接用 Edit 工具。
-- 测试时不要用种子账号（陈晨、王芳）发消息、改设置：那是用户自己的测试数据。要发消息就让 e2e 注册新账号。
+- 开发库 2026-12-04 按用户要求清空过，种子账号陈晨、王芳已经不存在。用户没要求时不要跑 `deploy/dev/seed-accounts.mjs`
+  （空库上跑会重新建这两个账号）。以后他们回来了，测试时也不要用他们发消息、改设置：那是用户自己的测试数据。要发消息就让 e2e 申请新账号。
+  清库前的备份在 `backend/data/backups/`（已被 .gitignore），清库步骤见 `docs/runbook.md`「清空开发数据」。
+- 公司和账号（ADR-0017）：登录写 `用户名@公司ID`，老账号没有用户名时仍可用邮箱登录；注册改成 `/join/{公司ID}` 申请、超级管理员批准、
+  邮件里拿临时密码。开发邮件进 Mailpit，e2e 从那里读临时密码。后端第一次启动自动建 `dev` 公司和平台管理员 `admin@dev`，
+  密码在 `backend/data/dev-admin.properties`（删了重启会重新生成，不要写进任何地方）；e2e 和种子脚本靠它登录。
+  e2e 的新人都在 `dev` 公司里，每次跑会留下几个 dev 公司的账号和一家 `e2e<时间>` 公司。
+  正式环境要设 `PLATFORM_ADMIN_EMAIL` 和 `prod` 配置，发信 SMTP 见 `docs/runbook.md`。
 - 冲刺 5 之后桌面版的 `npm run dist` 第一次会从 GitHub 下载 NSIS 等打包工具（已经下载过，在 electron-builder 的缓存里）。
   打包输出在 `desktop/release/`，不要改回 `dist/`（TypeScript 输出在那里，会把整个 Electron 再打进安装包）。
   本机测自动更新的步骤见 `desktop/README.md`；测试用的第二个版本输出到 `release/next`，别新建 release 以外的文件夹（不在 .gitignore 里）。
@@ -75,4 +82,4 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 
 - 用户说中文，回复用中文。
 - 只在用户要求时提交；提交信息结尾加 `Co-Authored-By`。不要提交 `.vscode/settings.json`（用户自己的编辑器设置）。
-- 测试账号的密码在 `deploy/dev/seed-accounts.mjs` 顶部，回复里不要写出来，指向这个文件。
+- 种子账号的密码在 `deploy/dev/seed-accounts.mjs` 顶部，dev 管理员的密码在 `backend/data/dev-admin.properties`，回复里都不要写出来，指向这些文件。

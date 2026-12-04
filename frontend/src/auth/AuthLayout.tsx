@@ -11,7 +11,7 @@ import '../styles/auth.css'
 const YEAR = new Date().getFullYear()
 
 /** 登录、注册、找回密码等页面共用：左边是一段话和对话示例，右边是表单面板。 */
-export function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout({ children, topAction }: { children: ReactNode; topAction?: ReactNode }) {
   const { t } = useTranslation()
   return (
     <div className="auth">
@@ -20,6 +20,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <Logo />
         </Link>
         <div className="auth-prefs">
+          {topAction}
           <ThemeToggle />
           <LanguageSwitch />
         </div>

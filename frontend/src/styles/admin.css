@@ -1,0 +1,175 @@
+/* 管理后台：申请卡片和员工表 */
+.page.admin-page {
+  max-width: 1100px;
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-tabs a {
+  padding: 8px 14px 12px;
+  color: var(--slate);
+  font-size: var(--text-md);
+}
+
+.admin-tabs a:hover {
+  text-decoration: none;
+  color: var(--mist);
+}
+
+.admin-tabs a[aria-selected='true'] {
+  color: var(--mist);
+  box-shadow: inset 0 -2px 0 var(--violet);
+}
+
+/* 名字、邮箱、用户名都是别人填的，长了就换行，不撑破页面 */
+.admin-name,
+.admin-meta,
+.admin-wrap,
+.admin-table td {
+  overflow-wrap: anywhere;
+}
+
+.admin-name {
+  font-weight: 600;
+}
+
+.admin-meta {
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.admin-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.admin-badges:empty {
+  display: none;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.admin-table td.admin-actions {
+  display: table-cell;
+}
+
+.admin-table td.admin-actions .btn {
+  margin: 0 6px 6px 0;
+}
+
+.admin-table tr.is-disabled td {
+  opacity: 0.7;
+}
+
+.admin-table td {
+  vertical-align: top;
+}
+
+/* 申请：每条一张卡片 */
+.admin-cards {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto;
+  gap: 20px;
+  align-items: start;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+
+.admin-username-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-username-row .input {
+  height: 40px;
+  min-width: 0;
+}
+
+.admin-suffix {
+  flex: none;
+  max-width: 45%;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.admin-card-username .field-hint,
+.admin-card-username .field-error {
+  min-height: 1.4em;
+  margin-top: 6px;
+}
+
+.admin-form {
+  display: grid;
+  gap: 14px;
+}
+
+/* 窄屏：申请卡片竖着排，员工表变成卡片列表（和成员页一样的做法） */
+@media (max-width: 760px) {
+  .admin-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .admin-table,
+  .admin-table tbody,
+  .admin-table tr,
+  .admin-table td {
+    display: block;
+  }
+
+  .admin-table thead {
+    display: none;
+  }
+
+  .admin-table tr {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+  }
+
+  .admin-table td {
+    padding: 6px 0;
+    border-bottom: 0;
+  }
+
+  .admin-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--slate);
+  }
+
+  .admin-table td.admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 10px;
+  }
+
+  .admin-table td.admin-actions .btn {
+    margin: 0;
+  }
+}

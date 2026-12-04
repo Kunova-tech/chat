@@ -418,3 +418,16 @@
 .auth-desktop a:hover {
   color: var(--violet);
 }
+
+/* 申请页：勾选「我看过并同意隐私说明」 */
+.consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.consent-row input {
+  margin-top: 3px;
+}

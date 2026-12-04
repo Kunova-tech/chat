@@ -12,6 +12,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -29,16 +30,20 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityConfig {
 
     private static final String[] PUBLIC_POST = {
-        "/api/auth/register", "/api/auth/verify-email", "/api/auth/resend-verification",
         "/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset",
+        // 新人在 /join/{公司ID} 申请加入公司
+        "/api/companies/*/applications",
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper json) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper json, ActiveAccounts activeAccounts)
+        throws Exception {
         http
+            // 每个已登录的请求查一次账号还能不能用，不能用就当没登录（停用以后马上退出，不靠删会话这一步）
+            .addFilterBefore(new InactiveAccountFilter(activeAccounts), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy", "/api/invites/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy", "/api/companies/*").permitAll()
                 .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
                 .anyRequest().authenticated())
             .csrf(csrf -> csrf

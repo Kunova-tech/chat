@@ -1,15 +1,17 @@
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useLogout, useMe } from '../api/account'
+import { ApiError } from '../api/client'
 import { useAcceptInvite, useInvitePreview } from '../api/teams'
 import { AuthLayout, PanelHeading } from '../auth/AuthLayout'
+import { errorMessage } from '../lib/errors'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { isDesktopApp } from '../desktop/bridge'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 
-/** 打开邀请链接看到的页面。没登录也能看到是哪个团队、谁邀请的。 */
+/** 打开邀请链接看到的页面。登录后才能看到是哪个团队、谁邀请的；没登录先去登录页。 */
 export function JoinPage() {
   const { t } = useTranslation()
   const { token = '' } = useParams()
@@ -22,7 +24,15 @@ export function JoinPage() {
   const switchAccount = () => logout.mutate(undefined, { onSettled: () => navigate(here, { replace: true }) })
   const here = `/invite/${token}`
 
-  if (preview.isPending || me.isPending || logout.isPending) {
+  // 没登录看不了邀请：先去登录，登录完回到这个页面（和 RequireAuth 同一种写法）
+  if (!me.isPending && !me.data && !logout.isPending) {
+    return <Navigate to={`/login?next=${encodeURIComponent(here)}`} replace />
+  }
+
+  // 还没设自己的密码：先去设，设好回到这个邀请
+  if (me.data?.mustChangePassword) return <Navigate to={`/set-password?next=${encodeURIComponent(here)}`} replace />
+
+  if (me.isPending || preview.isPending || logout.isPending) {
     return (
       <AuthLayout>
         <div className="verify-wait" role="status">
@@ -33,10 +43,28 @@ export function JoinPage() {
     )
   }
 
+  const user = me.data
+  if (!user) return null // 上面已经处理过没登录的情况，这里只是让 TypeScript 放心
+
   if (preview.isError || !preview.data) {
+    // 404：链接不存在，或者是别家公司的；410：本公司的链接但已失效。
+    // 别的错（连不上服务器、服务器出错）不是链接的问题：照实说，给一个重试
+    const code = preview.error instanceof ApiError ? preview.error.code : ''
+    const linkProblem = code === 'invite_not_found' || code === 'invite_invalid'
     return (
       <AuthLayout>
-        <PanelHeading title={t('teams.join.invalidTitle')} subtitle={t('errors.invite_invalid')} />
+        {code === 'invite_not_found' && <PanelHeading title={t('errors.invite_not_found')} />}
+        {code === 'invite_invalid' && (
+          <PanelHeading title={t('teams.join.invalidTitle')} subtitle={t('errors.invite_invalid')} />
+        )}
+        {!linkProblem && (
+          <>
+            <PanelHeading title={errorMessage(preview.error, t)} />
+            <Button block busy={preview.isFetching} onClick={() => void preview.refetch()}>
+              {t('common.retry')}
+            </Button>
+          </>
+        )}
         <Link to="/" className="btn btn-quiet btn-block">
           {t('teams.join.goHome')}
         </Link>
@@ -60,10 +88,10 @@ export function JoinPage() {
       />
       <div className="form">
         <ErrorNotice error={accept.error} />
-        {me.data && invite.alreadyMember ? (
+        {invite.alreadyMember ? (
           <>
             <p className="join-as" role="status">
-              {t('teams.join.alreadyMember', { name: me.data.displayName, email: me.data.email })}
+              {t('teams.join.alreadyMember', { name: user.displayName, email: user.email })}
             </p>
             <Link to={`/t/${invite.teamId}`} className="btn btn-primary btn-block">
               {t('teams.join.openTeam', { team: invite.teamName })}
@@ -72,9 +100,9 @@ export function JoinPage() {
               {t('teams.join.switchAccount')}
             </Button>
           </>
-        ) : me.data ? (
+        ) : (
           <>
-            <p className="join-as">{t('teams.join.joiningAs', { name: me.data.displayName, email: me.data.email })}</p>
+            <p className="join-as">{t('teams.join.joiningAs', { name: user.displayName, email: user.email })}</p>
             <Button
               block
               busy={accept.isPending}
@@ -85,15 +113,6 @@ export function JoinPage() {
             <Button variant="quiet" block onClick={switchAccount}>
               {t('teams.join.switchAccount')}
             </Button>
-          </>
-        ) : (
-          <>
-            <Link to={`/login?next=${encodeURIComponent(here)}`} className="btn btn-primary btn-block">
-              {t('teams.join.signInToJoin')}
-            </Link>
-            <Link to={`/register?next=${encodeURIComponent(here)}`} className="btn btn-quiet btn-block">
-              {t('teams.join.registerToJoin')}
-            </Link>
           </>
         )}
       </div>

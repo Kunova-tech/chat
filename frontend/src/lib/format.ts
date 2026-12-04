@@ -41,5 +41,8 @@ export function avatarHue(seed: string) {
 /** 只允许跳回本站的路径，防止 ?next= 被用来跳到别的网站 */
 export function safeNext(next: string | null | undefined, fallback = '/') {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback
+  // 浏览器会吃掉地址里的制表符和换行，「/\t/host」会变成「//host」
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(next)) return fallback
   return next
 }

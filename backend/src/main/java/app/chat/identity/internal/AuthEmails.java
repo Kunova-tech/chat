@@ -1,8 +1,6 @@
 package app.chat.identity.internal;
 
 import app.chat.shared.mail.MailMessage;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
@@ -15,31 +13,6 @@ class AuthEmails {
 
     AuthEmails(@Value("${chat.public-url}") String publicUrl) {
         this.publicUrl = publicUrl.replaceAll("/+$", "");
-    }
-
-    /** next：验证后要去的页面（只会是邀请链接），换了设备或浏览器打开邮件也能接着加入团队 */
-    MailMessage verify(String to, String name, String locale, String token, String next) {
-        var link = publicUrl + "/verify-email?token=" + token
-            + (next == null ? "" : "&next=" + URLEncoder.encode(next, StandardCharsets.UTF_8));
-        return zh(locale)
-            ? build(to, "验证你的邮箱", name + "，你好：",
-                "点下面的按钮验证邮箱，完成注册。链接 24 小时内有效。", "验证邮箱", link,
-                "如果不是你注册的，忽略这封邮件即可。")
-            : build(to, "Verify your email", "Hi " + name + ",",
-                "Confirm your email address to finish signing up. The link works for 24 hours.",
-                "Verify email", link, "If you didn't sign up, you can ignore this email.");
-    }
-
-    MailMessage alreadyRegistered(String to, String name, String locale) {
-        var link = publicUrl + "/forgot-password";
-        return zh(locale)
-            ? build(to, "你已经有账号了", name + "，你好：",
-                "有人用这个邮箱注册，但它已经有账号。如果是你，直接登录；忘记密码可以重设。",
-                "重设密码", link, "如果不是你，忽略这封邮件即可，你的账号没有变化。")
-            : build(to, "You already have an account", "Hi " + name + ",",
-                "Someone tried to sign up with this email, but it already has an account. "
-                    + "If it was you, sign in, or reset your password.",
-                "Reset password", link, "If it wasn't you, ignore this email. Nothing has changed.");
     }
 
     MailMessage resetPassword(String to, String name, String locale, String token) {
@@ -57,7 +30,11 @@ class AuthEmails {
         return !"en".equals(locale);
     }
 
-    private static MailMessage build(String to, String subject, String greeting, String body,
+    /**
+     * 出一封统一样式的邮件。body 里可以有换行：HTML 里每行先转义再用 <br> 连起来
+     * （Outlook 不认 white-space: pre-line，靠它换行的话用户名、临时密码、过期时间会挤成一行）。
+     */
+    static MailMessage build(String to, String subject, String greeting, String body,
                                      String action, String link, String footer) {
         var text = greeting + "\n\n" + body + "\n\n" + link + "\n\n" + footer + "\n";
         var html = """
@@ -70,8 +47,13 @@ class AuthEmails {
                 <p style="margin:24px 0 0;font-size:13px;line-height:20px;color:#8C94A8">%s</p>
               </div>
             </body></html>
-            """.formatted(esc(greeting), esc(body), esc(link), esc(action), esc(footer));
+            """.formatted(esc(greeting), lines(body), esc(link), esc(action), esc(footer));
         return new MailMessage(to, subject, text, html);
+    }
+
+    /** 每行分别转义，再用 <br> 连起来。 */
+    static String lines(String body) {
+        return String.join("<br>", body.lines().map(AuthEmails::esc).toList());
     }
 
     private static String esc(String value) {

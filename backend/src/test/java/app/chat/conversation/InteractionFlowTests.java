@@ -239,7 +239,7 @@ class InteractionFlowTests extends IntegrationTest {
     void pinningIsPersonalAndSyncsAcrossMyDevices() throws Exception {
         var t = team();
         var otherDevice = client();
-        otherDevice.post("/api/auth/login", Map.of("email", t.member().get("/api/me").json().path("email").asString(),
+        otherDevice.post("/api/auth/login", Map.of("username", t.member().get("/api/me").json().path("email").asString(),
             "password", PASSWORD));
 
         try (var otherSocket = StompTestClient.connect(port, otherDevice)) {
@@ -256,12 +256,16 @@ class InteractionFlowTests extends IntegrationTest {
     void profileChangesReachTeammatesAndMyOtherDevices() throws Exception {
         var t = team();
         var otherDevice = client();
-        otherDevice.post("/api/auth/login", Map.of("email", t.member().get("/api/me").json().path("email").asString(),
+        otherDevice.post("/api/auth/login", Map.of("username", t.member().get("/api/me").json().path("email").asString(),
             "password", PASSWORD));
+
+        // 名字自己不能改，只有超级管理员能改：让团队管理员同时是公司的超级管理员
+        accounts.makeSuperadmin(UUID.fromString(t.adminId()));
 
         try (var adminSocket = StompTestClient.connect(port, t.admin());
              var otherSocket = StompTestClient.connect(port, otherDevice)) {
-            assertThat(t.member().patch("/api/me", Map.of("displayName", "王芳芳")).status()).isEqualTo(200);
+            assertThat(t.admin().patch("/api/admin/employees/" + t.memberId(), Map.of("displayName", "王芳芳")).status())
+                .isEqualTo(200);
             var renamed = adminSocket.withinOneSecond("user.updated");
             assertThat(renamed).isNotNull();
             assertThat(renamed.path("data").path("displayName").asString()).isEqualTo("王芳芳");

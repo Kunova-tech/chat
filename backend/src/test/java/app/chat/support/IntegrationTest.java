@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "chat.files.root=build/test-files", "chat.push.key-file=build/test-vapid.properties"})
+    "chat.files.root=build/test-files", "chat.push.key-file=build/test-vapid.properties",
+    "chat.dev-admin.file=build/test-dev-admin.properties"})
 @Import(IntegrationTest.Infra.class)
 public abstract class IntegrationTest {
 
@@ -71,6 +72,9 @@ public abstract class IntegrationTest {
     protected RecordingPushGateway pushes;
 
     @Autowired
+    protected TestAccounts accounts;
+
+    @Autowired
     private StringRedisTemplate redis;
 
     /** 每个测试前清空 Redis：限速计数和会话不会互相影响。 */
@@ -90,15 +94,24 @@ public abstract class IntegrationTest {
         return name + "-" + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
     }
 
-    /** 注册、点验证链接，返回已登录的客户端。 */
+    /** kunzz 里一个还没有用户名的老账号（用邮箱登录），返回已登录的客户端。 */
     protected ApiClient signedUp(String email, String displayName) {
+        accounts.legacy(email, displayName);
+        return signedIn(email);
+    }
+
+    /** 用 {@link #PASSWORD} 登录，返回已登录的客户端。 */
+    protected ApiClient signedIn(String login) {
         var client = client();
-        var registered = client.post("/api/auth/register", Map.of(
-            "email", email, "password", PASSWORD, "displayName", displayName,
-            "policyVersion", policyVersion, "locale", "zh-CN"));
-        assertThat(registered.status()).isEqualTo(202);
-        var verified = client.post("/api/auth/verify-email", Map.of("token", mail.lastToken(email)));
-        assertThat(verified.status()).isEqualTo(200);
+        var response = client.post("/api/auth/login", Map.of("username", login, "password", PASSWORD));
+        assertThat(response.status()).as("login %s: %s", login, response.body()).isEqualTo(200);
         return client;
+    }
+
+    /** 公司里一个新员工（随机用户名 u + 8 位十六进制），用「用户名@公司ID」登录，返回已登录的客户端。 */
+    protected ApiClient employee(String companyCode, String displayName) {
+        var username = "u" + UUID.randomUUID().toString().substring(0, 8);
+        accounts.employee(companyCode, username, uniqueEmail(username), displayName);
+        return signedIn(username + "@" + companyCode);
     }
 }
