@@ -14,6 +14,7 @@ import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import { usePushSubscriptionRefresh } from '../notifications/push'
+import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -30,9 +31,9 @@ export function AppShell() {
   useDesktopIntegration(teams.data ?? [])
   const navigate = useNavigate()
 
-  // Ctrl+K / ⌘K：到当前团队的搜索页
+  // Ctrl+K / ⌘K：到当前团队的搜索页。桌面版顶部有搜索框，由它自己处理（把光标放进框里）
   useEffect(() => {
-    if (!current) return
+    if (!current || hasDesktopTitleBar) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()

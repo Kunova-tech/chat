@@ -8,6 +8,7 @@ import {
   resolveAppUrl,
   safeAppPath,
   sanitizeCount,
+  titleBarColors,
   unreadLabel,
 } from './links'
 
@@ -76,4 +77,11 @@ test('unread labels', () => {
   assert.equal(unreadLabel(0, true), 'Chat')
   assert.equal(unreadLabel(3, true), 'Chat：3 条未读')
   assert.equal(unreadLabel(3, false), 'Chat: 3 unread')
+})
+
+test('the title bar colors follow the theme and ignore anything else', () => {
+  assert.deepEqual(titleBarColors('light'), { color: '#f4f5fa', symbolColor: '#141a2e', height: 39 })
+  assert.deepEqual(titleBarColors('dark'), { color: '#0c1628', symbolColor: '#f5f7fa', height: 39 })
+  assert.deepEqual(titleBarColors('#ff0000'), titleBarColors('dark'))
+  assert.deepEqual(titleBarColors(undefined), titleBarColors('dark'))
 })

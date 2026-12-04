@@ -18,6 +18,11 @@ export interface ChatDesktopBridge {
   getAutostart(): Promise<boolean>
   setAutostart(enabled: boolean): Promise<boolean>
   getInfo(): Promise<{ version: string; packaged: boolean } | null>
+  /**
+   * 新版外壳才有：窗口没有 Windows 标题栏，网页自己画顶部一条，这里告诉外壳深浅色，给右上角的系统按钮配色。
+   * 旧外壳没有这个方法，网页就不画标题栏
+   */
+  setTitleBarTheme?(theme: 'dark' | 'light'): void
 }
 
 declare global {

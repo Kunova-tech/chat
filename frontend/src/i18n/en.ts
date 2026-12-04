@@ -419,6 +419,15 @@ export const en: Messages = {
     saved: 'Saved',
     retry: 'Try again',
   },
+  titlebar: {
+    searchHint: 'Type in the search box at the top of the window and press Enter (Ctrl+K jumps there).',
+    chats: 'Chats',
+    messages: 'Messages and files',
+    searching: 'Searching…',
+    found: 'Chats: {{chats}}, messages: {{messages}}',
+    noMessages: 'No matching messages',
+    seeAll: 'See all results for "{{q}}"',
+  },
   desktop: {
     notifications: 'This is the desktop app: you get Windows notifications when its window isn’t in front, and the taskbar icon flashes when someone mentions you. Do not disturb and each conversation’s bell decide which messages notify you.',
     autostart: 'Start when Windows starts',

@@ -418,6 +418,15 @@ export const zh = {
     saved: '已保存',
     retry: '重试',
   },
+  titlebar: {
+    searchHint: '在窗口顶部的搜索框里输入，按 Enter 搜索（Ctrl+K 直接跳过去）。',
+    chats: '会话',
+    messages: '消息和文件',
+    searching: '搜索中…',
+    found: '{{chats}} 个会话，{{messages}} 条消息',
+    noMessages: '没有匹配的消息',
+    seeAll: '查看「{{q}}」的全部结果',
+  },
   desktop: {
     notifications: '这是桌面版：窗口不在前台时会弹出 Windows 通知，被 @ 时任务栏图标会闪。哪些消息提醒，看下面的免打扰和每个会话的铃铛。',
     autostart: '开机自动启动',

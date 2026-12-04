@@ -22,6 +22,7 @@ import {
   resolveAppUrl,
   safeAppPath,
   sanitizeCount,
+  titleBarColors,
   unreadLabel,
 } from './links'
 
@@ -65,6 +66,10 @@ const text = {
       ? '关掉窗口也能收到消息通知。点这里的图标打开，右键选「退出」才会完全关掉。'
       : 'You still get message notifications. Click this icon to open Chat, or right-click and choose Quit to close it.',
 }
+
+// 开发版的数据放另一个文件夹：和安装版共用的话，安装版开着时开发版拿不到下面的「只开一个」锁，一启动就退出；
+// 两边的登录、开机启动记录也会互相串
+if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'chat-desktop-dev'))
 
 // 只允许开一个：再次打开时唤出已有窗口
 if (!app.requestSingleInstanceLock()) {
@@ -114,6 +119,10 @@ function createWindow() {
     title: 'Chat',
     icon: path.join(ASSETS, 'icon.ico'), // 窗口左上角的图标。任务栏按钮用 exe 自己的图标：安装版是 Chat.exe，开发时是 electron.exe
     autoHideMenuBar: true,
+    // 不用 Windows 的标题栏：网页自己画顶部那一条（和界面同色、带搜索框），右上角三个按钮还是 Windows 画，
+    // 这样拖动、双击最大化、Windows 11 的贴靠布局都保留。颜色跟着网页的深浅色，见 titlebar:theme
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarColors('dark'),
     backgroundColor: '#0d1324',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -334,6 +343,11 @@ function registerIpc() {
   ipcMain.handle('app:info', (event) =>
     isFromApp(event.senderFrame?.url) ? { version: app.getVersion(), packaged: app.isPackaged } : null,
   )
+  // 网页换了深浅色：右上角系统按钮跟着换颜色（只收 dark / light，颜色表在外壳里）
+  ipcMain.on('titlebar:theme', (event, theme: unknown) => {
+    if (!isFromApp(event.senderFrame?.url) || !win) return
+    win.setTitleBarOverlay(titleBarColors(theme))
+  })
 }
 
 // 只接受来自自己网页的 IPC 消息

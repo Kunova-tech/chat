@@ -10,6 +10,42 @@ body,
   height: 100%;
 }
 
+/*
+ * 滚动条：细条、圆角、没有箭头，轨道透明，跟深浅色走。
+ * Chrome / Edge / 桌面版用 ::-webkit-scrollbar；只有不支持它的浏览器（Firefox）才用标准属性，
+ * 因为 Chrome 一看到 scrollbar-color / scrollbar-width 就不管 ::-webkit-scrollbar 了（圆角、去箭头都会失效）
+ */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--scroll-thumb) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover) padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
 body {
   margin: 0;
   font-family: var(--font);

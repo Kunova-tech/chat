@@ -59,7 +59,8 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - Bash 的 heredoc 会吃掉反斜杠：要写含 `\` 的代码（正则、Java 字符串）用 Write 工具。
 - 后端测试用 `RecordingPushGateway` 代替真的推送服务，endpoint 里带 `gone` 的模拟订阅失效。
 - 桌面版（`desktop/`）：`CHAT_DESKTOP_DEBUG=1 npm run dev` 在终端打印外壳收到的未读数和通知；加 `--remote-debugging-port=9223`
-  可以用 CDP 在页面里执行代码。Electron 的 Cookie 和浏览器分开，要在窗口里重新登录。桌面版的通知来自 WebSocket 的
+  可以用 CDP 在页面里执行代码。Electron 的 Cookie 和浏览器分开，要在窗口里重新登录。开发版数据在 `%APPDATA%\chat-desktop-dev`，
+  和安装版分开（共用时安装版开着，开发版拿不到单实例锁会直接退出）。桌面版的通知来自 WebSocket 的
   `notification` 事件（服务器按推送规则算好），不是浏览器推送。改了 `preload.ts` 要同步改 `frontend/src/desktop/bridge.ts`。
 - 用 Python 改文件时，Windows 上 `open(p, 'w')` 会把换行写成 CRLF；有的文件本来就是 CRLF，按 `\n` 找不到原文。
   用 `newline=''` 读写，或者直接用 Edit 工具。

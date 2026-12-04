@@ -58,4 +58,10 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 - 加 `--remote-debugging-port=9223` 启动后可以用 Chrome DevTools 协议连进页面（`http://127.0.0.1:9223/json`）。
 - 装好的 Chat.exe 也能加 `--inspect=9229` 连主进程（`--hidden` 是开机自启的启动方式，只在托盘）。
 - 开发版的 Cookie 和浏览器分开，第一次要在窗口里登录；开发版不写开机启动项，也不注册 `chatapp://`。
+- 开发版的数据在 `%APPDATA%\chat-desktop-dev`，和安装版分开，所以装好的 Chat 开着时也能 `npm run dev`
+  （共用一个文件夹时开发版拿不到「只开一个」的锁，一启动就退出）。
+- 标题栏：窗口用 `titleBarStyle: 'hidden'` + `titleBarOverlay`，右上角三个按钮由 Windows 画，网页画剩下的部分
+  （`frontend/src/desktop/DesktopTitleBar.tsx`）。网页通过 `setTitleBarTheme('dark' | 'light')` 告诉外壳深浅色，
+  按钮颜色在 `links.ts` 的 `titleBarColors`，要和 `tokens.css` 的 `--night`、`--mist` 一样。
+  旧外壳没有 `setTitleBarTheme`，网页就不画标题栏。
 - 隐藏在托盘时窗口不绘制，截不了图；`document.hasFocus()` 为 false，所以会弹通知。

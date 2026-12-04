@@ -70,3 +70,16 @@ export function unreadLabel(count: number, zh: boolean): string {
   if (count <= 0) return 'Chat'
   return zh ? `Chat：${count} 条未读` : `Chat: ${count} unread`
 }
+
+/**
+ * 窗口右上角系统按钮（最小化、最大化、关闭）的底色和符号颜色，和网页的 tokens.css 一样。
+ * 网页只能说用深色还是浅色，不能传颜色进来；不认识的值按深色。
+ */
+export function titleBarColors(theme: unknown): { color: string; symbolColor: string; height: number } {
+  return theme === 'light'
+    ? { color: '#f4f5fa', symbolColor: '#141a2e', height: TITLE_BAR_HEIGHT - 1 }
+    : { color: '#0c1628', symbolColor: '#f5f7fa', height: TITLE_BAR_HEIGHT - 1 }
+}
+
+/** 顶部标题栏的高度，网页里的 .titlebar 也是这个高度。系统按钮矮 1px，露出网页画的底线，不然线到按钮下面就断了 */
+export const TITLE_BAR_HEIGHT = 40

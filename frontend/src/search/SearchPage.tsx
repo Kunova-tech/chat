@@ -2,19 +2,16 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { useMe } from '../api/account'
 import { api } from '../api/client'
-import { useConversations } from '../api/conversations'
 import type { SearchHit, SearchPage as Page } from '../api/types'
-import { formatDateTime } from '../lib/format'
-import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { FileIcon, SearchIcon } from '../ui/icons'
-import { conversationTitle, displayName, useMemberMap } from '../chat/names'
+import { SearchIcon } from '../ui/icons'
+import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
 import '../styles/search.css'
-import { highlight, snippet } from './highlight'
+import { SearchHitContent } from './SearchHitContent'
+import { searchHitPath } from './searchHitPath'
 
 export function SearchPage() {
   const { t } = useTranslation()
@@ -45,38 +42,43 @@ export function SearchPage() {
     <div className="page search-page">
       <h1 className="page-title">{t('search.title')}</h1>
       <p className="page-lead">{t('search.lead')}</p>
-      <form
-        className="search-form"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const next = text.trim()
-          if (next) setParams({ q: next })
-          input.current?.select()
-        }}
-      >
-        <label htmlFor="search-q" className="visually-hidden">
-          {t('search.label')}
-        </label>
-        <span className="search-field">
-          <SearchIcon className="search-field-icon" />
-          <input
-            id="search-q"
-            ref={input}
-            className="input"
-            type="search"
-            value={text}
-            maxLength={100}
-            placeholder={t('search.placeholder')}
-            autoFocus
-            autoComplete="off"
-            onChange={(e) => setText(e.target.value)}
-          />
-        </span>
-        <Button type="submit" disabled={!text.trim()}>
-          {t('search.submit')}
-        </Button>
-      </form>
+      {/* 桌面版顶部的标题栏里已经有搜索框，这里不再放第二个 */}
+      {hasDesktopTitleBar ? (
+        !q && <p className="search-status">{t('titlebar.searchHint')}</p>
+      ) : (
+        <form
+          className="search-form"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const next = text.trim()
+            if (next) setParams({ q: next })
+            input.current?.select()
+          }}
+        >
+          <label htmlFor="search-q" className="visually-hidden">
+            {t('search.label')}
+          </label>
+          <span className="search-field">
+            <SearchIcon className="search-field-icon" />
+            <input
+              id="search-q"
+              ref={input}
+              className="input"
+              type="search"
+              value={text}
+              maxLength={100}
+              placeholder={t('search.placeholder')}
+              autoFocus
+              autoComplete="off"
+              onChange={(e) => setText(e.target.value)}
+            />
+          </span>
+          <Button type="submit" disabled={!text.trim()}>
+            {t('search.submit')}
+          </Button>
+        </form>
+      )}
 
       {results.error ? <ErrorNotice error={results.error} /> : null}
       {q && results.isPending && <p className="search-status">{t('common.loading')}</p>}
@@ -104,36 +106,11 @@ export function SearchPage() {
 }
 
 function SearchResult({ hit, q, teamId }: { hit: SearchHit; q: string; teamId: string }) {
-  const { t, i18n } = useTranslation()
-  const me = useMe().data!
-  const members = useMemberMap(teamId)
-  const conversation = useConversations(teamId).data?.find((c) => c.id === hit.conversationId)
-  const sender = displayName(members, hit.senderId, t)
-  const where = conversation
-    ? `${conversation.type === 'channel' ? '#' : ''}${conversationTitle(conversation, members, me.id, t)}`
-    : ''
+  const { t } = useTranslation()
   return (
     <li>
-      <Link
-        className="search-result"
-        to={`/t/${teamId}/c/${hit.conversationId}?m=${hit.messageId}&seq=${hit.seq}`}
-        title={t('search.open')}
-      >
-        <Avatar name={sender} seed={hit.senderId} size={32} />
-        <span className="search-result-main">
-          <span className="search-result-meta">
-            <span className="search-result-sender">{sender}</span>
-            {where && <span className="search-result-where">{where}</span>}
-            <time dateTime={hit.createdAt}>{formatDateTime(hit.createdAt, i18n.language)}</time>
-          </span>
-          {hit.body && <span className="search-result-body">{highlight(snippet(hit.body, q), q)}</span>}
-          {hit.fileName && (
-            <span className="search-result-file">
-              <FileIcon width={14} height={14} />
-              <span>{highlight(hit.fileName, q)}</span>
-            </span>
-          )}
-        </span>
+      <Link className="search-result" to={searchHitPath(teamId, hit)} title={t('search.open')}>
+        <SearchHitContent hit={hit} q={q} teamId={teamId} />
       </Link>
     </li>
   )

@@ -17,6 +17,8 @@
   --ok: #4fd1a5;
   --warn: #f2b65a;
   --violet-soft: rgb(138 105 232 / 0.16);
+  --scroll-thumb: rgb(255 255 255 / 0.14);
+  --scroll-thumb-hover: rgb(255 255 255 / 0.26);
   --on-accent: #ffffff;
   --glow:
     radial-gradient(38% 34% at 43% 18%, rgb(20 18 68), transparent 76%),
@@ -56,6 +58,8 @@
   --ok: #13805c;
   --warn: #965a00;
   --violet-soft: rgb(110 79 216 / 0.1);
+  --scroll-thumb: rgb(20 26 46 / 0.18);
+  --scroll-thumb-hover: rgb(20 26 46 / 0.32);
   --glow:
     radial-gradient(40% 36% at 40% 16%, rgb(214 206 255), transparent 76%),
     radial-gradient(52% 58% at 16% 80%, rgb(200 184 255 / 0.8), transparent 65%),

@@ -1,0 +1,295 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const conversation = (over: Record<string, unknown>) => ({
+  teamId: '123',
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 0,
+  lastReadSeq: 0,
+  unreadCount: 0,
+  lastMessageAt: null,
+  mentionCount: 0,
+  pinned: false,
+  notifyLevel: 'all',
+  ...over,
+})
+
+const conversations = [
+  conversation({ id: 'c1', type: 'channel', name: 'General', isDefault: true, memberIds: ['u1', 'u2'] }),
+  conversation({ id: 'c2', type: 'dm', name: null, memberIds: ['u1', 'u2'] }),
+]
+
+const members = [
+  { userId: 'u1', displayName: 'Ana', email: null, role: 'admin', joinedAt: '2026-12-01T00:00:00Z' },
+  { userId: 'u2', displayName: 'kirito', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z' },
+]
+
+const pdfHit = {
+  messageId: 'm1',
+  conversationId: 'c2',
+  seq: 7,
+  senderId: 'u2',
+  body: '',
+  fileName: 'Public Holiday 2027.pdf',
+  createdAt: '2026-12-03T09:45:00Z',
+}
+
+// 桌面版的桥在模块加载时读取（bridge.ts），所以先放好假的桥，再重新加载路由
+async function renderInDesktop(path: string, bridge: Record<string, unknown>, signedIn = true) {
+  vi.stubGlobal('chatDesktop', bridge)
+  // jsdom 没有 matchMedia，团队首页要用（手机 / 电脑布局）
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.resetModules()
+  const i18n = (await import('../i18n')).default
+  await i18n.changeLanguage('zh')
+  const { renderAt } = await import('../test/render')
+  return renderAt(path, (url) => {
+    if (url === '/api/me' && !signedIn) return { status: 401, body: { code: 'unauthenticated' } }
+    if (url === '/api/me') {
+      return { status: 200, body: { id: 'u1', email: 'a@example.com', displayName: 'Ana', policyAccepted: true, theme: 'dark' } }
+    }
+    if (url === '/api/teams') return { status: 200, body: [{ id: '123', name: 'IT', role: 'member', memberCount: 2 }] }
+    if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: conversations }
+    if (url.startsWith('/api/teams/123/members')) return { status: 200, body: members }
+    if (url.startsWith('/api/teams/123/search')) {
+      const q = new URL(url, 'http://x').searchParams.get('q') ?? ''
+      return { status: 200, body: { results: q.toLowerCase().includes('public') ? [pdfHit] : [], hasMore: false } }
+    }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-01' } }
+    return { status: 404, body: { code: 'unknown' } }
+  })
+}
+
+const newBridge = () => ({
+  setUnreadCount: vi.fn(),
+  notify: vi.fn(),
+  onNavigate: vi.fn(() => () => {}),
+  getAutostart: vi.fn(async () => true),
+  setAutostart: vi.fn(async () => true),
+  getInfo: vi.fn(async () => ({ version: '0.1.0', packaged: false })),
+  setTitleBarTheme: vi.fn(),
+})
+
+const searchBox = () => screen.findByRole('combobox', { name: '搜索消息和文件名' })
+
+function type(box: HTMLElement, text: string) {
+  fireEvent.focus(box)
+  fireEvent.change(box, { target: { value: text } })
+}
+
+const searchCalls = (fetchMock: { mock: { calls: unknown[][] } }) =>
+  fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/teams/123/search'))
+
+describe('desktop title bar', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    document.documentElement.dataset.theme = 'dark'
+  })
+
+  it('searches straight from the title bar: type, press Enter, results show below', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'hello')
+    fireEvent.keyDown(box, { key: 'Enter' })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/search'))
+    expect(router.state.location.search).toBe('?q=hello')
+    // 搜索页上不再有第二个搜索框，顶部的框里还是搜的词
+    expect(await screen.findByText('没有找到和「hello」有关的消息。换个词试试。')).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(box).toHaveValue('hello')
+  })
+
+  it('empties the box when leaving the search page, and Ctrl+K puts the cursor in it', async () => {
+    const { router } = await renderInDesktop('/t/123/search?q=hello', newBridge())
+
+    const box = await searchBox()
+    expect(box).toHaveValue('hello')
+    await act(() => router.navigate('/t/123/members'))
+    await waitFor(() => expect(box).toHaveValue(''))
+    expect(box).not.toHaveFocus()
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    expect(box).toHaveFocus()
+    expect(router.state.location.pathname).toBe('/t/123/members')
+  })
+
+  it('shows matching chats right away', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'kir')
+    const list = await screen.findByRole('listbox')
+    expect(within(list).getByRole('option', { name: /kirito/ })).toBeInTheDocument()
+    expect(within(list).queryByRole('option', { name: /General/ })).not.toBeInTheDocument()
+    expect(box).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('only searches after a pause, once, for the last words', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { fetchMock } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'p')
+    type(box, 'pu')
+    type(box, 'pub')
+    await act(() => vi.advanceTimersByTimeAsync(250))
+    expect(searchCalls(fetchMock)).toEqual([])
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/teams/123/search?q=pub&limit=5']))
+  })
+
+  it('encodes the words in the request', async () => {
+    const { fetchMock } = await renderInDesktop('/t/123/members', newBridge())
+
+    type(await searchBox(), 'a&b')
+    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/teams/123/search?q=a%26b&limit=5']))
+  })
+
+  it('clicking a message or file opens it, then closes the list and empties the box', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'public')
+    const hit = await screen.findByRole('option', { name: /Public Holiday 2027\.pdf/ })
+    fireEvent.mouseDown(hit)
+    fireEvent.click(hit)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/c/c2'))
+    expect(router.state.location.search).toBe('?m=m1&seq=7')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(box).toHaveValue('')
+  })
+
+  it('keyboard picks a row; Enter with nothing picked opens all results', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'kir')
+    const chat = await screen.findByRole('option', { name: /kirito/ })
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(box).toHaveAttribute('aria-activedescendant', chat.id)
+    expect(chat).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/c/c2'))
+
+    type(box, 'public')
+    await screen.findByRole('listbox')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/search'))
+    expect(router.state.location.search).toBe('?q=public')
+  })
+
+  it('has a last row that opens all results', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    type(await searchBox(), 'kir')
+    const all = await screen.findByRole('option', { name: '查看「kir」的全部结果' })
+    fireEvent.mouseDown(all)
+    fireEvent.click(all)
+    await waitFor(() => expect(router.state.location.search).toBe('?q=kir'))
+  })
+
+  it('Escape closes the list first, then leaves the box', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    box.focus()
+    type(box, 'kir')
+    await screen.findByRole('listbox')
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(box).toHaveFocus()
+    expect(box).toHaveValue('kir')
+
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).not.toHaveFocus()
+  })
+
+  it('keeps the picked row picked when message results arrive later', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'public')
+    // 还在等结果时只有「全部结果」一行；先选中它
+    const all = await screen.findByRole('option', { name: '查看「public」的全部结果' })
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(all).toHaveAttribute('aria-selected', 'true')
+
+    // 消息结果到了，排在它前面；选中的还是「全部结果」
+    await screen.findByRole('option', { name: /Public Holiday 2027\.pdf/ })
+    expect(screen.getByRole('option', { name: '查看「public」的全部结果' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.search).toBe('?q=public'))
+  })
+
+  it('leaves Enter and arrows to the Chinese input method while it is still composing', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'kir')
+    await screen.findByRole('listbox')
+    fireEvent.keyDown(box, { key: 'ArrowDown', isComposing: true })
+    expect(box).not.toHaveAttribute('aria-activedescendant')
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+    expect(router.state.location.pathname).toBe('/t/123/members')
+  })
+
+  it('tells screen readers what it found', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+
+    type(await searchBox(), 'public')
+    const bar = screen.getByRole('banner', { name: 'Chat' })
+    await waitFor(() => expect(within(bar).getByRole('status')).toHaveTextContent('0 个会话，1 条消息'))
+  })
+
+  it('makes full-screen viewers leave room for the title bar', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+
+    await searchBox()
+    expect(document.documentElement).toHaveClass('has-titlebar')
+  })
+
+  it('closes the list and empties the box when the team changes', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'kir')
+    await screen.findByRole('listbox')
+    await act(() => router.navigate('/t/456'))
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+    const next = screen.queryByRole('combobox', { name: '搜索消息和文件名' })
+    if (next) expect(next).toHaveValue('')
+  })
+
+  it('is there on the login page too, without a search box', async () => {
+    await renderInDesktop('/login', newBridge(), false)
+
+    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '搜索消息和文件名' })).not.toBeInTheDocument()
+  })
+
+  it('tells the shell the theme, and again when it changes', async () => {
+    const bridge = newBridge()
+    document.documentElement.dataset.theme = 'dark'
+    await renderInDesktop('/t/123/members', bridge)
+
+    await waitFor(() => expect(bridge.setTitleBarTheme).toHaveBeenCalledWith('dark'))
+    document.documentElement.dataset.theme = 'light'
+    await waitFor(() => expect(bridge.setTitleBarTheme).toHaveBeenCalledWith('light'))
+  })
+
+  it('is not drawn by an older shell that keeps the Windows title bar', async () => {
+    const bridge: Record<string, unknown> = newBridge()
+    delete bridge.setTitleBarTheme
+    await renderInDesktop('/t/123/members', bridge)
+
+    await screen.findAllByText('IT')
+    expect(screen.queryByRole('banner', { name: 'Chat' })).not.toBeInTheDocument()
+  })
+})
