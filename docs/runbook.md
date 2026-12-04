@@ -26,8 +26,15 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
    `0 3 * * * /opt/chat/deploy/backup/backup.sh >> /var/log/chat-backup.log 2>&1`，`sudo deploy/backup/backup.sh` 手动跑一次，
    再 `sudo deploy/backup/restore.sh` 演练一次。要用 root：上传的文件归容器里的 10001 用户、权限 600，普通用户读不到也写不进。
    **备份做好之前不要让员工开始用。**
+   还没有 VPS 以外的存储时先用方案 A（chat.kunzzgroup.com 现在就是这样）：
+   - VPS 商的自动备份或快照要开着（Hostinger 面板里看），整台机器坏了靠它；
+   - 每晚在这台机器上导出数据库、打包上传的文件，各留 7 天，防误删和误操作。**部署用户的** crontab（`crontab -e`，不用 root）加上
+     `15 2 * * * /opt/chat/deploy/backup/local-backup.sh >> /opt/chat/data/backups/local-backup.log 2>&1`，
+     手动跑一次 `deploy/backup/local-backup.sh`，看 `/opt/chat/data/backups/` 里有当天的 `chat-<日期>.dump` 和 `files-<日期>.tar.gz`。
+   方案 A 和 VPS 在同一个机房，有条件时仍要换成上面的 restic。
 10. 留意硬盘：上传的文件存在这台 VPS 上，用到 70% 时考虑扩容或把文件存储切到对象存储（ADR-0008）。
 11. UptimeRobot 监控 `https://<域名>/actuator/health`。
+12. 桌面版：按下面「发布桌面版新版本」打包、把安装包放到 `/opt/chat/data/desktop/`。不放的话网页上不会出现「下载 Windows 版」。
 
 ### 单独一台还是和别的服务共用（Traefik）
 
@@ -156,6 +163,23 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 
 `sudo deploy/backup/restore.sh [快照]`（要用 root，原因见「第一次搭服务器」的备份那步）。每月在 staging 演练一次并记录用时。
 
+### 从本机备份恢复（方案 A）
+
+在 `/opt/chat/deploy` 里，`D=/opt/chat/data/backups`、`DAY=<要回到的那天>`。会覆盖现在的数据，先确认日期，并先手动跑一次
+`backup/local-backup.sh` 把现在的状态也留一份。
+
+```bash
+docker compose stop app
+# 数据库
+docker compose exec -T postgres pg_restore -U chat -d chat --clean --if-exists --no-owner < $D/chat-$DAY.dump
+# 上传的文件：在后端镜像里（10001 用户）解开，属主和权限不变。只会补回和覆盖，备份之后新传的文件还在
+docker compose run --rm --no-deps -T --entrypoint tar app -C /var/lib/chat/files -xzf - < $D/files-$DAY.tar.gz
+docker compose start app
+```
+
+只想看看备份里有什么、不动正在用的库：起一个临时的 `postgres:18-alpine` 容器（`--network none`），把 dump 用 `pg_restore` 恢复进去查，
+用完 `docker rm -f`。2026-12-05 这样演练过，用户、公司和 Flyway 版本都对得上。
+
 ## 发布桌面版新版本
 
 1. 改 `desktop/package.json` 的 version。
@@ -168,5 +192,5 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
    （Caddy 在 `https://你的域名/desktop/` 提供下载，`latest.yml` 不缓存）。已安装的客户端 4 小时内发现新版本，
    后台下载，下次启动生效，托盘菜单里也能「重启并更新」。
 4. 第一次安装：把安装包链接发给大家；装好后默认开机自动启动。
-   网页版在 Windows 电脑上会自己出现「下载 Windows 桌面版」（登录、申请加入页左边的标语下面，个人资料的「通知」里）：
+   网页版在 Windows 电脑上会自己出现「下载 Windows 版」（登录、申请加入页左边的标语下面，个人资料的「通知」里）：
    它读 `/desktop/latest.yml` 找最新的安装包，这个文件不在就不显示。

@@ -363,38 +363,103 @@
   color: var(--mist);
 }
 
+/* 选语言的菜单（ui/Preferences.tsx 的 LanguageMenu），团队栏和登录页都用，所以放在这里 */
+.lang-menu {
+  position: relative;
+}
+
+.lang-menu-list {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: 0;
+  z-index: 20;
+  min-width: 140px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--deep);
+  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.55);
+}
+
+.lang-menu-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lang-menu-list button:hover,
+.lang-menu-list button:focus-visible {
+  background: var(--violet-soft);
+  outline: none;
+}
+
+.lang-menu-list button[aria-checked='true'] {
+  font-weight: 700;
+}
+
+.lang-menu-list svg {
+  color: var(--violet);
+}
+
+/* 登录页右上角：按钮上写着现在的语言，菜单往下开、右边对齐 */
+.lang-menu-list-down {
+  top: calc(100% + 6px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+}
+
 .lang-switch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 40px;
-  padding: 0 10px;
+  padding: 0 10px 0 11px;
   border: 1px solid var(--line);
   border-radius: var(--r-tile);
   background: var(--panel);
   color: var(--slate);
-}
-
-.lang-switch select {
-  border: 0;
-  background: transparent;
-  color: var(--mist);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font: inherit;
   cursor: pointer;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
-.lang-switch select:focus {
-  outline: none;
+.lang-switch:hover,
+.lang-switch[aria-expanded='true'] {
+  border-color: var(--line-strong);
+  color: var(--mist);
 }
 
-.lang-switch:focus-within {
+.lang-switch:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
 
-.lang-switch option {
-  color: #141a2e;
+.lang-switch-current {
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.lang-switch-chevron {
+  transition: transform 0.15s var(--ease);
+}
+
+.lang-switch[aria-expanded='true'] .lang-switch-chevron {
+  transform: rotate(180deg);
 }
 
 .icon-button-small {
@@ -543,4 +608,69 @@
   flex: none;
   margin-top: 2px;
   color: var(--violet);
+}
+
+/* 「下载 Windows 版」（desktop/DownloadButton.tsx）：照常见下载页，实心按钮 + 下面一行版本、大小、系统。
+   用文字色做底：深色主题白底深字，浅色主题深底浅字，和紫色的主按钮分得开 */
+.download-cta {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 24px 0 20px;
+  /* 透明边框：Windows 高对比度模式下背景会被去掉，靠它画出按钮的边 */
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: var(--mist);
+  color: var(--night);
+  font-size: var(--text-md);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px -14px rgb(0 0 0 / 0.55);
+  transition: background-color 0.15s var(--ease), transform 0.1s var(--ease);
+}
+
+.download-btn:hover {
+  /* base.css 的 a:hover 会加下划线，按钮不要 */
+  text-decoration: none;
+  background: color-mix(in srgb, var(--mist) 86%, var(--violet));
+}
+
+.download-btn:active {
+  transform: translateY(1px);
+}
+
+.download-btn:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 3px;
+}
+
+.download-btn-logo {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+.download-meta {
+  margin: 0;
+  padding-left: 2px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-btn {
+    transition: none;
+  }
+
+  .download-btn:active {
+    transform: none;
+  }
 }

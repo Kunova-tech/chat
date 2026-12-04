@@ -1,20 +1,29 @@
 import { useEffect, useState } from 'react'
 import { isDesktopApp } from './bridge'
 
-// 网页版上的「下载 Windows 桌面版」：安装包放在服务器的 /desktop/ 下（docs/runbook.md），
+// 网页版上的「下载 Windows 版」：安装包放在服务器的 /desktop/ 下（docs/runbook.md），
 // 读自动更新用的 latest.yml 就知道最新安装包叫什么，不用每次发版改前端。
 
 export interface DesktopDownload {
   url: string
   version: string
+  /** 安装包大小（字节），latest.yml 里没有就是 undefined */
+  size?: number
 }
 
-/** 从 latest.yml 里取版本号和安装包文件名。格式不对返回 null */
+/** 从 latest.yml 里取版本号、安装包文件名和大小。格式不对返回 null */
 export function parseLatestYml(text: string): DesktopDownload | null {
   const version = /^version:\s*['"]?([0-9A-Za-z.+-]{1,40})['"]?\s*$/m.exec(text)?.[1]
   const file = /^path:\s*['"]?([A-Za-z0-9._-]{1,120}\.exe)['"]?\s*$/m.exec(text)?.[1]
   if (!version || !file) return null
-  return { url: `/desktop/${file}`, version }
+  // 大小写在 files 下面那一项里（有缩进）；只有一个安装包，取第一个
+  const size = Number(/^\s*size:\s*(\d{1,12})\s*$/m.exec(text)?.[1])
+  return { url: `/desktop/${file}`, version, ...(size > 0 ? { size } : {}) }
+}
+
+/** 安装包大小写成「116 MB」，按 1024 算，和 Windows 资源管理器显示的一样 */
+export function formatInstallerSize(bytes: number): string {
+  return `${Math.round(bytes / 1024 / 1024)} MB`
 }
 
 let cached: Promise<DesktopDownload | null> | undefined

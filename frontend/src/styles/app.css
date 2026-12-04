@@ -112,56 +112,6 @@
 }
 
 /* 团队栏里的语言菜单：从按钮右边弹出 */
-.lang-menu {
-  position: relative;
-}
-
-.lang-menu-list {
-  position: absolute;
-  left: calc(100% + 10px);
-  bottom: 0;
-  z-index: 20;
-  min-width: 140px;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: var(--deep);
-  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.55);
-}
-
-.lang-menu-list button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--mist);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.lang-menu-list button:hover,
-.lang-menu-list button:focus-visible {
-  background: var(--violet-soft);
-  outline: none;
-}
-
-.lang-menu-list button[aria-checked='true'] {
-  font-weight: 700;
-}
-
-.lang-menu-list svg {
-  color: var(--violet);
-}
-
 /* 团队导航 */
 .sidebar {
   display: flex;

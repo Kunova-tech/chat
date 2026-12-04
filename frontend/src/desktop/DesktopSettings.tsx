@@ -4,6 +4,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { Switch } from '../ui/Switch'
 import { desktop } from './bridge'
 import { useDesktopDownload } from './download'
+import { DownloadButton } from './DownloadButton'
 
 /** 个人资料「通知」里桌面版这一块：通知怎么来的、开机自动启动、版本号。只在桌面版里显示 */
 export function DesktopSettings() {
@@ -61,11 +62,7 @@ export function DesktopDownloadHint() {
     <div className="notify-device">
       <p className="field-label">{t('desktop.downloadTitle')}</p>
       <p className="field-hint">{t('desktop.downloadHint')}</p>
-      <div className="profile-actions">
-        <a className="btn btn-quiet" href={download.url} download>
-          {t('desktop.downloadButton', { version: download.version })}
-        </a>
-      </div>
+      <DownloadButton download={download} />
     </div>
   )
 }

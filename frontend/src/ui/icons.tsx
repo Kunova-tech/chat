@@ -226,6 +226,13 @@ export const FileIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** Windows 标志（四个方块，实心），用在「下载 Windows 版」按钮上 */
+export const WindowsIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...p}>
+    <path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z" />
+  </svg>
+)
+
 export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />

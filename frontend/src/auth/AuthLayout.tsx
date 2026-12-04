@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useDesktopDownload } from '../desktop/download'
-import { DownloadIcon } from '../ui/icons'
+import { DownloadButton } from '../desktop/DownloadButton'
 import { Logo } from '../ui/Logo'
 import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
 import { ConversationPreview } from './ConversationPreview'
@@ -40,22 +40,11 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
   )
 }
 
-/** 左边标语下面的「下载 Windows 桌面版」：只在 Windows 电脑的浏览器里、服务器上有安装包时出现 */
+/** 左边标语下面的「下载 Windows 版」：只在 Windows 电脑的浏览器里、服务器上有安装包时出现 */
 function DesktopDownload() {
-  const { t } = useTranslation()
   const download = useDesktopDownload()
   if (!download) return null
-  return (
-    <a className="auth-download" href={download.url} download>
-      <span className="auth-download-icon" aria-hidden="true">
-        <DownloadIcon />
-      </span>
-      <span>
-        <span className="auth-download-title">{t('desktop.download')}</span>
-        <span className="auth-download-meta">{t('desktop.downloadMeta', { version: download.version })}</span>
-      </span>
-    </a>
-  )
+  return <DownloadButton download={download} className="auth-download" />
 }
 
 /** 面板里的标题和一句说明 */

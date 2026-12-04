@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMe, useUpdateMe } from '../api/account'
 import { setLanguage, toLocale, type Lang } from '../i18n'
 import { applyTheme, useResolvedTheme, type Resolved } from '../lib/theme'
-import { CheckIcon, GlobeIcon, MoonIcon, SunIcon } from './icons'
+import { CheckIcon, ChevronDownIcon, GlobeIcon, MoonIcon, SunIcon } from './icons'
 
 /** 深浅色切换。登录后也保存到账号，换设备还在。 */
 export function ThemeToggle() {
@@ -43,8 +43,12 @@ function useChooseLanguage() {
   }
 }
 
-/** 团队栏里的语言按钮：点开一个小菜单选中文或 English */
-export function LanguageMenu() {
+/**
+ * 选语言的小菜单（中文 / English）。团队栏里只显示地球图标、菜单往右边开；
+ * labeled 时（登录页右上角）按钮上写着现在的语言、带个小箭头，菜单往下开、和按钮右边对齐。
+ * 不用浏览器自带的下拉框：它在深色主题下是白底黑字的系统样式，和页面不搭。
+ */
+export function LanguageMenu({ labeled = false }: { labeled?: boolean }) {
   const { t, i18n } = useTranslation()
   const choose = useChooseLanguage()
   const current: Lang = i18n.language === 'en' ? 'en' : 'zh'
@@ -85,20 +89,45 @@ export function LanguageMenu() {
 
   return (
     <div className="lang-menu" ref={wrap}>
-      <button
-        ref={button}
-        type="button"
-        className="icon-button"
-        aria-label={t('common.language')}
-        title={t('common.language')}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <GlobeIcon />
-      </button>
+      {labeled ? (
+        <button
+          ref={button}
+          type="button"
+          className="lang-switch"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <GlobeIcon />
+          {/* 读屏读成「语言 中文」 */}
+          <span className="visually-hidden">{t('common.language')}</span>
+          <span className="lang-switch-current" lang={current === 'en' ? 'en' : 'zh-CN'}>
+            {LANGS.find((l) => l.value === current)?.label}
+          </span>
+          <ChevronDownIcon className="lang-switch-chevron" width={16} height={16} />
+        </button>
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          className="icon-button"
+          aria-label={t('common.language')}
+          title={t('common.language')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <GlobeIcon />
+        </button>
+      )}
       {open && (
-        <ul ref={menu} className="lang-menu-list" role="menu" aria-label={t('common.language')} onKeyDown={onMenuKey}>
+        <ul
+          ref={menu}
+          className={labeled ? 'lang-menu-list lang-menu-list-down' : 'lang-menu-list'}
+          role="menu"
+          aria-label={t('common.language')}
+          onKeyDown={onMenuKey}
+        >
           {LANGS.map(({ value, label }) => (
             <li key={value} role="none">
               <button
@@ -122,24 +151,7 @@ export function LanguageMenu() {
   )
 }
 
-/** 登录页右上角用的下拉框 */
+/** 登录页右上角：写着现在语言的按钮，点开同一个菜单 */
 export function LanguageSwitch() {
-  const { t, i18n } = useTranslation()
-  const choose = useChooseLanguage()
-  return (
-    <label className="lang-switch">
-      <GlobeIcon />
-      <span className="visually-hidden">{t('common.language')}</span>
-      <select
-        value={i18n.language === 'en' ? 'en' : 'zh'}
-        onChange={(e) => choose(e.target.value as Lang)}
-      >
-        {LANGS.map(({ value, label }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+  return <LanguageMenu labeled />
 }
