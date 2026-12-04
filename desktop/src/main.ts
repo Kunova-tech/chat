@@ -1,18 +1,70 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  session,
+  shell,
+  Tray,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { autoUpdater } from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
-import { inviteUrlFromDeepLink, isAppUrl, isSafeExternalUrl, sanitizeCount } from './links'
+import {
+  inviteUrlFromDeepLink,
+  isAppUrl,
+  isBadgeDataUrl,
+  isSafeExternalUrl,
+  resolveAppUrl,
+  safeAppPath,
+  sanitizeCount,
+  unreadLabel,
+} from './links'
 
-// 正式版加载线上网页版；开发时加载本机 Vite（npm run dev）。可用 CHAT_APP_URL 覆盖。
-// TODO: 买好域名后把 chat.example.com 换成正式域名（package.json 的 publish.url 也要改）。
-const APP_URL = process.env.CHAT_APP_URL ?? (app.isPackaged ? 'https://chat.example.com' : 'http://localhost:5173')
+// 网页版地址：打包时用 `npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名` 写进 package.json；
+// 开发时加载本机 Vite。CHAT_APP_URL 环境变量可以临时覆盖（比如连 staging）。
+const pkg = require('../package.json') as { chatAppUrl?: string }
+const APP_URL = resolveAppUrl(process.env.CHAT_APP_URL, pkg.chatAppUrl, app.isPackaged)
 const HIDDEN_FLAG = '--hidden' // 开机自启时带上，启动后直接待在托盘
 const ASSETS = path.join(__dirname, '..', 'assets')
+const APP_ID = 'app.chat.desktop' // 和 package.json 的 build.appId 一样
+const UPDATE_EVERY_MS = 4 * 60 * 60 * 1000
+/** CHAT_DESKTOP_DEBUG=1 时在终端打印外壳收到的事件（只有类型和数字，不打印消息内容，ADR-0011） */
+const debug = (...args: unknown[]) => {
+  if (process.env.CHAT_DESKTOP_DEBUG === '1') console.log('[desktop]', ...args)
+}
 
 let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
+let unread = 0
+let updateReady = false
+let retryTimer: NodeJS.Timeout | undefined
+
+/** 外壳自己的几句话：跟系统语言走（网页里的语言由网页自己管） */
+const zh = () => app.getLocale().toLowerCase().startsWith('zh')
+const text = {
+  open: () => (zh() ? '打开 Chat' : 'Open Chat'),
+  autostart: () => (zh() ? '开机自动启动' : 'Start when Windows starts'),
+  restart: () => (zh() ? '重启并更新' : 'Restart to update'),
+  quit: () => (zh() ? '退出' : 'Quit'),
+  updated: () => (zh() ? '新版本已下载' : 'Update downloaded'),
+  updatedBody: () => (zh() ? '下次打开时自动更新，也可以在托盘菜单里「重启并更新」。' : 'It installs next time you open Chat, or choose “Restart to update” in the tray menu.'),
+  cut: () => (zh() ? '剪切' : 'Cut'),
+  copy: () => (zh() ? '复制' : 'Copy'),
+  paste: () => (zh() ? '粘贴' : 'Paste'),
+  selectAll: () => (zh() ? '全选' : 'Select all'),
+  copyLink: () => (zh() ? '复制链接' : 'Copy link'),
+  stillRunning: () => (zh() ? 'Chat 还在后台运行' : 'Chat is still running'),
+  stillRunningBody: () =>
+    zh()
+      ? '关掉窗口也能收到消息通知。点这里的图标打开，右键选「退出」才会完全关掉。'
+      : 'You still get message notifications. Click this icon to open Chat, or right-click and choose Quit to close it.',
+}
 
 // 只允许开一个：再次打开时唤出已有窗口
 if (!app.requestSingleInstanceLock()) {
@@ -22,18 +74,34 @@ if (!app.requestSingleInstanceLock()) {
     handleDeepLink(argv.find((a) => a.startsWith('chatapp://')))
     showWindow()
   })
-  app.whenReady().then(start)
+  void app.whenReady().then(start)
 }
 
 function start() {
-  app.setAppUserModelId('app.chat.desktop') // Windows 通知需要
-  app.setAsDefaultProtocolClient('chatapp')
-  enableAutostartOnFirstRun()
+  // Windows 按这个 id 找开始菜单快捷方式，任务栏图标、右键菜单的名字、通知都用那个快捷方式的。安装版的快捷方式由安装程序建。
+  // 开发时必须用另一个 id：Electron 发通知时会自己建一个指向 electron.exe 的快捷方式，用了正式 id 的话，
+  // 装好的 Chat 在这台电脑上也会显示成 Electron
+  app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`)
+  // 开发时不注册：那样注册的是 electron.exe，装了正式版以后会抢走链接
+  if (app.isPackaged) app.setAsDefaultProtocolClient('chatapp')
+  lockDownPermissions()
+  syncAutostart()
   createWindow()
   createTray()
   registerIpc()
   handleDeepLink(process.argv.find((a) => a.startsWith('chatapp://')))
-  if (app.isPackaged) void autoUpdater.checkForUpdatesAndNotify()
+  startAutoUpdate()
+}
+
+/** 网页要摄像头、麦克风、定位之类的一律拒绝；第一版用不到。通知由外壳自己发，不走网页的 Notification */
+function lockDownPermissions() {
+  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+    callback(allowed.has(permission) && isAppUrl(contents.getURL(), APP_URL))
+  })
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => {
+    return allowed.has(permission) && isAppUrl(origin, APP_URL)
+  })
 }
 
 function createWindow() {
@@ -43,34 +111,58 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     show: false,
-    icon: path.join(ASSETS, 'icon.png'),
+    title: 'Chat',
+    icon: path.join(ASSETS, 'icon.ico'), // 窗口左上角的图标。任务栏按钮用 exe 自己的图标：安装版是 Chat.exe，开发时是 electron.exe
     autoHideMenuBar: true,
+    backgroundColor: '#0d1324',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
       backgroundThrottling: false, // 隐藏到托盘时也保持 WebSocket 连接和定时器
     },
   })
+  Menu.setApplicationMenu(null)
 
   // 只允许在窗口里打开自己的网页；外部链接交给系统浏览器
   win.webContents.on('will-navigate', (event, url) => {
-    if (!isAppUrl(url, APP_URL)) {
-      event.preventDefault()
-      if (isSafeExternalUrl(url)) void shell.openExternal(url)
-    }
+    if (isAppUrl(url, APP_URL) || url.startsWith('file:')) return
+    event.preventDefault()
+    if (isSafeExternalUrl(url)) void shell.openExternal(url)
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isSafeExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
-  // 断网或服务器挂了：显示本地离线页，30 秒后重试
-  win.webContents.on('did-fail-load', (_event, _code, _desc, url, isMainFrame) => {
-    if (!isMainFrame || !isAppUrl(url, APP_URL)) return
-    void win?.loadFile(path.join(ASSETS, 'offline.html'))
-    setTimeout(() => void win?.loadURL(APP_URL), 30_000)
+  // 断网或服务器挂了：显示本地离线页，30 秒后重试（离线页上也有「重试」按钮）
+  win.webContents.on('did-fail-load', (_event, code, _desc, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 || !isAppUrl(url, APP_URL)) return // -3 是被新的跳转打断，不算失败
+    void win?.loadFile(path.join(ASSETS, 'offline.html'), { query: { lang: zh() ? 'zh' : 'en', url: APP_URL } })
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => void win?.loadURL(APP_URL), 30_000)
+  })
+
+  // 右键菜单：输入框里剪切、复制、粘贴，选中文字时复制，链接上复制链接
+  win.webContents.on('context-menu', (_event, params) => {
+    const items: MenuItemConstructorOptions[] = []
+    if (params.isEditable) {
+      items.push(
+        { label: text.cut(), role: 'cut', enabled: params.editFlags.canCut },
+        { label: text.copy(), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: text.paste(), role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: text.selectAll(), role: 'selectAll' },
+      )
+    } else if (params.selectionText.trim()) {
+      items.push({ label: text.copy(), role: 'copy' })
+    }
+    if (params.linkURL && isSafeExternalUrl(params.linkURL)) {
+      items.push({ label: text.copyLink(), click: () => clipboard.writeText(params.linkURL) })
+    }
+    if (items.length > 0) Menu.buildFromTemplate(items).popup({ window: win! })
   })
 
   // 点关闭只是隐藏到托盘；真正退出要从托盘菜单选「退出」
@@ -78,8 +170,11 @@ function createWindow() {
     if (!quitting) {
       event.preventDefault()
       win?.hide()
+      showTrayHintOnce()
     }
   })
+  // 看到窗口了，任务栏就别再闪
+  win.on('focus', () => win?.flashFrame(false))
 
   win.once('ready-to-show', () => {
     if (!process.argv.includes(HIDDEN_FLAG)) win?.show()
@@ -89,16 +184,30 @@ function createWindow() {
 }
 
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(path.join(ASSETS, 'tray.png')))
+  tray = new Tray(path.join(ASSETS, 'icon.ico')) // .ico 里有 16 到 256 像素，系统按屏幕缩放挑
   tray.setToolTip('Chat')
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: '打开 Chat', click: showWindow },
-      { type: 'separator' },
-      { label: '退出', click: () => { quitting = true; app.quit() } },
-    ]),
-  )
   tray.on('click', showWindow)
+  refreshTrayMenu()
+}
+
+function refreshTrayMenu() {
+  const items: MenuItemConstructorOptions[] = [
+    { label: text.open(), click: showWindow },
+    { type: 'separator' },
+    {
+      label: text.autostart(),
+      type: 'checkbox',
+      checked: autostartEnabled(),
+      enabled: app.isPackaged,
+      click: (item) => {
+        setAutostart(item.checked)
+        refreshTrayMenu()
+      },
+    },
+  ]
+  if (updateReady) items.push({ label: text.restart(), click: () => autoUpdater.quitAndInstall(true, true) }) // 静默安装，装完自动打开
+  items.push({ type: 'separator' }, { label: text.quit(), click: () => { quitting = true; app.quit() } })
+  tray?.setContextMenu(Menu.buildFromTemplate(items))
 }
 
 function showWindow() {
@@ -114,45 +223,117 @@ function handleDeepLink(link: string | undefined) {
   if (target) void win.loadURL(target)
 }
 
-// 第一次运行时默认开启开机自启（只在安装版里，开发时不往系统里写启动项）
-function enableAutostartOnFirstRun() {
+/** 用户想不想开机自启记在这里：写着 off 是用户关掉了，没有这个文件或者别的内容都算开着 */
+const autostartFile = () => path.join(app.getPath('userData'), '.autostart-initialized')
+
+/**
+ * 只在安装版里（开发时不往系统里写启动项）：第一次运行默认开启开机自启。之后每次启动都对一下，用户想开着、
+ * 但启动项没有指向现在这个 exe（换了安装位置、重装过，旧的启动项指向已经不存在的文件），就重新写一次。
+ * Electron 只认路径一样的启动项，旧的看不见，所以不能靠读启动项来判断，要靠上面这个文件记住用户的选择。
+ */
+function syncAutostart() {
   if (!app.isPackaged) return
-  const marker = path.join(app.getPath('userData'), '.autostart-initialized')
-  if (fs.existsSync(marker)) return
-  setAutostart(true)
-  fs.writeFileSync(marker, new Date().toISOString())
+  let wanted = true
+  try {
+    wanted = fs.readFileSync(autostartFile(), 'utf8').trim() !== 'off'
+  } catch {
+    // 第一次运行，还没有这个文件
+  }
+  if (wanted && !autostartEnabled()) {
+    setAutostart(true)
+    debug('autostart registered')
+  }
+}
+
+// 第一次点关闭时在托盘弹一句「还在后台运行」，免得用户以为程序关了、或者找不到它。只弹一次
+function showTrayHintOnce() {
+  const marker = path.join(app.getPath('userData'), '.tray-hint-shown')
+  if (!tray || fs.existsSync(marker)) return
+  try {
+    fs.writeFileSync(marker, new Date().toISOString())
+  } catch {
+    return // 写不了标记就不弹，免得每次关窗都弹
+  }
+  tray.displayBalloon({ title: text.stillRunning(), content: text.stillRunningBody(), iconType: 'info' })
+  debug('tray hint shown')
+}
+
+function autostartEnabled(): boolean {
+  return app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN_FLAG] }).openAtLogin
 }
 
 function setAutostart(enabled: boolean) {
-  app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_FLAG] })
+  if (!app.isPackaged) return
+  // 名字固定是 APP_ID：重新写的时候覆盖同一个启动项，不会多出一个
+  app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_FLAG], name: APP_ID })
+  try {
+    fs.writeFileSync(autostartFile(), enabled ? 'on' : 'off')
+  } catch {
+    // 写不了就算了，下次启动按默认（开着）处理
+  }
+}
+
+/** 后台下载新版本，下次启动生效；下载好了托盘菜单多一项「重启并更新」 */
+function startAutoUpdate() {
+  if (!app.isPackaged) return
+  autoUpdater.logger = null
+  autoUpdater.on('checking-for-update', () => debug('update: checking'))
+  autoUpdater.on('update-not-available', () => debug('update: none'))
+  autoUpdater.on('update-available', (info) => debug('update: available', info.version))
+  autoUpdater.on('update-downloaded', (info) => {
+    debug('update: downloaded', info.version)
+    updateReady = true
+    refreshTrayMenu()
+    if (Notification.isSupported()) {
+      new Notification({ title: text.updated(), body: text.updatedBody(), icon: path.join(ASSETS, 'icon.png') }).show()
+    }
+  })
+  autoUpdater.on('error', (error) => {
+    // 更新服务器连不上不影响使用，下次再试
+    debug('update: error', error.message)
+  })
+  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
+  check()
+  setInterval(check, UPDATE_EVERY_MS)
 }
 
 function registerIpc() {
-  ipcMain.on('unread:set', (event, value: unknown) => {
+  // 未读数：托盘提示 + 任务栏图标右下角的红色角标（Windows 没有 setBadgeCount，用叠加图标）
+  ipcMain.on('unread:set', (event, value: { count?: unknown; badge?: unknown }) => {
     if (!isFromApp(event.senderFrame?.url)) return
-    const count = sanitizeCount(value)
-    tray?.setToolTip(count > 0 ? `Chat：${count} 条未读` : 'Chat')
-    app.setBadgeCount(count)
+    unread = sanitizeCount(value?.count)
+    tray?.setToolTip(unreadLabel(unread, zh()))
+    const badge = unread > 0 && isBadgeDataUrl(value?.badge) ? nativeImage.createFromDataURL(value.badge) : null
+    win?.setOverlayIcon(badge, unread > 0 ? unreadLabel(unread, zh()) : '')
+    debug('unread', unread, badge ? 'badge' : 'no badge')
   })
 
-  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown }) => {
+  // 系统通知：网页在窗口不在前台时调用。点通知打开窗口并跳到那个会话；@我 的还让任务栏闪
+  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown }) => {
     if (!isFromApp(event.senderFrame?.url) || !Notification.isSupported()) return
     const title = String(payload?.title ?? '').slice(0, 120)
     const body = String(payload?.body ?? '').slice(0, 300)
+    const target = safeAppPath(payload?.url)
     const notification = new Notification({ title, body, icon: path.join(ASSETS, 'icon.png') })
-    notification.on('click', showWindow)
+    notification.on('click', () => {
+      showWindow()
+      if (target) win?.webContents.send('navigate', target)
+    })
+    notification.on('show', () => debug('notification shown', { mention: payload?.mention === true, url: target !== null }))
     notification.show()
     if (payload?.mention === true && win && !win.isFocused()) win.flashFrame(true)
   })
 
-  ipcMain.handle('autostart:get', (event) =>
-    isFromApp(event.senderFrame?.url) ? app.getLoginItemSettings({ args: [HIDDEN_FLAG] }).openAtLogin : false,
-  )
+  ipcMain.handle('autostart:get', (event) => (isFromApp(event.senderFrame?.url) ? autostartEnabled() : false))
   ipcMain.handle('autostart:set', (event, enabled: unknown) => {
-    if (!isFromApp(event.senderFrame?.url) || typeof enabled !== 'boolean') return false
-    if (app.isPackaged) setAutostart(enabled)
-    return enabled
+    if (!isFromApp(event.senderFrame?.url) || typeof enabled !== 'boolean') return autostartEnabled()
+    setAutostart(enabled)
+    refreshTrayMenu()
+    return autostartEnabled()
   })
+  ipcMain.handle('app:info', (event) =>
+    isFromApp(event.senderFrame?.url) ? { version: app.getVersion(), packaged: app.isPackaged } : null,
+  )
 }
 
 // 只接受来自自己网页的 IPC 消息

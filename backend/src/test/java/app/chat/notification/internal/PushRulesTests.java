@@ -3,7 +3,6 @@ package app.chat.notification.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.chat.conversation.MessageEvents.MessagePosted;
-import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -42,13 +41,13 @@ class PushRulesTests {
 
     @Test
     void payloadNamesTheSenderAndChannel() {
-        var channel = new String(PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", false),
-            StandardCharsets.UTF_8);
-        assertThat(channel).contains("\"title\":\"Ann · #design\"").contains("\"body\":\"看一下\"").contains("\"url\":\"/t/");
-        var files = new String(PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", false), StandardCharsets.UTF_8);
-        assertThat(files).contains("\"title\":\"Ann\"").contains("3 个文件");
-        var english = new String(PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", true), StandardCharsets.UTF_8);
-        assertThat(english).contains("1 file\"");
+        var channel = PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", false, true);
+        assertThat(channel).containsEntry("title", "Ann · #design").containsEntry("body", "看一下").containsEntry("mention", true);
+        assertThat((String) channel.get("url")).startsWith("/t/");
+        var files = PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", false, false);
+        assertThat(files).containsEntry("title", "Ann").containsEntry("body", "📎 3 个文件").containsEntry("mention", false);
+        var english = PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", true, false);
+        assertThat(english).containsEntry("body", "📎 1 file");
     }
 
     private static final Set<DayOfWeek> NONE = Set.of();

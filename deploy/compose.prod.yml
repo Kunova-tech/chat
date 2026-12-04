@@ -12,6 +12,8 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      # 桌面版的安装包和更新清单（latest.yml），发新版时把 desktop/release 里的文件拷进来
+      - ../data/desktop:/srv-desktop:ro
     depends_on: [app]
 
   app:

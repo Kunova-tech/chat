@@ -12,6 +12,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Redis 停了的时候快点报错（默认要等 60 秒），页面才能马上显示「连不上服务器」，而不是一直转圈
+      timeout: 3s
+      connect-timeout: 2s
   session:
     # 会话存 Redis（ADR-0009）。indexed 才能按用户找到他所有的会话，改密码时退出其他设备
     data:

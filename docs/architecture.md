@@ -85,6 +85,7 @@
 
 会话模块发消息后发 `MessageEvents.MessagePosted`（带每个收件人对这个会话的通知级别），notification 模块在事务提交后
 按规则挑出要提醒的人，发浏览器推送（Web Push）。规则、加密、密钥见 ADR-0016 和 [events.md](events.md)「浏览器推送」。
+同一批人还会经 WebSocket 收到 `notification` 事件，Windows 桌面版用它弹系统通知（Electron 不支持浏览器推送）。
 每个会话的通知级别（所有消息 / 仅 @我 / 不通知）在会话标题栏的铃铛里改；免打扰在个人资料页「通知」里改，跟着账号走：「每天定时」和「某几天全天」是两个独立的开关，改了马上保存。
 
 ## 数据模型（14 张表）
@@ -96,3 +97,16 @@ message_reactions · mentions · attachments · push_subscriptions · notificati
 ## 关键决定
 
 见 [adr/](adr/README.md)。
+
+## Windows 桌面版
+
+`desktop/` 是 Electron 外壳，加载线上网页版（ADR-0013），和网页、手机用同一套 React 代码。外壳只管：
+
+- 托盘常驻（点关闭只是隐藏）、开机自动启动（安装版第一次运行时默认打开，登录 Windows 后直接待在托盘）、只开一个窗口；
+- Windows 通知：网页收到 `notification` 事件、窗口不在前台时调外壳弹出，点通知跳到会话，被 @ 时任务栏闪；
+- 任务栏角标：网页把所有团队（不算设成「不通知」的会话）的未读数加起来，外壳画成叠加图标；
+- `chatapp://invite/…` 邀请链接（网页版邀请页底部有「在桌面版里打开」）、断网时的离线页、自动更新（electron-updater，
+  更新文件放在 Caddy 的 `/desktop/`）、右键剪切复制粘贴、拒绝摄像头之类的权限请求。
+
+网页通过 `window.chatDesktop` 调外壳（`desktop/src/preload.ts`，前端类型 `frontend/src/desktop/bridge.ts`），
+主进程只接受来自网页版地址的调用，跳转地址只接受站内路径。

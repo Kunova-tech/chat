@@ -5,6 +5,7 @@ import { useAcceptInvite, useInvitePreview } from '../api/teams'
 import { AuthLayout, PanelHeading } from '../auth/AuthLayout'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
+import { isDesktopApp } from '../desktop/bridge'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 
@@ -96,6 +97,12 @@ export function JoinPage() {
           </>
         )}
       </div>
+      {/* 装了桌面版的人点一下就在桌面版里打开（chatapp:// 链接，桌面版注册的） */}
+      {!isDesktopApp && /^[A-Za-z0-9_-]{16,128}$/.test(token) && (
+        <p className="auth-desktop">
+          <a href={`chatapp://invite/${token}`}>{t('desktop.openInApp')}</a>
+        </p>
+      )}
     </AuthLayout>
   )
 }

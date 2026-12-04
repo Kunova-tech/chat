@@ -3,10 +3,13 @@ package app.chat.notification.internal;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
+import app.chat.realtime.EventPusher;
+import app.chat.realtime.RealtimeEvent;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>正在免打扰时段的人不发；</li>
  *   <li>页面开着并且在看的时候由浏览器里的 service worker 决定不弹（服务器不知道用户在不在看）。</li>
  * </ul>
+ * 同一批人还会经 WebSocket 收到一条 {@code notification} 事件，Windows 桌面版用它弹系统通知
+ * （Electron 不支持浏览器推送），规则只在这里写一次。
  * 消息提交成功后才处理，在单独的虚拟线程里发，推送服务慢不会拖慢发消息。
  */
 @Component
@@ -41,13 +46,15 @@ class PushNotifier {
     private final NotificationRepository repository;
     private final PushGateway gateway;
     private final UserDirectory users;
+    private final EventPusher pusher;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    PushNotifier(NotificationRepository repository, PushGateway gateway, UserDirectory users) {
+    PushNotifier(NotificationRepository repository, PushGateway gateway, UserDirectory users, EventPusher pusher) {
         this.repository = repository;
         this.gateway = gateway;
         this.users = users;
+        this.pusher = pusher;
         this.clock = Clock.systemUTC();
     }
 
@@ -86,28 +93,40 @@ class PushNotifier {
                 wanted.add(userId);
             }
         });
-        var subscriptions = repository.subscriptions(wanted);
-        if (subscriptions.isEmpty()) {
+        if (wanted.isEmpty()) {
             return;
         }
         var now = clock.instant();
         var quiet = repository.quietHours(wanted);
+        wanted.removeIf(userId -> quiet.getOrDefault(userId, QuietHours.DEFAULT).quietAt(now));
+        if (wanted.isEmpty()) {
+            return;
+        }
         var people = new HashSet<UUID>(wanted);
         people.add(event.senderId());
         Map<UUID, UserSummary> names = users.findAll(people);
         var sender = names.get(event.senderId());
-        for (var subscription : subscriptions) {
-            var userId = subscription.userId();
-            if (quiet.getOrDefault(userId, QuietHours.DEFAULT).quietAt(now)) {
-                continue;
-            }
+        var senderName = sender == null ? "?" : sender.displayName();
+        var payloads = new HashMap<UUID, Map<String, Object>>();
+        for (var userId : wanted) {
             var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
-            boolean mentioned = event.mentionsAll() || event.mentionIds().contains(userId);
-            var payload = payload(event, sender == null ? "?" : sender.displayName(), english);
-            var push = new PushGateway.Push(payload, topic(event.conversationId()), mentioned || "dm".equals(event.conversationType()));
+            var payload = payload(event, senderName, english, mentioned(event, userId));
+            payloads.put(userId, payload);
+            // 桌面版：在线的设备经 WebSocket 收到，窗口不在前台时弹系统通知
+            pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, payload));
+        }
+        for (var subscription : repository.subscriptions(wanted)) {
+            var userId = subscription.userId();
+            var bytes = JSON.writeValueAsString(payloads.get(userId)).getBytes(StandardCharsets.UTF_8);
+            var push = new PushGateway.Push(bytes, topic(event.conversationId()),
+                mentioned(event, userId) || "dm".equals(event.conversationType()));
             send(subscription, push);
         }
+    }
+
+    private static boolean mentioned(MessagePosted event, UUID userId) {
+        return event.mentionsAll() || event.mentionIds().contains(userId);
     }
 
     /** 给自己所有设备发一条测试推送，返回发成功的设备数 */
@@ -144,7 +163,7 @@ class PushNotifier {
      * 推送内容（明文 JSON，发出前加密）。标题是发消息的人，频道和小群后面加会话名；
      * 正文是消息开头一段，只有附件时写「N 个文件」。
      */
-    static byte[] payload(MessagePosted event, String senderName, boolean english) {
+    static Map<String, Object> payload(MessagePosted event, String senderName, boolean english, boolean mentioned) {
         var title = new StringBuilder(senderName);
         if ("channel".equals(event.conversationType()) && event.conversationName() != null) {
             title.append(" · #").append(event.conversationName());
@@ -167,7 +186,8 @@ class PushNotifier {
         body.put("tag", event.conversationId().toString());
         body.put("conversationId", event.conversationId().toString());
         body.put("messageId", event.messageId().toString());
-        return JSON.writeValueAsString(body).getBytes(StandardCharsets.UTF_8);
+        body.put("mention", mentioned);
+        return body;
     }
 
     /** Topic 请求头最多 32 个 base64url 字符：去掉横线的 UUID 正好 32 个 */

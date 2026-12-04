@@ -30,5 +30,14 @@
 ## 发布桌面版新版本
 
 1. 改 `desktop/package.json` 的 version。
-2. `npm run dist`（需要代码签名证书）。
-3. 把 `dist/` 里的安装包和 `latest.yml` 上传到 `publish.url` 指向的位置；已安装的客户端会自动更新。
+2. 签名：证书还没买（选好云签名服务后在这里补上配置，账号只放在打包的电脑或 CI Secrets 里）。然后在 `desktop/` 里：
+   ```powershell
+   npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=https://你的域名/desktop/
+   ```
+   没签名也能打包（约 120 MB），但安装时会出现 SmartScreen 警告，只能内部试用。
+3. 把 `desktop/release/` 里的 `Chat-Setup-<版本>.exe`、`.blockmap` 和 `latest.yml` 拷到 VPS 的 `/opt/chat/data/desktop/`
+   （Caddy 在 `https://你的域名/desktop/` 提供下载，`latest.yml` 不缓存）。已安装的客户端 4 小时内发现新版本，
+   后台下载，下次启动生效，托盘菜单里也能「重启并更新」。
+4. 第一次安装：把安装包链接发给大家；装好后默认开机自动启动。
+   网页版在 Windows 电脑上会自己出现「下载 Windows 桌面版」（登录、注册页左边的标语下面，个人资料的「通知」里）：
+   它读 `/desktop/latest.yml` 找最新的安装包，这个文件不在就不显示。

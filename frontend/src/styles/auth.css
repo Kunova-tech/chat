@@ -71,6 +71,61 @@
   color: var(--slate);
 }
 
+/* 左边的「下载 Windows 桌面版」，在标语下面、对话示例上面 */
+.auth-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+  padding: 8px 18px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.auth-download:hover {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.auth-download:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.auth-download-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.auth-download-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.auth-download-title {
+  display: block;
+  font-weight: 650;
+}
+
+.auth-download-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+.auth-download + .preview {
+  margin-top: 36px;
+}
+
 /* 对话示例 */
 .preview {
   margin: 48px 0 0;
@@ -301,6 +356,10 @@
     display: none;
   }
 
+  .auth-download {
+    margin-top: 20px;
+  }
+
   .auth-panel {
     max-width: 480px;
     padding: 28px 22px;
@@ -343,4 +402,19 @@
   margin-top: 8px;
   color: var(--slate);
   line-height: 1.7;
+}
+
+/* 邀请页底部：在桌面版里打开 */
+.auth-desktop {
+  margin: 18px 0 0;
+  text-align: center;
+  font-size: var(--text-sm);
+}
+
+.auth-desktop a {
+  color: var(--slate);
+}
+
+.auth-desktop a:hover {
+  color: var(--violet);
 }

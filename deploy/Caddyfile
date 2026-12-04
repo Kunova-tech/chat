@@ -16,6 +16,14 @@
 		reverse_proxy app:8080
 	}
 
+	# 桌面版自动更新：安装包和 latest.yml 放在 VPS 的 /opt/chat/data/desktop（见 desktop/README.md）
+	handle_path /desktop/* {
+		@manifest path *.yml
+		header @manifest Cache-Control "no-cache"
+		root * /srv-desktop
+		file_server
+	}
+
 	# 其他 actuator 接口不对外
 	handle /actuator/* {
 		respond 404

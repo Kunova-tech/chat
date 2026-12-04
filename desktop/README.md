@@ -6,9 +6,56 @@ Electron 外壳，加载线上网页版（ADR-013）。外壳本身只管：托�
 ```powershell
 npm install
 npm run dev     # 加载 http://localhost:5173，先在 frontend 里 npm run dev
-npm test        # 链接白名单、邀请链接解析等纯函数的测试
-npm run dist    # 打 Windows 安装包到 dist/，正式发布前必须配置代码签名
+npm test        # 链接白名单、邀请链接、跳转地址、角标图片检查等纯函数的测试
+npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=https://你的域名/desktop/
 ```
 
 网页通过 `window.chatDesktop` 调用外壳（定义在 `src/preload.ts`，前端类型见
 `frontend/src/desktop/bridge.ts`）。开发模式不会写入开机启动项，只有安装版才会。
+
+## 怎么配置
+
+- **网页版地址**：打包时用 `-c.extraMetadata.chatAppUrl=` 写进去（正式版只接受 https）；开发时默认 `http://localhost:5173`；
+  环境变量 `CHAT_APP_URL` 可以临时覆盖（比如连 staging、连局域网 IP）。
+- **自动更新地址**：`-c.publish.url=`，指向 Caddy 的 `/desktop/`。发版步骤见 `docs/runbook.md`。
+- **图标**：`assets/icon.ico`（安装包、exe、窗口、任务栏、托盘）和 `assets/icon.png`（通知）由 `npm run icons`
+  从网页版的标志生成（`scripts/make-icons.cjs`，图形和 `frontend/src/ui/Logo.tsx` 一样）。换标志时两边一起改，再跑一次。
+  开发模式下任务管理器里还是叫 Electron（跑的是 electron.exe），装好的正式版叫 Chat。
+  任务栏图标和右键菜单的名字：Windows 按 AppUserModelID 找开始菜单里的快捷方式，用它的图标和名字；找不到才用 exe 自己的。
+  Electron 发通知时会自动建一个指向当前 exe 的快捷方式，所以开发版用 `app.chat.desktop.dev`，不能和安装版的 `app.chat.desktop`
+  一样，不然开发时建的 `Electron.lnk` 会让装好的 Chat 也显示成 Electron。开发时显示 Electron 是正常的；
+  要看真实效果用 `npm run dist -- --dir` 打出 `release/win-unpacked/Chat.exe` 直接运行。
+  打包输出在 `release/`，不能放 `dist/`：`dist/` 是 TypeScript 的输出，整个会被打进安装包（之前这样安装包变成 240 MB）。
+- **代码签名**：还没买证书，现在打出来的安装包没签名，安装时 SmartScreen 会提示（点「更多信息 → 仍要运行」）。
+  2023 年起新证书的私钥不能再导出成 .pfx，`CSC_LINK`/`CSC_KEY_PASSWORD` 多半用不上；选好证书商（云签名）后再改配置。
+
+## 安装、自启、卸载
+
+- 安装包是一键安装、装在当前用户下（`%LOCALAPPDATA%\Programs\chat-desktop`），不要管理员权限。开始菜单快捷方式
+  `Chat.lnk` 带 AppUserModelID `app.chat.desktop`。
+- 开机自启：安装版第一次运行时默认打开。用户的选择记在 `%APPDATA%\chat-desktop\.autostart-initialized`（`on`/`off`），
+  每次启动对一下：想开着但启动项没指向现在这个 exe（重装到别处、旧启动项指向不存在的文件），就重新写一次。
+  Electron 只认路径一样的启动项，旧的读不出来，所以要靠这个文件。
+- 卸载（`installer/uninstall.nsh`）会删掉启动项和 `chatapp://` 协议；用户数据（`%APPDATA%\chat-desktop`）留着。
+  自动更新时也会先跑旧版的卸载程序，那时不删（`${isUpdated}`），不然一更新开机自启就没了。
+
+## 在本机测自动更新
+
+不用服务器：打两个版本，用 Python 起一个静态服务器假装是更新服务器。
+
+```powershell
+npm run dist -- -c.publish.url=http://localhost:8099/                       # release/ 里的 0.1.0，装上
+npm run dist -- -c.publish.url=http://localhost:8099/ -c.extraMetadata.version=0.1.1 -c.directories.output=release/next
+cd release/next; python -m http.server 8099 --bind 127.0.0.1
+```
+
+然后用 `CHAT_DESKTOP_DEBUG=1` 启动装好的 Chat.exe，终端会打印 `update: available` → `update: downloaded`，
+托盘菜单出现「重启并更新」，点了以后静默装好新版本并自动打开。
+
+## 调试
+
+- `CHAT_DESKTOP_DEBUG=1 npm run dev`：终端里打印外壳收到的未读数、通知和自动更新的状态（只有类型和数字，不打印消息内容）。
+- 加 `--remote-debugging-port=9223` 启动后可以用 Chrome DevTools 协议连进页面（`http://127.0.0.1:9223/json`）。
+- 装好的 Chat.exe 也能加 `--inspect=9229` 连主进程（`--hidden` 是开机自启的启动方式，只在托盘）。
+- 开发版的 Cookie 和浏览器分开，第一次要在窗口里登录；开发版不写开机启动项，也不注册 `chatapp://`。
+- 隐藏在托盘时窗口不绘制，截不了图；`document.hasFocus()` 为 false，所以会弹通知。

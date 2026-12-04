@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { meKey } from '../api/account'
 import { findConversation, patchConversation, upsertConversation } from '../api/conversations'
 import type { Conversation, Me, Member, Message, RealtimeEvent } from '../api/types'
+import { desktop } from '../desktop/bridge'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { bindQueryClient, receive, resyncAll } from './sync'
@@ -156,6 +157,10 @@ function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
       }
       return
     }
+    case 'notification':
+      // 只有桌面版处理：浏览器里由 service worker 的推送负责。正在看这个窗口时不弹
+      if (desktop && !(document.hasFocus() && document.visibilityState === 'visible')) desktop.notify(event.data)
+      return
   }
 }
 

@@ -176,3 +176,16 @@ export type RealtimeEvent =
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string } }
   | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme'> }
+  | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
+
+/** 该提醒你的新消息（规则和浏览器推送一样，由服务器算好）。桌面版用它弹系统通知 */
+export interface NotificationNotice {
+  title: string
+  body: string
+  /** 站内路径：/t/{teamId}/c/{conversationId} */
+  url: string
+  tag: string
+  conversationId: string
+  messageId: string
+  mention: boolean
+}

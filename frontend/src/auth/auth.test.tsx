@@ -94,3 +94,21 @@ describe('invite link', () => {
     expect(await screen.findByRole('heading', { name: '邀请链接已失效' })).toBeInTheDocument()
   })
 })
+
+describe('server down', () => {
+  beforeEach(() => i18n.changeLanguage('zh'))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('says the server cannot be reached instead of spinning forever, and retries', async () => {
+    let down = true
+    renderAt('/t/123', (url) => {
+      if (url === '/api/me' && down) return { status: 500, body: { code: 'internal' } }
+      return anonymous(url)
+    })
+
+    expect(await screen.findByRole('heading', { name: '连不上服务器' })).toBeInTheDocument()
+    down = false
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+  })
+})

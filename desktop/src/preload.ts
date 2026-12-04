@@ -1,9 +1,54 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 
-// 网页只能通过这几个接口和桌面外壳交流（ADR-013）。不要在这里暴露 ipcRenderer 本身。
+// 网页只能通过这几个接口和桌面外壳交流（ADR-0013）。不要在这里暴露 ipcRenderer 本身。
+// 前端的类型定义在 frontend/src/desktop/bridge.ts，两边一起改。
+
+/** 任务栏图标右下角的红色角标：16×16，超过 99 写 99+ */
+function drawBadge(count: number): string | null {
+  try {
+    const size = 32 // 画大一点再让系统缩小，高分屏上清楚
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.fillStyle = '#e5484d'
+    ctx.beginPath()
+    ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+    ctx.fill()
+    const label = count > 99 ? '99+' : String(count)
+    ctx.fillStyle = '#fff'
+    ctx.font = `700 ${label.length >= 3 ? 13 : label.length === 2 ? 17 : 21}px "Segoe UI", sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, size / 2, size / 2 + 1)
+    return canvas.toDataURL('image/png')
+  } catch {
+    return null
+  }
+}
+
 contextBridge.exposeInMainWorld('chatDesktop', {
-  setUnreadCount: (count: number) => ipcRenderer.send('unread:set', count),
-  notify: (title: string, body: string, mention: boolean) => ipcRenderer.send('notify', { title, body, mention }),
+  setUnreadCount: (count: number) => {
+    const n = Number.isInteger(count) && count > 0 ? count : 0
+    ipcRenderer.send('unread:set', { count: n, badge: n > 0 ? drawBadge(n) : null })
+  },
+  notify: (notice: { title: string; body: string; url?: string; mention?: boolean }) =>
+    ipcRenderer.send('notify', {
+      title: notice.title,
+      body: notice.body,
+      url: notice.url,
+      mention: notice.mention === true,
+    }),
+  /** 点了系统通知：外壳让网页跳到对应的会话。返回取消监听的函数 */
+  onNavigate: (callback: (url: string) => void) => {
+    const listener = (_event: IpcRendererEvent, url: unknown) => {
+      if (typeof url === 'string') callback(url)
+    }
+    ipcRenderer.on('navigate', listener)
+    return () => ipcRenderer.removeListener('navigate', listener)
+  },
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke('autostart:get'),
   setAutostart: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:set', enabled),
+  getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
 })

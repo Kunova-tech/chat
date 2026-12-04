@@ -18,6 +18,29 @@
   color: var(--violet);
 }
 
+/* 连不上服务器 */
+.full-error {
+  padding: 24px;
+  color: inherit;
+}
+
+.full-error-box {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 26em;
+}
+
+.full-error-title {
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.full-error-text {
+  color: var(--slate);
+  line-height: 1.55;
+}
+
 /* 团队栏 */
 .rail {
   display: flex;

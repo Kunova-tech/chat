@@ -1,10 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, put } from '../api/client'
 import type { NotificationSettings as Settings } from '../api/types'
 import { Button } from '../ui/Button'
+import { isDesktopApp } from '../desktop/bridge'
+import { DesktopDownloadHint, DesktopSettings } from '../desktop/DesktopSettings'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { Switch } from '../ui/Switch'
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from './push'
 
 const settingsKey = ['notifications', 'settings'] as const
@@ -21,7 +24,8 @@ export function NotificationSettings() {
         {t('notifications.title')}
       </h2>
       <p className="field-hint">{t('notifications.lead')}</p>
-      <DevicePush />
+      {isDesktopApp ? <DesktopSettings /> : <DevicePush />}
+      <DesktopDownloadHint />
       <QuietHours />
     </section>
   )
@@ -306,35 +310,5 @@ function QuietHours() {
         </div>
       )}
     </div>
-  )
-}
-
-/** 开关：一行文字 + 右边的拨动开关，点整行都能切换。马上生效，不用保存 */
-function Switch({ checked, onChange, label, hint }: {
-  checked: boolean
-  onChange: (checked: boolean) => void
-  label: string
-  hint?: string
-}) {
-  const id = useId()
-  return (
-    <label className="switch-row">
-      <span className="switch-text">
-        <span className="switch-label">{label}</span>
-        {hint && (
-          <span className="field-hint" id={`${id}-hint`}>
-            {hint}
-          </span>
-        )}
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        className="switch"
-        checked={checked}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
   )
 }

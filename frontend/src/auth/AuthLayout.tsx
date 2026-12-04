@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { useDesktopDownload } from '../desktop/download'
+import { DownloadIcon } from '../ui/icons'
 import { Logo } from '../ui/Logo'
 import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
 import { ConversationPreview } from './ConversationPreview'
@@ -25,6 +27,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <section className="auth-story">
         <h1 className="auth-headline">{t('auth.headline')}</h1>
         <p className="auth-tagline">{t('auth.tagline')}</p>
+        <DesktopDownload />
         <ConversationPreview />
       </section>
       <main className="auth-panel">{children}</main>
@@ -33,6 +36,24 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <Link to="/privacy">{t('privacy.title')}</Link>
       </footer>
     </div>
+  )
+}
+
+/** 左边标语下面的「下载 Windows 桌面版」：只在 Windows 电脑的浏览器里、服务器上有安装包时出现 */
+function DesktopDownload() {
+  const { t } = useTranslation()
+  const download = useDesktopDownload()
+  if (!download) return null
+  return (
+    <a className="auth-download" href={download.url} download>
+      <span className="auth-download-icon" aria-hidden="true">
+        <DownloadIcon />
+      </span>
+      <span>
+        <span className="auth-download-title">{t('desktop.download')}</span>
+        <span className="auth-download-meta">{t('desktop.downloadMeta', { version: download.version })}</span>
+      </span>
+    </a>
   )
 }
 

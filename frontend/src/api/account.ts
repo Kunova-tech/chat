@@ -5,13 +5,17 @@ import { disablePush } from '../notifications/push'
 
 export const meKey = ['me'] as const
 
-/** 当前用户。没登录时 data 是 null，不算错误。 */
+/** 等服务器回答「你是谁」最多等这么久；服务器卡住时不要让页面一直转圈 */
+const ME_TIMEOUT_MS = 15_000
+
+/** 当前用户。没登录时 data 是 null，不算错误；服务器出错或没回答时是 error，页面显示「连不上服务器」 */
 export function useMe() {
   return useQuery({
     queryKey: meKey,
     queryFn: async () => {
       try {
-        return await api<Me>('/api/me')
+        const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ME_TIMEOUT_MS) : undefined
+        return await api<Me>('/api/me', { signal })
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
         throw e

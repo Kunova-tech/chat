@@ -37,6 +37,7 @@
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
 | `presence.changed` | 有人上线或下线（第一个连接建立、最后一个连接断开） | 和他同在某个团队的人 | 无 / 无 | `{ "userId": "…", "online": true }` |
 | `user.updated` | 有人改了名字 | 和他同在某个团队的人 | 无 / 无 | `{ "userId": "…", "displayName": "…" }` |
+| `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |
 | `me.updated` | 自己在某台设备上改了名字、语言或深浅色 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark" }` |
 
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。
@@ -71,3 +72,9 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - 有一个正在看的窗口（获得焦点且可见）时，service worker 不弹通知，页面里已经能看到了；测试推送例外。
 - 点通知：已经开着的窗口跳到那个会话，没有就新开一个。
 
+
+### 桌面版用 `notification` 事件
+
+Electron 里没有浏览器推送，桌面版靠 WebSocket 上的 `notification` 事件提醒：服务器在发浏览器推送的同时，
+给同一批人推这个事件（内容一样）。网页在桌面版里、窗口不在前台时调外壳弹 Windows 通知，点通知跳到 `url`；
+`mention` 为 true 时任务栏图标还会闪。浏览器里打开的网页忽略这个事件（提醒交给 service worker）。

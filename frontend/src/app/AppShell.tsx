@@ -14,6 +14,7 @@ import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import { usePushSubscriptionRefresh } from '../notifications/push'
+import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
 import '../styles/app.css'
 import '../styles/chat.css'
 
@@ -26,6 +27,7 @@ export function AppShell() {
   useRealtime()
   useAccountPreferences()
   usePushSubscriptionRefresh()
+  useDesktopIntegration(teams.data ?? [])
   const navigate = useNavigate()
 
   // Ctrl+K / ⌘K：到当前团队的搜索页

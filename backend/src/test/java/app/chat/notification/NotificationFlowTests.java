@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
+import app.chat.support.StompTestClient;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
@@ -84,6 +85,32 @@ class NotificationFlowTests extends IntegrationTest {
         assertThat(push.topic()).isEqualTo(t.general().replace("-", ""));
         // 没有 @ 的那条频道消息没推送
         flush(t, endpoint, 2);
+    }
+
+    /** 冲刺 5：桌面版没有浏览器推送，靠 WebSocket 上的 notification 事件弹系统通知，规则和浏览器推送一样 */
+    @Test
+    void theDesktopAppGetsANotificationEventOverTheWebSocket() throws Exception {
+        var t = team();
+        try (var memberSocket = StompTestClient.connect(port, t.member());
+             var adminSocket = StompTestClient.connect(port, t.admin())) {
+            send(t.admin(), t.general(), "大家好", List.of());
+            send(t.admin(), t.general(), "@Member 看一下设计稿", List.of(t.memberId()));
+
+            var event = memberSocket.await("notification");
+            assertThat(event.path("conversationId").asString()).isEqualTo(t.general());
+            var data = event.path("data");
+            assertThat(data.path("title").asString()).isEqualTo("Admin · #综合");
+            assertThat(data.path("body").asString()).isEqualTo("@Member 看一下设计稿");
+            assertThat(data.path("url").asString()).isEqualTo("/t/" + t.id() + "/c/" + t.general());
+            assertThat(data.path("mention").asBoolean()).isTrue();
+
+            // 没 @ 的频道消息不提醒；发消息的人自己也不收
+            send(t.admin(), dm(t), "在吗", List.of());
+            var next = memberSocket.await("notification");
+            assertThat(next.path("data").path("body").asString()).isEqualTo("在吗");
+            assertThat(next.path("data").path("mention").asBoolean()).isFalse();
+            assertThat(adminSocket.await(e -> "notification".equals(e.path("type").asString()), 500)).isNull();
+        }
     }
 
     @Test

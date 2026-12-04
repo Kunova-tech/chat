@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inviteUrlFromDeepLink, isAppUrl, isSafeExternalUrl, sanitizeCount } from './links'
+import {
+  inviteUrlFromDeepLink,
+  isAppUrl,
+  isBadgeDataUrl,
+  isSafeExternalUrl,
+  resolveAppUrl,
+  safeAppPath,
+  sanitizeCount,
+  unreadLabel,
+} from './links'
 
 const app = 'https://chat.example.com'
 
@@ -33,4 +42,38 @@ test('unread counts are clamped to sane integers', () => {
   assert.equal(sanitizeCount(2.5), 0)
   assert.equal(sanitizeCount('7'), 0)
   assert.equal(sanitizeCount(123456), 9999)
+})
+
+test('notification clicks only navigate to paths inside the app', () => {
+  assert.equal(safeAppPath('/t/abc/c/def'), '/t/abc/c/def')
+  assert.equal(safeAppPath('/t/abc/c/def?m=1&seq=2'), '/t/abc/c/def?m=1&seq=2')
+  assert.equal(safeAppPath('//evil.example.com/'), null)
+  assert.equal(safeAppPath('/\\evil.example.com'), null)
+  assert.equal(safeAppPath('https://evil.example.com/'), null)
+  assert.equal(safeAppPath('javascript:alert(1)'), null)
+  assert.equal(safeAppPath('/t/<script>'), null)
+  assert.equal(safeAppPath(42), null)
+})
+
+test('the taskbar badge must be a small png data url', () => {
+  assert.equal(isBadgeDataUrl('data:image/png;base64,iVBORw0KGgo='), true)
+  assert.equal(isBadgeDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false)
+  assert.equal(isBadgeDataUrl('file:///C:/x.png'), false)
+  assert.equal(isBadgeDataUrl('data:image/png;base64,' + 'A'.repeat(30_000)), false)
+  assert.equal(isBadgeDataUrl(null), false)
+})
+
+test('the app url comes from the environment, then the packaged config, then local vite', () => {
+  assert.equal(resolveAppUrl('https://staging.example.com/x', 'https://chat.example.com', true), 'https://staging.example.com')
+  assert.equal(resolveAppUrl(undefined, 'https://chat.example.com/', true), 'https://chat.example.com')
+  // 正式版不接受 http，开发时可以
+  assert.equal(resolveAppUrl(undefined, 'http://chat.example.com', true), 'http://localhost:5173')
+  assert.equal(resolveAppUrl('http://192.168.1.5:5173', undefined, false), 'http://192.168.1.5:5173')
+  assert.equal(resolveAppUrl('not a url', undefined, false), 'http://localhost:5173')
+})
+
+test('unread labels', () => {
+  assert.equal(unreadLabel(0, true), 'Chat')
+  assert.equal(unreadLabel(3, true), 'Chat：3 条未读')
+  assert.equal(unreadLabel(3, false), 'Chat: 3 unread')
 })

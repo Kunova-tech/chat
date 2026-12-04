@@ -18,8 +18,9 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
-- 前端：`frontend/src/` 按功能分（auth、teams、chat、profile），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
+- 前端：`frontend/src/` 按功能分（auth、teams、chat、profile、search、notifications、desktop），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
+- 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
 
 ## 写代码的规矩
@@ -44,6 +45,8 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - 后端启动时设 `PUBLIC_URL=http://192.168.50.197:5173`，否则邀请和邮件链接是 localhost，别的设备打不开。
   改了 Flyway 脚本或后端代码要重启 bootRun（先停 8080 端口上的进程）。
 - localStorage 和 Cookie 按地址分开：localhost、127.0.0.1、局域网 IP 是三个互不相干的登录。
+- 页面显示「连不上服务器」，或者已登录的浏览器一直转圈、没登录的却正常：多半是 Docker Desktop 停了（Postgres、Redis 在里面）。
+  `docker info` 看一下，开 Docker Desktop 后 `docker compose -f deploy/compose.dev.yml up -d`，Redis 回来后后端要几秒才重新连上。
 - 邮件限流：每个 IP 每小时 30 封。连续跑 e2e 收不到验证邮件时，清 Redis 里的 `chat:limit:mail:*`。
 - e2e 在 Windows 上用系统 Edge（`channel: 'msedge'`），不用下载浏览器。
 - 原生 `<dialog>` + `showModal()` 做弹窗（`ui/Dialog.tsx`），自带焦点限制和 Esc。
@@ -55,6 +58,17 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - Vite 偶尔没发现用脚本改过的文件，页面还是旧的：`touch` 一下那个文件。
 - Bash 的 heredoc 会吃掉反斜杠：要写含 `\` 的代码（正则、Java 字符串）用 Write 工具。
 - 后端测试用 `RecordingPushGateway` 代替真的推送服务，endpoint 里带 `gone` 的模拟订阅失效。
+- 桌面版（`desktop/`）：`CHAT_DESKTOP_DEBUG=1 npm run dev` 在终端打印外壳收到的未读数和通知；加 `--remote-debugging-port=9223`
+  可以用 CDP 在页面里执行代码。Electron 的 Cookie 和浏览器分开，要在窗口里重新登录。桌面版的通知来自 WebSocket 的
+  `notification` 事件（服务器按推送规则算好），不是浏览器推送。改了 `preload.ts` 要同步改 `frontend/src/desktop/bridge.ts`。
+- 用 Python 改文件时，Windows 上 `open(p, 'w')` 会把换行写成 CRLF；有的文件本来就是 CRLF，按 `\n` 找不到原文。
+  用 `newline=''` 读写，或者直接用 Edit 工具。
+- 测试时不要用种子账号（陈晨、王芳）发消息、改设置：那是用户自己的测试数据。要发消息就让 e2e 注册新账号。
+- 冲刺 5 之后桌面版的 `npm run dist` 第一次会从 GitHub 下载 NSIS 等打包工具（已经下载过，在 electron-builder 的缓存里）。
+  打包输出在 `desktop/release/`，不要改回 `dist/`（TypeScript 输出在那里，会把整个 Electron 再打进安装包）。
+  本机测自动更新的步骤见 `desktop/README.md`；测试用的第二个版本输出到 `release/next`，别新建 release 以外的文件夹（不在 .gitignore 里）。
+- 开发版和安装版的 AppUserModelID 不同（`app.chat.desktop.dev` / `app.chat.desktop`）：Electron 发通知时会自动建开始菜单快捷方式，
+  共用一个 id 会让装好的 Chat 在任务栏上显示成 Electron。
 
 ## 和用户合作
 

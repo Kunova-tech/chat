@@ -2,12 +2,17 @@ import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useMe } from '../api/account'
 import { useTeams } from '../api/teams'
-import { FullPageLoading } from './FullPageLoading'
+import { FullPageError, FullPageLoading } from './FullPageLoading'
+
+/** 问「你是谁」失败过、还没成功过：显示「连不上服务器」。重试的时候也留在这一页（按钮转圈），不跳回空白的转圈页 */
+const serverDown = (me: ReturnType<typeof useMe>) => me.isError || (me.isPending && me.errorUpdateCount > 0)
 
 /** 需要登录的页面：没登录去登录页（带上回来的地址），没同意新隐私说明去同意页 */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe()
   const location = useLocation()
+  // 服务器出错不等于没登录：别把已登录的人送去登录页
+  if (serverDown(me)) return <FullPageError onRetry={() => void me.refetch()} retrying={me.isFetching} />
   if (me.isPending) return <FullPageLoading />
   if (!me.data) {
     const next = location.pathname + location.search
@@ -20,6 +25,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 /** 登录、注册页：已登录就直接进应用 */
 export function GuestOnly({ children }: { children: ReactNode }) {
   const me = useMe()
+  if (serverDown(me)) return <FullPageError onRetry={() => void me.refetch()} retrying={me.isFetching} />
   if (me.isPending) return <FullPageLoading />
   if (me.data) return <Navigate to="/" replace />
   return children

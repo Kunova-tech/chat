@@ -1,4 +1,4 @@
-// 纯函数放在这里，方便单元测试：哪些地址允许在窗口里打开，邀请链接怎么解析。
+// 纯函数放在这里，方便单元测试：哪些地址允许在窗口里打开，邀请链接怎么解析，网页传来的数据怎么检查。
 
 /** 只有和网页版同源的地址才能在窗口里打开，其他一律交给系统浏览器。 */
 export function isAppUrl(url: string, appUrl: string): boolean {
@@ -32,4 +32,41 @@ export function inviteUrlFromDeepLink(deepLink: string, appUrl: string): string 
 /** 未读数要是 0 到 9999 的整数，否则当作 0。 */
 export function sanitizeCount(value: unknown): number {
   return Number.isInteger(value) && (value as number) >= 0 ? Math.min(value as number, 9999) : 0
+}
+
+/**
+ * 点通知后跳去的页面：只接受站内路径（/t/…/c/…），不接受 //别的网站、协议、反斜杠和控制字符。
+ * 不合格的返回 null，只打开窗口不跳转。
+ */
+export function safeAppPath(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 300) return null
+  return /^\/(?![/\\])[A-Za-z0-9/_\-.?=&%]*$/.test(value) ? value : null
+}
+
+/** 任务栏上的未读角标图片：网页里画好的小 PNG。只收 data:image/png，最多 20 KB */
+export function isBadgeDataUrl(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 20_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value)
+}
+
+/**
+ * 网页版的地址：环境变量 CHAT_APP_URL 优先（测试、staging 用），其次是打包时写进 package.json 的 chatAppUrl，
+ * 开发时是本机的 Vite。只接受 http(s)，正式版必须是 https。
+ */
+export function resolveAppUrl(env: string | undefined, configured: string | undefined, packaged: boolean): string {
+  for (const candidate of [env, configured]) {
+    if (!candidate) continue
+    try {
+      const url = new URL(candidate)
+      if (url.protocol === 'https:' || (url.protocol === 'http:' && !packaged)) return url.origin
+    } catch {
+      // 写错了就看下一个
+    }
+  }
+  return 'http://localhost:5173'
+}
+
+/** 托盘提示和窗口标题旁的未读说明 */
+export function unreadLabel(count: number, zh: boolean): string {
+  if (count <= 0) return 'Chat'
+  return zh ? `Chat：${count} 条未读` : `Chat: ${count} unread`
 }
