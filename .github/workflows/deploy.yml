@@ -8,6 +8,13 @@ on:
     branches: [main]
     tags: ["v*.*.*"]
 
+# 整个流程（打镜像 + 部署）按推送顺序排队，同一时间只跑一次；排着队的会被更新的推送替掉。
+# 这样后推的提交一定最后部署，不会被先推、但镜像打得慢的旧提交盖掉。
+# 只有一台服务器时 PROD_SSH_HOST 先别设：两个都填同一台的话，推 main 会把正式版本盖掉。
+concurrency:
+  group: deploy-${{ github.ref_type }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   packages: write
@@ -42,11 +49,27 @@ jobs:
     steps:
       - name: Deploy over SSH
         env:
-          HOST: ${{ github.ref_type == 'tag' && secrets.PROD_SSH_HOST || secrets.STAGING_SSH_HOST }}
+          PROD_HOST: ${{ secrets.PROD_SSH_HOST }}
+          STAGING_HOST: ${{ secrets.STAGING_SSH_HOST }}
           USER: ${{ secrets.DEPLOY_SSH_USER }}
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           TAG: ${{ needs.images.outputs.tag }}
+          SHA: ${{ github.sha }}
         run: |
+          # 标签部署到正式环境，推 main 部署到 staging；对应的主机没设就失败，不会退回去部署到另一台
+          if [ "$GITHUB_REF_TYPE" = tag ]; then HOST="$PROD_HOST"; else HOST="$STAGING_HOST"; fi
+          [ -n "$HOST" ] || { echo "::error::没有设置这次部署的主机（标签用 PROD_SSH_HOST，main 用 STAGING_SSH_HOST）"; exit 1; }
           install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
-          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" \
-            "cd /opt/chat/deploy && sed -i 's/^APP_TAG=.*/APP_TAG=$TAG/' .env && docker compose -f compose.prod.yml --env-file .env pull && docker compose -f compose.prod.yml --env-file .env up -d"
+          # VPS 上的仓库切到这次的提交（compose 文件和镜像是同一个版本），再换镜像。
+          # 用哪几个 compose 文件看 deploy/.env 里的 COMPOSE_FILE，所以这里不写 -f
+          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" bash -s <<EOF
+          set -euo pipefail
+          cd /opt/chat
+          git fetch -q origin "$SHA"
+          git checkout -q --detach "$SHA"
+          cd deploy
+          grep -q '^COMPOSE_FILE=' .env || { echo "deploy/.env 里没有 COMPOSE_FILE"; exit 1; }
+          if grep -q '^APP_TAG=' .env; then sed -i "s/^APP_TAG=.*/APP_TAG=$TAG/" .env; else echo "APP_TAG=$TAG" >> .env; fi
+          docker compose pull
+          docker compose up -d
+          EOF

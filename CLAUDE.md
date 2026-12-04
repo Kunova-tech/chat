@@ -75,6 +75,9 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - 冲刺 5 之后桌面版的 `npm run dist` 第一次会从 GitHub 下载 NSIS 等打包工具（已经下载过，在 electron-builder 的缓存里）。
   打包输出在 `desktop/release/`，不要改回 `dist/`（TypeScript 输出在那里，会把整个 Electron 再打进安装包）。
   本机测自动更新的步骤见 `desktop/README.md`；测试用的第二个版本输出到 `release/next`，别新建 release 以外的文件夹（不在 .gitignore 里）。
+- 服务器（chat.kunzzgroup.com）和别的服务共用一台 VPS：80/443 是 Hostinger 的 Traefik，聊天室用 `deploy/compose.traefik.yml` 挂在它后面。
+  本机 `ssh chat-vps` 登录（deploy 用户，sudo 要密码，让用户自己输）。服务器上 compose 命令在 `/opt/chat/deploy` 里不写 `-f`（看 `.env` 的 `COMPOSE_FILE`）；
+  仓库由部署脚本切到每次的提交，不要在服务器上 `git pull`。不碰别的容器、nginx、Traefik。`.env` 里的值不要打到屏幕上。
 - 开发版和安装版的 AppUserModelID 不同（`app.chat.desktop.dev` / `app.chat.desktop`）：Electron 发通知时会自动建开始菜单快捷方式，
   共用一个 id 会让装好的 Chat 在任务栏上显示成 Electron。
 

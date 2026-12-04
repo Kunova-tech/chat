@@ -2,16 +2,47 @@
 
 ## 第一次搭服务器
 
-1. VPS 加固：建普通用户并加入 docker 组；`/etc/ssh/sshd_config` 里关掉密码登录和 root 登录；
+VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compose ...`，**不要写 `-f`**：用哪几个文件由 `deploy/.env` 里的
+`COMPOSE_FILE` 决定，写了 `-f` 会丢掉 `compose.traefik.yml`，和别的服务共用 Traefik 时 web 起不来，网站下线。
+
+1. （新 VPS 才做；和别的服务共用、已经有人管的机器跳过，防火墙和 sshd 不动）VPS 加固：建普通用户并加入 docker 组；`/etc/ssh/sshd_config` 里关掉密码登录和 root 登录；
    `ufw allow 22,80,443/tcp && ufw allow 443/udp && ufw enable`；装 `unattended-upgrades` 和 `fail2ban`。
 2. 装 Docker 和 restic。
-3. `git clone` 仓库到 `/opt/chat`，`cp deploy/.env.example deploy/.env`，填好后 `chmod 600 deploy/.env`。
-   建上传文件目录并交给容器里的用户：`mkdir -p /opt/chat/data/files && sudo chown 10001:10001 /opt/chat/data/files`。
-4. 域名 A 记录指向 VPS。
-5. `cd /opt/chat/deploy && docker compose -f compose.prod.yml --env-file .env up -d`。Caddy 会自动申请证书。
-6. `restic init` 初始化备份仓库（另一台服务器或 S3 兼容存储，不能是这台 VPS 本身），crontab 加上 `deploy/backup/backup.sh`。
-7. 留意硬盘：上传的文件存在这台 VPS 上，用到 70% 时考虑扩容或把文件存储切到对象存储（ADR-0008）。
-8. UptimeRobot 监控 `https://<域名>/actuator/health`。
+3. 建目录（`/opt` 归 root，要 sudo）。上传文件的目录交给容器里的后端用户 10001：
+   `sudo install -d -o <部署用户> -g <部署用户> /opt/chat /opt/chat/data /opt/chat/data/desktop /opt/chat/data/backups && sudo install -d -o 10001 -g 10001 /opt/chat/data/files`。
+4. 取代码。目录里已经有 `data/`，不能直接 clone，用 init + fetch：
+   `cd /opt/chat && git init -q && git remote add origin https://github.com/kunzzit01/chat.git && git fetch -q origin main && git checkout -q --detach FETCH_HEAD`。
+   以后由 GitHub 的部署脚本把它切到每次部署的提交（detached HEAD），**不要在服务器上 `git pull` 或改仓库里的文件**。
+   记下提交号 `git rev-parse HEAD`，并在 GitHub Actions 里确认这个提交的 Deploy 运行中 `images` 已经成功（镜像推完了才拉得到）。
+   正式环境用标签：`git fetch -q origin tag vX.Y.Z && git checkout -q --detach vX.Y.Z`，下一步的 `APP_TAG` 填 `vX.Y.Z`。
+5. `cp deploy/.env.example deploy/.env && chmod 600 deploy/.env`，按注释填：`DOMAIN`、`REGISTRY`、`APP_TAG`（填 `main-<完整提交号>`，
+   要和第 4 步取到的提交一致）、`COMPOSE_FILE`（见下面「单独一台还是共用」）、`POSTGRES_PASSWORD`（`openssl rand -hex 32`；
+   只在数据库第一次启动时生效，以后要换得进 psql 用 `ALTER USER`）、VAPID（`.env.example` 里有生成命令）、`PUSH_SUBJECT`、
+   发信 SMTP 和第一个平台管理员（下面两节）。核对时只看键名和长度，别把值打到屏幕上：`awk -F= '!/^#/ && NF{print $1, length($2)}' .env`。
+6. 域名 A 记录指向 VPS。
+7. `cd /opt/chat/deploy && docker compose pull && docker compose up -d`。
+8. 在 GitHub Actions 里重跑最新那次 Deploy，确认自动部署这条路也通（推这个提交时 `/opt/chat` 还没建，那次会失败，不会自己重来）。
+9. 备份：`restic init` 初始化备份仓库（另一台服务器或 S3 兼容存储，不能是这台 VPS 本身），**root 的** crontab（`sudo crontab -e`）加上
+   `0 3 * * * /opt/chat/deploy/backup/backup.sh >> /var/log/chat-backup.log 2>&1`，`sudo deploy/backup/backup.sh` 手动跑一次，
+   再 `sudo deploy/backup/restore.sh` 演练一次。要用 root：上传的文件归容器里的 10001 用户、权限 600，普通用户读不到也写不进。
+   **备份做好之前不要让员工开始用。**
+10. 留意硬盘：上传的文件存在这台 VPS 上，用到 70% 时考虑扩容或把文件存储切到对象存储（ADR-0008）。
+11. UptimeRobot 监控 `https://<域名>/actuator/health`。
+
+### 单独一台还是和别的服务共用（Traefik）
+
+- **单独一台**：`COMPOSE_FILE=compose.prod.yml`。web（Caddy）占 80/443，自己申请和续期证书。
+- **80/443 已经被 Traefik 占着**（比如 Hostinger 自带的 Traefik，n8n 等服务挂在它后面）：
+  `COMPOSE_FILE=compose.prod.yml:compose.traefik.yml`。web 不开主机端口，Traefik 按容器标签把域名的 HTTPS 转过来、证书由 Traefik 申请；
+  每个容器有内存上限。要求 Traefik 开着 docker provider、跑在 host 网络（能直接连到容器 IP，Hostinger 的就是这样；不是的话要让 web
+  加入 Traefik 的网络，见 `compose.traefik.yml` 开头的注释）。入口和证书解析器默认叫 `websecure`、`letsencrypt`，
+  名字不同就在 `.env` 里设 `TRAEFIK_ENTRYPOINT`、`TRAEFIK_CERTRESOLVER`。不改 Traefik、nginx 和别的容器的配置。
+  - 已知限制：Traefik 3 默认 60 秒内要读完一个请求，网速慢时上传接近 25 MB 的文件会失败。要放宽得改 Traefik 的启动参数
+    （`--entrypoints.websecure.transport.respondingTimeouts.readTimeout=300s`），会影响同一个 Traefik 后面的所有服务，先和服务器管理员商量。
+  - 装好后检查：`docker compose config` 里 web 没有 `ports`、有 `traefik.` 标签；`https://<域名>/actuator/health` 通；
+    聊天页开着几分钟不出现「重新连接中」（WebSocket 握手要返回 101）；故意登录失败一次，
+    `docker compose exec redis redis-cli --scan --pattern 'chat:limit:*'` 里是自己的公网 IP，不是 172.x 这类内网地址。
+- 退回去：`cd /opt/chat/deploy && docker compose down`。数据卷还在；加 `-v` 会删掉数据库，别加。
 
 ## 平台管理员
 
@@ -26,10 +57,10 @@
     启动时自动建这个账号（kunzz 的超级管理员 + 平台管理员），临时密码发到 `PLATFORM_ADMIN_EMAIL`。kunzz 里已经有能用的超级管理员
     或平台管理员时不建。日志只写用户 id、登录名和 `mailSent`，不写邮箱和密码。他还没登录过时，临时密码过期了或者邮件没发出去，
     下次启动会换一个新的再发（所以先把 SMTP 配好；发不出去就修好 SMTP 再重启一次）。
-  改完 `docker compose -f compose.prod.yml --env-file .env up -d` 重启后端，用这个账号登录后就能用平台后台（`/platform`）。
+  改完在 `deploy/` 里 `docker compose up -d` 重启后端，用这个账号登录后就能用平台后台（`/platform`）。
   以后再加平台管理员也是改这个变量（只能一个邮箱）。去掉变量不会取消已经设上的平台管理员；这一版没有取消平台管理员的界面，
   真要取消，先把 `PLATFORM_ADMIN_EMAIL` 改掉或去掉（不然下次启动又设回去），确认还有别的平台管理员，再改库：
-  `docker compose -f compose.prod.yml exec postgres psql -U chat -d chat -c "UPDATE users SET platform_admin = false WHERE id = '<账号 id>';"`。
+  在 `deploy/` 里 `docker compose exec postgres psql -U chat -d chat -c "UPDATE users SET platform_admin = false WHERE id = '<账号 id>';"`。
   改错了就没人能进平台后台，只能再用 `PLATFORM_ADMIN_EMAIL` 设回来。
 - **开发和 e2e**：后端启动时自动建公司 `dev`（名字 Dev）和账号 `admin@dev`（平台管理员 + dev 的超级管理员）。
   密码第一次启动时随机生成，写在 `backend/data/dev-admin.properties`（已被 .gitignore，不要提交、不要贴到聊天里），
@@ -39,7 +70,7 @@
   不能停用自己账号所在的公司，也不能停用有平台管理员的公司（平台管理员之间不能互相关在外面）。
 - **入职日、同一个办公室 IP**：申请、忘记密码共用「每个 IP 每小时 30 封邮件」的额度，登录失败也按 IP 计数（20 次锁 15 分钟）。
   一个办公室的人都从同一个公网 IP 出去，集中申请或登录时可能回 429「尝试次数太多」。确认不是有人在乱试以后，清掉限流计数：
-  `docker compose -f compose.prod.yml exec redis sh -c "redis-cli --scan --pattern 'chat:limit:*' | xargs -r redis-cli DEL"`。
+  在 `deploy/` 里 `docker compose exec redis sh -c "redis-cli --scan --pattern 'chat:limit:*' | xargs -r redis-cli DEL"`。
 
 ## 配置发信 SMTP
 
@@ -69,7 +100,7 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 - 587 端口：`MAIL_STARTTLS=true`、`MAIL_SSL=false`（和上面 Gmail 一样）。
 - 465 端口：`MAIL_SSL=true`、`MAIL_STARTTLS=false`（一连上就加密）。端口和这两项对不上，每封邮件都会等 10 秒超时、发不出去。
 
-改完重启后端：`docker compose -f compose.prod.yml --env-file .env up -d`。
+改完重启后端：在 `deploy/` 里 `docker compose up -d`。
 邮件发不出去时，管理后台的操作照样生效，界面会提示「邮件没发出去」，修好配置后点「重发临时密码」。
 
 ## 第一家公司和第一个 IT 管理员（新服务器）
@@ -114,12 +145,16 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 
 ## 回滚
 
-重新部署上一个标签：在 Actions 里重跑那个标签的 Deploy，或在 VPS 上把 `.env` 的 `APP_TAG` 改回去再 `docker compose ... up -d`。
+重新部署上一个版本：在 Actions 里重跑那个版本的 Deploy；或在 VPS 上
+`cd /opt/chat && git fetch -q origin <提交号或 tag 标签名> && git checkout -q --detach FETCH_HEAD`，把 `deploy/.env` 的 `APP_TAG` 改成对应的
+`main-<提交号>` 或 `vX.Y.Z`，再在 `deploy/` 里 `docker compose up -d`（compose 文件和镜像要是同一个版本）。
+只能回到有 `deploy/compose.traefik.yml` 的版本（2026-12-04 这次改动之后的）：更早的版本的部署脚本写死了 `-f compose.prod.yml`，
+和 Traefik 共用一台时网站会起不来。
 注意：Flyway 只往前走，回滚代码前确认新版本没有不兼容的表结构改动。
 
 ## 恢复备份
 
-`deploy/backup/restore.sh [快照]`。每月在 staging 演练一次并记录用时。
+`sudo deploy/backup/restore.sh [快照]`（要用 root，原因见「第一次搭服务器」的备份那步）。每月在 staging 演练一次并记录用时。
 
 ## 发布桌面版新版本
 

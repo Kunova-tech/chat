@@ -1,5 +1,17 @@
-# 自动申请和续期 HTTPS 证书；接口和 WebSocket 转给后端，其余是前端静态文件。
-{$DOMAIN} {
+# 接口和 WebSocket 转给后端，其余是前端静态文件。
+# 两种用法（docs/runbook.md）：
+#   - 单独一台 VPS：CADDY_SITE=域名，Caddy 自己占 80/443、自动申请和续期 HTTPS 证书。
+#   - 和别的服务共用、前面已经有 Traefik：compose.traefik.yml 把 CADDY_SITE 设成 :80，证书由 Traefik 管。
+
+# 谁带来的 X-Forwarded-For / X-Forwarded-Proto 可以信。默认只信本机：Caddy 直接对外时，客户端伪造不了自己的 IP。
+# 挂在 Traefik 后面时设成 private_ranges，后端才看得到真实 IP（登录限流、每个 IP 的邮件额度都按它算）。
+{
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
+
+{$CADDY_SITE} {
 	encode zstd gzip
 
 	header {
@@ -13,7 +25,11 @@
 
 	@backend path /api/* /ws /ws/* /actuator/health
 	handle @backend {
-		reverse_proxy app:8080
+		reverse_proxy app:8080 {
+			# 用户那边一定是 HTTPS（Caddy 自己终止 TLS，或者 Traefik 只在 443 上转过来）。
+			# Traefik 给 WebSocket 请求写的是 wss，Tomcat 只认 https，不固定的话 /ws 会被同源检查拒绝（403）。
+			header_up X-Forwarded-Proto https
+		}
 	}
 
 	# 桌面版自动更新：安装包和 latest.yml 放在 VPS 的 /opt/chat/data/desktop（见 desktop/README.md）

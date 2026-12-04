@@ -1,5 +1,7 @@
 # 正式环境 / staging：一台 VPS，四个容器。配置在同目录的 .env（参考 .env.example）。
-#   docker compose -f compose.prod.yml --env-file .env up -d
+#   cd /opt/chat/deploy && docker compose up -d
+# 用哪几个 compose 文件由 .env 里的 COMPOSE_FILE 决定，命令里不要写 -f：
+# 写了会丢掉 compose.traefik.yml（和别的服务共用 Traefik 时），web 起不来。
 name: chat
 
 services:
@@ -9,6 +11,9 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       DOMAIN: ${DOMAIN}
+      # Caddyfile 的站点地址：不设就是域名（Caddy 自己管证书）；compose.traefik.yml 里设成 :80
+      CADDY_SITE: ${CADDY_SITE:-${DOMAIN}}
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}
     volumes:
       - caddy_data:/data
       - caddy_config:/config

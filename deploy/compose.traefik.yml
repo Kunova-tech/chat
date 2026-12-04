@@ -1,0 +1,31 @@
+# 和别的服务共用一台 VPS、80/443 已经被 Traefik 占着时，叠加在 compose.prod.yml 上面用（docs/runbook.md）：
+#   .env 里写 COMPOSE_FILE=compose.prod.yml:compose.traefik.yml，然后在 deploy/ 里 docker compose up -d
+# web 不开主机端口、不自己申请证书，只在容器网络里听 80；Traefik 按下面的标签把域名的 HTTPS 转过来，证书由 Traefik 申请。
+# 前提：Traefik 开着 docker provider，并且跑在 host 网络（能直接连到容器 IP；Hostinger 自带的 Traefik 就是这样）。
+# 不是 host 网络的话，web 要加入 Traefik 的网络并加 traefik.docker.network 标签，不然 502。
+# 入口和证书解析器的名字默认 websecure、letsencrypt，不一样就在 .env 里设 TRAEFIK_ENTRYPOINT、TRAEFIK_CERTRESOLVER（不要改这个文件）。
+
+services:
+  web:
+    ports: !reset []
+    environment:
+      CADDY_SITE: ":80"
+      # Traefik 从内网地址连过来，要信它带来的 X-Forwarded-For，后端才看得到真实 IP
+      CADDY_TRUSTED_PROXIES: private_ranges
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.kunzz-chat.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.kunzz-chat.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.kunzz-chat.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.kunzz-chat.service=kunzz-chat
+      - traefik.http.services.kunzz-chat.loadbalancer.server.port=80
+
+  # 共用机器上给每个容器设内存上限。后端镜像里 JVM 用容器内存的 75% 做堆，不限的话会按整台机器的内存算。
+  app:
+    mem_limit: 3g
+  postgres:
+    mem_limit: 1g
+  redis:
+    mem_limit: 512m
+    # 数据到 256 MB 时拒绝写入，而不是被系统直接杀掉（会话和限流计数都在这里，平时只有几 MB）
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
