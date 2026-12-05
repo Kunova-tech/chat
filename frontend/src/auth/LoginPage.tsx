@@ -15,24 +15,13 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const login = useLogin()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const passwordUpdated = (location.state as { passwordUpdated?: boolean } | null)?.passwordUpdated
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    login.mutate(
-      { username, password },
-      {
-        onSuccess: (me) => {
-          // 第一次登录要先设密码：把要去的地方带过去，设好以后再回来
-          const to = me.mustChangePassword
-            ? next === '/' ? '/set-password' : `/set-password?next=${encodeURIComponent(next)}`
-            : next
-          navigate(to, { replace: true })
-        },
-      },
-    )
+    login.mutate({ email: email.trim(), password }, { onSuccess: () => navigate(next, { replace: true }) })
   }
 
   return (
@@ -46,14 +35,15 @@ export function LoginPage() {
         )}
         <ErrorNotice error={login.error} />
         <TextField
-          label={t('auth.username')}
-          hint={t('auth.usernameHint')}
+          label={t('auth.email')}
+          type="email"
+          inputMode="email"
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder={t('auth.usernamePlaceholder')}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          placeholder={t('auth.emailPlaceholder')}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
           autoFocus
         />
@@ -68,7 +58,7 @@ export function LoginPage() {
           <span />
           <Link to="/forgot-password">{t('auth.login.forgot')}</Link>
         </div>
-        <Button type="submit" block busy={login.isPending} disabled={!username || !password}>
+        <Button type="submit" block busy={login.isPending} disabled={!email.trim() || !password}>
           {t('auth.login.submit')}
         </Button>
       </form>

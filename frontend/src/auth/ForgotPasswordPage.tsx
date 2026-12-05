@@ -11,12 +11,12 @@ import { AuthLayout, PanelHeading } from './AuthLayout'
 
 export function ForgotPasswordPage() {
   const { t } = useTranslation()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const mutation = useMutation({ mutationFn: forgotPassword })
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    mutation.mutate(username)
+    mutation.mutate(email.trim())
   }
 
   if (mutation.isSuccess) {
@@ -39,18 +39,19 @@ export function ForgotPasswordPage() {
       <form className="form" onSubmit={submit} noValidate>
         <ErrorNotice error={mutation.error} />
         <TextField
-          label={t('auth.username')}
-          hint={t('auth.usernameHint')}
+          label={t('auth.email')}
+          type="email"
+          inputMode="email"
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder={t('auth.usernamePlaceholder')}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          placeholder={t('auth.emailPlaceholder')}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           required
           autoFocus
         />
-        <Button type="submit" block busy={mutation.isPending} disabled={!username.trim()}>
+        <Button type="submit" block busy={mutation.isPending} disabled={!email.trim()}>
           {t('auth.forgot.submit')}
         </Button>
       </form>

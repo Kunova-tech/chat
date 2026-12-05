@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 头像照片：上传、自己删、超级管理员删、给同公司的人看。
+ * 头像照片：上传、自己删、管理员删、给同公司的人看。
  * 服务器只认 JPEG 和 PNG（看文件头，不看扩展名和 Content-Type），重新编码成 256×256 的 JPEG，不带任何元数据（拍摄地点等）。
  * 浏览器那边先裁好正方形、导出 512×512 的 JPEG 再传，所以 WebP 在浏览器里就变成了 JPEG。
  * 换照片、删照片：数据库里的 avatar_key 改好、事务提交后才删旧文件（事务回滚了旧照片还在）。
@@ -106,7 +106,7 @@ class AvatarService {
     }
 
     /**
-     * 超级管理员删掉本公司员工的照片（不合适的照片），记进操作记录 delete_avatar。
+     * 管理员删掉本公司员工的照片（不合适的照片），记进操作记录 delete_avatar。
      * 别家公司的、等审核的、被拒的：404 employee_not_found。员工本来就没有照片：什么都不做、不记。
      */
     void removeByAdmin(UUID actorId, UUID employeeId) {

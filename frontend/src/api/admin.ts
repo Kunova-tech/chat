@@ -8,37 +8,34 @@ export interface Application {
   email: string
   locale: 'zh-CN' | 'en'
   appliedAt: string
-  /** 按真名建议的用户名（@ 前面那段）；真名里没有英文字母时是 null */
-  suggestedUsername: string | null
 }
 
 export interface Employee {
   id: string
   displayName: string
-  /** 完整的登录名 hms@kunzz；老账号还没有用户名是 null */
-  username: string | null
   email: string
   status: 'active' | 'disabled'
   superadmin: boolean
-  mustChangePassword: boolean
+  /** 设过密码了；false 是还在等他点设置密码的链接 */
+  passwordSet: boolean
   lastSignInAt: string | null
   createdAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
 }
 
-export interface UsernameCheck {
-  valid: boolean
-  available: boolean
-}
-
 export interface Approved {
   userId: string
-  username: string
   mailSent: boolean
 }
 
 export interface MailResult {
+  mailSent: boolean
+}
+
+/** 添加员工、改邮箱：回新的员工信息和邮件有没有发出去 */
+export interface EmployeeMail {
+  employee: Employee
   mailSent: boolean
 }
 
@@ -51,12 +48,8 @@ export const useApplications = () =>
 export const useEmployees = () =>
   useQuery({ queryKey: employeesKey, queryFn: () => api<Employee[]>('/api/admin/employees') })
 
-/** 批准前查用户名（@ 前面那段）。signal 用来丢掉过时的请求 */
-export const checkUsername = (username: string, signal?: AbortSignal) =>
-  api<UsernameCheck>(`/api/admin/usernames/check?username=${encodeURIComponent(username)}`, { signal })
-
-export const approve = (id: string, username: string) =>
-  post<Approved>(`/api/admin/applications/${encodeURIComponent(id)}/approve`, { username })
+/** 批准不用填东西：账号建好，系统发设置密码的链接 */
+export const approve = (id: string) => post<Approved>(`/api/admin/applications/${encodeURIComponent(id)}/approve`)
 
 export const reject = (id: string) => post<void>(`/api/admin/applications/${encodeURIComponent(id)}/reject`)
 
@@ -67,15 +60,19 @@ const employeePath = (id: string, tail = '') => `/api/admin/employees/${encodeUR
 
 export const renameEmployee = (id: string, displayName: string) => patch<Employee>(employeePath(id), { displayName })
 
-export const resendPassword = (id: string) => post<MailResult>(employeePath(id, '/resend-password'))
-
 export const disable = (id: string) => post<void>(employeePath(id, '/disable'))
 
 export const enable = (id: string) => post<void>(employeePath(id, '/enable'))
 
-/** 给老账号补用户名（@ 前面那段） */
-export const assignUsername = (id: string, username: string) =>
-  put<{ username: string; mailSent: boolean }>(employeePath(id, '/username'), { username })
+/** 管理员直接添加员工：建好就是能用的账号、没有密码，系统发设置密码的链接 */
+export const addEmployee = (body: { displayName: string; email: string; locale: 'zh-CN' | 'en' }) =>
+  post<EmployeeMail>('/api/admin/employees', body)
+
+/** 改登录邮箱（谁的都能改，包括停用的和自己的） */
+export const changeEmployeeEmail = (id: string, email: string) => put<EmployeeMail>(employeePath(id, '/email'), { email })
+
+/** 发设置密码的链接：没设过密码的重发设置链接，设过的发重设链接（不清密码、不踢下线） */
+export const sendPasswordLink = (id: string) => post<MailResult>(employeePath(id, '/send-password-link'))
 
 export const setSuperadmin = (id: string, superadmin: boolean) => put<void>(employeePath(id, '/superadmin'), { superadmin })
 
@@ -87,7 +84,7 @@ export const isStale = (error: unknown) => error instanceof ApiError && (error.s
 
 /**
  * 管理操作：成功后让申请和员工两个列表重新拉（批准会同时影响两边），也重新问一次「你是谁」
- * （改的可能是自己的真名或用户名，个人资料页要跟着变）。失败是 404、409 时也重新拉列表
+ * （改的可能是自己的真名或邮箱，个人资料页要跟着变）。失败是 404、409 时也重新拉列表
  */
 export function useAdminAction<TArg, TResult>(fn: (arg: TArg) => Promise<TResult>) {
   const client = useQueryClient()

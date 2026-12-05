@@ -7,11 +7,11 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 邮箱验证、重设密码的一次性令牌。只存哈希。 */
+/** 邮箱验证、重设密码、设密码（批准或管理员发的链接）的一次性令牌。只存哈希。 */
 @Repository
 class UserTokenRepository {
 
-    enum Purpose { verify_email, reset_password }
+    enum Purpose { verify_email, reset_password, set_password }
 
     private final JdbcClient jdbc;
 
@@ -36,7 +36,7 @@ class UserTokenRepository {
         return token;
     }
 
-    /** 作废这个用户同类的、还没用的令牌（比如发临时密码时，旧的重设密码链接不能再用）。 */
+    /** 作废这个用户同类的、还没用的令牌（比如批准时，旧的重设密码链接不能再用）。 */
     void revoke(UUID userId, Purpose purpose) {
         jdbc.sql("""
                 UPDATE user_tokens SET used_at = now()
@@ -58,5 +58,32 @@ class UserTokenRepository {
             .param("purpose", purpose.name())
             .query(UUID.class)
             .optional();
+    }
+
+    /**
+     * 和 consume 一样的条件，但不标记为已用：打开设密码页时先查链接还有没有效。
+     * 邮箱的安全扫描（比如 Outlook）会先替人打开一次链接，不能因此把它用掉。
+     */
+    Optional<UUID> peek(String token, Purpose purpose) {
+        return jdbc.sql("""
+                SELECT user_id FROM user_tokens
+                WHERE token_hash = :hash AND purpose = :purpose AND used_at IS NULL AND expires_at > now()
+                """)
+            .param("hash", Tokens.sha256(token))
+            .param("purpose", purpose.name())
+            .query(UUID.class)
+            .optional();
+    }
+
+    /** 这个用户有没有这一类没用过、没过期的令牌。 */
+    boolean hasLive(UUID userId, Purpose purpose) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM user_tokens
+                                WHERE user_id = :user AND purpose = :purpose AND used_at IS NULL AND expires_at > now())
+                """)
+            .param("user", userId)
+            .param("purpose", purpose.name())
+            .query(Boolean.class)
+            .single();
     }
 }

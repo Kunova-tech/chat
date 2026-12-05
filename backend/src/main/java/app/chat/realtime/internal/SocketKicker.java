@@ -18,7 +18,7 @@ import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 
 /**
- * 访问被收回（账号停用、重发临时密码、公司停用）的人，马上关掉他开着的 WebSocket 连接，不再收到推送。
+ * 访问被收回（账号停用、公司停用）的人，马上关掉他开着的 WebSocket 连接，不再收到推送。
  * 登录会话在发事件之前已经删了，所以他的页面重连时握手就过不了（401）。
  * 按用户 id 记住每个打开的连接，连接关了就忘掉。在 WebSocketConfig 里注册到 WebSocket 传输层。
  */

@@ -8,12 +8,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
-/** 测试里代替 SMTP：把邮件记下来，测试从里面取验证链接、用户名和临时密码。 */
+/** 测试里代替 SMTP：把邮件记下来，测试从里面取链接里的令牌。 */
 public class RecordingMailer implements Mailer {
 
     private static final Pattern TOKEN = Pattern.compile("token=([A-Za-z0-9_-]+)");
-    private static final Pattern USERNAME = Pattern.compile("(?:用户名|Username)[:：]\\s*(\\S+)");
-    private static final Pattern TEMP_PASSWORD = Pattern.compile("(?:临时密码|Temporary password)[:：]\\s*(\\S+)");
+    /** 设密码链接（/set-password?token=…），和重设密码链接（/reset-password?token=…）分开。 */
+    private static final Pattern SET_PASSWORD = Pattern.compile("/set-password\\?token=([A-Za-z0-9_-]+)");
 
     private final List<MailMessage> sent = new CopyOnWriteArrayList<>();
     /** 发给这些邮箱的邮件当作发送失败：不记下来，deliver 返回 false。 */
@@ -65,14 +65,9 @@ public class RecordingMailer implements Mailer {
         return find(TOKEN, email, "token");
     }
 
-    /** 最近一封发给这个邮箱的邮件里写的用户名（hms@kunzz）。 */
-    public String username(String email) {
-        return find(USERNAME, email, "username");
-    }
-
-    /** 最近一封发给这个邮箱的邮件里写的临时密码。 */
-    public String tempPassword(String email) {
-        return find(TEMP_PASSWORD, email, "temporary password");
+    /** 最近一封发给这个邮箱的邮件里设密码链接的令牌（不是重设密码链接）。 */
+    public String setPasswordToken(String email) {
+        return find(SET_PASSWORD, email, "set-password link");
     }
 
     public void clear() {

@@ -1,16 +1,15 @@
 package app.chat.identity.internal;
 
 import app.chat.identity.internal.AdminDtos.Application;
-import app.chat.identity.internal.AdminDtos.ApproveRequest;
+import app.chat.identity.internal.AdminDtos.AddEmployeeRequest;
 import app.chat.identity.internal.AdminDtos.Approved;
+import app.chat.identity.internal.AdminDtos.ChangeEmailRequest;
 import app.chat.identity.internal.AdminDtos.EditApplicationRequest;
 import app.chat.identity.internal.AdminDtos.Employee;
+import app.chat.identity.internal.AdminDtos.EmployeeMail;
 import app.chat.identity.internal.AdminDtos.MailResult;
 import app.chat.identity.internal.AdminDtos.RenameRequest;
 import app.chat.identity.internal.AdminDtos.SuperadminRequest;
-import app.chat.identity.internal.AdminDtos.UsernameAssigned;
-import app.chat.identity.internal.AdminDtos.UsernameCheck;
-import app.chat.identity.internal.AdminDtos.UsernameRequest;
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -24,13 +23,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 公司管理后台 /admin 的「申请」和「员工」标签用的接口。只有公司超级管理员能用，别人一律 404 not_found（AdminGate 先挡）；
- * 只看自己公司：别家公司的申请 id 是 404 application_not_found，别家公司的（或等审核、被拒的）员工 id 是 404 employee_not_found。
+ * 公司管理后台 /admin 的「申请」和「员工」标签用的接口。只有公司管理员能用，别人一律 404 not_found（AdminGate 先挡）；
+ * 只看自己公司（现在只有 kunzz）：不存在的（或别家公司的）申请 id 是 404 application_not_found，
+ * 不存在的（或别家公司的、等审核、被拒的）员工 id 是 404 employee_not_found。
  */
 @RestController
 class AdminController {
@@ -54,16 +53,10 @@ class AdminController {
         return admin.edit(user.id(), applicationId(id), body.displayName(), body.email());
     }
 
-    @GetMapping("/api/admin/usernames/check")
-    UsernameCheck checkUsername(@AuthenticationPrincipal CurrentUser user,
-                                @RequestParam(defaultValue = "") String username) {
-        return admin.checkUsername(user.id(), username);
-    }
-
+    /** 批准：不用填用户名，不要请求体（带了也不管）。 */
     @PostMapping("/api/admin/applications/{id}/approve")
-    Approved approve(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
-                     @Valid @RequestBody ApproveRequest body) {
-        return admin.approve(user.id(), applicationId(id), body.username());
+    Approved approve(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        return admin.approve(user.id(), applicationId(id));
     }
 
     @PostMapping("/api/admin/applications/{id}/reject")
@@ -77,15 +70,30 @@ class AdminController {
         return admin.employees(user.id());
     }
 
+    /** 直接添加员工：马上能用，邮件发设密码链接。 */
+    @PostMapping("/api/admin/employees")
+    @ResponseStatus(HttpStatus.CREATED)
+    EmployeeMail addEmployee(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody AddEmployeeRequest body) {
+        return admin.addEmployee(user.id(), body.displayName(), body.email(), body.locale());
+    }
+
+    /** 改员工的登录邮箱（管理员自己的也行）。 */
+    @PutMapping("/api/admin/employees/{id}/email")
+    EmployeeMail changeEmail(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
+                             @Valid @RequestBody ChangeEmailRequest body) {
+        return admin.changeEmail(user.id(), employeeId(id), body.email());
+    }
+
     @PatchMapping("/api/admin/employees/{id}")
     Employee rename(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                     @Valid @RequestBody RenameRequest body) {
         return admin.rename(user.id(), employeeId(id), body.displayName());
     }
 
-    @PostMapping("/api/admin/employees/{id}/resend-password")
-    MailResult resendPassword(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
-        return admin.resendPassword(user.id(), employeeId(id));
+    /** 还没设过密码的发设密码链接，设过的发重设密码链接（不清密码、不踢下线）。 */
+    @PostMapping("/api/admin/employees/{id}/send-password-link")
+    MailResult sendPasswordLink(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        return admin.sendPasswordLink(user.id(), employeeId(id));
     }
 
     @PostMapping("/api/admin/employees/{id}/disable")
@@ -98,12 +106,6 @@ class AdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void enable(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
         admin.enable(user.id(), employeeId(id));
-    }
-
-    @PutMapping("/api/admin/employees/{id}/username")
-    UsernameAssigned assignUsername(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
-                                    @Valid @RequestBody UsernameRequest body) {
-        return admin.assignUsername(user.id(), employeeId(id), body.username());
     }
 
     @PutMapping("/api/admin/employees/{id}/superadmin")
@@ -120,7 +122,7 @@ class AdminController {
         avatars.removeByAdmin(user.id(), employeeId(id));
     }
 
-    /** 写错格式的 id 和不存在的一样是 404（不是超级管理员的人在 AdminGate 就已经是 not_found 了）。 */
+    /** 写错格式的 id 和不存在的一样是 404（不是管理员的人在 AdminGate 就已经是 not_found 了）。 */
     private static UUID applicationId(String id) {
         try {
             return UUID.fromString(id);

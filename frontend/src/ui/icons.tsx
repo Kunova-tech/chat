@@ -266,10 +266,3 @@ export const ShieldIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="m9 12 2.2 2.2L15.5 10" />
   </svg>
 )
-
-export const PlatformIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base} {...p}>
-    <path d="M4 20.5V5.5L12 3l8 2.5v15M2.5 20.5h19" />
-    <path d="M8.5 9h2M13.5 9h2M8.5 13h2M13.5 13h2M10.5 20.5v-3.5h3v3.5" />
-  </svg>
-)

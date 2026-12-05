@@ -7,7 +7,6 @@ import app.chat.identity.internal.UserTokenRepository.Purpose;
 import app.chat.shared.mail.Mailer;
 import app.chat.shared.web.ApiException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,14 +19,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 登录、找回密码、改密码、个人资料。新人申请见 ApplicationService。
- * 登录名是「用户名@公司ID」，还没有用户名的老账号用邮箱。
- * 对外不暴露「这个登录名有没有账号、账号是什么状态」：找不到、停用、等审核、被拒、公司停用，
- * 登录都只说用户名或密码不对，忘记密码都给一样的 202。
+ * 所有人都在 kunzz，用邮箱登录（以前的「用户名@公司ID」不能用了，别的公司的人也登录不了）。
+ * 对外不暴露「这个邮箱有没有账号、账号是什么状态」：找不到、停用、等审核、被拒、没设密码、公司停用，
+ * 登录都只说邮箱或密码不对，忘记密码都给一样的 202。
  */
 @Service
 class AccountService {
 
     static final Duration RESET_TTL = Duration.ofHours(1);
+    /** 设密码链接的有效期（批准、管理员发链接、没设过密码的人点忘记密码）。 */
+    static final Duration SETUP_TTL = Duration.ofHours(72);
 
     private final UserRepository users;
     private final CompanyRepository companies;
@@ -56,13 +57,9 @@ class AccountService {
         this.dummyHash = encoder.encode("timing-equalizer-" + UUID.randomUUID());
     }
 
+    /** 邮箱去掉前后空格、转小写：Ann@Example.test 和 ann@example.test 是同一个。登录限流也按这个算。 */
     static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
-    }
-
-    /** 登录名去掉前后空格、转小写：HMS@Kunzz 和 hms@kunzz 是同一个。限流也按这个算。 */
-    static String normalizeLogin(String login) {
-        return login.trim().toLowerCase(Locale.ROOT);
     }
 
     String policyVersion() {
@@ -72,55 +69,77 @@ class AccountService {
     /**
      * 密码对、账号能用就记下登录时间、返回用户，不然一律抛 invalid_credentials。
      * 等审核、被拒、停用、公司停用的账号（还有没设密码的）也只说密码不对，不透露账号状态。
-     * 密码对、但临时密码已经过期：抛 temp_password_expired（密码对了才说，所以不算猜密码失败）。
-     * 还在用临时密码却没有过期时间的，当作已经过期（宁可让管理员重发，也不让临时密码一直能用）。
      */
-    UserRow checkLogin(String rawLogin, String password) {
-        var account = findByLogin(normalizeLogin(rawLogin));
+    UserRow checkLogin(String rawEmail, String password) {
+        var account = findByEmail(rawEmail);
         var hash = account.map(a -> a.user().passwordHash()).orElse(null);
         boolean matches = encoder.matches(password, hash == null ? dummyHash : hash);
         if (account.isEmpty() || hash == null || !matches || !account.get().canSignIn()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Username or password is wrong");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Email or password is wrong");
         }
         var user = account.get().user();
-        if (user.mustChangePassword() && (user.tempPasswordExpiresAt() == null
-            || !user.tempPasswordExpiresAt().isAfter(Instant.now()))) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "temp_password_expired",
-                "Temporary password has expired, ask your admin to send a new one");
-        }
         users.touchSignIn(user.id());
         return user;
     }
 
     /**
-     * 按和登录一样的规则找账号，发重设密码的邮件。还在用临时密码的账号不能这样绕过过期时间：409 temp_password_unchanged。
-     * 找不到、不能登录的账号（等审核、被拒、停用、公司停用）什么也不做，照样 202。
+     * 按和登录一样的规则找账号，发链接：设过密码的发重设密码链接（1 小时），
+     * 没设过密码的（批准时的链接过期了、邮件没收到）发设密码链接（72 小时），不用找管理员。
+     * 找不到、不能用的账号（等审核、被拒、停用、公司停用）什么也不做，照样 202，看不出账号状态。
      */
     @Transactional
-    void forgotPassword(String rawLogin) {
-        findByLogin(normalizeLogin(rawLogin)).filter(Account::canSignIn).ifPresent(account -> {
+    void forgotPassword(String rawEmail) {
+        findByEmail(rawEmail).filter(Account::usable).ifPresent(account -> {
             var user = account.user();
-            if (user.mustChangePassword()) {
-                throw new ApiException(HttpStatus.CONFLICT, "temp_password_unchanged",
-                    "Still using the temporary password, ask your admin to send a new one");
+            if (user.passwordHash() == null) {
+                var token = tokens.issue(user.id(), Purpose.set_password, SETUP_TTL);
+                mailer.send(emails.setPassword(user.email(), user.displayName(), user.locale(), token));
+            } else {
+                var token = tokens.issue(user.id(), Purpose.reset_password, RESET_TTL);
+                mailer.send(emails.resetPassword(user.email(), user.displayName(), user.locale(), token));
             }
-            var token = tokens.issue(user.id(), Purpose.reset_password, RESET_TTL);
-            mailer.send(emails.resetPassword(user.email(), user.displayName(), user.locale(), token));
         });
     }
 
-    /** 这个账号的登录名（规范化以后的）：有用户名就是 hms@kunzz，老账号是邮箱。 */
-    String loginName(UserRow user) {
-        return user.username() == null ? user.email() : username(user, company(user));
+    /** 设密码链接有效、账号能用（状态 active、在 kunzz 里、公司没停用）就返回真名，打开链接不会用掉它。不然 410 token_invalid。 */
+    String setupLinkName(String token) {
+        return tokens.peek(token, Purpose.set_password)
+            .flatMap(this::usableUser)
+            .map(UserRow::displayName)
+            .orElseThrow(AccountService::tokenInvalid);
+    }
+
+    /**
+     * 用设密码链接设密码，返回用户（调用方接着让他登录）。链接这时才用掉；账号已经停用（批准后、设密码前被停用）
+     * 也是 410 token_invalid，不会把停用的人登录进去。设好以后不再要求改密码（setOwnPassword），记下登录时间。
+     * 出错时事务回滚，链接没被用掉。
+     */
+    @Transactional
+    UserRow setPasswordWithLink(String token, String newPassword) {
+        var user = tokens.consume(token, Purpose.set_password)
+            .flatMap(this::usableUser)
+            .orElseThrow(AccountService::tokenInvalid);
+        users.setOwnPassword(user.id(), encoder.encode(newPassword));
+        users.touchSignIn(user.id());
+        return users.findById(user.id()).orElseThrow();
+    }
+
+    /** 账号能用（状态 active、在 kunzz 里、公司没停用，不管有没有密码）就返回这一行。 */
+    private Optional<UserRow> usableUser(UUID userId) {
+        return users.findById(userId).map(user -> new Account(user, company(user))).filter(Account::usable)
+            .map(Account::user);
     }
 
     /**
      * 用重设链接设新密码，返回用户。能打开链接说明邮箱是他的、密码也是他自己选的，
-     * 所以顺便清掉「必须改密码」和临时密码的过期时间（链接发出以后管理员又重发了临时密码时，不然会被锁在外面）。
+     * 所以顺便清掉老数据里的「必须改密码」和临时密码的过期时间（setOwnPassword）。
      */
     @Transactional
     UserRow resetPassword(String token, String newPassword) {
-        var userId = tokens.consume(token, Purpose.reset_password).orElseThrow(AccountService::tokenInvalid);
+        var userId = tokens.consume(token, Purpose.reset_password)
+            .flatMap(this::usableUser)
+            .map(UserRow::id)
+            .orElseThrow(AccountService::tokenInvalid);
         users.setOwnPassword(userId, encoder.encode(newPassword));
         return users.findById(userId).orElseThrow();
     }
@@ -134,35 +153,6 @@ class AccountService {
         users.updatePassword(userId, encoder.encode(newPassword));
     }
 
-    /**
-     * 用临时密码登录以后第一次设自己的密码。
-     * - 已经不在必须改密码的状态（包括同时来的另一个请求刚改完）：409 password_already_set。
-     * - 临时密码已经过期（会话是过期前开的，能开 30 天）：401 temp_password_expired，和登录一样，请管理员重发。
-     * - 新密码就是临时密码：400 same_as_temporary，不然邮件里的临时密码就一直能用了。
-     */
-    @Transactional
-    void setInitialPassword(UUID userId, String newPassword) {
-        var user = users.findById(userId).orElseThrow();
-        if (!user.mustChangePassword()) {
-            throw passwordAlreadySet();
-        }
-        if (user.tempPasswordExpiresAt() == null || !user.tempPasswordExpiresAt().isAfter(Instant.now())) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "temp_password_expired",
-                "Temporary password has expired, ask your admin to send a new one");
-        }
-        if (user.passwordHash() != null && encoder.matches(newPassword, user.passwordHash())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "same_as_temporary",
-                "New password must be different from the temporary one");
-        }
-        if (!users.replaceTempPassword(userId, encoder.encode(newPassword))) {
-            throw passwordAlreadySet();
-        }
-    }
-
-    private static ApiException passwordAlreadySet() {
-        return new ApiException(HttpStatus.CONFLICT, "password_already_set", "Password has already been set");
-    }
-
     @Transactional
     void acceptPolicy(UUID userId, String version) {
         if (!policyVersion.equals(version)) {
@@ -171,7 +161,7 @@ class AccountService {
         consents.accept(userId, version);
     }
 
-    /** 改自己的语言和深浅色（不填的不改）。名字自己不能改，只有超级管理员能改（AdminService.rename）。 */
+    /** 改自己的语言和深浅色（不填的不改）。名字自己不能改，只有管理员能改（AdminService.rename）。 */
     @Transactional
     Me updatePreferences(UUID userId, String locale, String theme) {
         var user = users.findById(userId).orElseThrow();
@@ -188,45 +178,40 @@ class AccountService {
     Me me(UUID userId) {
         var user = users.findById(userId)
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "unauthenticated", "Sign in first"));
-        var company = company(user);
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
-            consents.hasAccepted(user.id(), policyVersion),
-            user.username() == null ? null : username(user, company), company.name(), company.code(), user.mustChangePassword(),
-            user.superadmin() ? "superadmin" : "employee", user.platformAdmin(),
-            AvatarService.url(user.id(), user.avatarKey()));
+            consents.hasAccepted(user.id(), policyVersion), company(user).name(),
+            user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()));
     }
 
     /** 找到的账号和它的公司。 */
     private record Account(UserRow user, CompanyRow company) {
 
-        /** 账号能用、设了密码、公司没停用。 */
+        /**
+         * 账号能用（状态 active、在 kunzz 里、公司没停用），不管设没设密码。能收忘记密码和设密码的链接。
+         * 别的公司的人（老数据）拿着以前的设密码链接也进不来。
+         */
+        boolean usable() {
+            return user.status() == AccountStatus.active && CompanyRepository.KUNZZ.equals(company.code())
+                && company.disabledAt() == null;
+        }
+
+        /** 能用、而且设了密码：能登录。 */
         boolean canSignIn() {
-            return user.status() == AccountStatus.active && user.passwordHash() != null && company.disabledAt() == null;
+            return usable() && user.passwordHash() != null;
         }
     }
 
     /**
-     * 按登录名找账号（登录名已经规范化）。@ 后面没有点、而且是一家存在的公司 → 按这家公司的用户名找，不管状态；
-     * 不然当邮箱，只找 kunzz 里还没有用户名的能用的老账号（见 UserRepository.findLegacyByEmail）。
+     * 按邮箱（先规范化）找 kunzz 里的账号，不管状态（被拒的申请不算）。别的公司里同一个邮箱的账号不管：
+     * 那些人登录不了。公司停用的检查（Account.usable）还留着，虽然现在没有停用公司的入口。
      */
-    private Optional<Account> findByLogin(String login) {
-        int at = login.lastIndexOf('@');
-        if (at > 0 && login.indexOf('.', at) < 0) {
-            var company = companies.findByCode(login.substring(at + 1));
-            if (company.isPresent()) {
-                return users.findByUsername(company.get().id(), login.substring(0, at))
-                    .map(user -> new Account(user, company.get()));
-            }
-        }
-        return users.findLegacyByEmail(login).map(user -> new Account(user, company(user)));
+    private Optional<Account> findByEmail(String rawEmail) {
+        var home = companies.home();
+        return users.findInCompanyByEmail(home.id(), normalizeEmail(rawEmail)).map(user -> new Account(user, home));
     }
 
     private CompanyRow company(UserRow user) {
         return companies.findById(user.companyId()).orElseThrow();
-    }
-
-    private static String username(UserRow user, CompanyRow company) {
-        return user.username() + "@" + company.code();
     }
 
     private static ApiException tokenInvalid() {

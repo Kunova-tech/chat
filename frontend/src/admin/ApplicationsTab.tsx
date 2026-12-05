@@ -1,11 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMe } from '../api/account'
 import {
   approve,
-  checkUsername,
   editApplication,
   reject,
+  sendPasswordLink,
   useAdminAction,
   useApplications,
   type Application,
@@ -17,116 +16,86 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 
-type CheckState = 'idle' | 'checking' | 'ok' | 'taken' | 'invalid' | 'failed'
-
-/** 输入停下这么久才去问服务器 */
-const CHECK_DELAY_MS = 300
+type Notice = { text: string; tone: 'ok' | 'error'; resend?: { userId: string; email: string } }
 
 export function ApplicationsTab() {
   const { t } = useTranslation()
   const apps = useApplications()
-  // 批准以后这一行就没了，提示放在列表外面
-  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
+  // 批准以后这一行就没了，提示和批准的操作都放在列表外面
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const approveAction = useAdminAction((app: Application) => approve(app.id))
+  const resendAction = useAdminAction((r: { userId: string; email: string }) => sendPasswordLink(r.userId))
+
+  function onApprove(app: Application) {
+    setNotice(null)
+    approveAction.mutate(app, {
+      onSuccess: (result) =>
+        setNotice(
+          result.mailSent
+            ? { text: t('admin.applications.approved', { email: app.email }), tone: 'ok' }
+            : {
+                text: t('admin.applications.mailFailed'),
+                tone: 'error',
+                resend: { userId: result.userId, email: app.email },
+              },
+        ),
+    })
+  }
+
+  function onResend(r: { userId: string; email: string }) {
+    resendAction.mutate(r, {
+      onSuccess: (result) =>
+        setNotice(
+          result.mailSent
+            ? { text: t('admin.applications.resent', { email: r.email }), tone: 'ok' }
+            : { text: t('admin.applications.mailFailed'), tone: 'error', resend: r },
+        ),
+    })
+  }
+
   return (
     <div>
       <div role="status">
-        {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}
+        {notice && (
+          <div className={`notice notice-${notice.tone}`}>
+            {notice.text}
+            {notice.resend && (
+              <Button
+                variant="text"
+                size="small"
+                busy={resendAction.isPending}
+                onClick={() => onResend(notice.resend!)}
+              >
+                {t('admin.applications.resend')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       <ErrorNotice error={apps.error} />
+      <ErrorNotice error={approveAction.error} />
+      <ErrorNotice error={resendAction.error} />
       {apps.isPending && <p className="empty">{t('common.loading')}</p>}
       {apps.data?.length === 0 && <p className="empty">{t('admin.applications.empty')}</p>}
       <ul className="admin-cards">
         {apps.data?.map((app) => (
-          // 改了真名以后建议的用户名会变，换 key 让这一行按新的建议重新开始
-          <ApplicationRow key={`${app.id}:${app.suggestedUsername ?? ''}`} app={app} onNotice={setNotice} />
+          <ApplicationRow
+            key={app.id}
+            app={app}
+            approving={approveAction.isPending && approveAction.variables?.id === app.id}
+            onApprove={() => onApprove(app)}
+          />
         ))}
       </ul>
     </div>
   )
 }
 
-function ApplicationRow({
-  app,
-  onNotice,
-}: {
-  app: Application
-  onNotice: (n: { text: string; tone: 'ok' | 'error' } | null) => void
-}) {
+function ApplicationRow({ app, approving, onApprove }: { app: Application; approving: boolean; onApprove: () => void }) {
   const { t, i18n } = useTranslation()
-  const code = useMe().data!.companyCode
-  const hintId = useId()
-  const [username, setUsername] = useState(app.suggestedUsername ?? '')
-  const [check, setCheck] = useState<CheckState>('idle')
   const [rejecting, setRejecting] = useState(false)
   const [editing, setEditing] = useState(false)
-  // 只认最新一次输入的检查结果：每次输入加 1，回来的结果对不上就丢掉
-  const requestId = useRef(0)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const abort = useRef<AbortController>(undefined)
-  const approveAction = useAdminAction((name: string) => approve(app.id, name))
   const rejectAction = useAdminAction(() => reject(app.id))
-
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current)
-      abort.current?.abort()
-    },
-    [],
-  )
-
-  function change(raw: string) {
-    const value = raw.trim().toLowerCase()
-    setUsername(value)
-    approveAction.reset()
-    requestId.current += 1
-    const id = requestId.current
-    clearTimeout(timer.current)
-    abort.current?.abort()
-    // 空的不查；回到建议的名字也不用查（服务器给建议时已经挑了没人用的）
-    if (!value || value === app.suggestedUsername) {
-      setCheck('idle')
-      return
-    }
-    setCheck('checking')
-    timer.current = setTimeout(() => {
-      const controller = new AbortController()
-      abort.current = controller
-      checkUsername(value, controller.signal).then(
-        (result) => {
-          if (id === requestId.current) setCheck(!result.valid ? 'invalid' : result.available ? 'ok' : 'taken')
-        },
-        () => {
-          if (id === requestId.current) setCheck('failed')
-        },
-      )
-    }, CHECK_DELAY_MS)
-  }
-
-  const blocked = !username || check === 'checking' || check === 'taken' || check === 'invalid'
-  // 空着：真名里没有英文字母（本来就没有建议）是提示；把建议的名字删空了是错误，说清楚为什么不能批准
-  const noSuggestion = app.suggestedUsername === null
-  const empty = !username && check === 'idle'
-  const hint = empty ? t(noSuggestion ? 'admin.applications.noLetters' : 'admin.applications.required') : ''
-  const state: Record<CheckState, string> = {
-    idle: hint,
-    checking: t('admin.applications.checking'),
-    ok: t('admin.applications.available'),
-    taken: t('admin.applications.taken'),
-    invalid: t('admin.applications.invalid'),
-    failed: t('admin.applications.checkFailed'),
-  }
-  const bad = check === 'taken' || check === 'invalid' || (empty && !noSuggestion)
-
-  function onApprove() {
-    approveAction.mutate(username, {
-      onSuccess: (result) =>
-        onNotice(
-          result.mailSent
-            ? { text: t('admin.applications.approved', { email: app.email }), tone: 'ok' }
-            : { text: t('admin.applications.mailFailed'), tone: 'error' },
-        ),
-    })
-  }
 
   return (
     <li className="admin-card">
@@ -135,28 +104,8 @@ function ApplicationRow({
         <p className="admin-meta">{app.email}</p>
         <p className="admin-meta">{t('admin.applications.applied', { time: formatDateTime(app.appliedAt, i18n.language) })}</p>
       </div>
-      <div className="admin-card-username">
-        <div className="admin-username-row">
-          <input
-            className="input"
-            aria-label={t('admin.applications.username', { name: app.displayName })}
-            aria-invalid={bad || undefined}
-            aria-describedby={state[check] ? hintId : undefined}
-            value={username}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            onChange={(e) => change(e.target.value)}
-          />
-          <span className="admin-suffix">@{code}</span>
-        </div>
-        <p id={hintId} className={bad ? 'field-error' : 'field-hint'} aria-live="polite">
-          {state[check]}
-        </p>
-        <ErrorNotice error={approveAction.error} />
-      </div>
       <div className="admin-actions">
-        <Button size="small" busy={approveAction.isPending} disabled={blocked} onClick={onApprove}>
+        <Button size="small" busy={approving} onClick={onApprove}>
           {t('admin.applications.approve')}
         </Button>
         <Button variant="quiet" size="small" onClick={() => setEditing(true)}>

@@ -26,13 +26,32 @@ class AuthEmails {
                 "Choose new password", link, "If you didn't ask to reset your password, ignore this email.");
     }
 
+    /**
+     * 设密码链接：批准申请、管理员点「发设置密码链接」、没设过密码的人点忘记密码时发。
+     * 链接 72 小时有效、只能用一次（AccountService.SETUP_TTL）。邮件里不写密码。
+     */
+    MailMessage setPassword(String to, String name, String locale, String token) {
+        var link = publicUrl + "/set-password?token=" + token;
+        return zh(locale)
+            ? build(to, "设置密码，开始用 Chat", name + "，你好：",
+                "你的账号已经开通。点下面的按钮设置密码，设好就直接登录。\n链接 72 小时内有效，只能用一次。\n以后登录填这个邮箱："
+                    + to,
+                "设置密码", link, "链接过期了？在登录页点『忘记密码』再发一封。不认识这封邮件就忽略。")
+            : build(to, "Set your password to start using Chat", "Hi " + name + ",",
+                "Your account is ready. Choose a password with the button below and you'll be signed in right away.\n"
+                    + "The link works for 72 hours and only once.\nFrom now on, sign in with this email: " + to,
+                "Set password", link,
+                "Link expired? Click \"Forgot password\" on the sign-in page to get a new one. "
+                    + "If you don't recognize this email, ignore it.");
+    }
+
     private static boolean zh(String locale) {
         return !"en".equals(locale);
     }
 
     /**
      * 出一封统一样式的邮件。body 里可以有换行：HTML 里每行先转义再用 <br> 连起来
-     * （Outlook 不认 white-space: pre-line，靠它换行的话用户名、临时密码、过期时间会挤成一行）。
+     * （Outlook 不认 white-space: pre-line，靠它换行的话几行字会挤成一行）。
      */
     static MailMessage build(String to, String subject, String greeting, String body,
                                      String action, String link, String footer) {

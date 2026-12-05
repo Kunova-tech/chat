@@ -7,13 +7,9 @@ import { renderAt } from '../test/render'
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
   email: 'hms@example.com',
-  username: 'hms@kunzz',
   displayName: 'HONG MING SOON',
   companyName: 'Kunzz Holdings Sdn.Bhd',
-  companyCode: 'kunzz',
-  mustChangePassword: false,
   role: 'employee',
-  platformAdmin: false,
   locale: 'zh-CN',
   theme: 'system',
   policyAccepted: true,
@@ -47,7 +43,7 @@ describe('profile page', () => {
 
     const name = await screen.findByText('HONG MING SOON')
     expect(name.tagName).not.toBe('INPUT')
-    for (const text of ['hms@kunzz', 'Kunzz Holdings Sdn.Bhd', 'hms@example.com']) {
+    for (const text of ['Kunzz Holdings Sdn.Bhd', 'hms@example.com']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -55,10 +51,11 @@ describe('profile page', () => {
     expect(screen.getByText('名字由公司管理员管理')).toBeInTheDocument()
   })
 
-  it('legacy account without username', async () => {
-    renderAt('/profile', backend(me({ username: null })))
+  it('has no username row', async () => {
+    renderAt('/profile', backend(me()))
 
-    expect(await screen.findByText('还没有用户名，请联系管理员')).toBeInTheDocument()
+    await screen.findByText('Kunzz Holdings Sdn.Bhd')
+    expect(screen.queryByText('用户名')).not.toBeInTheDocument()
   })
 
   it('theme still saves', async () => {

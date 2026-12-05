@@ -10,7 +10,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 访问被收回的人（账号停用、重发临时密码、公司停用）：删掉他所有设备的浏览器推送订阅，
+ * 访问被收回的人（账号停用、公司停用）：删掉他所有设备的浏览器推送订阅，
  * 不然没登录也照样收到私聊和 @ 的推送（推送里有消息开头一段）。重新登录后页面会再订阅。
  */
 @Component

@@ -58,7 +58,7 @@ class NotificationRepository {
             .update();
     }
 
-    /** 这个人所有设备的推送订阅（账号停用、重发临时密码、公司停用时）。 */
+    /** 这个人所有设备的推送订阅（账号停用、公司停用时）。 */
     void deleteAllFor(UUID userId) {
         jdbc.sql("DELETE FROM push_subscriptions WHERE user_id = :user").param("user", userId).update();
     }

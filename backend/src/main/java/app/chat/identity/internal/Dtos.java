@@ -15,11 +15,11 @@ final class Dtos {
     /**
      * 真名里不能有控制字符（换行、制表符、NEL 等 Cc 类）、Unicode 的分行和分段符，以及改变文字方向的字符
      * （U+202A–U+202E、U+2066–U+2069）：真名会写进邮件和通知，不能让它多出一行，也不能让后面的字倒过来显示。
-     * 申请、批准前改申请、超级管理员改名都用这条。
+     * 申请、批准前改申请、管理员改名都用这条。
      */
     static final String NO_CONTROL_CHARS = "[^\\p{Cc}\\p{Zl}\\p{Zp}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]*";
 
-    /** 申请加入公司。真名和邮箱先去掉前后空格再检查，真名 1–80 字、不能有控制字符。 */
+    /** 新人申请（不填公司）。真名和邮箱先去掉前后空格再检查，真名 1–80 字、不能有控制字符。 */
     record ApplyRequest(
         @NotBlank @Size(max = 80) @Pattern(regexp = NO_CONTROL_CHARS) String displayName,
         @NotBlank @Email @Size(max = 254) String email,
@@ -33,25 +33,55 @@ final class Dtos {
     }
 
     /**
-     * username 写「用户名@公司ID」；还没有用户名的老账号写邮箱。
-     * 密码最长 128 字（设密码时就是这个上限）：太长的直接 400，不拿去算 Argon2。
+     * 用邮箱登录（大小写、前后空格不算）。不查邮箱格式：写错了就和密码不对一样是 401。
+     * 密码最长 128 字（设密码时就是这个上限）：太长的直接 400，不拿去算 Argon2。toString 不带密码。
      */
-    record LoginRequest(@NotBlank @Size(max = 254) String username, @NotBlank @Size(max = 128) String password) {
+    record LoginRequest(@NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 128) String password) {
+
+        @Override
+        public String toString() {
+            return "LoginRequest[]";
+        }
     }
 
-    /** 忘记密码：username 的写法和登录一样。 */
-    record ForgotPasswordRequest(@NotBlank @Size(max = 254) String username) {
+    /** 忘记密码：填登录用的邮箱。 */
+    record ForgotPasswordRequest(@NotBlank @Size(max = 254) String email) {
     }
 
+    /** 用重设链接设新密码。toString 不带令牌和密码，免得不小心打进日志。 */
     record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 10, max = 128) String password) {
+
+        @Override
+        public String toString() {
+            return "ResetPasswordRequest[]";
+        }
     }
 
     record ChangePasswordRequest(@NotBlank String currentPassword,
                                  @NotBlank @Size(min = 10, max = 128) String newPassword) {
     }
 
-    /** 用临时密码登录以后设自己的密码：刚用临时密码登录过，所以不用再填一遍。 */
-    record InitialPasswordRequest(@NotBlank @Size(min = 10, max = 128) String newPassword) {
+    /** 打开设密码链接时先查它还有没有效（不会用掉它）。toString 不带令牌。 */
+    record SetPasswordCheckRequest(@NotBlank @Size(max = 128) String token) {
+
+        @Override
+        public String toString() {
+            return "SetPasswordCheckRequest[]";
+        }
+    }
+
+    /** 设密码链接还有效：页面上称呼他的真名。 */
+    record SetPasswordLink(String displayName) {
+    }
+
+    /** 用设密码链接设密码，成功后直接登录。密码规则和重设密码一样（10–128 字）。toString 不带令牌和密码。 */
+    record SetPasswordRequest(@NotBlank @Size(max = 128) String token,
+                              @NotBlank @Size(min = 10, max = 128) String password) {
+
+        @Override
+        public String toString() {
+            return "SetPasswordRequest[]";
+        }
     }
 
     /** 自己能改的只有语言和深浅色；请求里多出来的字段（比如以前的 displayName）不管。 */
@@ -66,18 +96,12 @@ final class Dtos {
     record PolicyResponse(String version) {
     }
 
-    /** 申请页显示的公司信息，匿名能看。 */
-    record CompanyInfo(String code, String name) {
-    }
-
     /**
-     * 当前登录的人。username 是完整的登录名（hms@kunzz），老账号还没有时为空；
-     * companyCode 是公司ID（登录名 @ 后面那段，老账号没有用户名时也有）；role 是 superadmin（公司超级管理员）或 employee；mustChangePassword 为真表示还在用临时密码。
-     * avatarUrl 是头像照片的地址，没有照片时为空。
+     * 当前登录的人。email 也是登录用的；companyName 是公司名字（现在都是 kunzz 的）；
+     * role 是 superadmin（管理员，只有这一种）或 employee。avatarUrl 是头像照片的地址，没有照片时为空。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
-              String username, String companyName, String companyCode, boolean mustChangePassword, String role,
-              boolean platformAdmin, String avatarUrl) {
+              String companyName, String role, String avatarUrl) {
     }
 
     /** 换了头像以后的新地址。 */

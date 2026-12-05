@@ -273,34 +273,20 @@ class TeamFlowTests extends IntegrationTest {
 
     @Test
     void teamBelongsToCreatorsCompany() {
-        var code = "acme-" + UUID.randomUUID().toString().substring(0, 8);
-        var creator = employee(code, "Creator");
-        var teamId = createTeam(creator, "Acme Team");
+        var creator = employee("Creator");
+        var teamId = createTeam(creator, "Kunzz Team");
 
         var teamCompany = jdbc.sql("SELECT company_id FROM teams WHERE id = :t").param("t", UUID.fromString(teamId))
             .query(UUID.class).single();
-        assertThat(teamCompany).isEqualTo(accounts.company(code));
+        assertThat(teamCompany).isEqualTo(accounts.company("kunzz"));
     }
 
     @Test
-    void otherCompanyCannotPreviewOrAccept() {
-        var owner = signedUp(uniqueEmail("owner"), "Owner");
-        var teamId = createTeam(owner, "Secret Team Name");
-        var token = tokenOf(inviteUrl(owner, teamId, "member", null));
-        var outsider = employee("acme-" + UUID.randomUUID().toString().substring(0, 8), "Outsider");
+    void unknownInviteIs404() {
+        var someone = employee("Someone");
 
-        var preview = outsider.get("/api/invites/" + token);
-        assertThat(preview.status()).isEqualTo(404);
-        assertThat(preview.code()).isEqualTo("invite_not_found");
-        assertThat(preview.body()).doesNotContain("Secret Team Name").doesNotContain("Owner");
-        var accept = outsider.post("/api/invites/" + token + "/accept", null);
-        assertThat(accept.status()).isEqualTo(404);
-        assertThat(accept.code()).isEqualTo("invite_not_found");
-        assertThat(accept.body()).doesNotContain("Secret Team Name");
-
-        assertThat(owner.get("/api/teams/" + teamId).json().path("memberCount").asInt()).isEqualTo(1);
-        // 链接不存在的话，同样是 404，看不出链接是否存在
-        var unknown = outsider.get("/api/invites/" + "x".repeat(32));
+        // 链接不存在的话是 404，看不出链接是否存在
+        var unknown = someone.get("/api/invites/" + "x".repeat(32));
         assertThat(unknown.status()).isEqualTo(404);
         assertThat(unknown.code()).isEqualTo("invite_not_found");
     }

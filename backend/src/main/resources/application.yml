@@ -58,14 +58,14 @@ server:
 chat:
   # 邮件和邀请链接里用的网址
   public-url: ${PUBLIC_URL:http://localhost:5173}
-  # 启动时把 kunzz 里这个邮箱的账号设成平台管理员和 kunzz 的超级管理员（正式环境设，见 docs/runbook.md）
+  # 第一个管理员的邮箱（正式环境设，见 docs/runbook.md；名字是以前留下的）。只在 kunzz 里没有能用的管理员时才用：
+  # 这个邮箱已有账号就设成管理员，没有就用下面的真名建一个，设密码链接发到这个邮箱。已经有管理员时启动什么都不做
+  # （只给启动时建的、还没设密码的那个人补发过期或没发出去的链接）
   platform-admin-email: ${PLATFORM_ADMIN_EMAIL:}
-  # 全新的数据库里 kunzz 还没有任何管理员时，用这两个值建上面那个邮箱的账号（真名必填，用户名不填就按真名建议），
-  # 临时密码发到那个邮箱。kunzz 已经有超级管理员或平台管理员就不建（见 docs/runbook.md）
+  # 第一个管理员的真名（要新建账号时必填）
   platform-admin-name: ${PLATFORM_ADMIN_NAME:}
-  platform-admin-username: ${PLATFORM_ADMIN_USERNAME:}
   dev-admin:
-    # 开发和 e2e 用的平台管理员 admin@dev，密码在 file 里（第一次启动随机生成）。prod 配置里关掉，代码也拒绝
+    # 开发和 e2e 用的管理员 admin@chat.test（在 kunzz 里），密码在 file 里（第一次启动随机生成）。prod 配置里关掉，代码也拒绝
     enabled: ${CHAT_DEV_ADMIN_ENABLED:true}
     file: ${CHAT_DEV_ADMIN_FILE:./data/dev-admin.properties}
   ws:
@@ -73,8 +73,6 @@ chat:
     allowed-origins: ${WS_ALLOWED_ORIGINS:}
   mail:
     from: ${MAIL_FROM:Chat <no-reply@localhost>}
-    # 邮件里的时间（比如临时密码什么时候过期）按这个时区写，后面注明 (UTC+8) 这样的时差
-    zone: ${MAIL_ZONE:Asia/Kuala_Lumpur}
   privacy:
     # 隐私政策改版时改这里，所有人下次打开会被要求重新同意
     policy-version: "2026-12-05"
@@ -112,7 +110,7 @@ spring:
       on-profile: prod
 chat:
   dev-admin:
-    enabled: false   # 正式环境没有 admin@dev；平台管理员用 PLATFORM_ADMIN_EMAIL 指定
+    enabled: false   # 正式环境没有 admin@chat.test；第一个管理员用 PLATFORM_ADMIN_EMAIL 指定
 server:
   forward-headers-strategy: native   # 在 Caddy 后面，取真实 IP 和 https
   servlet:

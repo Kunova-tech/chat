@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 头像照片：换自己的、删自己的、看同公司的人的。超级管理员删员工照片在 AdminController。
+ * 头像照片：换自己的、删自己的、看同公司的人的。管理员删员工照片在 AdminController。
  * 照片的响应头和附件下载一样防止被当成网页执行：不让浏览器猜类型、CSP sandbox；地址带版本号，内容永远不变，可以一直缓存。
  */
 @RestController

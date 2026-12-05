@@ -8,7 +8,7 @@ const PIXEL = Buffer.from(
 )
 
 test('send a picture and a file, then find them with search', async ({ browser, request }) => {
-  // 两个人都是 dev 公司的新员工，名字带时间戳
+  // 两个人都是新申请的员工（都在 kunzz 里），名字带时间戳
   const stamp = Date.now()
   const nameA = `赵磊 ${stamp}`
   const nameB = `孙悦 ${stamp}`
@@ -16,13 +16,13 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   const userB = await newEmployee(request, nameB)
 
   const a = await newDevice(browser)
-  await signInThroughUi(a.page, userA.username, userA.password)
+  await signInThroughUi(a.page, userA.email, userA.password)
   await expect(a.page.getByRole('heading', { name: `欢迎，${nameA}` })).toBeVisible()
   const team = await api<{ id: string }>(a.page, 'POST', '/api/teams', { name: '文件团队' })
   const invite = await api<{ url: string }>(a.page, 'POST', `/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 24 })
 
   const b = await newDevice(browser)
-  await signInThroughUi(b.page, userB.username, userB.password)
+  await signInThroughUi(b.page, userB.email, userB.password)
   await expect(b.page.getByRole('heading', { name: `欢迎，${nameB}` })).toBeVisible()
   await api(b.page, 'POST', `/api/invites/${invite.url.split('/invite/')[1]}/accept`)
 

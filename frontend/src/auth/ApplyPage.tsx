@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { usePolicyVersion } from '../api/account'
+import { applyForAccount, usePolicyVersion } from '../api/account'
 import { ApiError } from '../api/client'
-import { apply, useCompany } from '../api/companies'
 import { toLocale } from '../i18n'
 import { fieldError } from '../lib/errors'
 import { Button } from '../ui/Button'
@@ -12,11 +11,9 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { AuthLayout, PanelHeading } from './AuthLayout'
 
-/** 新人申请加入公司：只填真名和邮箱，不设密码；管理员批准后登录信息发到邮箱 */
+/** 新人申请账号：只填真名和邮箱，不设密码；管理员批准后，设置密码的链接发到邮箱 */
 export function ApplyPage() {
   const { t, i18n } = useTranslation()
-  const { code = '' } = useParams()
-  const company = useCompany(code)
   const policy = usePolicyVersion()
   const client = useQueryClient()
   const [displayName, setDisplayName] = useState('')
@@ -28,29 +25,13 @@ export function ApplyPage() {
 
   const submitApplication = useMutation({
     mutationFn: (input: { name: string; mail: string; version: string }) =>
-      apply(code, {
+      applyForAccount({
         displayName: input.name,
         email: input.mail,
         locale: toLocale(i18n.language),
         policyVersion: input.version,
       }),
   })
-
-  const notFound = company.error instanceof ApiError && company.error.status === 404
-  if (company.isPending) return <AuthLayout><PanelHeading title={t('common.loading')} /></AuthLayout>
-  if (company.isError || !company.data) {
-    return (
-      <AuthLayout>
-        <PanelHeading
-          title={notFound ? t('auth.apply.invalidTitle') : t('errors.network')}
-          subtitle={notFound ? t('auth.apply.invalidBody') : undefined}
-        />
-        <p className="panel-switch">
-          <Link to="/login">{t('auth.apply.backToLogin')}</Link>
-        </p>
-      </AuthLayout>
-    )
-  }
 
   if (sentTo) {
     return (
@@ -86,7 +67,7 @@ export function ApplyPage() {
 
   return (
     <AuthLayout>
-      <PanelHeading title={t('auth.apply.title', { company: company.data.name })} subtitle={t('auth.apply.subtitle')} />
+      <PanelHeading title={t('auth.apply.title')} subtitle={t('auth.apply.subtitle')} />
       <form className="form" onSubmit={submit} noValidate>
         {policyChanged ? (
           <div className="notice notice-error" role="alert">

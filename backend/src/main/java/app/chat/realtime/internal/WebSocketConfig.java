@@ -22,7 +22,7 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
  * - 握手走 HTTP，所以要先登录（Spring Security 用 Cookie 认证），身份就是用户 ID。
  * - 只接受同源的 Origin；需要额外放行的来源写在 chat.ws.allowed-origins。
  * - 客户端只能订阅自己的 /user/queue/events，不能 SEND。
- * - 账号停用、重发临时密码时 SocketKicker 马上关掉这个人的连接。
+ * - 账号停用时 SocketKicker 马上关掉这个人的连接。
  */
 @Configuration
 @EnableWebSocketMessageBroker

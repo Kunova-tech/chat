@@ -26,8 +26,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 头像照片：上传、同公司的人才能看、旧版本 404、换照片删旧文件、自己删、超级管理员删、推送给同事和自己的其他设备。
- * 数据库是所有测试共用的，每个用例用自己的新公司（pic-xxxxxxxx）。
+ * 头像照片：上传、同公司的人才能看、旧版本 404、换照片删旧文件、自己删、管理员删、推送给同事和自己的其他设备。
+ * 数据库是所有测试共用的，大家都在 kunzz：每个用例用不重复的邮箱。
  */
 class AvatarTests extends IntegrationTest {
 
@@ -42,9 +42,8 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void uploadAndFetch() throws Exception {
-        var code = newCompanyCode();
-        var me = person(code, "Photo Owner");
-        var colleague = person(code, "Colleague");
+        var me = person("Photo Owner");
+        var colleague = person("Colleague");
         var teamId = sameTeam(me, colleague);
 
         var res = putAvatar(me, "me.png", "image/png", png(512, 512));
@@ -69,20 +68,25 @@ class AvatarTests extends IntegrationTest {
         assertThat(theirs.path("avatarUrl").isNull()).isTrue();
     }
 
+    /**
+     * 别的公司的人看不到。现在只有 kunzz 的人能用：先让他在 kunzz 登录，再把他挪到别的公司，
+     * 他的会话下一个请求就作废（401），照片自然也拿不到。
+     */
     @Test
-    void otherCompanyIs404() throws Exception {
-        var me = person(newCompanyCode(), "Private Face");
-        var outsider = person(newCompanyCode(), "Outsider");
+    void otherCompanyCannotSeePhotos() throws Exception {
+        var me = person("Private Face");
+        var outsider = person("Outsider");
+        moveToAnotherCompany(outsider);
         var url = uploaded(me, png(300, 300));
 
-        assertThat(outsider.client().download(url).statusCode()).isEqualTo(404);
+        assertThat(outsider.client().download(url).statusCode()).isEqualTo(401);
         assertThat(client().download(url).statusCode()).isEqualTo(401);
         assertThat(me.client().download(url).statusCode()).isEqualTo(200);
     }
 
     @Test
     void fakeJpegIsRejected() throws Exception {
-        var me = person(newCompanyCode(), "Sneaky");
+        var me = person("Sneaky");
         var before = allFiles();
         var gif = new byte[64];
         System.arraycopy("GIF89a".getBytes(StandardCharsets.US_ASCII), 0, gif, 0, 6);
@@ -103,7 +107,7 @@ class AvatarTests extends IntegrationTest {
     @Test
     void extremelyWidePngIsRejected() throws Exception {
         // 文件很小、总像素也没超 5000 万，可宽 2000 万：不解码，直接 invalid_image
-        var me = person(newCompanyCode(), "Wide");
+        var me = person("Wide");
         var res = putAvatar(me, "wide.png", "image/png", pngHeader(20_000_000, 2));
         assertThat(res.status()).as(res.body()).isEqualTo(400);
         assertThat(res.code()).isEqualTo("invalid_image");
@@ -112,7 +116,7 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void tooLargeIs413() throws Exception {
-        var me = person(newCompanyCode(), "Big File");
+        var me = person("Big File");
         var content = new byte[10 * 1024 * 1024 + 1];
         var head = png(10, 10);
         System.arraycopy(head, 0, content, 0, head.length);
@@ -126,7 +130,7 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void uploadsAreRateLimited() throws Exception {
-        var me = person(newCompanyCode(), "Busy");
+        var me = person("Busy");
         var junk = "not an image".getBytes(StandardCharsets.UTF_8);
         for (int i = 0; i < 20; i++) {
             assertThat(putAvatar(me, "a.png", "image/png", junk).status()).isEqualTo(400);
@@ -140,7 +144,7 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void oldVersionIs404() throws Exception {
-        var me = person(newCompanyCode(), "Changer");
+        var me = person("Changer");
         var first = uploaded(me, png(200, 200));
         var second = uploaded(me, png(400, 300));
 
@@ -153,7 +157,7 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void replacingDeletesOldFile() throws Exception {
-        var me = person(newCompanyCode(), "Replacer");
+        var me = person("Replacer");
         uploaded(me, png(200, 200));
         uploaded(me, png(200, 200));
 
@@ -162,7 +166,7 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void deleteFallsBack() throws Exception {
-        var me = person(newCompanyCode(), "Remover");
+        var me = person("Remover");
         var url = uploaded(me, png(200, 200));
 
         var res = me.client().delete("/api/me/avatar");
@@ -177,15 +181,15 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void superadminRemovesPhoto() throws Exception {
-        var code = newCompanyCode();
-        var admin = superadmin(code);
-        var worker = person(code, "Bad Photo");
-        var otherAdmin = superadmin(newCompanyCode());
+        var admin = superadmin();
+        var worker = person("Bad Photo");
+        var otherAdmin = superadmin();
+        moveToAnotherCompany(otherAdmin);
         uploaded(worker, png(200, 200));
 
+        // 挪到别的公司的管理员：会话作废，删不了
         var foreign = otherAdmin.client().delete("/api/admin/employees/" + worker.id() + "/avatar");
-        assertThat(foreign.status()).as(foreign.body()).isEqualTo(404);
-        assertThat(foreign.code()).isEqualTo("employee_not_found");
+        assertThat(foreign.status()).as(foreign.body()).isEqualTo(401);
         assertThat(avatarKey(worker.id())).isNotNull();
 
         var res = admin.client().delete("/api/admin/employees/" + worker.id() + "/avatar");
@@ -203,9 +207,8 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void employeeListShowsPhoto() throws Exception {
-        var code = newCompanyCode();
-        var admin = superadmin(code);
-        var worker = person(code, "Listed");
+        var admin = superadmin();
+        var worker = person("Listed");
         var url = uploaded(worker, png(200, 200));
 
         var list = admin.client().get("/api/admin/employees").json();
@@ -216,9 +219,8 @@ class AvatarTests extends IntegrationTest {
 
     @Test
     void changeReachesTeammates() throws Exception {
-        var code = newCompanyCode();
-        var me = person(code, "Live Photo");
-        var colleague = person(code, "Watcher");
+        var me = person("Live Photo");
+        var colleague = person("Watcher");
         sameTeam(me, colleague);
         var otherDevice = signedIn(me.login());
 
@@ -258,19 +260,24 @@ class AvatarTests extends IntegrationTest {
         return person.client().upload("PUT", "/api/me/avatar", name, type, content);
     }
 
-    private Person person(String code, String displayName) {
-        var username = "u" + UUID.randomUUID().toString().substring(0, 8);
-        var id = accounts.employee(code, username, uniqueEmail(username), displayName);
-        var login = username + "@" + code;
-        return new Person(id, signedIn(login), login);
+    /** kunzz 里一个员工，已经登录。 */
+    private Person person(String displayName) {
+        var email = uniqueEmail("u");
+        var id = accounts.employee(email, displayName);
+        return new Person(id, signedIn(email), email);
     }
 
-    private Person superadmin(String code) {
-        var username = "a" + UUID.randomUUID().toString().substring(0, 8);
-        var id = accounts.employee(code, username, uniqueEmail(username), "Admin " + username);
+    private Person superadmin() {
+        var email = uniqueEmail("admin");
+        var id = accounts.employee(email, "Admin " + email);
         accounts.makeSuperadmin(id);
-        var login = username + "@" + code;
-        return new Person(id, signedIn(login), login);
+        return new Person(id, signedIn(email), email);
+    }
+
+    /** 把已经登录的人挪到一家新公司（老数据里才有别的公司的人），他的会话下一个请求就作废。 */
+    private void moveToAnotherCompany(Person person) {
+        jdbc.sql("UPDATE users SET company_id = :c WHERE id = :id")
+            .param("c", accounts.company(newCompanyCode())).param("id", person.id()).update();
     }
 
     /** owner 建一个团队，other 用邀请链接加入。返回团队 id。 */

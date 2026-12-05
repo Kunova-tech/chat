@@ -40,7 +40,7 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
     },
     onWebSocketClose: () => {
       useConnection.setState({ status: everConnected ? 'offline' : 'connecting' })
-      // 连上过又断了：可能是被踢下线（停用、重发临时密码、公司停用）。问一次还登录着没有，没有就回登录页。
+      // 连上过又断了：可能是被踢下线（停用、重设密码）。问一次还登录着没有，没有就回登录页。
       // 只在每次断开后问一次；网络断了、服务器停了就什么都不做，照旧显示「重新连接中」
       if (everConnected && !checkedSinceConnect) {
         checkedSinceConnect = true

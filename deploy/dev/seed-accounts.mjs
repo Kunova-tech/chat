@@ -1,8 +1,9 @@
-// 本地开发用：准备两个测试账号（陈晨、王芳，都在 kunzz 公司），并把他们放进同一个团队。
-// 只能对本机的开发环境用（后端 + Mailpit 都在跑）。可以重复执行：
-// - 账号已经有了（比如开发库里的老账号，用邮箱登录）：只登录、找到团队，什么都不改。
-// - 全新的数据库：admin@dev（密码在 backend/data/dev-admin.properties）在 kunzz 建超级管理员陈晨（chenchen），
-//   王芳走申请、由陈晨批准（wangfang），两人从邮件里拿临时密码登录、改成下面 ACCOUNTS 里的密码，再建团队、邀请。
+// 本地开发用：准备两个测试账号（陈晨、王芳），并把他们放进同一个团队。
+// 只能对本机的开发环境用（后端 + Mailpit 都在跑），用户没要求时不要跑。可以重复执行：
+// - 账号已经有了：用邮箱登录，找到团队，什么都不改。
+// - 全新的数据库：admin@chat.test（密码在 backend/data/dev-admin.properties）用「添加员工」建陈晨，
+//   王芳走「申请 -> admin@chat.test 批准」；两人都从邮件里的设置密码链接设成下面 ACCOUNTS 里的密码，
+//   之后用邮箱和密码登录，再建团队、邀请。
 //
 //   node deploy/dev/seed-accounts.mjs
 //
@@ -14,13 +15,12 @@ const API = process.env.API ?? 'http://localhost:8080'
 const MAILPIT = process.env.MAILPIT ?? 'http://localhost:8025'
 const PUBLIC_URL = process.env.PUBLIC_URL ?? 'http://localhost:5173'
 const TEAM = '测试团队'
-const COMPANY = 'kunzz'
-const DEV_ADMIN = 'admin@dev'
+const DEV_ADMIN = 'admin@chat.test'
 const DEV_ADMIN_FILE = new URL('../../backend/data/dev-admin.properties', import.meta.url)
 
 export const ACCOUNTS = [
-  { username: 'chenchen', email: 'a@example.test', password: 'chat-test-a-2026', displayName: '陈晨' }, // 团队管理员
-  { username: 'wangfang', email: 'b@example.test', password: 'chat-test-b-2026', displayName: '王芳' }, // 团队成员
+  { email: 'a@example.test', password: 'chat-test-a-2026', displayName: '陈晨' }, // 团队管理员
+  { email: 'b@example.test', password: 'chat-test-b-2026', displayName: '王芳' }, // 团队成员
 ]
 
 /** 一个带 Cookie 的小客户端，相当于一台设备 */
@@ -52,7 +52,7 @@ function ok(res, what) {
   throw new Error(`${what}失败：${res.status} ${JSON.stringify(res.json)}`)
 }
 
-/** admin@dev 的密码：后端第一次启动时生成。只在内存里用 */
+/** admin@chat.test 的密码：后端第一次启动时生成。只在内存里用 */
 function devAdminPassword() {
   let text
   try {
@@ -66,8 +66,8 @@ function devAdminPassword() {
   return password
 }
 
-/** 从 Mailpit 里找 since 以后发给这个邮箱的登录信息邮件，取出用户名和临时密码。最多等 10 秒 */
-async function credentialsFromMail(email, since) {
+/** 从 Mailpit 里找 since 以后发给这个邮箱的设置密码邮件，取出链接里的 token。最多等 10 秒 */
+async function setupTokenFromMail(email, since) {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
     const query = encodeURIComponent(`to:"${email}"`)
@@ -75,35 +75,28 @@ async function credentialsFromMail(email, since) {
     for (const summary of list.messages ?? []) {
       if (new Date(summary.Created).getTime() < since - 5_000) continue
       const msg = await (await fetch(`${MAILPIT}/api/v1/message/${summary.ID}`)).json()
-      const username = /(?:用户名：|Username: )(\S+)/.exec(msg.Text)?.[1]
-      const tempPassword = /(?:临时密码：|Temporary password: )(\S+)/.exec(msg.Text)?.[1]
-      if (username && tempPassword) return { username, tempPassword }
+      const token = /\/set-password\?token=(\S+)/.exec(msg.Text)?.[1]
+      if (token) return token
     }
     await new Promise((r) => setTimeout(r, 300))
   }
-  throw new Error(`10 秒内 Mailpit 里没有发给 ${email} 的登录信息邮件（被限流的话清 Redis 的 chat:limit:mail:*）`)
+  throw new Error(`10 秒内 Mailpit 里没有发给 ${email} 的设置密码邮件（被限流的话清 Redis 的 chat:limit:mail:*）`)
 }
 
-/**
- * 登录已经有的账号：先用邮箱（开发库里的老账号没有用户名，只能用邮箱登录），
- * 不行再用「用户名@kunzz」（全新数据库里建的账号有用户名，邮箱就不能登录了）。都不行返回 null
- */
+/** 用邮箱和密码登录已经有的账号。登不上（没这个账号或密码不对）返回 null */
 async function signIn(account) {
-  for (const username of [account.email, `${account.username}@${COMPANY}`]) {
-    const d = device()
-    const res = await d.post('/api/auth/login', { username, password: account.password })
-    if (res.status === 200) return d
-    if (res.status !== 401 && res.status !== 429) ok(res, `登录 ${account.displayName} `)
-  }
+  const d = device()
+  const res = await d.post('/api/auth/login', { email: account.email, password: account.password })
+  if (res.status === 200) return d
+  if (res.status !== 401 && res.status !== 429) ok(res, `登录 ${account.displayName} `)
   return null
 }
 
-/** 用邮件里的临时密码登录，改成 ACCOUNTS 里的密码；新账号没同意过隐私说明的顺便同意（不然网页先停在同意页） */
+/** 用邮件里的链接设成 ACCOUNTS 里的密码（设好就登录了）；没同意过隐私说明的顺便同意（不然网页先停在同意页） */
 async function setOwnPassword(account, since) {
-  const { username, tempPassword } = await credentialsFromMail(account.email, since)
+  const token = await setupTokenFromMail(account.email, since)
   const d = device()
-  ok(await d.post('/api/auth/login', { username, password: tempPassword }), `用临时密码登录 ${account.displayName} `)
-  ok(await d.post('/api/me/password/initial', { newPassword: account.password }), `给 ${account.displayName} 设密码`)
+  ok(await d.post('/api/auth/password/set', { token, password: account.password }), `给 ${account.displayName} 设密码`)
   const me = ok(await d.get('/api/me'), '读取账号')
   if (!me.policyAccepted) {
     const policy = ok(await d.get('/api/privacy/policy'), '读取隐私说明版本')
@@ -112,53 +105,47 @@ async function setOwnPassword(account, since) {
   return d
 }
 
-/** 全新数据库：admin@dev 在 kunzz 建超级管理员陈晨 */
-async function createSuperadmin(account) {
-  const admin = device()
-  ok(await admin.post('/api/auth/login', { username: DEV_ADMIN, password: devAdminPassword() }), '以 admin@dev 登录')
-  const companies = ok(await admin.get('/api/platform/companies'), '读取公司列表')
-  const kunzz = companies.find((c) => c.code === COMPANY)
-  if (!kunzz) throw new Error(`没有 ${COMPANY} 公司：检查 Flyway 脚本是不是都跑过了`)
+/** 全新数据库：admin@chat.test 直接添加员工陈晨 */
+async function createAdminAccount(account) {
+  const boss = device()
+  ok(await boss.post('/api/auth/login', { email: DEV_ADMIN, password: devAdminPassword() }), '以 admin@chat.test 登录')
   const since = Date.now()
   ok(
-    await admin.post(`/api/platform/companies/${kunzz.id}/superadmins`, {
-      displayName: account.displayName,
-      email: account.email,
-      username: account.username,
-      locale: 'zh-CN',
-    }),
-    `在 ${COMPANY} 建超级管理员 ${account.displayName} `,
+    await boss.post('/api/admin/employees', { displayName: account.displayName, email: account.email, locale: 'zh-CN' }),
+    `添加员工 ${account.displayName} `,
   )
   return setOwnPassword(account, since)
 }
 
-/** 全新数据库：王芳申请加入 kunzz，由超级管理员批准 */
-async function applyAndApprove(account, superadmin) {
+/** 全新数据库：王芳申请加入，由 admin@chat.test 批准 */
+async function applyAndApprove(account) {
+  const boss = device()
+  ok(await boss.post('/api/auth/login', { email: DEV_ADMIN, password: devAdminPassword() }), '以 admin@chat.test 登录')
   const applicant = device()
   const policy = ok(await applicant.get('/api/privacy/policy'), '读取隐私说明版本')
   ok(
-    await applicant.post(`/api/companies/${COMPANY}/applications`, {
+    await applicant.post('/api/applications', {
       displayName: account.displayName,
       email: account.email,
       locale: 'zh-CN',
       policyVersion: policy.version,
     }),
-    `${account.displayName} 申请加入 ${COMPANY} `,
+    `${account.displayName} 提交申请`,
   )
-  const applications = ok(await superadmin.get('/api/admin/applications'), '读取申请列表')
+  const applications = ok(await boss.get('/api/admin/applications'), '读取申请列表')
   const application = applications.find((a) => a.email === account.email)
-  if (!application) throw new Error(`申请列表里没有 ${account.email}：这个邮箱在 ${COMPANY} 可能已经有账号了`)
+  if (!application) throw new Error(`申请列表里没有 ${account.email}：这个邮箱可能已经有账号了`)
   const since = Date.now()
   ok(
-    await superadmin.post(`/api/admin/applications/${application.id}/approve`, { username: account.username }),
+    await boss.post(`/api/admin/applications/${application.id}/approve`),
     `批准 ${account.displayName} `,
   )
   return setOwnPassword(account, since)
 }
 
 const [adminAccount, memberAccount] = ACCOUNTS
-const admin = (await signIn(adminAccount)) ?? (await createSuperadmin(adminAccount))
-const member = (await signIn(memberAccount)) ?? (await applyAndApprove(memberAccount, admin))
+const admin = (await signIn(adminAccount)) ?? (await createAdminAccount(adminAccount))
+const member = (await signIn(memberAccount)) ?? (await applyAndApprove(memberAccount))
 
 let team = ok(await admin.get('/api/teams'), '读取团队').find((t) => t.name === TEAM)
 if (!team) team = ok(await admin.post('/api/teams', { name: TEAM }), `建「${TEAM}」`)
@@ -171,4 +158,4 @@ if (!inMemberTeams) {
 }
 
 console.log(`完成：${ACCOUNTS.length} 个测试账号已就绪，都在「${TEAM}」里。`)
-console.log(`账号和密码见 deploy/dev/seed-accounts.mjs 顶部（老账号用邮箱登录，新建的用 用户名@${COMPANY}）。打开 ${PUBLIC_URL} 登录。`)
+console.log(`账号和密码见 deploy/dev/seed-accounts.mjs 顶部（用邮箱登录）。打开 ${PUBLIC_URL} 登录。`)

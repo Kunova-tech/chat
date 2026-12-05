@@ -9,7 +9,7 @@ const messageRow = (page: Page, text: string): Locator =>
   page.locator('.msg-scroll .msg', { hasText: text }).filter({ hasNot: page.locator('.quote', { hasText: text }) })
 
 test('two people chat in real time: message, mention, reaction, quote reply, edit, recall', async ({ browser, request }) => {
-  // 两个人都是 dev 公司的新员工（同一家公司才能互相邀请），名字带时间戳，不和上次跑的撞
+  // 两个人都是新申请的员工（都在 kunzz 里，能互相邀请），名字带时间戳，不和上次跑的撞
   const stamp = Date.now()
   const nameA = `陈晨 ${stamp}`
   const nameB = `王芳 ${stamp}`
@@ -18,7 +18,7 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
 
   // 陈晨：登录、建团队、生成邀请链接
   const a = await newDevice(browser)
-  await signInThroughUi(a.page, userA.username, userA.password)
+  await signInThroughUi(a.page, userA.email, userA.password)
   // 新账号先到欢迎页：可以用邀请链接加入，也可以自己建团队
   await expect(a.page.getByRole('heading', { name: `欢迎，${nameA}` })).toBeVisible()
   await a.page.getByRole('region', { name: '自己建一个团队' }).getByRole('link', { name: '创建团队' }).click()
@@ -30,7 +30,7 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
 
   // 王芳：另一台设备登录，在欢迎页粘贴邀请链接加入
   const b = await newDevice(browser)
-  await signInThroughUi(b.page, userB.username, userB.password)
+  await signInThroughUi(b.page, userB.email, userB.password)
   await expect(b.page.getByRole('heading', { name: `欢迎，${nameB}` })).toBeVisible()
   await b.page.getByRole('textbox', { name: '邀请链接' }).fill(invite.url)
   await b.page.getByRole('button', { name: '打开邀请' }).click()

@@ -28,11 +28,11 @@ test('upload, crop and remove an avatar photo', async ({ browser, request }) => 
   const userB = await newEmployee(request, nameB)
 
   const a = await newDevice(browser)
-  await signInThroughUi(a.page, userA.username, userA.password)
+  await signInThroughUi(a.page, userA.email, userA.password)
   const team = await api<{ id: string }>(a.page, 'POST', '/api/teams', { name: '头像团队' })
   const invite = await api<{ url: string }>(a.page, 'POST', `/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 24 })
   const b = await newDevice(browser)
-  await signInThroughUi(b.page, userB.username, userB.password)
+  await signInThroughUi(b.page, userB.email, userB.password)
   await api(b.page, 'POST', `/api/invites/${invite.url.split('/invite/')[1]}/accept`)
   await b.page.goto(`/t/${team.id}/members`)
   await expect(b.page.getByText(nameA)).toBeVisible()

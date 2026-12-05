@@ -2,18 +2,16 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import {
-  assignUsername,
   deleteEmployeeAvatar,
   disable,
   enable,
   renameEmployee,
-  resendPassword,
+  sendPasswordLink,
   setSuperadmin,
   useAdminAction,
   useEmployees,
   type Employee,
 } from '../api/admin'
-import { USERNAME } from '../api/platform'
 import { fieldError } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
@@ -21,10 +19,12 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
+import { AddEmployeeDialog } from './AddEmployeeDialog'
+import { ChangeEmailDialog } from './ChangeEmailDialog'
 
-/** 需要弹窗的操作：改名和补用户名要填东西，其余的会改权限、收回访问或删东西，先问一下 */
+/** 需要弹窗的操作：改名要填东西，其余的会改权限、发邮件、收回访问或删东西，先问一下（改邮箱和添加员工有自己的弹窗） */
 type Pending = {
-  kind: 'rename' | 'username' | 'resend' | 'disable' | 'makeSuperadmin' | 'removeSuperadmin' | 'deleteAvatar'
+  kind: 'rename' | 'link' | 'disable' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar'
   employee: Employee
 }
 
@@ -33,6 +33,8 @@ export function EmployeesTab() {
   const me = useMe().data!
   const employees = useEmployees()
   const [pending, setPending] = useState<Pending | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [emailOf, setEmailOf] = useState<Employee | null>(null)
   const [text, setText] = useState('')
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   // 所有操作共用一个：同一时间只会有一个在跑，错误显示在弹窗里（没有弹窗时显示在列表上面）
@@ -60,33 +62,21 @@ export function EmployeesTab() {
     switch (pending.kind) {
       case 'rename':
         return run(() => renameEmployee(e.id, text.trim()))
-      case 'username':
+      case 'link':
         return run(
-          () => assignUsername(e.id, text.trim().toLowerCase()),
-          (r) => {
-            const done = r as { username: string; mailSent: boolean }
-            setNotice(
-              done.mailSent
-                ? { text: t('admin.employees.assigned', { username: done.username }), tone: 'ok' }
-                : { text: t('admin.employees.assignedMailFailed'), tone: 'error' },
-            )
-          },
-        )
-      case 'resend':
-        return run(
-          () => resendPassword(e.id),
+          () => sendPasswordLink(e.id),
           (r) =>
             setNotice(
               (r as { mailSent: boolean }).mailSent
-                ? { text: t('admin.employees.resent', { email: e.email }), tone: 'ok' }
-                : { text: t('admin.applications.mailFailed'), tone: 'error' },
+                ? { text: t('admin.employees.linkSent', { email: e.email }), tone: 'ok' }
+                : { text: t('admin.employees.linkMailFailed'), tone: 'error' },
             ),
         )
       case 'disable':
         return run(() => disable(e.id))
-      case 'makeSuperadmin':
+      case 'makeAdmin':
         return run(() => setSuperadmin(e.id, true))
-      case 'removeSuperadmin':
+      case 'removeAdmin':
         return run(() => setSuperadmin(e.id, false))
       case 'deleteAvatar':
         return run(() => deleteEmployeeAvatar(e.id))
@@ -95,41 +85,47 @@ export function EmployeesTab() {
 
   const who = pending?.employee
   const name = who?.displayName ?? ''
+  // 没设过密码的发设置链接（旧链接作废），设过的发重设链接（不清密码、不踢下线）
+  const unset = who ? !who.passwordSet : false
   const titles: Record<Pending['kind'], string> = {
     rename: t('admin.employees.renameTitle', { name }),
-    username: t('admin.employees.assignTitle', { name }),
-    resend: t('admin.employees.resendTitle', { name }),
+    link: t(unset ? 'admin.employees.resendLinkTitle' : 'admin.employees.sendLinkTitle', { name }),
     disable: t('admin.employees.disableTitle', { name }),
-    makeSuperadmin: t('admin.employees.makeSuperadminTitle', { name }),
-    removeSuperadmin: t('admin.employees.removeSuperadminTitle', { name }),
+    makeAdmin: t('admin.employees.makeAdminTitle', { name }),
+    removeAdmin: t('admin.employees.removeAdminTitle', { name }),
     deleteAvatar: t('admin.employees.deleteAvatarTitle', { name }),
   }
   const confirmLabels: Record<Pending['kind'], string> = {
     rename: t('admin.employees.save'),
-    username: t('admin.employees.save'),
-    resend: t('admin.employees.resendConfirm'),
+    link: t('admin.employees.sendLinkConfirm'),
     disable: t('admin.employees.disableConfirm'),
-    makeSuperadmin: t('admin.employees.makeSuperadminConfirm'),
-    removeSuperadmin: t('admin.employees.removeSuperadminConfirm'),
+    makeAdmin: t('admin.employees.makeAdminConfirm'),
+    removeAdmin: t('admin.employees.removeAdminConfirm'),
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
   }
-  const dangerous = pending && ['resend', 'disable', 'removeSuperadmin', 'deleteAvatar'].includes(pending.kind)
-  // 补用户名：和服务器同样的规则，不合格就说出规则、不让提交
-  const newUsername = text.trim().toLowerCase()
-  const usernameBad = pending?.kind === 'username' && newUsername !== '' && !USERNAME.test(newUsername)
-  const saveBlocked =
-    (pending?.kind === 'rename' && !text.trim()) || (pending?.kind === 'username' && !USERNAME.test(newUsername))
-  const serverUsernameError = fieldError(act.error, 'username', t)
+  const dangerous = pending && ['disable', 'removeAdmin', 'deleteAvatar'].includes(pending.kind)
+  const saveBlocked = pending?.kind === 'rename' && !text.trim()
 
   const signInState = (e: Employee) =>
-    e.lastSignInAt === null
-      ? t('admin.employees.neverSignedIn')
-      : e.mustChangePassword
-        ? t('admin.employees.mustChange')
+    !e.passwordSet
+      ? t('admin.employees.noPassword')
+      : e.lastSignInAt === null
+        ? t('admin.employees.neverSignedIn')
         : t('admin.employees.lastSignIn', { time: formatDateTime(e.lastSignInAt, i18n.language) })
 
   return (
     <div>
+      <div className="admin-toolbar">
+        <Button
+          size="small"
+          onClick={() => {
+            setNotice(null)
+            setAdding(true)
+          }}
+        >
+          {t('admin.employees.add')}
+        </Button>
+      </div>
       <div role="status">
         {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}
       </div>
@@ -142,7 +138,6 @@ export function EmployeesTab() {
         <thead>
           <tr>
             <th scope="col">{t('admin.employees.name')}</th>
-            <th scope="col">{t('admin.employees.account')}</th>
             <th scope="col">{t('admin.employees.state')}</th>
             <th scope="col">
               <span className="visually-hidden">{t('common.actions')}</span>
@@ -168,14 +163,11 @@ export function EmployeesTab() {
                       </p>
                       <p className="admin-meta">{e.email}</p>
                       <p className="admin-badges">
-                        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.superadmin')}</span>}
+                        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
                         {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
                       </p>
                     </div>
                   </div>
-                </td>
-                <td data-label={t('admin.employees.account')} className="admin-wrap">
-                  {e.username ?? <span className="muted">{t('admin.employees.noUsername')}</span>}
                 </td>
                 <td data-label={t('admin.employees.state')} className="muted">
                   {signInState(e)}
@@ -184,24 +176,30 @@ export function EmployeesTab() {
                   <Button variant="quiet" size="small" {...row} onClick={() => open('rename', e)}>
                     {t('admin.employees.rename')}
                   </Button>
-                  {e.username === null && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('username', e)}>
-                      {t('admin.employees.assignUsername')}
-                    </Button>
-                  )}
-                  {e.username !== null && active && !isMe && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('resend', e)}>
-                      {t('admin.employees.resend')}
+                  <Button
+                    variant="quiet"
+                    size="small"
+                    {...row}
+                    onClick={() => {
+                      setNotice(null)
+                      setEmailOf(e)
+                    }}
+                  >
+                    {t('admin.employees.changeEmail')}
+                  </Button>
+                  {active && (
+                    <Button variant="quiet" size="small" {...row} onClick={() => open('link', e)}>
+                      {t(e.passwordSet ? 'admin.employees.sendLink' : 'admin.employees.resendLink')}
                     </Button>
                   )}
                   {active && !e.superadmin && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('makeSuperadmin', e)}>
-                      {t('admin.employees.makeSuperadmin')}
+                    <Button variant="quiet" size="small" {...row} onClick={() => open('makeAdmin', e)}>
+                      {t('admin.employees.makeAdmin')}
                     </Button>
                   )}
                   {e.superadmin && !isMe && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('removeSuperadmin', e)}>
-                      {t('admin.employees.removeSuperadmin')}
+                    <Button variant="quiet" size="small" {...row} onClick={() => open('removeAdmin', e)}>
+                      {t('admin.employees.removeAdmin')}
                     </Button>
                   )}
                   {e.avatarUrl && (
@@ -264,40 +262,40 @@ export function EmployeesTab() {
             onChange={(e) => setText(e.target.value)}
           />
         )}
-        {pending?.kind === 'username' && (
-          <div className="admin-form">
-            <label className="field-label" htmlFor="assign-username">
-              {t('admin.employees.assignLabel')}
-            </label>
-            <div className="admin-username-row">
-              <input
-                id="assign-username"
-                className="input"
-                value={text}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={usernameBad || serverUsernameError ? true : undefined}
-                aria-describedby="assign-username-rule assign-username-hint"
-                onChange={(e) => setText(e.target.value)}
-              />
-              <span className="admin-suffix">@{me.companyCode}</span>
-            </div>
-            <p id="assign-username-rule" className={usernameBad || serverUsernameError ? 'field-error' : 'field-hint'}>
-              {usernameBad ? t('admin.applications.invalid') : (serverUsernameError ?? t('admin.applications.invalid'))}
-            </p>
-            <p id="assign-username-hint" className="field-hint">
-              {t('admin.employees.assignHint', { code: me.companyCode })}
-            </p>
-          </div>
+        {pending?.kind === 'link' && (
+          <p className="dialog-text">
+            {t(unset ? 'admin.employees.resendLinkBody' : 'admin.employees.sendLinkBody', { email: who?.email })}
+          </p>
         )}
-        {pending?.kind === 'resend' && <p className="dialog-text">{t('admin.employees.resendBody', { email: who?.email })}</p>}
         {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
-        {pending?.kind === 'makeSuperadmin' && <p className="dialog-text">{t('admin.employees.makeSuperadminBody')}</p>}
-        {pending?.kind === 'removeSuperadmin' && <p className="dialog-text">{t('admin.employees.removeSuperadminBody')}</p>}
+        {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
+        {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
         {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
         <ErrorNotice error={act.error} />
       </Dialog>
+
+      <AddEmployeeDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        onDone={(r) =>
+          setNotice(
+            r.mailSent
+              ? { text: t('admin.addEmployee.added', { name: r.employee.displayName, email: r.employee.email }), tone: 'ok' }
+              : { text: t('admin.addEmployee.mailFailed', { name: r.employee.displayName }), tone: 'error' },
+          )
+        }
+      />
+      <ChangeEmailDialog
+        employee={emailOf}
+        onClose={() => setEmailOf(null)}
+        onDone={(r) =>
+          setNotice(
+            r.mailSent
+              ? { text: t('admin.changeEmail.done', { email: r.employee.email }), tone: 'ok' }
+              : { text: t('admin.changeEmail.mailFailed', { email: r.employee.email }), tone: 'error' },
+          )
+        }
+      />
     </div>
   )
 }

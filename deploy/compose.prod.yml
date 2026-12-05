@@ -39,7 +39,7 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
       PUSH_SUBJECT: ${PUSH_SUBJECT}
-      # 发信 SMTP 和第一个平台管理员（docs/runbook.md）。没设时用和后端一样的默认值（发到 localhost:1025，等于发不出去，所以正式环境一定要在 .env 里设）
+      # 发信 SMTP 和第一个管理员（docs/runbook.md）。没设时用和后端一样的默认值（发到 localhost:1025，等于发不出去，所以正式环境一定要在 .env 里设）
       MAIL_HOST: ${MAIL_HOST:-localhost}
       MAIL_PORT: ${MAIL_PORT:-1025}
       MAIL_USER: ${MAIL_USER:-}
@@ -48,10 +48,11 @@ services:
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
       MAIL_SSL: ${MAIL_SSL:-false}
+      # 第一个管理员的邮箱：kunzz 里没有能用的管理员时，这个邮箱已有账号就设成管理员，
+      # 没有就用下面的真名建一个，设密码链接发到这个邮箱。已经有管理员时什么都不做
       PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
-      # 全新的数据库：kunzz 还没有管理员时，用真名（和可选的用户名）建上面那个邮箱的账号，临时密码发到这个邮箱
+      # 第一个管理员的真名（要新建账号时必填）
       PLATFORM_ADMIN_NAME: ${PLATFORM_ADMIN_NAME:-}
-      PLATFORM_ADMIN_USERNAME: ${PLATFORM_ADMIN_USERNAME:-}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files

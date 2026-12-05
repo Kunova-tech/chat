@@ -85,13 +85,13 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
 
   // A 在浏览器里，建团队、发邀请；B 和 C 用接口加入（另外两台设备）
   const a = await newDevice(browser)
-  await signInThroughUi(a.page, userA.username, userA.password)
+  await signInThroughUi(a.page, userA.email, userA.password)
   const team = await api<{ id: string }>(a.page, 'POST', '/api/teams', { name: '长名字团队' })
   const devices: Awaited<ReturnType<typeof apiDevice>>[] = []
   for (const user of [userB, userC]) {
     const invite = await api<{ url: string }>(a.page, 'POST', `/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 24 })
     const device = await apiDevice()
-    await device.login(user.username, user.password)
+    await device.login(user.email, user.password)
     await device.post(`/api/invites/${invite.url.split('/invite/')[1]}/accept`)
     devices.push(device)
   }
@@ -122,7 +122,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
 
   // C 也在浏览器里登录，看自己（没有空格的名字）的个人资料
   const cPage = await newDevice(browser)
-  await signInThroughUi(cPage.page, userC.username, userC.password)
+  await signInThroughUi(cPage.page, userC.email, userC.password)
 
   const page = a.page
   const base = `/t/${team.id}`

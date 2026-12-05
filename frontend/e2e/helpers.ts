@@ -6,14 +6,14 @@ const MAILPIT = process.env.MAILPIT ?? 'http://localhost:8025'
 /** 接口地址：和页面同一个地址（Vite 转发 /api 给后端） */
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
 export const PASSWORD = 'e2e-password-2026'
-/** 开发用的平台管理员，也是 dev 公司的超级管理员（后端启动时建好，见 PlatformBootstrap） */
-export const DEV_ADMIN = 'admin@dev'
+/** 开发用的管理员（后端第一次启动时建好，密码在 backend/data/dev-admin.properties） */
+export const DEV_ADMIN = 'admin@chat.test'
 const DEV_ADMIN_FILE = fileURLToPath(new URL('../../backend/data/dev-admin.properties', import.meta.url))
 
 /** 每次跑都用新的邮箱，不受上次留下的数据影响 */
 export const uniqueEmail = (name: string) => `${name}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`
 
-/** admin@dev 的密码：后端第一次启动时生成在 backend/data/dev-admin.properties。只在内存里用，不打印 */
+/** admin@chat.test 的密码：后端第一次启动时生成在 backend/data/dev-admin.properties。只在内存里用，不打印 */
 export function devAdminPassword() {
   let text: string
   try {
@@ -28,24 +28,22 @@ export function devAdminPassword() {
 }
 
 /**
- * 从 Mailpit 里找发给这个邮箱的最新一封登录信息邮件，取出用户名和临时密码
- * （纯文本里一行一项：「用户名：hms@kunzz」「临时密码：…」，英文邮件是 Username: / Temporary password:）。
- * 最多等 10 秒。
+ * 从 Mailpit 里找发给这个邮箱的最新一封带「设置密码」链接的邮件，取出链接里的 token
+ * （纯文本里是 …/set-password?token=xxx）。最多等 10 秒。
  */
-export async function credentialsFromMail(request: APIRequestContext, email: string) {
+export async function setupLinkFromMail(request: APIRequestContext, email: string): Promise<string> {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
     const query = encodeURIComponent(`to:"${email}"`)
     const list = await (await request.get(`${MAILPIT}/api/v1/search?query=${query}&limit=5`)).json()
     for (const summary of list.messages ?? []) {
       const message = await (await request.get(`${MAILPIT}/api/v1/message/${summary.ID}`)).json()
-      const username = /(?:用户名：|Username: )(\S+)/.exec(message.Text)?.[1]
-      const tempPassword = /(?:临时密码：|Temporary password: )(\S+)/.exec(message.Text)?.[1]
-      if (username && tempPassword) return { username, tempPassword }
+      const token = /\/set-password\?token=(\S+)/.exec(message.Text)?.[1]
+      if (token) return token
     }
     await new Promise((r) => setTimeout(r, 250))
   }
-  throw new Error(`10 秒内 Mailpit 里没有发给 ${email} 的登录信息邮件（邮件限流的话清 Redis 的 chat:limit:mail:*）`)
+  throw new Error(`10 秒内 Mailpit 里没有发给 ${email} 的设置密码邮件（邮件限流的话清 Redis 的 chat:limit:mail:*）`)
 }
 
 /** 一个独立的接口客户端（自己的 Cookie），相当于另一台设备。写请求自动带 CSRF 令牌 */
@@ -66,70 +64,55 @@ export async function apiDevice() {
   return {
     get: <T>(path: string) => call<T>('GET', path),
     post: <T>(path: string, body?: unknown) => call<T>('POST', path, body ?? {}),
-    login: (username: string, password: string) =>
-      call<{ policyAccepted: boolean; mustChangePassword: boolean }>('POST', '/api/auth/login', { username, password }),
+    login: (email: string, password: string) =>
+      call<{ policyAccepted: boolean }>('POST', '/api/auth/login', { email, password }),
     dispose: () => context.dispose(),
   }
 }
 
-/** admin@dev 登录好的接口客户端 */
+/** admin@chat.test 登录好的接口客户端 */
 export async function devAdmin() {
   const admin = await apiDevice()
   await admin.login(DEV_ADMIN, devAdminPassword())
   return admin
 }
 
-/** 用邮件里的临时密码登录，把密码设成 PASSWORD；还没同意当前隐私说明的（平台建的超级管理员）顺便同意 */
-export async function setOwnPassword(request: APIRequestContext, email: string) {
-  const { username, tempPassword } = await credentialsFromMail(request, email)
+/** 用邮件里的链接把密码设成 PASSWORD（设好就登录了）；还没同意当前隐私说明的顺便同意 */
+export async function setOwnPassword(request: APIRequestContext, email: string): Promise<void> {
+  const token = await setupLinkFromMail(request, email)
   const device = await apiDevice()
-  await device.login(username, tempPassword)
-  await device.post('/api/me/password/initial', { newPassword: PASSWORD })
+  await device.post('/api/auth/password/set', { token, password: PASSWORD })
   const me = await device.get<{ policyAccepted: boolean }>('/api/me')
   if (!me.policyAccepted) {
     const policy = await device.get<{ version: string }>('/api/privacy/policy')
     await device.post('/api/me/consents', { policyVersion: policy.version })
   }
   await device.dispose()
-  return username
 }
 
-/**
- * dev 公司的新员工：申请 → admin@dev 批准（用户名 e + 时间戳后 8 位）→ 读邮件 → 临时密码登录 → 密码设成 PASSWORD。
- * 返回完整的登录名（e12345678@dev）
- */
+/** 公司里的新员工：申请 → admin@chat.test 批准 → 读邮件里的链接 → 密码设成 PASSWORD。用邮箱登录 */
 export async function newEmployee(request: APIRequestContext, displayName: string) {
   const email = uniqueEmail('e2e')
   const applicant = await apiDevice()
   const policy = await applicant.get<{ version: string }>('/api/privacy/policy')
-  await applicant.post('/api/companies/dev/applications', { displayName, email, locale: 'zh-CN', policyVersion: policy.version })
+  await applicant.post('/api/applications', { displayName, email, locale: 'zh-CN', policyVersion: policy.version })
   await applicant.dispose()
 
   const admin = await devAdmin()
   const applications = await admin.get<{ id: string; email: string }[]>('/api/admin/applications')
   const application = applications.find((a) => a.email === email)
   if (!application) throw new Error(`申请列表里没有 ${email}`)
-  // 几个测试文件同时跑，两个人可能在同一毫秒批准：用户名撞了（409）就隔一毫秒再试
-  for (let attempt = 1; ; attempt++) {
-    const name = `e${String(Date.now()).slice(-8)}`
-    try {
-      await admin.post(`/api/admin/applications/${application.id}/approve`, { username: name })
-      break
-    } catch (e) {
-      if (attempt >= 3 || !String(e).includes('→ 409')) throw e
-      await new Promise((r) => setTimeout(r, 1 + Math.random() * 20))
-    }
-  }
+  await admin.post(`/api/admin/applications/${application.id}/approve`)
   await admin.dispose()
 
-  const username = await setOwnPassword(request, email)
-  return { username, password: PASSWORD, email }
+  await setOwnPassword(request, email)
+  return { password: PASSWORD, email }
 }
 
-/** 在登录页用用户名和密码登录 */
-export async function signInThroughUi(page: Page, username: string, password: string) {
+/** 在登录页用邮箱和密码登录 */
+export async function signInThroughUi(page: Page, email: string, password: string) {
   await page.goto('/login')
-  await page.getByLabel('用户名').fill(username)
+  await page.getByLabel('邮箱').fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录' }).click()
   // 密码哈希比较慢，两个测试文件同时跑时登录要好几秒

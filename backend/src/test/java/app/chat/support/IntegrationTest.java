@@ -95,24 +95,24 @@ public abstract class IntegrationTest {
         return name + "-" + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
     }
 
-    /** kunzz 里一个还没有用户名的老账号（用邮箱登录），返回已登录的客户端。 */
+    /** kunzz 里一个员工，用邮箱登录，返回已登录的客户端。 */
     protected ApiClient signedUp(String email, String displayName) {
-        accounts.legacy(email, displayName);
+        accounts.employee(email, displayName);
         return signedIn(email);
     }
 
-    /** 用 {@link #PASSWORD} 登录，返回已登录的客户端。 */
-    protected ApiClient signedIn(String login) {
+    /** 用邮箱和 {@link #PASSWORD} 登录，返回已登录的客户端。 */
+    protected ApiClient signedIn(String email) {
         var client = client();
-        var response = client.post("/api/auth/login", Map.of("username", login, "password", PASSWORD));
-        assertThat(response.status()).as("login %s: %s", login, response.body()).isEqualTo(200);
+        var response = client.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        assertThat(response.status()).as("login %s: %s", email, response.body()).isEqualTo(200);
         return client;
     }
 
-    /** 公司里一个新员工（随机用户名 u + 8 位十六进制），用「用户名@公司ID」登录，返回已登录的客户端。 */
-    protected ApiClient employee(String companyCode, String displayName) {
-        var username = "u" + UUID.randomUUID().toString().substring(0, 8);
-        accounts.employee(companyCode, username, uniqueEmail(username), displayName);
-        return signedIn(username + "@" + companyCode);
+    /** kunzz 里一个新员工（随机邮箱），返回已登录的客户端。 */
+    protected ApiClient employee(String displayName) {
+        var email = uniqueEmail("u");
+        accounts.employee(email, displayName);
+        return signedIn(email);
     }
 }

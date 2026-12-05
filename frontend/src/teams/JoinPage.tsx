@@ -29,9 +29,6 @@ export function JoinPage() {
     return <Navigate to={`/login?next=${encodeURIComponent(here)}`} replace />
   }
 
-  // 还没设自己的密码：先去设，设好回到这个邀请
-  if (me.data?.mustChangePassword) return <Navigate to={`/set-password?next=${encodeURIComponent(here)}`} replace />
-
   if (me.isPending || preview.isPending || logout.isPending) {
     return (
       <AuthLayout>

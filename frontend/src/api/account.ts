@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, api, del, patch, post } from './client'
 import type { Me, Theme } from './types'
 import { disablePush } from '../notifications/push'
@@ -34,35 +34,43 @@ export function usePolicyVersion() {
   })
 }
 
-/** username 是「用户名@公司ID」；老账号还没有用户名时可以填邮箱 */
-export const forgotPassword = (username: string) => post<void>('/api/auth/password/forgot', { username })
+export const forgotPassword = (email: string) => post<void>('/api/auth/password/forgot', { email })
 export const resetPassword = (token: string, password: string) =>
   post<void>('/api/auth/password/reset', { token, password })
 
+/** 申请账号：不填密码，等管理员审核；批准后设置密码的链接发到邮箱 */
+export const applyForAccount = (body: { displayName: string; email: string; locale: 'zh-CN' | 'en'; policyVersion: string }) =>
+  post<void>('/api/applications', body)
+
+/** 设密码链接是不是还能用；能用时返回收信人的真名，页面用来打招呼。失效是 410 token_invalid */
+export const checkSetupLink = (token: string) => post<{ displayName: string }>('/api/auth/password/set/check', { token })
+
 /**
- * 登录成功后把用户放进缓存，页面马上知道已登录。
+ * 登录、设密码成功后把用户放进缓存，页面马上知道已登录。
  * 登录的不是缓存里那个人（比如上一个人被踢下线、没点退出）：先丢掉上一个人的所有缓存，
- * 不然换成别家公司的超级管理员时，会先闪一下上一个人的管理后台列表
+ * 不然会先闪一下上一个人的团队和管理后台列表
  */
+export function rememberSignedIn(client: QueryClient, me: Me) {
+  const before = client.getQueryData<Me | null>(meKey)
+  if (before?.id !== me.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+  client.setQueryData(meKey, me)
+  void client.invalidateQueries({ queryKey: ['teams'] })
+}
+
 export function useLogin() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { username: string; password: string }) => post<Me>('/api/auth/login', input),
-    onSuccess: (me) => {
-      const before = client.getQueryData<Me | null>(meKey)
-      if (before?.id !== me.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
-      client.setQueryData(meKey, me)
-      void client.invalidateQueries({ queryKey: ['teams'] })
-    },
+    mutationFn: (input: { email: string; password: string }) => post<Me>('/api/auth/login', input),
+    onSuccess: (me) => rememberSignedIn(client, me),
   })
 }
 
-/** 用临时密码登录后设自己的密码；成功后重新问一次「你是谁」，守卫就放行了 */
-export function useSetInitialPassword() {
+/** 用邮件里的链接设好密码，同时登录 */
+export function useSetPasswordWithLink() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (newPassword: string) => post<void>('/api/me/password/initial', { newPassword }),
-    onSuccess: () => client.invalidateQueries({ queryKey: meKey }),
+    mutationFn: (input: { token: string; password: string }) => post<Me>('/api/auth/password/set', input),
+    onSuccess: (me) => rememberSignedIn(client, me),
   })
 }
 

@@ -38,9 +38,8 @@
   min-width: 0;
 }
 
-/* 名字、邮箱、用户名都是别人填的，长了就换行，不撑破页面（名字用 .name-wrap） */
+/* 名字、邮箱都是别人填的，长了就换行，不撑破页面（名字用 .name-wrap） */
 .admin-meta,
-.admin-wrap,
 .admin-table td {
   overflow-wrap: anywhere;
 }
@@ -99,7 +98,7 @@
 
 .admin-card {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 20px;
   align-items: start;
   padding: 16px 18px;
@@ -107,28 +106,10 @@
   border-radius: var(--r-control);
 }
 
-.admin-username-row {
+.admin-toolbar {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.admin-username-row .input {
-  height: 40px;
-  min-width: 0;
-}
-
-.admin-suffix {
-  flex: none;
-  max-width: 45%;
-  color: var(--slate);
-  overflow-wrap: anywhere;
-}
-
-.admin-card-username .field-hint,
-.admin-card-username .field-error {
-  min-height: 1.4em;
-  margin-top: 6px;
+  justify-content: flex-end;
+  margin-bottom: 12px;
 }
 
 .admin-form {

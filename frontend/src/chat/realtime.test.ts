@@ -51,13 +51,9 @@ describe('realtime events', () => {
     qc.setQueryData<Me>(meKey, {
       id: 'u1',
       email: 'me@example.com',
-      username: 'me@kunzz',
       displayName: 'Me',
       companyName: 'Kunzz',
-      companyCode: 'kunzz',
-      mustChangePassword: false,
       role: 'employee',
-      platformAdmin: false,
       locale: 'zh-CN',
       theme: 'system',
       policyAccepted: true,

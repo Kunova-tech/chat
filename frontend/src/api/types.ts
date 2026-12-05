@@ -5,17 +5,11 @@ export type Theme = 'system' | 'dark' | 'light'
 
 export interface Me {
   id: string
+  /** 也是登录用的 */
   email: string
-  /** 完整的登录名「用户名@公司ID」，如 hms@kunzz。老账号还没有的是 null */
-  username: string | null
   displayName: string
   companyName: string
-  /** 公司ID（登录名 @ 后面那段）；老账号没有用户名时也有 */
-  companyCode: string
-  /** 用临时密码登录后必须先设自己的密码 */
-  mustChangePassword: boolean
   role: 'employee' | 'superadmin'
-  platformAdmin: boolean
   locale: 'zh-CN' | 'en'
   theme: Theme
   policyAccepted: boolean

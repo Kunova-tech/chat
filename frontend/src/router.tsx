@@ -1,14 +1,12 @@
-import type { RouteObject } from 'react-router'
+import { Navigate, type RouteObject } from 'react-router'
 import { AppShell } from './app/AppShell'
 import { RootLayout } from './app/RootLayout'
-import { GuestOnly, HomeRedirect, RequireAuth, RequirePlatformAdmin, RequireSuperadmin } from './app/guards'
+import { GuestOnly, HomeRedirect, RequireAuth, RequireSuperadmin } from './app/guards'
 import { AdminPage } from './admin/AdminPage'
-import { PlatformPage } from './platform/PlatformPage'
 import { ChatHome } from './chat/ChatHome'
 import { ConversationPage } from './chat/ConversationPage'
 import { ApplyPage } from './auth/ApplyPage'
 import { ConsentPage } from './auth/ConsentPage'
-import { FindCompanyPage } from './auth/FindCompanyPage'
 import { ForgotPasswordPage } from './auth/ForgotPasswordPage'
 import { LoginPage } from './auth/LoginPage'
 import { PrivacyPage } from './auth/PrivacyPage'
@@ -29,14 +27,14 @@ export const routes: RouteObject[] = [
     element: <RootLayout />,
     children: [
       { path: '/login', element: <GuestOnly><LoginPage /></GuestOnly> },
-      { path: '/join', element: <GuestOnly><FindCompanyPage /></GuestOnly> },
-      { path: '/join/:code', element: <GuestOnly><ApplyPage /></GuestOnly> },
+      { path: '/join', element: <GuestOnly><ApplyPage /></GuestOnly> },
+      { path: '/join/:code', element: <Navigate to="/join" replace /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/invite/:token', element: <JoinPage /> },
       { path: '/consent', element: <RequireAuth><ConsentPage /></RequireAuth> },
-      { path: '/set-password', element: <RequireAuth><SetPasswordPage /></RequireAuth> },
+      { path: '/set-password', element: <SetPasswordPage /> },
       { path: '/', element: <RequireAuth><HomeRedirect /></RequireAuth> },
       {
         element: <RequireAuth><AppShell /></RequireAuth>,
@@ -45,7 +43,6 @@ export const routes: RouteObject[] = [
           { path: '/profile', element: <ProfilePage /> },
           { path: '/welcome', element: <WelcomePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },
-          { path: '/platform', element: <RequirePlatformAdmin><PlatformPage /></RequirePlatformAdmin> },
           {
             path: '/t/:teamId',
             element: <TeamGate />,

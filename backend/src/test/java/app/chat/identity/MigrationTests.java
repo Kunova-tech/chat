@@ -2,7 +2,9 @@ package app.chat.identity;
 
 import app.chat.support.IntegrationTest;
 import app.chat.support.TestAccounts;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.springframework.core.io.ClassPathResource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -65,6 +67,54 @@ class MigrationTests extends IntegrationTest {
         var stored = jdbc.sql("SELECT display_name FROM users WHERE id = :id").param("id", id)
             .query(String.class).single();
         assertThat(stored).isEqualTo(name);
+    }
+
+    @Test
+    void setPasswordTokensAreAllowed() {
+        var userId = accounts.employee(uniqueEmail("tok"), "Tok");
+
+        insertToken(userId, "set_password");
+
+        assertThatThrownBy(() -> insertToken(userId, "bogus")).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** V9 里清临时密码的那句 UPDATE 在测试库上只跑过一次：把它从脚本里读出来再跑一遍。 */
+    @Test
+    void tempPasswordCleanupStatement() throws Exception {
+        var script = new String(new ClassPathResource("db/migration/V9__single_company.sql").getInputStream()
+            .readAllBytes(), StandardCharsets.UTF_8);
+        var update = java.util.Arrays.stream(script.split(";"))
+            .map(part -> part.replaceAll("(?m)^\\s*--.*$", "").trim())
+            .filter(part -> part.toUpperCase().startsWith("UPDATE USERS"))
+            .findFirst().orElseThrow();
+        var id = accounts.employee(uniqueEmail("temp"), "Temp");
+        // 像上线前刚拿到临时密码、还没改的人
+        jdbc.sql("""
+                UPDATE users SET must_change_password = true, temp_password_expires_at = now() + interval '1 hour'
+                WHERE id = :id
+                """)
+            .param("id", id).update();
+
+        jdbc.sql(update).update();
+
+        var cleaned = jdbc.sql("""
+                SELECT password_hash IS NULL AND NOT must_change_password AND temp_password_expires_at IS NULL
+                  FROM users WHERE id = :id
+                """)
+            .param("id", id).query(Boolean.class).single();
+        assertThat(cleaned).isTrue();
+    }
+
+    private void insertToken(UUID userId, String purpose) {
+        jdbc.sql("""
+                INSERT INTO user_tokens (id, user_id, purpose, token_hash, expires_at)
+                VALUES (:id, :user, :purpose, :hash, now() + interval '1 hour')
+                """)
+            .param("id", UUID.randomUUID())
+            .param("user", userId)
+            .param("purpose", purpose)
+            .param("hash", UUID.randomUUID().toString().replace("-", ""))
+            .update();
     }
 
     private UUID newCompany() {

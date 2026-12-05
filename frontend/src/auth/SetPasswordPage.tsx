@@ -1,52 +1,78 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
-import { useLogout, useMe, useSetInitialPassword } from '../api/account'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { checkSetupLink, useSetPasswordWithLink } from '../api/account'
 import { ApiError } from '../api/client'
-import { safeNext } from '../lib/format'
+import { errorMessage, fieldError } from '../lib/errors'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PasswordField } from '../ui/Field'
 import { AuthLayout, PanelHeading } from './AuthLayout'
 
-/** 用管理员发的临时密码登录后的第一站：先设一个自己的密码。服务器在这之前不让做别的事 */
+const isInvalidLink = (e: unknown) => e instanceof ApiError && e.status === 410
+
+/** 邮件里「设置密码」链接打开的页面（批准申请后、管理员重设密码后都走这里）：设好密码就直接登录。不需要先登录 */
 export function SetPasswordPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const me = useMe()
-  const [params] = useSearchParams()
-  const logout = useLogout()
-  const mutation = useSetInitialPassword()
+  const token = useSearchParams()[0].get('token') ?? ''
+  const check = useQuery({
+    queryKey: ['setup-link', token],
+    queryFn: () => checkSetupLink(token),
+    enabled: token !== '',
+    retry: false,
+    staleTime: Infinity,
+  })
+  const mutation = useSetPasswordWithLink()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const mismatch = confirm.length > 0 && confirm !== password
 
-  // 设好以后（或者本来就不用设）：「必须改密码」变成假，直接进应用
-  if (me.data && !me.data.mustChangePassword) return <Navigate to={safeNext(params.get('next'))} replace />
+  // 没有 token、链接过期，或者提交时发现在别的标签页已经用掉了
+  if (!token || isInvalidLink(check.error) || isInvalidLink(mutation.error)) {
+    return (
+      <AuthLayout>
+        <PanelHeading title={t('auth.setPassword.invalidTitle')} subtitle={t('auth.setPassword.invalidBody')} />
+        <Link to="/forgot-password" className="btn btn-primary btn-block">
+          {t('auth.setPassword.requestNew')}
+        </Link>
+      </AuthLayout>
+    )
+  }
+
+  if (check.isError) {
+    // 照实说：429 说几分钟后再试，没连上才说网络（errorMessage 里 network 也是一个错误码）
+    return (
+      <AuthLayout>
+        <PanelHeading title={errorMessage(check.error, t)} />
+        <Button block busy={check.isFetching} onClick={() => void check.refetch()}>
+          {t('common.retry')}
+        </Button>
+      </AuthLayout>
+    )
+  }
+
+  if (check.isPending) {
+    return (
+      <AuthLayout>
+        <PanelHeading title={t('common.loading')} />
+      </AuthLayout>
+    )
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    mutation.mutate(password, {
-      // 别处已经设过了：重新问一次「你是谁」，页面就会放行
-      onError: (err) => {
-        if (err instanceof ApiError && err.code === 'password_already_set') void me.refetch()
-      },
-    })
+    // 同意隐私的事交给 RequireAuth：去首页时没同意会被送去同意页
+    mutation.mutate({ token, password }, { onSuccess: () => navigate('/', { replace: true }) })
   }
 
-  const signOut = (
-    <Button
-      variant="quiet"
-      busy={logout.isPending}
-      onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
-    >
-      {t('common.signOut')}
-    </Button>
-  )
-
   return (
-    <AuthLayout topAction={signOut}>
-      <PanelHeading title={t('auth.setPassword.title')} subtitle={t('auth.setPassword.subtitle')} />
+    <AuthLayout>
+      <PanelHeading
+        title={t('auth.setPassword.title')}
+        subtitle={t('auth.setPassword.subtitle', { name: check.data.displayName })}
+      />
       <form className="form" onSubmit={submit} noValidate>
         <ErrorNotice error={mutation.error} />
         <PasswordField
@@ -55,6 +81,7 @@ export function SetPasswordPage() {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          error={fieldError(mutation.error, 'password', t)}
           autoFocus
         />
         <PasswordField

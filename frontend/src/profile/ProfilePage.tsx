@@ -36,8 +36,6 @@ export function ProfilePage() {
       </AvatarEditor>
 
       <dl className="profile-section profile-facts">
-        <dt>{t('profile.username')}</dt>
-        <dd>{me.username ?? <span className="profile-missing">{t('profile.noUsername')}</span>}</dd>
         <dt>{t('profile.company')}</dt>
         <dd>{me.companyName}</dd>
         <dt>{t('profile.email')}</dt>

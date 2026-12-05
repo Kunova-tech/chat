@@ -31,8 +31,10 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_POST = {
         "/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset",
-        // 新人在 /join/{公司ID} 申请加入公司
-        "/api/companies/*/applications",
+        // 设密码链接：查链接还有没有效、设密码（不用登录，设好就登录）
+        "/api/auth/password/set/check", "/api/auth/password/set",
+        // 新人在 /join 申请（不用填公司）
+        "/api/applications",
     };
 
     @Bean
@@ -43,7 +45,7 @@ public class SecurityConfig {
             .addFilterBefore(new InactiveAccountFilter(activeAccounts), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy", "/api/companies/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy").permitAll()
                 .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
                 .anyRequest().authenticated())
             .csrf(csrf -> csrf

@@ -26,7 +26,7 @@ class AccessRevokerTests {
 
     @Test
     void publishesEvenWhenSignOutFails() {
-        var revoker = new AccessRevoker(null, new Sessions(null, new BrokenSessions()), published::add);
+        var revoker = new AccessRevoker(new Sessions(null, new BrokenSessions()), published::add);
         var userId = UUID.randomUUID();
 
         assertThatCode(() -> revoker.revoke(userId)).doesNotThrowAnyException();
@@ -36,12 +36,12 @@ class AccessRevokerTests {
 
     @Test
     void signOutFailureLogsWhoButNotWhy(CapturedOutput output) {
-        var revoker = new AccessRevoker(null, new Sessions(null, new BrokenSessions()), published::add);
+        var revoker = new AccessRevoker(new Sessions(null, new BrokenSessions()), published::add);
         var userId = UUID.randomUUID();
 
         revoker.revoke(userId);
 
-        // 停用公司时一次收很多人：日志里要有是谁，但不记异常的内容
+        // 日志里要有是谁，但不记异常的内容
         assertThat(output.getOut()).contains("Signing out revoked user " + userId + " failed")
             .contains(IllegalStateException.class.getName())
             .doesNotContain("redis down");
@@ -49,7 +49,7 @@ class AccessRevokerTests {
 
     @Test
     void afterCommitFailureDoesNotEscape() {
-        var revoker = new AccessRevoker(null, new Sessions(null, new BrokenSessions()), published::add);
+        var revoker = new AccessRevoker(new Sessions(null, new BrokenSessions()), published::add);
         var userId = UUID.randomUUID();
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -67,7 +67,7 @@ class AccessRevokerTests {
 
     @Test
     void listenerFailureDoesNotEscape() {
-        var revoker = new AccessRevoker(null, new Sessions(null, new BrokenSessions()), event -> {
+        var revoker = new AccessRevoker(new Sessions(null, new BrokenSessions()), event -> {
             throw new IllegalStateException("listener down");
         });
 

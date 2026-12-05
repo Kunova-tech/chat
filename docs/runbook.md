@@ -24,7 +24,7 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
 5. `cp deploy/.env.example deploy/.env && chmod 600 deploy/.env`，按注释填：`DOMAIN`、`REGISTRY`、`APP_TAG`（填 `main-<完整提交号>`，
    要和第 4 步取到的提交一致）、`COMPOSE_FILE`（见下面「单独一台还是共用」）、`POSTGRES_PASSWORD`（`openssl rand -hex 32`；
    只在数据库第一次启动时生效，以后要换得进 psql 用 `ALTER USER`）、VAPID（`.env.example` 里有生成命令）、`PUSH_SUBJECT`、
-   发信 SMTP 和第一个平台管理员（下面两节）。核对时只看键名和长度，别把值打到屏幕上：`awk -F= '!/^#/ && NF{print $1, length($2)}' .env`。
+   发信 SMTP 和第一个管理员（下面两节）。核对时只看键名和长度，别把值打到屏幕上：`awk -F= '!/^#/ && NF{print $1, length($2)}' .env`。
 6. 域名 A 记录指向 VPS。
 7. `cd /opt/chat/deploy && docker compose pull && docker compose up -d`。
 8. 在 GitHub Actions 里重跑最新那次 Deploy，确认自动部署这条路也通（推这个提交时 `/opt/chat` 还没建，那次会失败，不会自己重来）。
@@ -60,37 +60,37 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
     `docker compose exec redis redis-cli --scan --pattern 'chat:limit:*'` 里是自己的公网 IP，不是 172.x 这类内网地址。
 - 退回去：`cd /opt/chat/deploy && docker compose down`。数据卷还在；加 `-v` 会删掉数据库，别加。
 
-## 平台管理员
+## 管理员
 
-平台管理员管整台服务器：在 `/platform` 建公司、停用 / 恢复公司、给公司指定超级管理员、给超级管理员改邮箱和重发临时密码。
+只有一种管理员（接口里的角色值叫 `superadmin`）：在 `/admin` 里批准申请、直接添加员工、改名和邮箱、发设置密码链接、停用和恢复、指定或取消管理员。
+没有平台后台，也没有第二家公司（ADR-0018）。
 
-- **正式环境**：
-  - `SPRING_PROFILES_ACTIVE=prod`（`deploy/compose.prod.yml` 里已经写好）：关掉开发用的平台管理员 `admin@dev`
+- **第一个管理员（正式环境）**：
+  - `SPRING_PROFILES_ACTIVE=prod`（`deploy/compose.prod.yml` 里已经写好）：关掉开发用的管理员 `admin@chat.test`
     （prod 配置里 `chat.dev-admin.enabled` 是 false，就算误设成 true，代码在 prod 下也不建）。
-  - 在 `deploy/.env` 里设 `PLATFORM_ADMIN_EMAIL=你在 kunzz 里的账号邮箱`：每次启动时找 kunzz 里这个邮箱、状态是能用的账号，
-    设成平台管理员和 kunzz 的超级管理员。重复启动不出错；找不到账号只在日志里记一条警告（不写邮箱），启动照常。
-  - 全新的数据库里还没有这个账号：再设 `PLATFORM_ADMIN_NAME=真名`（必填）和 `PLATFORM_ADMIN_USERNAME=用户名`（可不填，按真名建议），
-    启动时自动建这个账号（kunzz 的超级管理员 + 平台管理员），临时密码发到 `PLATFORM_ADMIN_EMAIL`。kunzz 里已经有能用的超级管理员
-    或平台管理员时不建。日志只写用户 id、登录名和 `mailSent`，不写邮箱和密码。他还没登录过时，临时密码过期了或者邮件没发出去，
-    下次启动会换一个新的再发（所以先把 SMTP 配好；发不出去就修好 SMTP 再重启一次）。
-  改完在 `deploy/` 里 `docker compose up -d` 重启后端，用这个账号登录后就能用平台后台（`/platform`）。
-  以后再加平台管理员也是改这个变量（只能一个邮箱）。去掉变量不会取消已经设上的平台管理员；这一版没有取消平台管理员的界面，
-  真要取消，先把 `PLATFORM_ADMIN_EMAIL` 改掉或去掉（不然下次启动又设回去），确认还有别的平台管理员，再改库：
-  在 `deploy/` 里 `docker compose exec postgres psql -U chat -d chat -c "UPDATE users SET platform_admin = false WHERE id = '<账号 id>';"`。
-  改错了就没人能进平台后台，只能再用 `PLATFORM_ADMIN_EMAIL` 设回来。
-- **开发和 e2e**：后端启动时自动建公司 `dev`（名字 Dev）和账号 `admin@dev`（平台管理员 + dev 的超级管理员）。
+  - 在 `deploy/.env` 里设 `PLATFORM_ADMIN_EMAIL=管理员的邮箱` 和 `PLATFORM_ADMIN_NAME=真名`（名字沿用以前的，不用改）。
+    它们**只在 kunzz 没有能用的管理员时**才起作用：这个邮箱已经有能用的账号，就把它设成管理员；没有账号，就新建一个
+    （没有密码，设密码链接发到这个邮箱，72 小时有效）。已经有管理员时启动什么都不做，也不会把取消了管理员身份的人再设回去。
+  - 这个账号还没设密码、链接过期了或者邮件没发出去，下次启动会再发一封（所以先配好 SMTP；发不出去就修好再重启一次）。
+    日志只写用户 id 和 `mailSent`，不写邮箱。
+  - 改完在 `deploy/` 里 `docker compose up -d` 重启后端。`PLATFORM_ADMIN_USERNAME` 不用了，`.env` 里还有的话删掉。
+- **所有管理员都进不来了（恢复办法）**：管理员都被停用或取消了，或者唯一的管理员忘了邮箱。
+  把 `PLATFORM_ADMIN_EMAIL`（和 `PLATFORM_ADMIN_NAME`）设成要当管理员的人的邮箱，重启后端：有账号的恢复成能用的管理员，没有账号的新建，
+  设密码链接发到这个邮箱。恢复好以后可以留着这两个变量，库里有管理员时它们不起作用。不用手写 SQL。
+- **开发和 e2e**：后端启动时自动建 kunzz 里的管理员 `admin@chat.test`。
   密码第一次启动时随机生成，写在 `backend/data/dev-admin.properties`（已被 .gitignore，不要提交、不要贴到聊天里），
   以后每次启动都把账号的密码设回这个文件里的值。删掉这个文件，下次启动换一个新密码。
   e2e 和种子脚本读这个文件登录；后端测试用的是 `backend/build/test-dev-admin.properties`。
-- **停用公司**：这家公司所有人马上退出、不能登录，申请链接（`/join/<公司ID>`）失效；恢复后用原来的密码登录（单独停用的员工还是停用的）。
-  不能停用自己账号所在的公司，也不能停用有平台管理员的公司（平台管理员之间不能互相关在外面）。
+- **有人收不到设密码的链接**：链接 72 小时有效、只能用一次，打开不算用掉。过期了或者邮件丢了，本人在登录页点「忘记密码」就能再拿一封
+  （从没设过密码的人也行），或者管理员在员工页点「发设置密码链接」。管理员改了某人的邮箱，没设过密码的人新链接会发到新邮箱，
+  设过密码的人密码不变，旧邮箱收到一封通知。
 - **入职日、同一个办公室 IP**：申请、忘记密码共用「每个 IP 每小时 30 封邮件」的额度，登录失败也按 IP 计数（20 次锁 15 分钟）。
   一个办公室的人都从同一个公网 IP 出去，集中申请或登录时可能回 429「尝试次数太多」。确认不是有人在乱试以后，清掉限流计数：
   在 `deploy/` 里 `docker compose exec redis sh -c "redis-cli --scan --pattern 'chat:limit:*' | xargs -r redis-cli DEL"`。
 
 ## 配置发信 SMTP
 
-批准申请、重发临时密码、忘记密码都要发邮件。开发时发到 Mailpit（不用配）；正式环境用自己的邮箱账号。
+批准申请、添加员工、发设置密码链接、忘记密码都要发邮件。开发时发到 Mailpit（不用配）；正式环境用自己的邮箱账号。
 账号和密码只写在 VPS 上的 `deploy/.env`（`chmod 600`），不要进仓库、不要贴到聊天里。
 `deploy/.env.example` 里有这几项的空位，`compose.prod.yml` 会把它们传给后端容器。
 
@@ -117,28 +117,30 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 - 465 端口：`MAIL_SSL=true`、`MAIL_STARTTLS=false`（一连上就加密）。端口和这两项对不上，每封邮件都会等 10 秒超时、发不出去。
 
 改完重启后端：在 `deploy/` 里 `docker compose up -d`。
-邮件发不出去时，管理后台的操作照样生效，界面会提示「邮件没发出去」，修好配置后点「重发临时密码」。
+邮件发不出去时，管理后台的操作照样生效，界面会提示「邮件没发出去」，修好配置后点「发设置密码链接」。
 
-## 第一家公司和第一个 IT 管理员（新服务器）
+## 第一个管理员（新服务器）
 
-1. 第一次启动后端时 Flyway 会建好公司 `kunzz`（V8 脚本），不用手动建。
-2. `SPRING_PROFILES_ACTIVE=prod` 已经在 `deploy/compose.prod.yml` 里写好（关掉开发用的 `admin@dev`），不用设。
-   先配好 SMTP（上一节）：第一个 IT 管理员的临时密码靠邮件送到。
-3. 在 `deploy/.env` 里设 IT 管理员的邮箱和真名（用户名可以不填，按真名建议，比如 HONG MING SOON → hms）：
+1. 第一次启动后端时 Flyway 会建好公司 `kunzz`（V8 脚本），不用手动建；这是唯一的一家公司。
+2. `SPRING_PROFILES_ACTIVE=prod` 已经在 `deploy/compose.prod.yml` 里写好（关掉开发用的 `admin@chat.test`），不用设。
+   先配好 SMTP（上一节）：第一个管理员的设密码链接靠邮件送到。
+3. 在 `deploy/.env` 里设管理员的邮箱和真名：
    ```
-   PLATFORM_ADMIN_EMAIL=it管理员的邮箱
+   PLATFORM_ADMIN_EMAIL=管理员的邮箱
    PLATFORM_ADMIN_NAME="HONG MING SOON"
-   PLATFORM_ADMIN_USERNAME=
    ```
    `DOMAIN` 也要填对：邮件和邀请链接里的网址是 `https://<DOMAIN>`（compose 里的 `PUBLIC_URL`）。
-4. 启动（或重启）后端。全新的数据库：自动建好这个账号（kunzz 的超级管理员 + 平台管理员），登录信息（`用户名@kunzz` 和临时密码）
-   发到那个邮箱，日志里有一行 `Platform admin created from PLATFORM_ADMIN_EMAIL: user … (hms@kunzz), mailSent=true`。
-   `mailSent=false` 就是邮件没发出去：修好 SMTP 再重启一次，会换一个新的临时密码再发。
-   从现有数据库升级上来的：老账号本来就在 kunzz 里，这一步只把这个邮箱的账号设成平台管理员和超级管理员，不新建。
-5. 用邮件里的用户名和临时密码登录，先设自己的密码，再进 `/admin` 审核员工申请，或进 `/platform` 建新公司并指定它的第一个超级管理员
-   （临时密码会发到那个人的邮箱）。以后别的公司和超级管理员都在 `/platform`、`/admin` 里建，不用改库。
-6. HR 只要把公司 ID（比如 `kunzz`）告诉新人：新人在登录页点「申请账号」，填公司 ID，确认公司名字，再填真名和邮箱申请；
-   直接打开 `https://<域名>/join/<公司ID>` 也行。批准后新人收到用户名和临时密码，第一次登录改密码。
+4. 启动（或重启）后端。全新的数据库：自动建好这个账号（管理员，没有密码），设密码链接发到那个邮箱，日志里有一行
+   `First admin created from PLATFORM_ADMIN_EMAIL: user …, mailSent=true`。`mailSent=false` 就是邮件没发出去：修好 SMTP 再重启一次，会再发一封。
+   从现有数据库升级上来的：kunzz 里已经有管理员时这一步什么都不做。
+5. 点邮件里的链接设自己的密码，设好就登录进去了；再进 `/admin` 批准员工申请或直接添加员工。
+6. 新人进来有两种方式：HR 把 `https://<域名>/join` 告诉他（或让他在登录页点「申请账号」），填真名和邮箱申请，管理员批准；
+   或者管理员在「员工」页点「添加员工」填真名和邮箱。两种方式新人都收到设密码链接，点开设好密码就登录进去，不用公司 ID 和用户名。
+7. 从有临时密码的旧版本升级上来：还没改临时密码的人，临时密码已经作废。让他们在登录页点「忘记密码」，或者管理员点「发设置密码链接」。
+   上线前先在服务器上只读查一次 `companies` 和各公司的账号数（`docker compose exec postgres psql -U chat -d chat -c "SELECT c.code, count(u.id) FROM companies c LEFT JOIN users u ON u.company_id = c.id GROUP BY c.code;"`），
+   只有 kunzz 有账号才上线；有别家公司的真实账号先停下来问清楚，他们升级后登录不了。
+   同一次只读检查里再查管理员：`docker compose exec postgres psql -U chat -d chat -c "SELECT count(*) FROM users WHERE platform_admin AND company_role IS DISTINCT FROM 'superadmin';"`，
+   结果必须是 0（以前的平台管理员都已经是 kunzz 的管理员）；不是 0 就先停下来，把这些人在库里处理好再上线。
 
 ## 清空开发数据
 
@@ -151,8 +153,8 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 4. 清上传的文件和头像：删 `backend/data/files/` 和 `backend/data/avatars/` 里的内容。
 5. 清 Redis：`docker compose -f deploy/compose.dev.yml exec redis redis-cli FLUSHALL`（会话、限流都在里面）。
 6. 清 Mailpit：打开 http://localhost:8025 点 Delete all。
-7. 重新启动后端：Flyway 重建所有表，开发用的 `admin@dev` 和公司 `dev` 回来（密码还是 `backend/data/dev-admin.properties` 里那个）。
-   种子账号不会自动回来，需要时再跑 `deploy/dev/seed-accounts.mjs`。登录开发环境用 `admin@dev`，密码在 `backend/data/dev-admin.properties`。
+7. 重新启动后端：Flyway 重建所有表，开发用的管理员 `admin@chat.test` 回来（密码还是 `backend/data/dev-admin.properties` 里那个）。
+   种子账号不会自动回来，需要时再跑 `deploy/dev/seed-accounts.mjs`。登录开发环境用 `admin@chat.test`，密码在 `backend/data/dev-admin.properties`。
 
 ## 发布
 

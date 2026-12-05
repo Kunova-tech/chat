@@ -15,14 +15,8 @@ export class ApiError extends Error {
   }
 }
 
-/** 任何接口回「必须先改密码」（403 password_change_required）时调用；由 RootLayout 登记，用来把过期的标签页送去改密码 */
-let onPasswordChangeRequired: (() => void) | null = null
-export function setPasswordChangeHandler(handler: (() => void) | null) {
-  onPasswordChangeRequired = handler
-}
-
 /**
- * 登录以后的接口回 401（会话没了：被停用、被重发临时密码、公司停用、过期）时调用；由 RootLayout 登记，
+ * 登录以后的接口回 401（会话没了：被停用、被重设密码、过期）时调用；由 RootLayout 登记，
  * 用来把开着的标签页送回登录页。登录、找回密码这些 /api/auth/ 接口回 401 是正常的答案，不算；
  * GET /api/me 自己就会把「没登录」交给守卫，也不算
  */
@@ -65,7 +59,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     const retry = res.headers.get('Retry-After')
-    if (res.status === 403 && body.code === 'password_change_required') onPasswordChangeRequired?.()
     if (res.status === 401 && kicksOut(path, method)) onUnauthenticated?.()
     throw new ApiError(res.status, body.code ?? 'unknown', body.fields ?? {}, retry ? Number(retry) : undefined)
   }

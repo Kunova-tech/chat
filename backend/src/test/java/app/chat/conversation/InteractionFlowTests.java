@@ -239,7 +239,7 @@ class InteractionFlowTests extends IntegrationTest {
     void pinningIsPersonalAndSyncsAcrossMyDevices() throws Exception {
         var t = team();
         var otherDevice = client();
-        otherDevice.post("/api/auth/login", Map.of("username", t.member().get("/api/me").json().path("email").asString(),
+        otherDevice.post("/api/auth/login", Map.of("email", t.member().get("/api/me").json().path("email").asString(),
             "password", PASSWORD));
 
         try (var otherSocket = StompTestClient.connect(port, otherDevice)) {
@@ -256,10 +256,10 @@ class InteractionFlowTests extends IntegrationTest {
     void profileChangesReachTeammatesAndMyOtherDevices() throws Exception {
         var t = team();
         var otherDevice = client();
-        otherDevice.post("/api/auth/login", Map.of("username", t.member().get("/api/me").json().path("email").asString(),
+        otherDevice.post("/api/auth/login", Map.of("email", t.member().get("/api/me").json().path("email").asString(),
             "password", PASSWORD));
 
-        // 名字自己不能改，只有超级管理员能改：让团队管理员同时是公司的超级管理员
+        // 名字自己不能改，只有管理员能改：让团队管理员同时是公司的管理员
         accounts.makeSuperadmin(UUID.fromString(t.adminId()));
 
         try (var adminSocket = StompTestClient.connect(port, t.admin());

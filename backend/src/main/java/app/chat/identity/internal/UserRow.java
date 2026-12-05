@@ -4,8 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * users 表的一行。username 是登录名 @ 前面那段，老账号可能还没有；
- * companyRole 为空或 superadmin；mustChangePassword 为真表示还在用临时密码。
+ * users 表的一行。username 是以前「用户名@公司ID」登录时留下的，现在用邮箱登录，新代码不再用（老账号可能还有值）；
+ * companyRole 为空或 superadmin（管理员）；mustChangePassword、tempPasswordExpiresAt 是临时密码时留下的字段，新代码不再用。
+ * 表里的 platform_admin 也是以前留下的，只有一种管理员了，这里不再读。
  * avatarKey 是头像照片的文件名（AvatarStorage 里，带版本号），没有照片时为空。
  */
 record UserRow(
@@ -20,7 +21,6 @@ record UserRow(
     String username,
     AccountStatus status,
     String companyRole,
-    boolean platformAdmin,
     boolean mustChangePassword,
     Instant tempPasswordExpiresAt,
     Instant lastSignInAt,

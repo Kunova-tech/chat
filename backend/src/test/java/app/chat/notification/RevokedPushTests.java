@@ -29,12 +29,11 @@ class RevokedPushTests extends IntegrationTest {
 
     @Test
     void disabledEmployeeGetsNoPushAndLosesSubscriptions() throws Exception {
-        var code = "acme-" + UUID.randomUUID().toString().substring(0, 8);
-        var admin = person(code, "Admin");
+        var admin = person("Admin");
         accounts.makeSuperadmin(admin.id());
-        var sender = person(code, "Sender");
-        var receiver = person(code, "Receiver");
-        var witness = person(code, "Witness");
+        var sender = person("Sender");
+        var receiver = person("Receiver");
+        var witness = person("Witness");
         var teamId = sender.client().post("/api/teams", Map.of("name", "Push")).json().path("id").asString();
         join(sender, teamId, receiver);
         join(sender, teamId, witness);
@@ -66,10 +65,10 @@ class RevokedPushTests extends IntegrationTest {
         assertThat(pushes.to(lateEndpoint)).isEmpty();
     }
 
-    private Person person(String code, String displayName) {
-        var username = "u" + UUID.randomUUID().toString().substring(0, 8);
-        var id = accounts.employee(code, username, uniqueEmail(username), displayName);
-        return new Person(id, signedIn(username + "@" + code));
+    private Person person(String displayName) {
+        var email = uniqueEmail("u");
+        var id = accounts.employee(email, displayName);
+        return new Person(id, signedIn(email));
     }
 
     private static void join(Person owner, String teamId, Person member) {

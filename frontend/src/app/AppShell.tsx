@@ -9,7 +9,7 @@ import { Avatar } from '../ui/Avatar'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { ConversationList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
-import { LinkIcon, LogOutIcon, PlatformIcon, PlusIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { LinkIcon, LogOutIcon, PlusIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
@@ -66,7 +66,6 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
   const logout = useLogout()
   const navigate = useNavigate()
   const onAdmin = useMatch('/admin') !== null
-  const onPlatform = useMatch('/platform') !== null
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
       <Link to="/" className="rail-logo" aria-label={t('app.name')}>
@@ -103,17 +102,6 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
             aria-current={onAdmin ? 'page' : undefined}
           >
             <ShieldIcon />
-          </Link>
-        )}
-        {me.data?.platformAdmin && (
-          <Link
-            to="/platform"
-            className="icon-button"
-            title={t('platform.open')}
-            aria-label={t('platform.open')}
-            aria-current={onPlatform ? 'page' : undefined}
-          >
-            <PlatformIcon />
           </Link>
         )}
         <LanguageMenu />
