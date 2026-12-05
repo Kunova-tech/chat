@@ -10,8 +10,14 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
 2. 装 Docker 和 restic。
 3. 建目录（`/opt` 归 root，要 sudo）。上传文件的目录交给容器里的后端用户 10001：
    `sudo install -d -o <部署用户> -g <部署用户> /opt/chat /opt/chat/data /opt/chat/data/desktop /opt/chat/data/backups && sudo install -d -o 10001 -g 10001 /opt/chat/data/files`。
-4. 取代码。目录里已经有 `data/`，不能直接 clone，用 init + fetch：
-   `cd /opt/chat && git init -q && git remote add origin https://github.com/kunzzit01/chat.git && git fetch -q origin main && git checkout -q --detach FETCH_HEAD`。
+4. 取代码。仓库是私有的，服务器用一把**只读**的部署钥匙拉代码（不用任何人的 GitHub 账号）：
+   - 部署用户下生成：`ssh-keygen -t ed25519 -N "" -C "chat-vps deploy (read-only)" -f ~/.ssh/github_chat_deploy`，
+     `~/.ssh/config` 加 `Host github.com` / `IdentityFile ~/.ssh/github_chat_deploy` / `IdentitiesOnly yes`；
+     `ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts`，用 `ssh-keygen -lf` 看指纹，和 GitHub 文档公布的对一下。
+   - 公钥（`.pub`）加到仓库 Settings → Deploy keys，**不勾** Allow write access（列表里显示 Read-only）。`ssh -T git@github.com` 回 `Hi kunzzit01/chat!` 就通了。
+   - 目录里已经有 `data/`，不能直接 clone，用 init + fetch：
+     `cd /opt/chat && git init -q && git remote add origin git@github.com:kunzzit01/chat.git && git fetch -q origin main && git checkout -q --detach FETCH_HEAD`。
+   - 镜像在 ghcr.io 上是公开的，拉镜像不用登录；哪天改成私有，服务器要先 `docker login ghcr.io`（只给 read:packages 的令牌）。
    以后由 GitHub 的部署脚本把它切到每次部署的提交（detached HEAD），**不要在服务器上 `git pull` 或改仓库里的文件**。
    记下提交号 `git rev-parse HEAD`，并在 GitHub Actions 里确认这个提交的 Deploy 运行中 `images` 已经成功（镜像推完了才拉得到）。
    正式环境用标签：`git fetch -q origin tag vX.Y.Z && git checkout -q --detach vX.Y.Z`，下一步的 `APP_TAG` 填 `vX.Y.Z`。
