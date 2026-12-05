@@ -19,6 +19,8 @@ export interface Me {
   locale: 'zh-CN' | 'en'
   theme: Theme
   policyAccepted: boolean
+  /** 头像照片地址（带版本号，换了照片地址就变）；没有照片是 null */
+  avatarUrl: string | null
 }
 
 export interface Team {
@@ -34,6 +36,8 @@ export interface Member {
   email: string | null
   role: Role
   joinedAt: string
+  /** 头像照片地址；没有照片是 null */
+  avatarUrl: string | null
 }
 
 export type InviteStatus = 'active' | 'expired' | 'revoked' | 'used_up'
@@ -183,8 +187,8 @@ export type RealtimeEvent =
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
-  | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string } }
-  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme'> }
+  | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }
+  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
 
 /** 该提醒你的新消息（规则和浏览器推送一样，由服务器算好）。桌面版用它弹系统通知 */
@@ -197,4 +201,7 @@ export interface NotificationNotice {
   conversationId: string
   messageId: string
   mention: boolean
+  senderId: string
+  /** 发消息的人的头像照片地址，桌面版拿来当通知图标；没有照片是 null */
+  senderAvatarUrl: string | null
 }

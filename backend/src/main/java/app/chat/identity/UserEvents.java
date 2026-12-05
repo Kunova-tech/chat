@@ -8,8 +8,12 @@ public final class UserEvents {
     private UserEvents() {
     }
 
-    /** 改了名字（只有超级管理员能改）、语言或深浅色。nameChanged 为 true 时同事也要知道。 */
-    public record ProfileChanged(UUID userId, String displayName, String locale, String theme, boolean nameChanged) {
+    /**
+     * 改了名字（只有超级管理员能改）、语言、深浅色，或者换了、删了头像照片。
+     * nameChanged 或 avatarChanged 为 true 时同事也要知道。avatarUrl 是现在的照片地址，没有照片时为 null。
+     */
+    public record ProfileChanged(UUID userId, String displayName, String locale, String theme, boolean nameChanged,
+                                 String avatarUrl, boolean avatarChanged) {
     }
 
     /**

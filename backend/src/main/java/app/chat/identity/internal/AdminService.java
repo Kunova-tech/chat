@@ -163,7 +163,8 @@ class AdminService {
         });
         var after = users.findById(employeeId).orElseThrow();
         if (!before.displayName().equals(after.displayName())) {
-            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), true));
+            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), true,
+                AvatarService.url(after.id(), after.avatarKey()), false));
         }
         return employee(code, after);
     }
@@ -331,7 +332,8 @@ class AdminService {
     static Employee employee(String companyCode, UserRow user) {
         return new Employee(user.id(), user.displayName(),
             user.username() == null ? null : user.username() + "@" + companyCode, user.email(), user.status().name(),
-            user.superadmin(), user.mustChangePassword(), user.lastSignInAt(), user.createdAt());
+            user.superadmin(), user.mustChangePassword(), user.lastSignInAt(), user.createdAt(),
+            AvatarService.url(user.id(), user.avatarKey()));
     }
 
     /** 事务里改好的账号（重新读的一行）和新临时密码的明文，只用来写邮件。toString 不带密码。 */

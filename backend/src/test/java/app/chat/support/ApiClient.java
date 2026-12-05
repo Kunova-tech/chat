@@ -60,6 +60,11 @@ public class ApiClient {
 
     /** 像浏览器的 FormData 一样上传一个文件（multipart，字段名 file） */
     public Response upload(String path, String fileName, String contentType, byte[] content) {
+        return upload("POST", path, fileName, contentType, content);
+    }
+
+    /** 同上，但可以指定请求方法（比如换头像用 PUT） */
+    public Response upload(String method, String path, String fileName, String contentType, byte[] content) {
         try {
             if (cookie("XSRF-TOKEN") == null) {
                 get("/api/auth/csrf");
@@ -76,7 +81,7 @@ public class ApiClient {
             var request = HttpRequest.newBuilder(URI.create(base + path))
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .header("X-XSRF-TOKEN", cookie("XSRF-TOKEN"))
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
                 .build();
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
             return new Response(response.statusCode(), response.body(), response);

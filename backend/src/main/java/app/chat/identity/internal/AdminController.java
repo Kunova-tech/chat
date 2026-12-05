@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,9 +36,11 @@ import org.springframework.web.bind.annotation.RestController;
 class AdminController {
 
     private final AdminService admin;
+    private final AvatarService avatars;
 
-    AdminController(AdminService admin) {
+    AdminController(AdminService admin, AvatarService avatars) {
         this.admin = admin;
+        this.avatars = avatars;
     }
 
     @GetMapping("/api/admin/applications")
@@ -108,6 +111,13 @@ class AdminController {
     void setSuperadmin(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                        @Valid @RequestBody SuperadminRequest body) {
         admin.setSuperadmin(user.id(), employeeId(id), body.superadmin());
+    }
+
+    /** 删掉员工不合适的头像照片，员工退回名字缩写；记进操作记录 delete_avatar。 */
+    @DeleteMapping("/api/admin/employees/{id}/avatar")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAvatar(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        avatars.removeByAdmin(user.id(), employeeId(id));
     }
 
     /** 写错格式的 id 和不存在的一样是 404（不是超级管理员的人在 AdminGate 就已经是 not_found 了）。 */

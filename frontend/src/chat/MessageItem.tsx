@@ -11,7 +11,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
-import { displayName, type MemberMap } from './names'
+import { avatarOf, displayName, type MemberMap } from './names'
 import { mentionsMe } from './realtime'
 import { startReply } from './replyDraft'
 import { edit, recall, toggleReaction } from './sync'
@@ -23,6 +23,8 @@ interface BubbleProps {
   grouped: boolean
   author: string
   authorId: string
+  /** 发送人的头像照片地址 */
+  authorAvatar?: string | null
   createdAt: string
   lang: string
   children: ReactNode
@@ -42,11 +44,12 @@ interface BubbleProps {
 
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
-  const { id, mine, grouped, author, authorId, createdAt, lang, children, quote, below, tools, dim, bare, mentioned, active, onTap } = props
+  const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
+  const { quote, below, tools, dim, bare, mentioned, active, onTap } = props
   const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', mentioned && 'is-mentioned', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
-      {!mine && <div className="msg-avatar">{!grouped && <Avatar name={author} seed={authorId} size={36} />}</div>}
+      {!mine && <div className="msg-avatar">{!grouped && <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />}</div>}
       <div className="msg-main">
         {!grouped && (
           <div className="msg-meta">
@@ -260,6 +263,7 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
         grouped={grouped}
         author={author}
         authorId={m.senderId}
+        authorAvatar={avatarOf(members, m.senderId)}
         createdAt={m.createdAt}
         lang={i18n.language}
         tools={tools}

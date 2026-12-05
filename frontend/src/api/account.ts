@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, api, patch, post } from './client'
+import { ApiError, api, del, patch, post } from './client'
 import type { Me, Theme } from './types'
 import { disablePush } from '../notifications/push'
 
@@ -97,3 +97,30 @@ export function useAcceptPolicy() {
     onSuccess: () => client.invalidateQueries({ queryKey: meKey }),
   })
 }
+
+/** 上传头像照片（浏览器里已经裁好的 512×512 JPEG），返回新的照片地址 */
+export function uploadAvatar(blob: Blob) {
+  const form = new FormData()
+  form.append('file', blob, 'avatar.jpg')
+  return api<{ avatarUrl: string }>('/api/me/avatar', { method: 'PUT', body: form })
+}
+
+/** 删掉自己的头像照片，变回名字缩写 */
+export const deleteAvatar = () => del('/api/me/avatar')
+
+/** 换照片、删照片后马上改缓存里的自己；其他设备和同事靠 me.updated、user.updated 推送 */
+function useAvatarMutation<TArg>(fn: (arg: TArg) => Promise<string | null>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (avatarUrl) => client.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, avatarUrl } : me)),
+  })
+}
+
+export const useUploadAvatar = () => useAvatarMutation(async (blob: Blob) => (await uploadAvatar(blob)).avatarUrl)
+
+export const useDeleteAvatar = () =>
+  useAvatarMutation(async () => {
+    await deleteAvatar()
+    return null
+  })

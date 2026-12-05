@@ -41,12 +41,16 @@ class PushRulesTests {
 
     @Test
     void payloadNamesTheSenderAndChannel() {
-        var channel = PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", false, true);
+        var photo = "/api/users/" + OTHER + "/avatar/0123456789";
+        var channel = PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", photo, false, true);
         assertThat(channel).containsEntry("title", "Ann · #design").containsEntry("body", "看一下").containsEntry("mention", true);
+        assertThat(channel).containsEntry("senderId", OTHER.toString()).containsEntry("senderAvatarUrl", photo);
         assertThat((String) channel.get("url")).startsWith("/t/");
-        var files = PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", false, false);
+        var files = PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", null, false, false);
         assertThat(files).containsEntry("title", "Ann").containsEntry("body", "📎 3 个文件").containsEntry("mention", false);
-        var english = PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", true, false);
+        // 没有照片时 senderAvatarUrl 也在，是 null（桌面版退回默认图标）
+        assertThat(files).containsEntry("senderId", OTHER.toString()).containsEntry("senderAvatarUrl", null);
+        var english = PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", null, true, false);
         assertThat(english).containsEntry("body", "📎 1 file");
     }
 

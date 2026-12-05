@@ -110,11 +110,12 @@ class PushNotifier {
         Map<UUID, UserSummary> names = users.findAll(people);
         var sender = names.get(event.senderId());
         var senderName = sender == null ? "?" : sender.displayName();
+        var senderAvatarUrl = sender == null ? null : sender.avatarUrl();
         var payloads = new HashMap<UUID, Map<String, Object>>();
         for (var userId : wanted) {
             var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
-            var payload = payload(event, senderName, english, mentioned(event, userId));
+            var payload = payload(event, senderName, senderAvatarUrl, english, mentioned(event, userId));
             payloads.put(userId, payload);
             // 桌面版：在线的设备经 WebSocket 收到，窗口不在前台时弹系统通知
             pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, payload));
@@ -165,8 +166,10 @@ class PushNotifier {
     /**
      * 推送内容（明文 JSON，发出前加密）。标题是发消息的人，频道和小群后面加会话名；
      * 正文是消息开头一段，只有附件时写「N 个文件」。
+     * senderId、senderAvatarUrl 给桌面版的系统通知当图标用；发消息的人没有照片时 senderAvatarUrl 是 null。
      */
-    static Map<String, Object> payload(MessagePosted event, String senderName, boolean english, boolean mentioned) {
+    static Map<String, Object> payload(MessagePosted event, String senderName, String senderAvatarUrl, boolean english,
+                                       boolean mentioned) {
         var title = new StringBuilder(senderName);
         if ("channel".equals(event.conversationType()) && event.conversationName() != null) {
             title.append(" · #").append(event.conversationName());
@@ -190,6 +193,8 @@ class PushNotifier {
         body.put("conversationId", event.conversationId().toString());
         body.put("messageId", event.messageId().toString());
         body.put("mention", mentioned);
+        body.put("senderId", event.senderId().toString());
+        body.put("senderAvatarUrl", senderAvatarUrl);
         return body;
     }
 

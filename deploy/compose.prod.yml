@@ -31,6 +31,8 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       REDIS_HOST: redis
       CHAT_FILES_ROOT: /var/lib/chat/files
+      # 头像照片放在文件卷里的子目录：目录归应用用户所有，跟着文件一起进每晚的本机备份和异地备份
+      CHAT_AVATARS_ROOT: /var/lib/chat/files/avatars
       # 邮件里的「去登录」、重设密码和邀请链接都用这个网址（不设就是 localhost，别的电脑打不开）
       PUBLIC_URL: https://${DOMAIN}
       # 浏览器推送的密钥（ADR-0016）。生成一次后不要换，换了所有人要重新打开通知

@@ -7,7 +7,7 @@ import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { BrowseChannelsDialog, NewChannelDialog, PeopleDialog } from './dialogs'
-import { conversationTitle, othersIn, useMemberMap } from './names'
+import { conversationAvatar, conversationTitle, othersIn, useMemberMap } from './names'
 
 /** 侧栏里的频道和私聊列表。手机上作为聊天首页单独显示 */
 export function ConversationList({ team }: { team: Team }) {
@@ -135,7 +135,7 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
             c.isPrivate ? <LockIcon /> : <HashIcon />
           ) : (
             <span className="convo-avatar">
-              <Avatar name={title} seed={others[0] ?? c.id} size={24} />
+              <Avatar name={title} seed={others[0] ?? c.id} size={24} src={conversationAvatar(c, members, me.id)} />
               {c.type === 'dm' && <span className={`presence-dot${online ? ' is-online' : ''}`} aria-hidden="true" />}
             </span>
           )}

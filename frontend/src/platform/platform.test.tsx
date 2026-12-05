@@ -19,6 +19,7 @@ const me = (patch: Partial<Me> = {}): Me => ({
   locale: 'zh-CN',
   theme: 'system',
   policyAccepted: true,
+  avatarUrl: null,
   ...patch,
 })
 
@@ -42,6 +43,7 @@ const superadmin = (patch: Partial<Employee> = {}): Employee => ({
   mustChangePassword: true,
   lastSignInAt: null,
   createdAt: '2026-12-01T08:00:00Z',
+  avatarUrl: null,
   ...patch,
 })
 

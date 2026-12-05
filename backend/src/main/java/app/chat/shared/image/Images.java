@@ -1,4 +1,4 @@
-package app.chat.file.internal;
+package app.chat.shared.image;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -21,18 +21,29 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
  * 图片的类型、尺寸和缩略图。类型只看文件开头的字节，不信浏览器给的 Content-Type 和扩展名：
  * 这样「改了扩展名的网页」不会被当成图片在页面里打开。
  */
-final class Images {
+public final class Images {
 
     /** 缩略图最长边 */
-    static final int THUMB = 480;
+    public static final int THUMB = 480;
     /** 像素超过这个数不做缩略图（防止「解压炸弹」占满内存），前端直接显示原图或文件卡片 */
-    static final long MAX_PIXELS = 50_000_000L;
+    public static final long MAX_PIXELS = 50_000_000L;
+    /**
+     * 某一边超过这个数也不解码：特别扁长的 PNG（比如 2000 万 × 2）总像素不多、文件只有几百 KB，
+     * 可解码时每一行的缓冲按整行宽度分配，一张就能占几百 MB 内存。手机全景照片也到不了这么长。
+     */
+    public static final int MAX_SIDE = 20_000;
 
     private Images() {
     }
 
+    /** 尺寸未知、像素超过 {@link #MAX_PIXELS}、或者某一边超过 {@link #MAX_SIDE}：这种图不解码 */
+    public static boolean tooBigToDecode(Size size) {
+        return size == null || size.width() > MAX_SIDE || size.height() > MAX_SIDE
+            || (long) size.width() * size.height() > MAX_PIXELS;
+    }
+
     /** 文件开头的字节说明它是哪种图片；不是我们显示的图片类型时返回 null */
-    static String sniff(byte[] head, int length) {
+    public static String sniff(byte[] head, int length) {
         if (length >= 8 && (head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G') {
             return "image/png";
         }
@@ -49,11 +60,11 @@ final class Images {
         return null;
     }
 
-    record Size(int width, int height) {
+    public record Size(int width, int height) {
     }
 
     /** 只读文件头拿到尺寸，不解码整张图。Java 自带的 ImageIO 不认识 webp，这时返回 null */
-    static Size size(InputStream in) throws IOException {
+    public static Size size(InputStream in) throws IOException {
         try (ImageInputStream stream = ImageIO.createImageInputStream(in)) {
             if (stream == null) {
                 return null;
@@ -76,7 +87,7 @@ final class Images {
      * JPEG 的 EXIF 方向（1–8），没有时是 1。手机拍的照片常常是横着存、靠这个标记告诉看图软件转过来；
      * 浏览器显示原图时会转，Java 不会，所以做缩略图时要自己转。
      */
-    static int exifOrientation(byte[] data, int length) {
+    public static int exifOrientation(byte[] data, int length) {
         try {
             int i = 2;
             while (i + 4 <= length && (data[i] & 0xFF) == 0xFF) {
@@ -128,34 +139,21 @@ final class Images {
     }
 
     /** 方向 5–8 是转了 90 度，显示时宽高要对调 */
-    static boolean swapsSides(int orientation) {
+    public static boolean swapsSides(int orientation) {
         return orientation >= 5;
     }
 
-    record Thumbnail(byte[] bytes, String mimeType) {
+    public record Thumbnail(byte[] bytes, String mimeType) {
     }
 
     /**
      * 缩到最长边 {@link #THUMB}，按 EXIF 方向转正。有透明通道存 PNG，否则存 JPEG。
      * 大图先隔行隔列读（subsampling），不把几千万像素整张读进内存。
      */
-    static Thumbnail thumbnail(InputStream in, Size size, int orientation) throws IOException {
-        BufferedImage source;
-        try (ImageInputStream stream = ImageIO.createImageInputStream(in)) {
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) {
-                return null;
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(stream, true, true);
-                ImageReadParam param = reader.getDefaultReadParam();
-                int step = Math.max(1, Math.max(size.width(), size.height()) / (THUMB * 2));
-                param.setSourceSubsampling(step, step, 0, 0);
-                source = reader.read(0, param);
-            } finally {
-                reader.dispose();
-            }
+    public static Thumbnail thumbnail(InputStream in, Size size, int orientation) throws IOException {
+        BufferedImage source = readDownsampled(in, size, THUMB * 2);
+        if (source == null) {
+            return null;
         }
         boolean alpha = source.getColorModel().hasAlpha();
         double scale = Math.min(1.0, (double) THUMB / Math.max(source.getWidth(), source.getHeight()));
@@ -178,24 +176,93 @@ final class Images {
             ImageIO.write(out, "png", bytes);
             return new Thumbnail(bytes.toByteArray(), "image/png");
         }
+        return new Thumbnail(jpeg(out), "image/jpeg");
+    }
+
+    /**
+     * 转正方向后取中间的正方形，缩成 side×side 的 JPEG（质量 0.85，不带任何元数据）。
+     * 尺寸未知、像素太多或某一边太长（{@link #tooBigToDecode}）时抛 IllegalArgumentException；读不出图片时抛 IOException。
+     */
+    public static byte[] squareJpeg(InputStream in, Size size, int orientation, int side) throws IOException {
+        if (tooBigToDecode(size)) {
+            throw new IllegalArgumentException("image size unknown or too large");
+        }
+        BufferedImage source = readDownsampled(in, size, side * 2);
+        if (source == null) {
+            throw new IOException("not a readable image");
+        }
+        // 先按原尺寸转正（读进来的已经是隔行隔列缩小过的，不大）
+        int sw = source.getWidth();
+        int sh = source.getHeight();
+        boolean swap = swapsSides(orientation);
+        int uw = swap ? sh : sw;
+        int uh = swap ? sw : sh;
+        var upright = new BufferedImage(uw, uh, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = upright.createGraphics();
+        try {
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, uw, uh);
+            g.transform(orient(orientation, sw, sh));
+            g.drawImage(source, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        // 取中间的正方形，缩到 side×side
+        int edge = Math.min(uw, uh);
+        var square = upright.getSubimage((uw - edge) / 2, (uh - edge) / 2, edge, edge);
+        var out = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
+        g = out.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.drawImage(square, 0, 0, side, side, null);
+        } finally {
+            g.dispose();
+        }
+        return jpeg(out);
+    }
+
+    /** 大图先隔行隔列读（最长边不超过 target 的两倍左右），不把几千万像素整张读进内存；不是图片时返回 null */
+    private static BufferedImage readDownsampled(InputStream in, Size size, int target) throws IOException {
+        try (ImageInputStream stream = ImageIO.createImageInputStream(in)) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
+            if (!readers.hasNext()) {
+                return null;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(stream, true, true);
+                ImageReadParam param = reader.getDefaultReadParam();
+                int step = Math.max(1, Math.max(size.width(), size.height()) / target);
+                param.setSourceSubsampling(step, step, 0, 0);
+                return reader.read(0, param);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    /** 存成 JPEG，质量 0.85，元数据传 null（不写 EXIF 等） */
+    private static byte[] jpeg(BufferedImage image) throws IOException {
+        var bytes = new ByteArrayOutputStream();
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         try (var output = new MemoryCacheImageOutputStream(bytes)) {
             writer.setOutput(output);
             ImageWriteParam param = writer.getDefaultWriteParam();
             param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
             param.setCompressionQuality(0.85f);
-            writer.write(null, new IIOImage(out, null, null), param);
+            writer.write(null, new IIOImage(image, null, null), param);
         } finally {
             writer.dispose();
         }
-        return new Thumbnail(bytes.toByteArray(), "image/jpeg");
+        return bytes.toByteArray();
     }
 
     /**
      * 把 w×h 的原图按 EXIF 方向画到目标图上的变换。写成 x' = m00·x + m01·y + m02、y' = m10·x + m11·y + m12：
      * 2 左右翻，3 转 180°，4 上下翻，5 沿主对角线翻，6 顺时针 90°，7 沿副对角线翻，8 逆时针 90°。
      */
-    static AffineTransform orient(int orientation, int w, int h) {
+    public static AffineTransform orient(int orientation, int w, int h) {
         return switch (orientation) {
             case 2 -> new AffineTransform(-1, 0, 0, 1, w, 0);
             case 3 -> new AffineTransform(-1, 0, 0, -1, w, h);

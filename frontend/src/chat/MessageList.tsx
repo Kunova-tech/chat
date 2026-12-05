@@ -17,7 +17,7 @@ import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
-import { othersIn, useMemberMap, type MemberMap } from './names'
+import { conversationAvatar, othersIn, useMemberMap, type MemberMap } from './names'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
 
@@ -267,7 +267,7 @@ export function MessageList({ team, conversation: c, title }: Props) {
     <div className="msg-scroll" ref={scroller} onScroll={onScroll}>
       <div className="msg-column">
         <div ref={topSentinel} aria-hidden="true" />
-        {loaded && !entry?.hasOlder && <Intro conversation={c} title={title} meId={me.id} />}
+        {loaded && !entry?.hasOlder && <Intro conversation={c} title={title} meId={me.id} members={members} />}
         {loaded && entry?.hasOlder && <p className="msg-loading-older">{t('common.loading')}</p>}
         {jumpMissed && (
           <p className="msg-jump-missed" role="status">
@@ -348,7 +348,8 @@ export function PendingRow({ pending: p, members }: { pending: PendingMessage; m
   )
 }
 
-function Intro({ conversation: c, title, meId }: { conversation: Conversation; title: string; meId: string }) {
+function Intro(props: { conversation: Conversation; title: string; meId: string; members: MemberMap }) {
+  const { conversation: c, title, meId, members } = props
   const { t } = useTranslation()
   const others = othersIn(c, meId)
   return (
@@ -357,7 +358,7 @@ function Intro({ conversation: c, title, meId }: { conversation: Conversation; t
         {c.type === 'channel' ? (
           c.isPrivate ? <LockIcon width={28} height={28} /> : <HashIcon width={28} height={28} />
         ) : (
-          <Avatar name={title} seed={others[0] ?? c.id} size={56} />
+          <Avatar name={title} seed={others[0] ?? c.id} size={56} src={conversationAvatar(c, members, meId)} />
         )}
       </span>
       <h2 className="convo-intro-title">{title}</h2>

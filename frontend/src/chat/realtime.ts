@@ -6,6 +6,7 @@ import { meKey } from '../api/account'
 import { findConversation, patchConversation, upsertConversation } from '../api/conversations'
 import type { Conversation, Me, Member, Message, RealtimeEvent } from '../api/types'
 import { desktop } from '../desktop/bridge'
+import { iconFor } from '../desktop/notifyIcon'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { bindQueryClient, receive, resyncAll } from './sync'
@@ -92,7 +93,8 @@ function resync(queryClient: QueryClient) {
 
 export const mentionsMe = (m: Message, meId: string) => m.senderId !== meId && (m.mentionsAll || m.mentionIds.includes(meId))
 
-function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
+/** 处理一条推送事件。导出给测试用 */
+export function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
   switch (event.type) {
     case 'message.created': {
       const message = event.data
@@ -156,32 +158,36 @@ function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
         queryClient.setQueryData(key, next)
       }
       return
-    case 'user.updated':
-      for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
-        if (key[2] !== 'members' || !list) continue
-        queryClient.setQueryData(
-          key,
-          list.map((m) => (m.userId === event.data.userId ? { ...m, displayName: event.data.displayName } : m)),
-        )
-      }
+    case 'user.updated': {
+      // 改名或换头像：成员缓存里这个人的名字和照片地址都换掉
+      const { userId, displayName, avatarUrl } = event.data
+      patchMember(queryClient, userId, { displayName, avatarUrl })
       return
+    }
     case 'me.updated': {
       queryClient.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, ...event.data } : me))
       applyAccountPreferences(event.data)
-      // 自己的名字也出现在成员列表里
-      for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
-        if (key[2] !== 'members' || !list) continue
-        queryClient.setQueryData(
-          key,
-          list.map((m) => (m.userId === meId ? { ...m, displayName: event.data.displayName } : m)),
-        )
-      }
+      // 自己的名字和照片也出现在成员列表里
+      patchMember(queryClient, meId, { displayName: event.data.displayName, avatarUrl: event.data.avatarUrl })
       return
     }
-    case 'notification':
+    case 'notification': {
       // 只有桌面版处理：浏览器里由 service worker 的推送负责。正在看这个窗口时不弹
-      if (desktop && !(document.hasFocus() && document.visibilityState === 'visible')) desktop.notify(event.data)
+      const bridge = desktop
+      if (!bridge || (document.hasFocus() && document.visibilityState === 'visible')) return
+      // 图标用发消息人的照片，拿不到（或没有照片）就让外壳用应用图标
+      const { title, body, url, mention, senderAvatarUrl } = event.data
+      void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon }))
       return
+    }
+  }
+}
+
+/** 改所有团队成员缓存里某个人的资料 */
+function patchMember(queryClient: QueryClient, userId: string, change: Pick<Member, 'displayName' | 'avatarUrl'>) {
+  for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
+    if (key[2] !== 'members' || !list) continue
+    queryClient.setQueryData(key, list.map((m) => (m.userId === userId ? { ...m, ...change } : m)))
   }
 }
 

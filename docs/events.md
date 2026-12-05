@@ -40,9 +40,9 @@
 | `conversation.removed` | 离开会话或被移出团队 | 离开的人 | 有 / 无 | `{}` |
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
 | `presence.changed` | 有人上线或下线（第一个连接建立、最后一个连接断开） | 和他同在某个团队的人 | 无 / 无 | `{ "userId": "…", "online": true }` |
-| `user.updated` | 有人的名字改了（名字自己不能改，超级管理员改名时发） | 和他同在某个团队的人 | 无 / 无 | `{ "userId": "…", "displayName": "…" }` |
+| `user.updated` | 改名或换头像时发：超级管理员改了某人的名字（名字自己不能改），或者有人换了、删了头像照片（自己删或超级管理员删） | 和他同在某个团队的人 | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}" }`，没有照片时 `avatarUrl` 是 `null` |
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |
-| `me.updated` | 自己在某台设备上改了语言或深浅色，或者超级管理员改了自己的名字 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark" }` |
+| `me.updated` | 自己在某台设备上改了语言或深浅色、换了或删了头像照片，或者超级管理员改了自己的名字、删了自己的照片（改名或换头像时也发） | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "avatarUrl": "…" }`，没有照片时 `avatarUrl` 是 `null` |
 
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。
 
@@ -61,13 +61,16 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   "url": "/t/{teamId}/c/{conversationId}",
   "tag": "{conversationId}",
   "conversationId": "…",
-  "messageId": "…"
+  "messageId": "…",
+  "senderId": "…",
+  "senderAvatarUrl": "/api/users/{senderId}/avatar/{版本}"
 }
 ```
 
 - `title`：发送人，频道加「 · #频道名」，小群加「 · 群名」，私聊只有名字。
 - `body`：正文前 140 个字（空白合并成一个空格）；只有文件时是「📎 N 个文件」（按收件人的语言）。
 - 同一个会话的通知用同一个 `tag`，新的替换旧的，不会堆一排。
+- `senderId`、`senderAvatarUrl`：发消息的人和他的头像照片地址（桌面版拿来当通知图标）；他没有照片时 `senderAvatarUrl` 是 `null`。
 - 什么时候发：
   - 会话通知级别是「不通知」：不发。
   - 频道：只有 @我 或 @频道 才发。

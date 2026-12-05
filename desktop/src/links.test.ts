@@ -4,6 +4,7 @@ import {
   inviteUrlFromDeepLink,
   isAppUrl,
   isBadgeDataUrl,
+  isNoticeIconDataUrl,
   isSafeExternalUrl,
   resolveAppUrl,
   safeAppPath,
@@ -62,6 +63,18 @@ test('the taskbar badge must be a small png data url', () => {
   assert.equal(isBadgeDataUrl('file:///C:/x.png'), false)
   assert.equal(isBadgeDataUrl('data:image/png;base64,' + 'A'.repeat(30_000)), false)
   assert.equal(isBadgeDataUrl(null), false)
+})
+
+test('the notification icon must be a jpeg data url of at most 200 000 characters', () => {
+  assert.equal(isNoticeIconDataUrl('data:image/jpeg;base64,/9j/4AECAw=='), true)
+  assert.equal(isNoticeIconDataUrl('data:image/png;base64,iVBORw0KGgo='), false)
+  assert.equal(isNoticeIconDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false)
+  assert.equal(isNoticeIconDataUrl('file:///C:/x.jpg'), false)
+  const prefix = 'data:image/jpeg;base64,'
+  assert.equal(isNoticeIconDataUrl(prefix + 'A'.repeat(200_000 - prefix.length)), true)
+  assert.equal(isNoticeIconDataUrl(prefix + 'A'.repeat(200_001 - prefix.length)), false)
+  assert.equal(isNoticeIconDataUrl(''), false)
+  assert.equal(isNoticeIconDataUrl(undefined), false)
 })
 
 test('the app url comes from the environment, then the packaged config, then local vite', () => {

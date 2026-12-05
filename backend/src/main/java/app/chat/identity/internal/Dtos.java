@@ -73,9 +73,14 @@ final class Dtos {
     /**
      * 当前登录的人。username 是完整的登录名（hms@kunzz），老账号还没有时为空；
      * companyCode 是公司ID（登录名 @ 后面那段，老账号没有用户名时也有）；role 是 superadmin（公司超级管理员）或 employee；mustChangePassword 为真表示还在用临时密码。
+     * avatarUrl 是头像照片的地址，没有照片时为空。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
               String username, String companyName, String companyCode, boolean mustChangePassword, String role,
-              boolean platformAdmin) {
+              boolean platformAdmin, String avatarUrl) {
+    }
+
+    /** 换了头像以后的新地址。 */
+    record Avatar(String avatarUrl) {
     }
 }

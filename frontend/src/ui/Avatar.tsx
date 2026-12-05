@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import { avatarHue, initials } from '../lib/format'
 
-export function Avatar({ name, seed, size = 36 }: { name: string; seed?: string; size?: number }) {
+/** 头像：有照片显示照片，没有或者加载失败就画名字缩写。照片地址变了（换了照片）会重新试一次 */
+export function Avatar({ name, seed, size = 36, src }: { name: string; seed?: string; size?: number; src?: string | null }) {
   const hue = avatarHue(seed ?? name)
+  // 记下加载失败的那个地址，不用 effect 重置：地址一变自然就不相等了
+  const [failed, setFailed] = useState<string | null>(null)
+  const photo = src && src !== failed ? src : null
   return (
     <span
       className="avatar"
@@ -13,7 +18,11 @@ export function Avatar({ name, seed, size = 36 }: { name: string; seed?: string;
         background: `linear-gradient(140deg, hsl(${hue} 70% 62%), hsl(${hue + 24} 62% 46%))`,
       }}
     >
-      {initials(name)}
+      {photo ? (
+        <img className="avatar-photo" src={photo} alt="" loading="lazy" decoding="async" onError={() => setFailed(photo)} />
+      ) : (
+        initials(name)
+      )}
     </span>
   )
 }

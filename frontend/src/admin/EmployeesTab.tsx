@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import {
   assignUsername,
+  deleteEmployeeAvatar,
   disable,
   enable,
   renameEmployee,
@@ -15,14 +16,15 @@ import {
 import { USERNAME } from '../api/platform'
 import { fieldError } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
+import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 
-/** 需要弹窗的操作：改名和补用户名要填东西，其余的会改权限或收回访问，先问一下 */
+/** 需要弹窗的操作：改名和补用户名要填东西，其余的会改权限、收回访问或删东西，先问一下 */
 type Pending = {
-  kind: 'rename' | 'username' | 'resend' | 'disable' | 'makeSuperadmin' | 'removeSuperadmin'
+  kind: 'rename' | 'username' | 'resend' | 'disable' | 'makeSuperadmin' | 'removeSuperadmin' | 'deleteAvatar'
   employee: Employee
 }
 
@@ -86,6 +88,8 @@ export function EmployeesTab() {
         return run(() => setSuperadmin(e.id, true))
       case 'removeSuperadmin':
         return run(() => setSuperadmin(e.id, false))
+      case 'deleteAvatar':
+        return run(() => deleteEmployeeAvatar(e.id))
     }
   }
 
@@ -98,6 +102,7 @@ export function EmployeesTab() {
     disable: t('admin.employees.disableTitle', { name }),
     makeSuperadmin: t('admin.employees.makeSuperadminTitle', { name }),
     removeSuperadmin: t('admin.employees.removeSuperadminTitle', { name }),
+    deleteAvatar: t('admin.employees.deleteAvatarTitle', { name }),
   }
   const confirmLabels: Record<Pending['kind'], string> = {
     rename: t('admin.employees.save'),
@@ -106,8 +111,9 @@ export function EmployeesTab() {
     disable: t('admin.employees.disableConfirm'),
     makeSuperadmin: t('admin.employees.makeSuperadminConfirm'),
     removeSuperadmin: t('admin.employees.removeSuperadminConfirm'),
+    deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
   }
-  const dangerous = pending && ['resend', 'disable', 'removeSuperadmin'].includes(pending.kind)
+  const dangerous = pending && ['resend', 'disable', 'removeSuperadmin', 'deleteAvatar'].includes(pending.kind)
   // 补用户名：和服务器同样的规则，不合格就说出规则、不让提交
   const newUsername = text.trim().toLowerCase()
   const usernameBad = pending?.kind === 'username' && newUsername !== '' && !USERNAME.test(newUsername)
@@ -153,15 +159,20 @@ export function EmployeesTab() {
             return (
               <tr key={e.id} className={active ? undefined : 'is-disabled'}>
                 <td data-label={t('admin.employees.name')}>
-                  <p className="admin-name" id={nameId}>
-                    {e.displayName}
-                    {isMe && <span className="muted">{t('common.you')}</span>}
-                  </p>
-                  <p className="admin-meta">{e.email}</p>
-                  <p className="admin-badges">
-                    {e.superadmin && <span className="badge badge-admin">{t('admin.employees.superadmin')}</span>}
-                    {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
-                  </p>
+                  <div className="admin-person">
+                    <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
+                    <div className="admin-person-text">
+                      <p className="admin-name" id={nameId}>
+                        {e.displayName}
+                        {isMe && <span className="muted">{t('common.you')}</span>}
+                      </p>
+                      <p className="admin-meta">{e.email}</p>
+                      <p className="admin-badges">
+                        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.superadmin')}</span>}
+                        {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
+                      </p>
+                    </div>
+                  </div>
                 </td>
                 <td data-label={t('admin.employees.account')} className="admin-wrap">
                   {e.username ?? <span className="muted">{t('admin.employees.noUsername')}</span>}
@@ -191,6 +202,11 @@ export function EmployeesTab() {
                   {e.superadmin && !isMe && (
                     <Button variant="quiet" size="small" {...row} onClick={() => open('removeSuperadmin', e)}>
                       {t('admin.employees.removeSuperadmin')}
+                    </Button>
+                  )}
+                  {e.avatarUrl && (
+                    <Button variant="quiet" size="small" {...row} onClick={() => open('deleteAvatar', e)}>
+                      {t('admin.employees.deleteAvatar')}
                     </Button>
                   )}
                   {active && !isMe && (
@@ -279,6 +295,7 @@ export function EmployeesTab() {
         {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
         {pending?.kind === 'makeSuperadmin' && <p className="dialog-text">{t('admin.employees.makeSuperadminBody')}</p>}
         {pending?.kind === 'removeSuperadmin' && <p className="dialog-text">{t('admin.employees.removeSuperadminBody')}</p>}
+        {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
         <ErrorNotice error={act.error} />
       </Dialog>
     </div>

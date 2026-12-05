@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository;
 /**
  * 管理操作记录（admin_actions）：谁、什么时候、对谁、做了什么。只记，不显示。
  * action 取值：approve、reject、edit_application、resend_password、disable、enable、assign_username、rename、
- * grant_superadmin、revoke_superadmin、create_company、disable_company、enable_company、edit_email；
+ * grant_superadmin、revoke_superadmin、delete_avatar、create_company、disable_company、enable_company、edit_email；
  * 启动时建第一个平台管理员（PlatformBootstrap，操作人记他自己）：bootstrap_platform_admin、bootstrap_reissue、
  * bootstrap_mail_sent（登录信息发出去了）。
  */

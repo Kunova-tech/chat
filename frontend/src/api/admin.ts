@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { meKey } from './account'
-import { ApiError, api, patch, post, put } from './client'
+import { ApiError, api, del, patch, post, put } from './client'
 
 export interface Application {
   id: string
@@ -23,6 +23,8 @@ export interface Employee {
   mustChangePassword: boolean
   lastSignInAt: string | null
   createdAt: string
+  /** 头像照片地址；没有照片是 null */
+  avatarUrl: string | null
 }
 
 export interface UsernameCheck {
@@ -76,6 +78,9 @@ export const assignUsername = (id: string, username: string) =>
   put<{ username: string; mailSent: boolean }>(employeePath(id, '/username'), { username })
 
 export const setSuperadmin = (id: string, superadmin: boolean) => put<void>(employeePath(id, '/superadmin'), { superadmin })
+
+/** 删掉员工不合适的头像照片，他的头像变回名字缩写（记进操作记录） */
+export const deleteEmployeeAvatar = (id: string) => del(employeePath(id, '/avatar'))
 
 /** 404 或 409：这一行多半已经被别人处理过、或者状态变了，列表要重新拉，不然过时的那一行还留着 */
 export const isStale = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 409)

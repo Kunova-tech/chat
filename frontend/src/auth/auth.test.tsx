@@ -27,6 +27,7 @@ const me = (patch: Partial<Me> = {}): Me => ({
   locale: 'zh-CN',
   theme: 'system',
   policyAccepted: true,
+  avatarUrl: null,
   ...patch,
 })
 

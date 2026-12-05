@@ -17,6 +17,7 @@ const me = (patch: Partial<Me> = {}): Me => ({
   locale: 'zh-CN',
   theme: 'system',
   policyAccepted: true,
+  avatarUrl: null,
   ...patch,
 })
 
@@ -24,6 +25,8 @@ const me = (patch: Partial<Me> = {}): Me => ({
 function backend(current: Me) {
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
+    if (url === '/api/me/avatar' && method === 'PUT') return { status: 200, body: { avatarUrl: '/api/users/u1/avatar/0123456789' } }
+    if (url === '/api/me/avatar' && method === 'DELETE') return { status: 204 }
     if (url === '/api/me' && method === 'PATCH') return { status: 200, body: { ...current, ...JSON.parse(init!.body as string) } }
     if (url === '/api/me') return { status: 200, body: current }
     if (url === '/api/teams') return { status: 200, body: [] }
@@ -34,7 +37,10 @@ function backend(current: Me) {
 
 describe('profile page', () => {
   beforeEach(() => i18n.changeLanguage('zh'))
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('name is read-only', async () => {
     renderAt('/profile', backend(me()))
@@ -67,4 +73,116 @@ describe('profile page', () => {
     expect(body).toEqual({ theme: 'dark' })
     expect(body).not.toHaveProperty('displayName')
   })
+
+  it('rejects files over 10 MB', async () => {
+    const bitmap = vi.fn()
+    vi.stubGlobal('createImageBitmap', bitmap)
+    const { fetchMock } = renderAt('/profile', backend(me()))
+
+    await screen.findByRole('button', { name: '上传照片' })
+    const big = new File(['x'], 'big.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 })
+    fireEvent.change(fileInput(), { target: { files: [big] } })
+
+    expect(await screen.findByText('图片不能超过 10 MB')).toBeInTheDocument()
+    expect(bitmap).not.toHaveBeenCalled()
+    expect(avatarCalls(fetchMock)).toHaveLength(0)
+    expect(screen.queryByText('调整头像照片')).not.toBeInTheDocument()
+  })
+
+  it('rejects files that are not pictures', async () => {
+    const bitmap = vi.fn()
+    vi.stubGlobal('createImageBitmap', bitmap)
+    const { fetchMock } = renderAt('/profile', backend(me()))
+
+    await screen.findByRole('button', { name: '上传照片' })
+    fireEvent.change(fileInput(), { target: { files: [new File(['GIF89a'], 'a.gif', { type: 'image/gif' })] } })
+
+    expect(await screen.findByText('只能选 JPG、PNG 或 WebP 图片')).toBeInTheDocument()
+    expect(bitmap).not.toHaveBeenCalled()
+    expect(avatarCalls(fetchMock)).toHaveLength(0)
+  })
+
+  it('upload sends a jpeg', async () => {
+    const close = vi.fn()
+    const bitmap = vi.fn(async () => ({ width: 800, height: 600, close }))
+    vi.stubGlobal('createImageBitmap', bitmap)
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => ({ drawImage, fillRect: vi.fn(), clearRect: vi.fn() }) as unknown as CanvasRenderingContext2D,
+    )
+    const toBlob = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementation((done: BlobCallback, type?: string) => done(new Blob(['jpeg'], { type })))
+    const { fetchMock } = renderAt('/profile', backend(me()))
+
+    await screen.findByRole('button', { name: '上传照片' })
+    const photo = new File(['png'], 'me.png', { type: 'image/png' })
+    fireEvent.change(fileInput(), { target: { files: [photo] } })
+
+    const dialog = (await screen.findByText('调整头像照片')).closest('dialog')!
+    expect(bitmap).toHaveBeenCalledWith(photo, { imageOrientation: 'from-image' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存', hidden: true }))
+
+    await waitFor(() => expect(avatarCalls(fetchMock, 'PUT')).toHaveLength(1))
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.9)
+    // 最后一次画的是 512×512 的导出画布
+    expect(drawImage.mock.calls.at(-1)!.slice(5)).toEqual([0, 0, 512, 512])
+    const form = (avatarCalls(fetchMock, 'PUT')[0][1] as RequestInit).body as FormData
+    const sent = form.get('file') as File
+    expect(sent.type).toBe('image/jpeg')
+    await waitFor(() => expect(screen.queryByText('调整头像照片')).not.toBeInTheDocument())
+    expect(close).toHaveBeenCalled()
+    expect(await screen.findByRole('button', { name: '换照片' })).toBeInTheDocument()
+  })
+
+  it('shows what the server says is wrong with the picture', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 800, height: 600, close: vi.fn() })))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => ({ drawImage: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn() }) as unknown as CanvasRenderingContext2D,
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done: BlobCallback, type?: string) =>
+      done(new Blob(['jpeg'], { type })),
+    )
+    const base = backend(me())
+    renderAt('/profile', (url, init) =>
+      url === '/api/me/avatar' && init?.method === 'PUT' ? { status: 400, body: { code: 'invalid_image' } } : base(url, init),
+    )
+
+    await screen.findByRole('button', { name: '上传照片' })
+    fireEvent.change(fileInput(), { target: { files: [new File(['png'], 'me.png', { type: 'image/png' })] } })
+    const dialog = (await screen.findByText('调整头像照片')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存', hidden: true }))
+
+    expect(await within(dialog).findByText('这张图片打不开，换一张 JPG 或 PNG')).toBeInTheDocument()
+  })
+
+  it('delete asks first', async () => {
+    const { fetchMock } = renderAt('/profile', backend(me({ avatarUrl: '/api/users/u1/avatar/0123456789' })))
+
+    fireEvent.click(await screen.findByRole('button', { name: '删除照片' }))
+    expect(avatarCalls(fetchMock, 'DELETE')).toHaveLength(0)
+
+    const dialog = (await screen.findByText('删除头像照片？')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除', hidden: true }))
+
+    await waitFor(() => expect(avatarCalls(fetchMock, 'DELETE')).toHaveLength(1))
+    expect(await screen.findByRole('button', { name: '上传照片' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '删除照片' })).not.toBeInTheDocument()
+  })
+
+  it('no delete without a photo', async () => {
+    renderAt('/profile', backend(me()))
+
+    await screen.findByRole('button', { name: '上传照片' })
+    expect(screen.queryByRole('button', { name: '删除照片' })).not.toBeInTheDocument()
+  })
 })
+
+const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!
+
+const avatarCalls = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], method?: string) =>
+  fetchMock.mock.calls.filter(([url, init]) => {
+    const m = (init as RequestInit | undefined)?.method
+    return url === '/api/me/avatar' && m !== undefined && (method === undefined || m === method)
+  })

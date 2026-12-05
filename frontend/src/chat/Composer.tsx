@@ -8,7 +8,7 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { AtIcon, CloseIcon, FileIcon, PaperclipIcon, SendIcon, UndoIcon } from '../ui/icons'
 import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
-import { displayName, type MemberMap } from './names'
+import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
 
@@ -32,6 +32,7 @@ interface Suggestion {
   name: string
   hint?: string
   userId?: string
+  avatarUrl?: string | null
 }
 
 /** 光标前面正在输入的 @… */
@@ -87,7 +88,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       if (userId === me.id) continue
       const name = displayName(members, userId, t)
       if (!name.toLowerCase().includes(q)) continue
-      list.push({ key: userId, label: `@${name}`, name, userId })
+      list.push({ key: userId, label: `@${name}`, name, userId, avatarUrl: avatarOf(members, userId) })
     }
     return list.slice(0, MAX_SUGGESTIONS)
   }, [query, c.type, c.memberIds, me.id, members, t])
@@ -221,7 +222,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               onMouseEnter={() => setHighlight(i)}
             >
               {s.userId ? (
-                <Avatar name={s.name} seed={s.userId} size={24} />
+                <Avatar name={s.name} seed={s.userId} size={24} src={s.avatarUrl} />
               ) : (
                 <span className="mention-all-icon" aria-hidden="true">
                   <AtIcon width={15} height={15} />

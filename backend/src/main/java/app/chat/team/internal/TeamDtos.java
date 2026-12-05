@@ -30,7 +30,8 @@ final class TeamDtos {
     record Team(UUID id, String name, String role, int memberCount) {
     }
 
-    record Member(UUID userId, String displayName, String email, String role, Instant joinedAt) {
+    /** avatarUrl 是头像照片的地址，没有照片时为空。 */
+    record Member(UUID userId, String displayName, String email, String role, Instant joinedAt, String avatarUrl) {
     }
 
     record Invite(UUID id, String role, String status, Instant expiresAt, Integer maxUses, int usedCount,

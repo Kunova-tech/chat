@@ -18,6 +18,7 @@ import {
   inviteUrlFromDeepLink,
   isAppUrl,
   isBadgeDataUrl,
+  isNoticeIconDataUrl,
   isSafeExternalUrl,
   resolveAppUrl,
   safeAppPath,
@@ -318,12 +319,15 @@ function registerIpc() {
   })
 
   // 系统通知：网页在窗口不在前台时调用。点通知打开窗口并跳到那个会话；@我 的还让任务栏闪
-  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown }) => {
+  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown; icon?: unknown }) => {
     if (!isFromApp(event.senderFrame?.url) || !Notification.isSupported()) return
     const title = String(payload?.title ?? '').slice(0, 120)
     const body = String(payload?.body ?? '').slice(0, 300)
     const target = safeAppPath(payload?.url)
-    const notification = new Notification({ title, body, icon: path.join(ASSETS, 'icon.png') })
+    // 图标：发消息人的头像照片（网页传来的 JPEG data: 地址），不合格、解不出来就用应用图标
+    const photo = isNoticeIconDataUrl(payload?.icon) ? nativeImage.createFromDataURL(payload.icon) : null
+    const icon = photo && !photo.isEmpty() ? photo : path.join(ASSETS, 'icon.png')
+    const notification = new Notification({ title, body, icon })
     notification.on('click', () => {
       showWindow()
       if (target) win?.webContents.send('navigate', target)

@@ -80,7 +80,7 @@ class TeamService {
             return new Member(row.userId(),
                 person == null ? "" : person.displayName(),
                 showEmail && person != null ? person.email() : null,
-                row.role().value(), row.joinedAt());
+                row.role().value(), row.joinedAt(), person == null ? null : person.avatarUrl());
         }).toList();
     }
 

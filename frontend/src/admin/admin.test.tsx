@@ -18,6 +18,7 @@ const me = (patch: Partial<Me> = {}): Me => ({
   locale: 'zh-CN',
   theme: 'system',
   policyAccepted: true,
+  avatarUrl: null,
   ...patch,
 })
 
@@ -41,6 +42,7 @@ const employee = (patch: Partial<Employee> = {}): Employee => ({
   mustChangePassword: false,
   lastSignInAt: '2026-12-03T08:00:00Z',
   createdAt: '2026-11-01T08:00:00Z',
+  avatarUrl: null,
   ...patch,
 })
 
@@ -185,6 +187,29 @@ describe('admin console', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
 
     await waitFor(() => expect(callsTo(fetchMock, '/u2/disable')).toHaveLength(1))
+  })
+
+  it('superadmin removes a photo', async () => {
+    const base = backend({
+      employees: [employee({ avatarUrl: '/api/users/u2/avatar/0123456789' }), employee({ id: 'u3', displayName: 'Wang Fang' })],
+    })
+    const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+      if (url.endsWith('/u2/avatar') && init?.method === 'DELETE') return { status: 204 }
+      return base(url, init)
+    })
+
+    await screen.findByText('Wang Fang')
+    // 只有有照片的那一行有「删除照片」
+    expect(screen.getAllByRole('button', { name: '删除照片' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '删除照片' }))
+    expect(callsTo(fetchMock, '/u2/avatar')).toHaveLength(0)
+
+    const dialog = (await screen.findByText('删除 Chen Chen 的头像照片？')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除', hidden: true }))
+
+    await waitFor(() => expect(callsTo(fetchMock, '/u2/avatar')).toHaveLength(1))
+    expect((callsTo(fetchMock, '/u2/avatar')[0][1] as RequestInit).method).toBe('DELETE')
+    expect(callsTo(fetchMock, '/u2/avatar')[0][0]).toBe('/api/admin/employees/u2/avatar')
   })
 
   it('rail shows admin only to superadmins', async () => {

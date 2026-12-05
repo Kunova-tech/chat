@@ -50,10 +50,10 @@ final class AdminDtos {
     /**
      * 员工列表的一行（能用的和停用的，不含等审核和被拒的）。
      * username 是完整的登录名（hms@kunzz），老账号还没有用户名时为空；status 是 active 或 disabled；
-     * lastSignInAt 为空表示还没登录过；mustChangePassword 为真表示还没把临时密码改掉。
+     * lastSignInAt 为空表示还没登录过；mustChangePassword 为真表示还没把临时密码改掉；avatarUrl 是头像照片的地址，没有照片时为空。
      */
     record Employee(UUID id, String displayName, String username, String email, String status, boolean superadmin,
-                    boolean mustChangePassword, Instant lastSignInAt, Instant createdAt) {
+                    boolean mustChangePassword, Instant lastSignInAt, Instant createdAt, String avatarUrl) {
     }
 
     /** 超级管理员改真名。先去掉前后空格，1–80 字、不能有控制字符。 */

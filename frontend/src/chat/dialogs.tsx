@@ -250,7 +250,7 @@ export function PeopleDialog({ team, open, onClose, mode }: DialogProps & { mode
                 aria-pressed={selected}
                 onClick={() => toggle(m.userId)}
               >
-                <Avatar name={m.displayName} seed={m.userId} size={32} />
+                <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
                 <span className="pick-text">
                   <span className="pick-name">{m.displayName}</span>
                   <span className="pick-meta">{t(`teams.role.${m.role}`)}</span>

@@ -81,6 +81,9 @@ chat:
   files:
     # 上传文件存放的目录。正式环境挂载 VPS 上的 /var/lib/chat/files（ADR-0008）
     root: ${CHAT_FILES_ROOT:./data/files}
+  avatars:
+    # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
+    root: ${CHAT_AVATARS_ROOT:./data/avatars}
   push:
     # 浏览器推送的 VAPID 密钥（base64url）。正式环境一定要设，换了密钥所有人要重新打开通知。
     # 没设时自动生成存进 key-file，本地开发用

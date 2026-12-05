@@ -7,6 +7,8 @@ export interface DesktopNotice {
   url?: string
   /** @我 的消息：任务栏图标会闪 */
   mention?: boolean
+  /** 通知图标：发消息的人的头像照片，data:image/jpeg;base64,…（notifyIcon.ts）。没有就用应用图标；旧外壳不认这个字段 */
+  icon?: string
 }
 
 export interface ChatDesktopBridge {

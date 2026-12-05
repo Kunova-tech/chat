@@ -80,6 +80,9 @@ cd backend; ./gradlew test                                       # 约 1 分钟
   仓库由部署脚本切到每次的提交，不要在服务器上 `git pull`。不碰别的容器、nginx、Traefik。`.env` 里的值不要打到屏幕上。
 - 开发版和安装版的 AppUserModelID 不同（`app.chat.desktop.dev` / `app.chat.desktop`）：Electron 发通知时会自动建开始菜单快捷方式，
   共用一个 id 会让装好的 Chat 在任务栏上显示成 Electron。
+- 头像照片存在 `backend/data/avatars/`（`chat.avatars.root`，环境变量 `CHAT_AVATARS_ROOT`，测试里 `build/test-avatars`），
+  上传的文件在旁边的 `backend/data/files/`。图片处理（认文件头、缩放、去元数据）在 `shared/image/Images.java`：identity（头像）和 file（缩略图）都用，
+  放在 file 里会让 identity 依赖 file、模块成环（file 经 team 已经依赖 identity），`ModularityTests` 过不了。正式环境头像在文件卷的 `avatars` 子目录，跟着文件一起备份，见 runbook。
 
 ## 和用户合作
 

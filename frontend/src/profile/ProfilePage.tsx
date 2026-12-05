@@ -3,11 +3,11 @@ import { useMe, useUpdateMe } from '../api/account'
 import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
 import { applyTheme, useChosenTheme } from '../lib/theme'
-import { Avatar } from '../ui/Avatar'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { NotificationSettings } from '../notifications/NotificationSettings'
+import { AvatarEditor } from './AvatarEditor'
 
-/** 个人资料：名字和账号信息只读（名字由公司管理员管理）；语言、深浅色保存在账号里，其他设备马上跟着变 */
+/** 个人资料：名字和账号信息只读（名字由公司管理员管理）；头像照片自己传、自己删；语言、深浅色保存在账号里，其他设备马上跟着变 */
 export function ProfilePage() {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
@@ -30,13 +30,10 @@ export function ProfilePage() {
       <h1 className="page-title">{t('profile.title')}</h1>
       <p className="page-lead">{t('profile.lead')}</p>
 
-      <div className="profile-card">
-        <Avatar name={me.displayName} seed={me.id} size={64} />
-        <div className="profile-card-text">
-          <p className="profile-name">{me.displayName}</p>
-          <p className="profile-email">{t('profile.nameManaged')}</p>
-        </div>
-      </div>
+      <AvatarEditor me={me}>
+        <p className="profile-name">{me.displayName}</p>
+        <p className="profile-email">{t('profile.nameManaged')}</p>
+      </AvatarEditor>
 
       <dl className="profile-section profile-facts">
         <dt>{t('profile.username')}</dt>

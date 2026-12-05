@@ -51,7 +51,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (method !== 'GET') await ensureCsrf()
 
   const headers = new Headers(init.headers)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  // 上传文件（FormData）时不能写死类型：浏览器要自己加 multipart 的分隔符
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const token = csrfToken()
   if (token && method !== 'GET') headers.set('X-XSRF-TOKEN', token)
 

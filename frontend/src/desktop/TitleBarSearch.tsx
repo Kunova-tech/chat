@@ -6,7 +6,7 @@ import { useMe } from '../api/account'
 import { api } from '../api/client'
 import { useConversations } from '../api/conversations'
 import type { Conversation, SearchHit, SearchPage } from '../api/types'
-import { conversationTitle, othersIn, useMemberMap } from '../chat/names'
+import { conversationAvatar, conversationTitle, othersIn, useMemberMap } from '../chat/names'
 import { matchConversations } from '../search/matchConversations'
 import { SearchHitContent } from '../search/SearchHitContent'
 import { searchHitPath } from '../search/searchHitPath'
@@ -238,7 +238,12 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
                           {c.type === 'channel' ? (
                             c.isPrivate ? <LockIcon /> : <HashIcon />
                           ) : (
-                            <Avatar name={row.title} seed={me ? (othersIn(c, me.id)[0] ?? c.id) : c.id} size={24} />
+                            <Avatar
+                              name={row.title}
+                              seed={me ? (othersIn(c, me.id)[0] ?? c.id) : c.id}
+                              size={24}
+                              src={me ? conversationAvatar(c, members, me.id) : null}
+                            />
                           )}
                         </span>
                         <span className="titlebar-option-text">{row.title}</span>

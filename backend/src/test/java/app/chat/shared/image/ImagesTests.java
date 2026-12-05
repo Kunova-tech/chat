@@ -1,6 +1,7 @@
-package app.chat.file.internal;
+package app.chat.shared.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -113,5 +114,67 @@ class ImagesTests {
         var result = ImageIO.read(new ByteArrayInputStream(thumbnail.bytes()));
         assertThat(result.getWidth()).isEqualTo(Images.THUMB);
         assertThat(result.getHeight()).isEqualTo(160);
+    }
+
+    private static byte[] encode(BufferedImage image, String format) throws Exception {
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, format, out);
+        return out.toByteArray();
+    }
+
+    @Test
+    void squareJpegIsSquare() throws Exception {
+        var png = encode(new BufferedImage(300, 200, BufferedImage.TYPE_INT_RGB), "png");
+        var bytes = Images.squareJpeg(new ByteArrayInputStream(png), new Images.Size(300, 200), 1, 256);
+        assertThat(Images.sniff(bytes, bytes.length)).isEqualTo("image/jpeg");
+        var result = ImageIO.read(new ByteArrayInputStream(bytes));
+        assertThat(result.getWidth()).isEqualTo(256);
+        assertThat(result.getHeight()).isEqualTo(256);
+    }
+
+    @Test
+    void squareJpegHonoursOrientation() throws Exception {
+        // 左半红、右半蓝的横图；方向 6（顺时针 90°）转正后左边到上边：上半红、下半蓝
+        var image = new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        g.setColor(Color.RED);
+        g.fillRect(0, 0, 100, 100);
+        g.setColor(Color.BLUE);
+        g.fillRect(100, 0, 100, 100);
+        g.dispose();
+        var bytes = Images.squareJpeg(new ByteArrayInputStream(encode(image, "jpg")), new Images.Size(200, 100), 6, 64);
+        var result = ImageIO.read(new ByteArrayInputStream(bytes));
+        var top = new Color(result.getRGB(32, 8));
+        var bottom = new Color(result.getRGB(32, 56));
+        assertThat(top.getRed()).isGreaterThan(200);
+        assertThat(top.getBlue()).isLessThan(80);
+        assertThat(bottom.getBlue()).isGreaterThan(200);
+        assertThat(bottom.getRed()).isLessThan(80);
+    }
+
+    @Test
+    void squareJpegHasNoMetadata() throws Exception {
+        var png = encode(new BufferedImage(120, 120, BufferedImage.TYPE_INT_RGB), "png");
+        var bytes = Images.squareJpeg(new ByteArrayInputStream(png), new Images.Size(120, 120), 1, 64);
+        assertThat(new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+    }
+
+    @Test
+    void hugePixelCountIsRejected() {
+        var empty = new ByteArrayInputStream(new byte[0]);
+        assertThatThrownBy(() -> Images.squareJpeg(empty, new Images.Size(20000, 20000), 1, 256))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void extremelyLongSideIsRejectedBeforeDecoding() {
+        // 2000 万 × 2：总像素没超，可解码时每行缓冲按整行宽度分配，会占几百 MB
+        var empty = new ByteArrayInputStream(new byte[0]);
+        assertThatThrownBy(() -> Images.squareJpeg(empty, new Images.Size(20_000_000, 2), 1, 256))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Images.squareJpeg(empty, new Images.Size(2, 20_001), 1, 256))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(Images.tooBigToDecode(new Images.Size(Images.MAX_SIDE, 2500))).isFalse();
+        assertThat(Images.tooBigToDecode(null)).isTrue();
     }
 }

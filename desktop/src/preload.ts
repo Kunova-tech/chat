@@ -33,12 +33,14 @@ contextBridge.exposeInMainWorld('chatDesktop', {
     const n = Number.isInteger(count) && count > 0 ? count : 0
     ipcRenderer.send('unread:set', { count: n, badge: n > 0 ? drawBadge(n) : null })
   },
-  notify: (notice: { title: string; body: string; url?: string; mention?: boolean }) =>
+  /** icon 是发消息人的头像照片（data:image/jpeg），主进程会再检查一遍，不合格就用应用图标 */
+  notify: (notice: { title: string; body: string; url?: string; mention?: boolean; icon?: string }) =>
     ipcRenderer.send('notify', {
       title: notice.title,
       body: notice.body,
       url: notice.url,
       mention: notice.mention === true,
+      icon: typeof notice.icon === 'string' ? notice.icon : undefined,
     }),
   /** 点了系统通知：外壳让网页跳到对应的会话。返回取消监听的函数 */
   onNavigate: (callback: (url: string) => void) => {

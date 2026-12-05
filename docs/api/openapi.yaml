@@ -351,6 +351,21 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/EmployeeNotFound" }
 
+  /api/admin/employees/{employeeId}/avatar:
+    parameters:
+      - $ref: "#/components/parameters/EmployeeId"
+    delete:
+      tags: [admin]
+      summary: 删掉员工的头像照片（不合适的照片），员工退回名字缩写
+      description: |
+        记进操作记录（delete_avatar）。员工本来就没有照片也是 204（不记）。
+        删了以后推送 user.updated 给同团队的人、me.updated 给本人的设备，avatarUrl 为 null（docs/events.md）。
+        旧照片文件在事务提交后删掉。
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/EmployeeNotFound" }
+
   /api/admin/employees/{employeeId}/username:
     parameters:
       - $ref: "#/components/parameters/EmployeeId"
@@ -705,6 +720,74 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+
+  /api/me/avatar:
+    put:
+      tags: [me]
+      summary: 换自己的头像照片
+      description: |
+        multipart，字段名 file，最大 10 MB，每人每小时 20 次。服务器只认 JPEG 和 PNG（看文件头，不看扩展名和浏览器给的类型），
+        像素不超过 5000 万、每边不超过 20000；转正方向、取中间的正方形、重新编码成 256×256 的 JPEG，不带任何元数据（拍摄地点等）。
+        浏览器先裁好正方形、导出 512×512 的 JPEG 再传（WebP 在浏览器里就转成了 JPEG）。
+        成功后推送 user.updated 给同团队的人、me.updated 给自己的设备（docs/events.md）；旧照片文件在事务提交后删掉。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 已换好
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AvatarResponse" }
+        "400":
+          description: invalid_image：不是 JPEG / PNG、解不开、像素太多或某一边太长
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413":
+          description: file_too_large：超过 10 MB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [me]
+      summary: 删掉自己的头像照片，退回名字缩写
+      description: 本来就没有照片也是 204。删了以后推送 user.updated、me.updated，avatarUrl 为 null。
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/users/{userId}/avatar/{version}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: version
+        in: path
+        required: true
+        description: 照片的版本号（avatarUrl 最后一段），每次换照片都变
+        schema: { type: string, pattern: "^[0-9a-f]{10}$" }
+    get:
+      tags: [me]
+      summary: 某人现在的头像照片（256×256 JPEG）
+      description: |
+        只有同一家公司的已登录员工能看。别家公司的人、版本不是现在的（换过或删了）、没有照片、地址写错格式：一律 404 avatar_not_found。
+        带 X-Content-Type-Options: nosniff 和 Content-Security-Policy: sandbox; default-src 'none'；
+        同一个地址的内容永远不变，Cache-Control: private, max-age=31536000, immutable。
+      responses:
+        "200":
+          description: 照片
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: avatar_not_found }
 
   /api/me/password:
     post:
@@ -1673,7 +1756,8 @@ components:
 
     Employee:
       type: object
-      required: [id, displayName, username, email, status, superadmin, mustChangePassword, lastSignInAt, createdAt]
+      required: [id, displayName, username, email, status, superadmin, mustChangePassword, lastSignInAt, createdAt,
+                 avatarUrl]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string, description: 真名 }
@@ -1687,6 +1771,18 @@ components:
         mustChangePassword: { type: boolean, description: 还没把临时密码改掉 }
         lastSignInAt: { type: [string, "null"], format: date-time, description: 最后登录时间；null 表示还没登录过 }
         createdAt: { type: string, format: date-time }
+        avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
+
+    AvatarUrl:
+      type: [string, "null"]
+      example: /api/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/avatar/0a1b2c3d4e
+      description: 头像照片的地址（GET /api/users/{userId}/avatar/{version}），带版本号，换照片地址就变；没有照片时为 null（显示名字缩写）
+
+    AvatarResponse:
+      type: object
+      required: [avatarUrl]
+      properties:
+        avatarUrl: { type: string, example: /api/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/avatar/0a1b2c3d4e }
 
     RenameRequest:
       type: object
@@ -1860,7 +1956,7 @@ components:
     Me:
       type: object
       required: [id, email, displayName, locale, theme, policyAccepted, username, companyName, companyCode,
-                 mustChangePassword, role, platformAdmin]
+                 mustChangePassword, role, platformAdmin, avatarUrl]
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
@@ -1886,6 +1982,7 @@ components:
         platformAdmin:
           type: boolean
           description: 平台管理员（能建公司、停用公司）
+        avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
 
     Team:
       type: object
@@ -1898,13 +1995,14 @@ components:
 
     Member:
       type: object
-      required: [userId, displayName, role, joinedAt]
+      required: [userId, displayName, role, joinedAt, avatarUrl]
       properties:
         userId: { type: string, format: uuid }
         displayName: { type: string }
         email: { type: [string, "null"], description: 只有管理员和本人能看到 }
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
+        avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
 
     CreateInviteRequest:
       type: object

@@ -18,7 +18,8 @@ class UserRepository {
 
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
-        company_role, platform_admin, must_change_password, temp_password_expires_at, last_sign_in_at, created_at
+        company_role, platform_admin, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
+        avatar_key
         """;
 
     private final JdbcClient jdbc;
@@ -390,6 +391,22 @@ class UserRepository {
             .update();
     }
 
+    /**
+     * 换头像文件名（key 为空就是删掉照片），返回原来的（没有就是空）。要在事务里调：先锁住这一行，
+     * 同时换两次时后一个要等前一个提交，拿到的「原来的」就是前一个刚存的，旧文件不会漏删。
+     */
+    String setAvatarKey(UUID id, String key) {
+        var old = jdbc.sql("SELECT avatar_key FROM users WHERE id = :id FOR UPDATE")
+            .param("id", id)
+            .query((rs, row) -> rs.getString(1))
+            .list();
+        jdbc.sql("UPDATE users SET avatar_key = :key, updated_at = now() WHERE id = :id")
+            .param("id", id)
+            .param("key", key)
+            .update();
+        return old.isEmpty() ? null : old.getFirst();
+    }
+
     /** 记下最后登录时间。不算改资料，不动 updated_at。 */
     void touchSignIn(UUID id) {
         jdbc.sql("UPDATE users SET last_sign_in_at = now() WHERE id = :id")
@@ -459,6 +476,7 @@ class UserRepository {
             rs.getBoolean("must_change_password"),
             instant(rs, "temp_password_expires_at"),
             instant(rs, "last_sign_in_at"),
-            instant(rs, "created_at"));
+            instant(rs, "created_at"),
+            rs.getString("avatar_key"));
     }
 }

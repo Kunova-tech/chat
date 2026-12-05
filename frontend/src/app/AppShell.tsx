@@ -129,7 +129,7 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
         </button>
         {me.data && (
           <Link to="/profile" className="rail-me" title={t('profile.open', { name: me.data.displayName })}>
-            <Avatar name={me.data.displayName} seed={me.data.id} size={36} />
+            <Avatar name={me.data.displayName} seed={me.data.id} size={36} src={me.data.avatarUrl} />
             <span className="visually-hidden">{t('profile.open', { name: me.data.displayName })}</span>
           </Link>
         )}

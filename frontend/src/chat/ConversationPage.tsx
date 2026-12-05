@@ -25,7 +25,7 @@ import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
-import { conversationTitle, othersIn, useMemberMap } from './names'
+import { conversationAvatar, conversationTitle, othersIn, useMemberMap } from './names'
 
 export function ConversationPage() {
   const { t } = useTranslation()
@@ -119,7 +119,7 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
               <HashIcon />
             )
           ) : (
-            <Avatar name={title} seed={others[0] ?? c.id} size={28} />
+            <Avatar name={title} seed={others[0] ?? c.id} size={28} src={conversationAvatar(c, members, me.id)} />
           )}
         </span>
         <div className="convo-head-text">

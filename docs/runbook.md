@@ -33,6 +33,9 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
      手动跑一次 `deploy/backup/local-backup.sh`，看 `/opt/chat/data/backups/` 里有当天的 `chat-<日期>.dump` 和 `files-<日期>.tar.gz`。
    方案 A 和 VPS 在同一个机房，有条件时仍要换成上面的 restic。
 10. 留意硬盘：上传的文件存在这台 VPS 上，用到 70% 时考虑扩容或把文件存储切到对象存储（ADR-0008）。
+    员工的头像照片也在这里：`deploy/compose.prod.yml` 里 `CHAT_AVATARS_ROOT` 设成 `/var/lib/chat/files/avatars`，就是文件卷里的
+    `avatars` 子目录，跟着上传的文件一起备份（restic 和方案 A 都包括），不用另外挂载。要把 `CHAT_AVATARS_ROOT` 改到别处，
+    那个目录必须挂载到主机上（属主 10001）并加进备份，否则重新部署后头像就没了。
 11. UptimeRobot 监控 `https://<域名>/actuator/health`。
 12. 桌面版：按下面「发布桌面版新版本」打包、把安装包放到 `/opt/chat/data/desktop/`。不放的话网页上不会出现「下载 Windows 版」。
 
@@ -139,7 +142,7 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
    （`backend/data/` 已被 .gitignore，备份不会进仓库；先 `mkdir backend/data/backups`）。
 2. 停掉后端（8080 端口上的进程）。
 3. 清库：`docker compose -f deploy/compose.dev.yml exec postgres psql -U chat -d chat -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION chat;"`。
-4. 清上传的文件：删 `backend/data/files/` 里的内容。
+4. 清上传的文件和头像：删 `backend/data/files/` 和 `backend/data/avatars/` 里的内容。
 5. 清 Redis：`docker compose -f deploy/compose.dev.yml exec redis redis-cli FLUSHALL`（会话、限流都在里面）。
 6. 清 Mailpit：打开 http://localhost:8025 点 Delete all。
 7. 重新启动后端：Flyway 重建所有表，开发用的 `admin@dev` 和公司 `dev` 回来（密码还是 `backend/data/dev-admin.properties` 里那个）。

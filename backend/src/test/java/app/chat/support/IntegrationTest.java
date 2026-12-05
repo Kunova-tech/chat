@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "chat.files.root=build/test-files", "chat.push.key-file=build/test-vapid.properties",
+    "chat.files.root=build/test-files", "chat.avatars.root=build/test-avatars",
+    "chat.push.key-file=build/test-vapid.properties",
     "chat.dev-admin.file=build/test-dev-admin.properties"})
 @Import(IntegrationTest.Infra.class)
 public abstract class IntegrationTest {

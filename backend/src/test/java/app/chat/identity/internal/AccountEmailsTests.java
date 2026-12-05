@@ -42,6 +42,6 @@ class AccountEmailsTests {
     private static UserRow user(String name, String locale) {
         var now = Instant.parse("2026-12-05T02:00:00Z");
         return new UserRow(UUID.randomUUID(), UUID.randomUUID(), "tak@example.test", now, "hash", name, locale, "system",
-            "tak", AccountStatus.active, "superadmin", false, true, now.plusSeconds(72 * 3600), null, now);
+            "tak", AccountStatus.active, "superadmin", false, true, now.plusSeconds(72 * 3600), null, now, null);
     }
 }

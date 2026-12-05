@@ -179,7 +179,8 @@ class AccountService {
         var newTheme = theme == null ? user.theme() : theme;
         if (!newLocale.equals(user.locale()) || !newTheme.equals(user.theme())) {
             users.updatePreferences(userId, newLocale, newTheme);
-            events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, false));
+            events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, false,
+                AvatarService.url(user.id(), user.avatarKey()), false));
         }
         return me(userId);
     }
@@ -191,7 +192,8 @@ class AccountService {
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion),
             user.username() == null ? null : username(user, company), company.name(), company.code(), user.mustChangePassword(),
-            user.superadmin() ? "superadmin" : "employee", user.platformAdmin());
+            user.superadmin() ? "superadmin" : "employee", user.platformAdmin(),
+            AvatarService.url(user.id(), user.avatarKey()));
     }
 
     /** 找到的账号和它的公司。 */

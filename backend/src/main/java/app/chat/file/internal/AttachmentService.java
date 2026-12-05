@@ -5,6 +5,7 @@ import app.chat.conversation.MessageAttachments;
 import app.chat.file.FileStorage;
 import app.chat.file.FileTooLargeException;
 import app.chat.file.internal.AttachmentRepository.AttachmentRow;
+import app.chat.shared.image.Images;
 import app.chat.shared.ratelimit.RateLimiter;
 import app.chat.shared.web.ApiException;
 import java.io.ByteArrayInputStream;
@@ -212,8 +213,7 @@ class AttachmentService implements MessageAttachments {
     // ---- 内部 ----
 
     private String thumbnail(String key, String mime, Images.Size dims, int orientation) throws IOException {
-        long pixels = (long) dims.width() * dims.height();
-        if (!THUMBNAIL_TYPES.contains(mime) || pixels > Images.MAX_PIXELS) {
+        if (!THUMBNAIL_TYPES.contains(mime) || Images.tooBigToDecode(dims)) {
             return null;
         }
         // 已经够小、方向也正的图不用另存一份

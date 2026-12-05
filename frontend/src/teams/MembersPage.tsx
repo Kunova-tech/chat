@@ -63,7 +63,7 @@ export function MembersPage() {
               <tr key={m.userId}>
                 <td>
                   <span className="row-person">
-                    <Avatar name={m.displayName} seed={m.userId} size={32} />
+                    <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
                     <span>
                       {m.displayName}
                       {isMe && <span className="muted">{t('common.you')}</span>}

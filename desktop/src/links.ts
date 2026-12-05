@@ -48,6 +48,11 @@ export function isBadgeDataUrl(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 20_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value)
 }
 
+/** 系统通知的图标：网页拿到的发消息人的头像照片。只收 data:image/jpeg，最多 200 000 个字符 */
+export function isNoticeIconDataUrl(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 200_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)
+}
+
 /**
  * 网页版的地址：环境变量 CHAT_APP_URL 优先（测试、staging 用），其次是打包时写进 package.json 的 chatAppUrl，
  * 开发时是本机的 Vite。只接受 http(s)，正式版必须是 https。

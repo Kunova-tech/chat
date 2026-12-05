@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { useConversations } from '../api/conversations'
 import type { SearchHit } from '../api/types'
-import { conversationTitle, displayName, useMemberMap } from '../chat/names'
+import { avatarOf, conversationTitle, displayName, useMemberMap } from '../chat/names'
 import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { FileIcon } from '../ui/icons'
@@ -20,7 +20,7 @@ export function SearchHitContent({ hit, q, teamId }: { hit: SearchHit; q: string
     : ''
   return (
     <>
-      <Avatar name={sender} seed={hit.senderId} size={32} />
+      <Avatar name={sender} seed={hit.senderId} size={32} src={avatarOf(members, hit.senderId)} />
       <span className="search-result-main">
         <span className="search-result-meta">
           <span className="search-result-sender">{sender}</span>
