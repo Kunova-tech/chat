@@ -252,7 +252,9 @@ export function PeopleDialog({ team, open, onClose, mode }: DialogProps & { mode
               >
                 <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
                 <span className="pick-text">
-                  <span className="pick-name">{m.displayName}</span>
+                  <span className="pick-name name-clip" title={m.displayName}>
+                    {m.displayName}
+                  </span>
                   <span className="pick-meta">{t(`teams.role.${m.role}`)}</span>
                 </span>
                 <span className="pick-check" aria-hidden="true">

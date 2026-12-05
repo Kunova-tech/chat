@@ -131,7 +131,7 @@ function ApplicationRow({
   return (
     <li className="admin-card">
       <div className="admin-card-info">
-        <p className="admin-name">{app.displayName}</p>
+        <p className="admin-name name-wrap">{app.displayName}</p>
         <p className="admin-meta">{app.email}</p>
         <p className="admin-meta">{t('admin.applications.applied', { time: formatDateTime(app.appliedAt, i18n.language) })}</p>
       </div>

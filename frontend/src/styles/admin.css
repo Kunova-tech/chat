@@ -38,8 +38,7 @@
   min-width: 0;
 }
 
-/* 名字、邮箱、用户名都是别人填的，长了就换行，不撑破页面 */
-.admin-name,
+/* 名字、邮箱、用户名都是别人填的，长了就换行，不撑破页面（名字用 .name-wrap） */
 .admin-meta,
 .admin-wrap,
 .admin-table td {

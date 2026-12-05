@@ -47,6 +47,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const draftKey = c.id
   const [text, setText] = useState(() => drafts.get(draftKey) ?? '')
   const replyTo = useReplyDraft((s) => s.byConversation[c.id])
+  const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
   const setReply = useReplyDraft((s) => s.set)
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
@@ -228,7 +229,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   <AtIcon width={15} height={15} />
                 </span>
               )}
-              <span className="mention-name">{s.name}</span>
+              <span className="mention-name name-clip" title={s.name}>
+                {s.name}
+              </span>
               {s.hint && <span className="mention-hint">{s.hint}</span>}
             </li>
           ))}
@@ -237,8 +240,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       {replyTo && (
         <div className="reply-bar">
           <div className="reply-bar-text">
-            <span className="reply-bar-title">
-              {t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) })}
+            <span className="reply-bar-title name-clip" title={replyingTo}>
+              {replyingTo}
             </span>
             <span className="reply-bar-body">{replyTo.body}</span>
           </div>

@@ -246,7 +246,9 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
                             />
                           )}
                         </span>
-                        <span className="titlebar-option-text">{row.title}</span>
+                        <span className="titlebar-option-text name-clip" title={row.title}>
+                          {row.title}
+                        </span>
                       </>,
                     )}
                   </Fragment>
@@ -280,7 +282,7 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
                     'titlebar-option-all',
                     <>
                       <SearchIcon />
-                      <span className="titlebar-option-text">{t('titlebar.seeAll', { q: words })}</span>
+                      <span className="titlebar-option-text name-clip">{t('titlebar.seeAll', { q: words })}</span>
                     </>,
                   )}
                 </Fragment>

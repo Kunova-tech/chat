@@ -13,16 +13,20 @@ export function formatDateTime(iso: string, lang: string) {
   }).format(new Date(iso))
 }
 
-/** 头像上的字：中文取最后一个字（名），其他取前两个单词的首字母 */
+/**
+ * 头像上的字：有汉字取最后一个字（名）；其他按空格分词，取第一个和最后一个单词的首字母
+ * （HONG MING SOON → HS，和 Teams 一样，连字符不拆），只有一个单词就取它的首字母
+ */
 export function initials(name: string) {
   const trimmed = name.trim()
   if (!trimmed) return '?'
   if (/[㐀-鿿]/.test(trimmed)) return trimmed.slice(-1)
   const words = trimmed.split(/\s+/)
-  return (words[0][0] + (words[1]?.[0] ?? '')).toUpperCase()
+  const last = words.length > 1 ? words.at(-1)![0] : ''
+  return (words[0][0] + last).toUpperCase()
 }
 
-/** 团队头像：中文取第一个字，其他取前两个单词的首字母 */
+/** 团队头像：中文开头取第一个字，其他和人名一样取第一个和最后一个单词的首字母 */
 export function teamInitials(name: string) {
   const trimmed = name.trim()
   if (/^[㐀-鿿]/.test(trimmed)) return trimmed[0]

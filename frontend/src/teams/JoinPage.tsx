@@ -76,7 +76,7 @@ export function JoinPage() {
   return (
     <AuthLayout>
       <div className="join-team">
-        <Avatar name={teamInitials(invite.teamName)} seed={invite.teamName} size={56} />
+        <Avatar name={invite.teamName} text={teamInitials(invite.teamName)} seed={invite.teamName} size={56} />
         <div>
           <p className="join-team-name">{invite.teamName}</p>
           <p className="muted small">{t('teams.memberCount', { count: invite.memberCount })}</p>

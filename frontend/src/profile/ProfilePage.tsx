@@ -31,7 +31,7 @@ export function ProfilePage() {
       <p className="page-lead">{t('profile.lead')}</p>
 
       <AvatarEditor me={me}>
-        <p className="profile-name">{me.displayName}</p>
+        <p className="profile-name name-wrap">{me.displayName}</p>
         <p className="profile-email">{t('profile.nameManaged')}</p>
       </AvatarEditor>
 

@@ -35,4 +35,10 @@ describe('Avatar', () => {
     expect(container.querySelector('img')).toBeNull()
     expect(container).toHaveTextContent('HS')
   })
+
+  it('draws the given text as is instead of working out initials again', () => {
+    // 团队头像自己算好缩写（中文取第一个字），传进来就照画，不再按人名规则缩一次
+    const { container } = render(<Avatar name="设计部" text="设" seed="t1" />)
+    expect(container.querySelector('.avatar')).toHaveTextContent(/^设$/)
+  })
 })

@@ -46,7 +46,7 @@ export function MembersPage() {
         {status}
       </p>
 
-      <table className="rows">
+      <table className="rows members-rows">
         <thead>
           <tr>
             <th scope="col">{t('teams.members.name')}</th>
@@ -64,7 +64,7 @@ export function MembersPage() {
                 <td>
                   <span className="row-person">
                     <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
-                    <span>
+                    <span className="name-wrap">
                       {m.displayName}
                       {isMe && <span className="muted">{t('common.you')}</span>}
                     </span>

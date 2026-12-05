@@ -146,7 +146,7 @@ export function SuperadminsPanel({
           return (
             <li key={a.id} className={`platform-admin${a.status === 'active' ? '' : ' is-disabled'}`}>
               <div className="platform-admin-who">
-                <p className="admin-name" id={nameId}>
+                <p className="admin-name name-wrap" id={nameId}>
                   {a.displayName}
                   {a.id === me.id && <span className="muted">{t('common.you')}</span>}
                 </p>
@@ -237,7 +237,7 @@ export function SuperadminsPanel({
                       disabled={act.isPending}
                       onClick={() => open({ kind: 'confirmDesignate', choice: c })}
                     >
-                      <span className="admin-name">{c.displayName}</span>
+                      <span className="admin-name name-wrap">{c.displayName}</span>
                       <span className="admin-meta">{c.username ?? t('admin.employees.noUsername')}</span>
                     </button>
                   </li>

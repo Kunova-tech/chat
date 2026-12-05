@@ -72,6 +72,7 @@
   color: var(--slate);
 }
 
+/* 发送人和会话名：一行省略号来自 .name-clip（这一行能折行，名字太长时自己占一行再省略） */
 .search-result-sender {
   font-weight: 700;
   color: var(--mist);

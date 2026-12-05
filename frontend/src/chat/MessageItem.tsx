@@ -53,7 +53,11 @@ export function Bubble(props: BubbleProps) {
       <div className="msg-main">
         {!grouped && (
           <div className="msg-meta">
-            {!mine && <span className="msg-author">{author}</span>}
+            {!mine && (
+              <span className="msg-author name-clip" title={author}>
+                {author}
+              </span>
+            )}
             <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
               {time(createdAt, lang)}
             </time>
@@ -93,11 +97,14 @@ export function Quote({ conversationId, replyToId, preview, members }: {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' })
     flashMessage(target)
   }
+  const quoteOf = t('chat.quoteOf', { name: senderId ? displayName(members, senderId, t) : '' })
   return (
     <button type="button" className="quote" onClick={jump} title={t('chat.jumpToOriginal')}>
       <span className="quote-author">
         <ReplyIcon width={13} height={13} aria-hidden="true" />
-        {t('chat.quoteOf', { name: senderId ? displayName(members, senderId, t) : '' })}
+        <span className="name-clip" title={quoteOf}>
+          {quoteOf}
+        </span>
       </span>
       <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>{deleted ? t('chat.quoteDeleted') : body}</span>
     </button>

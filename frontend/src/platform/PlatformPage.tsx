@@ -92,7 +92,7 @@ export function PlatformPage() {
                     {c.code}
                   </td>
                   <td data-label={t('platform.col.name')}>
-                    <p className="admin-name" id={nameId}>
+                    <p className="admin-name name-wrap" id={nameId}>
                       {c.name}
                     </p>
                   </td>

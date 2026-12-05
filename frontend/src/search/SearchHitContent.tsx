@@ -23,8 +23,14 @@ export function SearchHitContent({ hit, q, teamId }: { hit: SearchHit; q: string
       <Avatar name={sender} seed={hit.senderId} size={32} src={avatarOf(members, hit.senderId)} />
       <span className="search-result-main">
         <span className="search-result-meta">
-          <span className="search-result-sender">{sender}</span>
-          {where && <span className="search-result-where">{where}</span>}
+          <span className="search-result-sender name-clip" title={sender}>
+            {sender}
+          </span>
+          {where && (
+            <span className="search-result-where name-clip" title={where}>
+              {where}
+            </span>
+          )}
           <time dateTime={hit.createdAt}>{formatDateTime(hit.createdAt, i18n.language)}</time>
         </span>
         {hit.body && <span className="search-result-body">{highlight(snippet(hit.body, q), q)}</span>}

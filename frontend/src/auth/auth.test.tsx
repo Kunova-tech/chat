@@ -510,6 +510,22 @@ describe('invite link', () => {
     expect(screen.getByRole('button', { name: '加入 产品部' })).toBeInTheDocument()
   })
 
+  it('shows two letters on the avatar of a latin team name', async () => {
+    renderAt(`/invite/${token}`, (url) => {
+      if (url === '/api/me') return { status: 200, body: me() }
+      if (url === `/api/invites/${token}`) {
+        return {
+          status: 200,
+          body: { teamName: 'Design Team North', inviterName: 'Ana', role: 'member', memberCount: 3, teamId: 't1', alreadyMember: false },
+        }
+      }
+      return anonymous(url)
+    })
+
+    await screen.findByRole('heading', { name: 'Ana 邀请你加入' })
+    expect(document.querySelector('.join-team .avatar')).toHaveTextContent(/^DN$/)
+  })
+
   it('says the invite does not exist when it is unknown or from another company', async () => {
     renderAt(`/invite/${token}`, (url) => {
       if (url === '/api/me') return { status: 200, body: me() }

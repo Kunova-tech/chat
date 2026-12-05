@@ -286,6 +286,47 @@
   text-align: right;
 }
 
+/* 成员表在手机竖屏上：名字占一整行（长名字完整换行，不被挤成一字一行），角色和退出 / 移除按钮放到下一行。
+   表头只给读屏用 */
+@media (max-width: 480px) {
+  .members-rows,
+  .members-rows tbody {
+    display: block;
+  }
+
+  .members-rows thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .members-rows tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .members-rows td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .members-rows td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* 角色对齐到名字下面（头像 32 + 间距 12） */
+  .members-rows td:nth-child(3) {
+    padding-left: 44px;
+  }
+}
+
 /* 邀请列表 */
 .empty {
   padding: 32px 0;
@@ -361,16 +402,19 @@
   padding: 28px;
 }
 
+/* 标题和说明里常带成员名、群名（最长 80 字），没有空格的长串也要能断开，不让弹窗横向滚动 */
 .dialog-title {
   font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.04em;
   margin-bottom: 12px;
+  overflow-wrap: anywhere;
 }
 
 .dialog-text {
   color: var(--slate);
   margin-bottom: 16px;
+  overflow-wrap: anywhere;
 }
 
 .dialog-actions {
@@ -529,11 +573,11 @@
   min-width: 0;
 }
 
+/* 换行来自 .name-wrap */
 .profile-name {
   font-size: var(--text-lg);
   font-weight: 720;
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 
 .profile-email {

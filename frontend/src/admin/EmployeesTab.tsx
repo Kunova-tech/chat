@@ -162,7 +162,7 @@ export function EmployeesTab() {
                   <div className="admin-person">
                     <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
                     <div className="admin-person-text">
-                      <p className="admin-name" id={nameId}>
+                      <p className="admin-name name-wrap" id={nameId}>
                         {e.displayName}
                         {isMe && <span className="muted">{t('common.you')}</span>}
                       </p>

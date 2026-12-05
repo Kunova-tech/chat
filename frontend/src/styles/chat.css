@@ -8,6 +8,8 @@
   margin: 14px -6px 0;
   padding: 0 6px;
   display: grid;
+  /* 一列、最宽就是侧栏：长名字不把列撑宽（省略号要靠这个） */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 18px;
 }
@@ -17,6 +19,7 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 
@@ -103,12 +106,9 @@
   background: var(--ok);
 }
 
+/* 一行省略号来自 .name-clip */
 .convo-name {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .convo-badge {
@@ -169,6 +169,7 @@
 
 .convo-head-icon {
   display: grid;
+  flex: none;
   place-items: center;
   color: var(--slate);
 }
@@ -182,13 +183,11 @@
   min-width: 0;
 }
 
+/* 一行省略号来自 .name-clip，名字长了只缩标题，右边的按钮不动 */
 .convo-title {
   font-size: var(--text-lg);
   font-weight: 720;
   letter-spacing: -0.03em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .convo-sub {
@@ -201,6 +200,7 @@
 
 .convo-actions {
   display: flex;
+  flex: none;
   gap: 8px;
 }
 
@@ -270,6 +270,8 @@
   margin-top: 6px;
   max-width: 34em;
   color: var(--slate);
+  /* 私聊介绍里有对方全名，没有空格的长名字也要能断开，不然消息区会横向滚动 */
+  overflow-wrap: anywhere;
 }
 
 /* 分隔线：日期、新消息 */
@@ -334,10 +336,15 @@
   color: var(--slate);
 }
 
+/* 一行省略号来自 .name-clip，时间不跟着缩 */
 .msg-author {
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--mist);
+}
+
+.msg-meta time {
+  flex: none;
 }
 
 .msg-body {
@@ -481,8 +488,11 @@
   outline: none;
 }
 
+/* 提示文字里有会话名（小群是几个长名字拼起来）：只占一行，输入框不会被撑高。Chromium 不给 textarea 的提示文字画省略号，放不下就直接截断 */
 .composer-box textarea::placeholder {
   color: var(--slate);
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .composer-send {
@@ -667,6 +677,26 @@
   .msg-avatar .avatar {
     width: 30px !important;
     height: 30px !important;
+  }
+}
+
+/* 手机竖屏：小群头部最多四个按钮，按钮和间距收紧一点，私聊和小群的头像不显示（名字就在旁边），给名字留出地方；频道的 # 和锁还留着，锁表示私密频道 */
+@media (max-width: 480px) {
+  .convo-head {
+    gap: 8px;
+  }
+
+  .convo-head-icon:has(.avatar) {
+    display: none;
+  }
+
+  .convo-actions {
+    gap: 2px;
+  }
+
+  .convo-actions .icon-button {
+    width: 34px;
+    height: 34px;
   }
 }
 
@@ -985,11 +1015,9 @@
   background: var(--violet-soft);
 }
 
+/* 一行省略号来自 .name-clip */
 .mention-name {
   font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mention-hint {

@@ -420,6 +420,8 @@
   font-weight: 600;
   background: var(--deep-2);
   color: var(--slate);
+  /* 成员页里旁边的名字很长时，「管理员」「成员」也不能被挤成一字一行、撑出胶囊 */
+  white-space: nowrap;
 }
 
 .badge-active {
@@ -430,6 +432,34 @@
 .badge-admin {
   color: var(--violet);
   background: var(--violet-soft);
+}
+
+/* 名字（真名最长 80 字）怎么放：
+   .name-clip：只有一行的地方（侧栏、会话头部、发送人、@ 列表、搜索结果、顶部下拉）。放不下显示省略号，
+   元素上同时写 title={全名}，鼠标停上去看全名；文字本身还是全名，读屏照常念。不要用 JS 截断字符串。
+   默认按块显示，放在 flex / grid 里直接用；它往上每一层 flex 父级直到定宽的容器都要有 min-width: 0，否则省略号不出现、反而撑开。
+   夹在一行文字中间时加 .is-inline（行内块，最宽不超过父级）。
+   .name-wrap：完整列出名字的地方（成员页、管理后台、个人资料、平台后台），长了就换行，没有空格的长串也能断开。 */
+.name-clip {
+  /* 里面读屏用的隐藏文字（.visually-hidden 是绝对定位）以它为准，跟着被裁掉，不会跑到很远的右边撑出横向滚动条 */
+  position: relative;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-clip.is-inline {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.name-wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 /* 图标按钮和语言切换：登录页和应用里都用 */
@@ -579,6 +609,8 @@
   font: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
+  /* 表格里旁边的名字很长时，「管理员」也不能被挤成一字一行 */
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color 0.15s, background-color 0.15s;
 }

@@ -140,7 +140,7 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
             </span>
           )}
         </span>
-        <span className="convo-name">
+        <span className="convo-name name-clip" title={title}>
           {title}
           {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: online ? t('chat.online') : t('chat.offline') })}</span>}
         </span>

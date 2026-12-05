@@ -123,7 +123,9 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
           )}
         </span>
         <div className="convo-head-text">
-          <h1 className="convo-title">{title}</h1>
+          <h1 className="convo-title name-clip" title={title}>
+            {title}
+          </h1>
           <p className="convo-sub">
             {c.type === 'dm'
               ? online
