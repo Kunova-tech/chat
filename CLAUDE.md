@@ -40,9 +40,9 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 
 ## 踩过的坑
 
-- 用户在局域网 IP（`http://192.168.50.197:5173`）上测试，不是安全上下文：没有 `navigator.clipboard`、
+- 用户在局域网 IP（`http://192.168.50.17:5173`，2026-12 起的新电脑；旧电脑是 `.197`）上测试，不是安全上下文：没有 `navigator.clipboard`、
   没有 `crypto.randomUUID`，都要有退路。复制要在打开的 `<dialog>` 里做（`lib/clipboard.ts`），模态框外面拿不到焦点。
-- 后端启动时设 `PUBLIC_URL=http://192.168.50.197:5173`，否则邀请和邮件链接是 localhost，别的设备打不开。
+- 后端启动时设 `PUBLIC_URL=http://192.168.50.17:5173`，否则邀请和邮件链接是 localhost，别的设备打不开。
   改了 Flyway 脚本或后端代码要重启 bootRun（先停 8080 端口上的进程）。
 - localStorage 和 Cookie 按地址分开：localhost、127.0.0.1、局域网 IP 是三个互不相干的登录。
 - 页面显示「连不上服务器」，或者已登录的浏览器一直转圈、没登录的却正常：多半是 Docker Desktop 停了（Postgres、Redis 在里面）。
