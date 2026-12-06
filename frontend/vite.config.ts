@@ -27,7 +27,13 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#0c1628',
         theme_color: '#0c1628',
-        icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
+        // PNG 由 scripts/make-icons.mjs 从 favicon.svg 生成：手机装到主屏幕要用 PNG
+        icons: [
+          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
     }),
   ],

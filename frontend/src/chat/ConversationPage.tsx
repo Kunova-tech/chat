@@ -14,6 +14,7 @@ import {
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -66,7 +67,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const others = othersIn(c, me.id)
   const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
   const inactive = partnerInactive(c, members, me.id)
-  const home = c.teamId ? `/t/${c.teamId}` : '/chat'
+  // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
+  const mobile = useMobileShell()
+  const home = !c.teamId ? '/chat' : mobile ? `/teams?open=${c.teamId}` : `/t/${c.teamId}`
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
 

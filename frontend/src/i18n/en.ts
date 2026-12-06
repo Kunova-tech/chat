@@ -204,6 +204,26 @@ export const en: Messages = {
       roleChanged: '{{name}} is now {{role}}',
     },
   },
+  mobile: {
+    openMenu: 'Open my menu',
+    teams: {
+      none: "You're not in any team yet. Teams are added by your admin.",
+      actions: 'More actions for "{{name}}"',
+      manage: 'Manage team',
+    },
+    filter: { label: 'Filter chats', all: 'All', unread: 'Unread', group: 'Groups', none: 'No chats match' },
+    me: {
+      title: 'My menu',
+      profile: 'Profile',
+      notifications: 'Notifications',
+      theme: 'Theme',
+      dark: 'Dark',
+      light: 'Light',
+      language: 'Language',
+      admin: 'Admin console',
+    },
+    tabs: { label: 'Main navigation', chats: 'Chat', teams: 'Teams', more: 'More' },
+  },
   chats: {
     title: 'Chat',
     lead: 'Message anyone in your company, or start a group',

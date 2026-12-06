@@ -1,0 +1,103 @@
+import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, Outlet, useLocation } from 'react-router'
+import { useMe } from '../../api/account'
+import type { Team } from '../../api/types'
+import { ConnectionBanner } from '../../chat/ConnectionBanner'
+import { Avatar } from '../../ui/Avatar'
+import { ArrowLeftIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
+import { RailBadge } from '../RailBadge'
+import { UpdateBanner } from '../UpdateBanner'
+import { useRailUnread } from '../useRailUnread'
+import { MeDrawer } from './MeDrawer'
+import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
+import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
+import '../../styles/mobile.css'
+
+/**
+ * 手机外框（照 Teams 手机版）：顶部栏（头像、标题、搜索）、中间内容、底部「聊天 / 团队 / 更多」。
+ * 打开会话时整屏，顶部栏和标签栏都不要；个人资料、成员这些子页面顶部是返回
+ */
+export function MobileShell({ teams, current }: { teams: Team[]; current?: Team }) {
+  const { pathname } = useLocation()
+  const screen = mobileScreen(pathname)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useVisualViewportHeight()
+  useViewportFitCover()
+
+  return (
+    <div className={`app app-mobile app-mobile-${screen.kind}${screen.kind === 'tab' ? ` app-mobile-${screen.tab}` : ''}`}>
+      {screen.kind !== 'conversation' && <TopBar screen={screen} onOpenMenu={() => setMenuOpen(true)} />}
+      <main className="app-main" id="main">
+        <UpdateBanner />
+        <ConnectionBanner />
+        <Outlet context={current} />
+      </main>
+      {screen.kind === 'tab' && <TabBar teams={teams} active={screen.tab} />}
+      <MeDrawer open={menuOpen} onClose={() => setMenuOpen(false)} />
+    </div>
+  )
+}
+
+function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 'conversation' }>; onOpenMenu: () => void }) {
+  const { t } = useTranslation()
+  const me = useMe().data
+  const ownHeading = screen.kind === 'sub' || screen.titleKey === 'search.title'
+  return (
+    <header className="m-top">
+      {screen.kind === 'sub' ? (
+        <Link to={screen.back} className="icon-button m-top-back" aria-label={t('common.back')}>
+          <ArrowLeftIcon />
+        </Link>
+      ) : (
+        <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
+          {me && <Avatar name={me.displayName} seed={me.id} size={32} src={me.avatarUrl} />}
+        </button>
+      )}
+      {/* 子页面和搜索页自己有 h1（手机上画面里藏起来，标题显示在这里），别的标签页由顶部栏当 h1 */}
+      {ownHeading ? (
+        <p className="m-top-title name-clip" aria-hidden="true">
+          {t(screen.titleKey)}
+        </p>
+      ) : (
+        <h1 className="m-top-title name-clip">{t(screen.titleKey)}</h1>
+      )}
+      {screen.kind === 'tab' && screen.titleKey !== 'search.title' && (
+        <Link to="/search" className="icon-button" aria-label={t('search.title')}>
+          <SearchIcon />
+        </Link>
+      )}
+    </header>
+  )
+}
+
+function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
+  const { t } = useTranslation()
+  const unread = useRailUnread(teams)
+  const teamsUnread = Object.values(unread.teams).reduce((sum, n) => sum + n, 0)
+  const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
+    { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
+    { tab: 'teams', to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> },
+    { tab: 'more', to: '/more', label: t('mobile.tabs.more'), count: 0, icon: <MoreIcon /> },
+  ]
+  return (
+    <nav className="m-tabs" aria-label={t('mobile.tabs.label')}>
+      {tabs.map((item) => (
+        <Link
+          key={item.tab}
+          to={item.to}
+          // 搜索页算在「更多」里，打开会话前的团队页都算「团队」：高亮按画面算，不按地址
+          className={`m-tab${active === item.tab ? ' is-active' : ''}`}
+          aria-current={active === item.tab ? 'page' : undefined}
+          aria-label={item.count > 0 ? `${item.label}${t('chat.unreadSuffix')}` : item.label}
+        >
+          <span className="m-tab-icon">
+            {item.icon}
+            <RailBadge count={item.count} />
+          </span>
+          <span className="m-tab-label">{item.label}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}

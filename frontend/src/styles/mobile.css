@@ -1,0 +1,471 @@
+/* 手机外框（app/mobile/MobileShell.tsx）：宽度 ≤ 760px 且不是桌面版时才用。照 Teams 手机版：顶部栏、内容、底部标签栏 */
+
+/* 高度跟着可见区域（--vvh，键盘弹出时变矮，见 useVisualViewportHeight.ts），页面本身不滚，只有内容区滚 */
+.app.app-mobile {
+  position: fixed;
+  top: var(--vvt, 0);
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: var(--vvh, 100dvh);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* 刘海和底部横条：顶部栏、会话头部往下让，标签栏、会话输入框往上让 */
+.app-mobile-conversation .convo-head {
+  padding-top: max(6px, env(safe-area-inset-top));
+}
+
+.app-mobile-conversation .composer {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.app.app-mobile-conversation {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.app-mobile .app-main {
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+/* 顶部栏：头像（或返回）、标题、搜索 */
+.m-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--night);
+}
+
+.m-top-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.m-top-me {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.m-top-me:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+
+.app-mobile .icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* 底部标签栏 */
+.m-tabs {
+  display: flex;
+  justify-content: space-around;
+  border-top: 1px solid var(--line);
+  background: var(--deep);
+  padding: 4px 4px max(6px, env(safe-area-inset-bottom));
+}
+
+.m-tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 0 2px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.m-tab:hover {
+  text-decoration: none;
+  color: var(--mist);
+}
+
+.m-tab.is-active {
+  color: var(--violet);
+}
+
+.m-tab:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+  border-radius: var(--r-tile);
+}
+
+.m-tab-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+}
+
+.m-tab-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.m-tab-icon .rail-badge {
+  top: -6px;
+  right: -12px;
+  border-color: var(--deep);
+}
+
+/* 弹出层（ui/Sheet.tsx）：left 是头像菜单抽屉，bottom 是底部升起的操作列表 */
+.sheet {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  background: var(--deep);
+  color: var(--mist);
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.sheet-left {
+  inset: 0 auto 0 0;
+  width: min(82vw, 340px);
+  height: 100%;
+  animation: sheet-from-left 0.22s var(--ease);
+}
+
+.sheet-bottom {
+  inset: auto 0 0 0;
+  width: 100%;
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
+  animation: sheet-from-bottom 0.22s var(--ease);
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(20px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+@keyframes sheet-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sheet-from-bottom {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-left,
+  .sheet-bottom {
+    animation: none;
+  }
+}
+
+/* 头像菜单 */
+.me-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+
+.me-card-text {
+  min-width: 0;
+}
+
+.me-card-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+
+.me-card-email {
+  margin: 2px 0 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.me-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.me-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.me-row:hover {
+  text-decoration: none;
+  background: var(--deep-2);
+}
+
+.me-row-static:hover {
+  background: none;
+}
+
+.me-row svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--slate);
+}
+
+.me-row-value {
+  margin-left: auto;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.me-langs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.me-lang {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.me-lang[aria-pressed='true'] {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+.me-row-danger {
+  margin-top: auto;
+  color: var(--danger);
+}
+
+.me-row-danger svg {
+  color: var(--danger);
+}
+
+/* 聊天标签：筛选和右下角浮动的「新聊天」 */
+.chat-filters {
+  display: flex;
+  gap: 8px;
+  padding: 4px 2px 10px;
+}
+
+.chat-filter {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.chat-filter[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+.chat-fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--iris);
+  color: var(--on-accent);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+
+.chat-fab svg {
+  width: 22px;
+  height: 22px;
+}
+
+.chat-fab:focus-visible {
+  outline: 2px solid var(--mist);
+  outline-offset: 3px;
+}
+
+/* 浮动按钮不要盖住列表最后一条 */
+.app-mobile .chat-home-mobile {
+  padding-bottom: 88px;
+}
+
+/* 团队标签（teams/TeamsPage.tsx）：团队一行，点开是频道 */
+.teams-page {
+  padding: 6px 8px 24px;
+}
+
+.teams-none {
+  padding: 32px 20px;
+}
+
+.team-block + .team-block {
+  border-top: 1px solid var(--line);
+}
+
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.team-toggle {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.team-toggle:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.team-tile {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--iris);
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.team-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.team-toggle .rail-badge {
+  position: static;
+  border: 0;
+}
+
+.team-caret {
+  flex: none;
+  color: var(--slate);
+  transform: rotate(-90deg);
+  transition: transform 0.15s var(--ease);
+}
+
+.team-caret.is-open {
+  transform: none;
+}
+
+.team-channels {
+  margin: 0 0 8px 48px;
+  overflow: visible;
+}
+
+.app-mobile .convo-item {
+  min-height: 44px;
+}
+
+.convo-pin {
+  display: inline-grid;
+  flex: none;
+  color: var(--slate);
+}
+
+.sheet-title {
+  margin: 0 8px 8px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-caret {
+    transition: none;
+  }
+}
+
+/* 更多标签 */
+.more-list {
+  margin: 0;
+  padding: 10px 8px;
+  list-style: none;
+}
+
+/* 子页面、搜索页自己的大标题：顶部栏已经写着了，画面上藏起来（读屏软件还能读到） */
+.app-mobile-sub .page > .page-title,
+.app-mobile-more .page > .page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-mobile .page {
+  padding: 16px 16px 32px;
+}

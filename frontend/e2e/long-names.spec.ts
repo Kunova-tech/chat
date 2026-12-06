@@ -129,7 +129,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await page.setViewportSize(viewport)
     await cPage.page.setViewportSize(viewport)
     const shot = (p: Page, name: string) => p.screenshot({ path: `test-results/long-names/${size}-${name}.png` })
-    const membersTab = page.locator('.team-tabs').getByRole('link', { name: '成员' })
+    // 浏览器里这两个宽度都是手机外框：成员在团队行的 ⋯ 里
+    const teamActions = page.getByRole('button', { name: '「长名字团队」的更多操作' })
 
     // 聊天列表（窄窗口下 /chat 就是列表）：小群的名字是几个长名字拼起来，要显示省略号
     await page.goto('/chat')
@@ -139,11 +140,12 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectOnTop(page.getByRole('button', { name: '新聊天' }).first(), `${size} 聊天列表的新聊天按钮`)
     await shot(page, 'list')
 
-    // 团队首页（窄窗口下就是频道列表）：只有频道，成员标签没被挤走
+    // 团队首页（手机外框里去「团队」页并展开这个团队）：只有频道，⋯ 按钮没被挤走
     await page.goto(base)
-    await expect(page.locator('.chat-home-mobile .convo-item')).toHaveCount(1)
+    await expect(page).toHaveURL(new RegExp(`/teams\\?open=${teamId}$`))
+    await expect(page.locator('.team-channels .convo-item')).toHaveCount(1)
     await expectNoHorizontalOverflow(page, `${size} 频道列表`)
-    await expectOnTop(membersTab, `${size} 频道列表的成员标签`)
+    await expectOnTop(teamActions, `${size} 团队的更多操作按钮`)
     await shot(page, 'channels')
 
     // 频道：发送人一行省略号，文字本身还是全名
@@ -202,7 +204,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await page.goto(`${base}/members`)
     for (const name of [nameA, nameB, nameC]) await expect(page.locator('.row-person .name-wrap', { hasText: name })).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 成员页`)
-    await expectOnTop(membersTab, `${size} 成员页的成员标签`)
+    await expectOnTop(page.getByRole('link', { name: '返回' }), `${size} 成员页的返回按钮`)
     await shot(page, 'members')
 
     // 成员页，不是团队管理员看到的样子（C）：角色是「管理员」「成员」标签，不能被长名字挤成一字一行、撑出胶囊
@@ -220,7 +222,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await page.goto(`/search?q=${encodeURIComponent(word)}`)
     await expect(page.locator('.search-result-sender').filter({ hasText: nameC }).first()).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 搜索结果`)
-    await expectSomeClipped(page.locator('.search-result-sender'), `${size} 搜索结果的发送人`)
+    // 720 宽时手机外框没有左边竖栏，80 字的名字放得下，不一定有省略号；375 宽一定放不下
+    if (viewport.width < 500) await expectSomeClipped(page.locator('.search-result-sender'), `${size} 搜索结果的发送人`)
     await shot(page, 'search')
 
     // 个人资料：A（有空格的长名字）和 C（没有空格的长串）都完整显示

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubViewport } from '../test/media'
 
 // 真名最长 80 字。一行放不下的地方靠 CSS 省略号（.name-clip），DOM 里还是全名，鼠标停上去 title 也是全名；
 // 成员页这种完整列出来的地方用 .name-wrap 换行
@@ -73,7 +74,7 @@ async function renderApp(path: string, desktop = false) {
     })
   }
   // jsdom 没有 matchMedia，团队首页要用（手机 / 电脑布局）
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  stubViewport(false)
   vi.resetModules()
   const i18n = (await import('../i18n')).default
   await i18n.changeLanguage('zh')

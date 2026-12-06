@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMe, useUpdateMe } from '../api/account'
-import { setLanguage, toLocale, type Lang } from '../i18n'
-import { applyTheme, useResolvedTheme, type Resolved } from '../lib/theme'
+import type { Lang } from '../i18n'
+import type { Resolved } from '../lib/theme'
 import { CheckIcon, ChevronDownIcon, GlobeIcon, MoonIcon, SunIcon } from './icons'
+import { LANGS, useChooseLanguage, useToggleTheme } from './usePreferences'
 
-/** 深浅色切换。登录后也保存到账号，换设备还在。 */
+/** 深浅色切换按钮。登录后也保存到账号，换设备还在 */
 export function ThemeToggle() {
   const { t } = useTranslation()
-  const me = useMe()
-  const update = useUpdateMe()
-  const theme = useResolvedTheme()
+  const { theme, toggle } = useToggleTheme()
   const next: Resolved = theme === 'dark' ? 'light' : 'dark'
   return (
     <button
@@ -18,29 +16,11 @@ export function ThemeToggle() {
       className="icon-button"
       aria-label={next === 'dark' ? t('common.themeDark') : t('common.themeLight')}
       title={next === 'dark' ? t('common.themeDark') : t('common.themeLight')}
-      onClick={() => {
-        applyTheme(next)
-        if (me.data) update.mutate({ theme: next })
-      }}
+      onClick={toggle}
     >
       {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
     </button>
   )
-}
-
-const LANGS: { value: Lang; label: string }[] = [
-  { value: 'zh', label: '中文' },
-  { value: 'en', label: 'English' },
-]
-
-/** 选界面语言；登录后也保存到账号 */
-function useChooseLanguage() {
-  const me = useMe()
-  const update = useUpdateMe()
-  return (lang: Lang) => {
-    void setLanguage(lang)
-    if (me.data) update.mutate({ locale: toLocale(lang) })
-  }
 }
 
 /**

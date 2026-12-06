@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Me, Member, SearchHit, Team } from '../api/types'
 import i18n from '../i18n'
+import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 import { handle } from './realtime'
 
@@ -112,7 +113,7 @@ describe('company chats', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
     // jsdom 没有 matchMedia：聊天首页要分手机和电脑
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    stubViewport(false)
   })
   afterEach(() => vi.unstubAllGlobals())
 
