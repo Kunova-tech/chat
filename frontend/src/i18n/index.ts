@@ -1,11 +1,12 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
+import { readStored, writeStored } from '../lib/storage'
 import { en } from './en'
 import { zh } from './zh'
 
 export type Lang = 'zh' | 'en'
 
-const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('lang') : null
+const saved = readStored('lang')
 
 void i18n.use(initReactI18next).init({
   resources: { zh: { translation: zh }, en: { translation: en } },
@@ -25,7 +26,7 @@ export const toLocale = (lang: string) => (lang === 'en' ? 'en' : 'zh-CN')
 export const fromLocale = (locale: string): Lang => (locale === 'en' ? 'en' : 'zh')
 
 export function setLanguage(lang: Lang) {
-  localStorage.setItem('lang', lang)
+  writeStored('lang', lang)
   return i18n.changeLanguage(lang)
 }
 

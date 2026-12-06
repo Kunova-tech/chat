@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Theme } from '../api/types'
+import { readStored, writeStored } from './storage'
 
 // 默认深色（和设计稿一致）。用户的选择存在本机，登录后也保存到账号，换设备还在。
 const KEY = 'theme'
@@ -11,7 +12,7 @@ const listeners = new Set<() => void>()
 let chosen: Theme = 'dark'
 
 export function storedTheme(): Theme | null {
-  const value = localStorage.getItem(KEY)
+  const value = readStored(KEY)
   return value === 'dark' || value === 'light' || value === 'system' ? value : null
 }
 
@@ -27,7 +28,7 @@ function render() {
 
 export function applyTheme(theme: Theme) {
   chosen = theme
-  localStorage.setItem(KEY, theme)
+  writeStored(KEY, theme)
   render()
 }
 
