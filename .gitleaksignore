@@ -1,3 +1,5 @@
 # gitleaks 的误报（CI 的 secrets 一步）。每行是扫描结果里的 Fingerprint。
 # AdminBootstrap 的 DEV_PASSWORD_ALPHABET：生成开发密码时挑字用的字母表，不是密码，也不是密钥
 665bb10b69014bf0407795f4b09335c80e4f04c0:backend/src/main/java/app/chat/identity/internal/AdminBootstrap.java:generic-api-key:50
+# FcmPushGatewayTests 的 PEM：测试运行时用 KeyPairGenerator 临时生成的私钥，代码里只有 BEGIN/END 两行，不是真的密钥
+a68eb329815f126a7717fab3d776e084086823b8:backend/src/test/java/app/chat/notification/internal/FcmPushGatewayTests.java:private-key:73
