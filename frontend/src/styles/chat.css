@@ -562,6 +562,20 @@
   border-bottom: 1px solid rgb(240 113 138 / 0.3);
 }
 
+/* 有新版本：和断线提示同一个位置，颜色用主色 */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 16px;
+  background: var(--violet-soft);
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line-strong);
+}
+
 .connection-banner[hidden] {
   display: none;
 }

@@ -11,12 +11,11 @@ import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, ty
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
+import { textDrafts as drafts } from './textDrafts'
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
 const NO_FILES: AttachmentDraft[] = []
-/** 切换会话时草稿不丢 */
-const drafts = new Map<string, string>()
 
 interface Props {
   conversation: Conversation

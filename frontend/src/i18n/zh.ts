@@ -1,6 +1,6 @@
 // 界面上的所有文字都放在这里，不要直接写在组件里
 export const zh = {
-  app: { name: 'Chat' },
+  app: { name: 'Chat', updateReady: '有新版本了。', updateNow: '刷新' },
   common: {
     back: '返回',
     cancel: '取消',

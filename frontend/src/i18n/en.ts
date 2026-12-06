@@ -1,7 +1,7 @@
 import type { Messages } from './zh'
 
 export const en: Messages = {
-  app: { name: 'Chat' },
+  app: { name: 'Chat', updateReady: 'A new version is ready.', updateNow: 'Refresh' },
   common: {
     back: 'Back',
     cancel: 'Cancel',

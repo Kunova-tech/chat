@@ -10,6 +10,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // 自己在 main.tsx 里注册：要定时检查新版本，换版本时也不能在人打字时突然刷新
+      injectRegister: false,
       workbox: {
         // 浏览器推送和点通知打开会话（public/push-sw.js）
         importScripts: ['/push-sw.js'],

@@ -7,6 +7,7 @@ import type { Team } from '../api/types'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
+import { UpdateBanner } from './UpdateBanner'
 import { ChatList, ConversationList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
 import { ChatIcon, LogOutIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
@@ -57,6 +58,7 @@ export function AppShell() {
       {inChats && <ChatsSidebar />}
       {current && <TeamSidebar team={current} />}
       <main className="app-main" id="main">
+        <UpdateBanner />
         <ConnectionBanner />
         {current && <TeamTabs team={current} />}
         <Outlet context={current} />

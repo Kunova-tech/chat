@@ -2,8 +2,10 @@ import '@fontsource-variable/dm-sans'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './i18n'
+import { onNewVersion, watchForUpdates } from './lib/appUpdate'
 import './lib/theme'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -11,6 +13,15 @@ import './styles/controls.css'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
+})
+
+// service worker：离线缓存、浏览器推送。新版本上线后定时发现、换上（见 lib/appUpdate.ts）
+registerSW({
+  immediate: true,
+  onNeedReload: () => onNewVersion(),
+  onRegisteredSW: (_url, registration) => {
+    if (registration) watchForUpdates(() => void registration.update().catch(() => {}))
+  },
 })
 
 createRoot(document.getElementById('root')!).render(
