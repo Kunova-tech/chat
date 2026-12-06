@@ -26,7 +26,8 @@ npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=
   一样，不然开发时建的 `Electron.lnk` 会让装好的 Chat 也显示成 Electron。开发时显示 Electron 是正常的；
   要看真实效果用 `npm run dist -- --dir` 打出 `release/win-unpacked/Chat.exe` 直接运行。
   打包输出在 `release/`，不能放 `dist/`：`dist/` 是 TypeScript 的输出，整个会被打进安装包（之前这样安装包变成 240 MB）。
-- **代码签名**：还没买证书，现在打出来的安装包没签名，安装时 SmartScreen 会提示（点「更多信息 → 仍要运行」）。
+- **代码签名**：还没买证书，现在打出来的安装包没签名，安装时 SmartScreen 会提示（点「更多信息 → 仍要运行」），
+  McAfee 会把安装包当成威胁隔离（要在 McAfee 的隔离区里恢复）。所以网页版在 Chrome、Edge 里优先推荐「安装为应用」，见 runbook。
   2023 年起新证书的私钥不能再导出成 .pfx，`CSC_LINK`/`CSC_KEY_PASSWORD` 多半用不上；选好证书商（云签名）后再改配置。
 
 ## 安装、自启、卸载

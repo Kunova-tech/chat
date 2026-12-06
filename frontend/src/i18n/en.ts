@@ -407,6 +407,11 @@ export const en: Messages = {
     downloadTitle: 'Windows desktop app',
     downloadHint: 'With the desktop app you get notifications even when the browser is closed, see your unread count on the taskbar, and Chat starts in the tray when Windows starts.',
     downloadButton: 'Download for Windows',
+    installTitle: 'Install as an app',
+    installHint: 'Once installed, Chat gets its own window and icons in the Start menu and on the taskbar, and the taskbar icon shows your unread count. Notifications follow your browser notification setting above.',
+    installButton: 'Install the Chat app',
+    installMeta: 'Your browser installs it as its own window, no download needed',
+    installerLink: 'Or download the Windows desktop app ({{meta}})',
   },
   admin: {
     title: 'Admin',

@@ -25,7 +25,12 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#0c1628',
         theme_color: '#0c1628',
-        icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
+        // PNG 由 desktop/scripts/make-icons.cjs 生成，和桌面版图标一样；Chrome、Edge「安装为应用」要 192 和 512 像素的图
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+        ],
       },
     }),
   ],

@@ -211,7 +211,10 @@ docker compose start app
    ```powershell
    npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=https://你的域名/desktop/
    ```
-   没签名也能打包（约 120 MB），但安装时会出现 SmartScreen 警告，只能内部试用。
+   没签名也能打包（约 120 MB），但安装时会出现 SmartScreen 警告，McAfee 会直接当成威胁隔离（2026-12-06 遇到过），只能内部试用。
+   所以没签名时网页版在 Chrome、Edge 里主推「安装 Chat 应用」（PWA），安装包只放成按钮下面的小链接（`frontend/src/desktop/DownloadButton.tsx`）。
+   2026-12 比较过的签名办法：Azure Artifact Signing 不收马来西亚的公司；Certum 云签名（SimplySign）一年约 €209；
+   SSL.com OV 证书 + eSigner 一年约 $309（最便宜一档每月只能签 20 次）。买了再在这里补配置。
 3. 把 `desktop/release/` 里的 `Chat-Setup-<版本>.exe`、`.blockmap` 和 `latest.yml` 拷到 VPS 的 `/opt/chat/data/desktop/`
    （Caddy 在 `https://你的域名/desktop/` 提供下载，`latest.yml` 不缓存）。已安装的客户端 4 小时内发现新版本，
    后台下载，下次启动生效，托盘菜单里也能「重启并更新」。
