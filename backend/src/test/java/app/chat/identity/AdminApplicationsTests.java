@@ -87,9 +87,9 @@ class AdminApplicationsTests extends IntegrationTest {
         assertThat(expires).isBetween(Instant.now().plus(Duration.ofHours(71)), Instant.now().plus(Duration.ofHours(73)));
 
         var device = client();
-        var set = device.post("/api/auth/password/set", Map.of("token", token, "password", "my-own-password-1"));
+        var set = device.post("/api/auth/password/set", Map.of("token", token, "password", "My-own-password-1"));
         assertThat(set.status()).as(set.body()).isEqualTo(200);
-        assertThat(client().post("/api/auth/login", Map.of("email", email, "password", "my-own-password-1"))
+        assertThat(client().post("/api/auth/login", Map.of("email", email, "password", "My-own-password-1"))
             .status()).isEqualTo(200);
         assertThat(ids(admin.get("/api/admin/applications").json())).doesNotContain(id);
     }
@@ -374,7 +374,7 @@ class AdminApplicationsTests extends IntegrationTest {
 
         assertThat(admin.post("/api/admin/applications/" + id + "/approve", null).status()).isEqualTo(200);
 
-        var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "brand-new-password-1"));
+        var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "Brand-new-password-1"));
         assertThat(reset.status()).as(reset.body()).isEqualTo(410);
         assertThat(reset.code()).isEqualTo("token_invalid");
     }

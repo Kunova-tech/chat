@@ -205,14 +205,14 @@ describe('set-password link', () => {
     expect(screen.getByText(/林小明，你好/)).toBeInTheDocument()
     expect(bodyOf(fetchMock.mock.calls.find(([url]) => url === CHECK))).toEqual({ token: 'tok123' })
 
-    fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'brand-new-pass' } })
-    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'brand-new-pass' } })
+    fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'Brand-new-pass' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'Brand-new-pass' } })
     fireEvent.click(screen.getByRole('button', { name: '保存新密码' }))
 
     await waitFor(() => {
       expect(bodyOf(fetchMock.mock.calls.find(([url]) => url === SET))).toEqual({
         token: 'tok123',
-        password: 'brand-new-pass',
+        password: 'Brand-new-pass',
       })
     })
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/set-password'))
@@ -220,16 +220,38 @@ describe('set-password link', () => {
     expect(router.state.location.pathname).toBe('/chat')
   })
 
-  it('set-password link: needs matching passwords of at least 10 characters', async () => {
+  it('set-password link: needs matching passwords of at least 6 characters', async () => {
     renderAt('/set-password?token=tok123', (url) => {
       if (url === CHECK) return { status: 200, body: { displayName: '林小明' } }
       return anonymous(url)
     })
 
-    fireEvent.change(await screen.findByLabelText('新密码'), { target: { value: 'short' } })
-    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'shorty' } })
+    fireEvent.change(await screen.findByLabelText('新密码'), { target: { value: 'Short' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'Shorty' } })
     expect(screen.getByText('两次输入的密码不一样')).toBeInTheDocument()
+    expect(screen.getByText('密码至少 6 个字符')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '保存新密码' })).toBeDisabled()
+  })
+
+  it('set-password link: needs both upper- and lowercase letters', async () => {
+    renderAt('/set-password?token=tok123', (url) => {
+      if (url === CHECK) return { status: 200, body: { displayName: '林小明' } }
+      return anonymous(url)
+    })
+
+    expect(await screen.findByText('至少 6 个字符，要有大写和小写字母')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: '保存新密码' })
+    for (const weak of ['abcdef', 'ABCDEF', '123456']) {
+      fireEvent.change(screen.getByLabelText('新密码'), { target: { value: weak } })
+      fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: weak } })
+      expect(screen.getByText('密码要同时有大写和小写字母')).toBeInTheDocument()
+      expect(save).toBeDisabled()
+    }
+
+    fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'Abcdef' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'Abcdef' } })
+    expect(screen.queryByText('密码要同时有大写和小写字母')).not.toBeInTheDocument()
+    expect(save).toBeEnabled()
   })
 
   it('set-password link: invalid link', async () => {
@@ -279,8 +301,8 @@ describe('set-password link', () => {
       return anonymous(url)
     })
 
-    fireEvent.change(await screen.findByLabelText('新密码'), { target: { value: 'brand-new-pass' } })
-    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'brand-new-pass' } })
+    fireEvent.change(await screen.findByLabelText('新密码'), { target: { value: 'Brand-new-pass' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'Brand-new-pass' } })
     fireEvent.click(screen.getByRole('button', { name: '保存新密码' }))
 
     expect(await screen.findByRole('heading', { name: '链接已失效' })).toBeInTheDocument()
@@ -305,7 +327,7 @@ describe('set-password link', () => {
     )
     const { result } = renderHook(() => useSetPasswordWithLink(), { wrapper })
 
-    await act(() => result.current.mutateAsync({ token: 'tok', password: 'brand-new-pass' }))
+    await act(() => result.current.mutateAsync({ token: 'tok', password: 'Brand-new-pass' }))
 
     expect(client.getQueryData(['teams'])).toBeUndefined()
     expect(client.getQueryData<Me>(meKey)?.id).toBe('u2')

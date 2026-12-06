@@ -31,7 +31,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @ExtendWith(OutputCaptureExtension.class)
 class AdminBootstrapTests extends IntegrationTest {
 
-    private static final String NEW_PASSWORD = "my-own-password-1";
+    private static final String NEW_PASSWORD = "My-own-password-1";
     private static final Path TEST_DEV_FILE = Path.of("build/test-dev-admin.properties");
 
     @Autowired

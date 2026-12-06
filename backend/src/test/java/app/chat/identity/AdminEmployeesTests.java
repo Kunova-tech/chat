@@ -214,7 +214,7 @@ class AdminEmployeesTests extends IntegrationTest {
         assertThat(row.path("passwordSet").asBoolean()).isTrue();
         // 链接本身能用：设了新密码，所有设备退出（和他自己点忘记密码一样）
         var reset = client().post("/api/auth/password/reset", Map.of("token", mail.lastToken(worker.email()),
-            "password", "brand-new-password"));
+            "password", "Brand-new-password"));
         assertThat(reset.status()).isEqualTo(204);
         assertThat(device.get("/api/me").status()).isEqualTo(401);
     }

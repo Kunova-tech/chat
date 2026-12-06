@@ -24,7 +24,7 @@ export const zh = {
     email: '邮箱',
     emailPlaceholder: 'name@company.com',
     password: '密码',
-    passwordHint: '至少 10 个字符',
+    passwordHint: '至少 6 个字符，要有大写和小写字母',
     newPassword: '新密码',
     showPassword: '显示密码',
     hidePassword: '隐藏密码',
@@ -166,7 +166,8 @@ export const zh = {
       invalid_email: '邮箱格式不对',
       length: '长度不对',
       invalid: '格式不对',
-      password_short: '密码至少 10 个字符',
+      password_short: '密码至少 6 个字符',
+      password_case: '密码要同时有大写和小写字母',
     },
   },
   teams: {

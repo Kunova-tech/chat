@@ -5,7 +5,7 @@ import { expect, request as playwrightRequest, type APIRequestContext, type Brow
 const MAILPIT = process.env.MAILPIT ?? 'http://localhost:8025'
 /** 接口地址：和页面同一个地址（Vite 转发 /api 给后端） */
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
-export const PASSWORD = 'e2e-password-2026'
+export const PASSWORD = 'E2e-password-2026'
 /** 开发用的管理员（后端第一次启动时建好，密码在 backend/data/dev-admin.properties） */
 export const DEV_ADMIN = 'admin@chat.test'
 const DEV_ADMIN_FILE = fileURLToPath(new URL('../../backend/data/dev-admin.properties', import.meta.url))

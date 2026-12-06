@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PasswordField } from '../ui/Field'
 import { AuthLayout, PanelHeading } from './AuthLayout'
+import { passwordProblem } from './passwordRule'
 
 const isInvalidLink = (e: unknown) => e instanceof ApiError && e.status === 410
 
@@ -28,6 +29,9 @@ export function SetPasswordPage() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const mismatch = confirm.length > 0 && confirm !== password
+  const problem = passwordProblem(password)
+  // 开始输第二遍了才提示第一遍哪里不符合，免得一打字就报错
+  const ruleError = confirm.length > 0 && problem ? t(`errors.field.${problem}`) : undefined
 
   // 没有 token、链接过期，或者提交时发现在别的标签页已经用掉了
   if (!token || isInvalidLink(check.error) || isInvalidLink(mutation.error)) {
@@ -81,7 +85,7 @@ export function SetPasswordPage() {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          error={fieldError(mutation.error, 'password', t)}
+          error={fieldError(mutation.error, 'password', t) ?? ruleError}
           autoFocus
         />
         <PasswordField
@@ -95,7 +99,7 @@ export function SetPasswordPage() {
           type="submit"
           block
           busy={mutation.isPending}
-          disabled={password.length < 10 || confirm !== password}
+          disabled={problem !== undefined || confirm !== password}
         >
           {t('auth.reset.submit')}
         </Button>
