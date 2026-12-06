@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { api, newDevice, newEmployee, signInThroughUi } from './helpers'
+import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 1×1 的 PNG
 const PIXEL = Buffer.from(
@@ -15,22 +15,15 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   const userA = await newEmployee(request, nameA)
   const userB = await newEmployee(request, nameB)
 
+  // 两人都不在团队里：赵磊点「新聊天」找孙悦，在私聊里发文件；孙悦的聊天列表里自己冒出来
   const a = await newDevice(browser)
   await signInThroughUi(a.page, userA.email, userA.password)
-  await expect(a.page.getByRole('heading', { name: `欢迎，${nameA}` })).toBeVisible()
-  const team = await api<{ id: string }>(a.page, 'POST', '/api/teams', { name: '文件团队' })
-  const invite = await api<{ url: string }>(a.page, 'POST', `/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 24 })
-
   const b = await newDevice(browser)
   await signInThroughUi(b.page, userB.email, userB.password)
-  await expect(b.page.getByRole('heading', { name: `欢迎，${nameB}` })).toBeVisible()
-  await api(b.page, 'POST', `/api/invites/${invite.url.split('/invite/')[1]}/accept`)
-
-  for (const device of [a, b]) {
-    await device.page.goto(`/t/${team.id}`)
-    await device.page.locator('.convo-item').first().click()
-    await expect(device.page.getByRole('heading', { name: '综合', level: 1 })).toBeVisible()
-  }
+  await startChatThroughUi(a.page, [userB.email])
+  await expect(a.page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
+  await b.page.locator('.convo-item', { hasText: nameA }).click()
+  await expect(b.page.getByRole('heading', { name: nameA, level: 1 })).toBeVisible()
 
   // 赵磊选两个文件：一张图、一份文档。先传，传完才能发
   const chooser = a.page.waitForEvent('filechooser')
@@ -42,7 +35,7 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   const chips = a.page.locator('.composer-file')
   await expect(chips).toHaveCount(2)
   await expect(a.page.locator('.composer-file.is-done')).toHaveCount(2)
-  const composer = a.page.getByRole('combobox', { name: '发消息到 #综合' })
+  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` })
   await composer.fill('设计稿和计划在这里')
   await composer.press('Enter')
   await expect(chips).toHaveCount(0)
@@ -59,7 +52,7 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   await b.page.keyboard.press('Escape')
   await expect(viewer).toHaveCount(0)
 
-  // 孙悦搜「计划」：正文和文件名都能搜到，点结果跳回那条消息
+  // 孙悦在全局搜索里搜「计划」：正文和文件名都能搜到，点结果跳回那条消息
   await b.page.keyboard.press('Control+k')
   await expect(b.page.getByRole('heading', { name: '搜索', level: 1 })).toBeVisible()
   await b.page.getByRole('searchbox', { name: '搜索消息和文件名' }).fill('计划')
@@ -68,7 +61,7 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   await expect(result).toContainText('设计稿和计划在这里')
   await expect(result.locator('mark').first()).toHaveText('计划')
   await result.click()
-  await expect(b.page.getByRole('heading', { name: '综合', level: 1 })).toBeVisible()
+  await expect(b.page.getByRole('heading', { name: nameA, level: 1 })).toBeVisible()
   await expect(b.page).not.toHaveURL(/m=/)
   await expect(row).toBeInViewport()
 })

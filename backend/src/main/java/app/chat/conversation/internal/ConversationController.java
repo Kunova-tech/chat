@@ -59,10 +59,19 @@ class ConversationController {
             Boolean.TRUE.equals(body.isPrivate()));
     }
 
-    @PostMapping("/api/teams/{teamId}/direct")
-    Conversation openDirect(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
-                            @Valid @RequestBody DirectRequest body) {
-        return conversations.openDirect(teamId, user.id(), body.userIds());
+    /** 我所在的私聊和小群（整个公司的聊天，不分团队）。 */
+    @GetMapping("/api/chats")
+    List<Conversation> chats(@AuthenticationPrincipal CurrentUser user) {
+        return conversations.listChats(user.id());
+    }
+
+    /** 打开私聊或小群：新建返回 201，同一组人已经有就返回 200。 */
+    @PostMapping("/api/chats")
+    ResponseEntity<Conversation> openChat(@AuthenticationPrincipal CurrentUser user,
+                                          @Valid @RequestBody DirectRequest body) {
+        var result = conversations.openChat(user.id(), body.userIds());
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+            .body(result.conversation());
     }
 
     @GetMapping("/api/conversations/{conversationId}")

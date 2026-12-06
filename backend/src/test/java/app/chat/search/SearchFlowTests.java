@@ -22,11 +22,7 @@ class SearchFlowTests extends IntegrationTest {
     private Team team() {
         var admin = signedUp(uniqueEmail("admin"), "Admin");
         var member = signedUp(uniqueEmail("member"), "Member");
-        var teamId = admin.post("/api/teams", Map.of("name", "Search")).json().path("id").asString();
-        var url = admin.post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        assertThat(member.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-            .status()).isEqualTo(200);
+        var teamId = createTeam("Search", admin, member);
         String general = null;
         for (var c : admin.get("/api/teams/" + teamId + "/conversations").json()) {
             if (c.path("isDefault").asBoolean()) {
@@ -44,7 +40,7 @@ class SearchFlowTests extends IntegrationTest {
     }
 
     private static ApiClient.Response search(ApiClient client, String teamId, String q, String extra) {
-        return client.get("/api/teams/" + teamId + "/search?q=" + URLEncoder.encode(q, StandardCharsets.UTF_8) + extra);
+        return client.get("/api/search?q=" + URLEncoder.encode(q, StandardCharsets.UTF_8) + extra);
     }
 
     private static List<String> bodies(JsonNode page) {
@@ -126,11 +122,55 @@ class SearchFlowTests extends IntegrationTest {
     }
 
     @Test
-    void outsidersGet404AndEmptyQueriesAreRejected() {
+    void outsidersFindNothingAndEmptyQueriesAreRejected() {
         var t = team();
+        send(t.admin(), t.general(), "报告 内部");
         var stranger = signedUp(uniqueEmail("stranger"), "Stranger");
-        assertThat(search(stranger, t.id(), "报告", "").status()).isEqualTo(404);
+        var res = search(stranger, t.id(), "报告", "");
+        assertThat(res.status()).isEqualTo(200);
+        assertThat(res.json().path("results").size()).isZero();
         assertThat(search(t.member(), t.id(), "   ", "").status()).isEqualTo(400);
         assertThat(search(t.member(), t.id(), "x".repeat(101), "").status()).isEqualTo(400);
+        assertThat(client().get("/api/search?q=a").status()).isEqualTo(401);
+    }
+
+    @Test
+    void searchFindsChatsAndChannels() {
+        var t = team();
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var spy = employee("Spy");
+        var benId = ben.get("/api/me").json().path("id").asString();
+        var dm = ann.post("/api/chats", Map.of("userIds", List.of(benId))).json().path("id").asString();
+        send(ann, dm, "银杏 私聊内容");
+        send(t.admin(), t.general(), "银杏 频道内容");
+        // 别的团队的频道，ann 不在
+        var other = signedUp(uniqueEmail("other"), "Other");
+        var otherTeam = createTeam("Other", other);
+        for (var c : other.get("/api/teams/" + otherTeam + "/conversations").json()) {
+            send(other, c.path("id").asString(), "银杏 别队频道");
+        }
+
+        var mine = search(ann, t.id(), "银杏", "").json();
+        assertThat(bodies(mine)).containsExactly("银杏 私聊内容");
+        assertThat(mine.path("results").get(0).has("teamId")).isTrue();
+        assertThat(mine.path("results").get(0).path("teamId").isNull()).isTrue();
+
+        var member = search(t.member(), t.id(), "银杏", "").json();
+        assertThat(bodies(member)).containsExactly("银杏 频道内容");
+        assertThat(member.path("results").get(0).path("teamId").asString()).isEqualTo(t.id());
+
+        // 私聊双方都搜得到；别人搜不到私聊
+        assertThat(bodies(search(ben, t.id(), "银杏", "").json())).containsExactly("银杏 私聊内容");
+        assertThat(bodies(search(spy, t.id(), "银杏", "").json())).isEmpty();
+    }
+
+    @Test
+    void adminNotInTeamCannotSearchItsChannels() {
+        var t = team();
+        var boss = employee("Boss");
+        accounts.makeSuperadmin(UUID.fromString(boss.get("/api/me").json().path("id").asString()));
+        send(t.admin(), t.general(), "机密 频道词");
+        assertThat(bodies(search(boss, t.id(), "机密", "").json())).isEmpty();
     }
 }

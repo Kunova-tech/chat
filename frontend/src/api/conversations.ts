@@ -3,14 +3,26 @@ import { api, del, patch, post, put } from './client'
 import type { Conversation, Message, MessagePage, NotifyLevel } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
-export const presenceKey = (teamId: string) => ['teams', teamId, 'presence'] as const
+/** 我所在的私聊和小群（不属于任何团队） */
+export const chatsKey = ['chats'] as const
+export const presenceKey = ['presence'] as const
 
-export function useConversations(teamId: string) {
+/** 会话放在哪份列表缓存里：频道在团队的列表里，私聊和小群在聊天列表里 */
+export const listKeyOf = (teamId: string | null) => (teamId ? conversationsKey(teamId) : chatsKey)
+
+/** 会话在站内的地址：频道 /t/{团队}/c/{会话}，聊天 /chat/c/{会话} */
+export const conversationPath = (c: Pick<Conversation, 'id' | 'teamId'>) =>
+  c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
+
+/** 某个地方（团队或聊天）的会话列表。teamId 是 null 时是聊天 */
+export function useConversationList(teamId: string | null) {
   return useQuery({
-    queryKey: conversationsKey(teamId),
-    queryFn: () => api<Conversation[]>(`/api/teams/${teamId}/conversations`),
+    queryKey: listKeyOf(teamId),
+    queryFn: () => api<Conversation[]>(teamId ? `/api/teams/${teamId}/conversations` : '/api/chats'),
   })
 }
+
+export const useConversations = (teamId: string) => useConversationList(teamId)
 
 export function useJoinableChannels(teamId: string, enabled: boolean) {
   return useQuery({
@@ -20,50 +32,64 @@ export function useJoinableChannels(teamId: string, enabled: boolean) {
   })
 }
 
-export function usePresence(teamId: string) {
+/** 全公司现在在线的人 */
+export function usePresence() {
   return useQuery({
-    queryKey: presenceKey(teamId),
-    queryFn: async () => new Set(await api<string[]>(`/api/teams/${teamId}/presence`)),
+    queryKey: presenceKey,
+    queryFn: async () => new Set(await api<string[]>('/api/presence')),
   })
 }
 
-/** 把一个会话放进（或更新到）团队的会话列表缓存里 */
+/** 所有会话列表的缓存（聊天和每个团队的） */
+export function conversationLists(client: QueryClient) {
+  return client.getQueriesData<Conversation[]>({
+    predicate: (q) => q.queryKey[0] === 'chats' || (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
+  })
+}
+
+/** 把一个会话放进（或更新到）它所在的列表缓存里 */
 export function upsertConversation(client: QueryClient, conversation: Conversation) {
-  client.setQueryData<Conversation[]>(conversationsKey(conversation.teamId), (list) => {
+  client.setQueryData<Conversation[]>(listKeyOf(conversation.teamId), (list) => {
     if (!list) return list
     const rest = list.filter((c) => c.id !== conversation.id)
     return [...rest, conversation]
   })
 }
 
-/** 按 id 修改缓存里的某个会话（不知道在哪个团队时遍历所有团队的列表） */
+/** 按 id 修改缓存里的某个会话（不知道在哪份列表里时都找一遍） */
 export function patchConversation(
   client: QueryClient,
   conversationId: string,
   change: (c: Conversation) => Conversation,
 ) {
-  for (const [key, list] of client.getQueriesData<Conversation[]>({ queryKey: ['teams'] })) {
-    if (key[2] !== 'conversations' || !list?.some((c) => c.id === conversationId)) continue
+  for (const [key, list] of conversationLists(client)) {
+    if (!list?.some((c) => c.id === conversationId)) continue
     client.setQueryData<Conversation[]>(key, list.map((c) => (c.id === conversationId ? change(c) : c)))
   }
 }
 
+/** 从所有列表里拿掉一个会话 */
+export function dropConversation(client: QueryClient, conversationId: string) {
+  for (const [key, list] of conversationLists(client)) {
+    if (list?.some((c) => c.id === conversationId)) client.setQueryData(key, list.filter((c) => c.id !== conversationId))
+  }
+}
+
 export function findConversation(client: QueryClient, conversationId: string): Conversation | undefined {
-  for (const [key, list] of client.getQueriesData<Conversation[]>({ queryKey: ['teams'] })) {
-    if (key[2] !== 'conversations') continue
+  for (const [, list] of conversationLists(client)) {
     const found = list?.find((c) => c.id === conversationId)
     if (found) return found
   }
   return undefined
 }
 
-function useConversationMutation<T>(teamId: string, fn: (input: T) => Promise<Conversation>) {
+export function useConversationMutation<T>(teamId: string | null, fn: (input: T) => Promise<Conversation>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: fn,
     onSuccess: (conversation) => {
       upsertConversation(client, conversation)
-      void client.invalidateQueries({ queryKey: ['teams', teamId, 'channels'] })
+      if (teamId) void client.invalidateQueries({ queryKey: ['teams', teamId, 'channels'] })
     },
   })
 }
@@ -73,22 +99,16 @@ export const useCreateChannel = (teamId: string) =>
     post<Conversation>(`/api/teams/${teamId}/channels`, input),
   )
 
-export const useOpenDirect = (teamId: string) =>
-  useConversationMutation(teamId, (userIds: string[]) => post<Conversation>(`/api/teams/${teamId}/direct`, { userIds }))
-
 export const useJoinChannel = (teamId: string) =>
   useConversationMutation(teamId, (conversationId: string) =>
     post<Conversation>(`/api/conversations/${conversationId}/join`),
   )
 
-export function useLeaveConversation(teamId: string) {
+export function useLeaveConversation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (conversationId: string) => post<void>(`/api/conversations/${conversationId}/leave`),
-    onSuccess: (_, conversationId) =>
-      client.setQueryData<Conversation[]>(conversationsKey(teamId), (list) =>
-        list?.filter((c) => c.id !== conversationId),
-      ),
+    onSuccess: (_, conversationId) => dropConversation(client, conversationId),
   })
 }
 

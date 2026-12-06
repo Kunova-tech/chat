@@ -1,0 +1,363 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation, Me, Member, SearchHit, Team } from '../api/types'
+import i18n from '../i18n'
+import { renderAt } from '../test/render'
+import { handle } from './realtime'
+
+const me = (patch: Partial<Me> = {}): Me => ({
+  id: 'u1',
+  email: 'ana@kunzz.example',
+  displayName: 'Ana',
+  companyName: 'Kunzz Holdings Sdn.Bhd',
+  role: 'employee',
+  locale: 'zh-CN',
+  theme: 'system',
+  policyAccepted: true,
+  avatarUrl: null,
+  ...patch,
+})
+
+const conversation = (patch: Partial<Conversation>): Conversation => ({
+  id: 'x',
+  teamId: null,
+  type: 'dm',
+  name: null,
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 0,
+  lastReadSeq: 0,
+  unreadCount: 0,
+  lastMessageAt: null,
+  memberIds: ['u1', 'u2'],
+  mentionCount: 0,
+  pinned: false,
+  notifyLevel: 'all',
+  ...patch,
+})
+
+interface Person {
+  id: string
+  displayName: string
+  email: string
+  avatarUrl: string | null
+  active: boolean
+}
+
+const people: Person[] = [
+  { id: 'u1', displayName: 'Ana', email: 'ana@kunzz.example', avatarUrl: null, active: true },
+  { id: 'u2', displayName: '王芳', email: 'wang@kunzz.example', avatarUrl: null, active: true },
+  { id: 'u3', displayName: '李娜', email: 'li@kunzz.example', avatarUrl: null, active: true },
+]
+
+const member = (userId: string, role: Member['role'] = 'member'): Member => {
+  const p = people.find((x) => x.id === userId)!
+  return { userId, displayName: p.displayName, email: p.email, role, joinedAt: '2026-12-01T00:00:00Z', avatarUrl: null }
+}
+
+interface Backend {
+  me?: Me
+  teams?: Team[]
+  chats?: Conversation[]
+  channels?: Conversation[]
+  members?: Member[]
+  people?: Person[]
+  hits?: SearchHit[]
+}
+
+/** 假后端：按地址回 JSON；返回的 state 可以在测试里改（比如团队被删了） */
+function backend(opts: Backend = {}) {
+  const state = {
+    teams: opts.teams ?? [],
+    chats: opts.chats ?? [],
+    people: opts.people ?? people,
+  }
+  const handler = (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const u = new URL(url, 'http://x')
+    if (url === '/api/me') return { status: 200, body: opts.me ?? me() }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams' && method === 'GET') return { status: 200, body: state.teams }
+    if (url === '/api/chats' && method === 'GET') return { status: 200, body: state.chats }
+    if (url === '/api/presence') return { status: 200, body: [] }
+    if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
+      const ids = u.searchParams.get('ids')!.split(',')
+      return { status: 200, body: state.people.filter((p) => ids.includes(p.id)) }
+    }
+    if (u.pathname === '/api/users') {
+      const q = (u.searchParams.get('query') ?? '').toLowerCase()
+      return { status: 200, body: state.people.filter((p) => p.id !== 'u1' && p.displayName.toLowerCase().includes(q)) }
+    }
+    if (/^\/api\/teams\/t1\/conversations/.test(url)) return { status: 200, body: opts.channels ?? [] }
+    if (/^\/api\/teams\/t1\/members/.test(url) && method === 'GET') return { status: 200, body: opts.members ?? [] }
+    if (u.pathname === '/api/search') return { status: 200, body: { results: opts.hits ?? [], hasMore: false } }
+    if (url.startsWith('/api/conversations/') && url.includes('/messages') && method === 'GET') {
+      return { status: 200, body: { messages: [], hasMore: false, syncSeq: 0 } }
+    }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+  return { state, handler }
+}
+
+const callsTo = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], method: string, path: string) =>
+  fetchMock.mock.calls.filter(([url, init]) => String(url) === path && ((init as RequestInit | undefined)?.method ?? 'GET') === method)
+const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string)
+
+const team = (patch: Partial<Team> = {}): Team => ({ id: 't1', name: 'IT', role: 'member', memberCount: 2, ...patch })
+const general = conversation({ id: 'c1', teamId: 't1', type: 'channel', name: 'General', isDefault: true })
+
+describe('company chats', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    // jsdom 没有 matchMedia：聊天首页要分手机和电脑
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('homeGoesToChats: signed in, / goes to the chats even without any team', async () => {
+    const { handler } = backend()
+    const { router } = renderAt('/', handler)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    expect(await screen.findByRole('heading', { name: '聊天' })).toBeInTheDocument()
+    expect(await screen.findByText('还没有聊天。点「新聊天」找同事聊天。')).toBeInTheDocument()
+    expect(screen.queryByText(/创建团队/)).not.toBeInTheDocument()
+  })
+
+  it('railShowsUnread: chats and each team tile carry their own count, muted ones left out', async () => {
+    const { handler } = backend({
+      teams: [team()],
+      chats: [conversation({ id: 'd1', unreadCount: 2 }), conversation({ id: 'd2', unreadCount: 5, notifyLevel: 'none' })],
+      channels: [
+        { ...general, unreadCount: 3 },
+        { ...general, id: 'c2', name: 'Random', isDefault: false, unreadCount: 4 },
+        { ...general, id: 'c3', name: 'Quiet', isDefault: false, unreadCount: 9, notifyLevel: 'none' },
+      ],
+    })
+    renderAt('/chat', handler)
+
+    const chatsLink = await screen.findByRole('link', { name: '聊天 条未读' })
+    await waitFor(() => expect(within(chatsLink).getByTestId('rail-badge')).toHaveTextContent('2'))
+    const teamLink = await screen.findByRole('link', { name: 'IT 条未读' })
+    await waitFor(() => expect(within(teamLink).getByTestId('rail-badge')).toHaveTextContent('7'))
+  })
+
+  it('oldTeamAddressOfAChatRedirects: /t/t1/c/<chat id> opens /chat/c/<chat id>', async () => {
+    const { handler } = backend({ teams: [team()], chats: [conversation({ id: 'd1' })], channels: [general] })
+    const { router } = renderAt('/t/t1/c/d1', handler)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d1'))
+  })
+
+  it('chatsLoadFailureShowsAnErrorNotTheEmptyState', async () => {
+    const { handler } = backend()
+    renderAt('/chat', (url, init) => (url === '/api/chats' ? { status: 500, body: { code: 'boom' } } : handler(url, init)))
+
+    expect(await screen.findByRole('button', { name: '重试' })).toBeInTheDocument()
+    expect(screen.queryByText('开始一个新聊天')).not.toBeInTheDocument()
+  })
+
+  it('railShowsNoBadgeWithoutUnread', async () => {
+    const { handler } = backend({ teams: [team()], chats: [conversation({ id: 'd1' })], channels: [general] })
+    renderAt('/chat', handler)
+
+    expect(await screen.findByRole('link', { name: 'IT' })).toBeInTheDocument()
+    expect(screen.queryByTestId('rail-badge')).not.toBeInTheDocument()
+  })
+
+  it('newChatPicksColleagues: one colleague opens a dm', async () => {
+    const { handler } = backend()
+    const { fetchMock, router } = renderAt('/chat', (url, init) => {
+      if (url === '/api/chats' && init?.method === 'POST') {
+        return { status: 201, body: conversation({ id: 'c9', memberIds: ['u1', 'u2'] }) }
+      }
+      return handler(url, init)
+    })
+
+    fireEvent.click((await screen.findAllByRole('button', { name: '新聊天' }))[0])
+    fireEvent.change(screen.getByLabelText('搜索同事（名字或邮箱）'), { target: { value: '王' } })
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith(`/api/users?query=${encodeURIComponent('王')}`))).toBe(true),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/, hidden: true }))
+    expect(screen.getByText('wang@kunzz.example')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '开始私聊', hidden: true }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/c9'))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0])).toEqual({ userIds: ['u2'] })
+  })
+
+  it('newChatPicksColleagues: several colleagues make a group', async () => {
+    const { handler } = backend()
+    const { fetchMock, router } = renderAt('/chat', (url, init) => {
+      if (url === '/api/chats' && init?.method === 'POST') {
+        return { status: 201, body: conversation({ id: 'g1', type: 'group', memberIds: ['u1', 'u2', 'u3'] }) }
+      }
+      return handler(url, init)
+    })
+
+    fireEvent.click((await screen.findAllByRole('button', { name: '新聊天' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/, hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: /李娜/, hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: '建 3 人小群', hidden: true }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g1'))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0]).userIds.sort()).toEqual(['u2', 'u3'])
+  })
+
+  it('inactiveDmShowsNotice: the composer is replaced when the other person is disabled', async () => {
+    const { handler } = backend({
+      chats: [conversation({ id: 'd1' })],
+      people: people.map((p) => (p.id === 'u2' ? { ...p, active: false } : p)),
+    })
+    renderAt('/chat/c/d1', handler)
+
+    expect(await screen.findByText('这个账号已停用')).toBeInTheDocument()
+    // 名字还在（停用的人也查得到）
+    expect(await screen.findByRole('heading', { name: '王芳', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /王芳/ })).not.toBeInTheDocument()
+  })
+
+  it('inactiveDmShowsNotice: an active partner gets the normal composer', async () => {
+    const { handler } = backend({ chats: [conversation({ id: 'd1' })] })
+    renderAt('/chat/c/d1', handler)
+
+    expect(await screen.findByRole('combobox', { name: /王芳/ })).toBeInTheDocument()
+    expect(screen.queryByText('这个账号已停用')).not.toBeInTheDocument()
+  })
+
+  it('teamPageHasOnlyChannels: no direct messages or invites; members cannot create channels', async () => {
+    const { handler } = backend({ teams: [team()], channels: [general], members: [member('u1'), member('u2')] })
+    renderAt('/t/t1', handler)
+
+    expect(await screen.findByRole('heading', { name: '频道' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /General/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '私聊' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /邀请/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '浏览频道' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新建频道' })).not.toBeInTheDocument()
+  })
+
+  it('teamPageHasOnlyChannels: a team leader can create channels', async () => {
+    const { handler } = backend({ teams: [team({ role: 'admin' })], channels: [general], members: [member('u1', 'admin')] })
+    renderAt('/t/t1', handler)
+
+    expect(await screen.findByRole('button', { name: '新建频道' })).toBeInTheDocument()
+  })
+
+  it('membersPageAdminControls: a normal member only reads', async () => {
+    const { handler } = backend({ teams: [team()], members: [member('u1'), member('u2', 'admin')] })
+    renderAt('/t/t1/members', handler)
+
+    const row = (await screen.findByText('王芳')).closest('tr')!
+    expect(within(row).getByText('负责人')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '移除' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '退出团队' })).not.toBeInTheDocument()
+  })
+
+  it('membersPageAdminControls: the company admin adds, removes and sets leaders here', async () => {
+    const { handler } = backend({
+      me: me({ role: 'superadmin' }),
+      teams: [team()],
+      members: [member('u1'), member('u2')],
+    })
+    const { fetchMock } = renderAt('/t/t1/members', (url, init) => {
+      const method = init?.method ?? 'GET'
+      if (url === '/api/teams/t1/members' && method === 'POST') return { status: 200, body: [member('u1'), member('u2'), member('u3')] }
+      if (url === '/api/teams/t1/members/u2' && method === 'DELETE') return { status: 204 }
+      if (url === '/api/teams/t1/members/u2' && method === 'PATCH') return { status: 200, body: member('u2', 'admin') }
+      return handler(url, init)
+    })
+
+    // 设为负责人
+    fireEvent.click(await screen.findByRole('button', { name: /修改 王芳 的角色/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^负责人/ }))
+    await waitFor(() => expect(callsTo(fetchMock, 'PATCH', '/api/teams/t1/members/u2')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, 'PATCH', '/api/teams/t1/members/u2')[0])).toEqual({ role: 'admin' })
+
+    // 加人
+    fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
+    fireEvent.click(await screen.findByRole('button', { name: /李娜/, hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: '添加 1 人', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u3'], role: 'member' })
+
+    // 移人
+    const row = screen.getByText('王芳').closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: '移除' }))
+    fireEvent.click(await screen.findByRole('button', { name: '移出团队', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, 'DELETE', '/api/teams/t1/members/u2')).toHaveLength(1))
+  })
+
+  it('teamRemovedGoesToChats: the team being viewed is removed', async () => {
+    const { state, handler } = backend({ teams: [team()], channels: [general], members: [member('u1')] })
+    const { router, client } = renderAt('/t/t1/c/c1', handler)
+
+    expect(await screen.findByRole('link', { name: 'IT' })).toBeInTheDocument()
+    state.teams = []
+    act(() =>
+      handle(client, 'u1', { type: 'team.removed', conversationId: null, seq: null, occurredAt: '2026-12-05T08:00:00Z', data: { teamId: 't1' } }),
+    )
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'IT' })).not.toBeInTheDocument())
+  })
+
+  it('globalSearchOpensHit: chat hits open the chat, channel hits open the channel', async () => {
+    const hit = (patch: Partial<SearchHit>): SearchHit => ({
+      messageId: 'm1',
+      conversationId: 'd1',
+      teamId: null,
+      seq: 3,
+      senderId: 'u2',
+      body: 'hello there',
+      fileName: null,
+      createdAt: '2026-12-05T08:00:00Z',
+      ...patch,
+    })
+    const { handler } = backend({
+      teams: [team()],
+      chats: [conversation({ id: 'd1' })],
+      channels: [general],
+      members: [member('u1'), member('u2')],
+      hits: [hit({}), hit({ messageId: 'm2', conversationId: 'c1', teamId: 't1', seq: 9 })],
+    })
+    const { fetchMock } = renderAt('/search?q=hello', handler)
+
+    const links = await screen.findAllByRole('link', { name: /hello/ })
+    const hrefs = links.map((l) => l.getAttribute('href'))
+    expect(hrefs).toContain('/chat/c/d1?m=m1&seq=3')
+    expect(hrefs).toContain('/t/t1/c/c1?m=m2&seq=9')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/search?q=hello'))).toBe(true)
+  })
+
+  it('the old team search address goes to the global search', async () => {
+    const { handler } = backend({ teams: [team()] })
+    const { router } = renderAt('/t/t1/search?q=hi', handler)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
+    expect(router.state.location.search).toBe('?q=hi')
+  })
+
+  it('the rail has the chats on top and no create-team button', async () => {
+    const { handler } = backend({ teams: [team()] })
+    renderAt('/chat', handler)
+
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    expect(within(rail).getAllByRole('link').some((l) => l.textContent?.includes('聊天'))).toBe(true)
+    expect(await within(rail).findByRole('link', { name: 'IT' })).toBeInTheDocument()
+    expect(within(rail).queryByRole('link', { name: '管理团队' })).not.toBeInTheDocument()
+    expect(screen.queryByText('创建团队')).not.toBeInTheDocument()
+  })
+
+  it('the company admin has a manage-teams entry in the rail', async () => {
+    const { handler } = backend({ me: me({ role: 'superadmin' }) })
+    renderAt('/chat', handler)
+
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    expect(await within(rail).findByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/admin?tab=teams')
+  })
+})

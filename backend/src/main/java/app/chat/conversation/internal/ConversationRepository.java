@@ -62,9 +62,30 @@ class ConversationRepository implements ConversationAccess {
     }
 
     @Override
+    public boolean isTeamMember(UUID conversationId, UUID userId) {
+        return jdbc.sql("""
+                SELECT 1 FROM conversations c JOIN team_members t ON t.team_id = c.team_id AND t.user_id = :user
+                WHERE c.id = :c
+                """)
+            .param("c", conversationId).param("user", userId).query(Integer.class).optional().isPresent();
+    }
+
+    /** 团队的所有频道（含私有的）。 */
+    List<UUID> channelIds(UUID teamId) {
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel'")
+            .param("team", teamId).query(UUID.class).list();
+    }
+
+    @Override
     public Optional<UUID> teamOf(UUID conversationId) {
         return jdbc.sql("SELECT team_id FROM conversations WHERE id = :c").param("c", conversationId)
             .query(UUID.class).optional();
+    }
+
+    @Override
+    public Optional<String> typeOf(UUID conversationId) {
+        return jdbc.sql("SELECT type FROM conversations WHERE id = :c").param("c", conversationId)
+            .query(String.class).optional();
     }
 
     Optional<ConversationRow> find(UUID conversationId, UUID viewerId) {
@@ -83,6 +104,16 @@ class ConversationRepository implements ConversationAccess {
             .query(ConversationRepository::map).list();
     }
 
+    /** 我所在的私聊和小群（不属于任何团队），最近有消息的排前面。 */
+    List<ConversationRow> listChats(UUID userId) {
+        return jdbc.sql(SELECT + """
+                 WHERE c.team_id IS NULL AND m.user_id IS NOT NULL
+                 ORDER BY coalesce(c.last_message_at, c.created_at) DESC
+                """)
+            .param("user", userId)
+            .query(ConversationRepository::map).list();
+    }
+
     /** 还没加入的公开频道。 */
     List<ConversationRow> joinableChannels(UUID teamId, UUID userId) {
         return jdbc.sql(SELECT + """
@@ -98,9 +129,23 @@ class ConversationRepository implements ConversationAccess {
             .param("team", teamId).query(UUID.class).optional();
     }
 
-    Optional<UUID> findByMemberKey(UUID teamId, String memberKey) {
-        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND member_key = :key")
-            .param("team", teamId).param("key", memberKey).query(UUID.class).optional();
+    /** 同样成员的私聊或小群（不属于团队，整个公司里只有一个）。 */
+    Optional<UUID> findChatByMemberKey(String memberKey) {
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id IS NULL AND member_key = :key")
+            .param("key", memberKey).query(UUID.class).optional();
+    }
+
+    /** 这些人里和 me 至少同在一个会话（任何类型）的 */
+    java.util.Set<UUID> sharingAConversationWith(UUID me, Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return java.util.Set.of();
+        }
+        return java.util.Set.copyOf(jdbc.sql("""
+                SELECT DISTINCT other.user_id FROM conversation_members mine
+                JOIN conversation_members other ON other.conversation_id = mine.conversation_id
+                WHERE mine.user_id = :me AND other.user_id IN (:ids)
+                """)
+            .param("me", me).param("ids", userIds).query(UUID.class).list());
     }
 
     List<UUID> memberIds(UUID conversationId) {
@@ -149,14 +194,14 @@ class ConversationRepository implements ConversationAccess {
     }
 
     /** 同样成员的私聊/小群已经存在时返回空（并发创建时由唯一索引兜底）。 */
-    Optional<UUID> createDirect(UUID teamId, String type, String memberKey, UUID createdBy) {
+    Optional<UUID> createChat(String type, String memberKey, UUID createdBy) {
         return jdbc.sql("""
-                INSERT INTO conversations (id, team_id, type, member_key, created_by)
-                VALUES (:id, :team, :type, :key, :user)
-                ON CONFLICT (team_id, member_key) WHERE member_key IS NOT NULL DO NOTHING
+                INSERT INTO conversations (id, type, member_key, created_by)
+                VALUES (:id, :type, :key, :user)
+                ON CONFLICT (member_key) WHERE team_id IS NULL AND member_key IS NOT NULL DO NOTHING
                 RETURNING id
                 """)
-            .param("id", UUID.randomUUID()).param("team", teamId).param("type", type)
+            .param("id", UUID.randomUUID()).param("type", type)
             .param("key", memberKey).param("user", createdBy)
             .query(UUID.class).optional();
     }
@@ -167,7 +212,7 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).update();
     }
 
-    /** 已经是成员时返回 false。 */
+    /** 已经是成员时返回 false。聊天（私聊、小群）没有团队，teamId 为 null。 */
     boolean addMember(UUID conversationId, UUID teamId, UUID userId) {
         return jdbc.sql("""
                 INSERT INTO conversation_members (conversation_id, user_id, team_id)
@@ -182,7 +227,7 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).param("user", userId).update() == 1;
     }
 
-    /** 移出团队时，把他从这个团队的所有会话里删掉，返回这些会话的 ID。 */
+    /** 移出团队时，把他从这个团队的所有频道里删掉，返回这些频道的 ID（聊天的成员行没有团队 id，不会被碰）。 */
     List<UUID> removeFromTeam(UUID teamId, UUID userId) {
         return jdbc.sql("""
                 DELETE FROM conversation_members WHERE team_id = :team AND user_id = :user

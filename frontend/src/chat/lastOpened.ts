@@ -1,5 +1,6 @@
-/** 记住每个团队上次打开的会话，下次进团队直接打开它 */
-export const lastOpened = (teamId: string) => localStorage.getItem(`chat:last:${teamId}`)
+/** 记住上次打开的会话：聊天记一个，每个团队各记一个。下次进来直接打开它（teamId 是 null 时是聊天） */
+const key = (teamId: string | null) => `chat:last:${teamId ?? 'chats'}`
 
-export const rememberOpened = (teamId: string, conversationId: string) =>
-  localStorage.setItem(`chat:last:${teamId}`, conversationId)
+export const lastOpened = (teamId: string | null) => localStorage.getItem(key(teamId))
+
+export const rememberOpened = (teamId: string | null, conversationId: string) => localStorage.setItem(key(teamId), conversationId)

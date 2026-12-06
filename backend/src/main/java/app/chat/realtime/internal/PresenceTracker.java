@@ -1,11 +1,12 @@
 package app.chat.realtime.internal;
 
+import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.Presence;
 import app.chat.realtime.RealtimeEvent;
-import app.chat.team.TeamMembership;
 import java.security.Principal;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -19,7 +20,7 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 /**
  * 记录每个用户有哪些 WebSocket 连接。第一个连接建立时推「上线」，最后一个断开时推「下线」，
- * 发给和他同在某个团队的人。
+ * 发给全公司的在职同事（不含他自己）。
  */
 @Component
 class PresenceTracker implements Presence {
@@ -28,11 +29,11 @@ class PresenceTracker implements Presence {
     }
 
     private final Map<UUID, Set<String>> sessions = new ConcurrentHashMap<>();
-    private final TeamMembership teams;
+    private final UserDirectory users;
     private final EventPusher pusher;
 
-    PresenceTracker(TeamMembership teams, EventPusher pusher) {
-        this.teams = teams;
+    PresenceTracker(UserDirectory users, EventPusher pusher) {
+        this.users = users;
         this.pusher = pusher;
     }
 
@@ -84,7 +85,10 @@ class PresenceTracker implements Presence {
     }
 
     private void announce(UUID userId, boolean online) {
-        pusher.push(teams.teammatesOf(userId), RealtimeEvent.of("presence.changed", null, null, new Change(userId, online)));
+        // 只推给在线的同事：不在线的推了也收不到（重连时会重新拉在线列表），人多时白白堵住推送通道
+        var colleagues = new HashSet<>(onlineAmong(users.activeUserIds()));
+        colleagues.remove(userId);
+        pusher.push(colleagues, RealtimeEvent.of("presence.changed", null, null, new Change(userId, online)));
     }
 
     private static UUID userId(Principal principal) {

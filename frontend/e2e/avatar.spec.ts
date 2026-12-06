@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { api, newDevice, newEmployee, signInThroughUi } from './helpers'
+import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi } from './helpers'
 
 // 头像照片：在真的浏览器里选图、裁剪、上传，同团队的人看到照片；删除后退回缩写。
 // 截图放在 test-results/avatar-*.png，方便看裁剪弹窗和头像的实际样子。
@@ -27,14 +27,13 @@ test('upload, crop and remove an avatar photo', async ({ browser, request }) => 
   const userA = await newEmployee(request, nameA)
   const userB = await newEmployee(request, nameB)
 
+  // 管理员建团队、把两个人加进去（团队不再靠邀请链接）
+  const teamId = await adminCreatesTeam('头像团队', [userA.id, userB.id])
   const a = await newDevice(browser)
   await signInThroughUi(a.page, userA.email, userA.password)
-  const team = await api<{ id: string }>(a.page, 'POST', '/api/teams', { name: '头像团队' })
-  const invite = await api<{ url: string }>(a.page, 'POST', `/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 24 })
   const b = await newDevice(browser)
   await signInThroughUi(b.page, userB.email, userB.password)
-  await api(b.page, 'POST', `/api/invites/${invite.url.split('/invite/')[1]}/accept`)
-  await b.page.goto(`/t/${team.id}/members`)
+  await b.page.goto(`/t/${teamId}/members`)
   await expect(b.page.getByText(nameA)).toBeVisible()
 
   // 钱多在个人资料里选照片 → 裁剪弹窗 → 保存

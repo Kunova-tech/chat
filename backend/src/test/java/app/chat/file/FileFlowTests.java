@@ -16,7 +16,7 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-/** 冲刺 4 的文件验收：25 MB 能传、超过不行、非成员打不开（403）、没发出去的附件只有自己看得到、撤回删文件。 */
+/** 冲刺 4 的文件验收：25 MB 能传、超过不行、非成员打不开（私聊 404）、没发出去的附件只有自己看得到、撤回删文件。 */
 class FileFlowTests extends IntegrationTest {
 
     private static final int MB = 1024 * 1024;
@@ -29,13 +29,7 @@ class FileFlowTests extends IntegrationTest {
         var admin = signedUp(uniqueEmail("admin"), "Admin");
         var member = signedUp(uniqueEmail("member"), "Member");
         var outsider = signedUp(uniqueEmail("outsider"), "Outsider");
-        var teamId = admin.post("/api/teams", Map.of("name", "Files")).json().path("id").asString();
-        for (var client : List.of(member, outsider)) {
-            var url = admin.post("/api/teams/" + teamId + "/invites",
-                Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-            assertThat(client.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-                .status()).isEqualTo(200);
-        }
+        var teamId = createTeam("Files", admin, member, outsider);
         String general = null;
         for (var c : admin.get("/api/teams/" + teamId + "/conversations").json()) {
             if (c.path("isDefault").asBoolean()) {
@@ -50,7 +44,7 @@ class FileFlowTests extends IntegrationTest {
     }
 
     private static String dm(Team t) {
-        var res = t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())));
+        var res = t.admin().post("/api/chats", Map.of("userIds", List.of(t.memberId())));
         assertThat(res.status()).isIn(200, 201);
         return res.json().path("id").asString();
     }
@@ -136,7 +130,7 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
-    void peopleOutsideTheConversationGet403() throws Exception {
+    void peopleOutsideTheConversationGet404() throws Exception {
         var t = team();
         var conversation = dm(t);
         var id = upload(t.admin(), conversation, "secret.png", "image/png", png(10, 10)).path("id").asString();
@@ -144,12 +138,12 @@ class FileFlowTests extends IntegrationTest {
 
         assertThat(t.member().download("/api/files/" + id).statusCode()).isEqualTo(200);
         var outsider = t.outsider().download("/api/files/" + id);
-        assertThat(outsider.statusCode()).isEqualTo(403);
-        assertThat(t.outsider().download("/api/files/" + id + "/thumbnail").statusCode()).isEqualTo(403);
+        assertThat(outsider.statusCode()).isEqualTo(404);
+        assertThat(t.outsider().download("/api/files/" + id + "/thumbnail").statusCode()).isEqualTo(404);
         // 别人也不能往自己不在的会话里传文件
         var upload = t.outsider().upload("/api/conversations/" + conversation + "/attachments", "x.txt", "text/plain",
             "hi".getBytes(StandardCharsets.UTF_8));
-        assertThat(upload.status()).isEqualTo(403);
+        assertThat(upload.status()).isEqualTo(404);
         // 没登录
         assertThat(client().download("/api/files/" + id).statusCode()).isEqualTo(401);
     }

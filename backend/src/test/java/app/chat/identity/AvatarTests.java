@@ -280,14 +280,9 @@ class AvatarTests extends IntegrationTest {
             .param("c", accounts.company(newCompanyCode())).param("id", person.id()).update();
     }
 
-    /** owner 建一个团队，other 用邀请链接加入。返回团队 id。 */
-    private static String sameTeam(Person owner, Person other) {
-        var teamId = owner.client().post("/api/teams", Map.of("name", "Studio")).json().path("id").asString();
-        var url = owner.client().post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        assertThat(other.client().post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-            .status()).isLessThan(300);
-        return teamId;
+    /** 管理员建一个团队，owner 当负责人，other 当成员。返回团队 id。 */
+    private String sameTeam(Person owner, Person other) {
+        return createTeam("Studio", owner.client(), other.client());
     }
 
     private String avatarKey(UUID userId) {
@@ -296,7 +291,7 @@ class AvatarTests extends IntegrationTest {
     }
 
     private List<String> actions(UUID targetId) {
-        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :id ORDER BY id")
+        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :id AND team_id IS NULL ORDER BY id")
             .param("id", targetId).query(String.class).list();
     }
 

@@ -25,10 +25,7 @@ class InteractionFlowTests extends IntegrationTest {
     private Team team() {
         var admin = signedUp(uniqueEmail("admin"), "Admin");
         var member = signedUp(uniqueEmail("member"), "Member");
-        var teamId = admin.post("/api/teams", Map.of("name", "Studio")).json().path("id").asString();
-        var url = admin.post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        member.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null);
+        var teamId = createTeam("Studio", admin, member);
         var channel = admin.get("/api/teams/" + teamId + "/conversations").json().get(0).path("id").asString();
         return new Team(teamId, channel, admin, me(admin), member, me(member));
     }
@@ -89,7 +86,7 @@ class InteractionFlowTests extends IntegrationTest {
         assertThat(main.path("messages").get(1).path("replyTo").path("body").asString()).isEqualTo("周五发布可以吗？");
 
         // 不能引用别的会话里的消息
-        var dm = t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())))
+        var dm = t.admin().post("/api/chats", Map.of("userIds", List.of(t.memberId())))
             .json().path("id").asString();
         var crossed = t.admin().post("/api/conversations/" + dm + "/messages",
             Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "x", "replyToId", originalId));
@@ -203,7 +200,7 @@ class InteractionFlowTests extends IntegrationTest {
         assertThat(t.member().get("/api/conversations/" + t.channel()).json().path("mentionCount").asLong()).isZero();
 
         // 私聊里没有 @频道
-        var dm = t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())))
+        var dm = t.admin().post("/api/chats", Map.of("userIds", List.of(t.memberId())))
             .json().path("id").asString();
         assertThat(send(t.admin(), dm, Map.of("body", "@频道", "mentionsAll", true)).path("mentionsAll").asBoolean())
             .isFalse();
@@ -279,6 +276,23 @@ class InteractionFlowTests extends IntegrationTest {
             assertThat(me.path("data").path("locale").asString()).isEqualTo("en");
             // 深浅色和语言是个人的事，不通知同事
             assertThat(adminSocket.await(e -> "user.updated".equals(e.path("type").asString()), 300)).isNull();
+        }
+    }
+
+    @Test
+    void profileChangeReachesColleaguesWithoutTeam() throws Exception {
+        var boss = employee("Boss");
+        accounts.makeSuperadmin(UUID.fromString(boss.get("/api/me").json().path("id").asString()));
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = ann.get("/api/me").json().path("id").asString();
+        ann.post("/api/chats", Map.of("userIds", List.of(ben.get("/api/me").json().path("id").asString())));
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            assertThat(boss.patch("/api/admin/employees/" + annId, Map.of("displayName", "安安")).status()).isEqualTo(200);
+            var event = benSocket.withinOneSecond("user.updated");
+            assertThat(event).isNotNull();
+            assertThat(event.path("data").path("userId").asString()).isEqualTo(annId);
+            assertThat(event.path("data").path("displayName").asString()).isEqualTo("安安");
         }
     }
 }

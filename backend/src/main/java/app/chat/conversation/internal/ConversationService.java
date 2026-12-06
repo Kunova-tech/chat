@@ -3,6 +3,7 @@ package app.chat.conversation.internal;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.MembersChanged;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
+import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
@@ -22,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 会话：频道、小群、私聊。权限规则（ADR-0010）：
  * - 看内容只看是不是会话成员，团队角色（包括管理员）不给额外权限；
- * - 不是团队成员一律当作团队不存在（404）；
- * - 访客只能待在被拉进去的会话里，不能自己加入公开频道、不能建频道。
+ * - 不是团队成员一律当作团队不存在（404）；私聊和小群不属于团队，只看是不是会话成员，不是成员就当它不存在（404）；
+ * - 建频道要团队负责人，或者自己也在团队里的公司管理员；公司管理员不是团队成员就看不到、也建不了频道（ADR-0019）。
  */
 @Service
 class ConversationService {
@@ -33,11 +34,17 @@ class ConversationService {
     private final ConversationRepository conversations;
     private final TeamMembership teams;
     private final EventPusher pusher;
+    private final UserDirectory users;
 
-    ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher) {
+    ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher,
+                        UserDirectory users) {
         this.conversations = conversations;
         this.teams = teams;
         this.pusher = pusher;
+        this.users = users;
+    }
+
+    record OpenResult(Conversation conversation, boolean created) {
     }
 
     List<Conversation> list(UUID teamId, UUID userId) {
@@ -45,10 +52,13 @@ class ConversationService {
         return withMembers(conversations.listForMember(teamId, userId));
     }
 
+    /** 我所在的私聊和小群，不分团队。 */
+    List<Conversation> listChats(UUID userId) {
+        return withMembers(conversations.listChats(userId));
+    }
+
     List<Conversation> joinable(UUID teamId, UUID userId) {
-        if (requireTeamRole(teamId, userId) == Role.GUEST) {
-            return List.of();
-        }
+        requireTeamRole(teamId, userId);
         return withMembers(conversations.joinableChannels(teamId, userId));
     }
 
@@ -91,7 +101,8 @@ class ConversationService {
 
     @Transactional
     Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate) {
-        if (requireTeamRole(teamId, userId) == Role.GUEST) {
+        // 建频道：团队的负责人，或者自己也在这个团队里的公司管理员；普通成员 403
+        if (requireTeamRole(teamId, userId) != Role.ADMIN && !users.isAdmin(userId)) {
             throw ApiException.forbidden();
         }
         UUID id;
@@ -105,45 +116,51 @@ class ConversationService {
         return get(id, userId);
     }
 
-    /** 打开和这些人的私聊或小群；同样的成员已经有会话就直接返回它。 */
+    /**
+     * 打开和这些人的私聊或小群（整个公司的聊天，不属于团队）；同样的成员已经有会话就直接返回它。
+     * 对方必须是 kunzz 的在职账号，不要求在同一个团队。
+     */
     @Transactional
-    Conversation openDirect(UUID teamId, UUID userId, Collection<UUID> userIds) {
-        requireTeamRole(teamId, userId);
+    OpenResult openChat(UUID userId, Collection<UUID> userIds) {
         var others = new LinkedHashSet<>(userIds);
         others.remove(userId);
         if (others.isEmpty() || others.size() > MAX_GROUP_OTHERS) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Pick 1 to 8 other people");
+            throw ApiException.invalidField("userIds", "length", "Pick 1 to 8 other people");
         }
-        requireTeamMembers(teamId, others);
+        requireActiveColleagues(others);
         var everyone = new LinkedHashSet<UUID>();
         everyone.add(userId);
         everyone.addAll(others);
         var key = everyone.stream().map(UUID::toString).sorted().collect(Collectors.joining(","));
         var type = others.size() == 1 ? "dm" : "group";
 
-        var created = conversations.createDirect(teamId, type, key, userId);
+        var created = conversations.createChat(type, key, userId);
         if (created.isEmpty()) {
-            var existing = conversations.findByMemberKey(teamId, key).orElseThrow();
-            return get(existing, userId);
+            var existing = conversations.findChatByMemberKey(key).orElseThrow();
+            return new OpenResult(get(existing, userId), false);
         }
         var id = created.get();
-        everyone.forEach(member -> conversations.addMember(id, teamId, member));
+        everyone.forEach(member -> conversations.addMember(id, null, member));
         announceAdded(id, everyone);
-        return get(id, userId);
+        return new OpenResult(get(id, userId), true);
     }
 
     @Transactional
     Conversation join(UUID conversationId, UUID userId) {
         var row = conversations.find(conversationId, userId).orElseThrow(ConversationService::notFound);
-        var role = teams.roleOf(row.teamId(), userId).orElseThrow(ConversationService::notFound);
+        if (!row.isChannel()) {
+            // 聊天只有成员才知道它存在
+            if (row.member()) {
+                return dto(row);
+            }
+            throw notFound();
+        }
+        teams.roleOf(row.teamId(), userId).orElseThrow(ConversationService::notFound);
         if (row.member()) {
             return dto(row);
         }
-        if (!row.isChannel() || row.isPrivate()) {
+        if (row.isPrivate()) {
             throw notMember();
-        }
-        if (role == Role.GUEST) {
-            throw ApiException.forbidden();
         }
         conversations.addMember(conversationId, row.teamId(), userId);
         announceAdded(conversationId, List.of(userId));
@@ -170,7 +187,11 @@ class ConversationService {
                 "Open a group with these people instead");
         }
         var wanted = new LinkedHashSet<>(userIds);
-        requireTeamMembers(row.teamId(), wanted);
+        if (row.isChannel()) {
+            requireTeamMembers(row.teamId(), wanted);
+        } else {
+            requireActiveColleagues(wanted);
+        }
         var added = wanted.stream()
             .filter(member -> conversations.addMember(conversationId, row.teamId(), member))
             .toList();
@@ -189,11 +210,10 @@ class ConversationService {
         conversations.createChannel(teamId, name, null, false, true, creatorId);
     }
 
-    /** 新成员自动进默认频道；访客只进被拉进去的会话。 */
-    void memberJoined(UUID teamId, UUID userId, Role role) {
-        if (role == Role.GUEST) {
-            return;
-        }
+    /** 新成员（负责人也一样）自动进默认频道，其他频道自己加入。 */
+    void memberJoined(UUID teamId, UUID userId) {
+        // 先告诉他团队列表变了（左栏出现这个团队），再推默认频道
+        teamChanged(teamId, List.of(userId));
         conversations.defaultChannel(teamId).ifPresent(channel -> {
             if (conversations.addMember(channel, teamId, userId)) {
                 announceAdded(channel, List.of(userId));
@@ -202,22 +222,70 @@ class ConversationService {
         });
     }
 
+    /** 团队信息变了（加入、改名、角色变）：这些人的页面重新问一次团队列表。 */
+    void teamChanged(UUID teamId, Collection<UUID> userIds) {
+        if (!userIds.isEmpty()) {
+            pusher.push(List.copyOf(userIds), RealtimeEvent.of("team.updated", null, null, Map.of("teamId", teamId)));
+        }
+    }
+
+    /**
+     * 被移出团队：退出这个团队的所有频道（含私有频道）。聊天（私聊、小群）不属于团队，不受影响
+     * （removeFromTeam 只删带团队 id 的成员行，也就是频道的）。他在频道里发过的消息留着。
+     */
     void memberRemoved(UUID teamId, UUID userId) {
         for (var conversationId : conversations.removeFromTeam(teamId, userId)) {
-            conversations.clearMemberKey(conversationId);
             announceRemoved(conversationId, userId);
+        }
+        pusher.push(List.of(userId), RealtimeEvent.of("team.removed", null, null, Map.of("teamId", teamId)));
+    }
+
+    /**
+     * 团队马上被删：每个频道的成员收到 conversation.removed，团队的所有成员收到 team.removed。
+     * 在频道还没删的时候发（要查成员），推送本身是提交后才送出去的。
+     */
+    void teamDeleted(UUID teamId, Collection<UUID> teamMemberIds) {
+        for (var conversationId : conversations.channelIds(teamId)) {
+            var members = conversations.memberIds(conversationId);
+            if (!members.isEmpty()) {
+                pusher.push(members, RealtimeEvent.of("conversation.removed", conversationId, null, Map.of()));
+            }
+        }
+        if (!teamMemberIds.isEmpty()) {
+            pusher.push(List.copyOf(teamMemberIds),
+                RealtimeEvent.of("team.removed", null, null, Map.of("teamId", teamId)));
         }
     }
 
     // ---- 权限 ----
 
-    /** 会话成员才能看；不存在返回 404，存在但不是成员返回 403。 */
+    /** 会话成员才能看；不存在返回 404。存在但不是成员：聊天返回 404，频道返回 403。 */
     ConversationRow requireMember(UUID conversationId, UUID userId) {
         var row = conversations.find(conversationId, userId).orElseThrow(ConversationService::notFound);
         if (!row.member()) {
-            throw notMember();
+            // 聊天（私聊、小群）不是成员就当它不存在（404）；频道：团队成员只是没进这个频道 403，团队外的人 404
+            var inTeam = row.isChannel() && teams.roleOf(row.teamId(), userId).isPresent();
+            throw inTeam ? notMember() : notFound();
         }
         return row;
+    }
+
+    /** 1 对 1 私聊的对方账号停用了：不能再发消息、改消息、加表情（小群不受影响）。 */
+    void requireRecipientActive(ConversationRow row, UUID userId) {
+        if (!"dm".equals(row.type())) {
+            return;
+        }
+        var others = conversations.memberIds(row.id()).stream().filter(id -> !id.equals(userId)).toList();
+        if (!others.isEmpty() && !users.activeUserIds().containsAll(others)) {
+            throw new ApiException(HttpStatus.CONFLICT, "recipient_inactive", "The other person's account is off");
+        }
+    }
+
+    /** 开聊天、拉人进小群：每个人都得是 kunzz 的在职账号（不存在、停用、别的公司都不行）。 */
+    private void requireActiveColleagues(Collection<UUID> userIds) {
+        if (!users.activeUserIds().containsAll(userIds)) {
+            throw ApiException.invalidField("userIds", "invalid", "Everyone must be an active colleague");
+        }
     }
 
     private Role requireTeamRole(UUID teamId, UUID userId) {

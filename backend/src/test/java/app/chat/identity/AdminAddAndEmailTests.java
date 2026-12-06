@@ -352,7 +352,7 @@ class AdminAddAndEmailTests extends IntegrationTest {
     }
 
     private List<String> actions(UUID targetId) {
-        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :id ORDER BY id")
+        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :id AND team_id IS NULL ORDER BY id")
             .param("id", targetId).query(String.class).list();
     }
 }

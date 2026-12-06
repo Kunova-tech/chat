@@ -1,13 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, del, patch, post } from './client'
-import type { Invite, InvitePreview, Member, Role, Team } from './types'
+import type { Member, Role, Team } from './types'
 
-export function useTeams(enabled = true) {
-  return useQuery({ queryKey: ['teams'], queryFn: () => api<Team[]>('/api/teams'), enabled })
+/** 管理后台「团队」页的一行：所有团队，管理员不是成员也看得到 */
+export interface AdminTeam {
+  id: string
+  name: string
+  memberCount: number
+  /** 负责人（团队里角色是 admin 的人），可以没有 */
+  leaders: { id: string; displayName: string }[]
 }
 
-export function useTeam(teamId: string) {
-  return useQuery({ queryKey: ['teams', teamId], queryFn: () => api<Team>(`/api/teams/${teamId}`), retry: false })
+export const adminTeamsKey = ['admin', 'teams'] as const
+
+/** 我是成员的团队 */
+export function useTeams(enabled = true) {
+  return useQuery({ queryKey: ['teams'], queryFn: () => api<Team[]>('/api/teams'), enabled })
 }
 
 export function useMembers(teamId: string) {
@@ -17,76 +25,31 @@ export function useMembers(teamId: string) {
   })
 }
 
-export function useInvites(teamId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['teams', teamId, 'invites'],
-    queryFn: () => api<Invite[]>(`/api/teams/${teamId}/invites`),
-    enabled,
-  })
-}
+export const useAdminTeams = () => useQuery({ queryKey: adminTeamsKey, queryFn: () => api<AdminTeam[]>('/api/admin/teams') })
 
-export function useCreateTeam() {
+/** 团队管理（只有公司管理员）：改完让我的团队列表、管理后台的团队列表和这个团队的成员都重新拉 */
+function useTeamAdmin<TArg, TResult>(fn: (arg: TArg) => Promise<TResult>) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) => post<Team>('/api/teams', { name }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['teams'] }),
+    mutationFn: fn,
+    onSuccess: () =>
+      Promise.all([client.invalidateQueries({ queryKey: ['teams'] }), client.invalidateQueries({ queryKey: adminTeamsKey })]),
   })
 }
 
-export function useChangeRole(teamId: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ userId, role }: { userId: string; role: Role }) =>
-      patch<Member>(`/api/teams/${teamId}/members/${userId}`, { role }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['teams'] }),
-  })
-}
+export const useCreateTeam = () => useTeamAdmin((name: string) => post<Team>('/api/teams', { name }))
 
-export function useRemoveMember(teamId: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (userId: string) => del(`/api/teams/${teamId}/members/${userId}`),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['teams'] }),
-  })
-}
+export const useRenameTeam = () =>
+  useTeamAdmin(({ teamId, name }: { teamId: string; name: string }) => patch<Team>(`/api/teams/${teamId}`, { name }))
 
-export interface CreateInviteInput {
-  role: 'member' | 'guest'
-  expiresInHours: number
-  maxUses: number | null
-}
+export const useDeleteTeam = () => useTeamAdmin((teamId: string) => del(`/api/teams/${teamId}`))
 
-export function useCreateInvite(teamId: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (input: CreateInviteInput) => post<Invite>(`/api/teams/${teamId}/invites`, input),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['teams', teamId, 'invites'] }),
-  })
-}
+export const useAddMembers = (teamId: string) =>
+  useTeamAdmin((userIds: string[]) => post<Member[]>(`/api/teams/${teamId}/members`, { userIds, role: 'member' }))
 
-export function useRevokeInvite(teamId: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (inviteId: string) => del(`/api/teams/${teamId}/invites/${inviteId}`),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['teams', teamId, 'invites'] }),
-  })
-}
+export const useChangeRole = (teamId: string) =>
+  useTeamAdmin(({ userId, role }: { userId: string; role: Role }) =>
+    patch<Member>(`/api/teams/${teamId}/members/${userId}`, { role }),
+  )
 
-/** viewerId：换了登录的账号要重新查「是不是已经在团队里」 */
-/** 预览邀请要先登录（匿名是 401），所以没登录时不发请求 */
-export function useInvitePreview(token: string, viewerId: string | null) {
-  return useQuery({
-    queryKey: ['invite', token, viewerId],
-    queryFn: () => api<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
-    retry: false,
-    enabled: viewerId !== null,
-  })
-}
-
-export function useAcceptInvite() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (token: string) => post<Team>(`/api/invites/${encodeURIComponent(token)}/accept`),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['teams'] }),
-  })
-}
+export const useRemoveMember = (teamId: string) => useTeamAdmin((userId: string) => del(`/api/teams/${teamId}/members/${userId}`))

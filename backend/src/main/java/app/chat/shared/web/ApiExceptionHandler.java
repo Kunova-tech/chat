@@ -20,7 +20,7 @@ class ApiExceptionHandler {
         if (e.retryAfterSeconds() != null) {
             response.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()));
         }
-        return response.body(new ApiError(e.code(), e.getMessage()));
+        return response.body(new ApiError(e.code(), e.getMessage(), e.fields()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -3,8 +3,15 @@ import { Client } from '@stomp/stompjs'
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { meKey } from '../api/account'
-import { findConversation, patchConversation, upsertConversation } from '../api/conversations'
-import type { Conversation, Me, Member, Message, RealtimeEvent } from '../api/types'
+import {
+  dropConversation,
+  findConversation,
+  listKeyOf,
+  patchConversation,
+  presenceKey,
+  upsertConversation,
+} from '../api/conversations'
+import type { Conversation, Me, Member, Message, Person, RealtimeEvent, Team } from '../api/types'
 import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
 import { applyAccountPreferences } from '../lib/accountPreferences'
@@ -86,8 +93,11 @@ function onOnline() {
 
 function resync(queryClient: QueryClient) {
   void queryClient.invalidateQueries({
-    predicate: (q) => q.queryKey[0] === 'teams' && (q.queryKey[2] === 'conversations' || q.queryKey[2] === 'presence'),
+    predicate: (q) =>
+      q.queryKey[0] === 'chats' || q.queryKey[0] === 'presence' || (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
   })
+  // 断线期间可能被加进或移出了团队
+  void queryClient.invalidateQueries({ queryKey: ['teams'], exact: true })
   void resyncAll()
 }
 
@@ -100,7 +110,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       const message = event.data
       receive(event.seq, message)
       if (!findConversation(queryClient, event.conversationId)) {
-        void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[2] === 'conversations' })
+        void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'chats' || q.queryKey[2] === 'conversations' })
         return
       }
       patchConversation(queryClient, event.conversationId, (c) => {
@@ -126,7 +136,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       if (message.deletedAt && message.senderId !== meId) {
         const c = findConversation(queryClient, event.conversationId)
         if (c && message.seq > c.lastReadSeq) {
-          void queryClient.invalidateQueries({ queryKey: ['teams', c.teamId, 'conversations'] })
+          void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
         }
       }
       return
@@ -139,29 +149,41 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       upsertConversation(queryClient, event.data)
       return
     case 'conversation.removed':
-      for (const [key, list] of queryClient.getQueriesData<Conversation[]>({ queryKey: ['teams'] })) {
-        if (key[2] === 'conversations' && list) {
-          queryClient.setQueryData(key, list.filter((c) => c.id !== event.conversationId))
-        }
-      }
+      dropConversation(queryClient, event.conversationId)
       useMessageStore.getState().forget(event.conversationId)
       return
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
       return
     case 'presence.changed':
-      for (const [key, set] of queryClient.getQueriesData<Set<string>>({ queryKey: ['teams'] })) {
-        if (key[2] !== 'presence' || !set) continue
+      queryClient.setQueryData<Set<string>>(presenceKey, (set) => {
+        if (!set) return set
         const next = new Set(set)
         if (event.data.online) next.add(event.data.userId)
         else next.delete(event.data.userId)
-        queryClient.setQueryData(key, next)
-      }
+        return next
+      })
       return
     case 'user.updated': {
       // 改名或换头像：成员缓存里这个人的名字和照片地址都换掉
       const { userId, displayName, avatarUrl } = event.data
       patchMember(queryClient, userId, { displayName, avatarUrl })
+      return
+    }
+    case 'team.updated': {
+      // 被加进团队、团队改名、我的角色变了：重新拉团队列表（左栏出现新团队、新名字）和这个团队的成员，管理后台的团队列表也刷新
+      const { teamId } = event.data
+      void queryClient.invalidateQueries({ queryKey: ['teams'], exact: true })
+      void queryClient.invalidateQueries({ queryKey: ['teams', teamId, 'members'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'teams'] })
+      return
+    }
+    case 'team.removed': {
+      // 团队被删了或者我被移出了：从左栏拿掉，再问一次服务器。正在看这个团队的页面会自己跳回「聊天」（TeamGate）
+      const { teamId } = event.data
+      queryClient.setQueryData<Team[]>(['teams'], (list) => list?.filter((t) => t.id !== teamId))
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[1] === teamId })
+      void queryClient.invalidateQueries({ queryKey: ['teams'], exact: true })
       return
     }
     case 'me.updated': {
@@ -183,11 +205,15 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
   }
 }
 
-/** 改所有团队成员缓存里某个人的资料 */
+/** 改缓存里某个人的资料：所有团队的成员列表，和按 id 查到的人（聊天里用） */
 function patchMember(queryClient: QueryClient, userId: string, change: Pick<Member, 'displayName' | 'avatarUrl'>) {
   for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
     if (key[2] !== 'members' || !list) continue
     queryClient.setQueryData(key, list.map((m) => (m.userId === userId ? { ...m, ...change } : m)))
+  }
+  for (const [key, list] of queryClient.getQueriesData<Person[]>({ queryKey: ['users', 'ids'] })) {
+    if (!list?.some((p) => p.id === userId)) continue
+    queryClient.setQueryData(key, list.map((p) => (p.id === userId ? { ...p, ...change } : p)))
   }
 }
 

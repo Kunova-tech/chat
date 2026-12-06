@@ -1,64 +1,55 @@
-import { useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useMe } from '../api/account'
-import { useConversations, usePresence } from '../api/conversations'
+import { useChats } from '../api/chats'
+import { conversationPath, useConversations, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PinIcon, PlusIcon } from '../ui/icons'
-import { BrowseChannelsDialog, NewChannelDialog, PeopleDialog } from './dialogs'
-import { conversationAvatar, conversationTitle, othersIn, useMemberMap } from './names'
+import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
+import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
+import { NewChatDialog } from './NewChatDialog'
 
-/** 侧栏里的频道和私聊列表。手机上作为聊天首页单独显示 */
+const byRecent = (a: Conversation, b: Conversation) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
+
+/** 页面别处（比如「聊天」首页的空白提示）要打开「新聊天」时发这个事件，侧栏的聊天列表接住 */
+export const NEW_CHAT_EVENT = 'chat:new-chat'
+
+/** 负责人和公司管理员（自己也在团队里）能建频道；成员只能浏览和加入公开频道 */
+const canCreateChannel = (team: Team, meRole: string | undefined) =>
+  team.role === 'admin' || (team.role !== null && meRole === 'superadmin')
+
+/** 团队侧栏里的频道列表（团队只放频道）。手机上作为团队首页单独显示 */
 export function ConversationList({ team }: { team: Team }) {
   const { t } = useTranslation()
+  const me = useMe().data
   const conversations = useConversations(team.id)
-  const [dialog, setDialog] = useState<'channel' | 'browse' | 'direct' | null>(null)
-  const canCreateChannel = team.role !== 'guest'
+  const [dialog, setDialog] = useState<'channel' | 'browse' | null>(null)
   const all = conversations.data ?? []
-  const byRecent = (a: Conversation, b: Conversation) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
   // 置顶的单独放最上面，下面的分组里就不再出现
   const pinned = all.filter((c) => c.pinned).sort(byRecent)
-  const list = all.filter((c) => !c.pinned)
-  const channels = list
-    .filter((c) => c.type === 'channel')
+  const channels = all
+    .filter((c) => !c.pinned && c.type === 'channel')
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || (a.name ?? '').localeCompare(b.name ?? ''))
-  const directs = list
-    .filter((c) => c.type !== 'channel')
-    .sort(byRecent)
 
   return (
     <div className="convo-list">
-      {pinned.length > 0 && (
-        <section aria-labelledby="pinned-heading">
-          <div className="convo-section-head">
-            <h2 id="pinned-heading">
-              <PinIcon width={13} height={13} />
-              {t('chat.pinned')}
-            </h2>
-          </div>
-          <ul>
-            {pinned.map((c) => (
-              <ConversationItem key={c.id} team={team} conversation={c} />
-            ))}
-          </ul>
-        </section>
-      )}
-
+      <PinnedSection list={pinned} />
       <section aria-labelledby="channels-heading">
         <div className="convo-section-head">
           <h2 id="channels-heading">{t('chat.channels')}</h2>
-          {canCreateChannel && (
-            <span className="convo-section-actions">
-              <button
-                type="button"
-                className="icon-button icon-button-small"
-                title={t('chat.browseChannels')}
-                aria-label={t('chat.browseChannels')}
-                onClick={() => setDialog('browse')}
-              >
-                <CompassIcon />
-              </button>
+          <span className="convo-section-actions">
+            <button
+              type="button"
+              className="icon-button icon-button-small"
+              title={t('chat.browseChannels')}
+              aria-label={t('chat.browseChannels')}
+              onClick={() => setDialog('browse')}
+            >
+              <CompassIcon />
+            </button>
+            {canCreateChannel(team, me?.role) && (
               <button
                 type="button"
                 className="icon-button icon-button-small"
@@ -68,54 +59,97 @@ export function ConversationList({ team }: { team: Team }) {
               >
                 <PlusIcon />
               </button>
-            </span>
-          )}
+            )}
+          </span>
         </div>
         <ul>
           {channels.map((c) => (
-            <ConversationItem key={c.id} team={team} conversation={c} />
+            <ConversationItem key={c.id} conversation={c} />
           ))}
         </ul>
       </section>
 
-      <section aria-labelledby="dm-heading">
-        <div className="convo-section-head">
-          <h2 id="dm-heading">{t('chat.directMessages')}</h2>
-          <button
-            type="button"
-            className="icon-button icon-button-small"
-            title={t('chat.newDirect')}
-            aria-label={t('chat.newDirect')}
-            onClick={() => setDialog('direct')}
-          >
-            <PlusIcon />
-          </button>
-        </div>
-        {directs.length === 0 && conversations.isSuccess && !pinned.some((c) => c.type !== 'channel') ? (
-          <button type="button" className="convo-empty" onClick={() => setDialog('direct')}>
-            {t('chat.noDirects')}
-          </button>
-        ) : (
-          <ul>
-            {directs.map((c) => (
-              <ConversationItem key={c.id} team={team} conversation={c} />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <NewChannelDialog team={team} open={dialog === 'channel'} onClose={() => setDialog(null)} />
-      <BrowseChannelsDialog team={team} open={dialog === 'browse'} onClose={() => setDialog(null)} />
-      <PeopleDialog team={team} mode={{ kind: 'direct' }} open={dialog === 'direct'} onClose={() => setDialog(null)} />
+      <NewChannelDialog teamId={team.id} open={dialog === 'channel'} onClose={() => setDialog(null)} />
+      <BrowseChannelsDialog teamId={team.id} open={dialog === 'browse'} onClose={() => setDialog(null)} />
     </div>
   )
 }
 
-function ConversationItem({ team, conversation: c }: { team: Team; conversation: Conversation }) {
+/**
+ * 「聊天」侧栏：我所有的私聊和小群，最近有消息的在上面，顶上「新聊天」按钮。手机上作为聊天首页单独显示。
+ * listenForNew：接住页面别处发来的「打开新聊天」（只让侧栏那一份接，免得手机上开两个框）
+ */
+export function ChatList({ listenForNew = false }: { listenForNew?: boolean }) {
+  const { t } = useTranslation()
+  const chats = useChats()
+  const [open, setOpen] = useState(false)
+  // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
+  const headingId = useId()
+  const all = chats.data ?? []
+  const pinned = all.filter((c) => c.pinned).sort(byRecent)
+  const list = all.filter((c) => !c.pinned).sort(byRecent)
+
+  useEffect(() => {
+    if (!listenForNew) return
+    const onNew = () => setOpen(true)
+    window.addEventListener(NEW_CHAT_EVENT, onNew)
+    return () => window.removeEventListener(NEW_CHAT_EVENT, onNew)
+  }, [listenForNew])
+
+  return (
+    <div className="convo-list">
+      <button type="button" className="btn btn-primary chat-new" onClick={() => setOpen(true)}>
+        <PlusIcon width={16} height={16} />
+        {t('chats.new')}
+      </button>
+      <PinnedSection list={pinned} />
+      <section aria-labelledby={headingId}>
+        <div className="convo-section-head">
+          <h2 id={headingId}>{t('chats.recent')}</h2>
+        </div>
+        {all.length === 0 && chats.isSuccess ? (
+          <button type="button" className="convo-empty" onClick={() => setOpen(true)}>
+            {t('chats.empty')}
+          </button>
+        ) : (
+          <ul>
+            {list.map((c) => (
+              <ConversationItem key={c.id} conversation={c} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <NewChatDialog open={open} onClose={() => setOpen(false)} />
+    </div>
+  )
+}
+
+function PinnedSection({ list }: { list: Conversation[] }) {
+  const { t } = useTranslation()
+  const headingId = useId()
+  if (list.length === 0) return null
+  return (
+    <section aria-labelledby={headingId}>
+      <div className="convo-section-head">
+        <h2 id={headingId}>
+          <PinIcon width={13} height={13} />
+          {t('chat.pinned')}
+        </h2>
+      </div>
+      <ul>
+        {list.map((c) => (
+          <ConversationItem key={c.id} conversation={c} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function ConversationItem({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data
-  const members = useMemberMap(team.id)
-  const presence = usePresence(team.id).data
+  const members = usePeopleMap(c.teamId)
+  const presence = usePresence().data
   if (!me) return null
   const title = conversationTitle(c, members, me.id, t)
   const unread = c.unreadCount > 0
@@ -127,7 +161,7 @@ function ConversationItem({ team, conversation: c }: { team: Team; conversation:
   return (
     <li>
       <NavLink
-        to={`/t/${team.id}/c/${c.id}`}
+        to={conversationPath(c)}
         className={`convo-item${unread ? ' is-unread' : ''}${needsYou ? ' needs-you' : ''}${muted ? ' is-muted' : ''}`}
       >
         <span className="convo-icon">

@@ -109,6 +109,32 @@ public abstract class IntegrationTest {
         return client;
     }
 
+    /** kunzz 里一个公司管理员（随机邮箱），返回已登录的客户端。 */
+    protected ApiClient companyAdmin() {
+        var email = uniqueEmail("boss");
+        accounts.makeSuperadmin(accounts.employee(email, "Boss"));
+        return signedIn(email);
+    }
+
+    /** 这个客户端登录的账号的 id。 */
+    protected static String idOf(ApiClient client) {
+        return client.get("/api/me").json().path("id").asString();
+    }
+
+    /**
+     * 团队只有公司管理员能建：这里临时找一个管理员，建好团队，leader 当负责人（可以为 null），其他人当成员。
+     * 返回团队 id。
+     */
+    protected String createTeam(String name, ApiClient leader, ApiClient... members) {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("name", name);
+        body.put("memberIds", java.util.Arrays.stream(members).map(IntegrationTest::idOf).toList());
+        body.put("leaderIds", leader == null ? java.util.List.of() : java.util.List.of(idOf(leader)));
+        var created = companyAdmin().post("/api/teams", body);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        return created.json().path("id").asString();
+    }
+
     /** kunzz 里一个新员工（随机邮箱），返回已登录的客户端。 */
     protected ApiClient employee(String displayName) {
         var email = uniqueEmail("u");

@@ -1,21 +1,20 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import type { SearchHit, SearchPage as Page } from '../api/types'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SearchIcon } from '../ui/icons'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
-import { useCurrentTeam } from '../teams/useCurrentTeam'
 import '../styles/search.css'
 import { SearchHitContent } from './SearchHitContent'
 import { searchHitPath } from './searchHitPath'
 
+/** 搜索页：搜我所在的所有聊天和频道 */
 export function SearchPage() {
   const { t } = useTranslation()
-  const team = useCurrentTeam()!
   const [params, setParams] = useSearchParams()
   const q = (params.get('q') ?? '').trim()
   const [text, setText] = useState(q)
@@ -29,9 +28,9 @@ export function SearchPage() {
   }
 
   const results = useInfiniteQuery({
-    queryKey: ['teams', team.id, 'search', q],
+    queryKey: ['search', q],
     queryFn: ({ pageParam }) =>
-      api<Page>(`/api/teams/${team.id}/search?q=${encodeURIComponent(q)}${pageParam ? `&before=${pageParam}` : ''}`),
+      api<Page>(`/api/search?q=${encodeURIComponent(q)}${pageParam ? `&before=${pageParam}` : ''}`),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.hasMore ? (last.results.at(-1)?.messageId ?? null) : null),
     enabled: q !== '',
@@ -92,7 +91,7 @@ export function SearchPage() {
       {hits.length > 0 && (
         <ol className="search-results">
           {hits.map((hit) => (
-            <SearchResult key={hit.messageId} hit={hit} q={q} teamId={team.id} />
+            <SearchResult key={hit.messageId} hit={hit} q={q} />
           ))}
         </ol>
       )}
@@ -105,13 +104,19 @@ export function SearchPage() {
   )
 }
 
-function SearchResult({ hit, q, teamId }: { hit: SearchHit; q: string; teamId: string }) {
+function SearchResult({ hit, q }: { hit: SearchHit; q: string }) {
   const { t } = useTranslation()
   return (
     <li>
-      <Link className="search-result" to={searchHitPath(teamId, hit)} title={t('search.open')}>
-        <SearchHitContent hit={hit} q={q} teamId={teamId} />
+      <Link className="search-result" to={searchHitPath(hit)} title={t('search.open')}>
+        <SearchHitContent hit={hit} q={q} />
       </Link>
     </li>
   )
+}
+
+/** 以前每个团队有自己的搜索页（/t/{团队}/search），现在搜索是全局的：旧地址带着搜索词跳过来 */
+export function OldTeamSearch() {
+  const { search } = useLocation()
+  return <Navigate to={`/search${search}`} replace />
 }

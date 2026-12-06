@@ -3,7 +3,7 @@
 // - 账号已经有了：用邮箱登录，找到团队，什么都不改。
 // - 全新的数据库：admin@chat.test（密码在 backend/data/dev-admin.properties）用「添加员工」建陈晨，
 //   王芳走「申请 -> admin@chat.test 批准」；两人都从邮件里的设置密码链接设成下面 ACCOUNTS 里的密码，
-//   之后用邮箱和密码登录，再建团队、邀请。
+//   之后用邮箱和密码登录；再由 admin@chat.test 建「测试团队」，陈晨当负责人、王芳是成员。
 //
 //   node deploy/dev/seed-accounts.mjs
 //
@@ -147,14 +147,14 @@ const [adminAccount, memberAccount] = ACCOUNTS
 const admin = (await signIn(adminAccount)) ?? (await createAdminAccount(adminAccount))
 const member = (await signIn(memberAccount)) ?? (await applyAndApprove(memberAccount))
 
-let team = ok(await admin.get('/api/teams'), '读取团队').find((t) => t.name === TEAM)
-if (!team) team = ok(await admin.post('/api/teams', { name: TEAM }), `建「${TEAM}」`)
-
-const inMemberTeams = ok(await member.get('/api/teams'), '读取团队').some((t) => t.id === team.id)
-if (!inMemberTeams) {
-  const invite = ok(await admin.post(`/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 1, maxUses: 1 }), '生成邀请')
-  const token = invite.url.split('/').pop()
-  ok(await member.post(`/api/invites/${token}/accept`), '加入团队')
+// 团队只有公司管理员能建、能加人：用 admin@chat.test。陈晨当负责人，王芳是成员
+const boss = device()
+ok(await boss.post('/api/auth/login', { email: DEV_ADMIN, password: devAdminPassword() }), '以 admin@chat.test 登录')
+const teams = ok(await boss.get('/api/admin/teams'), '读取团队')
+if (!teams.some((t) => t.name === TEAM)) {
+  const adminId = ok(await admin.get('/api/me'), '读取账号').id
+  const memberId = ok(await member.get('/api/me'), '读取账号').id
+  ok(await boss.post('/api/teams', { name: TEAM, memberIds: [adminId, memberId], leaderIds: [adminId] }), `建「${TEAM}」`)
 }
 
 console.log(`完成：${ACCOUNTS.length} 个测试账号已就绪，都在「${TEAM}」里。`)

@@ -34,12 +34,10 @@ class RevokedPushTests extends IntegrationTest {
         var sender = person("Sender");
         var receiver = person("Receiver");
         var witness = person("Witness");
-        var teamId = sender.client().post("/api/teams", Map.of("name", "Push")).json().path("id").asString();
-        join(sender, teamId, receiver);
-        join(sender, teamId, witness);
         var receiverEndpoint = subscribe(receiver.client());
         var witnessEndpoint = subscribe(witness.client());
-        var toReceiver = dm(sender, teamId, receiver);
+        // 1 对 1 私聊对方停用后发不出去（409），所以用小群：停用的人还在群里，也不该再收到推送
+        var toReceiver = group(sender, receiver, witness);
         send(sender, toReceiver, "停用前");
         pushes.await(receiverEndpoint, 1);
 
@@ -57,9 +55,9 @@ class RevokedPushTests extends IntegrationTest {
             .update();
 
         send(sender, toReceiver, "停用后的秘密");
-        // 再给能用的同事发一条私聊，等它到了，上一条要是会推送也早就到了
-        send(sender, dm(sender, teamId, witness), "flush");
-        pushes.await(witnessEndpoint, 1);
+        // 再发一条，等能用的同事收到第三条，上一条要是会推给停用的人也早就到了
+        send(sender, toReceiver, "flush");
+        pushes.await(witnessEndpoint, 3);
 
         assertThat(pushes.to(receiverEndpoint)).hasSize(1);
         assertThat(pushes.to(lateEndpoint)).isEmpty();
@@ -71,15 +69,9 @@ class RevokedPushTests extends IntegrationTest {
         return new Person(id, signedIn(email));
     }
 
-    private static void join(Person owner, String teamId, Person member) {
-        var url = owner.client().post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        assertThat(member.client().post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-            .status()).isEqualTo(200);
-    }
-
-    private static String dm(Person from, String teamId, Person to) {
-        return from.client().post("/api/teams/" + teamId + "/direct", Map.of("userIds", List.of(to.id().toString())))
+    private static String group(Person from, Person first, Person second) {
+        return from.client().post("/api/chats",
+            Map.of("userIds", List.of(first.id().toString(), second.id().toString())))
             .json().path("id").asString();
     }
 

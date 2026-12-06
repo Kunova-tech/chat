@@ -79,7 +79,11 @@ const callsTo = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], suffix: st
   fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith(suffix) && (init as RequestInit | undefined)?.method)
 
 describe('admin console', () => {
-  beforeEach(() => i18n.changeLanguage('zh'))
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    // jsdom 没有 matchMedia：「聊天」首页要分手机和电脑
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  })
   afterEach(() => vi.unstubAllGlobals())
 
   it('approve has no username box', async () => {
@@ -190,14 +194,14 @@ describe('admin console', () => {
   })
 
   it('rail shows admin only to admins', async () => {
-    const first = renderAt('/welcome', backend({ me: me({ role: 'employee' }) }))
+    const first = renderAt('/profile', backend({ me: me({ role: 'employee' }) }))
     await screen.findByRole('button', { name: '退出登录' })
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
     expect(first.fetchMock).toBeDefined()
   })
 
   it('rail shows admin to admins', async () => {
-    renderAt('/welcome', backend())
+    renderAt('/profile', backend())
     expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
   })
 
@@ -393,6 +397,6 @@ describe('admin console', () => {
 
   it('sends non-admins away', async () => {
     const { router } = renderAt('/admin', backend({ me: me({ role: 'employee' }) }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/welcome'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
   })
 })

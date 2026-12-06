@@ -75,7 +75,7 @@ chat:
     from: ${MAIL_FROM:Chat <no-reply@localhost>}
   privacy:
     # 隐私政策改版时改这里，所有人下次打开会被要求重新同意
-    policy-version: "2026-12-05"
+    policy-version: "2026-12-05.2"
   files:
     # 上传文件存放的目录。正式环境挂载 VPS 上的 /var/lib/chat/files（ADR-0008）
     root: ${CHAT_FILES_ROOT:./data/files}

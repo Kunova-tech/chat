@@ -77,17 +77,18 @@ export async function devAdmin() {
   return admin
 }
 
-/** 用邮件里的链接把密码设成 PASSWORD（设好就登录了）；还没同意当前隐私说明的顺便同意 */
-export async function setOwnPassword(request: APIRequestContext, email: string): Promise<void> {
+/** 用邮件里的链接把密码设成 PASSWORD（设好就登录了）；还没同意当前隐私说明的顺便同意。返回他的用户 id */
+export async function setOwnPassword(request: APIRequestContext, email: string): Promise<string> {
   const token = await setupLinkFromMail(request, email)
   const device = await apiDevice()
   await device.post('/api/auth/password/set', { token, password: PASSWORD })
-  const me = await device.get<{ policyAccepted: boolean }>('/api/me')
+  const me = await device.get<{ id: string; policyAccepted: boolean }>('/api/me')
   if (!me.policyAccepted) {
     const policy = await device.get<{ version: string }>('/api/privacy/policy')
     await device.post('/api/me/consents', { policyVersion: policy.version })
   }
   await device.dispose()
+  return me.id
 }
 
 /** 公司里的新员工：申请 → admin@chat.test 批准 → 读邮件里的链接 → 密码设成 PASSWORD。用邮箱登录 */
@@ -105,8 +106,23 @@ export async function newEmployee(request: APIRequestContext, displayName: strin
   await admin.post(`/api/admin/applications/${application.id}/approve`)
   await admin.dispose()
 
-  await setOwnPassword(request, email)
-  return { password: PASSWORD, email }
+  const id = await setOwnPassword(request, email)
+  return { password: PASSWORD, email, id }
+}
+
+/** 管理员建一个团队，加上成员和负责人（负责人也是成员）。返回团队 id。团队只有管理员能建，所以走管理员的接口 */
+export async function adminCreatesTeam(
+  name: string,
+  memberIds: string[],
+  leaderIds: string[] = [],
+): Promise<string> {
+  const admin = await devAdmin()
+  try {
+    const team = await admin.post<{ id: string }>('/api/teams', { name, memberIds, leaderIds })
+    return team.id
+  } finally {
+    await admin.dispose()
+  }
 }
 
 /** 在登录页用邮箱和密码登录 */
@@ -142,4 +158,16 @@ export async function api<T>(page: Page, method: string, path: string, body?: un
     },
     { method, path, body },
   ) as Promise<T>
+}
+
+/** 在页面上点「新聊天」，按邮箱找到同事（名字可能重，邮箱不会），选上，开始私聊（选多人就是小群） */
+export async function startChatThroughUi(page: Page, emails: string[]) {
+  await page.getByRole('button', { name: '新聊天' }).first().click()
+  const dialog = page.getByRole('dialog', { name: '新聊天' })
+  for (const email of emails) {
+    await dialog.getByLabel('搜索同事').fill(email)
+    await dialog.getByRole('button', { name: new RegExp(email.replace(/[.+]/g, '\\$&')) }).click()
+  }
+  await dialog.getByRole('button', { name: emails.length > 1 ? /人小群/ : '开始私聊' }).click()
+  await expect(dialog).toBeHidden()
 }

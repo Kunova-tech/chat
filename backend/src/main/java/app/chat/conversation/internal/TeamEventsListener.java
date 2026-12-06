@@ -2,7 +2,9 @@ package app.chat.conversation.internal;
 
 import app.chat.team.TeamEvents.MemberJoined;
 import app.chat.team.TeamEvents.MemberRemoved;
+import app.chat.team.TeamEvents.TeamChanged;
 import app.chat.team.TeamEvents.TeamCreated;
+import app.chat.team.TeamEvents.TeamDeleted;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -23,11 +25,21 @@ class TeamEventsListener {
 
     @EventListener
     void on(MemberJoined event) {
-        conversations.memberJoined(event.teamId(), event.userId(), event.role());
+        conversations.memberJoined(event.teamId(), event.userId());
     }
 
     @EventListener
     void on(MemberRemoved event) {
         conversations.memberRemoved(event.teamId(), event.userId());
+    }
+
+    @EventListener
+    void on(TeamChanged event) {
+        conversations.teamChanged(event.teamId(), event.userIds());
+    }
+
+    @EventListener
+    void on(TeamDeleted event) {
+        conversations.teamDeleted(event.teamId(), event.memberIds());
     }
 }

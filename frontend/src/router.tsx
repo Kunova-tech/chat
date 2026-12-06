@@ -4,6 +4,7 @@ import { RootLayout } from './app/RootLayout'
 import { GuestOnly, HomeRedirect, RequireAuth, RequireSuperadmin } from './app/guards'
 import { AdminPage } from './admin/AdminPage'
 import { ChatHome } from './chat/ChatHome'
+import { ChatsPage } from './chat/ChatsPage'
 import { ConversationPage } from './chat/ConversationPage'
 import { ApplyPage } from './auth/ApplyPage'
 import { ConsentPage } from './auth/ConsentPage'
@@ -12,14 +13,10 @@ import { LoginPage } from './auth/LoginPage'
 import { PrivacyPage } from './auth/PrivacyPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { SetPasswordPage } from './auth/SetPasswordPage'
-import { CreateTeamPage } from './teams/CreateTeamPage'
-import { InvitesPage } from './teams/InvitesPage'
-import { JoinPage } from './teams/JoinPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { ProfilePage } from './profile/ProfilePage'
-import { SearchPage } from './search/SearchPage'
-import { WelcomePage } from './teams/WelcomePage'
+import { OldTeamSearch, SearchPage } from './search/SearchPage'
 
 // 所有页面都包在 RootLayout 里：桌面版在顶部加标题栏
 export const routes: RouteObject[] = [
@@ -32,16 +29,18 @@ export const routes: RouteObject[] = [
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
-      { path: '/invite/:token', element: <JoinPage /> },
+      // 团队邀请链接已经没有了（团队由管理员管），旧链接打开时去首页
+      { path: '/invite/:token', element: <Navigate to="/" replace /> },
       { path: '/consent', element: <RequireAuth><ConsentPage /></RequireAuth> },
       { path: '/set-password', element: <SetPasswordPage /> },
       { path: '/', element: <RequireAuth><HomeRedirect /></RequireAuth> },
       {
         element: <RequireAuth><AppShell /></RequireAuth>,
         children: [
-          { path: '/teams/new', element: <CreateTeamPage /> },
+          { path: '/chat', element: <ChatsPage /> },
+          { path: '/chat/c/:conversationId', element: <ConversationPage /> },
+          { path: '/search', element: <SearchPage /> },
           { path: '/profile', element: <ProfilePage /> },
-          { path: '/welcome', element: <WelcomePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },
           {
             path: '/t/:teamId',
@@ -49,9 +48,8 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <ChatHome /> },
               { path: 'c/:conversationId', element: <ConversationPage /> },
-              { path: 'search', element: <SearchPage /> },
+              { path: 'search', element: <OldTeamSearch /> },
               { path: 'members', element: <MembersPage /> },
-              { path: 'invites', element: <InvitesPage /> },
             ],
           },
         ],

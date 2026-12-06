@@ -68,11 +68,13 @@ class AttachmentService implements MessageAttachments {
     }
 
     Upload upload(UUID conversationId, UUID userId, MultipartFile file) {
-        var teamId = access.teamOf(conversationId).orElseThrow(() ->
+        var type = access.typeOf(conversationId).orElseThrow(() ->
             new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
         if (!access.isMember(conversationId, userId)) {
-            throw notMember();
+            throw notMember(conversationId, userId, type);
         }
+        // 频道的附件记在团队名下；聊天（私聊、小群）不属于团队，为 null
+        var teamId = access.teamOf(conversationId).orElse(null);
         long wait = limiter.acquire("upload:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
@@ -138,7 +140,7 @@ class AttachmentService implements MessageAttachments {
                 throw notFound();
             }
         } else if (!access.isMember(row.conversationId(), userId)) {
-            throw notMember();
+            throw notMember(row.conversationId(), userId, access.typeOf(row.conversationId()).orElse("channel"));
         }
         if (!thumbnail) {
             return new Download(row, row.objectKey(), row.mimeType(), false);
@@ -294,7 +296,12 @@ class AttachmentService implements MessageAttachments {
         return new ApiException(HttpStatus.NOT_FOUND, "file_not_found", "File not found");
     }
 
-    private static ApiException notMember() {
+    /** 聊天（私聊、小群）不是成员就当它不存在（404）；频道 403，和会话模块一致 */
+    /** 聊天不是成员就当它不存在；频道只有团队成员才知道它存在（403），团队外的人也当它不存在（404）。 */
+    private ApiException notMember(UUID conversationId, UUID userId, String conversationType) {
+        if (!"channel".equals(conversationType) || !access.isTeamMember(conversationId, userId)) {
+            return new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found");
+        }
         return new ApiException(HttpStatus.FORBIDDEN, "not_member", "You are not in this conversation");
     }
 

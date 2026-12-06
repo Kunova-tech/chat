@@ -1,26 +1,66 @@
+import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { TFunction } from 'i18next'
-import { useMembers } from '../api/teams'
+import { useMe } from '../api/account'
+import { api } from '../api/client'
+import { useConversationList } from '../api/conversations'
+import { usePeople } from '../api/users'
 import type { Conversation, Member } from '../api/types'
 
-export type MemberMap = Map<string, Member>
+/** 显示一个人要用的：名字、头像，还有是不是还在职（只有聊天里查得到；团队成员列表不带，当作在职） */
+export interface PersonInfo {
+  displayName: string
+  avatarUrl: string | null
+  active?: boolean
+}
 
-export function useMemberMap(teamId: string): MemberMap {
-  const members = useMembers(teamId)
-  return useMemo(() => new Map((members.data ?? []).map((m) => [m.userId, m])), [members.data])
+export type MemberMap = Map<string, PersonInfo>
+
+/**
+ * 某个地方的人：teamId 有值时是团队成员（频道里用），null 时是我所有聊天里的人加上我自己（私聊和小群里用）。
+ * 聊天的人按 id 去服务器查，所有聊天共用一份缓存；停用了的人也查得到（active = false）
+ */
+export function usePeopleMap(teamId: string | null): MemberMap {
+  const me = useMe().data
+  const members = useQuery({
+    queryKey: ['teams', teamId, 'members'],
+    queryFn: () => api<Member[]>(`/api/teams/${teamId}/members`),
+    enabled: teamId !== null,
+  })
+  const chats = useConversationList(null)
+  const ids = teamId === null && me ? [me.id, ...(chats.data ?? []).flatMap((c) => c.memberIds)] : []
+  const people = usePeople(ids)
+
+  return useMemo(() => {
+    const map: MemberMap = new Map()
+    if (teamId !== null) {
+      for (const m of members.data ?? []) map.set(m.userId, { displayName: m.displayName, avatarUrl: m.avatarUrl })
+      return map
+    }
+    if (me) map.set(me.id, { displayName: me.displayName, avatarUrl: me.avatarUrl, active: true })
+    for (const p of people.data ?? []) map.set(p.id, { displayName: p.displayName, avatarUrl: p.avatarUrl, active: p.active })
+    return map
+  }, [teamId, members.data, people.data, me])
 }
 
 export function displayName(members: MemberMap, userId: string, t: TFunction) {
   return members.get(userId)?.displayName ?? t('chat.formerMember')
 }
 
-/** 这个人的头像照片地址；不在成员里（已离开）或没有照片是 null */
+/** 这个人的头像照片地址；查不到（已离开）或没有照片是 null */
 export function avatarOf(members: MemberMap, userId: string | undefined): string | null {
   return (userId && members.get(userId)?.avatarUrl) || null
 }
 
 /** 除了自己以外的成员 */
 export const othersIn = (c: Conversation, meId: string) => c.memberIds.filter((id) => id !== meId)
+
+/** 1 对 1 私聊的对方已经停用：不能再发消息 */
+export function partnerInactive(c: Conversation, members: MemberMap, meId: string) {
+  if (c.type !== 'dm') return false
+  const other = othersIn(c, meId)[0]
+  return other !== undefined && members.get(other)?.active === false
+}
 
 /** 频道用名字；私聊和小群用其他成员的名字 */
 export function conversationTitle(c: Conversation, members: MemberMap, meId: string, t: TFunction) {

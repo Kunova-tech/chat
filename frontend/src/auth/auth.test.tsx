@@ -111,13 +111,12 @@ describe('sign in', () => {
 
   it('goes straight to where the person was going', async () => {
     let current: Me | null = null
-    const { router } = renderAt('/login?next=%2Finvite%2Fabc', (url, init) => {
+    const { router } = renderAt('/login?next=%2Fprofile', (url, init) => {
       if (url === '/api/auth/login' && init?.method === 'POST') {
         current = me()
         return { status: 200, body: current }
       }
       if (url === '/api/me' && current) return { status: 200, body: current }
-      if (url.startsWith('/api/invites/')) return { status: 404, body: { code: 'invite_not_found' } }
       return anonymous(url)
     })
 
@@ -125,7 +124,7 @@ describe('sign in', () => {
     fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'a-long-password' } })
     fireEvent.click(screen.getByRole('button', { name: '登录' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/invite/abc'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
   })
 
   it('shows a plain message when the password is wrong', async () => {
@@ -217,7 +216,8 @@ describe('set-password link', () => {
       })
     })
     await waitFor(() => expect(router.state.location.pathname).not.toBe('/set-password'))
-    expect(router.state.location.pathname).toBe('/t/t1')
+    // 首页是「聊天」，有没有团队都一样
+    expect(router.state.location.pathname).toBe('/chat')
   })
 
   it('set-password link: needs matching passwords of at least 10 characters', async () => {
@@ -411,95 +411,27 @@ describe('apply for an account', () => {
   })
 })
 
-describe('invite link', () => {
+describe('old links and the privacy notice', () => {
   beforeEach(() => i18n.changeLanguage('zh'))
   afterEach(() => vi.unstubAllGlobals())
 
-  const token = 'abcdefghijklmnopqrstuvwx'
-
-  it('invite page sends guests to login', async () => {
-    const { router } = renderAt(`/invite/${token}`, (url) => {
-      if (url.startsWith('/api/invites/')) return { status: 401, body: { code: 'unauthenticated' } }
+  it('oldInviteLinkGoesHome: team invite links are gone, they open the home page', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const { router } = renderAt('/invite/abcdefghijklmnopqrstuvwx', (url) => {
+      if (url === '/api/me') return { status: 200, body: me() }
+      if (url === '/api/teams' || url === '/api/chats' || url === '/api/presence') return { status: 200, body: [] }
       return anonymous(url)
     })
 
-    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/login')
-    expect(router.state.location.search).toBe(`?next=%2Finvite%2F${token}`)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
   })
 
-  it('shows the team and inviter to a signed-in colleague', async () => {
-    renderAt(`/invite/${token}`, (url) => {
-      if (url === '/api/me') return { status: 200, body: me() }
-      if (url === `/api/invites/${token}`) {
-        return {
-          status: 200,
-          body: { teamName: '产品部', inviterName: '林雨', role: 'member', memberCount: 8, teamId: 't1', alreadyMember: false },
-        }
-      }
-      return anonymous(url)
-    })
-
-    expect(await screen.findByRole('heading', { name: '林雨 邀请你加入' })).toBeInTheDocument()
-    expect(screen.getByText('产品部')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '加入 产品部' })).toBeInTheDocument()
-  })
-
-  it('shows two letters on the avatar of a latin team name', async () => {
-    renderAt(`/invite/${token}`, (url) => {
-      if (url === '/api/me') return { status: 200, body: me() }
-      if (url === `/api/invites/${token}`) {
-        return {
-          status: 200,
-          body: { teamName: 'Design Team North', inviterName: 'Ana', role: 'member', memberCount: 3, teamId: 't1', alreadyMember: false },
-        }
-      }
-      return anonymous(url)
-    })
-
-    await screen.findByRole('heading', { name: 'Ana 邀请你加入' })
-    expect(document.querySelector('.join-team .avatar')).toHaveTextContent(/^DN$/)
-  })
-
-  it('says the invite does not exist when it is unknown or from another company', async () => {
-    renderAt(`/invite/${token}`, (url) => {
-      if (url === '/api/me') return { status: 200, body: me() }
-      if (url.startsWith('/api/invites/')) return { status: 404, body: { code: 'invite_not_found' } }
-      return anonymous(url)
-    })
-
-    expect(await screen.findByRole('heading', { name: '邀请不存在' })).toBeInTheDocument()
-  })
-
-  it('explains when the link no longer works', async () => {
-    renderAt(`/invite/${token}`, (url) => {
-      if (url === '/api/me') return { status: 200, body: me() }
-      if (url.startsWith('/api/invites/')) return { status: 410, body: { code: 'invite_invalid' } }
-      return anonymous(url)
-    })
-
-    expect(await screen.findByRole('heading', { name: '邀请链接已失效' })).toBeInTheDocument()
-  })
-
-  it('does not call a server error an invalid link, and offers a retry', async () => {
-    let broken = true
-    renderAt(`/invite/${token}`, (url) => {
-      if (url === '/api/me') return { status: 200, body: me() }
-      if (url.startsWith('/api/invites/') && broken) return { status: 500, body: { code: 'internal' } }
-      if (url.startsWith('/api/invites/')) {
-        return {
-          status: 200,
-          body: { teamName: '产品部', inviterName: '林雨', role: 'member', memberCount: 8, teamId: 't1', alreadyMember: false },
-        }
-      }
-      return anonymous(url)
-    })
-
-    expect(await screen.findByRole('heading', { name: '出错了，再试一次。' })).toBeInTheDocument()
-    expect(screen.queryByText('邀请链接已失效')).not.toBeInTheDocument()
-    broken = false
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    expect(await screen.findByRole('heading', { name: '林雨 邀请你加入' })).toBeInTheDocument()
+  it('privacyMentionsEmail: colleagues can see your name, photo and email', async () => {
+    const { zh } = await import('../i18n/zh')
+    const { en } = await import('../i18n/en')
+    const text = (sections: { body: string }[]) => sections.map((s) => s.body).join(' ')
+    expect(text(zh.privacy.sections)).toContain('公司里的同事都能看到你的名字、头像和邮箱')
+    expect(text(en.privacy.sections)).toContain('Colleagues in your company can see your name, profile photo and email')
   })
 })
 

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
-import { useTeams } from '../api/teams'
 import { safeNext } from '../lib/format'
 import { FullPageError, FullPageLoading } from './FullPageLoading'
 
@@ -42,10 +41,7 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   return children
 }
 
-/** 首页：去第一个团队，没有团队就去欢迎页（加入或创建） */
+/** 首页：去「聊天」。没被加进任何团队也一样能用 */
 export function HomeRedirect() {
-  const teams = useTeams()
-  if (teams.isPending) return <FullPageLoading />
-  const first = teams.data?.[0]
-  return <Navigate to={first ? `/t/${first.id}` : '/welcome'} replace />
+  return <Navigate to="/chat" replace />
 }

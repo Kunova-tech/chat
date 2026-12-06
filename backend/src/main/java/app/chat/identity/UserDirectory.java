@@ -15,4 +15,16 @@ public interface UserDirectory {
 
     /** 这些人里现在能用的（账号没停用、公司没停用）。推送通知只发给他们。 */
     Set<UUID> activeAmong(Collection<UUID> userIds);
+
+    /** kunzz 里所有在职账号（有密码、没停用）的 ID。私聊和小群开的时候用它检查对方。 */
+    Set<UUID> activeUserIds();
+
+    /** 这些人里是 kunzz 在职账号的（和 activeUserIds 同一个意思，只查给定的 id）。 */
+    Set<UUID> activeAmongColleagues(Collection<UUID> userIds);
+
+    /** 名字或邮箱包含 query（不分大小写）的在职账号，按名字排，最多 limit 个。 */
+    java.util.List<UserSummary> searchActive(String query, int limit);
+
+    /** 是不是管理员（company_role = superadmin）。 */
+    boolean isAdmin(UUID userId);
 }

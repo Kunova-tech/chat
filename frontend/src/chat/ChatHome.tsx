@@ -6,7 +6,7 @@ import { ConversationList } from './ConversationList'
 import { lastOpened } from './lastOpened'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 
-/** 团队首页：电脑上直接打开上次看的会话（没有就打开默认频道）；手机上显示会话列表 */
+/** 团队首页：电脑上直接打开上次看的频道（没有就打开默认频道）；手机上显示频道列表 */
 export function ChatHome() {
   const team = useCurrentTeam()!
   const mobile = useMediaQuery(MOBILE)

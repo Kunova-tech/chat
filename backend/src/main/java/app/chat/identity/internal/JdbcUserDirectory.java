@@ -37,6 +37,26 @@ class JdbcUserDirectory implements UserDirectory {
         return users.activeAmong(userIds);
     }
 
+    @Override
+    public Set<UUID> activeUserIds() {
+        return users.activeUserIds();
+    }
+
+    @Override
+    public Set<UUID> activeAmongColleagues(Collection<UUID> userIds) {
+        return users.activeColleaguesAmong(userIds);
+    }
+
+    @Override
+    public java.util.List<UserSummary> searchActive(String query, int limit) {
+        return users.searchActive(query, limit).stream().map(JdbcUserDirectory::summary).toList();
+    }
+
+    @Override
+    public boolean isAdmin(UUID userId) {
+        return users.findById(userId).map(UserRow::superadmin).orElse(false);
+    }
+
     private static UserSummary summary(UserRow row) {
         return new UserSummary(row.id(), row.displayName(), row.email(), row.locale(), row.companyId(),
             AvatarService.url(row.id(), row.avatarKey()));

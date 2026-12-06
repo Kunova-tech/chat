@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { api, apiDevice, newDevice, newEmployee, signInThroughUi } from './helpers'
+import { adminCreatesTeam, api, apiDevice, newDevice, newEmployee, signInThroughUi } from './helpers'
 
 // 长名字（真名最长 80 字）：在手机（375×812）和桌面版最小窗口（720×480）下把聊天的各个页面打开一遍，量一量：
 // 页面没有被名字撑出横向滚动条；发送、铃铛、成员这些按钮没被名字挤走或盖住；一行放不下的名字真的显示了省略号。
@@ -83,26 +83,24 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
   const userB = await newEmployee(request, nameB)
   const userC = await newEmployee(request, nameC)
 
-  // A 在浏览器里，建团队、发邀请；B 和 C 用接口加入（另外两台设备）
+  // 管理员建团队：A 是负责人，B 和 C 是成员。A 在浏览器里；B 和 C 用接口登录（另外两台设备）
+  const teamId = await adminCreatesTeam('长名字团队', [userA.id, userB.id, userC.id], [userA.id])
   const a = await newDevice(browser)
   await signInThroughUi(a.page, userA.email, userA.password)
-  const team = await api<{ id: string }>(a.page, 'POST', '/api/teams', { name: '长名字团队' })
   const devices: Awaited<ReturnType<typeof apiDevice>>[] = []
   for (const user of [userB, userC]) {
-    const invite = await api<{ url: string }>(a.page, 'POST', `/api/teams/${team.id}/invites`, { role: 'member', expiresInHours: 24 })
     const device = await apiDevice()
     await device.login(user.email, user.password)
-    await device.post(`/api/invites/${invite.url.split('/invite/')[1]}/accept`)
     devices.push(device)
   }
   const [b, c] = devices
-  const idB = (await b.get<{ id: string }>('/api/me')).id
-  const idC = (await c.get<{ id: string }>('/api/me')).id
+  const idB = userB.id
+  const idC = userC.id
   const send = <T>(device: typeof b, conversationId: string, body: string, replyToId?: string) =>
     device.post<T>(`/api/conversations/${conversationId}/messages`, { clientMsgId: randomUUID(), body, replyToId })
 
   // 频道里三个人都说一句，A 引用回复 C（引用里也有长名字）
-  const conversations = await api<{ id: string; isDefault: boolean }[]>(a.page, 'GET', `/api/teams/${team.id}/conversations`)
+  const conversations = await api<{ id: string; isDefault: boolean }[]>(a.page, 'GET', `/api/teams/${teamId}/conversations`)
   const channel = conversations.find((x) => x.isDefault)!
   await send(b, channel.id, `大家好 ${word}`)
   const fromC = await send<{ id: string }>(c, channel.id, `hello everyone ${word}`)
@@ -112,11 +110,11 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     replyToId: fromC.id,
   })
   // A 和 B 的私聊，A 和 C 的私聊（介绍那句话里有 C 没有空格的全名），A + B + C 的小群
-  const dm = await api<{ id: string }>(a.page, 'POST', `/api/teams/${team.id}/direct`, { userIds: [idB] })
+  const dm = await api<{ id: string }>(a.page, 'POST', '/api/chats', { userIds: [idB] })
   await send(b, dm.id, `私聊 ${word}`)
-  const dmC = await api<{ id: string }>(a.page, 'POST', `/api/teams/${team.id}/direct`, { userIds: [idC] })
+  const dmC = await api<{ id: string }>(a.page, 'POST', '/api/chats', { userIds: [idC] })
   await send(c, dmC.id, `和 C 私聊 ${word}`)
-  const group = await api<{ id: string }>(a.page, 'POST', `/api/teams/${team.id}/direct`, { userIds: [idB, idC] })
+  const group = await api<{ id: string }>(a.page, 'POST', '/api/chats', { userIds: [idB, idC] })
   await send(c, group.id, `小群 ${word}`)
   await send(b, group.id, `小群也收到 ${word}`)
 
@@ -125,7 +123,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
   await signInThroughUi(cPage.page, userC.email, userC.password)
 
   const page = a.page
-  const base = `/t/${team.id}`
+  const base = `/t/${teamId}`
   for (const viewport of VIEWPORTS) {
     const size = `${viewport.width}x${viewport.height}`
     await page.setViewportSize(viewport)
@@ -133,13 +131,20 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     const shot = (p: Page, name: string) => p.screenshot({ path: `test-results/long-names/${size}-${name}.png` })
     const membersTab = page.locator('.team-tabs').getByRole('link', { name: '成员' })
 
-    // 会话列表（窄窗口下团队首页就是列表）：小群的名字是几个长名字拼起来，要显示省略号
-    await page.goto(base)
-    await expect(page.locator('.chat-home-mobile .convo-item')).toHaveCount(4)
-    await expectNoHorizontalOverflow(page, `${size} 会话列表`)
-    await expectSomeClipped(page.locator('.chat-home-mobile .convo-name'), `${size} 会话列表`)
-    await expectOnTop(membersTab, `${size} 会话列表的成员标签`)
+    // 聊天列表（窄窗口下 /chat 就是列表）：小群的名字是几个长名字拼起来，要显示省略号
+    await page.goto('/chat')
+    await expect(page.locator('.chat-home-mobile .convo-item')).toHaveCount(3)
+    await expectNoHorizontalOverflow(page, `${size} 聊天列表`)
+    await expectSomeClipped(page.locator('.chat-home-mobile .convo-name'), `${size} 聊天列表`)
+    await expectOnTop(page.getByRole('button', { name: '新聊天' }).first(), `${size} 聊天列表的新聊天按钮`)
     await shot(page, 'list')
+
+    // 团队首页（窄窗口下就是频道列表）：只有频道，成员标签没被挤走
+    await page.goto(base)
+    await expect(page.locator('.chat-home-mobile .convo-item')).toHaveCount(1)
+    await expectNoHorizontalOverflow(page, `${size} 频道列表`)
+    await expectOnTop(membersTab, `${size} 频道列表的成员标签`)
+    await shot(page, 'channels')
 
     // 频道：发送人一行省略号，文字本身还是全名
     await page.goto(`${base}/c/${channel.id}`)
@@ -155,7 +160,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await shot(page, 'channel')
 
     // 私聊：头部是 B 的名字（20 个汉字）
-    await page.goto(`${base}/c/${dm.id}`)
+    await page.goto(`/chat/c/${dm.id}`)
     await expect(page.locator('.convo-title')).toHaveText(nameB)
     await expect(page.locator('.msg-scroll').getByText(`私聊 ${word}`)).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 私聊`)
@@ -164,14 +169,14 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await shot(page, 'dm')
 
     // 和 C 的私聊：顶上的介绍「这是你和 … 的私聊」里是 80 个字母连在一起的名字，也要断开，消息区不能横向滚动
-    await page.goto(`${base}/c/${dmC.id}`)
+    await page.goto(`/chat/c/${dmC.id}`)
     await expect(page.locator('.convo-title')).toHaveText(nameC)
     await expect(page.locator('.convo-intro-text')).toContainText(nameC)
     await expectNoHorizontalOverflow(page, `${size} 和 C 的私聊`)
     await shot(page, 'dm-nospace')
 
     // 小群：头部是 B 和 C 的名字拼起来，一行省略号，铃铛和添加成员按钮不被挤走
-    await page.goto(`${base}/c/${group.id}`)
+    await page.goto(`/chat/c/${group.id}`)
     const title = page.locator('.convo-title')
     await expect(title).toContainText(nameB)
     await expect(title).toContainText(nameC)
@@ -212,11 +217,10 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await shot(cPage.page, 'members-member')
 
     // 搜索结果：发送人一行省略号
-    await page.goto(`${base}/search?q=${encodeURIComponent(word)}`)
+    await page.goto(`/search?q=${encodeURIComponent(word)}`)
     await expect(page.locator('.search-result-sender').filter({ hasText: nameC }).first()).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 搜索结果`)
     await expectSomeClipped(page.locator('.search-result-sender'), `${size} 搜索结果的发送人`)
-    await expectOnTop(membersTab, `${size} 搜索页的成员标签`)
     await shot(page, 'search')
 
     // 个人资料：A（有空格的长名字）和 C（没有空格的长串）都完整显示

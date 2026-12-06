@@ -26,11 +26,7 @@ class NotificationFlowTests extends IntegrationTest {
     private Team team() {
         var admin = signedUp(uniqueEmail("admin"), "Admin");
         var member = signedUp(uniqueEmail("member"), "Member");
-        var teamId = admin.post("/api/teams", Map.of("name", "Push")).json().path("id").asString();
-        var url = admin.post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        assertThat(member.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-            .status()).isEqualTo(200);
+        var teamId = createTeam("Push", admin, member);
         String general = null;
         for (var c : admin.get("/api/teams/" + teamId + "/conversations").json()) {
             if (c.path("isDefault").asBoolean()) {
@@ -52,7 +48,7 @@ class NotificationFlowTests extends IntegrationTest {
     }
 
     private static String dm(Team t) {
-        return t.admin().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())))
+        return t.admin().post("/api/chats", Map.of("userIds", List.of(t.memberId())))
             .json().path("id").asString();
     }
 

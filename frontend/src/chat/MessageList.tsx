@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { markRead, patchConversation } from '../api/conversations'
-import type { Conversation, Message, Team } from '../api/types'
+import type { Conversation, Message } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { formatDate } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
@@ -17,7 +17,7 @@ import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
-import { conversationAvatar, othersIn, useMemberMap, type MemberMap } from './names'
+import { conversationAvatar, othersIn, type MemberMap } from './names'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
 
@@ -30,16 +30,16 @@ const MAX_JUMP_PAGES = 20
 const isActive = () => document.visibilityState === 'visible' && document.hasFocus()
 
 interface Props {
-  team: Team
   conversation: Conversation
   title: string
+  /** 会话里的人（usePeopleMap 查好的，和标题、输入框用同一份） */
+  members: MemberMap
 }
 
-export function MessageList({ team, conversation: c, title }: Props) {
+export function MessageList({ conversation: c, title, members }: Props) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
-  const members = useMemberMap(team.id)
   const entry = useMessageStore((s) => s.byConversation[c.id])
   const pending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
   const all = entry?.messages

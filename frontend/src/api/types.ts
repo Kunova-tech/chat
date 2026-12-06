@@ -1,6 +1,7 @@
 // 和 docs/api/openapi.yaml 对应的类型
 
-export type Role = 'admin' | 'member' | 'guest'
+/** 团队里的角色：admin 界面上叫「负责人」 */
+export type Role = 'admin' | 'member'
 export type Theme = 'system' | 'dark' | 'light'
 
 export interface Me {
@@ -20,8 +21,18 @@ export interface Me {
 export interface Team {
   id: string
   name: string
-  role: Role
+  /** 我在团队里的角色；公司管理员不是成员时是 null（/api/teams 只列我是成员的，所以这里一般有值） */
+  role: Role | null
   memberCount: number
+}
+
+/** 公司里的一个人（GET /api/users）。active = false 是已经停用的账号（只有和我同在某个会话里时才查得到） */
+export interface Person {
+  id: string
+  displayName: string
+  email: string
+  avatarUrl: string | null
+  active: boolean
 }
 
 export interface Member {
@@ -34,35 +45,12 @@ export interface Member {
   avatarUrl: string | null
 }
 
-export type InviteStatus = 'active' | 'expired' | 'revoked' | 'used_up'
-
-export interface Invite {
-  id: string
-  role: Exclude<Role, 'admin'>
-  status: InviteStatus
-  expiresAt: string
-  maxUses: number | null
-  usedCount: number
-  createdAt: string
-  createdByName: string
-  url: string | null
-}
-
-export interface InvitePreview {
-  teamName: string
-  inviterName: string
-  role: Exclude<Role, 'admin'>
-  memberCount: number
-  teamId: string
-  /** 现在登录的账号是不是已经在这个团队里 */
-  alreadyMember: boolean
-}
-
 export type ConversationType = 'channel' | 'group' | 'dm'
 
 export interface Conversation {
   id: string
-  teamId: string
+  /** 只有频道属于团队；私聊和小群（聊天）是 null */
+  teamId: string | null
   type: ConversationType
   name: string | null
   topic: string | null
@@ -100,6 +88,8 @@ export interface Attachment {
 export interface SearchHit {
   messageId: string
   conversationId: string
+  /** 频道所在的团队；私聊和小群是 null */
+  teamId: string | null
   seq: number
   senderId: string
   body: string
@@ -182,6 +172,8 @@ export type RealtimeEvent =
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }
+  | { type: 'team.updated'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
+  | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
 
@@ -189,7 +181,7 @@ export type RealtimeEvent =
 export interface NotificationNotice {
   title: string
   body: string
-  /** 站内路径：/t/{teamId}/c/{conversationId} */
+  /** 站内路径：频道是 /t/{teamId}/c/{conversationId}，私聊和小群是 /chat/c/{conversationId} */
   url: string
   tag: string
   conversationId: string

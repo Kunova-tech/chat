@@ -7,22 +7,28 @@ import type { Team } from '../api/types'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
-import { ConversationList } from '../chat/ConversationList'
+import { ChatList, ConversationList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
-import { LinkIcon, LogOutIcon, PlusIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { ChatIcon, LogOutIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import { usePushSubscriptionRefresh } from '../notifications/push'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
+import { RailBadge } from './RailBadge'
+import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
 
-/** 进入应用后的布局：最左边团队栏，中间团队导航，右边内容（和 Teams 一样）。 */
+/**
+ * 进入应用后的布局（和 Teams 一样）：最左边一栏是「聊天」和我所在的团队，中间是聊天列表或团队的频道，右边是内容。
+ * 个人资料、管理后台、搜索这些页面没有中间那一栏
+ */
 export function AppShell() {
   const { t } = useTranslation()
   const { teamId } = useParams()
+  const inChats = useMatch('/chat/*') !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -31,22 +37,24 @@ export function AppShell() {
   useDesktopIntegration(teams.data ?? [])
   const navigate = useNavigate()
 
-  // Ctrl+K / ⌘K：到当前团队的搜索页。桌面版顶部有搜索框，由它自己处理（把光标放进框里）
+  // Ctrl+K / ⌘K：到搜索页（搜所有聊天和频道）。桌面版顶部有搜索框，由它自己处理（把光标放进框里）
   useEffect(() => {
-    if (!current || hasDesktopTitleBar) return
+    if (hasDesktopTitleBar) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        navigate(`/t/${current.id}/search`)
+        navigate('/search')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [current, navigate])
+  }, [navigate])
 
+  const hasSidebar = inChats || current !== undefined
   return (
-    <div className={`app${current ? '' : ' app-no-team'}`}>
-      <TeamRail teams={teams.data ?? []} currentId={teamId} />
+    <div className={`app${hasSidebar ? '' : ' app-no-team'}`}>
+      <Rail teams={teams.data ?? []} currentId={teamId} inChats={inChats} />
+      {inChats && <ChatsSidebar />}
       {current && <TeamSidebar team={current} />}
       <main className="app-main" id="main">
         <ConnectionBanner />
@@ -54,46 +62,66 @@ export function AppShell() {
         <Outlet context={current} />
       </main>
       <span className="visually-hidden" aria-live="polite">
-        {current?.name ?? t('teams.createTitle')}
+        {current?.name ?? (inChats ? t('chats.title') : '')}
       </span>
     </div>
   )
 }
 
-function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
+function Rail({ teams, currentId, inChats }: { teams: Team[]; currentId?: string; inChats: boolean }) {
   const { t } = useTranslation()
   const me = useMe()
   const logout = useLogout()
   const navigate = useNavigate()
   const onAdmin = useMatch('/admin') !== null
+  const unread = useRailUnread(teams)
+  const isAdmin = me.data?.role === 'superadmin'
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
       <Link to="/" className="rail-logo" aria-label={t('app.name')}>
         <LogoMark size={30} />
       </Link>
-      <ul className="rail-teams">
+      <Link
+        to="/chat"
+        className={`rail-tile rail-chats${inChats ? ' is-current' : ''}`}
+        aria-current={inChats ? 'page' : undefined}
+        title={t('chats.title')}
+        aria-label={unread.chats ? `${t('chats.title')}${t('chat.unreadSuffix')}` : undefined}
+      >
+        <ChatIcon />
+        <span className="rail-tile-label">{t('chats.title')}</span>
+        <RailBadge count={unread.chats} />
+      </Link>
+      <ul className="rail-teams" aria-label={t('teams.myTeams')}>
         {teams.map((team) => (
           <li key={team.id}>
             <Link
               to={`/t/${team.id}`}
               className={`rail-tile${team.id === currentId ? ' is-current' : ''}`}
               aria-current={team.id === currentId ? 'page' : undefined}
+              aria-label={unread.teams[team.id] ? `${team.name}${t('chat.unreadSuffix')}` : team.name}
               title={team.name}
             >
               {teamInitials(team.name)}
-              <span className="visually-hidden">{team.name}</span>
+              <RailBadge count={unread.teams[team.id] ?? 0} />
             </Link>
           </li>
         ))}
-        <li>
-          <Link to="/teams/new" className="rail-tile rail-add" title={t('teams.create')}>
-            <PlusIcon />
-            <span className="visually-hidden">{t('teams.create')}</span>
-          </Link>
-        </li>
+        {isAdmin && (
+          <li>
+            <Link to="/admin?tab=teams" className="rail-tile rail-add" title={t('teams.manage')} aria-label={t('teams.manage')}>
+              <UsersIcon />
+            </Link>
+          </li>
+        )}
       </ul>
       <div className="rail-bottom">
-        {me.data?.role === 'superadmin' && (
+        {!hasDesktopTitleBar && (
+          <Link to="/search" className="icon-button" title={`${t('search.title')} (Ctrl+K)`} aria-label={t('search.title')}>
+            <SearchIcon />
+          </Link>
+        )}
+        {isAdmin && (
           <Link
             to="/admin"
             className="icon-button"
@@ -126,7 +154,7 @@ function TeamRail({ teams, currentId }: { teams: Team[]; currentId?: string }) {
   )
 }
 
-/** 手机上侧栏隐藏，团队导航改成内容顶部的一排标签。打开某个会话时不显示，让聊天占满屏幕 */
+/** 手机上侧栏隐藏，团队导航改成内容顶部的一排标签。打开某个频道时不显示，让聊天占满屏幕 */
 function TeamTabs({ team }: { team: Team }) {
   const { t } = useTranslation()
   const inConversation = useMatch('/t/:teamId/c/:conversationId')
@@ -135,43 +163,45 @@ function TeamTabs({ team }: { team: Team }) {
   return (
     <nav className="team-tabs" aria-label={team.name}>
       <NavLink to={base} end>
-        {t('teams.nav.chat')}
+        {t('teams.nav.channels')}
       </NavLink>
-      <NavLink to={`${base}/search`}>{t('search.title')}</NavLink>
       <NavLink to={`${base}/members`}>{t('teams.nav.members')}</NavLink>
-      {team.role === 'admin' && <NavLink to={`${base}/invites`}>{t('teams.nav.invites')}</NavLink>}
     </nav>
   )
 }
 
+/** 团队的侧栏：只有频道和成员 */
 function TeamSidebar({ team }: { team: Team }) {
   const { t } = useTranslation()
-  const base = `/t/${team.id}`
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
         <h1 className="sidebar-team">{team.name}</h1>
         <p className="sidebar-meta">
-          {t('teams.sidebarMeta', { role: t(`teams.role.${team.role}`), count: team.memberCount })}
+          {t('teams.sidebarMeta', { role: t(`teams.role.${team.role ?? 'member'}`), count: team.memberCount })}
         </p>
       </div>
       <nav className="sidebar-nav" aria-label={team.name}>
-        <NavLink to={`${base}/search`} className="nav-item" title="Ctrl+K">
-          <SearchIcon />
-          {t('chat.searchMessages')}
-        </NavLink>
-        <NavLink to={`${base}/members`} className="nav-item">
+        <NavLink to={`/t/${team.id}/members`} className="nav-item">
           <UsersIcon />
           {t('teams.nav.members')}
         </NavLink>
-        {team.role === 'admin' && (
-          <NavLink to={`${base}/invites`} className="nav-item">
-            <LinkIcon />
-            {t('teams.nav.invites')}
-          </NavLink>
-        )}
       </nav>
       <ConversationList team={team} />
+    </aside>
+  )
+}
+
+/** 「聊天」的侧栏：私聊和小群，顶上「新聊天」 */
+function ChatsSidebar() {
+  const { t } = useTranslation()
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-head">
+        <h1 className="sidebar-team">{t('chats.title')}</h1>
+        <p className="sidebar-meta">{t('chats.lead')}</p>
+      </div>
+      <ChatList listenForNew />
     </aside>
   )
 }

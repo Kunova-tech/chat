@@ -60,6 +60,53 @@ class UserRepository {
             .single();
     }
 
+    /** kunzz 里现在能用的账号（有密码、没停用）。私聊和小群只能和他们开。 */
+    Set<UUID> activeColleaguesAmong(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(jdbc.sql("""
+                SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
+                WHERE u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
+                  AND u.password_hash IS NOT NULL AND u.id IN (:ids)
+                """)
+            .param("home", CompanyRepository.KUNZZ)
+            .param("ids", ids)
+            .query(UUID.class)
+            .list());
+    }
+
+    Set<UUID> activeUserIds() {
+        return Set.copyOf(jdbc.sql("""
+                SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
+                WHERE u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
+                  AND u.password_hash IS NOT NULL
+                """)
+            .param("home", CompanyRepository.KUNZZ)
+            .query(UUID.class)
+            .list());
+    }
+
+    /** 名字或邮箱包含关键字（不分大小写）的在职账号，按名字排。 */
+    List<UserRow> searchActive(String query, int limit) {
+        var escaped = query.toLowerCase(java.util.Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%")
+            .replace("_", "\\_");
+        return jdbc.sql("SELECT " + COLUMNS + """
+                 FROM users
+                 WHERE id IN (SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
+                              WHERE u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
+                                AND u.password_hash IS NOT NULL)
+                   AND (lower(display_name) LIKE :pattern OR lower(email) LIKE :pattern)
+                 ORDER BY lower(display_name), id
+                 LIMIT :limit
+                """)
+            .param("home", CompanyRepository.KUNZZ)
+            .param("pattern", "%" + escaped + "%")
+            .param("limit", limit)
+            .query(UserRepository::map)
+            .list();
+    }
+
     /** 这些人里账号能用、在 kunzz 里、公司也没停用的（发浏览器推送前筛一遍）。 */
     Set<UUID> activeAmong(Collection<UUID> ids) {
         if (ids.isEmpty()) {

@@ -166,6 +166,15 @@
   height: 16px;
 }
 
+/* 频道后面的团队名：淡一点，放不下先省略它 */
+.titlebar-option-team {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
 .titlebar-option-hit {
   align-items: flex-start;
 }

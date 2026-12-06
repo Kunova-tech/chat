@@ -445,7 +445,7 @@ class AdminApplicationsTests extends IntegrationTest {
     }
 
     private List<String> actions(String targetId) {
-        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :t ORDER BY id")
+        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :t AND team_id IS NULL ORDER BY id")
             .param("t", UUID.fromString(targetId)).query(String.class).list();
     }
 

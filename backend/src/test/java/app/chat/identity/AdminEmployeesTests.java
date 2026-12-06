@@ -263,11 +263,7 @@ class AdminEmployeesTests extends IntegrationTest {
         var colleague = person("Colleague");
         var renamedClient = signedIn(renamed.email());
         var colleagueClient = signedIn(colleague.email());
-        var teamId = renamedClient.post("/api/teams", Map.of("name", "Studio")).json().path("id").asString();
-        var url = renamedClient.post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        assertThat(colleagueClient.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-            .status()).isLessThan(300);
+        createTeam("Studio", renamedClient, colleagueClient);
 
         try (var socket = StompTestClient.connect(port, colleagueClient)) {
             var res = admin.client().patch("/api/admin/employees/" + renamed.id(), Map.of("displayName", "  New Name  "));
@@ -396,7 +392,7 @@ class AdminEmployeesTests extends IntegrationTest {
     }
 
     private List<String> actions(UUID targetId) {
-        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :id ORDER BY id")
+        return jdbc.sql("SELECT action || ':' || actor_id FROM admin_actions WHERE target_user_id = :id AND team_id IS NULL ORDER BY id")
             .param("id", targetId).query(String.class).list();
     }
 

@@ -195,6 +195,8 @@ async function attempt(p: PendingMessage) {
     const retryable = !(e instanceof ApiError) || e.status === 0 || e.status >= 500
     // 网络问题：保持「发送中」，等重新连上再发；服务器明确拒绝：标成失败
     if (!retryable) {
+      // 私聊的对方刚被停用：重新查一次人，输入框会换成「这个账号已停用」
+      if (e instanceof ApiError && e.code === 'recipient_inactive') void queryClient?.invalidateQueries({ queryKey: ['users'] })
       store().updatePending(p.conversationId, p.clientMsgId, {
         status: 'failed',
         errorCode: e instanceof ApiError ? e.code : 'unknown',

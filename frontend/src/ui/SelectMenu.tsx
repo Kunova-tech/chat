@@ -61,7 +61,8 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
 
   useEffect(() => {
     if (!open) return
-    list.current?.focus()
+    // 不让浏览器为了露出菜单去滚动：位置可能还没算好，一滚动下面的 onMove 就把刚打开的菜单关掉了
+    list.current?.focus({ preventScroll: true })
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (!list.current?.contains(target) && !button.current?.contains(target)) setOpen(false)

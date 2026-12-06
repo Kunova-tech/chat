@@ -11,6 +11,15 @@ public interface ConversationAccess {
 
     boolean isMember(UUID conversationId, UUID userId);
 
-    /** 会话属于哪个团队；会话不存在时为空。 */
+    /**
+     * 他是不是这个频道所在团队的成员（聊天没有团队，返回 false）。
+     * 用来决定「不是会话成员」时回 403（在团队里、只是没进这个频道）还是 404（连团队都不在，当它不存在）。
+     */
+    boolean isTeamMember(UUID conversationId, UUID userId);
+
+    /** 会话属于哪个团队；频道才有团队，私聊和小群（聊天）、不存在的会话都返回空。 */
     Optional<UUID> teamOf(UUID conversationId);
+
+    /** 会话类型 channel / group / dm；会话不存在时为空。 */
+    Optional<String> typeOf(UUID conversationId);
 }

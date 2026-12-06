@@ -1,23 +1,28 @@
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
-import { useConversations } from '../api/conversations'
+import { useConversationList } from '../api/conversations'
+import { useTeams } from '../api/teams'
 import type { SearchHit } from '../api/types'
-import { avatarOf, conversationTitle, displayName, useMemberMap } from '../chat/names'
+import { avatarOf, conversationTitle, displayName, usePeopleMap } from '../chat/names'
 import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { FileIcon } from '../ui/icons'
 import { highlight, snippet } from './highlight'
 
 /** 一条搜索结果里面的内容：头像、谁在哪儿什么时候发的、高亮的片段或文件名。搜索页和顶部搜索框的下拉共用 */
-export function SearchHitContent({ hit, q, teamId }: { hit: SearchHit; q: string; teamId: string }) {
+export function SearchHitContent({ hit, q }: { hit: SearchHit; q: string }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
-  const members = useMemberMap(teamId)
-  const conversation = useConversations(teamId).data?.find((c) => c.id === hit.conversationId)
+  // 频道里的按团队成员显示名字，聊天里的按聊天的人
+  const members = usePeopleMap(hit.teamId)
+  const conversation = useConversationList(hit.teamId).data?.find((c) => c.id === hit.conversationId)
+  const teamName = useTeams().data?.find((team) => team.id === hit.teamId)?.name
   const sender = displayName(members, hit.senderId, t)
-  const where = conversation
+  // 每个团队都有「综合」：频道的结果带上团队名，分得清是哪个团队的
+  const channel = conversation
     ? `${conversation.type === 'channel' ? '#' : ''}${conversationTitle(conversation, members, me.id, t)}`
     : ''
+  const where = channel && teamName ? `${teamName} · ${channel}` : channel
   return (
     <>
       <Avatar name={sender} seed={hit.senderId} size={32} src={avatarOf(members, hit.senderId)} />

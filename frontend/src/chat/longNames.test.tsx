@@ -20,10 +20,8 @@ const conversation = (over: Record<string, unknown>) => ({
   ...over,
 })
 
-const conversations = [
-  conversation({ id: 'c1', type: 'channel', name: 'General', isDefault: true, memberIds: ['u1', 'u2', 'u3'] }),
-  conversation({ id: 'c2', type: 'dm', name: null, memberIds: ['u1', 'u2'] }),
-]
+const channels = [conversation({ id: 'c1', type: 'channel', name: 'General', isDefault: true, memberIds: ['u1', 'u2', 'u3'] })]
+const chats = [conversation({ id: 'c2', teamId: null, type: 'dm', name: null, memberIds: ['u1', 'u2'] })]
 
 const members = [
   { userId: 'u1', displayName: 'Ana', email: null, role: 'admin', joinedAt: '2026-12-01T00:00:00Z' },
@@ -53,6 +51,7 @@ const message = {
 const hit = {
   messageId: 'm1',
   conversationId: 'c1',
+  teamId: '123',
   seq: 1,
   senderId: 'u2',
   body: 'hello everyone',
@@ -84,10 +83,14 @@ async function renderApp(path: string, desktop = false) {
       return { status: 200, body: { id: 'u1', email: 'a@example.com', displayName: 'Ana', policyAccepted: true, theme: 'dark' } }
     }
     if (url === '/api/teams') return { status: 200, body: [{ id: '123', name: 'IT', role: 'admin', memberCount: 3 }] }
-    if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: conversations }
+    if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: channels }
     if (url.startsWith('/api/teams/123/members')) return { status: 200, body: members }
-    if (url.startsWith('/api/teams/123/presence')) return { status: 200, body: [] }
-    if (url.startsWith('/api/teams/123/search')) return { status: 200, body: { results: [hit], hasMore: false } }
+    if (url === '/api/chats') return { status: 200, body: chats }
+    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url.startsWith('/api/users?ids=')) {
+      return { status: 200, body: members.map((m) => ({ id: m.userId, displayName: m.displayName, email: 'x@example.com', avatarUrl: null, active: true })) }
+    }
+    if (url.startsWith('/api/search')) return { status: 200, body: { results: [hit], hasMore: false } }
     if (url.startsWith('/api/conversations/c1/messages')) {
       return { status: 200, body: { messages: [message], hasMore: false, syncSeq: 1 } }
     }
@@ -131,7 +134,7 @@ describe('long names', () => {
   })
 
   it('conversation list item', async () => {
-    await renderApp('/t/123/c/c1')
+    await renderApp('/chat/c/c2')
     const item = await findName('.convo-name')
     // 私聊后面跟着读屏用的「在线 / 离线」，看得见的部分就是全名
     const visible = [...item.childNodes].filter((n) => !(n instanceof HTMLElement && n.classList.contains('visually-hidden')))
@@ -141,7 +144,7 @@ describe('long names', () => {
   })
 
   it('conversation header', async () => {
-    await renderApp('/t/123/c/c2')
+    await renderApp('/chat/c/c2')
     expectClipped(await findName('.convo-title'))
   })
 
@@ -153,7 +156,7 @@ describe('long names', () => {
   })
 
   it('search hit sender', async () => {
-    await renderApp('/t/123/search?q=hello')
+    await renderApp('/search?q=hello')
     expectClipped(await findName('.search-result-sender'))
   })
 

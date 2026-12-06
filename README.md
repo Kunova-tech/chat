@@ -1,6 +1,6 @@
 # Chat
 
-和 Teams 差不多的团队聊天室：团队和频道、私聊和小群、引用回复、表情、文件、搜索、通知，
+和 Teams 差不多的团队聊天室：公司里任何同事都能直接私聊或建小群，团队（管理员建）里放频道，引用回复、表情、文件、搜索、通知，
 网页、手机 PWA 和 Windows 桌面版三端通用。
 
 完整计划和每个设计决定见 [docs/architecture.md](docs/architecture.md) 和 [docs/adr/](docs/adr/)，
@@ -50,13 +50,13 @@ cd desktop; npm install; npm run dev
 ### 测试账号和多台设备一起测
 
 ```powershell
-# 创建两个测试账号（陈晨、王芳），放进同一个「测试团队」（账号密码在脚本顶部）。
+# 创建两个测试账号（陈晨、王芳），由 admin@chat.test 建「测试团队」把他们放进去，陈晨是负责人（账号密码在脚本顶部）。
 # 开发库清空后再跑会重新建这两个账号，需要时再跑；先要后端跑过一次（生成 backend/data/dev-admin.properties）
 node deploy/dev/seed-accounts.mjs
 ```
 
 要让同一个 Wi-Fi 下的手机或另一台电脑打开，前端用 `npm run dev:lan` 启动，
-后端启动前设置 `$env:PUBLIC_URL = "http://<本机局域网 IP>:5173"`（这样邀请链接里是能打开的地址）。
+后端启动前设置 `$env:PUBLIC_URL = "http://<本机局域网 IP>:5173"`（这样邮件里的设密码链接是能打开的地址）。
 另一台设备打开 `http://<本机局域网 IP>:5173`。
 
 同一台电脑上想同时登录两个账号：一个窗口开 `http://localhost:5173`，另一个开 `http://127.0.0.1:5173`
@@ -77,8 +77,13 @@ cd frontend; npm test; npm run lint
 
 ### 端到端测试
 
-两个用户在两个浏览器里：新人在登录页点「申请账号」申请、管理员批准、点邮件里的链接设密码并登录，再在欢迎页建团队或粘贴邀请链接加入，然后发消息并 @对方、加表情、引用回复、编辑、撤回，
-每一步检查另一边 **1 秒内** 看到。先按「本地跑起来」启动 Docker 服务和后端（前端没开会自动开）：
+新人在登录页点「申请账号」申请、管理员批准、点邮件里的链接设密码并登录。覆盖的场景：
+
+- 两个不在任何团队的新人，一个点「新聊天」找到另一个，实时发消息并 @对方、加表情、引用回复、编辑、撤回，每一步检查另一边 **1 秒内** 看到；
+- 管理员在后台建团队、加两个人、指定一个负责人，负责人建频道，成员加入频道发消息，成员看不到「新建频道」；
+- 私聊里发图片和文件，用全局搜索找到；头像上传裁剪；长名字在窄窗口里不撑破页面。
+
+团队只能由管理员建，所以 e2e 里建团队走管理员接口（`helpers.ts` 的 `adminCreatesTeam`）。先按「本地跑起来」启动 Docker 服务和后端（前端没开会自动开）：
 
 ```powershell
 cd frontend; npm run e2e
@@ -87,7 +92,7 @@ cd frontend; npm run e2e
 Windows 上默认用系统自带的 Edge，不用下载浏览器。其他系统和 CI 用 Playwright 自带的 Chromium，先 `npx playwright install chromium`；
 在 Windows 上想用它时设 `$env:E2E_CHANNEL='chromium'`。每次跑都申请新的随机邮箱账号（邮件从 Mailpit 读设密码链接），
 不影响测试账号；每次会留下几个 e2e 的账号。注意申请和邮件共用「每个 IP 每小时 30 次」的额度，
-每跑一次 e2e 申请 6 次，一小时最多跑 5 次左右；申请返回 429 时清 Redis 里的 `chat:limit:mail:*`。
+每跑一次 e2e 申请 12 次，一小时最多跑 2 次左右；申请返回 429 时清 Redis 里的 `chat:limit:mail:*`（和 `chat:limit:link:ip:*`）。
 
 ## 规则
 

@@ -10,8 +10,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 class SearchRepository {
 
-    /** 一条搜索结果。fileName：是附件文件名匹配上时，匹配的那个文件名 */
-    record Hit(UUID messageId, UUID conversationId, long seq, UUID senderId, String body, String fileName,
+    /** 一条搜索结果。fileName：是附件文件名匹配上时，匹配的那个文件名；teamId：私聊和小群没有团队，为 null */
+    record Hit(UUID messageId, UUID conversationId, UUID teamId, long seq, UUID senderId, String body, String fileName,
                Instant createdAt) {
     }
 
@@ -21,15 +21,16 @@ class SearchRepository {
         this.jdbc = jdbc;
     }
 
-    List<Hit> search(UUID teamId, UUID userId, String query, UUID conversationId, UUID before, int limit) {
+    /** 我所在的所有会话（频道、私聊、小群）里搜；只按会话成员过滤。 */
+    List<Hit> search(UUID userId, String query, UUID conversationId, UUID before, int limit) {
         var sql = new StringBuilder("""
-            SELECT m.id, m.conversation_id, m.seq, m.sender_id, m.body, m.created_at,
+            SELECT m.id, m.conversation_id, m.team_id, m.seq, m.sender_id, m.body, m.created_at,
                    (SELECT a.file_name FROM attachments a
                     WHERE a.message_id = m.id AND a.file_name ILIKE :pattern ESCAPE '!'
                     ORDER BY a.position LIMIT 1) AS file_name
             FROM messages m
             JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = :user
-            WHERE m.team_id = :team AND m.deleted_at IS NULL
+            WHERE m.deleted_at IS NULL
               AND (m.body ILIKE :pattern ESCAPE '!'
                    OR EXISTS (SELECT 1 FROM attachments a
                               WHERE a.message_id = m.id AND a.file_name ILIKE :pattern ESCAPE '!'))
@@ -42,7 +43,7 @@ class SearchRepository {
         }
         sql.append(" ORDER BY m.created_at DESC, m.id DESC LIMIT :limit");
         var statement = jdbc.sql(sql.toString())
-            .param("team", teamId).param("user", userId).param("pattern", "%" + escape(query) + "%")
+            .param("user", userId).param("pattern", "%" + escape(query) + "%")
             .param("limit", limit);
         if (conversationId != null) {
             statement = statement.param("c", conversationId);
@@ -53,6 +54,7 @@ class SearchRepository {
         return statement.query((rs, i) -> new Hit(
             rs.getObject("id", UUID.class),
             rs.getObject("conversation_id", UUID.class),
+            rs.getObject("team_id", UUID.class),
             rs.getLong("seq"),
             rs.getObject("sender_id", UUID.class),
             rs.getString("body"),

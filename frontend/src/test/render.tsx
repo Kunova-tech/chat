@@ -21,5 +21,5 @@ export function renderAt(path: string, handler: Handler) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { fetchMock, router }
+  return { fetchMock, router, client }
 }

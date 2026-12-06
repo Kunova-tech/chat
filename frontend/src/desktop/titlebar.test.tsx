@@ -16,9 +16,12 @@ const conversation = (over: Record<string, unknown>) => ({
   ...over,
 })
 
-const conversations = [
-  conversation({ id: 'c1', type: 'channel', name: 'General', isDefault: true, memberIds: ['u1', 'u2'] }),
-  conversation({ id: 'c2', type: 'dm', name: null, memberIds: ['u1', 'u2'] }),
+const channels = [conversation({ id: 'c1', type: 'channel', name: 'General', isDefault: true, memberIds: ['u1', 'u2'] })]
+// 私聊不属于团队
+const chats = [conversation({ id: 'c2', teamId: null, type: 'dm', name: null, memberIds: ['u1', 'u2'] })]
+const people = [
+  { id: 'u1', displayName: 'Ana', email: 'a@example.com', avatarUrl: null, active: true },
+  { id: 'u2', displayName: 'kirito', email: 'k@example.com', avatarUrl: null, active: true },
 ]
 
 const members = [
@@ -32,12 +35,13 @@ const pdfHit = {
   seq: 7,
   senderId: 'u2',
   body: '',
+  teamId: null,
   fileName: 'Public Holiday 2027.pdf',
   createdAt: '2026-12-03T09:45:00Z',
 }
 
 // 桌面版的桥在模块加载时读取（bridge.ts），所以先放好假的桥，再重新加载路由
-async function renderInDesktop(path: string, bridge: Record<string, unknown>, signedIn = true) {
+async function renderInDesktop(path: string, bridge: Record<string, unknown>, signedIn = true, lists = { chats, channels }) {
   vi.stubGlobal('chatDesktop', bridge)
   // jsdom 没有 matchMedia，团队首页要用（手机 / 电脑布局）
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -51,9 +55,12 @@ async function renderInDesktop(path: string, bridge: Record<string, unknown>, si
       return { status: 200, body: { id: 'u1', email: 'a@example.com', displayName: 'Ana', policyAccepted: true, theme: 'dark' } }
     }
     if (url === '/api/teams') return { status: 200, body: [{ id: '123', name: 'IT', role: 'member', memberCount: 2 }] }
-    if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: conversations }
+    if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: lists.channels }
     if (url.startsWith('/api/teams/123/members')) return { status: 200, body: members }
-    if (url.startsWith('/api/teams/123/search')) {
+    if (url === '/api/chats') return { status: 200, body: lists.chats }
+    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url.startsWith('/api/users?ids=')) return { status: 200, body: people }
+    if (url.startsWith('/api/search')) {
       const q = new URL(url, 'http://x').searchParams.get('q') ?? ''
       return { status: 200, body: { results: q.toLowerCase().includes('public') ? [pdfHit] : [], hasMore: false } }
     }
@@ -80,7 +87,7 @@ function type(box: HTMLElement, text: string) {
 }
 
 const searchCalls = (fetchMock: { mock: { calls: unknown[][] } }) =>
-  fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/teams/123/search'))
+  fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/search'))
 
 describe('desktop title bar', () => {
   afterEach(() => {
@@ -96,7 +103,7 @@ describe('desktop title bar', () => {
     type(box, 'hello')
     fireEvent.keyDown(box, { key: 'Enter' })
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/search'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
     expect(router.state.location.search).toBe('?q=hello')
     // 搜索页上不再有第二个搜索框，顶部的框里还是搜的词
     expect(await screen.findByText('没有找到和「hello」有关的消息。换个词试试。')).toBeInTheDocument()
@@ -105,10 +112,11 @@ describe('desktop title bar', () => {
   })
 
   it('empties the box when leaving the search page, and Ctrl+K puts the cursor in it', async () => {
-    const { router } = await renderInDesktop('/t/123/search?q=hello', newBridge())
+    const { router } = await renderInDesktop('/t/123/members', newBridge())
 
     const box = await searchBox()
-    expect(box).toHaveValue('hello')
+    await act(() => router.navigate('/search?q=hello'))
+    await waitFor(() => expect(box).toHaveValue('hello'))
     await act(() => router.navigate('/t/123/members'))
     await waitFor(() => expect(box).toHaveValue(''))
     expect(box).not.toHaveFocus()
@@ -140,14 +148,14 @@ describe('desktop title bar', () => {
     await act(() => vi.advanceTimersByTimeAsync(250))
     expect(searchCalls(fetchMock)).toEqual([])
     await act(() => vi.advanceTimersByTimeAsync(100))
-    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/teams/123/search?q=pub&limit=5']))
+    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=pub&limit=5']))
   })
 
   it('encodes the words in the request', async () => {
     const { fetchMock } = await renderInDesktop('/t/123/members', newBridge())
 
     type(await searchBox(), 'a&b')
-    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/teams/123/search?q=a%26b&limit=5']))
+    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=a%26b&limit=5']))
   })
 
   it('clicking a message or file opens it, then closes the list and empties the box', async () => {
@@ -159,7 +167,7 @@ describe('desktop title bar', () => {
     fireEvent.mouseDown(hit)
     fireEvent.click(hit)
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/c/c2'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/c2'))
     expect(router.state.location.search).toBe('?m=m1&seq=7')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     expect(box).toHaveValue('')
@@ -175,12 +183,12 @@ describe('desktop title bar', () => {
     expect(box).toHaveAttribute('aria-activedescendant', chat.id)
     expect(chat).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/c/c2'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/c2'))
 
     type(box, 'public')
     await screen.findByRole('listbox')
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/t/123/search'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
     expect(router.state.location.search).toBe('?q=public')
   })
 
@@ -264,6 +272,28 @@ describe('desktop title bar', () => {
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
     const next = screen.queryByRole('combobox', { name: '搜索消息和文件名' })
     if (next) expect(next).toHaveValue('')
+  })
+
+  it('is there on the chats page too, and searches everywhere from there', async () => {
+    const { router } = await renderInDesktop('/chat', newBridge())
+
+    const box = await searchBox()
+    type(box, 'hello')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
+  })
+
+  it('unreadCountsChatsAndChannels: the taskbar badge adds chats and channels, skipping muted ones', async () => {
+    const bridge = newBridge()
+    await renderInDesktop('/chat', bridge, true, {
+      chats: [
+        conversation({ id: 'c2', teamId: null, type: 'dm', memberIds: ['u1', 'u2'], unreadCount: 2 }),
+        conversation({ id: 'c3', teamId: null, type: 'group', memberIds: ['u1', 'u2'], unreadCount: 5, notifyLevel: 'none' }),
+      ],
+      channels: [conversation({ id: 'c1', type: 'channel', name: 'General', memberIds: ['u1', 'u2'], unreadCount: 3 })],
+    })
+
+    await waitFor(() => expect(bridge.setUnreadCount).toHaveBeenLastCalledWith(5))
   })
 
   it('is there on the login page too, without a search box', async () => {

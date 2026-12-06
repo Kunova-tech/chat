@@ -13,6 +13,8 @@ import org.springframework.stereotype.Repository;
  * 和平台后台的 create_company、disable_company、enable_company、edit_email，老记录里还在；
  * 启动时建第一个管理员（AdminBootstrap，操作人记他自己）：bootstrap_platform_admin（名字是以前留下的）、bootstrap_reissue、
  * bootstrap_mail_sent（设密码链接发出去了）。
+ * 团队管理（JdbcAdminAuditLog 写，team_id 列记团队）：team_create、team_rename、team_delete、team_add_member、
+ * team_remove_member、team_change_role。
  */
 @Repository
 class AdminActions {

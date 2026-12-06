@@ -3,20 +3,23 @@ import { useQueries } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/client'
-import { conversationsKey } from '../api/conversations'
+import { chatsKey, conversationsKey } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { desktop } from './bridge'
 import { totalUnread } from './unread'
 
 export function useDesktopIntegration(teams: Team[]) {
   const navigate = useNavigate()
-  // 每个团队的会话列表（和侧栏用同一份缓存，推送来了会跟着更新）
+  // 聊天列表和每个团队的频道列表（和侧栏用同一份缓存，推送来了会跟着更新）
   const lists = useQueries({
-    queries: teams.map((team) => ({
-      queryKey: conversationsKey(team.id),
-      queryFn: () => api<Conversation[]>(`/api/teams/${team.id}/conversations`),
-      enabled: desktop !== undefined,
-    })),
+    queries: [
+      { queryKey: chatsKey, queryFn: () => api<Conversation[]>('/api/chats'), enabled: desktop !== undefined },
+      ...teams.map((team) => ({
+        queryKey: conversationsKey(team.id),
+        queryFn: () => api<Conversation[]>(`/api/teams/${team.id}/conversations`),
+        enabled: desktop !== undefined,
+      })),
+    ],
   })
   const count = totalUnread(lists.map((q) => q.data))
 

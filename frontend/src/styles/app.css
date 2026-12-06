@@ -104,6 +104,20 @@
   color: var(--slate);
 }
 
+/* 栏顶的「聊天」：图标下面一行小字，和团队方块分开 */
+.rail-chats {
+  height: auto;
+  min-height: 44px;
+  padding: 6px 0 4px;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.rail-tile-label {
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
 .rail-bottom {
   margin-top: auto;
   display: grid;
@@ -779,4 +793,30 @@
 
 .profile-missing {
   color: var(--slate);
+}
+
+/* 页面标题下面的一排按钮（比如成员页的「添加成员」） */
+.page-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+/* 左栏方块右上角的未读数 */
+.rail-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--violet);
+  color: var(--on-accent);
+  border: 2px solid var(--deep);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-sizing: border-box;
 }

@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { post } from '../api/client'
-import { upsertConversation, useCreateChannel, useJoinableChannels, useJoinChannel, useOpenDirect } from '../api/conversations'
+import { upsertConversation, useCreateChannel, useJoinableChannels, useJoinChannel } from '../api/conversations'
 import { useMembers } from '../api/teams'
-import type { Conversation, Team } from '../api/types'
+import type { Conversation } from '../api/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { fieldError } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
@@ -16,15 +16,15 @@ import { TextField } from '../ui/Field'
 import { CheckIcon, HashIcon, LockIcon } from '../ui/icons'
 
 interface DialogProps {
-  team: Team
+  teamId: string
   open: boolean
   onClose: () => void
 }
 
-export function NewChannelDialog({ team, open, onClose }: DialogProps) {
+export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const create = useCreateChannel(team.id)
+  const create = useCreateChannel(teamId)
   const [name, setName] = useState('')
   const [topic, setTopic] = useState('')
   const [isPrivate, setPrivate] = useState(false)
@@ -44,7 +44,7 @@ export function NewChannelDialog({ team, open, onClose }: DialogProps) {
       {
         onSuccess: (c) => {
           close()
-          navigate(`/t/${team.id}/c/${c.id}`)
+          navigate(`/t/${teamId}/c/${c.id}`)
         },
       },
     )
@@ -106,11 +106,11 @@ export function NewChannelDialog({ team, open, onClose }: DialogProps) {
   )
 }
 
-export function BrowseChannelsDialog({ team, open, onClose }: DialogProps) {
+export function BrowseChannelsDialog({ teamId, open, onClose }: DialogProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const channels = useJoinableChannels(team.id, open)
-  const join = useJoinChannel(team.id)
+  const channels = useJoinableChannels(teamId, open)
+  const join = useJoinChannel(teamId)
 
   return (
     <Dialog
@@ -145,7 +145,7 @@ export function BrowseChannelsDialog({ team, open, onClose }: DialogProps) {
                 join.mutate(c.id, {
                   onSuccess: () => {
                     onClose()
-                    navigate(`/t/${team.id}/c/${c.id}`)
+                    navigate(`/t/${teamId}/c/${c.id}`)
                   },
                 })
               }
@@ -160,26 +160,20 @@ export function BrowseChannelsDialog({ team, open, onClose }: DialogProps) {
   )
 }
 
-type PeopleMode = { kind: 'direct' } | { kind: 'add'; conversation: Conversation }
-
-/** 选人：开私聊 / 小群，或者把人加进会话 */
-export function PeopleDialog({ team, open, onClose, mode }: DialogProps & { mode: PeopleMode }) {
+/** 把团队成员拉进私有频道（频道只能加团队里的人）。小群加人用 NewChatDialog 里的 AddToGroupDialog */
+export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProps & { conversation: Conversation }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const client = useQueryClient()
   const me = useMe().data
-  const members = useMembers(team.id)
+  const members = useMembers(teamId)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string[]>([])
-  const openDirect = useOpenDirect(team.id)
   const addMembers = useMutation({
-    mutationFn: (userIds: string[]) =>
-      post<Conversation>(`/api/conversations/${mode.kind === 'add' ? mode.conversation.id : ''}/members`, { userIds }),
+    mutationFn: (userIds: string[]) => post<Conversation>(`/api/conversations/${conversation.id}/members`, { userIds }),
     onSuccess: (c) => upsertConversation(client, c),
   })
-  const action = mode.kind === 'direct' ? openDirect : addMembers
-  const max = mode.kind === 'direct' ? 8 : 50
-  const existing = new Set(mode.kind === 'add' ? mode.conversation.memberIds : [])
+  const max = 50
+  const existing = new Set(conversation.memberIds)
 
   const candidates = (members.data ?? []).filter(
     (m) =>
@@ -191,7 +185,6 @@ export function PeopleDialog({ team, open, onClose, mode }: DialogProps & { mode
   const close = () => {
     setQuery('')
     setPicked([])
-    openDirect.reset()
     addMembers.reset()
     onClose()
   }
@@ -199,38 +192,25 @@ export function PeopleDialog({ team, open, onClose, mode }: DialogProps & { mode
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= max ? p : [...p, id]))
 
-  const submit = () =>
-    action.mutate(picked, {
-      onSuccess: (c) => {
-        close()
-        navigate(`/t/${team.id}/c/${c.id}`)
-      },
-    })
-
-  const submitLabel =
-    mode.kind === 'add'
-      ? t('chat.addPeopleSubmit', { count: picked.length })
-      : picked.length > 1
-        ? t('chat.startGroup', { count: picked.length + 1 })
-        : t('chat.startDirect')
+  const submit = () => addMembers.mutate(picked, { onSuccess: close })
 
   return (
     <Dialog
       open={open}
-      title={mode.kind === 'direct' ? t('chat.newDirectTitle') : t('chat.addPeopleTitle')}
+      title={t('chat.addPeopleTitle')}
       onClose={close}
       actions={
         <>
           <Button variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={submit} disabled={picked.length === 0} busy={action.isPending}>
-            {submitLabel}
+          <Button onClick={submit} disabled={picked.length === 0} busy={addMembers.isPending}>
+            {t('chat.addPeopleSubmit', { count: picked.length })}
           </Button>
         </>
       }
     >
-      <p className="dialog-text">{mode.kind === 'direct' ? t('chat.newDirectLead') : t('chat.addPeopleLead')}</p>
+      <p className="dialog-text">{t('chat.addPeopleLead')}</p>
       <TextField
         label={t('chat.searchPeople')}
         type="search"
@@ -265,7 +245,7 @@ export function PeopleDialog({ team, open, onClose, mode }: DialogProps & { mode
           )
         })}
       </ul>
-      <ErrorNotice error={action.error} />
+      <ErrorNotice error={addMembers.error} />
     </Dialog>
   )
 }

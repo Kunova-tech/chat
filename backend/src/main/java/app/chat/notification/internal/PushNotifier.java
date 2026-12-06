@@ -188,7 +188,9 @@ class PushNotifier {
         var body = new LinkedHashMap<String, Object>();
         body.put("title", title.toString());
         body.put("body", String.join("\n", lines));
-        body.put("url", "/t/" + event.teamId() + "/c/" + event.conversationId());
+        // 聊天（私聊、小群）不属于团队，地址是 /chat/c/...；频道是 /t/团队/c/...
+        body.put("url", event.teamId() == null ? "/chat/c/" + event.conversationId()
+            : "/t/" + event.teamId() + "/c/" + event.conversationId());
         body.put("tag", event.conversationId().toString());
         body.put("conversationId", event.conversationId().toString());
         body.put("messageId", event.messageId().toString());

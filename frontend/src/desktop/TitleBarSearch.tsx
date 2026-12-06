@@ -1,12 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { api } from '../api/client'
-import { useConversations } from '../api/conversations'
+import { conversationPath, conversationsKey, useConversationList } from '../api/conversations'
+import { useTeams } from '../api/teams'
 import type { Conversation, SearchHit, SearchPage } from '../api/types'
-import { conversationAvatar, conversationTitle, othersIn, useMemberMap } from '../chat/names'
+import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '../chat/names'
 import { matchConversations } from '../search/matchConversations'
 import { SearchHitContent } from '../search/SearchHitContent'
 import { searchHitPath } from '../search/searchHitPath'
@@ -34,17 +35,26 @@ const rowKey = (row: Row) =>
  * Enter 打开选中的那行，没选中就去搜索页。在搜索页时框里是当前的搜索词，去了别的页面就清空。
  * Ctrl+K 把光标放进来；Esc 先关下拉，再按一次放弃没搜的字并离开。
  */
-export function TitleBarSearch({ teamId }: { teamId: string }) {
+export function TitleBarSearch() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const me = useMe().data
-  const members = useMemberMap(teamId)
-  const conversations = useConversations(teamId).data ?? []
+  // 名字对得上的会话：我的聊天，加上所有团队的频道（和侧栏、角标用同一份缓存）
+  const members = usePeopleMap(null)
+  const myChats = useConversationList(null).data ?? []
+  const teams = useTeams().data ?? []
+  const teamLists = useQueries({
+    queries: teams.map((team) => ({
+      queryKey: conversationsKey(team.id),
+      queryFn: () => api<Conversation[]>(`/api/teams/${team.id}/conversations`),
+    })),
+  })
+  const conversations = [...myChats, ...teamLists.flatMap((q) => q.data ?? [])]
   const input = useRef<HTMLInputElement>(null)
   const listId = useId()
 
-  const onSearchPage = location.pathname === `/t/${teamId}/search`
+  const onSearchPage = location.pathname === '/search'
   const q = onSearchPage ? (new URLSearchParams(location.search).get('q') ?? '') : ''
   const [text, setText] = useState(q)
   const [open, setOpen] = useState(false)
@@ -57,6 +67,16 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
     setText(q)
     setActiveKey(null)
   }
+  // 去了别的页面（换了聊天、团队）：收起下拉，放弃没搜的字。去搜索页时框里的字就是搜的词，留着
+  const [lastPath, setLastPath] = useState(location.pathname)
+  if (location.pathname !== lastPath) {
+    setLastPath(location.pathname)
+    if (!onSearchPage) {
+      setText(q)
+      setOpen(false)
+      setActiveKey(null)
+    }
+  }
 
   const words = text.trim()
   const [paused, setPaused] = useState(words)
@@ -67,8 +87,8 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
 
   const showList = open && words !== ''
   const peek = useQuery({
-    queryKey: ['teams', teamId, 'search', paused, 'peek'],
-    queryFn: () => api<SearchPage>(`/api/teams/${teamId}/search?q=${encodeURIComponent(paused)}&limit=${PEEK_LIMIT}`),
+    queryKey: ['search', paused, 'peek'],
+    queryFn: () => api<SearchPage>(`/api/search?q=${encodeURIComponent(paused)}&limit=${PEEK_LIMIT}`),
     enabled: showList && paused !== '',
   })
   // 还在等停顿或等服务器时不显示上一个词的结果，免得一闪一闪
@@ -122,7 +142,7 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
   const seeAll = () => {
     if (!words) return
     setOpen(false)
-    navigate(`/t/${teamId}/search?q=${encodeURIComponent(words)}`)
+    navigate(`/search?q=${encodeURIComponent(words)}`)
     input.current?.select()
   }
 
@@ -131,7 +151,7 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
     setOpen(false)
     setText('')
     input.current?.blur()
-    navigate(row.kind === 'chat' ? `/t/${teamId}/c/${row.conversation.id}` : searchHitPath(teamId, row.hit))
+    navigate(row.kind === 'chat' ? conversationPath(row.conversation) : searchHitPath(row.hit))
   }
 
   return (
@@ -249,6 +269,10 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
                         <span className="titlebar-option-text name-clip" title={row.title}>
                           {row.title}
                         </span>
+                        {/* 每个团队都有「综合」，频道后面带上团队名才分得清 */}
+                        {c.teamId && (
+                          <span className="titlebar-option-team name-clip">{teams.find((x) => x.id === c.teamId)?.name}</span>
+                        )}
                       </>,
                     )}
                   </Fragment>
@@ -262,7 +286,7 @@ export function TitleBarSearch({ teamId }: { teamId: string }) {
                         {t('titlebar.messages')}
                       </li>
                     )}
-                    {option('titlebar-option-hit', <SearchHitContent hit={row.hit} q={paused} teamId={teamId} />)}
+                    {option('titlebar-option-hit', <SearchHitContent hit={row.hit} q={paused} />)}
                   </Fragment>
                 )
               }

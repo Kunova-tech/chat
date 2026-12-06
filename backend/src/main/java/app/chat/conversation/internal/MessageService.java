@@ -80,6 +80,7 @@ class MessageService {
         try {
             return tx.execute(status -> {
                 var conversation = conversations.requireMember(conversationId, senderId);
+                conversations.requireRecipientActive(conversation, senderId);
                 if (replyToId != null) {
                     var original = messages.findById(replyToId)
                         .filter(r -> r.conversationId().equals(conversationId))
@@ -122,6 +123,7 @@ class MessageService {
                 throw messageDeleted();
             }
             var conversation = conversations.requireMember(current.conversationId(), userId);
+            conversations.requireRecipientActive(conversation, userId);
             boolean all = mentionsAll && conversation.isChannel();
             var wanted = mentionTargets(conversation, userId, mentionIds);
             var had = new HashSet<>(messages.mentionIds(List.of(messageId)).getOrDefault(messageId, List.of()));
@@ -159,6 +161,10 @@ class MessageService {
             var current = lockAndLoad(messageId, userId);
             if (current.deleted()) {
                 throw messageDeleted();
+            }
+            if (add) {
+                var conversation = conversations.requireMember(current.conversationId(), userId);
+                conversations.requireRecipientActive(conversation, userId);
             }
             boolean changed = add
                 ? messages.addReaction(messageId, current.teamId(), userId, emoji)

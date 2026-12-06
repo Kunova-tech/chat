@@ -1,26 +1,34 @@
 package app.chat.team.internal;
 
+import app.chat.identity.AdminAuditLog;
 import app.chat.identity.UserDirectory;
-import app.chat.team.TeamEvents.MemberJoined;
-import app.chat.team.TeamEvents.MemberRemoved;
-import app.chat.team.TeamEvents.TeamCreated;
-import app.chat.team.TeamEvents.TeamDeleted;
-import org.springframework.context.ApplicationEventPublisher;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
+import app.chat.team.TeamEvents.MemberJoined;
+import app.chat.team.TeamEvents.MemberRemoved;
+import app.chat.team.TeamEvents.TeamChanged;
+import app.chat.team.TeamEvents.TeamCreated;
+import app.chat.team.TeamEvents.TeamDeleted;
+import app.chat.team.internal.TeamDtos.AdminTeam;
+import app.chat.team.internal.TeamDtos.Leader;
 import app.chat.team.internal.TeamDtos.Member;
 import app.chat.team.internal.TeamDtos.Team;
+import app.chat.team.internal.TeamRepository.MemberRow;
 import app.chat.team.internal.TeamRepository.TeamRow;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 团队和成员。所有权限检查都在这里（ADR-0010）：
- * 不是成员一律当作团队不存在（404），是成员但角色不够返回 403。
+ * 团队和成员。团队只有公司管理员能建、改名、删、管成员（ADR-0010、ADR-0019）：
+ * 普通用户对自己所在的团队调管理接口返回 403，对别的团队或不存在的团队返回 404。
+ * 管理员不是成员也能管，但看不到频道（频道那边照旧按成员算）。团队可以没有负责人、没有成员。
  */
 @Service
 class TeamService {
@@ -28,55 +36,86 @@ class TeamService {
     private final TeamRepository teams;
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
+    private final AdminAuditLog audit;
 
-    TeamService(TeamRepository teams, UserDirectory users, ApplicationEventPublisher events) {
+    TeamService(TeamRepository teams, UserDirectory users, ApplicationEventPublisher events, AdminAuditLog audit) {
         this.teams = teams;
         this.users = users;
         this.events = events;
+        this.audit = audit;
     }
 
+    /** 我所在的团队（管理员也只列自己是成员的；所有团队看 allTeams）。 */
     List<Team> myTeams(UUID userId) {
         return teams.findForUser(userId).stream().map(TeamService::dto).toList();
     }
 
+    /** 管理员看所有团队，带成员数和负责人。 */
+    List<AdminTeam> allTeams() {
+        var leaders = teams.leaders();
+        var people = users.findAll(leaders.values().stream().flatMap(List::stream).distinct().toList());
+        return teams.findAll().stream().map(row -> new AdminTeam(row.id(), row.name(), row.memberCount(),
+            leaders.getOrDefault(row.id(), List.of()).stream()
+                .filter(people::containsKey)
+                .map(id -> new Leader(id, people.get(id).displayName())).toList())).toList();
+    }
+
+    /** 建团队：只有管理员。创建人不自动加入；leaderIds 当负责人，memberIds 当成员，都得是在职账号。 */
     @Transactional
-    Team create(UUID userId, String name, String creatorLocale) {
-        var companyId = users.find(userId).orElseThrow().companyId();
-        var id = teams.create(name.trim(), userId, companyId);
-        teams.addMember(id, userId, Role.ADMIN);
-        events.publishEvent(new TeamCreated(id, userId, creatorLocale));
-        events.publishEvent(new MemberJoined(id, userId, Role.ADMIN));
-        return dto(teams.findForUser(id, userId).orElseThrow());
-    }
-
-    /** 邀请链接加入时调用。已经是成员时返回 false。 */
-    boolean addMember(UUID teamId, UUID userId, Role role) {
-        if (!teams.addMember(teamId, userId, role)) {
-            return false;
+    Team create(UUID adminId, String name, List<UUID> memberIds, List<UUID> leaderIds) {
+        if (!users.isAdmin(adminId)) {
+            throw ApiException.forbidden();
         }
-        events.publishEvent(new MemberJoined(teamId, userId, role));
-        return true;
+        var leaders = new LinkedHashSet<>(leaderIds == null ? List.<UUID>of() : leaderIds);
+        var members = new LinkedHashSet<>(memberIds == null ? List.<UUID>of() : memberIds);
+        members.removeAll(leaders);
+        requireActive(concat(leaders, members));
+
+        var admin = users.find(adminId).orElseThrow();
+        var id = teams.create(name.trim(), adminId, admin.companyId());
+        events.publishEvent(new TeamCreated(id, adminId, admin.locale()));
+        audit.recordTeamAction(adminId, id, null, "team_create");
+        join(id, adminId, leaders, Role.ADMIN);
+        join(id, adminId, members, Role.MEMBER);
+        return dto(teams.find(id, adminId).orElseThrow());
     }
 
+    /** 我是成员才能看团队本身；不是成员（包括管理员）当作不存在。 */
     Team get(UUID teamId, UUID userId) {
         return dto(requireMember(teamId, userId));
     }
 
     @Transactional
     Team rename(UUID teamId, UUID userId, String name) {
-        requireAdmin(teamId, userId);
+        requireManager(teamId, userId);
         teams.rename(teamId, name.trim());
-        return get(teamId, userId);
+        audit.recordTeamAction(userId, teamId, null, "team_rename");
+        // 团队里的人左栏的名字要跟着变
+        events.publishEvent(new TeamChanged(teamId, teams.memberIds(teamId)));
+        return dto(teams.find(teamId, userId).orElseThrow());
     }
 
+    /** 管理员删团队：频道、频道消息和文件都没了，不碰私聊和小群。 */
+    @Transactional
+    void delete(UUID teamId, UUID userId) {
+        requireManager(teamId, userId);
+        teams.lock(teamId);
+        // 先通知再删：会话模块要在频道还在的时候查频道成员，文件模块要在记录还在的时候查文件
+        events.publishEvent(new TeamDeleted(teamId, teams.memberIds(teamId)));
+        teams.delete(teamId);
+        audit.recordTeamAction(userId, teamId, null, "team_delete");
+    }
+
+    /** 成员可以看自己团队的成员；管理员不是成员也能看。 */
     List<Member> members(UUID teamId, UUID userId) {
-        var me = requireMember(teamId, userId);
+        var team = requireVisible(teamId, userId);
+        boolean company = users.isAdmin(userId);
         var rows = teams.members(teamId);
-        var people = users.findAll(rows.stream().map(TeamRepository.MemberRow::userId).toList());
+        var people = users.findAll(rows.stream().map(MemberRow::userId).toList());
         return rows.stream().map(row -> {
+            // 只有管理员、负责人和本人能看到邮箱
+            boolean showEmail = company || team.role() == Role.ADMIN || row.userId().equals(userId);
             var person = people.get(row.userId());
-            // 只有管理员和本人能看到邮箱
-            boolean showEmail = me.role() == Role.ADMIN || row.userId().equals(userId);
             return new Member(row.userId(),
                 person == null ? "" : person.displayName(),
                 showEmail && person != null ? person.email() : null,
@@ -84,77 +123,99 @@ class TeamService {
         }).toList();
     }
 
+    /** 加人（已经在里面的不动），返回现在的全部成员。 */
+    @Transactional
+    List<Member> addMembers(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role) {
+        requireManager(teamId, actorId);
+        var wanted = new LinkedHashSet<>(userIds);
+        requireActive(wanted);
+        teams.lock(teamId);
+        join(teamId, actorId, wanted, role);
+        return members(teamId, actorId);
+    }
+
     @Transactional
     Member changeRole(UUID teamId, UUID actorId, UUID targetId, Role role) {
-        requireAdmin(teamId, actorId);
+        requireManager(teamId, actorId);
         teams.lock(teamId);
-        var current = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
-        if (current == Role.ADMIN && role != Role.ADMIN && teams.adminCount(teamId) <= 1) {
-            throw lastAdmin();
-        }
+        teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
         teams.setRole(teamId, targetId, role);
+        audit.recordTeamAction(actorId, teamId, targetId, "team_change_role");
+        // 他能不能建频道变了：让他的页面重新问一次团队
+        events.publishEvent(new TeamChanged(teamId, List.of(targetId)));
         return members(teamId, actorId).stream()
             .filter(m -> m.userId().equals(targetId)).findFirst().orElseThrow();
     }
 
-    /**
-     * 管理员移除别人，或者任何人自己退出。团队里只剩自己时退出就是删除团队（页面上会先确认）。
-     * 唯一的管理员退出时，管理员交给入队最早的人（先找成员，没有成员才找访客），团队总有一个管理员。
-     */
+    /** 管理员把人移出团队（成员自己不能退）。对方的私聊和小群不受影响，频道由会话模块收拾。 */
     @Transactional
     void removeMember(UUID teamId, UUID actorId, UUID targetId) {
-        var actor = requireMember(teamId, actorId);
-        if (!actorId.equals(targetId) && actor.role() != Role.ADMIN) {
-            throw ApiException.forbidden();
-        }
+        requireManager(teamId, actorId);
         teams.lock(teamId);
-        var target = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
-        if (actorId.equals(targetId) && teams.memberCount(teamId) == 1) {
-            events.publishEvent(new MemberRemoved(teamId, targetId));
-            events.publishEvent(new TeamDeleted(teamId));
-            teams.delete(teamId);
-            return;
-        }
-        if (target == Role.ADMIN && teams.adminCount(teamId) <= 1) {
-            // 只有自己退出会走到这里：移除别人的人本身是管理员，管理员至少有两个
-            var successor = successor(teamId, targetId).orElseThrow(TeamService::lastAdmin);
-            teams.setRole(teamId, successor, Role.ADMIN);
-        }
+        teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
         teams.removeMember(teamId, targetId);
+        audit.recordTeamAction(actorId, teamId, targetId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, targetId));
     }
 
-    /** 唯一的管理员走了以后接手的人：入队最早的成员，没有成员就是入队最早的访客 */
-    private Optional<UUID> successor(UUID teamId, UUID leavingId) {
-        var others = teams.members(teamId).stream().filter(m -> !m.userId().equals(leavingId)).toList();
-        return others.stream().filter(m -> m.role() == Role.MEMBER).findFirst()
-            .or(() -> others.stream().findFirst())
-            .map(TeamRepository.MemberRow::userId);
+    /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */
+    private void join(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role) {
+        for (var userId : userIds) {
+            if (teams.addMember(teamId, userId, role)) {
+                audit.recordTeamAction(actorId, teamId, userId, "team_add_member");
+                events.publishEvent(new MemberJoined(teamId, userId, role));
+            }
+        }
+    }
+
+    /** 每个人都得是 kunzz 的在职账号。 */
+    private void requireActive(Collection<UUID> userIds) {
+        if (!users.activeUserIds().containsAll(userIds)) {
+            throw ApiException.invalidField("userIds", "invalid", "Everyone must be an active colleague");
+        }
+    }
+
+    /** 团队存在，而且是成员或管理员才算看得见；不然 404。 */
+    private TeamRow requireVisible(UUID teamId, UUID userId) {
+        var team = teams.find(teamId, userId).orElseThrow(TeamService::teamNotFound);
+        if (team.role() == null && !users.isAdmin(userId)) {
+            throw teamNotFound();
+        }
+        return team;
     }
 
     TeamRow requireMember(UUID teamId, UUID userId) {
-        return teams.findForUser(teamId, userId).orElseThrow(
-            () -> new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found"));
+        var team = teams.find(teamId, userId).orElseThrow(TeamService::teamNotFound);
+        if (team.role() == null) {
+            throw teamNotFound();
+        }
+        return team;
     }
 
-    TeamRow requireAdmin(UUID teamId, UUID userId) {
-        var team = requireMember(teamId, userId);
-        if (team.role() != Role.ADMIN) {
+    /** 管理接口的门：看不见的团队 404；看得见但不是公司管理员 403。 */
+    private TeamRow requireManager(UUID teamId, UUID userId) {
+        var team = requireVisible(teamId, userId);
+        if (!users.isAdmin(userId)) {
             throw ApiException.forbidden();
         }
         return team;
     }
 
-
     static Team dto(TeamRow row) {
-        return new Team(row.id(), row.name(), row.role().value(), row.memberCount());
+        return new Team(row.id(), row.name(), row.role() == null ? null : row.role().value(), row.memberCount());
+    }
+
+    private static List<UUID> concat(Collection<UUID> first, Collection<UUID> second) {
+        var all = new ArrayList<UUID>(first);
+        all.addAll(second);
+        return all;
+    }
+
+    private static ApiException teamNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found");
     }
 
     private static ApiException memberNotFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "member_not_found", "Not a member of this team");
-    }
-
-    private static ApiException lastAdmin() {
-        return new ApiException(HttpStatus.CONFLICT, "last_admin", "A team needs at least one admin");
     }
 }

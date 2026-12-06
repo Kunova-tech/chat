@@ -1,78 +1,96 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
-import { useChangeRole, useMembers, useRemoveMember } from '../api/teams'
+import { useAddMembers, useChangeRole, useMembers, useRemoveMember } from '../api/teams'
 import type { Member, Role } from '../api/types'
+import { PickColleaguesDialog } from '../chat/PickColleaguesDialog'
 import { formatDate } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { UserPlusIcon } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
 import { useCurrentTeam } from './useCurrentTeam'
 
-const ROLES: Role[] = ['admin', 'member', 'guest']
-/** 角色前面的小圆点：管理员紫色，成员绿色，访客灰色 */
-const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--ok)', guest: 'var(--slate)' }
+const ROLES: Role[] = ['admin', 'member']
+/** 角色前面的小圆点：负责人紫色，成员绿色 */
+const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--ok)' }
 
+/** 团队页的「成员」：大家都能看；公司管理员在这里也能加人、移人、设负责人 */
 export function MembersPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const team = useCurrentTeam()!
   const me = useMe().data!
-  const navigate = useNavigate()
-  const members = useMembers(team.id)
-  const changeRole = useChangeRole(team.id)
-  const remove = useRemoveMember(team.id)
-  const [pending, setPending] = useState<Member | null>(null)
-  const [status, setStatus] = useState('')
-  const isAdmin = team.role === 'admin'
-  const leaving = pending?.userId === me.id
-  const list = members.data ?? []
-  // 只剩自己：退出就是删除团队。还有别人但自己是唯一的管理员：退出后管理员交给入队最早的成员（没有成员才轮到访客），
-  // 和服务器的规则一样；列表本来就按入队时间排
-  const alone = leaving && list.length === 1
-  const adminCount = list.filter((m) => m.role === 'admin').length
-  const lastAdmin = leaving && !alone && pending?.role === 'admin' && adminCount === 1
-  const others = list.filter((m) => m.userId !== me.id)
-  const successor = lastAdmin ? (others.find((m) => m.role === 'member') ?? others[0]) : undefined
-
   return (
     <div className="page">
       <h1 className="page-title">{t('teams.members.title')}</h1>
       <p className="page-lead">{t('teams.memberCount', { count: team.memberCount })}</p>
-      <ErrorNotice error={changeRole.error} />
+      <TeamMembers teamId={team.id} teamName={team.name} manage={me.role === 'superadmin'} />
+    </div>
+  )
+}
+
+/** 一个团队的成员表。manage 为 true（公司管理员）时能加人、移人、改角色。团队页和管理后台都用它 */
+export function TeamMembers({ teamId, teamName, manage }: { teamId: string; teamName: string; manage: boolean }) {
+  const { t, i18n } = useTranslation()
+  const me = useMe().data!
+  const members = useMembers(teamId)
+  const changeRole = useChangeRole(teamId)
+  const remove = useRemoveMember(teamId)
+  const add = useAddMembers(teamId)
+  const [pending, setPending] = useState<Member | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [status, setStatus] = useState('')
+  const list = members.data ?? []
+
+  return (
+    <>
+      {manage && (
+        <div className="page-actions">
+          <Button
+            onClick={() => {
+              add.reset()
+              setAdding(true)
+            }}
+          >
+            <UserPlusIcon width={16} height={16} />
+            {t('teams.members.add')}
+          </Button>
+        </div>
+      )}
+      <ErrorNotice error={members.error ?? changeRole.error} />
       <p className="visually-hidden" role="status">
         {status}
       </p>
+      {members.isSuccess && list.length === 0 && <p className="page-lead">{t('teams.members.empty')}</p>}
 
-      <table className="rows members-rows">
-        <thead>
-          <tr>
-            <th scope="col">{t('teams.members.name')}</th>
-            <th scope="col" className="col-email">{t('teams.members.email')}</th>
-            <th scope="col">{t('teams.members.role')}</th>
-            <th scope="col" className="col-date">{t('teams.members.joined')}</th>
-            <th scope="col"><span className="visually-hidden">{t('teams.members.remove')}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {members.data?.map((m) => {
-            const isMe = m.userId === me.id
-            return (
+      {list.length > 0 && (
+        <table className="rows members-rows">
+          <thead>
+            <tr>
+              <th scope="col">{t('teams.members.name')}</th>
+              <th scope="col" className="col-email">{t('teams.members.email')}</th>
+              <th scope="col">{t('teams.members.role')}</th>
+              <th scope="col" className="col-date">{t('teams.members.joined')}</th>
+              {manage && <th scope="col"><span className="visually-hidden">{t('teams.members.remove')}</span></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((m) => (
               <tr key={m.userId}>
                 <td>
                   <span className="row-person">
                     <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
                     <span className="name-wrap">
                       {m.displayName}
-                      {isMe && <span className="muted">{t('common.you')}</span>}
+                      {m.userId === me.id && <span className="muted">{t('common.you')}</span>}
                     </span>
                   </span>
                 </td>
                 <td className="col-email muted">{m.email ?? ''}</td>
                 <td>
-                  {isAdmin ? (
+                  {manage ? (
                     <SelectMenu
                       value={m.role}
                       label={t('teams.members.changeRole', { name: m.displayName })}
@@ -82,10 +100,6 @@ export function MembersPage() {
                         label: t(`teams.role.${r}`),
                         hint: t(`teams.members.roleHint.${r}`),
                         dot: ROLE_DOT[r],
-                        // 自己是唯一的管理员时不能降级，团队至少要有一位管理员（退出团队时会自动交给别人）
-                        disabledReason: isMe && m.role === 'admin' && r !== 'admin' && adminCount === 1
-                          ? t('teams.members.onlyAdminLocked')
-                          : undefined,
                       }))}
                       onChange={(role) =>
                         changeRole.mutate(
@@ -102,28 +116,29 @@ export function MembersPage() {
                   )}
                 </td>
                 <td className="col-date muted">{formatDate(m.joinedAt, i18n.language)}</td>
-                <td className="col-action">
-                  {(isMe || isAdmin) && (
-                    <Button variant="quiet" size="small" onClick={() => { remove.reset(); setPending(m) }}>
-                      {isMe ? t('teams.members.leave') : t('teams.members.remove')}
+                {manage && (
+                  <td className="col-action">
+                    <Button
+                      variant="quiet"
+                      size="small"
+                      onClick={() => {
+                        remove.reset()
+                        setPending(m)
+                      }}
+                    >
+                      {t('teams.members.remove')}
                     </Button>
-                  )}
-                </td>
+                  </td>
+                )}
               </tr>
-            )
-          })}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       <Dialog
         open={pending !== null}
-        title={
-          alone
-            ? t('teams.members.deleteTitle', { name: team.name })
-            : leaving
-            ? t('teams.members.leaveTitle', { name: team.name })
-            : t('teams.members.removeTitle', { name: pending?.displayName ?? '' })
-        }
+        title={t('teams.members.removeTitle', { name: pending?.displayName ?? '', team: teamName })}
         onClose={() => setPending(null)}
         actions={
           <>
@@ -136,28 +151,42 @@ export function MembersPage() {
               onClick={() =>
                 remove.mutate(pending!.userId, {
                   onSuccess: () => {
+                    setStatus(t('teams.members.removed', { name: pending!.displayName }))
                     setPending(null)
-                    if (leaving) navigate('/', { replace: true })
                   },
                 })
               }
             >
-              {alone ? t('teams.members.deleteConfirm') : leaving ? t('teams.members.leaveConfirm') : t('teams.members.removeConfirm')}
+              {t('teams.members.removeConfirm')}
             </Button>
           </>
         }
       >
-        <p className="dialog-text">
-          {alone
-            ? t('teams.members.deleteBody')
-            : successor
-              ? t('teams.members.handoverBody', { name: successor.displayName })
-              : leaving
-                ? t('teams.members.leaveBody')
-                : t('teams.members.removeBody')}
-        </p>
+        <p className="dialog-text">{t('teams.members.removeBody')}</p>
         <ErrorNotice error={remove.error} />
       </Dialog>
-    </div>
+
+      {manage && (
+        <PickColleaguesDialog
+          open={adding}
+          title={t('teams.members.addTitle', { team: teamName })}
+          lead={t('teams.members.addLead')}
+          max={50}
+          exclude={new Set(list.map((m) => m.userId))}
+          submitLabel={(count) => t('chat.addPeopleSubmit', { count })}
+          busy={add.isPending}
+          error={add.error}
+          onSubmit={(userIds) =>
+            add.mutate(userIds, {
+              onSuccess: () => {
+                setAdding(false)
+                setStatus(t('teams.members.added', { count: userIds.length }))
+              },
+            })
+          }
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </>
   )
 }

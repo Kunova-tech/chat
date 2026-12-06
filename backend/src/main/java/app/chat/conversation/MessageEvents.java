@@ -13,6 +13,7 @@ public final class MessageEvents {
     /**
      * 有一条新消息（事务提交后才处理）。
      *
+     * @param teamId     频道所在的团队；私聊和小群不属于团队，为 null
      * @param recipients 除了发消息的人以外的会话成员，值是他对这个会话的通知设置：all / mentions / none
      * @param preview    正文开头一段，只用于通知；附件消息没有正文时为空字符串
      */

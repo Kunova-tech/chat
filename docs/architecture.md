@@ -20,8 +20,8 @@
 | 模块 | 负责 |
 | --- | --- |
 | identity | 账号、新人申请和直接添加、管理后台、邮箱登录、设密码链接、登录会话、隐私同意（只有 kunzz 一家公司，ADR-0018） |
-| team | 团队、成员、角色（admin / member / guest） |
-| conversation | 会话、消息、seq、引用回复、表情、未读、@提及 |
+| team | 团队、成员、角色（admin 即负责人 / member），团队只能管理员建、管（ADR-0019） |
+| conversation | 会话（频道属于团队；私聊和小群不属于团队）、消息、seq、引用回复、表情、未读、@提及；`/api/chats`、`/api/users?ids` |
 | file | 文件存储接口（FileStorage，第一版存硬盘）、附件、缩略图 |
 | search | 消息和文件名搜索（pg_trgm），只读 SQL |
 | realtime | WebSocket 推送、在线状态 |
@@ -52,14 +52,15 @@
 只有被 @ 的人看到高亮（自己的名字或 @频道 标出来、气泡左边一条紫色）；发消息的人和其他人看到的是普通文字。
 
 改名字、语言、深浅色：identity 模块发 `UserEvents.ProfileChanged`，realtime 模块推 `me.updated` 给自己的所有设备、
-改了名字时再推 `user.updated` 给同团队的人。
+改了名字时再推 `user.updated` 给全公司在线的人。
 
 团队模块通过 `TeamEvents`（建团队、有人加入、有人被移出）通知会话模块，在同一个事务里同步执行：
-新团队自动建默认频道，新成员（访客除外）自动进默认频道，被移出团队的人退出这个团队的所有会话。
-唯一的管理员退出时，管理员交给入队最早的成员（没有成员才轮到访客）；团队里只剩自己时退出，会删掉整个团队（会话、消息跟着级联删除）。
+新团队自动建默认频道，新成员自动进默认频道，被移出团队的人退出这个团队的所有频道（私聊和小群不受影响）。
+团队只能由公司管理员建、改名、删除、加人、移人、指定负责人，团队可以没有负责人或没有成员；删团队只删它的频道和频道里的消息、文件。
+管理员不是成员就看不到频道。
 
-还没加入任何团队的人登录后到欢迎页（`/welcome`）：粘贴同事给的邀请链接加入，或者自己建团队。
-没登录的人打开邀请链接先去登录（登录页带着 `next=/invite/…`），点邮件里的设密码链接设好密码后会直接登录，也回到邀请页。
+私聊和小群不属于团队（`conversations.team_id` 为空，频道一定有团队），整个公司的在职同事都能互相开，登录后直接到「聊天」（`/chat`），
+不用加入任何团队。聊天里的人（包括已停用的同事）用 `GET /api/users?ids=` 取名字和头像。决定和权限（404 / 403）见 [ADR-0019](adr/0019-company-chats-admin-teams.md)。
 
 ## 文件和图片
 
@@ -76,7 +77,7 @@
 
 ## 搜索
 
-`GET /api/teams/{teamId}/search?q=`：在自己所在的会话里搜正文和文件名（`ILIKE '%词%'`，中文不用分词），
+`GET /api/search?q=`：在自己所在的所有会话（聊天和频道）里搜正文和文件名（`ILIKE '%词%'`，中文不用分词），
 撤回的消息搜不到。pg_trgm 的 GIN 索引让它不用全表扫。成员检查写在 SQL 里（join conversation_members），
 搜不到别人会话的内容。结果按时间倒序，用最后一条的 id 翻页。前端 Ctrl+K 打开搜索页，点结果跳到那条消息
 （不在已加载的范围就往前翻页找，最多翻 20 页）。
@@ -92,7 +93,7 @@
 
 users · user_tokens · consents · teams · team_members · invites · conversations · conversation_members · messages ·
 message_reactions · mentions · attachments · push_subscriptions · notification_settings。
-业务数据（团队、会话、消息、附件）都带 `team_id`；跟着人走的（users、user_tokens、consents、push_subscriptions、notification_settings）不带。字段细节以 Flyway 脚本为准。
+业务数据（团队、会话、消息、附件）带 `team_id`，聊天（私聊、小群）里的行是空的；跟着人走的（users、user_tokens、consents、push_subscriptions、notification_settings）不带。字段细节以 Flyway 脚本为准。
 
 ## 关键决定
 
@@ -104,8 +105,8 @@ message_reactions · mentions · attachments · push_subscriptions · notificati
 
 - 托盘常驻（点关闭只是隐藏）、开机自动启动（安装版第一次运行时默认打开，登录 Windows 后直接待在托盘）、只开一个窗口；
 - Windows 通知：网页收到 `notification` 事件、窗口不在前台时调外壳弹出，点通知跳到会话，被 @ 时任务栏闪；
-- 任务栏角标：网页把所有团队（不算设成「不通知」的会话）的未读数加起来，外壳画成叠加图标；
-- `chatapp://invite/…` 邀请链接（网页版邀请页底部有「在桌面版里打开」）、断网时的离线页、自动更新（electron-updater，
+- 任务栏角标：网页把聊天和所有团队的频道（不算设成「不通知」的会话）的未读数加起来，外壳画成叠加图标；
+- `chatapp://invite/…` 邀请链接（邀请页已经去掉，旧链接打开时回首页）、断网时的离线页、自动更新（electron-updater，
   更新文件放在 Caddy 的 `/desktop/`）、右键剪切复制粘贴、拒绝摄像头之类的权限请求。
 
 网页通过 `window.chatDesktop` 调外壳（`desktop/src/preload.ts`，前端类型 `frontend/src/desktop/bridge.ts`），

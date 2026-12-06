@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
+import { useChats } from '../api/chats'
 import {
   pinConversation,
   setNotifyLevel,
   upsertConversation,
-  useConversations,
+  useConversationList,
   useLeaveConversation,
   usePresence,
 } from '../api/conversations'
-import type { Conversation, NotifyLevel, Team } from '../api/types'
+import type { Conversation, NotifyLevel } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
 import { Avatar } from '../ui/Avatar'
@@ -25,40 +26,49 @@ import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
-import { conversationAvatar, conversationTitle, othersIn, useMemberMap } from './names'
+import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { AddToGroupDialog } from './NewChatDialog'
 
+/** 一个会话：频道在 /t/{团队}/c/{会话}，私聊和小群在 /chat/c/{会话}，用同一个页面 */
 export function ConversationPage() {
   const { t } = useTranslation()
-  const team = useCurrentTeam()!
-  const { conversationId } = useParams()
-  const conversations = useConversations(team.id)
+  const { teamId = null, conversationId } = useParams()
+  const conversations = useConversationList(teamId)
   const conversation = conversations.data?.find((c) => c.id === conversationId)
+  // 老地址 /t/{团队}/c/{私聊}（收藏夹、升级前的系统通知）：这个 id 是聊天的话跳到 /chat/c/{id}
+  const chats = useChats()
+  const asChat = teamId !== null && !conversation && chats.data?.some((c) => c.id === conversationId)
 
-  if (conversations.isPending) return <FullPageLoading />
+  if (conversations.isPending || (teamId !== null && !conversation && chats.isPending)) return <FullPageLoading />
+  if (asChat) return <Navigate to={`/chat/c/${conversationId}`} replace />
   if (!conversation) {
     return (
       <div className="page page-narrow page-centered">
         <h1 className="page-title">{t('chat.notFoundTitle')}</h1>
         <p className="page-lead">{t('chat.notFoundBody')}</p>
-        <Link to={`/t/${team.id}`} className="btn btn-quiet">
+        <Link to={teamId ? `/t/${teamId}` : '/chat'} className="btn btn-quiet">
           {t('common.back')}
         </Link>
       </div>
     )
   }
-  return <Conversation key={conversation.id} team={team} conversation={conversation} />
+  return <ConversationView key={conversation.id} conversation={conversation} />
 }
 
-function Conversation({ team, conversation: c }: { team: Team; conversation: Conversation }) {
+function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data!
-  const members = useMemberMap(team.id)
-  const presence = usePresence(team.id).data
+  // 频道在团队页里，网页标题带团队名；聊天不属于团队
+  const team = useCurrentTeam()
+  const members = usePeopleMap(c.teamId)
+  const presence = usePresence().data
   const title = conversationTitle(c, members, me.id, t)
   const others = othersIn(c, me.id)
   const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
+  const inactive = partnerInactive(c, members, me.id)
+  const home = c.teamId ? `/t/${c.teamId}` : '/chat'
 
-  useEffect(() => rememberOpened(team.id, c.id), [team.id, c.id])
+  useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
 
   // 把文件拖到会话的任何地方都能加到输入框。dragenter/leave 在子元素间也会触发，所以数一下层数
   const [dragging, setDragging] = useState(false)
@@ -91,13 +101,14 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
     },
   }
 
+  const place = team?.name ?? t('chats.title')
   useEffect(() => {
     const previous = document.title
-    document.title = `${c.type === 'channel' ? '#' : ''}${title} · ${team.name}`
+    document.title = `${c.type === 'channel' ? '#' : ''}${title} · ${place}`
     return () => {
       document.title = previous
     }
-  }, [c.type, title, team.name])
+  }, [c.type, title, place])
 
   return (
     <div className={`convo${dragging ? ' is-dragging' : ''}`} {...drop}>
@@ -108,7 +119,7 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
         </div>
       )}
       <header className="convo-head">
-        <Link to={`/t/${team.id}`} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
+        <Link to={home} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         <span className="convo-head-icon" aria-hidden="true">
@@ -128,29 +139,38 @@ function Conversation({ team, conversation: c }: { team: Team; conversation: Con
           </h1>
           <p className="convo-sub">
             {c.type === 'dm'
-              ? online
-                ? t('chat.online')
-                : t('chat.offline')
+              ? inactive
+                ? t('chat.inactiveShort')
+                : online
+                  ? t('chat.online')
+                  : t('chat.offline')
               : [c.topic, t('teams.memberCount', { count: c.memberIds.length })].filter(Boolean).join('，')}
           </p>
         </div>
-        <ConversationActions team={team} conversation={c} title={title} />
+        <ConversationActions conversation={c} title={title} home={home} />
       </header>
-      <MessageList team={team} conversation={c} title={title} />
-      <Composer
-        conversation={c}
-        members={members}
-        placeholder={t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })}
-      />
+      <MessageList conversation={c} title={title} members={members} />
+      {inactive ? (
+        // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
+        <p className="convo-inactive" role="status">
+          {t('chat.inactive')}
+        </p>
+      ) : (
+        <Composer
+          conversation={c}
+          members={members}
+          placeholder={t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })}
+        />
+      )}
     </div>
   )
 }
 
-function ConversationActions({ team, conversation: c, title }: { team: Team; conversation: Conversation; title: string }) {
+function ConversationActions({ conversation: c, title, home }: { conversation: Conversation; title: string; home: string }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const leave = useLeaveConversation(team.id)
+  const leave = useLeaveConversation()
   const [dialog, setDialog] = useState<'add' | 'leave' | null>(null)
   const canAdd = c.type === 'group' || (c.type === 'channel' && !c.isDefault)
   const canLeave = c.type === 'group' || (c.type === 'channel' && !c.isDefault)
@@ -227,7 +247,12 @@ function ConversationActions({ team, conversation: c, title }: { team: Team; con
           <DoorIcon />
         </button>
       )}
-      <PeopleDialog team={team} mode={{ kind: 'add', conversation: c }} open={dialog === 'add'} onClose={() => setDialog(null)} />
+      {/* 频道从团队成员里选人，小群从全公司的同事里选 */}
+      {c.teamId ? (
+        <PeopleDialog teamId={c.teamId} conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />
+      ) : (
+        <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />
+      )}
       <Dialog
         open={dialog === 'leave'}
         title={t('chat.leaveTitle', { name: title })}
@@ -244,10 +269,8 @@ function ConversationActions({ team, conversation: c, title }: { team: Team; con
                 leave.mutate(c.id, {
                   onSuccess: () => {
                     setDialog(null)
-                    void client.invalidateQueries({
-                      queryKey: ['teams', team.id, 'channels'],
-                    })
-                    navigate(`/t/${team.id}`, { replace: true })
+                    if (c.teamId) void client.invalidateQueries({ queryKey: ['teams', c.teamId, 'channels'] })
+                    navigate(home, { replace: true })
                   },
                 })
               }

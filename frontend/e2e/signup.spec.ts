@@ -28,7 +28,7 @@ test('apply, get approved, set your password from the email link', async ({ brow
   await expect(row).toHaveCount(0)
   await expect(admin.page.getByText(/已批准/)).toBeVisible()
 
-  // 新人：打开邮件里的链接，设密码，申请时已经同意过隐私说明，直接进到欢迎页
+  // 新人：打开邮件里的链接，设密码，申请时已经同意过隐私说明，直接进到聊天页（还没有聊天，提示开一个新聊天）
   const token = await setupLinkFromMail(request, email)
   await n.page.goto(`/set-password?token=${token}`)
   await expect(n.page.getByRole('heading', { name: '设置密码' })).toBeVisible()
@@ -36,13 +36,13 @@ test('apply, get approved, set your password from the email link', async ({ brow
   await n.page.getByLabel('再输一次新密码').fill(PASSWORD)
   await n.page.getByRole('button', { name: '保存新密码' }).click()
   // 设密码要算密码哈希，几个测试文件同时跑时要好几秒
-  await expect(n.page).toHaveURL(/\/welcome/, { timeout: 15_000 })
-  await expect(n.page.getByRole('heading', { name: `欢迎，${name}` })).toBeVisible()
+  await expect(n.page).toHaveURL(/\/chat/, { timeout: 15_000 })
+  await expect(n.page.getByRole('heading', { name: '开始一个新聊天' })).toBeVisible()
 
   // 退出后用邮箱和新密码能登录
   await n.context.clearCookies()
   await signInThroughUi(n.page, email, PASSWORD)
-  await expect(n.page.getByRole('heading', { name: `欢迎，${name}` })).toBeVisible()
+  await expect(n.page.getByRole('heading', { name: '开始一个新聊天' })).toBeVisible()
 
   await n.context.close()
   await admin.context.close()
@@ -64,7 +64,7 @@ test('admin adds an employee directly', async ({ browser, request }) => {
   await dialog.getByRole('button', { name: '添加', exact: true }).click()
   await expect(admin.page.getByText(`已添加 ${name}`)).toBeVisible()
 
-  // 新人：打开邮件里的链接，设密码；管理员直接加的没同意过隐私说明，先到同意页，同意后到欢迎页
+  // 新人：打开邮件里的链接，设密码；管理员直接加的没同意过隐私说明，先到同意页，同意后到聊天页
   const n = await newDevice(browser)
   const token = await setupLinkFromMail(request, email)
   await n.page.goto(`/set-password?token=${token}`)
@@ -73,8 +73,8 @@ test('admin adds an employee directly', async ({ browser, request }) => {
   await n.page.getByRole('button', { name: '保存新密码' }).click()
   await expect(n.page.getByRole('heading', { name: '隐私说明更新了' })).toBeVisible({ timeout: 15_000 })
   await n.page.getByRole('button', { name: '同意并继续' }).click()
-  await expect(n.page).toHaveURL(/\/welcome/)
-  await expect(n.page.getByRole('heading', { name: `欢迎，${name}` })).toBeVisible()
+  await expect(n.page).toHaveURL(/\/chat/)
+  await expect(n.page.getByRole('heading', { name: '开始一个新聊天' })).toBeVisible()
 
   await n.context.close()
   await admin.context.close()

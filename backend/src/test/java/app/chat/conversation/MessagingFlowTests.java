@@ -28,11 +28,7 @@ class MessagingFlowTests extends IntegrationTest {
     private Team team() {
         var admin = signedUp(uniqueEmail("admin"), "Admin");
         var member = signedUp(uniqueEmail("member"), "Member");
-        var teamId = admin.post("/api/teams", Map.of("name", "Studio")).json().path("id").asString();
-        var url = admin.post("/api/teams/" + teamId + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        assertThat(member.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null)
-            .status()).isEqualTo(200);
+        var teamId = createTeam("Studio", admin, member);
         return new Team(teamId, admin, me(admin), member, me(member));
     }
 
@@ -204,14 +200,13 @@ class MessagingFlowTests extends IntegrationTest {
     void directMessagesAreReusedAndPrivateEvenFromAdmins() throws Exception {
         var t = team();
         var third = signedUp(uniqueEmail("third"), "Third");
-        var url = t.admin().post("/api/teams/" + t.id() + "/invites",
-            Map.of("role", "member", "expiresInHours", 24)).json().path("url").asString();
-        third.post("/api/invites/" + url.substring(url.lastIndexOf('/') + 1) + "/accept", null);
+        assertThat(companyAdmin().post("/api/teams/" + t.id() + "/members",
+            Map.of("userIds", List.of(me(third)), "role", "member")).status()).isEqualTo(200);
         var thirdId = me(third);
 
         try (var memberSocket = StompTestClient.connect(port, t.member())) {
-            var dm = third.post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(t.memberId())));
-            assertThat(dm.status()).isEqualTo(200);
+            var dm = third.post("/api/chats", Map.of("userIds", List.of(t.memberId())));
+            assertThat(dm.status()).isEqualTo(201);
             assertThat(dm.json().path("type").asString()).isEqualTo("dm");
             var dmId = dm.json().path("id").asString();
 
@@ -220,30 +215,30 @@ class MessagingFlowTests extends IntegrationTest {
             assertThat(added.path("conversationId").asString()).isEqualTo(dmId);
 
             // 对方再打开同一个私聊，拿到的是同一个
-            var reopened = t.member().post("/api/teams/" + t.id() + "/direct", Map.of("userIds", List.of(thirdId)));
+            var reopened = t.member().post("/api/chats", Map.of("userIds", List.of(thirdId)));
             assertThat(reopened.json().path("id").asString()).isEqualTo(dmId);
 
             send(third, dmId, "只有我们俩能看到");
 
-            // 团队管理员也看不到别人的私聊
-            assertThat(t.admin().get("/api/conversations/" + dmId).code()).isEqualTo("not_member");
-            assertThat(t.admin().get("/api/conversations/" + dmId + "/messages").status()).isEqualTo(403);
-            assertThat(send(t.admin(), dmId, UUID.randomUUID(), "偷看").status()).isEqualTo(403);
-            assertThat(t.admin().post("/api/conversations/" + dmId + "/join", null).status()).isEqualTo(403);
+            // 团队管理员也看不到别人的私聊：不是成员就当它不存在（404）
+            assertThat(t.admin().get("/api/conversations/" + dmId).code()).isEqualTo("conversation_not_found");
+            assertThat(t.admin().get("/api/conversations/" + dmId + "/messages").status()).isEqualTo(404);
+            assertThat(send(t.admin(), dmId, UUID.randomUUID(), "偷看").status()).isEqualTo(404);
+            assertThat(t.admin().post("/api/conversations/" + dmId + "/join", null).status()).isEqualTo(404);
             assertThat(t.admin().get("/api/teams/" + t.id() + "/conversations").json().size()).isEqualTo(1);
 
             assertThat(t.member().post("/api/conversations/" + dmId + "/leave", null).code())
                 .isEqualTo("cannot_leave");
         }
 
-        var group = t.admin().post("/api/teams/" + t.id() + "/direct",
+        var group = t.admin().post("/api/chats",
             Map.of("userIds", List.of(t.memberId(), thirdId)));
         assertThat(group.json().path("type").asString()).isEqualTo("group");
         assertThat(group.json().path("memberIds").size()).isEqualTo(3);
 
+        // 聊天不看团队：不在这个团队里的同事也能开私聊
         var outsider = signedUp(uniqueEmail("outsider"), "Outsider");
-        assertThat(t.admin().post("/api/teams/" + t.id() + "/direct",
-            Map.of("userIds", List.of(me(outsider)))).code()).isEqualTo("not_team_member");
+        assertThat(t.admin().post("/api/chats", Map.of("userIds", List.of(me(outsider)))).status()).isEqualTo(201);
     }
 
     @Test
@@ -281,12 +276,13 @@ class MessagingFlowTests extends IntegrationTest {
         var t = team();
         var channel = defaultChannel(t.admin(), t.id());
         try (var memberSocket = StompTestClient.connect(port, t.member())) {
-            assertThat(t.admin().delete("/api/teams/" + t.id() + "/members/" + t.memberId()).status()).isEqualTo(204);
+            assertThat(companyAdmin().delete("/api/teams/" + t.id() + "/members/" + t.memberId()).status()).isEqualTo(204);
             var removed = memberSocket.await("conversation.removed");
             assertThat(removed).isNotNull();
             assertThat(removed.path("conversationId").asString()).isEqualTo(channel);
         }
-        assertThat(t.member().get("/api/conversations/" + channel + "/messages").status()).isEqualTo(403);
+        // 被移出团队的人连团队都不在了，频道当它不存在
+        assertThat(t.member().get("/api/conversations/" + channel + "/messages").status()).isEqualTo(404);
     }
 
     @Test
@@ -333,14 +329,31 @@ class MessagingFlowTests extends IntegrationTest {
                 && e.path("data").path("userId").asString().equals(t.memberId()));
             assertThat(online).isNotNull();
             assertThat(online.path("data").path("online").asBoolean()).isTrue();
-            assertThat(t.admin().get("/api/teams/" + t.id() + "/presence").json().toString()).contains(t.memberId());
+            assertThat(t.admin().get("/api/presence").json().toString()).contains(t.memberId());
 
             memberSocket.close();
             var offline = adminSocket.await(e -> "presence.changed".equals(e.path("type").asString())
                 && !e.path("data").path("online").asBoolean());
             assertThat(offline).isNotNull();
-            assertThat(t.admin().get("/api/teams/" + t.id() + "/presence").json().toString())
+            assertThat(t.admin().get("/api/presence").json().toString())
                 .doesNotContain(t.memberId());
         }
+    }
+
+    @Test
+    void presenceIsCompanyWide() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = me(ann);
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            var annSocket = StompTestClient.connect(port, ann);
+            var online = benSocket.await(e -> "presence.changed".equals(e.path("type").asString())
+                && e.path("data").path("userId").asString().equals(annId));
+            assertThat(online).isNotNull();
+            assertThat(online.path("data").path("online").asBoolean()).isTrue();
+            assertThat(ben.get("/api/presence").json().toString()).contains(annId);
+            annSocket.close();
+        }
+        assertThat(client().get("/api/presence").status()).isEqualTo(401);
     }
 }
