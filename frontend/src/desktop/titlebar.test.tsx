@@ -24,6 +24,13 @@ const people = [
   { id: 'u2', displayName: 'kirito', email: 'k@example.com', avatarUrl: null, active: true },
 ]
 
+// 通讯录（不含自己）：kirito 已经有私聊，Kim 还没聊过
+const colleagues = [
+  { id: 'u2', displayName: 'kirito', email: 'k@example.com', avatarUrl: null, active: true },
+  { id: 'u3', displayName: 'Kim Lee', email: 'kim@example.com', avatarUrl: null, active: true },
+]
+const chatWithKim = conversation({ id: 'c9', teamId: null, type: 'dm', name: null, memberIds: ['u1', 'u3'] })
+
 const members = [
   { userId: 'u1', displayName: 'Ana', email: null, role: 'admin', joinedAt: '2026-12-01T00:00:00Z' },
   { userId: 'u2', displayName: 'kirito', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z' },
@@ -41,7 +48,13 @@ const pdfHit = {
 }
 
 // 桌面版的桥在模块加载时读取（bridge.ts），所以先放好假的桥，再重新加载路由
-async function renderInDesktop(path: string, bridge: Record<string, unknown>, signedIn = true, lists = { chats, channels }) {
+async function renderInDesktop(
+  path: string,
+  bridge: Record<string, unknown>,
+  signedIn = true,
+  lists = { chats, channels },
+  openChatStatus = 201,
+) {
   vi.stubGlobal('chatDesktop', bridge)
   // jsdom 没有 matchMedia，团队首页要用（手机 / 电脑布局）
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -49,7 +62,7 @@ async function renderInDesktop(path: string, bridge: Record<string, unknown>, si
   const i18n = (await import('../i18n')).default
   await i18n.changeLanguage('zh')
   const { renderAt } = await import('../test/render')
-  return renderAt(path, (url) => {
+  return renderAt(path, (url, init) => {
     if (url === '/api/me' && !signedIn) return { status: 401, body: { code: 'unauthenticated' } }
     if (url === '/api/me') {
       return { status: 200, body: { id: 'u1', email: 'a@example.com', displayName: 'Ana', policyAccepted: true, theme: 'dark' } }
@@ -57,7 +70,15 @@ async function renderInDesktop(path: string, bridge: Record<string, unknown>, si
     if (url === '/api/teams') return { status: 200, body: [{ id: '123', name: 'IT', role: 'member', memberCount: 2 }] }
     if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: lists.channels }
     if (url.startsWith('/api/teams/123/members')) return { status: 200, body: members }
+    if (url === '/api/chats' && init?.method === 'POST') {
+      return openChatStatus === 201 ? { status: 201, body: chatWithKim } : { status: openChatStatus, body: { code: 'unknown' } }
+    }
     if (url === '/api/chats') return { status: 200, body: lists.chats }
+    if (url.startsWith('/api/users?query=')) {
+      const q = (new URL(url, 'http://x').searchParams.get('query') ?? '').toLowerCase()
+      return { status: 200, body: colleagues.filter((c) => c.displayName.toLowerCase().includes(q) || c.email.includes(q)) }
+    }
+    if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/presence') return { status: 200, body: [] }
     if (url.startsWith('/api/users?ids=')) return { status: 200, body: people }
     if (url.startsWith('/api/search')) {
@@ -79,7 +100,7 @@ const newBridge = () => ({
   setTitleBarTheme: vi.fn(),
 })
 
-const searchBox = () => screen.findByRole('combobox', { name: '搜索消息和文件名' })
+const searchBox = () => screen.findByRole('combobox', { name: '搜索同事、消息和文件名' })
 
 function type(box: HTMLElement, text: string) {
   fireEvent.focus(box)
@@ -135,6 +156,47 @@ describe('desktop title bar', () => {
     expect(within(list).getByRole('option', { name: /kirito/ })).toBeInTheDocument()
     expect(within(list).queryByRole('option', { name: /General/ })).not.toBeInTheDocument()
     expect(box).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('shows colleagues by name after a pause, without repeating someone already listed as a chat', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+
+    type(await searchBox(), 'ki')
+    const list = await screen.findByRole('listbox')
+    const kim = await within(list).findByRole('option', { name: /Kim Lee/ })
+    expect(kim).toHaveTextContent('kim@example.com')
+    expect(within(list).getByText('同事')).toBeInTheDocument()
+    // kirito 已经在「会话」里，不再出现在「同事」里
+    expect(within(list).getAllByRole('option', { name: /kirito/ })).toHaveLength(1)
+  })
+
+  it('clicking a colleague opens a chat with them, then closes the list and empties the box', async () => {
+    const { router, fetchMock } = await renderInDesktop('/t/123/members', newBridge())
+
+    const box = await searchBox()
+    type(box, 'kim')
+    const kim = await screen.findByRole('option', { name: /Kim Lee/ })
+    fireEvent.mouseDown(kim)
+    fireEvent.click(kim)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/c9'))
+    const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/chats' && init?.method === 'POST')
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ userIds: ['u3'] })
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(box).toHaveValue('')
+  })
+
+  it('keeps the list open and says so when the chat cannot be opened', async () => {
+    const { router } = await renderInDesktop('/t/123/members', newBridge(), true, { chats, channels }, 500)
+
+    const box = await searchBox()
+    type(box, 'kim')
+    const kim = await screen.findByRole('option', { name: /Kim Lee/ })
+    fireEvent.click(kim)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('没能打开私聊，请再点一次。')
+    expect(router.state.location.pathname).toBe('/t/123/members')
+    expect(box).toHaveValue('kim')
   })
 
   it('only searches after a pause, once, for the last words', async () => {
@@ -252,7 +314,7 @@ describe('desktop title bar', () => {
 
     type(await searchBox(), 'public')
     const bar = screen.getByRole('banner', { name: 'Chat' })
-    await waitFor(() => expect(within(bar).getByRole('status')).toHaveTextContent('0 个会话，1 条消息'))
+    await waitFor(() => expect(within(bar).getByRole('status')).toHaveTextContent('0 个会话，0 位同事，1 条消息'))
   })
 
   it('makes full-screen viewers leave room for the title bar', async () => {
@@ -270,7 +332,7 @@ describe('desktop title bar', () => {
     await screen.findByRole('listbox')
     await act(() => router.navigate('/t/456'))
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
-    const next = screen.queryByRole('combobox', { name: '搜索消息和文件名' })
+    const next = screen.queryByRole('combobox', { name: '搜索同事、消息和文件名' })
     if (next) expect(next).toHaveValue('')
   })
 
@@ -301,7 +363,7 @@ describe('desktop title bar', () => {
 
     expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: '搜索消息和文件名' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '搜索同事、消息和文件名' })).not.toBeInTheDocument()
   })
 
   it('tells the shell the theme, and again when it changes', async () => {

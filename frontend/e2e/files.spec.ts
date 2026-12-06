@@ -55,7 +55,7 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   // 孙悦在全局搜索里搜「计划」：正文和文件名都能搜到，点结果跳回那条消息
   await b.page.keyboard.press('Control+k')
   await expect(b.page.getByRole('heading', { name: '搜索', level: 1 })).toBeVisible()
-  await b.page.getByRole('searchbox', { name: '搜索消息和文件名' }).fill('计划')
+  await b.page.getByRole('searchbox', { name: '搜索同事、消息和文件名' }).fill('计划')
   await b.page.keyboard.press('Enter')
   const result = b.page.locator('.search-result').first()
   await expect(result).toContainText('设计稿和计划在这里')

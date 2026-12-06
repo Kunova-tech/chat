@@ -5,8 +5,10 @@ import { useLocation, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { api } from '../api/client'
 import { conversationPath, conversationsKey, useConversationList } from '../api/conversations'
+import { useOpenChat } from '../api/chats'
 import { useTeams } from '../api/teams'
-import type { Conversation, SearchHit, SearchPage } from '../api/types'
+import type { Conversation, Person, SearchHit, SearchPage } from '../api/types'
+import { useColleagues } from '../api/users'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '../chat/names'
 import { matchConversations } from '../search/matchConversations'
 import { SearchHitContent } from '../search/SearchHitContent'
@@ -19,19 +21,29 @@ import '../styles/search.css'
 const PAUSE_MS = 300
 /** 下拉里最多几条消息；更多的去搜索页看 */
 const PEEK_LIMIT = 5
+/** 下拉里最多几个同事；更多的去搜索页看 */
+const PEOPLE_LIMIT = 4
 
 type Row =
   | { kind: 'chat'; conversation: Conversation; title: string }
+  | { kind: 'person'; person: Person }
   | { kind: 'hit'; hit: SearchHit }
   | { kind: 'all' }
 
 /** 每一行自己的标记。选中行记这个而不是第几行：消息结果晚到会把行往下挤，记行号的话选中的就变成别的了 */
 const rowKey = (row: Row) =>
-  row.kind === 'chat' ? `chat:${row.conversation.id}` : row.kind === 'hit' ? `hit:${row.hit.messageId}` : 'all'
+  row.kind === 'chat'
+    ? `chat:${row.conversation.id}`
+    : row.kind === 'person'
+      ? `person:${row.person.id}`
+      : row.kind === 'hit'
+        ? `hit:${row.hit.messageId}`
+        : 'all'
 
 /**
  * 顶部的搜索框，桌面版唯一的搜索框（搜索页上不再放一个）。
- * 打字时下面出下拉：名字对得上的会话马上出，停一下再出最新几条消息和文件，最后一行去全部结果。
+ * 打字时下面出下拉：名字对得上的会话马上出，停一下再出名字或邮箱对得上的同事（点了开私聊）和最新几条消息、文件，
+ * 最后一行去全部结果。
  * Enter 打开选中的那行，没选中就去搜索页。在搜索页时框里是当前的搜索词，去了别的页面就清空。
  * Ctrl+K 把光标放进来；Esc 先关下拉，再按一次放弃没搜的字并离开。
  */
@@ -59,6 +71,7 @@ export function TitleBarSearch() {
   const [text, setText] = useState(q)
   const [open, setOpen] = useState(false)
   const [activeKey, setActiveKey] = useState<string | null>(null)
+  const openChat = useOpenChat()
 
   // 地址变了（搜了别的词、后退、去了别的页面）框里跟着变
   const [lastQ, setLastQ] = useState(q)
@@ -91,6 +104,7 @@ export function TitleBarSearch() {
     queryFn: () => api<SearchPage>(`/api/search?q=${encodeURIComponent(paused)}&limit=${PEEK_LIMIT}`),
     enabled: showList && paused !== '',
   })
+  const colleagues = useColleagues(paused, showList && paused !== '', PEOPLE_LIMIT)
   // 还在等停顿或等服务器时不显示上一个词的结果，免得一闪一闪
   const waiting = paused !== words || peek.isPending
   const hits = !waiting && peek.data ? peek.data.results : []
@@ -102,9 +116,18 @@ export function TitleBarSearch() {
         (c) => c.title,
       )
     : []
+  // 已经在「会话」里出现的私聊对象不再列一遍
+  const shown = new Set(
+    me ? chats.filter((c) => c.conversation.type === 'dm').flatMap((c) => othersIn(c.conversation, me.id)) : [],
+  )
+  const people =
+    paused === words && colleagues.data && !colleagues.isPlaceholderData
+      ? colleagues.data.filter((p) => !shown.has(p.id))
+      : []
   const rows: Row[] = showList
     ? [
         ...chats.map((c) => ({ kind: 'chat' as const, ...c })),
+        ...people.map((person) => ({ kind: 'person' as const, person })),
         ...hits.map((hit) => ({ kind: 'hit' as const, hit })),
         { kind: 'all' as const },
       ]
@@ -120,7 +143,7 @@ export function TitleBarSearch() {
       ? t('titlebar.searching')
       : peek.isError
         ? t('errors.unknown')
-        : t('titlebar.found', { chats: chats.length, messages: hits.length })
+        : t('titlebar.found', { chats: chats.length, people: people.length, messages: hits.length })
 
   // 从侧栏点「搜索消息」进来、还没搜词时，光标直接放进框里
   useEffect(() => {
@@ -148,6 +171,18 @@ export function TitleBarSearch() {
 
   const choose = (row: Row) => {
     if (row.kind === 'all') return seeAll()
+    if (row.kind === 'person') {
+      // 和这个人开私聊（已经有就是原来那个）。打开了才收起下拉；没打开就留着，下拉里说一声
+      openChat.mutate([row.person.id], {
+        onSuccess: (conversation) => {
+          setOpen(false)
+          setText('')
+          input.current?.blur()
+          navigate(conversationPath(conversation))
+        },
+      })
+      return
+    }
     setOpen(false)
     setText('')
     input.current?.blur()
@@ -181,6 +216,7 @@ export function TitleBarSearch() {
           setText(e.target.value)
           setOpen(true)
           setActiveKey(null)
+          openChat.reset()
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => {
@@ -278,10 +314,35 @@ export function TitleBarSearch() {
                   </Fragment>
                 )
               }
+              if (row.kind === 'person') {
+                const p = row.person
+                return (
+                  <Fragment key={p.id}>
+                    {i === chats.length && (
+                      <li role="presentation" className="titlebar-results-group">
+                        {t('titlebar.people')}
+                      </li>
+                    )}
+                    {option(
+                      'titlebar-option-chat',
+                      <>
+                        <span className="titlebar-option-icon">
+                          <Avatar name={p.displayName} seed={p.id} size={24} src={p.avatarUrl} />
+                        </span>
+                        <span className="titlebar-option-text name-clip" title={p.displayName}>
+                          {p.displayName}
+                        </span>
+                        {/* 同名的人靠邮箱分清 */}
+                        <span className="titlebar-option-team name-clip">{p.email}</span>
+                      </>,
+                    )}
+                  </Fragment>
+                )
+              }
               if (row.kind === 'hit') {
                 return (
                   <Fragment key={row.hit.messageId}>
-                    {i === chats.length && (
+                    {i === chats.length + people.length && (
                       <li role="presentation" className="titlebar-results-group">
                         {t('titlebar.messages')}
                       </li>
@@ -292,6 +353,11 @@ export function TitleBarSearch() {
               }
               return (
                 <Fragment key="all">
+                  {openChat.isError && (
+                    <li role="alert" className="titlebar-results-note">
+                      {t('titlebar.openChatFailed')}
+                    </li>
+                  )}
                   {hits.length === 0 && (
                     <>
                       <li role="presentation" className="titlebar-results-group">

@@ -104,3 +104,26 @@
     display: none;
   }
 }
+
+/* 搜索页分两组：同事、消息和文件 */
+.search-group-title {
+  margin: 18px 0 8px;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+/* 同事那一行是按钮（点了开私聊），长得和消息结果一样 */
+.search-person {
+  width: 100%;
+  align-items: center;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-person:disabled {
+  cursor: progress;
+}

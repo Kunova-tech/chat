@@ -9,10 +9,11 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { SearchIcon } from '../ui/icons'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import '../styles/search.css'
+import { PeopleResults } from './PeopleResults'
 import { SearchHitContent } from './SearchHitContent'
 import { searchHitPath } from './searchHitPath'
 
-/** 搜索页：搜我所在的所有聊天和频道 */
+/** 搜索页：先列名字或邮箱对得上的同事，再列我所在的所有聊天和频道里的消息和文件 */
 export function SearchPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -79,6 +80,8 @@ export function SearchPage() {
         </form>
       )}
 
+      {q && <PeopleResults q={q} />}
+      {q && <h2 className="search-group-title">{t('search.messages')}</h2>}
       {results.error ? <ErrorNotice error={results.error} /> : null}
       {q && results.isPending && <p className="search-status">{t('common.loading')}</p>}
       {q && results.isSuccess && (

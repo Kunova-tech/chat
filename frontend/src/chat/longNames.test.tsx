@@ -162,7 +162,7 @@ describe('long names', () => {
 
   it('title bar option', async () => {
     await renderApp('/t/123/members', true)
-    const box = await screen.findByRole('combobox', { name: '搜索消息和文件名' })
+    const box = await screen.findByRole('combobox', { name: '搜索同事、消息和文件名' })
     fireEvent.focus(box)
     fireEvent.change(box, { target: { value: 'HONG' } })
     expectClipped(await findName('.titlebar-option-text'))

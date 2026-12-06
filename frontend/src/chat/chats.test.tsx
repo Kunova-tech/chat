@@ -334,6 +334,34 @@ describe('company chats', () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/search?q=hello'))).toBe(true)
   })
 
+  it('the search page lists matching colleagues; clicking one opens a chat with them', async () => {
+    const { handler } = backend()
+    const { fetchMock, router } = renderAt(`/search?q=${encodeURIComponent('李')}`, (url, init) => {
+      if (url === '/api/chats' && init?.method === 'POST') {
+        return { status: 201, body: conversation({ id: 'c9', memberIds: ['u1', 'u3'] }) }
+      }
+      return handler(url, init)
+    })
+
+    const people = await screen.findByRole('region', { name: '同事' })
+    const li = within(people).getByRole('button', { name: /李娜/ })
+    expect(li).toHaveTextContent('li@kunzz.example')
+    expect(within(people).queryByRole('button', { name: /王芳/ })).not.toBeInTheDocument()
+    fireEvent.click(li)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/c9'))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0])).toEqual({ userIds: ['u3'] })
+  })
+
+  it('the search page shows no colleague group when nobody matches', async () => {
+    const { handler } = backend()
+    renderAt('/search?q=hello', handler)
+
+    expect(await screen.findByRole('heading', { name: '消息和文件' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('没有找到'))
+    expect(screen.queryByRole('region', { name: '同事' })).not.toBeInTheDocument()
+  })
+
   it('the old team search address goes to the global search', async () => {
     const { handler } = backend({ teams: [team()] })
     const { router } = renderAt('/t/t1/search?q=hi', handler)
