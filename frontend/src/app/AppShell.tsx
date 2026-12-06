@@ -17,6 +17,8 @@ import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import { usePushSubscriptionRefresh } from '../notifications/push'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
+import { MobileShell } from './mobile/MobileShell'
+import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
@@ -37,6 +39,7 @@ export function AppShell() {
   usePushSubscriptionRefresh()
   useDesktopIntegration(teams.data ?? [])
   const navigate = useNavigate()
+  const mobile = useMobileShell()
 
   // Ctrl+K / ⌘K：到搜索页（搜所有聊天和频道）。桌面版顶部有搜索框，由它自己处理（把光标放进框里）
   useEffect(() => {
@@ -50,6 +53,9 @@ export function AppShell() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
+
+  // 手机（窄屏且不是桌面版）：换成 Teams 手机版那样的外框
+  if (mobile) return <MobileShell teams={teams.data ?? []} current={current} />
 
   const hasSidebar = inChats || current !== undefined
   return (

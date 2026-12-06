@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { useMe, useUpdateMe } from '../api/account'
 import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
@@ -14,6 +16,12 @@ export function ProfilePage() {
   const prefs = useUpdateMe()
   const theme = useChosenTheme()
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
+  const { hash } = useLocation()
+
+  // 手机头像菜单的「通知」打开 /profile#notifications：直接滚到通知那一节
+  useEffect(() => {
+    if (hash === '#notifications') document.getElementById('notifications')?.scrollIntoView?.({ block: 'start' })
+  }, [hash])
 
   const chooseLang = (next: Lang) => {
     void setLanguage(next)

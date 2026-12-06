@@ -1,0 +1,445 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation, Me, Team } from '../../api/types'
+import i18n from '../../i18n'
+import { stubViewport } from '../../test/media'
+import { renderAt } from '../../test/render'
+import { initialOpen } from '../../teams/teamsOpenState'
+import { mobileScreen } from './screens'
+
+// 手机外框（宽度 ≤ 760px 且不是桌面版）：顶部栏、底部「聊天 / 团队 / 更多」、头像菜单、团队页、更多页
+
+const me = (patch: Partial<Me> = {}): Me => ({
+  id: 'u1',
+  email: 'ana@kunzz.example',
+  displayName: 'Ana',
+  companyName: 'Kunzz',
+  role: 'employee',
+  locale: 'zh-CN',
+  theme: 'system',
+  policyAccepted: true,
+  avatarUrl: null,
+  ...patch,
+})
+
+const conversation = (patch: Partial<Conversation>): Conversation => ({
+  id: 'x',
+  teamId: null,
+  type: 'dm',
+  name: null,
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 0,
+  lastReadSeq: 0,
+  unreadCount: 0,
+  lastMessageAt: null,
+  memberIds: ['u1', 'u2'],
+  mentionCount: 0,
+  pinned: false,
+  notifyLevel: 'all',
+  ...patch,
+})
+
+const people = [
+  { id: 'u1', displayName: 'Ana', email: 'ana@kunzz.example', avatarUrl: null, active: true },
+  { id: 'u2', displayName: '王芳', email: 'wang@kunzz.example', avatarUrl: null, active: true },
+  { id: 'u3', displayName: '李娜', email: 'li@kunzz.example', avatarUrl: null, active: true },
+]
+
+const team = (patch: Partial<Team> = {}): Team => ({ id: 't1', name: 'IT', role: 'member', memberCount: 2, ...patch })
+const general = conversation({ id: 'c1', teamId: 't1', type: 'channel', name: 'General', isDefault: true })
+
+interface Backend {
+  me?: Me
+  teams?: Team[]
+  chats?: Conversation[]
+  /** 团队 id -> 频道 */
+  channels?: Record<string, Conversation[]>
+}
+
+function backend(opts: Backend = {}) {
+  const teams = opts.teams ?? [team()]
+  const channels = opts.channels ?? { t1: [general] }
+  return (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const u = new URL(url, 'http://x')
+    if (url === '/api/me') return { status: 200, body: opts.me ?? me() }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/auth/logout') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams' && method === 'GET') return { status: 200, body: teams }
+    if (url === '/api/chats' && method === 'GET') return { status: 200, body: opts.chats ?? [] }
+    if (url === '/api/presence') return { status: 200, body: [] }
+    if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
+      const ids = u.searchParams.get('ids')!.split(',')
+      return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
+    }
+    if (u.pathname === '/api/users') return { status: 200, body: people.filter((p) => p.id !== 'u1') }
+    const conv = /^\/api\/teams\/([^/]+)\/conversations/.exec(url)
+    if (conv) return { status: 200, body: channels[conv[1]] ?? [] }
+    if (/^\/api\/teams\/[^/]+\/members/.test(url)) return { status: 200, body: [] }
+    if (url.startsWith('/api/conversations/') && url.includes('/messages') && method === 'GET') {
+      return { status: 200, body: { messages: [], hasMore: false, syncSeq: 0 } }
+    }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+}
+
+const tabBar = () => screen.findByRole('navigation', { name: '主导航' })
+
+beforeEach(async () => {
+  await i18n.changeLanguage('zh')
+  localStorage.clear()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('mobile shell', () => {
+  it('mobileShowsTabBarNotRail', async () => {
+    stubViewport(true)
+    renderAt(
+      '/chat',
+      backend({ chats: [conversation({ id: 'd1', unreadCount: 2 })], channels: { t1: [{ ...general, unreadCount: 3 }] } }),
+    )
+    const nav = await tabBar()
+    await waitFor(() => expect(within(nav).getByRole('link', { name: '聊天 条未读' })).toHaveAttribute('aria-current', 'page'))
+    await waitFor(() => expect(within(nav).getByRole('link', { name: '团队 条未读' })).toHaveTextContent('3'))
+    expect(within(nav).getByRole('link', { name: '更多' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '聊天和团队' })).not.toBeInTheDocument()
+  })
+
+  it('conversationHidesBars', async () => {
+    stubViewport(true)
+    renderAt('/chat/c/d1', backend({ chats: [conversation({ id: 'd1' })] }))
+    expect(await screen.findByRole('heading', { level: 1, name: '王芳' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '打开我的菜单' })).not.toBeInTheDocument()
+  })
+
+  it('desktopWidthKeepsTheRail', async () => {
+    stubViewport(false)
+    renderAt('/chat', backend())
+    expect(await screen.findByRole('navigation', { name: '聊天和团队' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it('crossingBreakpointKeepsTheConversation', async () => {
+    const media = stubViewport(true)
+    const { router } = renderAt('/chat/c/d1', backend({ chats: [conversation({ id: 'd1' })] }))
+    const box = await screen.findByPlaceholderText('发消息给 王芳')
+    fireEvent.change(box, { target: { value: '草稿' } })
+    act(() => media.setMobile(false))
+    expect(await screen.findByRole('navigation', { name: '聊天和团队' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/chat/c/d1')
+    expect(await screen.findByPlaceholderText('发消息给 王芳')).toHaveValue('草稿')
+  })
+
+  it('mobileScreenRules', () => {
+    expect(mobileScreen('/chat')).toEqual({ kind: 'tab', tab: 'chats', titleKey: 'mobile.tabs.chats' })
+    expect(mobileScreen('/teams')).toEqual({ kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' })
+    expect(mobileScreen('/more')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' })
+    expect(mobileScreen('/search')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'search.title' })
+    expect(mobileScreen('/chat/c/d1')).toEqual({ kind: 'conversation' })
+    expect(mobileScreen('/t/t1/c/c1')).toEqual({ kind: 'conversation' })
+    expect(mobileScreen('/t/t1/members')).toEqual({ kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' })
+    expect(mobileScreen('/profile')).toEqual({ kind: 'sub', titleKey: 'profile.title', back: '/chat' })
+    expect(mobileScreen('/admin')).toEqual({ kind: 'sub', titleKey: 'admin.title', back: '/more' })
+  })
+})
+
+describe('me drawer', () => {
+  const openDrawer = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: '打开我的菜单' }))
+    return screen.findByRole('dialog', { name: '我的菜单' })
+  }
+
+  it('avatarOpensMeDrawerWithEverythingTheRailHad', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend({ me: me({ role: 'superadmin' }) }))
+    const drawer = await openDrawer()
+    expect(within(drawer).getByText('Ana')).toBeInTheDocument()
+    expect(within(drawer).getByRole('link', { name: '个人资料' })).toHaveAttribute('href', '/profile')
+    expect(within(drawer).getByRole('link', { name: '通知' })).toHaveAttribute('href', '/profile#notifications')
+    expect(within(drawer).getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+    expect(within(drawer).getByRole('button', { name: /深浅色/ })).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: '中文' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(drawer).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(drawer).getByRole('button', { name: '退出登录' })).toBeInTheDocument()
+  })
+
+  it('employeeDoesNotSeeAdminInDrawer', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend())
+    const drawer = await openDrawer()
+    expect(within(drawer).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
+  })
+
+  it('drawerLanguageSwitchesTheTabs', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend())
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: 'English' }))
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+  })
+
+  it('drawerLinkClosesTheDrawer', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/chat', backend())
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('link', { name: '个人资料' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
+    expect(screen.queryByRole('dialog', { name: '我的菜单' })).not.toBeInTheDocument()
+  })
+
+  it('drawerSignOutGoesToLogin', async () => {
+    stubViewport(true)
+    const { router, fetchMock } = renderAt('/chat', backend())
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: '退出登录' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true)
+  })
+})
+
+describe('profile notifications anchor', () => {
+  it('notificationsLinkScrollsToTheSection', async () => {
+    stubViewport(true)
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    renderAt('/profile#notifications', backend())
+    await waitFor(() => expect(scroll).toHaveBeenCalled())
+    expect(scroll.mock.contexts[0]).toHaveAttribute('id', 'notifications')
+  })
+})
+
+describe('chats tab', () => {
+  const chatLinks = () =>
+    screen
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href'))
+      .filter((href) => href?.startsWith('/chat/c/'))
+
+  const threeChats = [
+    conversation({ id: 'd1', unreadCount: 2, lastMessageAt: '2026-12-06T03:00:00Z' }),
+    conversation({ id: 'd2', memberIds: ['u1', 'u3'], lastMessageAt: '2026-12-06T02:00:00Z' }),
+    conversation({ id: 'g1', type: 'group', memberIds: ['u1', 'u2', 'u3'], lastMessageAt: '2026-12-06T01:00:00Z' }),
+  ]
+
+  it('chatFiltersNarrowTheList', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend({ chats: threeChats }))
+    const filters = await screen.findByRole('group', { name: '筛选聊天' })
+    await waitFor(() => expect(chatLinks()).toEqual(['/chat/c/d1', '/chat/c/d2', '/chat/c/g1']))
+    expect(within(filters).getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(filters).getByRole('button', { name: '未读' }))
+    expect(chatLinks()).toEqual(['/chat/c/d1'])
+    fireEvent.click(within(filters).getByRole('button', { name: '群聊' }))
+    expect(chatLinks()).toEqual(['/chat/c/g1'])
+    fireEvent.click(within(filters).getByRole('button', { name: '全部' }))
+    expect(chatLinks()).toHaveLength(3)
+  })
+
+  it('filterWithNoMatchSaysSo', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend({ chats: [conversation({ id: 'd2' })] }))
+    const filters = await screen.findByRole('group', { name: '筛选聊天' })
+    fireEvent.click(within(filters).getByRole('button', { name: '未读' }))
+    expect(screen.getByText('没有符合的聊天')).toBeInTheDocument()
+    expect(screen.queryByText('还没有聊天。点「新聊天」找同事聊天。')).not.toBeInTheDocument()
+  })
+
+  it('fabOpensNewChat', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend())
+    const buttons = await screen.findAllByRole('button', { name: '新聊天' })
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]).toHaveClass('chat-fab')
+    fireEvent.click(buttons[0])
+    expect(screen.getByLabelText('搜索同事（名字或邮箱）')).toBeInTheDocument()
+  })
+})
+
+describe('teams tab', () => {
+  const random = conversation({ id: 'c2', teamId: 't1', type: 'channel', name: 'Random', pinned: true })
+  const sales = team({ id: 't2', name: 'Sales' })
+  const salesGeneral = conversation({ id: 'c9', teamId: 't2', type: 'channel', name: 'Leads', isDefault: true })
+  const channelLinks = () =>
+    screen
+      .getAllByRole('link')
+      .filter((a) => a.getAttribute('href')?.startsWith('/t/'))
+      .map((a) => a.textContent)
+
+  it('teamsTabListsTeamsAndChannels', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend({ channels: { t1: [general, random] } }))
+    // 只有一个团队：默认展开
+    expect(await screen.findByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+    await waitFor(() => expect(channelLinks()).toEqual(['Random', 'General']))
+  })
+
+  it('teamsCollapseAndExpand', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend({ teams: [team(), sales], channels: { t1: [general], t2: [{ ...salesGeneral, unreadCount: 1 }] } }))
+    // 两个团队：有未读的展开，其余收起
+    expect(await screen.findByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
+    const itTeam = screen.getByRole('button', { name: /^IT/, expanded: false })
+    fireEvent.click(itTeam)
+    expect(screen.getByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+    await waitFor(() => expect(channelLinks()).toContain('General'))
+    expect(JSON.parse(localStorage.getItem('chat:mobile:open-teams')!)).toEqual(expect.arrayContaining(['t1', 't2']))
+  })
+
+  it('teamActionsSheet', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend())
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '「IT」的更多操作' })
+    expect(within(sheet).getByRole('link', { name: '成员' })).toHaveAttribute('href', '/t/t1/members')
+    expect(within(sheet).getByRole('button', { name: '浏览频道' })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: '新建频道' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('link', { name: '管理团队' })).not.toBeInTheDocument()
+  })
+
+  it('teamActionsSheetForTeamLeadsAndAdmins', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend({ me: me({ role: 'superadmin' }), teams: [team({ role: 'admin' })] }))
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '「IT」的更多操作' })
+    expect(within(sheet).getByRole('button', { name: '新建频道' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/admin?tab=teams')
+  })
+
+  it('teamsTabWithoutTeamsExplains', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend({ teams: [] }))
+    expect(await screen.findByText('你还没有加入任何团队。团队由管理员添加。')).toBeInTheDocument()
+  })
+
+  it('teamsOpenStateSurvivesBrokenStorage', async () => {
+    stubViewport(true)
+    // 只让「团队展开状态」那一项读写出错（别的设置有自己的处理，这里只测团队页）
+    const realGet = Storage.prototype.getItem
+    const realSet = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (key === 'chat:mobile:open-teams') throw new Error('blocked')
+      return realGet.call(this, key)
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === 'chat:mobile:open-teams') throw new Error('blocked')
+      realSet.call(this, key, value)
+    })
+    renderAt('/teams', backend())
+    fireEvent.click(await screen.findByRole('button', { name: /^IT/, expanded: true }))
+    expect(screen.getByRole('button', { name: /^IT/, expanded: false })).toBeInTheDocument()
+  })
+
+  it('channelBackGoesToTeamsExpanded', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/t/t1/c/c1', backend({ teams: [team(), sales], channels: { t1: [general], t2: [salesGeneral] } }))
+    fireEvent.click(await screen.findByRole('link', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/teams?open=t1'))
+    expect(await screen.findByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Sales/, expanded: false })).toBeInTheDocument()
+  })
+
+  it('teamHomeOnMobileGoesToTeams', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/t/t1', backend())
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/teams?open=t1'))
+  })
+
+  it('teamsOnDesktopGoesToChats', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/teams', backend())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+  })
+
+  it('initialOpenRules', () => {
+    const t1 = team()
+    const t2 = sales
+    expect([...initialOpen([t1], {}, null)]).toEqual(['t1'])
+    expect([...initialOpen([t1, t2], { t2: 3 }, null)]).toEqual(['t2'])
+    expect([...initialOpen([t1, t2], {}, ['t2', 'gone'])]).toEqual(['t2'])
+    expect([...initialOpen([t1, t2], {}, [], 't1')]).toEqual(['t1'])
+  })
+})
+
+describe('more tab', () => {
+  it('moreTabHasSearchAndAdminForAdmins', async () => {
+    stubViewport(true)
+    renderAt('/more', backend({ me: me({ role: 'superadmin' }) }))
+    const list = await screen.findByRole('list', { name: '更多' })
+    expect(within(list).getByRole('link', { name: '搜索' })).toHaveAttribute('href', '/search')
+    expect(within(list).getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+  })
+
+  it('moreTabHidesAdminForEmployees', async () => {
+    stubViewport(true)
+    renderAt('/more', backend())
+    const list = await screen.findByRole('list', { name: '更多' })
+    expect(within(list).getByRole('link', { name: '搜索' })).toBeInTheDocument()
+    expect(within(list).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
+  })
+
+  it('searchKeepsMoreTabActive', async () => {
+    stubViewport(true)
+    renderAt('/search', backend())
+    const nav = await tabBar()
+    expect(within(nav).getByRole('link', { name: '更多' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('subPageShowsBack', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/members', backend())
+    expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams')
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it('moreOnDesktopGoesToChats', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/more', backend())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+  })
+})
+
+describe('status bar colour', () => {
+  it('themeColorFollowsTheTheme', async () => {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.append(meta)
+    const { applyTheme } = await import('../../lib/theme')
+    applyTheme('light')
+    expect(meta.content).toBe('#f4f5fa')
+    applyTheme('dark')
+    expect(meta.content).toBe('#0c1628')
+    meta.remove()
+  })
+})
+
+describe('safe areas only in the mobile shell', () => {
+  const viewportMeta = () => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'viewport'
+      meta.content = 'width=device-width, initial-scale=1.0'
+      document.head.append(meta)
+    }
+    return meta
+  }
+
+  it('viewportFitCoverOnlyWithMobileShell', async () => {
+    const meta = viewportMeta()
+    const media = stubViewport(true)
+    renderAt('/chat', backend())
+    await tabBar()
+    expect(meta.content).toContain('viewport-fit=cover')
+    act(() => media.setMobile(false))
+    expect(await screen.findByRole('navigation', { name: '聊天和团队' })).toBeInTheDocument()
+    expect(meta.content).not.toContain('viewport-fit=cover')
+    expect(meta.content).toContain('width=device-width')
+  })
+})

@@ -6,19 +6,14 @@ import { useChats } from '../api/chats'
 import { conversationPath, useConversations, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
+import { byRecent, byChannelOrder, canCreateChannel, CHAT_FILTERS, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
-
-const byRecent = (a: Conversation, b: Conversation) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
 
 /** 页面别处（比如「聊天」首页的空白提示）要打开「新聊天」时发这个事件，侧栏的聊天列表接住 */
 export const NEW_CHAT_EVENT = 'chat:new-chat'
-
-/** 负责人和公司管理员（自己也在团队里）能建频道；成员只能浏览和加入公开频道 */
-const canCreateChannel = (team: Team, meRole: string | undefined) =>
-  team.role === 'admin' || (team.role !== null && meRole === 'superadmin')
 
 /** 团队侧栏里的频道列表（团队只放频道）。手机上作为团队首页单独显示 */
 export function ConversationList({ team }: { team: Team }) {
@@ -31,7 +26,7 @@ export function ConversationList({ team }: { team: Team }) {
   const pinned = all.filter((c) => c.pinned).sort(byRecent)
   const channels = all
     .filter((c) => !c.pinned && c.type === 'channel')
-    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || (a.name ?? '').localeCompare(b.name ?? ''))
+    .sort(byChannelOrder)
 
   return (
     <div className="convo-list">
@@ -79,15 +74,17 @@ export function ConversationList({ team }: { team: Team }) {
  * 「聊天」侧栏：我所有的私聊和小群，最近有消息的在上面，顶上「新聊天」按钮。手机上作为聊天首页单独显示。
  * listenForNew：接住页面别处发来的「打开新聊天」（只让侧栏那一份接，免得手机上开两个框）
  */
-export function ChatList({ listenForNew = false }: { listenForNew?: boolean }) {
+export function ChatList({ listenForNew = false, mobile = false }: { listenForNew?: boolean; mobile?: boolean }) {
   const { t } = useTranslation()
   const chats = useChats()
   const [open, setOpen] = useState(false)
+  const [filter, setFilter] = useState<ChatFilter>('all')
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
   const all = chats.data ?? []
-  const pinned = all.filter((c) => c.pinned).sort(byRecent)
-  const list = all.filter((c) => !c.pinned).sort(byRecent)
+  const shown = mobile ? all.filter(CHAT_FILTERS[filter]) : all
+  const pinned = shown.filter((c) => c.pinned).sort(byRecent)
+  const list = shown.filter((c) => !c.pinned).sort(byRecent)
 
   useEffect(() => {
     if (!listenForNew) return
@@ -98,10 +95,31 @@ export function ChatList({ listenForNew = false }: { listenForNew?: boolean }) {
 
   return (
     <div className="convo-list">
-      <button type="button" className="btn btn-primary chat-new" onClick={() => setOpen(true)}>
-        <PlusIcon width={16} height={16} />
-        {t('chats.new')}
-      </button>
+      {mobile ? (
+        <>
+          <div className="chat-filters" role="group" aria-label={t('mobile.filter.label')}>
+            {(Object.keys(CHAT_FILTERS) as ChatFilter[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className="chat-filter"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+              >
+                {t(`mobile.filter.${key}`)}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="chat-fab" aria-label={t('chats.new')} title={t('chats.new')} onClick={() => setOpen(true)}>
+            <PencilIcon />
+          </button>
+        </>
+      ) : (
+        <button type="button" className="btn btn-primary chat-new" onClick={() => setOpen(true)}>
+          <PlusIcon width={16} height={16} />
+          {t('chats.new')}
+        </button>
+      )}
       <PinnedSection list={pinned} />
       <section aria-labelledby={headingId}>
         <div className="convo-section-head">
@@ -111,6 +129,8 @@ export function ChatList({ listenForNew = false }: { listenForNew?: boolean }) {
           <button type="button" className="convo-empty" onClick={() => setOpen(true)}>
             {t('chats.empty')}
           </button>
+        ) : shown.length === 0 && chats.isSuccess ? (
+          <p className="convo-empty">{t('mobile.filter.none')}</p>
         ) : (
           <ul>
             {list.map((c) => (
@@ -145,7 +165,8 @@ function PinnedSection({ list }: { list: Conversation[] }) {
   )
 }
 
-function ConversationItem({ conversation: c }: { conversation: Conversation }) {
+/** pinMark：在名字后面画个图钉（手机「团队」页里置顶的频道和其他频道排在一起，靠它区分） */
+export function ConversationItem({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
   const { t } = useTranslation()
   const me = useMe().data
   const members = usePeopleMap(c.teamId)
@@ -178,6 +199,11 @@ function ConversationItem({ conversation: c }: { conversation: Conversation }) {
           {title}
           {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: online ? t('chat.online') : t('chat.offline') })}</span>}
         </span>
+        {pinMark && (
+          <span className="convo-pin" title={t('chat.pinned')}>
+            <PinIcon width={13} height={13} />
+          </span>
+        )}
         {muted && (
           <span className="convo-muted" title={t('chat.muted')}>
             <BellOffIcon width={14} height={14} />

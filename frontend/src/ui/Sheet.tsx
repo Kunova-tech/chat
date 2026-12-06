@@ -1,0 +1,48 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+
+interface Props {
+  open: boolean
+  onClose: () => void
+  /** left：从左边滑出的抽屉（头像菜单）；bottom：从底部升起的操作列表（团队的 ⋯） */
+  side: 'left' | 'bottom'
+  /** 读屏软件念的名字 */
+  label: string
+  children: ReactNode
+}
+
+/**
+ * 手机上的弹出层。和 ui/Dialog.tsx 一样用原生 <dialog>：自带焦点限制、Esc 关闭，关闭后焦点回到打开它的按钮。
+ * 点背景也关
+ */
+export function Sheet({ open, onClose, side, label, children }: Props) {
+  const ref = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    if (open && !dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal()
+      else dialog.setAttribute('open', '')
+    }
+    if (!open && dialog.open) {
+      if (typeof dialog.close === 'function') dialog.close()
+      else dialog.removeAttribute('open')
+    }
+  }, [open])
+
+  return (
+    <dialog
+      ref={ref}
+      className={`sheet sheet-${side}`}
+      aria-label={label}
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose()
+      }}
+    >
+      {open && <div className="sheet-body">{children}</div>}
+    </dialog>
+  )
+}

@@ -7,21 +7,24 @@ import { Button } from '../ui/Button'
 import { ChatList, NEW_CHAT_EVENT } from './ConversationList'
 import { lastOpened } from './lastOpened'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 
 /**
  * 「聊天」首页（/chat）。电脑上：左边侧栏是聊天列表，这里直接打开上次看的聊天
  * （没有就打开最近的）；
- * 一个聊天都没有时提示开一个新聊天。手机上侧栏隐藏，这里显示聊天列表
+ * 一个聊天都没有时提示开一个新聊天。窄屏时侧栏隐藏，这里显示聊天列表：
+ * 手机外框里带筛选和浮动的「新聊天」；桌面版窗口拉窄时（没有手机外框）还是原来的列表
  */
 export function ChatsPage() {
   const { t } = useTranslation()
-  const mobile = useMediaQuery(MOBILE)
+  const narrow = useMediaQuery(MOBILE)
+  const mobile = useMobileShell()
   const chats = useChats()
 
-  if (mobile) {
+  if (narrow) {
     return (
       <div className="chat-home-mobile">
-        <ChatList />
+        <ChatList mobile={mobile} listenForNew={mobile} />
       </div>
     )
   }

@@ -19,7 +19,8 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UT
 export function NotificationSettings() {
   const { t } = useTranslation()
   return (
-    <section className="profile-section" aria-labelledby="notifications-title">
+    // id：手机头像菜单里的「通知」链接到 /profile#notifications，滚到这里
+    <section className="profile-section" id="notifications" aria-labelledby="notifications-title">
       <h2 className="profile-section-title" id="notifications-title">
         {t('notifications.title')}
       </h2>

@@ -20,8 +20,13 @@ export function resolveTheme(theme: Theme | null | undefined): Resolved {
   return theme === 'light' ? 'light' : 'dark'
 }
 
+/** 手机浏览器顶部状态栏、装到主屏幕后的标题栏颜色：和页面底色一样（tokens.css 的 --night） */
+const THEME_COLOR: Record<Resolved, string> = { dark: '#0c1628', light: '#f4f5fa' }
+
 function render() {
-  document.documentElement.dataset.theme = resolveTheme(chosen)
+  const resolved = resolveTheme(chosen)
+  document.documentElement.dataset.theme = resolved
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[resolved])
   for (const listener of listeners) listener()
 }
 

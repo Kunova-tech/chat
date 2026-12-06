@@ -201,6 +201,27 @@ export const zh = {
       roleChanged: '已把 {{name}} 设为{{role}}',
     },
   },
+  // 手机外框（app/mobile/）
+  mobile: {
+    openMenu: '打开我的菜单',
+    teams: {
+      none: '你还没有加入任何团队。团队由管理员添加。',
+      actions: '「{{name}}」的更多操作',
+      manage: '管理团队',
+    },
+    filter: { label: '筛选聊天', all: '全部', unread: '未读', group: '群聊', none: '没有符合的聊天' },
+    me: {
+      title: '我的菜单',
+      profile: '个人资料',
+      notifications: '通知',
+      theme: '深浅色',
+      dark: '深色',
+      light: '浅色',
+      language: '语言',
+      admin: '管理后台',
+    },
+    tabs: { label: '主导航', chats: '聊天', teams: '团队', more: '更多' },
+  },
   chats: {
     title: '聊天',
     lead: '和公司里的任何同事私聊，或者建小群',

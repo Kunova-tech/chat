@@ -15,6 +15,8 @@ import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { SetPasswordPage } from './auth/SetPasswordPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
+import { TeamsPage } from './teams/TeamsPage'
+import { MorePage } from './app/mobile/MorePage'
 import { ProfilePage } from './profile/ProfilePage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
 
@@ -40,6 +42,9 @@ export const routes: RouteObject[] = [
           { path: '/chat', element: <ChatsPage /> },
           { path: '/chat/c/:conversationId', element: <ConversationPage /> },
           { path: '/search', element: <SearchPage /> },
+          // 只有手机外框里有（底部「团队」标签），电脑上跳回「聊天」
+          { path: '/teams', element: <TeamsPage /> },
+          { path: '/more', element: <MorePage /> },
           { path: '/profile', element: <ProfilePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },
           {

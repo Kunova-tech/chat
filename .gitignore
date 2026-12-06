@@ -26,3 +26,6 @@ data/
 !.vscode/settings.json
 .DS_Store
 Thumbs.db
+
+# 设计讨论时的模型图（brainstorming 工具生成）
+.superpowers/
