@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(IntegrationTest.Infra.class)
 public abstract class IntegrationTest {
 
-    public static final String PASSWORD = "correct-horse-battery";
+    public static final String PASSWORD = "Correct-horse-battery";
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Infra {

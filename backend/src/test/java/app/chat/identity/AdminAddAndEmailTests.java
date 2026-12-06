@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 class AdminAddAndEmailTests extends IntegrationTest {
 
-    private static final String NEW_PASSWORD = "brand-new-password";
+    private static final String NEW_PASSWORD = "Brand-new-password";
 
     @Autowired
     JdbcClient jdbc;

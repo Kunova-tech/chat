@@ -9,6 +9,7 @@ import { fieldError } from '../lib/errors'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PasswordField } from '../ui/Field'
 import { AuthLayout, PanelHeading } from './AuthLayout'
+import { passwordProblem } from './passwordRule'
 
 export function ResetPasswordPage() {
   const { t } = useTranslation()
@@ -20,6 +21,9 @@ export function ResetPasswordPage() {
 
   const expired = !token || (mutation.error instanceof ApiError && mutation.error.code === 'token_invalid')
   const mismatch = confirm.length > 0 && confirm !== password
+  const problem = passwordProblem(password)
+  // 开始输第二遍了才提示第一遍哪里不符合，免得一打字就报错
+  const ruleError = confirm.length > 0 && problem ? t(`errors.field.${problem}`) : undefined
 
   if (expired) {
     return (
@@ -50,7 +54,7 @@ export function ResetPasswordPage() {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          error={fieldError(mutation.error, 'password', t)}
+          error={fieldError(mutation.error, 'password', t) ?? ruleError}
           autoFocus
         />
         <PasswordField
@@ -64,7 +68,7 @@ export function ResetPasswordPage() {
           type="submit"
           block
           busy={mutation.isPending}
-          disabled={password.length < 10 || confirm !== password}
+          disabled={problem !== undefined || confirm !== password}
         >
           {t('auth.reset.submit')}
         </Button>

@@ -158,10 +158,10 @@ class LoginFlowTests extends IntegrationTest {
         assertThat(forgot(email).status()).isEqualTo(202);
         assertThat(mail.to(email)).hasSize(1);
         var reset = client().post("/api/auth/password/reset", Map.of("token", mail.lastToken(email),
-            "password", "brand-new-password"));
+            "password", "Brand-new-password"));
         assertThat(reset.status()).isEqualTo(204);
         var after = client();
-        assertThat(login(after, email, "brand-new-password").status()).isEqualTo(200);
+        assertThat(login(after, email, "Brand-new-password").status()).isEqualTo(200);
         assertThat(after.get("/api/me").json().path("id").asString()).isEqualTo(kunzzId.toString());
     }
 
@@ -231,7 +231,7 @@ class LoginFlowTests extends IntegrationTest {
                 """)
             .param("id", id).update();
 
-        var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "my-own-password-1"));
+        var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "My-own-password-1"));
 
         assertThat(reset.status()).isEqualTo(204);
         var state = jdbc.sql("""
@@ -239,7 +239,7 @@ class LoginFlowTests extends IntegrationTest {
                 """)
             .param("id", id).query(Boolean.class).single();
         assertThat(state).isFalse();
-        assertThat(login(client(), email, "my-own-password-1").status()).isEqualTo(200);
+        assertThat(login(client(), email, "My-own-password-1").status()).isEqualTo(200);
     }
 
     @Test

@@ -25,7 +25,7 @@ export const en: Messages = {
     email: 'Email',
     emailPlaceholder: 'name@company.com',
     password: 'Password',
-    passwordHint: 'At least 10 characters',
+    passwordHint: 'At least 6 characters, with upper- and lowercase letters',
     newPassword: 'New password',
     showPassword: 'Show password',
     hidePassword: 'Hide password',
@@ -169,7 +169,8 @@ export const en: Messages = {
       invalid_email: 'This doesn’t look like an email',
       length: 'Wrong length',
       invalid: 'This isn’t in the right format',
-      password_short: 'Use at least 10 characters',
+      password_short: 'Use at least 6 characters',
+      password_case: 'Use both upper- and lowercase letters',
     },
   },
   teams: {

@@ -58,6 +58,7 @@ export function fieldError(error: unknown, field: string, t: TFunction): string 
   const code = error.fields[field]
   if (!code) return undefined
   if (field === 'password' && code === 'length') return t('errors.field.password_short')
+  if (field === 'password' && code === 'invalid') return t('errors.field.password_case')
   return t(`errors.field.${code}`, { defaultValue: t('errors.unknown') })
 }
 

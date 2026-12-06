@@ -19,6 +19,13 @@ final class Dtos {
      */
     static final String NO_CONTROL_CHARS = "[^\\p{Cc}\\p{Zl}\\p{Zp}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]*";
 
+    /**
+     * 新密码的规则：6–128 字（长度由 @Size 管），至少有一个大写和一个小写英文字母（这条正则管）。
+     * 设密码链接、重设密码、自己改密码都用这条；前端 auth/passwordRule.ts 照着同样的规则检查。
+     * 不符合时字段错误码是 invalid（长度不够是 length）。
+     */
+    static final String PASSWORD_RULE = "(?s)(?=.*[a-z])(?=.*[A-Z]).*";
+
     /** 新人申请（不填公司）。真名和邮箱先去掉前后空格再检查，真名 1–80 字、不能有控制字符。 */
     record ApplyRequest(
         @NotBlank @Size(max = 80) @Pattern(regexp = NO_CONTROL_CHARS) String displayName,
@@ -49,7 +56,8 @@ final class Dtos {
     }
 
     /** 用重设链接设新密码。toString 不带令牌和密码，免得不小心打进日志。 */
-    record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 10, max = 128) String password) {
+    record ResetPasswordRequest(@NotBlank String token,
+                                @NotBlank @Size(min = 6, max = 128) @Pattern(regexp = PASSWORD_RULE) String password) {
 
         @Override
         public String toString() {
@@ -58,7 +66,7 @@ final class Dtos {
     }
 
     record ChangePasswordRequest(@NotBlank String currentPassword,
-                                 @NotBlank @Size(min = 10, max = 128) String newPassword) {
+                                 @NotBlank @Size(min = 6, max = 128) @Pattern(regexp = PASSWORD_RULE) String newPassword) {
     }
 
     /** 打开设密码链接时先查它还有没有效（不会用掉它）。toString 不带令牌。 */
@@ -74,9 +82,9 @@ final class Dtos {
     record SetPasswordLink(String displayName) {
     }
 
-    /** 用设密码链接设密码，成功后直接登录。密码规则和重设密码一样（10–128 字）。toString 不带令牌和密码。 */
+    /** 用设密码链接设密码，成功后直接登录。密码规则见 PASSWORD_RULE。toString 不带令牌和密码。 */
     record SetPasswordRequest(@NotBlank @Size(max = 128) String token,
-                              @NotBlank @Size(min = 10, max = 128) String password) {
+                              @NotBlank @Size(min = 6, max = 128) @Pattern(regexp = PASSWORD_RULE) String password) {
 
         @Override
         public String toString() {

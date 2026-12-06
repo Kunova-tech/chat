@@ -164,16 +164,16 @@ class AccountFlowTests extends IntegrationTest {
 
         assertThat(client().post("/api/auth/password/forgot", Map.of("email", email)).status()).isEqualTo(202);
         var token = mail.lastToken(email);
-        var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "brand-new-password"));
+        var reset = client().post("/api/auth/password/reset", Map.of("token", token, "password", "Brand-new-password"));
 
         assertThat(reset.status()).isEqualTo(204);
         assertThat(laptop.get("/api/me").status()).isEqualTo(401);
         assertThat(phone.get("/api/me").status()).isEqualTo(401);
         assertThat(client().post("/api/auth/login", Map.of("email", email, "password", PASSWORD)).status())
             .isEqualTo(401);
-        assertThat(client().post("/api/auth/login", Map.of("email", email, "password", "brand-new-password")).status())
+        assertThat(client().post("/api/auth/login", Map.of("email", email, "password", "Brand-new-password")).status())
             .isEqualTo(200);
-        assertThat(client().post("/api/auth/password/reset", Map.of("token", token, "password", "again-new-password"))
+        assertThat(client().post("/api/auth/password/reset", Map.of("token", token, "password", "Again-new-password"))
             .status()).isEqualTo(410);
     }
 
@@ -195,11 +195,11 @@ class AccountFlowTests extends IntegrationTest {
         phone.post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
 
         var wrong = laptop.post("/api/me/password",
-            Map.of("currentPassword", "not-my-password", "newPassword", "another-password-2"));
+            Map.of("currentPassword", "not-my-password", "newPassword", "Another-password-2"));
         assertThat(wrong.code()).isEqualTo("wrong_password");
 
         var changed = laptop.post("/api/me/password",
-            Map.of("currentPassword", PASSWORD, "newPassword", "another-password-2"));
+            Map.of("currentPassword", PASSWORD, "newPassword", "Another-password-2"));
 
         assertThat(changed.status()).isEqualTo(204);
         assertThat(laptop.get("/api/me").status()).isEqualTo(200);

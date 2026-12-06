@@ -26,7 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @ExtendWith(OutputCaptureExtension.class)
 class PasswordLinkTests extends IntegrationTest {
 
-    private static final String NEW_PASSWORD = "my-own-password-1";
+    private static final String NEW_PASSWORD = "My-own-password-1";
 
     @Autowired
     JdbcClient jdbc;
@@ -91,7 +91,7 @@ class PasswordLinkTests extends IntegrationTest {
         var token = mail.setPasswordToken(person.email());
 
         var first = client().post("/api/auth/password/set", Map.of("token", token, "password", NEW_PASSWORD));
-        var second = client().post("/api/auth/password/set", Map.of("token", token, "password", "another-password-2"));
+        var second = client().post("/api/auth/password/set", Map.of("token", token, "password", "Another-password-2"));
 
         assertThat(first.status()).as(first.body()).isEqualTo(200);
         assertThat(second.status()).isEqualTo(410);
@@ -179,16 +179,24 @@ class PasswordLinkTests extends IntegrationTest {
         assertThat(set.status()).as(set.body()).isEqualTo(200);
     }
 
+    /** 密码至少 6 个字符，要有大写和小写字母；不符合的 400，链接也没被用掉。 */
     @Test
-    void shortPasswordIs400() {
+    void weakPasswordIs400() {
         var person = approved(superadmin(), "Short Password");
         var token = mail.setPasswordToken(person.email());
 
-        var shortOne = client().post("/api/auth/password/set", Map.of("token", token, "password", "123456789"));
-
+        var shortOne = client().post("/api/auth/password/set", Map.of("token", token, "password", "Abcde"));
         assertThat(shortOne.status()).isEqualTo(400);
         assertThat(shortOne.code()).isEqualTo("validation_failed");
-        var ok = client().post("/api/auth/password/set", Map.of("token", token, "password", "1234567890"));
+        assertThat(shortOne.json().path("fields").path("password").asString()).isEqualTo("length");
+
+        for (var noMixedCase : new String[] {"abcdef", "ABCDEF", "123456", "abc123"}) {
+            var weak = client().post("/api/auth/password/set", Map.of("token", token, "password", noMixedCase));
+            assertThat(weak.status()).as(noMixedCase).isEqualTo(400);
+            assertThat(weak.json().path("fields").path("password").asString()).as(noMixedCase).isEqualTo("invalid");
+        }
+
+        var ok = client().post("/api/auth/password/set", Map.of("token", token, "password", "Abcdef"));
         assertThat(ok.status()).as(ok.body()).isEqualTo(200);
     }
 
