@@ -184,7 +184,6 @@ export const en: Messages = {
     members: {
       title: 'Members',
       name: 'Name',
-      email: 'Email',
       role: 'Role',
       joined: 'Joined',
       empty: 'This team has no members yet.',

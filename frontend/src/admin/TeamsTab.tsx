@@ -85,6 +85,7 @@ export function TeamsTab() {
       {pending?.kind === 'members' && (
         <Dialog
           open
+          wide
           title={t('admin.teams.membersTitle', { name: pending.team.name })}
           onClose={close}
           actions={

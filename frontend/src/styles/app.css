@@ -300,6 +300,29 @@
   text-align: right;
 }
 
+/* 成员表：名字下面一行小字是邮箱。名字那一列至少这么宽，别的列再多也不会把名字挤成一字一行 */
+.member-cell {
+  min-width: 200px;
+}
+
+.member-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.member-email {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.members-rows .col-date {
+  white-space: nowrap;
+}
+
 /* 成员表在手机竖屏上：名字占一整行（长名字完整换行，不被挤成一字一行），角色和退出 / 移除按钮放到下一行。
    表头只给读屏用 */
 @media (max-width: 480px) {
@@ -336,7 +359,7 @@
   }
 
   /* 角色对齐到名字下面（头像 32 + 间距 12） */
-  .members-rows td:nth-child(3) {
+  .members-rows td:nth-child(2) {
     padding-left: 44px;
   }
 }
@@ -410,6 +433,10 @@
     opacity: 0;
     transform: translateY(8px) scale(0.98);
   }
+}
+
+.dialog-wide {
+  width: min(720px, calc(100vw - 32px));
 }
 
 .dialog-body {

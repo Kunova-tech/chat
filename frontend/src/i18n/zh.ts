@@ -181,7 +181,6 @@ export const zh = {
     members: {
       title: '成员',
       name: '名字',
-      email: '邮箱',
       role: '角色',
       joined: '加入时间',
       empty: '这个团队还没有成员。',

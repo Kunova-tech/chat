@@ -70,7 +70,6 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
           <thead>
             <tr>
               <th scope="col">{t('teams.members.name')}</th>
-              <th scope="col" className="col-email">{t('teams.members.email')}</th>
               <th scope="col">{t('teams.members.role')}</th>
               <th scope="col" className="col-date">{t('teams.members.joined')}</th>
               {manage && <th scope="col"><span className="visually-hidden">{t('teams.members.remove')}</span></th>}
@@ -79,16 +78,19 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
           <tbody>
             {list.map((m) => (
               <tr key={m.userId}>
-                <td>
+                <td className="member-cell">
                   <span className="row-person">
                     <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
-                    <span className="name-wrap">
-                      {m.displayName}
-                      {m.userId === me.id && <span className="muted">{t('common.you')}</span>}
+                    {/* 邮箱放在名字下面：少一列，窄的地方（管理后台的弹窗、手机）名字也不会被挤成一字一行 */}
+                    <span className="member-who">
+                      <span className="name-wrap">
+                        {m.displayName}
+                        {m.userId === me.id && <span className="muted">{t('common.you')}</span>}
+                      </span>
+                      {m.email && <span className="member-email">{m.email}</span>}
                     </span>
                   </span>
                 </td>
-                <td className="col-email muted">{m.email ?? ''}</td>
                 <td>
                   {manage ? (
                     <SelectMenu
