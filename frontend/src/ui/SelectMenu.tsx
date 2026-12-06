@@ -67,9 +67,13 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
       const target = e.target as Node
       if (!list.current?.contains(target) && !button.current?.contains(target)) setOpen(false)
     }
-    // 页面滚动或窗口大小变了，菜单会和按钮错位，直接关掉
+    // 页面滚动或窗口大小变了：菜单跟着按钮挪；按钮滚出屏幕才关掉。
+    // 不能一滚就关：刚滚完马上点（滚轮的惯性、弹窗里滚到按钮再点），滚动事件会晚一帧到，刚打开的菜单就没了
     const onMove = (e: Event) => {
-      if (!list.current?.contains(e.target as Node)) setOpen(false)
+      if (e.target instanceof Node && list.current?.contains(e.target)) return
+      const rect = button.current?.getBoundingClientRect()
+      if (!rect || rect.bottom < 0 || rect.top > window.innerHeight) setOpen(false)
+      else place()
     }
     document.addEventListener('pointerdown', onDown)
     window.addEventListener('scroll', onMove, true)

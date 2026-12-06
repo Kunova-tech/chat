@@ -353,6 +353,25 @@ describe('company chats', () => {
     expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0])).toEqual({ userIds: ['u3'] })
   })
 
+  it('the search page searches while typing, without a search button', async () => {
+    const { handler } = backend()
+    const { router } = renderAt('/search', handler)
+
+    const box = await screen.findByRole('searchbox', { name: '搜索同事、消息和文件名' })
+    expect(screen.queryByRole('button', { name: '搜索' })).not.toBeInTheDocument()
+    fireEvent.change(box, { target: { value: '李 ' } })
+
+    // 停一下就搜，地址跟着变；词尾正在打的空格留在框里
+    expect(await screen.findByRole('region', { name: '同事' })).toHaveTextContent('李娜')
+    expect(new URLSearchParams(router.state.location.search).get('q')).toBe('李')
+    expect(box).toHaveValue('李 ')
+
+    // 清空了回到没搜的样子
+    fireEvent.change(box, { target: { value: '' } })
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(screen.queryByRole('region', { name: '同事' })).not.toBeInTheDocument()
+  })
+
   it('the search page shows no colleague group when nobody matches', async () => {
     const { handler } = backend()
     renderAt('/search?q=hello', handler)

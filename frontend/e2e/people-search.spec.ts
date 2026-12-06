@@ -15,11 +15,10 @@ test('search a colleague by name and start a chat from the result', async ({ bro
   const b = await newDevice(browser)
   await signInThroughUi(b.page, userB.email, userB.password)
 
-  // 赵敏在搜索页搜周芷若的名字：「同事」里有她（带邮箱），点了直接进私聊
+  // 赵敏在搜索页输入周芷若的名字（不按 Enter，边打边搜）：「同事」里有她（带邮箱），点了直接进私聊
   await a.page.goto('/search')
   const box = a.page.getByRole('searchbox', { name: '搜索同事、消息和文件名' })
   await box.fill(nameB)
-  await box.press('Enter')
   const people = a.page.getByRole('region', { name: '同事' })
   const result = people.getByRole('button', { name: new RegExp(nameB) })
   await expect(result).toContainText(userB.email)

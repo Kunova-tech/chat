@@ -43,4 +43,26 @@ describe('SelectMenu', () => {
     fireEvent.click(member)
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('stays open and follows the button when the page scrolls right after opening', () => {
+    const { button } = setup()
+    const at = (top: number) =>
+      vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, top, 120, 34))
+    at(500)
+    fireEvent.click(button)
+    // 滚动事件晚一帧才到（滚到按钮马上就点）：菜单还在，挪到按钮的新位置
+    at(300)
+    fireEvent.scroll(document)
+    const list = screen.getByRole('listbox')
+    expect(list.style.top).toBe(`${300 + 34 + 6}px`)
+    expect(list).toHaveFocus()
+  })
+
+  it('closes when the button scrolls off the screen', () => {
+    const { button } = setup()
+    fireEvent.click(button)
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, -80, 120, 34))
+    fireEvent.scroll(document)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
 })

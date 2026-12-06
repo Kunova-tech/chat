@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
@@ -13,7 +13,10 @@ import { PeopleResults } from './PeopleResults'
 import { SearchHitContent } from './SearchHitContent'
 import { searchHitPath } from './searchHitPath'
 
-/** 搜索页：先列名字或邮箱对得上的同事，再列我所在的所有聊天和频道里的消息和文件 */
+/** 打字停多久才搜：边打字边发请求太浪费（和桌面版顶部的搜索框一样） */
+const PAUSE_MS = 300
+
+/** 搜索页：先列名字或邮箱对得上的同事，再列我所在的所有聊天和频道里的消息和文件。边打字边搜，不用按按钮 */
 export function SearchPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -21,12 +24,20 @@ export function SearchPage() {
   const [text, setText] = useState(q)
   const input = useRef<HTMLInputElement>(null)
 
-  // 从别处（后退、前进）改了地址里的 q，输入框跟着变
+  // 从别处（后退、前进）改了地址里的 q，输入框跟着变。是自己打字改的就不动：不然词尾正在打的空格会被吃掉
   const [lastQ, setLastQ] = useState(q)
   if (q !== lastQ) {
     setLastQ(q)
-    setText(q)
+    if (q !== text.trim()) setText(q)
   }
+
+  // 停一下就把词写进地址（替换当前这条历史，后退不用一个字一个字地退），结果跟着变；清空了就回到没搜的样子
+  useEffect(() => {
+    const next = text.trim()
+    if (next === q) return
+    const timer = setTimeout(() => setParams(next ? { q: next } : {}, { replace: true }), PAUSE_MS)
+    return () => clearTimeout(timer)
+  }, [text, q, setParams])
 
   const results = useInfiniteQuery({
     queryKey: ['search', q],
@@ -51,8 +62,9 @@ export function SearchPage() {
           role="search"
           onSubmit={(e) => {
             e.preventDefault()
+            // Enter 不用等停顿，马上搜
             const next = text.trim()
-            if (next) setParams({ q: next })
+            if (next && next !== q) setParams({ q: next }, { replace: true })
             input.current?.select()
           }}
         >
@@ -74,9 +86,6 @@ export function SearchPage() {
               onChange={(e) => setText(e.target.value)}
             />
           </span>
-          <Button type="submit" disabled={!text.trim()}>
-            {t('search.submit')}
-          </Button>
         </form>
       )}
 

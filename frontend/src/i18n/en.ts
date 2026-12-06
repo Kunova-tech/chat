@@ -337,7 +337,6 @@ export const en: Messages = {
     title: 'Search',
     label: 'Search people, messages and file names',
     placeholder: 'Search people, messages and file names',
-    submit: 'Search',
     lead: 'Find anyone in the company by name or email and start a chat with one click. Also searches messages in your channels, direct messages and groups, plus attachment file names.',
     people: 'People',
     openChat: 'Chat with {{name}}',

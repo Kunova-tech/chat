@@ -334,7 +334,6 @@ export const zh = {
     title: '搜索',
     label: '搜索同事、消息和文件名',
     placeholder: '搜索同事、消息和文件名',
-    submit: '搜索',
     lead: '按名字或邮箱找公司里的同事，点一下就能私聊；也搜你所在的频道、私聊和小群里的消息，以及附件的文件名。',
     people: '同事',
     openChat: '和 {{name}} 私聊',
