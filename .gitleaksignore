@@ -1,0 +1,3 @@
+# gitleaks 的误报（CI 的 secrets 一步）。每行是扫描结果里的 Fingerprint。
+# AdminBootstrap 的 DEV_PASSWORD_ALPHABET：生成开发密码时挑字用的字母表，不是密码，也不是密钥
+665bb10b69014bf0407795f4b09335c80e4f04c0:backend/src/main/java/app/chat/identity/internal/AdminBootstrap.java:generic-api-key:50

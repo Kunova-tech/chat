@@ -47,7 +47,7 @@ public class AdminBootstrap {
     /** 开发管理员的密码长度。 */
     static final int DEV_PASSWORD_LENGTH = 20;
     /** 开发用的密码只用不容易看错的字（去掉 0 O 1 l I i o L）。 */
-    private static final String DEV_PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    private static final String DEV_PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; // gitleaks:allow（字母表，不是密钥）
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /**
