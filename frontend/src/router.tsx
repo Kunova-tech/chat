@@ -19,6 +19,7 @@ import { TeamsPage } from './teams/TeamsPage'
 import { MorePage } from './app/mobile/MorePage'
 import { ProfilePage } from './profile/ProfilePage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
+import { SharePage } from './native/SharePage'
 
 // 所有页面都包在 RootLayout 里：桌面版在顶部加标题栏
 export const routes: RouteObject[] = [
@@ -46,6 +47,8 @@ export const routes: RouteObject[] = [
           { path: '/teams', element: <TeamsPage /> },
           { path: '/more', element: <MorePage /> },
           { path: '/profile', element: <ProfilePage /> },
+          // 安卓 App：别的 App 分享进来时选个会话
+          { path: '/share', element: <SharePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },
           {
             path: '/t/:teamId',

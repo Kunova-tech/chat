@@ -1,5 +1,6 @@
 package app.chat.notification.internal;
 
+import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
@@ -35,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>页面开着并且在看的时候由浏览器里的 service worker 决定不弹（服务器不知道用户在不在看）。</li>
  * </ul>
  * 同一批人还会经 WebSocket 收到一条 {@code notification} 事件，Windows 桌面版用它弹系统通知
- * （Electron 不支持浏览器推送），规则只在这里写一次。
+ * （Electron 不支持浏览器推送）；安卓 App 收原生推送（FCM / 华为），规则只在这里写一次。
+ * 在别处读过一个会话后，给这个人的安卓设备发一条静默的「已读」，外壳清掉那个会话的通知。
  * 消息提交成功后才处理，在单独的虚拟线程里发，推送服务慢不会拖慢发消息。
  */
 @Component
@@ -46,14 +48,17 @@ class PushNotifier {
 
     private final NotificationRepository repository;
     private final PushGateway gateway;
+    private final NativePushSender nativeSender;
     private final UserDirectory users;
     private final EventPusher pusher;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    PushNotifier(NotificationRepository repository, PushGateway gateway, UserDirectory users, EventPusher pusher) {
+    PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
+                 EventPusher pusher) {
         this.repository = repository;
         this.gateway = gateway;
+        this.nativeSender = nativeSender;
         this.users = users;
         this.pusher = pusher;
         this.clock = Clock.systemUTC();
@@ -66,6 +71,27 @@ class PushNotifier {
                 deliver(event);
             } catch (RuntimeException e) {
                 log.error("Push delivery for message {} failed", event.messageId(), e);
+            }
+        });
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(ConversationRead event) {
+        executor.execute(() -> {
+            try {
+                var devices = repository.devices(List.of(event.userId()));
+                if (devices.isEmpty()) {
+                    return;
+                }
+                var data = new LinkedHashMap<String, String>();
+                data.put("type", "read");
+                data.put("conversationId", event.conversationId().toString());
+                data.put("seq", String.valueOf(event.lastReadSeq()));
+                var push = new NativePushSender.NativePush(NativePushSender.Kind.READ, data, "read-" + event.conversationId(),
+                    false);
+                devices.forEach(device -> send(device, push));
+            } catch (RuntimeException e) {
+                log.error("Read sync for conversation {} failed", event.conversationId(), e);
             }
         });
     }
@@ -127,6 +153,24 @@ class PushNotifier {
                 mentioned(event, userId) || "dm".equals(event.conversationType()));
             send(subscription, push);
         }
+        for (var device : repository.devices(wanted)) {
+            var userId = device.userId();
+            var push = new NativePushSender.NativePush(NativePushSender.Kind.MESSAGE, nativeData(payloads.get(userId)),
+                event.conversationId().toString(), mentioned(event, userId) || "dm".equals(event.conversationType()));
+            send(device, push);
+        }
+    }
+
+    /** 原生推送的 data 只能是字符串：在网页推送内容前面加 type=message，值转成字符串，空值不放 */
+    static Map<String, String> nativeData(Map<String, Object> payload) {
+        var data = new LinkedHashMap<String, String>();
+        data.put("type", "message");
+        payload.forEach((key, value) -> {
+            if (value != null) {
+                data.put(key, String.valueOf(value));
+            }
+        });
+        return data;
     }
 
     private static boolean mentioned(MessagePosted event, UUID userId) {
@@ -148,6 +192,12 @@ class PushNotifier {
                 sent++;
             }
         }
+        var nativePush = new NativePushSender.NativePush(NativePushSender.Kind.MESSAGE, nativeData(body), "test", true);
+        for (var device : repository.devices(List.of(userId))) {
+            if (send(device, nativePush) == PushGateway.Outcome.SENT) {
+                sent++;
+            }
+        }
         return sent;
     }
 
@@ -158,6 +208,18 @@ class PushNotifier {
             case GONE -> repository.delete(subscription.id());
             case FAILED -> {
                 // 下一条消息再试；订阅本身还有效
+            }
+        }
+        return outcome;
+    }
+
+    private PushGateway.Outcome send(NativePushSender.Device device, NativePushSender.NativePush push) {
+        var outcome = nativeSender.send(device, push);
+        switch (outcome) {
+            case SENT -> repository.touchDevice(device.id());
+            case GONE -> repository.deleteDevice(device.id());
+            case FAILED -> {
+                // 下一条再试；没配那家推送的密钥时也走这里
             }
         }
         return outcome;

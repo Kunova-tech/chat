@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Theme } from '../api/types'
+import { native } from '../native/bridge'
 
 // 默认深色（和设计稿一致）。用户的选择存在本机，登录后也保存到账号，换设备还在。
 const KEY = 'theme'
@@ -27,6 +28,8 @@ function render() {
   const resolved = resolveTheme(chosen)
   document.documentElement.dataset.theme = resolved
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[resolved])
+  // 安卓 App：状态栏和底部手势条跟着变
+  native?.setTheme({ theme: resolved }).catch(() => undefined)
   for (const listener of listeners) listener()
 }
 

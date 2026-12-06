@@ -29,3 +29,13 @@ Thumbs.db
 
 # 设计讨论时的模型图（brainstorming 工具生成）
 .superpowers/
+
+# 安卓外壳（mobile/）：打包输出、推送配置文件、签名密钥都不提交
+mobile/release/
+mobile/android/app/google-services.json
+mobile/android/app/agconnect-services.json
+*.keystore
+*.jks
+
+# 华为推送 App ID（mobile/android/app/build.gradle 读）
+mobile/android/hms.properties

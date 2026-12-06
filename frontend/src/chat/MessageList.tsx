@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { markRead, patchConversation } from '../api/conversations'
+import { native } from '../native/bridge'
 import type { Conversation, Message } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { formatDate } from '../lib/format'
@@ -161,6 +162,8 @@ export function MessageList({ conversation: c, title, members }: Props) {
     const timer = setTimeout(() => {
       patchConversation(client, c.id, (conv) => readUpTo(conv, lastSeq, me.id))
       markRead(c.id, lastSeq).catch(() => undefined)
+      // 安卓 App：通知栏里这个会话的通知也清掉
+      native?.clearNotifications?.({ conversationId: c.id }).catch(() => undefined)
     }, 300)
     return () => clearTimeout(timer)
   }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, atBottom, me.id])

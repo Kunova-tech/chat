@@ -27,7 +27,7 @@ export function setUnauthenticatedHandler(handler: (() => void) | null) {
 
 const kicksOut = (path: string, method: string) => !path.startsWith('/api/auth/') && !(path === '/api/me' && method === 'GET')
 
-function csrfToken(): string | undefined {
+export function csrfToken(): string | undefined {
   const raw = document.cookie
     .split('; ')
     .find((c) => c.startsWith('XSRF-TOKEN='))
@@ -35,9 +35,16 @@ function csrfToken(): string | undefined {
   return raw ? decodeURIComponent(raw) : undefined
 }
 
-/** 第一次写请求前先拿 XSRF-TOKEN Cookie */
-async function ensureCsrf() {
-  if (!csrfToken()) await fetch('/api/auth/csrf', { credentials: 'include' })
+/** 正在要的令牌：同时有几个写请求时只要一次（各要各的话，后回来的会换掉 Cookie，先发的那个带着旧令牌被拒 403） */
+let fetchingCsrf: Promise<unknown> | null = null
+
+/** 第一次写请求前先拿 XSRF-TOKEN Cookie（上传文件也用它） */
+export async function ensureCsrf() {
+  if (csrfToken()) return
+  fetchingCsrf ??= fetch('/api/auth/csrf', { credentials: 'include' }).finally(() => {
+    fetchingCsrf = null
+  })
+  await fetchingCsrf
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

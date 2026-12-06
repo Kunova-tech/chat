@@ -25,6 +25,10 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   PWA 的 PNG 图标由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
+- 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`
+  （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`），
+  不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。
+  原生推送后端在 notification 模块（`NativePushSender` → 每家一个 `NativePushGateway`，ADR-0021），表 `native_push_devices`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
 
 ## 写代码的规矩
@@ -40,6 +44,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 cd frontend; npx tsc -b --noEmit; npx oxlint src e2e; npx vitest run
 cd frontend; npx tsc -p tsconfig.e2e.json --noEmit; npm run e2e   # 需要 Docker 服务和后端在跑
 cd backend; ./gradlew test                                       # 约 1 分钟
+cd mobile; npm run android:test                                  # 安卓外壳的单元测试
 ```
 
 ## 踩过的坑
@@ -93,6 +98,15 @@ cd backend; ./gradlew test                                       # 约 1 分钟
 - 头像照片存在 `backend/data/avatars/`（`chat.avatars.root`，环境变量 `CHAT_AVATARS_ROOT`，测试里 `build/test-avatars`），
   上传的文件在旁边的 `backend/data/files/`。图片处理（认文件头、缩放、去元数据）在 `shared/image/Images.java`：identity（头像）和 file（缩略图）都用，
   放在 file 里会让 identity 依赖 file、模块成环（file 经 team 已经依赖 identity），`ModularityTests` 过不了。正式环境头像在文件卷的 `avatars` 子目录，跟着文件一起备份，见 runbook。
+- 安卓 App（`mobile/`，用法见 `mobile/README.md`）：
+  - 开发版打开的网站是 `cap sync` 时的 `CHAT_APP_URL`（模拟器里 `http://10.0.2.2:5173`，真手机用局域网 IP）；`npm run dist` 会改回正式网站，之后测开发版要再同步一次。
+    Git Bash 里用 adb 先 `export MSYS_NO_PATHCONV=1`（不然 `/sdcard` 这类路径被改写）。看 WebView 的控制台用 `chrome://inspect`。
+  - Capacitor 9 在页面加载前注入桥接，网站的 CSP 不用放宽；哪天桥接失效（`window.Capacitor` 没有），按设计文档「审阅后补充」里的退路顺序试，不要整站加 `'unsafe-inline'`。
+  - 不提交：`mobile/android/app/google-services.json`、`mobile/android/hms.properties`、签名密钥、`mobile/release/`。没有前两个 App 照常编译、能用，只是没有推送。
+  - 签名密钥由用户保管在仓库外面（丢了所有人要卸载重装），密码只在打包时的环境变量里，不要写进任何文件、不要问用户要。
+  - 华为推送 SDK 固定在 6.12.0.300（6.13 依赖的包不在华为公开仓库）；正式版开了 R8，华为 SDK 要 `proguard-rules.pro` 里的保留规则。
+    华为推送的到达和点开跳转只能在华为真机或华为云测上验证，模拟器上测不了。
+  - 自己装的安装包会被 Google Play 保护机制拦一下（建议扫描），测自己更新时选「更多详情 → 不扫描直接安装」要验证一次锁屏密码。
 
 ## 和用户合作
 

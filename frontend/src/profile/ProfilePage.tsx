@@ -7,6 +7,8 @@ import { setLanguage, toLocale, type Lang } from '../i18n'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { NotificationSettings } from '../notifications/NotificationSettings'
+import { AppLockSetting } from '../native/AppLockSetting'
+import { DebugCallButton } from '../native/DebugCallButton'
 import { AvatarEditor } from './AvatarEditor'
 
 /** 个人资料：名字和账号信息只读（名字由公司管理员管理）；头像照片自己传、自己删；语言、深浅色保存在账号里，其他设备马上跟着变 */
@@ -77,6 +79,8 @@ export function ProfilePage() {
       </fieldset>
 
       <NotificationSettings />
+      <AppLockSetting />
+      <DebugCallButton />
     </div>
   )
 }

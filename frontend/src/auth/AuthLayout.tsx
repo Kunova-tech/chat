@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useDesktopDownload } from '../desktop/download'
 import { DownloadButton } from '../desktop/DownloadButton'
+import { DownloadAppLink } from '../native/DownloadAppLink'
 import { Logo } from '../ui/Logo'
 import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
 import { ConversationPreview } from './ConversationPreview'
@@ -29,6 +30,7 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
         <h1 className="auth-headline">{t('auth.headline')}</h1>
         <p className="auth-tagline">{t('auth.tagline')}</p>
         <DesktopDownload />
+        <DownloadAppLink className="auth-download" />
         <ConversationPreview />
       </section>
       <main className="auth-panel">{children}</main>

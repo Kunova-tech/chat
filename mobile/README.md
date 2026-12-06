@@ -1,0 +1,47 @@
+# Chat 安卓 App（外壳）
+
+用 Capacitor 包的安卓 App：打开时从服务器加载网页版（不把网页打进安装包），外壳只管网页做不到的事：
+推送（谷歌 FCM、华为 Push Kit）、打开时验证身份、从别的 App 分享进来、点聊天室的链接进 App、来电界面、自己更新。
+网页那边的接口在 `frontend/src/native/bridge.ts`，外壳这边在 `android/app/src/main/java/app/chat/mobile/ChatShellPlugin.java`，两边一起改。
+为什么这样做见 `docs/adr/` 的 0020、0021 和 `docs/superpowers/specs/2026-12-06-android-app-shell-design.md`。iPhone 以后加。
+
+## 两个版本
+
+| | 正式版 | 开发版 |
+|---|---|---|
+| 包名 | `app.chat.mobile` | `app.chat.mobile.dev`（「Chat 开发版」，两个能同时装） |
+| 打开的网站 | `https://chat.kunzzgroup.com` | 打包前 `cap sync` 时设的 `CHAT_APP_URL`（只有它允许 http） |
+| 打包 | `npm run dist`（签名，见 `docs/runbook.md`「发布安卓新版本」） | `gradlew assembleDevDebug`（调试签名） |
+
+版本号只在 `package.json` 里改：versionName 就是它，versionCode = 主 × 10000 + 次 × 100 + 补丁（0.2.1 → 201）。
+
+## 开发
+
+要装 JDK 21 以上和 Android SDK（Android Studio 自带，或者只装命令行工具），`ANDROID_HOME` 指到 SDK。
+
+```powershell
+cd mobile; npm install
+$env:CHAT_APP_URL = 'http://10.0.2.2:5173'; npx cap sync android   # 模拟器里 10.0.2.2 是这台电脑；真手机用局域网 IP
+cd android; ./gradlew.bat assembleDevDebug
+adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
+```
+
+- 先在 `frontend/` 里 `npm run dev:lan` 开 Vite，后端照常跑。开发版的登录和浏览器是分开的，要在 App 里重新登录。
+- `npm run dist` 会用正式网站重新 `cap sync`，之后测开发版要再按上面同步一次（`android/app/src/main/assets/capacitor.config.json` 两个版本共用）。
+- 看网页的控制台：电脑上的 Chrome / Edge 打开 `chrome://inspect`，开发版的 WebView 会列在里面。
+- 「个人资料」最下面的「开发版工具」能模拟来电（只在开发版里有）。
+- 测自己更新：在 `frontend/public/android/` 放一个版本号更高的开发版安装包和 `latest.json`（格式见 `scripts/release.mjs`），
+  冷启动开发版就会问要不要更新；测完删掉这个目录（不要提交）。
+
+## 测试
+
+```powershell
+cd mobile; npm run android:test     # 外壳里不依赖安卓的逻辑（JUnit，在电脑上跑）
+```
+
+## 不提交的文件
+
+- `android/app/google-services.json`（Firebase）、`android/hms.properties`（华为 App ID）：怎么拿见 `docs/runbook.md`「安卓 App 的推送」。
+  没有它们 App 照常能用，只是收不到推送。
+- 签名密钥（`*.keystore`）放在仓库外面，密码只在打包时的环境变量里，见 `docs/runbook.md`「安卓签名密钥」。
+- `release/`（打包输出）、`www/`（`cap sync` 时由 `capacitor.config.ts` 生成的「连不上服务器」页）。

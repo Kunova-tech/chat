@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_messages">消息</string>
+    <string name="channel_mentions">@我</string>
+    <string name="lock_title">Chat 已锁定</string>
+    <string name="lock_hint">用指纹、人脸或手机的锁屏密码打开。</string>
+    <string name="lock_unlock">解锁</string>
+    <string name="lock_prompt_title">解锁 Chat</string>
+    <string name="share_label">用 Chat 发送</string>
+    <string name="channel_calls">来电</string>
+    <string name="call_incoming">来电</string>
+    <string name="call_accept">接听</string>
+    <string name="call_decline">拒绝</string>
+    <string name="call_someone">有人</string>
+    <string name="update_title">有新版本</string>
+    <string name="update_message">版本 %1$s 可以更新了。</string>
+    <string name="update_now">更新</string>
+    <string name="update_later">稍后</string>
+    <string name="update_required_title">要更新后才能继续用</string>
+    <string name="update_required_hint">这个版本太旧了，更新到 %1$s 就能继续聊天。</string>
+    <string name="update_downloading">正在下载新版本…</string>
+    <string name="update_cancel">取消</string>
+    <string name="update_failed">没下载成功</string>
+    <string name="update_failed_hint">网络断了或者安装包不完整，稍后再试。</string>
+    <string name="update_retry">重试</string>
+    <string name="update_close">关闭</string>
+    <string name="update_permission_title">允许 Chat 安装更新</string>
+    <string name="update_permission_hint">在接下来的设置里打开「允许来自此来源的应用」，再回来就会继续安装。</string>
+    <string name="update_open_settings">去设置</string>
+</resources>

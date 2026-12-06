@@ -40,6 +40,25 @@
 		file_server
 	}
 
+	# 安卓 App 自己更新、网页上的「下载安卓 App」：安装包和 latest.json 放在 VPS 的 /opt/chat/data/android（docs/runbook.md「发布安卓新版本」）。
+	# 清单不缓存；安装包用安卓认的类型，手机浏览器才会当成 App 来装。没有的文件 404（不回退成 index.html）
+	handle_path /android/* {
+		@manifest path *.json
+		header @manifest Cache-Control "no-cache"
+		@apk path *.apk
+		header @apk Content-Type application/vnd.android.package-archive
+		root * /srv-android
+		file_server
+	}
+
+	# 安卓 App 认领聊天室的链接（App Links）：安卓按这个文件确认 App 是我们的。没有这个文件时要 404，不能回退成 index.html
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		header Cache-Control "max-age=3600"
+		root * /srv
+		file_server
+	}
+
 	# 其他 actuator 接口不对外
 	handle /actuator/* {
 		respond 404

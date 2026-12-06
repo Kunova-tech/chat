@@ -1,0 +1,114 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// 版本号只在 mobile/package.json 里改：versionName 就是它，versionCode = 主 * 10000 + 次 * 100 + 补丁（0.2.1 → 201）
+def mobilePackage = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+def (major, minor, patch) = mobilePackage.version.tokenize('.').collect { it.toInteger() }
+def computedVersionCode = major * 10000 + minor * 100 + patch
+
+// 华为推送的 App ID（AppGallery Connect 里看，不是机密但跟着环境走）：环境变量 HMS_APP_ID，或者 android/hms.properties 里的
+// hmsAppId=…（不提交）。没有时外壳不用华为推送
+def hmsProps = new Properties()
+def hmsFile = rootProject.file('hms.properties')
+if (hmsFile.exists()) { hmsFile.withInputStream { hmsProps.load(it) } }
+def hmsAppId = System.getenv('HMS_APP_ID') ?: hmsProps.getProperty('hmsAppId', '')
+
+android {
+    namespace = "app.chat.mobile"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "app.chat.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode computedVersionCode
+        versionName mobilePackage.version
+        manifestPlaceholders = [hmsAppId: hmsAppId]
+        buildConfigField "String", "PUBLIC_SITE", '"https://chat.kunzzgroup.com"'
+        buildConfigField "String", "HMS_APP_ID", "\"${hmsAppId}\""
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+    // 正式版 app.chat.mobile；开发版 app.chat.mobile.dev（能和正式版同时装，只有它允许 http 明文，打开局域网的 Vite）
+    flavorDimensions = ["channel"]
+    productFlavors {
+        prod {
+            dimension "channel"
+            manifestPlaceholders += [cleartext: "false"]
+            buildConfigField "boolean", "DEV_CHANNEL", "false"
+        }
+        dev {
+            dimension "channel"
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            resValue "string", "app_name", "Chat 开发版"
+            resValue "string", "title_activity_main", "Chat 开发版"
+            manifestPlaceholders += [cleartext: "true"]
+            buildConfigField "boolean", "DEV_CHANNEL", "true"
+        }
+    }
+    // 正式签名：keystore 放在仓库外面（docs/runbook.md「安卓签名密钥」），路径和密码只从环境变量读，不写进任何文件。
+    // 没设时 release 不签名（mobile/scripts/release.mjs 会先检查，缺了直接报错）
+    def keystorePath = System.getenv('CHAT_KEYSTORE')
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('CHAT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CHAT_KEY_ALIAS') ?: 'chat'
+                keyPassword System.getenv('CHAT_KEY_PASSWORD') ?: System.getenv('CHAT_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (keystorePath) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    // 推送：谷歌 FCM（有谷歌服务的手机）和华为 Push Kit（华为手机）。没有配置文件 / App ID 时运行时认为不可用
+    // 打开 App 时验证身份（指纹、人脸或锁屏密码）
+    implementation "androidx.biometric:biometric:1.1.0"
+    implementation "com.google.firebase:firebase-messaging:26.0.2"
+    implementation "com.google.android.gms:play-services-base:18.11.1"
+    implementation "com.huawei.hms:push:6.12.0.300"
+    testImplementation "junit:junit:$junitVersion"
+    // 单元测试在电脑上跑，安卓自带的 org.json 只是空壳
+    testImplementation "org.json:json:20250517"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

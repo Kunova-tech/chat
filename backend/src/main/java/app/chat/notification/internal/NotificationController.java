@@ -49,6 +49,14 @@ class NotificationController {
     record PushKey(String publicKey) {
     }
 
+    /** 安卓 App 登记这台手机：provider 是哪家推送（fcm 谷歌 / hms 华为），token 是那家给的设备 token */
+    record DeviceRequest(@NotNull @Pattern(regexp = "^(fcm|hms)$") String provider, @NotBlank @Size(max = 4096) String token,
+                         @Size(max = 40) String appVersion) {
+    }
+
+    record RemoveDeviceRequest(@NotBlank @Size(max = 4096) String token) {
+    }
+
     /** quietEnabled：每天的时段开没开；quietDaysEnabled + quietDays：哪几天全天（1 = 周一……7 = 周日）。两个开关互不影响 */
     record Settings(boolean quietEnabled, @NotNull @Pattern(regexp = TIME) String quietFrom,
                     @NotNull @Pattern(regexp = TIME) String quietTo, boolean quietDaysEnabled,
@@ -107,6 +115,20 @@ class NotificationController {
     ResponseEntity<Void> unsubscribe(@AuthenticationPrincipal CurrentUser user,
                                      @Valid @RequestBody UnsubscribeRequest request) {
         repository.unsubscribe(user.id(), request.endpoint());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 安卓 App 打开（登录后、token 变了时）登记这台手机，重复调用没关系 */
+    @PostMapping("/api/notifications/devices")
+    ResponseEntity<Void> registerDevice(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody DeviceRequest request) {
+        repository.saveDevice(user.id(), request.provider(), request.token(), request.appVersion());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 安卓 App 退出登录前删掉这台手机，下一个在这台手机上登录的人不会收到你的通知 */
+    @PostMapping("/api/notifications/devices/remove")
+    ResponseEntity<Void> removeDevice(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody RemoveDeviceRequest request) {
+        repository.removeDevice(user.id(), request.token());
         return ResponseEntity.noContent().build();
     }
 

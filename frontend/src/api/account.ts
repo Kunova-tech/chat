@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { ApiError, api, del, patch, post } from './client'
 import type { Me, Theme } from './types'
 import { disablePush } from '../notifications/push'
+import { unregisterNativePush } from '../native/nativePush'
 
 export const meKey = ['me'] as const
 
@@ -80,6 +81,7 @@ export function useLogout() {
     // 先取消这台设备的通知，不然下一个用这台电脑的人会收到你的消息推送
     mutationFn: async () => {
       await disablePush()
+      await unregisterNativePush()
       await post<void>('/api/auth/logout')
     },
     onSettled: () => {

@@ -23,3 +23,5 @@
 | [0017](0017-companies-and-approval.md) | 同一个库按公司隔开，注册改成超级管理员审批（部分被 0018 取代） |
 | [0018](0018-single-company-email-login.md) | 只有一家公司，邮箱登录，设密码链接，取代 0017 的多公司和临时密码 |
 | [0019](0019-company-chats-admin-teams.md) | 私聊和小群不属于团队，团队由管理员管（部分取代 0010 的团队隔离） |
+| [0020](0020-android-app-shell.md) | 安卓 App 用 Capacitor 外壳加载线上网页版，内部分发、自己更新 |
+| [0021](0021-native-push.md) | 安卓 App 用谷歌 FCM 和华为推送，按家分网关、规则只算一次（补充 0016） |

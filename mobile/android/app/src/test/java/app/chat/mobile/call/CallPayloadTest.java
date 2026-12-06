@@ -1,0 +1,68 @@
+package app.chat.mobile.call;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.Test;
+
+/** 来电推送的数据（type=call）：项目 3 的后端会发，现在先定字段 */
+public class CallPayloadTest {
+
+    private static Map<String, String> full() {
+        Map<String, String> data = new HashMap<>();
+        data.put("type", "call");
+        data.put("callId", "call-1");
+        data.put("conversationId", "c1");
+        data.put("callerName", "王芳");
+        data.put("callerAvatarUrl", "/api/users/u2/avatar");
+        return data;
+    }
+
+    @Test
+    public void parsesAllFields() {
+        CallPayload call = CallPayload.parse(full());
+        assertEquals("call-1", call.callId);
+        assertEquals("c1", call.conversationId);
+        assertEquals("王芳", call.callerName);
+        assertEquals("/api/users/u2/avatar", call.callerAvatarUrl);
+    }
+
+    @Test
+    public void missingCallIdOrConversationIsNull() {
+        Map<String, String> noCall = full();
+        noCall.remove("callId");
+        assertNull(CallPayload.parse(noCall));
+        Map<String, String> noConversation = full();
+        noConversation.put("conversationId", " ");
+        assertNull(CallPayload.parse(noConversation));
+        assertNull(CallPayload.parse(null));
+    }
+
+    @Test
+    public void longCallerNamesAreCutTo80Characters() {
+        Map<String, String> data = full();
+        data.put("callerName", "名".repeat(200));
+        assertEquals(80, CallPayload.parse(data).callerName.codePointCount(0, CallPayload.parse(data).callerName.length()));
+    }
+
+    @Test
+    public void emojiAreNotCutInHalf() {
+        Map<String, String> data = full();
+        data.put("callerName", "😀".repeat(100));
+        String name = CallPayload.parse(data).callerName;
+        assertEquals(80, name.codePointCount(0, name.length()));
+        assertEquals("😀".repeat(80), name);
+    }
+
+    @Test
+    public void missingNameFallsBackToEmpty() {
+        Map<String, String> data = full();
+        data.remove("callerName");
+        data.remove("callerAvatarUrl");
+        CallPayload call = CallPayload.parse(data);
+        assertEquals("", call.callerName);
+        assertNull(call.callerAvatarUrl);
+    }
+}

@@ -1,0 +1,83 @@
+// 安卓 App 外壳提供的接口（mobile/android/.../ChatShellPlugin.java，两边一起改）。
+// 在浏览器和桌面版里为 undefined，调用前先判断。旧外壳可能没有后来加的方法，那些方法都标成可选，调之前看一下在不在。
+// 不引入 @capacitor/core：外壳在页面加载前已经把 window.Capacitor 注入好了
+
+export type PushProvider = 'fcm' | 'hms' | 'none'
+
+export interface NativeInfo {
+  version: string
+  versionCode: number
+  platform: 'android'
+  pushProvider: PushProvider
+  /** 开发版（app.chat.mobile.dev） */
+  dev: boolean
+}
+
+export type PushTokenResult =
+  | { provider: 'fcm' | 'hms'; token: string }
+  | { provider: 'none'; reason: 'no-services' | 'denied' | 'not-configured' }
+
+/** 在后台待多久以后再打开要验证：立即、1 分钟、5 分钟、15 分钟 */
+export const LOCK_AFTER_CHOICES = [0, 60, 300, 900] as const
+export type LockAfter = (typeof LOCK_AFTER_CHOICES)[number]
+export interface LockSettings {
+  enabled: boolean
+  afterSeconds: LockAfter
+}
+
+/** 别的 App 分享进来的一样东西。文件已经在外壳的缓存里，用 readSharedFile 一段一段读 */
+export type SharedItem = { kind: 'text'; text: string } | { kind: 'file'; id: string; name: string; type: string; size: number }
+
+export interface ListenerHandle {
+  remove(): Promise<void> | void
+}
+
+export interface ChatNativeBridge {
+  getInfo(): Promise<NativeInfo>
+  /** 网页的深浅色：外壳给状态栏、底部手势条配色 */
+  setTheme(options: { theme: 'dark' | 'light' }): Promise<void>
+  /** 点了通知、链接打开 App、分享进来时外壳让网页跳到站内路径 */
+  addListener(event: 'navigate', callback: (event: { url: string }) => void): Promise<ListenerHandle> | ListenerHandle
+  /** 来电点了接听或拒绝（项目 3 接上通话界面；现在只有开发版的模拟来电会发） */
+  addListener(
+    event: 'call',
+    callback: (event: { action: 'accept' | 'decline'; callId: string; conversationId: string }) => void,
+  ): Promise<ListenerHandle> | ListenerHandle
+  /** 只有开发版：delaySeconds 秒后弹一个模拟来电 */
+  debugIncomingCall?(options: { callerName: string; delaySeconds?: number }): Promise<void>
+  /** 推送服务换了 token：网页重新登记 */
+  addListener(event: 'pushToken', callback: (event: { provider: 'fcm' | 'hms'; token: string }) => void): Promise<ListenerHandle> | ListenerHandle
+  /** 这台手机的推送 token（先要通知权限）；收不到时给原因 */
+  getPushToken?(): Promise<PushTokenResult>
+  /** 读完一个会话：清掉它在通知栏里的通知 */
+  clearNotifications?(options: { conversationId: string }): Promise<void>
+  /**
+   * 分享进来的东西：调 finishShare 之前每次取都是同一份。tooLarge 是超过 25 MB 没带上的文件名，failed 是读不出来的（分享方没给权限之类），
+   * ignored 是超过 10 个没带上的个数
+   */
+  takeSharedItems?(): Promise<{ items: SharedItem[]; tooLarge: string[]; failed?: string[]; ignored: number }>
+  /** 分享的东西已经放进输入框了：外壳删掉缓存。在这之前再取还是同一份（页面中途刷新也不丢） */
+  finishShare?(): Promise<void>
+  /** 读分享进来的文件的一段（最多 512 KB），读到头 base64 是空串 */
+  readSharedFile?(options: { id: string; offset: number; length: number }): Promise<{ base64: string }>
+  /** 打开 App 时验证身份的设置；available 为 false 表示手机没设锁屏 */
+  getLockSettings?(): Promise<LockSettings & { available: boolean }>
+  /** 从关到开时外壳先验证一次，没通过返回原来的设置 */
+  setLockSettings?(options: LockSettings): Promise<{ enabled: boolean; afterSeconds: number }>
+}
+
+interface CapacitorGlobal {
+  isNativePlatform?: () => boolean
+  Plugins?: Record<string, unknown>
+}
+
+/** 从 window 上找外壳插件；导出给测试用 */
+export function findNative(win: { Capacitor?: CapacitorGlobal }): ChatNativeBridge | undefined {
+  const capacitor = win.Capacitor
+  if (typeof capacitor?.isNativePlatform !== 'function' || !capacitor.isNativePlatform()) return undefined
+  return capacitor.Plugins?.ChatShell as ChatNativeBridge | undefined
+}
+
+export const native: ChatNativeBridge | undefined =
+  typeof window !== 'undefined' ? findNative(window as { Capacitor?: CapacitorGlobal }) : undefined
+export const isNativeApp = native !== undefined

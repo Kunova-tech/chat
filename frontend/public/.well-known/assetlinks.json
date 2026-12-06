@@ -1,0 +1,22 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.chat.mobile",
+      "sha256_cert_fingerprints": [
+        "36:32:74:B2:DE:0E:FF:38:AB:06:8E:55:35:0E:04:32:B5:D0:C4:4B:67:71:CE:77:E6:FD:1E:B8:79:38:71:85"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.chat.mobile.dev",
+      "sha256_cert_fingerprints": [
+        "36:32:74:B2:DE:0E:FF:38:AB:06:8E:55:35:0E:04:32:B5:D0:C4:4B:67:71:CE:77:E6:FD:1E:B8:79:38:71:85"
+      ]
+    }
+  }
+]

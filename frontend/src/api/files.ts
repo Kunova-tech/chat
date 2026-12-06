@@ -1,5 +1,5 @@
 // 上传和打开附件。上传用 XMLHttpRequest：fetch 拿不到上传进度
-import { ApiError } from './client'
+import { ApiError, csrfToken, ensureCsrf } from './client'
 import type { Attachment } from './types'
 
 /** 和后端一样：单个文件最大 25 MB，一条消息最多 10 个 */
@@ -9,14 +9,6 @@ export const MAX_FILES = 10
 export const fileUrl = (id: string, download = false) => `/api/files/${id}${download ? '?download=true' : ''}`
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
 
-function csrfToken(): string | undefined {
-  const raw = document.cookie
-    .split('; ')
-    .find((c) => c.startsWith('XSRF-TOKEN='))
-    ?.split('=')[1]
-  return raw ? decodeURIComponent(raw) : undefined
-}
-
 /** 传到某个会话，先不属于任何消息；发消息时带上返回的 id。onProgress 是 0–1 */
 export async function uploadFile(
   conversationId: string,
@@ -24,7 +16,7 @@ export async function uploadFile(
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
 ): Promise<Attachment> {
-  if (!csrfToken()) await fetch('/api/auth/csrf', { credentials: 'include' })
+  await ensureCsrf()
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/conversations/${conversationId}/attachments`)
