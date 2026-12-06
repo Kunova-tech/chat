@@ -404,11 +404,6 @@ export const zh = {
     downloadTitle: 'Windows 桌面版',
     downloadHint: '装上桌面版，关掉浏览器也能收到通知，任务栏图标上能看到未读数，开机自动在托盘里运行。',
     downloadButton: '下载 Windows 版',
-    installTitle: '安装成应用',
-    installHint: '装好后 Chat 有自己的窗口，开始菜单和任务栏上都有图标，任务栏图标上能看到未读数。通知照上面浏览器通知的设置。',
-    installButton: '安装 Chat 应用',
-    installMeta: '用浏览器装成独立窗口，不用下载安装包',
-    installerLink: '或者下载 Windows 桌面版（{{meta}}）',
   },
   admin: {
     title: '管理后台',

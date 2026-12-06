@@ -2,7 +2,6 @@
 // 用 Electron 自带的 Chromium 把 SVG 画成各个尺寸的 PNG，再拼成 Windows 的 .ico，不用另外装工具。
 //   assets/icon.ico   安装包、exe、任务栏、窗口、托盘（16 到 256 像素都有，系统按缩放挑）
 //   assets/icon.png   256 像素，Windows 通知里的图
-//   frontend/public/icon-192.png、icon-512.png   网页版「安装为应用」用的图标（vite.config.ts 的 manifest）
 // 小尺寸（32 像素以下）把描边加粗，不然缩小后「同事」那个气泡看不清。
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
@@ -10,8 +9,6 @@ const path = require('node:path')
 
 const ASSETS = path.join(__dirname, '..', 'assets')
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
-const PWA = path.join(__dirname, '..', '..', 'frontend', 'public')
-const PWA_SIZES = [192, 512]
 
 // 和 Logo.tsx 同一个图形，往下挪 2 让它上下居中；描边用中灰，深色、浅色任务栏上都看得见
 function logoSvg(size) {
@@ -78,7 +75,6 @@ app.whenReady().then(async () => {
   for (const size of ICO_SIZES) images.push({ size, png: await render(win, size) })
   fs.writeFileSync(path.join(ASSETS, 'icon.ico'), toIco(images))
   fs.writeFileSync(path.join(ASSETS, 'icon.png'), images.find((i) => i.size === 256).png)
-  for (const size of PWA_SIZES) fs.writeFileSync(path.join(PWA, `icon-${size}.png`), await render(win, size))
-  console.log(`icon.ico (${ICO_SIZES.join(', ')})、icon.png 和网页版的 icon-192.png、icon-512.png 已生成`)
+  console.log(`icon.ico (${ICO_SIZES.join(', ')}) 和 icon.png 已生成`)
   app.quit()
 })
