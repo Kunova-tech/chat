@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.MessageEvents;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.MembersChanged;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,13 +37,15 @@ class ConversationService {
     private final TeamMembership teams;
     private final EventPusher pusher;
     private final UserDirectory users;
+    private final ApplicationEventPublisher events;
 
     ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher,
-                        UserDirectory users) {
+                        UserDirectory users, ApplicationEventPublisher events) {
         this.conversations = conversations;
         this.teams = teams;
         this.pusher = pusher;
         this.users = users;
+        this.events = events;
     }
 
     record OpenResult(Conversation conversation, boolean created) {
@@ -66,13 +70,15 @@ class ConversationService {
         return dto(requireMember(conversationId, userId));
     }
 
-    /** 读到的位置只往前走；变了就通知自己的其他设备。 */
+    /** 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知）。 */
     @Transactional
     void markRead(UUID conversationId, UUID userId, long seq) {
         requireMember(conversationId, userId);
-        conversations.markRead(conversationId, userId, seq).ifPresent(lastRead ->
+        conversations.markRead(conversationId, userId, seq).ifPresent(lastRead -> {
             pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
-                new ConversationDtos.ReadUpdated(lastRead))));
+                new ConversationDtos.ReadUpdated(lastRead)));
+            events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, lastRead));
+        });
     }
 
     /** 置顶只影响自己；变了就通知自己的其他设备。 */

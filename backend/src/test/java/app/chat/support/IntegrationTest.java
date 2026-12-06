@@ -58,6 +58,12 @@ public abstract class IntegrationTest {
         RecordingPushGateway recordingPushGateway() {
             return new RecordingPushGateway();
         }
+
+        @Bean
+        @Primary
+        RecordingNativePushSender recordingNativePushSender() {
+            return new RecordingNativePushSender();
+        }
     }
 
     @Value("${local.server.port}")

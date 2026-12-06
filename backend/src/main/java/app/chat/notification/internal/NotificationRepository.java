@@ -9,7 +9,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** push_subscriptions 和 notification_settings 两张表 */
+/** push_subscriptions、native_push_devices 和 notification_settings 三张表 */
 @Repository
 class NotificationRepository {
 
@@ -58,9 +58,60 @@ class NotificationRepository {
             .update();
     }
 
-    /** 这个人所有设备的推送订阅（账号停用、公司停用时）。 */
+    /** 这个人所有设备的推送订阅和安卓 App 的设备（账号停用、公司停用时）。 */
     void deleteAllFor(UUID userId) {
         jdbc.sql("DELETE FROM push_subscriptions WHERE user_id = :user").param("user", userId).update();
+        jdbc.sql("DELETE FROM native_push_devices WHERE user_id = :user").param("user", userId).update();
+    }
+
+    /**
+     * 登记安卓 App 这台手机的推送 token。token 之前属于别人（同一台手机换了账号登录）时改成现在的用户。
+     * 一个人最多保留 {@link #MAX_SUBSCRIPTIONS} 台，多了删最久没用的。
+     */
+    void saveDevice(UUID userId, String provider, String token, String appVersion) {
+        jdbc.sql("""
+                INSERT INTO native_push_devices (id, user_id, provider, token, app_version, last_used_at)
+                VALUES (:id, :user, :provider, :token, :version, now())
+                ON CONFLICT (token) DO UPDATE
+                SET user_id = EXCLUDED.user_id, provider = EXCLUDED.provider, app_version = EXCLUDED.app_version,
+                    last_used_at = now()
+                """)
+            .param("id", UUID.randomUUID()).param("user", userId).param("provider", provider).param("token", token)
+            .param("version", appVersion)
+            .update();
+        jdbc.sql("""
+                DELETE FROM native_push_devices WHERE user_id = :user AND id NOT IN (
+                    SELECT id FROM native_push_devices WHERE user_id = :user
+                    ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT :max)
+                """)
+            .param("user", userId).param("max", MAX_SUBSCRIPTIONS)
+            .update();
+    }
+
+    /** 只删自己名下的（别人拿到 token 也删不掉你的） */
+    void removeDevice(UUID userId, String token) {
+        jdbc.sql("DELETE FROM native_push_devices WHERE user_id = :user AND token = :token")
+            .param("user", userId).param("token", token)
+            .update();
+    }
+
+    List<NativePushSender.Device> devices(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT id, user_id, provider, token FROM native_push_devices WHERE user_id IN (:users)")
+            .param("users", userIds)
+            .query((rs, i) -> new NativePushSender.Device(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
+                rs.getString("provider"), rs.getString("token")))
+            .list();
+    }
+
+    void touchDevice(UUID deviceId) {
+        jdbc.sql("UPDATE native_push_devices SET last_used_at = now() WHERE id = :id").param("id", deviceId).update();
+    }
+
+    void deleteDevice(UUID deviceId) {
+        jdbc.sql("DELETE FROM native_push_devices WHERE id = :id").param("id", deviceId).update();
     }
 
     void delete(UUID subscriptionId) {

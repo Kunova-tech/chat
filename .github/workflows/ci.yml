@@ -40,6 +40,26 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # 安卓 App 外壳：单元测试 + 开发版能编过。没有 google-services.json 和华为 App ID 也要能编（推送配置不在仓库里）。
+  # Runner 自带 Android SDK（ANDROID_HOME）
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci
+      # 生成 capacitor.config.json、插件清单和「连不上服务器」页（都不提交）
+      - run: npx cap sync android
+      # Windows 上提交的文件可能没带可执行位
+      - run: chmod +x android/gradlew
+      - run: ./gradlew testProdDebugUnitTest assembleDevDebug --no-daemon
+        working-directory: mobile/android
+
   secrets:
     runs-on: ubuntu-latest
     steps:

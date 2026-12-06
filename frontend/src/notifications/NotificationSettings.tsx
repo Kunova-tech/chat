@@ -5,6 +5,8 @@ import { api, put } from '../api/client'
 import type { NotificationSettings as Settings } from '../api/types'
 import { Button } from '../ui/Button'
 import { isDesktopApp } from '../desktop/bridge'
+import { isNativeApp } from '../native/bridge'
+import { NativePushSettings } from '../native/NativePushSettings'
 import { DesktopDownloadHint, DesktopSettings } from '../desktop/DesktopSettings'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { Switch } from '../ui/Switch'
@@ -25,7 +27,7 @@ export function NotificationSettings() {
         {t('notifications.title')}
       </h2>
       <p className="field-hint">{t('notifications.lead')}</p>
-      {isDesktopApp ? <DesktopSettings /> : <DevicePush />}
+      {isDesktopApp ? <DesktopSettings /> : isNativeApp ? <NativePushSettings /> : <DevicePush />}
       <DesktopDownloadHint />
       <QuietHours />
     </section>

@@ -1244,6 +1244,44 @@ paths:
       responses:
         "204": { description: 已删除 }
 
+  /api/notifications/devices:
+    post:
+      tags: [notifications]
+      summary: 安卓 App 登记这台手机的原生推送 token（登录后、token 变了时调，重复调没关系）
+      description: |
+        同一个 token 之前登记在别人名下时（同一台手机换了账号登录）改到当前用户名下。一个人最多保留 20 台，多了删最久没用的。
+        推送内容见 docs/events.md「原生推送（安卓）」。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, token]
+              properties:
+                provider: { type: string, enum: [fcm, hms], description: "fcm：谷歌推送；hms：华为推送" }
+                token: { type: string, maxLength: 4096 }
+                appVersion: { type: string, maxLength: 40, description: 外壳版本号，比如 0.1.0 }
+      responses:
+        "204": { description: 已登记 }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+
+  /api/notifications/devices/remove:
+    post:
+      tags: [notifications]
+      summary: 安卓 App 退出登录前删掉这台手机（只删自己名下的）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 4096 }
+      responses:
+        "204": { description: 已删除（不在自己名下时也是 204） }
+
   /api/notifications/test:
     post:
       tags: [notifications]

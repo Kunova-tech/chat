@@ -83,6 +83,24 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - 点通知：已经开着的窗口跳到那个会话，没有就新开一个。
 
 
+### 原生推送（安卓）
+
+安卓 App 不用浏览器推送，用谷歌 FCM 或华为推送（App 启动时看手机有哪家，登记到 `POST /api/notifications/devices`）。
+发给谁、什么时候发和浏览器推送一样，只算一次。推送的 `data` 全是字符串，有两种：
+
+- 新消息 `type=message`：上面浏览器推送的全部字段（值转成字符串，`mention` 是 `"true"` / `"false"`，空值不放）。
+  同一个会话的旧推送被新的替换（FCM 的 collapse_key / 华为的同类字段 = `conversationId`）。私聊和 @我 是高优先级。
+  App 在前台时外壳不弹（WebSocket 已经在更新页面）。
+- 已读 `type=read`：`conversationId`、`seq`（读到的位置）。在任何设备上把一个会话读到更后面时发给这个人的安卓设备，
+  外壳不弹，清掉那个会话的通知。低优先级，到不了就算了。
+- 来电 `type=call`（**后端还不发**，项目 3 做通话时接上）：`callId`、`conversationId` 必填（缺了不弹），`callerName`（超过 80 字截断）、
+  `callerAvatarUrl` 可选。要用高优先级发（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
+  外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失。点「接听」打开 App，网页收到外壳的 `call` 事件
+  `{ action: 'accept', callId, conversationId }`；点「拒绝」不打开 App，App 开着时网页收到 `action: 'decline'`。
+  开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`），不经过后端。
+
+推送服务说 token 没了（FCM 的 UNREGISTERED）时删掉这台设备。日志只记状态码，不记 token 和内容（ADR-0011）。
+
 ### 桌面版用 `notification` 事件
 
 Electron 里没有浏览器推送，桌面版靠 WebSocket 上的 `notification` 事件提醒：服务器在发浏览器推送的同时，

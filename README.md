@@ -1,7 +1,7 @@
 # Chat
 
 和 Teams 差不多的团队聊天室：公司里任何同事都能直接私聊或建小群，团队（管理员建）里放频道，引用回复、表情、文件、搜索、通知，
-网页、手机 PWA 和 Windows 桌面版三端通用。
+网页、手机（PWA 或安卓 App）和 Windows 桌面版通用。
 
 完整计划和每个设计决定见 [docs/architecture.md](docs/architecture.md) 和 [docs/adr/](docs/adr/)，
 每次改了什么见 [CHANGELOG.md](CHANGELOG.md)。
@@ -13,6 +13,7 @@
 | `backend/` | Spring Boot 4 · Java 25 · Gradle。按模块分包，模块边界由测试检查 |
 | `frontend/` | React · TypeScript · Vite · PWA |
 | `desktop/` | Electron 外壳：托盘、开机启动、原生通知、自动更新 |
+| `mobile/` | 安卓 App（Capacitor 外壳）：推送、打开时验证身份、分享进来、链接进 App、自己更新，见 [mobile/README.md](mobile/README.md) |
 | `deploy/` | Docker Compose、Caddy、备份脚本 |
 | `docs/` | 架构说明、ADR、接口契约、事件格式、运维手册 |
 
@@ -32,6 +33,8 @@ cd frontend; npm install; npm run dev
 
 # 4. 可选：启动桌面版，加载本地前端
 cd desktop; npm install; npm run dev
+
+# 5. 可选：安卓 App 的开发版，装到模拟器或手机上（要 Android SDK，见 mobile/README.md）
 ```
 
 本地网址：

@@ -17,6 +17,7 @@ import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import { usePushSubscriptionRefresh } from '../notifications/push'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
+import { useNativeIntegration } from '../native/useNativeIntegration'
 import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
@@ -38,6 +39,7 @@ export function AppShell() {
   useAccountPreferences()
   usePushSubscriptionRefresh()
   useDesktopIntegration(teams.data ?? [])
+  useNativeIntegration()
   const navigate = useNavigate()
   const mobile = useMobileShell()
 

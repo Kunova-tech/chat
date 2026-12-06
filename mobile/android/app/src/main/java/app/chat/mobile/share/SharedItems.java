@@ -1,0 +1,77 @@
+package app.chat.mobile.share;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 别的 App 分享进来的东西该带上哪些：文字一条；文件最多 10 个（和网页一条消息的附件上限一样），
+ * 单个超过 25 MB（后端 max-file-size）的不带，名字告诉网页。纯计算，方便测试。
+ */
+public final class SharedItems {
+
+    public static final int MAX_FILES = 10;
+    public static final long MAX_FILE_BYTES = 25L * 1024 * 1024;
+
+    private SharedItems() {}
+
+    /** 分享进来的一个文件。size 是 -1 表示对方没说多大，复制时再量 */
+    public static final class Candidate {
+        public final String uri;
+        public final String name;
+        public final String type;
+        public final long size;
+
+        public Candidate(String uri, String name, String type, long size) {
+            this.uri = uri;
+            this.name = name;
+            this.type = type;
+            this.size = size;
+        }
+    }
+
+    public static final class Plan {
+        /** 没有文字时是 null */
+        public final String text;
+        public final List<Candidate> files;
+        public final List<String> tooLarge;
+        /** 超过 10 个、没带上的文件数 */
+        public final int ignored;
+
+        Plan(String text, List<Candidate> files, List<String> tooLarge, int ignored) {
+            this.text = text;
+            this.files = files;
+            this.tooLarge = tooLarge;
+            this.ignored = ignored;
+        }
+    }
+
+    /**
+     * 只收别的 App 用自己的 content provider 交过来的文件。file:// 和我们自己包名下的 provider 一律不收：
+     * 恶意 App 可以「分享」我们自己的私有文件（比如 WebView 的 Cookie 数据库），我们的进程读得到，用户点一下发送就传进聊天了
+     */
+    public static boolean safeSource(String scheme, String authority, String ownPackage) {
+        if (scheme == null || !scheme.equalsIgnoreCase("content") || authority == null || authority.isEmpty()) {
+            return false;
+        }
+        String a = authority.toLowerCase(java.util.Locale.ROOT);
+        String own = ownPackage.toLowerCase(java.util.Locale.ROOT);
+        return !a.equals(own) && !a.startsWith(own + ".");
+    }
+
+    public static Plan plan(String text, List<Candidate> candidates) {
+        String trimmed = text == null || text.trim().isEmpty() ? null : text;
+        List<Candidate> files = new ArrayList<>();
+        List<String> tooLarge = new ArrayList<>();
+        int ignored = 0;
+        for (Candidate c : candidates) {
+            if (c.size > MAX_FILE_BYTES) {
+                tooLarge.add(c.name);
+            } else if (files.size() >= MAX_FILES) {
+                ignored++;
+            } else {
+                files.add(c);
+            }
+        }
+        return new Plan(trimmed, files, tooLarge, ignored);
+    }
+}

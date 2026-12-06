@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** 会话模块发出的消息事件。通知模块靠它决定给谁发浏览器推送；会话模块不依赖通知模块。 */
+/** 会话模块发出的消息事件。通知模块靠它决定给谁发推送、什么时候清掉通知；会话模块不依赖通知模块。 */
 public final class MessageEvents {
 
     private MessageEvents() {
@@ -21,5 +21,12 @@ public final class MessageEvents {
                                 String conversationName, long seq, UUID senderId, String preview,
                                 int attachmentCount, Set<UUID> mentionIds, boolean mentionsAll,
                                 Map<UUID, String> recipients) {
+    }
+
+    /**
+     * 有人把一个会话读到了更后面（事务提交后才处理）。通知模块靠它让这个人手机上那个会话的通知消失。
+     * 读到的位置没往前走时不发。
+     */
+    public record ConversationRead(UUID conversationId, UUID userId, long lastReadSeq) {
     }
 }

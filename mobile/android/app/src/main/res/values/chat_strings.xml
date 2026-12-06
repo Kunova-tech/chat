@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_messages">Messages</string>
+    <string name="channel_mentions">Mentions of you</string>
+    <string name="lock_title">Chat is locked</string>
+    <string name="lock_hint">Use your fingerprint, face or screen lock to open it.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_prompt_title">Unlock Chat</string>
+    <string name="share_label">Send in Chat</string>
+    <string name="channel_calls">Calls</string>
+    <string name="call_incoming">Incoming call</string>
+    <string name="call_accept">Answer</string>
+    <string name="call_decline">Decline</string>
+    <string name="call_someone">Someone</string>
+    <string name="update_title">A new version is available</string>
+    <string name="update_message">Version %1$s is ready to install.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_required_title">Update required</string>
+    <string name="update_required_hint">This version is too old. Update to %1$s to keep chatting.</string>
+    <string name="update_downloading">Downloading the new version…</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_failed">Couldn’t download the update</string>
+    <string name="update_failed_hint">The connection dropped or the file was incomplete. Try again later.</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_close">Close</string>
+    <string name="update_permission_title">Allow Chat to install updates</string>
+    <string name="update_permission_hint">On the next screen, turn on “Allow from this source”, then come back and the update continues.</string>
+    <string name="update_open_settings">Open settings</string>
+</resources>

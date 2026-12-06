@@ -93,6 +93,13 @@ chat:
     # 只往这些浏览器厂商的推送服务发（防止填内网地址，SSRF）
     allowed-hosts: >-
       fcm.googleapis.com, *.push.services.mozilla.com, *.notify.windows.com, web.push.apple.com, *.push.apple.com
+    # 安卓 App 的谷歌推送（FCM）：Firebase 控制台下载的服务账号 JSON。文件不在时不发 FCM（见 docs/runbook.md）
+    fcm:
+      credentials-file: ${FCM_CREDENTIALS_FILE:./data/fcm-service-account.json}
+    # 华为推送（没有谷歌服务的华为手机）：AppGallery Connect 里正式版 App 的 App ID 和 Client Secret。没设时不发华为推送
+    hms:
+      app-id: ${HMS_APP_ID:}
+      client-secret: ${HMS_CLIENT_SECRET:}
 
 management:
   health:

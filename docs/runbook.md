@@ -119,6 +119,44 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 改完重启后端：在 `deploy/` 里 `docker compose up -d`。
 邮件发不出去时，管理后台的操作照样生效，界面会提示「邮件没发出去」，修好配置后点「发设置密码链接」。
 
+## 安卓 App 的推送（Firebase 和华为）
+
+App 关着时新消息靠推送：有谷歌服务的手机走 Firebase（FCM），华为、荣耀手机走华为推送（Push Kit）。
+两边都没配时 App 照常能用，只是收不到通知，「通知」设置里会写「推送还没配置好」。账号由你自己在两家的控制台里建。
+
+App 有两个包名，两家控制台里都要登记：正式版 `app.chat.mobile`，开发版 `app.chat.mobile.dev`（「Chat 开发版」，连本机 Vite）。
+
+### Firebase（谷歌）
+
+1. Firebase 控制台建一个项目（或用已有的），「添加应用 → Android」，包名填上面两个（建两次）。
+2. 下载 `google-services.json`（一个文件里有两个包名），放到 `mobile/android/app/google-services.json`。已经在 .gitignore 里，不要提交。
+   放好后重新打包，App 才会用 FCM。
+3. 「项目设置 → 服务账号 → 生成新的私钥」，下载服务账号 JSON。这是后端发推送用的钥匙，等于密码：不要提交、不要贴到聊天里。
+   - 开发电脑：放到 `backend/data/fcm-service-account.json`（`FCM_CREDENTIALS_FILE` 的默认位置），重启后端。
+   - 服务器：放到 `/opt/chat/data/secrets/fcm-service-account.json`，目录和文件归容器里的 app 用户（uid 10001）：
+     `sudo install -d -m 700 -o 10001 -g 10001 /opt/chat/data/secrets`，复制进去后
+     `sudo chown 10001:10001 <文件> && sudo chmod 600 <文件>`，在 `deploy/` 里 `docker compose up -d`。
+   这个文件不在每晚备份里；丢了在控制台再生成一个就行（旧的可以在控制台里删掉）。
+4. 后端日志里没有 `FCM service account file not found` 就是读到了。
+
+### 华为推送
+
+1. 华为开发者联盟注册账号（企业或个人都行），AppGallery Connect 里「我的项目 → 添加项目」，项目里添加应用，包名同上（建两个应用）。
+2. 每个应用里打开「推送服务（Push Kit）」，在「项目设置 → 常规」里填 SHA-256 证书指纹（发布签名的指纹；开发版用调试签名的指纹）。
+3. 记下「应用信息」里的 **App ID** 和 **Client Secret**（推送服务端用的是应用级别的这两个）。
+   - App 打包时要 App ID：写在 `mobile/android/hms.properties`（`hmsAppId=...`，已在 .gitignore 里），或打包前设环境变量 `HMS_APP_ID`。
+   - 后端要 App ID 和 Client Secret：开发时设环境变量 `HMS_APP_ID`、`HMS_CLIENT_SECRET` 再启动 bootRun；
+     服务器上写进 `deploy/.env` 的同名两项，`docker compose up -d`。
+   - 正式版和开发版是两个华为应用，ID 不一样；服务器只配正式版的。
+4. 后端日志里没有 `Huawei Push Kit app id or secret not set` 就是读到了。
+5. 还没在华为真机上验证过（开发时只有模拟器）。第一次装到华为手机上时要试：通知能到、点开进对应的聊天、App 开着时不弹；
+   在电脑上读过后手机上的通知会不会自己消失（华为的通知是系统代为显示的，外壳可能清不掉，清不掉就在这里记下来）。
+
+### 试一下
+
+App 里点顶部的头像 →「通知」：显示「这台设备会收到通知」后点「发一条测试通知」。把 App 切到后台，让同事给你发私聊，
+通知栏应该出现一条；点开直接进那个聊天，在电脑上读过之后手机上的通知会自己消失。
+
 ## 第一个管理员（新服务器）
 
 1. 第一次启动后端时 Flyway 会建好公司 `kunzz`（V8 脚本），不用手动建；这是唯一的一家公司。
@@ -221,3 +259,47 @@ docker compose start app
 4. 第一次安装：把安装包链接发给大家；装好后默认开机自动启动。
    网页版在 Windows 电脑上会自己出现「下载 Windows 版」（登录、申请加入页左边的标语下面，个人资料的「通知」里）：
    它读 `/desktop/latest.yml` 找最新的安装包，这个文件不在就不显示。
+
+## 安卓签名密钥
+
+安卓 App 的每个版本都要用同一把密钥签名：手机只接受同一把密钥签的更新。**密钥丢了，所有人都得卸载重装**（聊天记录在服务器上不会丢，
+但要重新登录、重新开通知），所以它和数据库备份一样重要。只需要做一次：
+
+1. 在打包的电脑上生成（`keytool` 在 JDK 里），放在仓库外面，比如 `D:/chat-keys/`：
+   ```powershell
+   keytool -genkeypair -keystore D:/chat-keys/chat-release.keystore -alias chat -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Chat, O=kunzz"
+   ```
+   它会问两次密码。密码只记在密码管理器里，不写进任何文件、不发到聊天里。
+2. 备份：把 `chat-release.keystore` 拷一份到别的地方（公司网盘、U 盘），密码另外存。两样缺一样都没用。
+3. 记下密钥的 SHA-256 指纹，填到两个地方：
+   ```powershell
+   keytool -list -v -keystore D:/chat-keys/chat-release.keystore -alias chat
+   ```
+   - `frontend/public/.well-known/assetlinks.json` 里 `app.chat.mobile` 那一项的 `sha256_cert_fingerprints`
+     （现在填的是调试签名的指纹；不改的话正式版点聊天室的链接会在浏览器里打开，不进 App）。
+   - 华为 AppGallery Connect 里正式版应用的「SHA-256 证书指纹」（见上面「华为推送」）。
+
+## 发布安卓新版本
+
+1. 改 `mobile/package.json` 的 version（比如 0.2.0；versionCode 自动算成 200）。
+2. 在 `mobile/` 里打包。签名密钥的路径和密码只放在这次打包的环境变量里：
+   ```powershell
+   $env:CHAT_KEYSTORE = 'D:/chat-keys/chat-release.keystore'
+   $env:CHAT_KEYSTORE_PASSWORD = Read-Host '密钥密码' -MaskInput
+   npm run dist
+   ```
+   生成 `mobile/release/Chat-<版本>.apk` 和 `latest.json`（约 2 MB，网页不打进安装包，每次从服务器拿）。
+   这个版本有重要的修复、旧版不能再用时加 `-- --min 0.2.0`：低于 0.2.0 的 App 打开后被挡住，只能更新。不写就沿用上次的最低版本。
+   打包时会用正式网站重新 `cap sync`；之后要连本机 Vite 测开发版，再用 `CHAT_APP_URL=http://10.0.2.2:5173` 同步一次（见 `mobile/README.md`）。
+3. 把这两个文件拷到 VPS 的 `/opt/chat/data/android/`，**先拷安装包，再拷 `latest.json`**（不然 App 可能读到新清单、下载时安装包还没到）。
+   第一次要先建这个目录，并在 `/opt/chat/deploy` 里 `docker compose up -d`，让 Caddy 挂上它。
+   Caddy 在 `https://你的域名/android/` 提供下载，`latest.json` 不缓存。
+4. 已经装了的 App 打开时（或在后台超过 4 小时后回来）读 `latest.json`：
+   - 有新版：弹「有新版本」（更新 / 稍后；点了稍后，下次打开 App 再问）。
+   - 低于最低版本：整个 App 被挡住，只有「更新」。
+   - 点更新：下载到 App 自己的缓存目录，核对 sha256，对不上就删掉、提示重试；然后弹系统的「要更新这个应用吗」。
+5. 第一次安装：把 `https://你的域名/android/Chat-<版本>.apk` 发给大家，或者让他们在安卓手机的浏览器里打开网站，
+   登录页和「更多」里有「下载安卓 App」（读 `latest.json`，这个文件不在就不显示）。装的时候手机会问：
+   - 「允许浏览器安装未知应用」：点「设置」打开开关，再返回继续装。App 第一次自己更新时也会这样问一次（允许 Chat 安装）。
+   - Google Play 保护机制的「建议扫描应用」：点「扫描应用」（把安装包交给谷歌检查，稍等一会儿）或者「更多详情 → 不扫描直接安装」
+     （要验证一下指纹或锁屏密码）。都可以；因为 App 不在 Play 商店里，以后每次更新都可能问。华为手机上是华为自己的安全检查，同样选继续安装。

@@ -782,6 +782,21 @@
   }
 }
 
+/* 安卓 App 的「离开多久以后要再验证」：四个选项，窄屏排成两行两列（英文字长） */
+.app-lock-after {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .app-lock-after .segmented {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .quiet-footer {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,3 @@
+node_modules/
+# cap sync 时由 capacitor.config.ts 生成
+www/

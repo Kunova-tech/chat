@@ -247,6 +247,19 @@
   color: var(--slate);
 }
 
+/* 两行的一行：上面名字，下面一行小字（「更多」里的下载安卓 App） */
+.me-row-text {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+}
+
+.me-row-text small {
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
 .me-row-value {
   margin-left: auto;
   color: var(--slate);
@@ -468,4 +481,84 @@
 
 .app-mobile .page {
   padding: 16px 16px 32px;
+}
+
+/* 分享进来（安卓 App）：上面是要发的东西，下面是会话列表 */
+.share-page {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.share-preview {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  font-size: var(--text-sm);
+}
+
+.share-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.share-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.share-text + .share-files {
+  margin-top: 8px;
+}
+
+.share-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-row:hover,
+.share-row:focus-visible {
+  background: var(--violet-soft);
+}
+
+.share-row .convo-icon {
+  width: 28px;
+}
+
+.share-row-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-row-team {
+  flex: none;
+  max-width: 40%;
+  color: var(--slate);
+  font-size: var(--text-xs);
 }

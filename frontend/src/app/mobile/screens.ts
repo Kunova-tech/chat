@@ -17,6 +17,7 @@ export function mobileScreen(pathname: string): MobileScreen {
   if (pathname.startsWith('/more')) return { kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' }
   if (pathname.startsWith('/search')) return { kind: 'tab', tab: 'more', titleKey: 'search.title' }
   if (/^\/t\/[^/]+\/members/.test(pathname)) return { kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' }
+  if (pathname.startsWith('/share')) return { kind: 'sub', titleKey: 'share.title', back: '/chat' }
   if (pathname.startsWith('/profile')) return { kind: 'sub', titleKey: 'profile.title', back: '/chat' }
   if (pathname.startsWith('/admin')) return { kind: 'sub', titleKey: 'admin.title', back: '/more' }
   return { kind: 'tab', tab: 'chats', titleKey: 'mobile.tabs.chats' }
