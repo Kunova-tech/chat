@@ -196,6 +196,8 @@ interface DndState {
   move: (id: string, afterId: string | null) => void
   unpin: (id: string) => void
   shift: ShiftStore
+  /** 从下面拖上来一项、置顶里已经有项时：置顶底下留出的空位有多高，和它会落在第几个位置（置顶的项从这里起往下让） */
+  room: { by: number; at: number | null } | null
 }
 
 type Shift = { id: string; x: number; y: number }
@@ -262,6 +264,7 @@ function PinnedDnd({
   const [failed, setFailed] = useState(false)
   const timer = useRef<number>(undefined)
   const [shift] = useState(shiftStore)
+  const [room, setRoom] = useState<DndState['room']>(null)
   // 置顶是空的时候，拿起别的项那一刻才冒出「置顶」的空框，把整个列表往下推了一截。dnd-kit 是推完以后才量的位置，
   // 拖着的项和它的碰撞框都会比手低这么多：记下这一截，两边都减掉
   const lifted = useRef<{ node: HTMLElement; top: number } | null>(null)
@@ -279,6 +282,7 @@ function PinnedDnd({
   const reset = () => {
     setActiveId(null)
     shift.set(null)
+    setRoom(null)
     lifted.current = null
     pushDown.current = 0
   }
@@ -342,12 +346,16 @@ function PinnedDnd({
     maxMove.current = { x: 0, y: 0 }
     const node = activatorEvent.target instanceof Element ? activatorEvent.target.closest('li') : null
     lifted.current = node ? { node, top: node.getBoundingClientRect().top } : null
+    // 从下面拿起来的项：置顶底下先空出一格（加上列表的 1px 间隔），落点上的项再往下让进这一格
+    if (node && pinned.length > 0 && !pinnedIds.includes(String(active.id))) setRoom({ by: node.offsetHeight + 1, at: null })
     setActiveId(active.id)
     // 手指长按拿起时震一下，知道已经拿起来了（鼠标、键盘不震；没有震动的设备就算了）
     if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) navigator.vibrate?.(15)
   }
 
   const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
+    // 先算落在上半边还是下半边：reset 会把「列表被推下去多少」清零
+    const below = over ? isBelow(active, over) : false
     reset()
     swallowNextClick(activatorEvent)
     const point = longPressPoint(activatorEvent, maxMove.current)
@@ -365,7 +373,7 @@ function PinnedDnd({
       if (!fromPinned) move(id, null)
       return
     }
-    move(id, landingOn(pinnedIds, id, overKey, isBelow(active, over)).afterId)
+    move(id, landingOn(pinnedIds, id, overKey, below).afterId)
   }
 
   return (
@@ -374,8 +382,14 @@ function PinnedDnd({
       collisionDetection={collision}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
       onDragStart={onDragStart}
-      onDragMove={({ active, delta }) => {
+      onDragMove={({ active, over, delta }) => {
         if (!pinnedIds.includes(String(active.id))) shift.set({ id: String(active.id), x: delta.x, y: delta.y - pushDown.current })
+        if (room) {
+          // 和松手时同一个规则：落在目标项的上面还是下面
+          const to = over ? pinnedIds.indexOf(String(over.id)) : -1
+          const at = over && to >= 0 ? to + (isBelow(active, over) ? 1 : 0) : null
+          if (at !== room.at) setRoom({ ...room, at })
+        }
         maxMove.current = {
           x: Math.max(maxMove.current.x, Math.abs(delta.x)),
           y: Math.max(maxMove.current.y, Math.abs(delta.y)),
@@ -384,7 +398,7 @@ function PinnedDnd({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, activeId, menuRequest, move, unpin, shift }}>
+      <DndStateContext.Provider value={{ pinned, activeId, menuRequest, move, unpin, shift, room }}>
         <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -423,7 +437,10 @@ function PinnedSection({ list }: { list: Conversation[] }) {
           {t('chat.pinned')}
         </h2>
       </div>
-      <ul className={list.length === 0 ? 'convo-drop-empty' : undefined}>
+      <ul
+        className={list.length === 0 ? 'convo-drop-empty' : undefined}
+        style={dnd?.room ? { paddingBottom: dnd.room.by } : undefined}
+      >
         {list.map((c) => (
           <ConversationItem key={c.id} conversation={c} />
         ))}
@@ -455,9 +472,15 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   } else if (dragging && menu) setMenu(null)
   if (!me) return null
 
-  // 置顶里的项用 dnd-kit 算好的位移；从下面拖上来的项自己跟着手走
-  const floatAt = loose ? `translate3d(${loose.x}px, ${loose.y}px, 0)` : CSS.Transform.toString(transform)
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
+  // 置顶里的项用 dnd-kit 算好的位移；从下面拖上来的项自己跟着手走，置顶里落点往下的项让进底下空出的那一格
+  const room = dnd?.room
+  const makeRoom = room != null && room.at != null && index >= 0 && index >= room.at
+  const floatAt = loose
+    ? `translate3d(${loose.x}px, ${loose.y}px, 0)`
+    : makeRoom
+      ? `translate3d(0, ${room.by}px, 0)`
+      : CSS.Transform.toString(transform)
   // 能拖着排序的只有「置顶」里的项：这些项鼠标移上去左边出现 ⋮⋮ 把手
   const sortable = dnd != null && index >= 0
   const openMenu = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -491,7 +514,10 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     <li
       ref={setNodeRef}
       // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
-      style={{ transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
+      style={{
+        transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined,
+        transition: room && index >= 0 ? 'transform 150ms ease' : transition,
+      }}
       className={`${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}` || undefined}
     >
       {sortable && (

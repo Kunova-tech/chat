@@ -88,11 +88,14 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   const me = await newEmployee(request, `拖入 ${stamp}`)
   const nameA = `丙同事 ${stamp}`
   const nameB = `丁同事 ${stamp}`
+  const nameC = `戊同事 ${stamp}`
   const a = await newEmployee(request, nameA)
   const b = await newEmployee(request, nameB)
+  const c = await newEmployee(request, nameC)
 
   const { context, page } = await newDevice(browser)
   await signInThroughUi(page, me.email, me.password)
+  await startChatThroughUi(page, [c.email])
   await startChatThroughUi(page, [a.email])
   await startChatThroughUi(page, [b.email])
   await page.goto('/chat')
@@ -118,14 +121,25 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   await page.mouse.up()
 
   await expect(pinnedList).toHaveText([new RegExp(nameA)])
-  await expect(recentList).toHaveText([new RegExp(nameB)])
+  await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameC)])
 
   // 置顶已经有一项时，把丁拖到丙的上边：排到丙前面
   await dragTo(page, recentList.filter({ hasText: nameB }), pinnedList.filter({ hasText: nameA }), 'top')
   await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
 
+  // 把戊拖到丁和丙中间：拿着的时候丙往下让出位置、丁不动；松手后戊在中间
+  const pinnedB = pinnedList.filter({ hasText: nameB })
+  const pinnedA = pinnedList.filter({ hasText: nameA })
+  await dragTo(page, recentList.filter({ hasText: nameC }), pinnedA, 'top', async () => {
+    await expect(pinnedA).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, 3\d\)$/)
+    await expect(pinnedB).toHaveCSS('transform', 'none')
+    await page.waitForTimeout(200)
+    await shot(page, 'pin-drag-make-room')
+  })
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameC), new RegExp(nameA)])
+
   await page.reload()
-  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameC), new RegExp(nameA)])
   await context.close()
 })
 
@@ -198,5 +212,43 @@ test('on a phone, long-press then drag reorders pinned chats; long-press without
   await page.reload()
   await expect(pinnedList).toHaveText([new RegExp(nameA), new RegExp(nameB)])
 
+  await context.close()
+})
+
+test('on a phone, long-press a chat in Recent and drag it into Pinned', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const me = await newEmployee(request, `触拖 ${stamp}`)
+  const nameA = `触丙 ${stamp}`
+  const nameB = `触丁 ${stamp}`
+  const a = await newEmployee(request, nameA)
+  const b = await newEmployee(request, nameB)
+
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await signInThroughUi(page, me.email, me.password)
+  await page.goto('/chat')
+
+  // 丙置顶，丁留在「最近」
+  await startChatThroughUi(page, [a.email])
+  await page.getByRole('button', { name: '置顶这个会话' }).click()
+  await page.getByRole('link', { name: '返回' }).click()
+  await startChatThroughUi(page, [b.email])
+  await page.getByRole('link', { name: '返回' }).click()
+
+  const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  await expect(pinnedList).toHaveText([new RegExp(nameA)])
+  await expect(recentList.filter({ hasText: nameB })).toBeVisible()
+
+  // 长按丁、拖到丙的上边：丁进置顶、排在丙前面，拖完不弹菜单
+  const from = (await recentList.filter({ hasText: nameB }).boundingBox())!
+  const to = (await pinnedList.filter({ hasText: nameA }).boundingBox())!
+  await touchGesture(page, { x: from.x + from.width / 2, y: from.y + from.height / 2 }, { x: 0, y: to.y + 3 })
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
+  await page.reload()
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
   await context.close()
 })
