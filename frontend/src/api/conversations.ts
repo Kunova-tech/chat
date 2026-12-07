@@ -36,9 +36,34 @@ export const conversationPath = (c: Pick<Conversation, 'id' | 'teamId'>) =>
 
 /** 某个地方（团队或聊天）的会话列表。teamId 是 null 时是聊天 */
 export function useConversationList(teamId: string | null) {
+  const client = useQueryClient()
   return useQuery({
     queryKey: listKeyOf(teamId),
-    queryFn: () => api<Conversation[]>(teamId ? `/api/teams/${teamId}/conversations` : '/api/chats'),
+    queryFn: async () => {
+      const fetched = await api<Conversation[]>(teamId ? `/api/teams/${teamId}/conversations` : '/api/chats')
+      return keepNewerMessages(fetched, client.getQueryData<Conversation[]>(listKeyOf(teamId)))
+    },
+  })
+}
+
+/**
+ * 拉到的列表可能比缓存旧：别人新开聊天找我时，请求在「建好聊天」和「第一条消息」之间到了服务器，
+ * 回来时推送已经把第一条消息记进缓存了。这时最新消息那几项用缓存里的，不退回「没有消息」（不然按时间排时它落到最下面）
+ */
+export function keepNewerMessages(fetched: Conversation[], cached: Conversation[] | undefined): Conversation[] {
+  if (!cached) return fetched
+  const byId = new Map(cached.map((c) => [c.id, c]))
+  return fetched.map((c) => {
+    const old = byId.get(c.id)
+    if (!old || old.lastSeq <= c.lastSeq) return c
+    return {
+      ...c,
+      lastSeq: old.lastSeq,
+      lastMessageAt: old.lastMessageAt,
+      lastReadSeq: Math.max(c.lastReadSeq, old.lastReadSeq),
+      unreadCount: old.unreadCount,
+      mentionCount: old.mentionCount,
+    }
   })
 }
 
