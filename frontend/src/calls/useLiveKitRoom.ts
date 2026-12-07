@@ -33,6 +33,15 @@ export interface CallParticipant {
   isLocal: boolean
 }
 
+/** 电脑上可以换的声音设备：麦克风、声音从哪里出来 */
+export type AudioDeviceKind = 'audioinput' | 'audiooutput'
+
+export interface AudioDevice {
+  id: string
+  /** 设备名；浏览器没给名字时是空字符串 */
+  label: string
+}
+
 export interface LiveKitRoom {
   state: RoomState
   participants: CallParticipant[]
@@ -47,11 +56,26 @@ export interface LiveKitRoom {
   toggleCam(): void
   switchCamera(): void
   toggleShare(): void
+  /** 这台电脑上有哪些麦克风 / 声音输出（只看已有权限能看到的，不再弹权限框） */
+  devices(kind: AudioDeviceKind): Promise<AudioDevice[]>
+  /** 现在用的是哪个设备（没连上或浏览器没说时是 undefined） */
+  activeDevice(kind: AudioDeviceKind): string | undefined
+  /** 换设备；打不开时和别的媒体错误一样提示 */
+  switchDevice(kind: AudioDeviceKind, id: string): void
+  /**
+   * 安卓上切扩音（true）/ 听筒（false）：用 Chromium 自己列出的「Speakerphone」「Headset earpiece」两个麦克风，
+   * 它会把声音和麦克风一起切过去。切成了返回 true；没有这两个（不是安卓、iPhone）或切失败返回 false，由外壳来切
+   */
+  routeSpeaker(on: boolean): Promise<boolean>
   /** 自己挂断：断开房间（服务器那边由 callStore.hangUp 告诉） */
   leave(): void
   /** failed 以后用同一张入场券再连一次（不重新 join，见 CallView） */
   retry(): void
 }
+
+/** Chromium 在安卓上给通话列出的两个「麦克风」：选它们就是切扩音 / 听筒（声音和麦克风一起切） */
+const SPEAKERPHONE = /speakerphone/i
+const EARPIECE = /earpiece/i
 
 /** 这些断开说明这台设备不用再待在通话里了：通话结束、被移出、我在别的设备上进了同一个通话 */
 const OVER = new Set([DisconnectReason.ROOM_DELETED, DisconnectReason.PARTICIPANT_REMOVED, DisconnectReason.DUPLICATE_IDENTITY])
@@ -217,6 +241,29 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
         facing.current = facing.current === 'user' ? 'environment' : 'user'
         await track.restartTrack({ facingMode: facing.current })
       }),
+    devices: async (kind) =>
+      (await Room.getLocalDevices(kind, false)).map((d) => ({ id: d.deviceId, label: d.label })),
+    activeDevice: (kind) => room?.getActiveDevice(kind),
+    switchDevice: (kind, id) => {
+      if (!room) return
+      setSnap((s) => ({ ...s, mediaError: null }))
+      room
+        .switchActiveDevice(kind, id)
+        .then(() => setSnap((s) => ({ ...s })))
+        .catch((e: unknown) => setSnap((s) => ({ ...s, mediaError: e })))
+    },
+    routeSpeaker: async (on) => {
+      if (!room) return false
+      try {
+        const inputs = await Room.getLocalDevices('audioinput', false)
+        const target = inputs.find((d) => (on ? SPEAKERPHONE : EARPIECE).test(d.label))
+        if (!target) return false
+        await room.switchActiveDevice('audioinput', target.deviceId)
+        return true
+      } catch {
+        return false
+      }
+    },
     toggleShare: () => run((lp) => lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: false }), true),
     leave: () => {
       leaving.current = true

@@ -11,6 +11,7 @@ import {
   MicIcon,
   MicOffIcon,
   MinimizeIcon,
+  PhoneIcon,
   PhoneOffIcon,
   ScreenShareIcon,
   SpeakerIcon,
@@ -20,7 +21,14 @@ import {
 } from '../ui/icons'
 import { tokenExpired, useCallStore } from './callStore'
 import { currentPlatform, isSecureAddress, mediaErrorMessage } from './mediaErrors'
-import { useLiveKitRoom, type CallParticipant, type LiveKitRoom, type MediaTrackHandle } from './useLiveKitRoom'
+import {
+  useLiveKitRoom,
+  type AudioDevice,
+  type AudioDeviceKind,
+  type CallParticipant,
+  type LiveKitRoom,
+  type MediaTrackHandle,
+} from './useLiveKitRoom'
 import '../styles/calls.css'
 
 /** 调外壳：旧外壳没有这个方法、调失败都不管（Capacitor 返回 Promise，测试里的假外壳可能不返回） */
@@ -95,17 +103,34 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     return () => quietly(native?.callEnded?.())
   }, [joinInfo.callId, joinInfo.kind])
 
-  // 安卓 App 的扬声器：视频通话一开始就外放，语音通话走听筒（和打电话一样）
+  // 安卓 App 的听筒 / 扩音：视频通话一开始扩音，语音通话走听筒（和打电话一样）。
+  // 先让网页里的 Chromium 切（它把声音和麦克风一起切）；它切不了才让外壳切。
+  // 只让外壳切时，有的手机（vivo）扩音后麦克风没声音
   const [speakerOn, setSpeakerOn] = useState(joinInfo.kind === 'video')
+  const speakerNow = useRef(speakerOn)
+  const latestRoom = useRef(room)
   useEffect(() => {
-    if (joinInfo.kind === 'video') quietly(native?.setSpeaker?.({ on: true }))
-  }, [joinInfo.callId, joinInfo.kind])
+    latestRoom.current = room
+  })
+  const route = (on: boolean) => {
+    void latestRoom.current.routeSpeaker(on).then((done) => {
+      if (!done) quietly(native?.setSpeaker?.({ on }))
+    })
+  }
+  // 连上（或重连上）以后按现在的选择切一次：麦克风打开以后才切得了
+  const connected = room.state === 'connected'
+  useEffect(() => {
+    if (connected && native?.setSpeaker) route(speakerNow.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected, joinInfo.callId])
   const speaker = native?.setSpeaker
     ? {
         on: speakerOn,
         toggle: () => {
-          quietly(native?.setSpeaker?.({ on: !speakerOn }))
-          setSpeakerOn(!speakerOn)
+          const next = !speakerOn
+          speakerNow.current = next
+          setSpeakerOn(next)
+          route(next)
         },
       }
     : undefined
@@ -167,19 +192,18 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   }
 
   const alone = room.state === 'connected' && room.participants.length <= 1
+  const phone = mobile || isNativeApp
+  const minimize = () => setMinimized(true)
   return (
     <section className="call-view is-full" data-state={room.state} aria-label={t('calls.inCall')}>
       <header className="call-top">
         <span className="call-top-status">{status}</span>
-        <button
-          type="button"
-          className="icon-button"
-          title={t('calls.minimize')}
-          aria-label={t('calls.minimize')}
-          onClick={() => setMinimized(true)}
-        >
-          <MinimizeIcon />
-        </button>
+        {/* 手机上缩小在右上角；电脑上放到下面一排，不挨着窗口右上角的最小化 / 关闭 */}
+        {phone && (
+          <button type="button" className="icon-button" title={t('calls.minimize')} aria-label={t('calls.minimize')} onClick={minimize}>
+            <MinimizeIcon />
+          </button>
+        )}
       </header>
 
       <div className={`call-stage${layout.grid.length > 0 && !layout.screen ? ` call-grid call-grid-${gridSize(layout.grid.length)}` : ''}`}>
@@ -203,7 +227,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         </p>
       ) : null}
 
-      <Controls room={room} phone={mobile || isNativeApp} speaker={speaker} onHangUp={hangUp} />
+      <Controls room={room} phone={phone} speaker={speaker} onMinimize={minimize} onHangUp={hangUp} />
     </section>
   )
 }
@@ -246,18 +270,21 @@ function RoomStatus({ room, alone, retryError, onRetry }: { room: LiveKitRoom; a
   return alone ? <div className="call-status is-quiet">{t('calls.waiting')}</div> : null
 }
 
-function Controls({ room, phone, speaker, onHangUp }: {
+function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
   room: LiveKitRoom
   phone: boolean
   speaker?: { on: boolean; toggle: () => void }
+  onMinimize: () => void
   onHangUp: () => void
 }) {
   const { t } = useTranslation()
   const ready = room.state === 'connected'
   const control = (label: string, icon: ReactNode, onClick: () => void, on = false) => (
-    <button type="button" className={`call-control${on ? ' is-on' : ''}`} aria-label={label} title={label} disabled={!ready} onClick={onClick}>
-      {icon}
-    </button>
+    <Labelled label={label}>
+      <button type="button" className={`call-control${on ? ' is-on' : ''}`} aria-label={label} title={label} disabled={!ready} onClick={onClick}>
+        {icon}
+      </button>
+    </Labelled>
   )
   return (
     <div className="call-controls" role="toolbar" aria-label={t('calls.inCall')}>
@@ -267,22 +294,125 @@ function Controls({ room, phone, speaker, onHangUp }: {
       {phone
         ? control(t('calls.switchCamera'), <SwitchCameraIcon />, room.switchCamera)
         : control(room.sharing ? t('calls.stopShare') : t('calls.shareScreen'), <ScreenShareIcon />, room.toggleShare, room.sharing)}
-      {/* 只有安卓 App 能切听筒和扬声器（浏览器里由系统决定） */}
+      {/* 电脑上选麦克风、声音从哪里出来（手机上由系统和下面的扬声器按钮管） */}
+      {!phone && <DevicePicker room={room} disabled={!ready} />}
+      {/* 只有安卓 App 能切听筒和扩音（浏览器里由系统决定）：按钮写着现在是哪种，扩音时亮起来，点一下换另一种 */}
       {speaker && (
-        <button
-          type="button"
-          className={`call-control${speaker.on ? ' is-on' : ''}`}
-          aria-label={t('calls.speaker')}
-          aria-pressed={speaker.on}
-          title={t('calls.speaker')}
-          onClick={speaker.toggle}
-        >
-          <SpeakerIcon />
-        </button>
+        <Labelled label={speaker.on ? t('calls.speaker') : t('calls.earpiece')}>
+          <button
+            type="button"
+            className={`call-control${speaker.on ? ' is-on' : ''}`}
+            aria-label={speaker.on ? t('calls.speaker') : t('calls.earpiece')}
+            title={speaker.on ? t('calls.toEarpiece') : t('calls.toSpeaker')}
+            onClick={speaker.toggle}
+          >
+            {speaker.on ? <SpeakerIcon /> : <PhoneIcon />}
+          </button>
+        </Labelled>
       )}
-      <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
-        <PhoneOffIcon />
+      {/* 没连上时也能缩小 */}
+      {!phone && (
+        <Labelled label={t('calls.minimize')}>
+          <button type="button" className="call-control" aria-label={t('calls.minimize')} title={t('calls.minimize')} onClick={onMinimize}>
+            <MinimizeIcon />
+          </button>
+        </Labelled>
+      )}
+      <Labelled label={t('calls.hangUp')}>
+        <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
+          <PhoneOffIcon />
+        </button>
+      </Labelled>
+    </div>
+  )
+}
+
+/** 按钮下面写上名字（像手机打电话的界面）。读屏软件已经从按钮的 aria-label 读到了，这里不再读一遍 */
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="call-control-item">
+      {children}
+      <span className="call-control-label" aria-hidden="true">
+        {label}
+      </span>
+    </div>
+  )
+}
+
+/** 电脑上的「声音设备」：点开选麦克风和声音输出。浏览器不支持换输出（Safari、Firefox）时只有麦克风 */
+function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [lists, setLists] = useState<{ input: AudioDevice[]; output: AudioDevice[] } | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const latest = useRef(room)
+  useEffect(() => {
+    latest.current = room
+  })
+
+  // 每次点开都重新读一遍：插拔耳机后列表会变
+  useEffect(() => {
+    if (!open) return
+    let gone = false
+    const read = (kind: AudioDeviceKind) => latest.current.devices(kind).catch(() => [])
+    void Promise.all([read('audioinput'), read('audiooutput')]).then(([input, output]) => {
+      if (!gone) setLists({ input, output })
+    })
+    // 点外面收起来
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => {
+      gone = true
+      document.removeEventListener('pointerdown', outside)
+    }
+  }, [open])
+
+  const choice = (kind: AudioDeviceKind, label: string, devices: AudioDevice[], unnamed: (n: number) => string) => (
+    <label className="call-devices-field">
+      <span>{label}</span>
+      <select value={room.activeDevice(kind) ?? ''} onChange={(e) => room.switchDevice(kind, e.target.value)}>
+        {devices.map((d, i) => (
+          <option key={d.id} value={d.id}>
+            {d.label || unnamed(i + 1)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  return (
+    <div
+      className="call-control-item call-devices"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          setOpen(false)
+        }
+      }}
+    >
+      <button
+        type="button"
+        className={`call-control${open ? ' is-on' : ''}`}
+        aria-label={t('calls.devices')}
+        title={t('calls.devices')}
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
+        <SpeakerIcon />
       </button>
+      <span className="call-control-label" aria-hidden="true">
+        {t('calls.devices')}
+      </span>
+      {open && lists && (
+        <div className="call-devices-menu" role="group" aria-label={t('calls.devices')}>
+          {choice('audioinput', t('calls.microphone'), lists.input, (n) => t('calls.microphoneN', { n }))}
+          {lists.output.length > 0 && choice('audiooutput', t('calls.soundOutput'), lists.output, (n) => t('calls.outputN', { n }))}
+        </div>
+      )}
     </div>
   )
 }

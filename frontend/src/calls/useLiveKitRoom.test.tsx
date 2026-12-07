@@ -23,6 +23,17 @@ const lk = vi.hoisted(() => {
   }
   class FakeRoom {
     static all: FakeRoom[] = []
+    static getLocalDevices = vi.fn(async (kind: string) =>
+      kind === 'audioinput'
+        ? [{ deviceId: 'default', label: 'Default', kind }, { deviceId: 'headset', label: 'Headset', kind }]
+        : [{ deviceId: 'speakers', label: '', kind }],
+    )
+    active = new Map<string, string>([['audioinput', 'default']])
+    getActiveDevice = (kind: string) => this.active.get(kind)
+    switchActiveDevice = vi.fn(async (kind: string, id: string) => {
+      this.active.set(kind, id)
+      return true
+    })
     handlers = new Map<string, Handler[]>()
     localParticipant = new FakeLocal()
     remoteParticipants = new Map()
@@ -108,5 +119,55 @@ describe('useLiveKitRoom', () => {
     act(() => lk.FakeRoom.all[0]!.emit('Disconnected', 1))
     expect(lk.FakeRoom.all[0]!.disconnect).toHaveBeenCalled()
     expect(result.current.state).toBe('connected')
+  })
+
+  it('lists microphones and speakers (no permission prompt), shows the active one and switches', async () => {
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    const mics = await result.current.devices('audioinput')
+    expect(lk.FakeRoom.getLocalDevices).toHaveBeenCalledWith('audioinput', false)
+    expect(mics).toEqual([{ id: 'default', label: 'Default' }, { id: 'headset', label: 'Headset' }])
+    // 没有名字的设备原样给界面，界面自己起「设备 1」这样的名字
+    expect(await result.current.devices('audiooutput')).toEqual([{ id: 'speakers', label: '' }])
+    expect(result.current.activeDevice('audioinput')).toBe('default')
+    act(() => result.current.switchDevice('audioinput', 'headset'))
+    await waitFor(() => expect(result.current.activeDevice('audioinput')).toBe('headset'))
+    expect(lk.FakeRoom.all[0]!.switchActiveDevice).toHaveBeenCalledWith('audioinput', 'headset')
+  })
+
+  it('a device that cannot be opened shows as a media error', async () => {
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    const busy = Object.assign(new Error('busy'), { name: 'NotReadableError' })
+    lk.FakeRoom.all[0]!.switchActiveDevice.mockRejectedValueOnce(busy)
+    act(() => result.current.switchDevice('audioinput', 'headset'))
+    await waitFor(() => expect(result.current.mediaError).toBe(busy))
+  })
+
+  it('speaker / earpiece on Android goes through the Speakerphone and Headset earpiece inputs Chromium lists', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(async (kind: string) =>
+      kind === 'audioinput'
+        ? [
+            { deviceId: 'default', label: 'Default', kind },
+            { deviceId: 'sp', label: 'Speakerphone', kind },
+            { deviceId: 'ear', label: 'Headset earpiece', kind },
+          ]
+        : [],
+    )
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    const room = lk.FakeRoom.all[0]!
+    expect(await result.current.routeSpeaker(true)).toBe(true)
+    expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'sp')
+    expect(await result.current.routeSpeaker(false)).toBe(true)
+    expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'ear')
+  })
+
+  it('without those inputs it says so, and the shell switches instead', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(async (kind: string) => [{ deviceId: 'default', label: 'Default', kind }])
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    expect(await result.current.routeSpeaker(true)).toBe(false)
+    expect(lk.FakeRoom.all[0]!.switchActiveDevice).not.toHaveBeenCalled()
   })
 })
