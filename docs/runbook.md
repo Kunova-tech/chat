@@ -265,18 +265,18 @@ docker compose start app
 安卓 App 的每个版本都要用同一把密钥签名：手机只接受同一把密钥签的更新。**密钥丢了，所有人都得卸载重装**（聊天记录在服务器上不会丢，
 但要重新登录、重新开通知），所以它和数据库备份一样重要。只需要做一次：
 
-1. 在打包的电脑上生成（`keytool` 在 JDK 里），放在仓库外面，比如 `D:/chat-keys/`：
+1. 在打包的电脑上生成（`keytool` 在 JDK 里），放在仓库外面，比如 `C:/chat-keys/`（先建好这个文件夹：`New-Item -ItemType Directory -Force C:/chat-keys`，没有的文件夹 keytool 不会自己建）：
    ```powershell
-   keytool -genkeypair -keystore D:/chat-keys/chat-release.keystore -alias chat -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Chat, O=kunzz"
+   keytool -genkeypair -keystore C:/chat-keys/chat-release.keystore -alias chat -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Chat, O=kunzz"
    ```
    它会问两次密码。密码只记在密码管理器里，不写进任何文件、不发到聊天里。
 2. 备份：把 `chat-release.keystore` 拷一份到别的地方（公司网盘、U 盘），密码另外存。两样缺一样都没用。
 3. 记下密钥的 SHA-256 指纹，填到两个地方：
    ```powershell
-   keytool -list -v -keystore D:/chat-keys/chat-release.keystore -alias chat
+   keytool -list -v -keystore C:/chat-keys/chat-release.keystore -alias chat
    ```
    - `frontend/public/.well-known/assetlinks.json` 里 `app.chat.mobile` 那一项的 `sha256_cert_fingerprints`
-     （现在填的是调试签名的指纹；不改的话正式版点聊天室的链接会在浏览器里打开，不进 App）。
+     （2026-12-07 已填上正式密钥的指纹；开发版那一项还是这台电脑调试签名的指纹。指纹不对的话，正式版点聊天室的链接会在浏览器里打开，不进 App）。
    - 华为 AppGallery Connect 里正式版应用的「SHA-256 证书指纹」（见上面「华为推送」）。
 
 ## 发布安卓新版本
@@ -284,8 +284,10 @@ docker compose start app
 1. 改 `mobile/package.json` 的 version（比如 0.2.0；versionCode 自动算成 200）。
 2. 在 `mobile/` 里打包。签名密钥的路径和密码只放在这次打包的环境变量里：
    ```powershell
-   $env:CHAT_KEYSTORE = 'D:/chat-keys/chat-release.keystore'
-   $env:CHAT_KEYSTORE_PASSWORD = Read-Host '密钥密码' -MaskInput
+   $env:CHAT_KEYSTORE = 'C:/chat-keys/chat-release.keystore'
+   # Windows 自带的 PowerShell 5.1 没有 -MaskInput（会把密码明文显示出来），用 -AsSecureString 再转回字符串
+   $p = Read-Host '密钥密码' -AsSecureString
+   $env:CHAT_KEYSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($p))
    npm run dist
    ```
    生成 `mobile/release/Chat-<版本>.apk` 和 `latest.json`（约 2 MB，网页不打进安装包，每次从服务器拿）。

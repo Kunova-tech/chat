@@ -101,6 +101,10 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 - 安卓 App（`mobile/`，用法见 `mobile/README.md`）：
   - 开发版打开的网站是 `cap sync` 时的 `CHAT_APP_URL`（模拟器里 `http://10.0.2.2:5173`，真手机用局域网 IP）；`npm run dist` 会改回正式网站，之后测开发版要再同步一次。
     Git Bash 里用 adb 先 `export MSYS_NO_PATHCONV=1`（不然 `/sdcard` 这类路径被改写）。看 WebView 的控制台用 `chrome://inspect`。
+  - 安卓 SDK 是在 Claude 应用里装的，Windows 把它转到了 `C:\Users\User\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Android\Sdk`：
+    Claude 应用里看得到 `AppData\Local\Android\Sdk`，用户自己的终端看不到。`mobile/android/local.properties` 要写真实路径。
+    Claude 应用面板里的终端也被转过，打正式包（要用户输密钥密码）让用户开普通的 Windows PowerShell，用 `npm.cmd run dist`
+    （这台电脑不让运行 `npm.ps1`）。PowerShell 5.1 没有 `Read-Host -MaskInput`，会把密码明文显示出来。
   - Capacitor 9 在页面加载前注入桥接，网站的 CSP 不用放宽；哪天桥接失效（`window.Capacitor` 没有），按设计文档「审阅后补充」里的退路顺序试，不要整站加 `'unsafe-inline'`。
   - 不提交：`mobile/android/app/google-services.json`、`mobile/android/hms.properties`、签名密钥、`mobile/release/`。没有前两个 App 照常编译、能用，只是没有推送。
   - 签名密钥由用户保管在仓库外面（丢了所有人要卸载重装），密码只在打包时的环境变量里，不要写进任何文件、不要问用户要。
