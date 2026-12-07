@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { desktop } from '../desktop/bridge'
 import { usePeople } from '../api/users'
@@ -31,15 +31,26 @@ export function IncomingCall() {
 
   const name = caller?.displayName ?? '…'
   const kind = incoming?.kind
-  // 桌面版窗口不在前台：让外壳弹系统通知、任务栏闪（旧外壳没有这个方法）。铃声照常响
+  // 桌面版窗口不在前台：让外壳弹系统通知、任务栏闪（旧外壳没有这个方法）。一次来电只发一次：
+  // 等 0.8 秒让来电人的名字加载出来，还没有就用不带名字的标题，免得通知上写「… 来电」。铃声照常响
+  const latest = useRef({ caller: caller?.displayName, kind })
+  latest.current = { caller: caller?.displayName, kind }
   useEffect(() => {
     if (!ringing || !desktop?.ringing || document.hasFocus()) return
-    desktop.ringing({
-      title: t('calls.incoming', { name }),
-      body: kind === 'video' ? t('calls.videoCall') : t('calls.voiceCall'),
-    })
-    return () => desktop?.stopRinging?.()
-  }, [ringing, name, kind, t])
+    let sent = false
+    const timer = setTimeout(() => {
+      const { caller: who, kind: k } = latest.current
+      sent = true
+      desktop?.ringing?.({
+        title: who ? t('calls.incoming', { name: who }) : t('calls.incomingUnknown'),
+        body: k === 'video' ? t('calls.videoCall') : t('calls.voiceCall'),
+      })
+    }, 800)
+    return () => {
+      clearTimeout(timer)
+      if (sent) desktop?.stopRinging?.()
+    }
+  }, [ringing, t])
 
   if (!incoming || silent) return null
   return (

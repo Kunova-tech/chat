@@ -209,6 +209,7 @@ export const zh = {
     accept: '接听',
     decline: '拒绝',
     incoming: '{{name}} 来电',
+    incomingUnknown: '来电',
     busy: '你正在通话中',
     join: '加入',
     inCall: '通话中',

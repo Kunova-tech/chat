@@ -212,6 +212,7 @@ export const en: Messages = {
     accept: 'Accept',
     decline: 'Decline',
     incoming: '{{name}} is calling',
+    incomingUnknown: 'Incoming call',
     busy: "You're on another call",
     join: 'Join',
     inCall: 'In call',

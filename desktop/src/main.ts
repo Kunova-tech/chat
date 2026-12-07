@@ -3,6 +3,8 @@ import {
   BrowserWindow,
   clipboard,
   desktopCapturer,
+  type DesktopCapturerSource,
+  type IpcMainEvent,
   ipcMain,
   Menu,
   nativeImage,
@@ -15,6 +17,7 @@ import {
 import { autoUpdater } from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
+import { orderSources, pickedSource } from './picker'
 import {
   inviteUrlFromDeepLink,
   isAppUrl,
@@ -58,6 +61,10 @@ const text = {
   quit: () => (zh() ? '退出' : 'Quit'),
   updated: () => (zh() ? '新版本已下载' : 'Update downloaded'),
   updatedBody: () => (zh() ? '下次打开时自动更新，也可以在托盘菜单里「重启并更新」。' : 'It installs next time you open Chat, or choose “Restart to update” in the tray menu.'),
+  pickerTitle: () => (zh() ? '选择要共享的内容' : 'Choose what to share'),
+  entireScreen: () => (zh() ? '整个屏幕' : 'Entire screen'),
+  cancel: () => (zh() ? '取消' : 'Cancel'),
+  share: () => (zh() ? '共享' : 'Share'),
   cut: () => (zh() ? '剪切' : 'Cut'),
   copy: () => (zh() ? '复制' : 'Copy'),
   paste: () => (zh() ? '粘贴' : 'Paste'),
@@ -112,21 +119,82 @@ function lockDownPermissions() {
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => {
     return isPermissionAllowed(permission, origin, APP_URL)
   })
-  // 共享屏幕：优先用系统自带的选择器（能选窗口）；系统没有时退回第一个屏幕。只给自己的网页
+  // 共享屏幕：只给自己的网页。macOS 用系统自带的选择器；Windows 没有，用自己的小窗口（chooseDisplaySource）选屏幕或窗口，
+  // 取消就拒绝
   session.defaultSession.setDisplayMediaRequestHandler(
     (request, callback) => {
       if (!isFromApp(request.frame?.url)) return callback({})
-      desktopCapturer
-        .getSources({ types: ['screen', 'window'] })
-        .then((sources) => {
-          const screen = sources.find((s) => s.id.startsWith('screen:')) ?? sources[0]
-          if (screen) callback({ video: screen })
-          else callback({})
-        })
+      chooseDisplaySource()
+        .then((source) => (source ? callback({ video: source }) : callback({})))
         .catch(() => callback({}))
     },
-    { useSystemPicker: true },
+    { useSystemPicker: process.platform === 'darwin' },
   )
+}
+
+let pickerOpen = false
+
+/** 弹出「选择要共享的内容」小窗口，返回选中的屏幕或窗口；取消、关掉窗口、没有可选的都返回 null */
+async function chooseDisplaySource(): Promise<DesktopCapturerSource | null> {
+  if (pickerOpen || !win) return null
+  const sources = orderSources(
+    await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } }),
+  )
+  if (sources.length === 0) return null
+  pickerOpen = true
+  return new Promise((resolve) => {
+    const picker = new BrowserWindow({
+      parent: win!,
+      modal: true,
+      width: 760,
+      height: 540,
+      minWidth: 480,
+      minHeight: 360,
+      title: text.pickerTitle(),
+      icon: path.join(ASSETS, 'icon.ico'),
+      autoHideMenuBar: true,
+      minimizable: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'picker-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+      },
+    })
+    picker.removeMenu()
+    let done = false
+    const finish = (source: DesktopCapturerSource | null) => {
+      if (done) return
+      done = true
+      pickerOpen = false
+      ipcMain.removeListener('picker:ready', onReady)
+      ipcMain.removeListener('picker:pick', onPick)
+      resolve(source)
+      if (!picker.isDestroyed()) picker.close()
+    }
+    const onReady = (event: IpcMainEvent) => {
+      if (event.sender !== picker.webContents) return
+      const labels = { lang: zh() ? 'zh-CN' : 'en', title: text.pickerTitle(), entireScreen: text.entireScreen(), cancel: text.cancel(), share: text.share() }
+      picker.webContents.send('picker:sources', {
+        labels,
+        sources: sources.map((s) => ({
+          id: s.id,
+          name: s.name,
+          isScreen: s.id.startsWith('screen:'),
+          thumbnail: s.thumbnail.toDataURL(),
+        })),
+      })
+    }
+    const onPick = (event: IpcMainEvent, id: unknown) => {
+      if (event.sender !== picker.webContents) return
+      finish(pickedSource(id, sources))
+    }
+    ipcMain.on('picker:ready', onReady)
+    ipcMain.on('picker:pick', onPick)
+    picker.on('closed', () => finish(null))
+    void picker.loadFile(path.join(ASSETS, 'picker.html'))
+  })
 }
 
 function createWindow() {
