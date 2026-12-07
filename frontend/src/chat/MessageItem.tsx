@@ -12,6 +12,7 @@ import { PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
+import { PersonCard } from './PersonCard'
 import { mentionsMe } from './realtime'
 import { startReply } from './replyDraft'
 import { edit, recall, toggleReaction } from './sync'
@@ -40,22 +41,42 @@ interface BubbleProps {
   mentioned?: boolean
   active?: boolean
   onTap?: () => void
+  /** 点别人的头像和名字（自己的不传） */
+  onProfile?: () => void
 }
 
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, mentioned, active, onTap } = props
+  const { quote, below, tools, dim, bare, mentioned, active, onTap, onProfile } = props
   const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', mentioned && 'is-mentioned', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
-      {!mine && <div className="msg-avatar">{!grouped && <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />}</div>}
+      {!mine && (
+        <div className="msg-avatar">
+          {!grouped &&
+            (onProfile ? (
+              // 键盘和读屏用旁边名字上的按钮，头像这个只给鼠标多一个点的地方
+              <button type="button" className="profile-link" tabIndex={-1} aria-hidden="true" onClick={onProfile}>
+                <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />
+              </button>
+            ) : (
+              <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />
+            ))}
+        </div>
+      )}
       <div className="msg-main">
         {!grouped && (
           <div className="msg-meta">
             {!mine && (
               <span className="msg-author name-clip" title={author}>
-                {author}
+                {onProfile ? (
+                  <button type="button" className="profile-link" onClick={onProfile}>
+                    {author}
+                  </button>
+                ) : (
+                  author
+                )}
               </span>
             )}
             <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
@@ -155,6 +176,8 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
   const [picker, setPicker] = useState(false)
   const [confirmRecall, setConfirmRecall] = useState(false)
   const [busy, setBusy] = useState(false)
+  // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
+  const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
   const [error, setError] = useState<unknown>(null)
   const author = displayName(members, m.senderId, t)
 
@@ -295,6 +318,7 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
         bare={!editing && m.body === '' && !m.replyToId && (m.attachments?.length ?? 0) > 0}
         active={active}
         onTap={() => onActivate(active ? null : m.id)}
+        onProfile={mine ? undefined : () => setCard('open')}
       >
         {editing ? (
           <EditBox
@@ -324,6 +348,7 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
           </>
         )}
       </Bubble>
+      {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
       <Dialog
         open={confirmRecall}
         title={t('chat.recallTitle')}

@@ -1684,3 +1684,139 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* 点得开资料的名字和头像：看起来还是原来的字，鼠标停上去有下划线 */
+.profile-link {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: inherit;
+  cursor: pointer;
+}
+
+.profile-link:hover {
+  text-decoration: underline;
+}
+
+.convo-head-icon.is-clickable {
+  cursor: pointer;
+}
+
+/* 顶部标题的按钮：一行省略号来自外面 h1 的 .name-clip */
+.convo-title-button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.convo-title-button:hover {
+  text-decoration: underline;
+}
+
+/* 资料卡：名字和邮箱最长很长，用 .name-wrap 换行 */
+.person-card {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.person-card .avatar {
+  margin-bottom: 6px;
+}
+
+.person-card-name {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.person-card-status {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.person-card-email {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+/* 群信息：改名一行，下面是成员 */
+.group-rename-row {
+  display: flex;
+  gap: 10px;
+}
+
+.group-rename-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-members-title {
+  margin: 8px 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.group-members {
+  display: grid;
+  gap: 2px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* 一行省略号来自 .name-clip */
+.group-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.group-member {
+  cursor: pointer;
+}
+
+button.group-member:hover {
+  background: var(--deep);
+}
+
+.group-member-name {
+  flex: 1;
+}
+
+.group-member-state {
+  flex: none;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
