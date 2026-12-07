@@ -524,6 +524,14 @@ export const en: Messages = {
   androidApp: {
     download: 'Download the Android app',
     meta: 'Version {{version}} · Android 8 or later · the first time, allow your browser to install unknown apps',
+    checkUpdate: 'Check for updates',
+    version: 'Version {{version}}',
+    autoCheck: 'Version {{version}} · the app checks for updates when it opens',
+    checking: 'Checking…',
+    latest: 'You have the latest version, {{version}}',
+    available: 'A new version is available: follow the prompt to update',
+    failed: 'Couldn’t check. Try again when you’re online',
+    busy: 'Downloading the new version',
   },
   devTools: {
     title: 'Dev build tools',

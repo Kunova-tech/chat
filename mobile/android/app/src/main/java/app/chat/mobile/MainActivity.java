@@ -123,6 +123,11 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** 网页点「检查更新」（主线程调） */
+    void checkForUpdate(java.util.function.Consumer<String> result) {
+        updateCheck.checkNow(result);
+    }
+
     private ChatShellPlugin shell() {
         if (getBridge() == null) {
             return null;
