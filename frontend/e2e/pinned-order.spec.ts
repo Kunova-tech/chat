@@ -80,6 +80,55 @@ test('pinned chats can be reordered by dragging, and dropping on Recent unpins',
   await context.close()
 })
 
+test('a chat in Recent can be dragged into an empty Pinned, and it stays under the pointer while dragging', async ({
+  browser,
+  request,
+}) => {
+  const stamp = Date.now()
+  const me = await newEmployee(request, `拖入 ${stamp}`)
+  const nameA = `丙同事 ${stamp}`
+  const nameB = `丁同事 ${stamp}`
+  const a = await newEmployee(request, nameA)
+  const b = await newEmployee(request, nameB)
+
+  const { context, page } = await newDevice(browser)
+  await signInThroughUi(page, me.email, me.password)
+  await startChatThroughUi(page, [a.email])
+  await startChatThroughUi(page, [b.email])
+  await page.goto('/chat')
+
+  const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  await expect(page.getByRole('region', { name: '已置顶' })).toHaveCount(0)
+
+  // 拖丙往上：拿起后才出现「置顶」的空框（把列表往下推），拖着的项还得在手底下
+  const from = recentList.filter({ hasText: nameA })
+  const a0 = (await from.boundingBox())!
+  const x = a0.x + a0.width / 2
+  await page.mouse.move(x, a0.y + a0.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, a0.y + a0.height / 2 - 8, { steps: 3 })
+  const zone = page.locator('.convo-drop-empty')
+  await expect(zone).toBeVisible()
+  const z = (await zone.boundingBox())!
+  await page.mouse.move(x, z.y + z.height / 2, { steps: 15 })
+  const held = (await page.locator('.convo-list li.is-dragging').boundingBox())!
+  expect(Math.abs(held.y + held.height / 2 - (z.y + z.height / 2))).toBeLessThan(6)
+  await shot(page, 'pin-drag-from-recent')
+  await page.mouse.up()
+
+  await expect(pinnedList).toHaveText([new RegExp(nameA)])
+  await expect(recentList).toHaveText([new RegExp(nameB)])
+
+  // 置顶已经有一项时，把丁拖到丙的上边：排到丙前面
+  await dragTo(page, recentList.filter({ hasText: nameB }), pinnedList.filter({ hasText: nameA }), 'top')
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
+
+  await page.reload()
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
+  await context.close()
+})
+
 /** 用 CDP 发真的触屏事件：按下、等一会儿（长按）、分步移动、抬起。steps 为空就是按住不动 */
 async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: number; y: number }) {
   const cdp = await page.context().newCDPSession(page)

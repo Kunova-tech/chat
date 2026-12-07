@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { createContext, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useMe } from '../api/account'
@@ -195,6 +195,40 @@ interface DndState {
   menuRequest: { id: string; x: number; y: number } | null
   move: (id: string, afterId: string | null) => void
   unpin: (id: string) => void
+  shift: ShiftStore
+}
+
+type Shift = { id: string; x: number; y: number }
+type ShiftStore = ReturnType<typeof shiftStore>
+
+/**
+ * 拖着的那一项离起点多远。置顶里的项 dnd-kit 会算好位移；别的项（从「最近」「频道」拖进置顶）它不管，
+ * 只好自己记、自己跟着手走。用订阅而不是 state：手每动一下只有拖着的那一项重画，整个列表不跟着重画。
+ */
+function shiftStore() {
+  let value: Shift | null = null
+  const listeners = new Set<() => void>()
+  return {
+    get: () => value,
+    set: (next: Shift | null) => {
+      value = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => void listeners.delete(l)
+    },
+  }
+}
+
+const noSubscribe = () => () => {}
+
+/** 这一项正被拖着、又不在置顶里时，它离起点多远；别的情况 null */
+function useLooseShift(store: ShiftStore | undefined, id: string) {
+  return useSyncExternalStore(store?.subscribe ?? noSubscribe, () => {
+    const v = store?.get()
+    return v?.id === id ? v : null
+  })
 }
 
 const DndStateContext = createContext<DndState | null>(null)
@@ -227,7 +261,27 @@ function PinnedDnd({
   const [menuRequest, setMenuRequest] = useState<DndState['menuRequest']>(null)
   const [failed, setFailed] = useState(false)
   const timer = useRef<number>(undefined)
-  const reset = () => setActiveId(null)
+  const [shift] = useState(shiftStore)
+  // 置顶是空的时候，拿起别的项那一刻才冒出「置顶」的空框，把整个列表往下推了一截。dnd-kit 是推完以后才量的位置，
+  // 拖着的项和它的碰撞框都会比手低这么多：记下这一截，两边都减掉
+  const lifted = useRef<{ node: HTMLElement; top: number } | null>(null)
+  const pushDown = useRef(0)
+  useLayoutEffect(() => {
+    const start = lifted.current
+    if (activeId == null || !start) return
+    const box = start.node.getBoundingClientRect()
+    // 拿起的项放大了 2%，量出来的上边会高一点点，按原来的高度折回去
+    pushDown.current = box.top + (box.height - start.node.offsetHeight) / 2 - start.top
+    // 不在置顶里的项马上挪回手底下，不用等手再动
+    if (pushDown.current && !pinned.some((c) => c.id === activeId)) shift.set({ id: String(activeId), x: 0, y: -pushDown.current })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在拿起的那一刻量一次
+  }, [activeId])
+  const reset = () => {
+    setActiveId(null)
+    shift.set(null)
+    lifted.current = null
+    pushDown.current = 0
+  }
   const onError = () => {
     setFailed(true)
     window.clearTimeout(timer.current)
@@ -266,8 +320,11 @@ function PinnedDnd({
   // 只在两边都有项时才让空白区域参与；某一边是空的，就靠它接住拖进来的项
   const collision: CollisionDetection = (args) => {
     const zones = [pinned.length === 0 ? PINNED_ZONE : null, rest.length === 0 ? RECENT_ZONE : null]
+    const r = args.collisionRect
+    const p = pushDown.current
     return closestCenter({
       ...args,
+      collisionRect: p ? { ...r, top: r.top - p, bottom: r.bottom - p } : r,
       droppableContainers: args.droppableContainers.filter((c) => {
         const id = String(c.id)
         return id.startsWith('zone:') ? zones.includes(id) : true
@@ -278,11 +335,13 @@ function PinnedDnd({
   /** 拖着的这一项现在在目标项的下半边吗 */
   const isBelow = (active: Active, over: Over) => {
     const dragged = active.rect.current.translated
-    return dragged ? dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
+    return dragged ? dragged.top - pushDown.current + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
   }
 
   const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
     maxMove.current = { x: 0, y: 0 }
+    const node = activatorEvent.target instanceof Element ? activatorEvent.target.closest('li') : null
+    lifted.current = node ? { node, top: node.getBoundingClientRect().top } : null
     setActiveId(active.id)
     // 手指长按拿起时震一下，知道已经拿起来了（鼠标、键盘不震；没有震动的设备就算了）
     if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) navigator.vibrate?.(15)
@@ -315,7 +374,8 @@ function PinnedDnd({
       collisionDetection={collision}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
       onDragStart={onDragStart}
-      onDragMove={({ delta }) => {
+      onDragMove={({ active, delta }) => {
+        if (!pinnedIds.includes(String(active.id))) shift.set({ id: String(active.id), x: delta.x, y: delta.y - pushDown.current })
         maxMove.current = {
           x: Math.max(maxMove.current.x, Math.abs(delta.x)),
           y: Math.max(maxMove.current.y, Math.abs(delta.y)),
@@ -324,7 +384,7 @@ function PinnedDnd({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, activeId, menuRequest, move, unpin }}>
+      <DndStateContext.Provider value={{ pinned, activeId, menuRequest, move, unpin, shift }}>
         <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -384,6 +444,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     id: c.id,
     transition: { duration: 150, easing: 'ease' },
   })
+  const loose = useLooseShift(dnd?.shift, c.id)
   const dragging = dnd?.activeId != null
   // 开始拖就收起菜单；长按没动就松开时，请求来了再打开（在渲染里对比上一次的请求，免得用 effect）
   const request = dnd?.menuRequest ?? null
@@ -394,6 +455,8 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   } else if (dragging && menu) setMenu(null)
   if (!me) return null
 
+  // 置顶里的项用 dnd-kit 算好的位移；从下面拖上来的项自己跟着手走
+  const floatAt = loose ? `translate3d(${loose.x}px, ${loose.y}px, 0)` : CSS.Transform.toString(transform)
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
   // 能拖着排序的只有「置顶」里的项：这些项鼠标移上去左边出现 ⋮⋮ 把手
   const sortable = dnd != null && index >= 0
@@ -428,7 +491,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     <li
       ref={setNodeRef}
       // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
-      style={{ transform: `${CSS.Transform.toString(transform) ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
+      style={{ transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
       className={`${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}` || undefined}
     >
       {sortable && (

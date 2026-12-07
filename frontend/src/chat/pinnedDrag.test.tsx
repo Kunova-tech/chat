@@ -242,6 +242,30 @@ describe('pinned chats: order and menu', () => {
     expect(li.style.transform).not.toContain('scale')
   })
 
+  it('a chat from Recent follows the drag too (dnd-kit only moves the pinned ones by itself)', async () => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const li = this.closest('.convo-list li')
+      const all = Array.from(document.querySelectorAll('.convo-list li'))
+      const top = li ? all.indexOf(li as HTMLElement) * 40 : 0
+      return { x: 0, y: top, top, bottom: top + 36, left: 0, right: 200, width: 200, height: 36, toJSON() {} }
+    })
+    try {
+      open()
+      const recent = await screen.findByRole('link', { name: /钱七/ })
+      recent.focus()
+      fireEvent.keyDown(recent, { code: 'Space', key: ' ' })
+      const li = recent.closest('li')!
+      await waitFor(() => expect(li).toHaveClass('is-dragging'))
+      fireEvent.keyDown(document, { code: 'ArrowUp', key: 'ArrowUp' })
+      await waitFor(() => expect(li.style.transform).toMatch(/translate3d\(0px, -\d+px, 0(px)?\)/))
+      fireEvent.keyDown(document, { code: 'Escape', key: 'Escape' })
+      await waitFor(() => expect(li).not.toHaveClass('is-dragging'))
+      expect(li.style.transform).toBe('')
+    } finally {
+      rect.mockRestore()
+    }
+  })
+
   it('a touch long-press picks the item up with a short vibration', async () => {
     const vibrate = vi.fn(() => true)
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { vibrate }))
