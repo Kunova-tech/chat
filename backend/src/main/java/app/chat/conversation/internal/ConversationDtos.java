@@ -43,7 +43,7 @@ final class ConversationDtos {
     record ReactionRequest(@NotBlank @Size(max = 16) String emoji) {
     }
 
-    record PinRequest(@NotNull Boolean pinned) {
+    record PinRequest(@NotNull Boolean pinned, UUID afterId) {
     }
 
     /** all：每条都提醒；mentions：只在 @我 时提醒；none：不提醒（未读数照常） */
@@ -55,12 +55,14 @@ final class ConversationDtos {
 
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                         boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
-                        boolean pinned, String notifyLevel, Instant lastMessageAt, List<UUID> memberIds) {
+                        boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
+                        List<UUID> memberIds) {
 
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
-                row.pinned(), row.notifyLevel(), row.lastMessageAt(), memberIds == null ? List.of() : memberIds);
+                row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
+                memberIds == null ? List.of() : memberIds);
         }
     }
 

@@ -115,7 +115,7 @@ class ConversationController {
     @PutMapping("/api/conversations/{conversationId}/pin")
     Conversation pin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                      @Valid @RequestBody PinRequest body) {
-        return conversations.pin(conversationId, user.id(), body.pinned());
+        return conversations.pin(conversationId, user.id(), body.pinned(), body.afterId());
     }
 
     @PutMapping("/api/conversations/{conversationId}/notifications")
