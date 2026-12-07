@@ -83,6 +83,11 @@ public class MainActivity extends BridgeActivity {
             }
             return;
         }
+        String ringing = IncomingCall.callToDismissOnOpen(intent.getAction(), intent.getStringExtra(IncomingCall.EXTRA_CALL_ID));
+        if (ringing != null) {
+            // 点了接听：先收起来电通知和来电界面，铃声马上停
+            IncomingCall.cancel(this, ringing);
+        }
         if (IncomingCall.ACTION_ACCEPT.equals(intent.getAction())) {
             // 来电点了接听：网页跳到那个聊天，再接这个通话（网页的 callStore 保证同一个通话只 join 一次）
             intent.setAction(null);

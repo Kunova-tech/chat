@@ -48,6 +48,14 @@ public final class IncomingCall {
         return "call:" + callId;
     }
 
+    /**
+     * 打开 App 的 intent 要收起哪个来电（返回 callId，不用收起返回 null）：点了「接听」（通知上的按钮或来电界面）都要先收起，
+     * 不然通知还挂着、铃声一直响到 call_cancel 推送来或者 30 秒超时
+     */
+    public static String callToDismissOnOpen(String action, String callId) {
+        return ACTION_ACCEPT.equals(action) && callId != null && !callId.isEmpty() ? callId : null;
+    }
+
     /** 推送来的来电：App 在前台时不弹 */
     public static void show(Context context, CallPayload call) {
         if (call == null || !shouldShowSystemScreen(AppState.isForeground())) {

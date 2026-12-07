@@ -3,6 +3,7 @@ package app.chat.mobile.call;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -18,6 +19,15 @@ public class IncomingCallPolicyTest {
     @Test
     public void backgroundShowsTheSystemScreen() {
         assertTrue(IncomingCall.shouldShowSystemScreen(false));
+    }
+
+    @Test
+    public void answeringDismissesThatCallsRinging() {
+        assertEquals("call-1", IncomingCall.callToDismissOnOpen(IncomingCall.ACTION_ACCEPT, "call-1"));
+        assertNull(IncomingCall.callToDismissOnOpen(IncomingCall.ACTION_ACCEPT, null));
+        assertNull(IncomingCall.callToDismissOnOpen(IncomingCall.ACTION_ACCEPT, ""));
+        assertNull(IncomingCall.callToDismissOnOpen("app.chat.mobile.OPEN_URL", "call-1"));
+        assertNull(IncomingCall.callToDismissOnOpen(null, "call-1"));
     }
 
     @Test
