@@ -103,6 +103,47 @@ class CallRecordFlowTests extends IntegrationTest {
         assertThat(reacted.code()).isEqualTo("call_record_readonly");
     }
 
+    /** 小群里同时有普通消息、改名的系统消息和未接来电：每个人的未读数各算各的 */
+    @Test
+    void groupWithRenameAndMissedCallCountsUnreadPerPerson() {
+        var a = signedUp(uniqueEmail("caller"), "Caller");
+        var b = signedUp(uniqueEmail("missed"), "Missed");
+        var c = signedUp(uniqueEmail("declined"), "Declined");
+        var aId = idOf(a);
+        var bId = idOf(b);
+        var cId = idOf(c);
+        var group = a.post("/api/chats", Map.of("userIds", List.of(bId, cId))).json().path("id").asString();
+
+        var sent = c.post("/api/conversations/" + group + "/messages",
+            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "大家好"));
+        assertThat(sent.status()).as(sent.body()).isIn(200, 201);
+        var renamed = c.put("/api/chats/" + group + "/name", Map.of("name", "项目组"));
+        assertThat(renamed.status()).as(renamed.body()).isEqualTo(200);
+        // 改名的系统消息不算未读：a、b 只有 c 那条普通消息
+        assertThat(unread(a, group)).isEqualTo(1);
+        assertThat(unread(b, group)).isEqualTo(1);
+        assertThat(unread(c, group)).isZero();
+        // c 拒接了，只有 b 算没接到
+        callRecords.record(new CallRecords.CallRecord(UUID.fromString(group), UUID.randomUUID(), UUID.fromString(aId),
+            "voice", false, "missed", 0, 1, Set.of(UUID.fromString(bId))));
+
+        // 打电话的人和发消息一样算读到这里了
+        assertThat(unread(a, group)).isZero();
+        assertThat(unread(b, group)).isEqualTo(2);
+        assertThat(unread(c, group)).isZero();
+        for (var client : List.of(a, b, c)) {
+            assertThat(client.get("/api/conversations/" + group).json().path("mentionCount").asLong()).isZero();
+        }
+
+        var messages = b.get("/api/conversations/" + group + "/messages").json().path("messages");
+        var rename = messages.get(messages.size() - 2);
+        var call = messages.get(messages.size() - 1);
+        assertThat(rename.path("systemEvent").path("type").asString()).isEqualTo("renamed");
+        assertThat(rename.path("call").isNull()).isTrue();
+        assertThat(call.path("call").path("endReason").asString()).isEqualTo("missed");
+        assertThat(call.path("systemEvent").isNull()).isTrue();
+    }
+
     @Test
     void callRecordNotInSearch() {
         var d = dm();

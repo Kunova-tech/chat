@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { meKey } from '../api/account'
-import type { Me, Member } from '../api/types'
+import type { CallInfo, Me, Member, Message } from '../api/types'
 import { useMessageStore } from './messageStore'
 import { avatarOf } from './names'
 import { handle } from './realtime'
@@ -326,6 +326,101 @@ describe('group rename in realtime', () => {
     })
     expect(first(qc).unreadCount).toBe(1)
     expect(first(qc).mentionCount).toBe(0)
+    useMessageStore.getState().reset()
+  })
+})
+
+describe('call records in realtime', () => {
+  const chat = {
+    id: 'd1',
+    teamId: null,
+    type: 'dm' as const,
+    name: null,
+    topic: null,
+    isPrivate: false,
+    isDefault: false,
+    lastSeq: 3,
+    lastReadSeq: 3,
+    unreadCount: 0,
+    lastMessageAt: null,
+    memberIds: ['u1', 'u2'],
+    mentionCount: 0,
+    pinned: false,
+    pinPosition: null,
+    notifyLevel: 'all' as const,
+  }
+  const call: CallInfo = {
+    callId: 'k1',
+    kind: 'voice' as const,
+    callerId: 'u2',
+    answered: true,
+    endReason: 'completed' as const,
+    durationSeconds: 30,
+    participantCount: 2,
+  }
+  const record: Message = {
+    id: 'm4',
+    conversationId: 'd1',
+    seq: 4,
+    updatedSeq: 4,
+    senderId: 'u2',
+    clientMsgId: 'k1',
+    body: '',
+    replyToId: null,
+    replyTo: null,
+    mentionIds: [],
+    mentionsAll: false,
+    reactions: [],
+    attachments: [],
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-12-07T08:00:00Z',
+    call,
+    systemEvent: null,
+  }
+  const created = (data: Message) =>
+    ({ type: 'message.created', conversationId: 'd1', seq: data.seq, occurredAt: '2026-12-07T08:00:00Z', data }) as const
+  const first = (qc: QueryClient) => qc.getQueryData<(typeof chat)[]>(['chats'])![0]
+
+  it('an answered call does not add unread and does not refetch the list', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [chat])
+    handle(qc, 'u1', created(record))
+    expect(first(qc).unreadCount).toBe(0)
+    expect(first(qc).lastSeq).toBe(4)
+    expect(qc.getQueryState(['chats'])?.isInvalidated).toBe(false)
+  })
+
+  it('a missed call asks the server for the count instead of guessing', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [chat])
+    handle(qc, 'u1', created({ ...record, call: { ...call, answered: false, endReason: 'missed', durationSeconds: 0 } }))
+    expect(first(qc).unreadCount).toBe(0)
+    expect(qc.getQueryState(['chats'])?.isInvalidated).toBe(true)
+  })
+
+  it('read.updated recount skips answered calls and system messages but keeps missed calls', () => {
+    useMessageStore.getState().reset()
+    useMessageStore.getState().merge(
+      'd1',
+      [
+        { ...record, id: 'm4', seq: 4, updatedSeq: 4 },
+        { ...record, id: 'm5', seq: 5, updatedSeq: 5, call: null, systemEvent: { type: 'renamed' as const, name: 'x' } },
+        { ...record, id: 'm6', seq: 6, updatedSeq: 6, call: { ...call, answered: false, endReason: 'missed' as const } },
+        { ...record, id: 'm7', seq: 7, updatedSeq: 7, call: null, body: 'hi' },
+      ],
+      { loaded: true },
+    )
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...chat, lastSeq: 7, lastReadSeq: 2, unreadCount: 2 }])
+    handle(qc, 'u1', {
+      type: 'read.updated',
+      conversationId: 'd1',
+      seq: null,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { lastReadSeq: 3 },
+    })
+    expect(first(qc).unreadCount).toBe(2)
     useMessageStore.getState().reset()
   })
 })

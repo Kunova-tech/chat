@@ -105,6 +105,9 @@ function resync(queryClient: QueryClient) {
 
 export const mentionsMe = (m: Message, meId: string) => m.senderId !== meId && (m.mentionsAll || m.mentionIds.includes(meId))
 
+/** 通话记录可能算我未读：没接通的私聊、小群来电（会议和接通了的谁都不算） */
+const maybeMissed = (m: Message) => !!m.call && !m.call.answered && m.call.kind !== 'meeting'
+
 /** 处理一条推送事件。导出给测试用 */
 export function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
   switch (event.type) {
@@ -118,8 +121,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => {
         if (event.seq <= c.lastSeq && message.senderId !== meId) return c
         const mine = message.senderId === meId
-        // 系统消息（改群名）不算未读，也不算 @
-        const counts = !mine && !message.systemEvent && message.seq > c.lastReadSeq
+        // 系统消息（改群名）不算未读，也不算 @；通话记录算不算看下面
+        const counts = !mine && !message.systemEvent && !message.call && message.seq > c.lastReadSeq
         return {
           ...c,
           lastSeq: Math.max(c.lastSeq, event.seq),
@@ -130,6 +133,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
           mentionCount: counts && mentionsMe(message, meId) ? c.mentionCount + 1 : c.mentionCount,
         }
       })
+      // 通话记录只对没接到的人算未读（接通了的、会议谁都不算）。没接通时谁拒接了这边不知道，让服务器重新算
+      if (message.call && message.senderId !== meId && maybeMissed(message)) {
+        void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'chats' || q.queryKey[2] === 'conversations' })
+      }
       return
     }
     case 'message.updated': {
@@ -251,7 +258,10 @@ export function readUpTo(c: Conversation, lastReadSeq: number, meId: string): Co
     unread = 0
     mentions = 0
   } else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
-    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt && !m.systemEvent)
+    // 没接通的来电按算未读数（拒接的人其实不算，前端分不出来，服务器下次给的数会纠正）
+    const left = local.messages.filter(
+      (m) => m.seq > read && m.senderId !== meId && !m.deletedAt && !m.systemEvent && (!m.call || maybeMissed(m)),
+    )
     unread = left.length
     mentions = left.filter((m) => mentionsMe(m, meId)).length
   }
