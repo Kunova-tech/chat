@@ -57,8 +57,14 @@ class PresenceTracker implements Presence {
 
     private static final Logger log = LoggerFactory.getLogger(PresenceTracker.class);
 
-    /** 用户 → (连接 id → 是否离开)。里面的表不改，每次换一张新的，读的时候不用加锁。 */
-    private final Map<UUID, Map<String, Boolean>> sessions = new ConcurrentHashMap<>();
+    /**
+     * 一个连接的状态：away 是否离开；seq 是页面上报带的序号（没带过是 -1），比它小或相等的上报是晚到的旧消息，丢掉。
+     */
+    record Conn(boolean away, long seq) {
+    }
+
+    /** 用户 → (连接 id → 连接状态)。里面的表不改，每次换一张新的，读的时候不用加锁。 */
+    private final Map<UUID, Map<String, Conn>> sessions = new ConcurrentHashMap<>();
     /** 已经约好要推、还没推的人。 */
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
     /** 每个人上次推出去的状态（没有就是 offline）。只在 pushes 线程里读写。 */
@@ -84,7 +90,7 @@ class PresenceTracker implements Presence {
             return;
         }
         // 新连接默认在用；页面连上后会再报一次自己的状态
-        update(userId, current -> with(current, sessionId, false));
+        update(userId, current -> with(current, sessionId, false, null));
     }
 
     @EventListener
@@ -104,13 +110,17 @@ class PresenceTracker implements Presence {
         });
     }
 
-    /** 某个连接报告「有没有人在用」。不认识的连接（已经断开的）不管，免得留下断不掉的幽灵连接。 */
-    void report(Principal principal, String sessionId, boolean away) {
+    /**
+     * 某个连接报告「有没有人在用」。不认识的连接（已经断开的）不管，免得留下断不掉的幽灵连接。
+     * seq 是页面带的递增序号：同一个连接的帧不保证按顺序处理（没开 Spring 的按序接收，见 WebSocketConfig），
+     * 所以靠它丢掉晚到的旧上报。没带 seq 的（旧页面）照收。
+     */
+    void report(Principal principal, String sessionId, boolean away, Long seq) {
         var userId = userId(principal);
         if (userId == null || sessionId == null) {
             return;
         }
-        update(userId, current -> current.containsKey(sessionId) ? with(current, sessionId, away) : current);
+        update(userId, current -> current.containsKey(sessionId) ? with(current, sessionId, away, seq) : current);
     }
 
     @Override
@@ -139,10 +149,10 @@ class PresenceTracker implements Presence {
      * 改一个人的连接表，并在同一把锁里（ConcurrentHashMap.compute 按 key 加锁）比较前后状态。
      * 状态变了不马上推，而是约一下 PUSH_DELAY 之后推（见 flush）。
      */
-    private void update(UUID userId, UnaryOperator<Map<String, Boolean>> change) {
+    private void update(UUID userId, UnaryOperator<Map<String, Conn>> change) {
         var changed = new boolean[1];
         sessions.compute(userId, (id, current) -> {
-            var old = current == null ? Map.<String, Boolean>of() : current;
+            var old = current == null ? Map.<String, Conn>of() : current;
             var next = change.apply(old);
             changed[0] = statusOf(old) != statusOf(next);
             return next.isEmpty() ? null : next;
@@ -196,20 +206,25 @@ class PresenceTracker implements Presence {
         pushes.shutdownNow();
     }
 
-    private static Map<String, Boolean> with(Map<String, Boolean> current, String sessionId, boolean away) {
-        if (Boolean.valueOf(away).equals(current.get(sessionId))) {
+    private static Map<String, Conn> with(Map<String, Conn> current, String sessionId, boolean away, Long seq) {
+        var old = current.get(sessionId);
+        if (old != null && seq != null && seq <= old.seq()) {
+            return current; // 晚到的旧上报
+        }
+        var conn = new Conn(away, seq != null ? seq : old != null ? old.seq() : -1);
+        if (conn.equals(old)) {
             return current;
         }
         var next = new HashMap<>(current);
-        next.put(sessionId, away);
+        next.put(sessionId, conn);
         return Map.copyOf(next);
     }
 
-    private static Status statusOf(Map<String, Boolean> connections) {
+    private static Status statusOf(Map<String, Conn> connections) {
         if (connections == null || connections.isEmpty()) {
             return Status.OFFLINE;
         }
-        return connections.containsValue(false) ? Status.ONLINE : Status.AWAY;
+        return connections.values().stream().anyMatch(c -> !c.away()) ? Status.ONLINE : Status.AWAY;
     }
 
     private void announce(UUID userId, Status status) {

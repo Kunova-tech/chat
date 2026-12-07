@@ -9,14 +9,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.core.task.SyncTaskExecutor;
-import org.springframework.messaging.MessageChannel;
-import org.springframework.messaging.simp.broker.OrderedMessageChannelDecorator;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
-import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import tools.jackson.databind.JsonNode;
 
 /** 「离开」状态：每个连接自己报在不在用，服务器汇总成 online / away / offline，变了才推。 */
@@ -25,10 +20,6 @@ class PresenceStatusTests extends IntegrationTest {
 
     @Autowired
     private SimpUserRegistry userRegistry;
-
-    @Autowired
-    @Qualifier("clientInboundChannel")
-    private MessageChannel clientInboundChannel;
 
     /** 等服务器处理完断开：这个人只剩 n 个连接。断开是异步的，close() 返回时服务器不一定知道。 */
     private void awaitSessions(String userId, int n) throws InterruptedException {
@@ -115,6 +106,45 @@ class PresenceStatusTests extends IntegrationTest {
         assertThat(client().get("/api/presence/status").status()).isEqualTo(401);
     }
 
+    /**
+     * 一个人开着好几个窗口时，每个窗口都要收到推送。线上出过：Spring 的「按顺序处理收到的帧」打开后，
+     * 发给同一个人的第二个连接的推送报 "Expected mutable SimpMessageHeaderAccessor" 被丢掉。
+     */
+    @Test
+    void everyConnectionOfARecipientGetsThePush() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var benId = idOf(ben);
+        try (var annTab1 = StompTestClient.connect(port, ann); var annTab2 = StompTestClient.connect(port, ann)) {
+            try (var benSocket = StompTestClient.connect(port, ben)) {
+                assertStatus(nextPresence(annTab1, benId), "online");
+                assertStatus(nextPresence(annTab2, benId), "online");
+            }
+            assertStatus(nextPresence(annTab1, benId), "offline");
+            assertStatus(nextPresence(annTab2, benId), "offline");
+        }
+    }
+
+    /** 页面每次上报带递增的 seq：晚到的旧上报（seq 更小）不能盖掉新的。 */
+    @Test
+    void anOlderReportArrivingLateIsIgnored() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
+            assertStatus(nextPresence(benSocket, annId), "online");
+
+            annSocket.send("/app/presence", Map.of("away", true, "seq", 2));
+            annSocket.send("/app/presence", Map.of("away", false, "seq", 1));
+            assertStatus(nextPresence(benSocket, annId), "away");
+            assertThat(statusOf(ben, annId)).isEqualTo("away");
+
+            // 更新的上报照常生效
+            annSocket.send("/app/presence", Map.of("away", false, "seq", 3));
+            assertStatus(nextPresence(benSocket, annId), "online");
+        }
+    }
+
     /** 推送合并窗口（1 秒）再多等一点：这段时间里没来就是不会来了。 */
     private static final long NO_PUSH_WAIT = 2_500;
 
@@ -132,32 +162,6 @@ class PresenceStatusTests extends IntegrationTest {
             assertStatus(nextPresence(benSocket, annId), "away");
             assertThat(benSocket.await(e -> "presence.changed".equals(e.path("type").asString())
                 && annId.equals(e.path("data").path("userId").asString()), NO_PUSH_WAIT)).isNull();
-        }
-    }
-
-    /**
-     * 客户端发来的帧在收帧的线程上同步处理（同一个连接的帧按顺序），而且没开 preserveReceiveOrder：
-     * 开了它 Spring 给同一个人的第二个连接推送会失败（见 WebSocketConfig、MessagingFlowTests.everyDeviceOfARecipientGetsThePush）。
-     * 线程池乱序在本机很难撞上，所以直接查配置，不靠碰运气的端到端测试。
-     */
-    @Test
-    void framesFromOneConnectionAreHandledInOrderWithoutPreserveReceiveOrder() throws Exception {
-        assertThat(clientInboundChannel).isInstanceOf(ExecutorSubscribableChannel.class);
-        assertThat(((ExecutorSubscribableChannel) clientInboundChannel).getExecutor()).isInstanceOf(SyncTaskExecutor.class);
-        assertThat(OrderedMessageChannelDecorator.supportsOrderedMessages(clientInboundChannel)).isFalse();
-
-        // 连发很多条，最后一条说了算
-        var ann = employee("Ann");
-        var ben = employee("Ben");
-        var annId = idOf(ann);
-        try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
-            assertStatus(nextPresence(benSocket, annId), "online");
-            for (int i = 0; i < 200; i++) {
-                annSocket.send("/app/presence", Map.of("away", i % 2 == 0));
-            }
-            annSocket.send("/app/presence", Map.of("away", true));
-            assertStatus(nextPresence(benSocket, annId), "away");
-            assertThat(statusOf(ben, annId)).isEqualTo("away");
         }
     }
 

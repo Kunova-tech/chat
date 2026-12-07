@@ -29,6 +29,8 @@ let client: Client | null = null
 /** 我现在是不是离开（lib/activity.ts 算的），和这条连接上最后报给服务器的值 */
 let away = false
 let reported = false
+/** 每次上报的序号，只增不减：服务器不保证同一条连接的帧按顺序处理，靠它丢掉晚到的旧上报 */
+let seq = 0
 
 /** 报我的离开状态：只在连着、且和这条连接上报过的不一样时才发。没连上时记住，连上后再发 */
 export function reportAway(next: boolean) {
@@ -38,7 +40,8 @@ export function reportAway(next: boolean) {
 
 function sendAway() {
   if (!client?.connected || away === reported) return
-  client.publish({ destination: '/app/presence', body: JSON.stringify({ away }) })
+  seq += 1
+  client.publish({ destination: '/app/presence', body: JSON.stringify({ away, seq }) })
   reported = away
 }
 

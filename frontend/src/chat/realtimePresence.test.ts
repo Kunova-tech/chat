@@ -83,6 +83,22 @@ describe('reporting my away state', () => {
     expect(sent()[3].away).toBe(true)
   })
 
+  it('every report carries a seq that only goes up, across reconnects too', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    startRealtime(new QueryClient(), 'u1')
+    connect()
+    reportAway(true)
+    reportAway(false)
+    disconnect()
+    reportAway(true)
+    connect()
+    const seqs = fake.state.published.map((f) => JSON.parse(f.body).seq as number)
+    expect(seqs).toHaveLength(3)
+    expect(seqs.every((n) => Number.isInteger(n) && n >= 0)).toBe(true)
+    expect(seqs[1]).toBeGreaterThan(seqs[0])
+    expect(seqs[2]).toBeGreaterThan(seqs[1])
+  })
+
   it('a new connection that is not away sends nothing (server default is active)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
     startRealtime(new QueryClient(), 'u1')
