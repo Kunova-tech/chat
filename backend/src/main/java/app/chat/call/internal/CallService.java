@@ -333,11 +333,19 @@ public class CallService {
         pushUpdated(call);
     }
 
-    /** 有人离开以后：主叫在没人接之前走了 → 取消；房间里没人了 → 结束；否则告诉大家谁还在。 */
+    /**
+     * 有人离开以后：主叫在没人接之前走了 → 取消；私聊接通后任何一方走了 → 结束（不留另一个人对着空房间）；
+     * 房间里没人了 → 结束；否则告诉大家谁还在。换设备时旧连接的 left 到不了这里（见 participantLeft）。
+     */
     private void afterLeft(CallRow call, UUID userId, List<CallRecord> ended) {
         boolean unanswered = !call.meeting() && call.answeredAt() == null;
         if (unanswered && userId.equals(call.startedBy())) {
             end(call, "cancelled", "cancelled", ended);
+            return;
+        }
+        if (!call.meeting() && call.answeredAt() != null
+            && "dm".equals(access.typeOf(call.conversationId()).orElse(""))) {
+            end(call, "completed", "cancelled", ended);
             return;
         }
         boolean empty = calls.participants(call.id()).stream().noneMatch(p -> "joined".equals(p.state()));
