@@ -189,21 +189,31 @@ describe('CallView', () => {
     expect(shell.callEnded).toHaveBeenCalled()
   })
 
-  it('speaker button only when the Android shell can switch it; video calls start on the speaker', () => {
+  it('earpiece / speaker switch only when the Android shell can do it; video calls start on the speaker', () => {
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
     const first = render(<CallView />)
     expect(screen.queryByRole('button', { name: 'Speaker' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Earpiece' })).toBeNull()
     first.unmount()
 
     const setSpeaker = vi.fn()
     shell.setSpeaker = setSpeaker
-    render(<CallView />)
+    const { container } = render(<CallView />)
+    // 按钮写着现在是哪种：扩音亮起来，点一下变成听筒
     const button = screen.getByRole('button', { name: 'Speaker' })
     expect(setSpeaker).toHaveBeenLastCalledWith({ on: true })
-    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.classList.contains('is-on')).toBe(true)
     fireEvent.click(button)
     expect(setSpeaker).toHaveBeenLastCalledWith({ on: false })
-    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Earpiece' }).classList.contains('is-on')).toBe(false)
+    expect(container.querySelector('.call-controls')?.textContent).toContain('Earpiece')
+  })
+
+  it('every control has its name written under it', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { container } = render(<CallView />)
+    const labels = [...container.querySelectorAll('.call-control-label')].map((l) => l.textContent)
+    expect(labels).toEqual(['Mute', 'Turn camera on', 'Share screen', 'Audio devices', 'Minimize', 'Hang up'])
   })
 
   it('computer: pick the microphone and where the sound comes out', async () => {
@@ -249,7 +259,7 @@ describe('CallView', () => {
     useCallStore.setState({ current: { joinInfo: joinInfo('voice'), minimized: false } })
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
     render(<CallView />)
-    expect(screen.getByRole('button', { name: 'Speaker' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Earpiece' })).toBeTruthy()
     // 一开始就真的切到听筒，按钮状态和声音从哪儿出来对得上
     expect(setSpeaker).toHaveBeenLastCalledWith({ on: false })
   })

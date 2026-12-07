@@ -11,6 +11,7 @@ import {
   MicIcon,
   MicOffIcon,
   MinimizeIcon,
+  PhoneIcon,
   PhoneOffIcon,
   ScreenShareIcon,
   SpeakerIcon,
@@ -262,9 +263,11 @@ function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
   const { t } = useTranslation()
   const ready = room.state === 'connected'
   const control = (label: string, icon: ReactNode, onClick: () => void, on = false) => (
-    <button type="button" className={`call-control${on ? ' is-on' : ''}`} aria-label={label} title={label} disabled={!ready} onClick={onClick}>
-      {icon}
-    </button>
+    <Labelled label={label}>
+      <button type="button" className={`call-control${on ? ' is-on' : ''}`} aria-label={label} title={label} disabled={!ready} onClick={onClick}>
+        {icon}
+      </button>
+    </Labelled>
   )
   return (
     <div className="call-controls" role="toolbar" aria-label={t('calls.inCall')}>
@@ -276,28 +279,45 @@ function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
         : control(room.sharing ? t('calls.stopShare') : t('calls.shareScreen'), <ScreenShareIcon />, room.toggleShare, room.sharing)}
       {/* 电脑上选麦克风、声音从哪里出来（手机上由系统和下面的扬声器按钮管） */}
       {!phone && <DevicePicker room={room} disabled={!ready} />}
-      {/* 只有安卓 App 能切听筒和扬声器（浏览器里由系统决定） */}
+      {/* 只有安卓 App 能切听筒和扩音（浏览器里由系统决定）：按钮写着现在是哪种，扩音时亮起来，点一下换另一种 */}
       {speaker && (
-        <button
-          type="button"
-          className={`call-control${speaker.on ? ' is-on' : ''}`}
-          aria-label={t('calls.speaker')}
-          aria-pressed={speaker.on}
-          title={t('calls.speaker')}
-          onClick={speaker.toggle}
-        >
-          <SpeakerIcon />
-        </button>
+        <Labelled label={speaker.on ? t('calls.speaker') : t('calls.earpiece')}>
+          <button
+            type="button"
+            className={`call-control${speaker.on ? ' is-on' : ''}`}
+            aria-label={speaker.on ? t('calls.speaker') : t('calls.earpiece')}
+            title={speaker.on ? t('calls.toEarpiece') : t('calls.toSpeaker')}
+            onClick={speaker.toggle}
+          >
+            {speaker.on ? <SpeakerIcon /> : <PhoneIcon />}
+          </button>
+        </Labelled>
       )}
       {/* 没连上时也能缩小 */}
       {!phone && (
-        <button type="button" className="call-control" aria-label={t('calls.minimize')} title={t('calls.minimize')} onClick={onMinimize}>
-          <MinimizeIcon />
-        </button>
+        <Labelled label={t('calls.minimize')}>
+          <button type="button" className="call-control" aria-label={t('calls.minimize')} title={t('calls.minimize')} onClick={onMinimize}>
+            <MinimizeIcon />
+          </button>
+        </Labelled>
       )}
-      <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
-        <PhoneOffIcon />
-      </button>
+      <Labelled label={t('calls.hangUp')}>
+        <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
+          <PhoneOffIcon />
+        </button>
+      </Labelled>
+    </div>
+  )
+}
+
+/** 按钮下面写上名字（像手机打电话的界面）。读屏软件已经从按钮的 aria-label 读到了，这里不再读一遍 */
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="call-control-item">
+      {children}
+      <span className="call-control-label" aria-hidden="true">
+        {label}
+      </span>
     </div>
   )
 }
@@ -347,7 +367,7 @@ function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean
 
   return (
     <div
-      className="call-devices"
+      className="call-control-item call-devices"
       ref={box}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
@@ -367,6 +387,9 @@ function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean
       >
         <SpeakerIcon />
       </button>
+      <span className="call-control-label" aria-hidden="true">
+        {t('calls.devices')}
+      </span>
       {open && lists && (
         <div className="call-devices-menu" role="group" aria-label={t('calls.devices')}>
           {choice('audioinput', t('calls.microphone'), lists.input, (n) => t('calls.microphoneN', { n }))}
