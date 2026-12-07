@@ -45,7 +45,7 @@
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
 | `conversation.renamed` | 小群改名或清除名字（名字没变不发）。紧接着还有一条 `message.created`（系统消息） | 会话所有成员（包括改名的人的其他设备） | 有 / 无 | `{ "name": "项目组" }`，清除时 `name` 是 `null` |
 | `conversation.changed` | 负责人改了频道的名字、说明或公告模式（`PATCH /api/conversations/{id}`，都没变不发）。之前每改一项先有一条 `message.created`（系统消息） | 频道所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders" }`，改完之后的三项；没有说明时 `topic` 是 `null` |
-| `presence.changed` | 有人的状态变了（变了才发）：有一个连接在用是 `online`，连接全都报了离开是 `away`，一个连接都没有是 `offline` | 全公司在线的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "online": true, "status": "away" }`，`online` 就是 `status` 不是 `offline`（离开也算在线，旧页面只看 `online`） |
+| `presence.changed` | 有人的状态变了（变了才发；晚约 1 秒发，这期间来回变的合并成一条、推的是那时最新的状态，变回原样就不发）：有一个连接在用是 `online`，连接全都报了离开是 `away`，一个连接都没有是 `offline` | 全公司在线的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "online": true, "status": "away" }`，`online` 就是 `status` 不是 `offline`（离开也算在线，旧页面只看 `online`） |
 | `user.updated` | 改名或换头像时发：管理员改了某人的名字（名字自己不能改），或者有人换了、删了头像照片（自己删或管理员删） | 全公司的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}" }`，没有照片时 `avatarUrl` 是 `null` |
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |
 | `me.updated` | 自己在某台设备上改了语言或深浅色、换了或删了头像照片，或者管理员改了自己的名字、删了自己的照片（改名或换头像时也发） | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "avatarUrl": "…" }`，没有照片时 `avatarUrl` 是 `null` |

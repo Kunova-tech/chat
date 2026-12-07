@@ -69,7 +69,6 @@ class PresenceStatusTests extends IntegrationTest {
 
             // 离开的那个断开，剩下的在用：还是在线，不推
             first.close();
-            Thread.sleep(300);
             assertThat(statusOf(ben, annId)).isEqualTo("online");
 
             // 状态没变的上报不推：下一条关于 Ann 的事件应该就是后面这条「离开」
@@ -85,6 +84,43 @@ class PresenceStatusTests extends IntegrationTest {
             assertThat(ben.get("/api/presence").json().toString()).doesNotContain(annId);
         }
         assertThat(client().get("/api/presence/status").status()).isEqualTo(401);
+    }
+
+    /** 推送合并窗口（1 秒）再多等一点：这段时间里没来就是不会来了。 */
+    private static final long NO_PUSH_WAIT = 2_500;
+
+    @Test
+    void rapidTogglesBecomeOnePushWithTheFinalStatus() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
+            assertStatus(nextPresence(benSocket, annId), "online");
+
+            annSocket.send("/app/presence", Map.of("away", true));
+            annSocket.send("/app/presence", Map.of("away", false));
+            annSocket.send("/app/presence", Map.of("away", true));
+            assertStatus(nextPresence(benSocket, annId), "away");
+            assertThat(benSocket.await(e -> "presence.changed".equals(e.path("type").asString())
+                && annId.equals(e.path("data").path("userId").asString()), NO_PUSH_WAIT)).isNull();
+        }
+    }
+
+    @Test
+    void awayAndBackWithinAMomentPushesNothing() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
+            assertStatus(nextPresence(benSocket, annId), "online");
+
+            annSocket.send("/app/presence", Map.of("away", true));
+            annSocket.send("/app/presence", Map.of("away", false));
+            assertThat(benSocket.await(e -> "presence.changed".equals(e.path("type").asString())
+                && annId.equals(e.path("data").path("userId").asString()), NO_PUSH_WAIT)).isNull();
+            // 查询读的是现在的状态，不用等
+            assertThat(statusOf(ben, annId)).isEqualTo("online");
+        }
     }
 
     @Test

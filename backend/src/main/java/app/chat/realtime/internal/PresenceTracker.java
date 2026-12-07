@@ -4,7 +4,9 @@ import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.Presence;
 import app.chat.realtime.RealtimeEvent;
+import jakarta.annotation.PreDestroy;
 import java.security.Principal;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,8 +15,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
@@ -24,7 +31,8 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 /**
  * 记录每个用户有哪些 WebSocket 连接，每个连接是不是「离开」（页面说没人在用）。
  * 一个人的状态：有一个连接在用就是 online，连接全都离开是 away，一个连接都没有是 offline。
- * 状态变了才推 presence.changed，发给在线的在职同事（不含他自己）。离开也算在线（isOnline 照旧）。
+ * 状态变了才推 presence.changed，发给在线的在职同事（不含他自己）；推送晚 PUSH_DELAY 发、同一个人的合并成一条。
+ * 离开也算在线（isOnline 照旧）。isOnline、onlineAmong、statusAmong 读的都是现在的状态，不等推送。
  */
 @Component
 class PresenceTracker implements Presence {
@@ -40,8 +48,25 @@ class PresenceTracker implements Presence {
     record Change(UUID userId, boolean online, String status) {
     }
 
+    /**
+     * 状态变了等这么久再推，期间再变就合并成一条：有人（或坏客户端）一秒里来回切很多次，
+     * 同事最多每秒收到一条，也不会每次都查一遍全公司的人。
+     */
+    static final Duration PUSH_DELAY = Duration.ofSeconds(1);
+
+    private static final Logger log = LoggerFactory.getLogger(PresenceTracker.class);
+
     /** 用户 → (连接 id → 是否离开)。里面的表不改，每次换一张新的，读的时候不用加锁。 */
     private final Map<UUID, Map<String, Boolean>> sessions = new ConcurrentHashMap<>();
+    /** 已经约好要推、还没推的人。 */
+    private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    /** 每个人上次推出去的状态（没有就是 offline）。只在 pushes 线程里读写。 */
+    private final Map<UUID, Status> lastPushed = new HashMap<>();
+    private final ScheduledExecutorService pushes = Executors.newSingleThreadScheduledExecutor(task -> {
+        var thread = new Thread(task, "presence-push");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final UserDirectory users;
     private final EventPusher pusher;
 
@@ -110,22 +135,49 @@ class PresenceTracker implements Presence {
     }
 
     /**
-     * 改一个人的连接表，并在同一把锁里（ConcurrentHashMap.compute 按 key 加锁）比较前后状态，
-     * 这样连接、断开、上报在不同线程同时发生时，不会漏推也不会重复推。
+     * 改一个人的连接表，并在同一把锁里（ConcurrentHashMap.compute 按 key 加锁）比较前后状态。
+     * 状态变了不马上推，而是约一下 PUSH_DELAY 之后推（见 flush）。
      */
     private void update(UUID userId, UnaryOperator<Map<String, Boolean>> change) {
-        var before = new Status[1];
-        var after = new Status[1];
+        var changed = new boolean[1];
         sessions.compute(userId, (id, current) -> {
             var old = current == null ? Map.<String, Boolean>of() : current;
             var next = change.apply(old);
-            before[0] = statusOf(old);
-            after[0] = statusOf(next);
+            changed[0] = statusOf(old) != statusOf(next);
             return next.isEmpty() ? null : next;
         });
-        if (before[0] != after[0]) {
-            announce(userId, after[0]);
+        if (changed[0] && pending.add(userId)) {
+            pushes.schedule(() -> flush(userId), PUSH_DELAY.toMillis(), TimeUnit.MILLISECONDS);
         }
+    }
+
+    /**
+     * 到点了：推这个人「现在」的状态，和上次推过的一样就不推。
+     * 只在 pushes 这一个线程里跑，所以推送按顺序发出、最后一条总是最新状态；lastPushed 也只有这里碰。
+     * 先从 pending 里拿掉再读状态：读完之后再有变化，会重新约一次。
+     */
+    private void flush(UUID userId) {
+        pending.remove(userId);
+        var current = statusOf(sessions.get(userId));
+        var last = lastPushed.getOrDefault(userId, Status.OFFLINE);
+        if (current == last) {
+            return;
+        }
+        try {
+            announce(userId, current);
+        } catch (RuntimeException e) {
+            log.warn("presence push for {} failed: {}", userId, e.toString());
+        }
+        if (current == Status.OFFLINE) {
+            lastPushed.remove(userId); // 不在线的人不留记录，内存不会越涨越多
+        } else {
+            lastPushed.put(userId, current);
+        }
+    }
+
+    @PreDestroy
+    void shutdown() {
+        pushes.shutdownNow();
     }
 
     private static Map<String, Boolean> with(Map<String, Boolean> current, String sessionId, boolean away) {
