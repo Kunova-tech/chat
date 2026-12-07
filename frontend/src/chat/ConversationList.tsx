@@ -11,6 +11,7 @@ import {
   type Active,
   type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
   type Over,
   type UniqueIdentifier,
 } from '@dnd-kit/core'
@@ -24,7 +25,7 @@ import { useChats } from '../api/chats'
 import { conversationPath, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
@@ -32,7 +33,7 @@ import { presenceDotClass, presenceLabel } from './presence'
 import { byRecent, byChannelOrder, canCreateChannel, CHAT_FILTERS, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
-import { landingOn, type Landing } from './dropPlacement'
+import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
 import { byPinPosition, useMovePinned, useUnpin } from './pinnedOrder'
 
@@ -190,8 +191,6 @@ const RECENT_ZONE = 'zone:recent'
 interface DndState {
   pinned: Conversation[]
   activeId: UniqueIdentifier | null
-  /** 拖到哪一项上、会落在它的哪一边（画那条线用）；没有落点是 null */
-  drop: { overId: string; side: Landing['side'] } | null
   /** 触屏长按没动就松开：请这一项把菜单打开（每次是新对象） */
   menuRequest: { id: string; x: number; y: number } | null
   move: (id: string, afterId: string | null) => void
@@ -202,7 +201,9 @@ const DndStateContext = createContext<DndState | null>(null)
 
 /**
  * 包住「置顶」和下面那一组（「最近」或「频道」）：置顶的项可以拖着换位置，别的项拖进置顶就是置顶，置顶的拖出去就是取消置顶。
- * 下面那一组自己不换位置。鼠标拖动要先移 5px（免得点一下变拖动），触屏长按 300ms，键盘空格拿起、空格放下。
+ * 下面那一组自己不换位置。鼠标拖动要先移 5px（免得点一下变拖动），触屏长按 300ms（拿起时震一下），键盘空格拿起、空格放下。
+ * 拿起的那一项浮起来跟着手走（阴影、略放大、不透明），别的项平滑让开、空出它会落下的位置，看得出放下后的样子，不再画落点线。
+ * 没用 dnd-kit 的 DragOverlay：手机上长按拿起、松手以后，下一次长按就拿不起来了（e2e 的触屏测试能复现）。
  */
 function PinnedDnd({
   teamId,
@@ -221,16 +222,12 @@ function PinnedDnd({
   const me = useMe().data
   const members = usePeopleMap(teamId)
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
-  const [drop, setDrop] = useState<DndState['drop']>(null)
   // 这一次手势里手指离起点最远的距离：长按没动才算「长按」，拖出去又拖回来不算
   const maxMove = useRef({ x: 0, y: 0 })
   const [menuRequest, setMenuRequest] = useState<DndState['menuRequest']>(null)
   const [failed, setFailed] = useState(false)
   const timer = useRef<number>(undefined)
-  const reset = () => {
-    setActiveId(null)
-    setDrop(null)
-  }
+  const reset = () => setActiveId(null)
   const onError = () => {
     setFailed(true)
     window.clearTimeout(timer.current)
@@ -284,12 +281,11 @@ function PinnedDnd({
     return dragged ? dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
   }
 
-  /** 拖动中算一下会落在哪一边，给目标项画线；规则和放手时用的是同一个 landingOn */
-  const track = (active: Active, over: Over | null) => {
-    const overKey = over ? String(over.id) : ''
-    if (!over || over.id === active.id || !pinnedIds.includes(overKey)) return setDrop(null)
-    const { side } = landingOn(pinnedIds, String(active.id), overKey, isBelow(active, over))
-    setDrop((prev) => (prev?.overId === overKey && prev.side === side ? prev : { overId: overKey, side }))
+  const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
+    maxMove.current = { x: 0, y: 0 }
+    setActiveId(active.id)
+    // 手指长按拿起时震一下，知道已经拿起来了（鼠标、键盘不震；没有震动的设备就算了）
+    if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) navigator.vibrate?.(15)
   }
 
   const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
@@ -313,28 +309,22 @@ function PinnedDnd({
     move(id, landingOn(pinnedIds, id, overKey, isBelow(active, over)).afterId)
   }
 
-
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
-      onDragStart={({ active }) => {
-        maxMove.current = { x: 0, y: 0 }
-        setActiveId(active.id)
-      }}
-      onDragMove={({ active, over, delta }) => {
+      onDragStart={onDragStart}
+      onDragMove={({ delta }) => {
         maxMove.current = {
           x: Math.max(maxMove.current.x, Math.abs(delta.x)),
           y: Math.max(maxMove.current.y, Math.abs(delta.y)),
         }
-        track(active, over)
       }}
-      onDragOver={({ active, over }) => track(active, over)}
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, activeId, drop, menuRequest, move, unpin }}>
+      <DndStateContext.Provider value={{ pinned, activeId, menuRequest, move, unpin }}>
         <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -386,14 +376,14 @@ function PinnedSection({ list }: { list: Conversation[] }) {
 export function ConversationItem({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
   const { t } = useTranslation()
   const me = useMe().data
-  const members = usePeopleMap(c.teamId)
-  // 私聊对方的状态：只订阅这一个人，别人变了这一项不重新渲染
-  const status = usePresenceOf(me && c.type === 'dm' ? othersIn(c, me.id)[0] : undefined)
-  const inCall = useCachedActiveCall(c.id).data != null
   const dnd = useContext(DndStateContext)
   const link = useRef<HTMLAnchorElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: c.id })
+  // 别的项让开时 150ms 平滑滑过去
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: c.id,
+    transition: { duration: 150, easing: 'ease' },
+  })
   const dragging = dnd?.activeId != null
   // 开始拖就收起菜单；长按没动就松开时，请求来了再打开（在渲染里对比上一次的请求，免得用 effect）
   const request = dnd?.menuRequest ?? null
@@ -403,15 +393,10 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     if (request?.id === c.id) setMenu({ x: request.x, y: request.y })
   } else if (dragging && menu) setMenu(null)
   if (!me) return null
-  const title = conversationTitle(c, members, me.id, t)
-  const unread = c.unreadCount > 0
-  const needsYou = c.mentionCount > 0
-  const others = othersIn(c, me.id)
-  const muted = c.notifyLevel === 'none'
 
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
-  // 别的项拖到这一项上面时画一条线，画在拖的那一项真正会落的那一边（前面或后面）
-  const dropSide = dnd?.drop?.overId === c.id && dnd.activeId !== c.id && !isDragging ? dnd.drop.side : null
+  // 能拖着排序的只有「置顶」里的项：这些项鼠标移上去左边出现 ⋮⋮ 把手
+  const sortable = dnd != null && index >= 0
   const openMenu = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!dnd) return
     e.preventDefault()
@@ -442,9 +427,15 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`${isDragging ? 'is-dragging' : ''}${dropSide ? ` is-drop-${dropSide}` : ''}`}
+      // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
+      style={{ transform: `${CSS.Transform.toString(transform) ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
+      className={`${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}` || undefined}
     >
+      {sortable && (
+        <span className="convo-grip" aria-hidden="true">
+          <GripIcon width={10} height={13} />
+        </span>
+      )}
       <NavLink
         ref={(el) => {
           link.current = el
@@ -455,52 +446,76 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         // 只有在能拖的列表里才加拖动的无障碍属性，不然手机「团队」页的链接会被读成「可排序」
         {...(dnd ? { ...attributes, role: undefined, ...listeners } : {})}
         onContextMenu={openMenu}
-        className={`convo-item${unread ? ' is-unread' : ''}${needsYou ? ' needs-you' : ''}${muted ? ' is-muted' : ''}`}
+        className={rowClass(c)}
       >
-        <span className="convo-icon">
-          {c.type === 'channel' ? (
-            c.isPrivate ? <LockIcon /> : <HashIcon />
-          ) : (
-            <span className="convo-avatar">
-              <Avatar name={title} seed={others[0] ?? c.id} size={24} src={conversationAvatar(c, members, me.id)} />
-              {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
-            </span>
-          )}
-        </span>
-        <span className="convo-name name-clip" title={title}>
-          {title}
-          {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
-        </span>
-        {inCall && (
-          <span className="convo-call" title={c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}>
-            <PhoneIcon width={14} height={14} />
-            <span className="visually-hidden">{c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}</span>
-          </span>
-        )}
-        {pinMark && (
-          <span className="convo-pin" title={t('chat.pinned')}>
-            <PinIcon width={13} height={13} />
-          </span>
-        )}
-        {muted && (
-          <span className="convo-muted" title={t('chat.muted')}>
-            <BellOffIcon width={14} height={14} />
-            <span className="visually-hidden">{t('chat.muted')}</span>
-          </span>
-        )}
-        {needsYou && (
-          <span className="convo-mention" title={t('chat.needsYou')}>
-            @<span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>
-          </span>
-        )}
-        {unread && (
-          <span className="convo-badge">
-            {c.unreadCount > 99 ? '99+' : c.unreadCount}
-            <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
-          </span>
-        )}
+        <ConvoRowContent conversation={c} pinMark={pinMark} />
       </NavLink>
       {menu && <ConvoMenu x={menu.x} y={menu.y} label={t('chat.menuLabel')} items={items} onClose={closeMenu} />}
     </li>
+  )
+}
+
+const rowClass = (c: Conversation) =>
+  `convo-item${c.unreadCount > 0 ? ' is-unread' : ''}${c.mentionCount > 0 ? ' needs-you' : ''}${c.notifyLevel === 'none' ? ' is-muted' : ''}`
+
+/** 一项里面的东西：图标或头像（私聊带在线状态点）、名字、通话中、免打扰、@、未读数 */
+function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
+  const { t } = useTranslation()
+  const me = useMe().data
+  const members = usePeopleMap(c.teamId)
+  // 私聊对方的状态：只订阅这一个人，别人变了这一项不重新渲染
+  const status = usePresenceOf(me && c.type === 'dm' ? othersIn(c, me.id)[0] : undefined)
+  const inCall = useCachedActiveCall(c.id).data != null
+  if (!me) return null
+  const title = conversationTitle(c, members, me.id, t)
+  const unread = c.unreadCount > 0
+  const needsYou = c.mentionCount > 0
+  const others = othersIn(c, me.id)
+  const muted = c.notifyLevel === 'none'
+  return (
+    <>
+      <span className="convo-icon">
+        {c.type === 'channel' ? (
+          c.isPrivate ? <LockIcon /> : <HashIcon />
+        ) : (
+          <span className="convo-avatar">
+            <Avatar name={title} seed={others[0] ?? c.id} size={24} src={conversationAvatar(c, members, me.id)} />
+            {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
+          </span>
+        )}
+      </span>
+      <span className="convo-name name-clip" title={title}>
+        {title}
+        {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
+      </span>
+      {inCall && (
+        <span className="convo-call" title={c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}>
+          <PhoneIcon width={14} height={14} />
+          <span className="visually-hidden">{c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}</span>
+        </span>
+      )}
+      {pinMark && (
+        <span className="convo-pin" title={t('chat.pinned')}>
+          <PinIcon width={13} height={13} />
+        </span>
+      )}
+      {muted && (
+        <span className="convo-muted" title={t('chat.muted')}>
+          <BellOffIcon width={14} height={14} />
+          <span className="visually-hidden">{t('chat.muted')}</span>
+        </span>
+      )}
+      {needsYou && (
+        <span className="convo-mention" title={t('chat.needsYou')}>
+          @<span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>
+        </span>
+      )}
+      {unread && (
+        <span className="convo-badge">
+          {c.unreadCount > 99 ? '99+' : c.unreadCount}
+          <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
+        </span>
+      )}
+    </>
   )
 }

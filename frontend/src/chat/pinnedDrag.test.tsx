@@ -217,6 +217,45 @@ describe('pinned chats: order and menu', () => {
     }
   })
 
+  it('only pinned items have the drag grip, and it is hidden from screen readers', async () => {
+    open()
+    await screen.findByRole('link', { name: /王芳/ })
+    const withGrip = Array.from(document.querySelectorAll('.convo-list li'))
+      .filter((li) => li.querySelector('.convo-grip'))
+      .map((li) => li.querySelector('.convo-name')?.textContent?.replace(/，.*$/, ''))
+    expect(withGrip).toEqual(['王芳', '李娜', '赵六'])
+    expect(document.querySelector('.convo-grip')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('a picked-up item floats (raised and slightly bigger) and no drop line is drawn', async () => {
+    open()
+    const third = await screen.findByRole('link', { name: /赵六/ })
+    third.focus()
+    fireEvent.keyDown(third, { code: 'Space', key: ' ' })
+    const li = third.closest('li')!
+    await waitFor(() => expect(li).toHaveClass('is-dragging'))
+    expect(li.style.transform).toContain('scale(1.02)')
+    fireEvent.keyDown(document, { code: 'ArrowUp', key: 'ArrowUp' })
+    expect(document.querySelector('[class*="is-drop-"]')).toBeNull()
+    fireEvent.keyDown(document, { code: 'Escape', key: 'Escape' })
+    await waitFor(() => expect(li).not.toHaveClass('is-dragging'))
+    expect(li.style.transform).not.toContain('scale')
+  })
+
+  it('a touch long-press picks the item up with a short vibration', async () => {
+    const vibrate = vi.fn(() => true)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { vibrate }))
+    open()
+    const second = await screen.findByRole('link', { name: /李娜/ })
+    fireEvent.touchStart(second, { touches: [{ clientX: 10, clientY: 10 }] })
+    await waitFor(() => expect(vibrate).toHaveBeenCalledWith(15), { timeout: 1500 })
+    expect(second.closest('li')).toHaveClass('is-dragging')
+    fireEvent.touchEnd(second, { touches: [], changedTouches: [{ clientX: 10, clientY: 10 }] })
+    await waitFor(() => expect(second.closest('li')).not.toHaveClass('is-dragging'))
+    // 真的浏览器松手后会补一个 click（被拦下）；这里也补一个，免得拦截留到下一个测试
+    fireEvent.click(second)
+  })
+
   it('clicking an item still opens the chat', async () => {
     const { router } = open()
     const item = await screen.findByRole('link', { name: /王芳/ })

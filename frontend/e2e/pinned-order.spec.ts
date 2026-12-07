@@ -3,8 +3,14 @@ import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './h
 
 // 置顶的聊天可以拖着排顺序：拖到上面、刷新还在；拖到「最近」就取消置顶
 
-/** 用鼠标分步拖：先动超过 5px 才会启动拖动，再一路移到目标，最后松手 */
-async function dragTo(page: Page, from: Locator, to: Locator, where: 'top' | 'middle' = 'middle') {
+/** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.E2E_SHOTS
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+/** 用鼠标分步拖：先动超过 5px 才会启动拖动，再一路移到目标，最后松手。holding：松手前（还拿着的时候）做点什么 */
+async function dragTo(page: Page, from: Locator, to: Locator, where: 'top' | 'middle' = 'middle', holding?: () => Promise<void>) {
   const a = (await from.boundingBox())!
   const b = (await to.boundingBox())!
   const x = a.x + a.width / 2
@@ -13,6 +19,7 @@ async function dragTo(page: Page, from: Locator, to: Locator, where: 'top' | 'mi
   await page.mouse.move(x, a.y + a.height / 2 + 8, { steps: 3 })
   const targetY = where === 'top' ? b.y + 3 : b.y + b.height / 2
   await page.mouse.move(x, targetY, { steps: 15 })
+  await holding?.()
   await page.mouse.up()
 }
 
@@ -41,8 +48,17 @@ test('pinned chats can be reordered by dragging, and dropping on Recent unpins',
   }
   await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
 
-  // 把下面的甲拖到上面：甲在前
-  await dragTo(page, item(pinnedList, nameA), item(pinnedList, nameB), 'top')
+  // 鼠标移到置顶的项上，左边出现把手
+  await item(pinnedList, nameA).hover()
+  await expect(item(pinnedList, nameA).locator('.convo-grip')).toHaveCSS('opacity', '0.85')
+  await shot(page, 'pin-grip-hover')
+
+  // 把下面的甲拖到上面：拿着的时候它浮起来跟着手、乙让开；松手后甲在前
+  await dragTo(page, item(pinnedList, nameA), item(pinnedList, nameB), 'top', async () => {
+    await expect(page.locator('.convo-list li.is-dragging')).toContainText(nameA)
+    await page.waitForTimeout(200)
+    await shot(page, 'pin-dragging')
+  })
   await expect(pinnedList).toHaveText([new RegExp(nameA), new RegExp(nameB)])
 
   // 刷新后顺序还在（已经存到服务器）

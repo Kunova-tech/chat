@@ -1799,24 +1799,61 @@
   color: var(--mist);
 }
 
-/* 拖动置顶的会话：被拖的那一项半透明，别的项拖到上面时，会落在它前面就在上边、落在后面就在下边画一条细线 */
+/*
+ * 拖动置顶的会话：鼠标移到置顶的项上，左边出现 ⋮⋮ 把手（不占位置，整行都能拖）；
+ * 拿起的那一项浮起来跟着手走（阴影、放大 2%），别的项平滑让开，空出它会落下的位置。
+ */
 .convo-item {
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
 
+.convo-list li.is-sortable {
+  position: relative;
+}
+
+.convo-grip {
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 20px;
+  color: var(--slate);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+
+.convo-list li.is-sortable:hover .convo-grip,
+.convo-list li.is-sortable:has(.convo-item:focus-visible) .convo-grip {
+  opacity: 0.85;
+}
+
+/* 触屏没有鼠标移上去这回事：长按整行拿起，不显示把手 */
+@media (hover: none) {
+  .convo-grip {
+    display: none;
+  }
+}
+
+/* 拿起的那一项：浮在别的项上面、跟着手走，带阴影、不透明（放大 2% 写在行内的 transform 里） */
 .convo-list li.is-dragging {
   position: relative;
   z-index: 5;
-  opacity: 0.55;
+  border-radius: 10px;
+  background: var(--deep);
+  box-shadow:
+    0 12px 28px -10px rgb(0 0 0 / 0.45),
+    0 0 0 1px var(--line-strong);
+  cursor: grabbing;
 }
 
-.convo-list li.is-drop-before {
-  box-shadow: 0 -2px 0 0 var(--violet);
-}
-
-.convo-list li.is-drop-after {
-  box-shadow: 0 2px 0 0 var(--violet);
+.convo-list li.is-dragging .convo-item {
+  color: var(--mist);
+  background: var(--violet-soft);
 }
 
 .convo-drop-empty {

@@ -188,6 +188,13 @@ export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 拖动把手：两列三行小圆点（实心，不用描边） */
+export const GripIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} viewBox="4 2 16 20" stroke="none" fill="currentColor" {...p}>
+    {[8, 16].map((x) => [6, 12, 18].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.2" />))}
+  </svg>
+)
+
 export const PinIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M9 4h6M10 4v5.5L6.5 13h11L14 9.5V4M12 13v7" />
