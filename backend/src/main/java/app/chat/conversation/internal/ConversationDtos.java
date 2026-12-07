@@ -81,7 +81,7 @@ final class ConversationDtos {
     record Message(UUID id, UUID conversationId, long seq, long updatedSeq, UUID senderId, UUID clientMsgId,
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
-                   Instant deletedAt, Instant createdAt) {
+                   Instant deletedAt, Instant createdAt, CallInfo call) {
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
                           List<Attachment> attachments) {
@@ -89,8 +89,13 @@ final class ConversationDtos {
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
-                row.editedAt(), row.deletedAt(), row.createdAt());
+                row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo());
         }
+    }
+
+    /** 通话记录消息里的通话信息（普通消息没有） */
+    record CallInfo(UUID callId, String kind, UUID callerId, boolean answered, String endReason, int durationSeconds,
+                    int participantCount) {
     }
 
     record MessagePage(List<Message> messages, boolean hasMore, Long syncSeq) {

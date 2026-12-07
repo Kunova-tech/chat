@@ -14,12 +14,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 class MessageRepository {
 
     record MessageRow(UUID id, UUID teamId, UUID conversationId, long seq, long updatedSeq, UUID senderId,
-                      UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt) {
+                      UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt,
+                      ConversationDtos.CallInfo callInfo) {
 
         boolean deleted() {
             return deletedAt != null;
@@ -31,7 +33,7 @@ class MessageRepository {
 
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, reply_to_id,
-               mentions_all, edited_at, deleted_at, created_at
+               mentions_all, edited_at, deleted_at, created_at, call_info
         FROM messages
         """;
 
@@ -96,6 +98,33 @@ class MessageRepository {
             .param("root", replyToId).param("all", mentionsAll)
             .update();
         return findById(id).orElseThrow();
+    }
+
+    /**
+     * 通话记录消息：没有正文，call_info 存通话信息；unreadFor 是算未读的人（空数组 = 谁都不算）。
+     * clientMsgId 用通话 id：同一通话重复记录时撞唯一约束，不会出现两条。
+     */
+    MessageRow insertCallRecord(UUID teamId, UUID conversationId, long seq, UUID callerId, ConversationDtos.CallInfo info,
+                                Collection<UUID> unreadFor) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO messages (id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body,
+                                      mentions_all, call_info, unread_for)
+                VALUES (:id, :team, :c, :seq, :seq, :sender, :client, '', false, CAST(:info AS jsonb),
+                        CAST(:unread AS uuid[]))
+                """)
+            .param("id", id).param("team", teamId).param("c", conversationId).param("seq", seq)
+            .param("sender", callerId).param("client", info.callId())
+            .param("info", JSON.writeValueAsString(info))
+            .param("unread", "{" + String.join(",", unreadFor.stream().map(UUID::toString).toList()) + "}")
+            .update();
+        return findById(id).orElseThrow();
+    }
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private static ConversationDtos.CallInfo callInfo(String json) {
+        return json == null ? null : JSON.readValue(json, ConversationDtos.CallInfo.class);
     }
 
     void updateBody(UUID id, String body, boolean mentionsAll, long seq) {
@@ -239,7 +268,8 @@ class MessageRepository {
             rs.getBoolean("mentions_all"),
             instant(rs, "edited_at"),
             instant(rs, "deleted_at"),
-            instant(rs, "created_at"));
+            instant(rs, "created_at"),
+            callInfo(rs.getString("call_info")));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

@@ -1811,6 +1811,23 @@ components:
         editedAt: { type: [string, "null"], format: date-time }
         deletedAt: { type: [string, "null"], format: date-time, description: 撤回时间；撤回后 body 为空字符串 }
         createdAt: { type: string, format: date-time }
+        call:
+          oneOf:
+            - $ref: "#/components/schemas/CallInfo"
+            - type: "null"
+          description: 通话记录消息才有（body 为空字符串）；普通消息为 null。通话记录不能编辑、撤回、加表情（400 call_record_readonly），也不出现在搜索里
+
+    CallInfo:
+      type: object
+      required: [callId, kind, callerId, answered, endReason, durationSeconds, participantCount]
+      properties:
+        callId: { type: string, format: uuid }
+        kind: { type: string, enum: [voice, video, meeting] }
+        callerId: { type: string, format: uuid }
+        answered: { type: boolean }
+        endReason: { type: string, enum: [completed, missed, declined, cancelled] }
+        durationSeconds: { type: integer }
+        participantCount: { type: integer }
 
     Attachment:
       type: object

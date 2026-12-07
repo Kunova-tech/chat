@@ -30,7 +30,7 @@ class SearchRepository {
                     ORDER BY a.position LIMIT 1) AS file_name
             FROM messages m
             JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = :user
-            WHERE m.deleted_at IS NULL
+            WHERE m.deleted_at IS NULL AND m.call_info IS NULL
               AND (m.body ILIKE :pattern ESCAPE '!'
                    OR EXISTS (SELECT 1 FROM attachments a
                               WHERE a.message_id = m.id AND a.file_name ILIKE :pattern ESCAPE '!'))

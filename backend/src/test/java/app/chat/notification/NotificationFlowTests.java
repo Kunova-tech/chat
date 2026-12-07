@@ -2,6 +2,7 @@ package app.chat.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.chat.conversation.CallRecords;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import app.chat.support.StompTestClient;
@@ -15,7 +16,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** 冲刺 4 验收：关掉页面也能收到 @ 通知（推送服务换成了 RecordingPushGateway） */
 class NotificationFlowTests extends IntegrationTest {
@@ -63,6 +66,47 @@ class NotificationFlowTests extends IntegrationTest {
         send(t.admin(), dm(t), "flush", List.of());
         pushes.await(endpoint, expected);
         assertThat(pushes.to(endpoint)).hasSize(expected);
+    }
+
+    @Autowired
+    private CallRecords callRecords;
+
+    private void callRecord(Team t, String conversation, boolean answered, Set<UUID> missed) {
+        callRecords.record(new CallRecords.CallRecord(UUID.fromString(conversation), UUID.randomUUID(),
+            UUID.fromString(t.adminId()), "voice", answered, answered ? "completed" : "missed", answered ? 30 : 0, 2,
+            missed));
+    }
+
+    @Test
+    void missedCallPushSaysMissedCall() throws Exception {
+        var t = team();
+        var memberDevice = subscribe(t.member(), "fcm.googleapis.com");
+        var adminDevice = subscribe(t.admin(), "updates.push.services.mozilla.com");
+        var conversation = dm(t);
+
+        callRecord(t, conversation, false, Set.of(UUID.fromString(t.memberId())));
+        var push = pushes.await(memberDevice, 1).getFirst();
+        assertThat(push.payload().path("title").asString()).isEqualTo("Admin");
+        assertThat(push.payload().path("body").asString()).isEqualTo("未接来电");
+
+        t.member().patch("/api/me", Map.of("locale", "en"));
+        callRecord(t, conversation, false, Set.of(UUID.fromString(t.memberId())));
+        var second = pushes.await(memberDevice, 2).get(1);
+        assertThat(second.payload().path("body").asString()).isEqualTo("Missed call");
+        // 打电话的人自己不收
+        assertThat(pushes.to(adminDevice)).isEmpty();
+    }
+
+    @Test
+    void answeredCallSendsNoPush() throws Exception {
+        var t = team();
+        var memberDevice = subscribe(t.member(), "fcm.googleapis.com");
+        var adminDevice = subscribe(t.admin(), "updates.push.services.mozilla.com");
+
+        callRecord(t, dm(t), true, Set.of());
+        // 再发一条一定会推送的私聊，等它到了，之前那条要是该推送也早就到了
+        flush(t, memberDevice, 1);
+        assertThat(pushes.to(adminDevice)).isEmpty();
     }
 
     @Test

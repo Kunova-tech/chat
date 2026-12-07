@@ -105,7 +105,7 @@ class MessageService {
                 levels.remove(senderId);
                 events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversationId,
                     conversation.type(), conversation.name(), seq, senderId, preview(body), files.size(),
-                    Set.copyOf(message.mentionIds()), row.mentionsAll(), levels));
+                    Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null));
                 return new SendResult(message, true);
             });
         } catch (DuplicateKeyException e) {
@@ -209,7 +209,11 @@ class MessageService {
         var row = messages.findById(messageId).orElseThrow(MessageService::notFound);
         conversations.requireMember(row.conversationId(), userId);
         messages.lockConversation(row.conversationId());
-        return messages.findById(messageId).orElseThrow(MessageService::notFound);
+        var current = messages.findById(messageId).orElseThrow(MessageService::notFound);
+        if (current.callInfo() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "call_record_readonly", "A call record can't be changed");
+        }
+        return current;
     }
 
     private Message pushUpdated(List<UUID> recipients, UUID messageId, long seq) {
@@ -241,7 +245,7 @@ class MessageService {
         return result;
     }
 
-    private Message view(MessageRow row) {
+    Message view(MessageRow row) {
         return views(List.of(row)).getFirst();
     }
 
