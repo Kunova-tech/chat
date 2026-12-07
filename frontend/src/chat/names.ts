@@ -62,9 +62,10 @@ export function partnerInactive(c: Conversation, members: MemberMap, meId: strin
   return other !== undefined && members.get(other)?.active === false
 }
 
-/** 频道用名字；私聊和小群用其他成员的名字 */
+/** 频道用名字；小群有名字用名字；私聊和没起名的小群用其他成员的名字 */
 export function conversationTitle(c: Conversation, members: MemberMap, meId: string, t: TFunction) {
   if (c.type === 'channel') return c.name ?? ''
+  if (c.type === 'group' && c.name) return c.name
   const others = othersIn(c, meId)
   if (others.length === 0) return t('chat.justYou')
   return others.map((id) => displayName(members, id, t)).join(t('chat.nameSeparator'))

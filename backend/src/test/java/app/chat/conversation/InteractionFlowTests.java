@@ -249,6 +249,137 @@ class InteractionFlowTests extends IntegrationTest {
         assertThat(t.admin().get("/api/conversations/" + t.channel()).json().path("pinned").asBoolean()).isFalse();
     }
 
+    /** 管理员建一个公开频道，成员加入，返回频道 id。 */
+    private static String channelBoth(Team t, String name) {
+        var id = t.admin().post("/api/teams/" + t.id() + "/channels", Map.of("name", name)).json().path("id").asString();
+        assertThat(t.member().post("/api/conversations/" + id + "/join", Map.of()).status()).isEqualTo(200);
+        return id;
+    }
+
+    private static JsonNode pin(ApiClient client, String id, boolean pinned, String afterId) {
+        var body = new HashMap<String, Object>();
+        body.put("pinned", pinned);
+        if (afterId != null) {
+            body.put("afterId", afterId);
+        }
+        var res = client.put("/api/conversations/" + id + "/pin", body);
+        assertThat(res.status()).isEqualTo(200);
+        return res.json();
+    }
+
+    /** 这个人在这个团队里置顶的会话，按 pinPosition 从小到大。 */
+    private static List<String> pinOrder(ApiClient client, Team t) {
+        var list = client.get("/api/teams/" + t.id() + "/conversations").json();
+        var pinned = new ArrayList<JsonNode>();
+        list.forEach(c -> {
+            if (c.path("pinned").asBoolean()) {
+                pinned.add(c);
+            }
+        });
+        pinned.sort(java.util.Comparator.comparingDouble(c -> c.path("pinPosition").asDouble()));
+        return pinned.stream().map(c -> c.path("id").asString()).toList();
+    }
+
+    @Test
+    void pinnedOrderIsMineAndFollowsAfterId() {
+        var t = team();
+        var a = channelBoth(t, "a");
+        var b = channelBoth(t, "b");
+        var c = channelBoth(t, "c");
+        pin(t.member(), a, true, null);
+        pin(t.member(), b, true, null);
+        pin(t.member(), c, true, null);
+        assertThat(pinOrder(t.member(), t)).containsExactly(c, b, a);
+
+        pin(t.member(), b, true, a);
+        assertThat(pinOrder(t.member(), t)).containsExactly(c, a, b);
+
+        pin(t.member(), b, true, null);
+        assertThat(pinOrder(t.member(), t)).containsExactly(b, c, a);
+
+        // 别人的顺序和位置不受影响
+        assertThat(pinOrder(t.admin(), t)).isEmpty();
+        assertThat(t.admin().get("/api/conversations/" + a).json().path("pinPosition").isNull()).isTrue();
+    }
+
+    @Test
+    void unpinClearsPosition() {
+        var t = team();
+        var a = channelBoth(t, "a");
+        assertThat(pin(t.member(), a, true, null).path("pinPosition").isNull()).isFalse();
+        var unpinned = pin(t.member(), a, false, null);
+        assertThat(unpinned.path("pinned").asBoolean()).isFalse();
+        assertThat(unpinned.path("pinPosition").isNull()).isTrue();
+    }
+
+    @Test
+    void afterIdMustBeMyPinInTheSameView() {
+        var t = team();
+        var a = channelBoth(t, "a");
+        var b = channelBoth(t, "b");
+        pin(t.member(), a, true, null);
+
+        // 没置顶的
+        assertThat(t.member().put("/api/conversations/" + a + "/pin", Map.of("pinned", true, "afterId", b)).code())
+            .isEqualTo("invalid_pin_position");
+        // 自己
+        assertThat(t.member().put("/api/conversations/" + a + "/pin", Map.of("pinned", true, "afterId", a)).code())
+            .isEqualTo("invalid_pin_position");
+        // 别的团队的频道
+        var otherAdmin = signedUp(uniqueEmail("admin"), "Other");
+        var otherTeam = createTeam("Other", otherAdmin, t.member());
+        var foreign = otherAdmin.get("/api/teams/" + otherTeam + "/conversations").json().get(0).path("id").asString();
+        pin(t.member(), foreign, true, null);
+        assertThat(t.member().put("/api/conversations/" + b + "/pin", Map.of("pinned", true, "afterId", foreign)).code())
+            .isEqualTo("invalid_pin_position");
+        // 不是成员的会话
+        var stranger = signedUp(uniqueEmail("stranger"), "Stranger");
+        assertThat(stranger.put("/api/conversations/" + a + "/pin", Map.of("pinned", true)).status()).isEqualTo(404);
+        assertThat(t.member().put("/api/conversations/" + b + "/pin",
+            Map.of("pinned", true, "afterId", UUID.randomUUID().toString())).code()).isEqualTo("invalid_pin_position");
+    }
+
+    @Test
+    void movingSyncsToMyOtherDevices() throws Exception {
+        var t = team();
+        var a = channelBoth(t, "a");
+        var b = channelBoth(t, "b");
+        pin(t.member(), a, true, null);
+        pin(t.member(), b, true, null);
+        var otherDevice = client();
+        otherDevice.post("/api/auth/login", Map.of("email", t.member().get("/api/me").json().path("email").asString(),
+            "password", PASSWORD));
+
+        try (var otherSocket = StompTestClient.connect(port, otherDevice)) {
+            var moved = pin(t.member(), b, true, a);
+            var event = otherSocket.withinOneSecond("conversation.updated");
+            assertThat(event).isNotNull();
+            assertThat(event.path("data").path("pinPosition").asDouble()).isEqualTo(moved.path("pinPosition").asDouble());
+            assertThat(event.path("data").path("id").asString()).isEqualTo(b);
+        }
+    }
+
+    @Test
+    void manyMovesStillKeepOrder() {
+        var t = team();
+        var a = channelBoth(t, "a");
+        var b = channelBoth(t, "b");
+        var c = channelBoth(t, "c");
+        var x = channelBoth(t, "x");
+        pin(t.member(), c, true, null);
+        pin(t.member(), b, true, null);
+        pin(t.member(), a, true, null);
+        pin(t.member(), x, true, null);
+        // 顺序 x, a, b, c；反复把最后一个挪到 a 后面，a 和后一个的间隔每次减半，会触发重新编号
+        var order = new ArrayList<>(List.of(x, a, b, c));
+        for (int i = 0; i < 60; i++) {
+            var last = order.remove(order.size() - 1);
+            order.add(order.indexOf(a) + 1, last);
+            pin(t.member(), last, true, a);
+        }
+        assertThat(pinOrder(t.member(), t)).isEqualTo(order);
+    }
+
     @Test
     void profileChangesReachTeammatesAndMyOtherDevices() throws Exception {
         var t = team();

@@ -11,6 +11,7 @@ import app.chat.conversation.internal.ConversationDtos.NotifyRequest;
 import app.chat.conversation.internal.ConversationDtos.PinRequest;
 import app.chat.conversation.internal.ConversationDtos.ReactionRequest;
 import app.chat.conversation.internal.ConversationDtos.ReadRequest;
+import app.chat.conversation.internal.ConversationDtos.RenameRequest;
 import app.chat.conversation.internal.ConversationDtos.SendRequest;
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
@@ -74,6 +75,13 @@ class ConversationController {
             .body(result.conversation());
     }
 
+    /** 小群里任何成员都能改名；名字为空就是清除。 */
+    @PutMapping("/api/chats/{conversationId}/name")
+    Conversation renameChat(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                            @Valid @RequestBody RenameRequest body) {
+        return messages.renameGroup(conversationId, user.id(), body.name());
+    }
+
     @GetMapping("/api/conversations/{conversationId}")
     Conversation get(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
         return conversations.get(conversationId, user.id());
@@ -115,7 +123,7 @@ class ConversationController {
     @PutMapping("/api/conversations/{conversationId}/pin")
     Conversation pin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                      @Valid @RequestBody PinRequest body) {
-        return conversations.pin(conversationId, user.id(), body.pinned());
+        return conversations.pin(conversationId, user.id(), body.pinned(), body.afterId());
     }
 
     @PutMapping("/api/conversations/{conversationId}/notifications")

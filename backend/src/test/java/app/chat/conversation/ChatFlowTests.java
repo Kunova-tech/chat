@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
+import app.chat.support.StompTestClient;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPublicKey;
@@ -284,6 +285,178 @@ class ChatFlowTests extends IntegrationTest {
         var res = client.post("/api/notifications/subscriptions", Map.of("endpoint", endpoint,
             "keys", Map.of("p256dh", encoder.encodeToString(raw), "auth", encoder.encodeToString(new byte[16]))));
         assertThat(res.status()).as(res.body()).isEqualTo(204);
+    }
+
+    private static ApiClient.Response rename(ApiClient client, String conversationId, Object name) {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("name", name);
+        return client.put("/api/chats/" + conversationId + "/name", body);
+    }
+
+    private String openGroup(ApiClient owner, ApiClient... others) {
+        var ids = java.util.Arrays.stream(others).map(ChatFlowTests::me).toArray(String[]::new);
+        return openChat(owner, ids).json().path("id").asString();
+    }
+
+    @Test
+    void anyMemberCanRenameAGroupAndEveryoneSeesIt() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+
+        try (var annSocket = StompTestClient.connect(port, ann)) {
+            var res = rename(ben, id, "项目组");
+            assertThat(res.status()).as(res.body()).isEqualTo(200);
+            assertThat(res.json().path("name").asString()).isEqualTo("项目组");
+
+            var renamed = annSocket.withinOneSecond("conversation.renamed");
+            assertThat(renamed).isNotNull();
+            assertThat(renamed.path("conversationId").asString()).isEqualTo(id);
+            assertThat(renamed.path("data").path("name").asString()).isEqualTo("项目组");
+            var created = annSocket.withinOneSecond("message.created");
+            assertThat(created).isNotNull();
+            var message = created.path("data");
+            assertThat(message.path("systemEvent").path("type").asString()).isEqualTo("renamed");
+            assertThat(message.path("systemEvent").path("name").asString()).isEqualTo("项目组");
+            assertThat(message.path("senderId").asString()).isEqualTo(me(ben));
+            assertThat(message.path("body").asString()).isEmpty();
+        }
+        assertThat(ann.get("/api/conversations/" + id).json().path("name").asString()).isEqualTo("项目组");
+        // 历史里能读到这条系统消息
+        var history = ann.get("/api/conversations/" + id + "/messages").json().path("messages");
+        assertThat(history.get(history.size() - 1).path("systemEvent").path("type").asString()).isEqualTo("renamed");
+    }
+
+    @Test
+    void renameDoesNotCountAsUnread() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        send(ben, id, "先说一句");
+        var before = ann.get("/api/conversations/" + id).json();
+
+        assertThat(rename(ben, id, "项目组").status()).isEqualTo(200);
+
+        var after = ann.get("/api/conversations/" + id).json();
+        assertThat(after.path("unreadCount").asLong()).isEqualTo(before.path("unreadCount").asLong());
+        assertThat(after.path("mentionCount").asLong()).isEqualTo(before.path("mentionCount").asLong());
+        assertThat(after.path("lastSeq").asLong()).isEqualTo(before.path("lastSeq").asLong() + 1);
+        var hits = ann.get("/api/search?q=" + java.net.URLEncoder.encode("项目组", StandardCharsets.UTF_8));
+        assertThat(hits.json().path("results").size()).isZero();
+    }
+
+    @Test
+    void renamingKeepsTheRenamersOwnUnreadMessages() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        send(ann, id, "ben 还没读");
+        var before = ben.get("/api/conversations/" + id).json();
+        assertThat(before.path("unreadCount").asLong()).isEqualTo(1);
+
+        assertThat(rename(ben, id, "项目组").status()).isEqualTo(200);
+
+        var after = ben.get("/api/conversations/" + id).json();
+        assertThat(after.path("unreadCount").asLong()).isEqualTo(1);
+        assertThat(after.path("lastReadSeq").asLong()).isEqualTo(before.path("lastReadSeq").asLong());
+    }
+
+    @Test
+    void clearingTheNameFallsBackToMembers() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        rename(ben, id, "项目组");
+
+        var blank = rename(ben, id, "  ");
+        assertThat(blank.status()).as(blank.body()).isEqualTo(200);
+        assertThat(blank.json().path("name").isNull()).isTrue();
+
+        rename(ann, id, "新名字");
+        var cleared = rename(ann, id, null);
+        assertThat(cleared.status()).isEqualTo(200);
+        assertThat(cleared.json().path("name").isNull()).isTrue();
+
+        var history = ann.get("/api/conversations/" + id + "/messages").json().path("messages");
+        var last = history.get(history.size() - 1);
+        assertThat(last.path("systemEvent").path("type").asString()).isEqualTo("renamed");
+        assertThat(last.path("systemEvent").path("name").isNull()).isTrue();
+    }
+
+    @Test
+    void sameNameDoesNothing() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        assertThat(rename(ben, id, "项目组").status()).isEqualTo(200);
+        var seq = ann.get("/api/conversations/" + id).json().path("lastSeq").asLong();
+
+        try (var annSocket = StompTestClient.connect(port, ann)) {
+            assertThat(rename(cat, id, " 项目组 ").status()).isEqualTo(200);
+            assertThat(annSocket.withinOneSecond("conversation.renamed")).isNull();
+        }
+        assertThat(ann.get("/api/conversations/" + id).json().path("lastSeq").asLong()).isEqualTo(seq);
+        // 本来就没有名字，再清除一次也一样
+        var other = openGroup(ann, ben, employee("Dan"));
+        assertThat(rename(ann, other, null).status()).isEqualTo(200);
+        assertThat(ann.get("/api/conversations/" + other).json().path("lastSeq").asLong()).isZero();
+    }
+
+    @Test
+    void onlyGroupsCanBeRenamed() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var dm = openChat(ann, me(ben)).json().path("id").asString();
+        var res = rename(ann, dm, "不行");
+        assertThat(res.status()).isEqualTo(400);
+        assertThat(res.code()).isEqualTo("not_a_group");
+
+        var group = openGroup(ann, ben, cat);
+        var tooLong = rename(ann, group, "长".repeat(65));
+        assertThat(tooLong.status()).isEqualTo(400);
+        assertThat(tooLong.code()).isEqualTo("validation_failed");
+        assertThat(rename(ann, group, "长".repeat(64)).status()).isEqualTo(200);
+
+        var outsider = employee("Eve");
+        assertThat(rename(outsider, group, "偷改").status()).isEqualTo(404);
+    }
+
+    @Test
+    void systemMessagesCannotBeChangedOrRepliedTo() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        rename(ben, id, "项目组");
+        var history = ben.get("/api/conversations/" + id + "/messages").json().path("messages");
+        var systemId = history.get(history.size() - 1).path("id").asString();
+
+        var edit = ben.patch("/api/messages/" + systemId, Map.of("body", "改了"));
+        assertThat(edit.status()).isEqualTo(400);
+        assertThat(edit.code()).isEqualTo("system_message");
+        var recall = ben.delete("/api/messages/" + systemId);
+        assertThat(recall.status()).isEqualTo(400);
+        assertThat(recall.code()).isEqualTo("system_message");
+        var react = ann.post("/api/messages/" + systemId + "/reactions", Map.of("emoji", "👍"));
+        assertThat(react.status()).isEqualTo(400);
+        assertThat(react.code()).isEqualTo("system_message");
+        var reply = ann.post("/api/conversations/" + id + "/messages", Map.of("clientMsgId",
+            UUID.randomUUID().toString(), "body", "回复", "replyToId", systemId));
+        assertThat(reply.status()).isEqualTo(400);
+        assertThat(reply.code()).isEqualTo("system_message");
+
+        // 不是成员先是 404
+        var outsider = employee("Eve");
+        assertThat(outsider.patch("/api/messages/" + systemId, Map.of("body", "x")).status()).isEqualTo(404);
+        assertThat(outsider.delete("/api/messages/" + systemId).status()).isEqualTo(404);
+        assertThat(outsider.post("/api/messages/" + systemId + "/reactions", Map.of("emoji", "👍")).status())
+            .isEqualTo(404);
     }
 
     @Test

@@ -81,14 +81,60 @@ class ConversationService {
         });
     }
 
-    /** 置顶只影响自己；变了就通知自己的其他设备。 */
+    /** 两个相邻置顶的位置比这个还近，就先把这一批重新编号。 */
+    private static final double MIN_PIN_GAP = 1e-9;
+
+    /**
+     * 置顶、取消置顶、调整置顶顺序，都只影响自己；变了就通知自己的其他设备。
+     * afterId 是同一视图里我置顶的另一个会话：放到它后面；不带就放到最上面。
+     */
     @Transactional
-    Conversation pin(UUID conversationId, UUID userId, boolean pinned) {
+    Conversation pin(UUID conversationId, UUID userId, boolean pinned, UUID afterId) {
         requireMember(conversationId, userId);
-        boolean changed = conversations.setPinned(conversationId, userId, pinned);
+        var changedIds = new java.util.ArrayList<UUID>();
+        if (!pinned) {
+            if (conversations.unpin(conversationId, userId)) {
+                changedIds.add(conversationId);
+            }
+        } else {
+            var others = new java.util.ArrayList<>(conversations.pinnedInSameView(conversationId, userId));
+            others.removeIf(e -> e.id().equals(conversationId));
+            double position;
+            if (afterId == null) {
+                position = others.isEmpty() ? 1 : others.get(0).position() - 1;
+            } else {
+                int index = -1;
+                for (int i = 0; i < others.size(); i++) {
+                    if (others.get(i).id().equals(afterId)) {
+                        index = i;
+                    }
+                }
+                if (index < 0) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_pin_position",
+                        "afterId must be another conversation you pinned in the same list");
+                }
+                if (index + 1 < others.size()
+                    && others.get(index + 1).position() - others.get(index).position() < MIN_PIN_GAP) {
+                    // 挤得放不下了：把别的置顶按现在的顺序重新编成 1..n
+                    for (int i = 0; i < others.size(); i++) {
+                        if (conversations.setPinPosition(others.get(i).id(), userId, i + 1)) {
+                            changedIds.add(others.get(i).id());
+                        }
+                        others.set(i, new ConversationRepository.PinEntry(others.get(i).id(), i + 1));
+                    }
+                }
+                position = index + 1 < others.size()
+                    ? (others.get(index).position() + others.get(index + 1).position()) / 2
+                    : others.get(index).position() + 1;
+            }
+            if (conversations.setPinPosition(conversationId, userId, position)) {
+                changedIds.add(conversationId);
+            }
+        }
         var result = get(conversationId, userId);
-        if (changed) {
-            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", conversationId, null, result));
+        for (var id : changedIds) {
+            var view = id.equals(conversationId) ? result : get(id, userId);
+            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", id, null, view));
         }
         return result;
     }

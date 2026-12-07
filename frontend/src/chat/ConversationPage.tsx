@@ -28,7 +28,9 @@ import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
 import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { GroupInfoDialog } from './GroupInfoDialog'
 import { AddToGroupDialog } from './NewChatDialog'
+import { PersonCard } from './PersonCard'
 import { ActiveCallBar } from '../calls/ActiveCallBar'
 import { CallButtons } from '../calls/CallButtons'
 
@@ -71,6 +73,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const inactive = partnerInactive(c, members, me.id)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
+  // 点标题：私聊看对方的资料，小群看群信息（改名、成员），频道没有
+  const [info, setInfo] = useState(false)
+  const infoFor = c.type === 'dm' ? others[0] : c.type === 'group' ? c.id : undefined
   const home = !c.teamId ? '/chat' : mobile ? `/teams?open=${c.teamId}` : `/t/${c.teamId}`
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
@@ -127,7 +132,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <Link to={home} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
-        <span className="convo-head-icon" aria-hidden="true">
+        {/* 头像只是给鼠标多一个点的地方，键盘和读屏用旁边标题上的按钮 */}
+        <span
+          className={`convo-head-icon${infoFor ? ' is-clickable' : ''}`}
+          aria-hidden="true"
+          onClick={infoFor ? () => setInfo(true) : undefined}
+        >
           {c.type === 'channel' ? (
             c.isPrivate ? (
               <LockIcon />
@@ -140,7 +150,13 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         </span>
         <div className="convo-head-text">
           <h1 className="convo-title name-clip" title={title}>
-            {title}
+            {infoFor ? (
+              <button type="button" className="convo-title-button" onClick={() => setInfo(true)}>
+                {title}
+              </button>
+            ) : (
+              title
+            )}
           </h1>
           <p className="convo-sub">
             {c.type === 'dm'
@@ -155,6 +171,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <ConversationActions conversation={c} title={title} home={home} canCall={!inactive} />
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
+      {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
+      {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
       <MessageList conversation={c} title={title} members={members} />
       {inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看

@@ -43,7 +43,7 @@ final class ConversationDtos {
     record ReactionRequest(@NotBlank @Size(max = 16) String emoji) {
     }
 
-    record PinRequest(@NotNull Boolean pinned) {
+    record PinRequest(@NotNull Boolean pinned, UUID afterId) {
     }
 
     /** all：每条都提醒；mentions：只在 @我 时提醒；none：不提醒（未读数照常） */
@@ -55,12 +55,14 @@ final class ConversationDtos {
 
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                         boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
-                        boolean pinned, String notifyLevel, Instant lastMessageAt, List<UUID> memberIds) {
+                        boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
+                        List<UUID> memberIds) {
 
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
-                row.pinned(), row.notifyLevel(), row.lastMessageAt(), memberIds == null ? List.of() : memberIds);
+                row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
+                memberIds == null ? List.of() : memberIds);
         }
     }
 
@@ -81,7 +83,7 @@ final class ConversationDtos {
     record Message(UUID id, UUID conversationId, long seq, long updatedSeq, UUID senderId, UUID clientMsgId,
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
-                   Instant deletedAt, Instant createdAt, CallInfo call) {
+                   Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent) {
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
                           List<Attachment> attachments) {
@@ -89,13 +91,24 @@ final class ConversationDtos {
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
-                row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo());
+                row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent());
         }
     }
 
     /** 通话记录消息里的通话信息（普通消息没有） */
     record CallInfo(UUID callId, String kind, UUID callerId, boolean answered, String endReason, int durationSeconds,
                     int participantCount) {
+    }
+
+    /** 系统消息的内容：type 目前只有 renamed（小群改名），name 为空表示名字被清除。 */
+    record SystemEvent(String type, String name) {
+    }
+
+    /** name 为空或只有空格就是清除名字 */
+    record RenameRequest(@Size(max = 64) String name) {
+    }
+
+    record Renamed(String name) {
     }
 
     record MessagePage(List<Message> messages, boolean hasMore, Long syncSeq) {

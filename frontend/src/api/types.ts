@@ -65,6 +65,8 @@ export interface Conversation {
   mentionCount: number
   /** 自己置顶了这个会话 */
   pinned: boolean
+  /** 置顶的顺序，越小越靠上；没置顶是 null。只在同一份列表（同一个团队或聊天）里能比 */
+  pinPosition: number | null
   /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道只在 @ 时提醒） */
   notifyLevel: NotifyLevel
 }
@@ -154,6 +156,8 @@ export interface Message {
   createdAt: string
   /** 通话记录；普通消息是 null（旧数据里可能没有这个字段） */
   call?: CallInfo | null
+  /** 系统消息（改群名）才有；body 是空的，senderId 是操作的人。普通消息是 null 或没有这个字段 */
+  systemEvent?: SystemEvent | null
 }
 
 export type CallKind = 'voice' | 'video' | 'meeting'
@@ -188,6 +192,8 @@ export interface ActiveCall {
   participantIds: string[]
 }
 
+export type SystemEvent = { type: 'renamed'; name: string | null }
+
 export interface MessagePage {
   messages: Message[]
   hasMore: boolean
@@ -203,6 +209,7 @@ export type RealtimeEvent =
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
+  | { type: 'conversation.renamed'; conversationId: string; seq: null; occurredAt: string; data: { name: string | null } }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }

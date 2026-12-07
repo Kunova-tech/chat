@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { meKey } from '../api/account'
 import type { Me, Member } from '../api/types'
+import { useMessageStore } from './messageStore'
 import { avatarOf } from './names'
 import { handle } from './realtime'
 
@@ -94,6 +95,7 @@ describe('company chats in realtime', () => {
     memberIds: ['u1', 'u2'],
     mentionCount: 0,
     pinned: false,
+    pinPosition: null,
     notifyLevel: 'all' as const,
   }
 
@@ -181,5 +183,149 @@ describe('call events', () => {
     handle(qc, 'u1', { ...base, type: 'call.ended', conversationId: 'c1', data: { callId: 'a' } })
     expect(qc.getQueryData(['call', 'c1'])).toBeNull()
     expect(useCallStore.getState().current).toBeNull()
+  })
+})
+
+describe('group rename in realtime', () => {
+  const group = {
+    id: 'g1',
+    teamId: null,
+    type: 'group' as const,
+    name: null,
+    topic: null,
+    isPrivate: false,
+    isDefault: false,
+    lastSeq: 3,
+    lastReadSeq: 3,
+    unreadCount: 0,
+    lastMessageAt: null,
+    memberIds: ['u1', 'u2', 'u3'],
+    mentionCount: 0,
+    pinned: false,
+    pinPosition: null,
+    notifyLevel: 'all' as const,
+  }
+  const systemMessage = {
+    id: 'm4',
+    conversationId: 'g1',
+    seq: 4,
+    updatedSeq: 4,
+    senderId: 'u2',
+    clientMsgId: 's1',
+    body: '',
+    replyToId: null,
+    replyTo: null,
+    mentionIds: [],
+    mentionsAll: false,
+    reactions: [],
+    attachments: [],
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-12-07T08:00:00Z',
+    systemEvent: { type: 'renamed' as const, name: '项目组' },
+  }
+  const first = (qc: QueryClient) => qc.getQueryData<(typeof group)[]>(['chats'])![0]
+
+  it('conversation.renamed patches the name in the chats list', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [group])
+    handle(qc, 'u1', {
+      type: 'conversation.renamed',
+      conversationId: 'g1',
+      seq: null,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { name: '项目组' },
+    })
+    expect(first(qc).name).toBe('项目组')
+    handle(qc, 'u1', {
+      type: 'conversation.renamed',
+      conversationId: 'g1',
+      seq: null,
+      occurredAt: '2026-12-07T08:01:00Z',
+      data: { name: null },
+    })
+    expect(first(qc).name).toBeNull()
+  })
+
+  it('a system message from someone else does not add unread or mention counts', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [group])
+    handle(qc, 'u1', {
+      type: 'message.created',
+      conversationId: 'g1',
+      seq: 4,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { ...systemMessage, mentionsAll: true },
+    })
+    const c = first(qc)
+    expect(c.unreadCount).toBe(0)
+    expect(c.mentionCount).toBe(0)
+    expect(c.lastSeq).toBe(4)
+  })
+
+  it('a normal message from someone else still adds unread', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [group])
+    handle(qc, 'u1', {
+      type: 'message.created',
+      conversationId: 'g1',
+      seq: 4,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { ...systemMessage, body: 'hi', systemEvent: null },
+    })
+    expect(first(qc).unreadCount).toBe(1)
+  })
+
+  it('my own system message does not advance my lastReadSeq', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...group, lastSeq: 5, lastReadSeq: 3, unreadCount: 2 }])
+    handle(qc, 'u1', {
+      type: 'message.created',
+      conversationId: 'g1',
+      seq: 6,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { ...systemMessage, seq: 6, senderId: 'u1' },
+    })
+    const c = first(qc)
+    expect(c.lastSeq).toBe(6)
+    expect(c.lastReadSeq).toBe(3)
+    expect(c.unreadCount).toBe(2)
+  })
+
+  it('my own normal message still advances lastReadSeq', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [group])
+    handle(qc, 'u1', {
+      type: 'message.created',
+      conversationId: 'g1',
+      seq: 4,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { ...systemMessage, senderId: 'u1', body: 'hi', systemEvent: null },
+    })
+    expect(first(qc).lastReadSeq).toBe(4)
+  })
+
+  it('read.updated recount skips system messages', () => {
+    useMessageStore.getState().reset()
+    useMessageStore.getState().merge(
+      'g1',
+      [
+        { ...systemMessage, id: 'm4', seq: 4, updatedSeq: 4, mentionsAll: true },
+        { ...systemMessage, id: 'm5', seq: 5, updatedSeq: 5, body: 'hi', systemEvent: null },
+      ],
+      { loaded: true },
+    )
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...group, lastSeq: 5, lastReadSeq: 2, unreadCount: 2 }])
+    handle(qc, 'u1', {
+      type: 'read.updated',
+      conversationId: 'g1',
+      seq: null,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { lastReadSeq: 3 },
+    })
+    expect(first(qc).unreadCount).toBe(1)
+    expect(first(qc).mentionCount).toBe(0)
+    useMessageStore.getState().reset()
   })
 })

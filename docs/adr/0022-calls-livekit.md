@@ -6,7 +6,7 @@
 ## 决定
 
 - **音视频走自己服务器上的 LiveKit**（开源 SFU，自带 TURN）。后端不碰音视频，只做三件事：给会话成员发 10 分钟有效的入场券
-  （JWT，房间名 = 通话 id，identity = 用户 id），记谁在响、谁在里面（表 `calls`、`call_participants`，V13–V15），
+  （JWT，房间名 = 通话 id，identity = 用户 id），记谁在响、谁在里面（表 `calls`、`call_participants`，V18–V20），
   听 LiveKit 的 webhook（`POST /api/livekit/webhook`，不登录、不要防伪令牌，靠同一对密钥签的 JWT 认人，请求体哈希要对得上）。
   代码在 `call` 模块，接口见 openapi 的 calls，推送见 `docs/events.md` 的 `call.*`。
 - **端口和 TURN**：信令走 wss，给 LiveKit 一个子域名挂在 Traefik 的 443 后面；媒体用单端口 UDP（`7882/udp`），
@@ -30,7 +30,7 @@
   - webhook 重复、乱序、找不到通话都安静地忽略：已经在里面的 joined 不算，不在里面的 left 不算；
     比上次离开还早的 joined、比这次进来还早的 left（按事件里的 `createdAt`，只到秒）是迟到的旧消息，不算。
   - 换设备、重连时 LiveKit 用同一个 identity 放新连接进来、踢掉旧连接，left 和 joined 谁先到不一定。所以按连接的 `sid` 认
-    （`call_participants.livekit_sid`，V15）：只有现在这个连接的 left 才算离开；已经在里面的人又调 join（换设备）时，
+    （`call_participants.livekit_sid`，V20）：只有现在这个连接的 left 才算离开；已经在里面的人又调 join（换设备）时，
     现在的连接记为「将被顶掉」（`replaced_sid`），它的 left 不算；离开后来了新 sid 的 joined 算重新进来，同一个 sid 的是旧消息。
     代价：拿了新入场券却没连上、旧设备又真的走了，要等客户端的 leave 请求或 LiveKit 的 room_finished 才算离开。
   - 每次改动在一个事务里，先锁住通话那一行；通话只被结束一次（`UPDATE … WHERE ended_at IS NULL`），结束它的请求在事务提交后写通话记录。

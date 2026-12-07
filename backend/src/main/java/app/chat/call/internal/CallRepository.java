@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** calls 和 call_participants 两张表（V13、V14）。 */
+/** calls 和 call_participants 两张表（V18、V19）。 */
 @Repository
 class CallRepository {
 
@@ -27,7 +27,7 @@ class CallRepository {
         }
     }
 
-    /** sid：现在（或最后离开的）LiveKit 连接；replacedSid：换设备时被顶掉的旧连接（V15）。 */
+    /** sid：现在（或最后离开的）LiveKit 连接；replacedSid：换设备时被顶掉的旧连接（V20）。 */
     record ParticipantRow(UUID userId, String state, Instant joinedAt, Instant leftAt, int totalSeconds, String sid,
                           String replacedSid) {
     }

@@ -118,12 +118,14 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => {
         if (event.seq <= c.lastSeq && message.senderId !== meId) return c
         const mine = message.senderId === meId
-        const counts = !mine && message.seq > c.lastReadSeq
+        // 系统消息（改群名）不算未读，也不算 @
+        const counts = !mine && !message.systemEvent && message.seq > c.lastReadSeq
         return {
           ...c,
           lastSeq: Math.max(c.lastSeq, event.seq),
           lastMessageAt: message.createdAt,
-          lastReadSeq: mine ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
+          // 自己发的普通消息算已读；系统消息服务器不推进已读，这里也不推进
+          lastReadSeq: mine && !message.systemEvent ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
           unreadCount: counts ? c.unreadCount + 1 : c.unreadCount,
           mentionCount: counts && mentionsMe(message, meId) ? c.mentionCount + 1 : c.mentionCount,
         }
@@ -153,6 +155,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.removed':
       dropConversation(queryClient, event.conversationId)
       useMessageStore.getState().forget(event.conversationId)
+      return
+    case 'conversation.renamed':
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name: event.data.name }))
       return
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
@@ -246,7 +251,7 @@ export function readUpTo(c: Conversation, lastReadSeq: number, meId: string): Co
     unread = 0
     mentions = 0
   } else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
-    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt)
+    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt && !m.systemEvent)
     unread = left.length
     mentions = left.filter((m) => mentionsMe(m, meId)).length
   }

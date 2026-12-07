@@ -17,6 +17,7 @@ const conversation = (over: Record<string, unknown>) => ({
   lastMessageAt: null,
   mentionCount: 0,
   pinned: false,
+  pinPosition: null,
   notifyLevel: 'all',
   ...over,
 })
@@ -130,7 +131,9 @@ describe('long names', () => {
 
   it('reactions already list the full names in title', async () => {
     await renderApp('/t/123/c/c1')
-    const button = await screen.findByRole('button', { name: new RegExp(`${LONG}`) })
+    // 发送人的名字现在也是按钮（点开资料卡），这里要的是下面的表情按钮
+    const buttons = await screen.findAllByRole('button', { name: new RegExp(`${LONG}`) })
+    const button = buttons.find((b) => !b.closest('.msg-author'))!
     expect(button.getAttribute('title')).toContain(LONG)
   })
 

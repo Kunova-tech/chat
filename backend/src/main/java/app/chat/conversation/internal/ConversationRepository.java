@@ -20,7 +20,7 @@ class ConversationRepository implements ConversationAccess {
     /** 一个会话，以某个人的视角：lastReadSeq 和 unreadCount 是他的（不是成员时为 0）。 */
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
-                           long lastReadSeq, long unreadCount, long mentionCount, boolean pinned,
+                           long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
                            String notifyLevel) {
 
         boolean isChannel() {
@@ -36,15 +36,16 @@ class ConversationRepository implements ConversationAccess {
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
                      AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
+                     AND x.system_event IS NULL
                      AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))) END AS unread_count,
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
-                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
+                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL AND x.system_event IS NULL
                      AND (x.mentions_all OR EXISTS (
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
-               coalesce(m.pinned, false) AS pinned,
+               coalesce(m.pinned, false) AS pinned, m.pin_position,
                coalesce(m.notify_level, 'all') AS notify_level
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
@@ -214,6 +215,12 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).update();
     }
 
+    /** 小群改名；name 为空表示清除。 */
+    void setName(UUID conversationId, String name) {
+        jdbc.sql("UPDATE conversations SET name = :name, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("name", name).update();
+    }
+
     /** 已经是成员时返回 false。聊天（私聊、小群）没有团队，teamId 为 null。 */
     boolean addMember(UUID conversationId, UUID teamId, UUID userId) {
         return jdbc.sql("""
@@ -238,12 +245,42 @@ class ConversationRepository implements ConversationAccess {
             .param("team", teamId).param("user", userId).query(UUID.class).list();
     }
 
-    boolean setPinned(UUID conversationId, UUID userId, boolean pinned) {
+    /** 取消置顶，位置一起清掉。 */
+    boolean unpin(UUID conversationId, UUID userId) {
         return jdbc.sql("""
-                UPDATE conversation_members SET pinned = :pinned
-                WHERE conversation_id = :c AND user_id = :user AND pinned <> :pinned
+                UPDATE conversation_members SET pinned = false, pin_position = NULL
+                WHERE conversation_id = :c AND user_id = :user AND (pinned OR pin_position IS NOT NULL)
                 """)
-            .param("c", conversationId).param("user", userId).param("pinned", pinned).update() == 1;
+            .param("c", conversationId).param("user", userId).update() == 1;
+    }
+
+    /** 置顶并放到这个位置；已经是这样就返回 false。 */
+    boolean setPinPosition(UUID conversationId, UUID userId, double position) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET pinned = true, pin_position = :position
+                WHERE conversation_id = :c AND user_id = :user
+                  AND (NOT pinned OR pin_position IS DISTINCT FROM :position)
+                """)
+            .param("c", conversationId).param("user", userId).param("position", position).update() == 1;
+    }
+
+    record PinEntry(UUID id, double position) {
+    }
+
+    /** 他在这个会话所属视图（同一个团队，聊天算一个视图）里置顶的会话，按位置从小到大。 */
+    List<PinEntry> pinnedInSameView(UUID conversationId, UUID userId) {
+        return jdbc.sql("""
+                SELECT m.conversation_id, m.pin_position
+                FROM conversation_members m
+                JOIN conversations c ON c.id = m.conversation_id
+                JOIN conversations me ON me.id = :c
+                WHERE m.user_id = :user AND m.pinned AND m.pin_position IS NOT NULL
+                  AND c.team_id IS NOT DISTINCT FROM me.team_id
+                ORDER BY m.pin_position, m.conversation_id
+                """)
+            .param("c", conversationId).param("user", userId)
+            .query((rs, row) -> new PinEntry(rs.getObject("conversation_id", UUID.class), rs.getDouble("pin_position")))
+            .list();
     }
 
     boolean setNotifyLevel(UUID conversationId, UUID userId, String level) {
@@ -285,6 +322,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getLong("unread_count"),
             rs.getLong("mention_count"),
             rs.getBoolean("pinned"),
+            rs.getObject("pin_position", Double.class),
             rs.getString("notify_level"));
     }
 }

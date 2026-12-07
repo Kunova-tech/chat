@@ -65,7 +65,12 @@ async function expectOnTop(button: Locator, where: string) {
 async function expectSomeClipped(names: Locator, where: string) {
   await expect(names.first()).toBeVisible()
   const clipped = await names.evaluateAll((els) =>
-    els.some((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth),
+    // 名字可能是点得开资料的按钮（省略号在里面那一层），所以连里面的元素一起看
+    els.some((root) =>
+      [root, ...Array.from(root.querySelectorAll('*'))].some(
+        (el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth,
+      ),
+    ),
   )
   expect(clipped, `${where}：名字没有显示省略号`).toBe(true)
 }

@@ -905,6 +905,32 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不在 kunzz）" }
 
+  /api/chats/{conversationId}/name:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    put:
+      tags: [conversations]
+      summary: |
+        小群改名，任何成员都可以。名字前后的空格去掉；空、只有空格或 null 表示清除，回到用成员名字显示。
+        改了就在聊天里留一条系统消息（Message.systemEvent），并给所有成员推 conversation.renamed 和 message.created；
+        名字没变时什么都不做（不占 seq、不推事件）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: [string, "null"], maxLength: 64 }
+      responses:
+        "200":
+          description: 改名之后的会话（name 是新名字或 null）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: "not_a_group（私聊或频道不能改名）；validation_failed（名字超过 64 个字）" }
+        "404": { description: 不是这个会话的成员 }
+
   /api/users:
     get:
       tags: [conversations]
@@ -1040,7 +1066,7 @@ paths:
                   type: string
                   maxLength: 4000
                   description: 纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）
-                replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted）。回复直接显示在聊天里" }
+                replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted），系统消息不能回复（400 system_message）。回复直接显示在聊天里" }
                 mentionIds:
                   type: array
                   maxItems: 50
@@ -1074,7 +1100,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
       tags: [conversations]
-      summary: 置顶或取消置顶（只影响自己）
+      summary: 置顶、取消置顶、调整置顶顺序（只影响自己）。位置按视图分开排（每个团队一个，私聊和小群一个）
       requestBody:
         required: true
         content:
@@ -1084,12 +1110,15 @@ paths:
               required: [pinned]
               properties:
                 pinned: { type: boolean }
+                afterId: { type: [string, "null"], format: uuid, description: "pinned 为 true 时有效：放到这个会话后面；不带就放到最上面。必须是我在同一视图里置顶的另一个会话" }
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: "invalid_pin_position（afterId 不是我在同一视图里置顶的会话，或等于自己）" }
+        "404": { description: 不是这个会话的成员 }
 
   /api/conversations/{conversationId}/notifications:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -1352,6 +1381,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "system_message：系统消息（小群改名）不能编辑" }
         "403": { description: "not_author：只能编辑自己的消息" }
         "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用）" }
     delete:
@@ -1363,6 +1393,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "system_message：系统消息不能撤回" }
         "403": { description: not_author }
 
   /api/messages/{messageId}/reactions:
@@ -1385,6 +1416,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "system_message：系统消息不能加表情（invalid_emoji 表情不在可用的几个里）" }
         "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用，取消表情不受影响）" }
     delete:
       tags: [messages]
@@ -1863,7 +1895,7 @@ components:
         id: { type: string, format: uuid }
         teamId: { type: [string, "null"], format: uuid, description: 只有频道有团队；私聊和小群为 null }
         type: { type: string, enum: [channel, group, dm] }
-        name: { type: [string, "null"], description: 只有频道有名字；私聊和小群用成员名字显示 }
+        name: { type: [string, "null"], description: 频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null }
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean }
         isDefault: { type: boolean }
@@ -1872,6 +1904,7 @@ components:
         unreadCount: { type: integer, format: int64 }
         mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
+        pinPosition: { type: [number, "null"], format: double, description: 我的置顶顺序，数字小的在上面，只在同一视图里比较；没置顶是 null }
         notifyLevel: { type: string, enum: [all, mentions, none], description: 我对这个会话的通知设置 }
         lastMessageAt: { type: [string, "null"], format: date-time }
         memberIds:
@@ -1916,6 +1949,15 @@ components:
           items: { $ref: "#/components/schemas/Attachment" }
         editedAt: { type: [string, "null"], format: date-time }
         deletedAt: { type: [string, "null"], format: date-time, description: 撤回时间；撤回后 body 为空字符串 }
+        systemEvent:
+          description: 系统消息的内容，普通消息为 null。系统消息的 body 是空字符串、senderId 是触发的人，不算未读、不进搜索、不触发通知
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [type, name]
+              properties:
+                type: { type: string, enum: [renamed], description: 小群改名 }
+                name: { type: [string, "null"], description: 新名字；null 表示名字被清除 }
         createdAt: { type: string, format: date-time }
         call:
           oneOf:

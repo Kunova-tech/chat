@@ -145,8 +145,9 @@ export const removeReaction = (messageId: string, emoji: string) =>
 export const setNotifyLevel = (conversationId: string, level: NotifyLevel) =>
   put<Conversation>(`/api/conversations/${conversationId}/notifications`, { level })
 
-export const pinConversation = (conversationId: string, pinned: boolean) =>
-  put<Conversation>(`/api/conversations/${conversationId}/pin`, { pinned })
+/** 置顶或取消置顶。afterId：放在这个已置顶会话的后面；不写是放最上面 */
+export const pinConversation = (conversationId: string, pinned: boolean, afterId?: string | null) =>
+  put<Conversation>(`/api/conversations/${conversationId}/pin`, afterId ? { pinned, afterId } : { pinned })
 
 export const markRead = (conversationId: string, seq: number) =>
   post<void>(`/api/conversations/${conversationId}/read`, { seq })

@@ -2,8 +2,9 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
-// 开发时把接口和 WebSocket 转发给本机的 Spring Boot（8080 端口），浏览器只看到一个域名
-const backend = 'http://localhost:8080'
+// 开发时把接口和 WebSocket 转发给本机的 Spring Boot（默认 8080 端口），浏览器只看到一个域名。
+// 两个工作树同时开发时，另一个后端可以开在别的端口：CHAT_BACKEND_URL=http://localhost:8081
+const backend = process.env.CHAT_BACKEND_URL ?? 'http://localhost:8080'
 
 export default defineConfig({
   plugins: [
