@@ -10,6 +10,7 @@ import app.chat.identity.internal.UserTokenRepository.Purpose;
 import app.chat.shared.mail.MailMessage;
 import app.chat.shared.web.ApiException;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
@@ -142,7 +143,34 @@ class AdminService {
         var after = users.findById(employeeId).orElseThrow();
         if (!before.displayName().equals(after.displayName())) {
             events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), true,
-                AvatarService.url(after.id(), after.avatarKey()), false));
+                AvatarService.url(after.id(), after.avatarKey()), false, false));
+        }
+        return employee(after);
+    }
+
+    /**
+     * 改资料卡上的部门、职位、电话（三项一起交，空的是清空）。真的变了才记操作 edit_profile、
+     * 发布 ProfileChanged（detailsChanged）：在线的同事收到 user.updated，本人的设备收到 me.updated。
+     */
+    Employee editProfile(UUID actorId, UUID employeeId, String department, String jobTitle, String phone) {
+        var companyId = access.requireSuperadmin(actorId);
+        var newDepartment = Dtos.emptyToNull(department);
+        var newJobTitle = Dtos.emptyToNull(jobTitle);
+        var newPhone = Dtos.emptyToNull(phone);
+        var changed = tx.execute(status -> {
+            var user = lockEmployee(companyId, employeeId);
+            if (Objects.equals(user.department(), newDepartment) && Objects.equals(user.jobTitle(), newJobTitle)
+                && Objects.equals(user.phone(), newPhone)) {
+                return false;
+            }
+            users.updateProfile(user.id(), newDepartment, newJobTitle, newPhone);
+            actions.record(companyId, actorId, user.id(), "edit_profile");
+            return true;
+        });
+        var after = users.findById(employeeId).orElseThrow();
+        if (Boolean.TRUE.equals(changed)) {
+            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), false,
+                AvatarService.url(after.id(), after.avatarKey()), false, true));
         }
         return employee(after);
     }
@@ -352,7 +380,7 @@ class AdminService {
     static Employee employee(UserRow user) {
         return new Employee(user.id(), user.displayName(), user.email(), user.status().name(), user.superadmin(),
             user.passwordHash() != null, user.lastSignInAt(), user.createdAt(),
-            AvatarService.url(user.id(), user.avatarKey()));
+            AvatarService.url(user.id(), user.avatarKey()), user.department(), user.jobTitle(), user.phone());
     }
 
     /** 设密码链接（set_password）或重设密码链接（reset_password）的邮件，按账号的语言写。 */

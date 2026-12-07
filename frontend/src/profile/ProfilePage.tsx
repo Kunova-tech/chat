@@ -11,6 +11,7 @@ import { NotificationSettings } from '../notifications/NotificationSettings'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { AvatarEditor } from './AvatarEditor'
+import { PhoneSetting } from './PhoneSetting'
 
 /** 个人资料：名字和账号信息只读（名字由公司管理员管理）；头像照片自己传、自己删；语言、深浅色保存在账号里，其他设备马上跟着变 */
 export function ProfilePage() {
@@ -52,7 +53,16 @@ export function ProfilePage() {
         <dd>{me.companyName}</dd>
         <dt>{t('profile.email')}</dt>
         <dd>{me.email}</dd>
+        <dt>{t('profile.department')}</dt>
+        <dd className={me.department ? undefined : 'muted'}>{me.department || t('profile.notSet')}</dd>
+        <dt>{t('profile.jobTitle')}</dt>
+        <dd className={me.jobTitle ? undefined : 'muted'}>{me.jobTitle || t('profile.notSet')}</dd>
       </dl>
+      <p className="field-hint profile-facts-hint">{t('profile.detailsManaged')}</p>
+
+      <section className="profile-section">
+        <PhoneSetting me={me} />
+      </section>
 
       <fieldset className="profile-section">
         <legend className="field-label">{t('common.language')}</legend>

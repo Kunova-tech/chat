@@ -817,6 +817,23 @@
   gap: 8px 12px;
 }
 
+/* 部门、职位下面一句「由管理员填写」：紧贴在上面的表格下 */
+.profile-section.profile-facts {
+  margin-bottom: 0;
+}
+
+.profile-facts-hint {
+  margin: 8px 0 32px;
+}
+
+/* 电话：输入框下面「保存电话」和保存好的提示 */
+.profile-phone-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
 .profile-facts {
   display: grid;
   grid-template-columns: max-content 1fr;

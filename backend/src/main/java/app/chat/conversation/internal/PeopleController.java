@@ -26,7 +26,9 @@ class PeopleController {
 
     static final int MAX_IDS = 100;
 
-    record Person(UUID id, String displayName, String email, String avatarUrl, boolean active) {
+    /** 资料卡上的部门、职位、电话没填时为 null；停用的人不给电话（部门职位照旧给）。 */
+    record Person(UUID id, String displayName, String email, String avatarUrl, boolean active, String department,
+                  String jobTitle, String phone) {
     }
 
     private final UserDirectory directory;
@@ -65,8 +67,11 @@ class PeopleController {
         visible.addAll(conversations.sharingAConversationWith(user.id(), rest));
         Set<UUID> shown = wanted.stream().filter(visible::contains).collect(java.util.stream.Collectors.toSet());
         return directory.findAll(shown).values().stream()
-            .map(found -> new Person(found.id(), found.displayName(), found.email(), found.avatarUrl(),
-                active.contains(found.id())))
+            .map(found -> {
+                var isActive = active.contains(found.id());
+                return new Person(found.id(), found.displayName(), found.email(), found.avatarUrl(), isActive,
+                    found.department(), found.jobTitle(), isActive ? found.phone() : null);
+            })
             .sorted(Comparator.comparing(Person::displayName))
             .toList();
     }

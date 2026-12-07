@@ -1,0 +1,75 @@
+import { expect, test, type Page } from '@playwright/test'
+import { DEV_ADMIN, devAdminPassword, newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+
+// 资料卡一页看全：管理员在「员工」里给乙填部门、职位；乙在个人资料里填电话；甲打开和乙的私聊、点标题，看到「职位 · 部门」和电话。
+
+/** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.E2E_SHOTS
+  if (dir) {
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${dir}/${name}.png` })
+  }
+}
+
+test('profile card: admin sets department and title, employee sets phone, colleague sees all', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameA = `甲 ${stamp}`
+  const nameB = `乙 ${stamp}`
+  const userA = await newEmployee(request, nameA)
+  const userB = await newEmployee(request, nameB)
+
+  // 1. 管理员在「员工」里点乙那一行的「编辑资料」
+  const admin = await newDevice(browser)
+  await admin.page.setViewportSize({ width: 1280, height: 800 })
+  await signInThroughUi(admin.page, DEV_ADMIN, devAdminPassword())
+  await admin.page.goto('/admin?tab=employees')
+  const row = admin.page.locator('tr', { hasText: userB.email })
+  await row.getByRole('button', { name: '编辑资料' }).click()
+  const edit = admin.page.getByRole('dialog', { name: `编辑 ${nameB} 的资料` })
+  await edit.getByLabel('部门').fill('财务部')
+  await edit.getByLabel('职位').fill('会计主管')
+  await shot(admin.page, 'profile-admin-edit')
+  await edit.getByRole('button', { name: '保存' }).click()
+  await expect(edit).toBeHidden()
+  await expect(row).toContainText('会计主管 · 财务部')
+
+  // 2. 乙在个人资料里看到部门职位（只读），自己填电话
+  const b = await newDevice(browser)
+  await b.page.setViewportSize({ width: 1280, height: 800 })
+  await signInThroughUi(b.page, userB.email, userB.password)
+  await b.page.goto('/profile')
+  await expect(b.page.getByText('财务部')).toBeVisible()
+  await b.page.getByLabel('电话').fill('+60 12-345 6789')
+  await b.page.getByRole('button', { name: '保存电话' }).click()
+  await expect(b.page.getByText('已保存')).toBeVisible()
+  await shot(b.page, 'profile-page-phone')
+
+  // 3. 甲和乙私聊，点标题打开资料卡：一页放全，没有滚动条
+  const a = await newDevice(browser)
+  await a.page.setViewportSize({ width: 1280, height: 800 })
+  await signInThroughUi(a.page, userA.email, userA.password)
+  await startChatThroughUi(a.page, [userB.email])
+  await a.page.locator('.convo-title-button').click()
+  const card = a.page.getByRole('dialog', { name: '资料' })
+  await expect(card).toContainText('会计主管 · 财务部')
+  await expect(card.getByRole('link', { name: '+60 12-345 6789' })).toHaveAttribute('href', 'tel:+60123456789')
+  await expect(card.getByRole('button', { name: '语音通话' })).toBeVisible()
+  const scrolls = await card.evaluate((el) => el.scrollHeight > el.clientHeight + 1)
+  expect(scrolls).toBe(false)
+  await shot(a.page, 'profile-card-desktop')
+
+  // 4. 手机宽度：资料卡也一页放下
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const p = await phone.newPage()
+  await signInThroughUi(p, userA.email, userA.password)
+  await p.locator('.convo-item', { hasText: nameB }).click()
+  await p.locator('.convo-title-button').click()
+  const mobileCard = p.getByRole('dialog', { name: '资料' })
+  await expect(mobileCard).toContainText('会计主管 · 财务部')
+  expect(await mobileCard.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(false)
+  await shot(p, 'profile-card-mobile')
+
+  for (const device of [admin, a, b]) await device.context.close()
+  await phone.close()
+})

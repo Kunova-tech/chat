@@ -193,6 +193,34 @@ describe('admin console', () => {
     expect(callsTo(fetchMock, '/u2/avatar')[0][0]).toBe('/api/admin/employees/u2/avatar')
   })
 
+  it('edit profile: department, job title and phone, shown under the email afterwards', async () => {
+    let saved = employee({ department: '财务部', jobTitle: null, phone: null })
+    const base = backend({ employees: [saved] })
+    const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+      if (url === '/api/admin/employees') return { status: 200, body: [saved] }
+      if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
+        saved = { ...saved, ...JSON.parse(init.body as string) }
+        return { status: 200, body: saved }
+      }
+      return base(url, init)
+    })
+
+    expect(await screen.findByText('财务部')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '编辑资料' }))
+    const dialog = (await screen.findByText('编辑 Chen Chen 的资料')).closest('dialog')!
+    expect(within(dialog).getByLabelText('部门')).toHaveValue('财务部')
+    fireEvent.change(within(dialog).getByLabelText('职位'), { target: { value: ' 经理 ' } })
+    fireEvent.change(within(dialog).getByLabelText('电话'), { target: { value: 'abc' } })
+    expect(within(dialog).getByText('电话只能有数字、空格和 + - ( )')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '保存', hidden: true })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('电话'), { target: { value: '012-345 6789' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存', hidden: true }))
+
+    await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: '财务部', jobTitle: '经理', phone: '012-345 6789' })
+    expect(await screen.findByText('经理 · 财务部')).toBeInTheDocument()
+  })
+
   it('rail shows admin only to admins', async () => {
     const first = renderAt('/profile', backend({ me: me({ role: 'employee' }) }))
     await screen.findByRole('button', { name: '退出登录' })

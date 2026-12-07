@@ -46,9 +46,33 @@ describe('profile page', () => {
     for (const text of ['Kunzz Holdings Sdn.Bhd', 'hms@example.com']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    // 唯一能填的是电话
+    expect(screen.getAllByRole('textbox').map((box) => box.getAttribute('type'))).toEqual(['tel'])
     expect(screen.queryByRole('button', { name: '保存名字' })).not.toBeInTheDocument()
     expect(screen.getByText('名字由公司管理员管理')).toBeInTheDocument()
+  })
+
+  it('shows department and job title read-only, and saves the phone', async () => {
+    const { fetchMock } = renderAt('/profile', backend(me({ department: '财务部', jobTitle: null, phone: null })))
+
+    expect(await screen.findByText('财务部')).toBeInTheDocument()
+    expect(screen.getByText('没填')).toBeInTheDocument()
+    expect(screen.getByText('部门和职位由公司管理员填写')).toBeInTheDocument()
+    const phone = screen.getByLabelText('电话')
+    const save = screen.getByRole('button', { name: '保存电话' })
+    expect(save).toBeDisabled()
+
+    fireEvent.change(phone, { target: { value: '12#3' } })
+    expect(screen.getByText('电话只能有数字、空格和 + - ( )')).toBeInTheDocument()
+    expect(save).toBeDisabled()
+
+    fireEvent.change(phone, { target: { value: ' +60 12-345 678 ' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(true))
+    const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')!
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ phone: '+60 12-345 678' })
+    expect(await screen.findByText('已保存')).toBeInTheDocument()
+    expect(phone).toHaveValue('+60 12-345 678')
   })
 
   it('has no username row', async () => {

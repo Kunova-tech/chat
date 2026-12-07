@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
+import { useCallStore } from '../calls/callStore'
 import { copyText } from '../lib/clipboard'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
@@ -23,11 +24,13 @@ beforeEach(() => {
   }
 })
 
-const people = [
+type TestPerson = { id: string; displayName: string; email: string; avatarUrl: null; active: boolean } & Record<string, unknown>
+const basePeople: TestPerson[] = [
   { id: 'u1', displayName: 'Ana', email: 'ana@kunzz.example', avatarUrl: null, active: true },
   { id: 'u2', displayName: '王芳', email: 'wang@kunzz.example', avatarUrl: null, active: true },
   { id: 'u3', displayName: '李娜', email: 'li@kunzz.example', avatarUrl: null, active: false },
 ]
+let people = basePeople
 
 const chat = (patch: Partial<Conversation>): Conversation => ({
   id: 'c1',
@@ -119,7 +122,11 @@ describe('profile cards and group info', () => {
     await i18n.changeLanguage('zh')
     stubViewport(false)
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    people = basePeople
+    useCallStore.setState({ incoming: null, current: null, accepting: null })
+  })
 
   it('dmTitle: clicking the title of a 1-to-1 chat opens the other person card, without 发消息', async () => {
     renderAt('/chat/c/c1', backend([chat({})], [], { u2: 'online' }))
@@ -130,7 +137,7 @@ describe('profile cards and group info', () => {
     expect(await within(card).findByText('在线')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: '发消息' })).not.toBeInTheDocument()
 
-    fireEvent.click(within(card).getByRole('button', { name: '复制' }))
+    fireEvent.click(within(card).getByRole('button', { name: '复制邮箱' }))
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('wang@kunzz.example'))
     expect(await within(card).findByText('已复制')).toBeInTheDocument()
   })
@@ -234,5 +241,81 @@ describe('profile cards and group info', () => {
     ;(card as HTMLDialogElement).close()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(title).toHaveFocus()
+  })
+
+  it('details: the card shows 职位 · 部门 and a phone you can dial or copy, all on one page', async () => {
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '财务部', jobTitle: '经理', phone: '+60 12-345 678' } : p))
+    renderAt('/chat/c/c1', backend([chat({})]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    expect(await within(card).findByText('经理 · 财务部')).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: '+60 12-345 678' })).toHaveAttribute('href', 'tel:+6012345678')
+    expect(within(card).getByRole('link', { name: 'wang@kunzz.example' })).toHaveAttribute('href', 'mailto:wang@kunzz.example')
+    fireEvent.click(within(card).getByRole('button', { name: '复制电话' }))
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith('+60 12-345 678'))
+  })
+
+  it('details: only what is filled in shows; nothing filled means no role line and no phone row', async () => {
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '销售部', jobTitle: null, phone: null } : p))
+    renderAt('/chat/c/c1', backend([chat({})]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    expect(await within(card).findByText('销售部')).toBeInTheDocument()
+    expect(within(card).queryByText(/·/)).not.toBeInTheDocument()
+    expect(within(card).queryByText('电话')).not.toBeInTheDocument()
+    expect(within(card).getByText('邮箱')).toBeInTheDocument()
+  })
+
+  it('details: a deactivated colleague shows no phone and no call or message buttons', async () => {
+    people = basePeople.map((p) => (p.id === 'u3' ? { ...p, department: '仓库', phone: '123' } : p))
+    renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
+    const box = await screen.findByRole('dialog', { name: '群信息' })
+    fireEvent.click(await within(box).findByRole('button', { name: /李娜/ }))
+    const card = await waitFor(() => {
+      const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('li@kunzz.example'))
+      if (!found) throw new Error('no card')
+      return found
+    })
+    expect(within(card).getByText('仓库')).toBeInTheDocument()
+    expect(within(card).queryByText('123')).not.toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: '语音通话' })).not.toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: '发消息' })).not.toBeInTheDocument()
+  })
+
+  it('voiceCall: 语音通话 opens the chat with them and starts a voice call there', async () => {
+    const start = vi.fn(async () => undefined)
+    useCallStore.setState({ start })
+    const { fetchMock, router } = renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
+    const box = await screen.findByRole('dialog', { name: '群信息' })
+    fireEvent.click(await within(box).findByRole('button', { name: /王芳/ }))
+    const card = await waitFor(() => {
+      const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('wang@kunzz.example'))
+      if (!found) throw new Error('no card')
+      return found
+    })
+    fireEvent.click(within(card).getByRole('button', { name: '语音通话' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith('d9', 'voice'))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0])).toEqual({ userIds: ['u2'] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d9'))
+  })
+
+  it('voiceCall: on an insecure address the card stays open and says why', async () => {
+    vi.stubGlobal('isSecureContext', false)
+    const start = vi.fn(async () => undefined)
+    useCallStore.setState({ start })
+    renderAt('/chat/c/c1', backend([chat({})]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    fireEvent.click(await within(card).findByRole('button', { name: '语音通话' }))
+    expect(await within(card).findByRole('alert')).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

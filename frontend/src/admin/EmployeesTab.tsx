@@ -4,6 +4,7 @@ import { useMe } from '../api/account'
 import {
   deleteEmployeeAvatar,
   disable,
+  editEmployeeProfile,
   enable,
   renameEmployee,
   sendPasswordLink,
@@ -19,12 +20,13 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
+import { PHONE_MAX, roleLine, validPhone } from '../profile/details'
 import { AddEmployeeDialog } from './AddEmployeeDialog'
 import { ChangeEmailDialog } from './ChangeEmailDialog'
 
-/** 需要弹窗的操作：改名要填东西，其余的会改权限、发邮件、收回访问或删东西，先问一下（改邮箱和添加员工有自己的弹窗） */
+/** 需要弹窗的操作：改名、编辑资料要填东西，其余的会改权限、发邮件、收回访问或删东西，先问一下（改邮箱和添加员工有自己的弹窗） */
 type Pending = {
-  kind: 'rename' | 'link' | 'disable' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar'
+  kind: 'rename' | 'profile' | 'link' | 'disable' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar'
   employee: Employee
 }
 
@@ -36,6 +38,7 @@ export function EmployeesTab() {
   const [adding, setAdding] = useState(false)
   const [emailOf, setEmailOf] = useState<Employee | null>(null)
   const [text, setText] = useState('')
+  const [profile, setProfile] = useState({ department: '', jobTitle: '', phone: '' })
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   // 所有操作共用一个：同一时间只会有一个在跑，错误显示在弹窗里（没有弹窗时显示在列表上面）
   const act = useAdminAction((job: () => Promise<unknown>) => job())
@@ -44,6 +47,7 @@ export function EmployeesTab() {
     act.reset()
     setNotice(null)
     setText(kind === 'rename' ? employee.displayName : '')
+    setProfile({ department: employee.department ?? '', jobTitle: employee.jobTitle ?? '', phone: employee.phone ?? '' })
     setPending({ kind, employee })
   }
 
@@ -62,6 +66,14 @@ export function EmployeesTab() {
     switch (pending.kind) {
       case 'rename':
         return run(() => renameEmployee(e.id, text.trim()))
+      case 'profile':
+        return run(() =>
+          editEmployeeProfile(e.id, {
+            department: profile.department.trim(),
+            jobTitle: profile.jobTitle.trim(),
+            phone: profile.phone.trim(),
+          }),
+        )
       case 'link':
         return run(
           () => sendPasswordLink(e.id),
@@ -89,6 +101,7 @@ export function EmployeesTab() {
   const unset = who ? !who.passwordSet : false
   const titles: Record<Pending['kind'], string> = {
     rename: t('admin.employees.renameTitle', { name }),
+    profile: t('admin.employees.editProfileTitle', { name }),
     link: t(unset ? 'admin.employees.resendLinkTitle' : 'admin.employees.sendLinkTitle', { name }),
     disable: t('admin.employees.disableTitle', { name }),
     makeAdmin: t('admin.employees.makeAdminTitle', { name }),
@@ -97,6 +110,7 @@ export function EmployeesTab() {
   }
   const confirmLabels: Record<Pending['kind'], string> = {
     rename: t('admin.employees.save'),
+    profile: t('admin.employees.save'),
     link: t('admin.employees.sendLinkConfirm'),
     disable: t('admin.employees.disableConfirm'),
     makeAdmin: t('admin.employees.makeAdminConfirm'),
@@ -104,7 +118,8 @@ export function EmployeesTab() {
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
   }
   const dangerous = pending && ['disable', 'removeAdmin', 'deleteAvatar'].includes(pending.kind)
-  const saveBlocked = pending?.kind === 'rename' && !text.trim()
+  const phoneInvalid = !validPhone(profile.phone.trim())
+  const saveBlocked = (pending?.kind === 'rename' && !text.trim()) || (pending?.kind === 'profile' && phoneInvalid)
 
   const signInState = (e: Employee) =>
     !e.passwordSet
@@ -162,6 +177,7 @@ export function EmployeesTab() {
                         {isMe && <span className="muted">{t('common.you')}</span>}
                       </p>
                       <p className="admin-meta">{e.email}</p>
+                      {roleLine(e.jobTitle, e.department) && <p className="admin-meta">{roleLine(e.jobTitle, e.department)}</p>}
                       <p className="admin-badges">
                         {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
                         {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
@@ -175,6 +191,9 @@ export function EmployeesTab() {
                 <td className="admin-actions">
                   <Button variant="quiet" size="small" {...row} onClick={() => open('rename', e)}>
                     {t('admin.employees.rename')}
+                  </Button>
+                  <Button variant="quiet" size="small" {...row} onClick={() => open('profile', e)}>
+                    {t('admin.employees.editProfile')}
                   </Button>
                   <Button
                     variant="quiet"
@@ -261,6 +280,34 @@ export function EmployeesTab() {
             error={fieldError(act.error, 'displayName', t)}
             onChange={(e) => setText(e.target.value)}
           />
+        )}
+        {pending?.kind === 'profile' && (
+          <>
+            <TextField
+              label={t('admin.employees.department')}
+              value={profile.department}
+              maxLength={64}
+              error={fieldError(act.error, 'department', t)}
+              onChange={(e) => setProfile({ ...profile, department: e.target.value })}
+            />
+            <TextField
+              label={t('admin.employees.jobTitle')}
+              value={profile.jobTitle}
+              maxLength={64}
+              error={fieldError(act.error, 'jobTitle', t)}
+              onChange={(e) => setProfile({ ...profile, jobTitle: e.target.value })}
+            />
+            <TextField
+              label={t('admin.employees.phone')}
+              type="tel"
+              inputMode="tel"
+              value={profile.phone}
+              maxLength={PHONE_MAX}
+              error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(act.error, 'phone', t)}
+              onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+            />
+            <p className="field-hint">{t('admin.employees.profileHint')}</p>
+          </>
         )}
         {pending?.kind === 'link' && (
           <p className="dialog-text">

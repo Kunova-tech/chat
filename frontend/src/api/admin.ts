@@ -22,6 +22,10 @@ export interface Employee {
   createdAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
+  /** 资料卡：部门、职位、电话，没填是 null */
+  department?: string | null
+  jobTitle?: string | null
+  phone?: string | null
 }
 
 export interface Approved {
@@ -59,6 +63,10 @@ export const editApplication = (id: string, body: { displayName?: string; email?
 const employeePath = (id: string, tail = '') => `/api/admin/employees/${encodeURIComponent(id)}${tail}`
 
 export const renameEmployee = (id: string, displayName: string) => patch<Employee>(employeePath(id), { displayName })
+
+/** 改资料卡：三项一起交，空的是清空 */
+export const editEmployeeProfile = (id: string, profile: { department: string; jobTitle: string; phone: string }) =>
+  put<Employee>(employeePath(id, '/profile'), profile)
 
 export const disable = (id: string) => post<void>(employeePath(id, '/disable'))
 

@@ -8,6 +8,7 @@ import app.chat.shared.mail.Mailer;
 import app.chat.shared.web.ApiException;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -161,16 +162,27 @@ class AccountService {
         consents.accept(userId, version);
     }
 
-    /** 改自己的语言、深浅色和已读回执开关（不填的不改）。名字自己不能改，只有管理员能改（AdminService.rename）。 */
+    /**
+     * 改自己的语言、深浅色、已读回执开关和电话（不填的不改，电话传空字符串是清空）。
+     * 名字、部门、职位自己不能改，只有管理员能改（AdminService）。电话变了同事也收到 user.updated。
+     */
     @Transactional
-    Me updatePreferences(UUID userId, String locale, String theme, Boolean shareReadReceipts) {
+    Me updatePreferences(UUID userId, String locale, String theme, Boolean shareReadReceipts, String phone) {
         var user = users.findById(userId).orElseThrow();
         var newLocale = locale == null ? user.locale() : locale;
         var newTheme = theme == null ? user.theme() : theme;
-        if (!newLocale.equals(user.locale()) || !newTheme.equals(user.theme())) {
+        var prefsChanged = !newLocale.equals(user.locale()) || !newTheme.equals(user.theme());
+        if (prefsChanged) {
             users.updatePreferences(userId, newLocale, newTheme);
+        }
+        var newPhone = phone == null ? user.phone() : Dtos.emptyToNull(phone);
+        var phoneChanged = !Objects.equals(newPhone, user.phone());
+        if (phoneChanged) {
+            users.updatePhone(userId, newPhone);
+        }
+        if (prefsChanged || phoneChanged) {
             events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, false,
-                AvatarService.url(user.id(), user.avatarKey()), false));
+                AvatarService.url(user.id(), user.avatarKey()), false, phoneChanged));
         }
         if (shareReadReceipts != null && shareReadReceipts != user.shareReadReceipts()) {
             users.updateShareReadReceipts(userId, shareReadReceipts);
@@ -184,7 +196,7 @@ class AccountService {
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
-            user.shareReadReceipts());
+            user.shareReadReceipts(), user.department(), user.jobTitle(), user.phone());
     }
 
     /** 找到的账号和它的公司。 */

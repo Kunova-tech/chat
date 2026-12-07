@@ -18,7 +18,7 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, share_read_receipts
+        avatar_key, share_read_receipts, department, job_title, phone
         """;
 
     private final JdbcClient jdbc;
@@ -360,6 +360,27 @@ class UserRepository {
             .update();
     }
 
+    /** 自己改电话（null 是清空）。 */
+    void updatePhone(UUID id, String phone) {
+        jdbc.sql("UPDATE users SET phone = :phone, updated_at = now() WHERE id = :id")
+            .param("id", id)
+            .param("phone", phone)
+            .update();
+    }
+
+    /** 管理员改资料卡上的部门、职位、电话（null 是清空）。 */
+    void updateProfile(UUID id, String department, String jobTitle, String phone) {
+        jdbc.sql("""
+                UPDATE users SET department = :department, job_title = :jobTitle, phone = :phone, updated_at = now()
+                 WHERE id = :id
+                """)
+            .param("id", id)
+            .param("department", department)
+            .param("jobTitle", jobTitle)
+            .param("phone", phone)
+            .update();
+    }
+
     /** 改「发送已读回执」的开关。 */
     void updateShareReadReceipts(UUID id, boolean share) {
         jdbc.sql("UPDATE users SET share_read_receipts = :share, updated_at = now() WHERE id = :id")
@@ -402,6 +423,9 @@ class UserRepository {
             instant(rs, "last_sign_in_at"),
             instant(rs, "created_at"),
             rs.getString("avatar_key"),
-            rs.getBoolean("share_read_receipts"));
+            rs.getBoolean("share_read_receipts"),
+            rs.getString("department"),
+            rs.getString("job_title"),
+            rs.getString("phone"));
     }
 }

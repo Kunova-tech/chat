@@ -13,7 +13,7 @@ import {
   upsertConversation,
   type PresenceMap,
 } from '../api/conversations'
-import type { Conversation, Me, Member, Message, Person, RealtimeEvent, Team } from '../api/types'
+import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
 import { callKey } from '../api/calls'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
@@ -237,9 +237,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       })
       return
     case 'user.updated': {
-      // 改名或换头像：成员缓存里这个人的名字和照片地址都换掉
+      // 改名、换头像、改资料卡：成员缓存里这个人的名字和照片地址换掉，查人的缓存里连部门、职位、电话一起换
       const { userId, displayName, avatarUrl } = event.data
-      patchMember(queryClient, userId, { displayName, avatarUrl })
+      patchMember(queryClient, userId, { displayName, avatarUrl }, detailsOf(event.data))
       return
     }
     case 'team.updated': {
@@ -262,7 +262,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       queryClient.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, ...event.data } : me))
       applyAccountPreferences(event.data)
       // 自己的名字和照片也出现在成员列表里
-      patchMember(queryClient, meId, { displayName: event.data.displayName, avatarUrl: event.data.avatarUrl })
+      patchMember(queryClient, meId, { displayName: event.data.displayName, avatarUrl: event.data.avatarUrl }, detailsOf(event.data))
       return
     }
     case 'notification': {
@@ -295,14 +295,25 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
 }
 
 /** 改缓存里某个人的资料：所有团队的成员列表，和按 id 查到的人（聊天里用） */
-function patchMember(queryClient: QueryClient, userId: string, change: Pick<Member, 'displayName' | 'avatarUrl'>) {
+/** 事件里带了资料卡三项才换（老服务器不带，就别把缓存里的清掉） */
+function detailsOf(data: ProfileDetails): ProfileDetails {
+  if (!('department' in data)) return {}
+  return { department: data.department ?? null, jobTitle: data.jobTitle ?? null, phone: data.phone ?? null }
+}
+
+function patchMember(
+  queryClient: QueryClient,
+  userId: string,
+  change: Pick<Member, 'displayName' | 'avatarUrl'>,
+  details: ProfileDetails = {},
+) {
   for (const [key, list] of queryClient.getQueriesData<Member[]>({ queryKey: ['teams'] })) {
     if (key[2] !== 'members' || !list) continue
     queryClient.setQueryData(key, list.map((m) => (m.userId === userId ? { ...m, ...change } : m)))
   }
   for (const [key, list] of queryClient.getQueriesData<Person[]>({ queryKey: ['users', 'ids'] })) {
     if (!list?.some((p) => p.id === userId)) continue
-    queryClient.setQueryData(key, list.map((p) => (p.id === userId ? { ...p, ...change } : p)))
+    queryClient.setQueryData(key, list.map((p) => (p.id === userId ? { ...p, ...change, ...details } : p)))
   }
 }
 

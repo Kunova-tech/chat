@@ -17,7 +17,8 @@ class DirectoryController {
     static final int MAX_LIMIT = 50;
 
     /** active 总是 true（这里只给在职的），和按 id 查人（conversation 模块的 PeopleController）的结果同一种样子 */
-    record Colleague(UUID id, String displayName, String email, String avatarUrl, boolean active) {
+    record Colleague(UUID id, String displayName, String email, String avatarUrl, boolean active, String department,
+                     String jobTitle, String phone) {
     }
 
     private final UserDirectory directory;
@@ -36,7 +37,8 @@ class DirectoryController {
         return directory.searchActive(query.strip(), size + 1).stream()
             .filter(found -> !found.id().equals(user.id()))
             .limit(size)
-            .map(found -> new Colleague(found.id(), found.displayName(), found.email(), found.avatarUrl(), true))
+            .map(found -> new Colleague(found.id(), found.displayName(), found.email(), found.avatarUrl(), true,
+                found.department(), found.jobTitle(), found.phone()))
             .toList();
     }
 }

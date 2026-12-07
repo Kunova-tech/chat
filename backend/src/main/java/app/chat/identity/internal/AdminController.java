@@ -8,6 +8,7 @@ import app.chat.identity.internal.AdminDtos.EditApplicationRequest;
 import app.chat.identity.internal.AdminDtos.Employee;
 import app.chat.identity.internal.AdminDtos.EmployeeMail;
 import app.chat.identity.internal.AdminDtos.MailResult;
+import app.chat.identity.internal.AdminDtos.ProfileRequest;
 import app.chat.identity.internal.AdminDtos.RenameRequest;
 import app.chat.identity.internal.AdminDtos.SuperadminRequest;
 import app.chat.shared.security.CurrentUser;
@@ -88,6 +89,13 @@ class AdminController {
     Employee rename(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                     @Valid @RequestBody RenameRequest body) {
         return admin.rename(user.id(), employeeId(id), body.displayName());
+    }
+
+    /** 改资料卡上的部门、职位、电话（三项一起交，空的是清空）。 */
+    @PutMapping("/api/admin/employees/{id}/profile")
+    Employee editProfile(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
+                         @Valid @RequestBody ProfileRequest body) {
+        return admin.editProfile(user.id(), employeeId(id), body.department(), body.jobTitle(), body.phone());
     }
 
     /** 还没设过密码的发设密码链接，设过的发重设密码链接（不清密码、不踢下线）。 */

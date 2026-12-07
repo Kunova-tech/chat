@@ -26,6 +26,19 @@ final class Dtos {
      */
     static final String PASSWORD_RULE = "(?s)(?=.*[a-z])(?=.*[A-Z]).*";
 
+    /** 电话：最多 32 个字符（长度由 @Size 管），只能有数字、空格和 + - ( )。前端 profile/phone.ts 照着同样的规则检查。 */
+    static final String PHONE_RULE = "[0-9 +()\\-]*";
+
+    /** 去掉前后空格；null 还是 null（不改），剩下空字符串的留着（清空）。 */
+    static String strip(String value) {
+        return value == null ? null : value.strip();
+    }
+
+    /** 存进库之前：空字符串当没填（null）。 */
+    static String emptyToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
     /** 新人申请（不填公司）。真名和邮箱先去掉前后空格再检查，真名 1–80 字、不能有控制字符。 */
     record ApplyRequest(
         @NotBlank @Size(max = 80) @Pattern(regexp = NO_CONTROL_CHARS) String displayName,
@@ -92,11 +105,19 @@ final class Dtos {
         }
     }
 
-    /** 自己能改的只有语言和深浅色；请求里多出来的字段（比如以前的 displayName）不管。 */
+    /**
+     * 自己能改语言、深浅色、已读回执开关和电话；不传的不改，电话传空字符串是清空。
+     * 请求里多出来的字段（比如 displayName、部门、职位：只有管理员能改）不管。
+     */
     record UpdateMeRequest(
         @Pattern(regexp = "zh-CN|en") String locale,
         @Pattern(regexp = "system|dark|light") String theme,
-        Boolean shareReadReceipts) {
+        Boolean shareReadReceipts,
+        @Size(max = 32) @Pattern(regexp = PHONE_RULE) String phone) {
+
+        UpdateMeRequest {
+            phone = strip(phone);
+        }
     }
 
     record ConsentRequest(@NotBlank String policyVersion) {
@@ -108,9 +129,11 @@ final class Dtos {
     /**
      * 当前登录的人。email 也是登录用的；companyName 是公司名字（现在都是 kunzz 的）；
      * role 是 superadmin（管理员，只有这一种）或 employee。avatarUrl 是头像照片的地址，没有照片时为空。
+     * department、jobTitle 由管理员填，phone 自己填；没填时为空。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
-              String companyName, String role, String avatarUrl, boolean shareReadReceipts) {
+              String companyName, String role, String avatarUrl, boolean shareReadReceipts,
+              String department, String jobTitle, String phone) {
     }
 
     /** 换了头像以后的新地址。 */

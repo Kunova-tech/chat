@@ -18,6 +18,17 @@ export interface Me {
   avatarUrl: string | null
   /** 发送已读回执（默认开，老服务器没有这个字段就当开着）：关了别人看不到我读没读，我也看不到别人的 */
   shareReadReceipts?: boolean
+  /** 资料卡：部门、职位由管理员填，电话自己填；没填是 null（老服务器没有这几个字段） */
+  department?: string | null
+  jobTitle?: string | null
+  phone?: string | null
+}
+
+/** 资料卡上的三项（部门、职位、电话），没填是 null；老服务器没有这几个字段 */
+export interface ProfileDetails {
+  department?: string | null
+  jobTitle?: string | null
+  phone?: string | null
 }
 
 export interface Team {
@@ -29,7 +40,8 @@ export interface Team {
 }
 
 /** 公司里的一个人（GET /api/users）。active = false 是已经停用的账号（只有和我同在某个会话里时才查得到） */
-export interface Person {
+/** 停用的人没有电话（服务器不给） */
+export interface Person extends ProfileDetails {
   id: string
   displayName: string
   email: string
@@ -259,10 +271,10 @@ export type RealtimeEvent =
       /** online 就是 status 不是 offline（离开也算在线） */
       data: { userId: string; online: boolean; status?: 'online' | 'away' | 'offline' }
     }
-  | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }
+  | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } & ProfileDetails }
   | { type: 'team.updated'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
-  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> }
+  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> & ProfileDetails }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
   | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }

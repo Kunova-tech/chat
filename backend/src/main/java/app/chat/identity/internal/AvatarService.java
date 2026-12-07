@@ -195,7 +195,7 @@ class AvatarService {
     private void changed(UUID userId) {
         var user = users.findById(userId).orElseThrow();
         events.publishEvent(new ProfileChanged(user.id(), user.displayName(), user.locale(), user.theme(), false,
-            url(user.id(), user.avatarKey()), true));
+            url(user.id(), user.avatarKey()), true, false));
     }
 
     /** 读进内存，最多 10 MB（多一个字节就 413）。 */

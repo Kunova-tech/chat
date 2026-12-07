@@ -1917,16 +1917,27 @@
   text-decoration: underline;
 }
 
-/* 资料卡：名字和邮箱最长很长，用 .name-wrap 换行 */
+/* 资料卡：一页放全，不滚动。上面居中的头像、名字、状态、职位 · 部门，下面一个两列小表格（邮箱、电话）。名字和邮箱很长时换行 */
 .person-card {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 4px;
   text-align: center;
 }
 
-.person-card .avatar {
+.person-card-avatar {
+  position: relative;
+  display: grid;
   margin-bottom: 6px;
+}
+
+.person-card-avatar .presence-dot {
+  right: 1px;
+  bottom: 1px;
+  width: 16px;
+  height: 16px;
+  border-width: 3px;
+  border-color: var(--deep);
 }
 
 .person-card-name {
@@ -1939,13 +1950,75 @@
   font-size: var(--text-sm);
 }
 
-.person-card-email {
+.person-card-role {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.person-card-facts {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.person-card-fact {
+  display: grid;
+  grid-template-columns: 4.5em 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.person-card-fact dt {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.person-card-fact dd {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  max-width: 100%;
-  margin-top: 8px;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.person-card-fact a {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.person-card-fact a:hover {
+  text-decoration: underline;
+}
+
+.person-card-copy {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.person-card-copy:hover,
+.person-card-copy:focus-visible {
+  background: var(--line);
+  color: inherit;
+}
+
+.person-card-copied {
+  font-size: var(--text-xs);
 }
 
 /* 频道信息：名字、说明，保存按钮靠右；下面一条线隔开公告模式开关（拨了马上生效） */

@@ -94,7 +94,7 @@ export function useLogout() {
 export function useUpdateMe() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: Partial<{ locale: 'zh-CN' | 'en'; theme: Theme; shareReadReceipts: boolean }>) =>
+    mutationFn: (input: Partial<{ locale: 'zh-CN' | 'en'; theme: Theme; shareReadReceipts: boolean; phone: string }>) =>
       patch<Me>('/api/me', input),
     onSuccess: (me, input) => {
       client.setQueryData(meKey, me)

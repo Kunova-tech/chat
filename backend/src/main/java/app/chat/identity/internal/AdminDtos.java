@@ -37,9 +37,27 @@ final class AdminDtos {
      * 员工列表的一行（能用的和停用的，不含等审核和被拒的）。email 也是他登录用的；
      * status 是 active 或 disabled；lastSignInAt 为空表示还没登录过；
      * passwordSet 为假表示还没设密码（批准后还没用设密码链接）；avatarUrl 是头像照片的地址，没有照片时为空。
+     * department、jobTitle、phone 是资料卡上的部门、职位、电话，没填时为空。
      */
     record Employee(UUID id, String displayName, String email, String status, boolean superadmin,
-                    boolean passwordSet, Instant lastSignInAt, Instant createdAt, String avatarUrl) {
+                    boolean passwordSet, Instant lastSignInAt, Instant createdAt, String avatarUrl,
+                    String department, String jobTitle, String phone) {
+    }
+
+    /**
+     * 管理员改资料卡：三项一起交，不填或空白是清空。先去掉前后空格；部门、职位最多 64 字、不能有控制字符，
+     * 电话规则同自己改（Dtos.PHONE_RULE）。
+     */
+    record ProfileRequest(
+        @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String department,
+        @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String jobTitle,
+        @Size(max = 32) @Pattern(regexp = Dtos.PHONE_RULE) String phone) {
+
+        ProfileRequest {
+            department = Dtos.strip(department);
+            jobTitle = Dtos.strip(jobTitle);
+            phone = Dtos.strip(phone);
+        }
     }
 
     /**

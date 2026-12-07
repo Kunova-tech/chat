@@ -295,6 +295,30 @@ paths:
         "404": { $ref: "#/components/responses/EmployeeNotFound" }
         "409": { $ref: "#/components/responses/EmailConflict" }
 
+  /api/admin/employees/{employeeId}/profile:
+    parameters:
+      - $ref: "#/components/parameters/EmployeeId"
+    put:
+      tags: [admin]
+      summary: 改员工资料卡上的部门、职位、电话
+      description: |
+        三项一起交，不填或空白是清空（存 null）。都先去掉前后空格。真的变了才记操作 edit_profile，
+        推送 user.updated 给在线的在职同事、me.updated 给本人的设备（docs/events.md）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileRequest" }
+      responses:
+        "200":
+          description: 改好以后的这个员工
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/EmployeeNotFound" }
+
   /api/admin/employees/{employeeId}/send-password-link:
     parameters:
       - $ref: "#/components/parameters/EmployeeId"
@@ -959,6 +983,11 @@ paths:
                     email: { type: string }
                     avatarUrl: { type: [string, "null"] }
                     active: { type: boolean, description: 是不是 kunzz 的在职账号；query 的结果总是 true }
+                    department: { $ref: "#/components/schemas/Department" }
+                    jobTitle: { $ref: "#/components/schemas/JobTitle" }
+                    phone:
+                      type: [string, "null"]
+                      description: 电话（资料卡用，公司里的人都能看）；没填或账号已停用时为 null
         "400": { description: "validation_failed，fields.ids：超过 100 个，或 ids 和 query 一起给了" }
 
   /api/conversations/{conversationId}:
@@ -1862,6 +1891,31 @@ components:
         lastSignInAt: { type: [string, "null"], format: date-time, description: 最后登录时间；null 表示还没登录过 }
         createdAt: { type: string, format: date-time }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
+        department: { $ref: "#/components/schemas/Department" }
+        jobTitle: { $ref: "#/components/schemas/JobTitle" }
+        phone: { $ref: "#/components/schemas/Phone" }
+
+    Department:
+      type: [string, "null"]
+      maxLength: 64
+      description: 部门（管理员填），没填时为 null
+    JobTitle:
+      type: [string, "null"]
+      maxLength: 64
+      description: 职位（管理员填），没填时为 null
+    Phone:
+      type: [string, "null"]
+      maxLength: 32
+      pattern: '^[0-9 +()\-]*$'
+      description: 电话（自己填，管理员也能改），只能有数字、空格和 + - ( )；没填时为 null
+
+    ProfileRequest:
+      type: object
+      description: 管理员改资料卡。不填或空白是清空；部门、职位不能有控制字符
+      properties:
+        department: { type: [string, "null"], maxLength: 64 }
+        jobTitle: { type: [string, "null"], maxLength: 64 }
+        phone: { type: [string, "null"], maxLength: 32, pattern: '^[0-9 +()\-]*$' }
 
     AvatarUrl:
       type: [string, "null"]
@@ -1989,11 +2043,16 @@ components:
 
     UpdateMeRequest:
       type: object
-      description: 不填的项不改。名字自己不能改，多给的 displayName 不管
+      description: 不填的项不改。名字、部门、职位自己不能改，多给的 displayName、department、jobTitle 不管
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
         shareReadReceipts: { type: boolean, description: 发送已读回执（默认开）。关了别人看不到我读没读，我也看不到别人的 }
+        phone:
+          type: string
+          maxLength: 32
+          pattern: '^[0-9 +()\-]*$'
+          description: 自己的电话，先去掉前后空格；空字符串是清空。变了时同事收到 user.updated
 
     Me:
       type: object
@@ -2014,6 +2073,9 @@ components:
           description: superadmin 是管理员（只有这一种，能审批申请、管员工），其余是 employee
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         shareReadReceipts: { type: boolean, description: 是否发送已读回执（默认 true） }
+        department: { $ref: "#/components/schemas/Department" }
+        jobTitle: { $ref: "#/components/schemas/JobTitle" }
+        phone: { $ref: "#/components/schemas/Phone" }
 
     Team:
       type: object

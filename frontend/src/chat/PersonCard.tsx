@@ -4,15 +4,23 @@ import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats, useOpenChat } from '../api/chats'
 import { conversationPath, usePresenceOf } from '../api/conversations'
+import type { Conversation } from '../api/types'
 import { usePeople } from '../api/users'
+import { useStartCall } from '../calls/useStartCall'
 import { copyText } from '../lib/clipboard'
+import { roleLine, telHref } from '../profile/details'
+import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { presenceLabel } from './presence'
+import { CopyIcon } from '../ui/icons'
+import { presenceDotClass, presenceLabel } from './presence'
 
-/** 资料卡：头像、名字、在线状态、邮箱（能复制），能直接发消息。别人的头像、名字和群成员都点得开 */
+/**
+ * 资料卡：一页放全，不滚动。头像（带在线状态点）、名字、状态、「职位 · 部门」，下面邮箱、电话（都能复制，电话在手机上点了直接拨号），
+ * 再下面「发消息」「语音通话」。别人的头像、名字和群成员都点得开
+ */
 export function PersonCard({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   return (
@@ -32,52 +40,96 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
   const status = usePresenceOf(userId)
   const chats = useChats().data
   const openChat = useOpenChat()
-  const [copied, setCopied] = useState(false)
+  const call = useStartCall()
+  const [copied, setCopied] = useState<'email' | 'phone' | null>(null)
 
   // 已经在和他的私聊里，就不用再「发消息」了
   const current = chats?.find((c) => c.id === conversationId)
   const inDirectWith = current?.type === 'dm' && current.memberIds.includes(userId)
   const inactive = person?.active === false
-  const canMessage = userId !== me.id && !inDirectWith && !inactive && person !== undefined
+  const usable = userId !== me.id && !inactive && person !== undefined
+  const canMessage = usable && !inDirectWith
 
-  const copy = async () => {
-    if (person && (await copyText(person.email))) setCopied(true)
+  const copy = async (what: 'email' | 'phone', text: string) => {
+    if (await copyText(text)) setCopied(what)
   }
-  const message = () =>
-    openChat.mutate([userId], {
-      onSuccess: (c) => {
-        onClose()
-        navigate(conversationPath(c))
-      },
-    })
+  const goTo = (c: Conversation) => {
+    onClose()
+    navigate(conversationPath(c))
+  }
+  const message = () => openChat.mutate([userId], { onSuccess: goTo })
+  // 语音通话：先打开（或找到）和他的私聊，再在那里发起；发不起来（地址不安全、通话没开通）就留在卡上说原因
+  const voiceCall = async () => {
+    const chat = inDirectWith && current ? current : await openChat.mutateAsync([userId]).catch(() => null)
+    if (!chat) return
+    if (await call.begin(chat.id, 'voice')) goTo(chat)
+  }
 
   if (!person) return <p className="dialog-text">{t('common.loading')}</p>
+  const role = roleLine(person.jobTitle, person.department)
+  const phone = inactive ? null : person.phone
   return (
     <>
       <div className="person-card">
-        <Avatar name={person.displayName} seed={person.id} size={72} src={person.avatarUrl} />
-        <p className="person-card-name name-wrap">{person.displayName}</p>
-        <p className="person-card-status">
-          {inactive ? t('chat.cardDeactivated') : presenceLabel(status, t)}
-        </p>
-        <div className="person-card-email">
-          <span className="name-wrap">{person.email}</span>
-          <Button type="button" variant="quiet" size="small" onClick={() => void copy()}>
-            {copied ? t('chat.cardCopied') : t('chat.cardCopy')}
-          </Button>
+        <div className="person-card-avatar">
+          <Avatar name={person.displayName} seed={person.id} size={72} src={person.avatarUrl} />
+          {!inactive && <span className={presenceDotClass(status)} aria-hidden="true" />}
         </div>
+        <p className="person-card-name name-wrap">{person.displayName}</p>
+        <p className="person-card-status">{inactive ? t('chat.cardDeactivated') : presenceLabel(status, t)}</p>
+        {role && <p className="person-card-role name-wrap">{role}</p>}
+        <dl className="person-card-facts">
+          <div className="person-card-fact">
+            <dt>{t('chat.cardEmail')}</dt>
+            <dd>
+              <a className="name-wrap" href={`mailto:${person.email}`}>
+                {person.email}
+              </a>
+              <CopyButton done={copied === 'email'} label={t('chat.cardCopyEmail')} onClick={() => void copy('email', person.email)} />
+            </dd>
+          </div>
+          {phone && (
+            <div className="person-card-fact">
+              <dt>{t('chat.cardPhone')}</dt>
+              <dd>
+                <a href={telHref(phone)}>{phone}</a>
+                <CopyButton done={copied === 'phone'} label={t('chat.cardCopyPhone')} onClick={() => void copy('phone', phone)} />
+              </dd>
+            </div>
+          )}
+        </dl>
       </div>
       <ErrorNotice error={openChat.error} />
+      {(call.notice || call.error) && (
+        <div className="notice notice-error" role="alert">
+          {call.notice ?? errorMessage(call.error, t)}
+        </div>
+      )}
       <div className="dialog-actions">
         <Button type="button" variant="quiet" onClick={onClose}>
           {t('common.close')}
         </Button>
+        {usable && (
+          <Button type="button" variant="quiet" busy={call.busy} onClick={() => void voiceCall()}>
+            {t('calls.voiceCall')}
+          </Button>
+        )}
         {canMessage && (
-          <Button type="button" busy={openChat.isPending} onClick={message}>
+          <Button type="button" busy={openChat.isPending && !call.busy} onClick={message}>
             {t('chat.cardMessage')}
           </Button>
         )}
       </div>
     </>
+  )
+}
+
+/** 复制按钮：只有图标，读屏念「复制邮箱」；复制好了换成「已复制」几个字 */
+function CopyButton({ done, label, onClick }: { done: boolean; label: string; onClick: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <button type="button" className="person-card-copy" aria-label={done ? t('chat.cardCopied') : label} title={label} onClick={onClick}>
+      {done ? <span className="person-card-copied">{t('chat.cardCopied')}</span> : <CopyIcon width={15} height={15} />}
+    </button>
   )
 }
