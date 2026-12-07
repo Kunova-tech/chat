@@ -151,11 +151,19 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('menu items for forward, pin and mark unread', () => {
-  it('order: reply, copy, forward, pin, mark unread, edit, recall', () => {
+  it('order: reply, copy, forward, pin, edit, recall (no mark unread on my own)', () => {
     fakeServer({})
     setup(item(message({ senderId: 'u1' })))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '编辑', '撤回'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '撤回'])
+  })
+
+  it('mark unread is offered on others’ messages only', () => {
+    fakeServer({})
+    setup(item(message({ senderId: 'u2' })))
+    openMenu()
+    expect(menuNames()).toContain('标为未读')
+    expect(menuNames()).not.toContain('编辑')
   })
 
   it('announcement-only members cannot reply or pin, but can still forward and mark unread', () => {

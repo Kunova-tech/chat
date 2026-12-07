@@ -138,6 +138,11 @@ class MessageRepository {
         return jdbc.sql("DELETE FROM message_pins WHERE message_id = :m").param("m", messageId).update() == 1;
     }
 
+    boolean isPinned(UUID messageId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM message_pins WHERE message_id = :m)")
+            .param("m", messageId).query(Boolean.class).single();
+    }
+
     int pinCount(UUID conversationId) {
         return jdbc.sql("SELECT count(*) FROM message_pins WHERE conversation_id = :c")
             .param("c", conversationId).query(Integer.class).single();

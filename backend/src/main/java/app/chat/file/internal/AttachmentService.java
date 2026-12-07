@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -180,7 +181,7 @@ class AttachmentService implements MessageAttachments {
             return;
         }
         var teamId = access.teamOf(toConversationId).orElse(null);
-        var created = new java.util.ArrayList<String>();
+        var created = new ArrayList<String>();
         // 事务没提交（后面哪个目标失败了、整个转发回滚）就把新存的文件删掉，不留孤儿文件
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

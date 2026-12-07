@@ -161,7 +161,10 @@ final class ConversationDtos {
             if (row.deleted()) {
                 return new ReplyPreview(row.id(), row.senderId(), "", true);
             }
-            var body = row.body().length() > MAX ? row.body().substring(0, MAX) : row.body();
+            var text = row.body();
+            // 按码点切，不把表情（两个 char）从中间劈开
+            var body = text.codePointCount(0, text.length()) > MAX
+                ? text.substring(0, text.offsetByCodePoints(0, MAX)) : text;
             return new ReplyPreview(row.id(), row.senderId(), body, false);
         }
     }

@@ -19,6 +19,9 @@ import tools.jackson.databind.JsonNode;
 /** 标为未读、转发、置顶消息。 */
 class MessageActionsTests extends IntegrationTest {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
     /** a 和 b 是私聊（dm），c 只在团队里；channel 是团队默认频道（a 是负责人，b、c 是成员）。 */
     record World(ApiClient a, String aId, ApiClient b, String bId, ApiClient c, String cId, String dm, String team,
                  String channel) {
@@ -420,6 +423,51 @@ class MessageActionsTests extends IntegrationTest {
         }
         assertThat(conversation(w.b(), w.dm()).path("pinnedMessages")).isEmpty();
         assertThat(systemMessages(w.a(), w.dm(), "message_unpinned")).isEmpty();
+    }
+
+    @Test
+    void editingAPinnedMessagePushesNewPinsButEditingAnUnpinnedOneDoesNot() throws Exception {
+        var w = world();
+        var pinned = send(w.a(), w.dm(), "旧内容");
+        var plain = send(w.a(), w.dm(), "不置顶");
+        assertThat(w.b().put("/api/messages/" + pinned.path("id").asString() + "/pin", Map.of()).status())
+            .isEqualTo(204);
+        try (var socket = StompTestClient.connect(port, w.b())) {
+            assertThat(w.a().patch("/api/messages/" + plain.path("id").asString(), Map.of("body", "改了")).status())
+                .isEqualTo(200);
+            assertThat(socket.await("message.updated")).isNotNull();
+            assertThat(socket.withinOneSecond("conversation.pins")).isNull();
+
+            assertThat(w.a().patch("/api/messages/" + pinned.path("id").asString(), Map.of("body", "新内容")).status())
+                .isEqualTo(200);
+            var pins = socket.await("conversation.pins");
+            assertThat(pins).isNotNull();
+            assertThat(pins.path("data").path("pinnedMessages").get(0).path("excerpt").asString()).isEqualTo("新内容");
+        }
+    }
+
+    @Test
+    void aPinInADmWithADeactivatedPartnerCanStillBeRemoved() {
+        var w = world();
+        var m = send(w.a(), w.dm(), "要取消的");
+        var other = send(w.a(), w.dm(), "再来一条");
+        var path = "/api/messages/" + m.path("id").asString() + "/pin";
+        assertThat(w.a().put(path, Map.of()).status()).isEqualTo(204);
+        jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", UUID.fromString(w.bId())).update();
+        var pin = w.a().put("/api/messages/" + other.path("id").asString() + "/pin", Map.of());
+        assertThat(pin.status()).isEqualTo(409);
+        assertThat(pin.code()).isEqualTo("recipient_inactive");
+        assertThat(w.a().delete(path).status()).isEqualTo(204);
+        assertThat(conversation(w.a(), w.dm()).path("pinnedMessages")).isEmpty();
+    }
+
+    @Test
+    void pinExcerptIsCutByCodePointsNotInTheMiddleOfAnEmoji() {
+        var w = world();
+        var m = send(w.a(), w.dm(), "a".repeat(99) + "😀" + "尾巴");
+        assertThat(w.b().put("/api/messages/" + m.path("id").asString() + "/pin", Map.of()).status()).isEqualTo(204);
+        var excerpt = conversation(w.a(), w.dm()).path("pinnedMessages").get(0).path("excerpt").asString();
+        assertThat(excerpt).isEqualTo("a".repeat(99) + "😀…");
     }
 
     @Test

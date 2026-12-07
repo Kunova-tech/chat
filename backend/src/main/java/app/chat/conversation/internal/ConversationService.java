@@ -443,8 +443,9 @@ class ConversationService implements ChannelPosting {
                 var list = files.get(r.messageId());
                 text = list == null || list.isEmpty() ? "" : list.getFirst().fileName();
             }
-            if (text.length() > EXCERPT_MAX) {
-                text = text.substring(0, EXCERPT_MAX) + "…";
+            if (text.codePointCount(0, text.length()) > EXCERPT_MAX) {
+                // 按码点切，不把表情（两个 char）从中间劈开
+                text = text.substring(0, text.offsetByCodePoints(0, EXCERPT_MAX)) + "…";
             }
             return new PinnedMessage(r.messageId(), r.seq(), r.senderId(), text, r.createdAt(), r.pinnedBy());
         }).toList();

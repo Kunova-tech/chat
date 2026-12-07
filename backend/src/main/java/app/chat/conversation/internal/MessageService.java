@@ -21,7 +21,9 @@ import app.chat.shared.web.ApiException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -159,7 +161,7 @@ class MessageService {
             var origin = source.forwardedFrom() != null ? source.forwardedFrom()
                 : new ForwardedFrom(source.senderId(), source.conversationId());
             var order = wanted.stream().sorted().toList();
-            var targets = new java.util.LinkedHashMap<UUID, ConversationRow>();
+            var targets = new LinkedHashMap<UUID, ConversationRow>();
             for (var id : order) {
                 var conversation = conversations.requireMember(id, userId);
                 conversations.requireRecipientActive(conversation, userId);
@@ -167,7 +169,7 @@ class MessageService {
                 targets.put(id, conversation);
             }
             int fileCount = attachments.forMessages(List.of(messageId)).getOrDefault(messageId, List.of()).size();
-            var sent = new java.util.HashMap<UUID, Message>();
+            var sent = new HashMap<UUID, Message>();
             for (var conversation : targets.values()) {
                 long seq = messages.nextSeq(conversation.id());
                 var row = messages.insert(conversation.teamId(), conversation.id(), seq, userId, UUID.randomUUID(),
@@ -205,7 +207,10 @@ class MessageService {
             var current = lockAndLoad(messageId, userId);
             requireNotSystem(current);
             var conversation = conversations.requireMember(current.conversationId(), userId);
-            conversations.requireRecipientActive(conversation, userId);
+            if (pinned) {
+                // 对方停用后已有的置顶还要能取消，所以只在置顶时检查
+                conversations.requireRecipientActive(conversation, userId);
+            }
             requireCanPost(conversation, userId);
             if (pinned) {
                 if (current.deleted()) {
@@ -347,7 +352,13 @@ class MessageService {
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.updateBody(messageId, body, all, seq);
             messages.replaceMentions(messageId, current.teamId(), current.conversationId(), wanted);
-            return pushUpdated(conversationRows.memberIds(current.conversationId()), messageId, seq);
+            var members = conversationRows.memberIds(current.conversationId());
+            var updated = pushUpdated(members, messageId, seq);
+            if (messages.isPinned(messageId)) {
+                // 置顶横幅里的摘录是正文的开头，改了要让所有人刷新
+                pushPins(current.conversationId(), members);
+            }
+            return updated;
         });
     }
 

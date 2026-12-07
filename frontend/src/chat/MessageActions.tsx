@@ -207,7 +207,8 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       onSelect: () => void togglePin(),
     })
   }
-  items.push({ key: 'unread', label: t('chat.markUnread'), onSelect: () => void markAsUnread() })
+  // 自己的消息不算未读（服务器的未读数跳过自己发的），标了也没有变化，所以不给
+  if (!mine) items.push({ key: 'unread', label: t('chat.markUnread'), onSelect: () => void markAsUnread() })
   // 只有附件、没有文字的消息没什么可编辑的
   if (mine && m.body !== '') items.push({ key: 'edit', label: t('chat.edit'), onSelect: onEdit })
   if (mine) items.push({ key: 'recall', label: t('chat.recall'), danger: true, onSelect: onRecall })
