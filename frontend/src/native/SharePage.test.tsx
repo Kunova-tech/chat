@@ -73,7 +73,7 @@ function handler(url: string, init?: RequestInit) {
   if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
   if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: 'member', memberCount: 2 }] }
   if (url === '/api/chats') return { status: 200, body: chats }
-  if (url === '/api/presence') return { status: 200, body: [] }
+  if (url === '/api/presence/status') return { status: 200, body: {} }
   if (u.pathname === '/api/users') return { status: 200, body: people }
   if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: channels }
   if (url.startsWith('/api/teams/t1/members')) return { status: 200, body: [] }

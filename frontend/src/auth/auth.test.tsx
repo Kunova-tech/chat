@@ -441,7 +441,8 @@ describe('old links and the privacy notice', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
     const { router } = renderAt('/invite/abcdefghijklmnopqrstuvwx', (url) => {
       if (url === '/api/me') return { status: 200, body: me() }
-      if (url === '/api/teams' || url === '/api/chats' || url === '/api/presence') return { status: 200, body: [] }
+      if (url === '/api/teams' || url === '/api/chats') return { status: 200, body: [] }
+      if (url === '/api/presence/status') return { status: 200, body: {} }
       return anonymous(url)
     })
 

@@ -72,7 +72,7 @@ const message = (senderId: string, patch: Partial<Message> = {}): Message =>
     ...patch,
   }) as Message
 
-function backend(chats: Conversation[], messages: Message[] = [], online: string[] = []) {
+function backend(chats: Conversation[], messages: Message[] = [], presence: Record<string, 'online' | 'away'> = {}) {
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const u = new URL(url, 'http://x')
@@ -100,7 +100,7 @@ function backend(chats: Conversation[], messages: Message[] = [], online: string
     if (url === '/api/chats/c1/name') {
       return { status: 200, body: { ...chats[0], name: JSON.parse(init!.body as string).name } }
     }
-    if (url === '/api/presence') return { status: 200, body: online }
+    if (url === '/api/presence/status') return { status: 200, body: presence }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
@@ -122,7 +122,7 @@ describe('profile cards and group info', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('dmTitle: clicking the title of a 1-to-1 chat opens the other person card, without 发消息', async () => {
-    renderAt('/chat/c/c1', backend([chat({})], [], ['u2']))
+    renderAt('/chat/c/c1', backend([chat({})], [], { u2: 'online' }))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
     const card = await screen.findByRole('dialog')
@@ -133,6 +133,28 @@ describe('profile cards and group info', () => {
     fireEvent.click(within(card).getByRole('button', { name: '复制' }))
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('wang@kunzz.example'))
     expect(await within(card).findByText('已复制')).toBeInTheDocument()
+  })
+
+  it('away: a colleague who stepped away shows a yellow dot and 离开 in the list, the header and the card', async () => {
+    renderAt('/chat/c/c1', backend([chat({})], [], { u2: 'away' }))
+
+    await waitFor(() => expect(document.querySelector('.convo-sub')).toHaveTextContent('离开'))
+    // 左栏：黄点，读屏软件读到「离开」，不只靠颜色
+    const item = await screen.findByRole('link', { name: /王芳，离开/ })
+    expect(item.querySelector('.presence-dot')).toHaveClass('is-away')
+    expect(item.querySelector('.presence-dot')).not.toHaveClass('is-online')
+
+    fireEvent.click(document.querySelector<HTMLElement>('.convo-title-button')!)
+    const card = await screen.findByRole('dialog')
+    expect(await within(card).findByText('离开')).toBeInTheDocument()
+  })
+
+  it('away: group info lists who is away', async () => {
+    renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })], [], { u1: 'online', u2: 'away' }))
+    fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
+    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const row = (await within(box).findByRole('button', { name: /王芳/ })).closest('li')!
+    expect(await within(row).findByText('离开')).toBeInTheDocument()
   })
 
   it('groupRename: the group info box starts from the current name and saves a new one', async () => {

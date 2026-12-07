@@ -21,12 +21,13 @@ import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
-import { conversationPath, useConversations, usePresence } from '../api/conversations'
+import { conversationPath, statusOf, useConversations, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
+import { presenceDotClass, presenceLabel } from './presence'
 import { byRecent, byChannelOrder, canCreateChannel, CHAT_FILTERS, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
@@ -403,7 +404,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const unread = c.unreadCount > 0
   const needsYou = c.mentionCount > 0
   const others = othersIn(c, me.id)
-  const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
+  const status = c.type === 'dm' ? statusOf(presence, others[0]) : 'offline'
   const muted = c.notifyLevel === 'none'
 
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
@@ -460,13 +461,13 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
           ) : (
             <span className="convo-avatar">
               <Avatar name={title} seed={others[0] ?? c.id} size={24} src={conversationAvatar(c, members, me.id)} />
-              {c.type === 'dm' && <span className={`presence-dot${online ? ' is-online' : ''}`} aria-hidden="true" />}
+              {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
             </span>
           )}
         </span>
         <span className="convo-name name-clip" title={title}>
           {title}
-          {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: online ? t('chat.online') : t('chat.offline') })}</span>}
+          {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
         </span>
         {pinMark && (
           <span className="convo-pin" title={t('chat.pinned')}>

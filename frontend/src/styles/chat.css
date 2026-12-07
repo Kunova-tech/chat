@@ -102,6 +102,10 @@
   background: var(--slate);
 }
 
+.presence-dot.is-away {
+  background: var(--away);
+}
+
 .presence-dot.is-online {
   background: var(--ok);
 }

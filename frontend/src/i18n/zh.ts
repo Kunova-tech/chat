@@ -239,6 +239,7 @@ export const zh = {
     newChannel: '新建频道',
     browseChannels: '浏览频道',
     online: '在线',
+    away: '离开',
     presenceSuffix: '，{{status}}',
     offline: '离线',
     unreadSuffix: ' 条未读',

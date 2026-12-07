@@ -72,7 +72,7 @@ function backend(opts: Backend = {}) {
     if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
     if (url === '/api/teams' && method === 'GET') return { status: 200, body: teams }
     if (url === '/api/chats' && method === 'GET') return { status: 200, body: opts.chats ?? [] }
-    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }

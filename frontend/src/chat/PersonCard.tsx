@@ -3,13 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats, useOpenChat } from '../api/chats'
-import { conversationPath, usePresence } from '../api/conversations'
+import { conversationPath, usePresenceOf } from '../api/conversations'
 import { usePeople } from '../api/users'
 import { copyText } from '../lib/clipboard'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { presenceLabel } from './presence'
 
 /** 资料卡：头像、名字、在线状态、邮箱（能复制），能直接发消息。别人的头像、名字和群成员都点得开 */
 export function PersonCard({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
@@ -28,7 +29,7 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
   const { conversationId } = useParams()
   const me = useMe().data!
   const person = usePeople([userId]).data?.find((p) => p.id === userId)
-  const online = usePresence().data?.has(userId) ?? false
+  const status = usePresenceOf(userId)
   const chats = useChats().data
   const openChat = useOpenChat()
   const [copied, setCopied] = useState(false)
@@ -57,7 +58,7 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
         <Avatar name={person.displayName} seed={person.id} size={72} src={person.avatarUrl} />
         <p className="person-card-name name-wrap">{person.displayName}</p>
         <p className="person-card-status">
-          {inactive ? t('chat.cardDeactivated') : online ? t('chat.online') : t('chat.offline')}
+          {inactive ? t('chat.cardDeactivated') : presenceLabel(status, t)}
         </p>
         <div className="person-card-email">
           <span className="name-wrap">{person.email}</span>

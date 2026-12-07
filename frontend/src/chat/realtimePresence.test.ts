@@ -1,0 +1,133 @@
+import { QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { presenceKey, type PresenceMap } from '../api/conversations'
+
+// 假的 STOMP 客户端：记下配置和发出去的帧，测试里手动触发连上 / 断开
+const fake = vi.hoisted(() => {
+  const state = {
+    config: null as null | { onConnect: () => void; onWebSocketClose: () => void },
+    connected: false,
+    published: [] as { destination: string; body: string }[],
+  }
+  class Client {
+    constructor(config: typeof state.config) {
+      state.config = config
+    }
+    get connected() {
+      return state.connected
+    }
+    activate() {}
+    deactivate() {
+      state.connected = false
+      return Promise.resolve()
+    }
+    forceDisconnect() {}
+    subscribe() {}
+    publish(frame: { destination: string; body: string }) {
+      state.published.push(frame)
+    }
+  }
+  return { state, Client }
+})
+vi.mock('@stomp/stompjs', () => ({ Client: fake.Client }))
+
+const { handle, reportAway, startRealtime, stopRealtime } = await import('./realtime')
+
+const connect = () => {
+  fake.state.connected = true
+  fake.state.config!.onConnect()
+}
+const disconnect = () => {
+  fake.state.connected = false
+  fake.state.config!.onWebSocketClose()
+}
+const sent = () => fake.state.published.map((f) => ({ destination: f.destination, away: JSON.parse(f.body).away as boolean }))
+
+describe('reporting my away state', () => {
+  afterEach(() => {
+    stopRealtime()
+    fake.state.published = []
+    vi.unstubAllGlobals()
+  })
+
+  it('sends only while connected and only when it changes; re-sends after a reconnect', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    const qc = new QueryClient()
+    startRealtime(qc, 'u1')
+    // 还没连上：记住，不发
+    reportAway(true)
+    expect(sent()).toEqual([])
+
+    connect()
+    expect(sent()).toEqual([{ destination: '/app/presence', away: true }])
+    reportAway(true)
+    expect(sent()).toHaveLength(1)
+    reportAway(false)
+    expect(sent()).toEqual([
+      { destination: '/app/presence', away: true },
+      { destination: '/app/presence', away: false },
+    ])
+
+    // 断线期间变成离开；重连后服务器当新连接是在用的，要再报一次
+    disconnect()
+    reportAway(true)
+    expect(sent()).toHaveLength(2)
+    connect()
+    expect(sent()).toHaveLength(3)
+    expect(sent()[2]).toEqual({ destination: '/app/presence', away: true })
+
+    // 又断又连，状态还是离开：照样再报
+    disconnect()
+    connect()
+    expect(sent()).toHaveLength(4)
+    expect(sent()[3].away).toBe(true)
+  })
+
+  it('a new connection that is not away sends nothing (server default is active)', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    startRealtime(new QueryClient(), 'u1')
+    connect()
+    expect(sent()).toEqual([])
+  })
+
+  it('logging out and in again starts as not away', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    startRealtime(new QueryClient(), 'u1')
+    reportAway(true)
+    stopRealtime()
+    startRealtime(new QueryClient(), 'u1')
+    connect()
+    expect(sent()).toEqual([])
+  })
+})
+
+describe('presence.changed', () => {
+  const event = (data: { userId: string; online: boolean; status?: 'online' | 'away' | 'offline' }) =>
+    ({ type: 'presence.changed', conversationId: null, seq: null, occurredAt: '2026-12-07T08:00:00Z', data }) as const
+
+  it('keeps each person status: away, online, offline', () => {
+    const qc = new QueryClient()
+    qc.setQueryData<PresenceMap>(presenceKey, { u2: 'online' })
+    handle(qc, 'u1', event({ userId: 'u2', online: true, status: 'away' }))
+    expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'away' })
+    handle(qc, 'u1', event({ userId: 'u3', online: true, status: 'online' }))
+    expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'away', u3: 'online' })
+    handle(qc, 'u1', event({ userId: 'u2', online: false, status: 'offline' }))
+    expect(qc.getQueryData(presenceKey)).toEqual({ u3: 'online' })
+  })
+
+  it('an event without status (older server) falls back to online', () => {
+    const qc = new QueryClient()
+    qc.setQueryData<PresenceMap>(presenceKey, {})
+    handle(qc, 'u1', event({ userId: 'u2', online: true }))
+    expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'online' })
+    handle(qc, 'u1', event({ userId: 'u2', online: false }))
+    expect(qc.getQueryData(presenceKey)).toEqual({})
+  })
+
+  it('does nothing before presence was loaded', () => {
+    const qc = new QueryClient()
+    handle(qc, 'u1', event({ userId: 'u2', online: true, status: 'away' }))
+    expect(qc.getQueryData(presenceKey)).toBeUndefined()
+  })
+})

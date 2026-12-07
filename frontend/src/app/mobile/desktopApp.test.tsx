@@ -28,7 +28,7 @@ it('desktopAppNeverGetsTheMobileShell', async () => {
     }
     if (url === '/api/teams') return { status: 200, body: [] }
     if (url === '/api/chats') return { status: 200, body: [] }
-    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
     return { status: 404, body: { code: 'unknown' } }
   })

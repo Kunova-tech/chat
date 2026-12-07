@@ -32,12 +32,26 @@ export function useJoinableChannels(teamId: string, enabled: boolean) {
   })
 }
 
-/** 全公司现在在线的人 */
+/** 一个人的在线状态：在线（绿）、离开（黄）、不在线（灰） */
+export type PresenceStatus = 'online' | 'away' | 'offline'
+/** 在线同事 id → 状态。不在线的人不在里面 */
+export type PresenceMap = Partial<Record<string, Exclude<PresenceStatus, 'offline'>>>
+
+const fetchPresence = () => api<PresenceMap>('/api/presence/status')
+
+/** 全公司在线的同事各自的状态（离开的也在里面）。推送 presence.changed 时更新，重连后重新拉 */
 export function usePresence() {
-  return useQuery({
-    queryKey: presenceKey,
-    queryFn: async () => new Set(await api<string[]>('/api/presence')),
-  })
+  return useQuery({ queryKey: presenceKey, queryFn: fetchPresence })
+}
+
+/** 从状态表里查一个人，没查到（或还没拉到）就当不在线 */
+export const statusOf = (presence: PresenceMap | undefined, userId: string | undefined): PresenceStatus =>
+  (userId !== undefined && presence?.[userId]) || 'offline'
+
+/** 某一个人的状态：别人变了不会让这里重新渲染 */
+export function usePresenceOf(userId: string | undefined): PresenceStatus {
+  const { data } = useQuery({ queryKey: presenceKey, queryFn: fetchPresence, select: (p) => statusOf(p, userId) })
+  return data ?? 'offline'
 }
 
 /** 所有会话列表的缓存（聊天和每个团队的） */

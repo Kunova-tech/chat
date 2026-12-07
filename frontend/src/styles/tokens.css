@@ -16,6 +16,7 @@
   --danger: #f0718a;
   --ok: #4fd1a5;
   --warn: #f2b65a;
+  --away: #f5c451;
   --violet-soft: rgb(138 105 232 / 0.16);
   --scroll-thumb: rgb(255 255 255 / 0.14);
   --scroll-thumb-hover: rgb(255 255 255 / 0.26);
@@ -57,6 +58,7 @@
   --danger: #c2334f;
   --ok: #13805c;
   --warn: #965a00;
+  --away: #c98a00;
   --violet-soft: rgb(110 79 216 / 0.1);
   --scroll-thumb: rgb(20 26 46 / 0.18);
   --scroll-thumb-hover: rgb(20 26 46 / 0.32);
