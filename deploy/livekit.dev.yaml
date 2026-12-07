@@ -1,0 +1,14 @@
+# 本地开发的 LiveKit 配置（密钥是开发用的假密钥，和后端 chat.livekit 的默认值一致）
+port: 7880
+keys:
+  devkey: secret
+rtc:
+  udp_port: 7882
+  tcp_port: 7881
+  use_external_ip: false
+  node_ip: 127.0.0.1
+# 房间开始、结束、有人进出时通知后端（后端用同一对密钥验签）
+webhook:
+  api_key: devkey
+  urls:
+    - http://host.docker.internal:8080/api/livekit/webhook

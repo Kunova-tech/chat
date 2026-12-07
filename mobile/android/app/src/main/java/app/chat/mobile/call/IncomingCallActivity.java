@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.activity.ComponentActivity;
 import app.chat.mobile.R;
+import java.lang.ref.WeakReference;
 
 /**
  * 锁屏或者手机在别的界面时的来电界面：亮屏、显示在锁屏上面，「接听」「拒绝」两个大按钮。30 秒没接自己关掉。
@@ -24,8 +25,19 @@ import app.chat.mobile.R;
 public class IncomingCallActivity extends ComponentActivity {
 
     private static final int NIGHT = Color.parseColor("#0c1628");
+    /** 正在显示的来电界面：取消来电（type=call_cancel）时收起它 */
+    private static WeakReference<IncomingCallActivity> showing = new WeakReference<>(null);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable timeout = this::finish;
+    private String callId;
+
+    /** 正在显示的是这个来电就关掉；别的来电、没在显示都不管 */
+    static void finishIfShowing(String callId) {
+        IncomingCallActivity activity = showing.get();
+        if (activity != null && callId.equals(activity.callId)) {
+            activity.runOnUiThread(activity::finish);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,7 +55,10 @@ public class IncomingCallActivity extends ComponentActivity {
             finish();
             return;
         }
-        CallPayload call = new CallPayload(callId, conversationId, name == null ? "" : name, null);
+        this.callId = callId;
+        showing = new WeakReference<>(this);
+        CallPayload call = new CallPayload(callId, conversationId, name == null ? "" : name, null, null,
+            getIntent().getStringExtra(IncomingCall.EXTRA_URL));
         setContentView(build(call));
         handler.postDelayed(timeout, IncomingCall.RING_MILLIS);
     }
@@ -51,6 +66,9 @@ public class IncomingCallActivity extends ComponentActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(timeout);
+        if (showing.get() == this) {
+            showing = new WeakReference<>(null);
+        }
         super.onDestroy();
     }
 
@@ -73,7 +91,7 @@ public class IncomingCallActivity extends ComponentActivity {
         buttons.setGravity(Gravity.CENTER);
         Button decline = button(R.string.call_decline, Color.parseColor("#d64545"));
         decline.setOnClickListener(v -> {
-            IncomingCall.declined(this, call.callId, call.conversationId);
+            IncomingCall.declined(this, call.callId, call.conversationId, null);
             finish();
         });
         Button accept = button(R.string.call_accept, Color.parseColor("#2f9e62"));
@@ -87,7 +105,7 @@ public class IncomingCallActivity extends ComponentActivity {
     }
 
     private void accept(CallPayload call) {
-        IncomingCall.dismiss(this);
+        IncomingCall.cancel(this, call.callId);
         Runnable open = () -> {
             try {
                 IncomingCall.accept(this, call).send();

@@ -51,7 +51,30 @@
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |
 | `me.updated` | 自己在某台设备上改了语言或深浅色、换了或删了头像照片，或者管理员改了自己的名字、删了自己的照片（改名或换头像时也发） | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "avatarUrl": "…" }`，没有照片时 `avatarUrl` 是 `null` |
 
+| `call.ringing` | 私聊、小群里有人发起通话（频道开会不发） | 除主叫外的成员（停用的账号不发）的所有设备 | 有 / 无 | `{ "callId": "…", "kind": "voice", "callerId": "…" }` |
+| `call.updated` | 通话开始、有人进来或离开（还没结束） | 会话所有成员 | 有 / 无 | ActiveCall（同 openapi）：`callId`、`conversationId`、`kind`、`startedBy`、`startedAt`、`participantIds`（现在在里面的人） |
+| `call.stopRinging` | 某些人不用再响了 | 那些人的所有设备 | 有 / 无 | `{ "callId": "…", "reason": "elsewhere" }`，reason 见下 |
+| `call.ended` | 通话结束（私聊接通后一方离开就结束，小群、会议是最后一个人离开） | 会话所有成员 | 有 / 无 | `{ "callId": "…" }` |
+
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。
+
+### 通话（call.*）
+
+通话事件不占会话的号（`seq` 为空），丢了也不用补拉：打开会话、重连后用 `GET /api/conversations/{id}/calls/active` 拿现状。
+规则见 ADR-0022。
+
+- 响铃按人算，不按设备：一个人的所有设备一起响，在任何一台上接或拒，其他设备都收到 `call.stopRinging`。
+- `call.stopRinging` 的 `reason`：
+  - `elsewhere`：自己在某台设备上接了（收到的那台如果就是接的那台，忽略）。
+  - `declined`：自己在某台设备上拒了。
+  - `timeout`：响了 30 秒没接（记为未接）。
+  - `cancelled`：主叫在没人接通前挂了，或者通话因为别的原因结束了而他还在响。
+  - `answered`：保留，现在不发。
+- 结束的通话先推 `call.ended`，紧接着会话里多一条通话记录，照常发 `message.created`（见下）。
+
+Message 里的 `call` 是通话记录（格式同 openapi 的 CallInfo：`callId`、`kind`、`callerId`、`answered`、`endReason`、
+`durationSeconds`、`participantCount`），普通消息为 `null`。通话记录以主叫的名义发出，`body` 为空，不能编辑、撤回、加表情，不进搜索；
+只有「没接通的私聊、小群通话」对没接到的人算未读、发推送（推送正文是「未接来电」），别的通话记录谁都不算未读（ADR-0022）。
 
 Message 里的 `attachments` 是这条消息的文件和图片（格式同 openapi 的 Attachment）。附件发出后不能改，
 撤回消息时 `attachments` 变成空数组。文件内容不走 WebSocket，前端用 `/api/files/{id}` 下载。
@@ -98,11 +121,18 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   App 在前台时外壳不弹（WebSocket 已经在更新页面）。
 - 已读 `type=read`：`conversationId`、`seq`（读到的位置）。在任何设备上把一个会话读到更后面时发给这个人的安卓设备，
   外壳不弹，清掉那个会话的通知。低优先级，到不了就算了。
-- 来电 `type=call`（**后端还不发**，项目 3 做通话时接上）：`callId`、`conversationId` 必填（缺了不弹），`callerName`（超过 80 字截断）、
-  `callerAvatarUrl` 可选。要用高优先级发（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
-  外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失。点「接听」打开 App，网页收到外壳的 `call` 事件
-  `{ action: 'accept', callId, conversationId }`；点「拒绝」不打开 App，App 开着时网页收到 `action: 'decline'`。
-  开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`），不经过后端。
+- 来电 `type=call`：`callId`、`conversationId` 必填（缺了不弹），`kind`（`voice` / `video`），`callerName`（超过 80 字截断）、
+  `callerAvatarUrl`（没有照片时不放）、`url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
+  不受免打扰时段影响（ADR-0022）。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
+  App 在后台或没开时外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失；App 在前台时不弹，网页收到 `call.ringing` 自己响铃。
+  点「接听」打开 App，跳到 `url`，网页收到外壳的 `call` 事件 `{ action: 'accept', callId, conversationId }`，
+  调 `callStore.accept(callId)`（`call.ringing` 先到后到都只 join 一次）。点「拒绝」不打开 App，外壳自己用 WebView 的 Cookie
+  和 `X-XSRF-TOKEN`（没有 XSRF-TOKEN Cookie 时先 `GET /api/auth/csrf`）调 `POST /api/calls/{callId}/decline`；
+  App 开着时网页还会收到 `action: 'decline'`，只停止响铃、不再调接口。
+  开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`，callId 以 `debug-` 开头），不经过后端，接听、拒绝都不调接口。
+- 取消来电 `type=call_cancel`：`callId` 必填。被叫不用再响了（接了、拒了、超时、主叫取消、
+  在别的设备上处理了，对应通话模块的 `RingingStopped` 事件）时发给他的安卓设备，高优先级，collapseKey=`call-{callId}`
+  （替换还没送达的来电）；外壳收起这个 callId 的来电界面，已经收起的忽略。
 
 推送服务说 token 没了（FCM 的 UNREGISTERED）时删掉这台设备。日志只记状态码，不记 token 和内容（ADR-0011）。
 

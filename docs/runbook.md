@@ -119,6 +119,64 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 改完重启后端：在 `deploy/` 里 `docker compose up -d`。
 邮件发不出去时，管理后台的操作照样生效，界面会提示「邮件没发出去」，修好配置后点「发设置密码链接」。
 
+## 通话（LiveKit）
+
+语音、视频通话和共享屏幕走自己搭的 LiveKit（`deploy/compose.prod.yml` 的 `livekit` 服务，配置 `deploy/livekit.yaml`，镜像固定 `v1.9.0`，和开发用的一致）。
+设计见 ADR-0022。后端发入场券、收 LiveKit 的 webhook（在容器网络里走 `http://app:8080/api/livekit/webhook`）。
+
+**没配时什么样**：`.env` 里 `LIVEKIT_*` 三项留空（或根本没写）时，部署照常成功、聊天正常用；点通话后端回 503 `calls_unavailable`，
+界面提示「通话功能还没开通」。`livekit` 容器没有密钥会一直重启（日志里写 `Could not parse keys`），不影响别的容器；填好密钥再 `up -d` 就好了。
+`app` 不依赖 `livekit`。反过来，**不能用开发用的 `devkey` / `secret`**：prod 配置发现它们会拒绝启动（报错只写是哪一项，不写值）。
+
+### 开通步骤
+
+1. **DNS**：加两条 A 记录，都指向服务器的公网 IP（和聊天的域名同一个）：`rtc.<域名>`（通话的信令）和 `turn.<域名>`（TURN over TLS，给只放行 443 的网络）。都不是网页。
+2. **防火墙**：放行这四项：`7881/tcp`、`7882/udp`、`3478/udp`、`50000-50019/udp`（TURN 转发媒体用，livekit.yaml 里固定成这一段，20 个够 20 人）。80/443 不用动。
+   - 真正起作用的是 **Hostinger 控制台的防火墙**。Docker 发布的端口会绕过服务器上的 ufw，在 ufw 里放行或不放行都管不到它们，别以为在 ufw 里关了就安全。
+   - 5349（TURN over TLS）不发布到主机，只在容器网络里给 Traefik 连，不用放行。
+3. **密钥**：在服务器的 `deploy/` 里生成两个值，直接写进 `.env`（不要显示出来，不要贴到聊天里）：
+   ```bash
+   sed -i "s|^LIVEKIT_API_KEY=.*|LIVEKIT_API_KEY=$(openssl rand -hex 16)|; s|^LIVEKIT_API_SECRET=.*|LIVEKIT_API_SECRET=$(openssl rand -hex 32)|; s|^LIVEKIT_URL=.*|LIVEKIT_URL=wss://rtc.$(grep '^DOMAIN=' .env | cut -d= -f2)|" .env
+   ```
+   （`.env` 里没有这三行时先照 `.env.example` 加上空的三行。密钥生成后别换，换了要同时重启 `app` 和 `livekit`，进行中的通话会断。）
+4. **启动**：`cd /opt/chat/deploy && docker compose up -d`（不写 `-f`）。Traefik 会给 `rtc.<域名>` 和 `turn.<域名>` 申请证书，要等 DNS 生效，可能要几分钟。
+5. **试一下**（四种网络都要试，别只在办公室 Wi-Fi 上试）：
+   - 两台设备同一个 Wi-Fi：私聊点「语音通话」，接通后两边能听到；再试视频和共享屏幕。
+   - 一台用**手机流量**（运营商的 NAT 常常不能直连，会用到 TURN 的 UDP 3478 和 50000-50019）。
+   - 一台连一个**挡掉 UDP** 的网络（公司网，或用手机热点加防火墙规则模拟）：能通说明走了 TURN over TLS（443）或 7881/tcp。
+   - 通话中看浏览器 `chrome://webrtc-internals`，选中的候选类型 `relay` 就是走了 TURN。
+
+### 各种网络怎么连上
+
+1. 直连 `7882/udp`：大多数家庭和办公室网络。
+2. 直连 `7881/tcp`：UDP 不通、但能连任意 TCP 端口的网络（LiveKit 的 ICE-TCP）。
+3. TURN `3478/udp`（转发用 `50000-50019/udp`）：直连不通的 NAT、手机网络。
+4. TURN over TLS `turn.<域名>:443`：只放行 443 的严格防火墙，也是最后的退路。
+没有任何出口能到 443 的网络，通话就连不上，这个做不到。
+
+### 看是不是健康
+
+- `curl https://rtc.<域名>` 返回 `OK`：信令通了（证书、Traefik、livekit 都在）。
+- `docker compose ps` 里 `livekit` 是 `Up`，不是一直 `Restarting`。
+- `docker compose logs --tail 50 livekit`：有 `starting LiveKit server`、`Starting TURN server`；没有 `could not validate external IP` 这类警告。
+- 后端日志（`docker compose logs app`）里 `/api/livekit/webhook` 回 200；回 401 说明 `app` 和 `livekit` 的密钥对不上（两边都从 `.env` 的同一对值来，改了要都重启）。
+- 点通话提示「通话功能还没开通」（接口回 503 `calls_unavailable`）：`.env` 里 `LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET` 有空的，或者改了没 `up -d`。
+
+### 连不通先查什么
+
+1. **页面提示连不上通话服务器**：先 `curl https://rtc.<域名>`。不通就查 DNS、证书（Traefik 日志）、`.env` 里 `LIVEKIT_URL` 是不是 `wss://rtc.<域名>`。
+2. **能连上但没声音 / 一直「连接中」**：多半是 UDP 不通。查 `7882/udp`、`3478/udp`、`50000-50019/udp` 在 Hostinger 防火墙放行了没有（`7881/tcp` 是备用）。
+3. **`use_external_ip` 拿到的地址不对**：`docker compose logs livekit | grep -i "external|node ip"`，里面的地址应该是服务器的公网 IP。
+   拿不到（VPS 出口被限制）时，在 `livekit.yaml` 的 `rtc` 里加 `node_ip: <服务器公网 IP>`（并把 `use_external_ip` 改成 `false`），再 `up -d`。
+4. **只有某些网络不行**（公司网、手机热点）：看 TURN。日志里要有 `Starting TURN server`；`3478/udp` 和 `50000-50019/udp` 要从外面通；
+   只放行 443 的网络要靠 `turn.<域名>`：DNS 要解析到服务器、Traefik 要给它发了证书（`docker compose logs` 看不到，看 Traefik 的日志），`LIVEKIT_TURN_DOMAIN` 在 compose 里是 `turn.<域名>`。
+5. **通话结束后一直算「进行中」**：webhook 没到后端，见上面的 401 / 网络；后端每 5 秒会把「60 秒没人连上」的通话结束，其余靠 webhook 的房间关闭事件。
+   漏了 webhook（部署时后端在重启）的通话，后端每分钟问一次 livekit 房间里还有没有人（`LIVEKIT_API_URL`，compose 里默认 `http://livekit:7880`），
+   空了就结束。后端日志里有 `LiveKit room check failed` 说明问不到（地址或密钥不对），这时只能等有人再加入、挂断。
+6. 单独一台（`COMPOSE_FILE=compose.prod.yml`，Caddy 占 80/443）没有 Traefik 标签，`rtc.<域名>` 的信令和 `turn.<域名>` 的 TLS 转发要自己在 Caddy 里配（后者要 caddy-l4 之类的插件）；目前只有 Traefik 的写法（`compose.traefik.yml`）。
+
+内存：`livekit` 限 1 GB（`compose.traefik.yml`），20 人的会议够用。
+
 ## 安卓 App 的推送（Firebase 和华为）
 
 App 关着时新消息靠推送：有谷歌服务的手机走 Firebase（FCM），华为、荣耀手机走华为推送（Push Kit）。

@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.ChannelPosting;
 import app.chat.conversation.MessageEvents;
 import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
@@ -31,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   改频道设置、在公告模式的频道里发消息也是这些人（{@link #isLeader}）。
  */
 @Service
-class ConversationService {
+class ConversationService implements ChannelPosting {
 
     static final int MAX_GROUP_OTHERS = 8;
 
@@ -350,6 +351,18 @@ class ConversationService {
      */
     boolean isLeader(UUID teamId, UUID userId) {
         return requireTeamRole(teamId, userId) == Role.ADMIN || users.isAdmin(userId);
+    }
+
+    /** 公告模式（post_policy = leaders）的频道里只有负责人能发消息、发起会议；别的会话里成员都能。 */
+    boolean canPost(ConversationRow conversation, UUID userId) {
+        return !(conversation.isChannel() && "leaders".equals(conversation.postPolicy()))
+            || isLeader(conversation.teamId(), userId);
+    }
+
+    @Override
+    public boolean canPost(UUID conversationId, UUID userId) {
+        return conversations.find(conversationId, userId).filter(ConversationRow::member)
+            .map(c -> canPost(c, userId)).orElse(false);
     }
 
     /** 不是负责人就 403（普通成员能看到频道，只是没有这个权限）。 */

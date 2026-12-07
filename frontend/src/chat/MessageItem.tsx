@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
-import { REACTION_EMOJI, type Message, type ReplyPreview, type SystemEvent } from '../api/types'
+import { REACTION_EMOJI, type Conversation, type Message, type ReplyPreview, type SystemEvent } from '../api/types'
 import { usePeople } from '../api/users'
+import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
@@ -219,11 +220,21 @@ interface ItemProps {
   members: MemberMap
   active: boolean
   onActivate: (id: string | null) => void
+  /** 通话记录的字按会话类型不同（私聊里「对方已拒绝」） */
+  conversationType?: Conversation['type']
   /** 公告模式下的成员不能发消息，也就不给「回复」（回复了也发不出去） */
   canReply?: boolean
 }
 
-export function MessageItem({ message: m, grouped, members, active, onActivate, canReply = true }: ItemProps) {
+export function MessageItem({
+  message: m,
+  grouped,
+  members,
+  active,
+  onActivate,
+  conversationType = 'dm',
+  canReply = true,
+}: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const mine = m.senderId === me.id
@@ -264,6 +275,18 @@ export function MessageItem({ message: m, grouped, members, active, onActivate, 
     return (
       <div className="msg-system" id={`msg-${m.id}`}>
         <span className="msg-recalled">{mine ? t('chat.recalledMine') : t('chat.recalled', { name: author })}</span>
+        <time dateTime={m.createdAt} title={fullTime(m.createdAt, i18n.language)}>
+          {time(m.createdAt, i18n.language)}
+        </time>
+      </div>
+    )
+  }
+
+  // 通话记录：居中的一张小卡片，点了回拨。不能回复、编辑、加表情
+  if (m.call) {
+    return (
+      <div className="msg-system msg-call" id={`msg-${m.id}`}>
+        <CallRecordCard call={m.call} conversationId={m.conversationId} conversationType={conversationType} meId={me.id} />
         <time dateTime={m.createdAt} title={fullTime(m.createdAt, i18n.language)}>
           {time(m.createdAt, i18n.language)}
         </time>

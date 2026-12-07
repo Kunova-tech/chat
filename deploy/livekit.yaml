@@ -1,0 +1,32 @@
+# 正式环境的 LiveKit 配置（compose.prod.yml 的 livekit 服务挂在 /etc/livekit.yaml）。
+# 密钥不写在这里：LIVEKIT_KEYS 由 compose 从 .env 的 LIVEKIT_API_KEY / LIVEKIT_API_SECRET 拼出来。
+# yaml 里不能用 ${DOMAIN}：TURN 的域名由 compose 设环境变量 LIVEKIT_TURN_DOMAIN=turn.${DOMAIN}（LiveKit 的环境变量会覆盖这个文件）。
+# 开发用的配置是 livekit.dev.yaml。
+port: 7880
+rtc:
+  # 7881/tcp：UDP 被挡时的备用；7882/udp：音视频主要走这个，两个都要在服务器和 Hostinger 的防火墙放行
+  tcp_port: 7881
+  udp_port: 7882
+  # 启动时问 STUN 自己的公网地址，告诉浏览器往哪里连
+  use_external_ip: true
+turn:
+  # 内置 TURN：直连 7882 不通时靠它转发媒体。两条入口：
+  #   udp 3478：普通 TURN（有的 NAT、手机网络）；
+  #   tls 5349：TURN over TLS。TLS 由 Traefik 终结（turn.<域名>:443 转到容器里的 5349，不对主机开放），所以 external_tls: true，
+  #   这样连 UDP 全被挡、只放行 443 的网络也能通。
+  enabled: true
+  udp_port: 3478
+  tls_port: 5349
+  external_tls: true
+  # 转发媒体用的 UDP 端口：固定一小段并在 compose 里发布出去，不然 TURN 转不了媒体（20 个够 20 人的会议用）
+  relay_range_start: 50000
+  relay_range_end: 50019
+  domain: turn.example.com   # 占位，实际用 LIVEKIT_TURN_DOMAIN 覆盖（compose 里写了 turn.${DOMAIN}）
+# 房间开始、结束、有人进出时通知后端（后端用同一对密钥验签；api_key 由 compose 设 LIVEKIT_WEBHOOK_API_KEY）
+webhook:
+  urls:
+    - http://app:8080/api/livekit/webhook
+room:
+  max_participants: 20
+  # 最后一个人走了以后房间多久关掉（秒）
+  empty_timeout: 60

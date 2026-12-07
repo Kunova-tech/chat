@@ -36,7 +36,8 @@ class ConversationRepository implements ConversationAccess {
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
                      AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
-                     AND x.system_event IS NULL) END AS unread_count,
+                     AND x.system_event IS NULL
+                     AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))) END AS unread_count,
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
@@ -149,7 +150,8 @@ class ConversationRepository implements ConversationAccess {
             .param("me", me).param("ids", userIds).query(UUID.class).list());
     }
 
-    List<UUID> memberIds(UUID conversationId) {
+    @Override
+    public List<UUID> memberIds(UUID conversationId) {
         return jdbc.sql("SELECT user_id FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
             .param("c", conversationId).query(UUID.class).list();
     }

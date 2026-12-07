@@ -30,6 +30,22 @@ adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
 - `npm run dist` 会用正式网站重新 `cap sync`，之后测开发版要再按上面同步一次（`android/app/src/main/assets/capacitor.config.json` 两个版本共用）。
 - 看网页的控制台：电脑上的 Chrome / Edge 打开 `chrome://inspect`，开发版的 WebView 会列在里面。
 - 「个人资料」最下面的「开发版工具」能模拟来电（只在开发版里有）。
+- 测通话：麦克风、摄像头只在安全地址上能用，`http://10.0.2.2:5173`、`http://局域网IP:5173` 都不算，App 里点通话会提示改用 https。
+  本地测要让 App 里的网页也在 `localhost` 上：用 USB 连真手机或开模拟器，`adb reverse` 把手机上的端口转到这台电脑，
+  再按 `http://localhost:5173` 同步一次（Git Bash 里先 `export MSYS_NO_PATHCONV=1`）：
+
+  ```powershell
+  adb reverse tcp:5173 tcp:5173      # 网页（Vite）
+  adb reverse tcp:7880 tcp:7880      # LiveKit 信令
+  adb reverse tcp:7881 tcp:7881      # LiveKit 音视频（TCP）。UDP 转不了，音视频走 7881 的 TCP
+  $env:CHAT_APP_URL = 'http://localhost:5173'; npx cap sync android
+  ```
+
+  这样 `deploy/livekit.dev.yaml` 的 `node_ip: 127.0.0.1` 不用改（手机上的 127.0.0.1:7881 被转到电脑上）。
+  不用 USB 的话（手机经 Wi-Fi 连电脑）只能测正式网站：开发用的 LiveKit 要把 `node_ip` 改成电脑的局域网 IP、
+  `docker compose -f deploy/compose.dev.yml restart livekit`，而网页本身还是不安全的地址，麦克风照样打不开，所以不推荐。
+  `node_ip` 改了不要提交（每台电脑的 IP 不一样），测完改回 `127.0.0.1` 再重启 livekit。
+- 来电的系统界面只在 App 在后台或锁屏时弹（前台时网页自己响铃）。冷启动 App 点「接听」：外壳先让网页跳到那个聊天，再发 `call` 事件，网页只 join 一次。
 - 测自己更新：在 `frontend/public/android/` 放一个版本号更高的开发版安装包和 `latest.json`（格式见 `scripts/release.mjs`），
   冷启动开发版就会问要不要更新；测完删掉这个目录（不要提交）。
 

@@ -240,7 +240,9 @@ class PushNotifier {
             title.append(" · ").append(event.conversationName());
         }
         var lines = new ArrayList<String>();
-        if (!event.preview().isEmpty()) {
+        if (event.callKind() != null) {
+            lines.add(english ? "Missed call" : "未接来电");
+        } else if (!event.preview().isEmpty()) {
             lines.add(event.preview());
         }
         if (event.attachmentCount() > 0 && event.preview().isEmpty()) {

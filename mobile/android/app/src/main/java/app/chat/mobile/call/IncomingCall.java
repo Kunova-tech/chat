@@ -11,13 +11,15 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.Person;
+import app.chat.mobile.AppState;
 import app.chat.mobile.ChatShellPlugin;
 import app.chat.mobile.MainActivity;
 import app.chat.mobile.R;
 
 /**
  * 来电：系统来电样式的通知（接听 / 拒绝），锁屏时直接亮屏打开来电界面（IncomingCallActivity）。30 秒没接自己消失。
- * 接听打开 App 并告诉网页（call 事件，accept）；拒绝只告诉网页（App 开着时），不打开 App。
+ * App 在前台时不弹：网页自己响铃（spec「审阅后补充的决定」第 1 条）。
+ * 接听打开 App 并告诉网页（call 事件，accept）；拒绝不打开 App，外壳自己调后端拒绝（CallDecline），App 开着时也告诉网页。
  */
 public final class IncomingCall {
 
@@ -26,15 +28,44 @@ public final class IncomingCall {
     public static final String EXTRA_CALL_ID = "callId";
     public static final String EXTRA_CONVERSATION_ID = "conversationId";
     public static final String EXTRA_CALLER_NAME = "callerName";
+    public static final String EXTRA_URL = "url";
 
     static final String CHANNEL = "calls";
     static final long RING_MILLIS = 30_000;
-    private static final String TAG = "call";
     private static final int ID = 1;
+    /** 开发版「模拟来电」的 callId 前缀：后端没有这个通话，拒绝时不用调后端 */
+    public static final String DEBUG_PREFIX = "debug-";
 
     private IncomingCall() {}
 
+    /** App 在前台时网页自己响铃，外壳不弹系统来电界面 */
+    public static boolean shouldShowSystemScreen(boolean appInForeground) {
+        return !appInForeground;
+    }
+
+    /** 每个来电一个通知 tag：取消来电时只收起同一个 callId 的 */
+    static String tag(String callId) {
+        return "call:" + callId;
+    }
+
+    /**
+     * 打开 App 的 intent 要收起哪个来电（返回 callId，不用收起返回 null）：点了「接听」（通知上的按钮或来电界面）都要先收起，
+     * 不然通知还挂着、铃声一直响到 call_cancel 推送来或者 30 秒超时
+     */
+    public static String callToDismissOnOpen(String action, String callId) {
+        return ACTION_ACCEPT.equals(action) && callId != null && !callId.isEmpty() ? callId : null;
+    }
+
+    /** 推送来的来电：App 在前台时不弹 */
     public static void show(Context context, CallPayload call) {
+        if (call == null || !shouldShowSystemScreen(AppState.isForeground())) {
+            return;
+        }
+        showNow(context, call);
+    }
+
+    /** 不管前台后台都弹（开发版的模拟来电用） */
+    public static void showNow(Context context, CallPayload call) {
         if (call == null) {
             return;
         }
@@ -44,7 +75,7 @@ public final class IncomingCall {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_chat)
             .setContentTitle(name)
-            .setContentText(context.getString(R.string.call_incoming))
+            .setContentText(context.getString(CallPayload.VIDEO.equals(call.kind) ? R.string.call_incoming_video : R.string.call_incoming))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
@@ -54,22 +85,28 @@ public final class IncomingCall {
             .setContentIntent(screen(context, call, name))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline(context, call), accept(context, call)));
         try {
-            NotificationManagerCompat.from(context).notify(TAG, ID, builder.build());
+            NotificationManagerCompat.from(context).notify(tag(call.callId), ID, builder.build());
         } catch (SecurityException e) {
-            // 没有通知权限：响不了，项目 3 再考虑别的提醒方式
+            // 没有通知权限：响不了。App 开着的话网页里还有来电提醒
         }
     }
 
-    public static void dismiss(Context context) {
-        NotificationManagerCompat.from(context).cancel(TAG, ID);
+    /** 收起这个来电的通知和来电界面（取消来电、接听、拒绝）；别的 callId 的不动，已经收起的什么也不做 */
+    public static void cancel(Context context, String callId) {
+        if (callId == null) {
+            return;
+        }
+        NotificationManagerCompat.from(context).cancel(tag(callId), ID);
+        IncomingCallActivity.finishIfShowing(callId);
     }
 
-    /** 接听：打开 App（MainActivity 收到后发 call 事件给网页） */
+    /** 接听：打开 App（MainActivity 收到后让网页跳到会话、发 call 事件） */
     static PendingIntent accept(Context context, CallPayload call) {
         Intent intent = new Intent(context, MainActivity.class)
             .setAction(ACTION_ACCEPT)
             .putExtra(EXTRA_CALL_ID, call.callId)
             .putExtra(EXTRA_CONVERSATION_ID, call.conversationId)
+            .putExtra(EXTRA_URL, call.url)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -88,14 +125,22 @@ public final class IncomingCall {
             .putExtra(EXTRA_CALL_ID, call.callId)
             .putExtra(EXTRA_CONVERSATION_ID, call.conversationId)
             .putExtra(EXTRA_CALLER_NAME, name)
+            .putExtra(EXTRA_URL, call.url)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
         return PendingIntent.getActivity(context, 3, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 拒绝了：收起通知，App 开着的话告诉网页 */
-    static void declined(Context context, String callId, String conversationId) {
-        dismiss(context);
+    /** 拒绝了：收起通知，告诉后端（主叫马上看到「对方已拒绝」），App 开着的话告诉网页别再响。做完调 done */
+    static void declined(Context context, String callId, String conversationId, Runnable done) {
+        cancel(context, callId);
         ChatShellPlugin.onCall("decline", callId, conversationId);
+        if (callId == null || callId.startsWith(DEBUG_PREFIX)) {
+            if (done != null) {
+                done.run();
+            }
+            return;
+        }
+        CallDecline.send(context, callId, done);
     }
 
     private static void ensureChannel(Context context) {

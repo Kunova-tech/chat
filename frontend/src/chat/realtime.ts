@@ -13,6 +13,8 @@ import {
   type PresenceMap,
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, RealtimeEvent, Team } from '../api/types'
+import { callKey } from '../api/calls'
+import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
 import { applyAccountPreferences } from '../lib/accountPreferences'
@@ -114,7 +116,12 @@ function onOnline() {
   if (client?.connected) client.forceDisconnect()
 }
 
-function resync(queryClient: QueryClient) {
+/** 重连后补上断线期间可能漏掉的东西。导出给测试用 */
+export function resync(queryClient: QueryClient) {
+  // 通话事件不补发：进行中的通话缓存清掉重拉（打开着的会话会重新问服务器，会话列表的电话图标等下一次 call.updated），
+  // 来电先收起来，免得漏了停响事件以后一直响
+  void queryClient.resetQueries({ queryKey: ['call'] })
+  useCallStore.getState().clearIncoming()
   void queryClient.invalidateQueries({
     predicate: (q) =>
       q.queryKey[0] === 'chats' || q.queryKey[0] === 'presence' || (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
@@ -125,6 +132,9 @@ function resync(queryClient: QueryClient) {
 }
 
 export const mentionsMe = (m: Message, meId: string) => m.senderId !== meId && (m.mentionsAll || m.mentionIds.includes(meId))
+
+/** 通话记录可能算我未读：没接通的私聊、小群来电（会议和接通了的谁都不算） */
+const maybeMissed = (m: Message) => !!m.call && !m.call.answered && m.call.kind !== 'meeting'
 
 /** 处理一条推送事件。导出给测试用 */
 export function handle(queryClient: QueryClient, meId: string, event: RealtimeEvent) {
@@ -139,18 +149,22 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => {
         if (event.seq <= c.lastSeq && message.senderId !== meId) return c
         const mine = message.senderId === meId
-        // 系统消息（改群名）不算未读，也不算 @
-        const counts = !mine && !message.systemEvent && message.seq > c.lastReadSeq
+        // 系统消息（改群名）不算未读，也不算 @；通话记录算不算看下面
+        const counts = !mine && !message.systemEvent && !message.call && message.seq > c.lastReadSeq
         return {
           ...c,
           lastSeq: Math.max(c.lastSeq, event.seq),
           lastMessageAt: message.createdAt,
-          // 自己发的普通消息算已读；系统消息服务器不推进已读，这里也不推进
-          lastReadSeq: mine && !message.systemEvent ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
+          // 自己发的普通消息算已读；系统消息和通话记录服务器不推进已读，这里也不推进
+          lastReadSeq: mine && !message.systemEvent && !message.call ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
           unreadCount: counts ? c.unreadCount + 1 : c.unreadCount,
           mentionCount: counts && mentionsMe(message, meId) ? c.mentionCount + 1 : c.mentionCount,
         }
       })
+      // 通话记录只对没接到的人算未读（接通了的、会议谁都不算）。没接通时谁拒接了这边不知道，让服务器重新算
+      if (message.call && message.senderId !== meId && maybeMissed(message)) {
+        void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'chats' || q.queryKey[2] === 'conversations' })
+      }
       return
     }
     case 'message.updated': {
@@ -237,6 +251,23 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon }))
       return
     }
+    // 通话事件不占会话的号，不补拉：断线漏了的由重连时的 resync 收拾（见上面）；来电和停响交给 callStore。
+    // 进行中的通话直接写进缓存（事件里就是完整的 ActiveCall）：会话列表的电话图标没打开过的会话也能显示
+    case 'call.ringing':
+      useCallStore.getState().ring({ ...event.data, conversationId: event.conversationId })
+      return
+    case 'call.stopRinging':
+      useCallStore.getState().stopRinging(event.data.callId)
+      return
+    case 'call.updated':
+      queryClient.setQueryData(callKey(event.conversationId), event.data)
+      return
+    case 'call.ended':
+      useCallStore.getState().stopRinging(event.data.callId)
+      // 通话结束了：我还在里面就收起通话界面（不再调 leave，服务器那边已经结束）
+      useCallStore.getState().ended(event.data.callId)
+      queryClient.setQueryData(callKey(event.conversationId), null)
+      return
   }
 }
 
@@ -262,7 +293,10 @@ export function readUpTo(c: Conversation, lastReadSeq: number, meId: string): Co
     unread = 0
     mentions = 0
   } else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
-    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt && !m.systemEvent)
+    // 没接通的来电按算未读数（拒接的人其实不算，前端分不出来，服务器下次给的数会纠正）
+    const left = local.messages.filter(
+      (m) => m.seq > read && m.senderId !== meId && !m.deletedAt && !m.systemEvent && (!m.call || maybeMissed(m)),
+    )
     unread = left.length
     mentions = left.filter((m) => mentionsMe(m, meId)).length
   }

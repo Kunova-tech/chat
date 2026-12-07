@@ -34,6 +34,8 @@ import { GroupInfoDialog } from './GroupInfoDialog'
 import { canCreateChannel } from './listRules'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
+import { ActiveCallBar } from '../calls/ActiveCallBar'
+import { CallButtons } from '../calls/CallButtons'
 
 /** 一个会话：频道在 /t/{团队}/c/{会话}，私聊和小群在 /chat/c/{会话}，用同一个页面 */
 export function ConversationPage() {
@@ -175,8 +177,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               : c.topic || t('teams.memberCount', { count: c.memberIds.length })}
           </p>
         </div>
-        <ConversationActions conversation={c} title={title} home={home} />
+        <ConversationActions conversation={c} title={title} home={home} canCall={!inactive} canStartMeeting={!announcementOnly} />
       </header>
+      {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'channel' && <ChannelInfoDialog conversation={c} canEdit={leader} open={info} onClose={() => setInfo(false)} />}
@@ -202,7 +205,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   )
 }
 
-function ConversationActions({ conversation: c, title, home }: { conversation: Conversation; title: string; home: string }) {
+function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting }: {
+  conversation: Conversation
+  title: string
+  home: string
+  /** 和停用的人的私聊不能打电话 */
+  canCall: boolean
+  /** 公告模式的频道里只有负责人能开会（开着的会谁都能加入） */
+  canStartMeeting: boolean
+}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -241,6 +252,7 @@ function ConversationActions({ conversation: c, title, home }: { conversation: C
 
   return (
     <div className="convo-actions">
+      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} />}
       <SelectMenu
         value={notifyValue}
         options={notifyOptions}

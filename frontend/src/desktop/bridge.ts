@@ -25,6 +25,10 @@ export interface ChatDesktopBridge {
    * 旧外壳没有这个方法，网页就不画标题栏
    */
   setTitleBarTheme?(theme: 'dark' | 'light'): void
+  /** 新版外壳才有：来电时窗口不在前台，外壳弹系统通知、任务栏闪，点通知把窗口提到前台 */
+  ringing?(info: { title: string; body: string }): void
+  /** 新版外壳才有：不再响铃（接听、拒绝、对方挂断）时收掉通知和任务栏闪烁 */
+  stopRinging?(): void
   /** 新版外壳才有：整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中。旧外壳没有，网页就只看自己页面里的动静 */
   getIdle?(): Promise<DesktopIdle | null>
 }

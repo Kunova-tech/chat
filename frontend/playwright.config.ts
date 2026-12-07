@@ -19,6 +19,8 @@ export default defineConfig({
     locale: 'zh-CN',
     channel,
     trace: 'retain-on-failure',
+    // 通话测试：用假的麦克风、摄像头（测试画面和提示音），也不弹「允许使用麦克风」
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   webServer: {
     command: 'npm run dev -- --port 5173 --strictPort',

@@ -82,6 +82,13 @@
 
         <receiver android:name=".call.CallActionReceiver" android:exported="false" />
 
+        <!-- 通话中：通知栏常驻「通话中」，切到后台、锁屏时麦克风和声音不断；划掉 App 时跟着停 -->
+        <service
+            android:name=".call.OngoingCallService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="microphone|camera" />
+
         <service
             android:name=".push.FcmService"
             android:exported="false">
@@ -122,6 +129,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 来电：锁屏时直接亮屏显示来电界面 -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- 通话中切到后台不断（OngoingCallService） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <!-- 网页里拍照、录音、定位时由 Capacitor 的 WebChromeClient 向用户要权限（用到时才问） -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

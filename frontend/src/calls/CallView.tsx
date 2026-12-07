@@ -1,0 +1,342 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { JoinInfo } from '../api/types'
+import { usePeople } from '../api/users'
+import { useMobileShell } from '../app/mobile/useMobileShell'
+import { errorMessage } from '../lib/errors'
+import { isNativeApp, native } from '../native/bridge'
+import { Avatar } from '../ui/Avatar'
+import {
+  MaximizeIcon,
+  MicIcon,
+  MicOffIcon,
+  MinimizeIcon,
+  PhoneOffIcon,
+  ScreenShareIcon,
+  SpeakerIcon,
+  SwitchCameraIcon,
+  VideoIcon,
+  VideoOffIcon,
+} from '../ui/icons'
+import { tokenExpired, useCallStore } from './callStore'
+import { currentPlatform, isSecureAddress, mediaErrorMessage } from './mediaErrors'
+import { useLiveKitRoom, type CallParticipant, type LiveKitRoom, type MediaTrackHandle } from './useLiveKitRoom'
+import '../styles/calls.css'
+
+/** 调外壳：旧外壳没有这个方法、调失败都不管（Capacitor 返回 Promise，测试里的假外壳可能不返回） */
+function quietly(result: Promise<void> | void | undefined) {
+  void Promise.resolve(result).catch(() => undefined)
+}
+
+/** 同时最多显示几个视频画面，其余的人只显示头像（spec：最多 20 人、9 个画面） */
+export const MAX_VIDEO_TILES = 9
+
+/**
+ * 通话界面：全屏，或者缩小（电脑上是右下角的小窗，手机外框里是顶部一条「通话中 · 03:12」），缩小时通话不断。
+ * 挂在 AppShell 最外层，换会话、手机和电脑外框来回切都不会重新连
+ */
+export function CallView() {
+  const current = useCallStore((s) => s.current)
+  if (!current) return null
+  return <ActiveCall key={current.joinInfo.callId} joinInfo={current.joinInfo} minimized={current.minimized} />
+}
+
+/** 排画面：有人共享屏幕时屏幕占主位置；一对一是对方大、自己小；其余是网格 */
+function arrange(people: CallParticipant[]) {
+  const sharer = people.find((p) => p.screenTrack)
+  if (sharer) return { screen: sharer, main: undefined, pip: undefined, grid: people }
+  if (people.length === 2) {
+    const other = people.find((p) => !p.isLocal) ?? people[1]
+    return { screen: undefined, main: other, pip: people.find((p) => p !== other), grid: [] }
+  }
+  return { screen: undefined, main: undefined, pip: undefined, grid: people }
+}
+
+/** 哪些人的视频能显示：按顺序最多 9 个 */
+function videoAllowed(people: CallParticipant[]): Set<string> {
+  return new Set(people.filter((p) => p.videoTrack).slice(0, MAX_VIDEO_TILES).map((p) => p.userId))
+}
+
+function clock(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
+}
+
+/** 第一次连上以后过了多久（秒） */
+function useElapsed(connected: boolean): number {
+  const since = useRef<number | null>(null)
+  const [seconds, setSeconds] = useState(0)
+  // 重新连接时停一下，连回来接着按第一次连上的时间算
+  useEffect(() => {
+    if (!connected) return
+    const start = (since.current ??= Date.now())
+    const timer = setInterval(() => setSeconds(Math.max(0, Math.floor((Date.now() - start) / 1000))), 1000)
+    return () => clearInterval(timer)
+  }, [connected])
+  return seconds
+}
+
+function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: boolean }) {
+  const { t } = useTranslation()
+  const room = useLiveKitRoom(joinInfo)
+  const mobile = useMobileShell()
+  const elapsed = useElapsed(room.state === 'connected')
+  const people = usePeople(room.participants.map((p) => p.userId)).data
+  const photos = new Map((people ?? []).map((p) => [p.id, p.avatarUrl]))
+  const setMinimized = useCallStore((s) => s.setMinimized)
+  const [retryError, setRetryError] = useState<unknown>(null)
+
+  // 安卓 App：进通话时外壳开前台服务（通知栏「通话中」），离开时关掉。旧外壳没有这两个方法
+  useEffect(() => {
+    quietly(native?.callStarted?.({ video: joinInfo.kind === 'video' }))
+    return () => quietly(native?.callEnded?.())
+  }, [joinInfo.callId, joinInfo.kind])
+
+  // 安卓 App 的扬声器：视频通话一开始就外放，语音通话走听筒（和打电话一样）
+  const [speakerOn, setSpeakerOn] = useState(joinInfo.kind === 'video')
+  useEffect(() => {
+    if (joinInfo.kind === 'video') quietly(native?.setSpeaker?.({ on: true }))
+  }, [joinInfo.callId, joinInfo.kind])
+  const speaker = native?.setSpeaker
+    ? {
+        on: speakerOn,
+        toggle: () => {
+          quietly(native?.setSpeaker?.({ on: !speakerOn }))
+          setSpeakerOn(!speakerOn)
+        },
+      }
+    : undefined
+
+  const hangUp = () => {
+    room.leave()
+    void useCallStore.getState().hangUp()
+  }
+
+  // 重试：同一台设备每个通话只能 join 一次（再 join 服务器会当成换了设备），所以先用原来的入场券重连；
+  // 入场券（10 分钟）过期了才重新 join 拿新的，那时原来的连接早断了，服务器当成换设备也没关系
+  const retry = () => {
+    setRetryError(null)
+    if (tokenExpired(joinInfo.token)) void useCallStore.getState().rejoin().catch(setRetryError)
+    else room.retry()
+  }
+
+  const status = `${t('calls.inCall')} · ${clock(elapsed)}`
+  const layout = arrange(room.participants)
+  const videos = videoAllowed(room.participants)
+  const tile = (p: CallParticipant, className = '') => (
+    <PersonTile key={p.userId} person={p} showVideo={videos.has(p.userId)} photo={photos.get(p.userId)} className={className} />
+  )
+
+  if (minimized) {
+    if (mobile) {
+      return (
+        <section className="call-view is-strip" data-state={room.state} aria-label={t('calls.inCall')}>
+          <button type="button" className="call-strip" title={t('calls.backToCall')} onClick={() => setMinimized(false)}>
+            <span className="call-strip-dot" aria-hidden="true" />
+            {status}
+          </button>
+        </section>
+      )
+    }
+    const shown = layout.screen ?? layout.main ?? room.participants.find((p) => !p.isLocal) ?? room.participants[0]
+    return (
+      <section className="call-view is-mini" data-state={room.state} aria-label={t('calls.inCall')}>
+        <div className="call-mini-stage">
+          {shown && (layout.screen ? <ScreenTile person={layout.screen} /> : tile(shown))}
+        </div>
+        <div className="call-mini-bar">
+          <span className="call-mini-status">{status}</span>
+          <button
+            type="button"
+            className="icon-button icon-button-small"
+            title={t('calls.backToCall')}
+            aria-label={t('calls.backToCall')}
+            onClick={() => setMinimized(false)}
+          >
+            <MaximizeIcon width={16} height={16} />
+          </button>
+          <button type="button" className="call-control is-danger is-small" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={hangUp}>
+            <PhoneOffIcon width={16} height={16} />
+          </button>
+        </div>
+      </section>
+    )
+  }
+
+  const alone = room.state === 'connected' && room.participants.length <= 1
+  return (
+    <section className="call-view is-full" data-state={room.state} aria-label={t('calls.inCall')}>
+      <header className="call-top">
+        <span className="call-top-status">{status}</span>
+        <button
+          type="button"
+          className="icon-button"
+          title={t('calls.minimize')}
+          aria-label={t('calls.minimize')}
+          onClick={() => setMinimized(true)}
+        >
+          <MinimizeIcon />
+        </button>
+      </header>
+
+      <div className={`call-stage${layout.grid.length > 0 && !layout.screen ? ` call-grid call-grid-${gridSize(layout.grid.length)}` : ''}`}>
+        {layout.screen && (
+          <>
+            <div className="call-main">
+              <ScreenTile person={layout.screen} />
+            </div>
+            <div className="call-strip-row">{layout.grid.map((p) => tile(p))}</div>
+          </>
+        )}
+        {layout.main && <div className="call-main">{tile(layout.main)}</div>}
+        {layout.pip && <div className="call-pip">{tile(layout.pip)}</div>}
+        {!layout.screen && layout.grid.map((p) => tile(p))}
+      </div>
+
+      <RoomStatus room={room} alone={alone} retryError={retryError} onRetry={retry} />
+      {room.mediaError ? (
+        <p className="call-media-error" role="alert">
+          {mediaErrorMessage(room.mediaError, currentPlatform(), isSecureAddress())}
+        </p>
+      ) : null}
+
+      <Controls room={room} phone={mobile || isNativeApp} speaker={speaker} onHangUp={hangUp} />
+    </section>
+  )
+}
+
+/** 网格几列：按人数取一个接近正方形的排法 */
+function gridSize(count: number): number {
+  if (count <= 1) return 1
+  if (count <= 4) return 2
+  if (count <= 9) return 3
+  return 4
+}
+
+function RoomStatus({ room, alone, retryError, onRetry }: { room: LiveKitRoom; alone: boolean; retryError: unknown; onRetry: () => void }) {
+  const { t } = useTranslation()
+  if (room.state === 'failed') {
+    return (
+      <div className="call-status is-failed" role="alert">
+        <span>{t('calls.failed')}</span>
+        {retryError ? <span className="call-status-detail">{errorMessage(retryError, t)}</span> : null}
+        <button type="button" className="btn btn-primary" onClick={onRetry}>
+          {t('calls.retry')}
+        </button>
+      </div>
+    )
+  }
+  if (room.state === 'reconnecting') {
+    return (
+      <div className="call-status" role="status">
+        {t('calls.reconnecting')}
+      </div>
+    )
+  }
+  if (room.state === 'connecting') {
+    return (
+      <div className="call-status" role="status">
+        {t('calls.connecting')}
+      </div>
+    )
+  }
+  return alone ? <div className="call-status is-quiet">{t('calls.waiting')}</div> : null
+}
+
+function Controls({ room, phone, speaker, onHangUp }: {
+  room: LiveKitRoom
+  phone: boolean
+  speaker?: { on: boolean; toggle: () => void }
+  onHangUp: () => void
+}) {
+  const { t } = useTranslation()
+  const ready = room.state === 'connected'
+  const control = (label: string, icon: ReactNode, onClick: () => void, on = false) => (
+    <button type="button" className={`call-control${on ? ' is-on' : ''}`} aria-label={label} title={label} disabled={!ready} onClick={onClick}>
+      {icon}
+    </button>
+  )
+  return (
+    <div className="call-controls" role="toolbar" aria-label={t('calls.inCall')}>
+      {control(room.micOn ? t('calls.mute') : t('calls.unmute'), room.micOn ? <MicIcon /> : <MicOffIcon />, room.toggleMic, !room.micOn)}
+      {control(room.camOn ? t('calls.cameraOff') : t('calls.cameraOn'), room.camOn ? <VideoIcon /> : <VideoOffIcon />, room.toggleCam, room.camOn)}
+      {/* 手机上换前后摄像头；共享屏幕只有电脑上有（手机要额外的系统权限，以后再说） */}
+      {phone
+        ? control(t('calls.switchCamera'), <SwitchCameraIcon />, room.switchCamera)
+        : control(room.sharing ? t('calls.stopShare') : t('calls.shareScreen'), <ScreenShareIcon />, room.toggleShare, room.sharing)}
+      {/* 只有安卓 App 能切听筒和扬声器（浏览器里由系统决定） */}
+      {speaker && (
+        <button
+          type="button"
+          className={`call-control${speaker.on ? ' is-on' : ''}`}
+          aria-label={t('calls.speaker')}
+          aria-pressed={speaker.on}
+          title={t('calls.speaker')}
+          onClick={speaker.toggle}
+        >
+          <SpeakerIcon />
+        </button>
+      )}
+      <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
+        <PhoneOffIcon />
+      </button>
+    </div>
+  )
+}
+
+function PersonTile({ person: p, showVideo, photo, className }: {
+  person: CallParticipant
+  showVideo: boolean
+  photo?: string | null
+  className?: string
+}) {
+  const { t } = useTranslation()
+  const name = p.isLocal ? t('calls.you') : p.name
+  const classes = ['call-tile', p.speaking && 'is-speaking', className].filter(Boolean).join(' ')
+  return (
+    <div className={classes} data-user={p.userId}>
+      {showVideo && p.videoTrack ? (
+        <TrackVideo track={p.videoTrack} mirror={p.isLocal} />
+      ) : (
+        <span className="call-tile-avatar">
+          <Avatar name={p.name} seed={p.userId} size={72} src={photo} />
+        </span>
+      )}
+      <span className="call-tile-name name-clip" title={name}>
+        {name}
+      </span>
+    </div>
+  )
+}
+
+function ScreenTile({ person: p }: { person: CallParticipant }) {
+  const { t } = useTranslation()
+  const label = t('calls.screenOf', { name: p.isLocal ? t('calls.you') : p.name })
+  return (
+    <div className="call-tile call-screen" data-screen={p.userId}>
+      {p.screenTrack && <TrackVideo track={p.screenTrack} contain />}
+      <span className="call-tile-name name-clip" title={label}>
+        {label}
+      </span>
+    </div>
+  )
+}
+
+/** 把画面接到 <video> 上；画面换了或者卸载时取下来 */
+function TrackVideo({ track, mirror = false, contain = false }: { track: MediaTrackHandle; mirror?: boolean; contain?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    track.attach(element)
+    return () => {
+      track.detach(element)
+    }
+  }, [track])
+  const classes = ['call-video', mirror && 'is-mirrored', contain && 'is-contain'].filter(Boolean).join(' ')
+  // 声音另外放（useLiveKitRoom 里的 <audio>），这里静音
+  return <video ref={ref} className={classes} autoPlay playsInline muted />
+}

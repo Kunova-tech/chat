@@ -54,6 +54,12 @@ tags:
   - name: notifications
     description: |
       浏览器推送（Web Push + VAPID，内容加密）和免打扰。推送内容格式见 docs/events.md「浏览器推送」，规则见 ADR-0016。
+  - name: calls
+    description: |
+      语音、视频通话和频道里开会（ADR-0022）。音视频走自建的 LiveKit 服务器，这里只发入场券、记状态。
+      私聊、小群发起时其他成员响铃；频道里发起就是开会，不响铃。一个会话同时只有一个进行中的通话，最多 20 人。
+      权限和会话一样：不是成员 404 conversation_not_found，频道所在团队的成员只是没进这个频道 403 not_member。
+      状态变化经 WebSocket 推送（docs/events.md 的 call.*），结束后会话里多一条通话记录消息（Message.call）。
 
 paths:
   /actuator/health:
@@ -1499,12 +1505,113 @@ paths:
                   enum: [online, away]
               example: { "4f0c2b6e-1d2a-4c3b-9e8f-0a1b2c3d4e5f": "away" }
 
+  /api/conversations/{conversationId}/calls:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [calls]
+      summary: |
+        发起通话，拿到进房间的入场券。会话里已经有进行中的通话就加入它（拿到的是那个通话，kind 也是它的）。
+        私聊、小群里其他成员开始响铃（30 秒没接算未接）；频道里不看 kind，一律是会议（meeting），不响铃。
+        公告模式（postPolicy = leaders）的频道里只有负责人能开会，别人 403 announcement_only；会已经开着时谁都能加入
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartCallRequest" }
+      responses:
+        "200":
+          description: 已发起或已加入
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JoinInfo" }
+        "400": { description: "validation_failed：私聊、小群的 kind 不是 voice / video" }
+        "403": { description: "not_member；announcement_only：公告模式的频道里不是负责人，又没有开着的会议可加入" }
+        "404": { description: conversation_not_found }
+        "409": { description: "call_full：已有的通话里已经有 20 人" }
+        "503": { description: "calls_unavailable：服务器还没配 LiveKit（LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET 有空的）" }
+
+  /api/conversations/{conversationId}/calls/active:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    get:
+      tags: [calls]
+      summary: 会话里进行中的通话（打开会话、断线重连后用它恢复「正在通话」的提示）
+      responses:
+        "200":
+          description: 有进行中的通话
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActiveCall" }
+        "204": { description: 没有进行中的通话 }
+        "403": { description: not_member }
+        "404": { description: conversation_not_found }
+
+  /api/calls/{callId}/join:
+    parameters: [{ $ref: "#/components/parameters/CallId" }]
+    post:
+      tags: [calls]
+      summary: |
+        接听或加入通话，拿到入场券。正在响铃时，自己的其他设备停止响铃（call.stopRinging reason=elsewhere）。
+        已经在里面再调一次（比如换了设备）只是再拿一张入场券，不算多一个人
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JoinInfo" }
+        "403": { description: not_member }
+        "404": { description: "call_not_found：没有这个通话；conversation_not_found：不是会话成员" }
+        "409": { description: "call_full：里面已经有 20 人" }
+        "410": { description: "call_ended：通话已经结束" }
+        "503": { description: "calls_unavailable：服务器还没配 LiveKit" }
+
+  /api/calls/{callId}/decline:
+    parameters: [{ $ref: "#/components/parameters/CallId" }]
+    post:
+      tags: [calls]
+      summary: |
+        拒接：自己所有设备停止响铃。私聊里被叫拒绝，通话结束（记录 endReason=declined）；小群里没人接通、也没人在响了就结束。
+        不在响铃（已经接了、已经处理过、通话已结束）时什么都不做，照样 204。拒接不算未接，记录对他不算未读
+      responses:
+        "204": { description: 已处理 }
+        "403": { description: not_member }
+        "404": { description: "call_not_found / conversation_not_found" }
+
+  /api/calls/{callId}/leave:
+    parameters: [{ $ref: "#/components/parameters/CallId" }]
+    post:
+      tags: [calls]
+      summary: |
+        离开通话（挂断）。主叫在没人接通之前离开 = 取消（还在响的人停止响铃，记录 endReason=cancelled）；
+        房间里没人了通话就结束。不在里面时什么都不做，照样 204
+      responses:
+        "204": { description: 已处理 }
+        "403": { description: not_member }
+        "404": { description: "call_not_found / conversation_not_found" }
+
+  /api/livekit/webhook:
+    post:
+      tags: [calls]
+      summary: |
+        LiveKit 服务器发来的事件（participant_joined、participant_left、room_finished；别的忽略）。不用登录、不要 X-XSRF-TOKEN，
+        靠 Authorization 头里 LiveKit 用同一对密钥签的 JWT（里面的 sha256 等于请求体的哈希）认人。
+        房间名就是 callId，参与者的 identity 就是用户 id。同一个人的不同连接按参与者的 sid 区分（换设备时旧连接的 left 不算离开）；重复、乱序（按 sid 和事件里的 createdAt 判断）、找不到通话都回 200，不改任何东西
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/webhook+json:
+            schema: { type: object }
+      responses:
+        "200": { description: 已收到 }
+        "401": { description: 签名不对（没有 Authorization、密钥不对、过期、请求体被改过） }
+
 components:
   parameters:
     ConversationId: { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
     MessageId: { name: messageId, in: path, required: true, schema: { type: string, format: uuid } }
     AttachmentId: { name: attachmentId, in: path, required: true, schema: { type: string, format: uuid } }
     TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
+    CallId: { name: callId, in: path, required: true, schema: { type: string, format: uuid } }
     ApplicationId:
       name: applicationId
       in: path
@@ -1907,6 +2014,52 @@ components:
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
                 userId: { type: string, format: uuid, description: 只有 member_joined、member_left 才有：加入或离开的人 }
         createdAt: { type: string, format: date-time }
+        call:
+          oneOf:
+            - $ref: "#/components/schemas/CallInfo"
+            - type: "null"
+          description: 通话记录消息才有（body 为空字符串）；普通消息为 null。通话记录不能编辑、撤回、加表情（400 call_record_readonly），也不出现在搜索里
+
+    CallInfo:
+      type: object
+      required: [callId, kind, callerId, answered, endReason, durationSeconds, participantCount]
+      properties:
+        callId: { type: string, format: uuid }
+        kind: { type: string, enum: [voice, video, meeting] }
+        callerId: { type: string, format: uuid }
+        answered: { type: boolean }
+        endReason: { type: string, enum: [completed, missed, declined, cancelled] }
+        durationSeconds: { type: integer }
+        participantCount: { type: integer }
+
+    StartCallRequest:
+      type: object
+      properties:
+        kind: { type: string, enum: [voice, video], description: 私聊、小群必填；频道里不看 }
+
+    JoinInfo:
+      type: object
+      required: [callId, conversationId, kind, livekitUrl, token]
+      properties:
+        callId: { type: string, format: uuid, description: 也是 LiveKit 的房间名 }
+        conversationId: { type: string, format: uuid }
+        kind: { type: string, enum: [voice, video, meeting] }
+        livekitUrl: { type: string, description: 浏览器连 LiveKit 的地址（ws:// 或 wss://） }
+        token: { type: string, description: LiveKit 入场券（JWT），10 分钟内有效，只能进这个房间 }
+
+    ActiveCall:
+      type: object
+      required: [callId, conversationId, kind, startedBy, startedAt, participantIds]
+      properties:
+        callId: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        kind: { type: string, enum: [voice, video, meeting] }
+        startedBy: { type: string, format: uuid }
+        startedAt: { type: string, format: date-time }
+        participantIds:
+          type: array
+          description: 现在在通话里的人（主叫发起后就算在里面）
+          items: { type: string, format: uuid }
 
     Attachment:
       type: object

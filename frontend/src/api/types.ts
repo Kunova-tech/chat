@@ -158,8 +158,42 @@ export interface Message {
   editedAt: string | null
   deletedAt: string | null
   createdAt: string
+  /** 通话记录；普通消息是 null（旧数据里可能没有这个字段） */
+  call?: CallInfo | null
   /** 系统消息（改群名、改频道、成员进出）才有；body 是空的，senderId 是操作的人（成员进出时就是那个人）。普通消息是 null 或没有这个字段 */
   systemEvent?: SystemEvent | null
+}
+
+export type CallKind = 'voice' | 'video' | 'meeting'
+
+/** 通话记录（Message.call） */
+export interface CallInfo {
+  callId: string
+  kind: CallKind
+  callerId: string
+  answered: boolean
+  endReason: 'completed' | 'missed' | 'declined' | 'cancelled'
+  durationSeconds: number
+  participantCount: number
+}
+
+/** 进通话房间的入场券 */
+export interface JoinInfo {
+  callId: string
+  conversationId: string
+  kind: CallKind
+  livekitUrl: string
+  token: string
+}
+
+/** 会话里进行中的通话 */
+export interface ActiveCall {
+  callId: string
+  conversationId: string
+  kind: CallKind
+  startedBy: string
+  startedAt: string
+  participantIds: string[]
 }
 
 /** 按 type 分开画；以后可能加新的 type，不认识的不显示 */
@@ -207,6 +241,10 @@ export type RealtimeEvent =
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
+  | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
+  | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }
+  | { type: 'call.stopRinging'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; reason: string } }
+  | { type: 'call.ended'; conversationId: string; seq: null; occurredAt: string; data: { callId: string } }
 
 /** 该提醒你的新消息（规则和浏览器推送一样，由服务器算好）。桌面版用它弹系统通知 */
 export interface NotificationNotice {

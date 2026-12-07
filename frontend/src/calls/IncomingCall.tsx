@@ -1,0 +1,126 @@
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { desktop } from '../desktop/bridge'
+import { usePeople } from '../api/users'
+import { isNativeApp } from '../native/bridge'
+import { Avatar } from '../ui/Avatar'
+import { useCallStore } from './callStore'
+import { startRingtone, stopRingtone } from './ringtone'
+import { useIsHidden } from './useIsHidden'
+import '../styles/calls.css'
+
+/** 这个 <dialog> 是不是用模态方式开着的；浏览器不认 :modal 时当它是 */
+function isModal(dialog: Element) {
+  try {
+    return dialog.matches(':modal')
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 摆放来电窗口。平时是不挡操作的小窗（非模态 <dialog>）；页面上开着别的模态框（群资料、设置……）时，
+ * 模态框外面的东西都点不了，这时来电窗口也用模态方式打开，叠在它上面。那个模态框关了再变回小窗
+ */
+function placeIncoming(dialog: HTMLDialogElement, modal: { current: boolean }) {
+  const otherModal = Array.from(document.querySelectorAll('dialog[open]')).some((d) => d !== dialog && isModal(d))
+  if (otherModal === modal.current && dialog.open) return
+  if (dialog.open) dialog.close?.()
+  modal.current = otherModal
+  if (otherModal && dialog.showModal) dialog.showModal()
+  else if (dialog.show) dialog.show()
+  else dialog.setAttribute('open', '')
+}
+
+/**
+ * 来电提醒：有人打进来时弹出，放铃声，可以接听或拒绝。
+ * 在安卓 App 里页面在后台时什么都不做：那时由外壳弹系统来电界面，网页再响就重复了
+ */
+export function IncomingCall() {
+  const { t } = useTranslation()
+  const incoming = useCallStore((s) => s.incoming)
+  const busy = useCallStore((s) => s.current !== null)
+  const accepting = useCallStore((s) => s.accepting !== null)
+  const hidden = useIsHidden()
+  const silent = isNativeApp && hidden
+  const caller = usePeople(incoming ? [incoming.callerId] : []).data?.find((p) => p.id === incoming?.callerId)
+
+  const ringing = incoming !== null && !silent
+  useEffect(() => {
+    if (!ringing) return
+    startRingtone()
+    return stopRingtone
+  }, [ringing])
+
+  // 打开来电窗口；响铃期间有模态框打开或关上时重新摆放
+  const ref = useRef<HTMLDialogElement>(null)
+  const modal = useRef(false)
+  useEffect(() => {
+    const dialog = ref.current
+    if (!ringing || !dialog) return
+    modal.current = false
+    const place = () => placeIncoming(dialog, modal)
+    place()
+    const observer = new MutationObserver(place)
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] })
+    return () => observer.disconnect()
+  }, [ringing])
+
+  const name = caller?.displayName ?? '…'
+  const kind = incoming?.kind
+  // 桌面版窗口不在前台：让外壳弹系统通知、任务栏闪（旧外壳没有这个方法）。一次来电只发一次：
+  // 等 0.8 秒让来电人的名字加载出来，还没有就用不带名字的标题，免得通知上写「… 来电」。铃声照常响
+  const latest = useRef({ caller: caller?.displayName, kind })
+  useEffect(() => {
+    latest.current = { caller: caller?.displayName, kind }
+  })
+  useEffect(() => {
+    if (!ringing || !desktop?.ringing || document.hasFocus()) return
+    let sent = false
+    const timer = setTimeout(() => {
+      const { caller: who, kind: k } = latest.current
+      sent = true
+      desktop?.ringing?.({
+        title: who ? t('calls.incoming', { name: who }) : t('calls.incomingUnknown'),
+        body: k === 'video' ? t('calls.videoCall') : t('calls.voiceCall'),
+      })
+    }, 800)
+    return () => {
+      clearTimeout(timer)
+      if (sent) desktop?.stopRinging?.()
+    }
+  }, [ringing, t])
+
+  if (!incoming || silent) return null
+  return (
+    // Esc 不关：关了窗口铃声还在响，要拒绝就点「拒绝」
+    <dialog ref={ref} className="incoming-call" role="alertdialog" aria-label={t('calls.incoming', { name })}
+      onCancel={(e) => e.preventDefault()}>
+      <Avatar name={name} seed={incoming.callerId} size={44} src={caller?.avatarUrl} />
+      <div className="incoming-call-text">
+        <span className="incoming-call-name name-clip">{t('calls.incoming', { name })}</span>
+        <span className="incoming-call-kind">
+          {busy ? t('calls.busy') : incoming.kind === 'video' ? t('calls.videoCall') : t('calls.voiceCall')}
+        </span>
+      </div>
+      <div className="incoming-call-actions">
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={accepting}
+          onClick={() => void useCallStore.getState().decline()}
+        >
+          {t('calls.decline')}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={accepting}
+          onClick={() => void useCallStore.getState().accept()}
+        >
+          {t('calls.accept')}
+        </button>
+      </div>
+    </dialog>
+  )
+}

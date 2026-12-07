@@ -251,9 +251,11 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
       !newDay &&
       !unreadStart &&
       previous.senderId === m.senderId &&
-      // 撤回的消息是居中的一行字，前后的消息都重新显示头像和名字
+      // 撤回的消息、通话记录、系统消息是居中的一行，前后的消息都重新显示头像和名字
       previous.deletedAt === null &&
       m.deletedAt === null &&
+      !previous.call &&
+      !m.call &&
       !previous.systemEvent &&
       !m.systemEvent &&
       new Date(m.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_WINDOW_MS
@@ -265,6 +267,7 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
         members={members}
         active={activeId === m.id}
         onActivate={setActiveId}
+        conversationType={c.type}
         canReply={canPost}
       />,
     )

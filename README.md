@@ -14,7 +14,7 @@
 | `frontend/` | React · TypeScript · Vite · PWA |
 | `desktop/` | Electron 外壳：托盘、开机启动、原生通知、自动更新 |
 | `mobile/` | 安卓 App（Capacitor 外壳）：推送、打开时验证身份、分享进来、链接进 App、自己更新，见 [mobile/README.md](mobile/README.md) |
-| `deploy/` | Docker Compose、Caddy、备份脚本 |
+| `deploy/` | Docker Compose、Caddy、LiveKit（通话）配置、备份脚本 |
 | `docs/` | 架构说明、ADR、接口契约、事件格式、运维手册 |
 
 ## 本地跑起来

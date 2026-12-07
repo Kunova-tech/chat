@@ -1,0 +1,38 @@
+// 麦克风、摄像头打不开时给用户看的话：说清楚是什么问题、在哪里改
+import { isDesktopApp } from '../desktop/bridge'
+import i18n from '../i18n'
+import { isNativeApp } from '../native/bridge'
+
+export type MediaPlatform = 'browser' | 'desktop' | 'android'
+
+/** 现在在哪里打开的：安卓 App、桌面版还是普通浏览器（权限在不同的地方改） */
+export function currentPlatform(): MediaPlatform {
+  return isNativeApp ? 'android' : isDesktopApp ? 'desktop' : 'browser'
+}
+
+/**
+ * 局域网 IP 这类不安全的地址上浏览器根本不给麦克风（没有 navigator.mediaDevices），这时不管什么错都说这个。
+ * jsdom 等环境没有 isSecureContext，当成安全的
+ */
+export function isSecureAddress(): boolean {
+  return (globalThis as { isSecureContext?: boolean }).isSecureContext !== false
+}
+
+export function mediaErrorMessage(error: unknown, platform: MediaPlatform, secure: boolean): string {
+  const t = i18n.t.bind(i18n)
+  if (!secure) return t('calls.insecure')
+  const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return t(`calls.denied.${platform}`)
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return t('calls.noDevice')
+    case 'NotReadableError':
+    case 'AbortError':
+      return t('calls.deviceBusy')
+    default:
+      return t('calls.mediaFailed')
+  }
+}

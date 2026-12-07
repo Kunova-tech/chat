@@ -9,8 +9,10 @@ import android.view.View;
 import android.view.Window;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import app.chat.mobile.call.CallAudio;
 import app.chat.mobile.call.CallPayload;
 import app.chat.mobile.call.IncomingCall;
+import app.chat.mobile.call.OngoingCallService;
 import app.chat.mobile.lock.AppLock;
 import app.chat.mobile.push.MessageNotifications;
 import app.chat.mobile.push.PushData;
@@ -169,7 +171,7 @@ public class ChatShellPlugin extends Plugin {
 
     /**
      * 来电接听 / 拒绝：告诉网页（call 事件）。网页还没加载好时 Capacitor 先存着（冷启动点接听也收得到）；
-     * 拒绝时 App 没开就算了（后端发来电是项目 3 的事）
+     * 拒绝时 App 没开就算了（外壳已经自己告诉后端，见 CallDecline）
      */
     public static void onCall(String action, String callId, String conversationId) {
         ChatShellPlugin plugin = current.get();
@@ -192,8 +194,30 @@ public class ChatShellPlugin extends Plugin {
         }
         String name = call.getString("callerName", "");
         int delay = Math.max(0, Math.min(call.getInt("delaySeconds", 5), 60));
-        CallPayload payload = new CallPayload("debug-" + System.currentTimeMillis(), "debug", name == null ? "" : name, null);
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> IncomingCall.show(getContext(), payload), delay * 1000L);
+        CallPayload payload = new CallPayload(IncomingCall.DEBUG_PREFIX + System.currentTimeMillis(), "debug", name == null ? "" : name, null);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> IncomingCall.showNow(getContext(), payload), delay * 1000L);
+        call.resolve();
+    }
+
+    /** 网页进了通话：开前台服务（通知栏「通话中」），切到后台、锁屏时通话不断 */
+    @PluginMethod
+    public void callStarted(PluginCall call) {
+        OngoingCallService.start(getContext(), Boolean.TRUE.equals(call.getBoolean("video", false)));
+        call.resolve();
+    }
+
+    /** 网页离开了通话：关前台服务，声音还原 */
+    @PluginMethod
+    public void callEnded(PluginCall call) {
+        OngoingCallService.stop(getContext());
+        CallAudio.reset(getContext());
+        call.resolve();
+    }
+
+    /** 通话界面的「扬声器」按钮：{ on } */
+    @PluginMethod
+    public void setSpeaker(PluginCall call) {
+        CallAudio.setSpeaker(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
         call.resolve();
     }
 

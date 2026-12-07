@@ -1,0 +1,112 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JoinInfo } from '../api/types'
+
+// 假的 livekit-client：记下每个 Room 连了哪里、开了什么
+const lk = vi.hoisted(() => {
+  type Handler = (...args: unknown[]) => void
+  class FakeLocal {
+    identity = 'me'
+    name = 'Me'
+    isSpeaking = false
+    isMicrophoneEnabled = false
+    isCameraEnabled = false
+    isScreenShareEnabled = false
+    getTrackPublication = () => undefined
+    setMicrophoneEnabled = vi.fn(async (on: boolean) => {
+      this.isMicrophoneEnabled = on
+    })
+    setCameraEnabled = vi.fn(async (on: boolean) => {
+      this.isCameraEnabled = on
+    })
+    setScreenShareEnabled = vi.fn(async () => undefined)
+  }
+  class FakeRoom {
+    static all: FakeRoom[] = []
+    handlers = new Map<string, Handler[]>()
+    localParticipant = new FakeLocal()
+    remoteParticipants = new Map()
+    connect = vi.fn(async (_url: string, _token: string) => undefined)
+    disconnect = vi.fn(async () => undefined)
+    startAudio = vi.fn(async () => undefined)
+    constructor() {
+      FakeRoom.all.push(this)
+    }
+    on(event: string, fn: Handler) {
+      this.handlers.set(event, [...(this.handlers.get(event) ?? []), fn])
+      return this
+    }
+    emit(event: string, ...args: unknown[]) {
+      this.handlers.get(event)?.forEach((fn) => fn(...args))
+    }
+  }
+  return { FakeRoom }
+})
+
+vi.mock('livekit-client', () => ({
+  Room: lk.FakeRoom,
+  RoomEvent: new Proxy({}, { get: (_, name) => String(name) }),
+  Track: { Source: { Camera: 'camera', ScreenShare: 'screen_share' }, Kind: { Audio: 'audio' } },
+  DisconnectReason: { ROOM_DELETED: 5, PARTICIPANT_REMOVED: 4, DUPLICATE_IDENTITY: 2 },
+}))
+vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
+
+import { joinCall } from '../api/calls'
+import { useCallStore } from './callStore'
+import { useLiveKitRoom } from './useLiveKitRoom'
+
+const info = (kind: JoinInfo['kind']): JoinInfo => ({ callId: 'k1', conversationId: 'c1', kind, livekitUrl: 'ws://localhost:7880', token: 'tok' })
+
+beforeEach(() => {
+  lk.FakeRoom.all = []
+  vi.clearAllMocks()
+})
+
+describe('useLiveKitRoom', () => {
+  it('connects once with the join ticket, voice only turns on the microphone', async () => {
+    const { result, rerender } = renderHook(() => useLiveKitRoom(info('voice')))
+    expect(result.current.state).toBe('connecting')
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    rerender()
+    expect(lk.FakeRoom.all).toHaveLength(1)
+    const room = lk.FakeRoom.all[0]!
+    expect(room.connect).toHaveBeenCalledWith('ws://localhost:7880', 'tok')
+    await waitFor(() => expect(result.current.micOn).toBe(true))
+    expect(room.localParticipant.setCameraEnabled).not.toHaveBeenCalled()
+    expect(result.current.participants.map((p) => p.userId)).toEqual(['me'])
+  })
+
+  it('a video call turns the camera on as well', async () => {
+    const { result } = renderHook(() => useLiveKitRoom(info('video')))
+    await waitFor(() => expect(result.current.camOn).toBe(true))
+  })
+
+  it('a dropped connection is failed; retry reconnects with the same ticket and never joins again', async () => {
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    act(() => lk.FakeRoom.all[0]!.emit('Disconnected', undefined))
+    expect(result.current.state).toBe('failed')
+    act(() => result.current.retry())
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    expect(lk.FakeRoom.all).toHaveLength(2)
+    expect(lk.FakeRoom.all[1]!.connect).toHaveBeenCalledWith('ws://localhost:7880', 'tok')
+    expect(joinCall).not.toHaveBeenCalled()
+  })
+
+  it('the room being deleted closes the call screen without leaving', async () => {
+    useCallStore.setState({ current: { joinInfo: info('voice'), minimized: false } })
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    act(() => lk.FakeRoom.all[0]!.emit('Disconnected', 5))
+    expect(useCallStore.getState().current).toBeNull()
+  })
+
+  it('leave disconnects without turning into failed', async () => {
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    act(() => result.current.leave())
+    act(() => lk.FakeRoom.all[0]!.emit('Disconnected', 1))
+    expect(lk.FakeRoom.all[0]!.disconnect).toHaveBeenCalled()
+    expect(result.current.state).toBe('connected')
+  })
+})

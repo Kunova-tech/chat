@@ -82,6 +82,14 @@ chat:
   avatars:
     # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
     root: ${CHAT_AVATARS_ROOT:./data/avatars}
+  livekit:
+    # 通话用的 LiveKit 服务器（浏览器连的地址）和密钥对。本地开发用 deploy/livekit.dev.yaml 里的 devkey；
+    # 正式环境一定要设成自己的：LIVEKIT_URL（wss://…）、LIVEKIT_API_KEY、LIVEKIT_API_SECRET，密钥不进仓库
+    url: ${LIVEKIT_URL:ws://localhost:7880}
+    api-key: ${LIVEKIT_API_KEY:devkey}
+    api-secret: ${LIVEKIT_API_SECRET:secret}
+    # 后端问 LiveKit 房间情况（RoomService）用的地址。不设时由上面的 url 换成 http(s)；正式环境是容器网络里的 http://livekit:7880
+    api-url: ${LIVEKIT_API_URL:}
   push:
     # 浏览器推送的 VAPID 密钥（base64url）。正式环境一定要设，换了密钥所有人要重新打开通知。
     # 没设时自动生成存进 key-file，本地开发用

@@ -12,6 +12,10 @@ public class FcmService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
+        if ("call_cancel".equals(message.getData().get("type"))) {
+            IncomingCall.cancel(this, message.getData().get("callId"));
+            return;
+        }
         if ("call".equals(message.getData().get("type"))) {
             IncomingCall.show(this, CallPayload.parse(message.getData()));
             return;

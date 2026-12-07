@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useMe } from '../../api/account'
 import type { Team } from '../../api/types'
+import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
 import { Avatar } from '../../ui/Avatar'
 import { ArrowLeftIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
@@ -34,6 +35,7 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
         <Outlet context={current} />
       </main>
       {screen.kind === 'tab' && <TabBar teams={teams} active={screen.tab} />}
+      <IncomingCall />
       <MeDrawer open={menuOpen} onClose={() => setMenuOpen(false)} />
     </div>
   )

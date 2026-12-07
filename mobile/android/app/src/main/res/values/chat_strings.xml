@@ -12,6 +12,10 @@
     <string name="call_accept">Answer</string>
     <string name="call_decline">Decline</string>
     <string name="call_someone">Someone</string>
+    <string name="call_incoming_video">Incoming video call</string>
+    <string name="channel_ongoing_call">Ongoing call</string>
+    <string name="call_ongoing">In a call</string>
+    <string name="call_ongoing_hint">Tap to go back to the call</string>
     <string name="update_title">A new version is available</string>
     <string name="update_message">Version %1$s is ready to install.</string>
     <string name="update_now">Update</string>

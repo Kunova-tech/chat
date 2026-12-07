@@ -34,5 +34,13 @@ services:
     ports: ["127.0.0.1:8081:8080"]
     depends_on: [postgres]
 
+  # 通话用的音视频服务器（LiveKit），配置见 livekit.dev.yaml；7880 信令、7881 TCP 备用、7882/udp 音视频
+  livekit:
+    image: livekit/livekit-server:v1.9.0
+    command: --config /etc/livekit.yaml
+    ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
+    volumes: [./livekit.dev.yaml:/etc/livekit.yaml:ro]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
 volumes:
   pgdata:

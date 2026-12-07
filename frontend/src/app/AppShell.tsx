@@ -6,6 +6,8 @@ import { useTeams } from '../api/teams'
 import type { Team } from '../api/types'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
+import { CallView } from '../calls/CallView'
+import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, ConversationList } from '../chat/ConversationList'
@@ -56,25 +58,32 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
 
-  // 手机（窄屏且不是桌面版）：换成 Teams 手机版那样的外框
-  if (mobile) return <MobileShell teams={teams.data ?? []} current={current} />
-
   const hasSidebar = inChats || current !== undefined
   return (
-    <div className={`app${hasSidebar ? '' : ' app-no-team'}`}>
-      <Rail teams={teams.data ?? []} currentId={teamId} inChats={inChats} />
-      {inChats && <ChatsSidebar />}
-      {current && <TeamSidebar team={current} />}
-      <main className="app-main" id="main">
-        <UpdateBanner />
-        <ConnectionBanner />
-        {current && <TeamTabs team={current} />}
-        <Outlet context={current} />
-      </main>
-      <span className="visually-hidden" aria-live="polite">
-        {current?.name ?? (inChats ? t('chats.title') : '')}
-      </span>
-    </div>
+    <>
+      {mobile ? (
+        // 手机（窄屏且不是桌面版）：换成 Teams 手机版那样的外框
+        <MobileShell teams={teams.data ?? []} current={current} />
+      ) : (
+        <div className={`app${hasSidebar ? '' : ' app-no-team'}`}>
+          <Rail teams={teams.data ?? []} currentId={teamId} inChats={inChats} />
+          {inChats && <ChatsSidebar />}
+          {current && <TeamSidebar team={current} />}
+          <main className="app-main" id="main">
+            <UpdateBanner />
+            <ConnectionBanner />
+            {current && <TeamTabs team={current} />}
+            <Outlet context={current} />
+          </main>
+          <IncomingCall />
+          <span className="visually-hidden" aria-live="polite">
+            {current?.name ?? (inChats ? t('chats.title') : '')}
+          </span>
+        </div>
+      )}
+      {/* 通话界面挂在两种外框外面：窗口拉宽拉窄、换外框时通话不断线 */}
+      <CallView />
+    </>
   )
 }
 

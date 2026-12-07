@@ -59,6 +59,13 @@ services:
       PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
       # 第一个管理员的真名（要新建账号时必填）
       PLATFORM_ADMIN_NAME: ${PLATFORM_ADMIN_NAME:-}
+      # 通话（LiveKit，docs/runbook.md「通话（LiveKit）」）。没设时都是空：应用照常启动，只是发起通话回 503 calls_unavailable。
+      # 不能省掉这三行：不传的话后端会用开发用的 devkey，prod 配置会拒绝启动
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      # 后端在容器网络里直接问 livekit 房间里还有没有人（漏了 webhook 的通话靠它结束），不绕公网
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files
@@ -67,6 +74,25 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
+
+  # 通话用的音视频服务器。app 不依赖它（也不用 depends_on 指向它）：它起不来、或者 .env 里还没填密钥时，聊天照常用。
+  # 7880 信令只在容器网络里，由 Traefik 转（compose.traefik.yml）；下面几个主机端口要在服务器和 Hostinger 的防火墙放行
+  livekit:
+    image: livekit/livekit-server:v1.9.0
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    environment:
+      # 密钥不写进 livekit.yaml；这对值也要给 app（上面的 LIVEKIT_API_KEY / LIVEKIT_API_SECRET）
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
+      LIVEKIT_WEBHOOK_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_TURN_DOMAIN: turn.${DOMAIN}
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+      - "3478:3478/udp"
+      # TURN 转发媒体的端口段（livekit.yaml 的 relay_range）。TURN over TLS 的 5349 不发布，只在容器网络里给 Traefik 连
+      - "50000-50019:50000-50019/udp"
+    volumes: [./livekit.yaml:/etc/livekit.yaml:ro]
 
   postgres:
     image: postgres:18-alpine

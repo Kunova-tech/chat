@@ -2,6 +2,9 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  desktopCapturer,
+  type DesktopCapturerSource,
+  type IpcMainEvent,
   ipcMain,
   Menu,
   nativeImage,
@@ -16,11 +19,13 @@ import { autoUpdater } from 'electron-updater'
 import { createLockTracker } from './idle'
 import fs from 'node:fs'
 import path from 'node:path'
+import { orderSources, pickedSource } from './picker'
 import {
   inviteUrlFromDeepLink,
   isAppUrl,
   isBadgeDataUrl,
   isNoticeIconDataUrl,
+  isPermissionAllowed,
   isSafeExternalUrl,
   resolveAppUrl,
   safeAppPath,
@@ -58,6 +63,10 @@ const text = {
   quit: () => (zh() ? '退出' : 'Quit'),
   updated: () => (zh() ? '新版本已下载' : 'Update downloaded'),
   updatedBody: () => (zh() ? '下次打开时自动更新，也可以在托盘菜单里「重启并更新」。' : 'It installs next time you open Chat, or choose “Restart to update” in the tray menu.'),
+  pickerTitle: () => (zh() ? '选择要共享的内容' : 'Choose what to share'),
+  entireScreen: () => (zh() ? '整个屏幕' : 'Entire screen'),
+  cancel: () => (zh() ? '取消' : 'Cancel'),
+  share: () => (zh() ? '共享' : 'Share'),
   cut: () => (zh() ? '剪切' : 'Cut'),
   copy: () => (zh() ? '复制' : 'Copy'),
   paste: () => (zh() ? '粘贴' : 'Paste'),
@@ -101,14 +110,92 @@ function start() {
   startAutoUpdate()
 }
 
-/** 网页要摄像头、麦克风、定位之类的一律拒绝；第一版用不到。通知由外壳自己发，不走网页的 Notification */
+/**
+ * 网页只能用剪贴板写入、全屏，还有通话要的麦克风、摄像头和共享屏幕，别的（定位之类）一律拒绝，而且只限自己的网页。
+ * 通知由外壳自己发，不走网页的 Notification
+ */
 function lockDownPermissions() {
-  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(allowed.has(permission) && isAppUrl(contents.getURL(), APP_URL))
+    callback(isPermissionAllowed(permission, contents.getURL(), APP_URL))
   })
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => {
-    return allowed.has(permission) && isAppUrl(origin, APP_URL)
+    return isPermissionAllowed(permission, origin, APP_URL)
+  })
+  // 共享屏幕：只给自己的网页。macOS 用系统自带的选择器；Windows 没有，用自己的小窗口（chooseDisplaySource）选屏幕或窗口，
+  // 取消就拒绝
+  session.defaultSession.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      if (!isFromApp(request.frame?.url)) return callback({})
+      chooseDisplaySource()
+        .then((source) => (source ? callback({ video: source }) : callback({})))
+        .catch(() => callback({}))
+    },
+    { useSystemPicker: process.platform === 'darwin' },
+  )
+}
+
+let pickerOpen = false
+
+/** 弹出「选择要共享的内容」小窗口，返回选中的屏幕或窗口；取消、关掉窗口、没有可选的都返回 null */
+async function chooseDisplaySource(): Promise<DesktopCapturerSource | null> {
+  if (pickerOpen || !win) return null
+  const sources = orderSources(
+    await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } }),
+  )
+  if (sources.length === 0) return null
+  pickerOpen = true
+  return new Promise((resolve) => {
+    const picker = new BrowserWindow({
+      parent: win!,
+      modal: true,
+      width: 760,
+      height: 540,
+      minWidth: 480,
+      minHeight: 360,
+      title: text.pickerTitle(),
+      icon: path.join(ASSETS, 'icon.ico'),
+      autoHideMenuBar: true,
+      minimizable: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'picker-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+      },
+    })
+    picker.removeMenu()
+    let done = false
+    const finish = (source: DesktopCapturerSource | null) => {
+      if (done) return
+      done = true
+      pickerOpen = false
+      ipcMain.removeListener('picker:ready', onReady)
+      ipcMain.removeListener('picker:pick', onPick)
+      resolve(source)
+      if (!picker.isDestroyed()) picker.close()
+    }
+    const onReady = (event: IpcMainEvent) => {
+      if (event.sender !== picker.webContents) return
+      const labels = { lang: zh() ? 'zh-CN' : 'en', title: text.pickerTitle(), entireScreen: text.entireScreen(), cancel: text.cancel(), share: text.share() }
+      picker.webContents.send('picker:sources', {
+        labels,
+        sources: sources.map((s) => ({
+          id: s.id,
+          name: s.name,
+          isScreen: s.id.startsWith('screen:'),
+          thumbnail: s.thumbnail.toDataURL(),
+        })),
+      })
+    }
+    const onPick = (event: IpcMainEvent, id: unknown) => {
+      if (event.sender !== picker.webContents) return
+      finish(pickedSource(id, sources))
+    }
+    ipcMain.on('picker:ready', onReady)
+    ipcMain.on('picker:pick', onPick)
+    picker.on('closed', () => finish(null))
+    void picker.loadFile(path.join(ASSETS, 'picker.html'))
   })
 }
 
@@ -337,6 +424,31 @@ function registerIpc() {
     notification.on('show', () => debug('notification shown', { mention: payload?.mention === true, url: target !== null }))
     notification.show()
     if (payload?.mention === true && win && !win.isFocused()) win.flashFrame(true)
+  })
+
+  // 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台。接听、拒绝、对方挂断后网页调 ringing:stop
+  let ringNotice: Notification | null = null
+  const stopRinging = () => {
+    ringNotice?.close()
+    ringNotice = null
+    win?.flashFrame(false)
+  }
+  ipcMain.on('ringing:start', (event, info: { title?: unknown; body?: unknown }) => {
+    if (!isFromApp(event.senderFrame?.url) || !win || win.isFocused() || !Notification.isSupported()) return
+    stopRinging()
+    const notice = new Notification({
+      title: String(info?.title ?? '').slice(0, 120),
+      body: String(info?.body ?? '').slice(0, 300),
+      icon: path.join(ASSETS, 'icon.png'),
+    })
+    notice.on('click', showWindow)
+    ringNotice = notice
+    notice.show()
+    win.flashFrame(true)
+    debug('ringing started')
+  })
+  ipcMain.on('ringing:stop', (event) => {
+    if (isFromApp(event.senderFrame?.url)) stopRinging()
   })
 
   ipcMain.handle('autostart:get', (event) => (isFromApp(event.senderFrame?.url) ? autostartEnabled() : false))

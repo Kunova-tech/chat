@@ -24,7 +24,8 @@ import { useChats } from '../api/chats'
 import { conversationPath, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
@@ -388,6 +389,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const members = usePeopleMap(c.teamId)
   // 私聊对方的状态：只订阅这一个人，别人变了这一项不重新渲染
   const status = usePresenceOf(me && c.type === 'dm' ? othersIn(c, me.id)[0] : undefined)
+  const inCall = useCachedActiveCall(c.id).data != null
   const dnd = useContext(DndStateContext)
   const link = useRef<HTMLAnchorElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
@@ -469,6 +471,12 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
           {title}
           {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
         </span>
+        {inCall && (
+          <span className="convo-call" title={c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}>
+            <PhoneIcon width={14} height={14} />
+            <span className="visually-hidden">{c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}</span>
+          </span>
+        )}
         {pinMark && (
           <span className="convo-pin" title={t('chat.pinned')}>
             <PinIcon width={13} height={13} />

@@ -112,6 +112,27 @@ class MessagingFlowTests extends IntegrationTest {
         assertThat(memberView.path("unreadCount").asLong()).isZero();
     }
 
+    /**
+     * 同一个人开着好几台设备（手机、电脑、第二个标签页），每台都要收到推送。
+     * 以前开了 preserveReceiveOrder 时，Spring 只送到第一个连接，后面的连接全部报错丢掉。
+     */
+    @Test
+    void everyDeviceOfARecipientGetsThePush() throws Exception {
+        var t = team();
+        var channel = defaultChannel(t.admin(), t.id());
+        var memberEmail = t.member().get("/api/me").json().path("email").asString();
+        try (var phone = StompTestClient.connect(port, t.member());
+             var laptop = StompTestClient.connect(port, signedIn(memberEmail));
+             var tab = StompTestClient.connect(port, signedIn(memberEmail))) {
+            send(t.admin(), channel, "三台都要收到");
+            for (var device : List.of(phone, laptop, tab)) {
+                var event = device.await("message.created");
+                assertThat(event).as("message.created on every device").isNotNull();
+                assertThat(event.path("data").path("body").asString()).isEqualTo("三台都要收到");
+            }
+        }
+    }
+
     @Test
     void readOnOneDeviceUpdatesTheOthers() throws Exception {
         var t = team();

@@ -88,3 +88,10 @@ export function titleBarColors(theme: unknown): { color: string; symbolColor: st
 
 /** 顶部标题栏的高度，网页里的 .titlebar 也是这个高度。系统按钮矮 1px，露出网页画的底线，不然线到按钮下面就断了 */
 export const TITLE_BAR_HEIGHT = 40
+
+/** 网页能用的系统权限：剪贴板写入、全屏，还有通话要的麦克风、摄像头（media）和共享屏幕（display-capture）。只限自己的网页 */
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen', 'media', 'display-capture'])
+
+export function isPermissionAllowed(permission: string, url: string, appUrl: string): boolean {
+  return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(url, appUrl)
+}
