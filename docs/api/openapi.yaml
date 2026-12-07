@@ -1060,7 +1060,7 @@ paths:
                   type: string
                   maxLength: 4000
                   description: 纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）
-                replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted）。回复直接显示在聊天里" }
+                replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted），系统消息不能回复（400 system_message）。回复直接显示在聊天里" }
                 mentionIds:
                   type: array
                   maxItems: 50
@@ -1375,6 +1375,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "system_message：系统消息（小群改名）不能编辑" }
         "403": { description: "not_author：只能编辑自己的消息" }
         "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用）" }
     delete:
@@ -1386,6 +1387,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "system_message：系统消息不能撤回" }
         "403": { description: not_author }
 
   /api/messages/{messageId}/reactions:
@@ -1408,6 +1410,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
+        "400": { description: "system_message：系统消息不能加表情（invalid_emoji 表情不在可用的几个里）" }
         "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用，取消表情不受影响）" }
     delete:
       tags: [messages]

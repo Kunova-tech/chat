@@ -411,6 +411,38 @@ class ChatFlowTests extends IntegrationTest {
     }
 
     @Test
+    void systemMessagesCannotBeChangedOrRepliedTo() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        rename(ben, id, "项目组");
+        var history = ben.get("/api/conversations/" + id + "/messages").json().path("messages");
+        var systemId = history.get(history.size() - 1).path("id").asString();
+
+        var edit = ben.patch("/api/messages/" + systemId, Map.of("body", "改了"));
+        assertThat(edit.status()).isEqualTo(400);
+        assertThat(edit.code()).isEqualTo("system_message");
+        var recall = ben.delete("/api/messages/" + systemId);
+        assertThat(recall.status()).isEqualTo(400);
+        assertThat(recall.code()).isEqualTo("system_message");
+        var react = ann.post("/api/messages/" + systemId + "/reactions", Map.of("emoji", "👍"));
+        assertThat(react.status()).isEqualTo(400);
+        assertThat(react.code()).isEqualTo("system_message");
+        var reply = ann.post("/api/conversations/" + id + "/messages", Map.of("clientMsgId",
+            UUID.randomUUID().toString(), "body", "回复", "replyToId", systemId));
+        assertThat(reply.status()).isEqualTo(400);
+        assertThat(reply.code()).isEqualTo("system_message");
+
+        // 不是成员先是 404
+        var outsider = employee("Eve");
+        assertThat(outsider.patch("/api/messages/" + systemId, Map.of("body", "x")).status()).isEqualTo(404);
+        assertThat(outsider.delete("/api/messages/" + systemId).status()).isEqualTo(404);
+        assertThat(outsider.post("/api/messages/" + systemId + "/reactions", Map.of("emoji", "👍")).status())
+            .isEqualTo(404);
+    }
+
+    @Test
     void chatPushLinksToChat() throws Exception {
         var ann = employee("Ann");
         var ben = employee("Ben");

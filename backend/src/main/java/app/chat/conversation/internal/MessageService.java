@@ -89,6 +89,7 @@ class MessageService {
                         .filter(r -> r.conversationId().equals(conversationId))
                         .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "invalid_reply",
                             "You can only reply to a message in the same conversation"));
+                    requireNotSystem(original);
                     if (original.deleted()) {
                         throw messageDeleted();
                     }
@@ -149,6 +150,7 @@ class MessageService {
     Message edit(UUID messageId, UUID userId, String body, Collection<UUID> mentionIds, boolean mentionsAll) {
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
+            requireNotSystem(current);
             requireAuthor(current, userId);
             if (current.deleted()) {
                 throw messageDeleted();
@@ -172,6 +174,7 @@ class MessageService {
     Message recall(UUID messageId, UUID userId) {
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
+            requireNotSystem(current);
             requireAuthor(current, userId);
             if (current.deleted()) {
                 return view(current);
@@ -190,6 +193,7 @@ class MessageService {
         }
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
+            requireNotSystem(current);
             if (current.deleted()) {
                 throw messageDeleted();
             }
@@ -303,6 +307,13 @@ class MessageService {
         }
         conversations.requireMember(conversationId, senderId);
         return new SendResult(view(row), false);
+    }
+
+    /** 系统消息（小群改名）不能回复、编辑、撤回、加表情 */
+    private static void requireNotSystem(MessageRow row) {
+        if (row.systemEvent() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "system_message", "System messages can't be changed or replied to");
+        }
     }
 
     private static void requireAuthor(MessageRow row, UUID userId) {
