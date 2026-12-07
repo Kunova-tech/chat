@@ -1158,10 +1158,26 @@
   animation: msg-flash 1.4s ease-out;
 }
 
-/* 原地编辑 */
+/* 原地编辑：外层是按内容定宽的，里面再写百分比会缩成一条窄缝，所以给编辑中的消息一个确定的宽度 */
+.msg-main:has(.msg-edit) {
+  width: min(560px, 82%);
+}
+
+.msg-bubble-wrap:has(.msg-edit) {
+  width: 100%;
+}
+
 .msg-body:has(.msg-edit) {
   display: block;
-  width: min(560px, 100%);
+  width: 100%;
+}
+
+/* 手机上窄：编辑框用上整行 */
+@media (max-width: 760px) {
+  .msg-main:has(.msg-edit) {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .msg-edit {

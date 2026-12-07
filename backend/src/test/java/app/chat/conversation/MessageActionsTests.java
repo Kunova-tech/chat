@@ -14,13 +14,15 @@ import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /** 标为未读、转发、置顶消息。 */
 class MessageActionsTests extends IntegrationTest {
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    @Autowired
+    private JdbcClient jdbc;
 
     /** a 和 b 是私聊（dm），c 只在团队里；channel 是团队默认频道（a 是负责人，b、c 是成员）。 */
     record World(ApiClient a, String aId, ApiClient b, String bId, ApiClient c, String cId, String dm, String team,
