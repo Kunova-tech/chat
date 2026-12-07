@@ -6,6 +6,7 @@ import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import app.chat.support.StompTestClient;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,13 @@ class PresenceStatusTests extends IntegrationTest {
     private int sessionCount(String userId) {
         var user = userRegistry.getUser(userId);
         return user == null ? 0 : user.getSessions().size();
+    }
+
+    /** 上报用的序号：真页面每次加一。服务器不保证同一连接的帧按顺序处理，不带序号连着发会被打乱。 */
+    private static final AtomicLong SEQ = new AtomicLong();
+
+    private static void report(StompTestClient socket, boolean away) {
+        socket.send("/app/presence", Map.of("away", away, "seq", SEQ.incrementAndGet()));
     }
 
     /** 观察者收到的、关于 userId 的下一条 presence.changed（中间别人的事件丢掉）。 */
@@ -66,24 +74,24 @@ class PresenceStatusTests extends IntegrationTest {
             assertThat(statusOf(ben, annId)).isEqualTo("online");
 
             // 唯一的连接说没在用 → 离开；离开也算在线
-            first.send("/app/presence", Map.of("away", true));
+            report(first, true);
             assertStatus(nextPresence(benSocket, annId), "away");
             assertThat(statusOf(ben, annId)).isEqualTo("away");
             assertThat(ben.get("/api/presence").json().toString()).contains(annId);
 
-            first.send("/app/presence", Map.of("away", false));
+            report(first, false);
             assertStatus(nextPresence(benSocket, annId), "online");
 
             // 一个离开、一个新开的（新连接默认在用）→ 在线
-            first.send("/app/presence", Map.of("away", true));
+            report(first, true);
             assertStatus(nextPresence(benSocket, annId), "away");
             var second = StompTestClient.connect(port, ann);
             assertStatus(nextPresence(benSocket, annId), "online");
 
             // 两个都离开 → 离开；有一个回来 → 在线
-            second.send("/app/presence", Map.of("away", true));
+            report(second, true);
             assertStatus(nextPresence(benSocket, annId), "away");
-            second.send("/app/presence", Map.of("away", false));
+            report(second, false);
             assertStatus(nextPresence(benSocket, annId), "online");
 
             // 离开的那个断开，剩下的在用：还是在线，不推（下面「下一条是离开」那一步也证明了这里没推）
@@ -92,10 +100,10 @@ class PresenceStatusTests extends IntegrationTest {
             assertThat(statusOf(ben, annId)).isEqualTo("online");
 
             // 状态没变的上报不推：下一条关于 Ann 的事件应该就是后面这条「离开」
-            second.send("/app/presence", Map.of("away", false));
-            second.send("/app/presence", Map.of("away", true));
+            report(second, false);
+            report(second, true);
             assertStatus(nextPresence(benSocket, annId), "away");
-            second.send("/app/presence", Map.of("away", true));
+            report(second, true);
 
             // 最后一个断开 → 不在线
             second.close();
@@ -156,9 +164,9 @@ class PresenceStatusTests extends IntegrationTest {
         try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
             assertStatus(nextPresence(benSocket, annId), "online");
 
-            annSocket.send("/app/presence", Map.of("away", true));
-            annSocket.send("/app/presence", Map.of("away", false));
-            annSocket.send("/app/presence", Map.of("away", true));
+            report(annSocket, true);
+            report(annSocket, false);
+            report(annSocket, true);
             assertStatus(nextPresence(benSocket, annId), "away");
             assertThat(benSocket.await(e -> "presence.changed".equals(e.path("type").asString())
                 && annId.equals(e.path("data").path("userId").asString()), NO_PUSH_WAIT)).isNull();
@@ -173,8 +181,8 @@ class PresenceStatusTests extends IntegrationTest {
         try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
             assertStatus(nextPresence(benSocket, annId), "online");
 
-            annSocket.send("/app/presence", Map.of("away", true));
-            annSocket.send("/app/presence", Map.of("away", false));
+            report(annSocket, true);
+            report(annSocket, false);
             assertThat(benSocket.await(e -> "presence.changed".equals(e.path("type").asString())
                 && annId.equals(e.path("data").path("userId").asString()), NO_PUSH_WAIT)).isNull();
             // 查询读的是现在的状态，不用等
@@ -196,7 +204,7 @@ class PresenceStatusTests extends IntegrationTest {
             annSocket.sendRaw("/app/presence", "");
 
             // 坏的都不算；连接还能用，下一条正常的上报照样生效
-            annSocket.send("/app/presence", Map.of("away", true));
+            report(annSocket, true);
             assertStatus(nextPresence(benSocket, annId), "away");
             assertThat(annSocket.isConnected()).isTrue();
         }
