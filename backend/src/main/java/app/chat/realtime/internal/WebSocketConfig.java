@@ -42,8 +42,9 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws").setAllowedOriginPatterns(allowedOrigins);
-        // 同一个连接发来的帧按顺序处理：快速连报「离开」「回来」时，后一条不会被前一条盖掉
-        registry.setPreserveReceiveOrder(true);
+        // 不要打开 setPreserveReceiveOrder：打开后 Spring 给每个连接单独排队转发「发给某人」的推送，
+        // 同一个人第二个连接的推送会报 "Expected mutable SimpMessageHeaderAccessor" 被丢掉（线上出过）。
+        // 「离开 / 回来」的先后改由客户端带的序号保证（PresenceReports）。
     }
 
     /** 记住每个人打开的连接，访问被收回时能找到并关掉。 */

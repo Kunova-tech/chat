@@ -8,7 +8,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 页面通过 WebSocket 报「这个连接现在有没有人在用」：SEND /app/presence，正文 {"away": true/false}。
+ * 页面通过 WebSocket 报「这个连接现在有没有人在用」：SEND /app/presence，正文 {"away": true/false, "seq": 递增序号}。
+ * seq 可以不带（旧页面）；带了的话服务器丢掉比已收到的更旧的上报。
  * 这是客户端唯一能发的帧（别的写操作都走 HTTP）。格式不对的直接丢掉，不报错、不记日志。
  */
 @Controller
@@ -27,21 +28,29 @@ class PresenceReports {
         if (!(message.getPayload() instanceof byte[] body) || body.length == 0) {
             return;
         }
-        Boolean away = parseAway(body);
-        if (away == null) {
+        var report = parse(body);
+        if (report == null) {
             return;
         }
         var headers = message.getHeaders();
-        tracker.report(SimpMessageHeaderAccessor.getUser(headers), SimpMessageHeaderAccessor.getSessionId(headers), away);
+        tracker.report(SimpMessageHeaderAccessor.getUser(headers), SimpMessageHeaderAccessor.getSessionId(headers),
+            report.away(), report.seq());
     }
 
-    private static Boolean parseAway(byte[] body) {
+    private record Report(boolean away, Long seq) {
+    }
+
+    private static Report parse(byte[] body) {
         try {
             var node = JSON.readTree(body);
             if (node == null || !node.isObject() || !node.path("away").isBoolean()) {
                 return null;
             }
-            return node.path("away").asBoolean();
+            var seq = node.path("seq");
+            if (!seq.isMissingNode() && !(seq.canConvertToLong() && seq.isIntegralNumber() && seq.asLong() >= 0)) {
+                return null; // seq 带了但不是非负整数：当格式不对，丢掉
+            }
+            return new Report(node.path("away").asBoolean(), seq.isMissingNode() ? null : seq.asLong());
         } catch (JacksonException e) {
             return null;
         }

@@ -106,6 +106,45 @@ class PresenceStatusTests extends IntegrationTest {
         assertThat(client().get("/api/presence/status").status()).isEqualTo(401);
     }
 
+    /**
+     * 一个人开着好几个窗口时，每个窗口都要收到推送。线上出过：Spring 的「按顺序处理收到的帧」打开后，
+     * 发给同一个人的第二个连接的推送报 "Expected mutable SimpMessageHeaderAccessor" 被丢掉。
+     */
+    @Test
+    void everyConnectionOfARecipientGetsThePush() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var benId = idOf(ben);
+        try (var annTab1 = StompTestClient.connect(port, ann); var annTab2 = StompTestClient.connect(port, ann)) {
+            try (var benSocket = StompTestClient.connect(port, ben)) {
+                assertStatus(nextPresence(annTab1, benId), "online");
+                assertStatus(nextPresence(annTab2, benId), "online");
+            }
+            assertStatus(nextPresence(annTab1, benId), "offline");
+            assertStatus(nextPresence(annTab2, benId), "offline");
+        }
+    }
+
+    /** 页面每次上报带递增的 seq：晚到的旧上报（seq 更小）不能盖掉新的。 */
+    @Test
+    void anOlderReportArrivingLateIsIgnored() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
+            assertStatus(nextPresence(benSocket, annId), "online");
+
+            annSocket.send("/app/presence", Map.of("away", true, "seq", 2));
+            annSocket.send("/app/presence", Map.of("away", false, "seq", 1));
+            assertStatus(nextPresence(benSocket, annId), "away");
+            assertThat(statusOf(ben, annId)).isEqualTo("away");
+
+            // 更新的上报照常生效
+            annSocket.send("/app/presence", Map.of("away", false, "seq", 3));
+            assertStatus(nextPresence(benSocket, annId), "online");
+        }
+    }
+
     /** 推送合并窗口（1 秒）再多等一点：这段时间里没来就是不会来了。 */
     private static final long NO_PUSH_WAIT = 2_500;
 
