@@ -197,6 +197,12 @@ class ConversationController {
         messages.setPinned(messageId, user.id(), false);
     }
 
+    /** 私聊、小群里其他人读到哪（已读回执）。 */
+    @GetMapping("/api/conversations/{conversationId}/reads")
+    ConversationDtos.ReadsResponse reads(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        return conversations.reads(conversationId, user.id());
+    }
+
     @PostMapping("/api/conversations/{conversationId}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void read(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,

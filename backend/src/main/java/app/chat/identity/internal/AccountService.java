@@ -161,9 +161,9 @@ class AccountService {
         consents.accept(userId, version);
     }
 
-    /** 改自己的语言和深浅色（不填的不改）。名字自己不能改，只有管理员能改（AdminService.rename）。 */
+    /** 改自己的语言、深浅色和已读回执开关（不填的不改）。名字自己不能改，只有管理员能改（AdminService.rename）。 */
     @Transactional
-    Me updatePreferences(UUID userId, String locale, String theme) {
+    Me updatePreferences(UUID userId, String locale, String theme, Boolean shareReadReceipts) {
         var user = users.findById(userId).orElseThrow();
         var newLocale = locale == null ? user.locale() : locale;
         var newTheme = theme == null ? user.theme() : theme;
@@ -171,6 +171,9 @@ class AccountService {
             users.updatePreferences(userId, newLocale, newTheme);
             events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, false,
                 AvatarService.url(user.id(), user.avatarKey()), false));
+        }
+        if (shareReadReceipts != null && shareReadReceipts != user.shareReadReceipts()) {
+            users.updateShareReadReceipts(userId, shareReadReceipts);
         }
         return me(userId);
     }
@@ -180,7 +183,8 @@ class AccountService {
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "unauthenticated", "Sign in first"));
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
-            user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()));
+            user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
+            user.shareReadReceipts());
     }
 
     /** 找到的账号和它的公司。 */

@@ -32,10 +32,11 @@ class MeController {
         return accounts.me(user.id());
     }
 
-    /** 只改语言和深浅色。请求里带了 displayName 也不管（名字只有管理员能改）。 */
+    /** 只改语言、深浅色和已读回执开关。请求里带了 displayName 也不管（名字只有管理员能改）。 */
     @PatchMapping("/api/me")
     Me update(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody UpdateMeRequest body) {
-        return accounts.updatePreferences(user.id(), body.locale(), body.theme());
+        return accounts.updatePreferences(user.id(), body.locale(), body.theme(),
+            body.shareReadReceipts());
     }
 
     @PostMapping("/api/me/password")

@@ -25,6 +25,9 @@ public interface UserDirectory {
     /** 名字或邮箱包含 query（不分大小写）的在职账号，按名字排，最多 limit 个。 */
     java.util.List<UserSummary> searchActive(String query, int limit);
 
+    /** 这些人里开着「发送已读回执」的（默认开）。关了的人别人看不到他读没读，他也看不到别人的。 */
+    Set<UUID> sharingReadReceipts(Collection<UUID> userIds);
+
     /** 是不是管理员（company_role = superadmin）。 */
     boolean isAdmin(UUID userId);
 }

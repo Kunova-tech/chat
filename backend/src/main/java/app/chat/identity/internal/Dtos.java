@@ -95,7 +95,8 @@ final class Dtos {
     /** 自己能改的只有语言和深浅色；请求里多出来的字段（比如以前的 displayName）不管。 */
     record UpdateMeRequest(
         @Pattern(regexp = "zh-CN|en") String locale,
-        @Pattern(regexp = "system|dark|light") String theme) {
+        @Pattern(regexp = "system|dark|light") String theme,
+        Boolean shareReadReceipts) {
     }
 
     record ConsentRequest(@NotBlank String policyVersion) {
@@ -109,7 +110,7 @@ final class Dtos {
      * role 是 superadmin（管理员，只有这一种）或 employee。avatarUrl 是头像照片的地址，没有照片时为空。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
-              String companyName, String role, String avatarUrl) {
+              String companyName, String role, String avatarUrl, boolean shareReadReceipts) {
     }
 
     /** 换了头像以后的新地址。 */

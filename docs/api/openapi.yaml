@@ -1473,6 +1473,36 @@ paths:
                 seq: { type: integer, format: int64 }
       responses:
         "204": { description: 已记录 }
+      description: |
+        私聊和小群里，读的位置变大了、而且读的人开着已读回执，就给会话里其他开着回执的在职成员推 read.receipt
+        （见 docs/events.md）。频道不推，位置没变大不推。
+
+  /api/conversations/{conversationId}/reads:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    get:
+      tags: [messages]
+      summary: 已读回执：私聊、小群里其他人读到第几条
+      description: |
+        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。频道没有回执，我自己关了回执也看不到别人的：
+        这两种情况返回空列表。不是成员 404。
+      responses:
+        "200":
+          description: 其他人读到哪
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reads]
+                properties:
+                  reads:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, lastReadSeq]
+                      properties:
+                        userId: { type: string, format: uuid }
+                        lastReadSeq: { type: integer, format: int64 }
+        "404": { description: 不是会话成员 }
 
   /api/conversations/{conversationId}/unread:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -1963,10 +1993,11 @@ components:
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
+        shareReadReceipts: { type: boolean, description: 发送已读回执（默认开）。关了别人看不到我读没读，我也看不到别人的 }
 
     Me:
       type: object
-      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl]
+      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, shareReadReceipts]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, description: 也是登录用的 }
@@ -1982,6 +2013,7 @@ components:
           enum: [superadmin, employee]
           description: superadmin 是管理员（只有这一种，能审批申请、管员工），其余是 employee
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
+        shareReadReceipts: { type: boolean, description: 是否发送已读回执（默认 true） }
 
     Team:
       type: object

@@ -237,6 +237,14 @@ final class ConversationDtos {
     record ReadUpdated(long lastReadSeq) {
     }
 
+    /** 推给其他成员的「某人读到了哪」（read.receipt）。 */
+    record ReadReceipt(UUID userId, long lastReadSeq) {
+    }
+
+    /** 私聊、小群里其他人读到哪（只列在职、开着回执的现任成员）。 */
+    record ReadsResponse(List<ReadReceipt> reads) {
+    }
+
     record MembersChanged(List<UUID> memberIds) {
     }
 }

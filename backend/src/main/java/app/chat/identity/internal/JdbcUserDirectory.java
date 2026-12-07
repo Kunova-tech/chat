@@ -53,6 +53,11 @@ class JdbcUserDirectory implements UserDirectory {
     }
 
     @Override
+    public Set<UUID> sharingReadReceipts(Collection<UUID> userIds) {
+        return users.sharingReadReceipts(userIds);
+    }
+
+    @Override
     public boolean isAdmin(UUID userId) {
         return users.findById(userId).map(UserRow::superadmin).orElse(false);
     }

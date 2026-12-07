@@ -156,6 +156,17 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).query(UUID.class).list();
     }
 
+    /** 成员读到哪（user_id → last_read_seq），按加入时间排。 */
+    Map<UUID, Long> memberReads(UUID conversationId) {
+        var result = new java.util.LinkedHashMap<UUID, Long>();
+        jdbc.sql("SELECT user_id, last_read_seq FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
+            .param("c", conversationId)
+            .query(rs -> {
+                result.put(rs.getObject(1, UUID.class), rs.getLong(2));
+            });
+        return result;
+    }
+
     /** 成员和他们对这个会话的通知设置（all / mentions / none），给浏览器推送用 */
     Map<UUID, String> notifyLevels(UUID conversationId) {
         var result = new java.util.LinkedHashMap<UUID, String>();

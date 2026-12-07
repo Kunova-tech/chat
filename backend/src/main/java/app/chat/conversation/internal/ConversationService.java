@@ -77,15 +77,51 @@ class ConversationService implements ChannelPosting {
         return dto(requireMember(conversationId, userId));
     }
 
-    /** 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知）。 */
+    /**
+     * 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知）。
+     * 私聊和小群里读的人开着已读回执的话，再把新位置推给其他开着回执的成员（read.receipt）。
+     */
     @Transactional
     void markRead(UUID conversationId, UUID userId, long seq) {
-        requireMember(conversationId, userId);
+        var row = requireMember(conversationId, userId);
         conversations.markRead(conversationId, userId, seq).ifPresent(lastRead -> {
             pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
                 new ConversationDtos.ReadUpdated(lastRead)));
             events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, lastRead));
+            if (!row.isChannel()) {
+                pushReceipt(conversationId, userId, lastRead);
+            }
         });
+    }
+
+    private void pushReceipt(UUID conversationId, UUID readerId, long lastRead) {
+        var others = new java.util.ArrayList<>(conversations.memberIds(conversationId));
+        others.remove(readerId);
+        if (others.isEmpty() || users.sharingReadReceipts(List.of(readerId)).isEmpty()) {
+            return;
+        }
+        var targets = users.sharingReadReceipts(users.activeAmong(others)).stream().toList();
+        if (!targets.isEmpty()) {
+            pusher.push(targets, RealtimeEvent.of("read.receipt", conversationId, null,
+                new ConversationDtos.ReadReceipt(readerId, lastRead)));
+        }
+    }
+
+    /**
+     * 私聊、小群里其他人读到哪：只列现在的成员、账号在职、开着已读回执的人。
+     * 频道没有回执，我自己关了回执也看不到别人的：返回空列表。
+     */
+    ConversationDtos.ReadsResponse reads(UUID conversationId, UUID userId) {
+        var row = requireMember(conversationId, userId);
+        if (row.isChannel() || users.sharingReadReceipts(List.of(userId)).isEmpty()) {
+            return new ConversationDtos.ReadsResponse(List.of());
+        }
+        var reads = conversations.memberReads(conversationId);
+        reads.remove(userId);
+        var visible = users.sharingReadReceipts(users.activeAmong(reads.keySet()));
+        return new ConversationDtos.ReadsResponse(reads.entrySet().stream()
+            .filter(e -> visible.contains(e.getKey()))
+            .map(e -> new ConversationDtos.ReadReceipt(e.getKey(), e.getValue())).toList());
     }
 
     /** 两个相邻置顶的位置比这个还近，就先把这一批重新编号。 */
