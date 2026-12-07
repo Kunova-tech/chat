@@ -410,3 +410,79 @@ describe('company chats', () => {
     expect(await within(rail).findByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/admin?tab=teams')
   })
 })
+
+describe('group names', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const systemMessage = (name: string | null, id: string, seq: number) => ({
+    id,
+    conversationId: 'g1',
+    seq,
+    updatedSeq: seq,
+    senderId: 'u2',
+    clientMsgId: `s${seq}`,
+    body: '',
+    replyToId: null,
+    replyTo: null,
+    mentionIds: [],
+    mentionsAll: false,
+    reactions: [],
+    attachments: [],
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-12-07T08:00:00Z',
+    systemEvent: { type: 'renamed', name },
+  })
+  const group = conversation({ id: 'g1', type: 'group', name: '项目组', memberIds: ['u1', 'u2', 'u3'] })
+
+  const withMessages = (handler: ReturnType<typeof backend>['handler']) => (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/conversations/g1/messages')) {
+      const messages = [systemMessage('项目组', 'm1', 1), systemMessage(null, 'm2', 2)]
+      return { status: 200, body: { messages, hasMore: false, syncSeq: 2 } }
+    }
+    return handler(url, init)
+  }
+
+  it('groupTitle: a named group shows its name, clearing it goes back to the member names', async () => {
+    const { handler } = backend({ chats: [group] })
+    const { client } = renderAt('/chat', handler)
+
+    expect(await screen.findByText('项目组')).toBeInTheDocument()
+    expect(screen.queryByText(/王芳/)).not.toBeInTheDocument()
+
+    act(() =>
+      handle(client, 'u1', {
+        type: 'conversation.renamed',
+        conversationId: 'g1',
+        seq: null,
+        occurredAt: '2026-12-07T08:01:00Z',
+        data: { name: null },
+      }),
+    )
+    expect(await screen.findByText(/王芳/)).toBeInTheDocument()
+    expect(screen.queryByText('项目组')).not.toBeInTheDocument()
+  })
+
+  it('renameSystemMessage: shows a centered line without any message actions', async () => {
+    const { handler } = backend({ chats: [group] })
+    renderAt('/chat/c/g1', withMessages(handler))
+
+    expect(await screen.findByText('王芳 把群名改成了 项目组')).toBeInTheDocument()
+    expect(screen.getByText('王芳 清除了群名')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '回复' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '表情' })).not.toBeInTheDocument()
+  })
+
+  it('renameSystemMessage in English', async () => {
+    await i18n.changeLanguage('en')
+    const { handler } = backend({ chats: [group], me: me({ locale: 'en' }) })
+    renderAt('/chat/c/g1', withMessages(handler))
+
+    expect(await screen.findByText('王芳 renamed the group to 项目组')).toBeInTheDocument()
+    expect(screen.getByText('王芳 cleared the group name')).toBeInTheDocument()
+  })
+})

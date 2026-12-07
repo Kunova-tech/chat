@@ -334,6 +334,8 @@ export const zh = {
     edited: '（已编辑）',
     recalled: '{{name}} 撤回了一条消息',
     recalledMine: '你撤回了一条消息',
+    renamedGroup: '{{name}} 把群名改成了 {{groupName}}',
+    clearedGroupName: '{{name}} 清除了群名',
     recallTitle: '撤回这条消息？',
     recallBody: '所有人都看不到它的内容了，包括已经读过的人。撤回后不能恢复。',
     recallConfirm: '撤回',

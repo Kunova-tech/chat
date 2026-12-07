@@ -252,6 +252,8 @@ export function MessageList({ conversation: c, title, members }: Props) {
       // 撤回的消息是居中的一行字，前后的消息都重新显示头像和名字
       previous.deletedAt === null &&
       m.deletedAt === null &&
+      !previous.systemEvent &&
+      !m.systemEvent &&
       new Date(m.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_WINDOW_MS
     rows.push(
       <MessageItem

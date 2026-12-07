@@ -154,7 +154,11 @@ export interface Message {
   editedAt: string | null
   deletedAt: string | null
   createdAt: string
+  /** 系统消息（改群名）才有；body 是空的，senderId 是操作的人。普通消息是 null 或没有这个字段 */
+  systemEvent?: SystemEvent | null
 }
+
+export type SystemEvent = { type: 'renamed'; name: string | null }
 
 export interface MessagePage {
   messages: Message[]
@@ -171,6 +175,7 @@ export type RealtimeEvent =
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
+  | { type: 'conversation.renamed'; conversationId: string; seq: null; occurredAt: string; data: { name: string | null } }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }

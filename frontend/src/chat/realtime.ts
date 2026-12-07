@@ -116,7 +116,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => {
         if (event.seq <= c.lastSeq && message.senderId !== meId) return c
         const mine = message.senderId === meId
-        const counts = !mine && message.seq > c.lastReadSeq
+        // 系统消息（改群名）不算未读，也不算 @
+        const counts = !mine && !message.systemEvent && message.seq > c.lastReadSeq
         return {
           ...c,
           lastSeq: Math.max(c.lastSeq, event.seq),
@@ -151,6 +152,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.removed':
       dropConversation(queryClient, event.conversationId)
       useMessageStore.getState().forget(event.conversationId)
+      return
+    case 'conversation.renamed':
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name: event.data.name }))
       return
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))

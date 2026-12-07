@@ -177,6 +177,22 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
     void run(() => toggleReaction(m, emoji, me.id))
   }
 
+  // 系统消息（改群名）：和撤回一样是居中一行灰字，没有操作菜单、回复和表情
+  if (m.systemEvent?.type === 'renamed') {
+    const who = mine ? t('chat.youShort') : author
+    const line = m.systemEvent.name
+      ? t('chat.renamedGroup', { name: who, groupName: m.systemEvent.name })
+      : t('chat.clearedGroupName', { name: who })
+    return (
+      <div className="msg-system" id={`msg-${m.id}`}>
+        <span className="msg-recalled">{line}</span>
+        <time dateTime={m.createdAt} title={fullTime(m.createdAt, i18n.language)}>
+          {time(m.createdAt, i18n.language)}
+        </time>
+      </div>
+    )
+  }
+
   // 撤回的消息不再是气泡：居中一行灰字，和普通消息、回复里的引用一眼分得开（参照微信、Teams）
   if (deleted) {
     return (

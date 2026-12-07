@@ -336,6 +336,8 @@ export const en: Messages = {
     edited: ' (edited)',
     recalled: '{{name}} recalled a message',
     recalledMine: 'You recalled a message',
+    renamedGroup: '{{name}} renamed the group to {{groupName}}',
+    clearedGroupName: '{{name}} cleared the group name',
     recallTitle: 'Recall this message?',
     recallBody: 'Nobody will see what it said anymore, including people who already read it. You can’t undo this.',
     recallConfirm: 'Recall',

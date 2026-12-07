@@ -51,7 +51,7 @@ const conversation = (patch: Partial<Conversation>): Conversation => ({
 
 const chats = [
   conversation({ id: 'c-old', memberIds: ['u1', 'u2'], lastMessageAt: '2026-12-01T00:00:00Z' }),
-  conversation({ id: 'c-new', type: 'group', name: 'Lunch crew', memberIds: ['u1', 'u2', 'u3'], lastMessageAt: '2026-12-05T00:00:00Z' }),
+  conversation({ id: 'c-new', type: 'group', name: null, memberIds: ['u1', 'u2', 'u3'], lastMessageAt: '2026-12-05T00:00:00Z' }),
 ]
 const channels = [conversation({ id: 'ch1', teamId: 't1', type: 'channel', name: 'General', lastMessageAt: '2026-12-03T00:00:00Z' })]
 const people = [
