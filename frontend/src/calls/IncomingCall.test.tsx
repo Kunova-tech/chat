@@ -10,6 +10,14 @@ vi.mock('../native/bridge', () => ({
   },
   native: undefined,
 }))
+const shell = vi.hoisted(() => ({
+  desktop: undefined as undefined | { ringing: () => void; stopRinging: () => void },
+}))
+vi.mock('../desktop/bridge', () => ({
+  get desktop() {
+    return shell.desktop
+  },
+}))
 vi.mock('./ringtone', () => ({ startRingtone: vi.fn(), stopRingtone: vi.fn() }))
 vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
 
@@ -32,6 +40,8 @@ const setVisibility = (state: 'visible' | 'hidden') =>
 
 beforeEach(() => {
   native.isNativeApp = false
+  shell.desktop = undefined
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   setVisibility('visible')
   vi.clearAllMocks()
   useCallStore.setState({ incoming: null, current: null, accepting: null })
@@ -77,5 +87,26 @@ describe('IncomingCall', () => {
     const { unmount } = show()
     unmount()
     expect(stopRingtone).toHaveBeenCalled()
+  })
+
+  it('asks the desktop shell to ring when the window is not in front, and to stop afterwards', async () => {
+    shell.desktop = { ringing: vi.fn(), stopRinging: vi.fn() }
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    ring()
+    const { unmount } = show()
+    expect(shell.desktop.ringing).toHaveBeenCalledTimes(1)
+    expect(shell.desktop.ringing).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.any(String), body: expect.any(String) }),
+    )
+    expect(shell.desktop.stopRinging).not.toHaveBeenCalled()
+    unmount()
+    expect(shell.desktop.stopRinging).toHaveBeenCalled()
+  })
+
+  it('does not ring the desktop shell when the window has focus', () => {
+    shell.desktop = { ringing: vi.fn(), stopRinging: vi.fn() }
+    ring()
+    show()
+    expect(shell.desktop.ringing).not.toHaveBeenCalled()
   })
 })

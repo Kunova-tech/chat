@@ -5,6 +5,7 @@ import {
   isAppUrl,
   isBadgeDataUrl,
   isNoticeIconDataUrl,
+  isPermissionAllowed,
   isSafeExternalUrl,
   resolveAppUrl,
   safeAppPath,
@@ -97,4 +98,13 @@ test('the title bar colors follow the theme and ignore anything else', () => {
   assert.deepEqual(titleBarColors('dark'), { color: '#0c1628', symbolColor: '#f5f7fa', height: 39 })
   assert.deepEqual(titleBarColors('#ff0000'), titleBarColors('dark'))
   assert.deepEqual(titleBarColors(undefined), titleBarColors('dark'))
+})
+
+test('camera and microphone are allowed for the app address only', () => {
+  assert.equal(isPermissionAllowed('media', 'https://chat.example.com/chat', app), true)
+  assert.equal(isPermissionAllowed('display-capture', 'https://chat.example.com/', app), true)
+  assert.equal(isPermissionAllowed('media', 'https://evil.example.com/', app), false)
+  assert.equal(isPermissionAllowed('media', 'not a url', app), false)
+  assert.equal(isPermissionAllowed('geolocation', 'https://chat.example.com/', app), false)
+  assert.equal(isPermissionAllowed('clipboard-sanitized-write', 'https://chat.example.com/', app), true)
 })

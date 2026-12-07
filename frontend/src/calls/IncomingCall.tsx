@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { desktop } from '../desktop/bridge'
 import { usePeople } from '../api/users'
 import { isNativeApp } from '../native/bridge'
 import { Avatar } from '../ui/Avatar'
@@ -28,8 +29,19 @@ export function IncomingCall() {
     return stopRingtone
   }, [ringing])
 
-  if (!incoming || silent) return null
   const name = caller?.displayName ?? '…'
+  const kind = incoming?.kind
+  // 桌面版窗口不在前台：让外壳弹系统通知、任务栏闪（旧外壳没有这个方法）。铃声照常响
+  useEffect(() => {
+    if (!ringing || !desktop?.ringing || document.hasFocus()) return
+    desktop.ringing({
+      title: t('calls.incoming', { name }),
+      body: kind === 'video' ? t('calls.videoCall') : t('calls.voiceCall'),
+    })
+    return () => desktop?.stopRinging?.()
+  }, [ringing, name, kind, t])
+
+  if (!incoming || silent) return null
   return (
     <div className="incoming-call" role="alert">
       <Avatar name={name} seed={incoming.callerId} size={44} src={caller?.avatarUrl} />

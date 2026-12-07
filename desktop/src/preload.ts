@@ -55,4 +55,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
   setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
+  /** 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台 */
+  ringing: (info: { title: string; body: string }) =>
+    ipcRenderer.send('ringing:start', { title: String(info?.title ?? ''), body: String(info?.body ?? '') }),
+  stopRinging: () => ipcRenderer.send('ringing:stop'),
 })

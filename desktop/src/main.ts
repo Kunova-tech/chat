@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  desktopCapturer,
   ipcMain,
   Menu,
   nativeImage,
@@ -19,6 +20,7 @@ import {
   isAppUrl,
   isBadgeDataUrl,
   isNoticeIconDataUrl,
+  isPermissionAllowed,
   isSafeExternalUrl,
   resolveAppUrl,
   safeAppPath,
@@ -99,15 +101,32 @@ function start() {
   startAutoUpdate()
 }
 
-/** 网页要摄像头、麦克风、定位之类的一律拒绝；第一版用不到。通知由外壳自己发，不走网页的 Notification */
+/**
+ * 网页只能用剪贴板写入、全屏，还有通话要的麦克风、摄像头和共享屏幕，别的（定位之类）一律拒绝，而且只限自己的网页。
+ * 通知由外壳自己发，不走网页的 Notification
+ */
 function lockDownPermissions() {
-  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(allowed.has(permission) && isAppUrl(contents.getURL(), APP_URL))
+    callback(isPermissionAllowed(permission, contents.getURL(), APP_URL))
   })
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => {
-    return allowed.has(permission) && isAppUrl(origin, APP_URL)
+    return isPermissionAllowed(permission, origin, APP_URL)
   })
+  // 共享屏幕：优先用系统自带的选择器（能选窗口）；系统没有时退回第一个屏幕。只给自己的网页
+  session.defaultSession.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      if (!isFromApp(request.frame?.url)) return callback({})
+      desktopCapturer
+        .getSources({ types: ['screen', 'window'] })
+        .then((sources) => {
+          const screen = sources.find((s) => s.id.startsWith('screen:')) ?? sources[0]
+          if (screen) callback({ video: screen })
+          else callback({})
+        })
+        .catch(() => callback({}))
+    },
+    { useSystemPicker: true },
+  )
 }
 
 function createWindow() {
@@ -335,6 +354,31 @@ function registerIpc() {
     notification.on('show', () => debug('notification shown', { mention: payload?.mention === true, url: target !== null }))
     notification.show()
     if (payload?.mention === true && win && !win.isFocused()) win.flashFrame(true)
+  })
+
+  // 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台。接听、拒绝、对方挂断后网页调 ringing:stop
+  let ringNotice: Notification | null = null
+  const stopRinging = () => {
+    ringNotice?.close()
+    ringNotice = null
+    win?.flashFrame(false)
+  }
+  ipcMain.on('ringing:start', (event, info: { title?: unknown; body?: unknown }) => {
+    if (!isFromApp(event.senderFrame?.url) || !win || win.isFocused() || !Notification.isSupported()) return
+    stopRinging()
+    const notice = new Notification({
+      title: String(info?.title ?? '').slice(0, 120),
+      body: String(info?.body ?? '').slice(0, 300),
+      icon: path.join(ASSETS, 'icon.png'),
+    })
+    notice.on('click', showWindow)
+    ringNotice = notice
+    notice.show()
+    win.flashFrame(true)
+    debug('ringing started')
+  })
+  ipcMain.on('ringing:stop', (event) => {
+    if (isFromApp(event.senderFrame?.url)) stopRinging()
   })
 
   ipcMain.handle('autostart:get', (event) => (isFromApp(event.senderFrame?.url) ? autostartEnabled() : false))
