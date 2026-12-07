@@ -9,7 +9,7 @@ vi.mock('../api/calls', () => ({
 }))
 
 import { declineCall, joinCall, leaveCall, startCall } from '../api/calls'
-import { livekitUrlFor, useCallStore } from './callStore'
+import { livekitUrlFor, tokenExpired, useCallStore } from './callStore'
 
 const info = (callId: string): JoinInfo => ({
   callId,
@@ -104,5 +104,29 @@ describe('callStore', () => {
     expect(livekitUrlFor('ws://127.0.0.1:7880', '192.168.50.17')).toBe('ws://192.168.50.17:7880')
     expect(livekitUrlFor('ws://localhost:7880', 'localhost')).toBe('ws://localhost:7880')
     expect(livekitUrlFor('wss://rtc.example.com', '10.0.2.2')).toBe('wss://rtc.example.com')
+  })
+
+  it('endedClearsOnlyThatCallWithoutLeaving', () => {
+    useCallStore.setState({ current: { joinInfo: info('a'), minimized: true } })
+    useCallStore.getState().ended('other')
+    expect(useCallStore.getState().current?.joinInfo.callId).toBe('a')
+    useCallStore.getState().ended('a')
+    expect(useCallStore.getState().current).toBeNull()
+    expect(leaveCall).not.toHaveBeenCalled()
+  })
+
+  it('rejoinSwapsTheTicketAndKeepsMinimized', async () => {
+    useCallStore.setState({ current: { joinInfo: info('a'), minimized: true } })
+    vi.mocked(joinCall).mockResolvedValue({ ...info('a'), token: 'fresh' })
+    await useCallStore.getState().rejoin()
+    expect(joinCall).toHaveBeenCalledWith('a')
+    expect(useCallStore.getState().current).toEqual({ joinInfo: { ...info('a'), token: 'fresh' }, minimized: true })
+  })
+
+  it('tokenExpiredReadsTheJwtExp', () => {
+    const jwt = (exp: number) => `x.${btoa(JSON.stringify({ exp })).replace(/=+$/, '')}.y`
+    expect(tokenExpired(jwt(1000), 999_000)).toBe(false)
+    expect(tokenExpired(jwt(1000), 1_000_000)).toBe(true)
+    expect(tokenExpired('not-a-jwt')).toBe(false)
   })
 })

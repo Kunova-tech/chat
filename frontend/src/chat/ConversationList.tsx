@@ -6,7 +6,8 @@ import { useChats } from '../api/chats'
 import { conversationPath, useConversations, usePresence } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
 import { byRecent, byChannelOrder, canCreateChannel, CHAT_FILTERS, type ChatFilter } from './listRules'
@@ -171,6 +172,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const me = useMe().data
   const members = usePeopleMap(c.teamId)
   const presence = usePresence().data
+  const inCall = useCachedActiveCall(c.id).data != null
   if (!me) return null
   const title = conversationTitle(c, members, me.id, t)
   const unread = c.unreadCount > 0
@@ -199,6 +201,12 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
           {title}
           {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: online ? t('chat.online') : t('chat.offline') })}</span>}
         </span>
+        {inCall && (
+          <span className="convo-call" title={c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}>
+            <PhoneIcon width={14} height={14} />
+            <span className="visually-hidden">{c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}</span>
+          </span>
+        )}
         {pinMark && (
           <span className="convo-pin" title={t('chat.pinned')}>
             <PinIcon width={13} height={13} />

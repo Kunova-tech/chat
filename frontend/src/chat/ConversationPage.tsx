@@ -29,6 +29,8 @@ import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
 import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
 import { AddToGroupDialog } from './NewChatDialog'
+import { ActiveCallBar } from '../calls/ActiveCallBar'
+import { CallButtons } from '../calls/CallButtons'
 
 /** 一个会话：频道在 /t/{团队}/c/{会话}，私聊和小群在 /chat/c/{会话}，用同一个页面 */
 export function ConversationPage() {
@@ -150,8 +152,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               : [c.topic, t('teams.memberCount', { count: c.memberIds.length })].filter(Boolean).join('，')}
           </p>
         </div>
-        <ConversationActions conversation={c} title={title} home={home} />
+        <ConversationActions conversation={c} title={title} home={home} canCall={!inactive} />
       </header>
+      {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       <MessageList conversation={c} title={title} members={members} />
       {inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
@@ -169,7 +172,13 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   )
 }
 
-function ConversationActions({ conversation: c, title, home }: { conversation: Conversation; title: string; home: string }) {
+function ConversationActions({ conversation: c, title, home, canCall }: {
+  conversation: Conversation
+  title: string
+  home: string
+  /** 和停用的人的私聊不能打电话 */
+  canCall: boolean
+}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -208,6 +217,7 @@ function ConversationActions({ conversation: c, title, home }: { conversation: C
 
   return (
     <div className="convo-actions">
+      {canCall && <CallButtons conversation={c} />}
       <SelectMenu
         value={notifyValue}
         options={notifyOptions}

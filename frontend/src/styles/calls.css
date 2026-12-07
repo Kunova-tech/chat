@@ -46,3 +46,465 @@
     width: auto;
   }
 }
+
+/* 聊天顶部的通话按钮 */
+.call-join-button,
+.call-meet-button {
+  height: 40px;
+  gap: 6px;
+  padding: 0 14px;
+}
+
+/* 发起不了的原因：右上角一张能关掉的提示 */
+.call-notice {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 12px 12px 16px;
+  background: var(--deep-2);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--r-control);
+  box-shadow: var(--glow);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.call-notice > span {
+  flex: 1;
+}
+
+/* 加入条：聊天头部下面 */
+.call-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px clamp(16px, 3vw, 28px);
+  background: var(--violet-soft);
+  border-bottom: 1px solid var(--line);
+  color: var(--violet);
+  font-size: var(--text-sm);
+}
+
+.call-bar-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.call-bar-join {
+  height: 32px;
+  padding: 0 16px;
+}
+
+/* 会话列表里进行中的通话 */
+.convo-call {
+  display: inline-flex;
+  flex: none;
+  color: var(--ok);
+}
+
+/* 聊天里的通话记录卡片 */
+.msg-call {
+  font-size: var(--text-xs);
+}
+
+.call-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.call-card:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.call-card-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.call-card.is-missed .call-card-icon {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.call-card.is-missed .call-card-text {
+  color: var(--danger);
+}
+
+/* 通话界面：全屏一层，盖住聊天；来电提醒（z-index 60）还在它上面 */
+.call-view.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #070d1a;
+  color: #f5f7fa;
+  padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right) max(12px, env(safe-area-inset-bottom))
+    env(safe-area-inset-left);
+}
+
+.call-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.call-top-status {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: #c7ccd8;
+}
+
+.call-view .icon-button {
+  background: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.1);
+  color: #f5f7fa;
+}
+
+.call-stage {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 16px;
+}
+
+.call-grid {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  align-content: center;
+}
+
+.call-grid-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.call-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.call-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.call-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.call-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+}
+
+/* 一对一时自己的小画面：右下角 */
+.call-pip {
+  position: absolute;
+  right: 28px;
+  bottom: 12px;
+  width: clamp(120px, 22%, 240px);
+  aspect-ratio: 3 / 4;
+  z-index: 1;
+}
+
+.call-pip .call-tile {
+  height: 100%;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+/* 共享屏幕时下面一排人 */
+.call-strip-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  flex: none;
+  height: 120px;
+}
+
+.call-strip-row .call-tile {
+  flex: none;
+  width: 160px;
+}
+
+.call-tile {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--r-control);
+  background: #141e38;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: outline-color 0.15s;
+}
+
+.call-tile.is-speaking {
+  outline-color: var(--ok);
+}
+
+.call-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.call-video.is-contain {
+  object-fit: contain;
+}
+
+/* 自己的摄像头照镜子一样左右翻转 */
+.call-video.is-mirrored {
+  transform: scaleX(-1);
+}
+
+.call-tile-name {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.5);
+  font-size: var(--text-xs);
+}
+
+.call-status {
+  position: fixed;
+  left: 50%;
+  top: max(64px, calc(env(safe-area-inset-top) + 56px));
+  transform: translateX(-50%);
+  z-index: 52;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  font-size: var(--text-sm);
+}
+
+.call-status.is-failed {
+  flex-direction: column;
+  border-radius: var(--r-control);
+  padding: 16px 20px;
+  text-align: center;
+}
+
+.call-status.is-quiet {
+  background: transparent;
+  color: #c7ccd8;
+}
+
+.call-status-detail {
+  color: #c7ccd8;
+}
+
+.call-media-error {
+  margin: 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--r-control);
+  background: rgb(240 113 138 / 0.16);
+  color: #f7a3b4;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.call-controls {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px 16px 4px;
+}
+
+.call-control {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  color: #f5f7fa;
+  cursor: pointer;
+}
+
+.call-control:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.call-control:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 静音了、开着摄像头、正在共享：亮起来 */
+.call-control.is-on {
+  background: #f5f7fa;
+  color: #0c1628;
+}
+
+.call-control.is-danger {
+  background: #e5484d;
+  color: #fff;
+}
+
+.call-control.is-danger:hover {
+  background: #d13a3f;
+}
+
+.call-control.is-small {
+  width: 32px;
+  height: 32px;
+}
+
+/* 电脑上缩小：右下角的小窗，聊天照常用 */
+.call-view.is-mini {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  width: 300px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-panel);
+  background: #070d1a;
+  color: #f5f7fa;
+  box-shadow: var(--glow);
+}
+
+.call-mini-stage {
+  display: grid;
+  height: 170px;
+}
+
+.call-mini-stage .call-tile {
+  border-radius: 0;
+}
+
+.call-mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+}
+
+.call-mini-status {
+  flex: 1;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.call-view.is-mini .icon-button-small {
+  color: #f5f7fa;
+}
+
+/* 手机外框里缩小：顶部一条，点它回到通话；页面往下让出这一条 */
+.call-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: calc(32px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  border: 0;
+  background: var(--ok);
+  color: #04261a;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.call-strip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+body:has(.call-view.is-strip) .app-mobile {
+  padding-top: calc(32px + env(safe-area-inset-top));
+}
+
+body:has(.call-view.is-strip) .app-mobile .m-top,
+body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
+  padding-top: 6px;
+}
+
+@media (max-width: 760px) {
+  .call-stage {
+    padding: 0 8px;
+  }
+
+  .call-grid-3,
+  .call-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 手机竖屏人多时格子往下排，能滚动 */
+  .call-grid {
+    overflow-y: auto;
+    grid-auto-rows: minmax(140px, 1fr);
+  }
+
+  .call-pip {
+    right: 16px;
+    width: 104px;
+  }
+
+  .call-controls {
+    gap: 12px;
+  }
+
+  .call-notice {
+    top: max(8px, env(safe-area-inset-top));
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+
+  .call-bar {
+    padding: 8px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-tile {
+    transition: none;
+  }
+}

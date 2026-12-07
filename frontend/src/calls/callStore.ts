@@ -22,6 +22,13 @@ interface CallState {
   start(conversationId: string, kind: 'voice' | 'video'): Promise<void>
   hangUp(): Promise<void>
   setMinimized(minimized: boolean): void
+  /**
+   * 通话在服务器那边已经没我的事了（通话结束、我在别的设备上接了）：只收起界面，不调 leave
+   * （调了会把别的设备上的我也算成离开）
+   */
+  ended(callId: string): void
+  /** 入场券过期后重连：重新 join 拿新的。只在连接已经断掉、入场券又过期时用（见 CallView 的重试） */
+  rejoin(): Promise<void>
 }
 
 export const useCallStore = create<CallState>()((set, get) => ({
@@ -83,7 +90,29 @@ export const useCallStore = create<CallState>()((set, get) => ({
   },
 
   setMinimized: (minimized) => set((s) => (s.current ? { current: { ...s.current, minimized } } : s)),
+
+  ended: (callId) => set((s) => (s.current?.joinInfo.callId === callId ? { current: null } : s)),
+
+  async rejoin() {
+    const current = get().current
+    if (!current) return
+    const joinInfo = await joinCall(current.joinInfo.callId)
+    // 等请求的时候挂断了，或者换到别的通话了：新入场券不用
+    set((s) => (s.current?.joinInfo.callId === joinInfo.callId ? { current: { ...s.current, joinInfo } } : s))
+  },
 }))
+
+/** LiveKit 入场券（JWT）是不是已经过期；读不出来当成没过期 */
+export function tokenExpired(token: string, nowMs = Date.now()): boolean {
+  try {
+    const part = token.split('.')[1]
+    if (!part) return false
+    const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number }
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= nowMs
+  } catch {
+    return false
+  }
+}
 
 /**
  * LiveKit 地址里的主机是 localhost / 127.0.0.1 而页面不是时，换成页面的主机名：

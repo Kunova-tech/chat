@@ -171,19 +171,15 @@ describe('call events', () => {
     expect(useCallStore.getState().incoming).toBeNull()
   })
 
-  it('call.updated and call.ended invalidate the active call query', () => {
+  it('call.updated puts the call in the cache, call.ended clears it and closes my call screen without leaving', async () => {
+    const { useCallStore } = await import('../calls/callStore')
     const qc = new QueryClient()
-    qc.setQueryData(['call', 'c1'], null)
-    handle(qc, 'u1', {
-      ...base,
-      type: 'call.updated',
-      conversationId: 'c1',
-      data: { callId: 'a', conversationId: 'c1', kind: 'voice', startedBy: 'u2', startedAt: '2026-12-07T08:00:00Z', participantIds: ['u2'] },
-    })
-    expect(qc.getQueryState(['call', 'c1'])?.isInvalidated).toBe(true)
-    qc.setQueryData(['call', 'c1'], null)
-    expect(qc.getQueryState(['call', 'c1'])?.isInvalidated).toBe(false)
+    const active = { callId: 'a', conversationId: 'c1', kind: 'voice' as const, startedBy: 'u2', startedAt: '2026-12-07T08:00:00Z', participantIds: ['u2'] }
+    handle(qc, 'u1', { ...base, type: 'call.updated', conversationId: 'c1', data: active })
+    expect(qc.getQueryData(['call', 'c1'])).toEqual(active)
+    useCallStore.setState({ current: { joinInfo: { callId: 'a', conversationId: 'c1', kind: 'voice', livekitUrl: 'ws://x', token: 't' }, minimized: false } })
     handle(qc, 'u1', { ...base, type: 'call.ended', conversationId: 'c1', data: { callId: 'a' } })
-    expect(qc.getQueryState(['call', 'c1'])?.isInvalidated).toBe(true)
+    expect(qc.getQueryData(['call', 'c1'])).toBeNull()
+    expect(useCallStore.getState().current).toBeNull()
   })
 })

@@ -1,0 +1,227 @@
+// 连 LiveKit 房间。整个前端只有这个文件 import livekit-client（测试里 mock 掉它）
+import { useEffect, useRef, useState } from 'react'
+import {
+  DisconnectReason,
+  Room,
+  RoomEvent,
+  Track,
+  type LocalParticipant,
+  type LocalVideoTrack,
+  type Participant,
+  type RemoteTrack,
+} from 'livekit-client'
+import type { JoinInfo } from '../api/types'
+import { livekitUrlFor, useCallStore } from './callStore'
+
+export type RoomState = 'connecting' | 'connected' | 'reconnecting' | 'failed'
+
+/** 能放进 <video> 的画面（LiveKit 的 Track 有这两个方法），界面不用知道 LiveKit */
+export interface MediaTrackHandle {
+  attach(element: HTMLMediaElement): HTMLMediaElement
+  detach(element: HTMLMediaElement): unknown
+}
+
+export interface CallParticipant {
+  /** LiveKit 的 identity 就是用户 id */
+  userId: string
+  name: string
+  speaking: boolean
+  /** 摄像头画面；关着摄像头时没有 */
+  videoTrack?: MediaTrackHandle
+  /** 共享的屏幕 */
+  screenTrack?: MediaTrackHandle
+  isLocal: boolean
+}
+
+export interface LiveKitRoom {
+  state: RoomState
+  participants: CallParticipant[]
+  micOn: boolean
+  camOn: boolean
+  sharing: boolean
+  /** 连不上的原因（state 为 failed 时） */
+  error: unknown
+  /** 麦克风、摄像头、共享屏幕打不开的原因：通话照常，界面上提示怎么开权限 */
+  mediaError: unknown
+  toggleMic(): void
+  toggleCam(): void
+  switchCamera(): void
+  toggleShare(): void
+  /** 自己挂断：断开房间（服务器那边由 callStore.hangUp 告诉） */
+  leave(): void
+  /** failed 以后用同一张入场券再连一次（不重新 join，见 CallView） */
+  retry(): void
+}
+
+/** 这些断开说明这台设备不用再待在通话里了：通话结束、被移出、我在别的设备上进了同一个通话 */
+const OVER = new Set([DisconnectReason.ROOM_DELETED, DisconnectReason.PARTICIPANT_REMOVED, DisconnectReason.DUPLICATE_IDENTITY])
+
+/** 房间里人和画面变化的事件：收到就重新算一遍参加者 */
+const CHANGES = [
+  RoomEvent.ParticipantConnected,
+  RoomEvent.ParticipantDisconnected,
+  RoomEvent.ParticipantNameChanged,
+  RoomEvent.TrackPublished,
+  RoomEvent.TrackUnpublished,
+  RoomEvent.TrackMuted,
+  RoomEvent.TrackUnmuted,
+  RoomEvent.LocalTrackPublished,
+  RoomEvent.LocalTrackUnpublished,
+  RoomEvent.ActiveSpeakersChanged,
+] as const
+
+function toParticipant(p: Participant, isLocal: boolean): CallParticipant {
+  const camera = p.getTrackPublication(Track.Source.Camera)
+  const screen = p.getTrackPublication(Track.Source.ScreenShare)
+  return {
+    userId: p.identity,
+    name: p.name || p.identity,
+    speaking: p.isSpeaking,
+    isLocal,
+    videoTrack: camera?.track && !camera.isMuted ? camera.track : undefined,
+    screenTrack: screen?.track && !screen.isMuted ? screen.track : undefined,
+  }
+}
+
+/** 一次连接的情况。key 是这次连接用的入场券和第几次重试：换了 key 就是新的一次，没连上之前当成「正在连接」 */
+interface Snapshot {
+  key: string
+  /** 连上以后才有（没连上时按钮都不能点，参加者也是空的） */
+  room: Room | null
+  state: RoomState
+  error: unknown
+  mediaError: unknown
+}
+
+const blank = (key: string): Snapshot => ({ key, room: null, state: 'connecting', error: null, mediaError: null })
+
+export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
+  const [attempt, setAttempt] = useState(0)
+  const leaving = useRef(false)
+  const facing = useRef<'user' | 'environment'>('user')
+
+  const callId = joinInfo?.callId
+  const token = joinInfo?.token
+  const url = joinInfo ? livekitUrlFor(joinInfo.livekitUrl, location.hostname) : undefined
+  const video = joinInfo?.kind === 'video'
+  const key = callId && token && url ? `${callId}|${token}|${url}|${attempt}` : ''
+  const [snap, setSnap] = useState<Snapshot>(() => blank(key))
+  const current = snap.key === key ? snap : blank(key)
+
+  // 只看这几个字符串：重新渲染不会重连；入场券换了（重新 join）或点了重试才重连
+  useEffect(() => {
+    if (!callId || !token || !url) return
+    const r = new Room({ adaptiveStream: true, dynacast: true })
+    let closed = false
+    leaving.current = false
+    facing.current = 'user'
+    // 改这次连接的情况（每次都是新对象，顺便让界面重新算参加者）
+    const update = (change: Partial<Snapshot> = {}) => {
+      if (closed) return
+      setSnap((s) => ({ ...(s.key === key ? s : blank(key)), ...change }))
+    }
+
+    // 别人的声音：放进页面里隐藏的 <audio>（画面由界面自己 attach）
+    const sounds = new Map<RemoteTrack, HTMLMediaElement>()
+    r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+      if (track.kind === Track.Kind.Audio) {
+        const element = track.attach()
+        element.hidden = true
+        document.body.appendChild(element)
+        sounds.set(track, element)
+      }
+      update()
+    })
+    r.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+      const element = sounds.get(track)
+      if (element) {
+        track.detach(element)
+        element.remove()
+        sounds.delete(track)
+      }
+      update()
+    })
+    for (const event of CHANGES) r.on(event, () => update())
+    r.on(RoomEvent.Reconnecting, () => update({ state: 'reconnecting' }))
+    r.on(RoomEvent.Reconnected, () => update({ state: 'connected' }))
+    r.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+      if (closed || leaving.current) return
+      if (reason !== undefined && OVER.has(reason)) {
+        useCallStore.getState().ended(callId)
+        return
+      }
+      update({ state: 'failed', room: null })
+    })
+
+    void (async () => {
+      try {
+        await r.connect(url, token)
+      } catch (e) {
+        update({ error: e, state: 'failed' })
+        return
+      }
+      if (closed) return
+      update({ room: r, state: 'connected' })
+      // 进通话是点按钮进来的，一般能直接放声音；浏览器不让时等下一次点按钮
+      void r.startAudio().catch(() => undefined)
+      try {
+        // 频道开会和语音通话只开麦克风，视频通话进去就开摄像头
+        await r.localParticipant.setMicrophoneEnabled(true)
+        if (video) await r.localParticipant.setCameraEnabled(true, { facingMode: facing.current })
+        update()
+      } catch (e) {
+        update({ mediaError: e })
+      }
+    })()
+
+    return () => {
+      closed = true
+      void r.disconnect()
+      sounds.forEach((element) => element.remove())
+    }
+  }, [key, callId, token, url, video])
+
+  const room = current.room
+  const run = (action: (local: LocalParticipant) => Promise<unknown>, ignoreCancel = false) => {
+    if (!room) return
+    setSnap((s) => ({ ...s, mediaError: null }))
+    void room.startAudio().catch(() => undefined)
+    action(room.localParticipant)
+      .then(() => setSnap((s) => ({ ...s })))
+      .catch((e: unknown) => {
+        // 共享屏幕时在选择窗口里点了取消：不算出错
+        if (ignoreCancel && (e as { name?: string } | null)?.name === 'NotAllowedError') return
+        setSnap((s) => ({ ...s, mediaError: e }))
+      })
+  }
+
+  const local = room?.localParticipant
+  const participants = room
+    ? [toParticipant(room.localParticipant, true), ...[...room.remoteParticipants.values()].map((p) => toParticipant(p, false))]
+    : []
+
+  return {
+    state: current.state,
+    participants,
+    micOn: local?.isMicrophoneEnabled ?? false,
+    camOn: local?.isCameraEnabled ?? false,
+    sharing: local?.isScreenShareEnabled ?? false,
+    error: current.error,
+    mediaError: current.mediaError,
+    toggleMic: () => run((lp) => lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled)),
+    toggleCam: () => run((lp) => lp.setCameraEnabled(!lp.isCameraEnabled, { facingMode: facing.current })),
+    switchCamera: () =>
+      run(async (lp) => {
+        const track = lp.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined
+        if (!track) return
+        facing.current = facing.current === 'user' ? 'environment' : 'user'
+        await track.restartTrack({ facingMode: facing.current })
+      }),
+    toggleShare: () => run((lp) => lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: false }), true),
+    leave: () => {
+      leaving.current = true
+      void room?.disconnect()
+    },
+    retry: () => setAttempt((n) => n + 1),
+  }
+}

@@ -204,7 +204,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon }))
       return
     }
-    // 通话事件不占会话的号，丢了不用补拉；来电和停响交给 callStore，进行中的通话让查询重拿
+    // 通话事件不占会话的号，丢了不用补拉；来电和停响交给 callStore。
+    // 进行中的通话直接写进缓存（事件里就是完整的 ActiveCall）：会话列表的电话图标没打开过的会话也能显示
     case 'call.ringing':
       useCallStore.getState().ring({ ...event.data, conversationId: event.conversationId })
       return
@@ -212,11 +213,13 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       useCallStore.getState().stopRinging(event.data.callId)
       return
     case 'call.updated':
-      void queryClient.invalidateQueries({ queryKey: callKey(event.conversationId) })
+      queryClient.setQueryData(callKey(event.conversationId), event.data)
       return
     case 'call.ended':
       useCallStore.getState().stopRinging(event.data.callId)
-      void queryClient.invalidateQueries({ queryKey: callKey(event.conversationId) })
+      // 通话结束了：我还在里面就收起通话界面（不再调 leave，服务器那边已经结束）
+      useCallStore.getState().ended(event.data.callId)
+      queryClient.setQueryData(callKey(event.conversationId), null)
       return
   }
 }

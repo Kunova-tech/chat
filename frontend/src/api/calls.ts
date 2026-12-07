@@ -23,3 +23,15 @@ export function useActiveCall(conversationId: string) {
     queryFn: async () => (await api<ActiveCall | undefined>(`/api/conversations/${conversationId}/calls/active`)) ?? null,
   })
 }
+
+/**
+ * 只看缓存、不发请求的进行中通话（会话列表每一行都用，不能每行一个请求）。
+ * 缓存由 call.* 推送事件和打开会话时的 useActiveCall 填
+ */
+export function useCachedActiveCall(conversationId: string) {
+  return useQuery({
+    queryKey: callKey(conversationId),
+    queryFn: async () => (await api<ActiveCall | undefined>(`/api/conversations/${conversationId}/calls/active`)) ?? null,
+    enabled: false,
+  })
+}

@@ -64,6 +64,10 @@ export interface ChatNativeBridge {
   getLockSettings?(): Promise<LockSettings & { available: boolean }>
   /** 从关到开时外壳先验证一次，没通过返回原来的设置 */
   setLockSettings?(options: LockSettings): Promise<{ enabled: boolean; afterSeconds: number }>
+  /** 进入通话：外壳开前台服务（通知栏常驻「通话中」），App 切到后台通话也不断 */
+  callStarted?(options: { video: boolean }): void
+  /** 离开通话：外壳关掉前台服务 */
+  callEnded?(): void
 }
 
 interface CapacitorGlobal {

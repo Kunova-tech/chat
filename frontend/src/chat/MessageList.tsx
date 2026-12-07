@@ -249,9 +249,11 @@ export function MessageList({ conversation: c, title, members }: Props) {
       !newDay &&
       !unreadStart &&
       previous.senderId === m.senderId &&
-      // 撤回的消息是居中的一行字，前后的消息都重新显示头像和名字
+      // 撤回的消息和通话记录是居中的一行，前后的消息都重新显示头像和名字
       previous.deletedAt === null &&
       m.deletedAt === null &&
+      !previous.call &&
+      !m.call &&
       new Date(m.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_WINDOW_MS
     rows.push(
       <MessageItem
@@ -261,6 +263,7 @@ export function MessageList({ conversation: c, title, members }: Props) {
         members={members}
         active={activeId === m.id}
         onActivate={setActiveId}
+        conversationType={c.type}
       />,
     )
     previous = m
