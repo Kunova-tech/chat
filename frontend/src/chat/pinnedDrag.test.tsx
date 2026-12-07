@@ -247,10 +247,13 @@ describe('longPressPoint: a touch long-press that did not move opens the menu', 
   const touchStart = { touches: [{ clientX: 30, clientY: 40 }] } as unknown as Event
   it('returns the finger position when it did not move', () => {
     expect(longPressPoint(touchStart, { x: 0, y: 0 })).toEqual({ x: 30, y: 40 })
-    expect(longPressPoint(touchStart, { x: 3, y: -4 })).toEqual({ x: 30, y: 40 })
+    expect(longPressPoint(touchStart, { x: 3, y: 4 })).toEqual({ x: 30, y: 40 })
   })
   it('returns null when the finger moved, i.e. a real drag', () => {
     expect(longPressPoint(touchStart, { x: 0, y: 12 })).toBeNull()
+  })
+  it('returns null when the finger went away and came back: the max movement counts, not where it ended', () => {
+    expect(longPressPoint(touchStart, { x: 40, y: 90 })).toBeNull()
   })
   it('returns null for mouse and keyboard drags (no touches)', () => {
     expect(longPressPoint(new Event('pointerdown'), { x: 0, y: 0 })).toBeNull()

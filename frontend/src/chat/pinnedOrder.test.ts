@@ -89,11 +89,14 @@ describe('useMovePinned', () => {
 
   it('restores the cache and calls onError when the request fails', async () => {
     const onError = vi.fn()
+    const refetch = vi.spyOn(client, 'invalidateQueries')
     const { result } = renderHook(() => useMovePinned(null, onError), { wrapper })
     act(() => result.current('c', null))
     expect(pinnedIds(client)).toEqual(['c', 'a', 'b'])
     await waitFor(() => expect(onError).toHaveBeenCalled())
     expect(client.getQueryData(chatsKey)).toEqual(initial())
+    // 退回去之后要重新拉一次，免得盖掉这期间到的新数据
+    expect(refetch).toHaveBeenCalledWith({ queryKey: chatsKey })
   })
 })
 
@@ -109,10 +112,13 @@ describe('useUnpin', () => {
 
   it('restores the cache and calls onError when the request fails', async () => {
     const onError = vi.fn()
+    const refetch = vi.spyOn(client, 'invalidateQueries')
     const { result } = renderHook(() => useUnpin(null, onError), { wrapper })
     act(() => result.current('b'))
     expect(pinnedIds(client)).toEqual(['a', 'c'])
     await waitFor(() => expect(onError).toHaveBeenCalled())
     expect(client.getQueryData(chatsKey)).toEqual(initial())
+    // 退回去之后要重新拉一次，免得盖掉这期间到的新数据
+    expect(refetch).toHaveBeenCalledWith({ queryKey: chatsKey })
   })
 })

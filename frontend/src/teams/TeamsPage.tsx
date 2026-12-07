@@ -10,7 +10,8 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useRailUnread } from '../app/useRailUnread'
 import { ConversationItem } from '../chat/ConversationList'
 import { BrowseChannelsDialog, NewChannelDialog } from '../chat/dialogs'
-import { byChannelOrder, byRecent, canCreateChannel } from '../chat/listRules'
+import { byChannelOrder, canCreateChannel } from '../chat/listRules'
+import { byPinPosition } from '../chat/pinnedOrder'
 import { teamInitials } from '../lib/format'
 import { ChevronDownIcon, CompassIcon, MoreIcon, PlusIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
@@ -110,7 +111,7 @@ function TeamSection({ team, unread, expanded, onToggle }: { team: Team; unread:
 function TeamChannels({ team, id }: { team: Team; id: string }) {
   const conversations = useConversations(team.id)
   const all = (conversations.data ?? []).filter((c) => c.type === 'channel')
-  const pinned = all.filter((c) => c.pinned).sort(byRecent)
+  const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
   const rest = all.filter((c) => !c.pinned).sort(byChannelOrder)
   return (
     <ul className="convo-list team-channels" id={id}>

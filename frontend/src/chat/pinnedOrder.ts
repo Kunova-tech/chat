@@ -37,6 +37,8 @@ function useOptimisticPin(teamId: string | null, onError?: () => void) {
       .then((saved) => upsertConversation(client, saved))
       .catch(() => {
         client.setQueryData(key, before)
+        // 退回去的是旧快照，这期间到的新消息、未读数会被盖掉，再拉一次补回来
+        void client.invalidateQueries({ queryKey: key })
         onError?.()
       })
   }

@@ -2,17 +2,19 @@ import {
   closestCenter,
   DndContext,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   useDroppable,
   useSensor,
   useSensors,
   type Announcements,
+  type Active,
   type CollisionDetection,
   type DragEndEvent,
+  type Over,
   type UniqueIdentifier,
 } from '@dnd-kit/core'
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { createContext, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +30,7 @@ import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '.
 import { byRecent, byChannelOrder, canCreateChannel, CHAT_FILTERS, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { landingOn, type Landing } from './dropPlacement'
 import { longPressPoint } from './longPress'
 import { byPinPosition, useMovePinned, useUnpin } from './pinnedOrder'
 
@@ -167,13 +170,26 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   )
 }
 
+/**
+ * 鼠标、手指拖完（或长按后松手）浏览器还会在这一项上补一个 click。dnd-kit 把它拦在 React 外面，
+ * 链接就没人管、浏览器自己整页跳转过去。这里在最外层把这个 click 的默认动作取消，只管下一个，300ms 内没来就撤掉。
+ * 键盘拿起放下不会补 click，不用管
+ */
+function swallowNextClick(event: Event | null | undefined) {
+  if (event instanceof KeyboardEvent) return
+  const stop = (e: Event) => e.preventDefault()
+  window.addEventListener('click', stop, { capture: true, once: true })
+  window.setTimeout(() => window.removeEventListener('click', stop, true), 300)
+}
+
 const PINNED_ZONE = 'zone:pinned'
 const RECENT_ZONE = 'zone:recent'
 
 interface DndState {
   pinned: Conversation[]
   activeId: UniqueIdentifier | null
-  overId: UniqueIdentifier | null
+  /** 拖到哪一项上、会落在它的哪一边（画那条线用）；没有落点是 null */
+  drop: { overId: string; side: Landing['side'] } | null
   /** 触屏长按没动就松开：请这一项把菜单打开（每次是新对象） */
   menuRequest: { id: string; x: number; y: number } | null
   move: (id: string, afterId: string | null) => void
@@ -203,10 +219,16 @@ function PinnedDnd({
   const me = useMe().data
   const members = usePeopleMap(teamId)
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
-  const [overId, setOverId] = useState<UniqueIdentifier | null>(null)
+  const [drop, setDrop] = useState<DndState['drop']>(null)
+  // 这一次手势里手指离起点最远的距离：长按没动才算「长按」，拖出去又拖回来不算
+  const maxMove = useRef({ x: 0, y: 0 })
   const [menuRequest, setMenuRequest] = useState<DndState['menuRequest']>(null)
   const [failed, setFailed] = useState(false)
   const timer = useRef<number>(undefined)
+  const reset = () => {
+    setActiveId(null)
+    setDrop(null)
+  }
   const onError = () => {
     setFailed(true)
     window.clearTimeout(timer.current)
@@ -217,7 +239,8 @@ function PinnedDnd({
   const unpin = useUnpin(teamId, onError)
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    // 鼠标和触屏分开配：用 PointerSensor 的话触屏的 pointerdown 先被它拿走，TouchSensor 就永远不会启动
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
@@ -253,10 +276,24 @@ function PinnedDnd({
     })
   }
 
-  const onDragEnd = ({ active, over, activatorEvent, delta }: DragEndEvent) => {
-    setActiveId(null)
-    setOverId(null)
-    const point = longPressPoint(activatorEvent, delta)
+  /** 拖着的这一项现在在目标项的下半边吗 */
+  const isBelow = (active: Active, over: Over) => {
+    const dragged = active.rect.current.translated
+    return dragged ? dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
+  }
+
+  /** 拖动中算一下会落在哪一边，给目标项画线；规则和放手时用的是同一个 landingOn */
+  const track = (active: Active, over: Over | null) => {
+    const overKey = over ? String(over.id) : ''
+    if (!over || over.id === active.id || !pinnedIds.includes(overKey)) return setDrop(null)
+    const { side } = landingOn(pinnedIds, String(active.id), overKey, isBelow(active, over))
+    setDrop((prev) => (prev?.overId === overKey && prev.side === side ? prev : { overId: overKey, side }))
+  }
+
+  const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
+    reset()
+    swallowNextClick(activatorEvent)
+    const point = longPressPoint(activatorEvent, maxMove.current)
     if (point) setMenuRequest({ id: String(active.id), ...point })
     if (!over || over.id === active.id) return
     const id = String(active.id)
@@ -271,34 +308,31 @@ function PinnedDnd({
       if (!fromPinned) move(id, null)
       return
     }
-    if (fromPinned) {
-      const next = arrayMove(pinnedIds, pinnedIds.indexOf(id), pinnedIds.indexOf(overKey))
-      move(id, next[next.indexOf(id) - 1] ?? null)
-      return
-    }
-    // 从外面拖进来：落在那一项的下半边就放它后面，上半边就放它前面
-    const dragged = active.rect.current.translated
-    const below = dragged ? dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
-    const at = pinnedIds.indexOf(overKey) + (below ? 1 : 0)
-    move(id, pinnedIds[at - 1] ?? null)
+    move(id, landingOn(pinnedIds, id, overKey, isBelow(active, over)).afterId)
   }
 
-  const reset = () => {
-    setActiveId(null)
-    setOverId(null)
-  }
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
-      onDragStart={({ active }) => setActiveId(active.id)}
-      onDragOver={({ over }) => setOverId(over?.id ?? null)}
+      onDragStart={({ active }) => {
+        maxMove.current = { x: 0, y: 0 }
+        setActiveId(active.id)
+      }}
+      onDragMove={({ active, over, delta }) => {
+        maxMove.current = {
+          x: Math.max(maxMove.current.x, Math.abs(delta.x)),
+          y: Math.max(maxMove.current.y, Math.abs(delta.y)),
+        }
+        track(active, over)
+      }}
+      onDragOver={({ active, over }) => track(active, over)}
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, activeId, overId, menuRequest, move, unpin }}>
+      <DndStateContext.Provider value={{ pinned, activeId, drop, menuRequest, move, unpin }}>
         <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -373,8 +407,8 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const muted = c.notifyLevel === 'none'
 
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
-  // 别的项拖到这一项上面时，这一项上边画一条线，告诉用户会放在它前面
-  const dropTarget = dnd?.overId === c.id && dnd.activeId !== c.id && !isDragging
+  // 别的项拖到这一项上面时画一条线，画在拖的那一项真正会落的那一边（前面或后面）
+  const dropSide = dnd?.drop?.overId === c.id && dnd.activeId !== c.id && !isDragging ? dnd.drop.side : null
   const openMenu = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!dnd) return
     e.preventDefault()
@@ -406,7 +440,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`${isDragging ? 'is-dragging' : ''}${dropTarget ? ' is-drop-target' : ''}`}
+      className={`${isDragging ? 'is-dragging' : ''}${dropSide ? ` is-drop-${dropSide}` : ''}`}
     >
       <NavLink
         ref={(el) => {
@@ -415,9 +449,8 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         }}
         to={conversationPath(c)}
         draggable={false}
-        {...attributes}
-        role={undefined}
-        {...listeners}
+        // 只有在能拖的列表里才加拖动的无障碍属性，不然手机「团队」页的链接会被读成「可排序」
+        {...(dnd ? { ...attributes, role: undefined, ...listeners } : {})}
         onContextMenu={openMenu}
         className={`convo-item${unread ? ' is-unread' : ''}${needsYou ? ' needs-you' : ''}${muted ? ' is-muted' : ''}`}
       >

@@ -1616,7 +1616,7 @@
   color: var(--mist);
 }
 
-/* 拖动置顶的会话：被拖的那一项半透明，别的项拖到上面时上边有一条细线 */
+/* 拖动置顶的会话：被拖的那一项半透明，别的项拖到上面时，会落在它前面就在上边、落在后面就在下边画一条细线 */
 .convo-item {
   touch-action: manipulation;
   -webkit-touch-callout: none;
@@ -1628,8 +1628,12 @@
   opacity: 0.55;
 }
 
-.convo-list li.is-drop-target {
+.convo-list li.is-drop-before {
   box-shadow: 0 -2px 0 0 var(--violet);
+}
+
+.convo-list li.is-drop-after {
+  box-shadow: 0 2px 0 0 var(--violet);
 }
 
 .convo-drop-empty {

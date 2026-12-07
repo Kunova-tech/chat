@@ -63,3 +63,75 @@ test('pinned chats can be reordered by dragging, and dropping on Recent unpins',
 
   await context.close()
 })
+
+/** 用 CDP 发真的触屏事件：按下、等一会儿（长按）、分步移动、抬起。steps 为空就是按住不动 */
+async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: number; y: number }) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  await send('touchStart', [at])
+  await page.waitForTimeout(450)
+  if (to) {
+    const steps = 12
+    for (let i = 1; i <= steps; i++) {
+      await send('touchMove', [{ x: at.x, y: at.y + ((to.y - at.y) * i) / steps }])
+      await page.waitForTimeout(16)
+    }
+  }
+  await send('touchEnd', [])
+}
+
+test('on a phone, long-press then drag reorders pinned chats; long-press without moving opens the menu', async ({
+  browser,
+  request,
+}) => {
+  const stamp = Date.now()
+  const me = await newEmployee(request, `触屏 ${stamp}`)
+  const nameA = `触甲 ${stamp}`
+  const nameB = `触乙 ${stamp}`
+  const a = await newEmployee(request, nameA)
+  const b = await newEmployee(request, nameB)
+
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await signInThroughUi(page, me.email, me.password)
+  await page.goto('/chat')
+
+  const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
+  const item = (name: string) => pinnedList.filter({ hasText: name })
+  for (const [user, name] of [[a, nameA], [b, nameB]] as const) {
+    await startChatThroughUi(page, [user.email])
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: '置顶这个会话' }).click()
+    await page.getByRole('link', { name: '返回' }).click()
+    await expect(item(name)).toBeVisible()
+  }
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
+
+  const centre = async (name: string) => {
+    const box = (await item(name).boundingBox())!
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y }
+  }
+
+  // 长按甲、不动、抬起：打开菜单，顺序不变
+  const a0 = await centre(nameA)
+  await touchGesture(page, a0)
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
+  // 点菜单外面的空白处关掉它（触屏上松手后焦点会回到链接上，不靠 Esc）
+  await page.touchscreen.tap(5, 5)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
+  // 长按甲再往上拖到乙的上边：甲排到前面，而且拖完不会弹菜单
+  const b0 = await centre(nameB)
+  await touchGesture(page, a0, { x: a0.x, y: b0.top + 3 })
+  await expect(pinnedList).toHaveText([new RegExp(nameA), new RegExp(nameB)])
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
+  // 刷新后还在：真的存到了服务器
+  await page.reload()
+  await expect(pinnedList).toHaveText([new RegExp(nameA), new RegExp(nameB)])
+
+  await context.close()
+})
