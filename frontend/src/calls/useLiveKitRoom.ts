@@ -33,6 +33,15 @@ export interface CallParticipant {
   isLocal: boolean
 }
 
+/** 电脑上可以换的声音设备：麦克风、声音从哪里出来 */
+export type AudioDeviceKind = 'audioinput' | 'audiooutput'
+
+export interface AudioDevice {
+  id: string
+  /** 设备名；浏览器没给名字时是空字符串 */
+  label: string
+}
+
 export interface LiveKitRoom {
   state: RoomState
   participants: CallParticipant[]
@@ -47,6 +56,12 @@ export interface LiveKitRoom {
   toggleCam(): void
   switchCamera(): void
   toggleShare(): void
+  /** 这台电脑上有哪些麦克风 / 声音输出（只看已有权限能看到的，不再弹权限框） */
+  devices(kind: AudioDeviceKind): Promise<AudioDevice[]>
+  /** 现在用的是哪个设备（没连上或浏览器没说时是 undefined） */
+  activeDevice(kind: AudioDeviceKind): string | undefined
+  /** 换设备；打不开时和别的媒体错误一样提示 */
+  switchDevice(kind: AudioDeviceKind, id: string): void
   /** 自己挂断：断开房间（服务器那边由 callStore.hangUp 告诉） */
   leave(): void
   /** failed 以后用同一张入场券再连一次（不重新 join，见 CallView） */
@@ -217,6 +232,17 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
         facing.current = facing.current === 'user' ? 'environment' : 'user'
         await track.restartTrack({ facingMode: facing.current })
       }),
+    devices: async (kind) =>
+      (await Room.getLocalDevices(kind, false)).map((d) => ({ id: d.deviceId, label: d.label })),
+    activeDevice: (kind) => room?.getActiveDevice(kind),
+    switchDevice: (kind, id) => {
+      if (!room) return
+      setSnap((s) => ({ ...s, mediaError: null }))
+      room
+        .switchActiveDevice(kind, id)
+        .then(() => setSnap((s) => ({ ...s })))
+        .catch((e: unknown) => setSnap((s) => ({ ...s, mediaError: e })))
+    },
     toggleShare: () => run((lp) => lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: false }), true),
     leave: () => {
       leaving.current = true

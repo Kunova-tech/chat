@@ -401,6 +401,64 @@
   height: 32px;
 }
 
+/* 电脑上的「声音设备」：按钮上方弹出两个下拉框 */
+.call-devices {
+  position: relative;
+}
+
+.call-devices-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  display: grid;
+  gap: 12px;
+  width: 300px;
+  padding: 14px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 12px;
+  background: #121b2e;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+.call-devices-field {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: #c7ccd8;
+}
+
+.call-devices-field select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 8px;
+  background: #0b1222;
+  color: #f5f7fa;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+/* 桌面版：通话全屏时顶上一条就是标题栏的位置，右边让出 Windows 画的三个按钮，不然「缩小」被盖住点不到；这一条也能拖动窗口 */
+.has-titlebar .call-view.is-full {
+  padding-top: 0;
+}
+
+.has-titlebar .call-view.is-full .call-top {
+  min-height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) + 12px);
+  -webkit-app-region: drag;
+}
+
+.has-titlebar .call-view.is-full .call-top button {
+  -webkit-app-region: no-drag;
+}
+
 /* 电脑上缩小：右下角的小窗，聊天照常用 */
 .call-view.is-mini {
   position: fixed;
