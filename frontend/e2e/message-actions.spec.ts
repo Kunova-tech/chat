@@ -1,0 +1,122 @@
+import { expect, test, type Page } from '@playwright/test'
+import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+
+// Teams 式的消息操作：移上去点表情、「更多」里转发 / 置顶 / 标为未读。
+// 甲、乙私聊，甲和丙另有私聊；乙发一条，甲、乙各自操作，另一边在 1 秒级内看到结果。
+
+test.use({ viewport: { width: 1280, height: 800 } })
+
+const send = async (page: Page, to: string, text: string) => {
+  await page.getByPlaceholder(`发消息给 ${to}`).fill(text)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.msg', { hasText: text })).toBeVisible()
+}
+
+/** 把鼠标移到这条消息上，返回它的行和浮出来的工具栏 */
+const hoverMessage = async (page: Page, text: string) => {
+  const row = page.locator('.msg', { hasText: text })
+  await row.hover()
+  const toolbar = row.getByRole('toolbar', { name: '消息操作' })
+  await expect(toolbar).toBeVisible()
+  return { row, toolbar }
+}
+
+const openMore = async (page: Page, text: string) => {
+  const { row } = await hoverMessage(page, text)
+  await row.getByRole('button', { name: '更多' }).click()
+  return page.getByRole('menu', { name: '消息操作' })
+}
+
+/** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.E2E_SHOTS
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+test('message actions: react, forward, pin and mark unread', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameA = `甲 ${stamp}`
+  const nameB = `乙 ${stamp}`
+  const nameC = `丙 ${stamp}`
+  const userA = await newEmployee(request, nameA)
+  const userB = await newEmployee(request, nameB)
+  const userC = await newEmployee(request, nameC)
+
+  const a = (await newDevice(browser)).page
+  const b = (await newDevice(browser)).page
+  const c = (await newDevice(browser)).page
+  await signInThroughUi(a, userA.email, userA.password)
+  await signInThroughUi(b, userB.email, userB.password)
+  await signInThroughUi(c, userC.email, userC.password)
+
+  // 甲、乙私聊：甲先说一句，乙在左栏点开后回一句
+  await startChatThroughUi(a, [userB.email])
+  const mineText = `甲的消息 ${stamp}`
+  await send(a, nameB, mineText)
+  await b.locator('.convo-item', { hasText: nameA }).click()
+  const bText = `乙的消息 ${stamp}`
+  await send(b, nameA, bText)
+  await expect(a.locator('.msg', { hasText: bText })).toBeVisible()
+
+  // 1. 甲移到乙的消息上点 👍，乙看到 👍 1
+  const { toolbar } = await hoverMessage(a, bText)
+  await shot(a, '1-toolbar-others')
+  await toolbar.getByRole('button', { name: '👍' }).click()
+  const tagOnB = b.locator('.msg', { hasText: bText }).locator('.reaction')
+  await expect(tagOnB).toContainText('👍')
+  await expect(tagOnB).toContainText('1')
+  await expect(a.locator('.msg', { hasText: bText }).locator('.reaction')).toHaveAttribute('aria-pressed', 'true')
+  await hoverMessage(a, mineText)
+  await shot(a, '2-toolbar-mine')
+
+  // 2. 甲把乙的消息转发到和丙的私聊，丙看到「转发自 乙」
+  await startChatThroughUi(a, [userC.email])
+  await expect(a).toHaveURL(/\/chat\/c\//)
+  await a.locator('.convo-item', { hasText: nameB }).click()
+  const menu = await openMore(a, bText)
+  await shot(a, '3-more-menu')
+  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读'])
+  await menu.getByRole('menuitem', { name: '转发' }).click()
+  const forward = a.getByRole('dialog', { name: '转发到…' })
+  await forward.getByLabel('搜索聊天或频道').fill(nameC)
+  await forward.getByRole('button', { name: new RegExp(nameC) }).click()
+  await forward.getByRole('button', { name: '转发（1）' }).click()
+  await expect(forward).toBeHidden()
+  await expect(a.getByRole('status').filter({ hasText: '已转发到 1 个会话' })).toBeVisible()
+  await c.locator('.convo-item', { hasText: nameA }).click()
+  const forwarded = c.locator('.msg', { hasText: bText })
+  await expect(forwarded).toBeVisible({ timeout: 15_000 })
+  await expect(forwarded).toContainText(`转发自 ${nameB}`)
+
+  // 3. 甲置顶乙的消息，乙看到横幅，点横幅跳到那条消息
+  const menu2 = await openMore(a, bText)
+  await menu2.getByRole('menuitem', { name: '置顶到聊天顶部' }).click()
+  const bannerA = a.getByRole('region', { name: '置顶消息' })
+  await expect(bannerA).toContainText(bText)
+  await shot(a, '4-pinned-banner')
+  const banner = b.getByRole('region', { name: '置顶消息' })
+  await expect(banner).toContainText(`📌 ${nameB}：${bText}`, { timeout: 15_000 })
+  // 跳过去后地址里的 ?m= 会马上被清掉、闪一下的样式 1.6 秒后也没了，所以先装个观察器记下「闪过」，免得断言赶不上
+  await b.evaluate(() => {
+    const w = window as unknown as { __flashed?: boolean }
+    w.__flashed = false
+    new MutationObserver(() => {
+      if (document.querySelector('.msg.is-flash')) w.__flashed = true
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] })
+  })
+  await banner.getByRole('button').first().click()
+  await expect.poll(() => b.evaluate(() => (window as unknown as { __flashed?: boolean }).__flashed)).toBe(true)
+  // 置顶了的消息，菜单里变成「取消置顶」
+  const menu3 = await openMore(a, bText)
+  await expect(menu3.getByRole('menuitem', { name: '取消置顶' })).toBeVisible()
+  await a.keyboard.press('Escape')
+
+  // 4. 乙把甲的消息标为未读，左栏的这个聊天出现未读
+  const item = b.locator('.convo-item', { hasText: nameA })
+  await expect(item).not.toHaveClass(/is-unread/)
+  const menu4 = await openMore(b, mineText)
+  await menu4.getByRole('menuitem', { name: '标为未读' }).click()
+  await expect(b.getByRole('status').filter({ hasText: '已标为未读' })).toBeVisible()
+  await expect(item).toHaveClass(/is-unread/)
+  await expect(item).toContainText('条未读')
+})
