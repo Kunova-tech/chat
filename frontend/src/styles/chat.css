@@ -822,12 +822,13 @@
   }
 }
 
-/* 工具栏骑在气泡上边沿、贴着这一行的右边（像 Teams），不占消息的位置。
-   上移的 17px 在聊天列顶部 24px 的内边距里，第一条消息也不会被滚动区域裁掉；右边对着这一行的右边，窄窗口、自己的消息都不会伸出去 */
+/* 工具栏骑在气泡上边沿（像 Teams），不占消息的位置。气泡可能比工具栏窄，所以要朝有空地的一边伸：
+   别人的消息（靠左）从气泡左边往右伸，自己的（靠右）从气泡右边往左伸，不会盖住头像、伸出聊天列左边被裁掉。
+   上移的 17px 在聊天列顶部 24px 的内边距里，第一条消息也不会被滚动区域裁掉 */
 .msg-tools {
   position: absolute;
   top: -17px;
-  right: 0;
+  left: 0;
   z-index: 4;
   display: flex;
   gap: 2px;
@@ -882,6 +883,11 @@
   outline-offset: 1px;
 }
 
+.msg.is-mine .msg-tools {
+  right: 0;
+  left: auto;
+}
+
 .msg-tool-emoji {
   font-size: 16px;
   line-height: 1;
@@ -899,14 +905,20 @@
 .msg-note {
   position: absolute;
   top: -17px;
-  right: 0;
+  left: 0;
   z-index: 6;
+  white-space: nowrap;
   padding: 3px 10px;
   border-radius: 10px;
   background: var(--deep-2);
   color: var(--mist);
   font-size: var(--text-xs);
   pointer-events: none;
+}
+
+.msg.is-mine .msg-note {
+  right: 0;
+  left: auto;
 }
 
 .msg-note:empty {
