@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { meKey } from '../api/account'
 import type { Me, Member } from '../api/types'
+import { useMessageStore } from './messageStore'
 import { avatarOf } from './names'
 import { handle } from './realtime'
 
@@ -239,5 +240,58 @@ describe('group rename in realtime', () => {
       data: { ...systemMessage, body: 'hi', systemEvent: null },
     })
     expect(first(qc).unreadCount).toBe(1)
+  })
+
+  it('my own system message does not advance my lastReadSeq', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...group, lastSeq: 5, lastReadSeq: 3, unreadCount: 2 }])
+    handle(qc, 'u1', {
+      type: 'message.created',
+      conversationId: 'g1',
+      seq: 6,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { ...systemMessage, seq: 6, senderId: 'u1' },
+    })
+    const c = first(qc)
+    expect(c.lastSeq).toBe(6)
+    expect(c.lastReadSeq).toBe(3)
+    expect(c.unreadCount).toBe(2)
+  })
+
+  it('my own normal message still advances lastReadSeq', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [group])
+    handle(qc, 'u1', {
+      type: 'message.created',
+      conversationId: 'g1',
+      seq: 4,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { ...systemMessage, senderId: 'u1', body: 'hi', systemEvent: null },
+    })
+    expect(first(qc).lastReadSeq).toBe(4)
+  })
+
+  it('read.updated recount skips system messages', () => {
+    useMessageStore.getState().reset()
+    useMessageStore.getState().merge(
+      'g1',
+      [
+        { ...systemMessage, id: 'm4', seq: 4, updatedSeq: 4, mentionsAll: true },
+        { ...systemMessage, id: 'm5', seq: 5, updatedSeq: 5, body: 'hi', systemEvent: null },
+      ],
+      { loaded: true },
+    )
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...group, lastSeq: 5, lastReadSeq: 2, unreadCount: 2 }])
+    handle(qc, 'u1', {
+      type: 'read.updated',
+      conversationId: 'g1',
+      seq: null,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { lastReadSeq: 3 },
+    })
+    expect(first(qc).unreadCount).toBe(1)
+    expect(first(qc).mentionCount).toBe(0)
+    useMessageStore.getState().reset()
   })
 })

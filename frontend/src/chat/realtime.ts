@@ -122,7 +122,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
           ...c,
           lastSeq: Math.max(c.lastSeq, event.seq),
           lastMessageAt: message.createdAt,
-          lastReadSeq: mine ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
+          // 自己发的普通消息算已读；系统消息服务器不推进已读，这里也不推进
+          lastReadSeq: mine && !message.systemEvent ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
           unreadCount: counts ? c.unreadCount + 1 : c.unreadCount,
           mentionCount: counts && mentionsMe(message, meId) ? c.mentionCount + 1 : c.mentionCount,
         }
@@ -231,7 +232,7 @@ export function readUpTo(c: Conversation, lastReadSeq: number, meId: string): Co
     unread = 0
     mentions = 0
   } else if (local?.loaded && local.messages[0] && local.messages[0].seq <= read + 1) {
-    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt)
+    const left = local.messages.filter((m) => m.seq > read && m.senderId !== meId && !m.deletedAt && !m.systemEvent)
     unread = left.length
     mentions = left.filter((m) => mentionsMe(m, meId)).length
   }
