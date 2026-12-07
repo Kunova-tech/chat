@@ -27,7 +27,9 @@ class CallRepository {
         }
     }
 
-    record ParticipantRow(UUID userId, String state, Instant joinedAt, Instant leftAt, int totalSeconds) {
+    /** sid：现在（或最后离开的）LiveKit 连接；replacedSid：换设备时被顶掉的旧连接（V15）。 */
+    record ParticipantRow(UUID userId, String state, Instant joinedAt, Instant leftAt, int totalSeconds, String sid,
+                          String replacedSid) {
     }
 
     private static final String SELECT_CALL = """
@@ -69,12 +71,13 @@ class CallRepository {
 
     List<ParticipantRow> participants(UUID callId) {
         return jdbc.sql("""
-                SELECT user_id, state, joined_at, left_at, total_seconds FROM call_participants
+                SELECT user_id, state, joined_at, left_at, total_seconds, livekit_sid, replaced_sid FROM call_participants
                 WHERE call_id = :id ORDER BY joined_at NULLS LAST, user_id
                 """)
             .param("id", callId)
             .query((rs, n) -> new ParticipantRow(rs.getObject("user_id", UUID.class), rs.getString("state"),
-                instant(rs, "joined_at"), instant(rs, "left_at"), rs.getInt("total_seconds")))
+                instant(rs, "joined_at"), instant(rs, "left_at"), rs.getInt("total_seconds"),
+                rs.getString("livekit_sid"), rs.getString("replaced_sid")))
             .list();
     }
 
@@ -83,24 +86,47 @@ class CallRepository {
             .param("id", callId).param("user", userId).update();
     }
 
-    /** 进入通话（没有这一行就新建；拒绝过、离开过的也可以再进）。 */
-    void markJoined(UUID callId, UUID userId, Instant at) {
+    /**
+     * 进入通话（没有这一行就新建；拒绝过、离开过的也可以再进）。sid 是 LiveKit 连接的 sid，
+     * 从接口加入时还不知道（null），webhook 来了再记上。重新进来是新的一段，旧的 sid 都清掉。
+     */
+    void markJoined(UUID callId, UUID userId, Instant at, String sid) {
         jdbc.sql("""
-                INSERT INTO call_participants (call_id, user_id, state, joined_at) VALUES (:id, :user, 'joined', :at)
-                ON CONFLICT (call_id, user_id) DO UPDATE SET state = 'joined', joined_at = :at
+                INSERT INTO call_participants (call_id, user_id, state, joined_at, livekit_sid)
+                VALUES (:id, :user, 'joined', :at, :sid)
+                ON CONFLICT (call_id, user_id) DO UPDATE
+                SET state = 'joined', joined_at = :at, livekit_sid = :sid, replaced_sid = NULL
                 """)
-            .param("id", callId).param("user", userId).param("at", ts(at)).update();
+            .param("id", callId).param("user", userId).param("at", ts(at)).param("sid", sid).update();
     }
 
-    /** 离开：只对还在里面的人有效，把这一段的时长加到 total_seconds。 */
-    boolean markLeft(UUID callId, UUID userId, Instant at) {
+    /** 已经在里面的人连上了一个新连接（换设备、重连）：记下现在的 sid。 */
+    void setSid(UUID callId, UUID userId, String sid) {
+        jdbc.sql("UPDATE call_participants SET livekit_sid = :sid WHERE call_id = :id AND user_id = :user")
+            .param("id", callId).param("user", userId).param("sid", sid).update();
+    }
+
+    /** 已经在里面的人又从接口加入（比如换了设备）：现在的连接马上会被新连接顶掉，它的 left 不算离开。 */
+    void markReplacing(UUID callId, UUID userId) {
+        jdbc.sql("""
+                UPDATE call_participants SET replaced_sid = livekit_sid
+                WHERE call_id = :id AND user_id = :user AND livekit_sid IS NOT NULL
+                """)
+            .param("id", callId).param("user", userId).update();
+    }
+
+    /**
+     * 离开：只对还在里面的人有效，把这一段的时长加到 total_seconds。sid 是离开的那个连接（从接口离开时为 null，
+     * 保留原来的），记下来以后，同一个连接迟到的 joined 认得出是旧消息。
+     */
+    boolean markLeft(UUID callId, UUID userId, Instant at, String sid) {
         return jdbc.sql("""
                 UPDATE call_participants
-                SET state = 'left', left_at = :at,
+                SET state = 'left', left_at = :at, livekit_sid = coalesce(:sid, livekit_sid),
                     total_seconds = total_seconds + greatest(0, floor(extract(epoch FROM (CAST(:at AS timestamptz) - joined_at))))::int
                 WHERE call_id = :id AND user_id = :user AND state = 'joined'
                 """)
-            .param("id", callId).param("user", userId).param("at", ts(at)).update() == 1;
+            .param("id", callId).param("user", userId).param("at", ts(at)).param("sid", sid).update() == 1;
     }
 
     /** ringing → declined / missed。只改还在响的人，返回改没改。 */

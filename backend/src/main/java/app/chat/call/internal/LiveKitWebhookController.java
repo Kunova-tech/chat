@@ -52,11 +52,15 @@ class LiveKitWebhookController {
             return ResponseEntity.ok().build();
         }
         var at = createdAt(event.path("createdAt"));
+        // sid 是这一个连接的编号：同一个人换设备、重连时 identity 不变，sid 变
+        var participant = event.path("participant");
+        var sid = participant.path("sid").isString() && !participant.path("sid").asString().isBlank()
+            ? participant.path("sid").asString() : null;
         switch (event.path("event").asString("")) {
-            case "participant_joined" -> uuid(event.path("participant").path("identity"))
-                .ifPresent(user -> calls.participantJoined(callId.get(), user, at));
-            case "participant_left" -> uuid(event.path("participant").path("identity"))
-                .ifPresent(user -> calls.participantLeft(callId.get(), user, at));
+            case "participant_joined" -> uuid(participant.path("identity"))
+                .ifPresent(user -> calls.participantJoined(callId.get(), user, sid, at));
+            case "participant_left" -> uuid(participant.path("identity"))
+                .ifPresent(user -> calls.participantLeft(callId.get(), user, sid, at));
             case "room_finished" -> calls.roomFinished(callId.get());
             default -> { }
         }

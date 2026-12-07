@@ -109,18 +109,24 @@ class CallFlowTests extends IntegrationTest {
 
     // ---- LiveKit webhook：按 LiveKit 的规则签名（Authorization 是 JWT，里面的 sha256 是请求体的哈希） ----
 
+    /** 每个人一个固定的连接（sid 按用户 id 算）；换设备的测试用下面带 sid 的版本 */
     private int webhook(String event, String callId, String userId, Instant at) throws Exception {
-        return webhook(event, callId, userId, at, "secret");
+        return webhook(event, callId, userId, at, "secret", userId == null ? null : "PA_" + userId);
     }
 
     private int webhook(String event, String callId, String userId, Instant at, String secret) throws Exception {
+        return webhook(event, callId, userId, at, secret, userId == null ? null : "PA_" + userId);
+    }
+
+    private int webhook(String event, String callId, String userId, Instant at, String secret, String sid)
+        throws Exception {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("event", event);
         payload.put("id", "EV_" + UUID.randomUUID());
         payload.put("createdAt", String.valueOf(at.getEpochSecond()));
         payload.put("room", Map.of("name", callId, "sid", "RM_x"));
         if (userId != null) {
-            payload.put("participant", Map.of("identity", userId, "sid", "PA_x"));
+            payload.put("participant", Map.of("identity", userId, "sid", sid));
         }
         byte[] body = JSON.writeValueAsBytes(payload);
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/livekit/webhook"))
@@ -484,6 +490,64 @@ class CallFlowTests extends IntegrationTest {
         int records = jdbc.sql("SELECT count(*) FROM messages WHERE call_info ->> 'callId' = :c")
             .param("c", callId).query(Integer.class).single();
         assertThat(records).isEqualTo(1);
+    }
+
+    @Test
+    void sameIdentityReconnectLeftFirst() throws Exception {
+        switchDevice(true);
+    }
+
+    @Test
+    void sameIdentityReconnectJoinedFirst() throws Exception {
+        switchDevice(false);
+    }
+
+    /**
+     * B 在电脑上通话，又在手机上加入：LiveKit 用同一个 identity 放手机进来、把电脑踢掉，两个 webhook 先后不定。
+     * 不管哪个先到，B 都还在通话里；A 走了以后通话继续，B 的手机断开才结束。
+     */
+    private void switchDevice(boolean leftFirst) throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = startCall(a, dm);
+        assertThat(act(b, callId, "join").status()).isEqualTo(200);
+        var t0 = clock.instant();
+        assertThat(webhook("participant_joined", callId, a.id(), t0, "secret", "PA_a")).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, b.id(), t0, "secret", "PA_laptop")).isEqualTo(200);
+
+        clock.advance(Duration.ofMinutes(3));
+        var t1 = clock.instant();
+        // 手机来要入场券（B 已经在里面，只是再拿一张）
+        assertThat(act(b, callId, "join").status()).isEqualTo(200);
+        if (leftFirst) {
+            assertThat(webhook("participant_left", callId, b.id(), t1, "secret", "PA_laptop")).isEqualTo(200);
+            assertThat(webhook("participant_joined", callId, b.id(), t1, "secret", "PA_phone")).isEqualTo(200);
+        } else {
+            assertThat(webhook("participant_joined", callId, b.id(), t1, "secret", "PA_phone")).isEqualTo(200);
+            assertThat(webhook("participant_left", callId, b.id(), t1, "secret", "PA_laptop")).isEqualTo(200);
+        }
+        assertThat(active(a, dm).json().path("participantIds").toString()).contains(a.id()).contains(b.id());
+
+        // A 挂了：B 还在，通话继续
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(webhook("participant_left", callId, a.id(), clock.instant(), "secret", "PA_a")).isEqualTo(200);
+        var current = active(b, dm);
+        assertThat(current.status()).isEqualTo(200);
+        assertThat(current.json().path("participantIds").toString()).contains(b.id()).doesNotContain(a.id());
+        // 电脑那个连接迟到的 joined、重复的 left 都不算
+        assertThat(webhook("participant_joined", callId, b.id(), t0, "secret", "PA_laptop")).isEqualTo(200);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant(), "secret", "PA_laptop")).isEqualTo(200);
+        assertThat(active(b, dm).status()).isEqualTo(200);
+
+        // 手机断开：房间空了，通话结束
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant(), "secret", "PA_phone")).isEqualTo(200);
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        var call = record(a, dm);
+        assertThat(callId(call)).isEqualTo(callId);
+        assertThat(call.path("answered").asBoolean()).isTrue();
+        assertThat(call.path("durationSeconds").asInt()).isEqualTo(300);
     }
 
     @Test

@@ -130,7 +130,7 @@ public class CallService {
     void leave(UUID callId, UUID userId) {
         run(ended -> {
             var call = lockForMember(callId, userId);
-            if (!call.ended() && calls.markLeft(callId, userId, now())) {
+            if (!call.ended() && calls.markLeft(callId, userId, now(), null)) {
                 afterLeft(call, userId, ended);
             }
             return null;
@@ -145,7 +145,12 @@ public class CallService {
 
     // ---- LiveKit webhook：重复、乱序、找不到通话都安静地忽略 ----
 
-    void participantJoined(UUID callId, UUID userId, Instant at) {
+    /**
+     * 有人连上了 LiveKit。同一个人换设备、重连时 identity 不变、sid 是新的（LiveKit 会把旧连接踢掉），
+     * 所以按 sid 认连接：已经在里面的人换成新 sid；离开过的人，同一个 sid 的 joined 是迟到的旧消息，新 sid 才算重新进来。
+     * sid 为空（不该发生）时退回只按时间判断。
+     */
+    void participantJoined(UUID callId, UUID userId, String sid, Instant at) {
         run(ended -> {
             var call = calls.lock(callId).orElse(null);
             if (call == null || call.ended()) {
@@ -157,18 +162,37 @@ public class CallService {
             }
             calls.setRoomJoined(callId, at);
             if ("joined".equals(me.state())) {
+                // 被顶掉的旧连接迟到的 joined 不算
+                if (sid != null && !sid.equals(me.replacedSid()) && !sid.equals(me.sid())) {
+                    calls.setSid(callId, userId, sid);
+                }
                 return null;
             }
-            // 比离开还早的 joined 是迟到的旧消息
-            if ("left".equals(me.state()) && me.leftAt() != null && !at.isAfter(me.leftAt())) {
+            if ("left".equals(me.state()) && me.leftAt() != null && staleJoin(me, sid, at)) {
                 return null;
             }
-            enter(call, me, userId, at);
+            enter(call, me, userId, at, sid);
             return null;
         });
     }
 
-    void participantLeft(UUID callId, UUID userId, Instant at) {
+    /** 离开过的人又来一个 joined：是不是迟到的旧消息。 */
+    private static boolean staleJoin(ParticipantRow me, String sid, Instant at) {
+        if (sid != null && me.sid() != null) {
+            if (sid.equals(me.sid()) || sid.equals(me.replacedSid())) {
+                return true;
+            }
+            // 新连接：和离开在同一秒（换设备时 LiveKit 先踢旧的、再放新的进来）也算重新进来；webhook 的时间只到秒
+            return at.isBefore(me.leftAt().truncatedTo(ChronoUnit.SECONDS));
+        }
+        return !at.isAfter(me.leftAt());
+    }
+
+    /**
+     * 有人从 LiveKit 断开。只有现在这个连接断开才算离开：被新设备顶掉的旧连接（replaced_sid）、
+     * 不是现在 sid 的旧连接，它们的 left 都不算。
+     */
+    void participantLeft(UUID callId, UUID userId, String sid, Instant at) {
         run(ended -> {
             var call = calls.lock(callId).orElse(null);
             if (call == null || call.ended()) {
@@ -178,11 +202,14 @@ public class CallService {
             if (me == null || !"joined".equals(me.state())) {
                 return null;
             }
+            if (sid != null && (sid.equals(me.replacedSid()) || (me.sid() != null && !sid.equals(me.sid())))) {
+                return null;
+            }
             // webhook 的时间只到秒；比这次进来还早的 left 是上一次的，不算
             if (me.joinedAt() != null && at.isBefore(me.joinedAt().truncatedTo(ChronoUnit.SECONDS))) {
                 return null;
             }
-            if (calls.markLeft(callId, userId, at.isBefore(me.joinedAt()) ? me.joinedAt() : at)) {
+            if (calls.markLeft(callId, userId, at.isBefore(me.joinedAt()) ? me.joinedAt() : at, sid)) {
                 afterLeft(call, userId, ended);
             }
             return null;
@@ -254,7 +281,7 @@ public class CallService {
     // ---- 状态规则 ----
 
     private JoinInfo started(CallRow call, UUID userId, boolean channel) {
-        calls.markJoined(call.id(), userId, call.startedAt());
+        calls.markJoined(call.id(), userId, call.startedAt(), null);
         if (!channel) {
             var others = access.memberIds(call.conversationId()).stream().filter(id -> !id.equals(userId)).toList();
             // 停用的账号不响
@@ -286,14 +313,17 @@ public class CallService {
             if (inside >= MAX_PARTICIPANTS) {
                 throw new ApiException(HttpStatus.CONFLICT, "call_full", "This call already has 20 people");
             }
-            enter(call, me, userId, now());
+            enter(call, me, userId, now(), null);
+        } else {
+            // 已经在里面又来要入场券：多半是换了设备，现在的连接马上会被新设备顶掉，它的 left 不算离开
+            calls.markReplacing(callId, userId);
         }
         return joinInfo(call, userId);
     }
 
     /** 进入通话：第一个非主叫进来时算接通；他别的设备停止响铃。 */
-    private void enter(CallRow call, ParticipantRow before, UUID userId, Instant at) {
-        calls.markJoined(call.id(), userId, at);
+    private void enter(CallRow call, ParticipantRow before, UUID userId, Instant at, String sid) {
+        calls.markJoined(call.id(), userId, at, sid);
         if (!userId.equals(call.startedBy())) {
             calls.setAnswered(call.id(), at);
         }
@@ -351,7 +381,7 @@ public class CallService {
             if ("ringing".equals(p.state()) && calls.stopRinging(call.id(), p.userId(), "missed")) {
                 stillRinging.add(p.userId());
             } else if ("joined".equals(p.state())) {
-                calls.markLeft(call.id(), p.userId(), now);
+                calls.markLeft(call.id(), p.userId(), now, null);
             }
         }
         stopRinging(call, stillRinging, stopReason);

@@ -1514,7 +1514,7 @@ paths:
       summary: |
         LiveKit 服务器发来的事件（participant_joined、participant_left、room_finished；别的忽略）。不用登录、不要 X-XSRF-TOKEN，
         靠 Authorization 头里 LiveKit 用同一对密钥签的 JWT（里面的 sha256 等于请求体的哈希）认人。
-        房间名就是 callId，参与者的 identity 就是用户 id。重复、乱序（按事件里的 createdAt 判断）、找不到通话都回 200，不改任何东西
+        房间名就是 callId，参与者的 identity 就是用户 id。同一个人的不同连接按参与者的 sid 区分（换设备时旧连接的 left 不算离开）；重复、乱序（按 sid 和事件里的 createdAt 判断）、找不到通话都回 200，不改任何东西
       security: []
       requestBody:
         required: true
