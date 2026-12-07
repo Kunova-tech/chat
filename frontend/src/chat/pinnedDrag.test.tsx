@@ -252,8 +252,8 @@ describe('pinned chats: order and menu', () => {
     expect(second.closest('li')).toHaveClass('is-dragging')
     fireEvent.touchEnd(second, { touches: [], changedTouches: [{ clientX: 10, clientY: 10 }] })
     await waitFor(() => expect(second.closest('li')).not.toHaveClass('is-dragging'))
-    // 真的浏览器松手后会补一个 click（被拦下）；这里也补一个，免得拦截留到下一个测试
-    fireEvent.click(second)
+    // 松手后会拦下浏览器补的下一个 click（300ms 内有效）：等它过期，免得把下一个测试的点击拦掉
+    await new Promise((r) => setTimeout(r, 400))
   })
 
   it('clicking an item still opens the chat', async () => {
