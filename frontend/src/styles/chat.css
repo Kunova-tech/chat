@@ -801,6 +801,7 @@
 
 /* 消息操作：鼠标移上去（手机上点一下气泡）出现在气泡旁边 */
 .msg-bubble-wrap {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -815,9 +816,19 @@
   min-width: 0;
 }
 
+@media (max-width: 760px) {
+  .msg-bubble-wrap > .msg-body {
+    -webkit-touch-callout: none;
+  }
+}
+
+/* 工具栏浮在气泡右上角、盖住上面一点点空白，不占消息的位置；别人的消息靠左对齐往右伸，自己的靠右往左伸 */
 .msg-tools {
+  position: absolute;
+  top: -30px;
+  left: 0;
+  z-index: 4;
   display: flex;
-  flex: none;
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--line);
@@ -870,13 +881,49 @@
   outline-offset: 1px;
 }
 
+.msg.is-mine .msg-tools {
+  right: 0;
+  left: auto;
+}
+
+.msg-tool-emoji {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.msg-tool-emoji[aria-pressed='true'] {
+  background: var(--violet-soft);
+}
+
 .msg-tool-wrap {
   position: relative;
 }
 
+/* 「已复制」：一直在页面里、没字时不占地方 */
+.msg-note {
+  position: absolute;
+  top: -30px;
+  left: 0;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: var(--deep-2);
+  color: var(--mist);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+.msg.is-mine .msg-note {
+  right: 0;
+  left: auto;
+}
+
+.msg-note:empty {
+  display: none;
+}
+
 .emoji-picker {
   position: absolute;
-  bottom: calc(100% + 6px);
+  top: calc(100% + 6px);
   left: 0;
   z-index: 5;
   display: flex;
@@ -908,6 +955,102 @@
 .emoji-picker button:focus-visible {
   background: var(--violet-soft);
   outline: none;
+}
+
+/* 手机上长按消息弹出的底部面板：一排常用表情，下面是文字菜单 */
+.msg-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  border-radius: 18px 18px 0 0;
+  background: var(--deep);
+  color: var(--mist);
+}
+
+.msg-sheet[open] {
+  animation: sheet-in 0.2s var(--ease);
+}
+
+.msg-sheet::backdrop {
+  background: rgb(4 8 20 / 0.6);
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.msg-sheet-emoji {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.msg-sheet-emoji button {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--slate);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.msg-sheet-emoji button[aria-pressed='true'] {
+  background: var(--violet-soft);
+}
+
+.msg-sheet-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.msg-sheet-menu button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  text-align: left;
+}
+
+.msg-sheet-menu button:active,
+.msg-sheet-menu button:focus-visible {
+  background: var(--violet-soft);
+  outline: none;
+}
+
+.msg-sheet-menu button.is-danger {
+  color: var(--danger);
+}
+
+.reactor-list {
+  max-height: 50vh;
+  margin: 0 0 16px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.reactor-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 
 /* 表情回应 */
@@ -1681,6 +1824,10 @@
 .convo-menu button:focus-visible {
   background: var(--violet-soft);
   outline: none;
+}
+
+.convo-menu button.is-danger {
+  color: var(--danger);
 }
 
 .convo-menu button:disabled {

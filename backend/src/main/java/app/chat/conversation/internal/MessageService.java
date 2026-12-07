@@ -49,7 +49,7 @@ class MessageService {
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
     /** 表情回应只能用这几个，前端的选择器也只有这几个 */
-    static final Set<String> EMOJI = Set.of("👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀");
+    static final Set<String> EMOJI = Set.of("👍", "❤️", "😂", "😆", "😮", "😢", "😡", "🙏", "🎉", "👀");
 
     private final ConversationService conversations;
     private final ConversationRepository conversationRows;

@@ -49,7 +49,8 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
 
   // 3. 王芳引用回复：回复直接出现在聊天里，陈晨 1 秒内看到，带着原消息的引用
   await rowB.hover()
-  await rowB.getByRole('button', { name: '回复', exact: true }).click()
+  await rowB.getByRole('button', { name: '更多' }).click()
+  await b.page.getByRole('menuitem', { name: '回复' }).click()
   await expect(b.page.locator('.reply-bar')).toContainText(`回复 ${nameA}`)
   const composerB = b.page.getByRole('combobox', { name: `发消息给 ${nameA}` })
   await expect(composerB).toBeFocused()
@@ -61,7 +62,8 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
 
   // 4. 陈晨编辑：王芳 1 秒内看到新内容和「已编辑」，引用里的内容也跟着变
   await rowA.hover()
-  await rowA.getByRole('button', { name: '编辑' }).click()
+  await rowA.getByRole('button', { name: '更多' }).click()
+  await a.page.getByRole('menuitem', { name: '编辑' }).click()
   const editBox = rowA.locator('.msg-edit textarea')
   await editBox.fill(`发布前请看一下 @${nameB}（周五前）`)
   await editBox.press('Enter')
@@ -73,7 +75,8 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   // 5. 陈晨撤回：王芳 1 秒内看到「撤回了一条消息」，回复还在，引用显示原消息已撤回
   const editedA = messageRow(a.page, '（周五前）')
   await editedA.hover()
-  await editedA.getByRole('button', { name: '撤回' }).click()
+  await editedA.getByRole('button', { name: '更多' }).click()
+  await a.page.getByRole('menuitem', { name: '撤回' }).click()
   await a.page.getByRole('dialog').getByRole('button', { name: '撤回' }).click()
   await expect(b.page.locator('.msg-scroll').getByText(`${nameA} 撤回了一条消息`)).toBeVisible(WITHIN_ONE_SECOND)
   await expect(messageRow(b.page, '收到，今晚看').locator('.quote')).toContainText('原消息已撤回')

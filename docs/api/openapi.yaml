@@ -1436,7 +1436,7 @@ paths:
               type: object
               required: [emoji]
               properties:
-                emoji: { type: string, enum: ["👍", "❤️", "😂", "😮", "😢", "🙏", "🎉", "👀"] }
+                emoji: { type: string, enum: ["👍", "❤️", "😂", "😆", "😮", "😢", "😡", "🙏", "🎉", "👀"] }
       responses:
         "200":
           description: 消息的最新状态

@@ -121,7 +121,9 @@ export interface NotificationSettings {
   timeZone: string
 }
 
-export const REACTION_EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '👀'] as const
+export const REACTION_EMOJI = ['👍', '❤️', '😂', '😆', '😮', '😢', '😡', '🙏', '🎉', '👀'] as const
+/** 鼠标移上去的工具栏、手机长按面板里那一排常用表情（只在这一处定义，都要在上面的可用表情里） */
+export const QUICK_EMOJI = ['👍', '❤️', '😆', '😮', '😢', '😡'] as const
 export type ReactionEmoji = (typeof REACTION_EMOJI)[number]
 
 export interface Reaction {

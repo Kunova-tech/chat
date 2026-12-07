@@ -5,6 +5,8 @@ export interface ConvoMenuItem {
   key: string
   label: string
   disabled?: boolean
+  /** 有风险的项（撤回）：红色 */
+  danger?: boolean
   onSelect: () => void
 }
 
@@ -95,6 +97,7 @@ export function ConvoMenu({ x, y, label, items, onClose }: Props) {
           }}
           type="button"
           role="menuitem"
+          className={item.danger ? 'is-danger' : undefined}
           tabIndex={-1}
           disabled={item.disabled}
           onClick={() => {

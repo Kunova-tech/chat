@@ -317,8 +317,11 @@ describe('channel info, announcement mode and system lines', () => {
     const normal = { ...system(2, 'u2', null), body: '下午开会' }
     renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ postPolicy: 'leaders' }), messages: [normal] }))
     expect(await screen.findByText('下午开会')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '回复' })).not.toBeInTheDocument()
+    // 能加表情，但「更多」菜单里没有「回复」
     expect(screen.getByRole('button', { name: '加表情' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    expect(screen.getByRole('menuitem', { name: '复制' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: '回复' })).not.toBeInTheDocument()
 
     const convo = document.querySelector('.convo')!
     const file = new File(['hi'], 'a.txt', { type: 'text/plain' })
@@ -337,7 +340,8 @@ describe('channel info, announcement mode and system lines', () => {
     const normal = { ...system(2, 'u2', null), body: '下午开会' }
     renderAt('/t/t1/c/c1', backend({ role: 'admin', conversation: channel({ postPolicy: 'leaders' }), messages: [normal] }))
     expect(await screen.findByText('下午开会')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '回复' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    expect(screen.getByRole('menuitem', { name: '回复' })).toBeInTheDocument()
   })
 
   it('mobile: on a phone the title still opens channel info and members see the notice', async () => {
