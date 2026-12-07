@@ -10,10 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /** 已读回执：开关、查别人读到哪、read.receipt 推送。 */
 class ReadReceiptsTests extends IntegrationTest {
+
+    @Autowired
+    private JdbcClient jdbc;
 
     private static JsonNode send(ApiClient client, String conversation, String text) {
         var res = client.post("/api/conversations/" + conversation + "/messages",
@@ -178,6 +183,72 @@ class ReadReceiptsTests extends IntegrationTest {
             // 往前没动（读到的位置没变大）也不推
             read(b, dm, m1.path("seq").asLong());
             assertThat(socket.withinOneSecond("read.receipt")).isNull();
+        }
+    }
+
+    private static long lastRead(ApiClient viewer, String conversation, String userId) {
+        for (var r : viewer.get("/api/conversations/" + conversation + "/reads").json().path("reads")) {
+            if (userId.equals(r.path("userId").asString())) {
+                return r.path("lastReadSeq").asLong();
+            }
+        }
+        throw new AssertionError("no read entry for " + userId);
+    }
+
+    @Test
+    void sendingOrForwardingWithoutHavingReadDoesNotMoveTheSender() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var c = employee("Carol");
+        var dm = dm(a, b);
+        var other = dm(b, c);
+        send(a, dm, "你还没看的消息");
+        // b 没打开私聊就直接发一条：a 看 b 还是读到 0
+        send(b, dm, "我先说");
+        assertThat(lastRead(a, dm, idOf(b))).isZero();
+        // b 把别的会话里的消息转发进来：同样不算读过
+        var source = send(b, other, "要转发的");
+        var res = b.post("/api/messages/" + source.path("id").asString() + "/forward",
+            Map.of("conversationIds", List.of(dm)));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        assertThat(lastRead(a, dm, idOf(b))).isZero();
+        // b 自己发的不算未读：只有 a 的那一条是未读
+        assertThat(b.get("/api/conversations/" + dm).json().path("unreadCount").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void sendingWhenCaughtUpMovesTheSenderForward() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m1 = send(a, dm, "一");
+        read(b, dm, m1.path("seq").asLong());
+        var mine = send(b, dm, "二");
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(mine.path("seq").asLong());
+        assertThat(b.get("/api/conversations/" + dm).json().path("unreadCount").asLong()).isZero();
+        // 连着发也一直跟着走
+        var again = send(b, dm, "三");
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(again.path("seq").asLong());
+    }
+
+    @Test
+    void removedAndDeactivatedMembersAreLeftOutOfReadsAndPushes() throws Exception {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var c = employee("Carol");
+        var d = employee("Dave");
+        var group = a.post("/api/chats", Map.of("userIds", List.of(idOf(b), idOf(c), idOf(d)))).json().path("id")
+            .asString();
+        var m = send(a, group, "开会");
+        assertThat(readers(a, group)).containsExactlyInAnyOrder(idOf(b), idOf(c), idOf(d));
+        // c 退群，d 的账号被停用
+        assertThat(c.post("/api/conversations/" + group + "/leave", Map.of()).status()).isEqualTo(204);
+        jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", UUID.fromString(idOf(d))).update();
+        assertThat(readers(a, group)).containsExactly(idOf(b));
+        try (var sa = StompTestClient.connect(port, a); var sc = StompTestClient.connect(port, c)) {
+            read(b, group, m.path("seq").asLong());
+            assertThat(sa.await("read.receipt")).isNotNull();
+            assertThat(sc.withinOneSecond("read.receipt")).isNull();
         }
     }
 

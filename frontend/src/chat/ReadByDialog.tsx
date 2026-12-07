@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Avatar } from '../ui/Avatar'
+import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { avatarOf, displayName, type MemberMap } from './names'
 import type { Receipt } from './readReceipts'
@@ -49,7 +50,12 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
     </section>
   )
   return (
-    <Dialog open={open} title={t('chat.receipt.title')} onClose={onClose}>
+    <Dialog
+      open={open}
+      title={t('chat.receipt.title')}
+      onClose={onClose}
+      actions={<Button onClick={onClose}>{t('common.close')}</Button>}
+    >
       <div className="readby">
         {column(t('chat.receipt.readList'), receipt.readers)}
         {column(t('chat.receipt.unreadList'), receipt.unreaders)}

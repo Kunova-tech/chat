@@ -17,6 +17,7 @@ export function ProfilePage() {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const prefs = useUpdateMe()
+  const privacy = useUpdateMe()
   const theme = useChosenTheme()
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
   const { hash } = useLocation()
@@ -85,10 +86,12 @@ export function ProfilePage() {
         </h2>
         <Switch
           checked={me.shareReadReceipts !== false}
-          onChange={(shareReadReceipts) => prefs.mutate({ shareReadReceipts })}
+          disabled={privacy.isPending}
+          onChange={(shareReadReceipts) => privacy.mutate({ shareReadReceipts })}
           label={t('profile.readReceipts')}
           hint={t('profile.readReceiptsHint')}
         />
+        {privacy.error ? <ErrorNotice error={privacy.error} /> : null}
       </section>
 
       <NotificationSettings />

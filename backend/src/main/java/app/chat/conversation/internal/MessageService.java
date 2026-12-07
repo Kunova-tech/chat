@@ -118,12 +118,12 @@ class MessageService {
     }
 
     /**
-     * 新消息已经写好（附件、提及也挂上了）之后：发送人读到这条（自己发的不算未读）、推给会话成员、发 MessagePosted
+     * 新消息已经写好（附件、提及也挂上了）之后：发送人本来读完了的话跟着读到这条（自己发的不算未读）、推给会话成员、发 MessagePosted
      * 让通知模块处理。发消息和转发共用。
      */
     private Message announcePosted(ConversationRow conversation, MessageRow row, int attachmentCount) {
         var senderId = row.senderId();
-        conversationRows.markRead(conversation.id(), senderId, row.seq());
+        conversationRows.markReadIfCaughtUp(conversation.id(), senderId, row.seq());
         var levels = conversationRows.notifyLevels(conversation.id());
         var message = view(row);
         pusher.push(levels.keySet(), RealtimeEvent.of("message.created", conversation.id(), row.seq(), message));

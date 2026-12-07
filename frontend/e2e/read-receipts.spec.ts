@@ -76,6 +76,9 @@ test('read receipts: dm sent/read, privacy switch, group list', async ({ browser
   await b.getByRole('switch', { name: '发送已读回执' }).click()
   await expect(b.getByRole('switch', { name: '发送已读回执' })).toBeChecked()
   await b.goto('/chat')
+  // 乙停在和甲的私聊上，不靠 /chat 自动打开最近的聊天
+  await b.locator('.convo-item', { hasText: nameA }).click()
+  await expect(b.locator('.msg', { hasText: second })).toBeVisible()
 
   await startChatThroughUi(a, [userB.email, userC.email])
   const groupText = `群消息 ${stamp}`
@@ -94,4 +97,6 @@ test('read receipts: dm sent/read, privacy switch, group list', async ({ browser
   await expect(dialog.getByRole('list', { name: '已读' }).getByText(nameB)).toBeVisible()
   await expect(dialog.getByRole('list', { name: '未读' }).getByText(nameC)).toBeVisible()
   await shot(a, '2-group-readby')
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  await expect(dialog).toBeHidden()
 })

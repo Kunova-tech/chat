@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { readsKey, type ReadEntry } from '../chat/readReceipts'
 import { api, del, patch, post, put } from './client'
 import type { Conversation, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy } from './types'
 
@@ -126,6 +125,14 @@ export function useLeaveConversation() {
     onSuccess: (_, conversationId) => dropConversation(client, conversationId),
   })
 }
+
+/** 一个别人读到哪：只有在职、开着已读回执的其他成员 */
+export interface ReadEntry {
+  userId: string
+  lastReadSeq: number
+}
+
+export const readsKey = (conversationId: string) => ['reads', conversationId] as const
 
 /** 别人读到哪（私聊、小群）：只有在职、开着回执的其他成员；我自己关了回执就是空的。频道不问 */
 export function useReads(conversationId: string, enabled: boolean) {

@@ -3,13 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
+import { readsKey, type ReadEntry } from '../api/conversations'
 import type { Conversation, Message, Me } from '../api/types'
 import i18n from '../i18n'
 import { renderAt } from '../test/render'
 import { stubViewport } from '../test/media'
 import { MessageList } from './MessageList'
 import { useMessageStore } from './messageStore'
-import { readReceiptsFor, readsKey, type ReadEntry } from './readReceipts'
+import { readReceiptsFor } from './readReceipts'
 import { handle, resync } from './realtime'
 
 vi.mock('./sync', () => ({
@@ -233,6 +234,15 @@ describe('read receipts in the message list', () => {
 
     fireEvent.keyDown(dialog, { key: 'Escape' })
     dialog.dispatchEvent(new Event('close'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('group: the dialog has a visible close button that closes it', async () => {
+    load([msg(1), msg(2), msg(3)])
+    show('group', [read('u2', 3), read('u3', 3), read('u4', 1)])
+    fireEvent.click(await screen.findByRole('button', { name: '已读 2/3' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 

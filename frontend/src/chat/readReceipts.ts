@@ -1,14 +1,7 @@
 // 已读回执：别人读到哪里（GET /api/conversations/{id}/reads），和算出「已读 / 已发送」画在哪条消息下面
 import type { QueryClient } from '@tanstack/react-query'
+import { readsKey, type ReadEntry } from '../api/conversations'
 import type { ConversationType, Message } from '../api/types'
-
-/** 一个别人读到哪：只有在职、开着已读回执的其他成员 */
-export interface ReadEntry {
-  userId: string
-  lastReadSeq: number
-}
-
-export const readsKey = (conversationId: string) => ['reads', conversationId] as const
 
 export interface Receipt {
   messageId: string

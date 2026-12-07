@@ -328,6 +328,20 @@ class ConversationRepository implements ConversationAccess {
             .query(Long.class).optional();
     }
 
+    /**
+     * 发消息、转发之后：发送人本来就读完了前一条（last_read_seq >= seq - 1）才跟着挪到 seq，
+     * 没读完就发的话位置不动（不然对方会在发送人没看过的消息下面看到「已读」）。自己发的不算未读，所以未读数不受影响。
+     */
+    void markReadIfCaughtUp(UUID conversationId, UUID userId, long seq) {
+        jdbc.sql("""
+                UPDATE conversation_members
+                SET last_read_seq = :seq
+                WHERE conversation_id = :c AND user_id = :user
+                  AND last_read_seq >= :seq - 1 AND last_read_seq < :seq
+                """)
+            .param("c", conversationId).param("user", userId).param("seq", seq).update();
+    }
+
     /** 读到的位置往回退到 seq；已经比 seq 更早（或一样）就不动，返回空。 */
     Optional<Long> moveReadBack(UUID conversationId, UUID userId, long seq) {
         return jdbc.sql("""
