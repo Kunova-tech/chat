@@ -6,7 +6,7 @@
 ## 决定
 
 - **音视频走自己服务器上的 LiveKit**（开源 SFU，自带 TURN）。后端不碰音视频，只做三件事：给会话成员发 10 分钟有效的入场券
-  （JWT，房间名 = 通话 id，identity = 用户 id），记谁在响、谁在里面（表 `calls`、`call_participants`，V18–V20），
+  （JWT，房间名 = 通话 id，identity = 用户 id），记谁在响、谁在里面（表 `calls`、`call_participants`，V22–V24），
   听 LiveKit 的 webhook（`POST /api/livekit/webhook`，不登录、不要防伪令牌，靠同一对密钥签的 JWT 认人，请求体哈希要对得上）。
   代码在 `call` 模块，接口见 openapi 的 calls，推送见 `docs/events.md` 的 `call.*`。
 - **端口和 TURN**：信令走 wss，给 LiveKit 一个子域名挂在 Traefik 的 443 后面；媒体用单端口 UDP（`7882/udp`），
@@ -17,6 +17,8 @@
   `https://<网站>/api/livekit/webhook`。代码不用改。
 - **谁响铃**：私聊、小群里发起时，除主叫外的在职成员都响（停用的账号不响）；频道里发起就是开会，kind 记 `meeting`，谁都不响，
   成员看到「正在开会」（`call.updated`）。一个会话同时只有一个进行中的通话（唯一索引），再发起就是加入它。最多 20 人。
+  公告模式（`post_policy = leaders`）的频道里只有能发消息的人（负责人）能开会，别人 403 `announcement_only`、界面上没有「开会」；
+  会已经开着时谁都能加入。会议结束的通话记录是系统写的，不算谁发的消息，公告模式不拦。
 - **多设备响铃按人算**：一个人的浏览器、桌面版、手机一起响；在任何一台上接（`elsewhere`）或拒（`declined`），他所有设备都收到
   `call.stopRinging`，安卓手机收到 `type=call_cancel`（通知模块听 `CallEvents.RingingStopped`）。
 - **对方正在通话中时照常响铃**，不回「忙」：被叫自己决定接不接（接了以后原来那个通话怎么处理由前端决定）。
@@ -35,7 +37,7 @@
   - webhook 重复、乱序、找不到通话都安静地忽略：已经在里面的 joined 不算，不在里面的 left 不算；
     比上次离开还早的 joined、比这次进来还早的 left（按事件里的 `createdAt`，只到秒）是迟到的旧消息，不算。
   - 换设备、重连时 LiveKit 用同一个 identity 放新连接进来、踢掉旧连接，left 和 joined 谁先到不一定。所以按连接的 `sid` 认
-    （`call_participants.livekit_sid`，V20）：只有现在这个连接的 left 才算离开；已经在里面的人又调 join（换设备）时，
+    （`call_participants.livekit_sid`，V24）：只有现在这个连接的 left 才算离开；已经在里面的人又调 join（换设备）时，
     现在的连接记为「将被顶掉」（`replaced_sid`），它的 left 不算；离开后来了新 sid 的 joined 算重新进来，同一个 sid 的是旧消息。
     代价：拿了新入场券却没连上、旧设备又真的走了，要等客户端的 leave 请求或 LiveKit 的 room_finished 才算离开。
   - 每次改动在一个事务里，先锁住通话那一行；通话只被结束一次（`UPDATE … WHERE ended_at IS NULL`），结束它的请求在事务提交后写通话记录。

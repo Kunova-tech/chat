@@ -179,7 +179,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               : c.topic || t('teams.memberCount', { count: c.memberIds.length })}
           </p>
         </div>
-        <ConversationActions conversation={c} title={title} home={home} canCall={!inactive} />
+        <ConversationActions conversation={c} title={title} home={home} canCall={!inactive} canStartMeeting={!announcementOnly} />
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
@@ -207,12 +207,14 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   )
 }
 
-function ConversationActions({ conversation: c, title, home, canCall }: {
+function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting }: {
   conversation: Conversation
   title: string
   home: string
   /** 和停用的人的私聊不能打电话 */
   canCall: boolean
+  /** 公告模式的频道里只有负责人能开会（开着的会谁都能加入） */
+  canStartMeeting: boolean
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -252,7 +254,7 @@ function ConversationActions({ conversation: c, title, home, canCall }: {
 
   return (
     <div className="convo-actions">
-      {canCall && <CallButtons conversation={c} />}
+      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} />}
       <SelectMenu
         value={notifyValue}
         options={notifyOptions}

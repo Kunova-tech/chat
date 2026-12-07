@@ -390,8 +390,7 @@ class MessageService {
 
     /** 公告模式（post_policy = leaders）的频道里只有负责人能发消息（回复也算），别人 403；表情不受影响。 */
     private void requireCanPost(ConversationRow conversation, UUID senderId) {
-        if (conversation.isChannel() && "leaders".equals(conversation.postPolicy())
-            && !conversations.isLeader(conversation.teamId(), senderId)) {
+        if (!conversations.canPost(conversation, senderId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "announcement_only", "Only team leaders can post here");
         }
     }

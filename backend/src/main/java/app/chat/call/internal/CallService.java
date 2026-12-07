@@ -11,6 +11,7 @@ import app.chat.call.internal.CallRepository.CallRow;
 import app.chat.call.internal.CallRepository.ParticipantRow;
 import app.chat.conversation.CallRecords;
 import app.chat.conversation.CallRecords.CallRecord;
+import app.chat.conversation.ChannelPosting;
 import app.chat.conversation.ConversationAccess;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
@@ -65,6 +66,7 @@ public class CallService {
 
     private final CallRepository calls;
     private final ConversationAccess access;
+    private final ChannelPosting posting;
     private final UserDirectory users;
     private final EventPusher pusher;
     private final ApplicationEventPublisher events;
@@ -77,11 +79,12 @@ public class CallService {
     /** 每个通话上次问 LiveKit 的时间 */
     private final ConcurrentHashMap<UUID, Instant> roomChecks = new ConcurrentHashMap<>();
 
-    CallService(CallRepository calls, ConversationAccess access, UserDirectory users, EventPusher pusher,
+    CallService(CallRepository calls, ConversationAccess access, ChannelPosting posting, UserDirectory users, EventPusher pusher,
                 ApplicationEventPublisher events, CallRecords records, LiveKitTokens tokens, LiveKitProperties livekit,
                 LiveKitRooms rooms, TransactionTemplate tx, Clock clock) {
         this.calls = calls;
         this.access = access;
+        this.posting = posting;
         this.users = users;
         this.pusher = pusher;
         this.events = events;
@@ -105,6 +108,8 @@ public class CallService {
             throw ApiException.invalidField("kind", "invalid", "kind must be voice or video");
         }
         String kind = channel ? "meeting" : requestedKind;
+        // 公告模式的频道里只有能发消息的人（负责人）能开会；已经开着的会议谁都能进
+        boolean mayStart = !channel || posting.canPost(conversationId, userId);
         // 已有的通话可能是漏了 webhook 的僵尸（人早走光了）：问一次 LiveKit，房间空了就先结束它，再正常发起，对方才会响
         calls.activeId(conversationId).flatMap(calls::find).filter(c -> c.roomJoinedAt() != null)
             .ifPresent(c -> endIfRoomEmpty(c.id()));
@@ -113,12 +118,16 @@ public class CallService {
             for (int attempt = 0; attempt < 3; attempt++) {
                 var id = UUID.randomUUID();
                 var now = now();
-                if (calls.insert(id, conversationId, kind, userId, now)) {
+                if (mayStart && calls.insert(id, conversationId, kind, userId, now)) {
                     return started(calls.find(id).orElseThrow(), userId, channel);
                 }
                 var existing = calls.activeId(conversationId);
                 if (existing.isPresent()) {
                     return joinLocked(existing.get(), userId);
+                }
+                if (!mayStart) {
+                    throw new ApiException(HttpStatus.FORBIDDEN, "announcement_only",
+                        "Only team leaders can start a meeting in this channel");
                 }
             }
             throw new IllegalStateException("Could not start or join a call");

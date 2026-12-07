@@ -66,6 +66,17 @@ describe('CallButtons', () => {
     expect(start).toHaveBeenCalledWith('c1', 'video')
   })
 
+  it('in an announcement channel a member gets no Meet, but can still join a running meeting', () => {
+    const start = vi.fn(async () => undefined)
+    useCallStore.setState({ start })
+    const { rerender } = render(<CallButtons conversation={convo('channel')} canStart={false} />)
+    expect(screen.queryByRole('button', { name: 'Meet' })).toBeNull()
+    active.data = ongoing(['u2'], 'meeting')
+    rerender(<CallButtons conversation={convo('channel')} canStart={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(start).toHaveBeenCalledWith('c1', 'voice')
+  })
+
   it('on an insecure address shows how to fix it instead of starting', () => {
     const start = vi.fn(async () => undefined)
     useCallStore.setState({ start })

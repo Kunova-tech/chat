@@ -1493,7 +1493,8 @@ paths:
       tags: [calls]
       summary: |
         发起通话，拿到进房间的入场券。会话里已经有进行中的通话就加入它（拿到的是那个通话，kind 也是它的）。
-        私聊、小群里其他成员开始响铃（30 秒没接算未接）；频道里不看 kind，一律是会议（meeting），不响铃
+        私聊、小群里其他成员开始响铃（30 秒没接算未接）；频道里不看 kind，一律是会议（meeting），不响铃。
+        公告模式（postPolicy = leaders）的频道里只有负责人能开会，别人 403 announcement_only；会已经开着时谁都能加入
       requestBody:
         required: false
         content:
@@ -1506,7 +1507,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/JoinInfo" }
         "400": { description: "validation_failed：私聊、小群的 kind 不是 voice / video" }
-        "403": { description: not_member }
+        "403": { description: "not_member；announcement_only：公告模式的频道里不是负责人，又没有开着的会议可加入" }
         "404": { description: conversation_not_found }
         "409": { description: "call_full：已有的通话里已经有 20 人" }
         "503": { description: "calls_unavailable：服务器还没配 LiveKit（LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET 有空的）" }

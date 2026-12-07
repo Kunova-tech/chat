@@ -491,6 +491,34 @@ class CallFlowTests extends IntegrationTest {
         assertThat(unread(b, channel)).isZero();
     }
 
+    /** 公告模式的频道：只有负责人能开会，开着的会谁都能进；会议记录照样写进频道（不是谁发的消息） */
+    @Test
+    void announcementChannelOnlyLeadersStartMeetingsButAnyoneJoins() {
+        var leader = person("Leader");
+        var member = person("Member");
+        var channel = channel(leader, member);
+        var on = leader.client().patch("/api/conversations/" + channel, Map.of("postPolicy", "leaders"));
+        assertThat(on.status()).as(on.body()).isEqualTo(200);
+
+        var denied = start(member, channel, "voice");
+        assertThat(denied.status()).isEqualTo(403);
+        assertThat(denied.code()).isEqualTo("announcement_only");
+        assertThat(active(member, channel).status()).isEqualTo(204);
+
+        var callId = startCall(leader, channel);
+        // 会已经开着：成员点「开会」也是加入它
+        var viaStart = start(member, channel, "voice");
+        assertThat(viaStart.status()).as(viaStart.body()).isEqualTo(200);
+        assertThat(viaStart.json().path("callId").asString()).isEqualTo(callId);
+        assertThat(act(member, callId, "join").status()).isEqualTo(200);
+
+        assertThat(act(member, callId, "leave").status()).isEqualTo(204);
+        assertThat(act(leader, callId, "leave").status()).isEqualTo(204);
+        var call = record(member, channel);
+        assertThat(call.path("callId").asString()).isEqualTo(callId);
+        assertThat(call.path("kind").asString()).isEqualTo("meeting");
+    }
+
     @Test
     void secondStartJoinsExisting() {
         var a = person("Caller");
