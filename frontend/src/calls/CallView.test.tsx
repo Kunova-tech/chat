@@ -146,6 +146,21 @@ describe('CallView', () => {
     expect(useCallStore.getState().current?.minimized).toBe(false)
   })
 
+  it('computer: Minimize sits in the bottom row with the other buttons, not at the top (away from the window buttons)', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { container } = render(<CallView />)
+    const button = screen.getByRole('button', { name: 'Minimize' })
+    expect(container.querySelector('.call-controls')?.contains(button)).toBe(true)
+    expect(container.querySelector('.call-top button')).toBeNull()
+  })
+
+  it('phone: Minimize stays at the top right', () => {
+    stubViewport(true)
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { container } = render(<CallView />)
+    expect(container.querySelector('.call-top')?.contains(screen.getByRole('button', { name: 'Minimize' }))).toBe(true)
+  })
+
   it('minimized on the phone is a strip at the top', () => {
     stubViewport(true)
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')], { state: 'connecting' })

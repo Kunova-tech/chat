@@ -174,19 +174,18 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   }
 
   const alone = room.state === 'connected' && room.participants.length <= 1
+  const phone = mobile || isNativeApp
+  const minimize = () => setMinimized(true)
   return (
     <section className="call-view is-full" data-state={room.state} aria-label={t('calls.inCall')}>
       <header className="call-top">
         <span className="call-top-status">{status}</span>
-        <button
-          type="button"
-          className="icon-button"
-          title={t('calls.minimize')}
-          aria-label={t('calls.minimize')}
-          onClick={() => setMinimized(true)}
-        >
-          <MinimizeIcon />
-        </button>
+        {/* 手机上缩小在右上角；电脑上放到下面一排，不挨着窗口右上角的最小化 / 关闭 */}
+        {phone && (
+          <button type="button" className="icon-button" title={t('calls.minimize')} aria-label={t('calls.minimize')} onClick={minimize}>
+            <MinimizeIcon />
+          </button>
+        )}
       </header>
 
       <div className={`call-stage${layout.grid.length > 0 && !layout.screen ? ` call-grid call-grid-${gridSize(layout.grid.length)}` : ''}`}>
@@ -210,7 +209,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         </p>
       ) : null}
 
-      <Controls room={room} phone={mobile || isNativeApp} speaker={speaker} onHangUp={hangUp} />
+      <Controls room={room} phone={phone} speaker={speaker} onMinimize={minimize} onHangUp={hangUp} />
     </section>
   )
 }
@@ -253,10 +252,11 @@ function RoomStatus({ room, alone, retryError, onRetry }: { room: LiveKitRoom; a
   return alone ? <div className="call-status is-quiet">{t('calls.waiting')}</div> : null
 }
 
-function Controls({ room, phone, speaker, onHangUp }: {
+function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
   room: LiveKitRoom
   phone: boolean
   speaker?: { on: boolean; toggle: () => void }
+  onMinimize: () => void
   onHangUp: () => void
 }) {
   const { t } = useTranslation()
@@ -287,6 +287,12 @@ function Controls({ room, phone, speaker, onHangUp }: {
           onClick={speaker.toggle}
         >
           <SpeakerIcon />
+        </button>
+      )}
+      {/* 没连上时也能缩小 */}
+      {!phone && (
+        <button type="button" className="call-control" aria-label={t('calls.minimize')} title={t('calls.minimize')} onClick={onMinimize}>
+          <MinimizeIcon />
         </button>
       )}
       <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
