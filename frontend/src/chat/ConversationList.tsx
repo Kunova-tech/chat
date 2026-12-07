@@ -28,6 +28,7 @@ import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '.
 import { byRecent, byChannelOrder, canCreateChannel, CHAT_FILTERS, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { longPressPoint } from './longPress'
 import { byPinPosition, useMovePinned, useUnpin } from './pinnedOrder'
 
 /** 页面别处（比如「聊天」首页的空白提示）要打开「新聊天」时发这个事件，侧栏的聊天列表接住 */
@@ -173,6 +174,8 @@ interface DndState {
   pinned: Conversation[]
   activeId: UniqueIdentifier | null
   overId: UniqueIdentifier | null
+  /** 触屏长按没动就松开：请这一项把菜单打开（每次是新对象） */
+  menuRequest: { id: string; x: number; y: number } | null
   move: (id: string, afterId: string | null) => void
   unpin: (id: string) => void
 }
@@ -201,6 +204,7 @@ function PinnedDnd({
   const members = usePeopleMap(teamId)
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
   const [overId, setOverId] = useState<UniqueIdentifier | null>(null)
+  const [menuRequest, setMenuRequest] = useState<DndState['menuRequest']>(null)
   const [failed, setFailed] = useState(false)
   const timer = useRef<number>(undefined)
   const onError = () => {
@@ -249,9 +253,11 @@ function PinnedDnd({
     })
   }
 
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
+  const onDragEnd = ({ active, over, activatorEvent, delta }: DragEndEvent) => {
     setActiveId(null)
     setOverId(null)
+    const point = longPressPoint(activatorEvent, delta)
+    if (point) setMenuRequest({ id: String(active.id), ...point })
     if (!over || over.id === active.id) return
     const id = String(active.id)
     const overKey = String(over.id)
@@ -292,7 +298,7 @@ function PinnedDnd({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, activeId, overId, move, unpin }}>
+      <DndStateContext.Provider value={{ pinned, activeId, overId, menuRequest, move, unpin }}>
         <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -350,9 +356,14 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const link = useRef<HTMLAnchorElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: c.id })
-  // 一开始拖，菜单就收起来
   const dragging = dnd?.activeId != null
-  if (dragging && menu) setMenu(null)
+  // 开始拖就收起菜单；长按没动就松开时，请求来了再打开（在渲染里对比上一次的请求，免得用 effect）
+  const request = dnd?.menuRequest ?? null
+  const [seen, setSeen] = useState(request)
+  if (request !== seen) {
+    setSeen(request)
+    if (request?.id === c.id) setMenu({ x: request.x, y: request.y })
+  } else if (dragging && menu) setMenu(null)
   if (!me) return null
   const title = conversationTitle(c, members, me.id, t)
   const unread = c.unreadCount > 0

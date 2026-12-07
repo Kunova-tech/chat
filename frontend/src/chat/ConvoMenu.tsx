@@ -25,10 +25,11 @@ interface Props {
 export function ConvoMenu({ x, y, label, items, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
-  const [style, setStyle] = useState<CSSProperties>({ left: x, top: y, visibility: 'hidden' })
+  const [style, setStyle] = useState<CSSProperties>({ left: x, top: y, opacity: 0 })
   const enabled = (i: number) => !items[i]?.disabled
 
-  // 先量好大小，再贴着点的位置显示；靠右、靠下放不下就往里挪
+  // 先量好大小，再贴着点的位置显示；靠右、靠下放不下就往里挪。
+  // 量之前用透明藏起来，不能用 visibility:hidden：浏览器不让隐藏的元素拿焦点，菜单就收不到键盘了
   useLayoutEffect(() => {
     const box = menu.current?.getBoundingClientRect()
     const width = box?.width ?? 0

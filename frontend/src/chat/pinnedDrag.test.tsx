@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Me } from '../api/types'
 import i18n from '../i18n'
+import { longPressPoint } from './longPress'
 import { renderAt } from '../test/render'
 
 const me: Me = {
@@ -220,5 +221,40 @@ describe('pinned chats: order and menu', () => {
     const item = await screen.findByRole('link', { name: /王芳/ })
     fireEvent.click(item)
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/p1'))
+  })
+
+  it('the menu is not hidden when it takes focus, or real browsers would ignore the focus', async () => {
+    open()
+    await settled()
+    const seen: string[] = []
+    const focus = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, o) {
+      if (this.getAttribute('role') === 'menuitem') seen.push(getComputedStyle(this).visibility)
+      focus.call(this, o)
+    })
+    try {
+      fireEvent.contextMenu(await screen.findByRole('link', { name: /李娜/ }), { clientX: 20, clientY: 20 })
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: '上移' })).toHaveFocus())
+      expect(seen.length).toBeGreaterThan(0)
+      expect(seen.every((v) => v !== 'hidden')).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('longPressPoint: a touch long-press that did not move opens the menu', () => {
+  const touchStart = { touches: [{ clientX: 30, clientY: 40 }] } as unknown as Event
+  it('returns the finger position when it did not move', () => {
+    expect(longPressPoint(touchStart, { x: 0, y: 0 })).toEqual({ x: 30, y: 40 })
+    expect(longPressPoint(touchStart, { x: 3, y: -4 })).toEqual({ x: 30, y: 40 })
+  })
+  it('returns null when the finger moved, i.e. a real drag', () => {
+    expect(longPressPoint(touchStart, { x: 0, y: 12 })).toBeNull()
+  })
+  it('returns null for mouse and keyboard drags (no touches)', () => {
+    expect(longPressPoint(new Event('pointerdown'), { x: 0, y: 0 })).toBeNull()
+    expect(longPressPoint(new Event('keydown'), { x: 0, y: 0 })).toBeNull()
+    expect(longPressPoint(null, { x: 0, y: 0 })).toBeNull()
   })
 })
