@@ -4,8 +4,8 @@
 
 **Goal:** 小群可以改名（任何成员，所有人马上看到，聊天里有一行系统消息）；点私聊标题、群成员、消息旁的头像名字能看资料卡并直接发消息。
 
-**Architecture:** 小群复用 `conversations.name`。新接口 `PUT /api/chats/{id}/name` 改名后插一条 `kind = 'renamed'` 的系统消息（走正常的 seq / `message.created`），
-再给所有成员推 `conversation.renamed`。未读、@、通知、搜索都只看 `kind = 'user'`。前端加资料卡和群信息两个弹窗（`ui/Dialog.tsx`），点标题打开。
+**Architecture:** 小群复用 `conversations.name`。新接口 `PUT /api/chats/{id}/name` 改名后插一条系统消息（`messages.system_event` 不为空）（走正常的 seq / `message.created`），
+再给所有成员推 `conversation.renamed`。未读、@、通知、搜索都跳过 `system_event` 不为空的消息。前端加资料卡和群信息两个弹窗（`ui/Dialog.tsx`），点标题打开。
 
 **Tech Stack:** Spring Boot + JdbcClient + Flyway；React + TanStack Query；Vitest；Playwright。
 
@@ -13,7 +13,7 @@
 
 ## Global Constraints
 
-- 数据库只加新脚本（下一个是 `V17__message_kind.sql`；V13–V15 已被通话分支占用，先 `ls` 并看通话分支确认），不改旧脚本。
+- 数据库只加新脚本（下一个是 `V17__message_system_event.sql`；V13–V15 已被通话分支占用，先 `ls` 并看通话分支确认），不改旧脚本。
 - 不是成员一律 404，是成员但不合规 400/403（ADR-0010）；JdbcClient（ADR-0014）；不把消息内容写进日志（ADR-0011）。
 - 改接口或事件，同一个提交里改 `docs/api/openapi.yaml` / `docs/events.md`；同步规则见 ADR-0015（系统消息也要能补拉）。
 - 前端：不写分号、单引号、一行 120–130 字；不跑 prettier；文案 zh / en 都加；注释中文大白话。
@@ -34,22 +34,22 @@
 ### Task 1: 后端——小群改名和系统消息
 
 **Files:**
-- Create: `backend/src/main/resources/db/migration/V17__message_kind.sql`（`messages.kind varchar(16) NOT NULL DEFAULT 'user' CHECK (kind IN ('user','renamed'))`）
-- Modify: `backend/src/main/java/app/chat/conversation/internal/`（Controller 新接口、Service、Repository 的消息插入 / 读取 / unread 和 mention 计数、DTO `Message.kind`）
-- Modify: `MessageService` 发 `MessageEvents.MessagePosted` 的地方：系统消息不发；`search/internal` 的搜索 SQL 只查 `kind = 'user'`
+- Create: `backend/src/main/resources/db/migration/V17__message_system_event.sql`（`messages.system_event jsonb`，普通消息为空；改名是 `{"type":"renamed","name":"项目组"}` / 清除时 `name` 为 null。和通话分支的 `call_info jsonb` 同一个思路，不和它冲突）
+- Modify: `backend/src/main/java/app/chat/conversation/internal/`（Controller 新接口、Service、Repository 的消息插入 / 读取 / unread 和 mention 计数、DTO `Message.systemEvent`）
+- Modify: `MessageService` 发 `MessageEvents.MessagePosted` 的地方：系统消息不发；`search/internal` 的搜索 SQL 跳过 `system_event` 不为空的消息
 - Modify: `docs/api/openapi.yaml`、`docs/events.md`
 - Test: `backend/src/test/java/app/chat/conversation/ChatFlowTests.java`
 
 **Interfaces:**
 - Produces: `PUT /api/chats/{conversationId}/name`，请求 `{ name: string | null }`，返回 Conversation（`name` 是新名字或 null）；
   400 `not_a_group`（私聊 / 频道）、400 `validation_failed`（超过 64 字）；非成员 404。
-- `Message.kind: 'user' | 'renamed'`；`renamed` 的 `body` = 新名字（清除时为空字符串），`senderId` = 改名的人。
+- `Message.systemEvent: { type: 'renamed', name: string | null } | null`；系统消息 `body` 为空字符串，`senderId` = 改名的人。
 - 事件 `conversation.renamed`：收件人 = 会话所有成员，`data = { name: string | null }`。
 
 - [ ] **Step 1: 写失败的测试**（`ChatFlowTests`，照已有的开小群写法）
-  - `anyMemberCanRenameAGroupAndEveryoneSeesIt`：B 改名「项目组」→ 返回 `name`；A 的 socket 1 秒内收到 `conversation.renamed`（`data.name`）和 `message.created`（`data.kind == 'renamed'`、`body == '项目组'`、`senderId == B`）。
+  - `anyMemberCanRenameAGroupAndEveryoneSeesIt`：B 改名「项目组」→ 返回 `name`；A 的 socket 1 秒内收到 `conversation.renamed`（`data.name`）和 `message.created`（`data.systemEvent.type == 'renamed'`、`data.systemEvent.name == '项目组'`、`senderId == B`）。
   - `renameDoesNotCountAsUnread`：改名后 A 的 `unreadCount`、`mentionCount` 不变；搜索「项目组」搜不到这条系统消息。
-  - `clearingTheNameFallsBackToMembers`：`name: "  "` 或 null → `name` 为 null，系统消息 `body == ''`。
+  - `clearingTheNameFallsBackToMembers`：`name: "  "` 或 null → `name` 为 null，系统消息 `systemEvent.name` 为 null。
   - `sameNameDoesNothing`：再改成一样的名字 → 不新增消息、不推事件。
   - `onlyGroupsCanBeRenamed`：私聊 → 400 `not_a_group`；65 个字 → 400；不是成员 → 404。
 - [ ] **Step 2: 跑测试确认失败** — `cd backend; ./gradlew test --tests '*ChatFlowTests*'`
@@ -60,11 +60,11 @@
 ### Task 2: 前端——名字、系统消息、事件
 
 **Files:**
-- Modify: `frontend/src/api/types.ts`（`Message.kind`；`RealtimeEvent` 加 `conversation.renamed`）
+- Modify: `frontend/src/api/types.ts`（`Message.systemEvent`；`RealtimeEvent` 加 `conversation.renamed`）
 - Modify: `frontend/src/api/chats.ts`（`renameChat(id: string, name: string | null): Promise<Conversation>`）
 - Modify: `frontend/src/chat/names.ts`（`conversationTitle`：`group` 有 `name` 就用它）
 - Modify: `frontend/src/chat/realtime.ts`（`conversation.renamed` → `patchConversation` 改 `name`；`message.created` 是系统消息时不加本地未读）
-- Modify: `frontend/src/chat/MessageList.tsx` / `MessageItem.tsx`（`kind === 'renamed'` 画成居中灰字一行，像「撤回了一条消息」那样，无操作菜单）
+- Modify: `frontend/src/chat/MessageList.tsx` / `MessageItem.tsx`（`systemEvent?.type === 'renamed'` 画成居中灰字一行，像「撤回了一条消息」那样，无操作菜单）
 - Modify: `frontend/src/i18n/zh.ts`、`en.ts`
 - Test: `frontend/src/chat/realtime.test.ts`、`frontend/src/chat/chats.test.tsx`
 

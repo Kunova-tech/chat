@@ -32,9 +32,9 @@
 
 - 后端：`conversations.name` 已经有（频道在用），小群也用它。新接口 `PUT /api/chats/{id}/name`，请求 `{ name: string | null }`：
   不是成员 404；是私聊或频道 400 `not_a_group`；名字太长 400 `validation_failed`；名字没变不做事。
-  改了就往会话里加一条系统消息（新 Flyway 脚本给 `messages` 加 `kind`：`user` / `renamed`，默认 `user`；`body` 放新名字，空字符串表示清除），
+  改了就往会话里加一条系统消息（新 Flyway 脚本给 `messages` 加 `system_event jsonb`：普通消息为空，改名是 `{type: renamed, name}`，清除时 name 为 null；和通话分支的 `call_info` 同一个思路），
   照常推 `message.created`；再给所有成员推新事件 `conversation.renamed`（`{ name }`）。
-  未读数、@ 数、浏览器推送和桌面通知、搜索都跳过 `kind <> 'user'` 的消息。改 openapi、events.md。
+  未读数、@ 数、浏览器推送和桌面通知、搜索都跳过 `system_event` 不为空的消息。改 openapi、events.md。
 - 前端：`conversationTitle` 小群有名字就用名字；消息列表画系统消息；收到 `conversation.renamed` 更新缓存。
   资料卡和群信息都用 `ui/Dialog.tsx`（原生 `<dialog>`，复制要在弹窗里做，见 `lib/clipboard.ts`）。中英文案都加，CHANGELOG 记一条。
 - 测试：后端接口（权限、长度、清除、事件、未读不变、搜索不到）；前端单元测试；e2e：A 改名，B 那边标题和系统消息马上出现；私聊点标题看到资料卡；群信息里点成员「发消息」进入私聊。
