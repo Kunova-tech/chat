@@ -88,7 +88,7 @@ async function renderApp(path: string, desktop = false) {
     if (url.startsWith('/api/teams/123/conversations')) return { status: 200, body: channels }
     if (url.startsWith('/api/teams/123/members')) return { status: 200, body: members }
     if (url === '/api/chats') return { status: 200, body: chats }
-    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url.startsWith('/api/users?ids=')) {
       return { status: 200, body: members.map((m) => ({ id: m.userId, displayName: m.displayName, email: 'x@example.com', avatarUrl: null, active: true })) }
     }

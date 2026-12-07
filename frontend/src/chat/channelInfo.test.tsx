@@ -104,7 +104,7 @@ function backend({ role = 'admin', conversation = channel(), messages = [], patc
       }
     }
     if (url === '/api/chats') return { status: 200, body: [] }
-    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const all = [{ id: 'u4', displayName: '赵六', email: 'zhao@kunzz.example', avatarUrl: null, active: true }]
       const ids = u.searchParams.get('ids')!.split(',')

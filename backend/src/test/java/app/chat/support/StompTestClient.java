@@ -1,15 +1,20 @@
 package app.chat.support;
 
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+import org.springframework.messaging.converter.ByteArrayMessageConverter;
+import org.springframework.messaging.converter.CompositeMessageConverter;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
@@ -27,7 +32,9 @@ public class StompTestClient implements AutoCloseable {
 
     public static StompTestClient connect(int port, ApiClient device, String origin) throws Exception {
         var stomp = new WebSocketStompClient(new StandardWebSocketClient());
-        stomp.setMessageConverter(new JacksonJsonMessageConverter());
+        // 收到的事件按 JSON 读；sendRaw 发的原样字节走 ByteArrayMessageConverter
+        stomp.setMessageConverter(new CompositeMessageConverter(
+            List.of(new ByteArrayMessageConverter(), new JacksonJsonMessageConverter())));
         var headers = new WebSocketHttpHeaders();
         headers.add("Cookie", "SESSION=" + device.cookie("SESSION"));
         headers.add("Origin", origin);
@@ -83,6 +90,19 @@ public class StompTestClient implements AutoCloseable {
     /** 收到过的事件全部丢掉，从现在开始等。 */
     public void drain() {
         events.clear();
+    }
+
+    /** 往服务器发一帧 SEND，payload 按 JSON 写。 */
+    public void send(String destination, Object payload) {
+        session.send(destination, payload);
+    }
+
+    /** 往服务器发一帧 SEND，正文原样是这段文字（用来试坏掉的内容）。 */
+    public void sendRaw(String destination, String body) {
+        var headers = new StompHeaders();
+        headers.setDestination(destination);
+        headers.setContentType(MimeTypeUtils.APPLICATION_OCTET_STREAM);
+        session.send(headers, body.getBytes(StandardCharsets.UTF_8));
     }
 
     public boolean isConnected() {

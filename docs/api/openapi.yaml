@@ -1477,7 +1477,7 @@ paths:
   /api/presence:
     get:
       tags: [teams]
-      summary: 全公司现在在线的同事 ID（在职账号里有连接的），任何登录的人都能看
+      summary: 全公司现在在线的同事 ID（在职账号里有连接的，离开的也算），任何登录的人都能看
       responses:
         "200":
           description: OK
@@ -1486,6 +1486,24 @@ paths:
               schema:
                 type: array
                 items: { type: string, format: uuid }
+  /api/presence/status:
+    get:
+      tags: [teams]
+      summary: 全公司现在在线的同事各自的状态，任何登录的人都能看
+      description: |
+        和 /api/presence 是同一批人，但给出状态：有一个连接在用是 online，连接全都报了离开是 away（WebSocket `SEND /app/presence`，见 events.md）。
+        不在线的人不出现。
+      responses:
+        "200":
+          description: 用户 ID → 状态
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                  enum: [online, away]
+              example: { "4f0c2b6e-1d2a-4c3b-9e8f-0a1b2c3d4e5f": "away" }
 
   /api/conversations/{conversationId}/calls:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]

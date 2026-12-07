@@ -3,12 +3,13 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { renameChat } from '../api/chats'
-import { upsertConversation, usePresence } from '../api/conversations'
+import { statusOf, upsertConversation, usePresence } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { conversationTitle, usePeopleMap } from './names'
+import { presenceLabel } from './presence'
 import { PersonCard } from './PersonCard'
 
 /** 群名最长多少字，和服务器一样 */
@@ -93,6 +94,7 @@ function GroupInfoBody({ conversation: c, onClose, onPerson }: { conversation: C
         {c.memberIds.map((id) => {
           const person = members.get(id)
           const label = person?.displayName ?? t('chat.formerMember')
+          const status = statusOf(presence, id)
           const row = (
             <>
               <Avatar name={label} seed={id} size={32} src={person?.avatarUrl} />
@@ -101,7 +103,7 @@ function GroupInfoBody({ conversation: c, onClose, onPerson }: { conversation: C
                 {id === me.id && t('common.you')}
               </span>
               <span className="group-member-state">
-                {person?.active === false ? t('chat.cardDeactivated') : presence?.has(id) ? t('chat.online') : null}
+                {person?.active === false ? t('chat.cardDeactivated') : status !== 'offline' ? presenceLabel(status, t) : null}
               </span>
             </>
           )

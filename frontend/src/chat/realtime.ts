@@ -10,6 +10,7 @@ import {
   patchConversation,
   presenceKey,
   upsertConversation,
+  type PresenceMap,
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, RealtimeEvent, Team } from '../api/types'
 import { callKey } from '../api/calls'
@@ -25,10 +26,26 @@ export type ConnectionStatus = 'connecting' | 'online' | 'offline'
 export const useConnection = create<{ status: ConnectionStatus }>()(() => ({ status: 'connecting' }))
 
 let client: Client | null = null
+/** 我现在是不是离开（lib/activity.ts 算的），和这条连接上最后报给服务器的值 */
+let away = false
+let reported = false
+
+/** 报我的离开状态：只在连着、且和这条连接上报过的不一样时才发。没连上时记住，连上后再发 */
+export function reportAway(next: boolean) {
+  away = next
+  sendAway()
+}
+
+function sendAway() {
+  if (!client?.connected || away === reported) return
+  client.publish({ destination: '/app/presence', body: JSON.stringify({ away }) })
+  reported = away
+}
 
 export function startRealtime(queryClient: QueryClient, meId: string) {
   stopRealtime()
   bindQueryClient(queryClient)
+  away = false
   let everConnected = false
   let checkedSinceConnect = false
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
@@ -43,6 +60,9 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
         handle(queryClient, meId, JSON.parse(frame.body) as RealtimeEvent)
       })
       useConnection.setState({ status: 'online' })
+      // 服务器把新连接当作在用：离开着就马上再报一次
+      reported = false
+      sendAway()
       // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉
       if (everConnected) resync(queryClient)
       everConnected = true
@@ -181,12 +201,13 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
       return
     case 'presence.changed':
-      queryClient.setQueryData<Set<string>>(presenceKey, (set) => {
-        if (!set) return set
-        const next = new Set(set)
-        if (event.data.online) next.add(event.data.userId)
-        else next.delete(event.data.userId)
-        return next
+      queryClient.setQueryData<PresenceMap>(presenceKey, (presence) => {
+        if (!presence) return presence
+        const { userId, online } = event.data
+        // 老服务器只给 online，没有 status
+        const status = event.data.status ?? (online ? 'online' : 'offline')
+        const { [userId]: _, ...rest } = presence
+        return status === 'offline' ? rest : { ...rest, [userId]: status }
       })
       return
     case 'user.updated': {

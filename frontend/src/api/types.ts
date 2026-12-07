@@ -228,7 +228,14 @@ export type RealtimeEvent =
       data: { name: string | null; topic: string | null; postPolicy: PostPolicy }
     }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
-  | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
+  | {
+      type: 'presence.changed'
+      conversationId: null
+      seq: null
+      occurredAt: string
+      /** online 就是 status 不是 offline（离开也算在线） */
+      data: { userId: string; online: boolean; status?: 'online' | 'away' | 'offline' }
+    }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }
   | { type: 'team.updated'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }

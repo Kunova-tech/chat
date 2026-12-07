@@ -38,7 +38,7 @@ function backend(who: Me = me()) {
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/teams' && method === 'GET') return { status: 200, body: [] }
     if (url === '/api/chats') return { status: 200, body: [] }
-    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url === '/api/admin/teams') return { status: 200, body: teams }
     if (url === '/api/teams' && method === 'POST') {
       const name = JSON.parse(init!.body as string).name

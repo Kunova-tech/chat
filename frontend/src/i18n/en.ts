@@ -293,6 +293,7 @@ export const en: Messages = {
     newChannel: 'New channel',
     browseChannels: 'Browse channels',
     online: 'Online',
+    away: 'Away',
     presenceSuffix: ', {{status}}',
     offline: 'Offline',
     unreadSuffix: ' unread',

@@ -80,7 +80,7 @@ async function renderInDesktop(
       return { status: 200, body: colleagues.filter((c) => c.displayName.toLowerCase().includes(q) || c.email.includes(q)) }
     }
     if (url === '/api/auth/csrf') return { status: 204 }
-    if (url === '/api/presence') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url.startsWith('/api/users?ids=')) return { status: 200, body: people }
     if (url.startsWith('/api/search')) {
       const q = new URL(url, 'http://x').searchParams.get('q') ?? ''

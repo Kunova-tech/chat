@@ -10,7 +10,7 @@ import {
   upsertConversation,
   useConversationList,
   useLeaveConversation,
-  usePresence,
+  usePresenceOf,
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
@@ -28,6 +28,7 @@ import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
 import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { presenceLabel } from './presence'
 import { ChannelInfoDialog } from './ChannelInfoDialog'
 import { GroupInfoDialog } from './GroupInfoDialog'
 import { canCreateChannel } from './listRules'
@@ -68,10 +69,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 频道在团队页里，网页标题带团队名；聊天不属于团队
   const team = useCurrentTeam()
   const members = usePeopleMap(c.teamId)
-  const presence = usePresence().data
   const title = conversationTitle(c, members, me.id, t)
   const others = othersIn(c, me.id)
-  const online = c.type === 'dm' && others[0] !== undefined && presence?.has(others[0])
+  const status = usePresenceOf(c.type === 'dm' ? others[0] : undefined)
   const inactive = partnerInactive(c, members, me.id)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
@@ -173,9 +173,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             {c.type === 'dm'
               ? inactive
                 ? t('chat.inactiveShort')
-                : online
-                  ? t('chat.online')
-                  : t('chat.offline')
+                : presenceLabel(status, t)
               : c.topic || t('teams.memberCount', { count: c.memberIds.length })}
           </p>
         </div>

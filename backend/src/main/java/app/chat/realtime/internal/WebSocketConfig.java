@@ -21,7 +21,7 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
  * STOMP over WebSocket，只用来推送（ADR-0003、ADR-0007）。
  * - 握手走 HTTP，所以要先登录（Spring Security 用 Cookie 认证），身份就是用户 ID。
  * - 只接受同源的 Origin；需要额外放行的来源写在 chat.ws.allowed-origins。
- * - 客户端只能订阅自己的 /user/queue/events，不能 SEND。
+ * - 客户端只能订阅自己的 /user/queue/events；唯一能 SEND 的是 /app/presence（报这个连接有没有人在用，见 PresenceReports）。
  * - 账号停用时 SocketKicker 马上关掉这个人的连接。
  */
 @Configuration
@@ -29,6 +29,7 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
 class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     static final String EVENTS = "/user/queue/events";
+    static final String PRESENCE_REPORT = "/app/presence";
 
     private final String[] allowedOrigins;
     private final SocketKicker kicker;
@@ -41,6 +42,8 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws").setAllowedOriginPatterns(allowedOrigins);
+        // 同一个连接发来的帧按顺序处理：快速连报「离开」「回来」时，后一条不会被前一条盖掉
+        registry.setPreserveReceiveOrder(true);
     }
 
     /** 记住每个人打开的连接，访问被收回时能找到并关掉。 */
@@ -59,6 +62,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             .setHeartbeatValue(new long[] {10_000, 10_000})
             .setTaskScheduler(heartbeat);
         registry.setUserDestinationPrefix("/user");
+        registry.setApplicationDestinationPrefixes("/app");
         // 同一个连接上的推送按发出的顺序送达（新回复先于它的原消息更新）
         registry.setPreservePublishOrder(true);
     }
@@ -68,7 +72,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registration.interceptors(new InboundGuard());
     }
 
-    /** 客户端发来的帧只放行连接、断开、订阅自己的事件队列。 */
+    /** 客户端发来的帧只放行连接、断开、订阅自己的事件队列，以及往 /app/presence 报状态。 */
     static class InboundGuard implements ChannelInterceptor {
 
         @Override
@@ -87,6 +91,11 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 case SUBSCRIBE -> {
                     if (!EVENTS.equals(accessor.getDestination())) {
                         throw new MessageDeliveryException("Only " + EVENTS + " can be subscribed");
+                    }
+                }
+                case SEND -> {
+                    if (!PRESENCE_REPORT.equals(accessor.getDestination())) {
+                        throw new MessageDeliveryException("Writes go over HTTP");
                     }
                 }
                 case DISCONNECT, UNSUBSCRIBE -> {
