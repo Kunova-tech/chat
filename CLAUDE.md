@@ -16,7 +16,10 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
   - identity：账号、申请、管理后台、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
-    notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）。
+    notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
+    call：音视频通话（ADR-0022）：`CallService` 管状态，`LiveKitTokens` 发入场券、验 webhook，音视频走自己搭的 LiveKit，前端在 `frontend/src/calls/`。
+    LiveKit 三项配置（`LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`）没填时发起、加入通话回 503 `calls_unavailable`，别的功能不受影响；
+    prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、profile、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
@@ -49,6 +52,8 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 
 ## 踩过的坑
 
+- 测通话：用 `http://localhost:5173`（局域网 IP 不是安全上下文，拿不到麦克风和摄像头），先 `docker compose -f deploy/compose.dev.yml up -d livekit`，
+  后端用默认配置（开发密钥 `devkey` / `secret`）。两个人要两个浏览器配置（或一个普通窗口加一个无痕窗口），各登录一个账号；webhook 要从容器连回本机 8080。
 - 用户在局域网 IP（`http://192.168.50.17:5173`，2026-12 起的新电脑；旧电脑是 `.197`）上测试，不是安全上下文：没有 `navigator.clipboard`、
   没有 `crypto.randomUUID`，都要有退路。复制要在打开的 `<dialog>` 里做（`lib/clipboard.ts`），模态框外面拿不到焦点。
 - 后端启动时设 `PUBLIC_URL=http://192.168.50.17:5173`，否则邮件里的设密码链接是 localhost，别的设备打不开。

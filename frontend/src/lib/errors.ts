@@ -39,6 +39,7 @@ const KNOWN = new Set([
   'employee_disabled',
   'application_pending',
   'last_superadmin',
+  'calls_unavailable',
 ])
 
 /** 把接口错误码翻成用户能看懂的一句话 */

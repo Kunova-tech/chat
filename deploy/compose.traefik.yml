@@ -20,6 +20,18 @@ services:
       - traefik.http.routers.kunzz-chat.service=kunzz-chat
       - traefik.http.services.kunzz-chat.loadbalancer.server.port=80
 
+  # 通话的信令（WebSocket）走 rtc.<域名>，转到 livekit 的 7880；音视频不经过 Traefik（主机端口，见 compose.prod.yml）。
+  # 证书照样由 Traefik 申请：rtc 的 DNS 记录还没加时只是这个域名的证书申请失败，不影响聊天。
+  livekit:
+    mem_limit: 1g
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.kunzz-rtc.rule=Host(`rtc.${DOMAIN}`)
+      - traefik.http.routers.kunzz-rtc.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.kunzz-rtc.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.kunzz-rtc.service=kunzz-rtc
+      - traefik.http.services.kunzz-rtc.loadbalancer.server.port=7880
+
   # 共用机器上给每个容器设内存上限。后端镜像里 JVM 用容器内存的 75% 做堆，不限的话会按整台机器的内存算。
   app:
     mem_limit: 3g

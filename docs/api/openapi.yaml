@@ -1450,6 +1450,7 @@ paths:
         "403": { description: not_member }
         "404": { description: conversation_not_found }
         "409": { description: "call_full：已有的通话里已经有 20 人" }
+        "503": { description: "calls_unavailable：服务器还没配 LiveKit（LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET 有空的）" }
 
   /api/conversations/{conversationId}/calls/active:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -1483,6 +1484,7 @@ paths:
         "404": { description: "call_not_found：没有这个通话；conversation_not_found：不是会话成员" }
         "409": { description: "call_full：里面已经有 20 人" }
         "410": { description: "call_ended：通话已经结束" }
+        "503": { description: "calls_unavailable：服务器还没配 LiveKit" }
 
   /api/calls/{callId}/decline:
     parameters: [{ $ref: "#/components/parameters/CallId" }]

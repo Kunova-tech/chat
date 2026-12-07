@@ -159,6 +159,7 @@ export const zh = {
     employee_disabled: '这个员工已经停用了，先恢复他。',
     application_pending: '这个邮箱已经提交过申请，请等管理员审核。',
     last_superadmin: '公司至少要有一位能用的管理员。先指定另一位。',
+    calls_unavailable: '通话功能还没开通，请联系管理员。',
     network: '连不上服务器，检查网络后再试。',
     unknown: '出错了，再试一次。',
     field: {

@@ -162,6 +162,7 @@ export const en: Messages = {
     employee_disabled: 'This employee is disabled. Re-enable them first.',
     application_pending: 'This email already has an application waiting for review.',
     last_superadmin: 'The company needs at least one active admin. Make someone else one first.',
+    calls_unavailable: 'Calls are not set up on this server yet. Ask an admin.',
     network: 'Can’t reach the server. Check your connection and try again.',
     unknown: 'Something went wrong. Try again.',
     field: {

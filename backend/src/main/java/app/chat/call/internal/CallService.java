@@ -86,6 +86,7 @@ public class CallService {
 
     /** 发起通话；会话里已经有进行中的通话就加入它。频道里一律是会议，不响铃。 */
     JoinInfo start(UUID conversationId, UUID userId, String requestedKind) {
+        requireConfigured();
         var type = access.typeOf(conversationId).orElseThrow(CallService::conversationNotFound);
         requireMember(conversationId, userId, type);
         boolean channel = "channel".equals(type);
@@ -111,6 +112,7 @@ public class CallService {
     }
 
     JoinInfo join(UUID callId, UUID userId) {
+        requireConfigured();
         return run(ended -> joinLocked(callId, userId));
     }
 
@@ -434,6 +436,14 @@ public class CallService {
     }
 
     // ---- 小工具 ----
+
+    /** 服务器还没配 LiveKit：在改任何状态之前就回 503，不要走到签入场券那一步才 500 */
+    private void requireConfigured() {
+        if (!livekit.configured()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "calls_unavailable",
+                "Calls are not available on this server");
+        }
+    }
 
     /** 在事务里改；事务提交后再写这次结束的通话的记录。写记录失败只记日志（不带内容），通话照样算结束。 */
     private <T> T run(Function<List<CallRecord>, T> work) {

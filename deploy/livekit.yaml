@@ -1,0 +1,24 @@
+# 正式环境的 LiveKit 配置（compose.prod.yml 的 livekit 服务挂在 /etc/livekit.yaml）。
+# 密钥不写在这里：LIVEKIT_KEYS 由 compose 从 .env 的 LIVEKIT_API_KEY / LIVEKIT_API_SECRET 拼出来。
+# yaml 里不能用 ${DOMAIN}：TURN 的域名由 compose 设环境变量 LIVEKIT_TURN_DOMAIN=rtc.${DOMAIN}（LiveKit 的环境变量会覆盖这个文件）。
+# 开发用的配置是 livekit.dev.yaml。
+port: 7880
+rtc:
+  # 7881/tcp：UDP 被挡时的备用；7882/udp：音视频主要走这个，两个都要在服务器和 Hostinger 的防火墙放行
+  tcp_port: 7881
+  udp_port: 7882
+  # 启动时问 STUN 自己的公网地址，告诉浏览器往哪里连
+  use_external_ip: true
+turn:
+  # 内置 TURN：有的网络（公司防火墙、对称 NAT）连不上 7882，要靠它转发。只开 UDP 3478，不开 TLS
+  enabled: true
+  udp_port: 3478
+  domain: rtc.example.com   # 占位，实际用 LIVEKIT_TURN_DOMAIN 覆盖（compose 里写了）
+# 房间开始、结束、有人进出时通知后端（后端用同一对密钥验签；api_key 由 compose 设 LIVEKIT_WEBHOOK_API_KEY）
+webhook:
+  urls:
+    - http://app:8080/api/livekit/webhook
+room:
+  max_participants: 20
+  # 最后一个人走了以后房间多久关掉（秒）
+  empty_timeout: 60
