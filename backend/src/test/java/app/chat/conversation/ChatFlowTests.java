@@ -348,6 +348,23 @@ class ChatFlowTests extends IntegrationTest {
     }
 
     @Test
+    void renamingKeepsTheRenamersOwnUnreadMessages() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var id = openGroup(ann, ben, cat);
+        send(ann, id, "ben 还没读");
+        var before = ben.get("/api/conversations/" + id).json();
+        assertThat(before.path("unreadCount").asLong()).isEqualTo(1);
+
+        assertThat(rename(ben, id, "项目组").status()).isEqualTo(200);
+
+        var after = ben.get("/api/conversations/" + id).json();
+        assertThat(after.path("unreadCount").asLong()).isEqualTo(1);
+        assertThat(after.path("lastReadSeq").asLong()).isEqualTo(before.path("lastReadSeq").asLong());
+    }
+
+    @Test
     void clearingTheNameFallsBackToMembers() {
         var ann = employee("Ann");
         var ben = employee("Ben");

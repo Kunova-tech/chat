@@ -138,7 +138,6 @@ class MessageService {
             long seq = messages.nextSeq(conversationId);
             var row = messages.insert(null, conversationId, seq, userId, UUID.randomUUID(), "", null, false,
                 new SystemEvent("renamed", wanted));
-            conversationRows.markRead(conversationId, userId, seq);
             var members = conversationRows.memberIds(conversationId);
             pusher.push(members, RealtimeEvent.of("conversation.renamed", conversationId, null, new Renamed(wanted)));
             pusher.push(members, RealtimeEvent.of("message.created", conversationId, seq, view(row)));
