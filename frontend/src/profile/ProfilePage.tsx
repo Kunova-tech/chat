@@ -6,6 +6,7 @@ import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { Switch } from '../ui/Switch'
 import { NotificationSettings } from '../notifications/NotificationSettings'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
@@ -77,6 +78,18 @@ export function ProfilePage() {
         <p className="field-hint">{t('profile.syncHint')}</p>
         {prefs.error ? <ErrorNotice error={prefs.error} /> : null}
       </fieldset>
+
+      <section className="profile-section" aria-labelledby="privacy-title">
+        <h2 className="profile-section-title" id="privacy-title">
+          {t('profile.privacy')}
+        </h2>
+        <Switch
+          checked={me.shareReadReceipts !== false}
+          onChange={(shareReadReceipts) => prefs.mutate({ shareReadReceipts })}
+          label={t('profile.readReceipts')}
+          hint={t('profile.readReceiptsHint')}
+        />
+      </section>
 
       <NotificationSettings />
       <AppLockSetting />

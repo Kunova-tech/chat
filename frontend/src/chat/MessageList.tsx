@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
-import { markRead, patchConversation } from '../api/conversations'
+import { markRead, patchConversation, useReads } from '../api/conversations'
 import { native } from '../native/bridge'
 import type { Conversation, Message } from '../api/types'
 import { errorMessage } from '../lib/errors'
@@ -19,6 +19,7 @@ import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
 import { conversationAvatar, othersIn, type MemberMap } from './names'
+import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
@@ -236,6 +237,14 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
     setNewBelow(false)
   }
 
+  // 已读回执：私聊、小群才有，算出画在我哪几条消息下面
+  const reads = useReads(c.id, c.type !== 'channel').data
+  const receipts = useMemo(() => {
+    const byMessage = new Map<string, Receipt>()
+    for (const r of readReceiptsFor(messages, me.id, reads ?? [], c.type)) byMessage.set(r.messageId, r)
+    return byMessage
+  }, [messages, me.id, reads, c.type])
+
   const rows: ReactNode[] = []
   let previous: Message | undefined
   let dividerShown = false
@@ -275,6 +284,7 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
         onActivate={setActiveId}
         conversationType={c.type}
         canReply={canPost}
+        receipt={receipts.get(m.id)}
       />,
     )
     previous = m

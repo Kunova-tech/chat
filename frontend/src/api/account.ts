@@ -94,9 +94,13 @@ export function useLogout() {
 export function useUpdateMe() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: Partial<{ locale: 'zh-CN' | 'en'; theme: Theme }>) =>
+    mutationFn: (input: Partial<{ locale: 'zh-CN' | 'en'; theme: Theme; shareReadReceipts: boolean }>) =>
       patch<Me>('/api/me', input),
-    onSuccess: (me) => client.setQueryData(meKey, me),
+    onSuccess: (me, input) => {
+      client.setQueryData(meKey, me)
+      // 开关一变，服务器给的「别人读到哪」就变了（关了是空的）：重新拉
+      if (input.shareReadReceipts !== undefined) void client.invalidateQueries({ queryKey: ['reads'] })
+    },
   })
 }
 

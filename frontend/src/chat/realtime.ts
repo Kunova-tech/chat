@@ -20,6 +20,7 @@ import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
+import { mergeRead } from './readReceipts'
 import { bindQueryClient, receive, resyncAll } from './sync'
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline'
@@ -127,6 +128,7 @@ export function resync(queryClient: QueryClient) {
     predicate: (q) =>
       q.queryKey[0] === 'chats' ||
       q.queryKey[0] === 'presence' ||
+      q.queryKey[0] === 'reads' ||
       q.queryKey[0] === 'conversation' ||
       (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
   })
@@ -195,6 +197,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (x) => readUpTo(x, event.data.lastReadSeq, meId))
       return
     }
+    case 'read.receipt':
+      mergeRead(queryClient, event.conversationId, event.data.userId, event.data.lastReadSeq)
+      return
     case 'conversation.added':
     case 'conversation.updated':
       upsertConversation(queryClient, event.data)

@@ -2109,3 +2109,51 @@ button.group-member:hover {
   padding: 0 12px 4px;
   border-top: 1px solid var(--line);
 }
+
+/* 已读回执：我发的消息下面的一行小字，靠右跟着气泡 */
+.msg-receipt {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--slate);
+  text-align: right;
+}
+
+.msg-receipt .link-button {
+  font-size: inherit;
+  color: inherit;
+}
+
+.readby {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  min-width: min(420px, 100%);
+}
+
+.readby-title {
+  font-size: var(--text-sm);
+  margin-bottom: 8px;
+}
+
+.readby-count {
+  color: var(--slate);
+  font-weight: 400;
+}
+
+.readby-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.readby-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}

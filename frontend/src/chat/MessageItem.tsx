@@ -25,6 +25,8 @@ import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
 import { PersonCard } from './PersonCard'
+import { ReceiptLine } from './ReadByDialog'
+import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
 import { edit, recall, toggleReaction } from './sync'
@@ -256,6 +258,8 @@ interface ItemProps {
   conversationType?: Conversation['type']
   /** 公告模式下的成员不能发消息，也就不给「回复」（回复了也发不出去） */
   canReply?: boolean
+  /** 这条消息下面要画的已读回执（MessageList 算好的） */
+  receipt?: Receipt
 }
 
 export function MessageItem({
@@ -266,6 +270,7 @@ export function MessageItem({
   onActivate,
   conversationType = 'dm',
   canReply = true,
+  receipt,
 }: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
@@ -349,6 +354,7 @@ export function MessageItem({
         <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
       )}
       {error ? <ErrorNotice error={error} /> : null}
+      {receipt && <ReceiptLine receipt={receipt} members={members} />}
     </>
   )
 

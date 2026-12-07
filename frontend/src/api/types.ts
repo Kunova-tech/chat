@@ -16,6 +16,8 @@ export interface Me {
   policyAccepted: boolean
   /** 头像照片地址（带版本号，换了照片地址就变）；没有照片是 null */
   avatarUrl: string | null
+  /** 发送已读回执（默认开，老服务器没有这个字段就当开着）：关了别人看不到我读没读，我也看不到别人的 */
+  shareReadReceipts?: boolean
 }
 
 export interface Team {
@@ -235,6 +237,7 @@ export type RealtimeEvent =
   | { type: 'message.created'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'message.updated'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number } }
+  | { type: 'read.receipt'; conversationId: string; seq: null; occurredAt: string; data: { userId: string; lastReadSeq: number } }
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
