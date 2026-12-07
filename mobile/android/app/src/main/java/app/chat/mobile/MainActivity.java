@@ -84,10 +84,16 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         if (IncomingCall.ACTION_ACCEPT.equals(intent.getAction())) {
-            // 来电点了接听：告诉网页（项目 3 接上通话界面）
+            // 来电点了接听：网页跳到那个聊天，再接这个通话（网页的 callStore 保证同一个通话只 join 一次）
             intent.setAction(null);
-            ChatShellPlugin.onCall("accept", intent.getStringExtra(IncomingCall.EXTRA_CALL_ID),
-                intent.getStringExtra(IncomingCall.EXTRA_CONVERSATION_ID));
+            ChatShellPlugin plugin = shell();
+            String callId = intent.getStringExtra(IncomingCall.EXTRA_CALL_ID);
+            String url = intent.getStringExtra(IncomingCall.EXTRA_URL);
+            // 开发版的模拟来电没有真的聊天，不跳
+            if (plugin != null && url != null && callId != null && !callId.startsWith(IncomingCall.DEBUG_PREFIX)) {
+                plugin.navigate(url);
+            }
+            ChatShellPlugin.onCall("accept", callId, intent.getStringExtra(IncomingCall.EXTRA_CONVERSATION_ID));
             return;
         }
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {

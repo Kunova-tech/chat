@@ -321,7 +321,14 @@ export const MicOffIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-export const ScreenShareIcon = (p: SVGProps<SVGSVGElement>) => (
+export const SpeakerIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M11 5 6 9H2v6h4l5 4V5z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+  </svg>
+)
+
+export const ScreenShareIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <rect x="2" y="3" width="20" height="14" rx="2" />
     <path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6" />

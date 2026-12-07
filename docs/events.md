@@ -119,9 +119,12 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - 来电 `type=call`：`callId`、`conversationId` 必填（缺了不弹），`kind`（`voice` / `video`），`callerName`（超过 80 字截断）、
   `callerAvatarUrl`（没有照片时不放）、`url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
   不受免打扰时段影响（ADR-0022）。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
-  外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失。点「接听」打开 App，网页收到外壳的 `call` 事件
-  `{ action: 'accept', callId, conversationId }`；点「拒绝」不打开 App，App 开着时网页收到 `action: 'decline'`。
-  开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`），不经过后端。
+  App 在后台或没开时外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失；App 在前台时不弹，网页收到 `call.ringing` 自己响铃。
+  点「接听」打开 App，跳到 `url`，网页收到外壳的 `call` 事件 `{ action: 'accept', callId, conversationId }`，
+  调 `callStore.accept(callId)`（`call.ringing` 先到后到都只 join 一次）。点「拒绝」不打开 App，外壳自己用 WebView 的 Cookie
+  和 `X-XSRF-TOKEN`（没有 XSRF-TOKEN Cookie 时先 `GET /api/auth/csrf`）调 `POST /api/calls/{callId}/decline`；
+  App 开着时网页还会收到 `action: 'decline'`，只停止响铃、不再调接口。
+  开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`，callId 以 `debug-` 开头），不经过后端，接听、拒绝都不调接口。
 - 取消来电 `type=call_cancel`：`callId` 必填。被叫不用再响了（接了、拒了、超时、主叫取消、
   在别的设备上处理了，对应通话模块的 `RingingStopped` 事件）时发给他的安卓设备，高优先级，collapseKey=`call-{callId}`
   （替换还没送达的来电）；外壳收起这个 callId 的来电界面，已经收起的忽略。

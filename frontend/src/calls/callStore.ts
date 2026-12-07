@@ -17,7 +17,11 @@ interface CallState {
   accepting: string | null
   ring(event: IncomingCallInfo): void
   stopRinging(callId: string): void
-  accept(): Promise<void>
+  /**
+   * 接听。不带 callId 时接正在响的来电；带 callId 时接那个通话（安卓 App 在系统来电界面点了接听，
+   * 网页可能还没收到 call.ringing）。同一个通话不管从哪里接、点几次都只 join 一次
+   */
+  accept(callId?: string): Promise<void>
   decline(): Promise<void>
   start(conversationId: string, kind: 'voice' | 'video'): Promise<void>
   hangUp(): Promise<void>
@@ -36,14 +40,14 @@ export const useCallStore = create<CallState>()((set, get) => ({
   current: null,
   accepting: null,
 
-  ring: (event) => set({ incoming: event }),
+  // 正在接或已经在这个通话里（外壳的「接听」比 call.ringing 先到）：不再弹来电
+  ring: (event) =>
+    set((s) => (s.accepting === event.callId || s.current?.joinInfo.callId === event.callId ? s : { incoming: event })),
 
   stopRinging: (callId) => set((s) => (s.incoming?.callId === callId ? { incoming: null } : s)),
 
-  async accept() {
-    const incoming = get().incoming
-    if (!incoming) return
-    const { callId } = incoming
+  async accept(callId = get().incoming?.callId) {
+    if (!callId) return
     if (get().accepting === callId || get().current?.joinInfo.callId === callId) return
     set({ accepting: callId })
     try {

@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.Test;
 
-/** 来电推送的数据（type=call）：项目 3 的后端会发，现在先定字段 */
+/** 来电推送的数据（type=call），字段见 docs/events.md「原生推送（安卓）」 */
 public class CallPayloadTest {
 
     private static Map<String, String> full() {
@@ -17,6 +17,8 @@ public class CallPayloadTest {
         data.put("conversationId", "c1");
         data.put("callerName", "王芳");
         data.put("callerAvatarUrl", "/api/users/u2/avatar");
+        data.put("kind", "video");
+        data.put("url", "/chat/c/c1");
         return data;
     }
 
@@ -27,6 +29,28 @@ public class CallPayloadTest {
         assertEquals("c1", call.conversationId);
         assertEquals("王芳", call.callerName);
         assertEquals("/api/users/u2/avatar", call.callerAvatarUrl);
+        assertEquals("video", call.kind);
+        assertEquals("/chat/c/c1", call.url);
+    }
+
+    @Test
+    public void kindDefaultsToVoice() {
+        Map<String, String> data = full();
+        data.remove("kind");
+        assertEquals("voice", CallPayload.parse(data).kind);
+        data.put("kind", "something-else");
+        assertEquals("voice", CallPayload.parse(data).kind);
+    }
+
+    @Test
+    public void urlFallsBackToTheChatWhenMissingOrNotASitePath() {
+        Map<String, String> data = full();
+        data.put("url", "https://evil.example/x");
+        assertEquals("/chat/c/c1", CallPayload.parse(data).url);
+        data.put("url", "//evil.example/x");
+        assertEquals("/chat/c/c1", CallPayload.parse(data).url);
+        data.remove("url");
+        assertEquals("/chat/c/c1", CallPayload.parse(data).url);
     }
 
     @Test

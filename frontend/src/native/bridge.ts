@@ -38,7 +38,10 @@ export interface ChatNativeBridge {
   setTheme(options: { theme: 'dark' | 'light' }): Promise<void>
   /** 点了通知、链接打开 App、分享进来时外壳让网页跳到站内路径 */
   addListener(event: 'navigate', callback: (event: { url: string }) => void): Promise<ListenerHandle> | ListenerHandle
-  /** 来电点了接听或拒绝（项目 3 接上通话界面；现在只有开发版的模拟来电会发） */
+  /**
+   * 系统来电界面上点了接听或拒绝。接听时网页接这个通话（callStore.accept(callId)）；
+   * 拒绝时外壳已经自己告诉了后端，网页只停止响铃
+   */
   addListener(
     event: 'call',
     callback: (event: { action: 'accept' | 'decline'; callId: string; conversationId: string }) => void,
@@ -65,9 +68,11 @@ export interface ChatNativeBridge {
   /** 从关到开时外壳先验证一次，没通过返回原来的设置 */
   setLockSettings?(options: LockSettings): Promise<{ enabled: boolean; afterSeconds: number }>
   /** 进入通话：外壳开前台服务（通知栏常驻「通话中」），App 切到后台通话也不断 */
-  callStarted?(options: { video: boolean }): void
-  /** 离开通话：外壳关掉前台服务 */
-  callEnded?(): void
+  callStarted?(options: { video: boolean }): Promise<void>
+  /** 离开通话：外壳关掉前台服务，听筒 / 扬声器还原 */
+  callEnded?(): Promise<void>
+  /** 通话的声音走扬声器（on）还是听筒 */
+  setSpeaker?(options: { on: boolean }): Promise<void>
 }
 
 interface CapacitorGlobal {

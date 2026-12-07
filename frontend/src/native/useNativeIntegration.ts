@@ -1,6 +1,7 @@
-// 安卓 App 里：登录后登记推送 token，推送服务换 token 时重新登记，点了通知时跳到那个会话
+// 安卓 App 里：登录后登记推送 token，推送服务换 token 时重新登记，点了通知时跳到那个会话，系统来电界面点了接听时接通话
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
+import { useCallStore } from '../calls/callStore'
 import { native, type ChatNativeBridge, type ListenerHandle } from './bridge'
 import { registerNativePush, saveToken } from './nativePush'
 import { clearShared } from './sharedItems'
@@ -27,6 +28,21 @@ function listenForNavigation(bridge: ChatNativeBridge) {
   })
 }
 
+// 系统来电界面上点的「接听」「拒绝」：和跳转一样只监听一次、一直不取消（冷启动点接听时外壳只交给第一个监听者）。
+// 接听交给 callStore（同一个通话只 join 一次，call.ringing 先到后到都一样）；拒绝外壳已经告诉后端了，网页只停止响铃
+let callsOn: ChatNativeBridge | undefined
+
+function listenForCalls(bridge: ChatNativeBridge) {
+  if (callsOn === bridge) return
+  callsOn = bridge
+  void bridge.addListener('call', ({ action, callId }) => {
+    // 开发版的模拟来电：后端没有这个通话
+    if (!callId || callId.startsWith('debug-')) return
+    if (action === 'accept') void useCallStore.getState().accept(callId)
+    else useCallStore.getState().stopRinging(callId)
+  })
+}
+
 /** Capacitor 有时直接给 { remove }，有时给 Promise：都包成 Promise 再取消 */
 const removeListener = (handle: Promise<ListenerHandle> | ListenerHandle) =>
   Promise.resolve(handle)
@@ -39,6 +55,7 @@ export function useNativeIntegration() {
   useEffect(() => {
     if (!native) return
     listenForNavigation(native)
+    listenForCalls(native)
     go = (url) => navigate(url)
     if (pending) {
       navigate(pending)

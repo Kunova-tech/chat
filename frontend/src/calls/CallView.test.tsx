@@ -5,7 +5,7 @@ import type { JoinInfo } from '../api/types'
 import type { CallParticipant, LiveKitRoom } from './useLiveKitRoom'
 
 const room = vi.hoisted(() => ({ value: null as unknown as LiveKitRoom }))
-const shell = vi.hoisted(() => ({ callStarted: vi.fn(), callEnded: vi.fn() }))
+const shell = vi.hoisted(() => ({ callStarted: vi.fn(), callEnded: vi.fn(), setSpeaker: undefined as undefined | ((o: { on: boolean }) => void) }))
 vi.mock('./useLiveKitRoom', () => ({ useLiveKitRoom: () => room.value }))
 vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
 vi.mock('../api/users', () => ({ usePeople: () => ({ data: [] }) }))
@@ -56,7 +56,10 @@ beforeEach(() => {
   useCallStore.setState({ incoming: null, accepting: null, current: { joinInfo: joinInfo('video'), minimized: false } })
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  shell.setSpeaker = undefined
+})
 
 describe('CallView', () => {
   it('renders nothing when not in a call', () => {
@@ -162,5 +165,32 @@ describe('CallView', () => {
     expect(shell.callStarted).toHaveBeenCalledWith({ video: true })
     act(() => useCallStore.setState({ current: null }))
     expect(shell.callEnded).toHaveBeenCalled()
+  })
+
+  it('speaker button only when the Android shell can switch it; video calls start on the speaker', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const first = render(<CallView />)
+    expect(screen.queryByRole('button', { name: 'Speaker' })).toBeNull()
+    first.unmount()
+
+    const setSpeaker = vi.fn()
+    shell.setSpeaker = setSpeaker
+    render(<CallView />)
+    const button = screen.getByRole('button', { name: 'Speaker' })
+    expect(setSpeaker).toHaveBeenLastCalledWith({ on: true })
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button)
+    expect(setSpeaker).toHaveBeenLastCalledWith({ on: false })
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('voice calls start on the earpiece', () => {
+    const setSpeaker = vi.fn()
+    shell.setSpeaker = setSpeaker
+    useCallStore.setState({ current: { joinInfo: joinInfo('voice'), minimized: false } })
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    render(<CallView />)
+    expect(screen.getByRole('button', { name: 'Speaker' }).getAttribute('aria-pressed')).toBe('false')
+    expect(setSpeaker).not.toHaveBeenCalled()
   })
 })

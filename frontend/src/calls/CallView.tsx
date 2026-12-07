@@ -13,6 +13,7 @@ import {
   MinimizeIcon,
   PhoneOffIcon,
   ScreenShareIcon,
+  SpeakerIcon,
   SwitchCameraIcon,
   VideoIcon,
   VideoOffIcon,
@@ -21,6 +22,11 @@ import { tokenExpired, useCallStore } from './callStore'
 import { currentPlatform, isSecureAddress, mediaErrorMessage } from './mediaErrors'
 import { useLiveKitRoom, type CallParticipant, type LiveKitRoom, type MediaTrackHandle } from './useLiveKitRoom'
 import '../styles/calls.css'
+
+/** 调外壳：旧外壳没有这个方法、调失败都不管（Capacitor 返回 Promise，测试里的假外壳可能不返回） */
+function quietly(result: Promise<void> | void | undefined) {
+  void Promise.resolve(result).catch(() => undefined)
+}
 
 /** 同时最多显示几个视频画面，其余的人只显示头像（spec：最多 20 人、9 个画面） */
 export const MAX_VIDEO_TILES = 9
@@ -85,9 +91,24 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
 
   // 安卓 App：进通话时外壳开前台服务（通知栏「通话中」），离开时关掉。旧外壳没有这两个方法
   useEffect(() => {
-    native?.callStarted?.({ video: joinInfo.kind === 'video' })
-    return () => native?.callEnded?.()
+    quietly(native?.callStarted?.({ video: joinInfo.kind === 'video' }))
+    return () => quietly(native?.callEnded?.())
   }, [joinInfo.callId, joinInfo.kind])
+
+  // 安卓 App 的扬声器：视频通话一开始就外放，语音通话走听筒（和打电话一样）
+  const [speakerOn, setSpeakerOn] = useState(joinInfo.kind === 'video')
+  useEffect(() => {
+    if (joinInfo.kind === 'video') quietly(native?.setSpeaker?.({ on: true }))
+  }, [joinInfo.callId, joinInfo.kind])
+  const speaker = native?.setSpeaker
+    ? {
+        on: speakerOn,
+        toggle: () => {
+          quietly(native?.setSpeaker?.({ on: !speakerOn }))
+          setSpeakerOn(!speakerOn)
+        },
+      }
+    : undefined
 
   const hangUp = () => {
     room.leave()
@@ -182,7 +203,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         </p>
       ) : null}
 
-      <Controls room={room} phone={mobile || isNativeApp} onHangUp={hangUp} />
+      <Controls room={room} phone={mobile || isNativeApp} speaker={speaker} onHangUp={hangUp} />
     </section>
   )
 }
@@ -225,7 +246,12 @@ function RoomStatus({ room, alone, retryError, onRetry }: { room: LiveKitRoom; a
   return alone ? <div className="call-status is-quiet">{t('calls.waiting')}</div> : null
 }
 
-function Controls({ room, phone, onHangUp }: { room: LiveKitRoom; phone: boolean; onHangUp: () => void }) {
+function Controls({ room, phone, speaker, onHangUp }: {
+  room: LiveKitRoom
+  phone: boolean
+  speaker?: { on: boolean; toggle: () => void }
+  onHangUp: () => void
+}) {
   const { t } = useTranslation()
   const ready = room.state === 'connected'
   const control = (label: string, icon: ReactNode, onClick: () => void, on = false) => (
@@ -241,6 +267,19 @@ function Controls({ room, phone, onHangUp }: { room: LiveKitRoom; phone: boolean
       {phone
         ? control(t('calls.switchCamera'), <SwitchCameraIcon />, room.switchCamera)
         : control(room.sharing ? t('calls.stopShare') : t('calls.shareScreen'), <ScreenShareIcon />, room.toggleShare, room.sharing)}
+      {/* 只有安卓 App 能切听筒和扬声器（浏览器里由系统决定） */}
+      {speaker && (
+        <button
+          type="button"
+          className={`call-control${speaker.on ? ' is-on' : ''}`}
+          aria-label={t('calls.speaker')}
+          aria-pressed={speaker.on}
+          title={t('calls.speaker')}
+          onClick={speaker.toggle}
+        >
+          <SpeakerIcon />
+        </button>
+      )}
       <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
         <PhoneOffIcon />
       </button>

@@ -56,6 +56,45 @@ describe('callStore', () => {
     expect(joinCall).toHaveBeenCalledTimes(1)
   })
 
+  it('acceptByIdWithoutRingingJoinsThatCallOnce', async () => {
+    // 安卓 App 冷启动：外壳的「接听」比 call.ringing 先到
+    vi.mocked(joinCall).mockResolvedValue(info('a'))
+    await Promise.all([useCallStore.getState().accept('a'), useCallStore.getState().accept('a')])
+    await useCallStore.getState().accept('a')
+    expect(joinCall).toHaveBeenCalledTimes(1)
+    expect(joinCall).toHaveBeenCalledWith('a')
+    expect(useCallStore.getState().current?.joinInfo.callId).toBe('a')
+  })
+
+  it('acceptByIdMatchingTheRingingCallJoinsOnceAndStopsRinging', async () => {
+    vi.mocked(joinCall).mockResolvedValue(info('a'))
+    useCallStore.getState().ring(ringing('a'))
+    await Promise.all([useCallStore.getState().accept('a'), useCallStore.getState().accept()])
+    expect(joinCall).toHaveBeenCalledTimes(1)
+    expect(useCallStore.getState().incoming).toBeNull()
+  })
+
+  it('acceptByIdLeavesAnotherRingingCallAlone', async () => {
+    vi.mocked(joinCall).mockResolvedValue(info('a'))
+    useCallStore.getState().ring(ringing('b'))
+    await useCallStore.getState().accept('a')
+    expect(joinCall).toHaveBeenCalledWith('a')
+    expect(useCallStore.getState().incoming?.callId).toBe('b')
+  })
+
+  it('ringForACallBeingAcceptedOrJoinedIsIgnored', async () => {
+    let resolve: (value: JoinInfo) => void = () => undefined
+    vi.mocked(joinCall).mockReturnValue(new Promise((r) => (resolve = r)))
+    const accepting = useCallStore.getState().accept('a')
+    // call.ringing 晚到：已经在接了，不再弹来电
+    useCallStore.getState().ring(ringing('a'))
+    expect(useCallStore.getState().incoming).toBeNull()
+    resolve(info('a'))
+    await accepting
+    useCallStore.getState().ring(ringing('a'))
+    expect(useCallStore.getState().incoming).toBeNull()
+  })
+
   it('declineCallsApiAndClears', async () => {
     useCallStore.getState().ring(ringing('a'))
     await useCallStore.getState().decline()

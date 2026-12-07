@@ -15,6 +15,10 @@ public class HmsService extends HmsMessageService {
     @Override
     public void onMessageReceived(RemoteMessage message) {
         Map<String, String> data = PushData.jsonToMap(message.getData());
+        if (data != null && "call_cancel".equals(data.get("type"))) {
+            IncomingCall.cancel(this, data.get("callId"));
+            return;
+        }
         if (data != null && "call".equals(data.get("type"))) {
             IncomingCall.show(this, CallPayload.parse(data));
             return;

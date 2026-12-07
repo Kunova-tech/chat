@@ -16,7 +16,11 @@ vi.mock('./sharedItems', () => ({ clearShared: () => clearShared() }))
 const navigate = vi.fn()
 vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => navigate }))
 
+vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
+
 const { useNativeIntegration, isSitePath } = await import('./useNativeIntegration')
+const { joinCall, declineCall } = await import('../api/calls')
+const { useCallStore } = await import('../calls/callStore')
 const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>
 
 /** 假外壳：addListener 直接返回 { remove }（真机上 Capacitor 就是这样，不是 Promise） */
@@ -36,6 +40,9 @@ function fakeShell() {
 afterEach(() => {
   shell.current = undefined
   navigate.mockReset()
+  vi.mocked(joinCall).mockReset()
+  vi.mocked(declineCall).mockReset()
+  useCallStore.setState({ incoming: null, current: null, accepting: null })
 })
 
 describe('useNativeIntegration', () => {
@@ -78,6 +85,37 @@ describe('useNativeIntegration', () => {
     for (const cb of fake.listeners.navigate) cb({ url: '/share' } as never)
     expect(clearShared).toHaveBeenCalledTimes(1)
     expect(navigate).toHaveBeenCalledWith('/share')
+  })
+
+  it('在系统来电界面点了接听：接这个通话，事件来两次也只 join 一次', async () => {
+    const fake = fakeShell()
+    shell.current = fake.bridge
+    vi.mocked(joinCall).mockResolvedValue({ callId: 'k1', conversationId: 'c1', kind: 'voice', livekitUrl: 'ws://x', token: 't' })
+    renderHook(() => useNativeIntegration(), { wrapper })
+    expect(fake.listeners.call).toHaveLength(1)
+    for (const cb of fake.listeners.call) cb({ action: 'accept', callId: 'k1', conversationId: 'c1' } as never)
+    for (const cb of fake.listeners.call) cb({ action: 'accept', callId: 'k1', conversationId: 'c1' } as never)
+    await vi.waitFor(() => expect(useCallStore.getState().current?.joinInfo.callId).toBe('k1'))
+    expect(joinCall).toHaveBeenCalledTimes(1)
+    expect(joinCall).toHaveBeenCalledWith('k1')
+  })
+
+  it('在系统界面点了拒绝：外壳已经告诉后端，网页只停止响铃', () => {
+    const fake = fakeShell()
+    shell.current = fake.bridge
+    renderHook(() => useNativeIntegration(), { wrapper })
+    useCallStore.getState().ring({ callId: 'k2', conversationId: 'c1', kind: 'voice', callerId: 'u2' })
+    for (const cb of fake.listeners.call) cb({ action: 'decline', callId: 'k2', conversationId: 'c1' } as never)
+    expect(useCallStore.getState().incoming).toBeNull()
+    expect(declineCall).not.toHaveBeenCalled()
+  })
+
+  it('开发版的模拟来电（debug-）不接', () => {
+    const fake = fakeShell()
+    shell.current = fake.bridge
+    renderHook(() => useNativeIntegration(), { wrapper })
+    for (const cb of fake.listeners.call) cb({ action: 'accept', callId: 'debug-1', conversationId: 'debug' } as never)
+    expect(joinCall).not.toHaveBeenCalled()
   })
 
   it('只认站内路径', () => {
