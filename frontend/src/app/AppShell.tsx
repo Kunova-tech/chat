@@ -6,6 +6,7 @@ import { useTeams } from '../api/teams'
 import type { Team } from '../api/types'
 import { teamInitials } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
+import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, ConversationList } from '../chat/ConversationList'
@@ -71,6 +72,7 @@ export function AppShell() {
         {current && <TeamTabs team={current} />}
         <Outlet context={current} />
       </main>
+      <IncomingCall />
       <span className="visually-hidden" aria-live="polite">
         {current?.name ?? (inChats ? t('chats.title') : '')}
       </span>

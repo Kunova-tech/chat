@@ -1,0 +1,95 @@
+// 通话状态：谁在打进来（incoming）、我正在哪个通话里（current）。界面在 IncomingCall 和（任务 6 的）CallView
+import { create } from 'zustand'
+import { declineCall, joinCall, leaveCall, startCall } from '../api/calls'
+import type { JoinInfo } from '../api/types'
+
+export interface IncomingCallInfo {
+  callId: string
+  conversationId: string
+  kind: 'voice' | 'video'
+  callerId: string
+}
+
+interface CallState {
+  incoming: IncomingCallInfo | null
+  current: { joinInfo: JoinInfo; minimized: boolean } | null
+  /** 正在接听（join 请求还没回来）的 callId：同一台设备每个通话只能 join 一次，重复点击直接忽略 */
+  accepting: string | null
+  ring(event: IncomingCallInfo): void
+  stopRinging(callId: string): void
+  accept(): Promise<void>
+  decline(): Promise<void>
+  start(conversationId: string, kind: 'voice' | 'video'): Promise<void>
+  hangUp(): Promise<void>
+  setMinimized(minimized: boolean): void
+}
+
+export const useCallStore = create<CallState>()((set, get) => ({
+  incoming: null,
+  current: null,
+  accepting: null,
+
+  ring: (event) => set({ incoming: event }),
+
+  stopRinging: (callId) => set((s) => (s.incoming?.callId === callId ? { incoming: null } : s)),
+
+  async accept() {
+    const incoming = get().incoming
+    if (!incoming) return
+    const { callId } = incoming
+    if (get().accepting === callId || get().current?.joinInfo.callId === callId) return
+    set({ accepting: callId })
+    try {
+      // 已经在别的通话里：先挂掉那个
+      if (get().current) await get().hangUp()
+      const joinInfo = await joinCall(callId)
+      set({ current: { joinInfo, minimized: false } })
+    } catch {
+      // 通话已经结束、满员或断网：来电窗口收起，不留在那里
+    } finally {
+      set((s) => ({ accepting: null, incoming: s.incoming?.callId === callId ? null : s.incoming }))
+    }
+  },
+
+  async decline() {
+    const incoming = get().incoming
+    if (!incoming) return
+    set({ incoming: null })
+    try {
+      await declineCall(incoming.callId)
+    } catch {
+      // 拒接失败（通话早结束了）也不用再显示
+    }
+  },
+
+  async start(conversationId, kind) {
+    const joinInfo = await startCall(conversationId, kind)
+    set((s) => ({
+      current: { joinInfo, minimized: false },
+      // 发起时会话里已有通话就是加入它：那个来电不用再响
+      incoming: s.incoming?.callId === joinInfo.callId ? null : s.incoming,
+    }))
+  },
+
+  async hangUp() {
+    const current = get().current
+    if (!current) return
+    set({ current: null })
+    try {
+      await leaveCall(current.joinInfo.callId)
+    } catch {
+      // 离开失败（断网）：本地先收起，服务器那边靠 LiveKit 断开的通知收尾
+    }
+  },
+
+  setMinimized: (minimized) => set((s) => (s.current ? { current: { ...s.current, minimized } } : s)),
+}))
+
+/**
+ * LiveKit 地址里的主机是 localhost / 127.0.0.1 而页面不是时，换成页面的主机名：
+ * 开发时后端配的是 localhost，安卓模拟器（10.0.2.2）和局域网里的手机要连电脑
+ */
+export function livekitUrlFor(url: string, pageHost: string): string {
+  if (pageHost === 'localhost' || pageHost === '127.0.0.1') return url
+  return url.replace(/^(wss?:\/\/)(?:localhost|127\.0\.0\.1)(?=[:/]|$)/, `$1${pageHost}`)
+}

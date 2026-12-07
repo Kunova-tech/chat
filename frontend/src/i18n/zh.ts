@@ -201,6 +201,16 @@ export const zh = {
       roleChanged: '已把 {{name}} 设为{{role}}',
     },
   },
+  // 通话（calls/）
+  calls: {
+    voiceCall: '语音通话',
+    videoCall: '视频通话',
+    meeting: '开会',
+    accept: '接听',
+    decline: '拒绝',
+    incoming: '{{name}} 来电',
+    busy: '你正在通话中',
+  },
   // 手机外框（app/mobile/）
   mobile: {
     openMenu: '打开我的菜单',

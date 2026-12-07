@@ -12,6 +12,8 @@ import {
   upsertConversation,
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, RealtimeEvent, Team } from '../api/types'
+import { callKey } from '../api/calls'
+import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
 import { applyAccountPreferences } from '../lib/accountPreferences'
@@ -202,6 +204,20 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon }))
       return
     }
+    // 通话事件不占会话的号，丢了不用补拉；来电和停响交给 callStore，进行中的通话让查询重拿
+    case 'call.ringing':
+      useCallStore.getState().ring({ ...event.data, conversationId: event.conversationId })
+      return
+    case 'call.stopRinging':
+      useCallStore.getState().stopRinging(event.data.callId)
+      return
+    case 'call.updated':
+      void queryClient.invalidateQueries({ queryKey: callKey(event.conversationId) })
+      return
+    case 'call.ended':
+      useCallStore.getState().stopRinging(event.data.callId)
+      void queryClient.invalidateQueries({ queryKey: callKey(event.conversationId) })
+      return
   }
 }
 

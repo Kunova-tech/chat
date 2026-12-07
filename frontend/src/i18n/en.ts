@@ -204,6 +204,16 @@ export const en: Messages = {
       roleChanged: '{{name}} is now {{role}}',
     },
   },
+  // 通话（calls/）
+  calls: {
+    voiceCall: 'Voice call',
+    videoCall: 'Video call',
+    meeting: 'Meet',
+    accept: 'Accept',
+    decline: 'Decline',
+    incoming: '{{name}} is calling',
+    busy: "You're on another call",
+  },
   mobile: {
     openMenu: 'Open my menu',
     teams: {

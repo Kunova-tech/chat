@@ -149,3 +149,41 @@ describe('company chats in realtime', () => {
     expect(qc.getQueryData<{ displayName: string }[]>(key)?.[0].displayName).toBe('New')
   })
 })
+
+describe('call events', () => {
+  const base = { seq: null, occurredAt: '2026-12-07T08:00:00Z' } as const
+
+  it('call.ringing goes to the call store, stopRinging and ended clear it', async () => {
+    const { useCallStore } = await import('../calls/callStore')
+    useCallStore.setState({ incoming: null })
+    const qc = new QueryClient()
+    handle(qc, 'u1', {
+      ...base,
+      type: 'call.ringing',
+      conversationId: 'c1',
+      data: { callId: 'a', kind: 'video', callerId: 'u2' },
+    })
+    expect(useCallStore.getState().incoming).toEqual({ callId: 'a', conversationId: 'c1', kind: 'video', callerId: 'u2' })
+    handle(qc, 'u1', { ...base, type: 'call.stopRinging', conversationId: 'c1', data: { callId: 'a', reason: 'elsewhere' } })
+    expect(useCallStore.getState().incoming).toBeNull()
+    useCallStore.getState().ring({ callId: 'b', conversationId: 'c1', kind: 'voice', callerId: 'u2' })
+    handle(qc, 'u1', { ...base, type: 'call.ended', conversationId: 'c1', data: { callId: 'b' } })
+    expect(useCallStore.getState().incoming).toBeNull()
+  })
+
+  it('call.updated and call.ended invalidate the active call query', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['call', 'c1'], null)
+    handle(qc, 'u1', {
+      ...base,
+      type: 'call.updated',
+      conversationId: 'c1',
+      data: { callId: 'a', conversationId: 'c1', kind: 'voice', startedBy: 'u2', startedAt: '2026-12-07T08:00:00Z', participantIds: ['u2'] },
+    })
+    expect(qc.getQueryState(['call', 'c1'])?.isInvalidated).toBe(true)
+    qc.setQueryData(['call', 'c1'], null)
+    expect(qc.getQueryState(['call', 'c1'])?.isInvalidated).toBe(false)
+    handle(qc, 'u1', { ...base, type: 'call.ended', conversationId: 'c1', data: { callId: 'a' } })
+    expect(qc.getQueryState(['call', 'c1'])?.isInvalidated).toBe(true)
+  })
+})
