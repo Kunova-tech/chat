@@ -103,17 +103,34 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     return () => quietly(native?.callEnded?.())
   }, [joinInfo.callId, joinInfo.kind])
 
-  // 安卓 App 的扬声器：视频通话一开始就外放，语音通话走听筒（和打电话一样）。两种都告诉外壳，按钮状态才和实际对得上
+  // 安卓 App 的听筒 / 扩音：视频通话一开始扩音，语音通话走听筒（和打电话一样）。
+  // 先让网页里的 Chromium 切（它把声音和麦克风一起切）；它切不了才让外壳切。
+  // 只让外壳切时，有的手机（vivo）扩音后麦克风没声音
   const [speakerOn, setSpeakerOn] = useState(joinInfo.kind === 'video')
+  const speakerNow = useRef(speakerOn)
+  const latestRoom = useRef(room)
   useEffect(() => {
-    quietly(native?.setSpeaker?.({ on: joinInfo.kind === 'video' }))
-  }, [joinInfo.callId, joinInfo.kind])
+    latestRoom.current = room
+  })
+  const route = (on: boolean) => {
+    void latestRoom.current.routeSpeaker(on).then((done) => {
+      if (!done) quietly(native?.setSpeaker?.({ on }))
+    })
+  }
+  // 连上（或重连上）以后按现在的选择切一次：麦克风打开以后才切得了
+  const connected = room.state === 'connected'
+  useEffect(() => {
+    if (connected && native?.setSpeaker) route(speakerNow.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected, joinInfo.callId])
   const speaker = native?.setSpeaker
     ? {
         on: speakerOn,
         toggle: () => {
-          quietly(native?.setSpeaker?.({ on: !speakerOn }))
-          setSpeakerOn(!speakerOn)
+          const next = !speakerOn
+          speakerNow.current = next
+          setSpeakerOn(next)
+          route(next)
         },
       }
     : undefined
