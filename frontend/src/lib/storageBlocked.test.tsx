@@ -36,6 +36,7 @@ const chat: Conversation = {
   pinned: false,
   pinPosition: null,
   notifyLevel: 'all',
+  postPolicy: 'everyone',
 }
 
 const people = [

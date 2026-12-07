@@ -28,7 +28,9 @@ import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
 import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { ChannelInfoDialog } from './ChannelInfoDialog'
 import { GroupInfoDialog } from './GroupInfoDialog'
+import { canCreateChannel } from './listRules'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
 
@@ -71,9 +73,13 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const inactive = partnerInactive(c, members, me.id)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
-  // 点标题：私聊看对方的资料，小群看群信息（改名、成员），频道没有
+  // 点标题：私聊看对方的资料，小群看群信息（改名、成员），频道看频道信息（名字、说明、公告模式）
   const [info, setInfo] = useState(false)
-  const infoFor = c.type === 'dm' ? others[0] : c.type === 'group' ? c.id : undefined
+  const infoFor = c.type === 'dm' ? others[0] : c.id
+  // 负责人（团队负责人和在团队里的公司管理员）能改频道信息；公告模式下也只有他们能发消息。
+  // 角色变了会推 team.updated，团队列表重新拉，这里跟着变
+  const leader = c.type === 'channel' && !!team && team.id === c.teamId && canCreateChannel(team, me.role)
+  const announcementOnly = c.type === 'channel' && c.postPolicy === 'leaders' && !leader
   const home = !c.teamId ? '/chat' : mobile ? `/teams?open=${c.teamId}` : `/t/${c.teamId}`
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
@@ -156,25 +162,32 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               title
             )}
           </h1>
-          <p className="convo-sub">
+          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数 */}
+          <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
             {c.type === 'dm'
               ? inactive
                 ? t('chat.inactiveShort')
                 : online
                   ? t('chat.online')
                   : t('chat.offline')
-              : [c.topic, t('teams.memberCount', { count: c.memberIds.length })].filter(Boolean).join('，')}
+              : c.topic || t('teams.memberCount', { count: c.memberIds.length })}
           </p>
         </div>
         <ConversationActions conversation={c} title={title} home={home} />
       </header>
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
+      {c.type === 'channel' && <ChannelInfoDialog conversation={c} canEdit={leader} open={info} onClose={() => setInfo(false)} />}
       <MessageList conversation={c} title={title} members={members} />
       {inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
         <p className="convo-inactive" role="status">
           {t('chat.inactive')}
+        </p>
+      ) : announcementOnly ? (
+        // 公告模式：只有负责人能发（服务器也会拒绝），别人还能看、点表情
+        <p className="convo-inactive" role="status">
+          {t('chat.leadersOnlyNotice')}
         </p>
       ) : (
         <Composer

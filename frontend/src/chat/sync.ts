@@ -197,6 +197,11 @@ async function attempt(p: PendingMessage) {
     if (!retryable) {
       // 私聊的对方刚被停用：重新查一次人，输入框会换成「这个账号已停用」
       if (e instanceof ApiError && e.code === 'recipient_inactive') void queryClient?.invalidateQueries({ queryKey: ['users'] })
+      // 频道刚开了公告模式，或者我刚不是负责人了：重新拉团队和频道，输入框会换成「只有负责人能在这里发消息」
+      if (e instanceof ApiError && e.code === 'announcement_only') {
+        void queryClient?.invalidateQueries({ queryKey: ['teams'], exact: true })
+        void queryClient?.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations' })
+      }
       store().updatePending(p.conversationId, p.clientMsgId, {
         status: 'failed',
         errorCode: e instanceof ApiError ? e.code : 'unknown',

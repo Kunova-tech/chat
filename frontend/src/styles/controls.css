@@ -220,6 +220,16 @@
   transform: translateX(18px);
 }
 
+/* 拨不动的开关（只读看、正在保存）：变淡，鼠标不变手 */
+.switch:disabled,
+.switch-row:has(.switch:disabled) {
+  cursor: default;
+}
+
+.switch:disabled {
+  opacity: 0.6;
+}
+
 .switch:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;

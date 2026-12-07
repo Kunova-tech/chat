@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
-import type { Conversation, Message, MessagePage, NotifyLevel } from './types'
+import type { Conversation, Message, MessagePage, NotifyLevel, PostPolicy } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
 /** 我所在的私聊和小群（不属于任何团队） */
@@ -148,6 +148,17 @@ export const setNotifyLevel = (conversationId: string, level: NotifyLevel) =>
 /** 置顶或取消置顶。afterId：放在这个已置顶会话的后面；不写是放最上面 */
 export const pinConversation = (conversationId: string, pinned: boolean, afterId?: string | null) =>
   put<Conversation>(`/api/conversations/${conversationId}/pin`, afterId ? { pinned, afterId } : { pinned })
+
+/** 频道改了哪些就只带哪些（老频道名超过 64 字时，只改说明不会被名字挡住）。topic 是 null 是清空说明 */
+export interface ChannelChange {
+  name?: string
+  topic?: string | null
+  postPolicy?: PostPolicy
+}
+
+/** 负责人改频道的名字、说明、公告模式 */
+export const updateChannel = (conversationId: string, change: ChannelChange) =>
+  patch<Conversation>(`/api/conversations/${conversationId}`, change)
 
 export const markRead = (conversationId: string, seq: number) =>
   post<void>(`/api/conversations/${conversationId}/read`, { seq })

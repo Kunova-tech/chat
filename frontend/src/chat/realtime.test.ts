@@ -97,6 +97,7 @@ describe('company chats in realtime', () => {
     pinned: false,
     pinPosition: null,
     notifyLevel: 'all' as const,
+    postPolicy: 'everyone' as const,
   }
 
   it('realtimeChatUpsert: conversation.added without a team goes into the chats list', () => {
@@ -170,6 +171,7 @@ describe('group rename in realtime', () => {
     pinned: false,
     pinPosition: null,
     notifyLevel: 'all' as const,
+    postPolicy: 'everyone' as const,
   }
   const systemMessage = {
     id: 'm4',

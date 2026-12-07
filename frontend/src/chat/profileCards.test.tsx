@@ -46,6 +46,7 @@ const chat = (patch: Partial<Conversation>): Conversation => ({
   pinned: false,
   pinPosition: null,
   notifyLevel: 'all',
+  postPolicy: 'everyone',
   ...patch,
 })
 
