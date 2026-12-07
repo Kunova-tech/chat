@@ -24,7 +24,8 @@ final class ConversationDtos {
     private ConversationDtos() {
     }
 
-    record CreateChannelRequest(@NotBlank @Size(max = 80) String name, @Size(max = 250) String topic,
+    /** 名字最长 64、说明最长 200（去掉首尾空格后在 ConversationService 里查），和改频道设置（ChannelSettings）一致 */
+    record CreateChannelRequest(@NotBlank @Size(max = 64) String name, @Size(max = 400) String topic,
                                 Boolean isPrivate) {
     }
 
@@ -151,14 +152,25 @@ final class ConversationDtos {
     /**
      * 系统消息的内容。type：renamed（小群改名，name 为空表示名字被清除）、channel_renamed（频道改名，name 是新名字）、
      * topic_changed（改了频道说明，不带内容）、post_policy_changed（开关公告模式，postPolicy 是新的值）。
-     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有。
+     * member_joined / member_left（有人加入或离开团队，写在默认频道里，userId 是那个人）。
+     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 才有。
      */
     record SystemEvent(String type, String name,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
-                       String postPolicy) {
+                       String postPolicy,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       UUID userId) {
 
         SystemEvent(String type, String name) {
-            this(type, name, null);
+            this(type, name, null, null);
+        }
+
+        SystemEvent(String type, String name, String postPolicy) {
+            this(type, name, postPolicy, null);
+        }
+
+        static SystemEvent member(String type, UUID userId) {
+            return new SystemEvent(type, null, null, userId);
         }
     }
 

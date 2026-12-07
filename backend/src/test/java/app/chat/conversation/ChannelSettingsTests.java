@@ -135,6 +135,7 @@ class ChannelSettingsTests extends IntegrationTest {
         var t = team();
         var res = patch(t.member(), t.general(), body("name", "我的"));
         assertThat(res.status()).isEqualTo(403);
+        assertThat(res.code()).isEqualTo("forbidden");
         assertThat(patch(t.member(), t.general(), body("postPolicy", "leaders")).status()).isEqualTo(403);
 
         // 不在团队里的人（包括没进团队的公司管理员）：当它不存在
@@ -240,6 +241,84 @@ class ChannelSettingsTests extends IntegrationTest {
         assertThat(added.status()).as(added.body()).isLessThan(300);
         assertThat(defaultChannel(newcomer, t.id())).isEqualTo(t.general());
         assertThat(newcomer.get("/api/conversations/" + t.general()).json().path("name").asString()).isEqualTo("大厅");
+    }
+
+    @Test
+    void addingAndRemovingMembersLeavesLinesInDefaultChannel() throws Exception {
+        var t = team();
+        // 建团队时给的负责人和成员不写提示
+        assertThat(systemMessages(t.member(), t.general())).isEmpty();
+
+        var newcomer = employee("Newcomer");
+        var newcomerId = idOf(newcomer);
+        try (var memberSocket = StompTestClient.connect(port, t.member())) {
+            var added = companyAdmin().post("/api/teams/" + t.id() + "/members",
+                Map.of("userIds", List.of(newcomerId), "role", "member"));
+            assertThat(added.status()).as(added.body()).isLessThan(300);
+            var created = memberSocket.await("message.created");
+            assertThat(created).isNotNull();
+            var data = created.path("data");
+            assertThat(data.path("systemEvent").path("type").asString()).isEqualTo("member_joined");
+            assertThat(data.path("systemEvent").path("userId").asString()).isEqualTo(newcomerId);
+            assertThat(data.path("senderId").asString()).isEqualTo(newcomerId);
+            assertThat(data.path("body").asString()).isEmpty();
+        }
+        // 新人自己也看得到这一行；他的未读不受影响
+        var seen = systemMessages(newcomer, t.general());
+        assertThat(seen).hasSize(1);
+        assertThat(seen.getFirst().path("systemEvent").path("type").asString()).isEqualTo("member_joined");
+        assertThat(newcomer.get("/api/conversations/" + t.general()).json().path("unreadCount").asLong()).isZero();
+        assertThat(t.member().get("/api/conversations/" + t.general()).json().path("unreadCount").asLong()).isZero();
+
+        // 已经在里面的人再加一次：不重复写
+        companyAdmin().post("/api/teams/" + t.id() + "/members",
+            Map.of("userIds", List.of(newcomerId), "role", "member"));
+        assertThat(systemMessages(t.member(), t.general())).hasSize(1);
+
+        try (var leaderSocket = StompTestClient.connect(port, t.leader())) {
+            var removed = companyAdmin().delete("/api/teams/" + t.id() + "/members/" + newcomerId);
+            assertThat(removed.status()).as(removed.body()).isLessThan(300);
+            var created = leaderSocket.await("message.created");
+            assertThat(created).isNotNull();
+            assertThat(created.path("data").path("systemEvent").path("type").asString()).isEqualTo("member_left");
+            assertThat(created.path("data").path("systemEvent").path("userId").asString()).isEqualTo(newcomerId);
+            assertThat(created.path("data").path("senderId").asString()).isEqualTo(newcomerId);
+        }
+        var types = systemMessages(t.member(), t.general()).stream()
+            .map(m -> m.path("systemEvent").path("type").asString()).toList();
+        assertThat(types).containsExactly("member_joined", "member_left");
+        // 被移出的人看不到了
+        assertThat(newcomer.get("/api/conversations/" + t.general()).status()).isEqualTo(404);
+    }
+
+    @Test
+    void deletingATeamWithMemberLinesDoesNotFail() {
+        var t = team();
+        var newcomer = employee("Newcomer");
+        companyAdmin().post("/api/teams/" + t.id() + "/members",
+            Map.of("userIds", List.of(idOf(newcomer)), "role", "member"));
+        var deleted = companyAdmin().delete("/api/teams/" + t.id());
+        assertThat(deleted.status()).as(deleted.body()).isLessThan(300);
+        assertThat(t.member().get("/api/conversations/" + t.general()).status()).isEqualTo(404);
+    }
+
+    @Test
+    void createChannelHasTheSameLimitsAsPatchAndStripsTopic() {
+        var t = team();
+        var base = "/api/teams/" + t.id() + "/channels";
+        var longName = t.leader().post(base, Map.of("name", "x".repeat(65)));
+        assertThat(longName.status()).isEqualTo(400);
+        assertThat(longName.code()).isEqualTo("validation_failed");
+        var longTopic = t.leader().post(base, Map.of("name", "ok", "topic", "y".repeat(201)));
+        assertThat(longTopic.status()).isEqualTo(400);
+        assertThat(longTopic.code()).isEqualTo("validation_failed");
+
+        var edge = t.leader().post(base, Map.of("name", "x".repeat(64), "topic", "  " + "y".repeat(198) + "  "));
+        assertThat(edge.status()).as(edge.body()).isEqualTo(201);
+        assertThat(edge.json().path("topic").asString()).isEqualTo("y".repeat(198));
+        var blank = t.leader().post(base, Map.of("name", "空说明", "topic", "   "));
+        assertThat(blank.status()).isEqualTo(201);
+        assertThat(blank.json().path("topic").isNull()).isTrue();
     }
 
     @Test

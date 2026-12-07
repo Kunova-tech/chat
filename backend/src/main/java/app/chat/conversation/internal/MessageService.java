@@ -181,10 +181,7 @@ class MessageService {
                 }
                 var members = conversationRows.memberIds(conversationId);
                 for (var change : changes) {
-                    long seq = messages.nextSeq(conversationId);
-                    var row = messages.insert(current.teamId(), conversationId, seq, userId, UUID.randomUUID(), "",
-                        null, false, change);
-                    pusher.push(members, RealtimeEvent.of("message.created", conversationId, seq, view(row)));
+                    postSystemLine(current.teamId(), conversationId, userId, change, members);
                 }
                 var result = conversations.get(conversationId, userId);
                 pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
@@ -194,6 +191,27 @@ class MessageService {
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "channel_name_taken", "A channel with this name exists");
         }
+    }
+
+    /** 留一条系统消息并推给 members：取号、写库、推 message.created。要在已经锁了会话的事务里调。 */
+    private void postSystemLine(UUID teamId, UUID conversationId, UUID senderId, SystemEvent event,
+                                Collection<UUID> members) {
+        long seq = messages.nextSeq(conversationId);
+        var row = messages.insert(teamId, conversationId, seq, senderId, UUID.randomUUID(), "", null, false, event);
+        pusher.push(members, RealtimeEvent.of("message.created", conversationId, seq, view(row)));
+    }
+
+    /**
+     * 有人加入或离开团队，在团队的默认频道留一条系统消息（type 是 member_joined 或 member_left，发送人是那个成员本人）。
+     * 在团队模块的事务里调用：加入时人已经在默认频道里，离开时已经移出，所以推给的是现在频道里的人。
+     * 没有默认频道（比如团队刚建）就什么都不做。
+     */
+    void postMemberLine(UUID teamId, UUID memberId, String type) {
+        conversationRows.defaultChannel(teamId).ifPresent(channelId -> tx.executeWithoutResult(status -> {
+            messages.lockConversation(channelId);
+            postSystemLine(teamId, channelId, memberId, SystemEvent.member(type, memberId),
+                conversationRows.memberIds(channelId));
+        }));
     }
 
     /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。 */

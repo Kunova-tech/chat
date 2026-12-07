@@ -75,8 +75,8 @@ class TeamService {
         var id = teams.create(name.trim(), adminId, admin.companyId());
         events.publishEvent(new TeamCreated(id, adminId, admin.locale()));
         audit.recordTeamAction(adminId, id, null, "team_create");
-        join(id, adminId, leaders, Role.ADMIN);
-        join(id, adminId, members, Role.MEMBER);
+        join(id, adminId, leaders, Role.ADMIN, true);
+        join(id, adminId, members, Role.MEMBER, true);
         return dto(teams.find(id, adminId).orElseThrow());
     }
 
@@ -130,7 +130,7 @@ class TeamService {
         var wanted = new LinkedHashSet<>(userIds);
         requireActive(wanted);
         teams.lock(teamId);
-        join(teamId, actorId, wanted, role);
+        join(teamId, actorId, wanted, role, false);
         return members(teamId, actorId);
     }
 
@@ -159,11 +159,12 @@ class TeamService {
     }
 
     /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */
-    private void join(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role) {
+    private void join(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role,
+                      boolean onCreate) {
         for (var userId : userIds) {
             if (teams.addMember(teamId, userId, role)) {
                 audit.recordTeamAction(actorId, teamId, userId, "team_add_member");
-                events.publishEvent(new MemberJoined(teamId, userId, role));
+                events.publishEvent(new MemberJoined(teamId, userId, role, onCreate));
             }
         }
     }

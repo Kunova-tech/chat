@@ -1,6 +1,7 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.MessageEvents;
+import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.MembersChanged;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
@@ -156,9 +157,13 @@ class ConversationService {
     Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate) {
         // 建频道：团队的负责人，或者自己也在这个团队里的公司管理员；普通成员 403
         requireLeader(teamId, userId);
+        var cleanTopic = blankToNull(topic);
+        if (cleanTopic != null && cleanTopic.length() > ChannelSettings.MAX_TOPIC) {
+            throw ApiException.invalidField("topic", "length", "Descriptions are at most 200 characters");
+        }
         UUID id;
         try {
-            id = conversations.createChannel(teamId, name.trim(), blankToNull(topic), isPrivate, false, userId);
+            id = conversations.createChannel(teamId, name.trim(), cleanTopic, isPrivate, false, userId);
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "channel_name_taken", "A channel with this name exists");
         }

@@ -846,8 +846,8 @@ paths:
               type: object
               required: [name]
               properties:
-                name: { type: string, minLength: 1, maxLength: 80 }
-                topic: { type: string, maxLength: 250 }
+                name: { type: string, minLength: 1, maxLength: 64 }
+                topic: { type: string, maxLength: 200, description: 去掉前后空格后最多 200 字；空白当作没有 }
                 isPrivate: { type: boolean, default: false }
       responses:
         "201":
@@ -1883,10 +1883,11 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed]
-                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式
+                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed, member_joined, member_left]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）
                 name: { type: [string, "null"], description: renamed、channel_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
+                userId: { type: string, format: uuid, description: 只有 member_joined、member_left 才有：加入或离开的人 }
         createdAt: { type: string, format: date-time }
 
     Attachment:
