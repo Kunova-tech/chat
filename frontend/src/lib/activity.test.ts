@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatDesktopBridge, DesktopIdle } from '../desktop/bridge'
-import { AWAY_AFTER_MS, IDLE_POLL_MS, watchActivity } from './activity'
+import { AWAY_AFTER_MS, AWAY_POLL_MS, IDLE_POLL_MS, watchActivity } from './activity'
 
 let hidden = false
 
@@ -126,6 +126,29 @@ describe('watchActivity', () => {
       await vi.advanceTimersByTimeAsync(IDLE_POLL_MS)
       expect(changes).toEqual([true, false])
       stop()
+    })
+
+    it('while away it asks every 5 s, so coming back in another app turns active within ~5 s; then back to 30 s', async () => {
+      let idle: DesktopIdle = { idleSeconds: 600, locked: false }
+      const bridge = bridgeWith(async () => idle)
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(changes).toEqual([true])
+
+      // 人回来了，在用别的软件（页面里没有操作）
+      idle = { idleSeconds: 0, locked: false }
+      await vi.advanceTimersByTimeAsync(AWAY_POLL_MS)
+      expect(changes).toEqual([true, false])
+
+      // 在用了：又回到 30 秒一问
+      const calls = bridge.getIdle.mock.calls.length
+      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS - 1000)
+      expect(bridge.getIdle.mock.calls.length).toBe(calls)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(bridge.getIdle.mock.calls.length).toBe(calls + 1)
+      stop()
+      expect(vi.getTimerCount()).toBe(0)
     })
 
     it('input in the page is active at once, without waiting for the next poll', async () => {

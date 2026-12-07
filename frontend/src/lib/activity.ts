@@ -5,6 +5,8 @@ import { desktop, type ChatDesktopBridge, type DesktopIdle } from '../desktop/br
 export const AWAY_AFTER_MS = 3 * 60_000
 /** 桌面版多久问一次外壳「整台电脑空闲了多久」 */
 export const IDLE_POLL_MS = 30_000
+/** 离开时问得勤一些：人回来动了几秒内就变回在线 */
+export const AWAY_POLL_MS = 5_000
 /** 锁着屏但系统才空闲这么几秒：说明人回来了、只是漏了解锁事件，算在用 */
 const LOCKED_BUT_ACTIVE_SECONDS = 10
 
@@ -24,7 +26,7 @@ export function awayFromIdle({ idleSeconds, locked }: DesktopIdle) {
 
 /**
  * 开始看有没有人在用。状态变了才调 onChange（一开始当作在用，所以开头是「在用」时不调）。返回停止的函数。
- * - 桌面版（外壳有 getIdle）：一开始和之后每 30 秒问一次整台电脑的空闲时间，页面在不在前台不管（在用 Excel 也算在用）；
+ * - 桌面版（外壳有 getIdle）：一开始和之后每 30 秒（离开时每 5 秒）问一次整台电脑的空闲时间，页面在不在前台不管（在用 Excel 也算在用）；
  *   在页面里点、按键马上算在用，不等下一次问。外壳出错或返回 null 就改用网页的规则。
  * - 网页、安卓 App、旧桌面版：页面藏起来马上算离开；页面里 3 分钟没有鼠标、键盘、触摸也算离开；一动或回到前台马上算在用。
  */
@@ -36,6 +38,8 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
     if (stopped || next === away) return
     away = next
     onChange(next)
+    // 桌面版：离开时 5 秒问一次，在用时 30 秒
+    if (desktopOn) schedulePoll()
   }
 
   // ---- 网页规则 ----
@@ -87,10 +91,16 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
 
   // ---- 桌面规则 ----
   const getIdle = bridge?.getIdle?.bind(bridge)
-  let poll: ReturnType<typeof setInterval> | undefined
+  let desktopOn = false
+  let poll: ReturnType<typeof setTimeout> | undefined
   const onDesktopInput = () => set(false)
+  function schedulePoll() {
+    clearTimeout(poll)
+    poll = setTimeout(ask, away ? AWAY_POLL_MS : IDLE_POLL_MS)
+  }
   const stopDesktop = () => {
-    clearInterval(poll)
+    desktopOn = false
+    clearTimeout(poll)
     poll = undefined
     for (const name of INPUT_EVENTS) window.removeEventListener(name, onDesktopInput)
   }
@@ -98,24 +108,26 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
     stopDesktop()
     startWeb()
   }
-  const ask = () => {
+  function ask() {
     if (!getIdle) return
+    // 先排好下一次，外壳一直不回也照样接着问
+    schedulePoll()
     // 包一层：外壳同步抛错也当作出错
     new Promise<DesktopIdle | null>((resolve) => resolve(getIdle())).then(
       (idle) => {
-        if (stopped || poll === undefined) return
+        if (stopped || !desktopOn) return
         if (!idle) fallBack()
         else set(awayFromIdle(idle))
       },
       () => {
-        if (!stopped && poll !== undefined) fallBack()
+        if (!stopped && desktopOn) fallBack()
       },
     )
   }
 
   if (getIdle) {
+    desktopOn = true
     for (const name of INPUT_EVENTS) window.addEventListener(name, onDesktopInput, { passive: true })
-    poll = setInterval(ask, IDLE_POLL_MS)
     ask()
   } else startWeb()
 
