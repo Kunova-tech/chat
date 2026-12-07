@@ -5,6 +5,7 @@ import {
   Room,
   RoomEvent,
   Track,
+  type LocalAudioTrack,
   type LocalParticipant,
   type LocalVideoTrack,
   type Participant,
@@ -12,6 +13,7 @@ import {
 } from 'livekit-client'
 import type { JoinInfo } from '../api/types'
 import { livekitUrlFor, useCallStore } from './callStore'
+import { isDeadSilent } from './micSilence'
 
 export type RoomState = 'connecting' | 'connected' | 'reconnecting' | 'failed'
 
@@ -77,6 +79,61 @@ export interface LiveKitRoom {
 const SPEAKERPHONE = /speakerphone/i
 const EARPIECE = /earpiece/i
 
+/**
+ * 有的安卓手机（vivo 等）扩音时，系统的回声消除会把麦克风整个清零，对方什么都听不到。
+ * 测到一次就记在这台设备上，以后扩音都不用回声消除（对方可能听到一点自己的回音，总比听不到强）
+ */
+const SPEAKER_NO_AEC = 'chat.calls.speakerNoAec'
+
+function speakerAecBroken(): boolean {
+  try {
+    return localStorage.getItem(SPEAKER_NO_AEC) === '1'
+  } catch {
+    return false
+  }
+}
+
+function rememberSpeakerAecBroken() {
+  try {
+    localStorage.setItem(SPEAKER_NO_AEC, '1')
+  } catch {
+    // 存不了就下次再测
+  }
+}
+
+/** 打开某个麦克风；echo 为 false 时不用回声消除（降噪和自动音量照开） */
+const micOptions = (deviceId: string, echo: boolean) => ({
+  deviceId: { exact: deviceId },
+  echoCancellation: echo,
+  noiseSuppression: true,
+  autoGainControl: true,
+})
+
+interface AudioRoute {
+  speaker: boolean
+  deviceId: string
+}
+
+const micTrack = (lp: LocalParticipant) => lp.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined
+
+// 扩音时听一下麦克风：被系统清零了就换成不用回声消除的，并记下来（静音时听不出来，等开麦克风再听）
+async function checkSpeakerMic(track: LocalAudioTrack, deviceId: string) {
+  if (track.isMuted || !(await isDeadSilent(track.mediaStreamTrack))) return
+  rememberSpeakerAecBroken()
+  await track.restartTrack(micOptions(deviceId, false))
+}
+
+/** 按扩音 / 听筒重新打开麦克风；还没有麦克风返回 false */
+async function applyRoute(lp: LocalParticipant, r: AudioRoute): Promise<boolean> {
+  const track = micTrack(lp)
+  if (!track) return false
+  // 听筒照常用回声消除；扩音在这台设备上测出过问题就不用
+  const echo = !(r.speaker && speakerAecBroken())
+  await track.restartTrack(micOptions(r.deviceId, echo))
+  if (r.speaker && echo) await checkSpeakerMic(track, r.deviceId)
+  return true
+}
+
 /** 这些断开说明这台设备不用再待在通话里了：通话结束、被移出、我在别的设备上进了同一个通话 */
 const OVER = new Set([DisconnectReason.ROOM_DELETED, DisconnectReason.PARTICIPANT_REMOVED, DisconnectReason.DUPLICATE_IDENTITY])
 
@@ -123,6 +180,8 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
   const [attempt, setAttempt] = useState(0)
   const leaving = useRef(false)
   const facing = useRef<'user' | 'environment'>('user')
+  /** 安卓上现在是扩音还是听筒、用的哪个麦克风（routeSpeaker 记下，开麦克风时要用） */
+  const route = useRef<AudioRoute | null>(null)
 
   const callId = joinInfo?.callId
   const token = joinInfo?.token
@@ -139,6 +198,7 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
     let closed = false
     leaving.current = false
     facing.current = 'user'
+    route.current = null
     // 改这次连接的情况（每次都是新对象，顺便让界面重新算参加者）
     const update = (change: Partial<Snapshot> = {}) => {
       if (closed) return
@@ -191,6 +251,8 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
       try {
         // 频道开会和语音通话只开麦克风，视频通话进去就开摄像头
         await r.localParticipant.setMicrophoneEnabled(true)
+        // 麦克风开好之前已经切过扩音 / 听筒（视频通话一连上就切扩音）：按切好的重新打开一次
+        if (route.current) await applyRoute(r.localParticipant, route.current)
         if (video) await r.localParticipant.setCameraEnabled(true, { facingMode: facing.current })
         update()
       } catch (e) {
@@ -232,7 +294,13 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
     sharing: local?.isScreenShareEnabled ?? false,
     error: current.error,
     mediaError: current.mediaError,
-    toggleMic: () => run((lp) => lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled)),
+    toggleMic: () =>
+      run(async (lp) => {
+        await lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled)
+        const r = route.current
+        const track = micTrack(lp)
+        if (lp.isMicrophoneEnabled && r?.speaker && track && !speakerAecBroken()) await checkSpeakerMic(track, r.deviceId)
+      }),
     toggleCam: () => run((lp) => lp.setCameraEnabled(!lp.isCameraEnabled, { facingMode: facing.current })),
     switchCamera: () =>
       run(async (lp) => {
@@ -258,7 +326,9 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
         const inputs = await Room.getLocalDevices('audioinput', false)
         const target = inputs.find((d) => (on ? SPEAKERPHONE : EARPIECE).test(d.label))
         if (!target) return false
-        await room.switchActiveDevice('audioinput', target.deviceId)
+        route.current = { speaker: on, deviceId: target.deviceId }
+        // 还没有麦克风时先记下设备，麦克风开好后按 route 再打开一次
+        if (!(await applyRoute(room.localParticipant, route.current))) await room.switchActiveDevice('audioinput', target.deviceId)
         return true
       } catch {
         return false
