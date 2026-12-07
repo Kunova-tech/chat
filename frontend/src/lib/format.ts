@@ -14,6 +14,28 @@ export function formatDateTime(iso: string, lang: string) {
 }
 
 /**
+ * 聊天列表右边的时间：今天显示时刻（HH:mm），昨天显示「昨天」，今年显示月日，更早显示年月日。
+ * yesterday 是已经翻译好的「昨天」；now 只给测试用
+ */
+export function formatListTime(iso: string, lang: string, yesterday: string, now = new Date()) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const en = lang === 'en'
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diffDays = Math.round((day(now) - day(d)) / 86_400_000)
+  if (diffDays === 0) {
+    return new Intl.DateTimeFormat(en ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+  }
+  if (diffDays === 1) return yesterday
+  if (d.getFullYear() === now.getFullYear()) {
+    return en
+      ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(d)
+      : `${d.getMonth() + 1}月${d.getDate()}日`
+  }
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
+/**
  * 头像上的字：有汉字取最后一个字（名）；其他按空格分词，取第一个和最后一个单词的首字母
  * （HONG MING SOON → HS，和 Teams 一样，连字符不拆），只有一个单词就取它的首字母
  */

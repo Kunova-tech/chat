@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMe, useUpdateMe } from '../api/account'
 import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
@@ -23,10 +24,16 @@ export function ProfilePage() {
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
   const { hash } = useLocation()
 
-  // 手机头像菜单的「通知」打开 /profile#notifications：直接滚到通知那一节
+  const mobile = useMobileShell()
+
+  // 电脑上 /profile#notifications 直接滚到通知那一节；手机上通知有自己的子页面
   useEffect(() => {
-    if (hash === '#notifications') document.getElementById('notifications')?.scrollIntoView?.({ block: 'start' })
-  }, [hash])
+    if (!mobile && hash === '#notifications') {
+      document.getElementById('notifications')?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [hash, mobile])
+
+  if (mobile && hash === '#notifications') return <Navigate to="/settings/notifications" replace />
 
   const chooseLang = (next: Lang) => {
     void setLanguage(next)
@@ -41,7 +48,8 @@ export function ProfilePage() {
   return (
     <div className="page page-narrow profile">
       <h1 className="page-title">{t('profile.title')}</h1>
-      <p className="page-lead">{t('profile.lead')}</p>
+      {/* 手机上语言、深浅色在「更多」里，这句说明不对了，不显示 */}
+      {!mobile && <p className="page-lead">{t('profile.lead')}</p>}
 
       <AvatarEditor me={me}>
         <p className="profile-name name-wrap">{me.displayName}</p>
@@ -64,6 +72,9 @@ export function ProfilePage() {
         <PhoneSetting me={me} />
       </section>
 
+      {/* 手机上语言、深浅色、已读回执、通知都在「更多」里，这里只放「我」的东西 */}
+      {!mobile && (
+        <>
       <fieldset className="profile-section">
         <legend className="field-label">{t('common.language')}</legend>
         <div className="segmented">
@@ -105,6 +116,8 @@ export function ProfilePage() {
       </section>
 
       <NotificationSettings />
+        </>
+      )}
       <AppLockSetting />
       <DebugCallButton />
     </div>

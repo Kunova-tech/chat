@@ -17,6 +17,7 @@ import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { TeamsPage } from './teams/TeamsPage'
 import { MorePage } from './app/mobile/MorePage'
+import { NotificationsPage } from './app/mobile/NotificationsPage'
 import { ProfilePage } from './profile/ProfilePage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
 import { SharePage } from './native/SharePage'
@@ -46,6 +47,7 @@ export const routes: RouteObject[] = [
           // 只有手机外框里有（底部「团队」标签），电脑上跳回「聊天」
           { path: '/teams', element: <TeamsPage /> },
           { path: '/more', element: <MorePage /> },
+          { path: '/settings/notifications', element: <NotificationsPage /> },
           { path: '/profile', element: <ProfilePage /> },
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },

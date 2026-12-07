@@ -8,6 +8,7 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { AtIcon, CloseIcon, FileIcon, PaperclipIcon, SendIcon, UndoIcon } from '../ui/icons'
 import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
@@ -42,6 +43,8 @@ function mentionQuery(text: string, caret: number) {
 
 export function Composer({ conversation: c, members, placeholder, autoFocus = true }: Props) {
   const { t } = useTranslation()
+  // 手机上不显示「回车发送…」那一行（手机键盘没有回车换行的说法）；字数、上传这些提示还是要显示
+  const mobile = useMobileShell()
   const me = useMe().data!
   const draftKey = c.id
   const [text, setText] = useState(() => drafts.get(draftKey) ?? '')
@@ -64,6 +67,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const ready = files.filter((f) => f.status === 'done').length
   const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
+  const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading
   const picker = useRef<HTMLInputElement>(null)
 
   const attach = (list: Iterable<File>) => {
@@ -301,7 +305,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           aria-controls={showList ? listId : undefined}
           aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
           aria-autocomplete="list"
-          aria-describedby={`${id}-hint`}
+          aria-describedby={showHint ? `${id}-hint` : undefined}
           aria-invalid={tooLong || undefined}
           onChange={(e) => update(e.target.value, e.target.selectionStart)}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
@@ -320,19 +324,21 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           <SendIcon />
         </button>
       </div>
-      <p className="composer-hint" id={`${id}-hint`}>
-        {text.length > MAX - 500 ? (
-          <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
-        ) : fileNotice ? (
-          <span className="composer-over" role="status">
-            {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
-          </span>
-        ) : uploading ? (
-          t('chat.waitUpload')
-        ) : (
-          t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')
-        )}
-      </p>
+      {showHint && (
+        <p className="composer-hint" id={`${id}-hint`}>
+          {text.length > MAX - 500 ? (
+            <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
+          ) : fileNotice ? (
+            <span className="composer-over" role="status">
+              {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
+            </span>
+          ) : uploading ? (
+            t('chat.waitUpload')
+          ) : (
+            t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')
+          )}
+        </p>
+      )}
     </form>
   )
 }

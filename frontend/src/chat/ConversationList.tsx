@@ -31,8 +31,11 @@ import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
 import { conversationPath, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
+import { useMobileShell } from '../app/mobile/useMobileShell'
+import { formatListTime } from '../lib/format'
+import { Button } from '../ui/Button'
 import { Avatar } from '../ui/Avatar'
-import { BellOffIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
@@ -177,6 +180,21 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
     return () => window.removeEventListener(NEW_CHAT_EVENT, onNew)
   }, [listenForNew])
 
+  // 手机上一个聊天都没有：页面中间一个图标、一句话和「新聊天」，不显示筛选和浮动按钮
+  // （两处的新聊天框用同一个 key：第一个聊天建好、页面从空状态换成列表时，框不会被重新挂一个）
+  if (mobile && chats.isSuccess && all.length === 0) {
+    return (
+      <div className="convo-list">
+        <div className="empty-state">
+          <ChatIcon className="empty-state-icon" width={40} height={40} aria-hidden="true" />
+          <p className="empty-state-text">{t('mobile.chatsEmpty')}</p>
+          <Button onClick={() => setOpen(true)}>{t('chats.new')}</Button>
+        </div>
+        <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
+      </div>
+    )
+  }
+
   return (
     <div className="convo-list">
       {mobile ? (
@@ -228,7 +246,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           )}
         </DropZone>
       </PinnedDnd>
-      <NewChatDialog open={open} onClose={() => setOpen(false)} />
+      <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
     </div>
   )
 }
@@ -685,7 +703,8 @@ const rowClass = (c: Conversation) =>
 
 /** 一项里面的东西：图标或头像（私聊带在线状态点）、名字、通话中、免打扰、@、未读数 */
 function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const mobile = useMobileShell()
   const me = useMe().data
   const members = usePeopleMap(c.teamId)
   // 私聊对方的状态：只订阅这一个人，别人变了这一项不重新渲染
@@ -697,22 +716,11 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
   const needsYou = c.mentionCount > 0
   const others = othersIn(c, me.id)
   const muted = c.notifyLevel === 'none'
-  return (
+  // 手机上的聊天（私聊、小群）：头像 36px，右边上面是最后一条消息的时间，下面是各种标记；频道只是行高大一点
+  const phoneChat = mobile && c.type !== 'channel'
+  const time = phoneChat && c.lastMessageAt ? formatListTime(c.lastMessageAt, i18n.language, t('chat.yesterday')) : ''
+  const marks = (
     <>
-      <span className="convo-icon">
-        {c.type === 'channel' ? (
-          c.isPrivate ? <LockIcon /> : <HashIcon />
-        ) : (
-          <span className="convo-avatar">
-            <Avatar name={title} seed={others[0] ?? c.id} size={24} src={conversationAvatar(c, members, me.id)} />
-            {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
-          </span>
-        )}
-      </span>
-      <span className="convo-name name-clip" title={title}>
-        {title}
-        {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
-      </span>
       {inCall && (
         <span className="convo-call" title={c.type === 'channel' ? t('calls.meetingNow') : t('calls.inCall')}>
           <PhoneIcon width={14} height={14} />
@@ -740,6 +748,32 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
           {c.unreadCount > 99 ? '99+' : c.unreadCount}
           <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
         </span>
+      )}
+    </>
+  )
+  return (
+    <>
+      <span className="convo-icon">
+        {c.type === 'channel' ? (
+          c.isPrivate ? <LockIcon /> : <HashIcon />
+        ) : (
+          <span className="convo-avatar">
+            <Avatar name={title} seed={others[0] ?? c.id} size={phoneChat ? 36 : 24} src={conversationAvatar(c, members, me.id)} />
+            {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
+          </span>
+        )}
+      </span>
+      <span className="convo-name name-clip" title={title}>
+        {title}
+        {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
+      </span>
+      {phoneChat ? (
+        <span className="convo-side">
+          {time && <span className="convo-time">{time}</span>}
+          <span className="convo-marks">{marks}</span>
+        </span>
+      ) : (
+        marks
       )}
     </>
   )

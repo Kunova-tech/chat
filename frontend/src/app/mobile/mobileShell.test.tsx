@@ -67,6 +67,7 @@ function backend(opts: Backend = {}) {
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const u = new URL(url, 'http://x')
+    if (url === '/api/me' && method === 'PATCH') return { status: 200, body: { ...(opts.me ?? me()), ...JSON.parse(String(init?.body)) } }
     if (url === '/api/me') return { status: 200, body: opts.me ?? me() }
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/auth/logout') return { status: 204 }
@@ -144,7 +145,12 @@ describe('mobile shell', () => {
     expect(mobileScreen('/chat')).toEqual({ kind: 'tab', tab: 'chats', titleKey: 'mobile.tabs.chats' })
     expect(mobileScreen('/teams')).toEqual({ kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' })
     expect(mobileScreen('/more')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' })
-    expect(mobileScreen('/search')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'search.title' })
+    expect(mobileScreen('/search')).toEqual({ kind: 'sub', titleKey: 'search.title', back: '/chat' })
+    expect(mobileScreen('/settings/notifications')).toEqual({
+      kind: 'sub',
+      titleKey: 'mobile.me.notifications',
+      back: '/more',
+    })
     expect(mobileScreen('/chat/c/d1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/c/c1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/members')).toEqual({ kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' })
@@ -159,33 +165,30 @@ describe('me drawer', () => {
     return screen.findByRole('dialog', { name: '我的菜单' })
   }
 
-  it('avatarOpensMeDrawerWithEverythingTheRailHad', async () => {
+  it('drawerHasNameCardNotificationsSettingsAndSignOutOnly', async () => {
     stubViewport(true)
     renderAt('/chat', backend({ me: me({ role: 'superadmin' }) }))
     const drawer = await openDrawer()
-    expect(within(drawer).getByText('Ana')).toBeInTheDocument()
-    expect(within(drawer).getByRole('link', { name: '个人资料' })).toHaveAttribute('href', '/profile')
-    expect(within(drawer).getByRole('link', { name: '通知' })).toHaveAttribute('href', '/profile#notifications')
-    expect(within(drawer).getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
-    expect(within(drawer).getByRole('button', { name: /深浅色/ })).toBeInTheDocument()
-    expect(within(drawer).getByRole('button', { name: '中文' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(drawer).getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
+    const card = within(drawer).getByRole('link', { name: '个人资料' })
+    expect(card).toHaveAttribute('href', '/profile')
+    expect(card).toHaveTextContent('Ana')
+    expect(card).toHaveTextContent('ana@kunzz.example')
+    expect(within(drawer).getByRole('link', { name: '通知和免打扰' })).toHaveAttribute('href', '/settings/notifications')
+    expect(within(drawer).getByRole('link', { name: '设置' })).toHaveAttribute('href', '/more')
     expect(within(drawer).getByRole('button', { name: '退出登录' })).toBeInTheDocument()
-  })
-
-  it('employeeDoesNotSeeAdminInDrawer', async () => {
-    stubViewport(true)
-    renderAt('/chat', backend())
-    const drawer = await openDrawer()
+    // 深浅色、语言、管理后台只在「更多」里
     expect(within(drawer).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: /深浅色/ })).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: 'English' })).not.toBeInTheDocument()
   })
 
-  it('drawerLanguageSwitchesTheTabs', async () => {
+  it('drawerSettingsGoesToMoreAndCloses', async () => {
     stubViewport(true)
-    renderAt('/chat', backend())
+    const { router } = renderAt('/chat', backend())
     const drawer = await openDrawer()
-    fireEvent.click(within(drawer).getByRole('button', { name: 'English' }))
-    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+    fireEvent.click(within(drawer).getByRole('link', { name: '设置' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/more'))
+    expect(screen.queryByRole('dialog', { name: '我的菜单' })).not.toBeInTheDocument()
   })
 
   it('drawerLinkClosesTheDrawer', async () => {
@@ -208,13 +211,54 @@ describe('me drawer', () => {
 })
 
 describe('profile notifications anchor', () => {
-  it('notificationsLinkScrollsToTheSection', async () => {
-    stubViewport(true)
+  it('notificationsLinkScrollsToTheSectionOnDesktop', async () => {
+    stubViewport(false)
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll
     renderAt('/profile#notifications', backend())
     await waitFor(() => expect(scroll).toHaveBeenCalled())
     expect(scroll.mock.contexts[0]).toHaveAttribute('id', 'notifications')
+  })
+
+  it('notificationsAnchorOnMobileGoesToTheSubPage', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/profile#notifications', backend())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
+  })
+
+  it('mobileProfileKeepsOnlyPersonalThings', async () => {
+    stubViewport(true)
+    renderAt('/profile', backend())
+    expect(await screen.findByText('ana@kunzz.example')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '语言' })).not.toBeInTheDocument()
+    expect(screen.queryByText('深浅色')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /已读回执/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '通知' })).not.toBeInTheDocument()
+  })
+
+  it('desktopProfileKeepsEverything', async () => {
+    stubViewport(false)
+    renderAt('/profile', backend())
+    expect(await screen.findByRole('switch', { name: /已读回执/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '通知' })).toBeInTheDocument()
+  })
+})
+
+describe('notifications sub page', () => {
+  it('mobileShowsItWithBackToMore', async () => {
+    stubViewport(true)
+    renderAt('/settings/notifications', backend())
+    expect(await screen.findByRole('heading', { name: '通知和免打扰', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it('desktopGoesToProfileSection', async () => {
+    stubViewport(false)
+    Element.prototype.scrollIntoView = vi.fn()
+    const { router } = renderAt('/settings/notifications', backend())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
+    expect(router.state.location.hash).toBe('#notifications')
   })
 })
 
@@ -256,12 +300,33 @@ describe('chats tab', () => {
 
   it('fabOpensNewChat', async () => {
     stubViewport(true)
-    renderAt('/chat', backend())
+    renderAt('/chat', backend({ chats: threeChats }))
     const buttons = await screen.findAllByRole('button', { name: '新聊天' })
     expect(buttons).toHaveLength(1)
     expect(buttons[0]).toHaveClass('chat-fab')
     fireEvent.click(buttons[0])
     expect(screen.getByLabelText('搜索同事（名字或邮箱）')).toBeInTheDocument()
+  })
+
+  it('noChatsShowsEmptyStateWhoseButtonOpensNewChat', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend())
+    expect(await screen.findByText('还没有聊天，找同事说句话吧。')).toBeInTheDocument()
+    // 没有聊天时没有筛选和浮动按钮，只有页面中间这一个「新聊天」
+    expect(screen.queryByRole('group', { name: '筛选聊天' })).not.toBeInTheDocument()
+    const buttons = screen.getAllByRole('button', { name: '新聊天' })
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]).not.toHaveClass('chat-fab')
+    fireEvent.click(buttons[0])
+    expect(screen.getByLabelText('搜索同事（名字或邮箱）')).toBeInTheDocument()
+  })
+
+  it('chatRowsShowTheLastMessageTime', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend({ chats: [conversation({ id: 'd1', unreadCount: 1, lastMessageAt: '2020-01-02T12:00:00Z' })] }))
+    const time = await screen.findByText('2020/1/2')
+    expect(time).toHaveClass('convo-time')
+    expect(time.closest('a')).toHaveClass('is-unread')
   })
 })
 
@@ -300,6 +365,7 @@ describe('teams tab', () => {
     renderAt('/teams', backend())
     fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
     const sheet = await screen.findByRole('dialog', { name: '「IT」的更多操作' })
+    expect(sheet.querySelector('.sheet-handle')).toHaveAttribute('aria-hidden', 'true')
     expect(within(sheet).getByRole('link', { name: '成员' })).toHaveAttribute('href', '/t/t1/members')
     expect(within(sheet).getByRole('button', { name: '浏览频道' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '新建频道' })).not.toBeInTheDocument()
@@ -318,7 +384,7 @@ describe('teams tab', () => {
   it('teamsTabWithoutTeamsExplains', async () => {
     stubViewport(true)
     renderAt('/teams', backend({ teams: [] }))
-    expect(await screen.findByText('你还没有加入任何团队。团队由管理员添加。')).toBeInTheDocument()
+    expect(await screen.findByText('团队由管理员建，加进去后会出现在这里。')).toBeInTheDocument()
   })
 
   it('teamsOpenStateSurvivesBrokenStorage', async () => {
@@ -371,27 +437,90 @@ describe('teams tab', () => {
 })
 
 describe('more tab', () => {
-  it('moreTabHasSearchAndAdminForAdmins', async () => {
+  it('moreTabGroupsForAdmins', async () => {
     stubViewport(true)
-    renderAt('/more', backend({ me: me({ role: 'superadmin' }) }))
-    const list = await screen.findByRole('list', { name: '更多' })
-    expect(within(list).getByRole('link', { name: '搜索' })).toHaveAttribute('href', '/search')
-    expect(within(list).getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+    renderAt('/more', backend({ me: me({ role: 'superadmin', jobTitle: '市场专员', department: '市场部' }) }))
+    const card = await screen.findByRole('link', { name: /Ana/ })
+    expect(card).toHaveAttribute('href', '/profile')
+    expect(card).toHaveTextContent('市场专员 · 市场部')
+    expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '通知和免打扰' })).toHaveAttribute('href', '/settings/notifications')
+    expect(screen.getByRole('button', { name: /深浅色/ })).toHaveTextContent('跟随系统')
+    expect(screen.getByRole('button', { name: /语言/ })).toHaveTextContent('中文')
+    expect(screen.getByRole('switch', { name: '发送已读回执' })).toBeChecked()
+    expect(screen.getByRole('heading', { name: '管理' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+    expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
+    // 列表里没有「搜索」一行（只剩顶部栏的搜索按钮）；没有安装包也不在 App 里时没有「App」这一组
+    expect(screen.getAllByRole('link', { name: '搜索' })).toHaveLength(1)
+    expect(screen.queryByRole('heading', { name: 'App' })).not.toBeInTheDocument()
   })
 
-  it('moreTabHidesAdminForEmployees', async () => {
+  it('moreTabFallsBackToEmailAndHidesAdminForEmployees', async () => {
     stubViewport(true)
     renderAt('/more', backend())
-    const list = await screen.findByRole('list', { name: '更多' })
-    expect(within(list).getByRole('link', { name: '搜索' })).toBeInTheDocument()
-    expect(within(list).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
+    const card = await screen.findByRole('link', { name: /Ana/ })
+    expect(card).toHaveTextContent('ana@kunzz.example')
+    expect(screen.queryByRole('heading', { name: '管理' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
   })
 
-  it('searchKeepsMoreTabActive', async () => {
+  it('moreTabThemeSheetKeepsFollowSystemAndSaves', async () => {
+    stubViewport(true)
+    const { fetchMock } = renderAt('/more', backend())
+    fireEvent.click(await screen.findByRole('button', { name: /深浅色/ }))
+    const sheet = await screen.findByRole('dialog', { name: '深浅色' })
+    expect(within(sheet).getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(sheet).getByRole('button', { name: '浅色' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /深浅色/ })).toHaveTextContent('浅色'))
+    expect(
+      fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"theme":"light"}'),
+    ).toBe(true)
+  })
+
+  it('moreTabLanguageSheetSwitchesTheTabs', async () => {
+    stubViewport(true)
+    renderAt('/more', backend())
+    fireEvent.click(await screen.findByRole('button', { name: /语言/ }))
+    const sheet = await screen.findByRole('dialog', { name: '语言' })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'English' }))
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+  })
+
+  it('moreTabReadReceiptsSwitchSaves', async () => {
+    stubViewport(true)
+    const { fetchMock } = renderAt('/more', backend())
+    fireEvent.click(await screen.findByRole('switch', { name: '发送已读回执' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"shareReadReceipts":false}',
+        ),
+      ).toBe(true),
+    )
+  })
+
+  it('moreTabSignOutGoesToLogin', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/more', backend())
+    fireEvent.click(await screen.findByRole('button', { name: '退出登录' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+  })
+
+  it('searchIsASubPageWithoutTabBar', async () => {
     stubViewport(true)
     renderAt('/search', backend())
-    const nav = await tabBar()
-    expect(within(nav).getByRole('link', { name: '更多' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/chat')
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it('subPageBackGoesToHistoryWhenThereIsOne', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/teams', backend())
+    fireEvent.click(await screen.findByRole('link', { name: '搜索' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
+    fireEvent.click(await screen.findByRole('link', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/teams'))
   })
 
   it('subPageShowsBack', async () => {

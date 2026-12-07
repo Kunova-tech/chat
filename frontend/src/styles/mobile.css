@@ -78,6 +78,36 @@
   min-height: 44px;
 }
 
+/* 顶部栏、团队页的 ⋯、会话头部的图标按钮：平的图标，没有框也没有底，按下去才有一点底色（点击区域还是 44px） */
+.app-mobile .m-top .icon-button,
+.app-mobile .team-more,
+.app-mobile .convo-head .icon-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.app-mobile .m-top .icon-button:active,
+.app-mobile .team-more:active,
+.app-mobile .convo-head .icon-button:active {
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+@media (hover: hover) {
+  .app-mobile .m-top .icon-button:hover,
+  .app-mobile .team-more:hover,
+  .app-mobile .convo-head .icon-button:hover {
+    background: var(--violet-soft);
+  }
+}
+
+/* 开关类的按钮（静音、置顶）开着时没有框了，靠颜色和淡底看出来 */
+.app-mobile .convo-head .icon-button.is-on {
+  border-color: transparent;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
 /* 底部标签栏 */
 .m-tabs {
   display: flex;
@@ -198,20 +228,35 @@
   margin-bottom: 8px;
 }
 
+.me-card:hover {
+  text-decoration: none;
+}
+
 .me-card-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
   min-width: 0;
 }
 
 .me-card-name {
-  margin: 0;
+  color: var(--mist);
   font-weight: 700;
   font-size: var(--text-md);
 }
 
+/* 邮箱可能很长：换行，不截断 */
 .me-card-email {
-  margin: 2px 0 0;
   color: var(--slate);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.me-card .more-chevron {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--slate);
 }
 
 .me-list {
@@ -311,11 +356,13 @@
   padding: 4px 2px 10px;
 }
 
+/* 按钮本身 44px 高（好点），看得见的胶囊画在里面，32px 高 */
 .chat-filter {
+  position: relative;
+  isolation: isolate;
   min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  padding: 0 16px;
+  border: 0;
   background: none;
   color: var(--slate);
   font: inherit;
@@ -323,10 +370,120 @@
   cursor: pointer;
 }
 
+.chat-filter::before {
+  content: '';
+  position: absolute;
+  inset: 6px 0;
+  z-index: -1;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
 .chat-filter[aria-pressed='true'] {
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.chat-filter[aria-pressed='true']::before {
   border-color: transparent;
-  background: var(--violet-soft);
-  color: var(--mist);
+  background: var(--iris);
+}
+
+.chat-filter:focus-visible {
+  outline: none;
+}
+
+.chat-filter:focus-visible::before {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* 空状态：聊天一个都没有、团队一个都没有 */
+.empty-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 55vh;
+  padding: 32px 28px;
+  color: var(--slate);
+  text-align: center;
+}
+
+.empty-state-icon {
+  opacity: 0.7;
+}
+
+.empty-state-text {
+  max-width: 280px;
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+/* 聊天列表（手机）：一行 60px，36px 头像，右边上面是时间、下面是未读和各种标记 */
+.app-mobile .chat-home-mobile .convo-item {
+  height: 60px;
+  gap: 12px;
+  padding: 0 10px 0 6px;
+}
+
+.app-mobile .chat-home-mobile .convo-icon {
+  width: 36px;
+}
+
+.app-mobile .chat-home-mobile .convo-avatar .avatar {
+  border-radius: 12px;
+}
+
+.app-mobile .chat-home-mobile .convo-name {
+  font-size: var(--text-md);
+}
+
+.convo-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.convo-time {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.convo-item.is-unread .convo-time {
+  color: var(--violet);
+  font-weight: 700;
+}
+
+.convo-marks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+/* 团队页里的频道：行高稍微大一点 */
+.app-mobile .team-channels .convo-item {
+  height: 48px;
+}
+
+/* 底部升起的列表顶上的小横条（只是装饰） */
+.sheet-handle {
+  flex: none;
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  margin: -8px 0 12px;
+  border-radius: 2px;
+  background: var(--line-strong);
 }
 
 .chat-fab {
@@ -364,10 +521,6 @@
 /* 团队标签（teams/TeamsPage.tsx）：团队一行，点开是频道 */
 .teams-page {
   padding: 6px 8px 24px;
-}
-
-.teams-none {
-  padding: 32px 20px;
 }
 
 .team-block + .team-block {
@@ -466,11 +619,120 @@
   }
 }
 
-/* 更多标签 */
-.more-list {
+/* 更多标签：分组列表，每组上面一行小标题，下面一张圆角卡片 */
+.more-page {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  padding: 14px 12px max(24px, env(safe-area-inset-bottom));
+}
+
+.more-group {
+  display: grid;
+  gap: 6px;
+}
+
+/* 一组里一行内容都没有（比如拿不到安卓版本号）：连标题一起不显示 */
+.more-group:not(:has(li)) {
+  display: none;
+}
+
+.more-heading {
   margin: 0;
-  padding: 10px 8px;
+  padding: 0 8px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.more-card {
+  margin: 0;
+  padding: 0;
   list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--deep);
+}
+
+.more-card li + li {
+  border-top: 1px solid var(--line);
+}
+
+.more-card .me-row {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 0;
+}
+
+.more-card .me-row:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.more-card .more-me {
+  min-height: 76px;
+  gap: 14px;
+}
+
+.more-me-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.more-me-name {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.more-me-line {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+/* 值写在右边（灰字），然后是 ›；没有值的行 › 自己靠右 */
+.me-row .more-chevron {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: var(--slate);
+}
+
+.me-row-value + .more-chevron {
+  margin-left: 0;
+}
+
+.more-switch {
+  cursor: pointer;
+}
+
+.more-switch-label {
+  flex: 1;
+}
+
+.me-row .more-check {
+  margin-left: auto;
+  color: var(--violet);
+}
+
+.more-card .more-logout {
+  justify-content: center;
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.more-card .more-logout svg {
+  color: var(--danger);
+}
+
+/* 底部升起的选择列表里的选项 */
+.sheet-bottom .me-row {
+  width: 100%;
+  min-height: 52px;
 }
 
 /* 子页面、搜索页自己的大标题：顶部栏已经写着了，画面上藏起来（读屏软件还能读到） */
@@ -571,4 +833,14 @@
 /* 团队页里一个团队的频道：置顶的和其他的两份列表挨着，像一份 */
 .team-channels.convo-list {
   gap: 1px;
+}
+
+/* 「通知和免打扰」子页面：顶部栏已经写着标题，通知那一节自己的「通知」小标题不重复显示（读屏软件还能读到） */
+.notifications-page .profile-section-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

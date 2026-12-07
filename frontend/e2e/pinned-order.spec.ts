@@ -161,6 +161,13 @@ async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: 
   await send('touchEnd', [])
 }
 
+// 手机上聊天头部只剩 ⋯，置顶在 ⋯ 升起的列表里
+async function pinFromMenu(page: Page) {
+  await page.getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('dialog', { name: '更多操作' }).getByRole('button', { name: '置顶这个会话' }).click()
+  await expect(page.getByRole('dialog', { name: '更多操作' })).toBeHidden()
+}
+
 test('on a phone, long-press then drag reorders pinned chats; long-press without moving opens the menu', async ({
   browser,
   request,
@@ -182,7 +189,7 @@ test('on a phone, long-press then drag reorders pinned chats; long-press without
   for (const [user, name] of [[a, nameA], [b, nameB]] as const) {
     await startChatThroughUi(page, [user.email])
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
-    await page.getByRole('button', { name: '置顶这个会话' }).click()
+    await pinFromMenu(page)
     await page.getByRole('link', { name: '返回' }).click()
     await expect(item(name)).toBeVisible()
   }
@@ -231,7 +238,7 @@ test('on a phone, long-press a chat in Recent and drag it into Pinned', async ({
 
   // 丙置顶，丁留在「最近」
   await startChatThroughUi(page, [a.email])
-  await page.getByRole('button', { name: '置顶这个会话' }).click()
+  await pinFromMenu(page)
   await page.getByRole('link', { name: '返回' }).click()
   await startChatThroughUi(page, [b.email])
   await page.getByRole('link', { name: '返回' }).click()

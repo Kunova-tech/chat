@@ -3,7 +3,7 @@ export type MobileTab = 'chats' | 'teams' | 'more'
 /**
  * 手机上每个地址是哪种画面：
  * tab：底部标签栏的一页，顶部是头像、标题、搜索；
- * sub：从别处点进来的页面，顶部是返回和标题，没有标签栏；
+ * sub：从别处点进来的页面，顶部是返回和标题，没有标签栏（back 是直接打开时的默认去处，有上一页就后退）；
  * conversation：会话整屏，顶部栏和标签栏都不要（会话自己有头部）
  */
 export type MobileScreen =
@@ -15,7 +15,9 @@ export function mobileScreen(pathname: string): MobileScreen {
   if (/^\/(chat|t\/[^/]+)\/c\/[^/]+/.test(pathname)) return { kind: 'conversation' }
   if (pathname.startsWith('/teams')) return { kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' }
   if (pathname.startsWith('/more')) return { kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' }
-  if (pathname.startsWith('/search')) return { kind: 'tab', tab: 'more', titleKey: 'search.title' }
+  // 搜索、通知设置都是从别处点进来的子页面：顶部是返回，没有标签栏
+  if (pathname.startsWith('/search')) return { kind: 'sub', titleKey: 'search.title', back: '/chat' }
+  if (pathname.startsWith('/settings/notifications')) return { kind: 'sub', titleKey: 'mobile.me.notifications', back: '/more' }
   if (/^\/t\/[^/]+\/members/.test(pathname)) return { kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' }
   if (pathname.startsWith('/share')) return { kind: 'sub', titleKey: 'share.title', back: '/chat' }
   if (pathname.startsWith('/profile')) return { kind: 'sub', titleKey: 'profile.title', back: '/chat' }

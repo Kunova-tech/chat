@@ -42,7 +42,12 @@ export function Sheet({ open, onClose, side, label, children }: Props) {
         if (e.target === ref.current) onClose()
       }}
     >
-      {open && <div className="sheet-body">{children}</div>}
+      {open && (
+        <div className="sheet-body">
+          {side === 'bottom' && <span className="sheet-handle" aria-hidden="true" />}
+          {children}
+        </div>
+      )}
     </dialog>
   )
 }

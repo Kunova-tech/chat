@@ -1,0 +1,183 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation } from '../api/types'
+import i18n from '../i18n'
+import { stubViewport } from '../test/media'
+import { renderAt } from '../test/render'
+
+// jsdom 没有 showModal：补一个（加 open、关的时候发 close 事件）
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+})
+
+const channel = (patch: Partial<Conversation> = {}): Conversation => ({
+  id: 'c1',
+  teamId: 't1',
+  type: 'channel',
+  name: '运维',
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 0,
+  lastReadSeq: 0,
+  unreadCount: 0,
+  lastMessageAt: null,
+  memberIds: ['u1', 'u2'],
+  mentionCount: 0,
+  pinned: false,
+  pinPosition: null,
+  recentPosition: null,
+  notifyLevel: 'all',
+  postPolicy: 'everyone',
+  ...patch,
+})
+
+function backend(conversation: Conversation) {
+  return (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (url === '/api/me') {
+      return {
+        status: 200,
+        body: {
+          id: 'u1',
+          email: 'ana@kunzz.example',
+          displayName: 'Ana',
+          companyName: 'K',
+          role: 'employee',
+          locale: 'zh-CN',
+          theme: 'system',
+          policyAccepted: true,
+          avatarUrl: null,
+        },
+      }
+    }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: 'member', memberCount: 2 }] }
+    if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: [conversation] }
+    if (url.startsWith('/api/teams/t1/members')) {
+      return {
+        status: 200,
+        body: [
+          { userId: 'u1', displayName: 'Ana', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z', avatarUrl: null },
+          { userId: 'u2', displayName: '王芳', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z', avatarUrl: null },
+        ],
+      }
+    }
+    if (url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/conversations/c1/pin' && method === 'PUT') {
+      return { status: 200, body: { ...conversation, pinned: JSON.parse(init!.body as string).pinned } }
+    }
+    if (url === '/api/conversations/c1/notifications' && method === 'PUT') {
+      return { status: 200, body: { ...conversation, notifyLevel: JSON.parse(init!.body as string).level } }
+    }
+    if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+}
+
+const puts = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], path: string) =>
+  fetchMock.mock.calls
+    .filter(([url, init]) => String(url) === path && (init as RequestInit | undefined)?.method === 'PUT')
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string))
+
+describe('conversation header on the phone', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('phoneHeader: keeps the meeting button (icon only) and one more-button, the rest is in the sheet', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    const more = await screen.findByRole('button', { name: '更多操作' })
+    const head = more.closest('header')!
+    expect(within(head).getByRole('button', { name: '开会' })).toHaveTextContent('')
+    expect(within(head).queryByRole('button', { name: '置顶这个会话' })).not.toBeInTheDocument()
+    expect(within(head).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(within(head).queryByRole('button', { name: '退出' })).not.toBeInTheDocument()
+    expect(within(head).queryByRole('button', { name: /通知设置/ })).not.toBeInTheDocument()
+    // 点标题还是能打开频道信息
+    expect(within(head).getByRole('button', { name: '运维' })).toBeInTheDocument()
+
+    fireEvent.click(more)
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '添加成员' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '退出' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '@我 或 @频道 时' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('phoneHeader: the default channel has no add or leave in the sheet', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/c/c1', backend(channel({ isDefault: true })))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: '退出' })).not.toBeInTheDocument()
+  })
+
+  it('phoneHeader: pinning from the sheet calls the pin API and closes the sheet', async () => {
+    stubViewport(true)
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    fireEvent.click(within(sheet).getByRole('button', { name: '置顶这个会话' }))
+    await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/pin')).toEqual([{ pinned: true }]))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
+  })
+
+  it('phoneHeader: choosing a notification level from the sheet calls the notification API', async () => {
+    stubViewport(true)
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    fireEvent.click(within(sheet).getByRole('button', { name: '不提醒' }))
+    await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/notifications')).toEqual([{ level: 'none' }]))
+  })
+
+  it('phoneHeader: leave in the sheet opens the same confirm dialog', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    fireEvent.click(within(sheet).getByRole('button', { name: '退出' }))
+    expect(await screen.findByRole('dialog', { name: /退出/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '退出' })).toBeInTheDocument()
+  })
+
+  it('phoneHeader: the composer hint line is hidden on the phone', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    await screen.findByRole('button', { name: '更多操作' })
+    await screen.findByPlaceholderText('发消息到 #运维')
+    expect(screen.queryByText(/回车发送/)).not.toBeInTheDocument()
+  })
+
+  it('desktopHeader: unchanged, the buttons stay in the header and the hint is shown', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    expect(await screen.findByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加成员' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '退出' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /通知设置/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /开会/ })).toHaveTextContent('开会')
+    expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument()
+    expect(screen.getByText('回车发送，Shift + 回车换行，输入 @ 提到某人')).toBeInTheDocument()
+  })
+})

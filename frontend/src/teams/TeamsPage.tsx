@@ -36,7 +36,12 @@ export function TeamsPage() {
 
   if (!mobile) return <Navigate to="/chat" replace />
   if (teams.isSuccess && list.length === 0) {
-    return <p className="page-lead teams-none">{t('mobile.teams.none')}</p>
+    return (
+      <div className="empty-state">
+        <UsersIcon className="empty-state-icon" width={40} height={40} aria-hidden="true" />
+        <p className="empty-state-text">{t('mobile.teams.none')}</p>
+      </div>
+    )
   }
 
   const toggle = (id: string) => {

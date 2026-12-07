@@ -20,8 +20,21 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ArrowLeftIcon, BellIcon, BellOffIcon, DoorIcon, HashIcon, LockIcon, PaperclipIcon, PinIcon, UserPlusIcon } from '../ui/icons'
+import {
+  ArrowLeftIcon,
+  BellIcon,
+  BellOffIcon,
+  CheckIcon,
+  DoorIcon,
+  HashIcon,
+  LockIcon,
+  MoreIcon,
+  PaperclipIcon,
+  PinIcon,
+  UserPlusIcon,
+} from '../ui/icons'
 import { SelectMenu, type SelectOption } from '../ui/SelectMenu'
+import { Sheet } from '../ui/Sheet'
 import { addFiles } from './attachmentDrafts'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
@@ -220,7 +233,9 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const navigate = useNavigate()
   const client = useQueryClient()
   const leave = useLeaveConversation()
+  const mobile = useMobileShell()
   const [dialog, setDialog] = useState<'add' | 'leave' | null>(null)
+  const [sheet, setSheet] = useState(false)
   const canAdd = c.type === 'group' || (c.type === 'channel' && !c.isDefault)
   const canLeave = c.type === 'group' || (c.type === 'channel' && !c.isDefault)
   const [pinning, setPinning] = useState(false)
@@ -254,48 +269,127 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
 
   return (
     <div className="convo-actions">
-      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} />}
-      <SelectMenu
-        value={notifyValue}
-        options={notifyOptions}
-        onChange={changeNotify}
-        label={t('chat.notifications')}
-        title={muted ? t('chat.muted') : t('chat.notifications')}
-        className={`icon-button${muted ? ' is-on' : ''}`}
-        trigger={muted ? <BellOffIcon /> : <BellIcon />}
-      />
-      <button
-        type="button"
-        className={`icon-button${c.pinned ? ' is-on' : ''}`}
-        title={c.pinned ? t('chat.unpin') : t('chat.pin')}
-        aria-label={c.pinned ? t('chat.unpin') : t('chat.pin')}
-        aria-pressed={c.pinned}
-        disabled={pinning}
-        onClick={() => void togglePin().catch(() => undefined)}
-      >
-        <PinIcon />
-      </button>
-      {canAdd && (
+      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} compact={mobile} />}
+      {mobile ? (
+        // 手机头部地方小：通知、置顶、加人、离开都收进一个 ⋯，从底部升起
+        <>
+          <button
+            type="button"
+            className="icon-button"
+            title={t('chat.moreOptions')}
+            aria-label={t('chat.moreOptions')}
+            aria-haspopup="dialog"
+            onClick={() => setSheet(true)}
+          >
+            <MoreIcon />
+          </button>
+          <Sheet open={sheet} onClose={() => setSheet(false)} side="bottom" label={t('chat.moreOptions')}>
+            <p className="sheet-title name-clip">{title}</p>
+            <div className="me-list" role="group" aria-label={t('chat.notifications')}>
+              {notifyOptions.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  className="me-row"
+                  aria-pressed={o.value === notifyValue}
+                  onClick={() => {
+                    setSheet(false)
+                    if (o.value !== notifyValue) changeNotify(o.value)
+                  }}
+                >
+                  {o.value === 'none' ? <BellOffIcon /> : <BellIcon />}
+                  {o.label}
+                  {o.value === notifyValue && <CheckIcon className="more-check" />}
+                </button>
+              ))}
+            </div>
+            <div className="me-list">
+              <button
+                type="button"
+                className="me-row"
+                disabled={pinning}
+                onClick={() => {
+                  setSheet(false)
+                  void togglePin().catch(() => undefined)
+                }}
+              >
+                <PinIcon />
+                {c.pinned ? t('chat.unpin') : t('chat.pin')}
+              </button>
+              {canAdd && (
+                <button
+                  type="button"
+                  className="me-row"
+                  onClick={() => {
+                    setSheet(false)
+                    setDialog('add')
+                  }}
+                >
+                  <UserPlusIcon />
+                  {t('chat.addPeople')}
+                </button>
+              )}
+              {canLeave && (
+                <button
+                  type="button"
+                  className="me-row me-row-danger"
+                  onClick={() => {
+                    setSheet(false)
+                    setDialog('leave')
+                  }}
+                >
+                  <DoorIcon />
+                  {t('chat.leave')}
+                </button>
+              )}
+            </div>
+          </Sheet>
+        </>
+      ) : (
+        <>
+        <SelectMenu
+          value={notifyValue}
+          options={notifyOptions}
+          onChange={changeNotify}
+          label={t('chat.notifications')}
+          title={muted ? t('chat.muted') : t('chat.notifications')}
+          className={`icon-button${muted ? ' is-on' : ''}`}
+          trigger={muted ? <BellOffIcon /> : <BellIcon />}
+        />
         <button
           type="button"
-          className="icon-button"
-          title={t('chat.addPeople')}
-          aria-label={t('chat.addPeople')}
-          onClick={() => setDialog('add')}
+          className={`icon-button${c.pinned ? ' is-on' : ''}`}
+          title={c.pinned ? t('chat.unpin') : t('chat.pin')}
+          aria-label={c.pinned ? t('chat.unpin') : t('chat.pin')}
+          aria-pressed={c.pinned}
+          disabled={pinning}
+          onClick={() => void togglePin().catch(() => undefined)}
         >
-          <UserPlusIcon />
+          <PinIcon />
         </button>
-      )}
-      {canLeave && (
-        <button
-          type="button"
-          className="icon-button"
-          title={t('chat.leave')}
-          aria-label={t('chat.leave')}
-          onClick={() => setDialog('leave')}
-        >
-          <DoorIcon />
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            className="icon-button"
+            title={t('chat.addPeople')}
+            aria-label={t('chat.addPeople')}
+            onClick={() => setDialog('add')}
+          >
+            <UserPlusIcon />
+          </button>
+        )}
+        {canLeave && (
+          <button
+            type="button"
+            className="icon-button"
+            title={t('chat.leave')}
+            aria-label={t('chat.leave')}
+            onClick={() => setDialog('leave')}
+          >
+            <DoorIcon />
+          </button>
+        )}
+        </>
       )}
       {/* 频道从团队成员里选人，小群从全公司的同事里选 */}
       {c.teamId ? (

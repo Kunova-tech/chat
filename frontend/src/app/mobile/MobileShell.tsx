@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
 import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
@@ -44,11 +44,23 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
 function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 'conversation' }>; onOpenMenu: () => void }) {
   const { t } = useTranslation()
   const me = useMe().data
-  const ownHeading = screen.kind === 'sub' || screen.titleKey === 'search.title'
+  const navigate = useNavigate()
+  const { key } = useLocation()
+  const ownHeading = screen.kind === 'sub'
   return (
     <header className="m-top">
       {screen.kind === 'sub' ? (
-        <Link to={screen.back} className="icon-button m-top-back" aria-label={t('common.back')}>
+        <Link
+          to={screen.back}
+          className="icon-button m-top-back"
+          aria-label={t('common.back')}
+          onClick={(e) => {
+            // 有上一页（从应用里点进来的）就后退，直接打开的才去默认地址
+            if (key === 'default') return
+            e.preventDefault()
+            navigate(-1)
+          }}
+        >
           <ArrowLeftIcon />
         </Link>
       ) : (
@@ -64,7 +76,7 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
       ) : (
         <h1 className="m-top-title name-clip">{t(screen.titleKey)}</h1>
       )}
-      {screen.kind === 'tab' && screen.titleKey !== 'search.title' && (
+      {screen.kind === 'tab' && (
         <Link to="/search" className="icon-button" aria-label={t('search.title')}>
           <SearchIcon />
         </Link>
@@ -88,7 +100,7 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
         <Link
           key={item.tab}
           to={item.to}
-          // 搜索页算在「更多」里，打开会话前的团队页都算「团队」：高亮按画面算，不按地址
+          // 打开会话前的团队页都算「团队」：高亮按画面算，不按地址
           className={`m-tab${active === item.tab ? ' is-active' : ''}`}
           aria-current={active === item.tab ? 'page' : undefined}
           aria-label={item.count > 0 ? `${item.label}${t('chat.unreadSuffix')}` : item.label}

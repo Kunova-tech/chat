@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initials, safeNext, teamInitials } from './format'
+import { formatListTime, initials, safeNext, teamInitials } from './format'
 
 describe('safeNext', () => {
   it('keeps paths on this site', () => {
@@ -50,5 +50,33 @@ describe('teamInitials', () => {
 
   it('uses the first character of Chinese team names', () => {
     expect(teamInitials('设计部')).toBe('设')
+  })
+})
+
+describe('formatListTime', () => {
+  const now = new Date(2026, 11, 7, 15, 30)
+  const at = (y: number, m: number, d: number, h = 9, min = 5) => new Date(y, m - 1, d, h, min).toISOString()
+
+  it('shows the clock time for today', () => {
+    expect(formatListTime(at(2026, 12, 7), 'zh', '昨天', now)).toBe('09:05')
+    expect(formatListTime(at(2026, 12, 7, 0, 0), 'en', 'Yesterday', now)).toBe('00:00')
+  })
+
+  it('says yesterday, even just before midnight', () => {
+    expect(formatListTime(at(2026, 12, 6, 23, 59), 'zh', '昨天', now)).toBe('昨天')
+    expect(formatListTime(at(2026, 12, 6), 'en', 'Yesterday', now)).toBe('Yesterday')
+  })
+
+  it('shows month and day this year', () => {
+    expect(formatListTime(at(2026, 3, 4), 'zh', '昨天', now)).toBe('3月4日')
+    expect(formatListTime(at(2026, 3, 4), 'en', 'Yesterday', now)).toBe('Mar 4')
+  })
+
+  it('shows the full date for older years', () => {
+    expect(formatListTime(at(2025, 12, 31), 'zh', '昨天', now)).toBe('2025/12/31')
+  })
+
+  it('returns nothing for a bad date', () => {
+    expect(formatListTime('nope', 'zh', '昨天', now)).toBe('')
   })
 })
