@@ -307,6 +307,7 @@ export const en: Messages = {
     pinned: 'Pinned',
     pin: 'Pin this conversation',
     unpin: 'Unpin',
+    pinMoveFailed: "Couldn't save; order restored",
     needsYou: 'Someone mentioned you',
     needsYouCount: ', {{count}} mentions need you',
     messageActions: 'Message actions',

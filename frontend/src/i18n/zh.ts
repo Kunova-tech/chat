@@ -305,6 +305,7 @@ export const zh = {
     pinned: '已置顶',
     pin: '置顶这个会话',
     unpin: '取消置顶',
+    pinMoveFailed: '没保存上，顺序已恢复',
     needsYou: '有人 @ 了你，需要你处理',
     needsYouCount: '，{{count}} 条 @ 你的消息需要你处理',
     messageActions: '消息操作',

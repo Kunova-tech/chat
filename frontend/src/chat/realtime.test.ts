@@ -94,6 +94,7 @@ describe('company chats in realtime', () => {
     memberIds: ['u1', 'u2'],
     mentionCount: 0,
     pinned: false,
+    pinPosition: null,
     notifyLevel: 'all' as const,
   }
 

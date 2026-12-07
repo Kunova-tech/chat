@@ -65,6 +65,8 @@ export interface Conversation {
   mentionCount: number
   /** 自己置顶了这个会话 */
   pinned: boolean
+  /** 置顶的顺序，越小越靠上；没置顶是 null。只在同一份列表（同一个团队或聊天）里能比 */
+  pinPosition: number | null
   /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道只在 @ 时提醒） */
   notifyLevel: NotifyLevel
 }

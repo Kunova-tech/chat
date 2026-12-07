@@ -17,6 +17,7 @@ const conversation = (over: Record<string, unknown>) => ({
   lastMessageAt: null,
   mentionCount: 0,
   pinned: false,
+  pinPosition: null,
   notifyLevel: 'all',
   ...over,
 })
