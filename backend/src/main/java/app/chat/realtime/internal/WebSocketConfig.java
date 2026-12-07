@@ -2,6 +2,7 @@ package app.chat.realtime.internal;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
@@ -42,8 +43,9 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws").setAllowedOriginPatterns(allowedOrigins);
-        // 同一个连接发来的帧按顺序处理：快速连报「离开」「回来」时，后一条不会被前一条盖掉
-        registry.setPreserveReceiveOrder(true);
+        // 不要开 setPreserveReceiveOrder(true)：开了以后 Spring（7.1.0）给同一个人的多个连接推送时，
+        // 只有第一个连接收得到，其余的报「Expected mutable SimpMessageHeaderAccessor」丢掉（手机和电脑同时登录就会漏消息）。
+        // 收帧的顺序改由 configureClientInboundChannel 里的同步执行保证。
     }
 
     /** 记住每个人打开的连接，访问被收回时能找到并关掉。 */
@@ -69,6 +71,9 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
+        // 客户端发来的帧就在收帧的线程上处理，不丢进线程池：同一个连接的帧按收到的顺序处理，
+        // 快速连报「离开」「回来」时后一条不会被前一条盖掉。能发的只有连接、订阅、报状态，都很快，不会卡住收帧。
+        registration.executor(new SyncTaskExecutor());
         registration.interceptors(new InboundGuard());
     }
 
