@@ -5,15 +5,25 @@ import type { JoinInfo } from '../api/types'
 // 假的 livekit-client：记下每个 Room 连了哪里、开了什么
 const lk = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => void
+  class FakeMic {
+    isMuted = false
+    mediaStreamTrack = {}
+    restartTrack = vi.fn(async (_options: unknown) => undefined)
+  }
   class FakeLocal {
+    /** 开麦克风要等它（测试里换成没完成的 Promise，模拟麦克风还没开好） */
+    static micGate: Promise<unknown> = Promise.resolve()
+    /** 测试里设了才有麦克风（默认没有，和还没开麦克风一样） */
+    mic: FakeMic | undefined
     identity = 'me'
     name = 'Me'
     isSpeaking = false
     isMicrophoneEnabled = false
     isCameraEnabled = false
     isScreenShareEnabled = false
-    getTrackPublication = () => undefined
+    getTrackPublication = (source: string) => (source === 'microphone' && this.mic ? { track: this.mic } : undefined)
     setMicrophoneEnabled = vi.fn(async (on: boolean) => {
+      await FakeLocal.micGate
       this.isMicrophoneEnabled = on
     })
     setCameraEnabled = vi.fn(async (on: boolean) => {
@@ -51,19 +61,21 @@ const lk = vi.hoisted(() => {
       this.handlers.get(event)?.forEach((fn) => fn(...args))
     }
   }
-  return { FakeRoom }
+  return { FakeRoom, FakeMic, FakeLocal }
 })
 
 vi.mock('livekit-client', () => ({
   Room: lk.FakeRoom,
   RoomEvent: new Proxy({}, { get: (_, name) => String(name) }),
-  Track: { Source: { Camera: 'camera', ScreenShare: 'screen_share' }, Kind: { Audio: 'audio' } },
+  Track: { Source: { Camera: 'camera', ScreenShare: 'screen_share', Microphone: 'microphone' }, Kind: { Audio: 'audio' } },
   DisconnectReason: { ROOM_DELETED: 5, PARTICIPANT_REMOVED: 4, DUPLICATE_IDENTITY: 2 },
 }))
+vi.mock('./micSilence', () => ({ isDeadSilent: vi.fn(async () => false) }))
 vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
 
 import { joinCall } from '../api/calls'
 import { useCallStore } from './callStore'
+import { isDeadSilent } from './micSilence'
 import { useLiveKitRoom } from './useLiveKitRoom'
 
 const info = (kind: JoinInfo['kind']): JoinInfo => ({ callId: 'k1', conversationId: 'c1', kind, livekitUrl: 'ws://localhost:7880', token: 'tok' })
@@ -71,6 +83,26 @@ const info = (kind: JoinInfo['kind']): JoinInfo => ({ callId: 'k1', conversation
 beforeEach(() => {
   lk.FakeRoom.all = []
   vi.clearAllMocks()
+  vi.mocked(isDeadSilent).mockResolvedValue(false)
+  lk.FakeLocal.micGate = Promise.resolve()
+  localStorage.clear()
+})
+
+/** 安卓上 Chromium 列出的三个麦克风 */
+const androidInputs = async (kind: string) =>
+  kind === 'audioinput'
+    ? [
+        { deviceId: 'default', label: 'Default', kind },
+        { deviceId: 'sp', label: 'Speakerphone', kind },
+        { deviceId: 'ear', label: 'Headset earpiece', kind },
+      ]
+    : []
+
+const opts = (deviceId: string, echoCancellation: boolean) => ({
+  deviceId: { exact: deviceId },
+  echoCancellation,
+  noiseSuppression: true,
+  autoGainControl: true,
 })
 
 describe('useLiveKitRoom', () => {
@@ -161,6 +193,79 @@ describe('useLiveKitRoom', () => {
     expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'sp')
     expect(await result.current.routeSpeaker(false)).toBe(true)
     expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'ear')
+  })
+
+  it('with a microphone open, speaker / earpiece reopens it on that input with echo cancellation', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(androidInputs)
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.micOn).toBe(true))
+    const mic = new lk.FakeMic()
+    lk.FakeRoom.all[0]!.localParticipant.mic = mic
+    expect(await result.current.routeSpeaker(true)).toBe(true)
+    expect(mic.restartTrack).toHaveBeenLastCalledWith(opts('sp', true))
+    expect(await result.current.routeSpeaker(false)).toBe(true)
+    expect(mic.restartTrack).toHaveBeenLastCalledWith(opts('ear', true))
+    expect(localStorage.getItem('chat.calls.speakerNoAec')).toBeNull()
+  })
+
+  it('a speaker microphone the phone silences (vivo) is reopened without echo cancellation, and remembered', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(androidInputs)
+    vi.mocked(isDeadSilent).mockResolvedValue(true)
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.micOn).toBe(true))
+    const mic = new lk.FakeMic()
+    lk.FakeRoom.all[0]!.localParticipant.mic = mic
+    await result.current.routeSpeaker(true)
+    expect(mic.restartTrack.mock.calls.map((c) => c[0])).toEqual([opts('sp', true), opts('sp', false)])
+    // 听筒还用回声消除；再切扩音直接不用，不再测
+    await result.current.routeSpeaker(false)
+    expect(mic.restartTrack).toHaveBeenLastCalledWith(opts('ear', true))
+    mic.restartTrack.mockClear()
+    vi.mocked(isDeadSilent).mockClear()
+    await result.current.routeSpeaker(true)
+    expect(mic.restartTrack.mock.calls.map((c) => c[0])).toEqual([opts('sp', false)])
+    expect(isDeadSilent).not.toHaveBeenCalled()
+  })
+
+  it('earpiece is never checked, and a muted microphone is checked when it is turned back on', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(androidInputs)
+    vi.mocked(isDeadSilent).mockResolvedValue(true)
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.micOn).toBe(true))
+    const lp = lk.FakeRoom.all[0]!.localParticipant
+    const mic = new lk.FakeMic()
+    lp.mic = mic
+    await result.current.routeSpeaker(false)
+    expect(isDeadSilent).not.toHaveBeenCalled()
+    // 静音时切扩音：听不出来，不改
+    act(() => result.current.toggleMic())
+    await waitFor(() => expect(result.current.micOn).toBe(false))
+    mic.isMuted = true
+    await result.current.routeSpeaker(true)
+    expect(mic.restartTrack).toHaveBeenLastCalledWith(opts('sp', true))
+    // 开麦克风后再听，被清零了就不用回声消除
+    lp.setMicrophoneEnabled.mockImplementationOnce(async (on: boolean) => {
+      lp.isMicrophoneEnabled = on
+      mic.isMuted = !on
+    })
+    act(() => result.current.toggleMic())
+    await waitFor(() => expect(mic.restartTrack).toHaveBeenLastCalledWith(opts('sp', false)))
+    expect(localStorage.getItem('chat.calls.speakerNoAec')).toBe('1')
+  })
+
+  it('a route chosen before the microphone is on is applied once it is (video calls start on speaker)', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(androidInputs)
+    let releaseMic = () => {}
+    lk.FakeLocal.micGate = new Promise<void>((resolve) => (releaseMic = resolve))
+    const { result } = renderHook(() => useLiveKitRoom(info('video')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    const room = lk.FakeRoom.all[0]!
+    expect(await result.current.routeSpeaker(true)).toBe(true)
+    expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'sp')
+    const mic = new lk.FakeMic()
+    room.localParticipant.mic = mic
+    act(() => releaseMic())
+    await waitFor(() => expect(mic.restartTrack).toHaveBeenLastCalledWith(opts('sp', true)))
   })
 
   it('without those inputs it says so, and the shell switches instead', async () => {
