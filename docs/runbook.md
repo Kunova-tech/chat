@@ -305,7 +305,8 @@ docker compose start app
 1. 改 `desktop/package.json` 的 version。
 2. 签名：证书还没买（选好云签名服务后在这里补上配置，账号只放在打包的电脑或 CI Secrets 里）。然后在 `desktop/` 里：
    ```powershell
-   npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=https://你的域名/desktop/
+   npm.cmd run dist -- '-c.extraMetadata.chatAppUrl=https://你的域名' '-c.publish.url=https://你的域名/desktop/'
+   # 两个参数要加单引号：不加的话 PowerShell 会把 -c.publish.url=… 拆成 -c 和 .publish.url=…，打包报 ENOENT
    ```
    没签名也能打包（约 120 MB），但安装时会出现 SmartScreen 警告，McAfee 会直接当成威胁隔离（2026-12-06 遇到过），只能内部试用。
    装的人要在 McAfee 的隔离区里恢复安装包、加进排除的文件，再运行。另一条免费的路是上架 Microsoft Store（2026-05 起公司账号免注册费，商店负责签名）。
