@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.internal.ConversationDtos.SystemEvent;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -14,12 +15,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 class MessageRepository {
 
     record MessageRow(UUID id, UUID teamId, UUID conversationId, long seq, long updatedSeq, UUID senderId,
-                      UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt) {
+                      UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt,
+                      SystemEvent systemEvent) {
 
         boolean deleted() {
             return deletedAt != null;
@@ -31,9 +34,11 @@ class MessageRepository {
 
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, reply_to_id,
-               mentions_all, edited_at, deleted_at, created_at
+               mentions_all, edited_at, deleted_at, created_at, system_event::text AS system_event
         FROM messages
         """;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final JdbcClient jdbc;
 
@@ -85,15 +90,22 @@ class MessageRepository {
 
     MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
                       UUID replyToId, boolean mentionsAll) {
+        return insert(teamId, conversationId, seq, senderId, clientMsgId, body, replyToId, mentionsAll, null);
+    }
+
+    /** systemEvent 不为空就是系统消息（比如小群改名）：正文是空的，不算未读、不进搜索。 */
+    MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
+                      UUID replyToId, boolean mentionsAll, SystemEvent systemEvent) {
         var id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO messages (id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body,
-                                      reply_to_id, mentions_all)
-                VALUES (:id, :team, :c, :seq, :seq, :sender, :client, :body, :root, :all)
+                                      reply_to_id, mentions_all, system_event)
+                VALUES (:id, :team, :c, :seq, :seq, :sender, :client, :body, :root, :all, CAST(:event AS jsonb))
                 """)
             .param("id", id).param("team", teamId).param("c", conversationId).param("seq", seq)
             .param("sender", senderId).param("client", clientMsgId).param("body", body)
             .param("root", replyToId).param("all", mentionsAll)
+            .param("event", systemEvent == null ? null : JSON.writeValueAsString(systemEvent))
             .update();
         return findById(id).orElseThrow();
     }
@@ -226,6 +238,7 @@ class MessageRepository {
     }
 
     private static MessageRow map(ResultSet rs, int row) throws SQLException {
+        var event = rs.getString("system_event");
         return new MessageRow(
             rs.getObject("id", UUID.class),
             rs.getObject("team_id", UUID.class),
@@ -239,7 +252,8 @@ class MessageRepository {
             rs.getBoolean("mentions_all"),
             instant(rs, "edited_at"),
             instant(rs, "deleted_at"),
-            instant(rs, "created_at"));
+            instant(rs, "created_at"),
+            event == null ? null : JSON.readValue(event, SystemEvent.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

@@ -2,9 +2,12 @@ package app.chat.conversation.internal;
 
 import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents.MessagePosted;
+import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
+import app.chat.conversation.internal.ConversationDtos.Renamed;
 import app.chat.conversation.internal.ConversationDtos.ReplyPreview;
+import app.chat.conversation.internal.ConversationDtos.SystemEvent;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.realtime.EventPusher;
@@ -112,6 +115,34 @@ class MessageService {
             var row = messages.findByClientId(senderId, clientMsgId).orElseThrow(() -> e);
             return duplicate(row, conversationId, senderId);
         }
+    }
+
+    /**
+     * 小群改名（任何成员都行）：改名字、留一条系统消息、通知所有成员，在同一个事务里。
+     * 名字没变就什么都不做，不占号、不推事件。系统消息不算未读、不发 MessagePosted（所以没有通知）。
+     */
+    Conversation renameGroup(UUID conversationId, UUID userId, String name) {
+        var wanted = name == null || name.isBlank() ? null : name.strip();
+        return tx.execute(status -> {
+            var found = conversations.requireMember(conversationId, userId);
+            if (!"group".equals(found.type())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_group", "Only group chats can be renamed");
+            }
+            messages.lockConversation(conversationId);
+            var current = conversations.requireMember(conversationId, userId);
+            if (Objects.equals(current.name(), wanted)) {
+                return conversations.get(conversationId, userId);
+            }
+            conversationRows.setName(conversationId, wanted);
+            long seq = messages.nextSeq(conversationId);
+            var row = messages.insert(null, conversationId, seq, userId, UUID.randomUUID(), "", null, false,
+                new SystemEvent("renamed", wanted));
+            conversationRows.markRead(conversationId, userId, seq);
+            var members = conversationRows.memberIds(conversationId);
+            pusher.push(members, RealtimeEvent.of("conversation.renamed", conversationId, null, new Renamed(wanted)));
+            pusher.push(members, RealtimeEvent.of("message.created", conversationId, seq, view(row)));
+            return conversations.get(conversationId, userId);
+        });
     }
 
     /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。 */

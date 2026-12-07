@@ -35,11 +35,12 @@ class ConversationRepository implements ConversationAccess {
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
-                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL) END AS unread_count,
+                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
+                     AND x.system_event IS NULL) END AS unread_count,
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
-                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
+                     AND x.sender_id <> m.user_id AND x.deleted_at IS NULL AND x.system_event IS NULL
                      AND (x.mentions_all OR EXISTS (
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
@@ -210,6 +211,12 @@ class ConversationRepository implements ConversationAccess {
     void clearMemberKey(UUID conversationId) {
         jdbc.sql("UPDATE conversations SET member_key = NULL WHERE id = :c AND type = 'group'")
             .param("c", conversationId).update();
+    }
+
+    /** 小群改名；name 为空表示清除。 */
+    void setName(UUID conversationId, String name) {
+        jdbc.sql("UPDATE conversations SET name = :name, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("name", name).update();
     }
 
     /** 已经是成员时返回 false。聊天（私聊、小群）没有团队，teamId 为 null。 */

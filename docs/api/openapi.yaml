@@ -899,6 +899,32 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不在 kunzz）" }
 
+  /api/chats/{conversationId}/name:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    put:
+      tags: [conversations]
+      summary: |
+        小群改名，任何成员都可以。名字前后的空格去掉；空、只有空格或 null 表示清除，回到用成员名字显示。
+        改了就在聊天里留一条系统消息（Message.systemEvent），并给所有成员推 conversation.renamed 和 message.created；
+        名字没变时什么都不做（不占 seq、不推事件）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: [string, "null"], maxLength: 64 }
+      responses:
+        "200":
+          description: 改名之后的会话（name 是新名字或 null）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: "not_a_group（私聊或频道不能改名）；validation_failed（名字超过 64 个字）" }
+        "404": { description: 不是这个会话的成员 }
+
   /api/users:
     get:
       tags: [conversations]
@@ -1760,7 +1786,7 @@ components:
         id: { type: string, format: uuid }
         teamId: { type: [string, "null"], format: uuid, description: 只有频道有团队；私聊和小群为 null }
         type: { type: string, enum: [channel, group, dm] }
-        name: { type: [string, "null"], description: 只有频道有名字；私聊和小群用成员名字显示 }
+        name: { type: [string, "null"], description: 频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null }
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean }
         isDefault: { type: boolean }
@@ -1814,6 +1840,15 @@ components:
           items: { $ref: "#/components/schemas/Attachment" }
         editedAt: { type: [string, "null"], format: date-time }
         deletedAt: { type: [string, "null"], format: date-time, description: 撤回时间；撤回后 body 为空字符串 }
+        systemEvent:
+          description: 系统消息的内容，普通消息为 null。系统消息的 body 是空字符串、senderId 是触发的人，不算未读、不进搜索、不触发通知
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [type, name]
+              properties:
+                type: { type: string, enum: [renamed], description: 小群改名 }
+                name: { type: [string, "null"], description: 新名字；null 表示名字被清除 }
         createdAt: { type: string, format: date-time }
 
     Attachment:

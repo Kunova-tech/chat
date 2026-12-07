@@ -83,7 +83,7 @@ final class ConversationDtos {
     record Message(UUID id, UUID conversationId, long seq, long updatedSeq, UUID senderId, UUID clientMsgId,
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
-                   Instant deletedAt, Instant createdAt) {
+                   Instant deletedAt, Instant createdAt, SystemEvent systemEvent) {
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
                           List<Attachment> attachments) {
@@ -91,8 +91,19 @@ final class ConversationDtos {
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
-                row.editedAt(), row.deletedAt(), row.createdAt());
+                row.editedAt(), row.deletedAt(), row.createdAt(), row.systemEvent());
         }
+    }
+
+    /** 系统消息的内容：type 目前只有 renamed（小群改名），name 为空表示名字被清除。 */
+    record SystemEvent(String type, String name) {
+    }
+
+    /** name 为空或只有空格就是清除名字 */
+    record RenameRequest(@Size(max = 64) String name) {
+    }
+
+    record Renamed(String name) {
     }
 
     record MessagePage(List<Message> messages, boolean hasMore, Long syncSeq) {
