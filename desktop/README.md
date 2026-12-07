@@ -10,6 +10,9 @@ npm test        # 链接白名单、邀请链接、跳转地址、角标图片�
 npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=https://你的域名/desktop/
 ```
 
+`npm run dist` 先用 `npm ls --all` 检查依赖装得全不全，不全就停下（0.1.2 就是依赖目录坏了，打出来的安装包缺模块、一打开就崩）。
+报依赖错时先 `npm ci` 重装再打包。
+
 网页通过 `window.chatDesktop` 调用外壳（定义在 `src/preload.ts`，前端类型见
 `frontend/src/desktop/bridge.ts`）。开发模式不会写入开机启动项，只有安装版才会。
 

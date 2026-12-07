@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubViewport } from '../test/media'
 import type { JoinInfo } from '../api/types'
@@ -36,6 +36,13 @@ function fakeRoom(participants: CallParticipant[], over: Partial<LiveKitRoom> = 
     toggleCam: vi.fn(),
     switchCamera: vi.fn(),
     toggleShare: vi.fn(),
+    devices: vi.fn(async (kind: string) =>
+      kind === 'audioinput'
+        ? [{ id: 'default', label: 'Default' }, { id: 'array', label: '' }]
+        : [{ id: 'speakers', label: 'Speakers' }, { id: 'headset', label: 'Headset' }],
+    ),
+    activeDevice: vi.fn((kind: string) => (kind === 'audioinput' ? 'default' : 'headset')),
+    switchDevice: vi.fn(),
     leave: vi.fn(),
     retry: vi.fn(),
     ...over,
@@ -184,6 +191,43 @@ describe('CallView', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false')
   })
 
+  it('computer: pick the microphone and where the sound comes out', async () => {
+    const r = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    room.value = r
+    render(<CallView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Audio devices' }))
+    const mic = await screen.findByRole('combobox', { name: 'Microphone' })
+    const out = screen.getByRole('combobox', { name: 'Sound output' })
+    // 浏览器没给名字的设备按顺序叫「麦克风 2」
+    expect([...mic.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Default', 'Microphone 2'])
+    expect((mic as HTMLSelectElement).value).toBe('default')
+    expect((out as HTMLSelectElement).value).toBe('headset')
+    fireEvent.change(mic, { target: { value: 'array' } })
+    expect(r.switchDevice).toHaveBeenCalledWith('audioinput', 'array')
+    fireEvent.change(out, { target: { value: 'speakers' } })
+    expect(r.switchDevice).toHaveBeenCalledWith('audiooutput', 'speakers')
+    // Esc 收起来
+    fireEvent.keyDown(mic, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Microphone' })).toBeNull())
+  })
+
+  it('no sound output choice when the browser cannot switch it', async () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')], {
+      devices: vi.fn(async (kind: string) => (kind === 'audioinput' ? [{ id: 'default', label: 'Default' }] : [])),
+    })
+    render(<CallView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Audio devices' }))
+    await screen.findByRole('combobox', { name: 'Microphone' })
+    expect(screen.queryByRole('combobox', { name: 'Sound output' })).toBeNull()
+  })
+
+  it('phone shell has no device picker', () => {
+    stubViewport(true)
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    render(<CallView />)
+    expect(screen.queryByRole('button', { name: 'Audio devices' })).toBeNull()
+  })
+
   it('voice calls start on the earpiece', () => {
     const setSpeaker = vi.fn()
     shell.setSpeaker = setSpeaker
@@ -191,6 +235,7 @@ describe('CallView', () => {
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
     render(<CallView />)
     expect(screen.getByRole('button', { name: 'Speaker' }).getAttribute('aria-pressed')).toBe('false')
-    expect(setSpeaker).not.toHaveBeenCalled()
+    // 一开始就真的切到听筒，按钮状态和声音从哪儿出来对得上
+    expect(setSpeaker).toHaveBeenLastCalledWith({ on: false })
   })
 })

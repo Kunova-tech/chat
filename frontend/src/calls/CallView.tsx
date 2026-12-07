@@ -20,7 +20,14 @@ import {
 } from '../ui/icons'
 import { tokenExpired, useCallStore } from './callStore'
 import { currentPlatform, isSecureAddress, mediaErrorMessage } from './mediaErrors'
-import { useLiveKitRoom, type CallParticipant, type LiveKitRoom, type MediaTrackHandle } from './useLiveKitRoom'
+import {
+  useLiveKitRoom,
+  type AudioDevice,
+  type AudioDeviceKind,
+  type CallParticipant,
+  type LiveKitRoom,
+  type MediaTrackHandle,
+} from './useLiveKitRoom'
 import '../styles/calls.css'
 
 /** 调外壳：旧外壳没有这个方法、调失败都不管（Capacitor 返回 Promise，测试里的假外壳可能不返回） */
@@ -95,10 +102,10 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     return () => quietly(native?.callEnded?.())
   }, [joinInfo.callId, joinInfo.kind])
 
-  // 安卓 App 的扬声器：视频通话一开始就外放，语音通话走听筒（和打电话一样）
+  // 安卓 App 的扬声器：视频通话一开始就外放，语音通话走听筒（和打电话一样）。两种都告诉外壳，按钮状态才和实际对得上
   const [speakerOn, setSpeakerOn] = useState(joinInfo.kind === 'video')
   useEffect(() => {
-    if (joinInfo.kind === 'video') quietly(native?.setSpeaker?.({ on: true }))
+    quietly(native?.setSpeaker?.({ on: joinInfo.kind === 'video' }))
   }, [joinInfo.callId, joinInfo.kind])
   const speaker = native?.setSpeaker
     ? {
@@ -267,6 +274,8 @@ function Controls({ room, phone, speaker, onHangUp }: {
       {phone
         ? control(t('calls.switchCamera'), <SwitchCameraIcon />, room.switchCamera)
         : control(room.sharing ? t('calls.stopShare') : t('calls.shareScreen'), <ScreenShareIcon />, room.toggleShare, room.sharing)}
+      {/* 电脑上选麦克风、声音从哪里出来（手机上由系统和下面的扬声器按钮管） */}
+      {!phone && <DevicePicker room={room} disabled={!ready} />}
       {/* 只有安卓 App 能切听筒和扬声器（浏览器里由系统决定） */}
       {speaker && (
         <button
@@ -283,6 +292,81 @@ function Controls({ room, phone, speaker, onHangUp }: {
       <button type="button" className="call-control is-danger" aria-label={t('calls.hangUp')} title={t('calls.hangUp')} onClick={onHangUp}>
         <PhoneOffIcon />
       </button>
+    </div>
+  )
+}
+
+/** 电脑上的「声音设备」：点开选麦克风和声音输出。浏览器不支持换输出（Safari、Firefox）时只有麦克风 */
+function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [lists, setLists] = useState<{ input: AudioDevice[]; output: AudioDevice[] } | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const latest = useRef(room)
+  useEffect(() => {
+    latest.current = room
+  })
+
+  // 每次点开都重新读一遍：插拔耳机后列表会变
+  useEffect(() => {
+    if (!open) return
+    let gone = false
+    const read = (kind: AudioDeviceKind) => latest.current.devices(kind).catch(() => [])
+    void Promise.all([read('audioinput'), read('audiooutput')]).then(([input, output]) => {
+      if (!gone) setLists({ input, output })
+    })
+    // 点外面收起来
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => {
+      gone = true
+      document.removeEventListener('pointerdown', outside)
+    }
+  }, [open])
+
+  const choice = (kind: AudioDeviceKind, label: string, devices: AudioDevice[], unnamed: (n: number) => string) => (
+    <label className="call-devices-field">
+      <span>{label}</span>
+      <select value={room.activeDevice(kind) ?? ''} onChange={(e) => room.switchDevice(kind, e.target.value)}>
+        {devices.map((d, i) => (
+          <option key={d.id} value={d.id}>
+            {d.label || unnamed(i + 1)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  return (
+    <div
+      className="call-devices"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          setOpen(false)
+        }
+      }}
+    >
+      <button
+        type="button"
+        className={`call-control${open ? ' is-on' : ''}`}
+        aria-label={t('calls.devices')}
+        title={t('calls.devices')}
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
+        <SpeakerIcon />
+      </button>
+      {open && lists && (
+        <div className="call-devices-menu" role="group" aria-label={t('calls.devices')}>
+          {choice('audioinput', t('calls.microphone'), lists.input, (n) => t('calls.microphoneN', { n }))}
+          {lists.output.length > 0 && choice('audiooutput', t('calls.soundOutput'), lists.output, (n) => t('calls.outputN', { n }))}
+        </div>
+      )}
     </div>
   )
 }
