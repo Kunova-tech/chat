@@ -297,6 +297,17 @@ class ConversationRepository implements ConversationAccess {
             .param("user", userId).param("ids", ids.toArray(UUID[]::new)).query(UUID.class).list();
     }
 
+    /** 这些会话里，他加入了的、属于这个团队的频道有哪些。 */
+    List<UUID> channelsOfTeamAmong(UUID userId, UUID teamId, List<UUID> ids) {
+        return jdbc.sql("""
+                SELECT m.conversation_id FROM conversation_members m
+                JOIN conversations c ON c.id = m.conversation_id
+                WHERE m.user_id = :user AND m.conversation_id = ANY (:ids) AND c.team_id = :team
+                """)
+            .param("user", userId).param("team", teamId).param("ids", ids.toArray(UUID[]::new))
+            .query(UUID.class).list();
+    }
+
     /** 这些会话里，他是成员的频道有哪些（拿来分辨「频道」和「不是成员」）。 */
     List<UUID> channelsAmong(UUID userId, List<UUID> ids) {
         return jdbc.sql("""
@@ -308,10 +319,10 @@ class ConversationRepository implements ConversationAccess {
     }
 
     /**
-     * 「最近」照这个顺序排：编成 1..n，列表里置顶的顺便取消置顶；他别的聊天的位置清空（排在最上面，按时间）。
-     * 返回被取消置顶的会话。
+     * 下面那一组（聊天的「最近」，teamId 为 null；或者一个团队的「频道」）照这个顺序排：编成 1..n，列表里置顶的顺便取消置顶；
+     * 他在同一组里别的会话的位置清空（排在最上面）。返回被取消置顶的会话。调用前要先确认 ids 都在这一组里。
      */
-    List<UUID> setRecentOrder(UUID userId, List<UUID> ids) {
+    List<UUID> setListOrder(UUID userId, UUID teamId, List<UUID> ids) {
         var unpinned = jdbc.sql("""
                 UPDATE conversation_members SET pinned = false, pin_position = NULL
                 WHERE user_id = :user AND conversation_id = ANY (:ids) AND pinned
@@ -327,20 +338,22 @@ class ConversationRepository implements ConversationAccess {
         jdbc.sql("""
                 UPDATE conversation_members m SET recent_position = NULL
                 FROM conversations c
-                WHERE c.id = m.conversation_id AND c.team_id IS NULL AND m.user_id = :user
-                  AND m.recent_position IS NOT NULL AND NOT (m.conversation_id = ANY (:ids))
+                WHERE c.id = m.conversation_id AND c.team_id IS NOT DISTINCT FROM CAST(:team AS uuid)
+                  AND m.user_id = :user AND m.recent_position IS NOT NULL AND NOT (m.conversation_id = ANY (:ids))
                 """)
-            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).update();
+            .param("user", userId).param("team", teamId).param("ids", ids.toArray(UUID[]::new)).update();
         return unpinned;
     }
 
-    /** 回到按时间排：清掉他所有聊天的手动位置；本来就没有返回 false。 */
-    boolean clearRecentOrder(UUID userId) {
+    /** 这一组回到默认顺序：清掉他在这一组里的手动位置（别的组不动）；本来就没有返回 false。 */
+    boolean clearListOrder(UUID userId, UUID teamId) {
         return jdbc.sql("""
-                UPDATE conversation_members SET recent_position = NULL
-                WHERE user_id = :user AND recent_position IS NOT NULL
+                UPDATE conversation_members m SET recent_position = NULL
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND c.team_id IS NOT DISTINCT FROM CAST(:team AS uuid)
+                  AND m.user_id = :user AND m.recent_position IS NOT NULL
                 """)
-            .param("user", userId).update() > 0;
+            .param("user", userId).param("team", teamId).update() > 0;
     }
 
     record PinEntry(UUID id, double position) {

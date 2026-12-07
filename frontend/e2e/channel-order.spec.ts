@@ -1,0 +1,76 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { adminCreatesTeam, apiDevice, newDevice, newEmployee, signInThroughUi } from './helpers'
+
+// 团队的「频道」也能拖着排顺序：每个人排自己的，刷新还在，「按名字排」回到默认顺序
+
+/** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.E2E_SHOTS
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+/** 用鼠标分步拖到目标的上边（先动超过 5px 才会启动拖动；目标在拿起以后再量） */
+async function dragAbove(page: Page, from: Locator, to: Locator, holding?: () => Promise<void>) {
+  const a = (await from.boundingBox())!
+  const x = a.x + a.width / 2
+  await page.mouse.move(x, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, a.y + a.height / 2 - 8, { steps: 3 })
+  await page.waitForTimeout(100)
+  const b = (await to.boundingBox())!
+  await page.mouse.move(x, b.y + 3, { steps: 15 })
+  await holding?.()
+  await page.mouse.up()
+}
+
+test('channels can be reordered by dragging, only for me; reload keeps it, Sort by name goes back', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const leader = await newEmployee(request, `排频道 ${stamp}`)
+  const member = await newEmployee(request, `看频道 ${stamp}`)
+  const teamId = await adminCreatesTeam(`排序组 ${stamp}`, [leader.id, member.id], [leader.id])
+
+  // 负责人建两个频道：默认顺序是「综合」在前，然后 a-dev、b-design
+  const api = await apiDevice()
+  await api.login(leader.email, leader.password)
+  for (const name of ['b-design', 'a-dev']) await api.post(`/api/teams/${teamId}/channels`, { name })
+  await api.dispose()
+
+  const { context, page } = await newDevice(browser)
+  await signInThroughUi(page, leader.email, leader.password)
+  await page.goto(`/t/${teamId}`)
+
+  const list = page.getByRole('region', { name: '频道' }).getByRole('listitem')
+  const item = (name: string) => list.filter({ hasText: name })
+  const sortByName = page.getByRole('button', { name: '按名字排' })
+  await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
+  await expect(sortByName).toHaveCount(0)
+
+  // 把最下面的 b-design 拖到最上面：拿着的时候上面两个往下让开
+  await dragAbove(page, item('b-design'), item('综合'), async () => {
+    await expect(item('综合')).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, \d+(\.\d+)?\)$/)
+    await page.waitForTimeout(200)
+    await shot(page, 'channels-dragging')
+  })
+  await expect(list).toHaveText([/b-design/, /综合/, /a-dev/])
+  await expect(sortByName).toBeVisible()
+  await shot(page, 'channels-manual')
+
+  await page.reload()
+  await expect(list).toHaveText([/b-design/, /综合/, /a-dev/])
+
+  // 别人看到的还是默认顺序
+  const other = await newDevice(browser)
+  await signInThroughUi(other.page, member.email, member.password)
+  await other.page.goto(`/t/${teamId}`)
+  await expect(other.page.getByRole('region', { name: '频道' }).getByRole('listitem').first()).toHaveText(/综合/)
+  await other.context.close()
+
+  // 按名字排：回到默认顺序，按钮不见了，刷新也一样
+  await sortByName.click()
+  await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
+  await expect(sortByName).toHaveCount(0)
+  await page.reload()
+  await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
+
+  await context.close()
+})

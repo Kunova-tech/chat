@@ -60,6 +60,10 @@ final class ConversationDtos {
     record RecentOrder(List<UUID> ids) {
     }
 
+    /** channels.order 事件：这个团队的「频道」现在手动排的顺序，空数组就是回到默认顺序 */
+    record ChannelOrder(UUID teamId, List<UUID> ids) {
+    }
+
     record NotifyRequest(@NotNull @Pattern(regexp = "all|mentions|none") String level) {
     }
 

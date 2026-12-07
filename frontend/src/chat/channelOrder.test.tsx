@@ -1,0 +1,120 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation } from '../api/types'
+import i18n from '../i18n'
+import { stubViewport } from '../test/media'
+import { renderAt } from '../test/render'
+
+const channel = (id: string, name: string, patch: Partial<Conversation> = {}): Conversation => ({
+  id,
+  teamId: 't1',
+  type: 'channel',
+  name,
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 1,
+  lastReadSeq: 1,
+  unreadCount: 0,
+  lastMessageAt: null,
+  memberIds: ['u1'],
+  mentionCount: 0,
+  pinned: false,
+  pinPosition: null,
+  recentPosition: null,
+  notifyLevel: 'all',
+  postPolicy: 'everyone',
+  ...patch,
+})
+
+// 默认顺序：综合（默认频道）在前，其余按名字
+const channels = [channel('c2', 'b-design'), channel('c1', '综合', { isDefault: true }), channel('c3', 'a-dev')]
+
+function open(seed?: (server: Conversation[]) => void) {
+  const server = channels.map((c) => ({ ...c }))
+  seed?.(server)
+  const handler = (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (url === '/api/me') {
+      return {
+        status: 200,
+        body: {
+          id: 'u1',
+          email: 'ana@kunzz.example',
+          displayName: 'Ana',
+          companyName: 'K',
+          role: 'employee',
+          locale: 'zh-CN',
+          theme: 'system',
+          policyAccepted: true,
+          avatarUrl: null,
+        },
+      }
+    }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: 'member', memberCount: 1 }] }
+    if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: server }
+    if (url.startsWith('/api/teams/t1/members')) return { status: 200, body: [] }
+    if (url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/teams/t1/channel-order') {
+      // 学服务器：整份顺序编成 1..n，别的清空；DELETE 全清
+      const ids = method === 'PUT' ? (JSON.parse(init!.body as string) as { ids: string[] }).ids : []
+      for (const c of server) {
+        const i = ids.indexOf(c.id)
+        Object.assign(c, i >= 0 ? { recentPosition: i + 1, pinned: false, pinPosition: null } : { recentPosition: null })
+      }
+      return { status: 204 }
+    }
+    if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+  return renderAt('/t/t1/c/c1', handler)
+}
+
+const names = () =>
+  Array.from(document.querySelectorAll('.convo-list .convo-name')).map((n) => n.firstChild?.textContent ?? '')
+
+describe('team channels: each person orders their own', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('moving a channel down saves the whole order for this team, and Sort by name goes back', async () => {
+    const { fetchMock } = open()
+    await screen.findByRole('link', { name: /a-dev/ })
+    await waitFor(() => expect(names()).toEqual(['综合', 'a-dev', 'b-design']))
+    expect(screen.queryByRole('button', { name: '按名字排' })).not.toBeInTheDocument()
+
+    fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '上移' })).toBeDisabled()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '下移' }))
+
+    await waitFor(() => expect(names()).toEqual(['a-dev', '综合', 'b-design']))
+    const calls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teams/t1/channel-order').map(([, init]) => init as RequestInit)
+    await waitFor(() => expect(calls()).toHaveLength(1))
+    expect(calls()[0].method).toBe('PUT')
+    expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['c3', 'c1', 'c2'] })
+
+    fireEvent.click(await screen.findByRole('button', { name: '按名字排' }))
+    await waitFor(() => expect(names()).toEqual(['综合', 'a-dev', 'b-design']))
+    await waitFor(() => expect(calls()).toHaveLength(2))
+    expect(calls()[1].method).toBe('DELETE')
+    expect(screen.queryByRole('button', { name: '按名字排' })).not.toBeInTheDocument()
+  })
+
+  it('shows the saved order; a new channel without a position goes on top', async () => {
+    open((server) => {
+      Object.assign(server.find((c) => c.id === 'c2')!, { recentPosition: 1 })
+      Object.assign(server.find((c) => c.id === 'c1')!, { recentPosition: 2 })
+    })
+    await screen.findByRole('link', { name: /a-dev/ })
+    await waitFor(() => expect(names()).toEqual(['a-dev', 'b-design', '综合']))
+    expect(screen.getByRole('button', { name: '按名字排' })).toBeInTheDocument()
+  })
+})

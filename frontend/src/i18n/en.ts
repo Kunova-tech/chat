@@ -383,6 +383,7 @@ export const en: Messages = {
     unpin: 'Unpin',
     pinMoveFailed: "Couldn't save; order restored",
     pinDropHere: 'Drop here to pin',
+    sortByName: 'Sort by name',
     menuMoveUp: 'Move up',
     menuMoveDown: 'Move down',
     menuPin: 'Pin',

@@ -10,6 +10,26 @@ export const presenceKey = ['presence'] as const
 /** 会话放在哪份列表缓存里：频道在团队的列表里，私聊和小群在聊天列表里 */
 export const listKeyOf = (teamId: string | null) => (teamId ? conversationsKey(teamId) : chatsKey)
 
+/** 下面那一组的手动顺序存在哪：聊天的「最近」，或者一个团队的「频道」 */
+const listOrderPath = (teamId: string | null) => (teamId ? `/api/teams/${teamId}/channel-order` : '/api/chats/recent-order')
+
+/** 下面那一组照这个顺序手动排（从上到下的 id）；列表里置顶的会被取消置顶 */
+export const saveListOrder = (teamId: string | null, ids: string[]) => put<void>(listOrderPath(teamId), { ids })
+
+/** 下面那一组回到默认顺序（「最近」按时间，「频道」默认频道在前、其余按名字） */
+export const clearListOrder = (teamId: string | null) => del(listOrderPath(teamId))
+
+/** 照这份顺序改缓存：列表里的编成 1..n（顺便取消置顶），这份列表里别的清空；空数组就是回到默认顺序 */
+export function applyListOrder(client: QueryClient, teamId: string | null, ids: string[]) {
+  client.setQueryData<Conversation[]>(listKeyOf(teamId), (list) =>
+    list?.map((c) => {
+      const i = ids.indexOf(c.id)
+      if (i >= 0) return { ...c, pinned: false, pinPosition: null, recentPosition: i + 1 }
+      return c.recentPosition == null ? c : { ...c, recentPosition: null }
+    }),
+  )
+}
+
 /** 会话在站内的地址：频道 /t/{团队}/c/{会话}，聊天 /chat/c/{会话} */
 export const conversationPath = (c: Pick<Conversation, 'id' | 'teamId'>) =>
   c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
@@ -65,7 +85,12 @@ export function conversationLists(client: QueryClient) {
 export function upsertConversation(client: QueryClient, conversation: Conversation) {
   client.setQueryData<Conversation[]>(listKeyOf(conversation.teamId), (list) => {
     if (!list) return list
+    const old = list.find((c) => c.id === conversation.id)
     const rest = list.filter((c) => c.id !== conversation.id)
+    // 推送可能比刚拉到的列表旧（新聊天的第一条消息先到、引起重新拉取，建聊天的推送后到）：最新消息只往前走，不退回去
+    if (old && old.lastSeq > conversation.lastSeq) {
+      return [...rest, { ...conversation, lastSeq: old.lastSeq, lastMessageAt: old.lastMessageAt }]
+    }
     return [...rest, conversation]
   })
 }

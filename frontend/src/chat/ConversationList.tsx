@@ -37,12 +37,12 @@ import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
-import { byChannelOrder, canCreateChannel, CHAT_FILTERS, sortRecent, type ChatFilter } from './listRules'
+import { canCreateChannel, CHAT_FILTERS, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
-import { byPinPosition, useMovePinned, useRecentOrder, useUnpin } from './pinnedOrder'
+import { byPinPosition, useListOrder, useMovePinned, useUnpin } from './pinnedOrder'
 
 /** 页面别处（比如「聊天」首页的空白提示）要打开「新聊天」时发这个事件，侧栏的聊天列表接住 */
 export const NEW_CHAT_EVENT = 'chat:new-chat'
@@ -56,18 +56,27 @@ export function ConversationList({ team }: { team: Team }) {
   const all = conversations.data ?? []
   // 置顶的单独放最上面，下面的分组里就不再出现
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
-  const channels = all
-    .filter((c) => !c.pinned && c.type === 'channel')
-    .sort(byChannelOrder)
+  // 手动排过（每个人自己的顺序）就按排的，没排过默认频道在前、其余按名字
+  const manual = isManuallyOrdered(all)
+  const channels = sortChannels(
+    all.filter((c) => !c.pinned && c.type === 'channel'),
+    manual,
+  )
+  const channelOrder = useListOrder(team.id)
 
   return (
     <div className="convo-list">
-      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={channels}>
+      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={channels} restOrderable manual={manual}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy="channels-heading">
           <div className="convo-section-head">
             <h2 id="channels-heading">{t('chat.channels')}</h2>
             <span className="convo-section-actions">
+              {manual && (
+                <button type="button" className="convo-sort-reset" onClick={channelOrder.clear}>
+                  {t('chat.sortByName')}
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-button icon-button-small"
@@ -90,11 +99,9 @@ export function ConversationList({ team }: { team: Team }) {
               )}
             </span>
           </div>
-          <ul>
-            {channels.map((c) => (
-              <ConversationItem key={c.id} conversation={c} />
-            ))}
-          </ul>
+          <SortableContext items={channels.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+            <RestList list={channels} />
+          </SortableContext>
         </DropZone>
       </PinnedDnd>
 
@@ -119,14 +126,14 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   const shown = mobile ? all.filter(CHAT_FILTERS[filter]) : all
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)
   // 手动排过「最近」（随便哪个聊天有位置）就按排的顺序，没排过按时间
-  const manual = all.some((c) => c.recentPosition != null)
+  const manual = isManuallyOrdered(all)
   const list = sortRecent(
     shown.filter((c) => !c.pinned),
     manual,
   )
   // 筛选时只显示一部分，拖了顺序说不清：只有「全部」能拖着排「最近」
   const orderable = !mobile || filter === 'all'
-  const recentOrder = useRecentOrder()
+  const recentOrder = useListOrder(null)
 
   useEffect(() => {
     if (!listenForNew) return
@@ -263,8 +270,8 @@ const DndStateContext = createContext<DndState | null>(null)
 
 /**
  * 包住「置顶」和下面那一组（「最近」或「频道」）：置顶的项可以拖着换位置，别的项拖进置顶就是置顶，置顶的拖出去就是取消置顶。
- * 「聊天」页的「最近」也能拖着排（restOrderable），排过一次（manual）以后，置顶的拖下去落在松手的位置；
- * 没排过时拖下去只是取消置顶，照旧按时间排。团队的「频道」自己不换位置。鼠标拖动要先移 5px（免得点一下变拖动），触屏长按 300ms（拿起时震一下），键盘空格拿起、空格放下。
+ * 「聊天」页的「最近」、团队的「频道」也能拖着排（restOrderable，每个人自己的顺序），排过一次（manual）以后，
+ * 置顶的拖下去落在松手的位置；没排过时拖下去只是取消置顶，照旧按默认顺序。鼠标拖动要先移 5px（免得点一下变拖动），触屏长按 300ms（拿起时震一下），键盘空格拿起、空格放下。
  * 拿起的那一项浮起来跟着手走（阴影、略放大、不透明），别的项平滑让开、空出它会落下的位置，看得出放下后的样子，不再画落点线。
  * 没用 dnd-kit 的 DragOverlay：手机上长按拿起、松手以后，下一次长按就拿不起来了（e2e 的触屏测试能复现）。
  */
@@ -328,7 +335,7 @@ function PinnedDnd({
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const move = useMovePinned(teamId, onError)
   const unpin = useUnpin(teamId, onError)
-  const recentOrder = useRecentOrder(onError)
+  const recentOrder = useListOrder(teamId, onError)
 
   const sensors = useSensors(
     // 鼠标和触屏分开配：用 PointerSensor 的话触屏的 pointerdown 先被它拿走，TouchSensor 就永远不会启动

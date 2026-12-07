@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { meKey } from '../api/account'
 import {
+  applyListOrder,
   conversationKey,
   dropConversation,
   findConversation,
@@ -15,7 +16,6 @@ import {
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
 import { callKey } from '../api/calls'
-import { applyRecentOrder } from '../api/chats'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
@@ -207,7 +207,11 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       return
     case 'chats.order':
       // 自己在别的设备上给「最近」排了顺序（或者回到按时间排）
-      applyRecentOrder(queryClient, event.data.ids)
+      applyListOrder(queryClient, null, event.data.ids)
+      return
+    case 'channels.order':
+      // 自己在别的设备上给一个团队的「频道」排了顺序（或者回到默认顺序）
+      applyListOrder(queryClient, event.data.teamId, event.data.ids)
       return
     case 'conversation.removed':
       dropConversation(queryClient, event.conversationId)

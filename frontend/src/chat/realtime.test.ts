@@ -118,6 +118,14 @@ describe('company chats in realtime', () => {
     expect(qc.getQueryData<{ id: string }[]>(['chats'])).toEqual([])
   })
 
+  it('an older conversation.added does not take back the latest message time a refetch already brought', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...chat, lastSeq: 1, lastMessageAt: '2026-12-07T08:00:00Z', unreadCount: 1 }])
+    handle(qc, 'u1', { type: 'conversation.added', conversationId: 'd1', seq: null, occurredAt: '2026-12-07T07:59:00Z', data: chat })
+    const [c] = qc.getQueryData<(typeof chat & { lastSeq: number; lastMessageAt: string | null })[]>(['chats'])!
+    expect([c.lastSeq, c.lastMessageAt]).toEqual([1, '2026-12-07T08:00:00Z'])
+  })
+
   it('chats.order from another device sets the Recent positions, unpins listed ones and clears the rest', () => {
     const qc = new QueryClient()
     qc.setQueryData(['chats'], [
@@ -143,6 +151,34 @@ describe('company chats in realtime', () => {
       ['b', false, null],
       ['c', false, null],
     ])
+  })
+
+  it('channels.order from another device orders that team\'s channels only', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...chat, id: 'x', recentPosition: 1 }])
+    qc.setQueryData(['teams', 't1', 'conversations'], [
+      { ...chat, id: 'a', teamId: 't1', pinned: true, pinPosition: 1 },
+      { ...chat, id: 'b', teamId: 't1', recentPosition: 3 },
+    ])
+    const order = (ids: string[]) =>
+      handle(qc, 'u1', {
+        type: 'channels.order', conversationId: null, seq: null, occurredAt: '2026-12-07T08:00:00Z', data: { teamId: 't1', ids },
+      })
+    const state = () =>
+      qc.getQueryData<(typeof chat)[]>(['teams', 't1', 'conversations'])?.map((c) => [c.id, c.pinned, c.recentPosition] as const)
+
+    order(['a'])
+    expect(state()).toEqual([
+      ['a', false, 1],
+      ['b', false, null],
+    ])
+    order([])
+    expect(state()).toEqual([
+      ['a', false, null],
+      ['b', false, null],
+    ])
+    // 聊天的「最近」不受影响
+    expect(qc.getQueryData<(typeof chat)[]>(['chats'])?.[0].recentPosition).toBe(1)
   })
 
   it('team.updated refetches the team list, its members and the admin team list', () => {

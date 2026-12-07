@@ -10,7 +10,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useRailUnread } from '../app/useRailUnread'
 import { ConversationItem } from '../chat/ConversationList'
 import { BrowseChannelsDialog, NewChannelDialog } from '../chat/dialogs'
-import { byChannelOrder, canCreateChannel } from '../chat/listRules'
+import { canCreateChannel, isManuallyOrdered, sortChannels } from '../chat/listRules'
 import { byPinPosition } from '../chat/pinnedOrder'
 import { teamInitials } from '../lib/format'
 import { ChevronDownIcon, CompassIcon, MoreIcon, PlusIcon, ShieldIcon, UsersIcon } from '../ui/icons'
@@ -107,12 +107,15 @@ function TeamSection({ team, unread, expanded, onToggle }: { team: Team; unread:
   )
 }
 
-/** 一个团队的频道：置顶的在最前面（带图钉），然后默认频道，其余按名字 */
+/** 一个团队的频道：置顶的在最前面（带图钉），然后照自己排的顺序（没排过默认频道在前，其余按名字）。这里不能拖，要排在电脑上排 */
 function TeamChannels({ team, id }: { team: Team; id: string }) {
   const conversations = useConversations(team.id)
   const all = (conversations.data ?? []).filter((c) => c.type === 'channel')
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
-  const rest = all.filter((c) => !c.pinned).sort(byChannelOrder)
+  const rest = sortChannels(
+    all.filter((c) => !c.pinned),
+    isManuallyOrdered(all),
+  )
   return (
     <ul className="convo-list team-channels" id={id}>
       {pinned.map((c) => (

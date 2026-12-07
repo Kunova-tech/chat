@@ -199,18 +199,54 @@ class ConversationService implements ChannelPosting {
             }
             throw notFound();
         }
-        var unpinned = conversations.setRecentOrder(userId, ids);
-        for (var id : unpinned) {
-            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", id, null, get(id, userId)));
-        }
+        pushUnpinned(userId, conversations.setListOrder(userId, null, ids));
         pusher.push(List.of(userId), RealtimeEvent.of("chats.order", null, null, new ConversationDtos.RecentOrder(ids)));
     }
 
-    /** 「最近」回到按时间排；本来就是就什么都不做。 */
+    /** 「最近」回到按时间排（团队的频道顺序不动）；本来就是就什么都不做。 */
     @Transactional
     void clearRecentOrder(UUID userId) {
-        if (conversations.clearRecentOrder(userId)) {
+        if (conversations.clearListOrder(userId, null)) {
             pusher.push(List.of(userId), RealtimeEvent.of("chats.order", null, null, new ConversationDtos.RecentOrder(List.of())));
+        }
+    }
+
+    /**
+     * 这个团队的「频道」按这个顺序手动排（只影响自己）。不在团队 404；每个都要是这个团队里我加入了的频道：
+     * 聊天、重复 400，别的（没加入的、别的团队的、不存在的）404。列表里置顶的顺便取消置顶。通知自己的所有设备（channels.order）。
+     */
+    @Transactional
+    void setChannelOrder(UUID userId, UUID teamId, List<UUID> ids) {
+        requireTeamRole(teamId, userId);
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_channel_order", "ids must not repeat");
+        }
+        var channels = new java.util.HashSet<>(conversations.channelsOfTeamAmong(userId, teamId, ids));
+        if (channels.size() != ids.size()) {
+            if (!conversations.chatsAmong(userId, ids).isEmpty()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_channel_order", "only channels can be ordered");
+            }
+            throw notFound();
+        }
+        pushUnpinned(userId, conversations.setListOrder(userId, teamId, ids));
+        pusher.push(List.of(userId),
+            RealtimeEvent.of("channels.order", null, null, new ConversationDtos.ChannelOrder(teamId, ids)));
+    }
+
+    /** 这个团队的「频道」回到默认顺序；本来就是就什么都不做。 */
+    @Transactional
+    void clearChannelOrder(UUID userId, UUID teamId) {
+        requireTeamRole(teamId, userId);
+        if (conversations.clearListOrder(userId, teamId)) {
+            pusher.push(List.of(userId),
+                RealtimeEvent.of("channels.order", null, null, new ConversationDtos.ChannelOrder(teamId, List.of())));
+        }
+    }
+
+    /** 排顺序时顺便取消了置顶的会话：各发一个 conversation.updated 给自己的设备 */
+    private void pushUnpinned(UUID userId, List<UUID> unpinned) {
+        for (var id : unpinned) {
+            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", id, null, get(id, userId)));
         }
     }
 

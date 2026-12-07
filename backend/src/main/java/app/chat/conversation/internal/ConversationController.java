@@ -154,6 +154,19 @@ class ConversationController {
         conversations.clearRecentOrder(user.id());
     }
 
+    @PutMapping("/api/teams/{teamId}/channel-order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setChannelOrder(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
+                         @Valid @RequestBody RecentOrderRequest body) {
+        conversations.setChannelOrder(user.id(), teamId, body.ids());
+    }
+
+    @DeleteMapping("/api/teams/{teamId}/channel-order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void clearChannelOrder(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId) {
+        conversations.clearChannelOrder(user.id(), teamId);
+    }
+
     @PutMapping("/api/conversations/{conversationId}/notifications")
     Conversation notifications(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                @Valid @RequestBody NotifyRequest body) {
