@@ -69,7 +69,11 @@ export interface Conversation {
   pinPosition: number | null
   /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道只在 @ 时提醒） */
   notifyLevel: NotifyLevel
+  /** 谁能发消息：everyone 所有成员；leaders 公告模式，只有负责人（团队负责人和在团队里的公司管理员）。私聊和小群总是 everyone */
+  postPolicy: PostPolicy
 }
+
+export type PostPolicy = 'everyone' | 'leaders'
 
 export type NotifyLevel = 'all' | 'mentions' | 'none'
 
@@ -156,7 +160,7 @@ export interface Message {
   createdAt: string
   /** 通话记录；普通消息是 null（旧数据里可能没有这个字段） */
   call?: CallInfo | null
-  /** 系统消息（改群名）才有；body 是空的，senderId 是操作的人。普通消息是 null 或没有这个字段 */
+  /** 系统消息（改群名、改频道、成员进出）才有；body 是空的，senderId 是操作的人（成员进出时就是那个人）。普通消息是 null 或没有这个字段 */
   systemEvent?: SystemEvent | null
 }
 
@@ -192,7 +196,13 @@ export interface ActiveCall {
   participantIds: string[]
 }
 
-export type SystemEvent = { type: 'renamed'; name: string | null }
+/** 按 type 分开画；以后可能加新的 type，不认识的不显示 */
+export type SystemEvent =
+  | { type: 'renamed'; name: string | null }
+  | { type: 'channel_renamed'; name: string | null }
+  | { type: 'topic_changed'; name: null }
+  | { type: 'post_policy_changed'; name: null; postPolicy: PostPolicy }
+  | { type: 'member_joined' | 'member_left'; name: null; userId: string }
 
 export interface MessagePage {
   messages: Message[]
@@ -210,6 +220,13 @@ export type RealtimeEvent =
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'conversation.renamed'; conversationId: string; seq: null; occurredAt: string; data: { name: string | null } }
+  | {
+      type: 'conversation.changed'
+      conversationId: string
+      seq: null
+      occurredAt: string
+      data: { name: string | null; topic: string | null; postPolicy: PostPolicy }
+    }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | { type: 'presence.changed'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; online: boolean } }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } }

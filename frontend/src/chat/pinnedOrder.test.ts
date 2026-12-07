@@ -23,6 +23,7 @@ const conv = (id: string, pinPosition: number | null): Conversation => ({
   pinned: pinPosition !== null,
   pinPosition,
   notifyLevel: 'all',
+  postPolicy: 'everyone',
 })
 
 const initial = () => [conv('a', 1), conv('b', 2), conv('c', 3), conv('d', null)]

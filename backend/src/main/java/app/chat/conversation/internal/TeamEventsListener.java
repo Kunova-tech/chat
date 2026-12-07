@@ -13,9 +13,11 @@ import org.springframework.stereotype.Component;
 class TeamEventsListener {
 
     private final ConversationService conversations;
+    private final MessageService messages;
 
-    TeamEventsListener(ConversationService conversations) {
+    TeamEventsListener(ConversationService conversations, MessageService messages) {
         this.conversations = conversations;
+        this.messages = messages;
     }
 
     @EventListener
@@ -26,11 +28,16 @@ class TeamEventsListener {
     @EventListener
     void on(MemberJoined event) {
         conversations.memberJoined(event.teamId(), event.userId());
+        // 先加进默认频道再写提示，新人自己也看得到；建团队时一起加的人不写
+        if (!event.onCreate()) {
+            messages.postMemberLine(event.teamId(), event.userId(), "member_joined");
+        }
     }
 
     @EventListener
     void on(MemberRemoved event) {
         conversations.memberRemoved(event.teamId(), event.userId());
+        messages.postMemberLine(event.teamId(), event.userId(), "member_left");
     }
 
     @EventListener

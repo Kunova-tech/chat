@@ -2,6 +2,8 @@ package app.chat.conversation.internal;
 
 import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents.MessagePosted;
+import app.chat.conversation.internal.ConversationDtos.ChannelChanged;
+import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
@@ -84,6 +86,7 @@ class MessageService {
             return tx.execute(status -> {
                 var conversation = conversations.requireMember(conversationId, senderId);
                 conversations.requireRecipientActive(conversation, senderId);
+                requireCanPost(conversation, senderId);
                 if (replyToId != null) {
                     var original = messages.findById(replyToId)
                         .filter(r -> r.conversationId().equals(conversationId))
@@ -143,6 +146,72 @@ class MessageService {
             pusher.push(members, RealtimeEvent.of("message.created", conversationId, seq, view(row)));
             return conversations.get(conversationId, userId);
         });
+    }
+
+    /**
+     * 改频道设置（名字、说明、公告模式），只有负责人能改。每改一项留一条系统消息，按名字 → 说明 → 公告模式的顺序；
+     * 值没变的项不写、不占号。有变化时最后给频道所有成员推 conversation.changed。和别的频道重名 409。
+     */
+    Conversation updateChannel(UUID conversationId, UUID userId, ChannelSettings settings) {
+        try {
+            return tx.execute(status -> {
+                var found = conversations.requireMember(conversationId, userId);
+                if (!found.isChannel()) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel",
+                        "Only channels have these settings");
+                }
+                conversations.requireLeader(found.teamId(), userId);
+                messages.lockConversation(conversationId);
+                var current = conversations.requireMember(conversationId, userId);
+                var changes = new ArrayList<SystemEvent>();
+                if (settings.name() != null && !settings.name().equals(current.name())) {
+                    conversationRows.setName(conversationId, settings.name());
+                    changes.add(new SystemEvent("channel_renamed", settings.name()));
+                }
+                if (settings.hasTopic() && !Objects.equals(settings.topic(), current.topic())) {
+                    conversationRows.setTopic(conversationId, settings.topic());
+                    changes.add(new SystemEvent("topic_changed", null));
+                }
+                if (settings.postPolicy() != null && !settings.postPolicy().equals(current.postPolicy())) {
+                    conversationRows.setPostPolicy(conversationId, settings.postPolicy());
+                    changes.add(new SystemEvent("post_policy_changed", null, settings.postPolicy()));
+                }
+                if (changes.isEmpty()) {
+                    return conversations.get(conversationId, userId);
+                }
+                var members = conversationRows.memberIds(conversationId);
+                for (var change : changes) {
+                    postSystemLine(current.teamId(), conversationId, userId, change, members);
+                }
+                var result = conversations.get(conversationId, userId);
+                pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
+                    new ChannelChanged(result.name(), result.topic(), result.postPolicy())));
+                return result;
+            });
+        } catch (DuplicateKeyException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "channel_name_taken", "A channel with this name exists");
+        }
+    }
+
+    /** 留一条系统消息并推给 members：取号、写库、推 message.created。要在已经锁了会话的事务里调。 */
+    private void postSystemLine(UUID teamId, UUID conversationId, UUID senderId, SystemEvent event,
+                                Collection<UUID> members) {
+        long seq = messages.nextSeq(conversationId);
+        var row = messages.insert(teamId, conversationId, seq, senderId, UUID.randomUUID(), "", null, false, event);
+        pusher.push(members, RealtimeEvent.of("message.created", conversationId, seq, view(row)));
+    }
+
+    /**
+     * 有人加入或离开团队，在团队的默认频道留一条系统消息（type 是 member_joined 或 member_left，发送人是那个成员本人）。
+     * 在团队模块的事务里调用：加入时人已经在默认频道里，离开时已经移出，所以推给的是现在频道里的人。
+     * 没有默认频道（比如团队刚建）就什么都不做。
+     */
+    void postMemberLine(UUID teamId, UUID memberId, String type) {
+        conversationRows.defaultChannel(teamId).ifPresent(channelId -> tx.executeWithoutResult(status -> {
+            messages.lockConversation(channelId);
+            postSystemLine(teamId, channelId, memberId, SystemEvent.member(type, memberId),
+                conversationRows.memberIds(channelId));
+        }));
     }
 
     /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。 */
@@ -312,10 +381,18 @@ class MessageService {
         return new SendResult(view(row), false);
     }
 
-    /** 系统消息（小群改名）不能回复、编辑、撤回、加表情 */
+    /** 系统消息（小群改名、频道设置变化）不能回复、编辑、撤回、加表情 */
     private static void requireNotSystem(MessageRow row) {
         if (row.systemEvent() != null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "system_message", "System messages can't be changed or replied to");
+        }
+    }
+
+    /** 公告模式（post_policy = leaders）的频道里只有负责人能发消息（回复也算），别人 403；表情不受影响。 */
+    private void requireCanPost(ConversationRow conversation, UUID senderId) {
+        if (conversation.isChannel() && "leaders".equals(conversation.postPolicy())
+            && !conversations.isLeader(conversation.teamId(), senderId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "announcement_only", "Only team leaders can post here");
         }
     }
 

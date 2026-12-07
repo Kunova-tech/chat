@@ -43,6 +43,7 @@ const dm = (id: string, other: string, patch: Partial<Conversation> = {}): Conve
   pinned: false,
   pinPosition: null,
   notifyLevel: 'all',
+  postPolicy: 'everyone',
   ...patch,
 })
 

@@ -32,7 +32,7 @@
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。小群改名的系统消息也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改名的人；系统消息不触发 `notification` 和浏览器推送 |
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
 | `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
 | `read.updated` | 自己在某台设备上读到某处 | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道） | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
@@ -42,6 +42,7 @@
 | `team.removed` | 被管理员移出团队，或团队被管理员删除 | 被移出的人；团队被删时是团队的所有成员 | 无 / 无 | `{ "teamId": "…" }`，前端据此刷新团队列表，正在看这个团队的人跳回「聊天」 |
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
 | `conversation.renamed` | 小群改名或清除名字（名字没变不发）。紧接着还有一条 `message.created`（系统消息） | 会话所有成员（包括改名的人的其他设备） | 有 / 无 | `{ "name": "项目组" }`，清除时 `name` 是 `null` |
+| `conversation.changed` | 负责人改了频道的名字、说明或公告模式（`PATCH /api/conversations/{id}`，都没变不发）。之前每改一项先有一条 `message.created`（系统消息） | 频道所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders" }`，改完之后的三项；没有说明时 `topic` 是 `null` |
 | `presence.changed` | 有人上线或下线（第一个连接建立、最后一个连接断开） | 全公司的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "online": true }` |
 | `user.updated` | 改名或换头像时发：管理员改了某人的名字（名字自己不能改），或者有人换了、删了头像照片（自己删或管理员删） | 全公司的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}" }`，没有照片时 `avatarUrl` 是 `null` |
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |

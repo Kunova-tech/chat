@@ -9,6 +9,7 @@ import { conversationPath, conversationsKey, useConversationList } from '../api/
 import { useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { addFiles } from '../chat/attachmentDrafts'
+import { canCreateChannel } from '../chat/listRules'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '../chat/names'
 import { textDrafts } from '../chat/textDrafts'
 import { Avatar } from '../ui/Avatar'
@@ -46,6 +47,7 @@ export function SharePage() {
     })),
   })
   const teamName = new Map(teams.map((team) => [team.id, team.name]))
+  const teamById = new Map(teams.map((team) => [team.id, team]))
 
   if (error) return <ErrorNotice error={error} />
   if (!shared || !me) return null
@@ -54,6 +56,12 @@ export function SharePage() {
 
   const words = query.trim().toLocaleLowerCase()
   const rows = [...myChats, ...teamLists.flatMap((q) => q.data ?? [])]
+    // 公告模式的频道只有负责人能发：我不是负责人就不列出来（选了也发不出去）
+    .filter((c) => {
+      if (c.type !== 'channel' || c.postPolicy !== 'leaders') return true
+      const team = c.teamId ? teamById.get(c.teamId) : undefined
+      return !!team && canCreateChannel(team, me.role)
+    })
     .map((c) => ({ conversation: c, title: conversationTitle(c, members, me.id, t) }))
     .filter((row) => !words || row.title.toLocaleLowerCase().includes(words))
     .sort((a, b) => (b.conversation.lastMessageAt ?? '').localeCompare(a.conversation.lastMessageAt ?? ''))

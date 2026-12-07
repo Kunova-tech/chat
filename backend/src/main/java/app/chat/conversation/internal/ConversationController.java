@@ -1,6 +1,7 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.internal.ConversationDtos.AddMembersRequest;
+import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.CreateChannelRequest;
 import app.chat.conversation.internal.ConversationDtos.DirectRequest;
@@ -16,6 +17,7 @@ import app.chat.conversation.internal.ConversationDtos.SendRequest;
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -85,6 +87,16 @@ class ConversationController {
     @GetMapping("/api/conversations/{conversationId}")
     Conversation get(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
         return conversations.get(conversationId, user.id());
+    }
+
+    /**
+     * 改频道设置（名字、说明、公告模式），只改带了的字段。要分清 topic「没带」和「带了 null」，
+     * 所以按原始 JSON 读，在 ChannelSettings.from 里检查。
+     */
+    @PatchMapping("/api/conversations/{conversationId}")
+    Conversation updateChannel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                               @RequestBody Map<String, Object> body) {
+        return messages.updateChannel(conversationId, user.id(), ChannelSettings.from(body));
     }
 
     @PostMapping("/api/conversations/{conversationId}/join")

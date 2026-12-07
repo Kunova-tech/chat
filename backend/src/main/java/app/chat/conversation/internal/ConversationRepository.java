@@ -21,7 +21,7 @@ class ConversationRepository implements ConversationAccess {
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
-                           String notifyLevel) {
+                           String notifyLevel, String postPolicy) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -46,7 +46,7 @@ class ConversationRepository implements ConversationAccess {
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
                coalesce(m.pinned, false) AS pinned, m.pin_position,
-               coalesce(m.notify_level, 'all') AS notify_level
+               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -215,10 +215,22 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).update();
     }
 
-    /** 小群改名；name 为空表示清除。 */
+    /** 小群或频道改名；小群的 name 为空表示清除（频道一定有名字，由调用方保证）。 */
     void setName(UUID conversationId, String name) {
         jdbc.sql("UPDATE conversations SET name = :name, updated_at = now() WHERE id = :c")
             .param("c", conversationId).param("name", name).update();
+    }
+
+    /** 频道说明；null 表示清空。 */
+    void setTopic(UUID conversationId, String topic) {
+        jdbc.sql("UPDATE conversations SET topic = :topic, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("topic", topic).update();
+    }
+
+    /** 公告模式：everyone 或 leaders。 */
+    void setPostPolicy(UUID conversationId, String postPolicy) {
+        jdbc.sql("UPDATE conversations SET post_policy = :policy, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("policy", postPolicy).update();
     }
 
     /** 已经是成员时返回 false。聊天（私聊、小群）没有团队，teamId 为 null。 */
@@ -323,6 +335,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getLong("mention_count"),
             rs.getBoolean("pinned"),
             rs.getObject("pin_position", Double.class),
-            rs.getString("notify_level"));
+            rs.getString("notify_level"),
+            rs.getString("post_policy"));
     }
 }

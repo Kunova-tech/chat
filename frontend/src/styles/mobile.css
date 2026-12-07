@@ -23,6 +23,11 @@
   padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
+/* 输入框换成一行说明时（停用的账号、公告模式）也别被底部横条挡住 */
+.app-mobile-conversation .convo-inactive {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+
 .app.app-mobile-conversation {
   grid-template-rows: minmax(0, 1fr);
 }

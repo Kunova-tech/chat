@@ -35,9 +35,11 @@ interface Props {
   title: string
   /** 会话里的人（usePeopleMap 查好的，和标题、输入框用同一份） */
   members: MemberMap
+  /** 我能在这里发消息（公告模式下的成员不能）：不能时消息上没有「回复」 */
+  canPost?: boolean
 }
 
-export function MessageList({ conversation: c, title, members }: Props) {
+export function MessageList({ conversation: c, title, members, canPost = true }: Props) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
@@ -266,6 +268,7 @@ export function MessageList({ conversation: c, title, members }: Props) {
         active={activeId === m.id}
         onActivate={setActiveId}
         conversationType={c.type}
+        canReply={canPost}
       />,
     )
     previous = m

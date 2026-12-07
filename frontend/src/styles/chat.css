@@ -449,7 +449,7 @@
   cursor: pointer;
 }
 
-/* 和停用的人的私聊：输入框的位置换成一行说明 */
+/* 和停用的人的私聊、公告模式下的成员：输入框的位置换成一行说明 */
 .convo-inactive {
   max-width: 880px;
   width: 100%;
@@ -1759,6 +1759,46 @@
   gap: 10px;
   max-width: 100%;
   margin-top: 8px;
+}
+
+/* 频道信息：名字、说明，保存按钮靠右；下面一条线隔开公告模式开关（拨了马上生效） */
+.channel-info-save {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.channel-info-policy {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* 成员只读看：名字和说明是别人写的，长了换行（.name-wrap） */
+.channel-info-view {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.channel-info-view dt {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--mist);
+}
+
+.channel-info-view dd {
+  margin: 0 0 10px;
+}
+
+.channel-info-empty {
+  color: var(--slate);
+}
+
+.channel-info-view + .channel-info-policy {
+  margin-top: 6px;
 }
 
 /* 群信息：改名一行，下面是成员 */

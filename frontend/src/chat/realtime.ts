@@ -171,6 +171,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.renamed':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name: event.data.name }))
       return
+    case 'conversation.changed': {
+      // 负责人改了频道的名字、说明或公告模式：标题、说明、输入框马上跟着变
+      const { name, topic, postPolicy } = event.data
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name, topic, postPolicy }))
+      return
+    }
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
       return

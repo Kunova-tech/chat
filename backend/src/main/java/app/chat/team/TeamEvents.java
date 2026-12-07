@@ -16,8 +16,11 @@ public final class TeamEvents {
     public record TeamCreated(UUID teamId, UUID creatorId, String creatorLocale) {
     }
 
-    /** 有人加入团队（建团队时给的成员、负责人也算）。 */
-    public record MemberJoined(UUID teamId, UUID userId, Role role) {
+    /**
+     * 有人加入团队（建团队时给的成员、负责人也算）。onCreate 为 true 表示是建团队时一起加进来的，
+     * 会话模块不为他们在默认频道留「加入了」的提示。
+     */
+    public record MemberJoined(UUID teamId, UUID userId, Role role, boolean onCreate) {
     }
 
     /** 团队改了名，或者某人的角色变了：userIds 是要刷新团队信息的人。 */

@@ -46,6 +46,7 @@ const conversation = (patch: Partial<Conversation>): Conversation => ({
   pinned: false,
   pinPosition: null,
   notifyLevel: 'all',
+  postPolicy: 'everyone',
   ...patch,
 })
 
@@ -53,7 +54,11 @@ const chats = [
   conversation({ id: 'c-old', memberIds: ['u1', 'u2'], lastMessageAt: '2026-12-01T00:00:00Z' }),
   conversation({ id: 'c-new', type: 'group', name: null, memberIds: ['u1', 'u2', 'u3'], lastMessageAt: '2026-12-05T00:00:00Z' }),
 ]
-const channels = [conversation({ id: 'ch1', teamId: 't1', type: 'channel', name: 'General', lastMessageAt: '2026-12-03T00:00:00Z' })]
+const channels = [
+  conversation({ id: 'ch1', teamId: 't1', type: 'channel', name: 'General', lastMessageAt: '2026-12-03T00:00:00Z' }),
+  // 公告模式，我在这个团队只是成员：发不了，不该出现在列表里
+  conversation({ id: 'ch2', teamId: 't1', type: 'channel', name: 'Notices', postPolicy: 'leaders', lastMessageAt: '2026-12-04T00:00:00Z' }),
+]
 const people = [
   { id: 'u1', displayName: 'Ana', email: 'ana@kunzz.example', avatarUrl: null, active: true },
   { id: 'u2', displayName: 'Wang Fang', email: 'wang@kunzz.example', avatarUrl: null, active: true },
@@ -134,6 +139,13 @@ describe('分享进来', () => {
     expect(take).toHaveBeenCalledTimes(1)
     // 选好了才告诉外壳可以删掉缓存
     expect(take.finishShare).toHaveBeenCalledTimes(1)
+  })
+
+  it('不列出我发不了消息的公告频道', async () => {
+    fakeShell({ items: [{ kind: 'text', text: 'hello' }] })
+    renderAt('/share', handler)
+    expect(await screen.findByRole('button', { name: /General/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Notices/ })).not.toBeInTheDocument()
   })
 
   it('按名字搜', async () => {

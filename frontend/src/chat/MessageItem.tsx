@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
-import { REACTION_EMOJI, type Conversation, type Message, type ReplyPreview } from '../api/types'
+import { REACTION_EMOJI, type Conversation, type Message, type ReplyPreview, type SystemEvent } from '../api/types'
+import { usePeople } from '../api/users'
 import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
@@ -160,6 +161,59 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   return <>{parts}</>
 }
 
+/** 系统消息那一行字；不认识的 type（以后加的）返回 null */
+function systemText(event: SystemEvent, who: string, t: ReturnType<typeof useTranslation>['t']): string | null {
+  switch (event.type) {
+    case 'renamed':
+      return event.name ? t('chat.renamedGroup', { name: who, groupName: event.name }) : t('chat.clearedGroupName', { name: who })
+    case 'channel_renamed':
+      return t('chat.renamedChannel', { name: who, channelName: event.name ?? '' })
+    case 'topic_changed':
+      return t('chat.changedTopic', { name: who })
+    case 'post_policy_changed':
+      return event.postPolicy === 'leaders' ? t('chat.announcementOn', { name: who }) : t('chat.announcementOff', { name: who })
+    case 'member_joined':
+      return t('chat.joinedTeam', { name: who })
+    case 'member_left':
+      return t('chat.leftTeam', { name: who })
+    default:
+      return null
+  }
+}
+
+function SystemLine({ message: m, event, members, meId }: {
+  message: Message
+  event: SystemEvent
+  members: MemberMap
+  meId: string
+}) {
+  const { t, i18n } = useTranslation()
+  // 成员进出时说的是那个人（userId），别的是操作的人（senderId）
+  const personId = 'userId' in event ? event.userId : m.senderId
+  // 离开团队的人已经不在成员列表里：按 id 去问一次名字。名单还在加载时先不问，也先不显示（不然每行都闪一下「已离开的成员」）
+  const ready = members.loaded !== false
+  const known = members.has(personId)
+  const lookup = usePeople(!ready || known || personId === meId ? [] : [personId])
+  const looked = lookup.data?.find((p) => p.id === personId)
+  const who =
+    personId === meId
+      ? t('chat.youShort')
+      : known
+        ? displayName(members, personId, t)
+        : (looked?.displayName ?? t('chat.formerMember'))
+  const line = systemText(event, who, t)
+  const waiting = personId !== meId && !known && (!ready || lookup.isLoading)
+  if (!line || waiting) return null
+  return (
+    <div className="msg-system" id={`msg-${m.id}`}>
+      <span className="msg-recalled">{line}</span>
+      <time dateTime={m.createdAt} title={fullTime(m.createdAt, i18n.language)}>
+        {time(m.createdAt, i18n.language)}
+      </time>
+    </div>
+  )
+}
+
 interface ItemProps {
   message: Message
   grouped: boolean
@@ -168,9 +222,19 @@ interface ItemProps {
   onActivate: (id: string | null) => void
   /** 通话记录的字按会话类型不同（私聊里「对方已拒绝」） */
   conversationType?: Conversation['type']
+  /** 公告模式下的成员不能发消息，也就不给「回复」（回复了也发不出去） */
+  canReply?: boolean
 }
 
-export function MessageItem({ message: m, grouped, members, active, onActivate, conversationType = 'dm' }: ItemProps) {
+export function MessageItem({
+  message: m,
+  grouped,
+  members,
+  active,
+  onActivate,
+  conversationType = 'dm',
+  canReply = true,
+}: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const mine = m.senderId === me.id
@@ -203,21 +267,8 @@ export function MessageItem({ message: m, grouped, members, active, onActivate, 
     void run(() => toggleReaction(m, emoji, me.id))
   }
 
-  // 系统消息（改群名）：和撤回一样是居中一行灰字，没有操作菜单、回复和表情
-  if (m.systemEvent?.type === 'renamed') {
-    const who = mine ? t('chat.youShort') : author
-    const line = m.systemEvent.name
-      ? t('chat.renamedGroup', { name: who, groupName: m.systemEvent.name })
-      : t('chat.clearedGroupName', { name: who })
-    return (
-      <div className="msg-system" id={`msg-${m.id}`}>
-        <span className="msg-recalled">{line}</span>
-        <time dateTime={m.createdAt} title={fullTime(m.createdAt, i18n.language)}>
-          {time(m.createdAt, i18n.language)}
-        </time>
-      </div>
-    )
-  }
+  // 系统消息（改群名、改频道、成员进出）：和撤回一样是居中一行灰字，没有操作菜单、回复和表情
+  if (m.systemEvent) return <SystemLine message={m} event={m.systemEvent} members={members} meId={me.id} />
 
   // 撤回的消息不再是气泡：居中一行灰字，和普通消息、回复里的引用一眼分得开（参照微信、Teams）
   if (deleted) {
@@ -259,9 +310,11 @@ export function MessageItem({ message: m, grouped, members, active, onActivate, 
           </button>
           {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
         </div>
-        <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => startReply(m)}>
-          <ReplyIcon width={16} height={16} />
-        </button>
+        {canReply && (
+          <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => startReply(m)}>
+            <ReplyIcon width={16} height={16} />
+          </button>
+        )}
         {/* 只有附件、没有文字的消息没什么可编辑的 */}
         {mine && m.body !== '' && (
           <button type="button" className="msg-tool" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => setEditing(true)}>
