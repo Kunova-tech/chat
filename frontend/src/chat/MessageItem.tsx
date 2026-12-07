@@ -148,6 +148,20 @@ export function Quote({ conversationId, replyToId, preview, members }: {
   )
 }
 
+/** 转发来的消息上面一行小字「转发自 某某」。原来的发送人不在当前的名单里（聊天里转发别的团队的消息）时按 id 去问一次名字 */
+function ForwardedFrom({ senderId, members, meId }: { senderId: string; members: MemberMap; meId: string }) {
+  const { t } = useTranslation()
+  const known = members.has(senderId) || senderId === meId
+  const lookup = usePeople(known || members.loaded === false ? [] : [senderId])
+  const name =
+    senderId === meId
+      ? t('chat.youShort')
+      : known
+        ? displayName(members, senderId, t)
+        : (lookup.data?.find((p) => p.id === senderId)?.displayName ?? t('chat.formerMember'))
+  return <span className="msg-forwarded">{t('chat.forwardedFrom', { name })}</span>
+}
+
 /** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens） */
 export function MessageText({ body, tokens }: { body: string; tokens: Token[] }) {
   if (tokens.length === 0) return <>{body}</>
@@ -190,6 +204,10 @@ function systemText(event: SystemEvent, who: string, t: ReturnType<typeof useTra
       return t('chat.joinedTeam', { name: who })
     case 'member_left':
       return t('chat.leftTeam', { name: who })
+    case 'message_pinned':
+      return t('chat.pinnedMessage', { name: who })
+    case 'message_unpinned':
+      return t('chat.unpinnedMessage', { name: who })
     default:
       return null
   }
@@ -339,9 +357,12 @@ export function MessageItem({
       <Bubble
         id={m.id}
         quote={
-          m.replyToId ? (
-            <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
-          ) : null
+          <>
+            {m.forwardedFrom && <ForwardedFrom senderId={m.forwardedFrom.senderId} members={members} meId={me.id} />}
+            {m.replyToId && (
+              <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
+            )}
+          </>
         }
         mine={mine}
         grouped={grouped}
@@ -353,7 +374,7 @@ export function MessageItem({
         tools={tools}
         below={below}
         mentioned={mentionsMe(m, me.id)}
-        bare={!editing && m.body === '' && !m.replyToId && (m.attachments?.length ?? 0) > 0}
+        bare={!editing && m.body === '' && !m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0}
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? press : undefined}

@@ -71,6 +71,20 @@ export interface Conversation {
   notifyLevel: NotifyLevel
   /** 谁能发消息：everyone 所有成员；leaders 公告模式，只有负责人（团队负责人和在团队里的公司管理员）。私聊和小群总是 everyone */
   postPolicy: PostPolicy
+  /** 置顶在会话顶部的消息，最新置顶的在前，最多 3 条。只有单个会话的接口（GET /api/conversations/{id}）才带，列表里没有 */
+  pinnedMessages?: PinnedMessage[]
+}
+
+/** 会话顶部横幅里的一条置顶消息 */
+export interface PinnedMessage {
+  messageId: string
+  /** 点横幅跳到消息用（?m=<messageId>&seq=<seq>） */
+  seq: number
+  senderId: string
+  /** 消息开头最多 100 字；没有文字是第一个附件的文件名 */
+  excerpt: string
+  createdAt: string
+  pinnedBy: string
 }
 
 export type PostPolicy = 'everyone' | 'leaders'
@@ -164,6 +178,8 @@ export interface Message {
   call?: CallInfo | null
   /** 系统消息（改群名、改频道、成员进出）才有；body 是空的，senderId 是操作的人（成员进出时就是那个人）。普通消息是 null 或没有这个字段 */
   systemEvent?: SystemEvent | null
+  /** 转发来的消息才有：原来的发送人和会话，只用来显示「转发自 某某」；普通消息是 null 或没有这个字段 */
+  forwardedFrom?: { senderId: string; conversationId: string } | null
 }
 
 export type CallKind = 'voice' | 'video' | 'meeting'
@@ -205,6 +221,7 @@ export type SystemEvent =
   | { type: 'topic_changed'; name: null }
   | { type: 'post_policy_changed'; name: null; postPolicy: PostPolicy }
   | { type: 'member_joined' | 'member_left'; name: null; userId: string }
+  | { type: 'message_pinned' | 'message_unpinned'; name: null; messageId: string }
 
 export interface MessagePage {
   messages: Message[]
@@ -230,6 +247,7 @@ export type RealtimeEvent =
       data: { name: string | null; topic: string | null; postPolicy: PostPolicy }
     }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
+  | { type: 'conversation.pins'; conversationId: string; seq: null; occurredAt: string; data: { pinnedMessages: PinnedMessage[] } }
   | {
       type: 'presence.changed'
       conversationId: null

@@ -1,10 +1,16 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ApiError } from '../api/client'
+import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
 import { QUICK_EMOJI, REACTION_EMOJI, type Message } from '../api/types'
 import { copyText } from '../lib/clipboard'
+import { errorMessage } from '../lib/errors'
 import { MoreIcon, PlusIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { ForwardDialog } from './ForwardDialog'
 import { startReply } from './replyDraft'
+import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 
 interface Props {
   message: Message
@@ -32,6 +38,7 @@ export function MessageActions(props: Props) {
   const [picker, setPicker] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
+  const [forwarding, setForwarding] = useState(false)
   const plus = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
 
@@ -42,7 +49,7 @@ export function MessageActions(props: Props) {
     return () => window.clearTimeout(id)
   }, [note])
 
-  const items = useActionItems(props, setNote)
+  const items = useActionItems(props, setNote, () => setForwarding(true))
   const mineReacted = (emoji: string) => m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
 
   const closePicker = useCallback((restoreFocus: boolean) => {
@@ -127,6 +134,16 @@ export function MessageActions(props: Props) {
           onClose={onSheetClose}
         />
       )}
+      {forwarding && (
+        <ForwardDialog
+          message={m}
+          onClose={(count) => {
+            setForwarding(false)
+            if (count > 0) setNote(t('chat.forwarded', { count }))
+            else more.current?.focus()
+          }}
+        />
+      )}
       {/* 一直在页面里（里面的字才会被读屏软件念出来）；绝对定位，不占消息的位置 */}
       <span className="msg-note" role="status">
         {note}
@@ -136,12 +153,40 @@ export function MessageActions(props: Props) {
 }
 
 /**
- * 「更多」菜单和手机面板里的文字项，按情况排好：回复、复制、编辑、撤回。
- * Task 3 在「回复 / 复制」后面接上：转发、置顶 / 取消置顶、标为未读（先放在这里的 items 里，两处菜单自动都有）。
+ * 「更多」菜单和手机面板里的文字项，按情况排好：回复、复制、转发、置顶 / 取消置顶、标为未读、编辑、撤回。
+ * 只有普通消息会走到这里（系统消息、通话记录、撤回的消息不是气泡，没有菜单），所以转发、置顶、标为未读不用再判断消息种类。
  */
-function useActionItems(props: Props, setNote: (text: string) => void): ConvoMenuItem[] {
+function useActionItems(props: Props, setNote: (text: string) => void, openForward: () => void): ConvoMenuItem[] {
   const { t } = useTranslation()
+  const client = useQueryClient()
   const { message: m, mine, canReply, onEdit, onRecall } = props
+  // 只读缓存里的置顶（横幅负责拉）：这条已经置顶就给「取消置顶」；满 3 条时点置顶只给提示
+  const pins = usePinnedMessages(m.conversationId, false)
+  const pinned = pins.some((p) => p.messageId === m.id)
+
+  const togglePin = async () => {
+    if (!pinned && pins.length >= 3) return setNote(t('chat.pinLimit'))
+    try {
+      await (pinned ? unpinMessage(m.id) : pinMessage(m.id))
+      void client.invalidateQueries({ queryKey: conversationKey(m.conversationId) })
+    } catch (e) {
+      setNote(e instanceof ApiError && e.code === 'too_many_pins' ? t('chat.pinLimit') : errorMessage(e, t))
+    }
+  }
+
+  const markAsUnread = async () => {
+    // 先拦住自动已读再发请求：服务器的 read.updated 比响应先到时，也不会被马上读回去
+    const wasHeld = isUnreadHeld(m.conversationId)
+    holdUnread(m.conversationId)
+    try {
+      await markUnread(m.conversationId, m.id)
+      setNote(t('chat.markedUnread'))
+    } catch (e) {
+      if (!wasHeld) releaseUnread(m.conversationId)
+      setNote(errorMessage(e, t))
+    }
+  }
+
   const items: ConvoMenuItem[] = []
   if (canReply) items.push({ key: 'reply', label: t('chat.reply'), onSelect: () => startReply(m) })
   if (m.body !== '') {
@@ -153,6 +198,16 @@ function useActionItems(props: Props, setNote: (text: string) => void): ConvoMen
       },
     })
   }
+  items.push({ key: 'forward', label: t('chat.forward'), onSelect: openForward })
+  // 公告模式下的成员不能置顶（服务器也会拒绝）
+  if (canReply) {
+    items.push({
+      key: 'pin',
+      label: pinned ? t('chat.unpinMessage') : t('chat.pinMessage'),
+      onSelect: () => void togglePin(),
+    })
+  }
+  items.push({ key: 'unread', label: t('chat.markUnread'), onSelect: () => void markAsUnread() })
   // 只有附件、没有文字的消息没什么可编辑的
   if (mine && m.body !== '') items.push({ key: 'edit', label: t('chat.edit'), onSelect: onEdit })
   if (mine) items.push({ key: 'recall', label: t('chat.recall'), danger: true, onSelect: onRecall })

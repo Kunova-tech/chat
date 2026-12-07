@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
-import type { Conversation, Message, MessagePage, NotifyLevel, PostPolicy } from './types'
+import type { Conversation, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
 /** 我所在的私聊和小群（不属于任何团队） */
@@ -176,3 +176,34 @@ export const updateChannel = (conversationId: string, change: ChannelChange) =>
 
 export const markRead = (conversationId: string, seq: number) =>
   post<void>(`/api/conversations/${conversationId}/read`, { seq })
+
+/** 标为未读：我读到的位置退回这条消息之前（只影响自己，服务器给我的设备推 read.updated） */
+export const markUnread = (conversationId: string, messageId: string) =>
+  post<void>(`/api/conversations/${conversationId}/unread`, { messageId })
+
+/** 转发到 1–10 个会话：要么全发要么都不发 */
+export const forwardMessage = (messageId: string, conversationIds: string[]) =>
+  post<{ messages: Message[] }>(`/api/messages/${messageId}/forward`, { conversationIds })
+
+export const pinMessage = (messageId: string) => api<void>(`/api/messages/${messageId}/pin`, { method: 'PUT' })
+
+export const unpinMessage = (messageId: string) => del(`/api/messages/${messageId}/pin`)
+
+/** 单个会话（带 pinnedMessages）。置顶横幅用，会话列表里没有置顶消息 */
+export const conversationKey = (conversationId: string) => ['conversation', conversationId] as const
+
+const NO_PINS: PinnedMessage[] = []
+
+/**
+ * 会话顶部的置顶消息，最新置顶的在前。enabled 为 false 时只读缓存、不发请求
+ * （每条消息的菜单要知道自己置顶了没有，但只由顶部横幅去拉）。收到 conversation.pins 时直接写进缓存
+ */
+export function usePinnedMessages(conversationId: string, enabled: boolean): PinnedMessage[] {
+  const { data } = useQuery({
+    queryKey: conversationKey(conversationId),
+    queryFn: () => api<Conversation>(`/api/conversations/${conversationId}`),
+    enabled,
+    select: (c) => c.pinnedMessages ?? NO_PINS,
+  })
+  return data ?? NO_PINS
+}

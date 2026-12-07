@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
+import { usePinnedMessages } from '../api/conversations'
+import type { PinnedMessage } from '../api/types'
+import { displayName, type MemberMap } from './names'
+
+/**
+ * 会话顶部的置顶横幅：最新置顶的一条「📌 名字：开头…」，点它跳到那条消息（MessageList 认 ?m=&seq=，
+ * 没加载到的早期消息会自己往前翻）。有好几条时右边有「共 N 条」，点开列出全部。没有置顶就什么都不画。
+ * 置顶变了服务器推 conversation.pins，直接写进缓存，这里跟着变。
+ */
+export function PinnedBanner({ conversationId, members }: { conversationId: string; members: MemberMap }) {
+  const { t } = useTranslation()
+  const pins = usePinnedMessages(conversationId, true)
+  const [, setParams] = useSearchParams()
+  const [open, setOpen] = useState(false)
+  if (pins.length === 0) return null
+
+  const jump = (pin: PinnedMessage) =>
+    setParams(
+      (p) => {
+        p.set('m', pin.messageId)
+        p.set('seq', String(pin.seq))
+        return p
+      },
+      { replace: true },
+    )
+  const line = (pin: PinnedMessage) => `📌 ${t('chat.pinnedBy', { name: displayName(members, pin.senderId, t), text: pin.excerpt })}`
+
+  return (
+    <section className="pinned-banner" aria-label={t('chat.pinnedMessages')}>
+      <div className="pinned-banner-row">
+        <button type="button" className="pinned-banner-main" onClick={() => jump(pins[0])}>
+          <span className="name-clip">{line(pins[0])}</span>
+        </button>
+        {pins.length > 1 && (
+          <button type="button" className="pinned-banner-count" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {t('chat.pinnedCount', { count: pins.length })}
+          </button>
+        )}
+      </div>
+      {open && pins.length > 1 && (
+        <ul className="pinned-banner-list">
+          {pins.map((pin) => (
+            <li key={pin.messageId}>
+              <button type="button" className="pinned-banner-main" onClick={() => jump(pin)}>
+                <span className="name-clip">{line(pin)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

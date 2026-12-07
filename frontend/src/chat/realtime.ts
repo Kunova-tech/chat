@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { meKey } from '../api/account'
 import {
+  conversationKey,
   dropConversation,
   findConversation,
   listKeyOf,
@@ -124,7 +125,10 @@ export function resync(queryClient: QueryClient) {
   useCallStore.getState().clearIncoming()
   void queryClient.invalidateQueries({
     predicate: (q) =>
-      q.queryKey[0] === 'chats' || q.queryKey[0] === 'presence' || (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
+      q.queryKey[0] === 'chats' ||
+      q.queryKey[0] === 'presence' ||
+      q.queryKey[0] === 'conversation' ||
+      (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
   })
   // 断线期间可能被加进或移出了团队
   void queryClient.invalidateQueries({ queryKey: ['teams'], exact: true })
@@ -180,9 +184,17 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       }
       return
     }
-    case 'read.updated':
-      patchConversation(queryClient, event.conversationId, (c) => readUpTo(c, event.data.lastReadSeq, meId))
+    case 'read.updated': {
+      const c = findConversation(queryClient, event.conversationId)
+      if (c && event.data.lastReadSeq < c.lastReadSeq) {
+        // 往回退：在某台设备上「标为未读」。读到的位置照退，未读数让服务器重新算
+        patchConversation(queryClient, event.conversationId, (x) => ({ ...x, lastReadSeq: event.data.lastReadSeq }))
+        void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
+        return
+      }
+      patchConversation(queryClient, event.conversationId, (x) => readUpTo(x, event.data.lastReadSeq, meId))
       return
+    }
     case 'conversation.added':
     case 'conversation.updated':
       upsertConversation(queryClient, event.data)
@@ -200,6 +212,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name, topic, postPolicy }))
       return
     }
+    case 'conversation.pins':
+      // 置顶消息变了：直接写进这个会话的缓存（没打开过就没有缓存，打开时会去拉）
+      queryClient.setQueryData<Conversation>(conversationKey(event.conversationId), (c) =>
+        c ? { ...c, pinnedMessages: event.data.pinnedMessages } : c,
+      )
+      return
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
       return

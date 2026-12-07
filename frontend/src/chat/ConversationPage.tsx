@@ -34,6 +34,7 @@ import { GroupInfoDialog } from './GroupInfoDialog'
 import { canCreateChannel } from './listRules'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
+import { PinnedBanner } from './PinnedBanner'
 import { ActiveCallBar } from '../calls/ActiveCallBar'
 import { CallButtons } from '../calls/CallButtons'
 
@@ -183,6 +184,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'channel' && <ChannelInfoDialog conversation={c} canEdit={leader} open={info} onClose={() => setInfo(false)} />}
+      <PinnedBanner conversationId={c.id} members={members} />
       <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
       {inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看

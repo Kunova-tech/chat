@@ -107,13 +107,13 @@ describe('message actions: desktop toolbar and menu', () => {
   it('menu items: my own text message has reply, copy, edit and recall in that order', () => {
     show(message())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '编辑', '撤回'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '编辑', '撤回'])
   })
 
   it('menu items: someone else’s message has no edit or recall', () => {
     show(message({ senderId: 'u2' }))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读'])
   })
 
   it('menu items: attachment only has no copy and no edit', () => {
@@ -124,13 +124,13 @@ describe('message actions: desktop toolbar and menu', () => {
       }),
     )
     openMenu()
-    expect(menuNames()).toEqual(['回复', '撤回'])
+    expect(menuNames()).toEqual(['回复', '转发', '置顶到聊天顶部', '标为未读', '撤回'])
   })
 
   it('menu items: no reply when replying is not possible', () => {
     show(message({ senderId: 'u2' }), false)
     openMenu()
-    expect(menuNames()).toEqual(['复制'])
+    expect(menuNames()).toEqual(['复制', '转发', '标为未读'])
   })
 
   it('reply: starts a reply to this message', () => {
@@ -249,7 +249,7 @@ describe('message actions: phone', () => {
     act(() => void vi.advanceTimersByTime(2))
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
     expect(within(sheet).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
-    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '编辑', '撤回'])
+    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '编辑', '撤回'])
   })
 
   it('moving more than 10px (scrolling) cancels the long press', () => {

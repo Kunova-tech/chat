@@ -21,6 +21,7 @@ import { useMessageStore, type PendingMessage } from './messageStore'
 import { conversationAvatar, othersIn, type MemberMap } from './names'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
+import { isUnreadHeld, releaseUnread } from './unreadHold'
 
 const NO_PENDING: PendingMessage[] = []
 const GROUP_WINDOW_MS = 5 * 60 * 1000
@@ -161,6 +162,8 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
   const lastSeq = Math.max(c.lastSeq, all?.at(-1)?.seq ?? 0)
   useEffect(() => {
     if (!loaded || !active || !atBottom || lastSeq <= c.lastReadSeq) return
+    // 刚「标为未读」：留在未读状态，离开这个会话再进来才算已读
+    if (isUnreadHeld(c.id)) return
     const timer = setTimeout(() => {
       patchConversation(client, c.id, (conv) => readUpTo(conv, lastSeq, me.id))
       markRead(c.id, lastSeq).catch(() => undefined)
@@ -169,6 +172,9 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
     }, 300)
     return () => clearTimeout(timer)
   }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, atBottom, me.id])
+
+  // 离开会话时放开「标为未读」的保持
+  useEffect(() => () => releaseUnread(c.id), [c.id])
 
   // 从搜索结果打开（?m=消息id&seq=号）：往前翻到那条消息，滚过去闪一下
   const [params, setParams] = useSearchParams()
