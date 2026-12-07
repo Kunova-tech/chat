@@ -325,8 +325,12 @@ describe('channel info, announcement mode and system lines', () => {
     const dataTransfer = { types: ['Files'], files: [file], dropEffect: 'none' }
     fireEvent.dragEnter(convo, { dataTransfer })
     expect(document.querySelector('.convo-drop')).toBeNull()
-    fireEvent.drop(convo, { dataTransfer })
+    // 不接文件也要拦住浏览器的默认动作，不然浏览器（桌面版也是）会打开这个文件、离开聊天。fireEvent 返回 false 就是拦住了
+    expect(fireEvent.dragOver(convo, { dataTransfer })).toBe(false)
+    expect(dataTransfer.dropEffect).toBe('none')
+    expect(fireEvent.drop(convo, { dataTransfer })).toBe(false)
     expect(useAttachmentDrafts.getState().byConversation.c1 ?? []).toHaveLength(0)
+    expect(document.querySelector('.convo-drop')).toBeNull()
   })
 
   it('announcementActions: leaders keep the reply button', async () => {
@@ -363,6 +367,30 @@ describe('channel info, announcement mode and system lines', () => {
     expect(screen.getByText('李娜 加入了团队')).toBeInTheDocument()
     // 离开的人已经不在成员列表里：按 id 去查名字
     expect(await screen.findByText('赵六 离开了团队')).toBeInTheDocument()
+  })
+
+  it('systemLines: while team members are loading, member lines do not flash 已离开的成员 or look people up', async () => {
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend({ messages: [system(6, 'u3', { type: 'member_joined', name: null, userId: 'u3' })] }))
+    // 成员列表先不回来
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).startsWith('/api/teams/t1/members')) await gate
+      return original(input, init)
+    })
+    const usersLookups = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/users?ids='))
+
+    expect(await screen.findByRole('button', { name: '综合' })).toBeInTheDocument()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(screen.queryByText(/已离开的成员/)).not.toBeInTheDocument()
+    expect(usersLookups()).toHaveLength(0)
+
+    release()
+    expect(await screen.findByText('李娜 加入了团队')).toBeInTheDocument()
+    expect(usersLookups()).toHaveLength(0)
   })
 
   it('systemLines: the same sentences in English', async () => {

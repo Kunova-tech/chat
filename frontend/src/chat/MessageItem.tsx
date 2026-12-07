@@ -189,9 +189,11 @@ function SystemLine({ message: m, event, members, meId }: {
   const { t, i18n } = useTranslation()
   // 成员进出时说的是那个人（userId），别的是操作的人（senderId）
   const personId = 'userId' in event ? event.userId : m.senderId
-  // 离开团队的人已经不在成员列表里：按 id 去问一次名字
+  // 离开团队的人已经不在成员列表里：按 id 去问一次名字。名单还在加载时先不问，也先不显示（不然每行都闪一下「已离开的成员」）
+  const ready = members.loaded !== false
   const known = members.has(personId)
-  const looked = usePeople(known || personId === meId ? [] : [personId]).data?.find((p) => p.id === personId)
+  const lookup = usePeople(!ready || known || personId === meId ? [] : [personId])
+  const looked = lookup.data?.find((p) => p.id === personId)
   const who =
     personId === meId
       ? t('chat.youShort')
@@ -199,7 +201,8 @@ function SystemLine({ message: m, event, members, meId }: {
         ? displayName(members, personId, t)
         : (looked?.displayName ?? t('chat.formerMember'))
   const line = systemText(event, who, t)
-  if (!line) return null
+  const waiting = personId !== meId && !known && (!ready || lookup.isLoading)
+  if (!line || waiting) return null
   return (
     <div className="msg-system" id={`msg-${m.id}`}>
       <span className="msg-recalled">{line}</span>

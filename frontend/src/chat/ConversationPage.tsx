@@ -87,27 +87,30 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 把文件拖到会话的任何地方都能加到输入框。dragenter/leave 在子元素间也会触发，所以数一下层数
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
-  // 公告模式下的成员没有输入框，拖进来的文件也没地方放：不接
-  const hasFiles = (e: DragEvent) => !announcementOnly && e.dataTransfer.types.includes('Files')
+  const isFileDrag = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  // 公告模式下的成员没有输入框，拖进来的文件也没地方放：不接（不显示遮罩、不加文件）。
+  // 但默认动作照样要拦：不拦的话浏览器（桌面版也是）会直接打开这个文件，离开聊天
+  const acceptsFiles = !announcementOnly
   const drop = {
     onDragEnter: (e: DragEvent) => {
-      if (!hasFiles(e)) return
+      if (!isFileDrag(e) || !acceptsFiles) return
       depth.current++
       setDragging(true)
     },
     onDragOver: (e: DragEvent) => {
-      if (!hasFiles(e)) return
+      if (!isFileDrag(e)) return
       e.preventDefault()
-      e.dataTransfer.dropEffect = 'copy'
+      e.dataTransfer.dropEffect = acceptsFiles ? 'copy' : 'none'
     },
     onDragLeave: (e: DragEvent) => {
-      if (!hasFiles(e)) return
+      if (!isFileDrag(e) || !acceptsFiles) return
       depth.current = Math.max(0, depth.current - 1)
       if (depth.current === 0) setDragging(false)
     },
     onDrop: (e: DragEvent) => {
-      if (!hasFiles(e)) return
+      if (!isFileDrag(e)) return
       e.preventDefault()
+      if (!acceptsFiles) return
       depth.current = 0
       setDragging(false)
       const problem = addFiles(c.id, e.dataTransfer.files)
