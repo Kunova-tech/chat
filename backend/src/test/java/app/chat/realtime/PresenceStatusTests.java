@@ -8,13 +8,33 @@ import app.chat.support.StompTestClient;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import tools.jackson.databind.JsonNode;
 
 /** 「离开」状态：每个连接自己报在不在用，服务器汇总成 online / away / offline，变了才推。 */
 @ExtendWith(OutputCaptureExtension.class)
 class PresenceStatusTests extends IntegrationTest {
+
+    @Autowired
+    private SimpUserRegistry userRegistry;
+
+    /** 等服务器处理完断开：这个人只剩 n 个连接。断开是异步的，close() 返回时服务器不一定知道。 */
+    private void awaitSessions(String userId, int n) throws InterruptedException {
+        var deadline = System.currentTimeMillis() + 5_000;
+        while (sessionCount(userId) != n) {
+            assertThat(System.currentTimeMillis()).as("server still sees %s connections of %s", sessionCount(userId), userId)
+                .isLessThan(deadline);
+            Thread.sleep(50);
+        }
+    }
+
+    private int sessionCount(String userId) {
+        var user = userRegistry.getUser(userId);
+        return user == null ? 0 : user.getSessions().size();
+    }
 
     /** 观察者收到的、关于 userId 的下一条 presence.changed（中间别人的事件丢掉）。 */
     private static JsonNode nextPresence(StompTestClient observer, String userId) throws InterruptedException {
@@ -41,8 +61,7 @@ class PresenceStatusTests extends IntegrationTest {
         var ann = employee("Ann");
         var ben = employee("Ben");
         var annId = idOf(ann);
-        try (var benSocket = StompTestClient.connect(port, ben)) {
-            var first = StompTestClient.connect(port, ann);
+        try (var benSocket = StompTestClient.connect(port, ben); var first = StompTestClient.connect(port, ann)) {
             assertStatus(nextPresence(benSocket, annId), "online");
             assertThat(statusOf(ben, annId)).isEqualTo("online");
 
@@ -67,8 +86,9 @@ class PresenceStatusTests extends IntegrationTest {
             second.send("/app/presence", Map.of("away", false));
             assertStatus(nextPresence(benSocket, annId), "online");
 
-            // 离开的那个断开，剩下的在用：还是在线，不推
+            // 离开的那个断开，剩下的在用：还是在线，不推（下面「下一条是离开」那一步也证明了这里没推）
             first.close();
+            awaitSessions(annId, 1);
             assertThat(statusOf(ben, annId)).isEqualTo("online");
 
             // 状态没变的上报不推：下一条关于 Ann 的事件应该就是后面这条「离开」

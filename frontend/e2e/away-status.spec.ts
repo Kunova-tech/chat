@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 离开（黄点）：甲的页面藏起来或 3 分钟没动 → 乙在私聊标题和左栏看到黄点和「离开」；甲一动 → 回到「在线」
+// 离开（黄点）：甲的页面藏起来或在前台但没动，过了 3 分钟 → 乙在私聊标题和左栏看到黄点和「离开」；甲回来或一动 → 回到「在线」
 
 /** 假装标签页被藏起来 / 回到前台：改 document 的可见状态再发 visibilitychange（和浏览器切标签时一样） */
 async function setPageHidden(page: Page, hidden: boolean) {
@@ -37,42 +37,39 @@ async function twoPeopleInDm(
   return { a: a.page, b: b.page, sub, nameA }
 }
 
-test('away: a hidden page turns the colleague yellow, coming back turns them green', async ({ browser, request }) => {
-  const { a, b, sub, nameA } = await twoPeopleInDm(browser, request)
+// 两个测试都在甲的页面里装假时钟（页面加载前装好），用 fastForward 跳过 3 分钟。
+// 注意：快进也会让 stompjs 的心跳检查以为连接断了，甲的页面会重连；离开状态就是靠「重连后再报一次」到达服务器的。
+// 这是真实会走的路径（网络断了又连上也一样），所以不另外绕开。
+const withFakeClock = async (page: Page) => {
+  await page.clock.install()
+}
+
+test('away: a page hidden for 3 minutes turns the colleague yellow, coming back turns them green', async ({ browser, request }) => {
+  const { a, b, sub, nameA } = await twoPeopleInDm(browser, request, withFakeClock)
   const dot = b.locator('.convo-item', { hasText: nameA }).locator('.presence-dot')
   await expect(dot).toHaveClass(/is-online/)
 
-  // 甲切走标签页：乙看到「离开」和黄点
+  // 甲切走标签页（不马上变黄），过了 3 分钟：乙看到「离开」和黄点
   await setPageHidden(a, true)
-  await expect(sub).toContainText('离开', { timeout: 10_000 })
+  await a.clock.fastForward('03:05')
+  await expect(sub).toContainText('离开', { timeout: 15_000 })
   await expect(dot).toHaveClass(/is-away/)
   await expect(dot).not.toHaveClass(/is-online/)
 
   // 甲切回来：马上算在用
   await setPageHidden(a, false)
-  await expect(sub).toContainText('在线', { timeout: 10_000 })
+  await expect(sub).toContainText('在线', { timeout: 15_000 })
   await expect(sub).not.toContainText('离开')
   await expect(dot).toHaveClass(/is-online/)
-
-  // 再离开一次，这次用动鼠标回来（藏着的页面收不到操作，所以先显示再动）
-  await setPageHidden(a, true)
-  await expect(sub).toContainText('离开', { timeout: 10_000 })
-  await setPageHidden(a, false)
-  await a.mouse.move(120, 160)
-  await a.mouse.move(180, 220)
-  await expect(sub).toContainText('在线', { timeout: 10_000 })
 })
 
 test('away: three minutes without moving turns the colleague yellow, a mouse move turns them green', async ({
   browser,
   request,
 }) => {
-  // 假时钟在页面加载前装好；只让时间自己走（不停），快进时定时器会一次跑完
-  const { a, sub } = await twoPeopleInDm(browser, request, async (page) => {
-    await page.clock.install()
-  })
+  const { a, sub } = await twoPeopleInDm(browser, request, withFakeClock)
 
-  // 甲 3 分钟没动：快进到超过 3 分钟
+  // 甲的页面一直在前台，但 3 分钟没动
   await a.clock.fastForward('03:05')
   await expect(sub).toContainText('离开', { timeout: 15_000 })
 

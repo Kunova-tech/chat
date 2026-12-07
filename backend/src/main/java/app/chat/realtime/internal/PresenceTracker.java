@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
@@ -147,7 +148,16 @@ class PresenceTracker implements Presence {
             return next.isEmpty() ? null : next;
         });
         if (changed[0] && pending.add(userId)) {
-            pushes.schedule(() -> flush(userId), PUSH_DELAY.toMillis(), TimeUnit.MILLISECONDS);
+            schedule(userId, false);
+        }
+    }
+
+    /** 约 PUSH_DELAY 之后推这个人。应用正在关（线程池已经停了）就不推了，连接表照样记着。 */
+    private void schedule(UUID userId, boolean retry) {
+        try {
+            pushes.schedule(() -> flush(userId, retry), PUSH_DELAY.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            pending.remove(userId);
         }
     }
 
@@ -155,8 +165,10 @@ class PresenceTracker implements Presence {
      * 到点了：推这个人「现在」的状态，和上次推过的一样就不推。
      * 只在 pushes 这一个线程里跑，所以推送按顺序发出、最后一条总是最新状态；lastPushed 也只有这里碰。
      * 先从 pending 里拿掉再读状态：读完之后再有变化，会重新约一次。
+     * 推送出错时不记成「推过了」，再约一次重试（只重试一次，免得推送通道一直坏着时每秒刷日志）；
+     * 重试也失败就等这个人下次变化时再推。
      */
-    private void flush(UUID userId) {
+    private void flush(UUID userId, boolean retry) {
         pending.remove(userId);
         var current = statusOf(sessions.get(userId));
         var last = lastPushed.getOrDefault(userId, Status.OFFLINE);
@@ -166,7 +178,11 @@ class PresenceTracker implements Presence {
         try {
             announce(userId, current);
         } catch (RuntimeException e) {
-            log.warn("presence push for {} failed: {}", userId, e.toString());
+            log.warn("presence push for {} failed{}: {}", userId, retry ? " again" : "", e.toString());
+            if (!retry && pending.add(userId)) {
+                schedule(userId, true);
+            }
+            return;
         }
         if (current == Status.OFFLINE) {
             lastPushed.remove(userId); // 不在线的人不留记录，内存不会越涨越多

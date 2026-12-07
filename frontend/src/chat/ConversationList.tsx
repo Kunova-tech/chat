@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
-import { conversationPath, statusOf, useConversations, usePresence } from '../api/conversations'
+import { conversationPath, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { BellOffIcon, CompassIcon, HashIcon, LockIcon, PencilIcon, PinIcon, PlusIcon } from '../ui/icons'
@@ -386,7 +386,8 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const { t } = useTranslation()
   const me = useMe().data
   const members = usePeopleMap(c.teamId)
-  const presence = usePresence().data
+  // 私聊对方的状态：只订阅这一个人，别人变了这一项不重新渲染
+  const status = usePresenceOf(me && c.type === 'dm' ? othersIn(c, me.id)[0] : undefined)
   const dnd = useContext(DndStateContext)
   const link = useRef<HTMLAnchorElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
@@ -404,7 +405,6 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const unread = c.unreadCount > 0
   const needsYou = c.mentionCount > 0
   const others = othersIn(c, me.id)
-  const status = c.type === 'dm' ? statusOf(presence, others[0]) : 'offline'
   const muted = c.notifyLevel === 'none'
 
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1

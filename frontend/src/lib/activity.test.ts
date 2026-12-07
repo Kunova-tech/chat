@@ -55,23 +55,45 @@ describe('watchActivity', () => {
       stop()
     })
 
-    it('a hidden page is away at once; coming back is active at once', () => {
+    it('a hidden page gets the same 3 minutes (no input while hidden); coming back is active at once', () => {
       const changes: boolean[] = []
       const stop = watchActivity((away) => changes.push(away), { bridge: undefined })
+      vi.advanceTimersByTime(60_000)
       setHidden(true)
+      // 切走不马上变黄：从最后一次操作算 3 分钟
+      expect(changes).toEqual([])
+      vi.advanceTimersByTime(AWAY_AFTER_MS - 60_000 - 1000)
+      expect(changes).toEqual([])
+      vi.advanceTimersByTime(1000)
       expect(changes).toEqual([true])
-      // 隐藏期间时间到了也不重复报
+      // 隐藏期间时间再到也不重复报
       vi.advanceTimersByTime(AWAY_AFTER_MS * 2)
       expect(changes).toEqual([true])
       setHidden(false)
       expect(changes).toEqual([true, false])
+      // 回来后重新算 3 分钟
+      vi.advanceTimersByTime(AWAY_AFTER_MS)
+      expect(changes).toEqual([true, false, true])
       stop()
     })
 
-    it('starting on a hidden page reports away right away', () => {
+    it('hidden and back within 3 minutes reports nothing', () => {
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge: undefined })
+      setHidden(true)
+      vi.advanceTimersByTime(AWAY_AFTER_MS - 1000)
+      setHidden(false)
+      vi.advanceTimersByTime(AWAY_AFTER_MS - 1000)
+      expect(changes).toEqual([])
+      stop()
+    })
+
+    it('starting on a hidden page is not away until 3 minutes pass', () => {
       hidden = true
       const changes: boolean[] = []
       const stop = watchActivity((away) => changes.push(away), { bridge: undefined })
+      expect(changes).toEqual([])
+      vi.advanceTimersByTime(AWAY_AFTER_MS)
       expect(changes).toEqual([true])
       stop()
     })
@@ -167,27 +189,69 @@ describe('watchActivity', () => {
       const changes: boolean[] = []
       const stop = watchActivity((away) => changes.push(away), { bridge })
       await vi.advanceTimersByTimeAsync(0)
-      setHidden(true)
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS)
       expect(changes).toEqual([true])
-      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS * 3)
       expect(bridge.getIdle).toHaveBeenCalledTimes(1)
       stop()
     })
 
-    it('falls back to web rules when getIdle rejects', async () => {
-      const bridge = bridgeWith(() => Promise.reject(new Error('no handler')))
+    it('one failed getIdle is not enough to give up; three in a row falls back to web rules', async () => {
+      const answers: (DesktopIdle | Error)[] = [
+        new Error('busy'),
+        { idleSeconds: 600, locked: false },
+        new Error('busy'),
+        new Error('busy'),
+        new Error('busy'),
+      ]
+      const bridge = bridgeWith(async () => {
+        const next = answers.shift() ?? new Error('gone')
+        if (next instanceof Error) throw next
+        return next
+      })
       const changes: boolean[] = []
       const stop = watchActivity((away) => changes.push(away), { bridge })
       await vi.advanceTimersByTimeAsync(0)
-      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS)
+      // 第一次出错：还在问外壳
+      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS)
+      expect(bridge.getIdle).toHaveBeenCalledTimes(2)
       expect(changes).toEqual([true])
+      // 成功一次后计数清零；接着连着 3 次出错（离开时 5 秒一问）才改用网页规则
+      await vi.advanceTimersByTimeAsync(AWAY_POLL_MS * 3)
+      expect(bridge.getIdle).toHaveBeenCalledTimes(5)
+      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS * 3)
+      expect(bridge.getIdle).toHaveBeenCalledTimes(5)
+      // 网页规则：动一下马上在用，3 分钟不动又离开
+      window.dispatchEvent(new Event('pointerdown'))
+      expect(changes).toEqual([true, false])
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS)
+      expect(changes).toEqual([true, false, true])
+      stop()
+    })
+
+    it('an idle answer computed before an input in the page does not turn away again', async () => {
+      let answer: (idle: DesktopIdle) => void = () => {}
+      const bridge = bridgeWith(() => new Promise<DesktopIdle>((resolve) => (answer = resolve)))
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge })
+      answer({ idleSeconds: 600, locked: false })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(changes).toEqual([true])
+
+      // 下一次问出去了，还没回；这时人在页面里动了
+      await vi.advanceTimersByTimeAsync(AWAY_POLL_MS)
+      window.dispatchEvent(new Event('keydown'))
+      expect(changes).toEqual([true, false])
+      // 外壳的答案是动之前算的：作废
+      answer({ idleSeconds: 605, locked: false })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(changes).toEqual([true, false])
       stop()
     })
 
     it('an old shell without getIdle uses web rules', () => {
       const changes: boolean[] = []
       const stop = watchActivity((away) => changes.push(away), { bridge: {} as ChatDesktopBridge })
-      setHidden(true)
+      vi.advanceTimersByTime(AWAY_AFTER_MS)
       expect(changes).toEqual([true])
       stop()
     })
