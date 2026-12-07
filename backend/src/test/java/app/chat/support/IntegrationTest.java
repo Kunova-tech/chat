@@ -64,6 +64,18 @@ public abstract class IntegrationTest {
         RecordingNativePushSender recordingNativePushSender() {
             return new RecordingNativePushSender();
         }
+
+        /** 通话模块用的时钟：测试里可以拨快 */
+        @Bean
+        @Primary
+        MutableClock testClock() {
+            return new MutableClock();
+        }
+
+        @Bean
+        RecordingCallEvents recordingCallEvents() {
+            return new RecordingCallEvents();
+        }
     }
 
     @Value("${local.server.port}")
@@ -82,7 +94,19 @@ public abstract class IntegrationTest {
     protected TestAccounts accounts;
 
     @Autowired
+    protected MutableClock clock;
+
+    @Autowired
+    protected RecordingCallEvents callEvents;
+
+    @Autowired
     private StringRedisTemplate redis;
+
+    /** 每个测试前时钟回到现在（上一个测试可能拨快过）。 */
+    @BeforeEach
+    void resetClock() {
+        clock.reset();
+    }
 
     /** 每个测试前清空 Redis：限速计数和会话不会互相影响。 */
     @BeforeEach

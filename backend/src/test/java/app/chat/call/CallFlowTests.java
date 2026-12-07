@@ -1,0 +1,507 @@
+package app.chat.call;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.chat.call.internal.CallService;
+import app.chat.support.ApiClient;
+import app.chat.support.IntegrationTest;
+import app.chat.support.RecordingNativePushSender;
+import app.chat.support.StompTestClient;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 通话：响铃、接听、拒绝、取消、超时、多人、频道开会、LiveKit 的 webhook，结束后会话里的通话记录 */
+class CallFlowTests extends IntegrationTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
+
+    @Autowired
+    private CallService calls;
+
+    @Autowired
+    private RecordingNativePushSender native_;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    record Person(ApiClient client, String id) {
+    }
+
+    private Person person(String name) {
+        var client = signedUp(uniqueEmail(name.toLowerCase()), name);
+        return new Person(client, idOf(client));
+    }
+
+    private static String chat(Person from, Person... others) {
+        var ids = java.util.Arrays.stream(others).map(Person::id).toList();
+        var res = from.client().post("/api/chats", Map.of("userIds", ids));
+        assertThat(res.status()).as(res.body()).isIn(200, 201);
+        return res.json().path("id").asString();
+    }
+
+    /** 建一个团队（第一个人当负责人），返回它的默认频道 */
+    private String channel(Person leader, Person... members) {
+        var team = createTeam("Call team", leader.client(), java.util.Arrays.stream(members).map(Person::client)
+            .toArray(ApiClient[]::new));
+        for (var c : leader.client().get("/api/teams/" + team + "/conversations").json()) {
+            if (c.path("isDefault").asBoolean()) {
+                return c.path("id").asString();
+            }
+        }
+        throw new AssertionError("no default channel");
+    }
+
+    private static ApiClient.Response start(Person who, String conversationId, String kind) {
+        return who.client().post("/api/conversations/" + conversationId + "/calls", Map.of("kind", kind));
+    }
+
+    private static String startCall(Person who, String conversationId) {
+        var res = start(who, conversationId, "voice");
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        return res.json().path("callId").asString();
+    }
+
+    private static ApiClient.Response act(Person who, String callId, String action) {
+        return who.client().post("/api/calls/" + callId + "/" + action, Map.of());
+    }
+
+    private static ApiClient.Response active(Person who, String conversationId) {
+        return who.client().get("/api/conversations/" + conversationId + "/calls/active");
+    }
+
+    private static long unread(Person who, String conversationId) {
+        return who.client().get("/api/conversations/" + conversationId).json().path("unreadCount").asLong();
+    }
+
+    /** 会话里最后一条消息的通话信息 */
+    private static JsonNode record(Person who, String conversationId) {
+        var messages = who.client().get("/api/conversations/" + conversationId + "/messages").json().path("messages");
+        return messages.get(messages.size() - 1).path("call");
+    }
+
+    private static JsonNode claims(String jwt) {
+        return JSON.readTree(Base64.getUrlDecoder().decode(jwt.split("[.]")[1]));
+    }
+
+    private static boolean is(JsonNode event, String type, String callId) {
+        return type.equals(event.path("type").asString()) && callId.equals(event.path("data").path("callId").asString());
+    }
+
+    // ---- LiveKit webhook：按 LiveKit 的规则签名（Authorization 是 JWT，里面的 sha256 是请求体的哈希） ----
+
+    private int webhook(String event, String callId, String userId, Instant at) throws Exception {
+        return webhook(event, callId, userId, at, "secret");
+    }
+
+    private int webhook(String event, String callId, String userId, Instant at, String secret) throws Exception {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("event", event);
+        payload.put("id", "EV_" + UUID.randomUUID());
+        payload.put("createdAt", String.valueOf(at.getEpochSecond()));
+        payload.put("room", Map.of("name", callId, "sid", "RM_x"));
+        if (userId != null) {
+            payload.put("participant", Map.of("identity", userId, "sid", "PA_x"));
+        }
+        byte[] body = JSON.writeValueAsBytes(payload);
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/livekit/webhook"))
+            .header("Content-Type", "application/webhook+json")
+            .header("Authorization", webhookJwt(secret, body))
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
+    private static String webhookJwt(String secret, byte[] body) throws Exception {
+        long now = Instant.now().getEpochSecond();
+        String header = B64.encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", "devkey");
+        claims.put("nbf", now - 10);
+        claims.put("exp", now + 300);
+        claims.put("sha256", Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(body)));
+        String payload = B64.encodeToString(JSON.writeValueAsBytes(claims));
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return header + "." + payload + "."
+            + B64.encodeToString(mac.doFinal((header + "." + payload).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    // ---- 测试 ----
+
+    @Test
+    void dmCallRingsCalleeAndReturnsToken() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        try (var bSocket = StompTestClient.connect(port, b.client())) {
+            var res = start(a, dm, "voice");
+            assertThat(res.status()).as(res.body()).isEqualTo(200);
+            var info = res.json();
+            var callId = info.path("callId").asString();
+            assertThat(info.path("conversationId").asString()).isEqualTo(dm);
+            assertThat(info.path("kind").asString()).isEqualTo("voice");
+            assertThat(info.path("livekitUrl").asString()).isNotBlank();
+            var token = claims(info.path("token").asString());
+            assertThat(token.path("video").path("room").asString()).isEqualTo(callId);
+            assertThat(token.path("sub").asString()).isEqualTo(a.id());
+            assertThat(token.path("exp").asLong() - token.path("nbf").asLong()).isEqualTo(600);
+
+            var ringing = bSocket.await(e -> is(e, "call.ringing", callId));
+            assertThat(ringing).isNotNull();
+            assertThat(ringing.path("conversationId").asString()).isEqualTo(dm);
+            assertThat(ringing.path("data").path("kind").asString()).isEqualTo("voice");
+            assertThat(ringing.path("data").path("callerId").asString()).isEqualTo(a.id());
+
+            assertThat(callEvents.ringing(callId)).singleElement().satisfies(e -> {
+                assertThat(e.calleeIds()).containsExactly(UUID.fromString(b.id()));
+                assertThat(e.callerId()).isEqualTo(UUID.fromString(a.id()));
+                assertThat(e.callerName()).isEqualTo("Caller");
+                assertThat(e.kind()).isEqualTo("voice");
+                assertThat(e.conversationId()).isEqualTo(UUID.fromString(dm));
+            });
+
+            var current = active(b, dm);
+            assertThat(current.status()).isEqualTo(200);
+            assertThat(current.json().path("callId").asString()).isEqualTo(callId);
+            assertThat(current.json().path("startedBy").asString()).isEqualTo(a.id());
+            assertThat(current.json().path("participantIds").toString()).contains(a.id()).doesNotContain(b.id());
+        }
+    }
+
+    @Test
+    void notMemberGets404() {
+        var a = person("Caller");
+        var b = person("Callee");
+        var c = person("Stranger");
+        var dm = chat(a, b);
+
+        assertThat(start(c, dm, "voice").status()).isEqualTo(404);
+        var callId = startCall(a, dm);
+        assertThat(act(c, callId, "join").status()).isEqualTo(404);
+        assertThat(act(c, callId, "decline").status()).isEqualTo(404);
+        assertThat(act(c, callId, "leave").status()).isEqualTo(404);
+        assertThat(active(c, dm).status()).isEqualTo(404);
+        assertThat(act(c, UUID.randomUUID().toString(), "join").status()).isEqualTo(404);
+        // 还在响，C 的请求什么都没改
+        assertThat(active(a, dm).status()).isEqualTo(200);
+    }
+
+    @Test
+    void answerStopsRingingOnOtherDevices() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var bPhone = b.client();
+        var bLaptop = signedIn(b.client().get("/api/me").json().path("email").asString());
+        try (var phone = StompTestClient.connect(port, bPhone); var laptop = StompTestClient.connect(port, bLaptop)) {
+            var callId = startCall(a, dm);
+            assertThat(phone.await(e -> is(e, "call.ringing", callId))).isNotNull();
+            assertThat(laptop.await(e -> is(e, "call.ringing", callId))).isNotNull();
+
+            var joined = act(b, callId, "join");
+            assertThat(joined.status()).as(joined.body()).isEqualTo(200);
+            assertThat(claims(joined.json().path("token").asString()).path("sub").asString()).isEqualTo(b.id());
+
+            for (var socket : List.of(phone, laptop)) {
+                var stop = socket.await(e -> is(e, "call.stopRinging", callId));
+                assertThat(stop).isNotNull();
+                assertThat(stop.path("data").path("reason").asString()).isEqualTo("elsewhere");
+            }
+            assertThat(callEvents.stopped(callId)).anySatisfy(e ->
+                assertThat(e.userIds()).containsExactly(UUID.fromString(b.id())));
+        }
+    }
+
+    @Test
+    void calleeDeclineEndsDmCall() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        String callId;
+        try (var aSocket = StompTestClient.connect(port, a.client());
+             var bSocket = StompTestClient.connect(port, b.client())) {
+            var id = startCall(a, dm);
+            callId = id;
+
+            assertThat(act(b, id, "decline").status()).isEqualTo(204);
+
+            var stop = bSocket.await(e -> is(e, "call.stopRinging", id));
+            assertThat(stop).isNotNull();
+            assertThat(stop.path("data").path("reason").asString()).isEqualTo("declined");
+            assertThat(aSocket.await(e -> is(e, "call.ended", id))).isNotNull();
+            assertThat(bSocket.await(e -> is(e, "call.ended", id))).isNotNull();
+        }
+        var call = record(a, dm);
+        assertThat(callId(call)).isEqualTo(callId);
+        assertThat(call.path("answered").asBoolean()).isFalse();
+        assertThat(call.path("endReason").asString()).isEqualTo("declined");
+        assertThat(unread(a, dm)).isZero();
+        assertThat(unread(b, dm)).isZero();
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        var late = act(b, callId, "join");
+        assertThat(late.status()).isEqualTo(410);
+        assertThat(late.code()).isEqualTo("call_ended");
+    }
+
+    private static String callId(JsonNode call) {
+        return call.path("callId").asString();
+    }
+
+    @Test
+    void callerLeavesBeforeAnswer() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        try (var bSocket = StompTestClient.connect(port, b.client())) {
+            var callId = startCall(a, dm);
+            assertThat(bSocket.await(e -> is(e, "call.ringing", callId))).isNotNull();
+
+            assertThat(act(a, callId, "leave").status()).isEqualTo(204);
+
+            var stop = bSocket.await(e -> is(e, "call.stopRinging", callId));
+            assertThat(stop).isNotNull();
+            assertThat(stop.path("data").path("reason").asString()).isEqualTo("cancelled");
+            assertThat(bSocket.await(e -> is(e, "call.ended", callId))).isNotNull();
+            assertThat(callEvents.stopped(callId)).anySatisfy(e ->
+                assertThat(e.userIds()).containsExactly(UUID.fromString(b.id())));
+        }
+        var call = record(b, dm);
+        assertThat(call.path("answered").asBoolean()).isFalse();
+        assertThat(call.path("endReason").asString()).isEqualTo("cancelled");
+        assertThat(unread(b, dm)).isEqualTo(1);
+        assertThat(unread(a, dm)).isZero();
+    }
+
+    @Test
+    void dmTimeoutIsMissed() {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var device = "fcm-" + UUID.randomUUID();
+        assertThat(b.client().post("/api/notifications/devices",
+            Map.of("provider", "fcm", "token", device, "appVersion", "0.1.0")).status()).isEqualTo(204);
+        var callId = startCall(a, dm);
+
+        clock.advance(Duration.ofSeconds(31));
+        calls.sweep();
+
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        var call = record(b, dm);
+        assertThat(callId(call)).isEqualTo(callId);
+        assertThat(call.path("answered").asBoolean()).isFalse();
+        assertThat(call.path("endReason").asString()).isEqualTo("missed");
+        assertThat(unread(b, dm)).isEqualTo(1);
+        assertThat(unread(a, dm)).isZero();
+        var push = native_.await(device, 1).getFirst().push();
+        assertThat(push.data().get("body")).contains("未接来电");
+    }
+
+    @Test
+    void answeredCallRecordsDuration() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = startCall(a, dm);
+        assertThat(act(b, callId, "join").status()).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, a.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, b.id(), clock.instant())).isEqualTo(200);
+
+        clock.advance(Duration.ofMinutes(12));
+        calls.sweep();
+        assertThat(active(a, dm).status()).as("有人真正进过房间的通话不会被清掉").isEqualTo(200);
+
+        assertThat(act(a, callId, "leave").status()).isEqualTo(204);
+        assertThat(active(b, dm).status()).isEqualTo(200);
+        assertThat(act(b, callId, "leave").status()).isEqualTo(204);
+
+        var call = record(a, dm);
+        assertThat(callId(call)).isEqualTo(callId);
+        assertThat(call.path("answered").asBoolean()).isTrue();
+        assertThat(call.path("endReason").asString()).isEqualTo("completed");
+        assertThat(call.path("durationSeconds").asInt()).isEqualTo(720);
+        assertThat(call.path("participantCount").asInt()).isEqualTo(2);
+        assertThat(unread(a, dm)).isZero();
+        assertThat(unread(b, dm)).isZero();
+    }
+
+    @Test
+    void groupCallContinuesAfterOneAnswers() throws Exception {
+        var a = person("Caller");
+        var b = person("Bee");
+        var c = person("Cee");
+        var group = chat(a, b, c);
+        try (var cSocket = StompTestClient.connect(port, c.client())) {
+            var callId = startCall(a, group);
+            assertThat(callEvents.ringing(callId)).singleElement().satisfies(e ->
+                assertThat(e.calleeIds()).containsExactlyInAnyOrder(UUID.fromString(b.id()), UUID.fromString(c.id())));
+            assertThat(act(b, callId, "join").status()).isEqualTo(200);
+
+            clock.advance(Duration.ofSeconds(31));
+            calls.sweep();
+
+            var stop = cSocket.await(e -> is(e, "call.stopRinging", callId));
+            assertThat(stop).isNotNull();
+            assertThat(stop.path("data").path("reason").asString()).isEqualTo("timeout");
+            var current = active(a, group);
+            assertThat(current.status()).isEqualTo(200);
+            assertThat(current.json().path("callId").asString()).isEqualTo(callId);
+
+            assertThat(act(c, callId, "join").status()).isEqualTo(200);
+            for (var who : List.of(a, b, c)) {
+                assertThat(act(who, callId, "leave").status()).isEqualTo(204);
+            }
+            assertThat(cSocket.await(e -> is(e, "call.ended", callId))).isNotNull();
+        }
+        var call = record(c, group);
+        assertThat(call.path("answered").asBoolean()).isTrue();
+        assertThat(call.path("participantCount").asInt()).isEqualTo(3);
+        assertThat(unread(c, group)).isZero();
+        assertThat(unread(b, group)).isZero();
+    }
+
+    @Test
+    void channelMeetingDoesNotRing() throws Exception {
+        var a = person("Host");
+        var b = person("Member");
+        var channel = channel(a, b);
+        try (var bSocket = StompTestClient.connect(port, b.client())) {
+            var res = start(a, channel, "video");
+            assertThat(res.status()).as(res.body()).isEqualTo(200);
+            assertThat(res.json().path("kind").asString()).isEqualTo("meeting");
+            var callId = res.json().path("callId").asString();
+
+            var seen = new ArrayList<String>();
+            var updated = bSocket.await(e -> {
+                seen.add(e.path("type").asString());
+                return is(e, "call.updated", callId);
+            });
+            assertThat(updated).isNotNull();
+            assertThat(updated.path("data").path("kind").asString()).isEqualTo("meeting");
+            assertThat(updated.path("data").path("participantIds").toString()).contains(a.id());
+            assertThat(bSocket.await(e -> "call.ringing".equals(e.path("type").asString()), 500)).isNull();
+            assertThat(seen).doesNotContain("call.ringing");
+            assertThat(callEvents.ringing(callId)).isEmpty();
+
+            assertThat(act(a, callId, "leave").status()).isEqualTo(204);
+        }
+        var call = record(b, channel);
+        assertThat(call.path("kind").asString()).isEqualTo("meeting");
+        assertThat(unread(b, channel)).isZero();
+    }
+
+    @Test
+    void secondStartJoinsExisting() {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = startCall(a, dm);
+
+        var second = start(b, dm, "video");
+        assertThat(second.status()).isEqualTo(200);
+        assertThat(second.json().path("callId").asString()).isEqualTo(callId);
+        assertThat(second.json().path("kind").asString()).isEqualTo("voice");
+        assertThat(active(a, dm).json().path("participantIds").toString()).contains(a.id()).contains(b.id());
+    }
+
+    @Test
+    void twentyFirstJoinIsRejected() {
+        var host = person("Host");
+        var others = new ArrayList<Person>();
+        for (int i = 0; i < 20; i++) {
+            others.add(person("P" + i));
+        }
+        var channel = channel(host, others.toArray(Person[]::new));
+        var callId = startCall(host, channel);
+        for (int i = 0; i < 19; i++) {
+            var res = act(others.get(i), callId, "join");
+            assertThat(res.status()).as("join %d: %s", i, res.body()).isEqualTo(200);
+        }
+
+        var full = act(others.get(19), callId, "join");
+        assertThat(full.status()).isEqualTo(409);
+        assertThat(full.code()).isEqualTo("call_full");
+        // 已经在里面的人再拿一次入场券（比如换了设备）不算第 21 个
+        assertThat(act(others.get(0), callId, "join").status()).isEqualTo(200);
+    }
+
+    @Test
+    void webhookIsIdempotent() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = startCall(a, dm);
+        var t0 = clock.instant();
+        assertThat(act(b, callId, "join").status()).isEqualTo(200);
+
+        // 同一个 joined 送两次
+        assertThat(webhook("participant_joined", callId, a.id(), t0)).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, a.id(), t0)).isEqualTo(200);
+        // B 的 left 比 joined 先到
+        clock.advance(Duration.ofMinutes(5));
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, b.id(), t0)).isEqualTo(200);
+        // 找不到的房间、签名不对
+        assertThat(webhook("participant_joined", UUID.randomUUID().toString(), a.id(), t0)).isEqualTo(200);
+        assertThat(webhook("participant_joined", "not-a-call", a.id(), t0)).isEqualTo(200);
+        assertThat(webhook("participant_left", callId, a.id(), clock.instant(), "wrong-secret")).isEqualTo(401);
+
+        var current = active(a, dm).json();
+        assertThat(current.path("participantIds").toString()).contains(a.id()).doesNotContain(b.id());
+        int bSeconds = jdbc.sql("SELECT total_seconds FROM call_participants WHERE call_id = :c AND user_id = :u")
+            .param("c", UUID.fromString(callId)).param("u", UUID.fromString(b.id())).query(Integer.class).single();
+        assertThat(bSeconds).isEqualTo(300);
+
+        clock.advance(Duration.ofMinutes(5));
+        assertThat(webhook("participant_left", callId, a.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_left", callId, a.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("room_finished", callId, null, clock.instant())).isEqualTo(200);
+
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        var call = record(a, dm);
+        assertThat(callId(call)).isEqualTo(callId);
+        assertThat(call.path("answered").asBoolean()).isTrue();
+        assertThat(call.path("durationSeconds").asInt()).isEqualTo(600);
+        assertThat(call.path("participantCount").asInt()).isEqualTo(2);
+        int records = jdbc.sql("SELECT count(*) FROM messages WHERE call_info ->> 'callId' = :c")
+            .param("c", callId).query(Integer.class).single();
+        assertThat(records).isEqualTo(1);
+    }
+
+    @Test
+    void sweepEndsCallsNobodyJoined() {
+        var a = person("Host");
+        var b = person("Member");
+        var channel = channel(a, b);
+        var callId = startCall(a, channel);
+
+        clock.advance(Duration.ofSeconds(61));
+        calls.sweep();
+
+        assertThat(active(a, channel).status()).isEqualTo(204);
+        assertThat(callId(record(b, channel))).isEqualTo(callId);
+        int open = jdbc.sql("SELECT count(*) FROM calls WHERE conversation_id = :c AND ended_at IS NULL")
+            .param("c", UUID.fromString(channel)).query(Integer.class).single();
+        assertThat(open).isZero();
+        var late = act(b, callId, "join");
+        assertThat(late.status()).isEqualTo(410);
+    }
+}

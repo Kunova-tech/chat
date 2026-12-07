@@ -1,5 +1,6 @@
 package app.chat.conversation;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,4 +23,7 @@ public interface ConversationAccess {
 
     /** 会话类型 channel / group / dm；会话不存在时为空。 */
     Optional<String> typeOf(UUID conversationId);
+
+    /** 会话的所有成员（先加入的在前）。通话模块用它决定给谁响铃、把通话状态推给谁。 */
+    List<UUID> memberIds(UUID conversationId);
 }

@@ -1,0 +1,455 @@
+package app.chat.call.internal;
+
+import app.chat.call.CallEvents.CallRinging;
+import app.chat.call.CallEvents.RingingStopped;
+import app.chat.call.internal.CallDtos.ActiveCall;
+import app.chat.call.internal.CallDtos.Ended;
+import app.chat.call.internal.CallDtos.JoinInfo;
+import app.chat.call.internal.CallDtos.Ringing;
+import app.chat.call.internal.CallDtos.StopRinging;
+import app.chat.call.internal.CallRepository.CallRow;
+import app.chat.call.internal.CallRepository.ParticipantRow;
+import app.chat.conversation.CallRecords;
+import app.chat.conversation.CallRecords.CallRecord;
+import app.chat.conversation.ConversationAccess;
+import app.chat.identity.UserDirectory;
+import app.chat.identity.UserSummary;
+import app.chat.realtime.EventPusher;
+import app.chat.realtime.RealtimeEvent;
+import app.chat.shared.web.ApiException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 通话的状态：谁在响、谁在里面、什么时候结束（规则见 ADR-0022）。
+ *
+ * <p>每次改动都在一个事务里，先锁住这次通话的行，同一个通话的请求排队做。WebSocket 事件在事务里交给
+ * {@link EventPusher}，提交后才真正推出去。通话只会被结束一次（UPDATE … WHERE ended_at IS NULL），
+ * 结束它的那个请求在事务提交后写通话记录；写记录失败不影响通话已经结束。
+ */
+@Service
+public class CallService {
+
+    /** 被叫响铃多久算没接 */
+    static final Duration RING_TIMEOUT = Duration.ofSeconds(30);
+    /** 开始多久还没有任何人真正连上 LiveKit 就结束 */
+    static final Duration NOBODY_JOINED_TIMEOUT = Duration.ofSeconds(60);
+    static final Duration TOKEN_TTL = Duration.ofMinutes(10);
+    static final int MAX_PARTICIPANTS = 20;
+
+    private static final Logger log = LoggerFactory.getLogger(CallService.class);
+
+    private final CallRepository calls;
+    private final ConversationAccess access;
+    private final UserDirectory users;
+    private final EventPusher pusher;
+    private final ApplicationEventPublisher events;
+    private final CallRecords records;
+    private final LiveKitTokens tokens;
+    private final LiveKitProperties livekit;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    CallService(CallRepository calls, ConversationAccess access, UserDirectory users, EventPusher pusher,
+                ApplicationEventPublisher events, CallRecords records, LiveKitTokens tokens, LiveKitProperties livekit,
+                TransactionTemplate tx, Clock clock) {
+        this.calls = calls;
+        this.access = access;
+        this.users = users;
+        this.pusher = pusher;
+        this.events = events;
+        this.records = records;
+        this.tokens = tokens;
+        this.livekit = livekit;
+        this.tx = tx;
+        this.clock = clock;
+    }
+
+    // ---- 接口 ----
+
+    /** 发起通话；会话里已经有进行中的通话就加入它。频道里一律是会议，不响铃。 */
+    JoinInfo start(UUID conversationId, UUID userId, String requestedKind) {
+        var type = access.typeOf(conversationId).orElseThrow(CallService::conversationNotFound);
+        requireMember(conversationId, userId, type);
+        boolean channel = "channel".equals(type);
+        if (!channel && !"voice".equals(requestedKind) && !"video".equals(requestedKind)) {
+            throw ApiException.invalidField("kind", "invalid", "kind must be voice or video");
+        }
+        String kind = channel ? "meeting" : requestedKind;
+        return run(ended -> {
+            // 两个人同时发起时只有一个插得进去（唯一索引），另一个加入它；刚好被结束了就再试
+            for (int attempt = 0; attempt < 3; attempt++) {
+                var id = UUID.randomUUID();
+                var now = now();
+                if (calls.insert(id, conversationId, kind, userId, now)) {
+                    return started(calls.find(id).orElseThrow(), userId, channel);
+                }
+                var existing = calls.activeId(conversationId);
+                if (existing.isPresent()) {
+                    return joinLocked(existing.get(), userId);
+                }
+            }
+            throw new IllegalStateException("Could not start or join a call");
+        });
+    }
+
+    JoinInfo join(UUID callId, UUID userId) {
+        return run(ended -> joinLocked(callId, userId));
+    }
+
+    /** 拒接：只停自己的响铃。私聊里被叫拒绝、小群里谁都不会再接了，通话就结束。 */
+    void decline(UUID callId, UUID userId) {
+        run(ended -> {
+            var call = lockForMember(callId, userId);
+            if (call.ended() || !calls.stopRinging(callId, userId, "declined")) {
+                return null;
+            }
+            stopRinging(call, Set.of(userId), "declined");
+            endIfNobodyCanAnswer(call, ended);
+            return null;
+        });
+    }
+
+    void leave(UUID callId, UUID userId) {
+        run(ended -> {
+            var call = lockForMember(callId, userId);
+            if (!call.ended() && calls.markLeft(callId, userId, now())) {
+                afterLeft(call, userId, ended);
+            }
+            return null;
+        });
+    }
+
+    Optional<ActiveCall> active(UUID conversationId, UUID userId) {
+        var type = access.typeOf(conversationId).orElseThrow(CallService::conversationNotFound);
+        requireMember(conversationId, userId, type);
+        return calls.activeId(conversationId).flatMap(calls::find).map(this::activeCall);
+    }
+
+    // ---- LiveKit webhook：重复、乱序、找不到通话都安静地忽略 ----
+
+    void participantJoined(UUID callId, UUID userId, Instant at) {
+        run(ended -> {
+            var call = calls.lock(callId).orElse(null);
+            if (call == null || call.ended()) {
+                return null;
+            }
+            var me = participant(callId, userId).orElse(null);
+            if (me == null) {
+                return null;
+            }
+            calls.setRoomJoined(callId, at);
+            if ("joined".equals(me.state())) {
+                return null;
+            }
+            // 比离开还早的 joined 是迟到的旧消息
+            if ("left".equals(me.state()) && me.leftAt() != null && !at.isAfter(me.leftAt())) {
+                return null;
+            }
+            enter(call, me, userId, at);
+            return null;
+        });
+    }
+
+    void participantLeft(UUID callId, UUID userId, Instant at) {
+        run(ended -> {
+            var call = calls.lock(callId).orElse(null);
+            if (call == null || call.ended()) {
+                return null;
+            }
+            var me = participant(callId, userId).orElse(null);
+            if (me == null || !"joined".equals(me.state())) {
+                return null;
+            }
+            // webhook 的时间只到秒；比这次进来还早的 left 是上一次的，不算
+            if (me.joinedAt() != null && at.isBefore(me.joinedAt().truncatedTo(ChronoUnit.SECONDS))) {
+                return null;
+            }
+            if (calls.markLeft(callId, userId, at.isBefore(me.joinedAt()) ? me.joinedAt() : at)) {
+                afterLeft(call, userId, ended);
+            }
+            return null;
+        });
+    }
+
+    /** LiveKit 说房间关了（最后一个人走了一会儿以后）：还没结束的通话就此结束。 */
+    void roomFinished(UUID callId) {
+        run(ended -> {
+            var call = calls.lock(callId).orElse(null);
+            if (call != null && !call.ended()) {
+                end(call, emptyRoomReason(call), "cancelled", ended);
+            }
+            return null;
+        });
+    }
+
+    // ---- 后台清理 ----
+
+    /**
+     * 每 5 秒：响铃超过 30 秒的人记为未接、停止响铃；开始 60 秒还没有任何人真正连上 LiveKit 的通话结束。
+     * 每个通话一个事务，一个出错不影响别的。
+     */
+    @Scheduled(fixedDelay = 5000)
+    public void sweep() {
+        var now = now();
+        for (var id : calls.ringingSince(now.minus(RING_TIMEOUT))) {
+            safely(id, () -> run(ended -> {
+                timeOutRinging(id, ended);
+                return null;
+            }));
+        }
+        for (var id : calls.nobodyJoinedSince(now.minus(NOBODY_JOINED_TIMEOUT))) {
+            safely(id, () -> run(ended -> {
+                endAbandoned(id, ended);
+                return null;
+            }));
+        }
+    }
+
+    private void timeOutRinging(UUID callId, List<CallRecord> ended) {
+        var call = calls.lock(callId).orElse(null);
+        if (call == null || call.ended() || call.startedAt().isAfter(now().minus(RING_TIMEOUT))) {
+            return;
+        }
+        var timedOut = new LinkedHashSet<UUID>();
+        for (var p : calls.participants(callId)) {
+            if ("ringing".equals(p.state()) && calls.stopRinging(callId, p.userId(), "missed")) {
+                timedOut.add(p.userId());
+            }
+        }
+        stopRinging(call, timedOut, "timeout");
+        endIfNobodyCanAnswer(call, ended);
+    }
+
+    private void endAbandoned(UUID callId, List<CallRecord> ended) {
+        var call = calls.lock(callId).orElse(null);
+        if (call == null || call.ended() || call.roomJoinedAt() != null
+            || call.startedAt().isAfter(now().minus(NOBODY_JOINED_TIMEOUT))) {
+            return;
+        }
+        boolean someoneMissed = calls.participants(callId).stream()
+            .anyMatch(p -> "ringing".equals(p.state()) || "missed".equals(p.state()));
+        String reason = call.meeting() || call.answeredAt() != null ? "completed"
+            : someoneMissed ? "missed" : "cancelled";
+        end(call, reason, "timeout", ended);
+    }
+
+    // ---- 状态规则 ----
+
+    private JoinInfo started(CallRow call, UUID userId, boolean channel) {
+        calls.markJoined(call.id(), userId, call.startedAt());
+        if (!channel) {
+            var others = access.memberIds(call.conversationId()).stream().filter(id -> !id.equals(userId)).toList();
+            // 停用的账号不响
+            var callees = new LinkedHashSet<>(others);
+            callees.retainAll(users.activeAmong(others));
+            callees.forEach(id -> calls.addRinging(call.id(), id));
+            if (!callees.isEmpty()) {
+                var caller = users.find(userId);
+                events.publishEvent(new CallRinging(call.id(), call.conversationId(), call.kind(), userId,
+                    caller.map(UserSummary::displayName).orElse(""), caller.map(UserSummary::avatarUrl).orElse(null),
+                    Set.copyOf(callees)));
+                pusher.push(callees, RealtimeEvent.of("call.ringing", call.conversationId(), null,
+                    new Ringing(call.id(), call.kind(), userId)));
+            }
+        }
+        pushUpdated(call);
+        return joinInfo(call, userId);
+    }
+
+    private JoinInfo joinLocked(UUID callId, UUID userId) {
+        var call = lockForMember(callId, userId);
+        if (call.ended()) {
+            throw new ApiException(HttpStatus.GONE, "call_ended", "This call has ended");
+        }
+        var parts = calls.participants(callId);
+        var me = parts.stream().filter(p -> p.userId().equals(userId)).findFirst().orElse(null);
+        if (me == null || !"joined".equals(me.state())) {
+            long inside = parts.stream().filter(p -> "joined".equals(p.state())).count();
+            if (inside >= MAX_PARTICIPANTS) {
+                throw new ApiException(HttpStatus.CONFLICT, "call_full", "This call already has 20 people");
+            }
+            enter(call, me, userId, now());
+        }
+        return joinInfo(call, userId);
+    }
+
+    /** 进入通话：第一个非主叫进来时算接通；他别的设备停止响铃。 */
+    private void enter(CallRow call, ParticipantRow before, UUID userId, Instant at) {
+        calls.markJoined(call.id(), userId, at);
+        if (!userId.equals(call.startedBy())) {
+            calls.setAnswered(call.id(), at);
+        }
+        if (before != null && "ringing".equals(before.state())) {
+            stopRinging(call, Set.of(userId), "elsewhere");
+        }
+        pushUpdated(call);
+    }
+
+    /** 有人离开以后：主叫在没人接之前走了 → 取消；房间里没人了 → 结束；否则告诉大家谁还在。 */
+    private void afterLeft(CallRow call, UUID userId, List<CallRecord> ended) {
+        boolean unanswered = !call.meeting() && call.answeredAt() == null;
+        if (unanswered && userId.equals(call.startedBy())) {
+            end(call, "cancelled", "cancelled", ended);
+            return;
+        }
+        boolean empty = calls.participants(call.id()).stream().noneMatch(p -> "joined".equals(p.state()));
+        if (empty) {
+            end(call, emptyRoomReason(call), "cancelled", ended);
+        } else {
+            pushUpdated(call);
+        }
+    }
+
+    /** 私聊、小群还没人接通，又没有人在响了（都拒了或都没接）：结束。 */
+    private void endIfNobodyCanAnswer(CallRow call, List<CallRecord> ended) {
+        if (call.meeting() || call.answeredAt() != null) {
+            return;
+        }
+        var parts = calls.participants(call.id());
+        if (parts.stream().anyMatch(p -> "ringing".equals(p.state()))) {
+            return;
+        }
+        boolean someoneMissed = parts.stream().anyMatch(p -> "missed".equals(p.state()));
+        end(call, someoneMissed ? "missed" : "declined", "cancelled", ended);
+    }
+
+    private static String emptyRoomReason(CallRow call) {
+        return call.meeting() || call.answeredAt() != null ? "completed" : "cancelled";
+    }
+
+    /**
+     * 结束通话：还在响的停止响铃（记为未接），还在里面的记为离开，告诉所有成员，然后排上一条通话记录
+     * （事务提交后写）。已经被别的请求结束了就什么都不做。
+     */
+    private void end(CallRow locked, String reason, String stopReason, List<CallRecord> ended) {
+        var now = now();
+        if (!calls.end(locked.id(), now, reason)) {
+            return;
+        }
+        var call = calls.find(locked.id()).orElseThrow();
+        var parts = calls.participants(call.id());
+        var stillRinging = new LinkedHashSet<UUID>();
+        for (var p : parts) {
+            if ("ringing".equals(p.state()) && calls.stopRinging(call.id(), p.userId(), "missed")) {
+                stillRinging.add(p.userId());
+            } else if ("joined".equals(p.state())) {
+                calls.markLeft(call.id(), p.userId(), now);
+            }
+        }
+        stopRinging(call, stillRinging, stopReason);
+        pusher.push(access.memberIds(call.conversationId()), RealtimeEvent.of("call.ended", call.conversationId(), null,
+            new Ended(call.id())));
+
+        boolean answered = call.answeredAt() != null;
+        Set<UUID> missed = answered || call.meeting() ? Set.of() : parts.stream()
+            .filter(p -> !p.userId().equals(call.startedBy()) && p.joinedAt() == null && !"declined".equals(p.state()))
+            .map(ParticipantRow::userId).collect(Collectors.toUnmodifiableSet());
+        Instant from = call.meeting() ? call.startedAt() : call.answeredAt();
+        int duration = from == null ? 0 : (int) Math.max(0, Duration.between(from, now).toSeconds());
+        int participantCount = (int) parts.stream().filter(p -> p.joinedAt() != null).count();
+        ended.add(new CallRecord(call.conversationId(), call.id(), call.startedBy(), call.kind(), answered, reason,
+            duration, participantCount, missed));
+    }
+
+    private void stopRinging(CallRow call, Set<UUID> userIds, String reason) {
+        if (userIds.isEmpty()) {
+            return;
+        }
+        pusher.push(userIds, RealtimeEvent.of("call.stopRinging", call.conversationId(), null,
+            new StopRinging(call.id(), reason)));
+        events.publishEvent(new RingingStopped(call.id(), call.conversationId(), Set.copyOf(userIds)));
+    }
+
+    private void pushUpdated(CallRow call) {
+        pusher.push(access.memberIds(call.conversationId()), RealtimeEvent.of("call.updated", call.conversationId(),
+            null, activeCall(call)));
+    }
+
+    private ActiveCall activeCall(CallRow call) {
+        var inside = calls.participants(call.id()).stream().filter(p -> "joined".equals(p.state()))
+            .map(ParticipantRow::userId).toList();
+        return new ActiveCall(call.id(), call.conversationId(), call.kind(), call.startedBy(), call.startedAt(), inside);
+    }
+
+    private JoinInfo joinInfo(CallRow call, UUID userId) {
+        var name = users.find(userId).map(UserSummary::displayName).orElse("");
+        return new JoinInfo(call.id(), call.conversationId(), call.kind(), livekit.url(),
+            tokens.joinToken(call.id().toString(), userId, name, TOKEN_TTL));
+    }
+
+    // ---- 小工具 ----
+
+    /** 在事务里改；事务提交后再写这次结束的通话的记录。写记录失败只记日志（不带内容），通话照样算结束。 */
+    private <T> T run(Function<List<CallRecord>, T> work) {
+        var ended = new ArrayList<CallRecord>();
+        T result = tx.execute(status -> work.apply(ended));
+        for (var record : ended) {
+            try {
+                records.record(record);
+            } catch (RuntimeException e) {
+                log.warn("Call record not written for call {}: {}", record.callId(), e.getClass().getSimpleName());
+            }
+        }
+        return result;
+    }
+
+    private void safely(UUID callId, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            log.warn("Call sweep failed for call {}: {}", callId, e.getClass().getSimpleName());
+        }
+    }
+
+    private CallRow lockForMember(UUID callId, UUID userId) {
+        var call = calls.lock(callId).orElseThrow(CallService::callNotFound);
+        requireMember(call.conversationId(), userId, access.typeOf(call.conversationId()).orElse(""));
+        return call;
+    }
+
+    private Optional<ParticipantRow> participant(UUID callId, UUID userId) {
+        return calls.participants(callId).stream().filter(p -> p.userId().equals(userId)).findFirst();
+    }
+
+    /** 不是成员一律 404；频道所在团队的成员只是没进这个频道，403（ADR-0010）。 */
+    private void requireMember(UUID conversationId, UUID userId, String type) {
+        if (access.isMember(conversationId, userId)) {
+            return;
+        }
+        if ("channel".equals(type) && access.isTeamMember(conversationId, userId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "not_member", "You are not in this conversation");
+        }
+        throw conversationNotFound();
+    }
+
+    /** 存的时间只到微秒（和数据库一样），读回来再算时长不会差一点。 */
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private static ApiException conversationNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found");
+    }
+
+    private static ApiException callNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "call_not_found", "Call not found");
+    }
+}

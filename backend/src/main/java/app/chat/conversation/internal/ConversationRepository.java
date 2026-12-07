@@ -149,7 +149,8 @@ class ConversationRepository implements ConversationAccess {
             .param("me", me).param("ids", userIds).query(UUID.class).list());
     }
 
-    List<UUID> memberIds(UUID conversationId) {
+    @Override
+    public List<UUID> memberIds(UUID conversationId) {
         return jdbc.sql("SELECT user_id FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
             .param("c", conversationId).query(UUID.class).list();
     }
