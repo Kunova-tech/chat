@@ -38,6 +38,7 @@ const conversation = (patch: Partial<Conversation>): Conversation => ({
   mentionCount: 0,
   pinned: false,
   pinPosition: null,
+  recentPosition: null,
   notifyLevel: 'all',
   postPolicy: 'everyone',
   ...patch,

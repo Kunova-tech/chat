@@ -96,6 +96,7 @@ describe('company chats in realtime', () => {
     mentionCount: 0,
     pinned: false,
     pinPosition: null,
+    recentPosition: null,
     notifyLevel: 'all' as const,
     postPolicy: 'everyone' as const,
   }
@@ -115,6 +116,33 @@ describe('company chats in realtime', () => {
       data: {},
     })
     expect(qc.getQueryData<{ id: string }[]>(['chats'])).toEqual([])
+  })
+
+  it('chats.order from another device sets the Recent positions, unpins listed ones and clears the rest', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [
+      { ...chat, id: 'a', pinned: true, pinPosition: 1 },
+      { ...chat, id: 'b' },
+      { ...chat, id: 'c', recentPosition: 5 },
+    ])
+    const order = (ids: string[]) =>
+      handle(qc, 'u1', { type: 'chats.order', conversationId: null, seq: null, occurredAt: '2026-12-07T08:00:00Z', data: { ids } })
+    const state = () =>
+      qc.getQueryData<(typeof chat)[]>(['chats'])?.map((c) => [c.id, c.pinned, c.recentPosition] as const)
+
+    order(['b', 'a'])
+    expect(state()).toEqual([
+      ['a', false, 2],
+      ['b', false, 1],
+      ['c', false, null],
+    ])
+    // 空数组：回到按时间排
+    order([])
+    expect(state()).toEqual([
+      ['a', false, null],
+      ['b', false, null],
+      ['c', false, null],
+    ])
   })
 
   it('team.updated refetches the team list, its members and the admin team list', () => {
@@ -217,6 +245,7 @@ describe('group rename in realtime', () => {
     mentionCount: 0,
     pinned: false,
     pinPosition: null,
+    recentPosition: null,
     notifyLevel: 'all' as const,
     postPolicy: 'everyone' as const,
   }
@@ -362,6 +391,7 @@ describe('call records in realtime', () => {
     mentionCount: 0,
     pinned: false,
     pinPosition: null,
+    recentPosition: null,
     notifyLevel: 'all' as const,
   }
   const call: CallInfo = {

@@ -42,6 +42,7 @@ const dm = (id: string, other: string, patch: Partial<Conversation> = {}): Conve
   mentionCount: 0,
   pinned: false,
   pinPosition: null,
+  recentPosition: null,
   notifyLevel: 'all',
   postPolicy: 'everyone',
   ...patch,
@@ -56,9 +57,11 @@ const chats = [
   dm('r2', 'u5', { lastMessageAt: '2026-12-02T00:00:00Z' }),
 ]
 
-function open() {
+/** seed：开始前改一下服务器上的状态（比如已经手动排过「最近」） */
+function open(seed?: (server: Conversation[]) => void) {
   // 服务器上的状态：置顶之后再拉列表，要拿到新的
   const server = chats.map((c) => ({ ...c }))
+  seed?.(server)
   const handler = (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const u = new URL(url, 'http://x')
@@ -80,6 +83,15 @@ function open() {
       const pinPosition = !body.pinned ? null : after === null ? 0 : after + 0.5
       const saved = Object.assign(server.find((c) => c.id === id)!, { pinned: body.pinned, pinPosition })
       return { status: 200, body: saved }
+    }
+    if (url === '/api/chats/recent-order') {
+      // 学服务器：整份顺序编成 1..n，别的清空；DELETE 全清
+      const ids = method === 'PUT' ? (JSON.parse(init!.body as string) as { ids: string[] }).ids : []
+      for (const c of server) {
+        const i = ids.indexOf(c.id)
+        Object.assign(c, i >= 0 ? { recentPosition: i + 1, pinned: false, pinPosition: null } : { recentPosition: null })
+      }
+      return { status: 204 }
     }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -157,15 +169,51 @@ describe('pinned chats: order and menu', () => {
     await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'p2', body: { pinned: false } }]))
   })
 
-  it('context menu on a recent item offers Pin', async () => {
+  it('context menu on a recent item offers Pin, and moving it within Recent', async () => {
     const { fetchMock } = open()
     fireEvent.contextMenu(await screen.findByRole('link', { name: /钱七/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    expect(within(menu).queryByRole('menuitem', { name: '上移' })).not.toBeInTheDocument()
+    // 钱七是「最近」的第一个：不能上移
+    expect(within(menu).getByRole('menuitem', { name: '上移' })).toBeDisabled()
+    expect(within(menu).getByRole('menuitem', { name: '下移' })).toBeEnabled()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '置顶' }))
 
     await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'r2', body: { pinned: true } }]))
     await waitFor(() => expect(names()).toEqual(['钱七', '王芳', '李娜', '赵六', '孙八']))
+  })
+
+  it('moving a Recent item down saves the whole Recent order, and Sort by time goes back', async () => {
+    const { fetchMock } = open()
+    await screen.findByRole('link', { name: /钱七/ })
+    expect(screen.queryByRole('button', { name: '按时间排' })).not.toBeInTheDocument()
+    fireEvent.contextMenu(screen.getByRole('link', { name: /钱七/ }), { clientX: 20, clientY: 20 })
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '下移' }))
+
+    await waitFor(() => expect(names().slice(3)).toEqual(['孙八', '钱七']))
+    const puts = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url) === '/api/chats/recent-order').map(([, init]) => init as RequestInit)
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(puts()[0].method).toBe('PUT')
+    expect(JSON.parse(puts()[0].body as string)).toEqual({ ids: ['r1', 'r2'] })
+
+    // 排过以后标题旁边有「按时间排」，点了回到按时间排（钱七更新，在前）
+    fireEvent.click(await screen.findByRole('button', { name: '按时间排' }))
+    await waitFor(() => expect(names().slice(3)).toEqual(['钱七', '孙八']))
+    await waitFor(() => expect(puts()).toHaveLength(2))
+    expect(puts()[1].method).toBe('DELETE')
+    expect(screen.queryByRole('button', { name: '按时间排' })).not.toBeInTheDocument()
+  })
+
+  it('after manual ordering a newer message does not move a chat; a chat without a position goes on top', async () => {
+    open((server) => {
+      // 手动排过：孙八在前、钱七在后（虽然钱七更新）；再来一个没排过位置的新聊天
+      Object.assign(server.find((c) => c.id === 'r1')!, { recentPosition: 1 })
+      Object.assign(server.find((c) => c.id === 'r2')!, { recentPosition: 2, lastMessageAt: '2026-12-09T00:00:00Z' })
+      server.push(dm('n1', 'u3', { lastMessageAt: '2026-12-03T00:00:00Z' }))
+    })
+    await screen.findByRole('link', { name: /孙八/ })
+    expect(names().slice(3)).toEqual(['李娜', '孙八', '钱七'])
+    expect(screen.getByRole('button', { name: '按时间排' })).toBeInTheDocument()
   })
 
   it('Esc closes the menu and focus goes back to the item', async () => {
@@ -217,13 +265,13 @@ describe('pinned chats: order and menu', () => {
     }
   })
 
-  it('only pinned items have the drag grip, and it is hidden from screen readers', async () => {
+  it('pinned and Recent items have the drag grip, and it is hidden from screen readers', async () => {
     open()
     await screen.findByRole('link', { name: /王芳/ })
     const withGrip = Array.from(document.querySelectorAll('.convo-list li'))
       .filter((li) => li.querySelector('.convo-grip'))
       .map((li) => li.querySelector('.convo-name')?.textContent?.replace(/，.*$/, ''))
-    expect(withGrip).toEqual(['王芳', '李娜', '赵六'])
+    expect(withGrip).toEqual(['王芳', '李娜', '赵六', '钱七', '孙八'])
     expect(document.querySelector('.convo-grip')).toHaveAttribute('aria-hidden', 'true')
   })
 

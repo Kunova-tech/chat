@@ -14,6 +14,7 @@ import app.chat.conversation.internal.ConversationDtos.NotifyRequest;
 import app.chat.conversation.internal.ConversationDtos.PinRequest;
 import app.chat.conversation.internal.ConversationDtos.ReactionRequest;
 import app.chat.conversation.internal.ConversationDtos.ReadRequest;
+import app.chat.conversation.internal.ConversationDtos.RecentOrderRequest;
 import app.chat.conversation.internal.ConversationDtos.RenameRequest;
 import app.chat.conversation.internal.ConversationDtos.SendRequest;
 import app.chat.conversation.internal.ConversationDtos.UnreadRequest;
@@ -139,6 +140,18 @@ class ConversationController {
     Conversation pin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                      @Valid @RequestBody PinRequest body) {
         return conversations.pin(conversationId, user.id(), body.pinned(), body.afterId());
+    }
+
+    @PutMapping("/api/chats/recent-order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setRecentOrder(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody RecentOrderRequest body) {
+        conversations.setRecentOrder(user.id(), body.ids());
+    }
+
+    @DeleteMapping("/api/chats/recent-order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void clearRecentOrder(@AuthenticationPrincipal CurrentUser user) {
+        conversations.clearRecentOrder(user.id());
     }
 
     @PutMapping("/api/conversations/{conversationId}/notifications")

@@ -182,6 +182,38 @@ class ConversationService implements ChannelPosting {
         return result;
     }
 
+    /**
+     * 「最近」按这个顺序手动排（只影响自己）。每个都要是自己在的聊天：不是成员 404，频道 400。
+     * 列表里置顶的顺便取消置顶。通知自己的所有设备（chats.order，取消置顶的另发 conversation.updated）。
+     */
+    @Transactional
+    void setRecentOrder(UUID userId, List<UUID> ids) {
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_recent_order", "ids must not repeat");
+        }
+        var chats = new java.util.HashSet<>(conversations.chatsAmong(userId, ids));
+        if (chats.size() != ids.size()) {
+            var channels = conversations.channelsAmong(userId, ids);
+            if (chats.size() + channels.size() == ids.size()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_recent_order", "only chats can be ordered");
+            }
+            throw notFound();
+        }
+        var unpinned = conversations.setRecentOrder(userId, ids);
+        for (var id : unpinned) {
+            pusher.push(List.of(userId), RealtimeEvent.of("conversation.updated", id, null, get(id, userId)));
+        }
+        pusher.push(List.of(userId), RealtimeEvent.of("chats.order", null, null, new ConversationDtos.RecentOrder(ids)));
+    }
+
+    /** 「最近」回到按时间排；本来就是就什么都不做。 */
+    @Transactional
+    void clearRecentOrder(UUID userId) {
+        if (conversations.clearRecentOrder(userId)) {
+            pusher.push(List.of(userId), RealtimeEvent.of("chats.order", null, null, new ConversationDtos.RecentOrder(List.of())));
+        }
+    }
+
     /** 这个会话的通知设置只影响自己；变了就通知自己的其他设备。 */
     @Transactional
     Conversation setNotifyLevel(UUID conversationId, UUID userId, String level) {

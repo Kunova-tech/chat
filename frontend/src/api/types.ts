@@ -81,6 +81,8 @@ export interface Conversation {
   pinned: boolean
   /** 置顶的顺序，越小越靠上；没置顶是 null。只在同一份列表（同一个团队或聊天）里能比 */
   pinPosition: number | null
+  /** 「最近」手动排的位置，越小越靠上；没排过是 null（排在最上面，按时间）。团队的频道总是 null */
+  recentPosition: number | null
   /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道只在 @ 时提醒） */
   notifyLevel: NotifyLevel
   /** 谁能发消息：everyone 所有成员；leaders 公告模式，只有负责人（团队负责人和在团队里的公司管理员）。私聊和小群总是 everyone */
@@ -252,6 +254,7 @@ export type RealtimeEvent =
   | { type: 'read.receipt'; conversationId: string; seq: null; occurredAt: string; data: { userId: string; lastReadSeq: number } }
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
+  | { type: 'chats.order'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[] } }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'conversation.renamed'; conversationId: string; seq: null; occurredAt: string; data: { name: string | null } }
   | {

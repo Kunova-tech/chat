@@ -15,6 +15,7 @@ import {
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
 import { callKey } from '../api/calls'
+import { applyRecentOrder } from '../api/chats'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
@@ -203,6 +204,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.added':
     case 'conversation.updated':
       upsertConversation(queryClient, event.data)
+      return
+    case 'chats.order':
+      // 自己在别的设备上给「最近」排了顺序（或者回到按时间排）
+      applyRecentOrder(queryClient, event.data.ids)
       return
     case 'conversation.removed':
       dropConversation(queryClient, event.conversationId)

@@ -1856,10 +1856,30 @@
   background: var(--violet-soft);
 }
 
+/* 置顶是空的、正在拖别的项时：「放到这里置顶」的虚线框叠在「最近」的标题上，不占位置（不把列表往下推） */
+.convo-pin-drop-anchor {
+  position: relative;
+  z-index: 4;
+  height: 0;
+}
+
 .convo-drop-empty {
-  min-height: 36px;
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px dashed var(--line-strong);
   border-radius: 10px;
+  background: var(--deep);
+  color: var(--slate);
+}
+
+.convo-drop-empty h2 {
+  font-size: var(--text-sm);
+  font-weight: 650;
 }
 
 .convo-note {
@@ -2266,4 +2286,22 @@ button.group-member:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+/* 「最近」手动排过时标题右边的「按时间排」：小号文字按钮，点了回到按时间自动排 */
+.convo-sort-reset {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.convo-sort-reset:hover,
+.convo-sort-reset:focus-visible {
+  color: var(--violet);
+  background: var(--violet-soft);
 }

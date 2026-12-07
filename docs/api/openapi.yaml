@@ -929,6 +929,32 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不在 kunzz）" }
 
+  /api/chats/recent-order:
+    put:
+      tags: [conversations]
+      summary: 「最近」手动排顺序（只影响自己）。发整份从上到下的聊天 id，编成 1..n；我别的聊天的手动位置清空（排在最上面，按时间）。列表里置顶的会被取消置顶
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  maxItems: 1000
+                  items: { type: string, format: uuid }
+      responses:
+        "204": { description: 存好了；自己的所有设备收到 chats.order（取消置顶的另有 conversation.updated） }
+        "400": { description: "invalid_recent_order（有重复，或者里面有频道），或者超过 1000 个" }
+        "404": { description: 里面有我不在的聊天 }
+    delete:
+      tags: [conversations]
+      summary: 「最近」回到按时间排：清掉我所有聊天的手动位置
+      responses:
+        "204": { description: 清好了（本来就没排过也是 204）；清了的话自己的所有设备收到 chats.order（ids 为空） }
+
   /api/chats/{conversationId}/name:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
@@ -2131,6 +2157,7 @@ components:
         mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
         pinPosition: { type: [number, "null"], format: double, description: 我的置顶顺序，数字小的在上面，只在同一视图里比较；没置顶是 null }
+        recentPosition: { type: [number, "null"], format: double, description: "我在「最近」里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，按时间）。只要我有任何一个聊天有位置，「最近」就按手动顺序排。频道总是 null" }
         notifyLevel: { type: string, enum: [all, mentions, none], description: 我对这个会话的通知设置 }
         lastMessageAt: { type: [string, "null"], format: date-time }
         memberIds:

@@ -22,6 +22,7 @@ const conv = (id: string, pinPosition: number | null): Conversation => ({
   mentionCount: 0,
   pinned: pinPosition !== null,
   pinPosition,
+  recentPosition: null,
   notifyLevel: 'all',
   postPolicy: 'everyone',
 })

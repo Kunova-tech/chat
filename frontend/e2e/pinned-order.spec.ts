@@ -127,7 +127,8 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   await dragTo(page, recentList.filter({ hasText: nameB }), pinnedList.filter({ hasText: nameA }), 'top')
   await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
 
-  // 把戊拖到丁和丙中间：拿着的时候丙往下让出位置、丁不动；松手后戊在中间
+  // 把戊拖到丁和丙中间：拿着的时候丙往下让出位置、丁不动；松手后戊在中间（先等上一次放下的动画走完再量位置）
+  await page.waitForTimeout(400)
   const pinnedB = pinnedList.filter({ hasText: nameB })
   const pinnedA = pinnedList.filter({ hasText: nameA })
   await dragTo(page, recentList.filter({ hasText: nameC }), pinnedA, 'top', async () => {

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { listKeyOf, pinConversation, upsertConversation } from '../api/conversations'
+import { applyRecentOrder, clearRecentOrder, saveRecentOrder } from '../api/chats'
+import { chatsKey, listKeyOf, pinConversation, upsertConversation } from '../api/conversations'
 import type { Conversation } from '../api/types'
 
 /** 置顶的会话按 pinPosition 从小到大排（越小越靠上），没有位置的放最后 */
@@ -73,4 +74,19 @@ export function useUnpin(teamId: string | null, onError?: () => void) {
       },
       false,
     )
+}
+
+/** 「最近」的手动顺序：save 存整份新顺序，clear 回到按时间排。先改缓存再发请求，失败就退回原样并提示 */
+export function useRecentOrder(onError?: () => void) {
+  const client = useQueryClient()
+  const run = (ids: string[], call: () => Promise<unknown>) => {
+    const before = client.getQueryData<Conversation[]>(chatsKey)
+    applyRecentOrder(client, ids)
+    call().catch(() => {
+      client.setQueryData(chatsKey, before)
+      void client.invalidateQueries({ queryKey: chatsKey })
+      onError?.()
+    })
+  }
+  return { save: (ids: string[]) => run(ids, () => saveRecentOrder(ids)), clear: () => run([], clearRecentOrder) }
 }

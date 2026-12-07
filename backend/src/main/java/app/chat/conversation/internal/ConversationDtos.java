@@ -52,6 +52,14 @@ final class ConversationDtos {
     }
 
     /** all：每条都提醒；mentions：只在 @我 时提醒；none：不提醒（未读数照常） */
+    /** 「最近」的新顺序：从上到下的聊天 id，最多 1000 个 */
+    record RecentOrderRequest(@NotNull @Size(max = 1000) List<@NotNull UUID> ids) {
+    }
+
+    /** chats.order 事件：「最近」现在手动排的顺序，空数组就是回到按时间排 */
+    record RecentOrder(List<UUID> ids) {
+    }
+
     record NotifyRequest(@NotNull @Pattern(regexp = "all|mentions|none") String level) {
     }
 
@@ -84,7 +92,7 @@ final class ConversationDtos {
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                         boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
-                        List<UUID> memberIds, String postPolicy,
+                        List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
                         List<PinnedMessage> pinnedMessages) {
 
@@ -93,13 +101,13 @@ final class ConversationDtos {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
-                memberIds == null ? List.of() : memberIds, row.postPolicy(), null);
+                memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null);
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
-                pins);
+                recentPosition, pins);
         }
     }
 

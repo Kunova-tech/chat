@@ -149,6 +149,7 @@ function conversation(type: Conversation['type']): Conversation {
     mentionCount: 0,
     pinned: false,
     pinPosition: null,
+    recentPosition: null,
     notifyLevel: 'all',
     postPolicy: 'everyone',
   }

@@ -21,7 +21,7 @@ class ConversationRepository implements ConversationAccess {
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
-                           String notifyLevel, String postPolicy) {
+                           String notifyLevel, String postPolicy, Double recentPosition) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -46,7 +46,7 @@ class ConversationRepository implements ConversationAccess {
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
                coalesce(m.pinned, false) AS pinned, m.pin_position,
-               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy
+               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -287,6 +287,62 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).param("user", userId).param("position", position).update() == 1;
     }
 
+    /** 这些会话里，他是成员的聊天（不是频道）有哪些。 */
+    List<UUID> chatsAmong(UUID userId, List<UUID> ids) {
+        return jdbc.sql("""
+                SELECT m.conversation_id FROM conversation_members m
+                JOIN conversations c ON c.id = m.conversation_id
+                WHERE m.user_id = :user AND m.conversation_id = ANY (:ids) AND c.team_id IS NULL
+                """)
+            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).query(UUID.class).list();
+    }
+
+    /** 这些会话里，他是成员的频道有哪些（拿来分辨「频道」和「不是成员」）。 */
+    List<UUID> channelsAmong(UUID userId, List<UUID> ids) {
+        return jdbc.sql("""
+                SELECT m.conversation_id FROM conversation_members m
+                JOIN conversations c ON c.id = m.conversation_id
+                WHERE m.user_id = :user AND m.conversation_id = ANY (:ids) AND c.team_id IS NOT NULL
+                """)
+            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).query(UUID.class).list();
+    }
+
+    /**
+     * 「最近」照这个顺序排：编成 1..n，列表里置顶的顺便取消置顶；他别的聊天的位置清空（排在最上面，按时间）。
+     * 返回被取消置顶的会话。
+     */
+    List<UUID> setRecentOrder(UUID userId, List<UUID> ids) {
+        var unpinned = jdbc.sql("""
+                UPDATE conversation_members SET pinned = false, pin_position = NULL
+                WHERE user_id = :user AND conversation_id = ANY (:ids) AND pinned
+                RETURNING conversation_id
+                """)
+            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).query(UUID.class).list();
+        jdbc.sql("""
+                UPDATE conversation_members m SET recent_position = o.position
+                FROM (SELECT id, ordinality AS position FROM unnest(:ids::uuid[]) WITH ORDINALITY AS t(id, ordinality)) o
+                WHERE m.user_id = :user AND m.conversation_id = o.id
+                """)
+            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).update();
+        jdbc.sql("""
+                UPDATE conversation_members m SET recent_position = NULL
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND c.team_id IS NULL AND m.user_id = :user
+                  AND m.recent_position IS NOT NULL AND NOT (m.conversation_id = ANY (:ids))
+                """)
+            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).update();
+        return unpinned;
+    }
+
+    /** 回到按时间排：清掉他所有聊天的手动位置；本来就没有返回 false。 */
+    boolean clearRecentOrder(UUID userId) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET recent_position = NULL
+                WHERE user_id = :user AND recent_position IS NOT NULL
+                """)
+            .param("user", userId).update() > 0;
+    }
+
     record PinEntry(UUID id, double position) {
     }
 
@@ -389,6 +445,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getBoolean("pinned"),
             rs.getObject("pin_position", Double.class),
             rs.getString("notify_level"),
-            rs.getString("post_policy"));
+            rs.getString("post_policy"),
+            rs.getObject("recent_position", Double.class));
     }
 }
