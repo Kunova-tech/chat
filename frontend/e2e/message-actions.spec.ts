@@ -30,7 +30,11 @@ const openMore = async (page: Page, text: string) => {
 /** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
 const shot = async (page: Page, name: string) => {
   const dir = process.env.E2E_SHOTS
-  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+  // 等工具栏的淡入淡出走完，免得拍到半透明的
+  if (dir) {
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${dir}/${name}.png` })
+  }
 }
 
 test('message actions: react, forward, pin and mark unread', async ({ browser, request }) => {
@@ -66,8 +70,22 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await expect(tagOnB).toContainText('👍')
   await expect(tagOnB).toContainText('1')
   await expect(a.locator('.msg', { hasText: bText }).locator('.reaction')).toHaveAttribute('aria-pressed', 'true')
+  // 点过一下、鼠标移开以后，这条消息的工具栏要收起来（不能因为留着焦点一直亮着）
+  await a.mouse.move(700, 120)
+  await expect(a.locator('.msg', { hasText: bText }).getByRole('toolbar', { name: '消息操作' })).toHaveCSS('opacity', '0')
   await hoverMessage(a, mineText)
   await shot(a, '2-toolbar-mine')
+
+  // 很长的消息：气泡撑满最大宽度，工具栏也不能伸出聊天列
+  const longText = `长消息${stamp} ${'这是一条很长的消息用来撑满气泡的最大宽度，'.repeat(12)}`
+  await send(b, nameA, longText)
+  const { toolbar: longTools } = await hoverMessage(a, `长消息${stamp}`)
+  await expect(longTools).toHaveCSS('opacity', '1')
+  const box = await longTools.boundingBox()
+  const column = await a.locator('.msg-column').boundingBox()
+  expect(box!.x).toBeGreaterThanOrEqual(column!.x)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(column!.x + column!.width + 1)
+  await shot(a, '5-toolbar-long')
 
   // 2. 甲把乙的消息转发到和丙的私聊，丙看到「转发自 乙」
   await startChatThroughUi(a, [userC.email])
