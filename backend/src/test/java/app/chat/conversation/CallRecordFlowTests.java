@@ -67,6 +67,23 @@ class CallRecordFlowTests extends IntegrationTest {
         }
     }
 
+    /** 通话中对方发的消息（包括 @ 主叫的）在通话记录写进来以后，对主叫还是未读 */
+    @Test
+    void messagesDuringCallStayUnreadForCaller() {
+        var d = dm();
+        var res = d.b().post("/api/conversations/" + d.conversationId() + "/messages", Map.of("body", "@Caller 信号不好",
+            "mentionIds", List.of(d.aId()), "clientMsgId", UUID.randomUUID().toString()));
+        assertThat(res.status()).isEqualTo(201);
+        assertThat(unread(d.a(), d.conversationId())).isEqualTo(1);
+
+        record(d, true, "completed", 120, Set.of());
+
+        var view = d.a().get("/api/conversations/" + d.conversationId()).json();
+        assertThat(view.path("unreadCount").asLong()).isEqualTo(1);
+        assertThat(view.path("mentionCount").asLong()).isEqualTo(1);
+        assertThat(unread(d.b(), d.conversationId())).isZero();
+    }
+
     @Test
     void answeredCallIsNotUnread() {
         var d = dm();
@@ -127,8 +144,8 @@ class CallRecordFlowTests extends IntegrationTest {
         callRecords.record(new CallRecords.CallRecord(UUID.fromString(group), UUID.randomUUID(), UUID.fromString(aId),
             "voice", false, "missed", 0, 1, Set.of(UUID.fromString(bId))));
 
-        // 打电话的人和发消息一样算读到这里了
-        assertThat(unread(a, group)).isZero();
+        // 通话记录不替打电话的人标已读：c 那条普通消息对 a 还是未读
+        assertThat(unread(a, group)).isEqualTo(1);
         assertThat(unread(b, group)).isEqualTo(2);
         assertThat(unread(c, group)).isZero();
         for (var client : List.of(a, b, c)) {

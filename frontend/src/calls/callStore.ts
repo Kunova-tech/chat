@@ -10,6 +10,13 @@ export interface IncomingCallInfo {
   callerId: string
 }
 
+/**
+ * 来电在本地最多响这么久（服务器 30 秒算未接，多留一点余量）。断线时漏了 call.stopRinging / call.ended，
+ * 来电窗口和铃声也不会一直响下去
+ */
+export const LOCAL_RING_TIMEOUT_MS = 40_000
+let ringTimer: ReturnType<typeof setTimeout> | undefined
+
 interface CallState {
   incoming: IncomingCallInfo | null
   current: { joinInfo: JoinInfo; minimized: boolean } | null
@@ -17,6 +24,8 @@ interface CallState {
   accepting: string | null
   ring(event: IncomingCallInfo): void
   stopRinging(callId: string): void
+  /** 收起来电（不调拒接）：重连后不知道断线期间那个来电还响不响，先收起来 */
+  clearIncoming(): void
   /**
    * 接听。不带 callId 时接正在响的来电；带 callId 时接那个通话（安卓 App 在系统来电界面点了接听，
    * 网页可能还没收到 call.ringing）。同一个通话不管从哪里接、点几次都只 join 一次
@@ -41,10 +50,17 @@ export const useCallStore = create<CallState>()((set, get) => ({
   accepting: null,
 
   // 正在接或已经在这个通话里（外壳的「接听」比 call.ringing 先到）：不再弹来电
-  ring: (event) =>
-    set((s) => (s.accepting === event.callId || s.current?.joinInfo.callId === event.callId ? s : { incoming: event })),
+  ring: (event) => {
+    const s = get()
+    if (s.accepting === event.callId || s.current?.joinInfo.callId === event.callId) return
+    set({ incoming: event })
+    clearTimeout(ringTimer)
+    ringTimer = setTimeout(() => get().stopRinging(event.callId), LOCAL_RING_TIMEOUT_MS)
+  },
 
   stopRinging: (callId) => set((s) => (s.incoming?.callId === callId ? { incoming: null } : s)),
+
+  clearIncoming: () => set((s) => (s.incoming ? { incoming: null } : s)),
 
   async accept(callId = get().incoming?.callId) {
     if (!callId) return

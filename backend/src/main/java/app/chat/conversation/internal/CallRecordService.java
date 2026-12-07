@@ -49,8 +49,7 @@ class CallRecordService implements CallRecords {
                 record.endReason(), record.durationSeconds(), record.participantCount());
             var row = messages.insertCallRecord(conversation.teamId(), record.conversationId(), seq, record.callerId(),
                 info, record.missedUserIds());
-            // 主叫自己不算未读
-            conversationRows.markRead(record.conversationId(), record.callerId(), seq);
+            // 不替主叫标已读：未读本来就不算自己发的消息，标了反而会把通话中别人发来的消息和 @ 一起清掉
             var levels = conversationRows.notifyLevels(record.conversationId());
             pusher.push(levels.keySet(), RealtimeEvent.of("message.created", record.conversationId(), seq,
                 messageService.view(row)));

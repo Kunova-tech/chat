@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -53,6 +54,12 @@ public class CallService {
     static final Duration NOBODY_JOINED_TIMEOUT = Duration.ofSeconds(60);
     static final Duration TOKEN_TTL = Duration.ofMinutes(10);
     static final int MAX_PARTICIPANTS = 20;
+    /** 有人连上过房间的通话，过了这么久才开始问 LiveKit 房间还有没有人（漏了 webhook 的通话） */
+    static final Duration ROOM_CHECK_AFTER = Duration.ofMinutes(2);
+    /** 同一个通话最多这么久问一次 */
+    static final Duration ROOM_CHECK_EVERY = Duration.ofSeconds(60);
+    /** 这么短时间内拿了入场券的人可能还在连 LiveKit，房间空着也不算没人 */
+    static final Duration JUST_JOINED = Duration.ofSeconds(30);
 
     private static final Logger log = LoggerFactory.getLogger(CallService.class);
 
@@ -64,12 +71,15 @@ public class CallService {
     private final CallRecords records;
     private final LiveKitTokens tokens;
     private final LiveKitProperties livekit;
+    private final LiveKitRooms rooms;
     private final TransactionTemplate tx;
     private final Clock clock;
+    /** 每个通话上次问 LiveKit 的时间 */
+    private final ConcurrentHashMap<UUID, Instant> roomChecks = new ConcurrentHashMap<>();
 
     CallService(CallRepository calls, ConversationAccess access, UserDirectory users, EventPusher pusher,
                 ApplicationEventPublisher events, CallRecords records, LiveKitTokens tokens, LiveKitProperties livekit,
-                TransactionTemplate tx, Clock clock) {
+                LiveKitRooms rooms, TransactionTemplate tx, Clock clock) {
         this.calls = calls;
         this.access = access;
         this.users = users;
@@ -78,6 +88,7 @@ public class CallService {
         this.records = records;
         this.tokens = tokens;
         this.livekit = livekit;
+        this.rooms = rooms;
         this.tx = tx;
         this.clock = clock;
     }
@@ -94,6 +105,9 @@ public class CallService {
             throw ApiException.invalidField("kind", "invalid", "kind must be voice or video");
         }
         String kind = channel ? "meeting" : requestedKind;
+        // 已有的通话可能是漏了 webhook 的僵尸（人早走光了）：问一次 LiveKit，房间空了就先结束它，再正常发起，对方才会响
+        calls.activeId(conversationId).flatMap(calls::find).filter(c -> c.roomJoinedAt() != null)
+            .ifPresent(c -> endIfRoomEmpty(c.id()));
         return run(ended -> {
             // 两个人同时发起时只有一个插得进去（唯一索引），另一个加入它；刚好被结束了就再试
             for (int attempt = 0; attempt < 3; attempt++) {
@@ -232,7 +246,8 @@ public class CallService {
     // ---- 后台清理 ----
 
     /**
-     * 每 5 秒：响铃超过 30 秒的人记为未接、停止响铃；开始 60 秒还没有任何人真正连上 LiveKit 的通话结束。
+     * 每 5 秒：响铃超过 30 秒的人记为未接、停止响铃；开始 60 秒还没有任何人真正连上 LiveKit 的通话结束；
+     * 有人连上过、已经 2 分钟以上的通话每分钟问一次 LiveKit，房间不在了或空了就结束（漏了 webhook，比如部署时后端在重启）。
      * 每个通话一个事务，一个出错不影响别的。
      */
     @Scheduled(fixedDelay = 5000)
@@ -250,6 +265,40 @@ public class CallService {
                 return null;
             }));
         }
+        var joined = calls.roomJoinedBefore(now.minus(ROOM_CHECK_AFTER));
+        roomChecks.keySet().retainAll(Set.copyOf(joined));
+        for (var id : joined) {
+            var last = roomChecks.get(id);
+            if (last != null && now.isBefore(last.plus(ROOM_CHECK_EVERY))) {
+                continue;
+            }
+            roomChecks.put(id, now);
+            safely(id, () -> endIfRoomEmpty(id));
+        }
+    }
+
+    /**
+     * 问 LiveKit 这个通话的房间里还有没有人；房间不在了或空了就按正常规则结束（只结束一次，记录只写一次）。
+     * 没配 LiveKit、连不上时不知道，什么都不做。刚拿了入场券、可能还在连的人在时也不结束。
+     */
+    private void endIfRoomEmpty(UUID callId) {
+        var checkedAt = now();
+        var count = rooms.participantCount(callId.toString());
+        if (count.isEmpty() || count.getAsInt() > 0) {
+            return;
+        }
+        run(ended -> {
+            var call = calls.lock(callId).orElse(null);
+            if (call == null || call.ended()) {
+                return null;
+            }
+            boolean justJoined = calls.participants(callId).stream().anyMatch(p -> "joined".equals(p.state())
+                && p.joinedAt() != null && p.joinedAt().isAfter(checkedAt.minus(JUST_JOINED)));
+            if (!justJoined) {
+                end(call, emptyRoomReason(call), "timeout", ended);
+            }
+            return null;
+        });
     }
 
     private void timeOutRinging(UUID callId, List<CallRecord> ended) {

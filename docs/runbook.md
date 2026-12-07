@@ -171,6 +171,8 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 4. **只有某些网络不行**（公司网、手机热点）：看 TURN。日志里要有 `Starting TURN server`；`3478/udp` 和 `50000-50019/udp` 要从外面通；
    只放行 443 的网络要靠 `turn.<域名>`：DNS 要解析到服务器、Traefik 要给它发了证书（`docker compose logs` 看不到，看 Traefik 的日志），`LIVEKIT_TURN_DOMAIN` 在 compose 里是 `turn.<域名>`。
 5. **通话结束后一直算「进行中」**：webhook 没到后端，见上面的 401 / 网络；后端每 5 秒会把「60 秒没人连上」的通话结束，其余靠 webhook 的房间关闭事件。
+   漏了 webhook（部署时后端在重启）的通话，后端每分钟问一次 livekit 房间里还有没有人（`LIVEKIT_API_URL`，compose 里默认 `http://livekit:7880`），
+   空了就结束。后端日志里有 `LiveKit room check failed` 说明问不到（地址或密钥不对），这时只能等有人再加入、挂断。
 6. 单独一台（`COMPOSE_FILE=compose.prod.yml`，Caddy 占 80/443）没有 Traefik 标签，`rtc.<域名>` 的信令和 `turn.<域名>` 的 TLS 转发要自己在 Caddy 里配（后者要 caddy-l4 之类的插件）；目前只有 Traefik 的写法（`compose.traefik.yml`）。
 
 内存：`livekit` 限 1 GB（`compose.traefik.yml`），20 人的会议够用。

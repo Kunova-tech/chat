@@ -88,6 +88,8 @@ chat:
     url: ${LIVEKIT_URL:ws://localhost:7880}
     api-key: ${LIVEKIT_API_KEY:devkey}
     api-secret: ${LIVEKIT_API_SECRET:secret}
+    # 后端问 LiveKit 房间情况（RoomService）用的地址。不设时由上面的 url 换成 http(s)；正式环境是容器网络里的 http://livekit:7880
+    api-url: ${LIVEKIT_API_URL:}
   push:
     # 浏览器推送的 VAPID 密钥（base64url）。正式环境一定要设，换了密钥所有人要重新打开通知。
     # 没设时自动生成存进 key-file，本地开发用

@@ -640,4 +640,85 @@ class CallFlowTests extends IntegrationTest {
         var late = act(b, callId, "join");
         assertThat(late.status()).isEqualTo(410);
     }
+    // ---- 漏了 webhook 的通话：问 LiveKit 房间还有没有人 ----
+
+    /** 私聊接通，两个人都连上了 LiveKit；之后的 left / room_finished 假装都丢了 */
+    private String answeredDm(Person a, Person b, String dm) throws Exception {
+        var callId = startCall(a, dm);
+        assertThat(act(b, callId, "join").status()).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, a.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, b.id(), clock.instant())).isEqualTo(200);
+        return callId;
+    }
+
+    private int callRecords(String callId) {
+        return jdbc.sql("SELECT count(*) FROM messages WHERE call_info ->> 'callId' = :c").param("c", callId)
+            .query(Integer.class).single();
+    }
+
+    @Test
+    void sweepEndsZombieCallWhenRoomIsEmpty() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+
+        clock.advance(Duration.ofMinutes(3));
+        liveKitRooms.set(callId, 2);
+        calls.sweep();
+        assertThat(active(a, dm).status()).as("房间里还有人，通话照常").isEqualTo(200);
+
+        clock.advance(Duration.ofSeconds(61));
+        liveKitRooms.set(callId, 0);
+        calls.sweep();
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        var call = record(a, dm);
+        assertThat(callId(call)).isEqualTo(callId);
+        assertThat(call.path("answered").asBoolean()).isTrue();
+        assertThat(call.path("endReason").asString()).isEqualTo("completed");
+
+        clock.advance(Duration.ofSeconds(61));
+        calls.sweep();
+        assertThat(webhook("room_finished", callId, null, clock.instant())).isEqualTo(200);
+        assertThat(callRecords(callId)).as("记录只写一次").isEqualTo(1);
+    }
+
+    @Test
+    void startInConversationWithZombieEndsItAndRings() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var zombie = answeredDm(a, b, dm);
+
+        clock.advance(Duration.ofMinutes(10));
+        liveKitRooms.set(zombie, 0);
+        var res = start(a, dm, "video");
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        var fresh = res.json().path("callId").asString();
+
+        assertThat(fresh).isNotEqualTo(zombie);
+        assertThat(res.json().path("kind").asString()).isEqualTo("video");
+        assertThat(callEvents.ringing(fresh)).as("对方要响").hasSize(1);
+        assertThat(callRecords(zombie)).isEqualTo(1);
+        assertThat(active(b, dm).json().path("callId").asString()).isEqualTo(fresh);
+    }
+
+    @Test
+    void liveKitUnreachableEndsNothing() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+
+        liveKitRooms.set(callId, 0);
+        liveKitRooms.unreachable(true);
+        clock.advance(Duration.ofMinutes(3));
+        calls.sweep();
+        assertThat(liveKitRooms.asked()).isPositive();
+        assertThat(active(a, dm).json().path("callId").asString()).isEqualTo(callId);
+
+        var again = start(b, dm, "voice");
+        assertThat(again.json().path("callId").asString()).as("不知道房间情况时照旧加入已有的通话").isEqualTo(callId);
+        assertThat(callRecords(callId)).isZero();
+    }
 }

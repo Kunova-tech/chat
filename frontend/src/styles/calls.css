@@ -1,10 +1,16 @@
 /* 来电提醒：右上角一张浮层卡片（手机上顶满宽） */
+/* 它是 <dialog>（见 IncomingCall）：先去掉浏览器给 dialog 的居中、边框、最大尺寸 */
 .incoming-call {
   position: fixed;
+  inset: auto;
   top: 16px;
   right: 16px;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  color: inherit;
+  overflow: visible;
   z-index: 60;
-  display: flex;
   align-items: center;
   gap: 12px;
   width: min(360px, calc(100vw - 32px));
@@ -13,6 +19,15 @@
   border: 1px solid var(--line-strong);
   border-radius: var(--r-panel);
   box-shadow: var(--glow);
+}
+
+.incoming-call[open] {
+  display: flex;
+}
+
+/* 叠在别的模态框上时不再加一层暗色 */
+.incoming-call::backdrop {
+  background: transparent;
 }
 
 .incoming-call-text {

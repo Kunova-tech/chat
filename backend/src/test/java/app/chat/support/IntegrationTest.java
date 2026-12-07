@@ -72,6 +72,13 @@ public abstract class IntegrationTest {
             return new MutableClock();
         }
 
+        /** 通话模块问 LiveKit 房间情况：测试里用假的 */
+        @Bean
+        @Primary
+        FakeLiveKitRooms fakeLiveKitRooms() {
+            return new FakeLiveKitRooms();
+        }
+
         @Bean
         RecordingCallEvents recordingCallEvents() {
             return new RecordingCallEvents();
@@ -100,12 +107,16 @@ public abstract class IntegrationTest {
     protected RecordingCallEvents callEvents;
 
     @Autowired
+    protected FakeLiveKitRooms liveKitRooms;
+
+    @Autowired
     private StringRedisTemplate redis;
 
     /** 每个测试前时钟回到现在（上一个测试可能拨快过）。 */
     @BeforeEach
     void resetClock() {
         clock.reset();
+        liveKitRooms.reset();
     }
 
     /** 每个测试前清空 Redis：限速计数和会话不会互相影响。 */

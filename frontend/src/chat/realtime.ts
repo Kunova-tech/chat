@@ -93,7 +93,12 @@ function onOnline() {
   if (client?.connected) client.forceDisconnect()
 }
 
-function resync(queryClient: QueryClient) {
+/** 重连后补上断线期间可能漏掉的东西。导出给测试用 */
+export function resync(queryClient: QueryClient) {
+  // 通话事件不补发：进行中的通话缓存清掉重拉（打开着的会话会重新问服务器，会话列表的电话图标等下一次 call.updated），
+  // 来电先收起来，免得漏了停响事件以后一直响
+  void queryClient.resetQueries({ queryKey: ['call'] })
+  useCallStore.getState().clearIncoming()
   void queryClient.invalidateQueries({
     predicate: (q) =>
       q.queryKey[0] === 'chats' || q.queryKey[0] === 'presence' || (q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations'),
@@ -127,8 +132,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
           ...c,
           lastSeq: Math.max(c.lastSeq, event.seq),
           lastMessageAt: message.createdAt,
-          // 自己发的普通消息算已读；系统消息服务器不推进已读，这里也不推进
-          lastReadSeq: mine && !message.systemEvent ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
+          // 自己发的普通消息算已读；系统消息和通话记录服务器不推进已读，这里也不推进
+          lastReadSeq: mine && !message.systemEvent && !message.call ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
           unreadCount: counts ? c.unreadCount + 1 : c.unreadCount,
           mentionCount: counts && mentionsMe(message, meId) ? c.mentionCount + 1 : c.mentionCount,
         }
@@ -216,7 +221,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon }))
       return
     }
-    // 通话事件不占会话的号，丢了不用补拉；来电和停响交给 callStore。
+    // 通话事件不占会话的号，不补拉：断线漏了的由重连时的 resync 收拾（见上面）；来电和停响交给 callStore。
     // 进行中的通话直接写进缓存（事件里就是完整的 ActiveCall）：会话列表的电话图标没打开过的会话也能显示
     case 'call.ringing':
       useCallStore.getState().ring({ ...event.data, conversationId: event.conversationId })

@@ -64,6 +64,8 @@ services:
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      # 后端在容器网络里直接问 livekit 房间里还有没有人（漏了 webhook 的通话靠它结束），不绕公网
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files

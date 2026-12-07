@@ -64,6 +64,60 @@ describe('IncomingCall', () => {
     expect(startRingtone).toHaveBeenCalled()
   })
 
+  it('disables decline as well as accept while accepting', () => {
+    ring()
+    useCallStore.setState({ accepting: 'a' })
+    show()
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled()
+  })
+
+  it('opens as a modal on top of an open modal dialog, and back to a small window when it closes', async () => {
+    // jsdom 没有 show / showModal / close：补上，记下用的是哪种
+    const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>
+    const saved = { show: proto.show, showModal: proto.showModal, close: proto.close }
+    const modal = new WeakSet<HTMLDialogElement>()
+    proto.show = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    proto.showModal = function (this: HTMLDialogElement) {
+      modal.add(this)
+      this.setAttribute('open', '')
+    }
+    proto.close = function (this: HTMLDialogElement) {
+      modal.delete(this)
+      this.removeAttribute('open')
+    }
+    const original = Element.prototype.matches
+    const matches = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      if (selector === ':modal') return this instanceof HTMLDialogElement && modal.has(this)
+      return original.call(this, selector)
+    })
+    const other = document.createElement('dialog')
+    document.body.append(other)
+    try {
+      ;(other as HTMLDialogElement).showModal()
+      ring()
+      show()
+      const prompt = screen.getByRole('alertdialog')
+      expect(modal.has(prompt as HTMLDialogElement)).toBe(true)
+
+      ;(other as HTMLDialogElement).close()
+      await vi.waitFor(() => expect(modal.has(prompt as HTMLDialogElement)).toBe(false))
+      expect(prompt.hasAttribute('open')).toBe(true)
+    } finally {
+      matches.mockRestore()
+      other.remove()
+      Object.assign(proto, saved)
+    }
+  })
+
+  it('opens as a small non-modal window when no modal is open', () => {
+    ring()
+    show()
+    expect(screen.getByRole('alertdialog')).toHaveAttribute('open')
+  })
+
   it('renders nothing and plays no sound in the Android app while hidden', () => {
     native.isNativeApp = true
     setVisibility('hidden')

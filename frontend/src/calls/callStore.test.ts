@@ -9,7 +9,7 @@ vi.mock('../api/calls', () => ({
 }))
 
 import { declineCall, joinCall, leaveCall, startCall } from '../api/calls'
-import { livekitUrlFor, tokenExpired, useCallStore } from './callStore'
+import { LOCAL_RING_TIMEOUT_MS, livekitUrlFor, tokenExpired, useCallStore } from './callStore'
 
 const info = (callId: string): JoinInfo => ({
   callId,
@@ -37,6 +37,42 @@ describe('callStore', () => {
     expect(useCallStore.getState().incoming?.callId).toBe('a')
     useCallStore.getState().stopRinging('a')
     expect(useCallStore.getState().incoming).toBeNull()
+  })
+
+  it('ringingStopsLocallyAfterTimeoutWhenStopEventWasMissed', () => {
+    vi.useFakeTimers()
+    try {
+      useCallStore.getState().ring(ringing('a'))
+      vi.advanceTimersByTime(LOCAL_RING_TIMEOUT_MS - 1000)
+      expect(useCallStore.getState().incoming?.callId).toBe('a')
+      vi.advanceTimersByTime(1000)
+      expect(useCallStore.getState().incoming).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('localRingTimeoutOnlyClearsItsOwnCall', () => {
+    vi.useFakeTimers()
+    try {
+      useCallStore.getState().ring(ringing('a'))
+      vi.advanceTimersByTime(30_000)
+      useCallStore.getState().stopRinging('a')
+      useCallStore.getState().ring(ringing('b'))
+      vi.advanceTimersByTime(LOCAL_RING_TIMEOUT_MS - 1000)
+      expect(useCallStore.getState().incoming?.callId).toBe('b')
+      vi.advanceTimersByTime(1000)
+      expect(useCallStore.getState().incoming).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clearIncomingHidesThePromptWithoutDeclining', () => {
+    useCallStore.getState().ring(ringing('a'))
+    useCallStore.getState().clearIncoming()
+    expect(useCallStore.getState().incoming).toBeNull()
+    expect(declineCall).not.toHaveBeenCalled()
   })
 
   it('acceptJoinsAndClearsIncoming', async () => {

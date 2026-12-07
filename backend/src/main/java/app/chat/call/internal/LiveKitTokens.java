@@ -45,6 +45,24 @@ public class LiveKitTokens {
         claims.put("nbf", now);
         claims.put("exp", now + ttl.toSeconds());
         claims.put("video", video);
+        return signed(claims);
+    }
+
+    /** 后端自己问 LiveKit 房间情况用的令牌：只能管这一个房间（roomAdmin），不能进房。 */
+    public String adminToken(String room, Duration ttl) {
+        long now = Instant.now().getEpochSecond();
+        Map<String, Object> video = new LinkedHashMap<>();
+        video.put("room", room);
+        video.put("roomAdmin", true);
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", props.apiKey());
+        claims.put("nbf", now);
+        claims.put("exp", now + ttl.toSeconds());
+        claims.put("video", video);
+        return signed(claims);
+    }
+
+    private String signed(Map<String, Object> claims) {
         String header = B64.encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
         String payload = B64.encodeToString(JSON.writeValueAsBytes(claims));
         return header + "." + payload + "." + sign(header + "." + payload);

@@ -4,7 +4,7 @@ import { meKey } from '../api/account'
 import type { CallInfo, Me, Member, Message } from '../api/types'
 import { useMessageStore } from './messageStore'
 import { avatarOf } from './names'
-import { handle } from './realtime'
+import { handle, resync } from './realtime'
 
 const member = (patch: Partial<Member> = {}): Member => ({
   userId: 'u2',
@@ -183,6 +183,19 @@ describe('call events', () => {
     handle(qc, 'u1', { ...base, type: 'call.ended', conversationId: 'c1', data: { callId: 'a' } })
     expect(qc.getQueryData(['call', 'c1'])).toBeNull()
     expect(useCallStore.getState().current).toBeNull()
+  })
+})
+
+describe('resync after reconnect', () => {
+  it('hides the incoming prompt and drops cached calls so missed call.* events cannot stick', async () => {
+    const { useCallStore } = await import('../calls/callStore')
+    useCallStore.getState().ring({ callId: 'a', conversationId: 'c1', kind: 'voice', callerId: 'u2' })
+    const qc = new QueryClient()
+    const active = { callId: 'a', conversationId: 'c1', kind: 'voice' as const, startedBy: 'u2', startedAt: '2026-12-07T08:00:00Z', participantIds: ['u2'] }
+    qc.setQueryData(['call', 'c1'], active)
+    resync(qc)
+    expect(useCallStore.getState().incoming).toBeNull()
+    expect(qc.getQueryData(['call', 'c1'])).toBeUndefined()
   })
 })
 
@@ -389,6 +402,16 @@ describe('call records in realtime', () => {
     expect(first(qc).unreadCount).toBe(0)
     expect(first(qc).lastSeq).toBe(4)
     expect(qc.getQueryState(['chats'])?.isInvalidated).toBe(false)
+  })
+
+  it('my own call record does not mark earlier messages read', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [{ ...chat, lastReadSeq: 2, unreadCount: 1, mentionCount: 1 }])
+    handle(qc, 'u2', created(record))
+    expect(first(qc).lastReadSeq).toBe(2)
+    expect(first(qc).unreadCount).toBe(1)
+    expect(first(qc).mentionCount).toBe(1)
+    expect(first(qc).lastSeq).toBe(4)
   })
 
   it('a missed call asks the server for the count instead of guessing', () => {

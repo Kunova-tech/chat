@@ -171,6 +171,14 @@ class CallRepository {
             .param("cutoff", ts(cutoff)).query(UUID.class).list();
     }
 
+    /** 有人真正进过房间（第一次在 cutoff 之前）、还没结束的通话。 */
+    List<UUID> roomJoinedBefore(Instant cutoff) {
+        return jdbc.sql("""
+                SELECT id FROM calls WHERE ended_at IS NULL AND room_joined_at IS NOT NULL AND room_joined_at <= :cutoff
+                """)
+            .param("cutoff", ts(cutoff)).query(UUID.class).list();
+    }
+
     private static OffsetDateTime ts(Instant at) {
         return OffsetDateTime.ofInstant(at, ZoneOffset.UTC);
     }
