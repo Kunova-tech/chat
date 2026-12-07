@@ -317,7 +317,8 @@ class CallFlowTests extends IntegrationTest {
         assertThat(call.path("endReason").asString()).isEqualTo("missed");
         assertThat(unread(b, dm)).isEqualTo(1);
         assertThat(unread(a, dm)).isZero();
-        var push = native_.await(device, 1).getFirst().push();
+        var push = native_.await(device, 2).stream().filter(s -> s.push().kind() == app.chat.notification.internal.NativePushSender.Kind.MESSAGE)
+            .findFirst().orElseThrow().push();
         assertThat(push.data().get("body")).contains("未接来电");
     }
 

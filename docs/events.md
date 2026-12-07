@@ -116,12 +116,13 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   App 在前台时外壳不弹（WebSocket 已经在更新页面）。
 - 已读 `type=read`：`conversationId`、`seq`（读到的位置）。在任何设备上把一个会话读到更后面时发给这个人的安卓设备，
   外壳不弹，清掉那个会话的通知。低优先级，到不了就算了。
-- 来电 `type=call`（**后端还不发**，项目 3 做通话时接上）：`callId`、`conversationId` 必填（缺了不弹），`callerName`（超过 80 字截断）、
-  `callerAvatarUrl` 可选。要用高优先级发（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
+- 来电 `type=call`：`callId`、`conversationId` 必填（缺了不弹），`kind`（`voice` / `video`），`callerName`（超过 80 字截断）、
+  `callerAvatarUrl`（没有照片时不放）、`url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
+  不受免打扰时段影响（ADR-0022）。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
   外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失。点「接听」打开 App，网页收到外壳的 `call` 事件
   `{ action: 'accept', callId, conversationId }`；点「拒绝」不打开 App，App 开着时网页收到 `action: 'decline'`。
   开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`），不经过后端。
-- 取消来电 `type=call_cancel`（**后端还不发**，下一步接上）：`callId` 必填。被叫不用再响了（接了、拒了、超时、主叫取消、
+- 取消来电 `type=call_cancel`：`callId` 必填。被叫不用再响了（接了、拒了、超时、主叫取消、
   在别的设备上处理了，对应通话模块的 `RingingStopped` 事件）时发给他的安卓设备，高优先级，collapseKey=`call-{callId}`
   （替换还没送达的来电）；外壳收起这个 callId 的来电界面，已经收起的忽略。
 

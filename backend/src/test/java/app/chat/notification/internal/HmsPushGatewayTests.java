@@ -136,6 +136,18 @@ class HmsPushGatewayTests {
     }
 
     @Test
+    void callIsPassThroughWithHighUrgency() {
+        for (var kind : List.of(Kind.CALL, Kind.CALL_CANCEL)) {
+            var push = new NativePush(kind, Map.of("type", "call", "callId", "k1"), "call-k1", true);
+            var message = HmsPushGateway.message("device", push);
+            var android = (Map<?, ?>) message.get("android");
+            assertThat(android.containsKey("notification")).isFalse();
+            assertThat(android.get("urgency")).isEqualTo("HIGH");
+            assertThat(message.get("data").toString()).contains("k1");
+        }
+    }
+
+    @Test
     void invalidTokensAreGoneAndOtherErrorsAreTemporary() {
         var gateway = gateway("10086", "s3cret");
         sendBody = "{\"code\":\"80300007\",\"msg\":\"All the tokens are invalid\",\"requestId\":\"2\"}";

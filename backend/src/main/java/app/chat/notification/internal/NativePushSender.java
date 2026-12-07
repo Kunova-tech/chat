@@ -17,7 +17,11 @@ public interface NativePushSender {
         /** 新消息：外壳弹通知 */
         MESSAGE,
         /** 别处读过了：外壳不弹，清掉这个会话的通知 */
-        READ
+        READ,
+        /** 来电：外壳响铃、弹全屏来电界面（高优先级） */
+        CALL,
+        /** 来电不用再响了（接了、拒了、超时、取消）：外壳收掉来电界面 */
+        CALL_CANCEL
     }
 
     /**

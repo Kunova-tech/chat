@@ -180,6 +180,83 @@ class NativePushFlowTests extends IntegrationTest {
         assertThat(data).containsEntry("type", "message").containsEntry("url", "/profile");
     }
 
+    private static String startCall(ApiClient caller, String conversationId, String kind) {
+        var res = caller.post("/api/conversations/" + conversationId + "/calls", Map.of("kind", kind));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        return res.json().path("callId").asString();
+    }
+
+    @Test
+    void callRingingPushesToCalleeDevices() {
+        var p = pair();
+        var device = token("fcm");
+        register(p.member(), "fcm", device);
+        var conversation = dm(p);
+
+        var callId = startCall(p.admin(), conversation, "voice");
+
+        var sent = native_.await(device, 1).getFirst();
+        assertThat(sent.push().kind()).isEqualTo(Kind.CALL);
+        assertThat(sent.push().urgent()).isTrue();
+        assertThat(sent.push().collapseKey()).isEqualTo("call-" + callId);
+        assertThat(sent.push().data()).containsEntry("type", "call").containsEntry("callId", callId)
+            .containsEntry("conversationId", conversation).containsEntry("kind", "voice").containsEntry("callerName", "Admin")
+            .containsEntry("url", "/chat/c/" + conversation);
+        assertThat(sent.push().data().values()).doesNotContainNull();
+    }
+
+    @Test
+    void answerSendsCallCancel() {
+        var p = pair();
+        var device = token("hms");
+        register(p.member(), "hms", device);
+        var callId = startCall(p.admin(), dm(p), "video");
+        native_.await(device, 1);
+
+        assertThat(p.member().post("/api/calls/" + callId + "/join", Map.of()).status()).isEqualTo(200);
+
+        var cancel = native_.await(device, 2).stream().filter(s -> s.push().kind() == Kind.CALL_CANCEL).findFirst().orElseThrow();
+        assertThat(cancel.push().urgent()).isTrue();
+        assertThat(cancel.push().collapseKey()).isEqualTo("call-" + callId);
+        assertThat(cancel.push().data()).containsEntry("type", "call_cancel").containsEntry("callId", callId);
+    }
+
+    @Test
+    void meetingSendsNoNativePush() {
+        var p = pair();
+        var device = token("fcm");
+        register(p.member(), "fcm", device);
+        var team = createTeam("Meet team", p.admin(), p.member());
+        String channel = null;
+        for (var c : p.admin().get("/api/teams/" + team + "/conversations").json()) {
+            if (c.path("isDefault").asBoolean()) {
+                channel = c.path("id").asString();
+            }
+        }
+        startCall(p.admin(), channel, "video");
+        // 再发一条私聊消息当栅栏：它的推送到了，开会的事件也已经处理过了
+        send(p.admin(), dm(p), "flush");
+        native_.await(device, 1);
+        pause(300);
+        assertThat(native_.to(device)).noneMatch(s -> s.push().kind() == Kind.CALL || s.push().kind() == Kind.CALL_CANCEL);
+    }
+
+    @Test
+    void quietHoursDoNotBlockCalls() {
+        var p = pair();
+        var device = token("fcm");
+        register(p.member(), "fcm", device);
+        var format = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+        var now = java.time.LocalTime.now(java.time.ZoneOffset.UTC);
+        p.member().put("/api/notifications/settings", Map.of("quietEnabled", true,
+            "quietFrom", now.minusHours(1).format(format), "quietTo", now.plusHours(1).format(format),
+            "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC"));
+
+        startCall(p.admin(), dm(p), "voice");
+
+        assertThat(native_.await(device, 1).getFirst().push().kind()).isEqualTo(Kind.CALL);
+    }
+
     private static void pause(long millis) {
         try {
             Thread.sleep(millis);
