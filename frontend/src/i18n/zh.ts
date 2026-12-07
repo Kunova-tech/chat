@@ -513,6 +513,14 @@ export const zh = {
   androidApp: {
     download: '下载安卓 App',
     meta: '版本 {{version}} · 安卓 8 及以上 · 第一次安装要允许浏览器「安装未知应用」',
+    checkUpdate: '检查更新',
+    version: '当前版本 {{version}}',
+    autoCheck: '当前版本 {{version}} · 打开 App 时会自动检查更新',
+    checking: '正在检查…',
+    latest: '已经是最新版本 {{version}}',
+    available: '有新版本，按弹出的提示更新',
+    failed: '检查失败，连上网后再试',
+    busy: '正在下载新版本',
   },
   devTools: {
     title: '开发版工具',

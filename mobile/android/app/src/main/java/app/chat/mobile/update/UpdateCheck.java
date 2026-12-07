@@ -31,6 +31,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /**
  * 检查更新：打开 App 时、在后台待了 4 小时以上回来时读网站上的 /android/latest.json。
@@ -104,6 +105,33 @@ public final class UpdateCheck {
     /** Activity.onStop */
     public void onStop() {
         backgroundedAt = SystemClock.elapsedRealtime();
+    }
+
+    /**
+     * 网页「更多」里点「检查更新」：马上读清单，有新版本就弹窗（点过「稍后」也再问）。
+     * 结果（主线程）：latest / available / required / failed，正在下载时是 busy
+     */
+    public void checkNow(Consumer<String> result) {
+        if (origin == null) {
+            result.accept("failed");
+            return;
+        }
+        if (downloading) {
+            result.accept("busy");
+            return;
+        }
+        checked = true;
+        String url = origin + "/android/latest.json";
+        executor.execute(() -> {
+            UpdateManifest manifest = UpdateManifest.parse(fetch(url), origin);
+            main.post(() -> {
+                if (manifest != null) {
+                    postponed = false;
+                    apply(manifest);
+                }
+                result.accept(UpdateDecision.outcome(BuildConfig.VERSION_CODE, manifest));
+            });
+        });
     }
 
     private void check() {

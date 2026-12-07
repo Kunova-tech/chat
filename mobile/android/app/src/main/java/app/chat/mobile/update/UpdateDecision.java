@@ -19,6 +19,21 @@ public final class UpdateDecision {
         return currentCode < Math.min(minCode, latestCode) ? Decision.REQUIRED : Decision.OPTIONAL;
     }
 
+    /** 网页「检查更新」看到的结果：latest 已是最新、available 可以更新、required 必须更新、failed 清单拿不到 */
+    public static String outcome(int currentCode, UpdateManifest manifest) {
+        if (manifest == null) {
+            return "failed";
+        }
+        switch (decide(currentCode, manifest)) {
+            case REQUIRED:
+                return "required";
+            case OPTIONAL:
+                return "available";
+            default:
+                return "latest";
+        }
+    }
+
     /** 清单拿不到或者坏了（null）就不管：不因为服务器上的文件出错挡住用户 */
     public static Decision decide(int currentCode, UpdateManifest manifest) {
         return manifest == null ? Decision.NONE : decide(currentCode, manifest.versionCode, manifest.minVersionCode);
