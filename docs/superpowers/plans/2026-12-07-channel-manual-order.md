@@ -28,6 +28,13 @@
 - 测试：`listRules.test.ts`（sortChannels）、`realtime.test.ts`（channels.order、旧推送不退回最新消息时间）、`channelOrder.test.tsx`（菜单下移存整份顺序、按名字排、显示存好的顺序）。
 - e2e `channel-order.spec.ts`：拖着排、别人看到的不变、刷新还在、按名字排恢复。
 
+## Task 2b: 手机「团队」页（上线后用户追加）
+
+- 「团队」页每个展开的团队用 `TeamChannelsList`（同一个 `PinnedDnd`）：长按拖着排、拖进拖出置顶，长按不动弹菜单。
+- 置顶是空的时候不显示「放到这里置顶」的框（这里没有分组标题，框会盖住第一个频道），要置顶用菜单。
+- 「按名字排」放在团队名右边 ⋯ 的列表里（「频道按名字排」，排过才有）。
+- 测试：`channelOrder.test.tsx` 手机两条；e2e 手机长按拖、刷新还在、⋯ 里恢复。
+
 ## Task 3: 文档
 
 - openapi（新接口、`recentPosition` 说明）、events.md（`channels.order`）、CHANGELOG。

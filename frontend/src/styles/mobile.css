@@ -567,3 +567,8 @@
   color: var(--slate);
   font-size: var(--text-xs);
 }
+
+/* 团队页里一个团队的频道：置顶的和其他的两份列表挨着，像一份 */
+.team-channels.convo-list {
+  gap: 1px;
+}

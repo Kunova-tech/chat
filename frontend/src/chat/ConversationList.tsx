@@ -112,6 +112,41 @@ export function ConversationList({ team }: { team: Team }) {
 }
 
 /**
+ * 手机「团队」页里展开的一个团队的频道：置顶的在前（名字后面带图钉），然后照自己排的顺序。
+ * 和「聊天」页一样长按拖着排、拖进拖出置顶，长按不动弹出菜单。置顶是空的时候没有「放到这里置顶」的框
+ * （这里没有分组标题，框会盖住第一个频道），要置顶用菜单
+ */
+export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
+  const { t } = useTranslation()
+  const conversations = useConversations(team.id)
+  const all = (conversations.data ?? []).filter((c) => c.type === 'channel')
+  const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
+  const manual = isManuallyOrdered(all)
+  const rest = sortChannels(
+    all.filter((c) => !c.pinned),
+    manual,
+  )
+  return (
+    <div className="convo-list team-channels" id={id}>
+      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={rest} restOrderable manual={manual}>
+        {pinned.length > 0 && (
+          <ul aria-label={t('chat.pinned')}>
+            {pinned.map((c) => (
+              <ConversationItem key={c.id} conversation={c} pinMark />
+            ))}
+          </ul>
+        )}
+        <DropZone id={RECENT_ZONE} label={t('chat.channels')}>
+          <SortableContext items={rest.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+            <RestList list={rest} />
+          </SortableContext>
+        </DropZone>
+      </PinnedDnd>
+    </div>
+  )
+}
+
+/**
  * 「聊天」侧栏：我所有的私聊和小群，最近有消息的在上面，顶上「新聊天」按钮。手机上作为聊天首页单独显示。
  * listenForNew：接住页面别处发来的「打开新聊天」（只让侧栏那一份接，免得手机上开两个框）
  */
@@ -473,10 +508,10 @@ function PinnedDnd({
 }
 
 /** 一个分组：也是个能接住拖动的区域（这一组没有项的时候用） */
-function DropZone({ id, labelledBy, children }: { id: string; labelledBy: string; children: ReactNode }) {
+function DropZone({ id, labelledBy, label, children }: { id: string; labelledBy?: string; label?: string; children: ReactNode }) {
   const { setNodeRef } = useDroppable({ id })
   return (
-    <section ref={setNodeRef} aria-labelledby={labelledBy}>
+    <section ref={setNodeRef} aria-labelledby={labelledBy} aria-label={label}>
       {children}
     </section>
   )
@@ -633,7 +668,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         }}
         to={conversationPath(c)}
         draggable={false}
-        // 只有在能拖的列表里才加拖动的无障碍属性，不然手机「团队」页的链接会被读成「可排序」
+        // 只有在能拖的列表里才加拖动的无障碍属性，不然别处（转发、搜索之类）的链接会被读成「可排序」
         {...(dnd ? { ...attributes, role: undefined, ...listeners } : {})}
         onContextMenu={openMenu}
         className={rowClass(c)}

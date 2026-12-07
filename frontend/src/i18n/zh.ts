@@ -270,6 +270,7 @@ export const zh = {
       none: '你还没有加入任何团队。团队由管理员添加。',
       actions: '「{{name}}」的更多操作',
       manage: '管理团队',
+      sortByName: '频道按名字排',
     },
     filter: { label: '筛选聊天', all: '全部', unread: '未读', group: '群聊', none: '没有符合的聊天' },
     me: {

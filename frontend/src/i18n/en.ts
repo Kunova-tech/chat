@@ -273,6 +273,7 @@ export const en: Messages = {
       none: "You're not in any team yet. Teams are added by your admin.",
       actions: 'More actions for "{{name}}"',
       manage: 'Manage team',
+      sortByName: 'Sort channels by name',
     },
     filter: { label: 'Filter chats', all: 'All', unread: 'Unread', group: 'Groups', none: 'No chats match' },
     me: {

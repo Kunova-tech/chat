@@ -8,12 +8,12 @@ import type { Team } from '../api/types'
 import { RailBadge } from '../app/RailBadge'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useRailUnread } from '../app/useRailUnread'
-import { ConversationItem } from '../chat/ConversationList'
+import { TeamChannelsList } from '../chat/ConversationList'
 import { BrowseChannelsDialog, NewChannelDialog } from '../chat/dialogs'
-import { canCreateChannel, isManuallyOrdered, sortChannels } from '../chat/listRules'
-import { byPinPosition } from '../chat/pinnedOrder'
+import { canCreateChannel, isManuallyOrdered } from '../chat/listRules'
+import { useListOrder } from '../chat/pinnedOrder'
 import { teamInitials } from '../lib/format'
-import { ChevronDownIcon, CompassIcon, MoreIcon, PlusIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { ChevronDownIcon, CompassIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
 
@@ -91,7 +91,7 @@ function TeamSection({ team, unread, expanded, onToggle }: { team: Team; unread:
           <MoreIcon />
         </button>
       </div>
-      {expanded && <TeamChannels team={team} id={listId} />}
+      {expanded && <TeamChannelsList team={team} id={listId} />}
       <TeamActions
         team={team}
         open={actions}
@@ -104,27 +104,6 @@ function TeamSection({ team, unread, expanded, onToggle }: { team: Team; unread:
       <NewChannelDialog teamId={team.id} open={dialog === 'channel'} onClose={() => setDialog(null)} />
       <BrowseChannelsDialog teamId={team.id} open={dialog === 'browse'} onClose={() => setDialog(null)} />
     </section>
-  )
-}
-
-/** 一个团队的频道：置顶的在最前面（带图钉），然后照自己排的顺序（没排过默认频道在前，其余按名字）。这里不能拖，要排在电脑上排 */
-function TeamChannels({ team, id }: { team: Team; id: string }) {
-  const conversations = useConversations(team.id)
-  const all = (conversations.data ?? []).filter((c) => c.type === 'channel')
-  const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
-  const rest = sortChannels(
-    all.filter((c) => !c.pinned),
-    isManuallyOrdered(all),
-  )
-  return (
-    <ul className="convo-list team-channels" id={id}>
-      {pinned.map((c) => (
-        <ConversationItem key={c.id} conversation={c} pinMark />
-      ))}
-      {rest.map((c) => (
-        <ConversationItem key={c.id} conversation={c} />
-      ))}
-    </ul>
   )
 }
 
@@ -142,6 +121,9 @@ function TeamActions({
 }) {
   const { t } = useTranslation()
   const me = useMe().data
+  // 自己给频道排过顺序时，多一项「频道按名字排」回到默认顺序（电脑上在「频道」标题旁边）
+  const manual = isManuallyOrdered(useConversations(team.id).data ?? [])
+  const channelOrder = useListOrder(team.id)
   const label = t('mobile.teams.actions', { name: team.name })
   return (
     <Sheet open={open} onClose={onClose} side="bottom" label={label}>
@@ -159,6 +141,19 @@ function TeamActions({
           <button type="button" className="me-row" onClick={() => onPick('channel')}>
             <PlusIcon />
             {t('chat.newChannel')}
+          </button>
+        )}
+        {manual && (
+          <button
+            type="button"
+            className="me-row"
+            onClick={() => {
+              channelOrder.clear()
+              onClose()
+            }}
+          >
+            <UndoIcon />
+            {t('mobile.teams.sortByName')}
           </button>
         )}
         {me?.role === 'superadmin' && (

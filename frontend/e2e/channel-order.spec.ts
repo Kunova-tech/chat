@@ -74,3 +74,60 @@ test('channels can be reordered by dragging, only for me; reload keeps it, Sort 
 
   await context.close()
 })
+
+/** 手指长按 450ms 拿起，再分步拖到目标的上边（用 CDP 发真的触摸事件） */
+async function touchDrag(page: Page, from: Locator, to: Locator) {
+  const box = (await from.boundingBox())!
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  await send('touchStart', [at])
+  await page.waitForTimeout(450)
+  const toY = (await to.boundingBox())!.y + 3
+  const steps = 12
+  for (let i = 1; i <= steps; i++) {
+    await send('touchMove', [{ x: at.x, y: at.y + ((toY - at.y) * i) / steps }])
+    await page.waitForTimeout(16)
+  }
+  await send('touchEnd', [])
+}
+
+test('on a phone, long-press and drag reorders channels on the Teams page; the ⋯ sheet sorts by name again', async ({
+  browser,
+  request,
+}) => {
+  const stamp = Date.now()
+  const leader = await newEmployee(request, `触频道 ${stamp}`)
+  const teamName = `触排组 ${stamp}`
+  const teamId = await adminCreatesTeam(teamName, [leader.id], [leader.id])
+  const api = await apiDevice()
+  await api.login(leader.email, leader.password)
+  for (const name of ['b-design', 'a-dev']) await api.post(`/api/teams/${teamId}/channels`, { name })
+  await api.dispose()
+
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await signInThroughUi(page, leader.email, leader.password)
+  await page.goto(`/teams?open=${teamId}`)
+
+  const list = page.getByRole('region', { name: teamName }).getByRole('region', { name: '频道' }).getByRole('listitem')
+  const item = (name: string) => list.filter({ hasText: name })
+  await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
+
+  await touchDrag(page, item('b-design'), item('综合'))
+  await expect(list).toHaveText([/b-design/, /综合/, /a-dev/])
+  // 拖完不弹菜单，也没打开频道
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/teams/)
+  await shot(page, 'channels-phone')
+
+  await page.reload()
+  await expect(list).toHaveText([/b-design/, /综合/, /a-dev/])
+
+  await page.getByRole('button', { name: `「${teamName}」的更多操作` }).click()
+  await page.getByRole('button', { name: '频道按名字排' }).click()
+  await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
+  await context.close()
+})

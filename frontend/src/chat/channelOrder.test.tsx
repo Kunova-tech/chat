@@ -30,7 +30,7 @@ const channel = (id: string, name: string, patch: Partial<Conversation> = {}): C
 // 默认顺序：综合（默认频道）在前，其余按名字
 const channels = [channel('c2', 'b-design'), channel('c1', '综合', { isDefault: true }), channel('c3', 'a-dev')]
 
-function open(seed?: (server: Conversation[]) => void) {
+function open(seed?: (server: Conversation[]) => void, path = '/t/t1/c/c1') {
   const server = channels.map((c) => ({ ...c }))
   seed?.(server)
   const handler = (url: string, init?: RequestInit) => {
@@ -70,7 +70,7 @@ function open(seed?: (server: Conversation[]) => void) {
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
     return { status: 404, body: { code: 'unknown' } }
   }
-  return renderAt('/t/t1/c/c1', handler)
+  return renderAt(path, handler)
 }
 
 const names = () =>
@@ -116,5 +116,48 @@ describe('team channels: each person orders their own', () => {
     await screen.findByRole('link', { name: /a-dev/ })
     await waitFor(() => expect(names()).toEqual(['a-dev', 'b-design', '综合']))
     expect(screen.getByRole('button', { name: '按名字排' })).toBeInTheDocument()
+  })
+})
+
+describe('team channels on the phone Teams page', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(true)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const channelNames = () =>
+    Array.from(document.querySelectorAll('.team-channels .convo-name')).map((n) => n.firstChild?.textContent ?? '')
+
+  it('the menu moves a channel, the ⋯ sheet sorts by name again; pinned ones stay on top with a pin', async () => {
+    const { fetchMock } = open((server) => {
+      Object.assign(server.find((c) => c.id === 'c2')!, { pinned: true, pinPosition: 1 })
+    }, '/teams')
+    await waitFor(() => expect(channelNames()).toEqual(['b-design', '综合', 'a-dev']))
+    // 置顶的带图钉，也能拖（有把手）
+    const pinnedItem = screen.getByRole('link', { name: /b-design/ }).closest('li')!
+    expect(pinnedItem).toHaveClass('is-sortable')
+
+    fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '下移' }))
+    await waitFor(() => expect(channelNames()).toEqual(['b-design', 'a-dev', '综合']))
+    const calls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teams/t1/channel-order').map(([, init]) => init as RequestInit)
+    await waitFor(() => expect(calls()).toHaveLength(1))
+    expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['c3', 'c1'] })
+
+    fireEvent.click(screen.getByRole('button', { name: '「IT」的更多操作' }))
+    fireEvent.click(await screen.findByRole('button', { name: '频道按名字排' }))
+    await waitFor(() => expect(channelNames()).toEqual(['b-design', '综合', 'a-dev']))
+    await waitFor(() => expect(calls()).toHaveLength(2))
+    expect(calls()[1].method).toBe('DELETE')
+  })
+
+  it('the ⋯ sheet has no Sort by name when channels were never ordered', async () => {
+    open(undefined, '/teams')
+    await waitFor(() => expect(channelNames()).toEqual(['综合', 'a-dev', 'b-design']))
+    fireEvent.click(screen.getByRole('button', { name: '「IT」的更多操作' }))
+    expect(await screen.findByRole('button', { name: '浏览频道' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '频道按名字排' })).not.toBeInTheDocument()
   })
 })
