@@ -216,9 +216,11 @@ interface ItemProps {
   members: MemberMap
   active: boolean
   onActivate: (id: string | null) => void
+  /** 公告模式下的成员不能发消息，也就不给「回复」（回复了也发不出去） */
+  canReply?: boolean
 }
 
-export function MessageItem({ message: m, grouped, members, active, onActivate }: ItemProps) {
+export function MessageItem({ message: m, grouped, members, active, onActivate, canReply = true }: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const mine = m.senderId === me.id
@@ -282,9 +284,11 @@ export function MessageItem({ message: m, grouped, members, active, onActivate }
           </button>
           {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
         </div>
-        <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => startReply(m)}>
-          <ReplyIcon width={16} height={16} />
-        </button>
+        {canReply && (
+          <button type="button" className="msg-tool" aria-label={t('chat.reply')} title={t('chat.reply')} onClick={() => startReply(m)}>
+            <ReplyIcon width={16} height={16} />
+          </button>
+        )}
         {/* 只有附件、没有文字的消息没什么可编辑的 */}
         {mine && m.body !== '' && (
           <button type="button" className="msg-tool" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => setEditing(true)}>

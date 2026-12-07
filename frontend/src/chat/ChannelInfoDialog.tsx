@@ -40,8 +40,10 @@ export function ChannelInfoDialog({ conversation, canEdit, open, onClose }: {
 function EditBody({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const [name, setName] = useState(c.name ?? '')
-  const [topic, setTopic] = useState(c.topic ?? '')
+  // 打开时的名字和说明：和它比有没有改。别的负责人在我打开期间改了名字，我只改说明时不会把旧名字发回去盖掉
+  const [initial] = useState(() => ({ name: c.name ?? '', topic: c.topic ?? '' }))
+  const [name, setName] = useState(initial.name)
+  const [topic, setTopic] = useState(initial.topic)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [policyBusy, setPolicyBusy] = useState(false)
@@ -50,8 +52,8 @@ function EditBody({ conversation: c, onClose }: { conversation: Conversation; on
   // 只发改了的字段：老频道名超过 64 字时，只改说明不会被名字挡住
   const trimmedName = name.trim()
   const trimmedTopic = topic.trim()
-  const nameChanged = trimmedName !== (c.name ?? '')
-  const topicChanged = trimmedTopic !== (c.topic ?? '')
+  const nameChanged = trimmedName !== initial.name
+  const topicChanged = trimmedTopic !== initial.topic
   const nameProblem = !nameChanged ? undefined : !trimmedName ? 'empty' : trimmedName.length > MAX_NAME ? 'long' : undefined
   const topicTooLong = topicChanged && trimmedTopic.length > MAX_TOPIC
   const canSave = (nameChanged || topicChanged) && !nameProblem && !topicTooLong

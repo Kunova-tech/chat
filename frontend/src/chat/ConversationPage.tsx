@@ -87,7 +87,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 把文件拖到会话的任何地方都能加到输入框。dragenter/leave 在子元素间也会触发，所以数一下层数
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
-  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  // 公告模式下的成员没有输入框，拖进来的文件也没地方放：不接
+  const hasFiles = (e: DragEvent) => !announcementOnly && e.dataTransfer.types.includes('Files')
   const drop = {
     onDragEnter: (e: DragEvent) => {
       if (!hasFiles(e)) return
@@ -178,7 +179,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'channel' && <ChannelInfoDialog conversation={c} canEdit={leader} open={info} onClose={() => setInfo(false)} />}
-      <MessageList conversation={c} title={title} members={members} />
+      <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
       {inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
         <p className="convo-inactive" role="status">

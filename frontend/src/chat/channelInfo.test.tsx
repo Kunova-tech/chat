@@ -4,6 +4,7 @@ import type { Conversation, Message, Role } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
+import { useAttachmentDrafts } from './attachmentDrafts'
 import { handle } from './realtime'
 
 // jsdom 没有 showModal：补一个（加 open、关的时候发 close 事件）
@@ -290,6 +291,49 @@ describe('channel info, announcement mode and system lines', () => {
     expect(await screen.findByPlaceholderText(INPUT)).toBeInTheDocument()
     const box = await openInfo()
     expect(within(box).getByLabelText('频道名')).toBeInTheDocument()
+  })
+
+  it('staleName: another leader renames while my dialog is open; saving only my description does not send the old name', async () => {
+    const { fetchMock, client } = renderAt('/t/t1/c/c1', backend({}))
+
+    const box = await openInfo()
+    act(() => {
+      handle(client, 'u1', {
+        type: 'conversation.changed',
+        conversationId: 'c1',
+        seq: null,
+        occurredAt: '2026-12-07T09:00:00Z',
+        data: { name: '公告栏', topic: null, postPolicy: 'everyone' },
+      })
+    })
+    expect(await screen.findByRole('button', { name: '公告栏' })).toBeInTheDocument()
+    fireEvent.change(within(box).getByLabelText('频道说明'), { target: { value: '说明' } })
+    fireEvent.click(within(box).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+    expect(patches(fetchMock)[0]).toEqual({ topic: '说明' })
+  })
+
+  it('announcementActions: members cannot start a reply or drop files; leaders can reply', async () => {
+    const normal = { ...system(2, 'u2', null), body: '下午开会' }
+    renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ postPolicy: 'leaders' }), messages: [normal] }))
+    expect(await screen.findByText('下午开会')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '回复' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '加表情' })).toBeInTheDocument()
+
+    const convo = document.querySelector('.convo')!
+    const file = new File(['hi'], 'a.txt', { type: 'text/plain' })
+    const dataTransfer = { types: ['Files'], files: [file], dropEffect: 'none' }
+    fireEvent.dragEnter(convo, { dataTransfer })
+    expect(document.querySelector('.convo-drop')).toBeNull()
+    fireEvent.drop(convo, { dataTransfer })
+    expect(useAttachmentDrafts.getState().byConversation.c1 ?? []).toHaveLength(0)
+  })
+
+  it('announcementActions: leaders keep the reply button', async () => {
+    const normal = { ...system(2, 'u2', null), body: '下午开会' }
+    renderAt('/t/t1/c/c1', backend({ role: 'admin', conversation: channel({ postPolicy: 'leaders' }), messages: [normal] }))
+    expect(await screen.findByText('下午开会')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '回复' })).toBeInTheDocument()
   })
 
   it('mobile: on a phone the title still opens channel info and members see the notice', async () => {
