@@ -222,6 +222,21 @@ class NativePushFlowTests extends IntegrationTest {
     }
 
     @Test
+    void callCancelNeverOvertakesTheCall() {
+        for (int i = 0; i < 5; i++) {
+            var p = pair();
+            var device = token("fcm");
+            register(p.member(), "fcm", device);
+            var callId = startCall(p.admin(), dm(p), "voice");
+            // 马上接听，不等来电推送发出去
+            assertThat(p.member().post("/api/calls/" + callId + "/join", Map.of()).status()).isEqualTo(200);
+
+            var sent = native_.await(device, 2).stream().filter(s -> s.push().kind() != Kind.MESSAGE).toList();
+            assertThat(sent.stream().map(s -> s.push().kind())).containsExactly(Kind.CALL, Kind.CALL_CANCEL);
+        }
+    }
+
+    @Test
     void meetingSendsNoNativePush() {
         var p = pair();
         var device = token("fcm");

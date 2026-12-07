@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 /**
  * 来电时给被叫的安卓手机发原生推送（外壳弹全屏来电界面），不用再响时发一条取消。
  * 来电不受免打扰时段影响：免打扰只管消息提醒，电话没接到比消息晚看到严重得多（ADR-0022）。
- * 事务提交后在单独的虚拟线程里发，推送服务慢不会拖慢通话操作。只发给安卓 App；网页和桌面版靠 WebSocket 的 call.* 事件。日志里不记名字和 token（ADR-0011）。
+ * 事务提交后在单独的线程里按顺序发，推送服务慢不会拖慢通话操作。只发给安卓 App；网页和桌面版靠 WebSocket 的 call.* 事件。日志里不记名字和 token（ADR-0011）。
  */
 @Component
 class CallPushListener {
@@ -28,7 +28,9 @@ class CallPushListener {
     private final NotificationRepository repository;
     private final NativePushSender nativeSender;
     private final UserDirectory users;
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    // 一个线程按顺序发：快速拒接或取消时，取消推送不能跑到来电推送前面去
+    private final ExecutorService executor =
+        Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("call-push").daemon().unstarted(r));
 
     CallPushListener(NotificationRepository repository, NativePushSender nativeSender, UserDirectory users) {
         this.repository = repository;
