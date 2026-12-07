@@ -6,12 +6,14 @@ import {
   Menu,
   nativeImage,
   Notification,
+  powerMonitor,
   session,
   shell,
   Tray,
   type MenuItemConstructorOptions,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { createLockTracker } from './idle'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -346,6 +348,17 @@ function registerIpc() {
   })
   ipcMain.handle('app:info', (event) =>
     isFromApp(event.senderFrame?.url) ? { version: app.getVersion(), packaged: app.isPackaged } : null,
+  )
+  // 系统空闲秒数（整台电脑没动键盘鼠标）和是否锁屏 / 睡眠：网页用它判断「离开」
+  const lockTracker = createLockTracker()
+  powerMonitor.on('lock-screen', lockTracker.onLock)
+  powerMonitor.on('unlock-screen', lockTracker.onUnlock)
+  powerMonitor.on('suspend', lockTracker.onSuspend)
+  powerMonitor.on('resume', lockTracker.onResume)
+  ipcMain.handle('idle:get', (event) =>
+    isFromApp(event.senderFrame?.url)
+      ? { idleSeconds: powerMonitor.getSystemIdleTime(), locked: lockTracker.isLocked() }
+      : null,
   )
   // 网页换了深浅色：右上角系统按钮跟着换颜色（只收 dark / light，颜色表在外壳里）
   ipcMain.on('titlebar:theme', (event, theme: unknown) => {

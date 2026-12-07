@@ -53,6 +53,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke('autostart:get'),
   setAutostart: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:set', enabled),
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
+  /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
+  getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
   setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
 })

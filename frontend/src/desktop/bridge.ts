@@ -25,6 +25,13 @@ export interface ChatDesktopBridge {
    * 旧外壳没有这个方法，网页就不画标题栏
    */
   setTitleBarTheme?(theme: 'dark' | 'light'): void
+  /** 新版外壳才有：整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中。旧外壳没有，网页就只看自己页面里的动静 */
+  getIdle?(): Promise<DesktopIdle | null>
+}
+
+export interface DesktopIdle {
+  idleSeconds: number
+  locked: boolean
 }
 
 declare global {
