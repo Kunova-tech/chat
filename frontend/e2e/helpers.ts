@@ -125,6 +125,16 @@ export async function adminCreatesTeam(
   }
 }
 
+/** 管理员把人加进已有的团队（作为普通成员，自动进默认频道） */
+export async function adminAddsTeamMembers(teamId: string, userIds: string[]) {
+  const admin = await devAdmin()
+  try {
+    await admin.post(`/api/teams/${teamId}/members`, { userIds, role: 'member' })
+  } finally {
+    await admin.dispose()
+  }
+}
+
 /** 在登录页用邮箱和密码登录 */
 export async function signInThroughUi(page: Page, email: string, password: string) {
   await page.goto('/login')
