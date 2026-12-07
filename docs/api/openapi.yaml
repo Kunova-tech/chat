@@ -1474,6 +1474,92 @@ paths:
       responses:
         "204": { description: 已记录 }
 
+  /api/conversations/{conversationId}/unread:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [messages]
+      summary: 标为未读：把我读到的位置退到这条消息之前（只影响自己）
+      description: |
+        lastReadSeq 设成这条消息的 seq − 1，只往回退；已经比这更早（或一样）就什么都不变。
+        变了就给我的所有设备推 read.updated（和读消息同格式）。下一次打开这个会话照常算已读。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId]
+              properties:
+                messageId: { type: string, format: uuid, description: 必须是这个会话里的消息 }
+      responses:
+        "204": { description: 已记录 }
+        "404": { description: 不是会话成员（聊天），或消息不在这个会话里 }
+
+  /api/messages/{messageId}/forward:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    post:
+      tags: [messages]
+      summary: 转发一条消息到 1–10 个会话（我所在的聊天、频道）
+      description: |
+        在每个目标会话里以我的名义发一条新消息：正文照抄，附件复制一份（以后撤回原消息不影响转发出去的，反过来也一样），
+        Message.forwardedFrom 指向原来的发送人和会话（转发的转发仍指向最早的那条）。重复的目标只发一次。
+        整个请求要么全发要么都不发：任何一个目标不能发就整个失败。每个目标按发消息的规则检查
+        （不是成员 404 / 频道里没进 403，公告模式 403 announcement_only，1 对 1 私聊对方已停用 409 recipient_inactive）；
+        源消息我也得能看（不是成员 404）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversationIds]
+              properties:
+                conversationIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 新发出的消息，顺序和 conversationIds 一致（去掉重复之后）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: "#/components/schemas/Message" }
+        "400": { description: "cannot_forward：系统消息、通话记录、撤回的消息不能转发；validation_failed：目标不是 1–10 个" }
+        "403": { description: "announcement_only 或 not_member（某个目标）" }
+        "404": { description: 消息不存在、不能看，或某个目标不是我的会话 }
+
+  /api/messages/{messageId}/pin:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    put:
+      tags: [messages]
+      summary: 把消息置顶到会话顶部（所有成员都看到）
+      description: |
+        任何成员都能置顶；公告模式的频道里只有负责人能置顶（403 announcement_only）。
+        一个会话最多 3 条，满了 409 too_many_pins。已经置顶就什么都不做。
+        有变化时留一条系统消息 message_pinned（Message.systemEvent.messageId）并给成员推 conversation.pins。
+        消息被撤回时自动取消置顶（不写系统消息，推 conversation.pins）。
+      responses:
+        "204": { description: 已置顶（或本来就是置顶） }
+        "400": { description: "system_message：系统消息不能置顶；call_record_readonly：通话记录不能置顶" }
+        "403": { description: announcement_only }
+        "404": { description: 消息不存在或不是会话成员 }
+        "409": { description: "too_many_pins；message_deleted：消息已撤回；recipient_inactive" }
+    delete:
+      tags: [messages]
+      summary: 取消置顶
+      description: 权限同置顶。本来没置顶就什么都不做；有变化时留一条系统消息 message_unpinned 并推 conversation.pins。
+      responses:
+        "204": { description: 已取消（或本来就没置顶） }
+        "403": { description: announcement_only }
+        "404": { description: 消息不存在或不是会话成员 }
+
   /api/presence:
     get:
       tags: [teams]
@@ -1961,6 +2047,22 @@ components:
           type: string
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
+        pinnedMessages:
+          type: array
+          maxItems: 3
+          description: 置顶在会话顶部的消息，最新置顶的在前。只有单个会话的接口（GET /api/conversations/{id} 等）才带，会话列表里没有
+          items: { $ref: "#/components/schemas/PinnedMessage" }
+
+    PinnedMessage:
+      type: object
+      required: [messageId, seq, senderId, excerpt, createdAt, pinnedBy]
+      properties:
+        messageId: { type: string, format: uuid }
+        seq: { type: integer, format: int64, description: 消息的 seq，点横幅跳到那条消息用（?m=<id>&seq=<seq>） }
+        senderId: { type: string, format: uuid, description: 消息的发送人 }
+        excerpt: { type: string, description: 消息开头最多 100 字（空白合并成一个空格，超过加省略号）；没有文字时是第一个附件的文件名 }
+        createdAt: { type: string, format: date-time, description: 消息的发送时间 }
+        pinnedBy: { type: string, format: uuid, description: 谁置顶的 }
 
     Message:
       type: object
@@ -2008,12 +2110,20 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed, member_joined, member_left]
-                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）
+                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息
                 name: { type: [string, "null"], description: renamed、channel_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
                 userId: { type: string, format: uuid, description: 只有 member_joined、member_left 才有：加入或离开的人 }
+                messageId: { type: string, format: uuid, description: 只有 message_pinned、message_unpinned 才有：被置顶或取消置顶的消息 }
         createdAt: { type: string, format: date-time }
+        forwardedFrom:
+          type: [object, "null"]
+          description: 转发来的消息才有，普通消息为 null。只用来显示「转发自 某某」，不跟原消息联动（原消息撤回、编辑都不影响这条）；转发的转发仍指向最早的那条
+          required: [senderId, conversationId]
+          properties:
+            senderId: { type: string, format: uuid, description: 原来的发送人 }
+            conversationId: { type: string, format: uuid, description: 原来所在的会话（我不一定在里面） }
         call:
           oneOf:
             - $ref: "#/components/schemas/CallInfo"

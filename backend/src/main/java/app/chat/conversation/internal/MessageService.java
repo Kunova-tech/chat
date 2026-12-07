@@ -5,8 +5,11 @@ import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.internal.ConversationDtos.ChannelChanged;
 import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
+import app.chat.conversation.internal.ConversationDtos.ForwardedFrom;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
+import app.chat.conversation.internal.ConversationDtos.PinsChanged;
+import app.chat.conversation.internal.ConversationDtos.ReadUpdated;
 import app.chat.conversation.internal.ConversationDtos.Renamed;
 import app.chat.conversation.internal.ConversationDtos.ReplyPreview;
 import app.chat.conversation.internal.ConversationDtos.SystemEvent;
@@ -104,21 +107,131 @@ class MessageService {
                     attachments.attach(row.id(), conversationId, senderId, files);
                 }
                 saveMentions(row, conversation, senderId, mentionIds);
-                // 自己发的消息不算未读
-                conversationRows.markRead(conversationId, senderId, seq);
-                var levels = conversationRows.notifyLevels(conversationId);
-                var message = view(row);
-                pusher.push(levels.keySet(), RealtimeEvent.of("message.created", conversationId, seq, message));
-                levels.remove(senderId);
-                events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversationId,
-                    conversation.type(), conversation.name(), seq, senderId, preview(body), files.size(),
-                    Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null));
-                return new SendResult(message, true);
+                return new SendResult(announcePosted(conversation, row, files.size()), true);
             });
         } catch (DuplicateKeyException e) {
             var row = messages.findByClientId(senderId, clientMsgId).orElseThrow(() -> e);
             return duplicate(row, conversationId, senderId);
         }
+    }
+
+    /**
+     * 新消息已经写好（附件、提及也挂上了）之后：发送人读到这条（自己发的不算未读）、推给会话成员、发 MessagePosted
+     * 让通知模块处理。发消息和转发共用。
+     */
+    private Message announcePosted(ConversationRow conversation, MessageRow row, int attachmentCount) {
+        var senderId = row.senderId();
+        conversationRows.markRead(conversation.id(), senderId, row.seq());
+        var levels = conversationRows.notifyLevels(conversation.id());
+        var message = view(row);
+        pusher.push(levels.keySet(), RealtimeEvent.of("message.created", conversation.id(), row.seq(), message));
+        levels.remove(senderId);
+        events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversation.id(),
+            conversation.type(), conversation.name(), row.seq(), senderId, preview(row.body()), attachmentCount,
+            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null));
+        return message;
+    }
+
+    /** 一次最多转发到几个会话 */
+    static final int MAX_FORWARD_TARGETS = 10;
+    /** 一个会话最多置顶几条 */
+    static final int MAX_PINS = 3;
+
+    /**
+     * 转发：在每个目标会话里以转发人的名义发一条新消息（正文照抄，附件复制一份，带「转发自」）。
+     * 源消息要是转发人能看的会话里的普通消息（系统消息、通话记录、撤回的不行，400 cannot_forward）；
+     * 每个目标照发消息的规则查（不是成员 404 / 403，公告模式 403，对方账号停用 409），先全部查完才发，
+     * 整个请求在一个事务里，任何一个出错都不会发出一半。目标按 id 排序处理，避免两个转发互相等锁。
+     * 转发的转发仍指向最早的那条。结果按请求里目标的顺序返回。
+     */
+    List<Message> forward(UUID messageId, UUID userId, List<UUID> conversationIds) {
+        var wanted = new ArrayList<>(new LinkedHashSet<>(conversationIds));
+        if (wanted.isEmpty() || wanted.size() > MAX_FORWARD_TARGETS) {
+            throw ApiException.invalidField("conversationIds", "length", "Pick 1 to 10 conversations");
+        }
+        return tx.execute(status -> {
+            var source = messages.findById(messageId).orElseThrow(MessageService::notFound);
+            conversations.requireMember(source.conversationId(), userId);
+            if (source.systemEvent() != null || source.callInfo() != null || source.deleted()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "cannot_forward",
+                    "System messages, call records and recalled messages can't be forwarded");
+            }
+            var origin = source.forwardedFrom() != null ? source.forwardedFrom()
+                : new ForwardedFrom(source.senderId(), source.conversationId());
+            var order = wanted.stream().sorted().toList();
+            var targets = new java.util.LinkedHashMap<UUID, ConversationRow>();
+            for (var id : order) {
+                var conversation = conversations.requireMember(id, userId);
+                conversations.requireRecipientActive(conversation, userId);
+                requireCanPost(conversation, userId);
+                targets.put(id, conversation);
+            }
+            int fileCount = attachments.forMessages(List.of(messageId)).getOrDefault(messageId, List.of()).size();
+            var sent = new java.util.HashMap<UUID, Message>();
+            for (var conversation : targets.values()) {
+                long seq = messages.nextSeq(conversation.id());
+                var row = messages.insert(conversation.teamId(), conversation.id(), seq, userId, UUID.randomUUID(),
+                    source.body(), null, false, null, origin);
+                if (fileCount > 0) {
+                    attachments.copyToMessage(messageId, row.id(), conversation.id(), userId);
+                }
+                sent.put(conversation.id(), announcePosted(conversation, row, fileCount));
+            }
+            return wanted.stream().map(sent::get).toList();
+        });
+    }
+
+    /**
+     * 标为未读：把我读到的位置退到这条消息之前（只影响自己）。已经比这更早就不动；变了就通知我的其他设备。
+     */
+    void markUnread(UUID conversationId, UUID userId, UUID messageId) {
+        tx.executeWithoutResult(status -> {
+            conversations.requireMember(conversationId, userId);
+            var row = messages.findById(messageId).filter(r -> r.conversationId().equals(conversationId))
+                .orElseThrow(MessageService::notFound);
+            conversationRows.moveReadBack(conversationId, userId, row.seq() - 1).ifPresent(lastRead ->
+                pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
+                    new ReadUpdated(lastRead))));
+        });
+    }
+
+    /**
+     * 置顶或取消置顶一条消息。任何成员都行，公告模式的频道只有负责人（和发消息同一条规则）。
+     * 本来就是这个状态时什么都不做。有变化时：留一条系统消息（message_pinned / message_unpinned）、
+     * 给会话成员推 conversation.pins。一个会话最多 3 条，满了再置顶 409 too_many_pins。
+     */
+    void setPinned(UUID messageId, UUID userId, boolean pinned) {
+        tx.executeWithoutResult(status -> {
+            var current = lockAndLoad(messageId, userId);
+            requireNotSystem(current);
+            var conversation = conversations.requireMember(current.conversationId(), userId);
+            conversations.requireRecipientActive(conversation, userId);
+            requireCanPost(conversation, userId);
+            if (pinned) {
+                if (current.deleted()) {
+                    throw messageDeleted();
+                }
+                if (!messages.addPin(current.conversationId(), messageId, userId)) {
+                    return;
+                }
+                if (messages.pinCount(current.conversationId()) > MAX_PINS) {
+                    // 抛出去整个事务回滚，刚加的这条也不会留下
+                    throw new ApiException(HttpStatus.CONFLICT, "too_many_pins",
+                        "At most 3 messages can be pinned; unpin one first");
+                }
+            } else if (!messages.removePin(messageId)) {
+                return;
+            }
+            var members = conversationRows.memberIds(current.conversationId());
+            postSystemLine(current.teamId(), current.conversationId(), userId,
+                SystemEvent.pin(pinned ? "message_pinned" : "message_unpinned", messageId), members);
+            pushPins(current.conversationId(), members);
+        });
+    }
+
+    private void pushPins(UUID conversationId, List<UUID> members) {
+        pusher.push(members, RealtimeEvent.of("conversation.pins", conversationId, null,
+            new PinsChanged(conversations.pinnedMessages(conversationId))));
     }
 
     /**
@@ -250,7 +363,14 @@ class MessageService {
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.markDeleted(messageId, seq);
             attachments.removeForMessage(messageId);
-            return pushUpdated(conversationRows.memberIds(current.conversationId()), messageId, seq);
+            // 撤回的消息自动取消置顶：不写系统消息，只通知横幅变了
+            boolean wasPinned = messages.removePin(messageId);
+            var members = conversationRows.memberIds(current.conversationId());
+            var message = pushUpdated(members, messageId, seq);
+            if (wasPinned) {
+                pushPins(current.conversationId(), members);
+            }
+            return message;
         });
     }
 

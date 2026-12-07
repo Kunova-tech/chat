@@ -35,9 +35,9 @@
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
 | `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
-| `read.updated` | 自己在某台设备上读到某处 | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
+| `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`）  | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道） | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.removed` | 离开会话、被移出团队（团队的所有频道，含私有频道）、团队被删除（每个频道） | 离开的人；团队被删时是频道的所有成员 | 有 / 无 | `{}` |
@@ -46,6 +46,7 @@
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
 | `conversation.renamed` | 小群改名或清除名字（名字没变不发）。紧接着还有一条 `message.created`（系统消息） | 会话所有成员（包括改名的人的其他设备） | 有 / 无 | `{ "name": "项目组" }`，清除时 `name` 是 `null` |
 | `conversation.changed` | 负责人改了频道的名字、说明或公告模式（`PATCH /api/conversations/{id}`，都没变不发）。之前每改一项先有一条 `message.created`（系统消息） | 频道所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders" }`，改完之后的三项；没有说明时 `topic` 是 `null` |
+| `conversation.pins` | 会话的置顶消息变了：有人置顶或取消置顶（`PUT` / `DELETE /api/messages/{id}/pin`，状态没变不发；之前先有一条 `message.created` 系统消息 `message_pinned` / `message_unpinned`），或者置顶的消息被撤回（自动取消，不写系统消息，在 `message.updated` 之后发） | 会话所有成员（包括操作的人的其他设备） | 有 / 无 | `{ "pinnedMessages": [{ "messageId", "seq", "senderId", "excerpt", "createdAt", "pinnedBy" }] }`，现在的全部置顶（最多 3 条，最新置顶的在前），空数组就是都没了；`excerpt` 是消息开头最多 100 字（没有文字用第一个附件的文件名） |
 | `presence.changed` | 有人的状态变了（变了才发；晚约 1 秒发，这期间来回变的合并成一条、推的是那时最新的状态，变回原样就不发）：有一个连接在用是 `online`，连接全都报了离开是 `away`，一个连接都没有是 `offline` | 全公司在线的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "online": true, "status": "away" }`，`online` 就是 `status` 不是 `offline`（离开也算在线，旧页面只看 `online`） |
 | `user.updated` | 改名或换头像时发：管理员改了某人的名字（名字自己不能改），或者有人换了、删了头像照片（自己删或管理员删） | 全公司的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}" }`，没有照片时 `avatarUrl` 是 `null` |
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |

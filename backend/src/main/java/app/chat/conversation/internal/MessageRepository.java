@@ -22,7 +22,8 @@ class MessageRepository {
 
     record MessageRow(UUID id, UUID teamId, UUID conversationId, long seq, long updatedSeq, UUID senderId,
                       UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt,
-                      ConversationDtos.CallInfo callInfo, SystemEvent systemEvent) {
+                      ConversationDtos.CallInfo callInfo, SystemEvent systemEvent,
+                      ConversationDtos.ForwardedFrom forwardedFrom) {
 
         boolean deleted() {
             return deletedAt != null;
@@ -35,7 +36,7 @@ class MessageRepository {
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, reply_to_id,
                mentions_all, edited_at, deleted_at, created_at, call_info::text AS call_info,
-               system_event::text AS system_event
+               system_event::text AS system_event, forwarded_from::text AS forwarded_from
         FROM messages
         """;
 
@@ -97,18 +98,49 @@ class MessageRepository {
     /** systemEvent 不为空就是系统消息（比如小群改名）：正文是空的，不算未读、不进搜索。 */
     MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
                       UUID replyToId, boolean mentionsAll, SystemEvent systemEvent) {
+        return insert(teamId, conversationId, seq, senderId, clientMsgId, body, replyToId, mentionsAll, systemEvent,
+            null);
+    }
+
+    /** forwardedFrom 不为空就是转发来的消息（只用来显示「转发自」）。 */
+    MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
+                      UUID replyToId, boolean mentionsAll, SystemEvent systemEvent,
+                      ConversationDtos.ForwardedFrom forwardedFrom) {
         var id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO messages (id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body,
-                                      reply_to_id, mentions_all, system_event)
-                VALUES (:id, :team, :c, :seq, :seq, :sender, :client, :body, :root, :all, CAST(:event AS jsonb))
+                                      reply_to_id, mentions_all, system_event, forwarded_from)
+                VALUES (:id, :team, :c, :seq, :seq, :sender, :client, :body, :root, :all, CAST(:event AS jsonb),
+                        CAST(:forwarded AS jsonb))
                 """)
             .param("id", id).param("team", teamId).param("c", conversationId).param("seq", seq)
             .param("sender", senderId).param("client", clientMsgId).param("body", body)
             .param("root", replyToId).param("all", mentionsAll)
             .param("event", systemEvent == null ? null : JSON.writeValueAsString(systemEvent))
+            .param("forwarded", forwardedFrom == null ? null : JSON.writeValueAsString(forwardedFrom))
             .update();
         return findById(id).orElseThrow();
+    }
+
+    // ---- 置顶 ----
+
+    /** 置顶这条消息；已经置顶返回 false。 */
+    boolean addPin(UUID conversationId, UUID messageId, UUID userId) {
+        return jdbc.sql("""
+                INSERT INTO message_pins (conversation_id, message_id, pinned_by) VALUES (:c, :m, :user)
+                ON CONFLICT DO NOTHING
+                """)
+            .param("c", conversationId).param("m", messageId).param("user", userId).update() == 1;
+    }
+
+    /** 取消置顶；本来就没置顶返回 false。 */
+    boolean removePin(UUID messageId) {
+        return jdbc.sql("DELETE FROM message_pins WHERE message_id = :m").param("m", messageId).update() == 1;
+    }
+
+    int pinCount(UUID conversationId) {
+        return jdbc.sql("SELECT count(*) FROM message_pins WHERE conversation_id = :c")
+            .param("c", conversationId).query(Integer.class).single();
     }
 
     /**
@@ -265,6 +297,7 @@ class MessageRepository {
 
     private static MessageRow map(ResultSet rs, int row) throws SQLException {
         var event = rs.getString("system_event");
+        var forwarded = rs.getString("forwarded_from");
         return new MessageRow(
             rs.getObject("id", UUID.class),
             rs.getObject("team_id", UUID.class),
@@ -280,7 +313,8 @@ class MessageRepository {
             instant(rs, "deleted_at"),
             instant(rs, "created_at"),
             callInfo(rs.getString("call_info")),
-            event == null ? null : JSON.readValue(event, SystemEvent.class));
+            event == null ? null : JSON.readValue(event, SystemEvent.class),
+            forwarded == null ? null : JSON.readValue(forwarded, ConversationDtos.ForwardedFrom.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

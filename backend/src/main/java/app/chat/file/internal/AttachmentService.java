@@ -174,6 +174,48 @@ class AttachmentService implements MessageAttachments {
     }
 
     @Override
+    public void copyToMessage(UUID fromMessageId, UUID toMessageId, UUID toConversationId, UUID uploaderId) {
+        var sources = attachments.forMessages(List.of(fromMessageId)).getOrDefault(fromMessageId, List.of());
+        if (sources.isEmpty()) {
+            return;
+        }
+        var teamId = access.teamOf(toConversationId).orElse(null);
+        var created = new java.util.ArrayList<String>();
+        // 事务没提交（后面哪个目标失败了、整个转发回滚）就把新存的文件删掉，不留孤儿文件
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) {
+                        created.forEach(k -> deleteQuietly(k, null));
+                    }
+                }
+            });
+        }
+        try {
+            for (int i = 0; i < sources.size(); i++) {
+                var source = sources.get(i);
+                var key = copyFile(source.objectKey(), created);
+                var thumbKey = source.thumbKey() == null ? null : copyFile(source.thumbKey(), created);
+                attachments.insertAttached(new AttachmentRow(UUID.randomUUID(), teamId, toConversationId, toMessageId,
+                    uploaderId, key, thumbKey, source.fileName(), source.mimeType(), source.size(), source.width(),
+                    source.height(), Instant.now()), i);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private String copyFile(String sourceKey, List<String> created) throws IOException {
+        var key = storage.newKey();
+        created.add(key);
+        try (InputStream in = storage.open(sourceKey)) {
+            storage.store(key, in, MAX_BYTES);
+        }
+        return key;
+    }
+
+    @Override
     public Map<UUID, List<Attachment>> forMessages(Collection<UUID> messageIds) {
         return attachments.forMessages(messageIds).entrySet().stream().collect(Collectors.toMap(
             Map.Entry::getKey,

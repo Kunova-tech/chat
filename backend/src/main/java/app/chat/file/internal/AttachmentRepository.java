@@ -51,6 +51,21 @@ class AttachmentRepository {
             .update();
     }
 
+    /** 直接挂在消息上的新附件（转发时复制出来的） */
+    void insertAttached(AttachmentRow row, int position) {
+        jdbc.sql("""
+                INSERT INTO attachments (id, team_id, conversation_id, message_id, position, uploader_id, object_key,
+                                         thumb_key, file_name, mime_type, size_bytes, width, height)
+                VALUES (:id, :team, :c, :m, :p, :uploader, :key, :thumb, :name, :mime, :size, :w, :h)
+                """)
+            .param("id", row.id()).param("team", row.teamId()).param("c", row.conversationId())
+            .param("m", row.messageId()).param("p", position)
+            .param("uploader", row.uploaderId()).param("key", row.objectKey()).param("thumb", row.thumbKey())
+            .param("name", row.fileName()).param("mime", row.mimeType()).param("size", row.size())
+            .param("w", row.width()).param("h", row.height())
+            .update();
+    }
+
     Optional<AttachmentRow> find(UUID id) {
         return jdbc.sql(SELECT + " WHERE id = :id").param("id", id).query(AttachmentRepository::map).optional();
     }

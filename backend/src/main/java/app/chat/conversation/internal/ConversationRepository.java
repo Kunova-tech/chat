@@ -317,6 +317,34 @@ class ConversationRepository implements ConversationAccess {
             .query(Long.class).optional();
     }
 
+    /** 读到的位置往回退到 seq；已经比 seq 更早（或一样）就不动，返回空。 */
+    Optional<Long> moveReadBack(UUID conversationId, UUID userId, long seq) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET last_read_seq = :seq
+                WHERE conversation_id = :c AND user_id = :user AND last_read_seq > :seq
+                RETURNING last_read_seq
+                """)
+            .param("c", conversationId).param("user", userId).param("seq", seq)
+            .query(Long.class).optional();
+    }
+
+    record PinRow(UUID messageId, long seq, UUID senderId, String body, Instant createdAt, UUID pinnedBy) {
+    }
+
+    /** 这个会话置顶的消息，最新置顶的在前，最多 3 条。 */
+    List<PinRow> pins(UUID conversationId) {
+        return jdbc.sql("""
+                SELECT m.id, m.seq, m.sender_id, m.body, m.created_at, p.pinned_by
+                FROM message_pins p JOIN messages m ON m.id = p.message_id
+                WHERE p.conversation_id = :c
+                ORDER BY p.pinned_at DESC, m.seq DESC LIMIT 3
+                """)
+            .param("c", conversationId)
+            .query((rs, i) -> new PinRow(rs.getObject(1, UUID.class), rs.getLong(2), rs.getObject(3, UUID.class),
+                rs.getString(4), rs.getObject(5, OffsetDateTime.class).toInstant(), rs.getObject(6, UUID.class)))
+            .list();
+    }
+
     private static ConversationRow map(ResultSet rs, int row) throws SQLException {
         var lastMessageAt = rs.getObject("last_message_at", OffsetDateTime.class);
         return new ConversationRow(

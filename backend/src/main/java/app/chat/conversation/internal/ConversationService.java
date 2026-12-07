@@ -1,10 +1,12 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.ChannelPosting;
+import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents;
 import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.MembersChanged;
+import app.chat.conversation.internal.ConversationDtos.PinnedMessage;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
@@ -41,14 +43,16 @@ class ConversationService implements ChannelPosting {
     private final EventPusher pusher;
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
+    private final MessageAttachments attachments;
 
     ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher,
-                        UserDirectory users, ApplicationEventPublisher events) {
+                        UserDirectory users, ApplicationEventPublisher events, MessageAttachments attachments) {
         this.conversations = conversations;
         this.teams = teams;
         this.pusher = pusher;
         this.users = users;
         this.events = events;
+        this.attachments = attachments;
     }
 
     record OpenResult(Conversation conversation, boolean created) {
@@ -419,8 +423,31 @@ class ConversationService implements ChannelPosting {
         }
     }
 
+    /** 单个会话的接口带上置顶消息；会话列表不带（一次要查很多会话，横幅只在打开会话时才用）。 */
     private Conversation dto(ConversationRow row) {
-        return Conversation.of(row, conversations.memberIds(row.id()));
+        return Conversation.of(row, conversations.memberIds(row.id())).withPins(pinnedMessages(row.id()));
+    }
+
+    static final int EXCERPT_MAX = 100;
+
+    /** 这个会话现在置顶的消息（最多 3 条，最新置顶的在前）。 */
+    List<PinnedMessage> pinnedMessages(UUID conversationId) {
+        var rows = conversations.pins(conversationId);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        var files = attachments.forMessages(rows.stream().map(ConversationRepository.PinRow::messageId).toList());
+        return rows.stream().map(r -> {
+            var text = r.body().strip().replaceAll("\\s+", " ");
+            if (text.isEmpty()) {
+                var list = files.get(r.messageId());
+                text = list == null || list.isEmpty() ? "" : list.getFirst().fileName();
+            }
+            if (text.length() > EXCERPT_MAX) {
+                text = text.substring(0, EXCERPT_MAX) + "…";
+            }
+            return new PinnedMessage(r.messageId(), r.seq(), r.senderId(), text, r.createdAt(), r.pinnedBy());
+        }).toList();
     }
 
     private List<Conversation> withMembers(List<ConversationRow> rows) {

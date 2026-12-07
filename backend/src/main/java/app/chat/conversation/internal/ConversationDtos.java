@@ -58,16 +58,48 @@ final class ConversationDtos {
     record ReadRequest(@NotNull @PositiveOrZero Long seq) {
     }
 
+    /** 标为未读：从这条消息开始算未读 */
+    record UnreadRequest(@NotNull UUID messageId) {
+    }
+
+    /** 转发：最多 10 个目标会话（重复的只算一个） */
+    record ForwardRequest(@NotEmpty @Size(max = 10) List<@NotNull UUID> conversationIds) {
+    }
+
+    record ForwardResult(List<Message> messages) {
+    }
+
+    /** 转发的消息来自谁、哪个会话；转发的转发还是指向最早的那条 */
+    record ForwardedFrom(UUID senderId, UUID conversationId) {
+    }
+
+    /** 会话顶部的置顶横幅：excerpt 是消息开头一段（没有文字就是第一个附件的文件名），seq 用来跳到那条消息 */
+    record PinnedMessage(UUID messageId, long seq, UUID senderId, String excerpt, Instant createdAt, UUID pinnedBy) {
+    }
+
+    /** conversation.pins 事件：这个会话现在的置顶（最新置顶的在前） */
+    record PinsChanged(List<PinnedMessage> pinnedMessages) {
+    }
+
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                         boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
-                        List<UUID> memberIds, String postPolicy) {
+                        List<UUID> memberIds, String postPolicy,
+                        @JsonInclude(JsonInclude.Include.NON_NULL)
+                        List<PinnedMessage> pinnedMessages) {
 
+        /** pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出） */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
-                memberIds == null ? List.of() : memberIds, row.postPolicy());
+                memberIds == null ? List.of() : memberIds, row.postPolicy(), null);
+        }
+
+        Conversation withPins(List<PinnedMessage> pins) {
+            return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
+                unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
+                pins);
         }
     }
 
@@ -137,7 +169,8 @@ final class ConversationDtos {
     record Message(UUID id, UUID conversationId, long seq, long updatedSeq, UUID senderId, UUID clientMsgId,
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
-                   Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent) {
+                   Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent,
+                   ForwardedFrom forwardedFrom) {
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
                           List<Attachment> attachments) {
@@ -145,7 +178,8 @@ final class ConversationDtos {
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
-                row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent());
+                row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent(),
+                row.forwardedFrom());
         }
     }
 
@@ -158,24 +192,32 @@ final class ConversationDtos {
      * 系统消息的内容。type：renamed（小群改名，name 为空表示名字被清除）、channel_renamed（频道改名，name 是新名字）、
      * topic_changed（改了频道说明，不带内容）、post_policy_changed（开关公告模式，postPolicy 是新的值）。
      * member_joined / member_left（有人加入或离开团队，写在默认频道里，userId 是那个人）。
-     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 才有。
+     * message_pinned / message_unpinned（置顶、取消置顶，发送人是操作的人，messageId 是那条消息）。
+     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 才有；
+     * messageId 只有 message_pinned / message_unpinned 才有。
      */
     record SystemEvent(String type, String name,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
                        String postPolicy,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
-                       UUID userId) {
+                       UUID userId,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       UUID messageId) {
 
         SystemEvent(String type, String name) {
-            this(type, name, null, null);
+            this(type, name, null, null, null);
         }
 
         SystemEvent(String type, String name, String postPolicy) {
-            this(type, name, postPolicy, null);
+            this(type, name, postPolicy, null, null);
         }
 
         static SystemEvent member(String type, UUID userId) {
-            return new SystemEvent(type, null, null, userId);
+            return new SystemEvent(type, null, null, userId, null);
+        }
+
+        static SystemEvent pin(String type, UUID messageId) {
+            return new SystemEvent(type, null, null, null, messageId);
         }
     }
 

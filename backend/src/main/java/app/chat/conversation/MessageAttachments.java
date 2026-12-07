@@ -20,6 +20,13 @@ public interface MessageAttachments {
      */
     void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds);
 
+    /**
+     * 转发消息时把原消息的附件复制一份挂到新消息上（在发消息的同一个事务里调用）：文件本身和缩略图都另存一份、
+     * 生成新记录，所以以后撤回其中一条，另一条的附件不受影响。新附件属于 uploaderId（转发的人）和目标会话。
+     * 事务回滚时新存的文件会被清掉。
+     */
+    void copyToMessage(UUID fromMessageId, UUID toMessageId, UUID toConversationId, UUID uploaderId);
+
     /** 一批消息的附件，按上传时的顺序。没有附件的消息不在结果里。 */
     Map<UUID, List<Attachment>> forMessages(Collection<UUID> messageIds);
 

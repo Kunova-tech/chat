@@ -6,6 +6,8 @@ import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.CreateChannelRequest;
 import app.chat.conversation.internal.ConversationDtos.DirectRequest;
 import app.chat.conversation.internal.ConversationDtos.EditRequest;
+import app.chat.conversation.internal.ConversationDtos.ForwardRequest;
+import app.chat.conversation.internal.ConversationDtos.ForwardResult;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
 import app.chat.conversation.internal.ConversationDtos.NotifyRequest;
@@ -14,6 +16,7 @@ import app.chat.conversation.internal.ConversationDtos.ReactionRequest;
 import app.chat.conversation.internal.ConversationDtos.ReadRequest;
 import app.chat.conversation.internal.ConversationDtos.RenameRequest;
 import app.chat.conversation.internal.ConversationDtos.SendRequest;
+import app.chat.conversation.internal.ConversationDtos.UnreadRequest;
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -166,6 +169,32 @@ class ConversationController {
     Message unreact(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
                     @RequestParam String emoji) {
         return messages.react(messageId, user.id(), emoji, false);
+    }
+
+    /** 标为未读：我读到的位置退到这条消息之前 */
+    @PostMapping("/api/conversations/{conversationId}/unread")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unread(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                @Valid @RequestBody UnreadRequest body) {
+        messages.markUnread(conversationId, user.id(), body.messageId());
+    }
+
+    @PostMapping("/api/messages/{messageId}/forward")
+    ForwardResult forward(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
+                          @Valid @RequestBody ForwardRequest body) {
+        return new ForwardResult(messages.forward(messageId, user.id(), body.conversationIds()));
+    }
+
+    @PutMapping("/api/messages/{messageId}/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void pinMessage(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        messages.setPinned(messageId, user.id(), true);
+    }
+
+    @DeleteMapping("/api/messages/{messageId}/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unpinMessage(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        messages.setPinned(messageId, user.id(), false);
     }
 
     @PostMapping("/api/conversations/{conversationId}/read")
