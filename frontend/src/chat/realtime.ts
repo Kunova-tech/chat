@@ -187,8 +187,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'read.updated': {
       const c = findConversation(queryClient, event.conversationId)
       if (c && event.data.lastReadSeq < c.lastReadSeq) {
-        // 往回退：在某台设备上「标为未读」。读到的位置照退，未读数让服务器重新算
-        patchConversation(queryClient, event.conversationId, (x) => ({ ...x, lastReadSeq: event.data.lastReadSeq }))
+        // 比本地小：可能是别的设备「标为未读」，也可能是刚读完的旧回声（本地已经读到更后面）。
+        // 不在本地猜，让服务器现在的值说了算：重新拉这份列表
         void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
         return
       }

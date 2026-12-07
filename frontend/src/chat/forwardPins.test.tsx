@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -216,9 +216,12 @@ describe('mark unread', () => {
     expect(isUnreadHeld('c1')).toBe(false)
   })
 
-  it('read.updated that moves backwards brings the unread back to the list', () => {
+  it('read.updated that moves backwards: the server value wins after a refetch (mark unread from another device)', async () => {
     const client = new QueryClient()
+    client.setQueryDefaults(chatsKey, { queryFn: async () => [conv({ lastSeq: 5, lastReadSeq: 3, unreadCount: 2 })] })
     client.setQueryData(chatsKey, [conv({ lastSeq: 5, lastReadSeq: 5, unreadCount: 0 })])
+    const watcher = new QueryObserver(client, { queryKey: chatsKey })
+    const stop = watcher.subscribe(() => {})
     handle(client, 'u1', {
       type: 'read.updated',
       conversationId: 'c1',
@@ -226,9 +229,28 @@ describe('mark unread', () => {
       occurredAt: '2026-12-07T10:00:00Z',
       data: { lastReadSeq: 3 },
     })
-    expect(client.getQueryData<Conversation[]>(chatsKey)![0].lastReadSeq).toBe(3)
-    // 未读数交给服务器重新算
+    await waitFor(() => expect(client.getQueryData<Conversation[]>(chatsKey)![0]).toMatchObject({ lastReadSeq: 3, unreadCount: 2 }))
+    stop()
+  })
+
+  it('a stale echo (cached 10, echo 8) is not applied locally; the server value 10 stays', async () => {
+    const client = new QueryClient()
+    client.setQueryDefaults(chatsKey, { queryFn: async () => [conv({ lastSeq: 10, lastReadSeq: 10 })] })
+    client.setQueryData(chatsKey, [conv({ lastSeq: 10, lastReadSeq: 10, unreadCount: 0 })])
+    const stop = new QueryObserver(client, { queryKey: chatsKey }).subscribe(() => {})
+    handle(client, 'u1', {
+      type: 'read.updated',
+      conversationId: 'c1',
+      seq: null,
+      occurredAt: '2026-12-07T10:00:00Z',
+      data: { lastReadSeq: 8 },
+    })
+    // 马上看：本地没有退回去
+    expect(client.getQueryData<Conversation[]>(chatsKey)![0]).toMatchObject({ lastReadSeq: 10, unreadCount: 0 })
     expect(client.getQueryState(chatsKey)!.isInvalidated).toBe(true)
+    await waitFor(() => expect(client.getQueryState(chatsKey)!.fetchStatus).toBe('idle'))
+    expect(client.getQueryData<Conversation[]>(chatsKey)![0].lastReadSeq).toBe(10)
+    stop()
   })
 
   it('read.updated that moves forwards still just reads', () => {
@@ -416,6 +438,22 @@ describe('pinned banner', () => {
     expect(more).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(screen.getByRole('button', { name: /第 1 条置顶/ }))
     expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
+    // 跳过去以后列表收起
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('Esc closes the expanded list and returns focus; clicking elsewhere closes it too', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(3), pin(2), pin(1)] }) })
+    setup(banner())
+    const more = await screen.findByRole('button', { name: '共 3 条' })
+    fireEvent.click(more)
+    fireEvent.keyDown(screen.getByRole('button', { name: /第 1 条置顶/ }), { key: 'Escape' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(more).toHaveFocus()
+    fireEvent.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.pointerDown(document.body)
+    expect(more).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('follows conversation.pins events', async () => {

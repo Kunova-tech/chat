@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { usePinnedMessages } from '../api/conversations'
@@ -15,9 +15,23 @@ export function PinnedBanner({ conversationId, members }: { conversationId: stri
   const pins = usePinnedMessages(conversationId, true)
   const [, setParams] = useSearchParams()
   const [open, setOpen] = useState(false)
+  const box = useRef<HTMLElement>(null)
+  const count = useRef<HTMLButtonElement>(null)
+
+  // 展开着时：点到别处收起
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [open])
+
   if (pins.length === 0) return null
 
-  const jump = (pin: PinnedMessage) =>
+  const jump = (pin: PinnedMessage) => {
+    setOpen(false)
     setParams(
       (p) => {
         p.set('m', pin.messageId)
@@ -26,16 +40,35 @@ export function PinnedBanner({ conversationId, members }: { conversationId: stri
       },
       { replace: true },
     )
+  }
   const line = (pin: PinnedMessage) => `📌 ${t('chat.pinnedBy', { name: displayName(members, pin.senderId, t), text: pin.excerpt })}`
 
   return (
-    <section className="pinned-banner" aria-label={t('chat.pinnedMessages')}>
+    <section
+      ref={box}
+      className="pinned-banner"
+      aria-label={t('chat.pinnedMessages')}
+      onKeyDown={(e) => {
+        // Esc 收起列表，焦点回到「共 N 条」
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          setOpen(false)
+          count.current?.focus()
+        }
+      }}
+    >
       <div className="pinned-banner-row">
         <button type="button" className="pinned-banner-main" onClick={() => jump(pins[0])}>
           <span className="name-clip">{line(pins[0])}</span>
         </button>
         {pins.length > 1 && (
-          <button type="button" className="pinned-banner-count" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <button
+            ref={count}
+            type="button"
+            className="pinned-banner-count"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
             {t('chat.pinnedCount', { count: pins.length })}
           </button>
         )}
