@@ -143,4 +143,31 @@ describe('useLiveKitRoom', () => {
     act(() => result.current.switchDevice('audioinput', 'headset'))
     await waitFor(() => expect(result.current.mediaError).toBe(busy))
   })
+
+  it('speaker / earpiece on Android goes through the Speakerphone and Headset earpiece inputs Chromium lists', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(async (kind: string) =>
+      kind === 'audioinput'
+        ? [
+            { deviceId: 'default', label: 'Default', kind },
+            { deviceId: 'sp', label: 'Speakerphone', kind },
+            { deviceId: 'ear', label: 'Headset earpiece', kind },
+          ]
+        : [],
+    )
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    const room = lk.FakeRoom.all[0]!
+    expect(await result.current.routeSpeaker(true)).toBe(true)
+    expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'sp')
+    expect(await result.current.routeSpeaker(false)).toBe(true)
+    expect(room.switchActiveDevice).toHaveBeenLastCalledWith('audioinput', 'ear')
+  })
+
+  it('without those inputs it says so, and the shell switches instead', async () => {
+    lk.FakeRoom.getLocalDevices.mockImplementation(async (kind: string) => [{ deviceId: 'default', label: 'Default', kind }])
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    expect(await result.current.routeSpeaker(true)).toBe(false)
+    expect(lk.FakeRoom.all[0]!.switchActiveDevice).not.toHaveBeenCalled()
+  })
 })

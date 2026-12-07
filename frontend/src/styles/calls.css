@@ -355,9 +355,27 @@
 
 .call-controls {
   display: flex;
+  align-items: flex-start;
   justify-content: center;
   gap: 14px;
   padding: 14px 16px 4px;
+}
+
+/* 一个按钮加下面的名字 */
+.call-control-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 64px;
+}
+
+.call-control-label {
+  max-width: 100%;
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  text-align: center;
+  color: #c7ccd8;
 }
 
 .call-control {
@@ -442,7 +460,7 @@
   font-size: var(--text-sm);
 }
 
-/* 桌面版：通话全屏时顶上一条就是标题栏的位置，右边让出 Windows 画的三个按钮，不然「缩小」被盖住点不到；这一条也能拖动窗口 */
+/* 桌面版：通话全屏时顶上一条就是标题栏的位置，右边让出 Windows 画的三个按钮；这一条能拖动窗口（「缩小」在下面一排） */
 .has-titlebar .call-view.is-full {
   padding-top: 0;
 }
@@ -455,9 +473,6 @@
   -webkit-app-region: drag;
 }
 
-.has-titlebar .call-view.is-full .call-top button {
-  -webkit-app-region: no-drag;
-}
 
 /* 电脑上缩小：右下角的小窗，聊天照常用 */
 .call-view.is-mini {
@@ -560,8 +575,13 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
     width: 104px;
   }
 
+  /* 手机上 5 个按钮带名字要排得下：375px 宽也放得进 */
   .call-controls {
-    gap: 12px;
+    gap: 4px;
+  }
+
+  .call-control-item {
+    width: 62px;
   }
 
   .call-notice {

@@ -43,6 +43,7 @@ function fakeRoom(participants: CallParticipant[], over: Partial<LiveKitRoom> = 
     ),
     activeDevice: vi.fn((kind: string) => (kind === 'audioinput' ? 'default' : 'headset')),
     switchDevice: vi.fn(),
+    routeSpeaker: vi.fn(async () => false),
     leave: vi.fn(),
     retry: vi.fn(),
     ...over,
@@ -146,6 +147,21 @@ describe('CallView', () => {
     expect(useCallStore.getState().current?.minimized).toBe(false)
   })
 
+  it('computer: Minimize sits in the bottom row with the other buttons, not at the top (away from the window buttons)', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { container } = render(<CallView />)
+    const button = screen.getByRole('button', { name: 'Minimize' })
+    expect(container.querySelector('.call-controls')?.contains(button)).toBe(true)
+    expect(container.querySelector('.call-top button')).toBeNull()
+  })
+
+  it('phone: Minimize stays at the top right', () => {
+    stubViewport(true)
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { container } = render(<CallView />)
+    expect(container.querySelector('.call-top')?.contains(screen.getByRole('button', { name: 'Minimize' }))).toBe(true)
+  })
+
   it('minimized on the phone is a strip at the top', () => {
     stubViewport(true)
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')], { state: 'connecting' })
@@ -174,21 +190,31 @@ describe('CallView', () => {
     expect(shell.callEnded).toHaveBeenCalled()
   })
 
-  it('speaker button only when the Android shell can switch it; video calls start on the speaker', () => {
+  it('earpiece / speaker switch only when the Android shell can do it; video calls start on the speaker', async () => {
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
     const first = render(<CallView />)
     expect(screen.queryByRole('button', { name: 'Speaker' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Earpiece' })).toBeNull()
     first.unmount()
 
     const setSpeaker = vi.fn()
     shell.setSpeaker = setSpeaker
-    render(<CallView />)
+    const { container } = render(<CallView />)
+    // 按钮写着现在是哪种：扩音亮起来，点一下变成听筒
     const button = screen.getByRole('button', { name: 'Speaker' })
-    expect(setSpeaker).toHaveBeenLastCalledWith({ on: true })
-    expect(button.getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(setSpeaker).toHaveBeenLastCalledWith({ on: true }))
+    expect(button.classList.contains('is-on')).toBe(true)
     fireEvent.click(button)
-    expect(setSpeaker).toHaveBeenLastCalledWith({ on: false })
-    expect(button.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(setSpeaker).toHaveBeenLastCalledWith({ on: false }))
+    expect(screen.getByRole('button', { name: 'Earpiece' }).classList.contains('is-on')).toBe(false)
+    expect(container.querySelector('.call-controls')?.textContent).toContain('Earpiece')
+  })
+
+  it('every control has its name written under it', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { container } = render(<CallView />)
+    const labels = [...container.querySelectorAll('.call-control-label')].map((l) => l.textContent)
+    expect(labels).toEqual(['Mute', 'Turn camera on', 'Share screen', 'Audio devices', 'Minimize', 'Hang up'])
   })
 
   it('computer: pick the microphone and where the sound comes out', async () => {
@@ -228,14 +254,28 @@ describe('CallView', () => {
     expect(screen.queryByRole('button', { name: 'Audio devices' })).toBeNull()
   })
 
-  it('voice calls start on the earpiece', () => {
+  it('when the browser can route it, the switch uses that and leaves the shell alone', async () => {
+    const setSpeaker = vi.fn()
+    shell.setSpeaker = setSpeaker
+    const routeSpeaker = vi.fn(async () => true)
+    useCallStore.setState({ current: { joinInfo: joinInfo('voice'), minimized: false } })
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')], { routeSpeaker })
+    render(<CallView />)
+    await waitFor(() => expect(routeSpeaker).toHaveBeenCalledWith(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Earpiece' }))
+    await waitFor(() => expect(routeSpeaker).toHaveBeenLastCalledWith(true))
+    expect(screen.getByRole('button', { name: 'Speaker' })).toBeTruthy()
+    expect(setSpeaker).not.toHaveBeenCalled()
+  })
+
+  it('voice calls start on the earpiece', async () => {
     const setSpeaker = vi.fn()
     shell.setSpeaker = setSpeaker
     useCallStore.setState({ current: { joinInfo: joinInfo('voice'), minimized: false } })
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
     render(<CallView />)
-    expect(screen.getByRole('button', { name: 'Speaker' }).getAttribute('aria-pressed')).toBe('false')
-    // 一开始就真的切到听筒，按钮状态和声音从哪儿出来对得上
-    expect(setSpeaker).toHaveBeenLastCalledWith({ on: false })
+    expect(screen.getByRole('button', { name: 'Earpiece' })).toBeTruthy()
+    // 一开始就真的切到听筒（浏览器切不了时由外壳切），按钮状态和声音从哪儿出来对得上
+    await waitFor(() => expect(setSpeaker).toHaveBeenLastCalledWith({ on: false }))
   })
 })
