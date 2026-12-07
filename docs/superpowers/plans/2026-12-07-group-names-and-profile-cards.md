@@ -13,7 +13,7 @@
 
 ## Global Constraints
 
-- 数据库只加新脚本（下一个是 `V13__message_kind.sql`；先 `ls` 确认最大版本号），不改旧脚本。
+- 数据库只加新脚本（下一个是 `V17__message_kind.sql`；V13–V15 已被通话分支占用，先 `ls` 并看通话分支确认），不改旧脚本。
 - 不是成员一律 404，是成员但不合规 400/403（ADR-0010）；JdbcClient（ADR-0014）；不把消息内容写进日志（ADR-0011）。
 - 改接口或事件，同一个提交里改 `docs/api/openapi.yaml` / `docs/events.md`；同步规则见 ADR-0015（系统消息也要能补拉）。
 - 前端：不写分号、单引号、一行 120–130 字；不跑 prettier；文案 zh / en 都加；注释中文大白话。
@@ -34,7 +34,7 @@
 ### Task 1: 后端——小群改名和系统消息
 
 **Files:**
-- Create: `backend/src/main/resources/db/migration/V13__message_kind.sql`（`messages.kind varchar(16) NOT NULL DEFAULT 'user' CHECK (kind IN ('user','renamed'))`）
+- Create: `backend/src/main/resources/db/migration/V17__message_kind.sql`（`messages.kind varchar(16) NOT NULL DEFAULT 'user' CHECK (kind IN ('user','renamed'))`）
 - Modify: `backend/src/main/java/app/chat/conversation/internal/`（Controller 新接口、Service、Repository 的消息插入 / 读取 / unread 和 mention 计数、DTO `Message.kind`）
 - Modify: `MessageService` 发 `MessageEvents.MessagePosted` 的地方：系统消息不发；`search/internal` 的搜索 SQL 只查 `kind = 'user'`
 - Modify: `docs/api/openapi.yaml`、`docs/events.md`

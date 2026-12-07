@@ -34,6 +34,7 @@ const chat: Conversation = {
   memberIds: ['u1', 'u2'],
   mentionCount: 0,
   pinned: false,
+  pinPosition: null,
   notifyLevel: 'all',
 }
 

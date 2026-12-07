@@ -44,6 +44,7 @@ const conversation = (patch: Partial<Conversation>): Conversation => ({
   memberIds: ['u1', 'u2'],
   mentionCount: 0,
   pinned: false,
+  pinPosition: null,
   notifyLevel: 'all',
   ...patch,
 })
