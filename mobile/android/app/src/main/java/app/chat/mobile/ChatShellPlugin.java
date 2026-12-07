@@ -68,6 +68,21 @@ public class ChatShellPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** 网页「更多」里的「检查更新」：有新版本外壳自己弹窗，结果告诉网页（latest / available / required / failed / busy） */
+    @PluginMethod
+    public void checkForUpdate(PluginCall call) {
+        if (!(getActivity() instanceof MainActivity)) {
+            call.reject("no activity");
+            return;
+        }
+        MainActivity activity = (MainActivity) getActivity();
+        activity.runOnUiThread(() -> activity.checkForUpdate((status) -> {
+            JSObject result = new JSObject();
+            result.put("status", status);
+            call.resolve(result);
+        }));
+    }
+
     /** 状态栏、底部手势条：背景跟页面底色一样，图标深浅反过来 */
     @PluginMethod
     public void setTheme(PluginCall call) {

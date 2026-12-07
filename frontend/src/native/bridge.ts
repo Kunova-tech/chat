@@ -13,6 +13,9 @@ export interface NativeInfo {
   dev: boolean
 }
 
+/** 手动检查更新的结果：已是最新、有新版本（外壳弹窗问）、必须更新（外壳挡住 App）、清单拿不到、正在下载 */
+export type UpdateStatus = 'latest' | 'available' | 'required' | 'failed' | 'busy'
+
 export type PushTokenResult =
   | { provider: 'fcm' | 'hms'; token: string }
   | { provider: 'none'; reason: 'no-services' | 'denied' | 'not-configured' }
@@ -73,6 +76,8 @@ export interface ChatNativeBridge {
   callEnded?(): Promise<void>
   /** 通话的声音走扬声器（on）还是听筒 */
   setSpeaker?(options: { on: boolean }): Promise<void>
+  /** 「更多」里的「检查更新」：有新版本外壳自己弹窗（0.2.1 起） */
+  checkForUpdate?(): Promise<{ status: UpdateStatus }>
 }
 
 interface CapacitorGlobal {

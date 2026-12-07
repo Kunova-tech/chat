@@ -79,4 +79,14 @@ public class UpdateDecisionTest {
         assertNotNull(full);
         assertEquals(ORIGIN + "/android/a.apk", full.url);
     }
+
+    @Test
+    public void 手动检查更新的结果() {
+        UpdateManifest latest = new UpdateManifest("0.2.0", 200, 100, ORIGIN + "/android/Chat-0.2.0.apk", SHA);
+        assertEquals("latest", UpdateDecision.outcome(200, latest));
+        assertEquals("available", UpdateDecision.outcome(150, latest));
+        assertEquals("required", UpdateDecision.outcome(99, latest));
+        // 清单拿不到或者坏了
+        assertEquals("failed", UpdateDecision.outcome(200, null));
+    }
 }
