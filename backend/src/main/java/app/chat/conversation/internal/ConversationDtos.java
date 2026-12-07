@@ -4,6 +4,8 @@ import app.chat.conversation.MessageAttachments.Attachment;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.conversation.internal.MessageRepository.Reaction;
+import app.chat.shared.web.ApiException;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +14,8 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** 会话和消息接口的请求和响应，字段和 docs/api/openapi.yaml 一致。 */
@@ -56,14 +60,63 @@ final class ConversationDtos {
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                         boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
-                        List<UUID> memberIds) {
+                        List<UUID> memberIds, String postPolicy) {
 
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
-                memberIds == null ? List.of() : memberIds);
+                memberIds == null ? List.of() : memberIds, row.postPolicy());
         }
+    }
+
+    /**
+     * 改频道设置（PATCH /api/conversations/{id}），只改带了的字段：name、postPolicy 为 null 表示不改；
+     * topic 带了 null 或空字符串是清空，所以要分清「没带」（hasTopic = false）和「带了 null」，从原始 JSON 读。
+     */
+    record ChannelSettings(String name, boolean hasTopic, String topic, String postPolicy) {
+
+        static final int MAX_NAME = 64;
+        static final int MAX_TOPIC = 200;
+
+        /** 检查并整理请求：去掉首尾空格；名字 1–64 个字，说明最多 200 字，postPolicy 只能是 everyone 或 leaders。 */
+        static ChannelSettings from(Map<String, Object> body) {
+            String name = null;
+            if (body.containsKey("name")) {
+                if (!(body.get("name") instanceof String raw) || raw.isBlank()) {
+                    throw ApiException.invalidField("name", "required", "A channel needs a name");
+                }
+                name = raw.strip();
+                if (name.length() > MAX_NAME) {
+                    throw ApiException.invalidField("name", "length", "Names are at most 64 characters");
+                }
+            }
+            String topic = null;
+            boolean hasTopic = body.containsKey("topic");
+            if (hasTopic && body.get("topic") != null) {
+                if (!(body.get("topic") instanceof String raw)) {
+                    throw ApiException.invalidField("topic", "invalid", "The description must be text");
+                }
+                topic = raw.isBlank() ? null : raw.strip();
+                if (topic != null && topic.length() > MAX_TOPIC) {
+                    throw ApiException.invalidField("topic", "length", "Descriptions are at most 200 characters");
+                }
+            }
+            String postPolicy = null;
+            if (body.containsKey("postPolicy")) {
+                if (!(body.get("postPolicy") instanceof String raw) || !POST_POLICIES.contains(raw)) {
+                    throw ApiException.invalidField("postPolicy", "invalid", "Use everyone or leaders");
+                }
+                postPolicy = raw;
+            }
+            return new ChannelSettings(name, hasTopic, topic, postPolicy);
+        }
+    }
+
+    static final Set<String> POST_POLICIES = Set.of("everyone", "leaders");
+
+    /** 频道设置变了，推给频道所有成员（conversation.changed）。 */
+    record ChannelChanged(String name, String topic, String postPolicy) {
     }
 
     /** 回复里引用的原消息：谁发的、开头一段。撤回了的话 body 为空、deleted 为 true，不再露出内容 */
@@ -95,8 +148,18 @@ final class ConversationDtos {
         }
     }
 
-    /** 系统消息的内容：type 目前只有 renamed（小群改名），name 为空表示名字被清除。 */
-    record SystemEvent(String type, String name) {
+    /**
+     * 系统消息的内容。type：renamed（小群改名，name 为空表示名字被清除）、channel_renamed（频道改名，name 是新名字）、
+     * topic_changed（改了频道说明，不带内容）、post_policy_changed（开关公告模式，postPolicy 是新的值）。
+     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有。
+     */
+    record SystemEvent(String type, String name,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       String postPolicy) {
+
+        SystemEvent(String type, String name) {
+            this(type, name, null);
+        }
     }
 
     /** name 为空或只有空格就是清除名字 */

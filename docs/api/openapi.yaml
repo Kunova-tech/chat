@@ -968,6 +968,33 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "403": { description: not_member }
         "404": { description: conversation_not_found }
+    patch:
+      tags: [conversations]
+      summary: |
+        改频道设置（只有频道；「综合」也行），只改带了的字段。要团队负责人（团队角色 admin），或自己也在团队里的公司管理员。
+        每改一项在频道里留一条系统消息（Message.systemEvent：channel_renamed → topic_changed → post_policy_changed 的顺序），
+        推 message.created；有变化时最后给频道所有成员推 conversation.changed。值没变的项不写、不占 seq，都没变就什么都不做。
+        改名后默认频道还是默认频道（新人自动进来、不能退出）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64, description: 去掉首尾空格后 1–64 个字；同一个团队里不能和别的频道重名（不分大小写） }
+                topic: { type: [string, "null"], maxLength: 200, description: 频道说明，去掉首尾空格；null 或空字符串是清空 }
+                postPolicy: { type: string, enum: [everyone, leaders], description: "leaders：公告模式，只有负责人能发消息" }
+      responses:
+        "200":
+          description: 改好之后的会话
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: "not_a_channel（私聊、小群）；validation_failed（名字空或超过 64 个字、说明超过 200 字、postPolicy 不对），fields 里有字段名" }
+        "403": { description: "forbidden（是频道成员但不是负责人）；not_member（团队成员但没进这个频道）" }
+        "404": { description: "conversation_not_found（不在这个团队里，或不是聊天的成员）" }
+        "409": { description: channel_name_taken }
 
   /api/conversations/{conversationId}/join:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -1086,7 +1113,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
         "400": { description: "validation_failed（没有正文也没有附件）、invalid_attachment" }
-        "403": { description: not_member }
+        "403": { description: "not_member；announcement_only（频道开了公告模式 postPolicy = leaders，只有负责人能发，回复也算；表情不受影响）" }
         "404": { description: "conversation_not_found（聊天里不是成员）" }
         "409": { description: "client_msg_id_reused（这个 clientMsgId 在别的会话里用过）；recipient_inactive（1 对 1 私聊的对方已停用，小群不受影响）" }
 
@@ -1784,7 +1811,7 @@ components:
 
     Conversation:
       type: object
-      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, mentionCount, pinned, notifyLevel, memberIds]
+      required: [id, teamId, type, isPrivate, isDefault, lastSeq, lastReadSeq, unreadCount, mentionCount, pinned, notifyLevel, memberIds, postPolicy]
       properties:
         id: { type: string, format: uuid }
         teamId: { type: [string, "null"], format: uuid, description: 只有频道有团队；私聊和小群为 null }
@@ -1805,6 +1832,10 @@ components:
           type: array
           items: { type: string, format: uuid }
           description: 会话成员。频道里人很多时也全部返回（第一版团队规模内够用）
+        postPolicy:
+          type: string
+          enum: [everyone, leaders]
+          description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
 
     Message:
       type: object
@@ -1850,8 +1881,12 @@ components:
             - type: object
               required: [type, name]
               properties:
-                type: { type: string, enum: [renamed], description: 小群改名 }
-                name: { type: [string, "null"], description: 新名字；null 表示名字被清除 }
+                type:
+                  type: string
+                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式
+                name: { type: [string, "null"], description: renamed、channel_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
+                postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
         createdAt: { type: string, format: date-time }
 
     Attachment:

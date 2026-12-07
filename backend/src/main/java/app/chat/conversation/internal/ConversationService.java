@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * - 看内容只看是不是会话成员，团队角色（包括管理员）不给额外权限；
  * - 不是团队成员一律当作团队不存在（404）；私聊和小群不属于团队，只看是不是会话成员，不是成员就当它不存在（404）；
  * - 建频道要团队负责人，或者自己也在团队里的公司管理员；公司管理员不是团队成员就看不到、也建不了频道（ADR-0019）。
+ *   改频道设置、在公告模式的频道里发消息也是这些人（{@link #isLeader}）。
  */
 @Service
 class ConversationService {
@@ -154,9 +155,7 @@ class ConversationService {
     @Transactional
     Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate) {
         // 建频道：团队的负责人，或者自己也在这个团队里的公司管理员；普通成员 403
-        if (requireTeamRole(teamId, userId) != Role.ADMIN && !users.isAdmin(userId)) {
-            throw ApiException.forbidden();
-        }
+        requireLeader(teamId, userId);
         UUID id;
         try {
             id = conversations.createChannel(teamId, name.trim(), blankToNull(topic), isPrivate, false, userId);
@@ -337,6 +336,21 @@ class ConversationService {
     private void requireActiveColleagues(Collection<UUID> userIds) {
         if (!users.activeUserIds().containsAll(userIds)) {
             throw ApiException.invalidField("userIds", "invalid", "Everyone must be an active colleague");
+        }
+    }
+
+    /**
+     * 是不是这个团队的「负责人」：团队角色 admin，或者自己也在这个团队里的公司管理员。
+     * 建频道、改频道设置、在公告模式的频道里发消息都看这个。不在团队里 404。
+     */
+    boolean isLeader(UUID teamId, UUID userId) {
+        return requireTeamRole(teamId, userId) == Role.ADMIN || users.isAdmin(userId);
+    }
+
+    /** 不是负责人就 403（普通成员能看到频道，只是没有这个权限）。 */
+    void requireLeader(UUID teamId, UUID userId) {
+        if (!isLeader(teamId, userId)) {
+            throw ApiException.forbidden();
         }
     }
 
