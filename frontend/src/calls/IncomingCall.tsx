@@ -34,7 +34,9 @@ export function IncomingCall() {
   // 桌面版窗口不在前台：让外壳弹系统通知、任务栏闪（旧外壳没有这个方法）。一次来电只发一次：
   // 等 0.8 秒让来电人的名字加载出来，还没有就用不带名字的标题，免得通知上写「… 来电」。铃声照常响
   const latest = useRef({ caller: caller?.displayName, kind })
-  latest.current = { caller: caller?.displayName, kind }
+  useEffect(() => {
+    latest.current = { caller: caller?.displayName, kind }
+  })
   useEffect(() => {
     if (!ringing || !desktop?.ringing || document.hasFocus()) return
     let sent = false
