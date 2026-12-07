@@ -1615,3 +1615,68 @@
   background: var(--line-strong);
   color: var(--mist);
 }
+
+/* 拖动置顶的会话：被拖的那一项半透明，别的项拖到上面时上边有一条细线 */
+.convo-item {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+.convo-list li.is-dragging {
+  position: relative;
+  z-index: 5;
+  opacity: 0.55;
+}
+
+.convo-list li.is-drop-target {
+  box-shadow: 0 -2px 0 0 var(--violet);
+}
+
+.convo-drop-empty {
+  min-height: 36px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+}
+
+.convo-note {
+  margin: 8px 10px 0;
+  font-size: 0.8125rem;
+  color: var(--danger);
+}
+
+/* 会话的右键菜单 */
+.convo-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--deep);
+  box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.6);
+}
+
+.convo-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.convo-menu button:hover:not(:disabled),
+.convo-menu button:focus-visible {
+  background: var(--violet-soft);
+  outline: none;
+}
+
+.convo-menu button:disabled {
+  color: var(--slate);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
