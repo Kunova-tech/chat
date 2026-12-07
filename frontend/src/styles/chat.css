@@ -822,11 +822,12 @@
   }
 }
 
-/* 工具栏浮在气泡右上角、盖住上面一点点空白，不占消息的位置；别人的消息靠左对齐往右伸，自己的靠右往左伸 */
+/* 工具栏骑在气泡上边沿、贴着这一行的右边（像 Teams），不占消息的位置。
+   上移的 17px 在聊天列顶部 24px 的内边距里，第一条消息也不会被滚动区域裁掉；右边对着这一行的右边，窄窗口、自己的消息都不会伸出去 */
 .msg-tools {
   position: absolute;
-  top: -30px;
-  left: 0;
+  top: -17px;
+  right: 0;
   z-index: 4;
   display: flex;
   gap: 2px;
@@ -881,11 +882,6 @@
   outline-offset: 1px;
 }
 
-.msg.is-mine .msg-tools {
-  right: 0;
-  left: auto;
-}
-
 .msg-tool-emoji {
   font-size: 16px;
   line-height: 1;
@@ -902,19 +898,15 @@
 /* 「已复制」：一直在页面里、没字时不占地方 */
 .msg-note {
   position: absolute;
-  top: -30px;
-  left: 0;
+  top: -17px;
+  right: 0;
+  z-index: 6;
   padding: 3px 10px;
   border-radius: 10px;
   background: var(--deep-2);
   color: var(--mist);
   font-size: var(--text-xs);
   pointer-events: none;
-}
-
-.msg.is-mine .msg-note {
-  right: 0;
-  left: auto;
 }
 
 .msg-note:empty {

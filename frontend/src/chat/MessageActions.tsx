@@ -81,7 +81,7 @@ export function MessageActions(props: Props) {
             {picker && (
               <EmojiPicker
                 onPick={(emoji) => {
-                  closePicker(false)
+                  closePicker(true)
                   onReact(emoji)
                 }}
                 onClose={closePicker}
@@ -193,6 +193,12 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
       onClick={(e) => {
         if (e.target === ref.current) done(() => {})
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          done(() => {})
+        }
+      }}
     >
       <div className="msg-sheet-emoji">
         {QUICK_EMOJI.map((emoji) => (
@@ -213,7 +219,13 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
       {all && (
         <div className="msg-sheet-emoji" role="group" aria-label={t('chat.react')}>
           {REACTION_EMOJI.map((emoji) => (
-            <button key={emoji} type="button" aria-label={emoji} onClick={() => done(() => onReact(emoji))}>
+            <button
+              key={emoji}
+              type="button"
+              aria-label={emoji}
+              aria-pressed={isPressed(emoji)}
+              onClick={() => done(() => onReact(emoji))}
+            >
               {emoji}
             </button>
           ))}

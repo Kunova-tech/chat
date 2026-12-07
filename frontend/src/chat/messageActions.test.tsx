@@ -172,6 +172,13 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(screen.getByRole('button', { name: '更多' })).toHaveFocus()
   })
 
+  it('plus: after picking from the full panel focus goes back to the plus button', () => {
+    show(message({ senderId: 'u2' }))
+    fireEvent.click(screen.getByRole('button', { name: '加表情' }))
+    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    expect(screen.getByRole('button', { name: '加表情' })).toHaveFocus()
+  })
+
   it('keyboard: Esc closes the full emoji panel too', () => {
     show(message())
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
@@ -279,6 +286,44 @@ describe('message actions: phone', () => {
     expect(copyText).toHaveBeenCalledWith('你好，世界')
     expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
     expect(screen.getByText('已复制')).toBeInTheDocument()
+  })
+
+  it('sheet: Esc closes it and focus goes back to where it was', () => {
+    show(message())
+    body().tabIndex = -1
+    body().focus()
+    fireEvent.touchStart(body(), touch(1, 1))
+    act(() => void vi.advanceTimersByTime(450))
+    const sheet = screen.getByRole('dialog', { name: '消息操作' })
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
+    expect(body()).toHaveFocus()
+  })
+
+  it('sheet: edit opens the edit box and recall asks first', () => {
+    show(message())
+    fireEvent.touchStart(body(), touch(1, 1))
+    act(() => void vi.advanceTimersByTime(450))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '消息操作' })).getByRole('menuitem', { name: '编辑' }))
+    expect(screen.getByRole('textbox', { name: '编辑' })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '编辑' }), { key: 'Escape' })
+
+    fireEvent.touchStart(body(), touch(1, 1))
+    act(() => void vi.advanceTimersByTime(450))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '消息操作' })).getByRole('menuitem', { name: '撤回' }))
+    expect(recall).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: '撤回这条消息？' })).toBeInTheDocument()
+  })
+
+  it('sheet: the full emoji group marks reactions I already added', () => {
+    show(message({ senderId: 'u2', reactions: [{ emoji: '🎉', userIds: ['u1'] }] }))
+    fireEvent.touchStart(body(), touch(1, 1))
+    act(() => void vi.advanceTimersByTime(450))
+    const sheet = screen.getByRole('dialog', { name: '消息操作' })
+    fireEvent.click(within(sheet).getByRole('button', { name: '加表情' }))
+    const group = within(sheet).getByRole('group', { name: '加表情' })
+    expect(within(group).getByRole('button', { name: '🎉' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(group).getByRole('button', { name: '🙏' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('long press on a reaction tag lists who reacted', () => {
