@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi } from './helpers'
 
-// 频道像 Teams：负责人建私密频道、选人；没被选的人看不到它；负责人在「频道成员」里移人，最后删掉频道
+// 频道像 Teams：负责人建频道、选人；没被选的人看不到它；负责人在「频道成员」里移人，最后删掉频道
 
 /** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
 const shot = async (page: Page, name: string) => {
@@ -18,7 +18,7 @@ test('a leader makes a private channel for some people, removes one, then delete
   const teamId = await adminCreatesTeam(teamName, [leader.id, picked.id, other.id], [leader.id])
   const channelName = `项目 ${stamp}`
 
-  // 负责人：⋯ → 新建频道 → 私密 → 下一步 → 选一个人 → 创建
+  // 负责人：⋯ → 新建频道 → 下一步 → 选一个人 → 创建
   const lead = await newDevice(browser)
   await signInThroughUi(lead.page, leader.email, leader.password)
   await lead.page.goto(`/t/${teamId}`)
@@ -27,10 +27,10 @@ test('a leader makes a private channel for some people, removes one, then delete
   await lead.page.getByRole('menuitem', { name: '新建频道' }).click()
   const form = lead.page.getByRole('dialog', { name: '新建频道' })
   await form.getByLabel('频道名').fill(channelName)
-  await form.getByText('私密', { exact: true }).click()
   await shot(lead.page, 'new-channel')
   await form.getByRole('button', { name: '下一步' }).click()
   const pick = lead.page.getByRole('dialog', { name: `选「${channelName}」的成员` })
+  await pick.getByLabel('搜索同事（名字或邮箱）').fill(`被选的人 ${stamp}`)
   await pick.getByRole('button', { name: new RegExp(`被选的人 ${stamp}`) }).click()
   await shot(lead.page, 'pick-members')
   await pick.getByRole('button', { name: '创建频道' }).click()
@@ -62,11 +62,14 @@ test('a leader makes a private channel for some people, removes one, then delete
   await lead.page.getByRole('button', { name: '更多操作', exact: true }).click()
   await expect(lead.page.getByRole('menuitem', { name: '修改频道' })).toBeVisible()
   await shot(lead.page, 'channel-menu')
+  const deletedId = new URL(lead.page.url()).pathname.split('/').pop()!
   await lead.page.getByRole('menuitem', { name: '删除频道' }).click()
   const confirm = lead.page.getByRole('dialog', { name: `删除「${channelName}」？` })
   await shot(lead.page, 'delete-channel')
   await confirm.getByRole('button', { name: '删除频道' }).click()
-  await expect(lead.page).toHaveURL(new RegExp(`/t/${teamId}$`))
+  // 回到团队（团队页会接着打开「综合」），不再停在删掉的频道上
+  await expect(lead.page).toHaveURL(new RegExp(`/t/${teamId}`))
+  await expect(lead.page).not.toHaveURL(new RegExp(deletedId))
   await expect(lead.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
 
   for (const device of [lead, pickedDevice, otherDevice]) await device.context.close()

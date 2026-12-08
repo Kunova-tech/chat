@@ -136,15 +136,16 @@ describe('manage team page', () => {
   it('opens for a team the admin is not a member of', async () => {
     renderAt('/t/t1/manage', backend())
 
-    expect(await screen.findByRole('heading', { name: '管理团队：IT' })).toBeInTheDocument()
-    expect(screen.getByText(/2 位成员/)).toBeInTheDocument()
-    expect(screen.getByText(/负责人：王芳/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'IT', level: 1 })).toBeInTheDocument()
+    expect(document.querySelector('.manage-meta')).toHaveTextContent('管理团队 · 2 位成员 · 1 位负责人')
     expect(await screen.findByText('李娜')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '回到管理后台' })).toHaveAttribute('href', '/admin?tab=teams')
-    // 一页放完：成员和团队设置都在，没有分页
+    // 顶部团队名带铅笔，下面是成员和删除团队，没有分页、没有单独的团队名卡片。团队这边没有「添加成员」（在频道里加）
+    expect(screen.getByRole('button', { name: '改团队名' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '成员' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '团队设置' })).toBeInTheDocument()
-    expect(screen.getByLabelText('团队名')).toHaveValue('IT')
+    expect(screen.getByRole('heading', { name: '删除团队' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('团队名')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 
@@ -192,11 +193,18 @@ describe('manage team page', () => {
   it('renames a team', async () => {
     const { fetchMock } = renderAt('/t/t1/manage?tab=settings', backend())
 
-    const field = await screen.findByLabelText('团队名')
-    const save = screen.getByRole('button', { name: '保存' })
-    expect(save).toBeDisabled()
+    // 铅笔 → 原地变输入框；Esc 不改
+    fireEvent.click(await screen.findByRole('button', { name: '改团队名' }))
+    fireEvent.change(screen.getByLabelText('团队名'), { target: { value: '随便' } })
+    fireEvent.keyDown(screen.getByLabelText('团队名'), { key: 'Escape' })
+    expect(screen.queryByLabelText('团队名')).not.toBeInTheDocument()
+    expect(calls(fetchMock, 'PATCH', '/api/teams/t1')).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: '改团队名' }))
+    const field = screen.getByLabelText('团队名')
+    expect(field).toHaveValue('IT')
     fireEvent.change(field, { target: { value: 'IT 部' } })
-    fireEvent.click(save)
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/teams/t1')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'PATCH', '/api/teams/t1')[0])).toEqual({ name: 'IT 部' })
@@ -206,7 +214,8 @@ describe('manage team page', () => {
   it('says so when the new name is taken by another team', async () => {
     renderAt('/t/t1/manage?tab=settings', backend())
 
-    fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: 'Taken' } })
+    fireEvent.click(await screen.findByRole('button', { name: '改团队名' }))
+    fireEvent.change(screen.getByLabelText('团队名'), { target: { value: 'Taken' } })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('已经有叫这个名字的团队了')).toBeInTheDocument()
@@ -229,7 +238,7 @@ describe('manage team page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/teams'))
   })
 
-  it('manages members: add, remove, set leader', async () => {
+  it('manages members: search, set leader, remove from the ⋯ menu', async () => {
     const { fetchMock } = renderAt('/t/t1/manage', backend())
 
     fireEvent.click(await screen.findByRole('button', { name: /修改 李娜 的角色/ }))
@@ -237,15 +246,16 @@ describe('manage team page', () => {
     await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/teams/t1/members/u3')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'PATCH', '/api/teams/t1/members/u3')[0])).toEqual({ role: 'admin' })
 
-    const li = screen.getByText('李娜').closest('tr')!
-    fireEvent.click(within(li).getByRole('button', { name: '移除' }))
+    // 搜索：只留名字或邮箱对得上的人
+    const search = screen.getByRole('searchbox', { name: '搜索名字或邮箱' })
+    fireEvent.change(search, { target: { value: '没有这个人' } })
+    expect(screen.getByText('没有找到「没有这个人」')).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: '李' } })
+    expect(screen.getByText('李娜')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '李娜 的更多操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '移出团队' }))
     fireEvent.click(await screen.findByRole('button', { name: '移出团队', hidden: true }))
     await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/teams/t1/members/u3')).toHaveLength(1))
-
-    fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
-    fireEvent.click(await screen.findByRole('button', { name: /张伟/, hidden: true }))
-    fireEvent.click(screen.getByRole('button', { name: '添加 1 人', hidden: true }))
-    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
-    expect(bodyOf(calls(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u4'], role: 'member' })
   })
 })

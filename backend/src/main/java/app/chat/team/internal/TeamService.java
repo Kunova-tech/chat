@@ -9,6 +9,7 @@ import app.chat.team.TeamEvents.MemberRemoved;
 import app.chat.team.TeamEvents.TeamChanged;
 import app.chat.team.TeamEvents.TeamCreated;
 import app.chat.team.TeamEvents.TeamDeleted;
+import app.chat.team.TeamRoster;
 import app.chat.team.internal.TeamDtos.AdminTeam;
 import app.chat.team.internal.TeamDtos.Leader;
 import app.chat.team.internal.TeamDtos.Member;
@@ -31,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 管理员不是成员也能管，但看不到频道（频道那边照旧按成员算）。团队可以没有负责人、没有成员。
  */
 @Service
-class TeamService {
+class TeamService implements TeamRoster {
 
     private final TeamRepository teams;
     private final UserDirectory users;
@@ -165,6 +166,30 @@ class TeamService {
         teams.removeMember(teamId, targetId);
         audit.recordTeamAction(actorId, teamId, targetId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, targetId));
+    }
+
+    @Override
+    @Transactional
+    public void addFromChannel(UUID teamId, UUID actorId, Collection<UUID> userIds) {
+        var wanted = new LinkedHashSet<>(userIds);
+        if (wanted.isEmpty()) {
+            return;
+        }
+        requireActive(wanted);
+        teams.lock(teamId);
+        join(teamId, actorId, wanted, Role.MEMBER, false);
+    }
+
+    @Override
+    @Transactional
+    public void removeFromChannel(UUID teamId, UUID actorId, UUID userId) {
+        teams.lock(teamId);
+        if (teams.roleOf(teamId, userId).isEmpty()) {
+            return;
+        }
+        teams.removeMember(teamId, userId);
+        audit.recordTeamAction(actorId, teamId, userId, "team_remove_member");
+        events.publishEvent(new MemberRemoved(teamId, userId));
     }
 
     /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */

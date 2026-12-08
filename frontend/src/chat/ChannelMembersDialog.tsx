@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { useDeleteChannel, useRemoveChannelMember } from '../api/conversations'
+import { useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -11,8 +13,8 @@ import { UserPlusIcon } from '../ui/icons'
 import { usePeopleMap } from './names'
 
 /**
- * 频道成员：谁在这个频道里。标准频道是团队全员（要加人就加进团队），只能看；
- * 私密频道能管它的人（建立人、团队负责人、管理员）在这里加人、移人
+ * 频道成员：谁在这个频道里。能管频道的人（建立人、团队负责人、管理员）在这里加人、移人。
+ * 默认频道是团队全员：在这里加人就是加进团队，移人就是移出团队（先确认）
  */
 export function ChannelMembersDialog({ conversation: c, canManage, open, onClose, onAdd }: {
   conversation: Conversation
@@ -24,8 +26,11 @@ export function ChannelMembersDialog({ conversation: c, canManage, open, onClose
   const { t } = useTranslation()
   const me = useMe().data
   const people = usePeopleMap(c.teamId)
+  const teamName = useTeams().data?.find((x) => x.id === c.teamId)?.name
   const remove = useRemoveChannelMember(c.id)
-  const editable = canManage && c.isPrivate
+  const editable = canManage && (c.isPrivate || c.isDefault)
+  // 默认频道里移人要先确认：是移出整个团队
+  const [confirming, setConfirming] = useState<string | null>(null)
   const nameOf = (id: string) => people.get(id)?.displayName ?? t('chat.formerMember')
   // 自己排第一，其余按名字
   const ids = [...c.memberIds].sort((a, b) =>
@@ -46,15 +51,17 @@ export function ChannelMembersDialog({ conversation: c, canManage, open, onClose
         </Button>
       }
     >
-      <p className="dialog-text">{c.isPrivate ? t('chat.channelMembersPrivate') : t('chat.channelMembersStandard')}</p>
+      <p className="dialog-text">
+        {c.isDefault
+          ? t('chat.channelMembersDefault')
+          : c.isPrivate
+            ? t('chat.channelMembersPrivate')
+            : t('chat.channelMembersStandard')}
+      </p>
       {editable && (
         <div className="page-actions">
-          <Button
-            onClick={() => {
-              onClose()
-              onAdd()
-            }}
-          >
+          {/* 只叫 onAdd：外面换成加人弹窗，这个弹窗跟着关 */}
+          <Button onClick={onAdd}>
             <UserPlusIcon width={16} height={16} />
             {t('chat.addPeople')}
           </Button>
@@ -76,8 +83,8 @@ export function ChannelMembersDialog({ conversation: c, canManage, open, onClose
                 size="small"
                 variant="quiet"
                 busy={remove.isPending && remove.variables === id}
-                aria-label={t('chat.removeFromChannel', { name: nameOf(id) })}
-                onClick={() => remove.mutate(id)}
+                aria-label={t(c.isDefault ? 'chat.removeFromTeam' : 'chat.removeFromChannel', { name: nameOf(id) })}
+                onClick={() => (c.isDefault ? setConfirming(id) : remove.mutate(id))}
               >
                 {t('teams.members.remove')}
               </Button>
@@ -86,6 +93,27 @@ export function ChannelMembersDialog({ conversation: c, canManage, open, onClose
         ))}
       </ul>
       <ErrorNotice error={remove.error} />
+      <Dialog
+        open={confirming !== null}
+        title={t('teams.members.removeTitle', { name: confirming ? nameOf(confirming) : '', team: teamName ?? '' })}
+        onClose={() => setConfirming(null)}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setConfirming(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              busy={remove.isPending}
+              onClick={() => remove.mutate(confirming!, { onSuccess: () => setConfirming(null) })}
+            >
+              {t('teams.members.removeConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{t('teams.members.removeBody')}</p>
+      </Dialog>
     </Dialog>
   )
 }
