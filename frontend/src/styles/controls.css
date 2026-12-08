@@ -413,6 +413,11 @@
   pointer-events: none;
 }
 
+/* 群图标：和列表、群信息里的方圆角一样 */
+.avatar-crop-mask.is-square {
+  border-radius: 28%;
+}
+
 .avatar-crop-zoom {
   display: grid;
   gap: 6px;

@@ -16,7 +16,7 @@ import type { Conversation, NotifyLevel } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
-import { Avatar } from '../ui/Avatar'
+import { ConversationAvatar } from './ConversationAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -40,10 +40,11 @@ import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
-import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
 import { presenceLabel } from './presence'
 import { ChannelInfoDialog } from './ChannelInfoDialog'
 import { GroupInfoDialog } from './GroupInfoDialog'
+import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel } from './listRules'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
@@ -169,7 +170,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               <HashIcon />
             )
           ) : (
-            <Avatar name={title} seed={others[0] ?? c.id} size={28} src={conversationAvatar(c, members, me.id)} />
+            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={28} />
           )}
         </span>
         <div className="convo-head-text">
@@ -302,6 +303,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   return (
     <div className="convo-actions">
       {canCall && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
+      {c.type === 'group' && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
       <button
         ref={moreButton}
         type="button"

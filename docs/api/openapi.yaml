@@ -1017,6 +1017,78 @@ paths:
         "400": { description: "not_a_group（私聊或频道不能改名）；validation_failed（名字超过 64 个字）" }
         "404": { description: 不是这个会话的成员 }
 
+  /api/chats/{conversationId}/icon:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    put:
+      tags: [conversations]
+      summary: 换小群的图标，任何成员都可以（只有小群）
+      description: |
+        multipart，字段名 file，最大 10 MB，每人每小时 20 次。规矩和头像照片一样：只认 JPEG 和 PNG（看文件头），
+        转正方向、取中间的正方形、重新编码成 256×256 的 JPEG，不带任何元数据；浏览器先裁好 512×512 的 JPEG 再传。
+        成功后给所有成员推 conversation.icon（docs/events.md）；旧文件在事务提交后删掉。不在聊天里留系统消息。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 已换好
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [iconUrl]
+                properties:
+                  iconUrl: { type: string, example: /api/chats/3fa85f64-5717-4562-b3fc-2c963f66afa6/icon/0a1b2c3d4e }
+        "400":
+          description: not_a_group（私聊、频道没有图标）；invalid_image（不是 JPEG / PNG、解不开、像素太多或某一边太长）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { description: 不是这个会话的成员 }
+        "413":
+          description: file_too_large：超过 10 MB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [conversations]
+      summary: 删掉小群的图标，退回成员头像拼起来的样子，任何成员都可以
+      description: 本来就没有图标也是 204（不推送）。删了以后给所有成员推 conversation.icon，iconUrl 为 null。
+      responses:
+        "204": { description: 已删除 }
+        "400": { description: not_a_group }
+        "404": { description: 不是这个会话的成员 }
+
+  /api/chats/{conversationId}/icon/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/ConversationId" }
+      - name: version
+        in: path
+        required: true
+        description: 图标的版本号（iconUrl 最后一段），每次换图标都变
+        schema: { type: string, pattern: "^[0-9a-f]{10}$" }
+    get:
+      tags: [conversations]
+      summary: 小群现在的图标（256×256 JPEG）
+      description: |
+        只有群成员能看。不是成员：404；版本不是现在的（换过或删了）、没有图标、写错格式：404 icon_not_found；不是小群：400 not_a_group。
+        响应头和头像照片一样：nosniff、CSP sandbox、Cache-Control: private, max-age=31536000, immutable。
+      responses:
+        "200":
+          description: 图标
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "400": { description: not_a_group }
+        "404": { description: 不是成员，或 icon_not_found }
+
   /api/users:
     get:
       tags: [conversations]
@@ -2303,6 +2375,7 @@ components:
           type: string
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
+        iconUrl: { type: [string, "null"], description: "小群自己的图标地址（GET /api/chats/{id}/icon/{version}），带版本号，换图标地址就变；没有图标是 null（前端用其他成员的头像拼一个）。私聊和频道总是 null" }
         pinnedMessages:
           type: array
           maxItems: 3

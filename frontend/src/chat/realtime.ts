@@ -223,6 +223,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.renamed':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name: event.data.name }))
       return
+    case 'conversation.icon':
+      // 有人换了或删了小群的图标
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, iconUrl: event.data.iconUrl }))
+      return
     case 'conversation.changed': {
       // 负责人改了频道的名字、说明或公告模式：标题、说明、输入框马上跟着变
       const { name, topic, postPolicy } = event.data

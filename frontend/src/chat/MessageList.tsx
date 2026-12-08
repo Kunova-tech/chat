@@ -10,7 +10,7 @@ import { native } from '../native/bridge'
 import type { Conversation, Message } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { formatDate } from '../lib/format'
-import { Avatar } from '../ui/Avatar'
+import { ConversationAvatar } from './ConversationAvatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon, LockIcon } from '../ui/icons'
@@ -18,7 +18,7 @@ import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
-import { conversationAvatar, othersIn, type MemberMap } from './names'
+import { type MemberMap } from './names'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
@@ -378,14 +378,13 @@ export function PendingRow({ pending: p, members }: { pending: PendingMessage; m
 function Intro(props: { conversation: Conversation; title: string; meId: string; members: MemberMap }) {
   const { conversation: c, title, meId, members } = props
   const { t } = useTranslation()
-  const others = othersIn(c, meId)
   return (
     <div className="convo-intro">
       <span className="convo-intro-mark" aria-hidden="true">
         {c.type === 'channel' ? (
           c.isPrivate ? <LockIcon width={28} height={28} /> : <HashIcon width={28} height={28} />
         ) : (
-          <Avatar name={title} seed={others[0] ?? c.id} size={56} src={conversationAvatar(c, members, meId)} />
+          <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={56} />
         )}
       </span>
       <h2 className="convo-intro-title">{title}</h2>
