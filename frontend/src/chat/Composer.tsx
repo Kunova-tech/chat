@@ -3,10 +3,15 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { formatSize } from '../api/files'
-import type { Conversation } from '../api/types'
+import type { Conversation, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, CloseIcon, FileIcon, PaperclipIcon, SendIcon, UndoIcon } from '../ui/icons'
+import { AtIcon, CloseIcon, FileIcon, PaperclipIcon, SendIcon, StickerIcon, UndoIcon } from '../ui/icons'
+import { useRecentStickers } from './recentStickers'
+import { stickerLabel } from './stickerText'
+import { StickerMaker } from './StickerMaker'
+import { StickerManager } from './StickerManager'
+import { StickerPanel } from './StickerPanel'
 import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -69,6 +74,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
   const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading
   const picker = useRef<HTMLInputElement>(null)
+  // 贴纸：面板、做贴纸、管理，同时只开一个
+  const [stickers, setStickers] = useState<'closed' | 'panel' | 'maker' | 'manager'>('closed')
+  const rememberSticker = useRecentStickers((s) => s.use)
 
   const attach = (list: Iterable<File>) => {
     setFileNotice(addFiles(c.id, list))
@@ -152,6 +160,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     e.preventDefault()
     attach(pasted)
   }
+
+  /** 点了面板里的贴纸：马上单独发出去（输入框里的字不动），正在回复的话贴纸也算回复 */
+  const sendSticker = (sticker: StickerInfo) => {
+    send(c.id, { body: '', replyToId: replyTo?.id ?? null, sticker })
+    rememberSticker(sticker)
+    setReply(c.id, undefined)
+    setStickers('closed')
+    window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
+  }
+  const closePanel = () => setStickers((s) => (s === 'panel' ? 'closed' : s))
 
   const submit = () => {
     if (!canSend) return
@@ -240,13 +258,23 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
+      {stickers === 'panel' && (
+        <StickerPanel
+          onPick={sendSticker}
+          onClose={closePanel}
+          onMake={() => setStickers('maker')}
+          onManage={() => setStickers('manager')}
+        />
+      )}
+      {stickers === 'maker' && <StickerMaker open onClose={() => setStickers('closed')} onSend={sendSticker} />}
+      {stickers === 'manager' && <StickerManager open onClose={() => setStickers('closed')} onMake={() => setStickers('maker')} />}
       {replyTo && (
         <div className="reply-bar">
           <div className="reply-bar-text">
             <span className="reply-bar-title name-clip" title={replyingTo}>
               {replyingTo}
             </span>
-            <span className="reply-bar-body">{replyTo.body}</span>
+            <span className="reply-bar-body">{replyTo.sticker ? stickerLabel(replyTo.sticker, t) : replyTo.body}</span>
           </div>
           <button
             type="button"
@@ -278,6 +306,17 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           onClick={() => picker.current?.click()}
         >
           <PaperclipIcon />
+        </button>
+        <button
+          type="button"
+          className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
+          aria-label={t('stickers.open')}
+          title={t('stickers.open')}
+          aria-expanded={stickers === 'panel'}
+          aria-haspopup="dialog"
+          onClick={() => setStickers((s) => (s === 'panel' ? 'closed' : 'panel'))}
+        >
+          <StickerIcon />
         </button>
         <input
           ref={picker}

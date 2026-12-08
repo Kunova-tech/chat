@@ -19,7 +19,7 @@ class PushRulesTests {
 
     private static MessagePosted event(String type, Set<UUID> mentions, boolean all, String preview, int files) {
         return new MessagePosted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), type,
-            "channel".equals(type) ? "design" : null, 1, OTHER, preview, files, mentions, all, Map.of(ME, "all"), null, null);
+            "channel".equals(type) ? "design" : null, 1, OTHER, preview, files, mentions, all, Map.of(ME, "all"), null, null, false);
     }
 
     @Test

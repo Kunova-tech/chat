@@ -13,8 +13,11 @@ public interface MessageLookup {
     /** 不存在（已被删光）的消息不在结果里。撤回了的 deleted 为 true、preview 为空字符串。 */
     Map<UUID, MessageBrief> briefs(Collection<UUID> messageIds);
 
-    /** preview 是正文开头一段（压掉多余空白，最多 140 字符再加「…」），只有附件时为空字符串。 */
+    /**
+     * preview 是正文开头一段（压掉多余空白，最多 140 字符再加「…」），只有附件时为空字符串；
+     * 贴纸消息 sticker 为 true，preview 是贴纸配的 emoji（可能为空）。
+     */
     record MessageBrief(UUID id, UUID conversationId, long seq, UUID senderId, String preview, boolean deleted,
-                        int attachmentCount) {
+                        int attachmentCount, boolean sticker) {
     }
 }

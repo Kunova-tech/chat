@@ -70,6 +70,12 @@ tags:
       动态（通知中心）：和我有关的事——被 @（频道里 @所有人也算）、被回复、消息被点表情、被邀请参加日历事件、被加进团队。设计见 docs/superpowers/specs/2026-12-08-activity-feed-design.md。
       不存消息正文，列表按消息 id 现查（改了显示新的，撤回了 deleted 为 true）；我已经不在那个会话 / 团队里、事件已删除或看不到的条目不返回，也不算进未读数。
       别人的条目一律 404 activity_not_found。新条目和已读经 WebSocket 推 activity.created / activity.read（docs/events.md）。保留 30 天、每人最多 500 条。
+  - name: stickers
+    description: |
+      自创贴纸（像 Telegram 的贴纸包，只有静态图片）。贴纸包谁做的谁管：改名、加删贴纸、排序、删包，别人 403 not_pack_owner；
+      全公司的人都能看任何一个包、加到自己的贴纸面板（只有一家公司，没有分享链接），没有这个包 404 sticker_pack_not_found。
+      上传的图重新编码成最长边 512 的透明 PNG（浏览器先裁好、加好白边再传）。限制：一个包最多 120 张，每人最多做 50 个包、面板里最多 200 个包（409 too_many_packs / pack_full），
+      每人每小时最多传 200 张（429）。包变了经 WebSocket 推 stickers.changed（docs/events.md）。发贴纸见发消息接口的 stickerId。
 
 paths:
   /actuator/health:
@@ -1275,6 +1281,12 @@ paths:
                   description: |
                     先用 POST /api/conversations/{id}/attachments 传好的附件，按顺序显示。只能用自己在这个会话里传的、
                     还没发出去的附件，否则 400 invalid_attachment
+                stickerId:
+                  type: string
+                  format: uuid
+                  description: |
+                    发贴纸（任何一个包里的贴纸都行，不用先加到自己的面板）。这时 body 要是空字符串、不能带附件（400 validation_failed），
+                    提及会被忽略；可以带 replyToId。贴纸按现在的样子存进消息（Message.sticker），以后被删也照样显示。贴纸不在了：400 invalid_sticker
       responses:
         "201":
           description: 已发送
@@ -1286,7 +1298,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
-        "400": { description: "validation_failed（没有正文也没有附件）、invalid_attachment" }
+        "400": { description: "validation_failed（没有正文也没有附件；贴纸带了正文或附件）、invalid_attachment、invalid_sticker（贴纸已经被删了）" }
         "403": { description: "not_member；announcement_only（频道开了公告模式 postPolicy = leaders，只有负责人能发，回复也算；表情不受影响）" }
         "404": { description: "conversation_not_found（聊天里不是成员）" }
         "409": { description: "client_msg_id_reused（这个 clientMsgId 在别的会话里用过）；recipient_inactive（1 对 1 私聊的对方已停用，小群不受影响）" }
@@ -2037,6 +2049,226 @@ paths:
       responses:
         "204": { description: 已读 }
 
+  /api/stickers/packs:
+    get:
+      tags: [stickers]
+      summary: 我贴纸面板里的包，按我排的顺序，每个包带全部贴纸
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [packs]
+                properties:
+                  packs: { type: array, items: { $ref: "#/components/schemas/StickerPack" } }
+    post:
+      tags: [stickers]
+      summary: 新建一个空包（我是主人），自动加到我的面板最后面
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64, description: 去掉首尾空白后 1–64 个字 }
+      responses:
+        "201":
+          description: 建好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerPack" }
+        "400": { description: validation_failed（名字为空或太长） }
+        "409": { description: too_many_packs（已经做了 50 个包，或面板里已经有 200 个包） }
+
+  /api/stickers/packs/order:
+    put:
+      tags: [stickers]
+      summary: 我面板里包的新顺序。我的其他设备收到 stickers.changed（packId 为 null）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: 面板里全部的包，从前到后 }
+      responses:
+        "204": { description: 已排好 }
+        "400": { description: invalid_order（不是正好面板里全部的包） }
+
+  /api/stickers/packs/{packId}:
+    parameters:
+      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [stickers]
+      summary: 任何一个包（点开别人发的贴纸时看它所在的包），谁都能看
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerPack" }
+        "404": { description: sticker_pack_not_found }
+    patch:
+      tags: [stickers]
+      summary: 改名（只有主人）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: 改好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerPack" }
+        "403": { description: not_pack_owner }
+        "404": { description: sticker_pack_not_found }
+    delete:
+      tags: [stickers]
+      summary: 删包（只有主人）。所有人的面板里都没了；已经发出去的贴纸消息照样显示
+      responses:
+        "204": { description: 已删除 }
+        "403": { description: not_pack_owner }
+        "404": { description: sticker_pack_not_found }
+
+  /api/stickers/packs/{packId}/added:
+    parameters:
+      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [stickers]
+      summary: 加到我的面板最后面（已经有了也是 200）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerPack" }
+        "404": { description: sticker_pack_not_found }
+        "409": { description: too_many_packs（面板里已经有 200 个包） }
+    delete:
+      tags: [stickers]
+      summary: 从我的面板拿掉（本来就没有也是 204）。自己做的包不能拿掉，要删就删包
+      responses:
+        "204": { description: 已拿掉 }
+        "400": { description: own_pack }
+        "404": { description: sticker_pack_not_found }
+
+  /api/stickers/packs/{packId}/stickers:
+    parameters:
+      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [stickers]
+      summary: 往包里加一张贴纸，加在最后（只有主人）
+      description: |
+        multipart，字段名 file（必填）和 emoji（可选，最多 16 个字符）。最大 5 MB。只认 PNG、JPEG、GIF（看文件头，GIF 只取第一帧），
+        重新编码成最长边 512（小图不放大）、保留透明、不带元数据的 PNG。浏览器端先把 WebP 等转成 PNG、裁好、加好白边。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                emoji: { type: string, maxLength: 16 }
+      responses:
+        "201":
+          description: 加好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerInfo" }
+        "400": { description: invalid_image（不是 PNG / JPEG / GIF、解不开、太大）；validation_failed（emoji 太长） }
+        "403": { description: not_pack_owner }
+        "404": { description: sticker_pack_not_found }
+        "409": { description: pack_full（已经 120 张） }
+        "413": { description: file_too_large（超过 5 MB） }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/stickers/packs/{packId}/stickers/order:
+    parameters:
+      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [stickers]
+      summary: 包里贴纸的新顺序（只有主人）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: 包里全部的贴纸，从前到后 }
+      responses:
+        "200":
+          description: 排好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerPack" }
+        "400": { description: invalid_order（不是正好包里全部的贴纸） }
+        "403": { description: not_pack_owner }
+        "404": { description: sticker_pack_not_found }
+
+  /api/stickers/{stickerId}:
+    parameters:
+      - { name: stickerId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [stickers]
+      summary: 改贴纸配的表情（只有包的主人）。空或只有空格就是去掉
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                emoji: { type: [string, "null"], maxLength: 16 }
+      responses:
+        "200":
+          description: 改好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerInfo" }
+        "403": { description: not_pack_owner }
+        "404": { description: sticker_not_found }
+    delete:
+      tags: [stickers]
+      summary: 从包里删掉这张（只有包的主人）。图片文件留着，已经发出去的贴纸消息照样显示
+      responses:
+        "204": { description: 已删除 }
+        "403": { description: not_pack_owner }
+        "404": { description: sticker_not_found }
+
+  /api/stickers/files/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{20}\\.png$" }
+    get:
+      tags: [stickers]
+      summary: 贴纸图片（PNG），登录了就能看
+      description: 响应头和头像照片一样：nosniff、CSP sandbox、Cache-Control private, max-age=31536000, immutable（内容不会变）。
+      responses:
+        "200":
+          description: 图片
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "404": { description: sticker_not_found }
+
   /api/livekit/webhook:
     post:
       tags: [calls]
@@ -2456,14 +2688,15 @@ components:
 
     PinnedMessage:
       type: object
-      required: [messageId, seq, senderId, excerpt, createdAt, pinnedBy]
+      required: [messageId, seq, senderId, excerpt, createdAt, pinnedBy, sticker]
       properties:
         messageId: { type: string, format: uuid }
         seq: { type: integer, format: int64, description: 消息的 seq，点横幅跳到那条消息用（?m=<id>&seq=<seq>） }
         senderId: { type: string, format: uuid, description: 消息的发送人 }
-        excerpt: { type: string, description: 消息开头最多 100 字（空白合并成一个空格，超过加省略号）；没有文字时是第一个附件的文件名 }
+        excerpt: { type: string, description: 消息开头最多 100 字（空白合并成一个空格，超过加省略号）；没有文字时是第一个附件的文件名；贴纸是它配的 emoji（可能为空） }
         createdAt: { type: string, format: date-time, description: 消息的发送时间 }
         pinnedBy: { type: string, format: uuid, description: 谁置顶的 }
+        sticker: { type: boolean, description: 是贴纸消息（客户端显示「贴纸 😂」） }
 
     Message:
       type: object
@@ -2486,6 +2719,9 @@ components:
             senderId: { type: string, format: uuid }
             body: { type: string, description: 最多 200 字；撤回后为空字符串 }
             deleted: { type: boolean }
+            sticker:
+              $ref: "#/components/schemas/StickerInfo"
+              description: 回复的是贴纸时才有这个字段（body 为空），客户端显示一个小图
         mentionIds: { type: array, items: { type: string, format: uuid } }
         mentionsAll: { type: boolean }
         reactions:
@@ -2530,6 +2766,40 @@ components:
             - $ref: "#/components/schemas/CallInfo"
             - type: "null"
           description: 通话记录消息才有（body 为空字符串）；普通消息为 null。通话记录不能编辑、撤回、加表情（400 call_record_readonly），也不出现在搜索里
+        sticker:
+          oneOf:
+            - $ref: "#/components/schemas/StickerInfo"
+            - type: "null"
+          description: |
+            贴纸消息才有（body 为空字符串）；普通消息为 null，撤回后也是 null。贴纸消息能回复、加表情、置顶、转发（转发的还是这张贴纸）、撤回，
+            不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
+
+    StickerInfo:
+      type: object
+      description: 一张贴纸。消息里存的是发出时的样子，贴纸后来被删、包被删也照样显示
+      required: [id, packId, url, width, height, emoji]
+      properties:
+        id: { type: string, format: uuid }
+        packId: { type: string, format: uuid, description: 所在的包（点开贴纸时看整个包、添加到自己的面板） }
+        url: { type: string, example: /api/stickers/files/0a1b2c3d4e5f60718293.png, description: 透明背景的 PNG，内容不会变 }
+        width: { type: integer, description: 最长边 512 }
+        height: { type: integer }
+        emoji: { type: [string, "null"], description: 配的表情，可以没有 }
+
+    StickerPack:
+      type: object
+      required: [id, name, ownerId, mine, added, stickers]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: 1–64 个字 }
+        ownerId: { type: string, format: uuid, description: 谁做的，只有他能改 }
+        mine: { type: boolean, description: 是我做的 }
+        added: { type: boolean, description: 在我的贴纸面板里 }
+        stickers:
+          type: array
+          maxItems: 120
+          description: 按顺序；第一张就是包的图标
+          items: { $ref: "#/components/schemas/StickerInfo" }
 
     CallInfo:
       type: object
@@ -2592,14 +2862,15 @@ components:
             teamId: { type: [string, "null"], format: uuid, description: 只有频道有 }
         message:
           type: [object, "null"]
-          required: [id, seq, preview, deleted, attachmentCount]
+          required: [id, seq, preview, deleted, attachmentCount, sticker]
           description: 那条消息（reaction 是被点的那条，别的是 @我 / 回复我的那条）
           properties:
             id: { type: string, format: uuid }
             seq: { type: integer, format: int64, description: 用来跳到那条消息（?m=id&seq=seq） }
-            preview: { type: string, description: 正文开头（最多 140 字符），撤回了或只有附件是空字符串 }
+            preview: { type: string, description: 正文开头（最多 140 字符），撤回了或只有附件是空字符串；贴纸是它配的 emoji（可能为空） }
             deleted: { type: boolean }
             attachmentCount: { type: integer }
+            sticker: { type: boolean, description: 是贴纸消息 }
         emoji: { type: [string, "null"] }
         event:
           type: [object, "null"]

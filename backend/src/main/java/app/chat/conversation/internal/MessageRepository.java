@@ -23,7 +23,7 @@ class MessageRepository {
     record MessageRow(UUID id, UUID teamId, UUID conversationId, long seq, long updatedSeq, UUID senderId,
                       UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt,
                       ConversationDtos.CallInfo callInfo, SystemEvent systemEvent,
-                      ConversationDtos.ForwardedFrom forwardedFrom) {
+                      ConversationDtos.ForwardedFrom forwardedFrom, ConversationDtos.StickerInfo sticker) {
 
         boolean deleted() {
             return deletedAt != null;
@@ -36,7 +36,8 @@ class MessageRepository {
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, reply_to_id,
                mentions_all, edited_at, deleted_at, created_at, call_info::text AS call_info,
-               system_event::text AS system_event, forwarded_from::text AS forwarded_from
+               system_event::text AS system_event, forwarded_from::text AS forwarded_from,
+               sticker::text AS sticker
         FROM messages
         """;
 
@@ -106,18 +107,27 @@ class MessageRepository {
     MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
                       UUID replyToId, boolean mentionsAll, SystemEvent systemEvent,
                       ConversationDtos.ForwardedFrom forwardedFrom) {
+        return insert(teamId, conversationId, seq, senderId, clientMsgId, body, replyToId, mentionsAll, systemEvent,
+            forwardedFrom, null);
+    }
+
+    /** sticker 不为空就是贴纸消息（正文为空）。 */
+    MessageRow insert(UUID teamId, UUID conversationId, long seq, UUID senderId, UUID clientMsgId, String body,
+                      UUID replyToId, boolean mentionsAll, SystemEvent systemEvent,
+                      ConversationDtos.ForwardedFrom forwardedFrom, ConversationDtos.StickerInfo sticker) {
         var id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO messages (id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body,
-                                      reply_to_id, mentions_all, system_event, forwarded_from)
+                                      reply_to_id, mentions_all, system_event, forwarded_from, sticker)
                 VALUES (:id, :team, :c, :seq, :seq, :sender, :client, :body, :root, :all, CAST(:event AS jsonb),
-                        CAST(:forwarded AS jsonb))
+                        CAST(:forwarded AS jsonb), CAST(:sticker AS jsonb))
                 """)
             .param("id", id).param("team", teamId).param("c", conversationId).param("seq", seq)
             .param("sender", senderId).param("client", clientMsgId).param("body", body)
             .param("root", replyToId).param("all", mentionsAll)
             .param("event", systemEvent == null ? null : JSON.writeValueAsString(systemEvent))
             .param("forwarded", forwardedFrom == null ? null : JSON.writeValueAsString(forwardedFrom))
+            .param("sticker", sticker == null ? null : JSON.writeValueAsString(sticker))
             .update();
         return findById(id).orElseThrow();
     }
@@ -181,10 +191,11 @@ class MessageRepository {
             .param("id", id).param("body", body).param("all", mentionsAll).param("seq", seq).update();
     }
 
-    /** 撤回：只清空正文，留下这一行，seq 不会空出来。 */
+    /** 撤回：只清空正文（和贴纸），留下这一行，seq 不会空出来。 */
     void markDeleted(UUID id, long seq) {
         jdbc.sql("""
-                UPDATE messages SET body = '', mentions_all = false, deleted_at = now(), updated_seq = :seq
+                UPDATE messages SET body = '', sticker = NULL, mentions_all = false, deleted_at = now(),
+                                    updated_seq = :seq
                 WHERE id = :id
                 """)
             .param("id", id).param("seq", seq).update();
@@ -303,6 +314,7 @@ class MessageRepository {
     private static MessageRow map(ResultSet rs, int row) throws SQLException {
         var event = rs.getString("system_event");
         var forwarded = rs.getString("forwarded_from");
+        var sticker = rs.getString("sticker");
         return new MessageRow(
             rs.getObject("id", UUID.class),
             rs.getObject("team_id", UUID.class),
@@ -319,7 +331,8 @@ class MessageRepository {
             instant(rs, "created_at"),
             callInfo(rs.getString("call_info")),
             event == null ? null : JSON.readValue(event, SystemEvent.class),
-            forwarded == null ? null : JSON.readValue(forwarded, ConversationDtos.ForwardedFrom.class));
+            forwarded == null ? null : JSON.readValue(forwarded, ConversationDtos.ForwardedFrom.class),
+            sticker == null ? null : JSON.readValue(sticker, ConversationDtos.StickerInfo.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

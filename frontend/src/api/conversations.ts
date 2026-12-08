@@ -222,6 +222,8 @@ export interface Outgoing {
   mentionsAll?: boolean
   /** 先上传好的附件（uploadFile 返回的 id） */
   attachmentIds?: string[]
+  /** 发贴纸：body 要是空的，不能带附件 */
+  stickerId?: string
 }
 
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>

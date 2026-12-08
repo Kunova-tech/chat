@@ -59,17 +59,19 @@ class MessageService {
     private final MessageRepository messages;
     private final EventPusher pusher;
     private final MessageAttachments attachments;
+    private final StickerService stickers;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
 
     MessageService(ConversationService conversations, ConversationRepository conversationRows,
                    MessageRepository messages, EventPusher pusher, MessageAttachments attachments,
-                   ApplicationEventPublisher events, TransactionTemplate tx) {
+                   StickerService stickers, ApplicationEventPublisher events, TransactionTemplate tx) {
         this.conversations = conversations;
         this.conversationRows = conversationRows;
         this.messages = messages;
         this.pusher = pusher;
         this.attachments = attachments;
+        this.stickers = stickers;
         this.events = events;
         this.tx = tx;
     }
@@ -80,8 +82,21 @@ class MessageService {
      */
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds) {
+        return send(conversationId, senderId, clientMsgId, body, replyToId, mentionIds, mentionsAll, attachmentIds, null);
+    }
+
+    /**
+     * 带 stickerId 就是发贴纸：正文要为空、不能带附件（400 validation_failed），贴纸不在了 400 invalid_sticker。
+     * 贴纸按发出时的样子存进消息，以后贴纸被删也照样显示。
+     */
+    SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
+                    Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId) {
         var files = attachmentIds.stream().distinct().toList();
-        if (body.isBlank() && files.isEmpty()) {
+        if (stickerId != null && (!body.isBlank() || !files.isEmpty())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed",
+                "A sticker is sent on its own, without text or attachments");
+        }
+        if (stickerId == null && body.isBlank() && files.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "A message needs text or an attachment");
         }
         var existing = messages.findByClientId(senderId, clientMsgId);
@@ -105,13 +120,19 @@ class MessageService {
                     }
                     replyToSenderId = original.senderId();
                 }
+                var sticker = stickerId == null ? null : stickers.forMessage(stickerId);
                 long seq = messages.nextSeq(conversationId);
-                var row = messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
-                    replyToId, mentionsAll && conversation.isChannel());
+                var row = sticker != null
+                    ? messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, "", replyToId,
+                        false, null, null, sticker)
+                    : messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
+                        replyToId, mentionsAll && conversation.isChannel());
                 if (!files.isEmpty()) {
                     attachments.attach(row.id(), conversationId, senderId, files);
                 }
-                saveMentions(row, conversation, senderId, mentionIds);
+                if (sticker == null) {
+                    saveMentions(row, conversation, senderId, mentionIds);
+                }
                 return new SendResult(announcePosted(conversation, row, files.size(), replyToSenderId), true);
             });
         } catch (DuplicateKeyException e) {
@@ -132,9 +153,11 @@ class MessageService {
         var message = view(row);
         pusher.push(levels.keySet(), RealtimeEvent.of("message.created", conversation.id(), row.seq(), message));
         levels.remove(senderId);
+        var sticker = row.sticker();
+        var text = sticker == null ? preview(row.body()) : sticker.emoji() == null ? "" : sticker.emoji();
         events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversation.id(),
-            conversation.type(), conversation.name(), row.seq(), senderId, preview(row.body()), attachmentCount,
-            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId));
+            conversation.type(), conversation.name(), row.seq(), senderId, text, attachmentCount,
+            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId, sticker != null));
         return message;
     }
 
@@ -177,7 +200,7 @@ class MessageService {
             for (var conversation : targets.values()) {
                 long seq = messages.nextSeq(conversation.id());
                 var row = messages.insert(conversation.teamId(), conversation.id(), seq, userId, UUID.randomUUID(),
-                    source.body(), null, false, null, origin);
+                    source.body(), null, false, null, origin, source.sticker());
                 if (fileCount > 0) {
                     attachments.copyToMessage(messageId, row.id(), conversation.id(), userId);
                 }
@@ -344,6 +367,9 @@ class MessageService {
             requireAuthor(current, userId);
             if (current.deleted()) {
                 throw messageDeleted();
+            }
+            if (current.sticker() != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "sticker_readonly", "A sticker can't be edited");
             }
             var conversation = conversations.requireMember(current.conversationId(), userId);
             conversations.requireRecipientActive(conversation, userId);

@@ -100,10 +100,12 @@ export interface PinnedMessage {
   /** 点横幅跳到消息用（?m=<messageId>&seq=<seq>） */
   seq: number
   senderId: string
-  /** 消息开头最多 100 字；没有文字是第一个附件的文件名 */
+  /** 消息开头最多 100 字；没有文字是第一个附件的文件名；贴纸是它配的 emoji */
   excerpt: string
   createdAt: string
   pinnedBy: string
+  /** 是贴纸消息（旧数据里可能没有这个字段） */
+  sticker?: boolean
 }
 
 export type PostPolicy = 'everyone' | 'leaders'
@@ -169,6 +171,19 @@ export interface ReplyPreview {
   senderId: string
   body: string
   deleted: boolean
+  /** 引用的是贴纸时才有：那张贴纸（body 是空的） */
+  sticker?: StickerInfo | null
+}
+
+/** 贴纸消息里的贴纸：发出时的样子，贴纸后来被删也照样显示 */
+export interface StickerInfo {
+  id: string
+  packId: string
+  /** 透明背景的 PNG，内容不会变 */
+  url: string
+  width: number
+  height: number
+  emoji: string | null
 }
 
 export interface Message {
@@ -199,6 +214,8 @@ export interface Message {
   systemEvent?: SystemEvent | null
   /** 转发来的消息才有：原来的发送人和会话，只用来显示「转发自 某某」；普通消息是 null 或没有这个字段 */
   forwardedFrom?: { senderId: string; conversationId: string } | null
+  /** 贴纸消息才有（body 是空的，不能编辑）；普通消息是 null 或没有这个字段，撤回后也是 null */
+  sticker?: StickerInfo | null
 }
 
 export type CallKind = 'voice' | 'video' | 'meeting'
@@ -284,6 +301,8 @@ export type RealtimeEvent =
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> & ProfileDetails }
   | { type: 'calendar.changed'; conversationId: null; seq: null; occurredAt: string; data: { eventId: string } }
+  /** 贴纸包变了（packId），或者我的面板变了（packId 为 null）：重新拉 */
+  | { type: 'stickers.changed'; conversationId: null; seq: null; occurredAt: string; data: { packId: string | null } }
   | { type: 'activity.created'; conversationId: null; seq: null; occurredAt: string; data: ActivityItem }
   | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }

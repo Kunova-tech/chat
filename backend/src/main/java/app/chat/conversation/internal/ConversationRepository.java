@@ -460,20 +460,24 @@ class ConversationRepository implements ConversationAccess {
             .query(Long.class).optional();
     }
 
-    record PinRow(UUID messageId, long seq, UUID senderId, String body, Instant createdAt, UUID pinnedBy) {
+    /** sticker 为 true 是贴纸消息，stickerEmoji 是贴纸配的 emoji（可能为空） */
+    record PinRow(UUID messageId, long seq, UUID senderId, String body, Instant createdAt, UUID pinnedBy,
+                  boolean sticker, String stickerEmoji) {
     }
 
     /** 这个会话置顶的消息，最新置顶的在前，最多 3 条。 */
     List<PinRow> pins(UUID conversationId) {
         return jdbc.sql("""
-                SELECT m.id, m.seq, m.sender_id, m.body, m.created_at, p.pinned_by
+                SELECT m.id, m.seq, m.sender_id, m.body, m.created_at, p.pinned_by,
+                       m.sticker IS NOT NULL, m.sticker->>'emoji'
                 FROM message_pins p JOIN messages m ON m.id = p.message_id
                 WHERE p.conversation_id = :c
                 ORDER BY p.pinned_at DESC, m.seq DESC LIMIT 3
                 """)
             .param("c", conversationId)
             .query((rs, i) -> new PinRow(rs.getObject(1, UUID.class), rs.getLong(2), rs.getObject(3, UUID.class),
-                rs.getString(4), rs.getObject(5, OffsetDateTime.class).toInstant(), rs.getObject(6, UUID.class)))
+                rs.getString(4), rs.getObject(5, OffsetDateTime.class).toInstant(), rs.getObject(6, UUID.class),
+                rs.getBoolean(7), rs.getString(8)))
             .list();
     }
 

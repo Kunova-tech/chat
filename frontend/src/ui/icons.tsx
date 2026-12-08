@@ -416,3 +416,12 @@ export const NotesIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M4 6h16M4 12h16M4 18h10" />
   </svg>
 )
+
+/** 贴纸：卷起一角的方块 */
+export const StickerIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6l7-7Z" />
+    <path d="M13 20v-4a3 3 0 0 1 3-3h4" />
+    <path d="M9 10h.01M14 10h.01M9.5 14.5s1 1 2.5 1" />
+  </svg>
+)

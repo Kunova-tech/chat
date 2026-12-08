@@ -18,11 +18,13 @@ public final class MessageEvents {
      * @param preview    正文开头一段，只用于通知；附件消息没有正文时为空字符串
      * @param callKind   普通消息为 null；未接来电的通话记录是 voice / video，通知文字用「未接来电」
      * @param replyToSenderId 回复（引用）的是谁的消息；不是回复为 null
+     * @param sticker    是贴纸消息：这时 preview 是贴纸配的 emoji（可能为空），通知文字写「贴纸」
      */
     public record MessagePosted(UUID messageId, UUID teamId, UUID conversationId, String conversationType,
                                 String conversationName, long seq, UUID senderId, String preview,
                                 int attachmentCount, Set<UUID> mentionIds, boolean mentionsAll,
-                                Map<UUID, String> recipients, String callKind, UUID replyToSenderId) {
+                                Map<UUID, String> recipients, String callKind, UUID replyToSenderId,
+                                boolean sticker) {
     }
 
     /**

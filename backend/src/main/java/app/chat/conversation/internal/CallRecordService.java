@@ -60,7 +60,7 @@ class CallRecordService implements CallRecords {
                     .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
                 events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), record.conversationId(),
                     conversation.type(), conversation.name(), seq, record.callerId(), "", 0, Set.of(), false,
-                    recipients, record.kind(), null));
+                    recipients, record.kind(), null, false));
             }
             return row.id();
         });
