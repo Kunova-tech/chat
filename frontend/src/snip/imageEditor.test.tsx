@@ -115,3 +115,51 @@ describe('ImageEditor', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
 })
+
+describe('ImageEditor for a fresh screenshot', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const png = () => new File(['x'], 'screenshot-1.png', { type: 'image/png' })
+
+  it('starts on crop and hands over the screenshot even when nothing was changed', async () => {
+    const onDone = vi.fn()
+    render(<ImageEditor file={png()} screenshot onClose={vi.fn()} onDone={onDone} />)
+    await screen.findByRole('img', { name: 'Image being edited' })
+    expect(screen.getByRole('heading', { name: 'Screenshot' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Crop' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Add to message' }))
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ name: 'screenshot-1.png' }))
+  })
+
+  it('copies the image as PNG', async () => {
+    const write = vi.fn(async () => undefined)
+    vi.stubGlobal('isSecureContext', true)
+    vi.stubGlobal('ClipboardItem', class {
+      items: Record<string, Blob>
+      constructor(items: Record<string, Blob>) {
+        this.items = items
+      }
+    })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } })
+    const onCopied = vi.fn()
+    render(<ImageEditor file={png()} screenshot onClose={vi.fn()} onDone={vi.fn()} onCopied={onCopied} />)
+    await screen.findByRole('img', { name: 'Image being edited' })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(onCopied).toHaveBeenCalledWith('copied'))
+    expect(write).toHaveBeenCalled()
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+  })
+
+  it('offers a download instead where the clipboard cannot take images', async () => {
+    vi.stubGlobal('isSecureContext', false)
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const onCopied = vi.fn()
+    render(<ImageEditor file={png()} screenshot onClose={vi.fn()} onDone={vi.fn()} onCopied={onCopied} />)
+    await screen.findByRole('img', { name: 'Image being edited' })
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(onCopied).toHaveBeenCalledWith('downloaded'))
+    expect(click).toHaveBeenCalled()
+  })
+})

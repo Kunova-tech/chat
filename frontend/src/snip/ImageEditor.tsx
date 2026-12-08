@@ -7,6 +7,7 @@ import {
   ArrowUpRightIcon, BrushIcon, CropIcon, MosaicIcon, RedoIcon, SquareIcon, TextIcon, UndoIcon,
 } from '../ui/icons'
 import { push, redo, start, undo, type History } from './history'
+import { canCopyImage, copyImage, downloadFile } from './imageClipboard'
 import { loadForEditing, type EditableImage } from './loadImage'
 import { FONT_FAMILY, LINE_HEIGHT, drawCropShade, drawDoc, drawShape, exportDoc, pixelate } from './render'
 import {
@@ -39,16 +40,20 @@ interface TextDraft {
  * 图片标注编辑器：裁剪，画框、箭头、画笔、文字、马赛克，能撤销重做。点「完成」把画好的图交给 onDone。
  * 打开时才挂上（关掉就卸掉，下次打开从头来）。
  */
-export function ImageEditor({ file, onClose, onDone }: {
+export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopied }: {
   file: File
   onClose: () => void
-  /** 编辑完的新文件；什么都没改就直接 onClose，不调这个 */
+  /** 编辑完的新文件；什么都没改就直接 onClose，不调这个（截图除外：截图没改也照样交出去） */
   onDone: (edited: File) => void
+  /** 刚截的屏：标题是「截图」，先选裁剪，完成按钮是「放进输入框」 */
+  screenshot?: boolean
+  /** 给了就多一个「复制」（复制不了的浏览器是「下载」）：复制或下载好了调它 */
+  onCopied?: (how: 'copied' | 'downloaded') => void
 }) {
   const { t } = useTranslation()
   const [image, setImage] = useState<EditableImage | null>(null)
-  const [problem, setProblem] = useState<'load' | 'save' | null>(null)
-  const [tool, setTool] = useState<Tool>('rect')
+  const [problem, setProblem] = useState<'load' | 'save' | 'copy' | null>(null)
+  const [tool, setTool] = useState<Tool>(screenshot ? 'crop' : 'rect')
   const [color, setColor] = useState<string>(COLORS[0])
   const [size, setSize] = useState<Size>('medium')
   const [history, setHistory] = useState<History<Doc>>(() => start(EMPTY_DOC))
@@ -238,22 +243,51 @@ export function ImageEditor({ file, onClose, onDone }: {
     }
   }
 
-  const finish = async () => {
-    if (!image) return
-    const final = commitText()
-    if (final.crop === null && final.shapes.length === 0) return onClose()
-    setSaving(true)
-    setProblem(null)
-    let type = outputType(file.type)
+  /** 画好、裁好的图。canJpeg：太大的 PNG 可以换成 JPEG（复制只能是 PNG） */
+  const output = async (final: Doc, canJpeg: boolean): Promise<File | null> => {
+    if (!image) return null
+    let type = canJpeg ? outputType(file.type) : 'image/png'
     let blob = await exportDoc(image.source, image.width, image.height, final, type)
     // 太大的截图（PNG）换成 JPEG 再试一次
-    if (blob && blob.size > MAX_FILE_BYTES && type === 'image/png') {
+    if (canJpeg && blob && blob.size > MAX_FILE_BYTES && type === 'image/png') {
       type = 'image/jpeg'
       blob = await exportDoc(image.source, image.width, image.height, final, type)
     }
+    if (!blob || (canJpeg && blob.size > MAX_FILE_BYTES)) return null
+    return new File([blob], editedName(file.name, type), { type })
+  }
+
+  const finish = async () => {
+    if (!image) return
+    const final = commitText()
+    const unchanged = final.crop === null && final.shapes.length === 0
+    if (unchanged) return screenshot ? onDone(file) : onClose()
+    setSaving(true)
+    setProblem(null)
+    const edited = await output(final, true)
     setSaving(false)
-    if (!blob || blob.size > MAX_FILE_BYTES) return setProblem('save')
-    onDone(new File([blob], editedName(file.name, type), { type }))
+    if (!edited) return setProblem('save')
+    onDone(edited)
+  }
+
+  const copy = async () => {
+    if (!image || !onCopied) return
+    const final = commitText()
+    setSaving(true)
+    setProblem(null)
+    const png = await output(final, false)
+    if (!png) {
+      setSaving(false)
+      return setProblem('save')
+    }
+    if (canCopyImage()) {
+      const ok = await copyImage(png)
+      setSaving(false)
+      return ok ? onCopied('copied') : setProblem('copy')
+    }
+    downloadFile(png)
+    setSaving(false)
+    onCopied('downloaded')
   }
 
   const canUndo = history.past.length > 0
@@ -263,13 +297,20 @@ export function ImageEditor({ file, onClose, onDone }: {
   return (
     <Dialog
       open
-      title={t('snip.title')}
+      title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')}
       onClose={onClose}
       className="image-editor-dialog"
       actions={
         <>
           <Button type="button" variant="quiet" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="button" busy={saving} disabled={!image} onClick={() => void finish()}>{t('snip.done')}</Button>
+          {onCopied && (
+            <Button type="button" variant="quiet" disabled={!image || saving} onClick={() => void copy()}>
+              {t(canCopyImage() ? 'snip.copy' : 'snip.download')}
+            </Button>
+          )}
+          <Button type="button" busy={saving} disabled={!image} onClick={() => void finish()}>
+            {t(screenshot ? 'snip.attach' : 'snip.done')}
+          </Button>
         </>
       }
     >
@@ -408,8 +449,8 @@ export function ImageEditor({ file, onClose, onDone }: {
             </div>
           )}
         </div>
-        <p className="image-editor-hint" role={problem === 'save' ? 'alert' : undefined}>
-          {problem === 'save' ? t('snip.saveFailed') : t(`snip.hint.${tool}`)}
+        <p className="image-editor-hint" role={problem === 'save' || problem === 'copy' ? 'alert' : undefined}>
+          {problem === 'save' ? t('snip.saveFailed') : problem === 'copy' ? t('snip.copyFailed') : t(`snip.hint.${tool}`)}
         </p>
       </div>
     </Dialog>

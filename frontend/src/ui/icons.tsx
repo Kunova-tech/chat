@@ -479,3 +479,12 @@ export const RedoIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
   </svg>
 )
+
+/** 截图：剪刀 */
+export const ScissorsIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <circle cx="6" cy="6" r="2.6" />
+    <circle cx="6" cy="18" r="2.6" />
+    <path d="M8.2 7.5 20 17M8.2 16.5 20 7M13 12h.01" />
+  </svg>
+)

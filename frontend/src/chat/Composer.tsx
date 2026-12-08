@@ -9,7 +9,7 @@ import type { Conversation, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
+  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
 } from '../ui/icons'
 import { CameraDialog } from './CameraDialog'
 import { useRecentStickers } from './recentStickers'
@@ -22,6 +22,7 @@ import { formatClock, voiceFileName, voiceSupport, type Recording } from './voic
 import {
   addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
 } from './attachmentDrafts'
+import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
 import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -98,6 +99,50 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (file) setEditing({ key, file })
   }
 
+  // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
+  // 手机上没有截屏接口，不显示剪刀
+  const snipSupport = useMemo(() => captureSupport(), [])
+  const canSnip = snipSupport !== 'unsupported' && !mobile
+  const [shot, setShot] = useState<File | null>(null)
+  const [snipNotice, setSnipNotice] = useState<'insecure' | 'failed' | 'copied' | 'downloaded' | null>(null)
+  const snipping = useRef(false)
+  const takeScreenshot = async () => {
+    if (snipSupport === 'insecure') return setSnipNotice('insecure')
+    if (snipping.current) return
+    snipping.current = true
+    setSnipNotice(null)
+    try {
+      const file = await captureScreen(screenshotName(t('snip.filePrefix')))
+      if (file) setShot(file)
+    } catch {
+      setSnipNotice('failed')
+    } finally {
+      snipping.current = false
+    }
+  }
+  const takeScreenshotRef = useRef(takeScreenshot)
+  useEffect(() => {
+    takeScreenshotRef.current = takeScreenshot
+  })
+  useEffect(() => {
+    if (!canSnip) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'a') return
+      // 开着别的弹窗时不截
+      if (document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      void takeScreenshotRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canSnip])
+  // 「已复制」过几秒自己消失；打不开截图的原因留着，等用户点「知道了」
+  useEffect(() => {
+    if (snipNotice !== 'copied' && snipNotice !== 'downloaded') return
+    const timer = window.setTimeout(() => setSnipNotice(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [snipNotice])
+
   // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
   const [voiceSending, setVoiceSending] = useState(false)
   // 没发出去的那段语音，可以点「重试」再发
@@ -136,7 +181,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }, [recording, mobile, cancelVoice])
 
   const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
-    || voice.problem !== null || failedVoice !== null
+    || voice.problem !== null || failedVoice !== null || snipNotice !== null
 
   const attach = (list: Iterable<File>) => {
     setFileNotice(addFiles(c.id, list))
@@ -373,6 +418,27 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           />
         </Suspense>
       )}
+      {shot && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            file={shot}
+            screenshot
+            onClose={() => {
+              setShot(null)
+              ref.current?.focus()
+            }}
+            onDone={(file) => {
+              setShot(null)
+              attach([file])
+            }}
+            onCopied={(how) => {
+              setShot(null)
+              setSnipNotice(how)
+              ref.current?.focus()
+            }}
+          />
+        </Suspense>
+      )}
       <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}`}>
         {recording && (
           <VoiceBar
@@ -402,6 +468,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         >
           <CameraIcon />
         </button>
+        {canSnip && (
+          <button
+            type="button"
+            className="composer-attach composer-snip"
+            hidden={recording}
+            aria-label={t('snip.take')}
+            title={t('snip.takeTitle')}
+            onClick={() => void takeScreenshot()}
+          >
+            <ScissorsIcon />
+          </button>
+        )}
         <CameraDialog
           open={cameraOpen}
           onClose={() => {
@@ -539,6 +617,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             t('chat.voiceSending')
           ) : text.length > MAX - 500 ? (
             <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
+          ) : snipNotice ? (
+            <span className={snipNotice === 'insecure' || snipNotice === 'failed' ? 'composer-over voice-notice' : undefined} role="status">
+              {t(`snip.notice.${snipNotice}`)}
+              {(snipNotice === 'insecure' || snipNotice === 'failed') && (
+                <button type="button" className="link-button" onClick={() => setSnipNotice(null)}>
+                  {t('snip.noticeDismiss')}
+                </button>
+              )}
+            </span>
           ) : fileNotice ? (
             <span className="composer-over" role="status">
               {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
