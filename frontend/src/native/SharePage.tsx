@@ -10,9 +10,9 @@ import { useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { addFiles } from '../chat/attachmentDrafts'
 import { canCreateChannel } from '../chat/listRules'
-import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '../chat/names'
+import { conversationTitle, usePeopleMap } from '../chat/names'
 import { textDrafts } from '../chat/textDrafts'
-import { Avatar } from '../ui/Avatar'
+import { ConversationAvatar } from '../chat/ConversationAvatar'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { HashIcon, LockIcon } from '../ui/icons'
 import { native } from './bridge'
@@ -123,7 +123,7 @@ export function SharePage() {
                     {c.type === 'channel' ? (
                       c.isPrivate ? <LockIcon /> : <HashIcon />
                     ) : (
-                      <Avatar name={title} seed={othersIn(c, me.id)[0] ?? c.id} size={28} src={conversationAvatar(c, members, me.id)} />
+                      <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={28} />
                     )}
                   </span>
                   <span className="share-row-name name-clip">{title}</span>

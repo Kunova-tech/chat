@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react'
 
 interface Props {
   open: boolean
@@ -13,12 +13,16 @@ interface Props {
   className?: string
   /** 打开时焦点放在哪：默认是里面第一个能聚焦的东西；'dialog' 放在弹窗本身（第一个是链接这类不该被框起来的东西时用） */
   initialFocus?: 'dialog'
+  /** 弹窗本身的样式（日历的详情贴着点的那个事件时，用它定位） */
+  style?: CSSProperties
+  /** 放在标题上面的一排按钮（日历详情的编辑、取消、关闭） */
+  toolbar?: ReactNode
 }
 
 /**
  * 用原生 <dialog>：自带焦点限制和 Esc 关闭，关闭后焦点回到打开它的按钮。
  */
-export function Dialog({ open, title, onClose, children, actions, wide, className, initialFocus }: Props) {
+export function Dialog({ open, title, onClose, children, actions, wide, className, initialFocus, style, toolbar }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   // 弹窗里再开弹窗时（管理员在成员弹窗里加人），每个标题要有自己的 id，不然里面那个弹窗的名字会变成外面的
   const titleId = useId()
@@ -38,6 +42,7 @@ export function Dialog({ open, title, onClose, children, actions, wide, classNam
       ref={ref}
       className={[wide ? 'dialog dialog-wide' : 'dialog', className].filter(Boolean).join(' ')}
       aria-labelledby={titleId}
+      style={style}
       tabIndex={initialFocus === 'dialog' ? -1 : undefined}
       // React 里 close 事件会从里面的弹窗冒到外面的弹窗：只认自己的，不然关掉里面那个，外面的也跟着关了
       onClose={(e) => {
@@ -49,6 +54,7 @@ export function Dialog({ open, title, onClose, children, actions, wide, classNam
     >
       {open && (
         <div className="dialog-body">
+          {toolbar && <div className="dialog-toolbar">{toolbar}</div>}
           <h2 id={titleId} className="dialog-title">
             {title}
           </h2>

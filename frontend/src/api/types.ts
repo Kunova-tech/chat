@@ -90,6 +90,8 @@ export interface Conversation {
   postPolicy: PostPolicy
   /** 置顶在会话顶部的消息，最新置顶的在前，最多 3 条。只有单个会话的接口（GET /api/conversations/{id}）才带，列表里没有 */
   pinnedMessages?: PinnedMessage[]
+  /** 小群自己的图标地址（成员上传的）；没有是 null，这时用其他成员的头像拼一个。私聊和频道总是 null */
+  iconUrl?: string | null
 }
 
 /** 会话顶部横幅里的一条置顶消息 */
@@ -259,6 +261,7 @@ export type RealtimeEvent =
   | { type: 'channels.order'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string; ids: string[] } }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'conversation.renamed'; conversationId: string; seq: null; occurredAt: string; data: { name: string | null } }
+  | { type: 'conversation.icon'; conversationId: string; seq: null; occurredAt: string; data: { iconUrl: string | null } }
   | {
       type: 'conversation.changed'
       conversationId: string

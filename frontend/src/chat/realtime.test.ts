@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { meKey } from '../api/account'
-import type { CallInfo, Me, Member, Message } from '../api/types'
+import type { CallInfo, Conversation, Me, Member, Message } from '../api/types'
 import { useMessageStore } from './messageStore'
 import { avatarOf } from './names'
 import { handle, resync } from './realtime'
@@ -325,6 +325,27 @@ describe('group rename in realtime', () => {
       data: { name: null },
     })
     expect(first(qc).name).toBeNull()
+  })
+
+  it('conversation.icon patches the icon url in the chats list', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(['chats'], [group])
+    handle(qc, 'u1', {
+      type: 'conversation.icon',
+      conversationId: 'g1',
+      seq: null,
+      occurredAt: '2026-12-07T08:00:00Z',
+      data: { iconUrl: '/api/chats/g1/icon/0123456789' },
+    })
+    expect((first(qc) as Conversation).iconUrl).toBe('/api/chats/g1/icon/0123456789')
+    handle(qc, 'u1', {
+      type: 'conversation.icon',
+      conversationId: 'g1',
+      seq: null,
+      occurredAt: '2026-12-07T08:01:00Z',
+      data: { iconUrl: null },
+    })
+    expect((first(qc) as Conversation).iconUrl).toBeNull()
   })
 
   it('a system message from someone else does not add unread or mention counts', () => {

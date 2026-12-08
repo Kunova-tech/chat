@@ -1,54 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import { useDeleteAvatar, useUploadAvatar } from '../api/account'
-import { ApiError } from '../api/client'
 import type { Me } from '../api/types'
-import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { clampOffset, minZoom, sourceRect, type Offset } from './cropSquare'
+import { clampOffset, minZoom } from './cropSquare'
+import { ACCEPT, MAX_BYTES, OUT, VIEW, decode, paint, uploadError, type Crop } from './cropImage'
 
-/** 浏览器能选的图片：服务器只认 JPEG、PNG，WebP 在这里画到画布上转成 JPEG 再传 */
-const ACCEPT = ['image/jpeg', 'image/png', 'image/webp']
-const MAX_BYTES = 10 * 1024 * 1024
-/** 裁剪框边长（页面像素）和导出的照片边长 */
-const VIEW = { size: 280 }
-const OUT = 512
 /** 最多放大到最小缩放的 4 倍；滚轮、+/- 每次放大缩小 10%；方向键每次移 10 像素 */
 const MAX_ZOOM = 4
 const ZOOM_STEP = 1.1
 const MOVE_STEP = 10
-
-interface Crop {
-  bitmap: ImageBitmap
-  zoom: number
-  offset: Offset
-}
-
-/** 按 EXIF 方向转正再解码；老浏览器不认 imageOrientation 这个选项时退回不带选项 */
-async function decode(file: File): Promise<ImageBitmap> {
-  try {
-    return await createImageBitmap(file, { imageOrientation: 'from-image' })
-  } catch (e) {
-    if (e instanceof TypeError) return createImageBitmap(file)
-    throw e
-  }
-}
-
-/** 把框里看到的那一块画到画布上（out × out）。先铺白底：透明的 PNG 转成 JPEG 不会变黑 */
-function paint(canvas: HTMLCanvasElement, crop: Crop, out: number) {
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return false
-  const { sx, sy, sSize } = sourceRect(VIEW, crop.bitmap, crop.zoom, crop.offset)
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, out, out)
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(crop.bitmap, sx, sy, sSize, sSize, 0, 0, out, out)
-  return true
-}
 
 /** 缩放到 next（限制在最小和最大之间），框中心看到的那一点不动 */
 function zoomTo(crop: Crop, next: number): Crop {
@@ -60,15 +24,6 @@ function zoomTo(crop: Crop, next: number): Crop {
 
 function moveBy(crop: Crop, dx: number, dy: number): Crop {
   return { ...crop, offset: clampOffset(VIEW, crop.bitmap, crop.zoom, { x: crop.offset.x + dx, y: crop.offset.y + dy }) }
-}
-
-/** 上传失败的错误码翻成文字：头像有自己的说法（10 MB，不是附件的 25 MB） */
-function uploadError(error: unknown, t: TFunction) {
-  if (error instanceof ApiError) {
-    if (error.code === 'invalid_image') return t('profile.avatar.invalidImage')
-    if (error.code === 'file_too_large' || error.status === 413) return t('profile.avatar.tooBig')
-  }
-  return errorMessage(error, t)
 }
 
 /**
@@ -233,7 +188,16 @@ export function AvatarEditor({ me, children }: { me: Me; children: ReactNode }) 
 }
 
 /** 裁剪框：拖动移动，滑块、滚轮缩放；键盘方向键移动、+ / - 缩放。圆形遮罩是头像最后的样子 */
-function CropFrame({ crop, onChange }: { crop: Crop; onChange: (update: (crop: Crop | null) => Crop | null) => void }) {
+/** square：裁剪框画成方圆角（群图标就是这样显示的）；默认是圆的（个人头像） */
+export function CropFrame({
+  crop,
+  onChange,
+  square,
+}: {
+  crop: Crop
+  onChange: (update: (crop: Crop | null) => Crop | null) => void
+  square?: boolean
+}) {
   const { t } = useTranslation()
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<{ id: number; x: number; y: number } | null>(null)
@@ -310,7 +274,7 @@ function CropFrame({ crop, onChange }: { crop: Crop; onChange: (update: (crop: C
         onKeyDown={key}
       >
         <canvas ref={canvas} width={pixels} height={pixels} />
-        <span className="avatar-crop-mask" aria-hidden="true" />
+        <span className={`avatar-crop-mask${square ? ' is-square' : ''}`} aria-hidden="true" />
       </div>
       <p id="avatar-crop-hint" className="field-hint">
         {t('profile.avatar.editHint')}
