@@ -56,6 +56,21 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 然后用 `CHAT_DESKTOP_DEBUG=1` 启动装好的 Chat.exe，终端会打印 `update: available` → `update: downloaded`，
 托盘菜单出现「重启并更新」，点了以后静默装好新版本并自动打开。
 
+## 截图
+
+全局快捷键默认 Alt+A（和微信一样；托盘菜单里也有「截图」，网页里点剪刀走的也是这条路）：
+
+1. Chat 窗口先变透明（`setOpacity(0)`，不藏到托盘、任务栏不闪），等 180 毫秒，用 `desktopCapturer` 按真实像素截鼠标所在的那块屏，马上恢复窗口。
+2. 在那块屏上盖一个无边框、置顶到 `screen-saver` 级别的窗口（`assets/snip.html` / `snip.js`，预加载 `snip-preload.ts`），
+   显示冻住的画面（外壳把 `toBitmap()` 的 BGRA 原始像素发过去，页面里换成 RGBA 画到 canvas，不用先编码成 PNG）。
+3. 拖出一块：「发到聊天」（双击、回车）/「复制」（Ctrl+C）/ 取消（Esc、没选区时右键）。两种都把 PNG 放进系统剪贴板；
+   「发到聊天」再把 PNG 交给网页（`snip:shot`），网页在当前会话的截图编辑器里打开（没开着会话先去 `/chat`），标注后放进输入框。
+
+快捷键可选 Alt+A、Ctrl+Alt+A、Ctrl+Shift+A、Alt+Shift+A 或不用，在网页「个人资料 → 通知」的桌面版一块里改，
+记在 `%APPDATA%\chat-desktop\snip-shortcut`。被别的程序占了（微信、QQ 的截图常用 Alt+A / Ctrl+Alt+A）启动时弹一次通知，设置里也显示。
+现在一次只截鼠标所在的一块屏，不能跨屏框选；也没有微信那种「鼠标停在窗口上自动框住窗口」（Electron 拿不到别的窗口的位置）。
+旧外壳没有 `startSnip`，网页的剪刀走浏览器的共享屏幕（会弹「选择要共享的内容」）。
+
 ## 调试
 
 - `CHAT_DESKTOP_DEBUG=1 npm run dev`：终端里打印外壳收到的未读数、通知和自动更新的状态（只有类型和数字，不打印消息内容）。
