@@ -26,3 +26,4 @@
 | [0020](0020-android-app-shell.md) | 安卓 App 用 Capacitor 外壳加载线上网页版，内部分发、自己更新 |
 | [0021](0021-native-push.md) | 安卓 App 用谷歌 FCM 和华为推送，按家分网关、规则只算一次（补充 0016） |
 | [0022](0022-calls-livekit.md) | 通话用自托管的 LiveKit，后端只发入场券、记状态；多设备一起响，未接来电才算未读 |
+| [0023](0023-calendar.md) | 日历单独一个模块：时间存 UTC 加时区名，重复只有整个系列，每 30 秒按 next_reminder_at 找到点的提醒 |

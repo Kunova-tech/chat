@@ -279,6 +279,7 @@ export type RealtimeEvent =
   | { type: 'team.updated'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> & ProfileDetails }
+  | { type: 'calendar.changed'; conversationId: null; seq: null; occurredAt: string; data: { eventId: string } }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
   | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }

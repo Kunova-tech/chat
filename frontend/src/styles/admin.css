@@ -87,6 +87,18 @@
   vertical-align: top;
 }
 
+/* 「所有团队」表：表头和人数不换行，每格上下居中，「管理」按钮才和别的格对齐 */
+.teams-table th,
+.teams-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.teams-table td:first-child,
+.teams-table td:nth-child(3) {
+  white-space: normal;
+}
+
 /* 申请：每条一张卡片 */
 .admin-cards {
   display: grid;
@@ -164,4 +176,94 @@
   .admin-table td.admin-actions .btn {
     margin: 0;
   }
+}
+
+/* 管理团队页（teams/ManageTeamPage.tsx，/t/:id/manage）：标题、两个分页、设置里的改名和删除 */
+.manage-page {
+  max-width: 920px;
+}
+
+.manage-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.manage-back:hover {
+  color: var(--mist);
+  text-decoration: none;
+}
+
+.manage-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.manage-head-text {
+  min-width: 0;
+}
+
+.manage-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--iris);
+  color: var(--on-accent);
+  font-size: var(--text-lg, 18px);
+  font-weight: 700;
+}
+
+.manage-meta {
+  margin: 4px 0 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.manage-settings {
+  display: grid;
+  gap: 32px;
+  max-width: 520px;
+}
+
+.manage-rename-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.manage-saved {
+  color: var(--ok);
+  font-size: var(--text-sm);
+}
+
+/* 危险区：红边框，不和改名混在一起 */
+.manage-danger {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--line));
+  border-radius: var(--r-control);
+}
+
+.manage-danger-title {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.manage-danger-text {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.5;
 }

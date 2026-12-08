@@ -1,6 +1,7 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.ConversationAccess;
+import app.chat.conversation.ConversationAccess.ConversationBrief;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -148,6 +149,28 @@ class ConversationRepository implements ConversationAccess {
                 WHERE mine.user_id = :me AND other.user_id IN (:ids)
                 """)
             .param("me", me).param("ids", userIds).query(UUID.class).list());
+    }
+
+    @Override
+    public List<UUID> conversationIdsOf(UUID userId) {
+        return jdbc.sql("SELECT conversation_id FROM conversation_members WHERE user_id = :user")
+            .param("user", userId).query(UUID.class).list();
+    }
+
+    @Override
+    public Map<UUID, ConversationBrief> briefs(Collection<UUID> conversationIds) {
+        var result = new HashMap<UUID, ConversationBrief>();
+        if (conversationIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("SELECT id, type, name, team_id FROM conversations WHERE id IN (:ids)")
+            .param("ids", conversationIds)
+            .query(rs -> {
+                var id = rs.getObject("id", UUID.class);
+                result.put(id, new ConversationBrief(id, rs.getString("type"), rs.getString("name"),
+                    rs.getObject("team_id", UUID.class)));
+            });
+        return result;
     }
 
     @Override

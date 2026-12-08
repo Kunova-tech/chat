@@ -44,6 +44,11 @@ const KNOWN = new Set([
   'application_pending',
   'last_superadmin',
   'calls_unavailable',
+  'event_not_found',
+  'not_organizer',
+  'organizer_cannot_respond',
+  'online_needs_conversation',
+  'invalid_range',
 ])
 
 /** 把接口错误码翻成用户能看懂的一句话 */

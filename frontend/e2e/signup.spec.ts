@@ -17,10 +17,11 @@ test('apply, get approved, set your password from the email link', async ({ brow
   await n.page.getByRole('button', { name: '提交申请' }).click()
   await expect(n.page.getByRole('heading', { name: '申请已提交' })).toBeVisible()
 
-  // 管理员：另一台设备登录，从侧栏进管理后台，按邮箱找到这条申请，批准
+  // 管理员：另一台设备登录，从头像菜单进管理后台，按邮箱找到这条申请，批准
   const admin = await newDevice(browser)
   await signInThroughUi(admin.page, DEV_ADMIN, devAdminPassword())
-  await admin.page.getByRole('link', { name: '管理后台' }).click()
+  await admin.page.getByRole('button', { name: '打开我的菜单' }).click()
+  await admin.page.getByRole('menuitem', { name: '管理后台' }).click()
   await expect(admin.page.getByRole('heading', { name: '管理后台', level: 1 })).toBeVisible()
   const row = admin.page.locator('.admin-card', { hasText: email })
   await expect(row).toBeVisible()
@@ -55,7 +56,8 @@ test('admin adds an employee directly', async ({ browser, request }) => {
   // 管理员：进管理后台的「员工」，点「添加员工」填真名和邮箱
   const admin = await newDevice(browser)
   await signInThroughUi(admin.page, DEV_ADMIN, devAdminPassword())
-  await admin.page.getByRole('link', { name: '管理后台' }).click()
+  await admin.page.getByRole('button', { name: '打开我的菜单' }).click()
+  await admin.page.getByRole('menuitem', { name: '管理后台' }).click()
   await admin.page.getByRole('tab', { name: '员工' }).click()
   await admin.page.getByRole('button', { name: '添加员工' }).click()
   const dialog = admin.page.getByRole('dialog')

@@ -3,6 +3,7 @@ import { AppShell } from './app/AppShell'
 import { RootLayout } from './app/RootLayout'
 import { GuestOnly, HomeRedirect, RequireAuth, RequireSuperadmin } from './app/guards'
 import { AdminPage } from './admin/AdminPage'
+import { CalendarPage } from './calendar/CalendarPage'
 import { ChatHome } from './chat/ChatHome'
 import { ChatsPage } from './chat/ChatsPage'
 import { ConversationPage } from './chat/ConversationPage'
@@ -13,6 +14,7 @@ import { LoginPage } from './auth/LoginPage'
 import { PrivacyPage } from './auth/PrivacyPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { SetPasswordPage } from './auth/SetPasswordPage'
+import { ManageTeamPage } from './teams/ManageTeamPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { TeamsPage } from './teams/TeamsPage'
@@ -44,14 +46,17 @@ export const routes: RouteObject[] = [
           { path: '/chat', element: <ChatsPage /> },
           { path: '/chat/c/:conversationId', element: <ConversationPage /> },
           { path: '/search', element: <SearchPage /> },
-          // 只有手机外框里有（底部「团队」标签），电脑上跳回「聊天」
+          // 「团队」应用：手机是底部「团队」标签的页面；电脑上左边栏是团队列表，这里是还没打开频道时的空白
           { path: '/teams', element: <TeamsPage /> },
+          { path: '/calendar', element: <CalendarPage /> },
           { path: '/more', element: <MorePage /> },
           { path: '/settings/notifications', element: <NotificationsPage /> },
           { path: '/profile', element: <ProfilePage /> },
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },
+          // 管理团队：管理员不一定是成员，所以不走 TeamGate，自己按管理员的团队列表找
+          { path: '/t/:teamId/manage', element: <RequireSuperadmin><ManageTeamPage /></RequireSuperadmin> },
           {
             path: '/t/:teamId',
             element: <TeamGate />,

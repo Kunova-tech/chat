@@ -129,15 +129,22 @@ describe('rail avatar menu', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('adminLinkOnlyForAdmins', async () => {
-    renderAt('/chat', backend(me({ role: 'superadmin' })))
-    expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
-  })
-
-  it('noAdminLinkForEmployees', async () => {
-    renderAt('/chat', backend())
+  it('adminItemOnlyForAdminsAndGoesToAdmin', async () => {
+    const { router } = renderAt('/chat', backend(me({ role: 'superadmin' })))
+    // 竖栏上不再有管理后台的链接，它在头像菜单里（通知后面）
     await screen.findByRole('button', { name: '打开我的菜单' })
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
+    const { menu } = await openMenu()
+    const names = within(menu).getAllByRole('menuitem').map((i) => i.getAttribute('aria-label') ?? i.textContent)
+    expect(names.slice(0, 3)).toEqual(['个人资料', '通知和免打扰', '管理后台'])
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '管理后台' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+  })
+
+  it('noAdminItemForEmployees', async () => {
+    renderAt('/chat', backend())
+    const { menu } = await openMenu()
+    expect(within(menu).queryByRole('menuitem', { name: '管理后台' })).not.toBeInTheDocument()
   })
 
   it('escClosesAndReturnsFocusToTheAvatar', async () => {

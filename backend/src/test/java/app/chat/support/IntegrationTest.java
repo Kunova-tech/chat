@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "chat.files.root=build/test-files", "chat.avatars.root=build/test-avatars",
     "chat.push.key-file=build/test-vapid.properties",
-    "chat.dev-admin.file=build/test-dev-admin.properties"})
+    "chat.dev-admin.file=build/test-dev-admin.properties", "chat.calendar.reminders.enabled=false"})
 @Import(IntegrationTest.Infra.class)
 public abstract class IntegrationTest {
 

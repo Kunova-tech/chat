@@ -76,6 +76,15 @@ function open(seed?: (server: Conversation[]) => void, path = '/t/t1/c/c1') {
 const names = () =>
   Array.from(document.querySelectorAll('.convo-list .convo-name')).map((n) => n.firstChild?.textContent ?? '')
 
+// 电脑上「频道按名字排」在团队名右边的 ⋯ 菜单里：打开看一眼再关掉
+async function expectNoSortItem() {
+  fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+  const menu = await screen.findByRole('menu')
+  expect(within(menu).queryByRole('menuitem', { name: '频道按名字排' })).not.toBeInTheDocument()
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+}
+
 describe('team channels: each person orders their own', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
@@ -87,7 +96,8 @@ describe('team channels: each person orders their own', () => {
     const { fetchMock } = open()
     await screen.findByRole('link', { name: /a-dev/ })
     await waitFor(() => expect(names()).toEqual(['综合', 'a-dev', 'b-design']))
-    expect(screen.queryByRole('button', { name: '按名字排' })).not.toBeInTheDocument()
+    // 还没排过：团队名右边 ⋯ 里没有「频道按名字排」
+    await expectNoSortItem()
 
     fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
@@ -101,11 +111,12 @@ describe('team channels: each person orders their own', () => {
     expect(calls()[0].method).toBe('PUT')
     expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['c3', 'c1', 'c2'] })
 
-    fireEvent.click(await screen.findByRole('button', { name: '按名字排' }))
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '频道按名字排' }))
     await waitFor(() => expect(names()).toEqual(['综合', 'a-dev', 'b-design']))
     await waitFor(() => expect(calls()).toHaveLength(2))
     expect(calls()[1].method).toBe('DELETE')
-    expect(screen.queryByRole('button', { name: '按名字排' })).not.toBeInTheDocument()
+    await expectNoSortItem()
   })
 
   it('shows the saved order; a new channel without a position goes on top', async () => {
@@ -115,7 +126,8 @@ describe('team channels: each person orders their own', () => {
     })
     await screen.findByRole('link', { name: /a-dev/ })
     await waitFor(() => expect(names()).toEqual(['a-dev', 'b-design', '综合']))
-    expect(screen.getByRole('button', { name: '按名字排' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    expect(await screen.findByRole('menuitem', { name: '频道按名字排' })).toBeInTheDocument()
   })
 })
 

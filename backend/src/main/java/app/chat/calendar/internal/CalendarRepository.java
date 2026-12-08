@@ -1,0 +1,205 @@
+package app.chat.calendar.internal;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** calendar_events 和 calendar_attendees 两张表（V29）。 */
+@Repository
+class CalendarRepository {
+
+    record EventRow(UUID id, UUID organizerId, String title, String notes, Instant startsAt, Instant endsAt,
+                    boolean allDay, String timeZone, String recurrence, Integer reminderMinutes, boolean online,
+                    UUID conversationId, Instant nextReminderAt) {
+
+        Series series() {
+            return new Series(startsAt, endsAt, allDay, java.time.ZoneId.of(timeZone), recurrence);
+        }
+    }
+
+    /** invited：组织者明确邀请的；false 是会话成员自己回复时插入的。 */
+    record AttendeeRow(UUID userId, String response, boolean invited) {
+    }
+
+    private static final String COLUMNS = """
+        e.id, e.organizer_id, e.title, e.notes, e.starts_at, e.ends_at, e.all_day, e.time_zone, e.recurrence,
+        e.reminder_minutes, e.online, e.conversation_id, e.next_reminder_at
+        """;
+
+    private final JdbcClient jdbc;
+
+    CalendarRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    Optional<EventRow> find(UUID id) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM calendar_events e WHERE e.id = :id").param("id", id)
+            .query(CalendarRepository::map).optional();
+    }
+
+    void insert(EventRow e) {
+        jdbc.sql("""
+                INSERT INTO calendar_events (id, organizer_id, title, notes, starts_at, ends_at, all_day, time_zone,
+                    recurrence, reminder_minutes, online, conversation_id, next_reminder_at)
+                VALUES (:id, :organizer, :title, :notes, :starts, :ends, :allDay, :zone, :recurrence, :reminder,
+                    :online, :conversation, :next)
+                """)
+            .param("id", e.id()).param("organizer", e.organizerId()).param("title", e.title())
+            .param("notes", e.notes()).param("starts", ts(e.startsAt())).param("ends", ts(e.endsAt()))
+            .param("allDay", e.allDay()).param("zone", e.timeZone()).param("recurrence", e.recurrence())
+            .param("reminder", e.reminderMinutes(), Types.INTEGER).param("online", e.online())
+            .param("conversation", e.conversationId(), Types.OTHER)
+            .param("next", e.nextReminderAt() == null ? null : ts(e.nextReminderAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+            .update();
+    }
+
+    void update(EventRow e) {
+        jdbc.sql("""
+                UPDATE calendar_events SET title = :title, notes = :notes, starts_at = :starts, ends_at = :ends,
+                    all_day = :allDay, time_zone = :zone, recurrence = :recurrence, reminder_minutes = :reminder,
+                    online = :online, conversation_id = :conversation, next_reminder_at = :next, updated_at = now()
+                WHERE id = :id
+                """)
+            .param("id", e.id()).param("title", e.title())
+            .param("notes", e.notes()).param("starts", ts(e.startsAt())).param("ends", ts(e.endsAt()))
+            .param("allDay", e.allDay()).param("zone", e.timeZone()).param("recurrence", e.recurrence())
+            .param("reminder", e.reminderMinutes(), Types.INTEGER).param("online", e.online())
+            .param("conversation", e.conversationId(), Types.OTHER)
+            .param("next", e.nextReminderAt() == null ? null : ts(e.nextReminderAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+            .update();
+    }
+
+    void delete(UUID id) {
+        jdbc.sql("DELETE FROM calendar_events WHERE id = :id").param("id", id).update();
+    }
+
+    /**
+     * 我看得到、和 [from, to) 可能有关的事件：我组织的、明确邀请我的、发给我所在会话的。
+     * 重复的事件只要开始得比 to 早就算（具体哪几次由调用方展开）。
+     */
+    List<EventRow> visibleBetween(UUID me, Collection<UUID> myConversations, Instant from, Instant to) {
+        var viaConversation = myConversations.isEmpty() ? "" : " OR e.conversation_id IN (:convs)";
+        var spec = jdbc.sql("SELECT " + COLUMNS + """
+                 FROM calendar_events e
+                WHERE (e.organizer_id = :me
+                       OR EXISTS (SELECT 1 FROM calendar_attendees a
+                                  WHERE a.event_id = e.id AND a.user_id = :me AND a.invited)
+                """ + viaConversation + """
+                      )
+                  AND e.starts_at < :to
+                  AND (e.recurrence <> 'none' OR e.ends_at > :from)
+                ORDER BY e.starts_at
+                """)
+            .param("me", me).param("from", ts(from)).param("to", ts(to));
+        if (!myConversations.isEmpty()) {
+            spec = spec.param("convs", myConversations);
+        }
+        return spec.query(CalendarRepository::map).list();
+    }
+
+    /** 我是不是被明确邀请的。 */
+    boolean invited(UUID eventId, UUID userId) {
+        return jdbc.sql("SELECT 1 FROM calendar_attendees WHERE event_id = :e AND user_id = :u AND invited")
+            .param("e", eventId).param("u", userId).query(Integer.class).optional().isPresent();
+    }
+
+    Map<UUID, List<AttendeeRow>> attendees(Collection<UUID> eventIds) {
+        var result = new HashMap<UUID, List<AttendeeRow>>();
+        if (eventIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("SELECT event_id, user_id, response, invited FROM calendar_attendees WHERE event_id IN (:ids)")
+            .param("ids", eventIds)
+            .query(rs -> {
+                result.computeIfAbsent(rs.getObject("event_id", UUID.class), k -> new java.util.ArrayList<>())
+                    .add(new AttendeeRow(rs.getObject("user_id", UUID.class), rs.getString("response"),
+                        rs.getBoolean("invited")));
+            });
+        return result;
+    }
+
+    List<AttendeeRow> attendees(UUID eventId) {
+        return attendees(List.of(eventId)).getOrDefault(eventId, List.of());
+    }
+
+    /** 把明确邀请的名单改成 userIds：新的加进去（已经有回复的保留回复，并算作被邀请），不在名单里的邀请删掉。 */
+    void setInvited(UUID eventId, Collection<UUID> userIds) {
+        jdbc.sql("DELETE FROM calendar_attendees WHERE event_id = :e AND invited AND user_id NOT IN (:keep)")
+            .param("e", eventId).param("keep", userIds.isEmpty() ? List.of(new UUID(0, 0)) : userIds).update();
+        for (var userId : userIds) {
+            jdbc.sql("""
+                    INSERT INTO calendar_attendees (event_id, user_id, response, invited)
+                    VALUES (:e, :u, 'pending', true)
+                    ON CONFLICT (event_id, user_id) DO UPDATE SET invited = true
+                    """)
+                .param("e", eventId).param("u", userId).update();
+        }
+    }
+
+    /** 时间改了：所有人的回复回到「待回复」。 */
+    void resetResponses(UUID eventId) {
+        jdbc.sql("UPDATE calendar_attendees SET response = 'pending' WHERE event_id = :e").param("e", eventId).update();
+    }
+
+    /** 换了会话：以前会话成员自己回复留下的行删掉。 */
+    void deleteMemberResponses(UUID eventId) {
+        jdbc.sql("DELETE FROM calendar_attendees WHERE event_id = :e AND NOT invited").param("e", eventId).update();
+    }
+
+    void respond(UUID eventId, UUID userId, String response) {
+        jdbc.sql("""
+                INSERT INTO calendar_attendees (event_id, user_id, response, invited)
+                VALUES (:e, :u, :r, false)
+                ON CONFLICT (event_id, user_id) DO UPDATE SET response = EXCLUDED.response
+                """)
+            .param("e", eventId).param("u", userId).param("r", response).update();
+    }
+
+    /** 到点要提醒的事件，加行锁、跳过别的实例正在处理的（两个实例同时跑也不会发两遍）。 */
+    List<EventRow> lockDue(Instant now, int limit) {
+        return jdbc.sql("SELECT " + COLUMNS + """
+                 FROM calendar_events e
+                WHERE e.next_reminder_at IS NOT NULL AND e.next_reminder_at <= :now
+                ORDER BY e.next_reminder_at
+                LIMIT :limit
+                FOR UPDATE SKIP LOCKED
+                """)
+            .param("now", ts(now)).param("limit", limit).query(CalendarRepository::map).list();
+    }
+
+    void setNextReminder(UUID eventId, Instant next) {
+        jdbc.sql("UPDATE calendar_events SET next_reminder_at = :next WHERE id = :id")
+            .param("id", eventId)
+            .param("next", next == null ? null : ts(next), Types.TIMESTAMP_WITH_TIMEZONE).update();
+    }
+
+    private static OffsetDateTime ts(Instant at) {
+        return OffsetDateTime.ofInstant(at, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        var value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
+    private static EventRow map(ResultSet rs, int row) throws SQLException {
+        int reminderValue = rs.getInt("reminder_minutes");
+        Integer reminder = rs.wasNull() ? null : reminderValue;
+        return new EventRow(rs.getObject("id", UUID.class), rs.getObject("organizer_id", UUID.class),
+            rs.getString("title"), rs.getString("notes"), instant(rs, "starts_at"), instant(rs, "ends_at"),
+            rs.getBoolean("all_day"), rs.getString("time_zone"), rs.getString("recurrence"),
+            reminder, rs.getBoolean("online"), rs.getObject("conversation_id", UUID.class),
+            instant(rs, "next_reminder_at"));
+    }
+}

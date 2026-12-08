@@ -7,7 +7,7 @@ import type { Lang } from '../i18n'
 import { ConvoMenu, type ConvoMenuItem } from '../chat/ConvoMenu'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { Avatar } from '../ui/Avatar'
-import { BellIcon, ChevronRightIcon, LogOutIcon } from '../ui/icons'
+import { BellIcon, ChevronRightIcon, LogOutIcon, ShieldIcon } from '../ui/icons'
 import { LANGS, useChooseLanguage } from '../ui/usePreferences'
 
 const THEMES: Theme[] = ['system', 'dark', 'light']
@@ -57,6 +57,10 @@ export function RailMe() {
       icon: <BellIcon />,
       onSelect: () => navigate('/profile#notifications'),
     },
+    // 管理后台从竖栏挪到这里，只有管理员有
+    ...(me.role === 'superadmin'
+      ? [{ key: 'admin', label: t('admin.open'), icon: <ShieldIcon />, onSelect: () => navigate('/admin') } satisfies ConvoMenuItem]
+      : []),
     ...THEMES.map((value, i): ConvoMenuItem => ({
       key: `theme-${value}`,
       label: t(`profile.themes.${value}`),

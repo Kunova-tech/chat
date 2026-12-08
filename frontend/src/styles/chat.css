@@ -182,7 +182,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-.convo-back {
+.convo-head .convo-back {
   display: none;
 }
 
@@ -729,7 +729,7 @@
 }
 
 @media (max-width: 760px) {
-  .convo-back {
+  .convo-head .convo-back {
     display: grid;
   }
 

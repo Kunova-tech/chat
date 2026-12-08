@@ -15,6 +15,7 @@ import {
   type PresenceMap,
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
+import { calendarKey } from '../api/calendar'
 import { callKey } from '../api/calls'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
@@ -124,6 +125,8 @@ export function resync(queryClient: QueryClient) {
   // 通话事件不补发：进行中的通话缓存清掉重拉（打开着的会话会重新问服务器，会话列表的电话图标等下一次 call.updated），
   // 来电先收起来，免得漏了停响事件以后一直响
   void queryClient.resetQueries({ queryKey: ['call'] })
+  // 断线期间日历可能有变化
+  void queryClient.invalidateQueries({ queryKey: calendarKey })
   useCallStore.getState().clearIncoming()
   void queryClient.invalidateQueries({
     predicate: (q) =>
@@ -274,6 +277,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchMember(queryClient, meId, { displayName: event.data.displayName, avatarUrl: event.data.avatarUrl }, detailsOf(event.data))
       return
     }
+    case 'calendar.changed':
+      // 日历事件建了、改了、取消了，或者有人回复了：当前看的那段重新拉（见 docs/events.md）
+      void queryClient.invalidateQueries({ queryKey: calendarKey })
+      return
     case 'notification': {
       // 只有桌面版处理：浏览器里由 service worker 的推送负责。正在看这个窗口时不弹
       const bridge = desktop

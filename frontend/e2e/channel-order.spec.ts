@@ -27,7 +27,8 @@ test('channels can be reordered by dragging, only for me; reload keeps it, Sort 
   const stamp = Date.now()
   const leader = await newEmployee(request, `排频道 ${stamp}`)
   const member = await newEmployee(request, `看频道 ${stamp}`)
-  const teamId = await adminCreatesTeam(`排序组 ${stamp}`, [leader.id, member.id], [leader.id])
+  const teamName = `排序组 ${stamp}`
+  const teamId = await adminCreatesTeam(teamName, [leader.id, member.id], [leader.id])
 
   // 负责人建两个频道：默认顺序是「综合」在前，然后 a-dev、b-design
   const api = await apiDevice()
@@ -41,9 +42,17 @@ test('channels can be reordered by dragging, only for me; reload keeps it, Sort 
 
   const list = page.getByRole('region', { name: '频道' }).getByRole('listitem')
   const item = (name: string) => list.filter({ hasText: name })
-  const sortByName = page.getByRole('button', { name: '按名字排' })
+  // 电脑上「频道按名字排」在团队名右边的 ⋯ 菜单里：打开看有没有，再关掉
+  const sortItem = page.getByRole('menuitem', { name: '频道按名字排' })
+  const teamMore = page.getByRole('button', { name: `「${teamName}」的更多操作` })
+  const hasSortItem = async (expected: boolean) => {
+    await teamMore.click()
+    await expect(sortItem).toHaveCount(expected ? 1 : 0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+  }
   await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
-  await expect(sortByName).toHaveCount(0)
+  await hasSortItem(false)
 
   // 把最下面的 b-design 拖到最上面：拿着的时候上面两个往下让开
   await dragAbove(page, item('b-design'), item('综合'), async () => {
@@ -52,7 +61,7 @@ test('channels can be reordered by dragging, only for me; reload keeps it, Sort 
     await shot(page, 'channels-dragging')
   })
   await expect(list).toHaveText([/b-design/, /综合/, /a-dev/])
-  await expect(sortByName).toBeVisible()
+  await hasSortItem(true)
   await shot(page, 'channels-manual')
 
   await page.reload()
@@ -65,10 +74,11 @@ test('channels can be reordered by dragging, only for me; reload keeps it, Sort 
   await expect(other.page.getByRole('region', { name: '频道' }).getByRole('listitem').first()).toHaveText(/综合/)
   await other.context.close()
 
-  // 按名字排：回到默认顺序，按钮不见了，刷新也一样
-  await sortByName.click()
+  // 按名字排：回到默认顺序，菜单里这一项不见了，刷新也一样
+  await teamMore.click()
+  await sortItem.click()
   await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
-  await expect(sortByName).toHaveCount(0)
+  await hasSortItem(false)
   await page.reload()
   await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
 

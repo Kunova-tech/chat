@@ -17,13 +17,14 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   - identity：账号、申请、管理后台、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
+    calendar：日历事件、邀请回复、提醒（ADR-0023）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
     call：音视频通话（ADR-0022）：`CallService` 管状态，`LiveKitTokens` 发入场券、验 webhook，音视频走自己搭的 LiveKit，前端在 `frontend/src/calls/`。
     LiveKit 三项配置（`LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`）没填时发起、加入通话回 503 `calls_unavailable`，别的功能不受影响；
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
-- 前端：`frontend/src/` 按功能分（auth、teams、chat、profile、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
-  手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 更多」、头像菜单），
+- 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
+  聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
+  手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
   PWA 的 PNG 图标由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。

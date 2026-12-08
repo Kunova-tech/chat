@@ -1,19 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
-import { useMe } from '../api/account'
 import { useTeams } from '../api/teams'
 import type { Team } from '../api/types'
-import { teamInitials } from '../lib/format'
 import { CallView } from '../calls/CallView'
 import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
-import { ChatList, ConversationList } from '../chat/ConversationList'
+import { ChatList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
-import { ChatIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { CalendarIcon, ChatIcon, SearchIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
+import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
@@ -27,13 +26,16 @@ import '../styles/app.css'
 import '../styles/chat.css'
 
 /**
- * 进入应用后的布局（和 Teams 一样）：最左边一栏是「聊天」和我所在的团队，中间是聊天列表或团队的频道，右边是内容。
+ * 进入应用后的布局（和 Teams 一样）：最左边一栏是一列应用（聊天、团队、日历），中间是聊天列表或团队列表（点开是频道），右边是内容。
  * 个人资料、管理后台、搜索这些页面没有中间那一栏
  */
 export function AppShell() {
   const { t } = useTranslation()
   const { teamId } = useParams()
   const inChats = useMatch('/chat/*') !== null
+  // 「团队」应用：/teams 和 /t/:teamId/* 都算
+  const inTeams = useMatch('/teams') !== null || teamId !== undefined
+  const inCalendar = useMatch('/calendar') !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -57,7 +59,7 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
 
-  const hasSidebar = inChats || current !== undefined
+  const hasSidebar = inChats || inTeams
   return (
     <>
       {mobile ? (
@@ -65,9 +67,9 @@ export function AppShell() {
         <MobileShell teams={teams.data ?? []} current={current} />
       ) : (
         <div className={`app${hasSidebar ? '' : ' app-no-team'}`}>
-          <Rail teams={teams.data ?? []} currentId={teamId} inChats={inChats} />
+          <Rail teams={teams.data ?? []} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
           {inChats && <ChatsSidebar />}
-          {current && <TeamSidebar team={current} />}
+          {inTeams && <TeamsSidebar />}
           <main className="app-main" id="main">
             <UpdateBanner />
             <ConnectionBanner />
@@ -76,7 +78,7 @@ export function AppShell() {
           </main>
           <IncomingCall />
           <span className="visually-hidden" aria-live="polite">
-            {current?.name ?? (inChats ? t('chats.title') : '')}
+            {current?.name ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : '')}
           </span>
         </div>
       )}
@@ -86,66 +88,57 @@ export function AppShell() {
   )
 }
 
-function Rail({ teams, currentId, inChats }: { teams: Team[]; currentId?: string; inChats: boolean }) {
+interface RailApp {
+  key: string
+  to: string
+  label: string
+  icon: ReactNode
+  current: boolean
+  unread: number
+}
+
+function Rail({ teams, inChats, inTeams, inCalendar }: { teams: Team[]; inChats: boolean; inTeams: boolean; inCalendar: boolean }) {
   const { t } = useTranslation()
-  const me = useMe()
-  const onAdmin = useMatch('/admin') !== null
   const unread = useRailUnread(teams)
-  const isAdmin = me.data?.role === 'superadmin'
+  // 竖栏上的一列应用
+  const apps: RailApp[] = [
+    { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
+    {
+      key: 'teams',
+      to: '/teams',
+      label: t('teams.title'),
+      icon: <UsersIcon />,
+      current: inTeams,
+      unread: Object.values(unread.teams).reduce((sum, n) => sum + n, 0),
+    },
+    { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
+  ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
       <Link to="/" className="rail-logo" aria-label={t('app.name')}>
         <LogoMark size={30} />
       </Link>
-      <Link
-        to="/chat"
-        className={`rail-tile rail-chats${inChats ? ' is-current' : ''}`}
-        aria-current={inChats ? 'page' : undefined}
-        title={t('chats.title')}
-        aria-label={unread.chats ? `${t('chats.title')}${t('chat.unreadSuffix')}` : undefined}
-      >
-        <ChatIcon />
-        <span className="rail-tile-label">{t('chats.title')}</span>
-        <RailBadge count={unread.chats} />
-      </Link>
-      <ul className="rail-teams" aria-label={t('teams.myTeams')}>
-        {teams.map((team) => (
-          <li key={team.id}>
+      <ul className="rail-apps">
+        {apps.map((app) => (
+          <li key={app.key}>
             <Link
-              to={`/t/${team.id}`}
-              className={`rail-tile${team.id === currentId ? ' is-current' : ''}`}
-              aria-current={team.id === currentId ? 'page' : undefined}
-              aria-label={unread.teams[team.id] ? `${team.name}${t('chat.unreadSuffix')}` : team.name}
-              title={team.name}
+              to={app.to}
+              className={`rail-tile${app.current ? ' is-current' : ''}`}
+              aria-current={app.current ? 'page' : undefined}
+              title={app.label}
+              aria-label={app.unread ? `${app.label}${t('chat.unreadSuffix')}` : undefined}
             >
-              {teamInitials(team.name)}
-              <RailBadge count={unread.teams[team.id] ?? 0} />
+              {app.icon}
+              <span className="rail-tile-label">{app.label}</span>
+              <RailBadge count={app.unread} />
             </Link>
           </li>
         ))}
-        {isAdmin && (
-          <li>
-            <Link to="/admin?tab=teams" className="rail-tile rail-add" title={t('teams.manage')} aria-label={t('teams.manage')}>
-              <UsersIcon />
-            </Link>
-          </li>
-        )}
       </ul>
       <div className="rail-bottom">
         {!hasDesktopTitleBar && (
           <Link to="/search" className="icon-button" title={`${t('search.title')} (Ctrl+K)`} aria-label={t('search.title')}>
             <SearchIcon />
-          </Link>
-        )}
-        {isAdmin && (
-          <Link
-            to="/admin"
-            className="icon-button"
-            title={t('admin.open')}
-            aria-label={t('admin.open')}
-            aria-current={onAdmin ? 'page' : undefined}
-          >
-            <ShieldIcon />
           </Link>
         )}
         <RailMe />
@@ -158,8 +151,9 @@ function Rail({ teams, currentId, inChats }: { teams: Team[]; currentId?: string
 function TeamTabs({ team }: { team: Team }) {
   const { t } = useTranslation()
   const inConversation = useMatch('/t/:teamId/c/:conversationId')
+  const managing = useMatch('/t/:teamId/manage')
   const base = `/t/${team.id}`
-  if (inConversation) return null
+  if (inConversation || managing) return null
   return (
     <nav className="team-tabs" aria-label={team.name}>
       <NavLink to={base} end>
@@ -167,28 +161,6 @@ function TeamTabs({ team }: { team: Team }) {
       </NavLink>
       <NavLink to={`${base}/members`}>{t('teams.nav.members')}</NavLink>
     </nav>
-  )
-}
-
-/** 团队的侧栏：只有频道和成员 */
-function TeamSidebar({ team }: { team: Team }) {
-  const { t } = useTranslation()
-  return (
-    <aside className="sidebar">
-      <div className="sidebar-head">
-        <h1 className="sidebar-team">{team.name}</h1>
-        <p className="sidebar-meta">
-          {t('teams.sidebarMeta', { role: t(`teams.role.${team.role ?? 'member'}`), count: team.memberCount })}
-        </p>
-      </div>
-      <nav className="sidebar-nav" aria-label={team.name}>
-        <NavLink to={`/t/${team.id}/members`} className="nav-item">
-          <UsersIcon />
-          {t('teams.nav.members')}
-        </NavLink>
-      </nav>
-      <ConversationList team={team} />
-    </aside>
   )
 }
 

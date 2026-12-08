@@ -59,6 +59,7 @@
 | `call.updated` | 通话开始、有人进来或离开（还没结束） | 会话所有成员 | 有 / 无 | ActiveCall（同 openapi）：`callId`、`conversationId`、`kind`、`startedBy`、`startedAt`、`participantIds`（现在在里面的人） |
 | `call.stopRinging` | 某些人不用再响了 | 那些人的所有设备 | 有 / 无 | `{ "callId": "…", "reason": "elsewhere" }`，reason 见下 |
 | `call.ended` | 通话结束（私聊接通后一方离开就结束，小群、会议是最后一个人离开） | 会话所有成员 | 有 / 无 | `{ "callId": "…" }` |
+| `calendar.changed` | 日历事件建了、改了、取消了，或者有人回复了参加 / 不参加（提交后才发） | 事件牵涉的人：组织者、明确邀请的人、会话成员（改的时候还包括被去掉的人和换会话前的成员）；回复时频道只告诉组织者、被邀请的人和回复的人，聊天、小群告诉所有成员 | 无 / 无 | `{ "eventId": "…" }`：只说哪个事件变了，前端重新拉当前看的那段（`GET /api/calendar/events`）；取消了的事件拉回来就没有了 |
 
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。
 
@@ -139,6 +140,27 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   （替换还没送达的来电）；外壳收起这个 callId 的来电界面，已经收起的忽略。
 
 推送服务说 token 没了（FCM 的 UNREGISTERED）时删掉这台设备。日志只记状态码，不记 token 和内容（ADR-0011）。
+
+### 日历提醒
+
+日历事件到点前（`reminderMinutes`）按浏览器推送、安卓推送和桌面版 `notification` 事件三条路发出，规则和新消息一样：免打扰时间里不发，
+停用的账号不发，回复了「不参加」的人不发（ADR-0023）。内容（浏览器推送是加密的 JSON，安卓的 data 全是字符串并加 `type=message`，
+桌面版 `notification` 事件的 `data`，`conversationId` 为空）：
+
+```json
+{
+  "title": "事件标题",
+  "body": "15 分钟后开始",
+  "url": "/calendar?event={eventId}",
+  "tag": "calendar-{eventId}",
+  "eventId": "…",
+  "startsAt": "2026-12-09T07:00:00Z"
+}
+```
+
+- `body` 按收件人的语言：「现在开始 / N 分钟后开始 / 1 小时后开始 / 1 天后开始」，全天事件准时和提前一天是「今天的全天事件 / 明天的全天事件」。
+- `startsAt` 是这一次（重复事件里的某一次）的开始时间。点通知打开 `url`。
+- 提醒晚了超过 10 分钟（服务停过）就不发了。
 
 ### 桌面版用 `notification` 事件
 

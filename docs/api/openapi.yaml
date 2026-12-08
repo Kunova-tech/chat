@@ -60,6 +60,11 @@ tags:
       私聊、小群发起时其他成员响铃；频道里发起就是开会，不响铃。一个会话同时只有一个进行中的通话，最多 20 人。
       权限和会话一样：不是成员 404 conversation_not_found，频道所在团队的成员只是没进这个频道 403 not_member。
       状态变化经 WebSocket 推送（docs/events.md 的 call.*），结束后会话里多一条通话记录消息（Message.call）。
+  - name: calendar
+    description: |
+      日历（ADR-0023）：提醒、会议邀请、重复事件。时间存 UTC，每个事件带浏览器的时区名（重复和全天按它算）。
+      谁看得到：组织者、明确邀请的人、事件所属会话（频道、聊天）的现任成员，别人一律 404 event_not_found；
+      看得到但不是组织者去改、取消是 403 not_organizer。变化经 WebSocket 推 calendar.changed（docs/events.md），到点提醒走通知。
 
 paths:
   /actuator/health:
@@ -1788,6 +1793,104 @@ paths:
         "403": { description: not_member }
         "404": { description: "call_not_found / conversation_not_found" }
 
+  /api/calendar/events:
+    get:
+      tags: [calendar]
+      summary: |
+        我看得到的、在 [from, to) 里的事件，重复的展开成一次一次（同一个 eventId 出现多次，start / end 是那一次的），按开始时间排。
+        from 和 to 相差最多 62 天
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CalendarEvent" }
+        "400": { description: "invalid_range：to 不晚于 from 或相差超过 62 天" }
+    post:
+      tags: [calendar]
+      summary: |
+        新建事件。attendeeIds 必须是在职同事（不含自己，写了会忽略）；conversationId 的会话我必须是成员（不是成员或会话不存在都回 404 event_not_found）；
+        online 为 true 必须带 conversationId
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalendarEventRequest" }
+      responses:
+        "201":
+          description: 已建（start / end 是第一次）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarEvent" }
+        "400": { description: "validation_failed（fields 里是字段名 -> required / length / invalid / before_start / too_long / not_whole_day / out_of_range / unknown_user / too_many）；online_needs_conversation" }
+        "404": { description: "event_not_found：conversationId 不存在或我不在里面" }
+
+  /api/calendar/events/{eventId}:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    get:
+      tags: [calendar]
+      summary: 一个事件（整个系列，start / end 是第一次）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarEvent" }
+        "404": { description: event_not_found（不存在，或我看不到） }
+    put:
+      tags: [calendar]
+      summary: |
+        修改，只有组织者。改的是整个系列。时间、时区、重复规则改了，所有人的回复回到 pending；换了会话，
+        以前会话成员自己的回复清掉。被从邀请名单里去掉的人（不在会话里的话）看不到它了
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalendarEventRequest" }
+      responses:
+        "200":
+          description: 已改
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarEvent" }
+        "400": { description: 同新建 }
+        "403": { description: "not_organizer：看得到但不是组织者" }
+        "404": { description: event_not_found }
+    delete:
+      tags: [calendar]
+      summary: 取消，只有组织者。整个系列都没了
+      responses:
+        "204": { description: 已取消 }
+        "403": { description: not_organizer }
+        "404": { description: event_not_found }
+
+  /api/calendar/events/{eventId}/response:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    put:
+      tags: [calendar]
+      summary: |
+        回复参加或不参加（可以再改）。看得到的人都能回复，包括只是会话成员、没被明确邀请的（第一次回复时记下）。
+        不参加的人收不到到点提醒
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response]
+              properties:
+                response: { type: string, enum: [accepted, declined] }
+      responses:
+        "204": { description: 已记下 }
+        "400": { description: validation_failed（response 不是 accepted / declined） }
+        "403": { description: "organizer_cannot_respond：组织者不回复自己的事件" }
+        "404": { description: event_not_found }
+
   /api/livekit/webhook:
     post:
       tags: [calls]
@@ -1812,6 +1915,7 @@ components:
     AttachmentId: { name: attachmentId, in: path, required: true, schema: { type: string, format: uuid } }
     TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
     CallId: { name: callId, in: path, required: true, schema: { type: string, format: uuid } }
+    EventId: { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
     ApplicationId:
       name: applicationId
       in: path
@@ -2296,6 +2400,65 @@ components:
       type: object
       properties:
         kind: { type: string, enum: [voice, video], description: 私聊、小群必填；频道里不看 }
+
+    CalendarEventRequest:
+      type: object
+      required: [title, start, end, timeZone]
+      properties:
+        title: { type: string, description: 去掉首尾空白后 1–200 个字 }
+        notes: { type: string, description: 最多 4000 个字 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time, description: 必须晚于 start；最长 14 天 }
+        allDay: { type: boolean, default: false, description: 为 true 时 start、end 都必须是 timeZone 里的 0 点（end 是最后一天的下一天） }
+        timeZone: { type: string, description: IANA 时区名，如 Asia/Shanghai；重复和全天按它算 }
+        recurrence: { type: string, enum: [none, daily, weekdays, weekly, monthly], default: none, description: weekdays 是当地周一到周五；monthly 是每月同一天，没有这一天的月份跳过；只有整个系列，没有结束日期和单次例外 }
+        reminderMinutes: { type: integer, nullable: true, enum: [0, 5, 15, 30, 60, 1440], description: 为空不提醒，0 准时，其余是提前多少分钟 }
+        online: { type: boolean, default: false, description: 为 true 必须带 conversationId，通话在那个会话里开（ADR-0022） }
+        conversationId: { type: string, format: uuid, nullable: true, description: 给哪个频道、聊天的事件，里面的成员都看得到 }
+        attendeeIds: { type: array, items: { type: string, format: uuid }, description: 明确邀请的人，最多 200 }
+
+    CalendarEvent:
+      type: object
+      required: [eventId, start, end, allDay, title, notes, timeZone, recurrence, reminderMinutes, online, conversation, organizer, attendees, myResponse, canEdit]
+      properties:
+        eventId: { type: string, format: uuid }
+        start: { type: string, format: date-time, description: 列表里是这一次的开始；按 id 查是第一次 }
+        end: { type: string, format: date-time }
+        allDay: { type: boolean }
+        title: { type: string }
+        notes: { type: string }
+        timeZone: { type: string }
+        recurrence: { type: string, enum: [none, daily, weekdays, weekly, monthly] }
+        reminderMinutes: { type: integer, nullable: true }
+        online: { type: boolean }
+        conversation:
+          type: object
+          nullable: true
+          required: [id, kind]
+          properties:
+            id: { type: string, format: uuid }
+            kind: { type: string, enum: [channel, group, dm] }
+            title: { type: string, nullable: true, description: 频道和小群的名字，私聊没有 }
+            teamId: { type: string, format: uuid, nullable: true, description: 只有频道有 }
+        organizer:
+          type: object
+          required: [id, displayName]
+          properties:
+            id: { type: string, format: uuid }
+            displayName: { type: string }
+        attendees:
+          type: array
+          description: |
+            明确邀请的人、回复过的人；私聊和小群里没回复的成员也列出来（pending）。频道里只列邀请的和回复过的。不含组织者
+          items:
+            type: object
+            required: [userId, displayName, response]
+            properties:
+              userId: { type: string, format: uuid }
+              displayName: { type: string }
+              response: { type: string, enum: [pending, accepted, declined] }
+        myResponse: { type: string, enum: [organizer, pending, accepted, declined] }
+        canEdit: { type: boolean, description: 是不是组织者 }
 
     JoinInfo:
       type: object

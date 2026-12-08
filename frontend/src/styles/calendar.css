@@ -1,0 +1,520 @@
+/* 日历（calendar/）：电脑上的周视图和日视图、新建和详情弹窗。手机上的样子在 mobile.css 里。颜色都用 tokens.css 的变量，深浅色自动跟着变 */
+
+.cal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 顶部：今天、‹ ›、日期范围、日 / 周、新建 */
+.cal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-step {
+  display: flex;
+  gap: 2px;
+}
+
+.cal-range {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.cal-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+}
+
+.cal-toggle-btn {
+  min-width: 44px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.cal-toggle-btn.is-on {
+  background: var(--violet-soft);
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.cal-status {
+  margin: 12px 20px;
+  color: var(--slate);
+}
+
+/* 网格：上面一排日期（和全天事件）粘在顶上，下面 0–24 点往下滚 */
+.cal-grid {
+  --hour: 48px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+.cal-grid-head,
+.cal-grid-body {
+  display: grid;
+  grid-template-columns: 56px repeat(var(--cal-days), minmax(0, 1fr));
+}
+
+.cal-grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--night);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.cal-gutter {
+  position: relative;
+}
+
+.cal-day-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0;
+  border-left: 1px solid var(--line);
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.cal-day-num {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--mist);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.cal-day-head.is-today {
+  color: var(--violet);
+}
+
+.cal-day-head.is-today .cal-day-num {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+
+.cal-allday-label {
+  padding: 6px 8px 0 0;
+  text-align: right;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.cal-allday-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 3px 6px;
+  border-left: 1px solid var(--line);
+}
+
+.cal-chip {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cal-grid-body {
+  position: relative;
+}
+
+.cal-hours {
+  position: relative;
+}
+
+.cal-hour {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-col {
+  position: relative;
+  border-left: 1px solid var(--line);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--hour) - 1px),
+    var(--line) calc(var(--hour) - 1px),
+    var(--line) var(--hour)
+  );
+  cursor: cell;
+}
+
+.cal-col.is-today {
+  background-color: var(--violet-soft);
+}
+
+/* 现在：红线，左边一个小圆点 */
+.cal-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--danger);
+  pointer-events: none;
+}
+
+.cal-now::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* 事件的样子：灰是自己的提醒，实心紫是我组织的或已参加的，虚线是还没回复的邀请，淡了并划掉的是不参加 */
+.cal-tone-solid {
+  background: var(--violet);
+  border-color: var(--violet);
+  color: var(--on-accent);
+}
+
+.cal-tone-personal {
+  background: color-mix(in srgb, var(--slate) 26%, var(--deep));
+  border-color: transparent;
+  color: var(--mist);
+}
+
+.cal-tone-pending {
+  background: var(--violet-soft);
+  border: 1.5px dashed var(--violet);
+  color: var(--mist);
+}
+
+.cal-tone-declined {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--slate);
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.cal-ev {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: var(--text-xs);
+  cursor: default;
+}
+
+.cal-ev.cal-tone-pending {
+  padding: 1px 5px;
+}
+
+.cal-ev.is-short {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.cal-ev-open {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: inherit;
+  cursor: pointer;
+}
+
+.is-short .cal-ev-open,
+.is-compact .cal-ev-open {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-ev-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-ev-time {
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.cal-ev-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.cal-respond {
+  display: flex;
+  gap: 8px;
+}
+
+.cal-respond.is-compact {
+  gap: 4px;
+}
+
+.cal-respond.is-compact .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+}
+
+.cal-join {
+  gap: 4px;
+}
+
+.cal-join.is-compact {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--text-xs);
+}
+
+/* 在紫色方块上，「加入」要反过来（白底紫字），不然和方块一个颜色 */
+.cal-tone-solid .cal-join {
+  background: var(--on-accent);
+  color: var(--iris);
+}
+
+/* 弹窗 */
+.dialog.cal-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+/* 表单长，按钮条粘在弹窗底部，不用滚到最下面才找得到「保存」 */
+.cal-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 24px -28px -28px;
+  padding: 14px 28px;
+  border-top: 1px solid var(--line);
+  background: var(--deep);
+}
+
+.cal-form {
+  display: grid;
+  gap: 14px;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.cal-invite {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cal-invite .pick-chips {
+  margin-top: 0;
+}
+
+.cal-results {
+  margin-top: 0;
+  max-height: 180px;
+}
+
+.input.cal-notes {
+  height: auto;
+  min-height: 84px;
+  padding: 10px 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.cal-facts {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.cal-facts dt {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.cal-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-fact-sub {
+  display: block;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.cal-notes-text {
+  white-space: pre-wrap;
+}
+
+.cal-attendees {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-attendees li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cal-response {
+  flex-shrink: 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.cal-response-accepted {
+  color: var(--ok);
+}
+
+.cal-response-declined {
+  color: var(--danger);
+}
+
+/* 手机上的日程列表 */
+.cal-agenda {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0 8px;
+}
+
+.cal-agenda-heading {
+  margin: 0;
+  padding: 14px 16px 6px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.cal-agenda-day ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.cal-agenda-item {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+.cal-agenda-item.cal-tone-pending {
+  padding: 9px 11px;
+}
+
+.cal-agenda-open {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: inherit;
+  cursor: pointer;
+}
+
+.cal-agenda-time {
+  font-size: var(--text-xs);
+  opacity: 0.85;
+}
+
+.cal-agenda-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cal-agenda-meta {
+  font-size: var(--text-xs);
+  opacity: 0.85;
+}
+
+.cal-agenda-actions:empty {
+  display: none;
+}
+
+.cal-agenda-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.cal-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 96px;
+}
+
+.cal-missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

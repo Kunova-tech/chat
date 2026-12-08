@@ -1,6 +1,8 @@
 package app.chat.conversation;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,4 +28,14 @@ public interface ConversationAccess {
 
     /** 会话的所有成员（先加入的在前）。通话模块用它决定给谁响铃、把通话状态推给谁。 */
     List<UUID> memberIds(UUID conversationId);
+
+    /** 他所在的所有会话 id（日历用它找「发给这些频道、聊天」的事件）。 */
+    List<UUID> conversationIdsOf(UUID userId);
+
+    /** 会话的基本信息：类型、名字（私聊没有）、所在团队（聊天没有）。不存在的会话不在结果里。 */
+    Map<UUID, ConversationBrief> briefs(Collection<UUID> conversationIds);
+
+    /** type 是 channel / group / dm；name 私聊为 null，小群可能为 null；teamId 只有频道有。 */
+    record ConversationBrief(UUID id, String type, String name, UUID teamId) {
+    }
 }

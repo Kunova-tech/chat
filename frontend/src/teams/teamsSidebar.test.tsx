@@ -1,0 +1,157 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation, Me, Team } from '../api/types'
+import i18n from '../i18n'
+import { stubViewport } from '../test/media'
+import { renderAt } from '../test/render'
+
+// 电脑「团队」应用：左边栏是我所有的团队（点开是频道），⋯ 菜单，管理员的「创建团队」
+
+const me = (patch: Partial<Me> = {}): Me => ({
+  id: 'u1',
+  email: 'ana@kunzz.example',
+  displayName: 'Ana',
+  companyName: 'Kunzz',
+  role: 'employee',
+  locale: 'zh-CN',
+  theme: 'system',
+  policyAccepted: true,
+  avatarUrl: null,
+  ...patch,
+})
+
+const channel = (patch: Partial<Conversation>): Conversation => ({
+  id: 'x',
+  teamId: 't1',
+  type: 'channel',
+  name: 'General',
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 0,
+  lastReadSeq: 0,
+  unreadCount: 0,
+  lastMessageAt: null,
+  memberIds: ['u1'],
+  mentionCount: 0,
+  pinned: false,
+  pinPosition: null,
+  recentPosition: null,
+  notifyLevel: 'all',
+  postPolicy: 'everyone',
+  ...patch,
+})
+
+const it1: Team = { id: 't1', name: 'IT', role: 'member', memberCount: 2 }
+const sales: Team = { id: 't2', name: 'Sales', role: 'member', memberCount: 3 }
+const channels: Record<string, Conversation[]> = {
+  t1: [channel({ id: 'c1', name: 'General', isDefault: true })],
+  t2: [channel({ id: 'c9', teamId: 't2', name: 'Leads', isDefault: true, unreadCount: 2 })],
+}
+
+function backend(opts: { who?: Me; teams?: Team[]; onCreate?: () => Team } = {}) {
+  const teams = opts.teams ?? [it1, sales]
+  return (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (url === '/api/me') return { status: 200, body: opts.who ?? me() }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams' && method === 'POST') return { status: 201, body: opts.onCreate?.() }
+    if (url === '/api/teams') return { status: 200, body: teams }
+    if (url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
+    const conv = /^\/api\/teams\/([^/]+)\/conversations/.exec(url)
+    if (conv) return { status: 200, body: channels[conv[1]] ?? [] }
+    if (/^\/api\/teams\/[^/]+\/members/.test(url)) return { status: 200, body: [] }
+    if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+}
+
+beforeEach(async () => {
+  stubViewport(false)
+  await i18n.changeLanguage('zh')
+  localStorage.clear()
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('desktop teams app', () => {
+  it('listsEveryTeamAndExpandsOnClick', async () => {
+    renderAt('/teams', backend())
+    // 有未读的 Sales 一开始展开，IT 收起
+    expect(await screen.findByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
+    const itToggle = screen.getByRole('button', { name: /^IT/, expanded: false })
+    expect(screen.queryByRole('link', { name: /General/ })).not.toBeInTheDocument()
+    fireEvent.click(itToggle)
+    expect(await screen.findByRole('link', { name: /General/ })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('chat:mobile:open-teams')!)).toEqual(expect.arrayContaining(['t1', 't2']))
+    fireEvent.click(screen.getByRole('button', { name: /^IT/, expanded: true }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: /General/ })).not.toBeInTheDocument())
+  })
+
+  it('theTeamInTheAddressIsAlwaysExpanded', async () => {
+    renderAt('/t/t1/c/c1', backend())
+    const toggle = await screen.findByRole('button', { name: /^IT/, expanded: true })
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+  })
+
+  it('employeeMenuHasMembersAndBrowseOnly', async () => {
+    const { router } = renderAt('/teams', backend({ teams: [it1] }))
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    const menu = await screen.findByRole('menu', { name: '「IT」的更多操作' })
+    expect(within(menu).getByRole('menuitem', { name: '浏览频道' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '新建频道' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '管理团队' })).not.toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '成员' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1/members'))
+  })
+
+  it('adminSeesCreateChannelAndManageTeam', async () => {
+    const { router } = renderAt('/teams', backend({ who: me({ role: 'superadmin' }), teams: [{ ...it1, role: 'admin' }] }))
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '新建频道' })).toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '管理团队' }))
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/t/t1/manage'))
+  })
+
+  it('createTeamButtonIsNotShownToEmployees', async () => {
+    renderAt('/teams', backend({ teams: [it1] }))
+    await screen.findByRole('button', { name: /^IT/ })
+    expect(screen.queryByRole('button', { name: /创建团队/ })).not.toBeInTheDocument()
+  })
+
+  it('adminCreatesATeamAndLandsInIt', async () => {
+    const created: Team = { id: 't3', name: 'Ops', role: 'admin', memberCount: 1 }
+    const { router, fetchMock } = renderAt(
+      '/teams',
+      backend({ who: me({ role: 'superadmin' }), teams: [it1], onCreate: () => created }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /创建团队/ }))
+    fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: 'Ops' } })
+    fireEvent.submit(screen.getByLabelText('团队名').closest('form')!)
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/teams' && init?.method === 'POST')).toBe(true),
+    )
+    // 管理员建了团队不会自动进去：直接去它的管理页加人，不去 /t/t3（那里会把非成员送回聊天）
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t3/manage'))
+  })
+
+  it('adminInNoTeamSeesAnExplanationAndCreate', async () => {
+    renderAt('/teams', backend({ who: me({ role: 'superadmin' }), teams: [] }))
+    expect(await screen.findByText(/你还不在任何团队里/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /创建团队/ })).toBeInTheDocument()
+  })
+
+  it('employeeInNoTeamSeesTheOldExplanation', async () => {
+    renderAt('/teams', backend({ teams: [] }))
+    expect(await screen.findByText('团队由管理员建，加进去后会出现在这里。')).toBeInTheDocument()
+  })
+
+  it('teamsPageDoesNotRedirectOnDesktop', async () => {
+    const { router } = renderAt('/teams', backend())
+    expect(await screen.findByText('在左边选一个频道')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/teams')
+  })
+})

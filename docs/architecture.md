@@ -22,6 +22,7 @@
 | identity | 账号、新人申请和直接添加、管理后台、邮箱登录、设密码链接、登录会话、隐私同意（只有 kunzz 一家公司，ADR-0018） |
 | team | 团队、成员、角色（admin 即负责人 / member），团队只能管理员建、管（ADR-0019） |
 | conversation | 会话（频道属于团队；私聊和小群不属于团队）、消息、seq、引用回复、表情、未读、@提及；`/api/chats`、`/api/users?ids` |
+| calendar | 日历事件（提醒、会议邀请、重复）、回复、到点提醒的定时任务（ADR-0023） |
 | file | 文件存储接口（FileStorage，第一版存硬盘）、附件、缩略图 |
 | search | 消息和文件名搜索（pg_trgm），只读 SQL |
 | realtime | WebSocket 推送、在线状态 |

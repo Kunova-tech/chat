@@ -228,9 +228,11 @@ describe('admin console', () => {
     expect(first.fetchMock).toBeDefined()
   })
 
-  it('rail shows admin to admins', async () => {
-    renderAt('/profile', backend())
-    expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+  it('avatar menu shows admin to admins', async () => {
+    const { router } = renderAt('/profile', backend())
+    fireEvent.click(await screen.findByRole('button', { name: '打开我的菜单' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '管理后台' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })
 
   it('falls back to applications for an unknown tab', async () => {

@@ -6,7 +6,7 @@ import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
 import { Avatar } from '../../ui/Avatar'
-import { ArrowLeftIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
+import { ArrowLeftIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { useRailUnread } from '../useRailUnread'
@@ -16,7 +16,7 @@ import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
 import '../../styles/mobile.css'
 
 /**
- * 手机外框（照 Teams 手机版）：顶部栏（头像、标题、搜索）、中间内容、底部「聊天 / 团队 / 更多」。
+ * 手机外框（照 Teams 手机版）：顶部栏（头像、标题、搜索）、中间内容、底部「聊天 / 团队 / 日历 / 更多」。
  * 打开会话时整屏，顶部栏和标签栏都不要；个人资料、成员这些子页面顶部是返回
  */
 export function MobileShell({ teams, current }: { teams: Team[]; current?: Team }) {
@@ -92,6 +92,7 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
   const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
     { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
     { tab: 'teams', to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> },
+    { tab: 'calendar', to: '/calendar', label: t('mobile.tabs.calendar'), count: 0, icon: <CalendarIcon /> },
     { tab: 'more', to: '/more', label: t('mobile.tabs.more'), count: 0, icon: <MoreIcon /> },
   ]
   return (

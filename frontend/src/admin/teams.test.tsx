@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminTeam } from '../api/teams'
-import type { Me, Member } from '../api/types'
+import type { Me, Member, Team } from '../api/types'
 import i18n from '../i18n'
 import { renderAt } from '../test/render'
 
@@ -29,14 +29,15 @@ const member = (userId: string, displayName: string, role: Member['role'] = 'mem
   avatarUrl: null,
 })
 
-function backend(who: Me = me()) {
+/** mine：我（管理员）自己所在的团队；默认一个都不在 */
+function backend(who: Me = me(), mine: Team[] = []) {
   let teams = [it1]
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const u = new URL(url, 'http://x')
     if (url === '/api/me') return { status: 200, body: who }
     if (url === '/api/auth/csrf') return { status: 204 }
-    if (url === '/api/teams' && method === 'GET') return { status: 200, body: [] }
+    if (url === '/api/teams' && method === 'GET') return { status: 200, body: mine }
     if (url === '/api/chats') return { status: 200, body: [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url === '/api/admin/teams') return { status: 200, body: teams }
@@ -67,24 +68,29 @@ const calls = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], method: stri
   fetchMock.mock.calls.filter(([url, init]) => String(url) === path && ((init as RequestInit | undefined)?.method ?? 'GET') === method)
 const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string)
 
-describe('admin teams tab', () => {
+const itMine: Team = { id: 't1', name: 'IT', role: 'member', memberCount: 2 }
+
+describe('admin all-teams list', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('lists every team with member count and leaders', async () => {
+  it('lists every team with member count, leaders and a manage link', async () => {
     renderAt('/admin?tab=teams', backend())
 
-    expect(await screen.findByRole('tab', { name: '团队', selected: true })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: '所有团队', selected: true })).toBeInTheDocument()
     const row = (await screen.findByText('IT')).closest('tr')!
     expect(within(row).getByText('2')).toBeInTheDocument()
     expect(within(row).getByText('王芳')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/t/t1/manage')
+    // 改名、删除、成员都搬到管理团队页了
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('creates a team', async () => {
-    const { fetchMock } = renderAt('/admin?tab=teams', backend())
+  it('creates a team and lands in its manage page', async () => {
+    const { fetchMock, router } = renderAt('/admin?tab=teams', backend())
 
     fireEvent.click(await screen.findByRole('button', { name: '新建团队' }))
     fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: '财务部' } })
@@ -92,29 +98,86 @@ describe('admin teams tab', () => {
 
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'POST', '/api/teams')[0])).toEqual({ name: '财务部' })
-    expect(await screen.findByText('财务部')).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t2/manage'))
+  })
+
+  it('normal employees cannot open it', async () => {
+    const { router } = renderAt('/admin?tab=teams', backend(me({ role: 'employee' })))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    expect(screen.queryByRole('tab', { name: '所有团队' })).not.toBeInTheDocument()
+  })
+})
+
+describe('manage team page', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('opens for a team the admin is not a member of', async () => {
+    renderAt('/t/t1/manage', backend())
+
+    expect(await screen.findByRole('heading', { name: '管理团队：IT' })).toBeInTheDocument()
+    expect(screen.getByText(/2 位成员/)).toBeInTheDocument()
+    expect(screen.getByText(/负责人：王芳/)).toBeInTheDocument()
+    expect(await screen.findByText('李娜')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '回到管理后台' })).toHaveAttribute('href', '/admin?tab=teams')
+    expect(screen.getByRole('tab', { name: '成员', selected: true })).toBeInTheDocument()
+  })
+
+  it('links back to the team when the admin is a member', async () => {
+    renderAt('/t/t1/manage', backend(me(), [itMine]))
+
+    expect(await screen.findByRole('link', { name: '回到团队' })).toHaveAttribute('href', '/t/t1')
+  })
+
+  it('keeps the tab in the address', async () => {
+    const { router } = renderAt('/t/t1/manage', backend())
+
+    fireEvent.click(await screen.findByRole('tab', { name: '设置' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=settings'))
+    expect(screen.getByRole('tab', { name: '设置', selected: true })).toBeInTheDocument()
+    expect(screen.getByLabelText('团队名')).toHaveValue('IT')
+    fireEvent.click(screen.getByRole('tab', { name: '成员' }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
+  it('shows not found for a team that does not exist', async () => {
+    renderAt('/t/zzz/manage', backend())
+
+    expect(await screen.findByText('找不到这个团队')).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+  })
+
+  it('normal employees are sent away', async () => {
+    const { router } = renderAt('/t/t1/manage', backend(me({ role: 'employee' })))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    expect(screen.queryByRole('heading', { name: /管理团队/ })).not.toBeInTheDocument()
   })
 
   it('renames a team', async () => {
-    const { fetchMock } = renderAt('/admin?tab=teams', backend())
+    const { fetchMock } = renderAt('/t/t1/manage?tab=settings', backend())
 
-    const row = (await screen.findByText('IT')).closest('tr')!
-    fireEvent.click(within(row).getByRole('button', { name: '改名' }))
     const field = await screen.findByLabelText('团队名')
-    expect(field).toHaveValue('IT')
+    const save = screen.getByRole('button', { name: '保存' })
+    expect(save).toBeDisabled()
     fireEvent.change(field, { target: { value: 'IT 部' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存', hidden: true }))
+    fireEvent.click(save)
 
     await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/teams/t1')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'PATCH', '/api/teams/t1')[0])).toEqual({ name: 'IT 部' })
+    expect(await screen.findByText('已保存')).toBeInTheDocument()
   })
 
-  it('deleting asks to type the team name first', async () => {
-    const { fetchMock } = renderAt('/admin?tab=teams', backend())
+  it('deleting asks to type the team name first, then leaves the page', async () => {
+    const { fetchMock, router } = renderAt('/t/t1/manage?tab=settings', backend())
 
-    const row = (await screen.findByText('IT')).closest('tr')!
-    fireEvent.click(within(row).getByRole('button', { name: '删除' }))
-    const confirm = await screen.findByRole('button', { name: '删除团队', hidden: true })
+    fireEvent.click(await screen.findByRole('button', { name: '删除团队' }))
+    const dialog = await screen.findByRole('dialog', { hidden: true })
+    const confirm = within(dialog).getByRole('button', { name: '删除团队', hidden: true })
     expect(confirm).toBeDisabled()
     fireEvent.change(screen.getByLabelText('输入团队名「IT」确认'), { target: { value: 'it' } })
     expect(confirm).toBeDisabled()
@@ -123,36 +186,26 @@ describe('admin teams tab', () => {
     fireEvent.click(confirm)
 
     await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/teams/t1')).toHaveLength(1))
-    await waitFor(() => expect(screen.queryByText('IT')).not.toBeInTheDocument())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/teams'))
   })
 
   it('manages members: add, remove, set leader', async () => {
-    const { fetchMock } = renderAt('/admin?tab=teams', backend())
+    const { fetchMock } = renderAt('/t/t1/manage', backend())
 
-    const row = (await screen.findByText('IT')).closest('tr')!
-    fireEvent.click(within(row).getByRole('button', { name: '成员' }))
-
-    fireEvent.click(await screen.findByRole('button', { name: /修改 李娜 的角色/, hidden: true }))
-    fireEvent.click(screen.getByRole('option', { name: /^负责人/, hidden: true }))
+    fireEvent.click(await screen.findByRole('button', { name: /修改 李娜 的角色/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^负责人/ }))
     await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/teams/t1/members/u3')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'PATCH', '/api/teams/t1/members/u3')[0])).toEqual({ role: 'admin' })
 
     const li = screen.getByText('李娜').closest('tr')!
-    fireEvent.click(within(li).getByRole('button', { name: '移除', hidden: true }))
+    fireEvent.click(within(li).getByRole('button', { name: '移除' }))
     fireEvent.click(await screen.findByRole('button', { name: '移出团队', hidden: true }))
     await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/teams/t1/members/u3')).toHaveLength(1))
 
-    fireEvent.click(screen.getByRole('button', { name: '添加成员', hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
     fireEvent.click(await screen.findByRole('button', { name: /张伟/, hidden: true }))
     fireEvent.click(screen.getByRole('button', { name: '添加 1 人', hidden: true }))
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u4'], role: 'member' })
-  })
-
-  it('normal employees cannot open it', async () => {
-    const { router } = renderAt('/admin?tab=teams', backend(me({ role: 'employee' })))
-
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
-    expect(screen.queryByRole('tab', { name: '团队' })).not.toBeInTheDocument()
   })
 })

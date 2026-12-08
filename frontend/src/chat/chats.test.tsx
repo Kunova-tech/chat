@@ -169,7 +169,8 @@ describe('company chats', () => {
 
     const chatsLink = await screen.findByRole('link', { name: '聊天 条未读' })
     await waitFor(() => expect(within(chatsLink).getByTestId('rail-badge')).toHaveTextContent('2'))
-    const teamLink = await screen.findByRole('link', { name: 'IT 条未读' })
+    // 竖栏上的「团队」是所有团队的未读加起来
+    const teamLink = await screen.findByRole('link', { name: '团队 条未读' })
     await waitFor(() => expect(within(teamLink).getByTestId('rail-badge')).toHaveTextContent('7'))
   })
 
@@ -192,7 +193,7 @@ describe('company chats', () => {
     const { handler } = backend({ teams: [team()], chats: [conversation({ id: 'd1' })], channels: [general] })
     renderAt('/chat', handler)
 
-    expect(await screen.findByRole('link', { name: 'IT' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '团队' })).toBeInTheDocument()
     expect(screen.queryByTestId('rail-badge')).not.toBeInTheDocument()
   })
 
@@ -261,19 +262,22 @@ describe('company chats', () => {
     const { handler } = backend({ teams: [team()], channels: [general], members: [member('u1'), member('u2')] })
     renderAt('/t/t1', handler)
 
-    expect(await screen.findByRole('heading', { name: '频道' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /General/ })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '私聊' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /邀请/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '浏览频道' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '新建频道' })).not.toBeInTheDocument()
+    // 浏览、新建频道在团队名右边的 ⋯ 菜单里
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    const menu = await screen.findByRole('menu', { name: '「IT」的更多操作' })
+    expect(within(menu).getByRole('menuitem', { name: '浏览频道' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '新建频道' })).not.toBeInTheDocument()
   })
 
   it('teamPageHasOnlyChannels: a team leader can create channels', async () => {
     const { handler } = backend({ teams: [team({ role: 'admin' })], channels: [general], members: [member('u1', 'admin')] })
     renderAt('/t/t1', handler)
 
-    expect(await screen.findByRole('button', { name: '新建频道' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    expect(await screen.findByRole('menuitem', { name: '新建频道' })).toBeInTheDocument()
   })
 
   it('membersPageAdminControls: a normal member only reads', async () => {
@@ -325,14 +329,14 @@ describe('company chats', () => {
     const { state, handler } = backend({ teams: [team()], channels: [general], members: [member('u1')] })
     const { router, client } = renderAt('/t/t1/c/c1', handler)
 
-    expect(await screen.findByRole('link', { name: 'IT' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^IT/ })).toBeInTheDocument()
     state.teams = []
     act(() =>
       handle(client, 'u1', { type: 'team.removed', conversationId: null, seq: null, occurredAt: '2026-12-05T08:00:00Z', data: { teamId: 't1' } }),
     )
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'IT' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^IT/ })).not.toBeInTheDocument())
   })
 
   it('globalSearchOpensHit: chat hits open the chat, channel hits open the channel', async () => {
@@ -418,23 +422,30 @@ describe('company chats', () => {
     expect(router.state.location.search).toBe('?q=hi')
   })
 
-  it('the rail has the chats on top and no create-team button', async () => {
+  it('the rail is a column of apps: chats on top, then teams, no tile per team', async () => {
     const { handler } = backend({ teams: [team()] })
     renderAt('/chat', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    expect(within(rail).getAllByRole('link').some((l) => l.textContent?.includes('聊天'))).toBe(true)
-    expect(await within(rail).findByRole('link', { name: 'IT' })).toBeInTheDocument()
+    const links = await within(rail).findAllByRole('link')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/', '/chat', '/teams', '/calendar', '/search'])
+    expect(within(rail).getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
+    expect(within(rail).getByRole('link', { name: '团队' })).not.toHaveAttribute('aria-current')
+    expect(within(rail).getByRole('link', { name: '日历' })).not.toHaveAttribute('aria-current')
+    expect(within(rail).queryByRole('link', { name: 'IT' })).not.toBeInTheDocument()
     expect(within(rail).queryByRole('link', { name: '管理团队' })).not.toBeInTheDocument()
     expect(screen.queryByText('创建团队')).not.toBeInTheDocument()
   })
 
-  it('the company admin has a manage-teams entry in the rail', async () => {
-    const { handler } = backend({ me: me({ role: 'superadmin' }) })
-    renderAt('/chat', handler)
+  it('the teams app is current on /teams and /t/*, and shows every team in the sidebar', async () => {
+    const { handler } = backend({ teams: [team()], channels: [general] })
+    renderAt('/t/t1/c/c1', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    expect(await within(rail).findByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/admin?tab=teams')
+    expect(await within(rail).findByRole('link', { name: '团队' })).toHaveAttribute('aria-current', 'page')
+    expect(within(rail).getByRole('link', { name: '聊天' })).not.toHaveAttribute('aria-current')
+    // 当前团队一直展开
+    expect(await screen.findByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
   })
 })
 

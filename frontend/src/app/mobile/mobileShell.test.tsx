@@ -7,7 +7,7 @@ import { renderAt } from '../../test/render'
 import { initialOpen } from '../../teams/teamsOpenState'
 import { mobileScreen } from './screens'
 
-// 手机外框（宽度 ≤ 760px 且不是桌面版）：顶部栏、底部「聊天 / 团队 / 更多」、头像菜单、团队页、更多页
+// 手机外框（宽度 ≤ 760px 且不是桌面版）：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单、团队页、更多页
 
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
@@ -73,8 +73,12 @@ function backend(opts: Backend = {}) {
     if (url === '/api/auth/logout') return { status: 204 }
     if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
     if (url === '/api/teams' && method === 'GET') return { status: 200, body: teams }
+    if (url === '/api/teams' && method === 'POST') return { status: 201, body: { id: 't9', name: 'Ops', role: null, memberCount: 0 } }
     if (url === '/api/chats' && method === 'GET') return { status: 200, body: opts.chats ?? [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/admin/teams') {
+      return { status: 200, body: teams.map((x) => ({ id: x.id, name: x.name, memberCount: x.memberCount, leaders: [] })) }
+    }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
@@ -111,6 +115,7 @@ describe('mobile shell', () => {
     const nav = await tabBar()
     await waitFor(() => expect(within(nav).getByRole('link', { name: '聊天 条未读' })).toHaveAttribute('aria-current', 'page'))
     await waitFor(() => expect(within(nav).getByRole('link', { name: '团队 条未读' })).toHaveTextContent('3'))
+    expect(within(nav).getByRole('link', { name: '日历' })).toHaveAttribute('href', '/calendar')
     expect(within(nav).getByRole('link', { name: '更多' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '聊天和团队' })).not.toBeInTheDocument()
   })
@@ -144,6 +149,7 @@ describe('mobile shell', () => {
   it('mobileScreenRules', () => {
     expect(mobileScreen('/chat')).toEqual({ kind: 'tab', tab: 'chats', titleKey: 'mobile.tabs.chats' })
     expect(mobileScreen('/teams')).toEqual({ kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' })
+    expect(mobileScreen('/calendar')).toEqual({ kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' })
     expect(mobileScreen('/more')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' })
     expect(mobileScreen('/search')).toEqual({ kind: 'sub', titleKey: 'search.title', back: '/chat' })
     expect(mobileScreen('/settings/notifications')).toEqual({
@@ -154,6 +160,7 @@ describe('mobile shell', () => {
     expect(mobileScreen('/chat/c/d1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/c/c1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/members')).toEqual({ kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' })
+    expect(mobileScreen('/t/t1/manage')).toEqual({ kind: 'sub', titleKey: 'teams.manage', back: '/teams' })
     expect(mobileScreen('/profile')).toEqual({ kind: 'sub', titleKey: 'profile.title', back: '/chat' })
     expect(mobileScreen('/admin')).toEqual({ kind: 'sub', titleKey: 'admin.title', back: '/more' })
   })
@@ -378,13 +385,37 @@ describe('teams tab', () => {
     fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
     const sheet = await screen.findByRole('dialog', { name: '「IT」的更多操作' })
     expect(within(sheet).getByRole('button', { name: '新建频道' })).toBeInTheDocument()
-    expect(within(sheet).getByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/admin?tab=teams')
+    expect(within(sheet).getByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/t/t1/manage')
   })
 
   it('teamsTabWithoutTeamsExplains', async () => {
     stubViewport(true)
     renderAt('/teams', backend({ teams: [] }))
     expect(await screen.findByText('团队由管理员建，加进去后会出现在这里。')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /创建团队/ })).not.toBeInTheDocument()
+  })
+
+  it('teamsTabWithoutTeamsForAdminOffersCreate', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend({ me: me({ role: 'superadmin' }), teams: [] }))
+    expect(await screen.findByText(/你还不在任何团队里/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /创建团队/ })).toBeInTheDocument()
+  })
+
+  it('adminCreatesATeamFromTheBottomOfThePhoneTeamsPage', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/teams', backend({ me: me({ role: 'superadmin' }) }))
+    fireEvent.click(await screen.findByRole('button', { name: /创建团队/ }))
+    fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: 'Ops' } })
+    fireEvent.submit(screen.getByLabelText('团队名').closest('form')!)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t9/manage'))
+  })
+
+  it('employeesGetNoCreateTeamOnThePhone', async () => {
+    stubViewport(true)
+    renderAt('/teams', backend())
+    await screen.findByRole('button', { name: /^IT/ })
+    expect(screen.queryByRole('button', { name: /创建团队/ })).not.toBeInTheDocument()
   })
 
   it('teamsOpenStateSurvivesBrokenStorage', async () => {
@@ -420,10 +451,11 @@ describe('teams tab', () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/teams?open=t1'))
   })
 
-  it('teamsOnDesktopGoesToChats', async () => {
+  it('teamsOnDesktopStaysWithAHintNextToTheSidebar', async () => {
     stubViewport(false)
     const { router } = renderAt('/teams', backend())
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    expect(await screen.findByText('在左边选一个频道')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/teams')
   })
 
   it('initialOpenRules', () => {
@@ -527,6 +559,15 @@ describe('more tab', () => {
     stubViewport(true)
     renderAt('/t/t1/members', backend())
     expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams')
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it('manageTeamIsASubPageWithTitleAndBack', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/manage', backend({ me: me({ role: 'superadmin' }) }))
+    expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams')
+    expect(document.querySelector('.m-top-title')).toHaveTextContent('管理团队')
+    expect(await screen.findByRole('heading', { name: 'IT', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
   })
 

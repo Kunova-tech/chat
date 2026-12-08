@@ -1,0 +1,121 @@
+// 日历接口，见 docs/api/openapi.yaml 的 calendar 和 ADR-0023
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, del, post, put } from './client'
+
+export type Recurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
+export type AttendeeResponse = 'pending' | 'accepted' | 'declined'
+/** 我对这个事件的状态：organizer 是我自己建的 */
+export type MyResponse = 'organizer' | AttendeeResponse
+/** 提前多少分钟提醒：null 不提醒，0 准时 */
+export type ReminderMinutes = number | null
+
+export interface CalendarConversation {
+  id: string
+  kind: 'channel' | 'group' | 'dm'
+  /** 频道和小群的名字，私聊没有 */
+  title: string | null
+  /** 只有频道有 */
+  teamId: string | null
+}
+
+export interface CalendarEvent {
+  eventId: string
+  /** 列表里是这一次的开始；按 id 查是第一次 */
+  start: string
+  end: string
+  allDay: boolean
+  title: string
+  notes: string
+  timeZone: string
+  recurrence: Recurrence
+  reminderMinutes: ReminderMinutes
+  online: boolean
+  conversation: CalendarConversation | null
+  organizer: { id: string; displayName: string }
+  /** 不含组织者 */
+  attendees: { userId: string; displayName: string; response: AttendeeResponse }[]
+  myResponse: MyResponse
+  /** 是不是组织者 */
+  canEdit: boolean
+}
+
+export interface CalendarEventInput {
+  title: string
+  notes?: string
+  start: string
+  end: string
+  allDay: boolean
+  timeZone: string
+  recurrence: Recurrence
+  reminderMinutes: ReminderMinutes
+  online: boolean
+  conversationId?: string | null
+  attendeeIds: string[]
+}
+
+/** 所有日历查询共用这个开头：有变化（自己改了、WebSocket 的 calendar.changed）时整批作废重拉 */
+export const calendarKey = ['calendar'] as const
+export const calendarRangeKey = (from: string, to: string) => ['calendar', 'events', from, to] as const
+export const calendarEventKey = (eventId: string) => ['calendar', 'event', eventId] as const
+
+const fetchRange = (from: string, to: string) =>
+  api<CalendarEvent[]>(`/api/calendar/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+
+/** [from, to) 里的事件（最多 62 天），重复的已经由服务器展开 */
+export function useCalendarEvents(from: string, to: string, enabled = true) {
+  return useQuery({ queryKey: calendarRangeKey(from, to), queryFn: () => fetchRange(from, to), enabled })
+}
+
+/** 手机上的列表：几段连着的时间一起拉（每段最多 62 天），按顺序合起来 */
+export function useCalendarRanges(ranges: { from: string; to: string }[]) {
+  const results = useQueries({
+    queries: ranges.map((r) => ({ queryKey: calendarRangeKey(r.from, r.to), queryFn: () => fetchRange(r.from, r.to) })),
+  })
+  return {
+    events: results.flatMap((r) => r.data ?? []),
+    isPending: results.some((r) => r.isPending),
+    error: results.find((r) => r.error)?.error ?? null,
+  }
+}
+
+export const fetchCalendarEvent = (eventId: string) => api<CalendarEvent>(`/api/calendar/events/${eventId}`)
+
+/** 一个事件（整个系列，start / end 是第一次）。没有事件 id 时不查 */
+export function useCalendarEvent(eventId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: calendarEventKey(eventId ?? ''),
+    queryFn: () => fetchCalendarEvent(eventId ?? ''),
+    enabled: eventId !== null && enabled,
+  })
+}
+
+/** 新建（没给 eventId）或修改（给了 eventId，整个系列） */
+export function useSaveEvent() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ eventId, input }: { eventId?: string; input: CalendarEventInput }) =>
+      eventId
+        ? put<CalendarEvent>(`/api/calendar/events/${eventId}`, input)
+        : post<CalendarEvent>('/api/calendar/events', input),
+    onSuccess: () => void client.invalidateQueries({ queryKey: calendarKey }),
+  })
+}
+
+/** 取消事件（整个系列），只有组织者 */
+export function useDeleteEvent() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (eventId: string) => del(`/api/calendar/events/${eventId}`),
+    onSuccess: () => void client.invalidateQueries({ queryKey: calendarKey }),
+  })
+}
+
+/** 回复参加或不参加（可以再改） */
+export function useRespondToEvent() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ eventId, response }: { eventId: string; response: 'accepted' | 'declined' }) =>
+      put<void>(`/api/calendar/events/${eventId}/response`, { response }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: calendarKey }),
+  })
+}
