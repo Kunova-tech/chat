@@ -525,8 +525,13 @@
   padding: 8px 6px;
 }
 
-.app-mobile .activity-headline {
+.app-mobile .activity-who {
   font-size: var(--text-md);
+}
+
+.app-mobile .activity-action,
+.app-mobile .activity-detail {
+  font-size: var(--text-sm);
 }
 
 .app-mobile .activity-filters .chat-filter {

@@ -1,8 +1,8 @@
-/* 进入应用后的布局：团队栏 64px，团队导航 248px，右边内容。底色纯 Night，不加光晕。 */
+/* 进入应用后的布局：团队栏 64px，团队导航 300px（放得下大多数全名，不换行），右边内容。底色纯 Night，不加光晕。 */
 
 .app {
   display: grid;
-  grid-template-columns: 72px 248px minmax(0, 1fr);
+  grid-template-columns: 72px 300px minmax(0, 1fr);
   height: 100%;
   background: var(--night);
 }
