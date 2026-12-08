@@ -43,7 +43,7 @@ function useMinuteClock(running: boolean) {
 }
 
 function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { conversationId } = useParams()
   const me = useMe().data!
@@ -95,7 +95,7 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
           {inactive
             ? t('chat.cardDeactivated')
             : status === 'offline' && lastSeen
-              ? lastSeenLabel(lastSeen, i18n.language, t, now)
+              ? lastSeenLabel(lastSeen, t, now)
               : presenceLabel(status, t)}
         </p>
         {role && <p className="person-card-role name-wrap">{role}</p>}

@@ -457,8 +457,10 @@ export const zh = {
     lastSeen: '最后在线：{{when}}',
     lastSeenJustNow: '刚刚',
     lastSeenMinutes: '{{count}} 分钟前',
-    lastSeenToday: '今天 {{time}}',
-    lastSeenYesterday: '昨天 {{time}}',
+    lastSeenHours_one: '{{count}} 小时前',
+    lastSeenHours: '{{count}} 小时前',
+    lastSeenDays_one: '{{count}} 天前',
+    lastSeenDays: '{{count}} 天前',
     unreadSuffix: ' 条未读',
     formerMember: '已离开的成员',
     receipt: {

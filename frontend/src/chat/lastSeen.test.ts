@@ -3,38 +3,38 @@ import i18n from '../i18n'
 import { lastSeenLabel } from './presence'
 
 describe('lastSeenLabel', () => {
-  const now = new Date(2026, 11, 8, 15, 30)
-  const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m, d, h, min).toISOString()
-  const label = (iso: string) => lastSeenLabel(iso, i18n.language, i18n.t, now)
+  const now = new Date('2026-12-08T15:30:00Z')
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
+  const label = (iso: string) => lastSeenLabel(iso, i18n.t, now)
 
   describe('zh', () => {
     beforeEach(() => i18n.changeLanguage('zh'))
 
     it('says 刚刚 within a minute, and for a time slightly in the future', () => {
-      expect(label(at(2026, 11, 8, 15, 30))).toBe('最后在线：刚刚')
-      expect(label(at(2026, 11, 8, 15, 31))).toBe('最后在线：刚刚')
+      expect(label(ago(0))).toBe('最后在线：刚刚')
+      expect(label(ago(-1))).toBe('最后在线：刚刚')
     })
-    it('counts minutes within the hour', () => {
-      expect(label(at(2026, 11, 8, 15, 25))).toBe('最后在线：5 分钟前')
-      expect(label(at(2026, 11, 8, 14, 31))).toBe('最后在线：59 分钟前')
-    })
-    it('gives the time today and yesterday, only the date before that', () => {
-      expect(label(at(2026, 11, 8, 9, 5))).toBe('最后在线：今天 09:05')
-      expect(label(at(2026, 11, 7, 22, 40))).toBe('最后在线：昨天 22:40')
-      expect(label(at(2026, 11, 3, 10, 0))).toBe('最后在线：12月3日')
-      expect(label(at(2025, 5, 1, 10, 0))).toBe('最后在线：2025/6/1')
+    it('counts minutes, then hours, then days, rounding down', () => {
+      expect(label(ago(5))).toBe('最后在线：5 分钟前')
+      expect(label(ago(59))).toBe('最后在线：59 分钟前')
+      expect(label(ago(60))).toBe('最后在线：1 小时前')
+      expect(label(ago(3 * 60 + 50))).toBe('最后在线：3 小时前')
+      expect(label(ago(24 * 60 - 1))).toBe('最后在线：23 小时前')
+      expect(label(ago(24 * 60))).toBe('最后在线：1 天前')
+      expect(label(ago(45 * 24 * 60))).toBe('最后在线：45 天前')
     })
   })
 
   describe('en', () => {
     beforeEach(() => i18n.changeLanguage('en'))
 
-    it('reads like Telegram', () => {
-      expect(label(at(2026, 11, 8, 15, 30))).toBe('Last seen just now')
-      expect(label(at(2026, 11, 8, 15, 25))).toBe('Last seen 5 min ago')
-      expect(label(at(2026, 11, 8, 9, 5))).toBe('Last seen today at 09:05')
-      expect(label(at(2026, 11, 7, 22, 40))).toBe('Last seen yesterday at 22:40')
-      expect(label(at(2026, 11, 3, 10, 0))).toBe('Last seen Dec 3')
+    it('uses singular and plural', () => {
+      expect(label(ago(0))).toBe('Last seen just now')
+      expect(label(ago(5))).toBe('Last seen 5 min ago')
+      expect(label(ago(60))).toBe('Last seen 1 hour ago')
+      expect(label(ago(180))).toBe('Last seen 3 hours ago')
+      expect(label(ago(24 * 60))).toBe('Last seen 1 day ago')
+      expect(label(ago(3 * 24 * 60))).toBe('Last seen 3 days ago')
     })
   })
 })

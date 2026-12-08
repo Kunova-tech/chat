@@ -469,8 +469,10 @@ export const en: Messages = {
     lastSeen: 'Last seen {{when}}',
     lastSeenJustNow: 'just now',
     lastSeenMinutes: '{{count}} min ago',
-    lastSeenToday: 'today at {{time}}',
-    lastSeenYesterday: 'yesterday at {{time}}',
+    lastSeenHours_one: '{{count}} hour ago',
+    lastSeenHours: '{{count}} hours ago',
+    lastSeenDays_one: '{{count}} day ago',
+    lastSeenDays: '{{count}} days ago',
     unreadSuffix: ' unread',
     formerMember: 'Former member',
     receipt: {
