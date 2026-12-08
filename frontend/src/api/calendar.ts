@@ -119,3 +119,66 @@ export function useRespondToEvent() {
     onSuccess: () => void client.invalidateQueries({ queryKey: calendarKey }),
   })
 }
+
+/** 自己的日历设置：时区（浏览器报告的，没报告过是 null）、工作日（1 周一 … 7 周日）、上下班时刻 "09:00" */
+export interface CalendarSettings {
+  timeZone: string | null
+  workDays: number[]
+  workStart: string
+  workEnd: string
+}
+
+/** 同事的空闲忙碌：busyUntil 正在开会、几点结束；nextBusyAt 接下来 24 小时里下一个会几点开始。只有时间，没有标题 */
+export interface Availability extends CalendarSettings {
+  busyUntil: string | null
+  nextBusyAt: string | null
+}
+
+const settingsKey = [...calendarKey, 'settings'] as const
+
+export function useCalendarSettings() {
+  return useQuery({ queryKey: settingsKey, queryFn: () => api<CalendarSettings>('/api/calendar/settings') })
+}
+
+export function useSaveWorkHours() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (hours: Pick<CalendarSettings, 'workDays' | 'workStart' | 'workEnd'>) =>
+      put<CalendarSettings>('/api/calendar/settings/work-hours', hours),
+    onSuccess: (saved) => client.setQueryData(settingsKey, saved),
+  })
+}
+
+/** 资料卡上同事的空闲忙碌、工作时间、时区。日历有变化（calendar.changed）时跟着刷新 */
+export function useAvailability(userId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...calendarKey, 'availability', userId],
+    queryFn: () => api<Availability>(`/api/calendar/availability/${userId}`),
+    enabled,
+  })
+}
+
+/** 这台设备的时区（Intl 的名字，比如 Asia/Kuala_Lumpur） */
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+/**
+ * 登录后对一下这台设备的时区：和存着的不一样（第一次、出差换了时区）才报告。同事的资料卡上显示当地时间，免打扰也按它算。
+ * 报告失败不管，下次打开再报
+ */
+export function useReportTimeZone() {
+  const zone = deviceTimeZone()
+  const saved = useCalendarSettings().data
+  const client = useQueryClient()
+  const stale = saved !== undefined && saved.timeZone !== zone
+  useQuery({
+    queryKey: ['reportTimeZone', zone],
+    queryFn: async () => {
+      await put<void>('/api/calendar/settings/time-zone', { timeZone: zone })
+      client.setQueryData<CalendarSettings>(settingsKey, (s) => (s ? { ...s, timeZone: zone } : s))
+      return true
+    },
+    enabled: stale,
+    staleTime: Infinity,
+    retry: false,
+  })
+}

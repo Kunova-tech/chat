@@ -19,16 +19,21 @@ class AttachmentRepository {
 
     record AttachmentRow(UUID id, UUID teamId, UUID conversationId, UUID messageId, UUID uploaderId, String objectKey,
                          String thumbKey, String fileName, String mimeType, long size, Integer width, Integer height,
-                         Instant createdAt) {
+                         Integer durationMs, String waveform, Instant createdAt) {
 
         boolean image() {
             return mimeType.startsWith("image/");
+        }
+
+        /** 语音消息：录音时量好了时长 */
+        boolean voice() {
+            return durationMs != null;
         }
     }
 
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, message_id, uploader_id, object_key, thumb_key, file_name, mime_type,
-               size_bytes, width, height, created_at
+               size_bytes, width, height, duration_ms, waveform, created_at
         FROM attachments
         """;
 
@@ -41,13 +46,14 @@ class AttachmentRepository {
     void insert(AttachmentRow row) {
         jdbc.sql("""
                 INSERT INTO attachments (id, team_id, conversation_id, uploader_id, object_key, thumb_key, file_name,
-                                         mime_type, size_bytes, width, height)
-                VALUES (:id, :team, :c, :uploader, :key, :thumb, :name, :mime, :size, :w, :h)
+                                         mime_type, size_bytes, width, height, duration_ms, waveform)
+                VALUES (:id, :team, :c, :uploader, :key, :thumb, :name, :mime, :size, :w, :h, :ms, :wave)
                 """)
             .param("id", row.id()).param("team", row.teamId()).param("c", row.conversationId())
             .param("uploader", row.uploaderId()).param("key", row.objectKey()).param("thumb", row.thumbKey())
             .param("name", row.fileName()).param("mime", row.mimeType()).param("size", row.size())
             .param("w", row.width()).param("h", row.height())
+            .param("ms", row.durationMs()).param("wave", row.waveform())
             .update();
     }
 
@@ -55,14 +61,15 @@ class AttachmentRepository {
     void insertAttached(AttachmentRow row, int position) {
         jdbc.sql("""
                 INSERT INTO attachments (id, team_id, conversation_id, message_id, position, uploader_id, object_key,
-                                         thumb_key, file_name, mime_type, size_bytes, width, height)
-                VALUES (:id, :team, :c, :m, :p, :uploader, :key, :thumb, :name, :mime, :size, :w, :h)
+                                         thumb_key, file_name, mime_type, size_bytes, width, height, duration_ms, waveform)
+                VALUES (:id, :team, :c, :m, :p, :uploader, :key, :thumb, :name, :mime, :size, :w, :h, :ms, :wave)
                 """)
             .param("id", row.id()).param("team", row.teamId()).param("c", row.conversationId())
             .param("m", row.messageId()).param("p", position)
             .param("uploader", row.uploaderId()).param("key", row.objectKey()).param("thumb", row.thumbKey())
             .param("name", row.fileName()).param("mime", row.mimeType()).param("size", row.size())
             .param("w", row.width()).param("h", row.height())
+            .param("ms", row.durationMs()).param("wave", row.waveform())
             .update();
     }
 
@@ -138,6 +145,8 @@ class AttachmentRepository {
             rs.getLong("size_bytes"),
             (Integer) rs.getObject("width"),
             (Integer) rs.getObject("height"),
+            (Integer) rs.getObject("duration_ms"),
+            rs.getString("waveform"),
             rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

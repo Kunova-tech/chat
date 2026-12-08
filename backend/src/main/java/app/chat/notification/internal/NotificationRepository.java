@@ -162,6 +162,12 @@ class NotificationRepository {
         return result;
     }
 
+    void updateTimeZone(UUID userId, String zone) {
+        jdbc.sql("UPDATE notification_settings SET time_zone = :zone, updated_at = now() WHERE user_id = :user")
+            .param("user", userId).param("zone", zone)
+            .update();
+    }
+
     void saveQuietHours(UUID userId, QuietHours quiet) {
         jdbc.sql("""
                 INSERT INTO notification_settings

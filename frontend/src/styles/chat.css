@@ -2097,6 +2097,45 @@
   font-weight: 600;
 }
 
+/* 空闲忙碌、工作时间、当地时间那一块：有边框的小框，像 Teams */
+.person-card-availability {
+  width: 100%;
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.person-card-availability-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.person-card-availability-row > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--slate);
+}
+
+.person-card-availability-row p {
+  margin: 0;
+}
+
+.person-card-localtime {
+  border-top: 1px solid var(--line);
+}
+
+.person-card-freebusy {
+  font-weight: 600;
+}
+
+.person-card-workhours {
+  color: var(--slate);
+}
+
 .person-card-facts {
   display: grid;
   gap: 2px;
@@ -2758,4 +2797,164 @@ a.activity-item:hover {
 .activity-home-mobile .activity-list {
   margin: 0;
   overflow: visible;
+}
+
+/* ---- 语音消息 ---- */
+
+/* 输入框里：没字时右边是麦克风；录音时整条换成计时和跳动的竖条 */
+.composer-mic.is-unavailable {
+  opacity: 0.45;
+}
+
+.composer-box.is-recording {
+  align-items: center;
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line-strong));
+}
+
+.composer-box.is-recording:focus-within {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.voice-recording {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 38px;
+  margin-left: -8px;
+}
+
+.voice-recording-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: voice-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes voice-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.voice-recording-time {
+  flex: none;
+  min-width: 36px;
+  color: var(--mist);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 最新的音量在右边，往左滚出去 */
+.voice-recording-bars {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 26px;
+  overflow: hidden;
+}
+
+.voice-recording-bars span {
+  width: 3px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--danger);
+  transition: height 0.1s;
+}
+
+.voice-notice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+/* 消息里的播放条 */
+.voice-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(300px, 68vw);
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--deep);
+  color: var(--mist);
+}
+
+.voice-play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0 0 0 1px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--violet), var(--iris));
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.voice-player.is-playing .voice-play {
+  padding-left: 0;
+}
+
+.voice-play:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.voice-play:focus-visible,
+.voice-wave:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.voice-wave {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  min-width: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.voice-wave span {
+  flex: 1;
+  min-width: 2px;
+  max-width: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--slate) 55%, transparent);
+}
+
+.voice-wave span.is-played {
+  background: var(--violet);
+}
+
+.voice-time {
+  flex: none;
+  min-width: 34px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.voice-player.is-failed .voice-time {
+  color: var(--danger);
+}
+
+/* 录音时回形针和输入框让位（它们自己的 display 会盖过 hidden 属性） */
+.composer-box.is-recording .composer-attach,
+.composer-box.is-recording textarea {
+  display: none;
 }

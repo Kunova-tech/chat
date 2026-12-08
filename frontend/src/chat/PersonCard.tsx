@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
+import { useAvailability, type Availability } from '../api/calendar'
 import { useChats, useOpenChat } from '../api/chats'
 import { conversationPath, useLastSeen, usePresenceOf } from '../api/conversations'
 import type { Conversation, Person } from '../api/types'
@@ -14,7 +15,8 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { CopyIcon } from '../ui/icons'
+import { CalendarIcon, ClockIcon, CopyIcon } from '../ui/icons'
+import { freeBusyLabel, localTimeLabel, workHoursLabel } from './availability'
 import { NewChatDialog } from './NewChatDialog'
 import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
 
@@ -66,7 +68,9 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   // 离线时显示「最后在线 5 分钟前」（像 Teams、Telegram）；卡开着时每分钟刷新一下「几分钟前」
   const showLastSeen = status === 'offline' && person?.active !== false && userId !== me.id
   const lastSeen = useLastSeen(userId, showLastSeen).data
-  const now = useMinuteClock(showLastSeen && !!lastSeen)
+  // 空闲忙碌、工作时间、当地时间（像 Teams 资料卡上那一块）
+  const availability = useAvailability(userId, person !== undefined && person.active !== false).data
+  const now = useMinuteClock((showLastSeen && !!lastSeen) || !!availability)
   const chats = useChats().data
   const openChat = useOpenChat()
   const call = useStartCall()
@@ -113,6 +117,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
               : presenceLabel(status, t)}
         </p>
         {role && <p className="person-card-role name-wrap">{role}</p>}
+        {!inactive && availability && <AvailabilityBox availability={availability} now={now} />}
         <dl className="person-card-facts">
           <div className="person-card-fact">
             <dt>{t('chat.cardEmail')}</dt>
@@ -161,6 +166,33 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
         )}
       </div>
     </>
+  )
+}
+
+/**
+ * 资料卡中间那一块：「空闲到 15:00」/「忙碌 · 16:00 结束」/「今天都空闲」，下面一行工作时间；
+ * 他的时区和我不一样时再加一行「当地时间 00:44 · 比你快 16 小时」。只有时间，不显示是什么会
+ */
+function AvailabilityBox({ availability, now }: { availability: Availability; now: Date }) {
+  const { t, i18n } = useTranslation()
+  const hours = workHoursLabel(availability, i18n.language, t)
+  const local = localTimeLabel(availability.timeZone, i18n.language, t, now)
+  return (
+    <div className="person-card-availability">
+      <div className="person-card-availability-row">
+        <CalendarIcon width={16} height={16} aria-hidden="true" />
+        <div>
+          <p className="person-card-freebusy">{freeBusyLabel(availability, i18n.language, t, now)}</p>
+          {hours && <p className="person-card-workhours">{hours}</p>}
+        </div>
+      </div>
+      {local && (
+        <div className="person-card-availability-row person-card-localtime">
+          <ClockIcon width={16} height={16} aria-hidden="true" />
+          <p>{local}</p>
+        </div>
+      )}
+    </div>
   )
 }
 

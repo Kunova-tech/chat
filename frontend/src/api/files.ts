@@ -9,17 +9,25 @@ export const MAX_FILES = 10
 export const fileUrl = (id: string, download = false) => `/api/files/${id}${download ? '?download=true' : ''}`
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
 
-/** 传到某个会话，先不属于任何消息；发消息时带上返回的 id。onProgress 是 0–1 */
+/** 语音消息上传时多带的：时长（毫秒）和波形（每格一个 0–9 的数字） */
+export interface VoiceMeta {
+  durationMs: number
+  waveform: string
+}
+
+/** 传到某个会话，先不属于任何消息；发消息时带上返回的 id。onProgress 是 0–1。带 voice 就是语音消息 */
 export async function uploadFile(
   conversationId: string,
   file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
+  voice?: VoiceMeta,
 ): Promise<Attachment> {
   await ensureCsrf()
+  const query = voice ? `?durationMs=${Math.round(voice.durationMs)}&waveform=${voice.waveform}` : ''
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `/api/conversations/${conversationId}/attachments`)
+    xhr.open('POST', `/api/conversations/${conversationId}/attachments${query}`)
     xhr.withCredentials = true
     const token = csrfToken()
     if (token) xhr.setRequestHeader('X-XSRF-TOKEN', token)

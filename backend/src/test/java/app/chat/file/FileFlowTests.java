@@ -107,6 +107,47 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
+    void voiceMessagesKeepTheirLengthAndWaveformAndMustBeAudio() {
+        var t = team();
+        // webm 的文件头（EBML），后面随便填
+        var webm = new byte[2048];
+        webm[0] = 0x1A;
+        webm[1] = 0x45;
+        webm[2] = (byte) 0xDF;
+        webm[3] = (byte) 0xA3;
+        var conversation = dm(t);
+        var path = "/api/conversations/" + conversation + "/attachments?durationMs=12400&waveform=0123456789";
+        var res = t.admin().upload(path, "voice.webm", "audio/webm", webm);
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        var uploaded = res.json();
+        assertThat(uploaded.path("mimeType").asString()).isEqualTo("audio/webm");
+        assertThat(uploaded.path("durationMs").asInt()).isEqualTo(12400);
+        assertThat(uploaded.path("image").asBoolean()).isFalse();
+
+        var message = sendWith(t.admin(), conversation, "", uploaded.path("id").asString());
+        var voice = message.path("attachments").get(0);
+        assertThat(voice.path("durationMs").asInt()).isEqualTo(12400);
+        assertThat(voice.path("waveform").asString()).isEqualTo("0123456789");
+        // 普通文件没有时长
+        var file = upload(t.admin(), conversation, "notes.txt", "text/plain", "hi".getBytes(StandardCharsets.UTF_8));
+        assertThat(file.path("durationMs").isNull()).isTrue();
+
+        // 不是音频、时长不对：400 invalid_voice
+        var notAudio = t.admin().upload("/api/conversations/" + conversation + "/attachments?durationMs=1000",
+            "voice.webm", "audio/webm", "<html>".getBytes(StandardCharsets.UTF_8));
+        assertThat(notAudio.status()).isEqualTo(400);
+        assertThat(notAudio.json().path("code").asString()).isEqualTo("invalid_voice");
+        var tooLong = t.admin().upload("/api/conversations/" + conversation + "/attachments?durationMs=600000",
+            "voice.webm", "audio/webm", webm);
+        assertThat(tooLong.status()).isEqualTo(400);
+        // 波形格式不对就不要波形，语音照样能发
+        var oddWave = t.admin().upload("/api/conversations/" + conversation + "/attachments?durationMs=900&waveform=abc",
+            "voice.webm", "audio/webm", webm);
+        assertThat(oddWave.status()).isEqualTo(201);
+        assertThat(oddWave.json().path("waveform").isNull()).isTrue();
+    }
+
+    @Test
     void aTwentyFiveMegabyteFileUploadsAndOneByteMoreIsRejected() {
         var t = team();
         var big = new byte[25 * MB];
