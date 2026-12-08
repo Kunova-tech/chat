@@ -129,8 +129,10 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, o
             className={`${item.danger ? 'is-danger' : ''}${item.separated ? ' has-separator' : ''}${item.content ? ' is-card' : ''}`.trim() || undefined}
             tabIndex={-1}
             disabled={item.disabled}
-            onClick={() => {
-              onClose(true)
+            onClick={(e) => {
+              // 键盘（回车 / 空格，detail 为 0）选的才把焦点送回打开菜单的按钮；鼠标点的送回去会带上键盘焦点框，
+              // 消息上的工具条就一直挂着不消失
+              onClose(e.detail === 0)
               item.onSelect()
             }}
           >

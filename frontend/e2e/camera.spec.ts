@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 拍照、录视频：用 Chromium 的假摄像头（playwright.config 里的 --use-fake-device-for-media-stream，画面是测试图案）
+// 拍照、录视频（像 WhatsApp：点一下拍照，按住录像）：用 Chromium 的假摄像头（playwright.config 里的 --use-fake-device-for-media-stream，画面是测试图案）
 test('take a photo and record a video in the chat, the other person sees and plays them', async ({ browser, request }) => {
   const stamp = Date.now()
   const nameA = `陈静 ${stamp}`
@@ -15,12 +15,13 @@ test('take a photo and record a video in the chat, the other person sees and pla
   await startChatThroughUi(a.page, [userB.email])
   await expect(a.page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
 
-  // 拍照：取景 → 拍 → 用这张 → 放进附件，打一句话一起发
+  // 拍照：点一下快门 → 用这张 → 放进附件，打一句话一起发
   await a.page.getByRole('button', { name: '拍照或录视频' }).click()
-  const dialog = a.page.getByRole('dialog', { name: '拍照' })
+  const dialog = a.page.getByRole('dialog', { name: '拍照或录视频' })
   await expect(dialog).toBeVisible()
-  const shutter = dialog.getByRole('button', { name: '拍', exact: true })
+  const shutter = dialog.getByRole('button', { name: '拍照（按住录视频）' })
   await expect(shutter).toBeEnabled({ timeout: 10_000 })
+  await expect(dialog.getByText('点一下拍照，按住录视频')).toBeVisible()
   if (process.env.E2E_SHOTS) await a.page.screenshot({ path: 'test-results/camera-photo.png' })
   await shutter.click()
   await dialog.getByRole('button', { name: '用这张' }).click()
@@ -31,18 +32,20 @@ test('take a photo and record a video in the chat, the other person sees and pla
   await composer.press('Enter')
   await expect(a.page.locator('.attachment-image img')).toHaveCount(1)
 
-  // 录视频：换到「录视频」→ 开始录 → 2 秒后停 → 用这段 → 发
+  // 录视频：按住快门，录两秒多松手 → 用这段 → 发
   await a.page.getByRole('button', { name: '拍照或录视频' }).click()
-  await dialog.getByRole('radio', { name: '录视频' }).click()
-  const video = a.page.getByRole('dialog', { name: '录视频' })
-  await expect(video.getByRole('button', { name: '开始录' })).toBeEnabled({ timeout: 10_000 })
-  await video.getByRole('button', { name: '开始录' }).click()
-  await expect(video.getByRole('status')).toContainText('0:01', { timeout: 5_000 })
+  await expect(shutter).toBeEnabled({ timeout: 10_000 })
+  // 等编码器预热好（打开摄像头后一般一两秒）
+  await a.page.waitForTimeout(3_000)
+  await shutter.hover()
+  await a.page.mouse.down()
+  await expect(dialog.getByRole('status')).toContainText('0:01', { timeout: 5_000 })
+  await expect(dialog.getByText('往上滑锁定，松手就停')).toBeVisible()
   if (process.env.E2E_SHOTS) await a.page.screenshot({ path: 'test-results/camera-recording.png' })
   await a.page.waitForTimeout(1_200)
-  await video.getByRole('button', { name: '停止' }).click()
-  await expect(video.getByLabel('拍好的预览')).toBeVisible()
-  await video.getByRole('button', { name: '用这段' }).click()
+  await a.page.mouse.up()
+  await expect(dialog.getByLabel('拍好的预览')).toBeVisible()
+  await dialog.getByRole('button', { name: '用这段' }).click()
   await expect(a.page.locator('.composer-file.is-done')).toHaveCount(1, { timeout: 10_000 })
   await a.page.getByRole('button', { name: '发送', exact: true }).click()
   await expect(a.page.locator('video.attachment-video')).toHaveCount(1)

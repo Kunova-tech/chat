@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation } from '../api/types'
 import i18n from '../i18n'
+import { keyboardDrag } from '../test/keyboardDrag'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
@@ -99,15 +100,12 @@ describe('team channels: each person orders their own', () => {
     // 还没排过：团队名右边 ⋯ 里没有「频道按名字排」
     await expectNoSortItem()
 
-    fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
-    const menu = await screen.findByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: '上移' })).toBeDisabled()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '下移' }))
-
-    await waitFor(() => expect(names()).toEqual(['a-dev', '综合', 'b-design']))
     const calls = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teams/t1/channel-order').map(([, init]) => init as RequestInit)
-    await waitFor(() => expect(calls()).toHaveLength(1))
+    await keyboardDrag(screen.getByRole('link', { name: /综合/ }), 'ArrowDown', async () => {
+      await waitFor(() => expect(names()).toEqual(['a-dev', '综合', 'b-design']))
+      await waitFor(() => expect(calls()).toHaveLength(1))
+    })
     expect(calls()[0].method).toBe('PUT')
     expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['c3', 'c1', 'c2'] })
 
@@ -150,12 +148,24 @@ describe('team channels on the phone Teams page', () => {
     const pinnedItem = screen.getByRole('link', { name: /b-design/ }).closest('li')!
     expect(pinnedItem).toHaveClass('is-sortable')
 
+    // 长按菜单里只有置顶，排顺序靠拖
     fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '下移' }))
-    await waitFor(() => expect(channelNames()).toEqual(['b-design', 'a-dev', '综合']))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['置顶'])
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+
     const calls = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teams/t1/channel-order').map(([, init]) => init as RequestInit)
-    await waitFor(() => expect(calls()).toHaveLength(1))
+    await keyboardDrag(
+      screen.getByRole('link', { name: /综合/ }),
+      'ArrowDown',
+      async () => {
+        await waitFor(() => expect(channelNames()).toEqual(['b-design', 'a-dev', '综合']))
+        await waitFor(() => expect(calls()).toHaveLength(1))
+      },
+      '.team-channels li',
+    )
     expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['c3', 'c1'] })
 
     fireEvent.click(screen.getByRole('button', { name: '「IT」的更多操作' }))
