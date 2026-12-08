@@ -742,7 +742,6 @@ export const zh = {
     nameManaged: '名字由公司管理员管理',
     company: '公司',
     email: '邮箱',
-    open: '个人资料（{{name}}）',
     theme: '深浅色',
     themes: { system: '跟随系统', dark: '深色', light: '浅色' },
     syncHint: '选了马上生效，并保存在账号里。',

@@ -744,7 +744,6 @@ export const en: Messages = {
     nameManaged: "Your name is managed by your company's admin",
     company: 'Company',
     email: 'Email',
-    open: 'Profile ({{name}})',
     theme: 'Theme',
     themes: { system: 'Match system', dark: 'Dark', light: 'Light' },
     syncHint: 'Applies right away and is saved to your account.',

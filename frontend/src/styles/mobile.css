@@ -78,34 +78,21 @@
   min-height: 44px;
 }
 
-/* 顶部栏、团队页的 ⋯、会话头部的图标按钮：平的图标，没有框也没有底，按下去才有一点底色（点击区域还是 44px） */
-.app-mobile .m-top .icon-button,
-.app-mobile .team-more,
-.app-mobile .convo-head .icon-button {
+/* 团队页的 ⋯ 不是 .icon-button，单独写成平的 */
+.app-mobile .team-more {
   border-color: transparent;
   background: transparent;
 }
 
-.app-mobile .m-top .icon-button:active,
-.app-mobile .team-more:active,
-.app-mobile .convo-head .icon-button:active {
+.app-mobile .team-more:active {
   background: var(--violet-soft);
   color: var(--mist);
 }
 
 @media (hover: hover) {
-  .app-mobile .m-top .icon-button:hover,
-  .app-mobile .team-more:hover,
-  .app-mobile .convo-head .icon-button:hover {
+  .app-mobile .team-more:hover {
     background: var(--violet-soft);
   }
-}
-
-/* 开关类的按钮（静音、置顶）开着时没有框了，靠颜色和淡底看出来 */
-.app-mobile .convo-head .icon-button.is-on {
-  border-color: transparent;
-  background: var(--violet-soft);
-  color: var(--violet);
 }
 
 /* 底部标签栏 */

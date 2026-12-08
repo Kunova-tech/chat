@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { CheckIcon } from '../ui/icons'
 
 export interface ConvoMenuItem {
   key: string
@@ -7,14 +8,27 @@ export interface ConvoMenuItem {
   disabled?: boolean
   /** 有风险的项（撤回）：红色 */
   danger?: boolean
+  /** 左边的 18px 线条图标 */
+  icon?: ReactNode
+  /** 几个里选一个的菜单项：有这个字段就是 menuitemradio，true 的在右边打勾 */
+  checked?: boolean
+  /** 这一项前面画一条分隔线（和上一组分开） */
+  separated?: boolean
+  /** 这一项前面放一行小标题（不能选中），上面带分隔线 */
+  section?: string
+  /** 自己画这一行里面的内容（比如名片），代替图标和文字；label 当读屏的名字 */
+  content?: ReactNode
   onSelect: () => void
 }
 
 interface Props {
-  /** 菜单左上角的位置（鼠标点的地方） */
+  /** 菜单左上角的位置（鼠标点的地方）；alignRight 时 x 是菜单的右边缘（⋯ 按钮的右边） */
   x: number
   y: number
+  alignRight?: boolean
   label: string
+  /** 给菜单加个样式名（比如定宽） */
+  className?: string
   items: ConvoMenuItem[]
   /** restoreFocus：是不是要把焦点还给原来那一项（点到别处关掉时不用） */
   onClose: (restoreFocus: boolean) => void
@@ -24,7 +38,7 @@ interface Props {
  * 会话列表项的右键菜单（role="menu"）。上下键移动（跳过灰的）、Home / End 到头尾、Esc 关掉并让焦点回到那一项。
  * 放在 body 下面，免得被列表的滚动区域裁掉，也不受拖动时的 transform 影响。
  */
-export function ConvoMenu({ x, y, label, items, onClose }: Props) {
+export function ConvoMenu({ x, y, alignRight = false, label, className, items, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const [style, setStyle] = useState<CSSProperties>({ left: x, top: y, opacity: 0 })
@@ -36,11 +50,12 @@ export function ConvoMenu({ x, y, label, items, onClose }: Props) {
     const box = menu.current?.getBoundingClientRect()
     const width = box?.width ?? 0
     const height = box?.height ?? 0
+    const left = alignRight ? x - width : x
     setStyle({
-      left: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+      left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
       top: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
     })
-  }, [x, y])
+  }, [x, y, alignRight])
 
   const focusAt = (i: number) => buttons.current[i]?.focus({ preventScroll: true })
   const step = (from: number, dir: 1 | -1) => {
@@ -88,25 +103,46 @@ export function ConvoMenu({ x, y, label, items, onClose }: Props) {
   }
 
   return createPortal(
-    <div ref={menu} className="convo-menu" role="menu" aria-label={label} style={style} onKeyDown={onKey}>
+    <div
+      ref={menu}
+      className={className ? `convo-menu ${className}` : 'convo-menu'}
+      role="menu"
+      aria-label={label}
+      style={style}
+      onKeyDown={onKey}
+    >
       {items.map((item, i) => (
-        <button
-          key={item.key}
-          ref={(el) => {
-            buttons.current[i] = el
-          }}
-          type="button"
-          role="menuitem"
-          className={item.danger ? 'is-danger' : undefined}
-          tabIndex={-1}
-          disabled={item.disabled}
-          onClick={() => {
-            onClose(true)
-            item.onSelect()
-          }}
-        >
-          {item.label}
-        </button>
+        <Fragment key={item.key}>
+          {item.section && (
+            <div className="convo-menu-section" role="presentation">
+              {item.section}
+            </div>
+          )}
+          <button
+            ref={(el) => {
+              buttons.current[i] = el
+            }}
+            type="button"
+            role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+            aria-checked={item.checked}
+            aria-label={item.content ? item.label : undefined}
+            className={`${item.danger ? 'is-danger' : ''}${item.separated ? ' has-separator' : ''}${item.content ? ' is-card' : ''}`.trim() || undefined}
+            tabIndex={-1}
+            disabled={item.disabled}
+            onClick={() => {
+              onClose(true)
+              item.onSelect()
+            }}
+          >
+            {item.content ?? (
+              <>
+                {item.icon}
+                <span className="convo-menu-label">{item.label}</span>
+              </>
+            )}
+            {item.checked && <CheckIcon className="convo-menu-check" />}
+          </button>
+        </Fragment>
       ))}
     </div>,
     document.body,

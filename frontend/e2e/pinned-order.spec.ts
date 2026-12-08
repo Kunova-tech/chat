@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+import { newDevice, newEmployee, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 置顶的聊天可以拖着排顺序：拖到上面、刷新还在；拖到「最近」就取消置顶
 
@@ -43,7 +43,7 @@ test('pinned chats can be reordered by dragging, and dropping on Recent unpins',
   for (const [user, name] of [[a, nameA], [b, nameB]] as const) {
     await startChatThroughUi(page, [user.email])
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
-    await page.getByRole('button', { name: '置顶这个会话' }).click()
+    await pickFromMoreMenu(page, '置顶这个会话')
     await expect(item(pinnedList, name)).toBeVisible()
   }
   await expect(pinnedList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
@@ -161,10 +161,9 @@ async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: 
   await send('touchEnd', [])
 }
 
-// 手机上聊天头部只剩 ⋯，置顶在 ⋯ 升起的列表里
+// 聊天头部只剩 ⋯，置顶在 ⋯ 的菜单里（手机上是升起的列表）
 async function pinFromMenu(page: Page) {
-  await page.getByRole('button', { name: '更多操作' }).click()
-  await page.getByRole('dialog', { name: '更多操作' }).getByRole('button', { name: '置顶这个会话' }).click()
+  await pickFromMoreMenu(page, '置顶这个会话')
   await expect(page.getByRole('dialog', { name: '更多操作' })).toBeHidden()
 }
 

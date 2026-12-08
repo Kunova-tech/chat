@@ -35,7 +35,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { Avatar } from '../ui/Avatar'
-import { BellOffIcon, ChatIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { ArrowDownIcon, ArrowUpIcon, BellOffIcon, ChatIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
 import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
@@ -637,32 +637,35 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     ? []
     : c.pinned
       ? [
-          { key: 'up', label: t('chat.menuMoveUp'), disabled: index <= 0, onSelect: () => dnd.move(c.id, dnd.pinned[index - 2]?.id ?? null) },
+          { key: 'up', label: t('chat.menuMoveUp'), icon: <ArrowUpIcon />, disabled: index <= 0, onSelect: () => dnd.move(c.id, dnd.pinned[index - 2]?.id ?? null) },
           {
             key: 'down',
             label: t('chat.menuMoveDown'),
+            icon: <ArrowDownIcon />,
             disabled: index < 0 || index >= dnd.pinned.length - 1,
             onSelect: () => dnd.move(c.id, dnd.pinned[index + 1].id),
           },
-          { key: 'unpin', label: t('chat.unpin'), onSelect: () => dnd.unpin(c.id) },
+          { key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) },
         ]
       : restOrder && restIndex >= 0
         ? [
             {
               key: 'up',
               label: t('chat.menuMoveUp'),
+              icon: <ArrowUpIcon />,
               disabled: restIndex <= 0,
               onSelect: () => dnd.reorderRest(arrayMove(restOrder, restIndex, restIndex - 1)),
             },
             {
               key: 'down',
               label: t('chat.menuMoveDown'),
+              icon: <ArrowDownIcon />,
               disabled: restIndex >= restOrder.length - 1,
               onSelect: () => dnd.reorderRest(arrayMove(restOrder, restIndex, restIndex + 1)),
             },
-            { key: 'pin', label: t('chat.menuPin'), onSelect: () => dnd.move(c.id, null) },
+            { key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) },
           ]
-        : [{ key: 'pin', label: t('chat.menuPin'), onSelect: () => dnd.move(c.id, null) }]
+        : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]
 
   return (
     <li

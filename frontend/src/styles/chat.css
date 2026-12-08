@@ -792,7 +792,6 @@
 
 .icon-button.is-on {
   color: var(--violet);
-  border-color: rgb(138 105 232 / 0.4);
   background: var(--violet-soft);
 }
 
@@ -1903,7 +1902,11 @@
 }
 
 .convo-menu button {
-  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: none;
@@ -1921,6 +1924,79 @@
 
 .convo-menu button.is-danger {
   color: var(--danger);
+}
+
+/* 菜单行：左边 18px 线条图标，当前选项右边打勾，和手机底部列表一样 */
+.convo-menu button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--slate);
+}
+
+.convo-menu button.is-danger svg {
+  color: var(--danger);
+}
+
+.convo-menu .convo-menu-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.convo-menu button svg.convo-menu-check {
+  color: var(--violet);
+}
+
+.convo-menu button.has-separator {
+  position: relative;
+  margin-top: 9px;
+}
+
+.convo-menu button.has-separator::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 6px;
+  right: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* 头像菜单：定宽，名片那一行可以换行，小标题上面带分隔线 */
+.convo-menu.rail-menu {
+  width: 264px;
+}
+
+.convo-menu .convo-menu-section {
+  margin-top: 6px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--line);
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.convo-menu button.is-card {
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+}
+
+.convo-menu button.is-card .rail-menu-card-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.convo-menu button.is-card .rail-menu-card-name {
+  color: var(--mist);
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.convo-menu button.is-card .rail-menu-card-email {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .convo-menu button:disabled {

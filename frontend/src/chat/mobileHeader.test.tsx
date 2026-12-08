@@ -168,16 +168,79 @@ describe('conversation header on the phone', () => {
     expect(screen.queryByText(/回车发送/)).not.toBeInTheDocument()
   })
 
-  it('desktopHeader: unchanged, the buttons stay in the header and the hint is shown', async () => {
+  it('desktopHeader: same as the phone, meeting (icon only) and one more-button, the rest is in the dropdown', async () => {
     stubViewport(false)
     renderAt('/t/t1/c/c1', backend(channel()))
 
-    expect(await screen.findByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '添加成员' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '退出' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /通知设置/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /开会/ })).toHaveTextContent('开会')
-    expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument()
+    const more = await screen.findByRole('button', { name: '更多操作' })
+    const head = more.closest('header')!
+    expect(within(head).getByRole('button', { name: '开会' })).toHaveTextContent('')
+    for (const name of ['置顶这个会话', '添加成员', '退出', /通知设置/]) {
+      expect(within(head).queryByRole('button', { name: name })).not.toBeInTheDocument()
+    }
+    expect(more).toHaveAttribute('aria-haspopup', 'menu')
     expect(screen.getByText('回车发送，Shift + 回车换行，输入 @ 提到某人')).toBeInTheDocument()
+
+    fireEvent.click(more)
+    const menu = await screen.findByRole('menu', { name: '更多操作' })
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(within(menu).getByRole('menuitem', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: '添加成员' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: '退出' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitemradio', { name: '@我 或 @频道 时' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(menu).getByRole('menuitemradio', { name: '不提醒' })).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('desktopHeader: pinning from the dropdown calls the pin API and closes the menu', async () => {
+    stubViewport(false)
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '置顶这个会话' }))
+    await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/pin')).toEqual([{ pinned: true }]))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('desktopHeader: choosing a notification level from the dropdown calls the notification API', async () => {
+    stubViewport(false)
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: '不提醒' }))
+    await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/notifications')).toEqual([{ level: 'none' }]))
+  })
+
+  it('desktopHeader: the default channel has no add or leave in the dropdown', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel({ isDefault: true })))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '退出' })).not.toBeInTheDocument()
+  })
+
+  it('desktopHeader: Esc closes the dropdown and focus goes back to the more-button', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    const more = await screen.findByRole('button', { name: '更多操作' })
+    fireEvent.click(more)
+    const menu = await screen.findByRole('menu')
+    await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true))
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(more).toHaveFocus()
+  })
+
+  it('desktopHeader: leave in the dropdown opens the confirm dialog', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '退出' }))
+    expect(await screen.findByRole('dialog', { name: /退出/ })).toBeInTheDocument()
   })
 })

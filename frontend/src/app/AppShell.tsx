@@ -1,21 +1,19 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
-import { useLogout, useMe } from '../api/account'
+import { useMe } from '../api/account'
 import { useTeams } from '../api/teams'
 import type { Team } from '../api/types'
 import { teamInitials } from '../lib/format'
-import { Avatar } from '../ui/Avatar'
 import { CallView } from '../calls/CallView'
 import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, ConversationList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
-import { ChatIcon, LogOutIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { ChatIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
-import { LanguageMenu, ThemeToggle } from '../ui/Preferences'
 import { usePushSubscriptionRefresh } from '../notifications/push'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
@@ -23,6 +21,7 @@ import { useNativeIntegration } from '../native/useNativeIntegration'
 import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
+import { RailMe } from './RailMenu'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -90,8 +89,6 @@ export function AppShell() {
 function Rail({ teams, currentId, inChats }: { teams: Team[]; currentId?: string; inChats: boolean }) {
   const { t } = useTranslation()
   const me = useMe()
-  const logout = useLogout()
-  const navigate = useNavigate()
   const onAdmin = useMatch('/admin') !== null
   const unread = useRailUnread(teams)
   const isAdmin = me.data?.role === 'superadmin'
@@ -151,23 +148,7 @@ function Rail({ teams, currentId, inChats }: { teams: Team[]; currentId?: string
             <ShieldIcon />
           </Link>
         )}
-        <LanguageMenu />
-        <ThemeToggle />
-        <button
-          type="button"
-          className="icon-button"
-          title={t('common.signOut')}
-          aria-label={t('common.signOut')}
-          onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
-        >
-          <LogOutIcon />
-        </button>
-        {me.data && (
-          <Link to="/profile" className="rail-me" title={t('profile.open', { name: me.data.displayName })}>
-            <Avatar name={me.data.displayName} seed={me.data.id} size={36} src={me.data.avatarUrl} />
-            <span className="visually-hidden">{t('profile.open', { name: me.data.displayName })}</span>
-          </Link>
-        )}
+        <RailMe />
       </div>
     </nav>
   )

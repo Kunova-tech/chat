@@ -590,6 +590,10 @@
 
 /* 个人资料 */
 .rail-me {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
   display: grid;
   border-radius: 50%;
 }

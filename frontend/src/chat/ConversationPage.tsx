@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
@@ -33,8 +33,8 @@ import {
   PinIcon,
   UserPlusIcon,
 } from '../ui/icons'
-import { SelectMenu, type SelectOption } from '../ui/SelectMenu'
 import { Sheet } from '../ui/Sheet'
+import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { addFiles } from './attachmentDrafts'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
@@ -236,6 +236,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const mobile = useMobileShell()
   const [dialog, setDialog] = useState<'add' | 'leave' | null>(null)
   const [sheet, setSheet] = useState(false)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const moreButton = useRef<HTMLButtonElement>(null)
   const canAdd = c.type === 'group' || (c.type === 'channel' && !c.isDefault)
   const canLeave = c.type === 'group' || (c.type === 'channel' && !c.isDefault)
   const [pinning, setPinning] = useState(false)
@@ -248,148 +250,103 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
     }
   }
 
-  const muted = c.notifyLevel === 'none'
-  const notifyOptions: SelectOption<NotifyLevel>[] =
+  // 通知选项（频道只有两项）；频道里 mentions 和 all 效果一样（都只在 @ 时提醒），菜单里只给两项
+  const notifyOptions: { value: NotifyLevel; label: string }[] =
     c.type === 'channel'
       ? [
-          { value: 'all', label: t('chat.notifyChannel.all'), hint: t('chat.notifyHint') },
+          { value: 'all', label: t('chat.notifyChannel.all') },
           { value: 'none', label: t('chat.notifyChannel.none') },
         ]
       : [
-          { value: 'all', label: t('chat.notify.all'), hint: t('chat.notifyHint') },
+          { value: 'all', label: t('chat.notify.all') },
           { value: 'mentions', label: t('chat.notify.mentions') },
           { value: 'none', label: t('chat.notify.none') },
         ]
-  // 频道里 mentions 和 all 效果一样（都只在 @ 时提醒），菜单里只给两项
   const notifyValue: NotifyLevel = c.type === 'channel' && c.notifyLevel === 'mentions' ? 'all' : c.notifyLevel
   const changeNotify = (level: NotifyLevel) =>
     void setNotifyLevel(c.id, level)
       .then((updated) => upsertConversation(client, updated))
       .catch(() => undefined)
 
+  // 电脑和手机是同一份菜单项：手机放进底部的 Sheet，电脑放进 ⋯ 下面的下拉菜单
+  const notifyItems: ConvoMenuItem[] = notifyOptions.map((o) => ({
+    key: `notify-${o.value}`,
+    label: o.label,
+    icon: o.value === 'none' ? <BellOffIcon /> : <BellIcon />,
+    checked: o.value === notifyValue,
+    onSelect: () => {
+      if (o.value !== notifyValue) changeNotify(o.value)
+    },
+  }))
+  const otherItems: ConvoMenuItem[] = [
+    {
+      key: 'pin',
+      label: c.pinned ? t('chat.unpin') : t('chat.pin'),
+      icon: <PinIcon />,
+      disabled: pinning,
+      separated: true,
+      onSelect: () => void togglePin().catch(() => undefined),
+    },
+    ...(canAdd ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
+    ...(canLeave
+      ? [{ key: 'leave', label: t('chat.leave'), icon: <DoorIcon />, danger: true, onSelect: () => setDialog('leave') }]
+      : []),
+  ]
+
+  const openMenu = (e: MouseEvent<HTMLButtonElement>) => {
+    if (menuAt) return setMenuAt(null)
+    const box = e.currentTarget.getBoundingClientRect()
+    setMenuAt({ x: box.right, y: box.bottom + 4 })
+  }
+
   return (
     <div className="convo-actions">
-      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} compact={mobile} />}
+      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
+      <button
+        ref={moreButton}
+        type="button"
+        className="icon-button"
+        title={t('chat.moreOptions')}
+        aria-label={t('chat.moreOptions')}
+        aria-haspopup={mobile ? 'dialog' : 'menu'}
+        aria-expanded={mobile ? undefined : menuAt !== null}
+        // 菜单开着时点 ⋯：别让「点到别处」先把菜单关掉再被这一下点开
+        onPointerDown={(e) => {
+          if (menuAt) e.stopPropagation()
+        }}
+        onClick={mobile ? () => setSheet(true) : openMenu}
+      >
+        <MoreIcon />
+      </button>
       {mobile ? (
-        // 手机头部地方小：通知、置顶、加人、离开都收进一个 ⋯，从底部升起
-        <>
-          <button
-            type="button"
-            className="icon-button"
-            title={t('chat.moreOptions')}
-            aria-label={t('chat.moreOptions')}
-            aria-haspopup="dialog"
-            onClick={() => setSheet(true)}
-          >
-            <MoreIcon />
-          </button>
-          <Sheet open={sheet} onClose={() => setSheet(false)} side="bottom" label={t('chat.moreOptions')}>
-            <p className="sheet-title name-clip">{title}</p>
-            <div className="me-list" role="group" aria-label={t('chat.notifications')}>
-              {notifyOptions.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  className="me-row"
-                  aria-pressed={o.value === notifyValue}
-                  onClick={() => {
-                    setSheet(false)
-                    if (o.value !== notifyValue) changeNotify(o.value)
-                  }}
-                >
-                  {o.value === 'none' ? <BellOffIcon /> : <BellIcon />}
-                  {o.label}
-                  {o.value === notifyValue && <CheckIcon className="more-check" />}
-                </button>
-              ))}
-            </div>
-            <div className="me-list">
-              <button
-                type="button"
-                className="me-row"
-                disabled={pinning}
-                onClick={() => {
-                  setSheet(false)
-                  void togglePin().catch(() => undefined)
-                }}
-              >
-                <PinIcon />
-                {c.pinned ? t('chat.unpin') : t('chat.pin')}
-              </button>
-              {canAdd && (
-                <button
-                  type="button"
-                  className="me-row"
-                  onClick={() => {
-                    setSheet(false)
-                    setDialog('add')
-                  }}
-                >
-                  <UserPlusIcon />
-                  {t('chat.addPeople')}
-                </button>
-              )}
-              {canLeave && (
-                <button
-                  type="button"
-                  className="me-row me-row-danger"
-                  onClick={() => {
-                    setSheet(false)
-                    setDialog('leave')
-                  }}
-                >
-                  <DoorIcon />
-                  {t('chat.leave')}
-                </button>
-              )}
-            </div>
-          </Sheet>
-        </>
+        // 手机从底部升起
+        <Sheet open={sheet} onClose={() => setSheet(false)} side="bottom" label={t('chat.moreOptions')}>
+          <p className="sheet-title name-clip">{title}</p>
+          <div className="me-list" role="group" aria-label={t('chat.notifications')}>
+            {notifyItems.map((item) => (
+              <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
+            ))}
+          </div>
+          <div className="me-list">
+            {otherItems.map((item) => (
+              <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
+            ))}
+          </div>
+        </Sheet>
       ) : (
-        <>
-        <SelectMenu
-          value={notifyValue}
-          options={notifyOptions}
-          onChange={changeNotify}
-          label={t('chat.notifications')}
-          title={muted ? t('chat.muted') : t('chat.notifications')}
-          className={`icon-button${muted ? ' is-on' : ''}`}
-          trigger={muted ? <BellOffIcon /> : <BellIcon />}
-        />
-        <button
-          type="button"
-          className={`icon-button${c.pinned ? ' is-on' : ''}`}
-          title={c.pinned ? t('chat.unpin') : t('chat.pin')}
-          aria-label={c.pinned ? t('chat.unpin') : t('chat.pin')}
-          aria-pressed={c.pinned}
-          disabled={pinning}
-          onClick={() => void togglePin().catch(() => undefined)}
-        >
-          <PinIcon />
-        </button>
-        {canAdd && (
-          <button
-            type="button"
-            className="icon-button"
-            title={t('chat.addPeople')}
-            aria-label={t('chat.addPeople')}
-            onClick={() => setDialog('add')}
-          >
-            <UserPlusIcon />
-          </button>
-        )}
-        {canLeave && (
-          <button
-            type="button"
-            className="icon-button"
-            title={t('chat.leave')}
-            aria-label={t('chat.leave')}
-            onClick={() => setDialog('leave')}
-          >
-            <DoorIcon />
-          </button>
-        )}
-        </>
+        menuAt && (
+          <ConvoMenu
+            x={menuAt.x}
+            y={menuAt.y}
+            alignRight
+            label={t('chat.moreOptions')}
+            items={[...notifyItems, ...otherItems]}
+            onClose={(restoreFocus) => {
+              setMenuAt(null)
+              if (restoreFocus) moreButton.current?.focus()
+            }}
+          />
+        )
       )}
       {/* 频道从团队成员里选人，小群从全公司的同事里选 */}
       {c.teamId ? (
@@ -428,5 +385,25 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         <ErrorNotice error={leave.error} />
       </Dialog>
     </div>
+  )
+}
+
+/** 手机底部列表里的一行（和电脑上 ⋯ 下拉菜单的一项是同一份数据） */
+function SheetRow({ item, onDone }: { item: ConvoMenuItem; onDone: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`me-row${item.danger ? ' me-row-danger' : ''}`}
+      aria-pressed={item.checked}
+      disabled={item.disabled}
+      onClick={() => {
+        onDone()
+        item.onSelect()
+      }}
+    >
+      {item.icon}
+      {item.label}
+      {item.checked && <CheckIcon className="more-check" />}
+    </button>
   )
 }

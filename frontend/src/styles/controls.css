@@ -483,15 +483,24 @@
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--line);
+  padding: 0;
+  border: 0;
   border-radius: var(--r-tile);
-  background: var(--panel);
+  background: transparent;
   color: var(--slate);
   cursor: pointer;
 }
 
+/* 平的图标：平时没有框和底，鼠标移上去淡底色，按下去再深一点；开着的状态见 chat.css 的 .is-on */
 .icon-button:hover {
+  background: var(--violet-soft);
   color: var(--mist);
+}
+
+.icon-button:active {
+  background: var(--violet-soft);
+  color: var(--mist);
+  box-shadow: inset 0 0 0 40px rgb(138 105 232 / 0.1);
 }
 
 /* 选语言的菜单（ui/Preferences.tsx 的 LanguageMenu），团队栏和登录页都用，所以放在这里 */

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { adminCreatesTeam, api, apiDevice, newDevice, newEmployee, signInThroughUi } from './helpers'
+import { adminCreatesTeam, api, apiDevice, newDevice, newEmployee, pickFromMoreMenu, signInThroughUi } from './helpers'
 
 // 长名字（真名最长 80 字）：在手机（375×812）和桌面版最小窗口（720×480）下把聊天的各个页面打开一遍，量一量：
 // 页面没有被名字撑出横向滚动条；发送、铃铛、成员这些按钮没被名字挤走或盖住；一行放不下的名字真的显示了省略号。
@@ -163,7 +163,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectNoHorizontalOverflow(page, `${size} 频道`)
     await expectSomeClipped(authors, `${size} 频道的发送人`)
     await expectOnTop(page.getByRole('button', { name: '发送' }), `${size} 频道的发送按钮`)
-    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: /^通知设置/ }), `${size} 频道的铃铛`)
+    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 频道的 ⋯ 按钮`)
     await shot(page, 'channel')
 
     // 私聊：头部是 B 的名字（20 个汉字）
@@ -172,7 +172,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expect(page.locator('.msg-scroll').getByText(`私聊 ${word}`)).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 私聊`)
     await expectOnTop(page.getByRole('button', { name: '发送' }), `${size} 私聊的发送按钮`)
-    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: /^通知设置/ }), `${size} 私聊的铃铛`)
+    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 私聊的 ⋯ 按钮`)
     await shot(page, 'dm')
 
     // 和 C 的私聊：顶上的介绍「这是你和 … 的私聊」里是 80 个字母连在一起的名字，也要断开，消息区不能横向滚动
@@ -182,7 +182,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectNoHorizontalOverflow(page, `${size} 和 C 的私聊`)
     await shot(page, 'dm-nospace')
 
-    // 小群：头部是 B 和 C 的名字拼起来，一行省略号，铃铛和添加成员按钮不被挤走
+    // 小群：头部是 B 和 C 的名字拼起来，一行省略号，⋯ 按钮不被挤走
     await page.goto(`/chat/c/${group.id}`)
     const title = page.locator('.convo-title')
     await expect(title).toContainText(nameB)
@@ -192,12 +192,11 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectSomeClipped(title, `${size} 小群的头部`)
     await expectSomeClipped(page.locator('.msg-scroll .msg-author'), `${size} 小群的发送人`)
     await expectOnTop(page.getByRole('button', { name: '发送' }), `${size} 小群的发送按钮`)
-    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: /^通知设置/ }), `${size} 小群的铃铛`)
-    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '添加成员' }), `${size} 小群的添加成员按钮`)
+    await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 小群的 ⋯ 按钮`)
     await shot(page, 'group')
 
     // 退出小群的弹窗：标题里是小群的名字（带 C 没有空格的名字），弹窗不能横向滚动；看完点取消，不真的退出
-    await page.locator('.convo-actions').getByRole('button', { name: '退出' }).click()
+    await pickFromMoreMenu(page, '退出')
     const leaveDialog = page.getByRole('dialog')
     await expect(leaveDialog.getByRole('heading')).toContainText(nameC)
     await expectNoHorizontalOverflow(page, `${size} 退出小群的弹窗`)

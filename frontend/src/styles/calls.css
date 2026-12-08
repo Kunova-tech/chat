@@ -194,9 +194,15 @@
   color: #c7ccd8;
 }
 
+/* 通话画面是深色视频底：按钮要有一点底色才看得见，不能跟着平的图标按钮透明 */
 .call-view .icon-button {
   background: rgb(255 255 255 / 0.08);
-  border-color: rgb(255 255 255 / 0.1);
+  color: #f5f7fa;
+}
+
+.call-view .icon-button:hover,
+.call-view .icon-button:active {
+  background: rgb(255 255 255 / 0.16);
   color: #f5f7fa;
 }
 

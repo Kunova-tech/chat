@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiDevice, newEmployee, newDevice, signInThroughUi, startChatThroughUi } from './helpers'
+import { apiDevice, newEmployee, newDevice, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 「最近」也能拖着排顺序：排过以后新消息不跳，新聊天在最上面，「按时间排」回到自动排序
 
@@ -109,7 +109,7 @@ test('after ordering Recent, dragging a pinned chat down lands where it is dropp
   await signInThroughUi(page, me.email, me.password)
   for (const person of [a, b, c]) await startChatThroughUi(page, [person.email])
   // 庚置顶（最后开的那个就在当前页面上）
-  await page.getByRole('button', { name: '置顶这个会话' }).click()
+  await pickFromMoreMenu(page, '置顶这个会话')
   await page.goto('/chat')
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')

@@ -181,3 +181,13 @@ export async function startChatThroughUi(page: Page, emails: string[]) {
   await dialog.getByRole('button', { name: emails.length > 1 ? /人小群/ : '开始私聊' }).click()
   await expect(dialog).toBeHidden()
 }
+
+/** 会话头部的 ⋯：点开后选一项（电脑上是下拉菜单，手机上是底部升起的列表），选完菜单关掉 */
+export async function pickFromMoreMenu(page: Page, name: string) {
+  await page.locator('.convo-head').getByRole('button', { name: '更多操作' }).click()
+  const item = page.getByRole('menuitem', { name }).or(page.getByRole('menuitemradio', { name })).or(
+    page.getByRole('dialog', { name: '更多操作' }).getByRole('button', { name }),
+  )
+  await item.click()
+  await expect(page.getByRole('menu')).toBeHidden()
+}

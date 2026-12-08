@@ -223,7 +223,7 @@ describe('admin console', () => {
 
   it('rail shows admin only to admins', async () => {
     const first = renderAt('/profile', backend({ me: me({ role: 'employee' }) }))
-    await screen.findByRole('button', { name: '退出登录' })
+    await screen.findByRole('button', { name: '打开我的菜单' })
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
     expect(first.fetchMock).toBeDefined()
   })
