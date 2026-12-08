@@ -1,4 +1,5 @@
 // 和 docs/api/openapi.yaml 对应的类型
+import type { ActivityItem, ActivityReadChange } from './activity'
 
 /** 团队里的角色：admin 界面上叫「负责人」 */
 export type Role = 'admin' | 'member'
@@ -280,6 +281,8 @@ export type RealtimeEvent =
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'avatarUrl'> & ProfileDetails }
   | { type: 'calendar.changed'; conversationId: null; seq: null; occurredAt: string; data: { eventId: string } }
+  | { type: 'activity.created'; conversationId: null; seq: null; occurredAt: string; data: ActivityItem }
+  | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
   | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }

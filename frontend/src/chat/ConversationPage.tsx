@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useMatch, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
 import {
@@ -96,7 +96,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 角色变了会推 team.updated，团队列表重新拉，这里跟着变
   const leader = c.type === 'channel' && !!team && team.id === c.teamId && canCreateChannel(team, me.role)
   const announcementOnly = c.type === 'channel' && c.postPolicy === 'leaders' && !leader
-  const home = !c.teamId ? '/chat' : mobile ? `/teams?open=${c.teamId}` : `/t/${c.teamId}`
+  // 从动态点开的（地址以 /activity 开头）：返回回到动态
+  const fromActivity = useMatch('/activity/*') !== null
+  const home = fromActivity ? '/activity' : !c.teamId ? '/chat' : mobile ? `/teams?open=${c.teamId}` : `/t/${c.teamId}`
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
 

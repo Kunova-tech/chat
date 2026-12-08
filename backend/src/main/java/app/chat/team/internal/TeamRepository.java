@@ -51,6 +51,18 @@ class TeamRepository implements TeamMembership {
             .param("team", teamId).query(UUID.class).list();
     }
 
+    @Override
+    public Map<UUID, String> names(java.util.Collection<UUID> teamIds) {
+        var result = new HashMap<UUID, String>();
+        if (!teamIds.isEmpty()) {
+            jdbc.sql("SELECT id, name FROM teams WHERE id IN (:ids)").param("ids", teamIds)
+                .query(rs -> {
+                    result.put(rs.getObject("id", UUID.class), rs.getString("name"));
+                });
+        }
+        return result;
+    }
+
     /** 我所在的团队。 */
     List<TeamRow> findForUser(UUID userId) {
         return jdbc.sql(TEAM_SELECT + " WHERE m.user_id IS NOT NULL ORDER BY m.joined_at")

@@ -1,0 +1,50 @@
+package app.chat.conversation.internal;
+
+import app.chat.conversation.MessageLookup;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** {@link MessageLookup} 的实现：一次查出一批消息的开头和附件数。 */
+@Repository
+class MessageLookupRepository implements MessageLookup {
+
+    private final JdbcClient jdbc;
+
+    MessageLookupRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Map<UUID, MessageBrief> briefs(Collection<UUID> messageIds) {
+        var result = new HashMap<UUID, MessageBrief>();
+        if (messageIds.isEmpty()) {
+            return result;
+        }
+        var counts = new HashMap<UUID, Integer>();
+        jdbc.sql("SELECT message_id, count(*) AS n FROM attachments WHERE message_id IN (:ids) GROUP BY message_id")
+            .param("ids", messageIds)
+            .query(rs -> {
+                counts.put(rs.getObject("message_id", UUID.class), rs.getInt("n"));
+            });
+        jdbc.sql("SELECT id, conversation_id, seq, sender_id, body, deleted_at FROM messages WHERE id IN (:ids)")
+            .param("ids", messageIds)
+            .query(rs -> {
+                var id = rs.getObject("id", UUID.class);
+                boolean deleted = rs.getObject("deleted_at") != null;
+                result.put(id, new MessageBrief(id, rs.getObject("conversation_id", UUID.class), rs.getLong("seq"),
+                    rs.getObject("sender_id", UUID.class), deleted ? "" : preview(rs.getString("body")), deleted,
+                    deleted ? 0 : counts.getOrDefault(id, 0)));
+            });
+        return result;
+    }
+
+    /** 和推送里的预览同一个规则：压掉空白，最多 140 字符。 */
+    static String preview(String body) {
+        var text = body == null ? "" : body.strip().replaceAll("\\s+", " ");
+        return text.length() > 140 ? text.substring(0, 140) + "…" : text;
+    }
+}

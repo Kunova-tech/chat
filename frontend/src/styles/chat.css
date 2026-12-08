@@ -2390,3 +2390,179 @@ button.group-member:hover {
   color: var(--violet);
   background: var(--violet-soft);
 }
+
+/* ---- 动态（activity/）：左栏或手机整页的列表 ---- */
+.activity-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 10px -6px 0;
+  padding: 0 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.activity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+/* 电脑上的筛选胶囊比手机的矮一点 */
+.activity-filters {
+  padding: 0;
+  gap: 4px;
+}
+
+.activity-filters .chat-filter {
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.activity-filters .chat-filter::before {
+  inset: 3px 0;
+}
+
+.activity-items {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.activity-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 10px;
+  color: var(--slate);
+}
+
+a.activity-item:hover {
+  text-decoration: none;
+  color: var(--mist);
+  background: var(--violet-soft);
+}
+
+.activity-item.is-unread {
+  color: var(--mist);
+}
+
+.activity-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+}
+
+.activity-avatar .avatar {
+  border-radius: 10px;
+}
+
+/* 头像右下角表示种类的小圆标 */
+.activity-kind {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 2px;
+  border-radius: 9px;
+  border: 2px solid var(--deep);
+  background: var(--violet);
+  color: var(--on-accent);
+  line-height: 1;
+}
+
+.activity-kind-reaction {
+  background: var(--deep);
+  border-color: var(--line-strong);
+}
+
+.activity-kind-emoji {
+  font-size: 11px;
+}
+
+.activity-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.activity-headline,
+.activity-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-headline {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.activity-item.is-unread .activity-headline {
+  font-weight: 720;
+}
+
+.activity-detail {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--slate);
+}
+
+.activity-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 36px;
+}
+
+.activity-time {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.activity-item.is-unread .activity-time {
+  color: var(--violet);
+  font-weight: 700;
+}
+
+.activity-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--violet);
+}
+
+.activity-empty,
+.activity-status {
+  margin: 36px 12px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.activity-more {
+  margin: 8px auto 12px;
+}
+
+.activity-home-mobile {
+  padding: 8px 14px 24px;
+}
+
+.activity-home-mobile .activity-list {
+  margin: 0;
+  overflow: visible;
+}

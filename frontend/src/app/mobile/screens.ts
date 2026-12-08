@@ -1,4 +1,4 @@
-export type MobileTab = 'chats' | 'teams' | 'calendar' | 'more'
+export type MobileTab = 'activity' | 'chats' | 'teams' | 'calendar' | 'more'
 
 /**
  * 手机上每个地址是哪种画面：
@@ -12,7 +12,9 @@ export type MobileScreen =
   | { kind: 'conversation' }
 
 export function mobileScreen(pathname: string): MobileScreen {
-  if (/^\/(chat|t\/[^/]+)\/c\/[^/]+/.test(pathname)) return { kind: 'conversation' }
+  // 从动态点开的会话（/activity/c/:id、/activity/t/:teamId/c/:id）也是整屏，返回回到动态
+  if (/^\/(chat|t\/[^/]+|activity|activity\/t\/[^/]+)\/c\/[^/]+/.test(pathname)) return { kind: 'conversation' }
+  if (pathname.startsWith('/activity')) return { kind: 'tab', tab: 'activity', titleKey: 'mobile.tabs.activity' }
   if (pathname.startsWith('/teams')) return { kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' }
   if (pathname.startsWith('/calendar')) return { kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' }
   if (pathname.startsWith('/more')) return { kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' }

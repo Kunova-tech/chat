@@ -48,6 +48,15 @@ class CalendarRepository {
             .query(CalendarRepository::map).optional();
     }
 
+    /** 按 id 批量查，不存在的不在结果里。 */
+    List<EventRow> findAll(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM calendar_events e WHERE e.id IN (:ids)").param("ids", ids)
+            .query(CalendarRepository::map).list();
+    }
+
     void insert(EventRow e) {
         jdbc.sql("""
                 INSERT INTO calendar_events (id, organizer_id, title, notes, starts_at, ends_at, all_day, time_zone,

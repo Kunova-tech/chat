@@ -17,11 +17,12 @@ public final class MessageEvents {
      * @param recipients 除了发消息的人以外的会话成员，值是他对这个会话的通知设置：all / mentions / none
      * @param preview    正文开头一段，只用于通知；附件消息没有正文时为空字符串
      * @param callKind   普通消息为 null；未接来电的通话记录是 voice / video，通知文字用「未接来电」
+     * @param replyToSenderId 回复（引用）的是谁的消息；不是回复为 null
      */
     public record MessagePosted(UUID messageId, UUID teamId, UUID conversationId, String conversationType,
                                 String conversationName, long seq, UUID senderId, String preview,
                                 int attachmentCount, Set<UUID> mentionIds, boolean mentionsAll,
-                                Map<UUID, String> recipients, String callKind) {
+                                Map<UUID, String> recipients, String callKind, UUID replyToSenderId) {
     }
 
     /**
@@ -29,5 +30,13 @@ public final class MessageEvents {
      * 读到的位置没往前走时不发。
      */
     public record ConversationRead(UUID conversationId, UUID userId, long lastReadSeq) {
+    }
+
+    /**
+     * 有人给一条消息加了表情（事务提交后才处理；取消表情不发）。动态模块靠它告诉消息的作者。
+     * teamId 是频道所在的团队，聊天为 null；seq 是那条消息的号，用来跳过去。
+     */
+    public record ReactionAdded(UUID messageId, UUID conversationId, UUID teamId, long seq, UUID authorId,
+                                UUID reactorId, String emoji) {
     }
 }
