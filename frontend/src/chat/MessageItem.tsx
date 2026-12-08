@@ -485,8 +485,12 @@ function EditBox({
 
   useEffect(() => {
     const el = ref.current
-    el?.focus()
-    el?.setSelectionRange(el.value.length, el.value.length)
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+    // 编辑最下面那条时，编辑框比原来的气泡高，下半截（保存、取消）会藏在输入框后面：把整个编辑框滚进来。
+    // 只让输入框获得焦点时浏览器只滚到输入框露出来为止，按钮还是看不到
+    el.closest('.msg-edit')?.scrollIntoView?.({ block: 'nearest' })
   }, [])
 
   const save = async () => {

@@ -193,6 +193,25 @@ describe('message actions: desktop toolbar and menu', () => {
     }
   })
 
+  it('edit: the whole edit box (with save and cancel) is scrolled into view, not just the text box', () => {
+    const scrolled: Element[] = []
+    const scroll = vi.fn(function (this: Element) {
+      scrolled.push(this)
+    })
+    window.HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      show(message())
+      openMenu()
+      fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+      const box = screen.getByRole('textbox', { name: '编辑' })
+      expect(box).toHaveFocus()
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      expect(scrolled).toContain(box.closest('.msg-edit'))
+    } finally {
+      delete (window.HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+    }
+  })
+
   it('keyboard: Esc closes the full emoji panel too', () => {
     show(message())
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
