@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** activity_items 表（V30）。 */
+/** activity_items 表（V31）。 */
 @Repository
 class ActivityRepository {
 
