@@ -14,7 +14,8 @@
   gap: 18px;
 }
 
-.convo-list ul {
+/* 弹窗（新聊天、新建群组）也挂在列表里，它们的列表不跟着变成一列（不然选上的人的小标签一人占一行） */
+.convo-list ul:not(.dialog ul) {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -642,6 +643,81 @@
   font-size: var(--text-sm);
 }
 
+/* 选同事的搜索框：选上的人是框里的小标签，排满了换行，后面接着打字（像邮件的收件人） */
+.pick-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+  cursor: text;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.pick-field:focus-within {
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+/* 标签直接排在框里，列表本身不占一行 */
+.pick-field-chips {
+  display: contents;
+  list-style: none;
+}
+
+.pick-field .pick-chip {
+  min-width: 0;
+}
+
+.pick-field-input {
+  flex: 1 0 120px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.pick-field-input:focus {
+  outline: none;
+}
+
+.pick-field-input::placeholder {
+  color: var(--slate);
+  opacity: 0.8;
+}
+
+.pick-note {
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+}
+
+/* 弹窗底部左边的「已选几人」 */
+.pick-summary {
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
+/* 新建群组：群头像和群名一行 */
+.new-group-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.new-group-head .new-group-name {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+
 /* 选人、选频道的列表 */
 .pick-list {
   list-style: none;
@@ -672,6 +748,30 @@
 .pick-person:hover,
 .pick-person.is-picked {
   background: var(--violet-soft);
+}
+
+/* 紧凑的一行：名字和邮箱同一行，选上的只靠右边打勾，不整行涂色（不然和框里的标签像重复了） */
+.pick-compact {
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 10px;
+}
+
+.pick-compact.is-picked {
+  background: none;
+}
+
+.pick-compact.is-picked:hover {
+  background: var(--violet-soft);
+}
+
+.pick-line {
+  flex: 1;
+  min-width: 0;
+}
+
+.pick-line .pick-meta {
+  margin-left: 8px;
 }
 
 .pick-person:focus-visible {

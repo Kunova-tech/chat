@@ -43,7 +43,7 @@ test('rename a group and open a member profile card', async ({ browser, request 
   // 甲点标题 → 群信息里点丙 → 资料卡「发消息」→ 进入和丙的私聊
   await a.page.locator('.convo-title-button').click()
   const infoA = a.page.getByRole('dialog', { name: '群信息' })
-  await infoA.getByRole('button', { name: new RegExp(nameC) }).click()
+  await infoA.getByRole('button', { name: nameC, exact: true }).click()
   const card = a.page.getByRole('dialog', { name: '资料' })
   await expect(card).toContainText(userC.email)
   await card.getByRole('button', { name: '发消息' }).click()
