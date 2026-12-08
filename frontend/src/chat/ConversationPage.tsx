@@ -27,7 +27,6 @@ import {
   CheckIcon,
   DoorIcon,
   HashIcon,
-  LockIcon,
   MoreIcon,
   PaperclipIcon,
   PinIcon,
@@ -172,11 +171,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           onClick={infoFor ? openInfo : undefined}
         >
           {c.type === 'channel' ? (
-            c.isPrivate ? (
-              <LockIcon />
-            ) : (
-              <HashIcon />
-            )
+            <HashIcon />
           ) : (
             <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={28} />
           )}

@@ -14,7 +14,7 @@ import { conversationTitle, usePeopleMap } from '../chat/names'
 import { textDrafts } from '../chat/textDrafts'
 import { ConversationAvatar } from '../chat/ConversationAvatar'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { HashIcon, LockIcon } from '../ui/icons'
+import { HashIcon } from '../ui/icons'
 import { native } from './bridge'
 import { clearShared, loadShared, type Shared } from './sharedItems'
 
@@ -121,7 +121,7 @@ export function SharePage() {
                 <button type="button" className="share-row" onClick={() => pick(c)}>
                   <span className="convo-icon" aria-hidden="true">
                     {c.type === 'channel' ? (
-                      c.isPrivate ? <LockIcon /> : <HashIcon />
+                      <HashIcon />
                     ) : (
                       <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={28} />
                     )}

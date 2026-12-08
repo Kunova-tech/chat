@@ -15,7 +15,7 @@ import { matchConversations } from '../search/matchConversations'
 import { SearchHitContent } from '../search/SearchHitContent'
 import { searchHitPath } from '../search/searchHitPath'
 import { Avatar } from '../ui/Avatar'
-import { HashIcon, LockIcon, SearchIcon } from '../ui/icons'
+import { HashIcon, SearchIcon } from '../ui/icons'
 import '../styles/search.css'
 
 /** 停多久才去服务器搜消息：边打字边发请求太浪费 */
@@ -293,7 +293,7 @@ export function TitleBarSearch() {
                       <>
                         <span className="titlebar-option-icon">
                           {c.type === 'channel' ? (
-                            c.isPrivate ? <LockIcon /> : <HashIcon />
+                            <HashIcon />
                           ) : (
                             me ? (
                               <ConversationAvatar conversation={c} members={members} meId={me.id} title={row.title} size={24} />

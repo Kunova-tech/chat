@@ -12,7 +12,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
-import { CheckIcon, HashIcon, LockIcon } from '../ui/icons'
+import { CheckIcon, HashIcon } from '../ui/icons'
 import { byChannelOrder, byRecent, canCreateChannel } from './listRules'
 import { conversationTitle, partnerInactive, usePeopleMap } from './names'
 
@@ -114,7 +114,7 @@ export function ForwardDialog({ message, onClose }: { message: Message; onClose:
               >
                 {c.type === 'channel' ? (
                   <span className="pick-icon" aria-hidden="true">
-                    {c.isPrivate ? <LockIcon width={16} height={16} /> : <HashIcon width={16} height={16} />}
+                    <HashIcon width={16} height={16} />
                   </span>
                 ) : (
                   <ConversationAvatar conversation={c} members={chatPeople} meId={me.id} title={title} size={32} />
