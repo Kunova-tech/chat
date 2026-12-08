@@ -517,11 +517,22 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 能不能管这个频道（改名字说明、删除；私密频道还有加人、移人）：团队负责人（含在团队里的公司管理员），
-     * 私密频道的建立人也行。调用前要已经确认他是频道成员。
+     * 能不能管这个频道（改名字说明、删除；私密频道还有加人、移人）。调用前要已经确认他是频道成员。
+     * <ul>
+     *   <li>默认频道和老的标准频道（团队全员）：团队负责人（含在团队里的公司管理员）。</li>
+     *   <li>选人的频道：只有建它的人，别的负责人被拉进来也只是普通成员（一个负责人能开别的负责人管不了的频道）。
+     *       建的人已经不在这个频道里（退出了、被移出团队），没人能管了：频道里的负责人接手。</li>
+     * </ul>
      */
     boolean canManageChannel(ConversationRow row, UUID userId) {
-        return isLeader(row.teamId(), userId) || (row.isPrivate() && userId.equals(row.createdBy()));
+        if (row.isDefault() || !row.isPrivate()) {
+            return isLeader(row.teamId(), userId);
+        }
+        if (userId.equals(row.createdBy())) {
+            return true;
+        }
+        var creatorGone = row.createdBy() == null || !conversations.isMember(row.id(), row.createdBy());
+        return creatorGone && isLeader(row.teamId(), userId);
     }
 
     void requireChannelManager(ConversationRow row, UUID userId) {

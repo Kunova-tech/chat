@@ -304,6 +304,31 @@ describe('conversation header on the phone', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1'))
   })
 
+  it('channelMenu: in a channel someone else created, a leader is an ordinary member', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel({ createdBy: 'u2' }), 'admin'))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '频道成员' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '管理频道' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '删除频道' })).not.toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '频道成员' }))
+    const dialog = await screen.findByRole('dialog', { name: '「运维」频道' })
+    expect(within(dialog).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
+  })
+
+  it('channelMenu: a leader takes over when the creator has left the channel', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel({ createdBy: 'u9' }), 'admin'))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '管理频道' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: '删除频道' })).toBeInTheDocument()
+  })
+
   it('channelMenu: in the default channel a leader adds people to the team and removing asks first', async () => {
     stubViewport(false)
     const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel({ isPrivate: false, isDefault: true, name: '综合', createdBy: 'u2' }), 'admin'))

@@ -45,10 +45,15 @@ export const canCreateChannel = (team: Team, meRole: string | undefined) =>
   team.role === 'admin' || (team.role !== null && meRole === 'superadmin')
 
 /**
- * 能不能管这个频道（改名字说明、删除；私密频道还有加人、移人）：团队负责人和在团队里的公司管理员，
- * 私密频道的建立人也行。和服务器的规则一样
+ * 能不能管这个频道（改名字说明、删除；私密频道还有加人、移人），和服务器的规则一样：
+ * 「综合」和老的标准频道归团队负责人（和在团队里的公司管理员）；选人的频道只归建它的人，
+ * 别的负责人被拉进来也只是普通成员。建的人已经不在频道里了，频道里的负责人接手
  */
-export const canManageChannel = (c: Conversation, team: Team | undefined, me: { id: string; role: string } | undefined) =>
-  c.type === 'channel' &&
-  !!me &&
-  ((!!team && team.id === c.teamId && canCreateChannel(team, me.role)) || (c.isPrivate && c.createdBy === me.id))
+export const canManageChannel = (c: Conversation, team: Team | undefined, me: { id: string; role: string } | undefined) => {
+  if (c.type !== 'channel' || !me) return false
+  const leader = !!team && team.id === c.teamId && canCreateChannel(team, me.role)
+  if (c.isDefault || !c.isPrivate) return leader
+  if (c.createdBy === me.id) return true
+  const creatorGone = !c.createdBy || !c.memberIds.includes(c.createdBy)
+  return creatorGone && leader
+}
