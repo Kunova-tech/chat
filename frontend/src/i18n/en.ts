@@ -416,6 +416,11 @@ export const en: Messages = {
     away: 'Away',
     presenceSuffix: ', {{status}}',
     offline: 'Offline',
+    lastSeen: 'Last seen {{when}}',
+    lastSeenJustNow: 'just now',
+    lastSeenMinutes: '{{count}} min ago',
+    lastSeenToday: 'today at {{time}}',
+    lastSeenYesterday: 'yesterday at {{time}}',
     unreadSuffix: ' unread',
     formerMember: 'Former member',
     receipt: {

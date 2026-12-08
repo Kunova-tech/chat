@@ -7,6 +7,7 @@ import app.chat.realtime.RealtimeEvent;
 import jakarta.annotation.PreDestroy;
 import java.security.Principal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,6 +35,7 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
  * 一个人的状态：有一个连接在用就是 online，连接全都离开是 away，一个连接都没有是 offline。
  * 状态变了才推 presence.changed，发给在线的在职同事（不含他自己）；推送晚 PUSH_DELAY 发、同一个人的合并成一条。
  * 离开也算在线（isOnline 照旧）。isOnline、onlineAmong、statusAmong 读的都是现在的状态，不等推送。
+ * 变成离线的那一刻记进 last_seen（最后在线时间，资料卡上显示）；服务器关的时候还连着的人也记一下。
  */
 @Component
 class PresenceTracker implements Presence {
@@ -76,10 +78,12 @@ class PresenceTracker implements Presence {
     });
     private final UserDirectory users;
     private final EventPusher pusher;
+    private final LastSeenRepository lastSeen;
 
-    PresenceTracker(UserDirectory users, EventPusher pusher) {
+    PresenceTracker(UserDirectory users, EventPusher pusher, LastSeenRepository lastSeen) {
         this.users = users;
         this.pusher = pusher;
+        this.lastSeen = lastSeen;
     }
 
     @EventListener
@@ -151,12 +155,17 @@ class PresenceTracker implements Presence {
      */
     private void update(UUID userId, UnaryOperator<Map<String, Conn>> change) {
         var changed = new boolean[1];
+        var wentOffline = new boolean[1];
         sessions.compute(userId, (id, current) -> {
             var old = current == null ? Map.<String, Conn>of() : current;
             var next = change.apply(old);
             changed[0] = statusOf(old) != statusOf(next);
+            wentOffline[0] = changed[0] && next.isEmpty();
             return next.isEmpty() ? null : next;
         });
+        if (wentOffline[0]) {
+            recordLastSeen(userId);
+        }
         if (changed[0] && pending.add(userId)) {
             schedule(userId, false);
         }
@@ -204,6 +213,20 @@ class PresenceTracker implements Presence {
     @PreDestroy
     void shutdown() {
         pushes.shutdownNow();
+        try {
+            lastSeen.recordAll(sessions.keySet(), Instant.now());
+        } catch (RuntimeException e) {
+            log.warn("could not record last seen on shutdown: {}", e.toString());
+        }
+    }
+
+    /** 记最后在线时间。记不上（数据库暂时连不上）只少一条「最后在线」，不影响在线状态和推送。 */
+    private void recordLastSeen(UUID userId) {
+        try {
+            lastSeen.record(userId, Instant.now());
+        } catch (RuntimeException e) {
+            log.warn("could not record last seen for {}: {}", userId, e.toString());
+        }
     }
 
     private static Map<String, Conn> with(Map<String, Conn> current, String sessionId, boolean away, Long seq) {
