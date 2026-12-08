@@ -4,6 +4,7 @@ import type { ActivityItem } from '../api/activity'
 import type { Conversation, Me } from '../api/types'
 import { handle } from '../chat/realtime'
 import i18n from '../i18n'
+import { seenText } from '../test/emojiText'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
@@ -156,7 +157,7 @@ describe('activity', () => {
     expect(line(rows[0], 'activity-detail')).toHaveTextContent('看一下设计稿')
     expect(line(rows[1], 'activity-action')).toHaveTextContent('回复了你')
     expect(rows[1]).toHaveTextContent('同意')
-    expect(line(rows[2], 'activity-action')).toHaveTextContent('对你的消息点了 👍')
+    expect(seenText(line(rows[2], 'activity-action'))).toContain('对你的消息点了 👍')
     expect(rows[2]).toHaveTextContent('这条消息已撤回')
     expect(line(rows[3], 'activity-action')).toHaveTextContent('邀请你参加「周会」')
     expect(line(rows[4], 'activity-who')).toHaveTextContent('研发部')

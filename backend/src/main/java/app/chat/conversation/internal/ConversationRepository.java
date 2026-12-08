@@ -23,13 +23,23 @@ class ConversationRepository implements ConversationAccess {
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
-                           UUID createdBy) {
+                           UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy) {
 
         boolean isChannel() {
             return "channel".equals(type);
         }
+
+        boolean isGroup() {
+            return "group".equals(type);
+        }
+
+        /** 小群里能管人的：群主和群管理员 */
+        boolean isGroupManager(UUID userId) {
+            return userId.equals(ownerId) || adminIds.contains(userId);
+        }
     }
 
+    // 未读数和 @ 数不算自己删掉的消息（只对自己删除，V39）；清空时读到的位置已经推到清空的地方，不用另算
     private static final String SELECT = """
         SELECT c.id, c.team_id, c.type, c.name, c.topic, c.is_private, c.is_default, c.last_seq, c.last_message_at,
                m.user_id IS NOT NULL AS member,
@@ -39,17 +49,23 @@ class ConversationRepository implements ConversationAccess {
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
                      AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
                      AND x.system_event IS NULL
-                     AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))) END AS unread_count,
+                     AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))
+                     AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                                     WHERE h.user_id = m.user_id AND h.message_id = x.id)) END AS unread_count,
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
                      AND x.sender_id <> m.user_id AND x.deleted_at IS NULL AND x.system_event IS NULL
                      AND (x.mentions_all OR EXISTS (
-                         SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
+                         SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))
+                     AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                                     WHERE h.user_id = m.user_id AND h.message_id = x.id)) END
                    AS mention_count,
                coalesce(m.pinned, false) AS pinned, m.pin_position,
                coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key,
-               c.created_by
+               c.created_by, coalesce(m.cleared_seq, 0) AS cleared_seq, c.owner_id, c.manage_policy,
+               ARRAY(SELECT a.user_id FROM conversation_members a
+                     WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -246,14 +262,62 @@ class ConversationRepository implements ConversationAccess {
     /** 同样成员的私聊/小群已经存在时返回空（并发创建时由唯一索引兜底）。 */
     Optional<UUID> createChat(String type, String memberKey, UUID createdBy) {
         return jdbc.sql("""
-                INSERT INTO conversations (id, type, member_key, created_by)
-                VALUES (:id, :type, :key, :user)
+                INSERT INTO conversations (id, type, member_key, created_by, owner_id)
+                VALUES (:id, :type, :key, :user, CASE WHEN :type = 'group' THEN CAST(:user AS uuid) END)
                 ON CONFLICT (member_key) WHERE team_id IS NULL AND member_key IS NOT NULL DO NOTHING
                 RETURNING id
                 """)
             .param("id", UUID.randomUUID()).param("type", type)
             .param("key", memberKey).param("user", createdBy)
             .query(UUID.class).optional();
+    }
+
+    /** 新建有名字的群组：不写 member_key，同样的人可以有好几个群。 */
+    UUID createNamedGroup(String name, UUID createdBy) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO conversations (id, type, name, created_by, owner_id)
+                VALUES (:id, 'group', :name, :user, :user)
+                """)
+            .param("id", id).param("name", name).param("user", createdBy)
+            .update();
+        return id;
+    }
+
+    /** 锁住会话这一行到事务结束（群主转让、踢人这些不能同时改）。 */
+    void lock(UUID conversationId) {
+        jdbc.sql("SELECT id FROM conversations WHERE id = :c FOR UPDATE")
+            .param("c", conversationId).query(UUID.class).optional();
+    }
+
+    /** 换群主。 */
+    void setOwner(UUID conversationId, UUID ownerId) {
+        jdbc.sql("UPDATE conversations SET owner_id = :owner, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("owner", ownerId).update();
+    }
+
+    /** 设、取消群管理员；不是成员时什么都不改，返回 false。 */
+    boolean setGroupAdmin(UUID conversationId, UUID userId, boolean admin) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET group_admin = :admin
+                WHERE conversation_id = :c AND user_id = :user AND group_admin <> :admin
+                """)
+            .param("c", conversationId).param("user", userId).param("admin", admin).update() == 1;
+    }
+
+    /** 谁能改群名、图标、拉人：everyone 或 admins。 */
+    void setManagePolicy(UUID conversationId, String policy) {
+        jdbc.sql("UPDATE conversations SET manage_policy = :policy, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("policy", policy).update();
+    }
+
+    /** 群主走了以后接手的候选人，按顺序：管理员在前，再按进群早晚。由调用方挑第一个在职的。 */
+    List<UUID> ownerCandidates(UUID conversationId) {
+        return jdbc.sql("""
+                SELECT user_id FROM conversation_members WHERE conversation_id = :c
+                ORDER BY group_admin DESC, joined_at, user_id
+                """)
+            .param("c", conversationId).query(UUID.class).list();
     }
 
     /** 小群成员变了以后，就不再是「这几个人的那个群」，打开同样成员的会话时会新建。 */
@@ -516,6 +580,23 @@ class ConversationRepository implements ConversationAccess {
             rs.getString("post_policy"),
             rs.getObject("recent_position", Double.class),
             rs.getString("icon_key"),
-            rs.getObject("created_by", UUID.class));
+            rs.getObject("created_by", UUID.class),
+            rs.getLong("cleared_seq"),
+            rs.getObject("owner_id", UUID.class),
+            List.of((UUID[]) rs.getArray("admin_ids").getArray()),
+            rs.getString("manage_policy"));
+    }
+
+    /** 清空聊天记录：清空到的位置推到 least(seq, last_seq)，只往前走。返回新的位置；没变返回空。 */
+    Optional<Long> clear(UUID conversationId, UUID userId, long seq) {
+        return jdbc.sql("""
+                UPDATE conversation_members m SET cleared_seq = least(:seq, c.last_seq)
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
+                  AND least(:seq, c.last_seq) > m.cleared_seq
+                RETURNING m.cleared_seq
+                """)
+            .param("c", conversationId).param("user", userId).param("seq", seq)
+            .query(Long.class).optional();
     }
 }

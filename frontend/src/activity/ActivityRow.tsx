@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { markActivityRead, readLocally, activityKey, type ActivityItem, type ActivityKind } from '../api/activity'
+import { Emoji, EmojiText } from '../chat/EmojiImg'
 import { Avatar } from '../ui/Avatar'
 import { AtIcon, CalendarIcon, ReplyIcon, UsersIcon } from '../ui/icons'
 import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
@@ -13,7 +14,7 @@ function KindMark({ kind, emoji }: { kind: ActivityKind; emoji: string | null })
     <span className={`activity-kind activity-kind-${kind}`} aria-hidden="true">
       {kind === 'mention' && <AtIcon width={11} height={11} />}
       {kind === 'reply' && <ReplyIcon width={11} height={11} />}
-      {kind === 'reaction' && <span className="activity-kind-emoji">{emoji}</span>}
+      {kind === 'reaction' && <span className="activity-kind-emoji">{emoji && <Emoji emoji={emoji} />}</span>}
       {kind === 'calendar_invite' && <CalendarIcon width={11} height={11} />}
       {kind === 'team_added' && <UsersIcon width={11} height={11} />}
     </span>
@@ -62,12 +63,12 @@ export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where
         </span>
         <span className="activity-line">
           <span className="activity-action">
-            {action}
+            <EmojiText text={action} />
             <span className="visually-hidden">{item.read ? '' : `（${t('activity.unread')}）`}</span>
           </span>
           {!item.read && <span className="activity-dot" aria-hidden="true" />}
         </span>
-        {detail && <span className="activity-detail">{detail}</span>}
+        {detail && <span className="activity-detail"><EmojiText text={detail} /></span>}
       </span>
     </>
   )

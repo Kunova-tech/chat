@@ -6,6 +6,7 @@ import { meKey } from '../api/account'
 import { chatsKey, conversationKey } from '../api/conversations'
 import type { Conversation, Message, PinnedMessage } from '../api/types'
 import i18n from '../i18n'
+import { seenText } from '../test/emojiText'
 import { stubViewport } from '../test/media'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
@@ -152,11 +153,11 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('menu items for forward, pin and mark unread', () => {
-  it('order: reply, copy, forward, pin, edit, recall (no mark unread on my own)', () => {
+  it('order: reply, copy, forward, pin, edit, delete (no mark unread on my own)', () => {
     fakeServer({})
     setup(item(message({ senderId: 'u1' })))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '撤回'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
   })
 
   it('mark unread is offered on others’ messages only', () => {
@@ -171,7 +172,7 @@ describe('menu items for forward, pin and mark unread', () => {
     fakeServer({})
     setup(item(message(), false))
     openMenu()
-    expect(menuNames()).toEqual(['复制', '转发', '标为未读'])
+    expect(menuNames()).toEqual(['复制', '转发', '标为未读', '删除'])
   })
 
   it('an already pinned message offers unpin instead', () => {
@@ -197,6 +198,7 @@ describe('menu items for forward, pin and mark unread', () => {
         '转发',
         '置顶到聊天顶部',
         '标为未读',
+        '删除',
       ])
     } finally {
       vi.useRealTimers()
@@ -433,7 +435,7 @@ describe('pinned banner', () => {
     fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(2, { senderId: 'u3' }), pin(1)] }) })
     setup(banner())
     const jump = await screen.findByRole('button', { name: /陈晨：第 2 条置顶/ })
-    expect(jump).toHaveTextContent('📌 陈晨：第 2 条置顶')
+    expect(seenText(jump)).toContain('📌 陈晨：第 2 条置顶')
     fireEvent.click(jump)
     expect(screen.getByTestId('where')).toHaveTextContent('/chat/c/c1?m=p2&seq=20')
   })

@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -191,7 +192,28 @@ class MessageRepository {
             .param("id", id).param("body", body).param("all", mentionsAll).param("seq", seq).update();
     }
 
-    /** 撤回：只清空正文（和贴纸），留下这一行，seq 不会空出来。 */
+    /** 编辑前存下旧的一版正文（V40）。writtenAt：这一版写下的时间（原文是发送时间，之后是那次编辑的时间） */
+    void saveVersion(UUID messageId, String body, Instant writtenAt) {
+        jdbc.sql("INSERT INTO message_edits (message_id, body, written_at) VALUES (:id, :body, :at)")
+            .param("id", messageId).param("body", body).param("at", writtenAt.atOffset(ZoneOffset.UTC)).update();
+    }
+
+    /** 存下的旧版本，新的在前 */
+    List<ConversationDtos.EditVersion> versions(UUID messageId) {
+        return jdbc.sql("SELECT body, written_at FROM message_edits WHERE message_id = :id ORDER BY id DESC")
+            .param("id", messageId)
+            .query((rs, n) -> new ConversationDtos.EditVersion(rs.getString("body"), instant(rs, "written_at")))
+            .list();
+    }
+
+    /** viewer 看得到这条消息吗：没有自己删掉，也不在清空的范围里（V39） */
+    boolean visibleTo(UUID messageId, UUID viewer, long cleared) {
+        return jdbc.sql("SELECT count(*) FROM messages WHERE id = :id" + VISIBLE)
+            .param("id", messageId).param("viewer", viewer).param("cleared", cleared)
+            .query(Long.class).single() > 0;
+    }
+
+    /** 撤回：只清空正文（和贴纸），留下这一行，seq 不会空出来。编辑记录一起删掉。 */
     void markDeleted(UUID id, long seq) {
         jdbc.sql("""
                 UPDATE messages SET body = '', sticker = NULL, mentions_all = false, deleted_at = now(),
@@ -201,38 +223,81 @@ class MessageRepository {
             .param("id", id).param("seq", seq).update();
         jdbc.sql("DELETE FROM message_reactions WHERE message_id = :id").param("id", id).update();
         jdbc.sql("DELETE FROM mentions WHERE message_id = :id").param("id", id).update();
+        jdbc.sql("DELETE FROM message_edits WHERE message_id = :id").param("id", id).update();
     }
 
     void setUpdatedSeq(UUID id, long seq) {
         jdbc.sql("UPDATE messages SET updated_seq = :seq WHERE id = :id").param("id", id).param("seq", seq).update();
     }
 
-    /** 最新的 limit 条消息，按 seq 降序。 */
-    List<MessageRow> latest(UUID conversationId, int limit) {
-        return jdbc.sql(SELECT + """
-                 WHERE conversation_id = :c ORDER BY seq DESC LIMIT :limit
-                """)
-            .param("c", conversationId).param("limit", limit)
+    /**
+     * viewer 看得到的消息：号比他清空到的位置大，也不是他自己删掉的（只对自己删除，V39）。
+     * :viewer 和 :cleared 两个参数由调用方给。
+     */
+    private static final String VISIBLE = """
+         AND seq > :cleared
+         AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :viewer AND h.message_id = messages.id)
+        """;
+
+    /** 最新的 limit 条消息（viewer 看得到的），按 seq 降序。 */
+    List<MessageRow> latest(UUID conversationId, UUID viewer, long cleared, int limit) {
+        return jdbc.sql(SELECT + " WHERE conversation_id = :c" + VISIBLE + " ORDER BY seq DESC LIMIT :limit")
+            .param("c", conversationId).param("viewer", viewer).param("cleared", cleared).param("limit", limit)
             .query(MessageRepository::map).list();
     }
 
-    /** seq 比 before 小的 limit 条消息，按 seq 降序。 */
-    List<MessageRow> before(UUID conversationId, long before, int limit) {
-        return jdbc.sql(SELECT + """
-                 WHERE conversation_id = :c AND seq < :before ORDER BY seq DESC LIMIT :limit
-                """)
-            .param("c", conversationId).param("before", before).param("limit", limit)
+    /** seq 比 before 小的 limit 条消息（viewer 看得到的），按 seq 降序。 */
+    List<MessageRow> before(UUID conversationId, UUID viewer, long cleared, long before, int limit) {
+        return jdbc.sql(SELECT + " WHERE conversation_id = :c AND seq < :before" + VISIBLE
+                + " ORDER BY seq DESC LIMIT :limit")
+            .param("c", conversationId).param("viewer", viewer).param("cleared", cleared)
+            .param("before", before).param("limit", limit)
             .query(MessageRepository::map).list();
     }
 
-    /** 断线补齐：updated_seq 在 (after, upTo] 之间的所有消息，按 updated_seq 升序。 */
-    List<MessageRow> changedAfter(UUID conversationId, long after, long upTo, int limit) {
-        return jdbc.sql(SELECT + """
-                 WHERE conversation_id = :c AND updated_seq > :after AND updated_seq <= :upTo
-                 ORDER BY updated_seq, seq LIMIT :limit
-                """)
-            .param("c", conversationId).param("after", after).param("upTo", upTo).param("limit", limit)
+    /** 断线补齐：updated_seq 在 (after, upTo] 之间、viewer 看得到的消息，按 updated_seq 升序。 */
+    List<MessageRow> changedAfter(UUID conversationId, UUID viewer, long cleared, long after, long upTo, int limit) {
+        return jdbc.sql(SELECT + " WHERE conversation_id = :c AND updated_seq > :after AND updated_seq <= :upTo"
+                + VISIBLE + " ORDER BY updated_seq, seq LIMIT :limit")
+            .param("c", conversationId).param("viewer", viewer).param("cleared", cleared)
+            .param("after", after).param("upTo", upTo).param("limit", limit)
             .query(MessageRepository::map).list();
+    }
+
+    // ---- 只对自己删除（V39） ----
+
+    /** 记下 viewer 删掉了这几条（都在同一个会话里）；已经删过的跳过。返回这次真正新删的 id。 */
+    List<UUID> hide(UUID viewer, UUID conversationId, Collection<UUID> messageIds, long hiddenSeq) {
+        var added = new ArrayList<UUID>();
+        for (var id : messageIds) {
+            int n = jdbc.sql("""
+                    INSERT INTO message_hidden (user_id, message_id, conversation_id, hidden_seq)
+                    VALUES (:user, :m, :c, :seq) ON CONFLICT DO NOTHING
+                    """)
+                .param("user", viewer).param("m", id).param("c", conversationId).param("seq", hiddenSeq).update();
+            if (n == 1) {
+                added.add(id);
+            }
+        }
+        return added;
+    }
+
+    /** viewer 在这个会话里、hidden_seq >= after 时删掉的消息 id（补拉时告诉别的设备） */
+    List<UUID> hiddenSince(UUID conversationId, UUID viewer, long after) {
+        return jdbc.sql("""
+                SELECT message_id FROM message_hidden
+                WHERE user_id = :user AND conversation_id = :c AND hidden_seq >= :after
+                """)
+            .param("user", viewer).param("c", conversationId).param("after", after).query(UUID.class).list();
+    }
+
+    /** 清空到 seq 以后，这之前单条删除的记录用不着了 */
+    void forgetHiddenUpTo(UUID conversationId, UUID viewer, long seq) {
+        jdbc.sql("""
+                DELETE FROM message_hidden m USING messages x
+                WHERE m.user_id = :user AND m.conversation_id = :c AND x.id = m.message_id AND x.seq <= :seq
+                """)
+            .param("user", viewer).param("c", conversationId).param("seq", seq).update();
     }
 
     /** 被回复的消息（引用里要显示），一次查完 */

@@ -3,8 +3,10 @@ import type { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
 import {
   addReaction,
+  clearConversation,
   editMessage,
   fetchMessages,
+  hideMessages,
   patchConversation,
   recallMessage,
   removeReaction,
@@ -36,6 +38,7 @@ export async function loadLatest(conversationId: string) {
       loaded: true,
       hasOlder: page.hasMore,
       syncSeq: page.syncSeq ?? 0,
+      clearedSeq: page.clearedSeq ?? 0,
     })
   }
   await catchUp(conversationId)
@@ -81,6 +84,9 @@ async function catchUpOnce(conversationId: string) {
     const entry = store().byConversation[conversationId]
     if (!entry?.loaded) return
     const page = await fetchMessages(conversationId, { after: entry.syncSeq, limit: CATCH_UP_PAGE })
+    // 别的设备只对自己删掉的、清空的，补拉时一起带回来（删除不占号，推送漏了就靠这里）
+    if (page.hiddenIds?.length) store().hide(conversationId, page.hiddenIds)
+    if (page.clearedSeq) store().clearUpTo(conversationId, page.clearedSeq)
     store().merge(conversationId, page.messages, page.syncSeq === null ? undefined : { syncSeq: page.syncSeq })
     if (!page.hasMore) return
   }
@@ -124,6 +130,35 @@ export async function edit(message: Message, change: Omit<Outgoing, 'replyToId'>
 
 export async function recall(message: Message) {
   accept(await recallMessage(message.id))
+}
+
+/** 只对自己删除：先在本地拿掉，再告诉服务器（失败时抛出去，调用方提示；下次补拉会把它带回来） */
+export async function hideForMe(message: Message) {
+  store().hide(message.conversationId, [message.id])
+  try {
+    await hideMessages([message.id])
+  } catch (e) {
+    // 没删成：拿回来（重新拉这个会话）
+    store().forget(message.conversationId)
+    void loadLatest(message.conversationId)
+    throw e
+  }
+}
+
+/** 清空聊天记录（只对自己）：清到已经同步到的位置，之后刚到的新消息不清 */
+export async function clearHistory(conversationId: string) {
+  const upTo = store().byConversation[conversationId]?.syncSeq ?? 0
+  const { clearedSeq } = await clearConversation(conversationId, upTo)
+  store().clearUpTo(conversationId, clearedSeq)
+  if (queryClient) {
+    patchConversation(queryClient, conversationId, (c) => ({
+      ...c,
+      clearedSeq: Math.max(c.clearedSeq ?? 0, clearedSeq),
+      lastReadSeq: Math.max(c.lastReadSeq, clearedSeq),
+      unreadCount: c.lastSeq <= clearedSeq ? 0 : c.unreadCount,
+      mentionCount: c.lastSeq <= clearedSeq ? 0 : c.mentionCount,
+    }))
+  }
 }
 
 export async function toggleReaction(message: Message, emoji: string, meId: string) {

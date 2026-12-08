@@ -96,7 +96,17 @@ export interface Conversation {
   iconUrl?: string | null
   /** 谁建的。选人的频道只有建立人能管（改名、加人、移人、删除）；他不在频道里了，频道里的负责人接手 */
   createdBy?: string | null
+  /** 自己清空聊天记录到的位置：号不超过它的消息自己看不到（只对自己删除）。没清空过是 0 */
+  clearedSeq?: number
+  /** 小群的群主（能设管理员、转让、解散）；私聊、频道是 null。老服务器没有这个字段 */
+  ownerId?: string | null
+  /** 小群的管理员（能移出普通成员、锁定）；私聊、频道是空的 */
+  adminIds?: string[]
+  /** 谁能改群名、图标、拉人：everyone 群里所有人，admins 只有群主和管理员 */
+  managePolicy?: ManagePolicy
 }
+
+export type ManagePolicy = 'everyone' | 'admins'
 
 /** 会话顶部横幅里的一条置顶消息 */
 export interface PinnedMessage {
@@ -216,6 +226,12 @@ export interface Message {
   editedAt: string | null
   deletedAt: string | null
   createdAt: string
+  /**
+   * 到这个时间（服务器时间）为止还能编辑、撤回，默认发出后 24 小时。null：不能改（系统消息、已撤回、贴纸不能编辑）
+   * 或不限时；旧数据里可能没有这个字段。过没过用 lib/serverClock 的 passed() 判断
+   */
+  editableUntil?: string | null
+  recallableUntil?: string | null
   /** 通话记录；普通消息是 null（旧数据里可能没有这个字段） */
   call?: CallInfo | null
   /** 系统消息（改群名、改频道、成员进出）才有；body 是空的，senderId 是操作的人（成员进出时就是那个人）。普通消息是 null 或没有这个字段 */
@@ -266,12 +282,24 @@ export type SystemEvent =
   | { type: 'post_policy_changed'; name: null; postPolicy: PostPolicy }
   | { type: 'member_joined' | 'member_left'; name: null; userId: string }
   | { type: 'message_pinned' | 'message_unpinned'; name: null; messageId: string }
+  /** 小群里有人拉人进来：发送人是拉人的人，userIds 是被拉进来的人 */
+  | { type: 'group_members_added'; name: null; userIds: string[] }
+  /** 小群里有人退出：发送人就是退出的人 */
+  | { type: 'group_member_left'; name: null }
+  /** 小群里的身份变化：发送人是操作的人，userId 是被操作的人（被移出、成了群主、设为 / 取消管理员） */
+  | { type: 'group_member_removed' | 'group_owner_changed' | 'group_admin_added' | 'group_admin_removed'; name: null; userId: string }
+  /** 打开、关闭「只有群主和管理员能改群名、图标、拉人」 */
+  | { type: 'group_locked' | 'group_unlocked'; name: null }
 
 export interface MessagePage {
   messages: Message[]
   hasMore: boolean
   /** 这一页之后，会话已同步到第几号；翻历史时是 null */
   syncSeq: number | null
+  /** 只在补拉（after=）时有：自己（在别的设备上）只对自己删掉的消息，要从列表里拿掉 */
+  hiddenIds?: string[]
+  /** 自己清空聊天记录到的位置，号不超过它的消息要拿掉 */
+  clearedSeq?: number
 }
 
 /** WebSocket 推送的事件，见 docs/events.md */
@@ -279,6 +307,10 @@ export type RealtimeEvent =
   | { type: 'message.created'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'message.updated'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number } }
+  /** 自己在别的设备上只对自己删掉了几条消息 */
+  | { type: 'messages.hidden'; conversationId: string; seq: null; occurredAt: string; data: { messageIds: string[] } }
+  /** 自己在别的设备上清空了这个聊天的记录 */
+  | { type: 'conversation.cleared'; conversationId: string; seq: null; occurredAt: string; data: { clearedSeq: number } }
   | { type: 'read.receipt'; conversationId: string; seq: null; occurredAt: string; data: { userId: string; lastReadSeq: number } }
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
@@ -295,6 +327,13 @@ export type RealtimeEvent =
       data: { name: string | null; topic: string | null; postPolicy: PostPolicy }
     }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
+  | {
+      type: 'conversation.group'
+      conversationId: string
+      seq: null
+      occurredAt: string
+      data: { ownerId: string | null; adminIds: string[]; managePolicy: ManagePolicy }
+    }
   | { type: 'conversation.pins'; conversationId: string; seq: null; occurredAt: string; data: { pinnedMessages: PinnedMessage[] } }
   | {
       type: 'presence.changed'
@@ -313,6 +352,8 @@ export type RealtimeEvent =
   | { type: 'stickers.changed'; conversationId: null; seq: null; occurredAt: string; data: { packId: string | null } }
   | { type: 'activity.created'; conversationId: null; seq: null; occurredAt: string; data: ActivityItem }
   | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }
+  /** 只对自己删了消息、清空了聊天：和那些消息有关的动态没了 */
+  | { type: 'activity.removed'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[]; unreadCount: number } }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
   | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }

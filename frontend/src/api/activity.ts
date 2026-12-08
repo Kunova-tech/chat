@@ -124,6 +124,17 @@ export function applyActivityRead(client: QueryClient, change: ActivityReadChang
   client.setQueryData(activityCountKey, { count: change.unreadCount })
 }
 
+/** 只对自己删了消息、清空了聊天（WebSocket activity.removed）：列表里拿掉这几条，未读数换成服务器给的 */
+export function applyActivityRemoved(client: QueryClient, change: { ids: string[]; unreadCount: number }) {
+  const gone = new Set(change.ids)
+  for (const [key, data] of lists(client)) {
+    if (!data) continue
+    const pages = data.pages.map((p) => ({ ...p, items: p.items.filter((i) => !gone.has(i.id)) }))
+    client.setQueryData<Pages>(key, { ...data, pages })
+  }
+  client.setQueryData(activityCountKey, { count: change.unreadCount })
+}
+
 /** 自己点了一条：先在本地标已读（未读数按缓存里这条是不是没读来减），再告诉服务器 */
 export function readLocally(client: QueryClient, id: string) {
   const item = cached(client, id)

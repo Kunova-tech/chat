@@ -16,7 +16,7 @@ import {
   type PresenceMap,
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
-import { activityKey, applyActivityCreated, applyActivityRead } from '../api/activity'
+import { activityKey, applyActivityCreated, applyActivityRead, applyActivityRemoved } from '../api/activity'
 import { calendarKey } from '../api/calendar'
 import { refreshStickers } from '../api/stickers'
 import { callKey } from '../api/calls'
@@ -209,6 +209,28 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'read.receipt':
       mergeRead(queryClient, event.conversationId, event.data.userId, event.data.lastReadSeq)
       return
+    case 'messages.hidden': {
+      // 自己在别的设备上只对自己删了几条：这里也拿掉；未读数里可能有它们，让服务器重新算
+      useMessageStore.getState().hide(event.conversationId, event.data.messageIds)
+      const c = findConversation(queryClient, event.conversationId)
+      if (c && c.unreadCount > 0) void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
+      return
+    }
+    case 'conversation.cleared':
+      // 自己在别的设备上清空了聊天记录（读到的位置另有 read.updated）
+      useMessageStore.getState().clearUpTo(event.conversationId, event.data.clearedSeq)
+      patchConversation(queryClient, event.conversationId, (c) => ({
+        ...c,
+        clearedSeq: Math.max(c.clearedSeq ?? 0, event.data.clearedSeq),
+      }))
+      queryClient.setQueryData<Conversation>(conversationKey(event.conversationId), (c) =>
+        c ? { ...c, clearedSeq: Math.max(c.clearedSeq ?? 0, event.data.clearedSeq) } : c,
+      )
+      return
+    case 'activity.removed':
+      // 只对自己删了消息、清空了聊天：动态里那几条跟着拿掉
+      applyActivityRemoved(queryClient, event.data)
+      return
     case 'conversation.added':
     case 'conversation.updated':
       upsertConversation(queryClient, event.data)
@@ -247,6 +269,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
       return
+    case 'conversation.group': {
+      // 小群换了群主、管理员，或者锁定、解锁
+      const { ownerId, adminIds, managePolicy } = event.data
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, ownerId, adminIds, managePolicy }))
+      return
+    }
     case 'presence.changed':
       queryClient.setQueryData<PresenceMap>(presenceKey, (presence) => {
         if (!presence) return presence

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addFiles, removeDraft, takeDrafts, useAttachmentDrafts } from './attachmentDrafts'
+import { addFiles, draftFile, removeDraft, replaceDraftFile, takeDrafts, useAttachmentDrafts } from './attachmentDrafts'
 
 vi.mock('../api/files', async (original) => ({
   ...(await original<typeof import('../api/files')>()),
@@ -35,6 +35,28 @@ describe('attachment drafts', () => {
     const many = Array.from({ length: 12 }, (_, i) => file(`${i}.txt`))
     expect(addFiles('c1', many)).toBe('too_many')
     expect(drafts()).toHaveLength(10)
+  })
+
+  it('swaps in an edited image in the same place and uploads it again', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    addFiles('c1', [new File(['a'], 'a.webp', { type: 'image/webp' }), file('b.txt')])
+    await vi.waitFor(() => expect(drafts().every((d) => d.status === 'done')).toBe(true))
+    const key = drafts()[0].key
+    expect(drafts()[0].type).toBe('image/webp')
+    const edited = new File(['edited'], 'a.png', { type: 'image/png' })
+    expect(replaceDraftFile('c1', key, edited)).toBeNull()
+    expect(draftFile(key)).toBe(edited)
+    expect(drafts()[0]).toMatchObject({ key, name: 'a.png', type: 'image/png', size: 6 })
+    await vi.waitFor(() => expect(drafts()[0].status).toBe('done'))
+    expect(takeDrafts('c1').map((a) => a.id)).toEqual(['id-a.png', 'id-b.txt'])
+  })
+
+  it('keeps the old image when the edited one is too big', () => {
+    addFiles('c1', [file('a.png')])
+    const key = drafts()[0].key
+    expect(replaceDraftFile('c1', key, file('big.png', 25 * 1024 * 1024 + 1))).toBe('too_large')
+    expect(drafts()[0].name).toBe('a.png')
   })
 
   it('removes a draft', () => {

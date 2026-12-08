@@ -19,6 +19,7 @@ import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -31,7 +32,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -44,6 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 消息的 updated_seq。断线补拉按 updated_seq 拉，离线期间的改动一条不少（docs/events.md）。
  */
 @Service
+@EnableConfigurationProperties(MessageProperties.class)
 class MessageService {
 
     record SendResult(Message message, boolean created) {
@@ -59,10 +63,12 @@ class MessageService {
     private final StickerService stickers;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
+    private final MessageProperties limits;
 
     MessageService(ConversationService conversations, ConversationRepository conversationRows,
                    MessageRepository messages, EventPusher pusher, MessageAttachments attachments,
-                   StickerService stickers, ApplicationEventPublisher events, TransactionTemplate tx) {
+                   StickerService stickers, ApplicationEventPublisher events, TransactionTemplate tx,
+                   MessageProperties limits) {
         this.conversations = conversations;
         this.conversationRows = conversationRows;
         this.messages = messages;
@@ -71,6 +77,7 @@ class MessageService {
         this.stickers = stickers;
         this.events = events;
         this.tx = tx;
+        this.limits = limits;
     }
 
     /**
@@ -277,6 +284,7 @@ class MessageService {
             }
             messages.lockConversation(conversationId);
             var current = conversations.requireMember(conversationId, userId);
+            ConversationService.requireGroupEditor(current, userId);
             if (Objects.equals(current.name(), wanted)) {
                 return conversations.get(conversationId, userId);
             }
@@ -357,7 +365,22 @@ class MessageService {
         }));
     }
 
-    /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。 */
+    /**
+     * 小群里有人拉人进来、有人退出：留一条系统消息，推给现在群里的人（拉进来的人已经在里面，退出的人已经不在）。
+     * 在 ConversationService 的事务里同步执行，失败就一起回滚。群里没人了就不写。
+     */
+    @EventListener
+    void on(ConversationService.GroupLine line) {
+        tx.executeWithoutResult(status -> {
+            messages.lockConversation(line.conversationId());
+            var members = conversationRows.memberIds(line.conversationId());
+            if (!members.isEmpty()) {
+                postSystemLine(null, line.conversationId(), line.senderId(), line.event(), members);
+            }
+        });
+    }
+
+    /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。发出超过 chat.messages.edit-window（默认 24 小时）409 edit_expired。 */
     Message edit(UUID messageId, UUID userId, String body, Collection<UUID> mentionIds, boolean mentionsAll) {
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
@@ -369,6 +392,9 @@ class MessageService {
             if (current.sticker() != null) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "sticker_readonly", "A sticker can't be edited");
             }
+            if (passed(MessageProperties.deadline(current.createdAt(), limits.editWindow()))) {
+                throw new ApiException(HttpStatus.CONFLICT, "edit_expired", "This message is too old to edit");
+            }
             var conversation = conversations.requireMember(current.conversationId(), userId);
             conversations.requireRecipientActive(conversation, userId);
             boolean all = mentionsAll && conversation.isChannel();
@@ -378,6 +404,11 @@ class MessageService {
                 return view(current);
             }
             long seq = messages.nextChangeSeq(current.conversationId());
+            if (!current.body().equals(body)) {
+                // 编辑记录：存下改之前的一版（只改了提及时正文没变，不存）
+                var writtenAt = current.editedAt() != null ? current.editedAt() : current.createdAt();
+                messages.saveVersion(messageId, current.body(), writtenAt);
+            }
             messages.updateBody(messageId, body, all, seq);
             messages.replaceMentions(messageId, current.teamId(), current.conversationId(), wanted);
             var members = conversationRows.memberIds(current.conversationId());
@@ -390,7 +421,33 @@ class MessageService {
         });
     }
 
-    /** 撤回自己的消息：正文、表情、提及都清掉，行留着。引用它的回复以后只显示「已撤回」。 */
+    /**
+     * 一条消息的编辑记录，会话成员都能看。不是成员 404；自己删掉或清空掉的消息也 404（看不到这条消息）；
+     * 撤回的 409 message_deleted（旧版本撤回时已经删了）。没编辑过的只有现在这一版。
+     */
+    ConversationDtos.EditHistory history(UUID messageId, UUID userId) {
+        var row = messages.findById(messageId).orElseThrow(MessageService::notFound);
+        var conversation = conversations.requireMember(row.conversationId(), userId);
+        if (!messages.visibleTo(messageId, userId, conversation.clearedSeq())) {
+            throw notFound();
+        }
+        if (row.deleted()) {
+            throw messageDeleted();
+        }
+        var older = messages.versions(messageId);
+        var versions = new ArrayList<ConversationDtos.EditVersion>();
+        versions.add(new ConversationDtos.EditVersion(row.body(),
+            row.editedAt() != null ? row.editedAt() : row.createdAt()));
+        versions.addAll(older);
+        boolean complete = row.editedAt() == null
+            || (!older.isEmpty() && older.getLast().writtenAt().equals(row.createdAt()));
+        return new ConversationDtos.EditHistory(messageId, versions, complete);
+    }
+
+    /**
+     * 撤回自己的消息：正文、表情、提及都清掉，行留着。引用它的回复以后只显示「已撤回」。
+     * 发出超过 chat.messages.recall-window（默认 24 小时）不能撤回，409 recall_expired；已经撤回的再撤回照常成功。
+     */
     Message recall(UUID messageId, UUID userId) {
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
@@ -398,6 +455,9 @@ class MessageService {
             requireAuthor(current, userId);
             if (current.deleted()) {
                 return view(current);
+            }
+            if (passed(MessageProperties.deadline(current.createdAt(), limits.recallWindow()))) {
+                throw new ApiException(HttpStatus.CONFLICT, "recall_expired", "This message is too old to recall");
             }
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.markDeleted(messageId, seq);
@@ -445,7 +505,8 @@ class MessageService {
     }
 
     MessagePage list(UUID conversationId, UUID userId, Long before, Long after, Integer limit) {
-        conversations.requireMember(conversationId, userId);
+        // 自己清空过、删掉过的消息不返回（只对自己删除，V39）
+        long cleared = conversations.requireMember(conversationId, userId).clearedSeq();
         if (before != null && after != null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Use before or after, not both");
         }
@@ -453,19 +514,21 @@ class MessageService {
         // 先读计数器再查消息：读到的号之前的改动都已经提交（取号时锁着会话，提交了别人才能取下一个号）
         long upTo = messages.lastSeq(conversationId);
         if (after != null) {
-            var rows = messages.changedAfter(conversationId, after, upTo, size + 1);
+            var rows = messages.changedAfter(conversationId, userId, cleared, after, upTo, size + 1);
             boolean hasMore = rows.size() > size;
             var page = rows.subList(0, Math.min(size, rows.size()));
             long syncSeq = hasMore ? page.getLast().updatedSeq() : Math.max(upTo, after);
-            return new MessagePage(views(page), hasMore, syncSeq);
+            // 删除不占号：别的设备在 after 之后删掉的几条一起告诉它（可能有重复，客户端拿掉就是）
+            return new MessagePage(views(page), hasMore, syncSeq, messages.hiddenSince(conversationId, userId, after),
+                cleared);
         }
         var rows = new ArrayList<>(before != null
-            ? messages.before(conversationId, before, size + 1)
-            : messages.latest(conversationId, size + 1));
+            ? messages.before(conversationId, userId, cleared, before, size + 1)
+            : messages.latest(conversationId, userId, cleared, size + 1));
         boolean hasMore = rows.size() > size;
         var page = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
         Collections.reverse(page);
-        return new MessagePage(views(page), hasMore, before == null ? upTo : null);
+        return new MessagePage(views(page), hasMore, before == null ? upTo : null, null, cleared);
     }
 
     // ---- 内部 ----
@@ -525,7 +588,7 @@ class MessageService {
         return rows.stream().map(r -> {
             var original = r.replyToId() == null ? null : originals.get(r.replyToId());
             return Message.of(r, original == null ? null : ReplyPreview.of(original), mentions.get(r.id()),
-                reactions.get(r.id()), files.get(r.id()));
+                reactions.get(r.id()), files.get(r.id()), deadlines(r));
         }).toList();
     }
 
@@ -568,6 +631,20 @@ class MessageService {
         if (!Objects.equals(row.senderId(), userId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "not_author", "Only the sender can change this message");
         }
+    }
+
+    /** 编辑、撤回的截止时间。系统消息、通话记录、已撤回的消息不能改，都是 null；贴纸不能编辑；不限时也是 null */
+    private Message.Deadlines deadlines(MessageRow row) {
+        if (row.systemEvent() != null || row.callInfo() != null || row.deleted()) {
+            return Message.Deadlines.NONE;
+        }
+        var edit = row.sticker() == null ? MessageProperties.deadline(row.createdAt(), limits.editWindow()) : null;
+        return new Message.Deadlines(edit, MessageProperties.deadline(row.createdAt(), limits.recallWindow()));
+    }
+
+    /** 按服务器时间判断是否已经过了截止时间 */
+    private static boolean passed(Instant deadline) {
+        return deadline != null && Instant.now().isAfter(deadline);
     }
 
     private static ApiException notFound() {

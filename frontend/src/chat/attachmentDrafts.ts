@@ -12,6 +12,8 @@ export interface AttachmentDraft {
   key: string
   name: string
   size: number
+  /** 文件类型（image/png 之类），决定能不能点「编辑」 */
+  type: string
   /** 图片在本地先显示一个预览（blob: 地址），不用等上传完 */
   previewUrl: string | null
   status: 'uploading' | 'done' | 'failed'
@@ -59,6 +61,7 @@ export function addFiles(conversationId: string, picked: Iterable<File>): 'too_l
       key: uuid(),
       name: file.name || 'file',
       size: file.size,
+      type: file.type,
       previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
       status: 'uploading',
       progress: 0,
@@ -79,16 +82,50 @@ function start(conversationId: string, key: string) {
   const { update } = useAttachmentDrafts.getState()
   update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined })
   uploadFile(conversationId, file, (progress) => update(conversationId, key, { progress }), controller.signal)
-    .then((attachment) => update(conversationId, key, { status: 'done', progress: 1, attachment }))
+    .then((attachment) => {
+      // 编辑过换了新文件：旧文件的上传结果不要了
+      if (controller.signal.aborted) return
+      update(conversationId, key, { status: 'done', progress: 1, attachment })
+    })
     .catch((e: unknown) => {
       if (controller.signal.aborted) return
       update(conversationId, key, { status: 'failed', errorCode: e instanceof ApiError ? e.code : 'unknown' })
     })
-    .finally(() => uploads.delete(key))
+    .finally(() => {
+      if (uploads.get(key) === controller) uploads.delete(key)
+    })
 }
 
 export function retryUpload(conversationId: string, key: string) {
   start(conversationId, key)
+}
+
+/** 草稿对应的本地文件（编辑图片时要用原文件）。已经发出去或移除了返回 undefined */
+export function draftFile(key: string): File | undefined {
+  return files.get(key)
+}
+
+/**
+ * 换成编辑过的图片：位置不变，停掉原来的上传（或丢掉已经传好的），用新文件重新上传。
+ * 新文件太大返回 'too_large'，原来的草稿不动
+ */
+export function replaceDraftFile(conversationId: string, key: string, file: File): 'too_large' | null {
+  const old = drafts(conversationId).find((d) => d.key === key)
+  if (!old) return null
+  if (file.size > MAX_FILE_BYTES) return 'too_large'
+  uploads.get(key)?.abort()
+  uploads.delete(key)
+  if (old.previewUrl) URL.revokeObjectURL(old.previewUrl)
+  files.set(key, file)
+  useAttachmentDrafts.getState().update(conversationId, key, {
+    name: file.name || old.name,
+    size: file.size,
+    type: file.type,
+    previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+    attachment: undefined,
+  })
+  start(conversationId, key)
+  return null
 }
 
 export function removeDraft(conversationId: string, key: string) {

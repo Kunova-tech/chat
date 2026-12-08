@@ -31,6 +31,8 @@ class SearchRepository {
             FROM messages m
             JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = :user
             WHERE m.deleted_at IS NULL AND m.system_event IS NULL AND m.call_info IS NULL
+              AND m.seq > cm.cleared_seq
+              AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
               AND (m.body ILIKE :pattern ESCAPE '!'
                    OR EXISTS (SELECT 1 FROM attachments a
                               WHERE a.message_id = m.id AND a.file_name ILIKE :pattern ESCAPE '!'))

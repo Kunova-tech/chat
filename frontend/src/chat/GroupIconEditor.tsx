@@ -22,6 +22,34 @@ export function GroupIconEditor({
   members,
   meId,
   title,
+  readOnly = false,
+}: {
+  conversation: Conversation
+  members: MemberMap
+  meId: string
+  title: string
+  /** 群锁定了、自己不是群主或管理员：只显示图标，不能换 */
+  readOnly?: boolean
+}) {
+  const { t } = useTranslation()
+  if (readOnly) {
+    return (
+      <div className="group-icon-editor">
+        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={64} />
+        <div className="group-icon-text">
+          <p className="field-hint">{t('chat.groupLockedHint')}</p>
+        </div>
+      </div>
+    )
+  }
+  return <GroupIconEditable conversation={c} members={members} meId={meId} title={title} />
+}
+
+function GroupIconEditable({
+  conversation: c,
+  members,
+  meId,
+  title,
 }: {
   conversation: Conversation
   members: MemberMap

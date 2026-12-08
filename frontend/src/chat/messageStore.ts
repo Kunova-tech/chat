@@ -28,6 +28,10 @@ export interface ConversationMessages {
   hasOlder: boolean
   /** 已同步到第几号（docs/events.md）。比它新的变化要么推送来，要么补拉 */
   syncSeq: number
+  /** 自己清空聊天记录到的位置（只对自己删除）：号不超过它的消息不留，之后推来、补拉来的也不收 */
+  clearedSeq: number
+  /** 自己只对自己删掉的消息 id：之后别人点表情、编辑推来的新版本也不收 */
+  hidden: string[]
 }
 
 interface State {
@@ -40,11 +44,22 @@ interface State {
   addPending: (message: PendingMessage) => void
   updatePending: (conversationId: string, clientMsgId: string, change: Partial<PendingMessage>) => void
   removePending: (conversationId: string, clientMsgId: string) => void
+  /** 只对自己删掉这几条（本机删的，或别的设备删了推来的、补拉带回来的） */
+  hide: (conversationId: string, messageIds: string[]) => void
+  /** 清空到 seq：号不超过它的都拿掉（只往前走） */
+  clearUpTo: (conversationId: string, seq: number) => void
   forget: (conversationId: string) => void
   reset: () => void
 }
 
-const EMPTY: ConversationMessages = { messages: [], loaded: false, hasOlder: true, syncSeq: 0 }
+const EMPTY: ConversationMessages = { messages: [], loaded: false, hasOlder: true, syncSeq: 0, clearedSeq: 0, hidden: [] }
+
+/** 自己看得到的：没被清空、没被自己删掉 */
+function visible(entry: Pick<ConversationMessages, 'clearedSeq' | 'hidden'>, messages: Message[]) {
+  if (entry.clearedSeq === 0 && entry.hidden.length === 0) return messages
+  const hidden = new Set(entry.hidden)
+  return messages.filter((m) => m.seq > entry.clearedSeq && !hidden.has(m.id))
+}
 
 function withoutConfirmed(state: State, conversationId: string, ids: Iterable<string>) {
   const list = state.pending[conversationId]
@@ -70,9 +85,11 @@ export const useMessageStore = create<State>()((set) => ({
         const existing = byId.get(m.id)
         if (!existing || m.updatedSeq >= existing.updatedSeq) byId.set(m.id, m)
       }
-      const messages = [...byId.values()].sort((a, b) => a.seq - b.seq)
-      const next: ConversationMessages = { ...current, ...extra, messages }
+      const next: ConversationMessages = { ...current, ...extra, messages: [] }
       if (extra?.syncSeq !== undefined) next.syncSeq = Math.max(current.syncSeq, extra.syncSeq)
+      if (extra?.clearedSeq !== undefined) next.clearedSeq = Math.max(current.clearedSeq, extra.clearedSeq)
+      if (extra?.hidden !== undefined) next.hidden = [...new Set([...current.hidden, ...extra.hidden])]
+      next.messages = visible(next, [...byId.values()].sort((a, b) => a.seq - b.seq))
       return {
         byConversation: { ...state.byConversation, [conversationId]: next },
         pending: withoutConfirmed(state, conversationId, incoming.map((m) => m.clientMsgId)),
@@ -109,6 +126,25 @@ export const useMessageStore = create<State>()((set) => ({
         [conversationId]: (state.pending[conversationId] ?? []).filter((p) => p.clientMsgId !== clientMsgId),
       },
     })),
+  hide: (conversationId, messageIds) =>
+    set((state) => {
+      const current = state.byConversation[conversationId] ?? EMPTY
+      const fresh = messageIds.filter((id) => !current.hidden.includes(id))
+      if (fresh.length === 0) return state
+      const next = { ...current, hidden: [...current.hidden, ...fresh] }
+      next.messages = visible(next, current.messages)
+      return { byConversation: { ...state.byConversation, [conversationId]: next } }
+    }),
+  clearUpTo: (conversationId, seq) =>
+    set((state) => {
+      const current = state.byConversation[conversationId] ?? EMPTY
+      if (seq <= current.clearedSeq) return state
+      const next = { ...current, clearedSeq: seq }
+      next.messages = visible(next, current.messages)
+      // 清空的是从头到这里的全部：已经拉下来的里面有被清掉的（或者都清了），更早的也都清了，上面不用再翻
+      if (next.messages.length === 0 || (current.messages[0]?.seq ?? Infinity) <= seq) next.hasOlder = false
+      return { byConversation: { ...state.byConversation, [conversationId]: next } }
+    }),
   forget: (conversationId) =>
     set((state) => {
       const { [conversationId]: _, ...rest } = state.byConversation

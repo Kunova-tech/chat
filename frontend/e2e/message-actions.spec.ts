@@ -113,7 +113,9 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await expect(bannerA).toContainText(bText)
   await shot(a, '4-pinned-banner')
   const banner = b.getByRole('region', { name: '置顶消息' })
-  await expect(banner).toContainText(`📌 ${nameB}：${bText}`, { timeout: 15_000 })
+  // 📌 是表情图片（所有设备一样），文字里看不到，单独看图片
+  await expect(banner).toContainText(`${nameB}：${bText}`, { timeout: 15_000 })
+  await expect(banner.getByRole('img', { name: '📌' }).first()).toBeVisible()
   // 跳过去后地址里的 ?m= 会马上被清掉、闪一下的样式 1.6 秒后也没了，所以先装个观察器记下「闪过」，免得断言赶不上
   await b.evaluate(() => {
     const w = window as unknown as { __flashed?: boolean }

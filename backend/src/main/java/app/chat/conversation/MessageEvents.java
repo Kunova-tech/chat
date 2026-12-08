@@ -1,5 +1,6 @@
 package app.chat.conversation;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -41,5 +42,12 @@ public final class MessageEvents {
      */
     public record ReactionAdded(UUID messageId, UUID conversationId, UUID teamId, long seq, UUID authorId,
                                 UUID reactorId, String emoji) {
+    }
+
+    /**
+     * 有人只对自己删掉了几条消息（messageIds），或者清空了聊天记录（clearedUpTo > 0，号不超过它的都算删掉；
+     * 这时 messageIds 为空）。事务提交后才处理；动态模块靠它把这个人和这些消息有关的条目去掉。
+     */
+    public record MessagesHidden(UUID conversationId, UUID userId, List<UUID> messageIds, long clearedUpTo) {
     }
 }

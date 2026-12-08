@@ -1,14 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import {
+  Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { formatSize, uploadFile } from '../api/files'
-import type { Conversation, StickerInfo } from '../api/types'
+import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
+  AtIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon,
+  TrashIcon, UndoIcon,
 } from '../ui/icons'
+import { stopEdit, useEditDraft } from './editDraft'
+import { MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
@@ -17,12 +22,21 @@ import { StickerManager } from './StickerManager'
 import { StickerPanel } from './StickerPanel'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
-import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
+import {
+  addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
+} from './attachmentDrafts'
+import { desktop } from '../desktop/bridge'
+import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
+import { usePendingShot } from '../snip/pendingShot'
+import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
-import { send } from './sync'
+import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
+
+// 图片标注编辑器用到时才下载
+const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
@@ -57,7 +71,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const mobile = useMobileShell()
   const me = useMe().data!
   const draftKey = c.id
-  const [text, setText] = useState(() => drafts.get(draftKey) ?? '')
+  const [text, setText] = useState(() => useEditDraft.getState().byConversation[c.id]?.body ?? drafts.get(draftKey) ?? '')
   const replyTo = useReplyDraft((s) => s.byConversation[c.id])
   const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
   const setReply = useReplyDraft((s) => s.set)
@@ -71,6 +85,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const id = useId()
   const body = text.trim()
   const tooLong = text.length > MAX
+  // 正在编辑的消息：输入框里是它的内容，发送按钮变成保存；没发的草稿先放一边，编辑完回来
+  const editingMsg = useEditDraft((s) => s.byConversation[c.id])
+  const editingId = editingMsg?.id
+  const [saving, setSaving] = useState(false)
+  const [editError, setEditError] = useState<unknown>(null)
+  const draftPicked = useRef<{ picked: Map<string, string>; all: string | null } | null>(null)
   const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
   const uploading = files.some((f) => f.status === 'uploading')
   const brokenFile = files.some((f) => f.status === 'failed')
@@ -83,6 +103,68 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
+  // 正在编辑的图片附件（草稿的 key 和原文件）
+  const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
+  const editDraft = (key: string) => {
+    const file = draftFile(key)
+    if (file) setEditing({ key, file })
+  }
+
+  // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
+  // 手机上没有截屏接口，不显示剪刀。新版桌面版由外壳盖全屏框选（不弹选择窗口），框好的图经 pendingShot 回到这里
+  const snipSupport = useMemo(() => captureSupport(), [])
+  const desktopSnip = typeof desktop?.startSnip === 'function'
+  const canSnip = !mobile && (desktopSnip || snipSupport !== 'unsupported')
+  const [shot, setShot] = useState<File | null>(null)
+  const [snipNotice, setSnipNotice] = useState<'insecure' | 'failed' | 'copied' | 'downloaded' | null>(null)
+  const snipping = useRef(false)
+  const takeScreenshot = async () => {
+    if (desktopSnip) return desktop?.startSnip?.()
+    if (snipSupport === 'insecure') return setSnipNotice('insecure')
+    if (snipping.current) return
+    snipping.current = true
+    setSnipNotice(null)
+    try {
+      const file = await captureScreen(screenshotName(t('snip.filePrefix')))
+      if (file) setShot(file)
+    } catch {
+      setSnipNotice('failed')
+    } finally {
+      snipping.current = false
+    }
+  }
+  // 桌面版框好的图：输入框一出现（或图来了）就拿走，在截图编辑器里打开；正开着别的截图就不换
+  useEffect(() => {
+    const grab = () => {
+      if (!usePendingShot.getState().shot) return
+      const file = usePendingShot.getState().take()
+      if (file) setShot((open) => open ?? file)
+    }
+    grab()
+    return usePendingShot.subscribe(grab)
+  }, [])
+  const takeScreenshotRef = useRef(takeScreenshot)
+  useEffect(() => {
+    takeScreenshotRef.current = takeScreenshot
+  })
+  useEffect(() => {
+    if (!canSnip) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'a') return
+      // 开着别的弹窗时不截
+      if (document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      void takeScreenshotRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canSnip])
+  // 「已复制」过几秒自己消失；打不开截图的原因留着，等用户点「知道了」
+  useEffect(() => {
+    if (snipNotice !== 'copied' && snipNotice !== 'downloaded') return
+    const timer = window.setTimeout(() => setSnipNotice(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [snipNotice])
 
   // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
   const [voiceSending, setVoiceSending] = useState(false)
@@ -122,7 +204,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }, [recording, mobile, cancelVoice])
 
   const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
-    || voice.problem !== null || failedVoice !== null
+    || voice.problem !== null || failedVoice !== null || snipNotice !== null || editError !== null
 
   const attach = (list: Iterable<File>) => {
     setFileNotice(addFiles(c.id, list))
@@ -172,7 +254,68 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setText(value)
     setCaret(at ?? value.length)
     setHighlight(0)
-    drafts.set(draftKey, value)
+    // 编辑时框里是那条消息的内容，不算草稿
+    if (!editingId) drafts.set(draftKey, value)
+  }
+
+  // 开始编辑：框里换成那条消息的内容，原来 @ 的人算选过的（正文里还留着名字的保存时照样 @）
+  const namesRef = useRef({ members, t })
+  useEffect(() => {
+    namesRef.current = { members, t }
+  })
+  useEffect(() => {
+    const begin = (m: Message, fill: boolean) => {
+      const { members: names, t: tr } = namesRef.current
+      draftPicked.current ??= { picked: new Map(picked.current), all: pickedAll.current }
+      picked.current = new Map(m.mentionIds.map((userId) => [userId, `@${displayName(names, userId, tr)}`]))
+      pickedAll.current = m.mentionsAll ? (MENTION_ALL_LABELS.find((label) => m.body.includes(label)) ?? null) : null
+      if (!fill) return
+      setText(m.body)
+      setCaret(m.body.length)
+      setHighlight(0)
+      setEditError(null)
+      requestAnimationFrame(() => {
+        ref.current?.focus()
+        ref.current?.setSelectionRange(m.body.length, m.body.length)
+      })
+    }
+    // 回到这个会话时还在编辑：框里的字已经是那条消息（useState 的初始值），只补上 @ 过的人
+    const already = useEditDraft.getState().byConversation[c.id]
+    if (already) begin(already, false)
+    return useEditDraft.subscribe((state, prev) => {
+      const m = state.byConversation[c.id]
+      if (m && m.id !== prev.byConversation[c.id]?.id) begin(m, true)
+    })
+  }, [c.id])
+
+  /** 结束编辑（保存了或取消）：没发的草稿和它 @ 的人回来 */
+  const leaveEdit = () => {
+    stopEdit(c.id)
+    const saved = drafts.get(draftKey) ?? ''
+    setText(saved)
+    setCaret(saved.length)
+    picked.current = draftPicked.current?.picked ?? new Map()
+    pickedAll.current = draftPicked.current?.all ?? null
+    draftPicked.current = null
+    setEditError(null)
+    ref.current?.focus()
+  }
+
+  const saveEdit = async () => {
+    if (!editingMsg || saving || !body || tooLong) return
+    if (body === editingMsg.body) return leaveEdit()
+    const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
+    const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
+    setSaving(true)
+    setEditError(null)
+    try {
+      await edit(editingMsg, { body, mentionIds, mentionsAll })
+      leaveEdit()
+    } catch (e) {
+      setEditError(e)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const choose = (s: Suggestion) => {
@@ -218,6 +361,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const closePanel = () => setStickers((s) => (s === 'panel' ? 'closed' : s))
 
   const submit = () => {
+    if (editingId) return void saveEdit()
     if (!canSend) return
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
     const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
@@ -250,6 +394,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         setDismissed(query!.start)
         return
       }
+    }
+    if (e.key === 'Escape' && editingId) {
+      e.preventDefault()
+      leaveEdit()
+      return
     }
     if (e.key === 'Escape' && replyTo) {
       e.preventDefault()
@@ -314,7 +463,25 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       )}
       {stickers === 'maker' && <StickerMaker open onClose={() => setStickers('closed')} onSend={sendSticker} />}
       {stickers === 'manager' && <StickerManager open onClose={() => setStickers('closed')} onMake={() => setStickers('maker')} />}
-      {replyTo && (
+      {editingMsg && (
+        <div className="reply-bar is-edit">
+          <PencilIcon width={16} height={16} aria-hidden="true" className="reply-bar-icon" />
+          <div className="reply-bar-text">
+            <span className="reply-bar-title">{t('chat.editingMessage')}</span>
+            <span className="reply-bar-body">{editingMsg.body}</span>
+          </div>
+          <button
+            type="button"
+            className="icon-button icon-button-small"
+            aria-label={t('chat.cancelEdit')}
+            title={t('chat.cancelEdit')}
+            onClick={leaveEdit}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+      {replyTo && !editingMsg && (
         <div className="reply-bar">
           <div className="reply-bar-text">
             <span className="reply-bar-title name-clip" title={replyingTo}>
@@ -336,14 +503,51 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           </button>
         </div>
       )}
-      {files.length > 0 && (
+      {files.length > 0 && !editingMsg && (
         <ul className="composer-files" aria-label={t('chat.filesCount', { count: files.length })}>
           {files.map((f) => (
-            <FileChip key={f.key} draft={f} conversationId={c.id} />
+            <FileChip key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
           ))}
         </ul>
       )}
-      <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}`}>
+      {editing && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            file={editing.file}
+            onClose={() => {
+              setEditing(null)
+              ref.current?.focus()
+            }}
+            onDone={(edited) => {
+              setFileNotice(replaceDraftFile(c.id, editing.key, edited))
+              setEditing(null)
+              ref.current?.focus()
+            }}
+          />
+        </Suspense>
+      )}
+      {shot && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            file={shot}
+            screenshot
+            onClose={() => {
+              setShot(null)
+              ref.current?.focus()
+            }}
+            onDone={(file) => {
+              setShot(null)
+              attach([file])
+            }}
+            onCopied={(how) => {
+              setShot(null)
+              setSnipNotice(how)
+              ref.current?.focus()
+            }}
+          />
+        </Suspense>
+      )}
+      <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${editingMsg ? ' is-editing' : ''}`}>
         {recording && (
           <VoiceBar
             phase={voice.phase}
@@ -355,7 +559,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <button
           type="button"
           className="composer-attach"
-          hidden={recording}
+          hidden={recording || !!editingMsg}
           aria-label={t('chat.attach')}
           title={t('chat.attach')}
           onClick={() => picker.current?.click()}
@@ -365,13 +569,25 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <button
           type="button"
           className="composer-attach composer-camera"
-          hidden={recording}
+          hidden={recording || !!editingMsg}
           aria-label={t('chat.camera')}
           title={t('chat.camera')}
           onClick={() => setCameraOpen(true)}
         >
           <CameraIcon />
         </button>
+        {canSnip && (
+          <button
+            type="button"
+            className="composer-attach composer-snip"
+            hidden={recording || !!editingMsg}
+            aria-label={t('snip.take')}
+            title={t('snip.takeTitle')}
+            onClick={() => void takeScreenshot()}
+          >
+            <ScissorsIcon />
+          </button>
+        )}
         <CameraDialog
           open={cameraOpen}
           onClose={() => {
@@ -384,7 +600,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <button
           type="button"
           className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
-          hidden={recording}
+          hidden={recording || !!editingMsg}
           aria-label={t('stickers.open')}
           title={t('stickers.open')}
           aria-expanded={stickers === 'panel'}
@@ -429,7 +645,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           onBlur={() => query && setDismissed(query.start)}
           onFocus={() => setDismissed(null)}
         />
-        {recording && !mobile ? (
+        {editingMsg ? (
+          // 编辑时右边是「保存」
+          <button
+            type="submit"
+            className="composer-send is-save"
+            disabled={!body || tooLong || saving}
+            aria-label={t('chat.save')}
+            title={t('chat.save')}
+          >
+            <CheckIcon />
+          </button>
+        ) : recording && !mobile ? (
           // 电脑上：录音时右边是「发送」，点了停下发出去
           <button
             type="button"
@@ -496,7 +723,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       </div>
       {showHint && (
         <p className="composer-hint" id={`${id}-hint`}>
-          {recording ? (
+          {editingMsg && editError ? (
+            <span className="composer-over" role="alert">
+              {errorMessage(editError, t)}
+            </span>
+          ) : editingMsg && text.length <= MAX - 500 ? (
+            t('chat.editHint')
+          ) : recording ? (
             <span role="status">
               {mobile ? t(cancelArmed ? 'chat.voiceReleaseCancel' : 'chat.voiceReleaseSend')
                 : t('chat.voiceRecordingHint')}
@@ -509,6 +742,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             t('chat.voiceSending')
           ) : text.length > MAX - 500 ? (
             <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
+          ) : snipNotice ? (
+            <span className={snipNotice === 'insecure' || snipNotice === 'failed' ? 'composer-over voice-notice' : undefined} role="status">
+              {t(`snip.notice.${snipNotice}`)}
+              {(snipNotice === 'insecure' || snipNotice === 'failed') && (
+                <button type="button" className="link-button" onClick={() => setSnipNotice(null)}>
+                  {t('snip.noticeDismiss')}
+                </button>
+              )}
+            </span>
           ) : fileNotice ? (
             <span className="composer-over" role="status">
               {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
@@ -525,7 +767,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 }
 
 /** 输入框上方一个待发的附件：图片显示本地预览，其他显示文件图标；上传中有进度条 */
-function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conversationId: string }) {
+function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft; conversationId: string; onEdit: () => void }) {
   const { t, i18n } = useTranslation()
   const percent = Math.round(f.progress * 100)
   const meta =
@@ -545,6 +787,17 @@ function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conver
           {meta}
         </span>
       </span>
+      {isEditableImage(f.type) && f.previewUrl && (
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={t('snip.edit', { name: f.name })}
+          title={t('snip.edit', { name: f.name })}
+          onClick={onEdit}
+        >
+          <PencilIcon />
+        </button>
+      )}
       {f.status === 'failed' && (
         <button
           type="button"

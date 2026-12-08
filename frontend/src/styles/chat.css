@@ -137,10 +137,19 @@
   text-align: center;
 }
 
-/* 聊天侧栏顶上的「新聊天」 */
+/* 聊天侧栏顶上的「新聊天」「新建群组」，并排各占一半 */
+.chat-new-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  justify-self: stretch;
+}
+
 .chat-new {
   justify-self: stretch;
   gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .convo-empty {
@@ -245,7 +254,8 @@
 }
 
 .msg-loading,
-.msg-loading-older {
+.msg-loading-older,
+.msg-cleared {
   padding: 16px 0;
   text-align: center;
   font-size: var(--text-sm);
@@ -1053,35 +1063,11 @@
   cursor: pointer;
 }
 
-/* 拼图里的一格（emojiSprites.ts：每行 8 个，每格显示 28px） */
-.emoji-sprite {
-  display: block;
+/* 面板里的表情图片大一点 */
+.emoji-cell .emoji {
   width: 28px;
   height: 28px;
-  background-repeat: no-repeat;
-  background-size: calc(8 * 28px) auto;
-}
-
-/* 拼图还没画好：一个会闪的灰点 */
-.emoji-loading {
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  animation: emoji-loading 1.2s ease-in-out infinite;
-}
-
-@keyframes emoji-loading {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .emoji-loading {
-    animation: none;
-  }
+  vertical-align: middle;
 }
 
 .emoji-cell:focus-visible {
@@ -1197,11 +1183,17 @@
   }
 }
 
-/* 编辑过的消息：面板最上面一行灰字「编辑于 …」 */
+/* 编辑过的消息：面板最上面一行「编辑于 … · 查看编辑记录」，点了打开编辑记录 */
 .msg-sheet-edited {
-  margin: 0 4px 8px;
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--text-xs);
-  color: var(--slate);
+  color: var(--violet);
   text-align: center;
 }
 
@@ -1329,9 +1321,19 @@
 /* 「已编辑」小字跟在正文最后一行后面；不用全角括号（括号自带半个字的空白，看着和正文断开），整段不拆行，放不下就整体换到下一行 */
 .msg-edited {
   margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--text-xs);
   color: var(--slate);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 是个按钮（点了看编辑记录）：鼠标移上去加下划线，看得出能点 */
+.msg-edited:hover {
+  text-decoration: underline;
 }
 
 /* 撤回的消息只留一个虚线框 */
@@ -1358,59 +1360,58 @@
   animation: msg-flash 1.4s ease-out;
 }
 
-/* 原地编辑：外层是按内容定宽的，里面再写百分比会缩成一条窄缝，所以给编辑中的消息一个确定的宽度 */
-.msg-main:has(.msg-edit) {
-  width: min(560px, 82%);
+/* 正在底部输入框里编辑的那条：气泡加一圈紫框，下面一行「正在编辑」 */
+.msg.is-editing .msg-body {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
 }
 
-.msg-bubble-wrap:has(.msg-edit) {
-  width: 100%;
+.msg-editing-note {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  color: var(--violet);
 }
 
-.msg-body:has(.msg-edit) {
+/* 编辑记录：每一版一行，现在的在最上面 */
+.edit-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-history li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.edit-history li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.edit-history-time {
   display: block;
-  width: 100%;
+  font-size: var(--text-xs);
+  color: var(--slate);
 }
 
-/* 手机上窄：编辑框用上整行 */
-@media (max-width: 760px) {
-  .msg-main:has(.msg-edit) {
-    width: 100%;
-    max-width: 100%;
-  }
+.edit-history li.is-current .edit-history-time {
+  color: var(--violet);
 }
 
-.msg-edit {
-  display: grid;
-  gap: 8px;
-}
-
-.msg-edit textarea {
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--field);
-  color: var(--mist);
-  font: inherit;
+.edit-history-body {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.5;
-  resize: none;
 }
 
-.msg-edit textarea:focus {
-  outline: none;
-  border-color: var(--violet);
+.edit-history li:not(.is-current) .edit-history-body {
+  color: var(--slate);
 }
 
-.msg-edit-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.msg-edit-hint {
-  margin-right: auto;
+.edit-history-note {
+  margin: 8px 0 0;
   font-size: var(--text-xs);
   color: var(--slate);
 }
@@ -1580,6 +1581,12 @@
   border-left: 3px solid var(--violet);
   border-radius: 4px 10px 10px 4px;
   background: var(--deep);
+}
+
+/* 编辑消息时输入框上方那一条：和回复的一样，前面多一支笔 */
+.reply-bar-icon {
+  flex: none;
+  color: var(--violet);
 }
 
 .reply-bar-text {
@@ -2497,6 +2504,42 @@ button.group-member:hover {
   flex: none;
   color: var(--slate);
   font-size: var(--text-xs);
+}
+
+/* 成员一行：左边是人（点开资料卡），右边群主、管理员才有的「管理」 */
+.group-member-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-member-line > .group-member {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 名字后面的「群主」「管理员」小标签 */
+.group-member-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--deep);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* 点「管理」后在这个人下面展开的按钮 */
+.group-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 8px 8px 52px;
+}
+
+/* 弹窗底部靠左的危险按钮（解散群组），关闭按钮还在右边 */
+.dialog-actions > .dialog-action-start {
+  margin-right: auto;
 }
 
 /* 转发来的消息：气泡里正文上面一行小字 */
@@ -3484,9 +3527,18 @@ a.activity-item:hover {
   display: none;
 }
 
+/* 编辑消息时不能加附件、贴纸：回形针、相机、剪刀、贴纸都收起来 */
+.composer-box.is-editing .composer-attach {
+  display: none;
+}
+
 /* ---- 拍照、录视频 ---- */
 
 .composer-camera {
+  margin-left: -4px;
+}
+
+.composer-snip {
   margin-left: -4px;
 }
 
@@ -3633,6 +3685,154 @@ a.activity-item:hover {
 
 .camera-switch {
   justify-self: end;
+}
+
+/* ---- 图片标注编辑器（snip/ImageEditor.tsx）：输入框里的图片附件点「编辑」打开 ---- */
+
+.dialog.image-editor-dialog {
+  width: min(1080px, calc(100vw - 32px));
+  --editor-h: min(64vh, 680px);
+}
+
+.image-editor-dialog .dialog-title {
+  margin-bottom: 10px;
+}
+
+.image-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+
+.image-editor-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.image-editor-history {
+  margin-left: auto;
+}
+
+.image-editor-tools .icon-button {
+  width: 36px;
+  height: 36px;
+}
+
+.image-editor-tools .icon-button[aria-pressed='true'] {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.image-editor-tools .icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+/* 三档粗细：圆点由小到大 */
+.image-editor-size span {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.image-editor-size.is-small span {
+  width: 5px;
+  height: 5px;
+}
+
+.image-editor-size.is-medium span {
+  width: 9px;
+  height: 9px;
+}
+
+.image-editor-size.is-large span {
+  width: 14px;
+  height: 14px;
+}
+
+.image-editor-swatch {
+  width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.image-editor-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* 画布区：棋盘格底（透明图也看得出边），图完整放进去 */
+.image-editor-stage {
+  display: grid;
+  place-items: center;
+  height: var(--editor-h);
+  overflow: hidden;
+  border-radius: 12px;
+  background: repeating-conic-gradient(rgb(128 128 128 / 0.18) 0 25%, transparent 0 50%) 0 0 / 20px 20px, #1b1f2a;
+}
+
+.image-editor-canvas {
+  position: relative;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.image-editor-canvas canvas {
+  display: block;
+  max-width: 100%;
+  max-height: var(--editor-h);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.image-editor-canvas canvas.is-text {
+  cursor: text;
+}
+
+/* 图上正在写的字：透明底，字的大小、颜色和画上去以后一样 */
+.image-editor-text {
+  position: absolute;
+  min-width: 2ch;
+  max-width: calc(100% - 4px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed rgb(255 255 255 / 0.8);
+  outline: 1px dashed rgb(0 0 0 / 0.5);
+  background: transparent;
+  font-weight: 600;
+  white-space: pre;
+  resize: none;
+}
+
+.image-editor-text::placeholder {
+  color: rgb(255 255 255 / 0.6);
+}
+
+.image-editor-problem {
+  padding: 24px;
+  color: #fff;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.image-editor-hint {
+  margin: 8px 0 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.image-editor-hint[role='alert'] {
+  color: var(--danger);
 }
 
 /* 消息里的视频 */

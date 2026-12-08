@@ -96,6 +96,49 @@ class ConversationController {
             .body(result.conversation());
     }
 
+    /** 新建有名字的群组：总是新建（同样的人也能建多个），201。 */
+    @PostMapping("/api/chats/groups")
+    @ResponseStatus(HttpStatus.CREATED)
+    Conversation createGroup(@AuthenticationPrincipal CurrentUser user,
+                             @Valid @RequestBody ConversationDtos.CreateGroupRequest body) {
+        return conversations.createGroup(user.id(), body.name(), body.userIds());
+    }
+
+    /** 设群管理员（只有群主）。 */
+    @PutMapping("/api/chats/{conversationId}/admins/{userId}")
+    Conversation addGroupAdmin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                               @PathVariable UUID userId) {
+        return conversations.setGroupAdmin(conversationId, user.id(), userId, true);
+    }
+
+    /** 取消群管理员（只有群主）。 */
+    @DeleteMapping("/api/chats/{conversationId}/admins/{userId}")
+    Conversation removeGroupAdmin(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                  @PathVariable UUID userId) {
+        return conversations.setGroupAdmin(conversationId, user.id(), userId, false);
+    }
+
+    /** 转让群主（只有群主），原群主变成管理员。 */
+    @PutMapping("/api/chats/{conversationId}/owner")
+    Conversation transferOwner(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                               @Valid @RequestBody ConversationDtos.OwnerRequest body) {
+        return conversations.transferOwner(conversationId, user.id(), body.userId());
+    }
+
+    /** 改群设置：锁定「只有群主和管理员能改群名、图标、拉人」（群主和管理员）。 */
+    @PatchMapping("/api/chats/{conversationId}")
+    Conversation updateGroup(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                             @Valid @RequestBody ConversationDtos.GroupSettingsRequest body) {
+        return conversations.setManagePolicy(conversationId, user.id(), body.managePolicy());
+    }
+
+    /** 解散群（只有群主）：消息、文件一起删。 */
+    @DeleteMapping("/api/chats/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void dissolveGroup(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        conversations.dissolveGroup(conversationId, user.id());
+    }
+
     /** 小群里任何成员都能改名；名字为空就是清除。 */
     @PutMapping("/api/chats/{conversationId}/name")
     Conversation renameChat(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
@@ -198,6 +241,11 @@ class ConversationController {
     @DeleteMapping("/api/messages/{messageId}")
     Message recall(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
         return messages.recall(messageId, user.id());
+    }
+
+    @GetMapping("/api/messages/{messageId}/edits")
+    ConversationDtos.EditHistory edits(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        return messages.history(messageId, user.id());
     }
 
     @PostMapping("/api/messages/{messageId}/reactions")

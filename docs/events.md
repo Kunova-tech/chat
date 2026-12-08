@@ -35,18 +35,24 @@
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人；小群里有人拉人进来 `group_members_added`，带 `systemEvent.userIds`（被拉进来的人），`senderId` 是拉人的人，
+推给包括新人在内的现在群里所有人；有人退出小群 `group_member_left`，`senderId` 是退出的人，推给剩下的人；
+小群里被移出 `group_member_removed`、成了群主 `group_owner_changed`、设为 / 取消管理员 `group_admin_added` / `group_admin_removed`，带 `systemEvent.userId`（被操作的人），`senderId` 是操作的人；
+锁定 / 解锁 `group_locked` / `group_unlocked`）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
 | `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
 | `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`）  | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
+| `messages.hidden` | 自己只对自己删掉了几条消息（`POST /api/messages/hide`，都删过了不发）。别人收不到，消息本身不变。删除不占会话的号：断线漏了的，补拉（`after=`）的 `hiddenIds` 会带回来 | 自己的所有设备 | 有 / 无 | `{ "messageIds": ["…"] }`，从列表里拿掉；以后推来这几条的 `message.updated`（别人点表情、编辑）也不收 |
+| `conversation.cleared` | 自己清空了私聊或小群的聊天记录（`POST /api/conversations/{id}/clear`，位置没变不发）。读到的位置跟着推上去，另有一条 `read.updated` | 自己的所有设备 | 有 / 无 | `{ "clearedSeq": 42 }`：号不超过它的消息都拿掉，之后推来的也不收；补拉、拉消息的结果里也带 `clearedSeq` |
 | `read.receipt` | 私聊或小群里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发；频道没有回执不发）。读的人关了已读回执也不发 | 会话里其他在职、开着已读回执的成员（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道） | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `chats.order` | 自己在某台设备上给「最近」排了顺序（`PUT /api/chats/recent-order`），或者回到按时间排（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：「最近」现在从上到下的手动顺序，照这个把 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到按时间排。`conversationId` 为 null |
 | `channels.order` | 自己在某台设备上给一个团队的「频道」排了顺序（`PUT /api/teams/{teamId}/channel-order`），或者回到默认顺序（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "teamId": "…", "ids": [...] }`：这个团队的「频道」现在从上到下的手动顺序，照这个把这个团队列表里的 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到默认顺序。`conversationId` 为 null |
-| `conversation.removed` | 离开会话、被移出私密频道、被移出团队（团队的所有频道，含私密频道）、频道被删除、团队被删除（每个频道） | 离开或被移出的人；频道或团队被删时是频道的所有成员 | 有 / 无 | `{}` |
+| `conversation.removed` | 离开会话、被移出私密频道或小群、被移出团队（团队的所有频道，含私密频道）、频道被删除、团队被删除（每个频道）、小群被群主解散 | 离开或被移出的人；频道或团队被删、小群解散时是所有成员 | 有 / 无 | `{}` |
 | `team.updated` | 有人进了团队（管理员加的，或者被拉进团队的某个频道）、团队改了名或换了图标、某人在团队里的角色变了（负责人或成员） | 有人进团队、改名、换图标时是团队的所有成员（含刚进来的人）；角色变化时是那个人 | 无 / 无 | `{ "teamId": "…" }`，前端据此重新拉团队列表（左栏出现新团队、新名字、「新建频道」按钮）和这个团队的成员名单 |
 | `team.removed` | 被管理员移出团队，或团队被管理员删除 | 被移出的人；团队被删时是团队的所有成员 | 无 / 无 | `{ "teamId": "…" }`，前端据此刷新团队列表，正在看这个团队的人跳回「聊天」 |
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
+| `conversation.group` | 小群换了群主（转让、群主退群自动转让）、设或取消了管理员、被移出的人是管理员、锁定或解锁 | 小群现在的所有成员 | 有 / 无 | `{ "ownerId": "…", "adminIds": [...], "managePolicy": "everyone" \| "admins" }`；群里没人了 `ownerId` 是 null |
 | `conversation.renamed` | 小群改名或清除名字（名字没变不发）。紧接着还有一条 `message.created`（系统消息） | 会话所有成员（包括改名的人的其他设备） | 有 / 无 | `{ "name": "项目组" }`，清除时 `name` 是 `null` |
 | `conversation.icon` | 小群的图标换了或删了（`PUT` / `DELETE /api/chats/{id}/icon`；本来就没有图标时删不发）。不留系统消息 | 会话所有成员（包括换的人的其他设备） | 有 / 无 | `{ "iconUrl": "/api/chats/{id}/icon/{版本}" }`，删掉时 `iconUrl` 是 `null` |
 | `conversation.changed` | 负责人改了频道的名字、说明或公告模式（`PATCH /api/conversations/{id}`，都没变不发）。之前每改一项先有一条 `message.created`（系统消息） | 频道所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders" }`，改完之后的三项；没有说明时 `topic` 是 `null` |
@@ -63,6 +69,7 @@
 | `calendar.changed` | 日历事件建了、改了、取消了，或者有人回复了参加 / 不参加（提交后才发） | 事件牵涉的人：组织者、明确邀请的人、会话成员（改的时候还包括被去掉的人和换会话前的成员）；回复时频道只告诉组织者、被邀请的人和回复的人，聊天、小群告诉所有成员 | 无 / 无 | `{ "eventId": "…" }`：只说哪个事件变了，前端重新拉当前看的那段（`GET /api/calendar/events`）；取消了的事件拉回来就没有了 |
 | `activity.created` | 有一条新的动态：有人 @ 我（频道里 @所有人也算）、回复我的消息、给我的消息点了表情、邀请我参加日历事件、把我加进团队（提交后才发；自己做的事不记、不推） | 那条动态的主人（所有设备） | 无 / 无 | ActivityItem（同 openapi，和 `GET /api/activity` 列表里的一项一样）。同一个人对同一条消息换了表情时，id 不变、`emoji` 和时间是新的、`read` 回到 false |
 | `activity.read` | 动态被读了：自己在某台设备上点了一条或「全部标为已读」，或者在聊天里读到了那条 @ / 回复所在的位置（自动已读） | 自己的所有设备 | 无 / 无 | `{ "ids": ["…"], "unreadCount": 3 }` 或 `{ "all": true, "unreadCount": 0 }`：`unreadCount` 是服务器按现在看得到的条目算的未读数，客户端直接换上 |
+| `activity.removed` | 自己只对自己删了消息、清空了聊天记录，和那些消息有关的动态（@、回复、表情）删掉了 | 自己的所有设备 | 无 / 无 | `{ "ids": ["…"], "unreadCount": 3 }`：从列表里拿掉这几条，未读数直接换上 |
 | `stickers.changed` | 贴纸包改名、加删贴纸、排了顺序、被删了；或者我在别的设备上建包、加或移除别人的包、排了面板里包的顺序 | 包变了：面板里有这个包的所有人（包括主人）；我的面板变了：自己的所有设备 | 无 / 无 | `{ "packId": "…" }`，我的面板变了时 `packId` 是 `null`。只说变了，前端重新拉面板（`GET /api/stickers/packs`）和看过的包 |
 
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。

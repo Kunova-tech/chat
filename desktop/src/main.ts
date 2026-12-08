@@ -2,14 +2,17 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   desktopCapturer,
   type DesktopCapturerSource,
+  globalShortcut,
   type IpcMainEvent,
   ipcMain,
   Menu,
   nativeImage,
   Notification,
   powerMonitor,
+  screen,
   session,
   shell,
   Tray,
@@ -20,6 +23,16 @@ import { createLockTracker } from './idle'
 import fs from 'node:fs'
 import path from 'node:path'
 import { orderSources, pickedSource } from './picker'
+import {
+  capturePixels,
+  isPngBytes,
+  parseSnipAction,
+  parseSnipShortcut,
+  SNIP_SHORTCUTS,
+  sourceForDisplay,
+  toAccelerator,
+  type SnipShortcut,
+} from './snip'
 import {
   inviteUrlFromDeepLink,
   isAppUrl,
@@ -72,6 +85,13 @@ const text = {
   paste: () => (zh() ? '粘贴' : 'Paste'),
   selectAll: () => (zh() ? '全选' : 'Select all'),
   copyLink: () => (zh() ? '复制链接' : 'Copy link'),
+  snip: () => (zh() ? '截图' : 'Screenshot'),
+  snipHint: () => (zh() ? '拖动选择要截的区域 · 双击或回车发到聊天 · Esc 退出' : 'Drag to select · Double-click or Enter to send to chat · Esc to quit'),
+  snipChat: () => (zh() ? '发到聊天' : 'Send to chat'),
+  snipCopy: () => (zh() ? '复制' : 'Copy'),
+  snipShortcutTaken: () => (zh() ? '截图快捷键被别的软件占用了' : 'Screenshot shortcut is taken'),
+  snipShortcutTakenBody: (key: string) =>
+    zh() ? `${key} 已经被别的程序用了。可以在 Chat 的「个人资料 → 通知」里换一个。` : `${key} is used by another app. Pick another one in Chat under Profile → Notifications.`,
   stillRunning: () => (zh() ? 'Chat 还在后台运行' : 'Chat is still running'),
   stillRunningBody: () =>
     zh()
@@ -106,6 +126,7 @@ function start() {
   createWindow()
   createTray()
   registerIpc()
+  registerSnip()
   handleDeepLink(process.argv.find((a) => a.startsWith('chatapp://')))
   startAutoUpdate()
 }
@@ -292,6 +313,7 @@ function createTray() {
 function refreshTrayMenu() {
   const items: MenuItemConstructorOptions[] = [
     { label: text.open(), click: showWindow },
+    { label: snipShortcut === 'off' ? text.snip() : `${text.snip()}  (${snipShortcut})`, click: () => void startSnip() },
     { type: 'separator' },
     {
       label: text.autostart(),
@@ -487,3 +509,162 @@ function isFromApp(url: string | undefined): boolean {
 app.on('before-quit', () => {
   quitting = true
 })
+
+app.on('will-quit', () => globalShortcut.unregisterAll())
+
+/* ---- 截图：全局快捷键（默认 Alt+A）→ 先藏起 Chat → 截鼠标所在的那块屏 → 盖一个冻住画面的全屏窗口框选 ---- */
+
+let snipShortcut: SnipShortcut = 'off'
+let snipRegistered = false
+let snipping = false
+const snipFile = () => path.join(app.getPath('userData'), 'snip-shortcut')
+
+/** 注册（或换）全局快捷键。被别的程序占了返回 false */
+function applySnipShortcut(next: SnipShortcut): boolean {
+  if (snipRegistered && snipShortcut !== 'off') globalShortcut.unregister(toAccelerator(snipShortcut))
+  snipShortcut = next
+  snipRegistered = next === 'off' ? false : globalShortcut.register(toAccelerator(next), () => void startSnip())
+  refreshTrayMenu()
+  debug('snip shortcut', next, snipRegistered ? 'registered' : 'not registered')
+  return snipRegistered
+}
+
+function registerSnip() {
+  let saved: unknown
+  try {
+    saved = fs.readFileSync(snipFile(), 'utf8')
+  } catch {
+    // 第一次运行：用默认的 Alt+A
+  }
+  const shortcut = parseSnipShortcut(saved)
+  if (!applySnipShortcut(shortcut) && shortcut !== 'off' && Notification.isSupported()) {
+    new Notification({ title: text.snipShortcutTaken(), body: text.snipShortcutTakenBody(shortcut), icon: path.join(ASSETS, 'icon.png') }).show()
+  }
+
+  ipcMain.handle('snip:shortcut:get', (event) =>
+    isFromApp(event.senderFrame?.url) ? { shortcut: snipShortcut, registered: snipRegistered, options: [...SNIP_SHORTCUTS] } : null,
+  )
+  ipcMain.handle('snip:shortcut:set', (event, value: unknown) => {
+    if (!isFromApp(event.senderFrame?.url)) return null
+    const next = parseSnipShortcut(value)
+    applySnipShortcut(next)
+    try {
+      fs.writeFileSync(snipFile(), next)
+    } catch {
+      // 写不了就只管这一次
+    }
+    return { shortcut: snipShortcut, registered: snipRegistered, options: [...SNIP_SHORTCUTS] }
+  })
+  // 网页里点剪刀：不弹「选择要共享的内容」，直接走全屏框选
+  ipcMain.on('snip:start', (event) => {
+    if (isFromApp(event.senderFrame?.url)) void startSnip()
+  })
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function startSnip() {
+  if (snipping) return
+  snipping = true
+  // 截图前先让 Chat 窗口看不见（透明，不藏到托盘，任务栏不闪），截完马上恢复
+  const hideChat = win !== null && win.isVisible() && !win.isMinimized()
+  try {
+    if (hideChat) {
+      win!.setOpacity(0)
+      await wait(180)
+    }
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    const index = screen.getAllDisplays().findIndex((d) => d.id === display.id)
+    const pixels = capturePixels(display)
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: pixels })
+    if (hideChat) win?.setOpacity(1)
+    const source = sourceForDisplay(sources, display, index)
+    const image = source?.thumbnail
+    if (!image || image.isEmpty()) {
+      debug('snip: no screen image')
+      snipping = false
+      return
+    }
+    openSnipOverlay(display.bounds, image)
+  } catch (error) {
+    debug('snip: failed', error instanceof Error ? error.message : 'unknown')
+    if (hideChat) win?.setOpacity(1)
+    snipping = false
+  }
+}
+
+function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage) {
+  const overlay = new BrowserWindow({
+    ...bounds,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    enableLargerThanScreen: true,
+    show: false,
+    backgroundColor: '#000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'snip-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  })
+  overlay.removeMenu()
+  overlay.setAlwaysOnTop(true, 'screen-saver')
+  // 缩放比不同的几块屏之间，创建时给的位置可能被系统挪一下：显示前再按那块屏的范围摆一次
+  overlay.setBounds(bounds)
+  let done = false
+  const close = () => {
+    if (done) return
+    done = true
+    snipping = false
+    ipcMain.removeListener('snip:ready', onReady)
+    ipcMain.removeListener('snip:finish', onFinish)
+    ipcMain.removeListener('snip:cancel', onCancel)
+    if (!overlay.isDestroyed()) overlay.close()
+  }
+  const onReady = (event: IpcMainEvent) => {
+    if (event.sender !== overlay.webContents) return
+    const { width, height } = image.getSize()
+    overlay.webContents.send('snip:image', {
+      labels: { lang: zh() ? 'zh-CN' : 'en', hint: text.snipHint(), chat: text.snipChat(), copy: text.snipCopy(), cancel: text.cancel() },
+      width,
+      height,
+      bitmap: image.toBitmap(),
+    })
+    overlay.setBounds(bounds)
+    overlay.show()
+    overlay.focus()
+  }
+  const onFinish = (event: IpcMainEvent, action: unknown, png: unknown) => {
+    if (event.sender !== overlay.webContents) return
+    const what = parseSnipAction(action)
+    close()
+    if (!what || !isPngBytes(png)) return
+    const buffer = Buffer.from(png)
+    // 两种都放进剪贴板（和微信一样）：网页那边没收到也能 Ctrl+V 粘贴
+    void clipboard
+      .write([new ClipboardItem({ 'image/png': new Blob([buffer], { type: 'image/png' }) })])
+      .catch(() => debug('snip: clipboard write failed'))
+    debug('snip:', what, buffer.length, 'bytes')
+    if (what === 'chat' && win && isAppUrl(win.webContents.getURL(), APP_URL)) {
+      showWindow()
+      win.webContents.send('snip:shot', new Uint8Array(buffer))
+    }
+  }
+  const onCancel = (event: IpcMainEvent) => {
+    if (event.sender === overlay.webContents) close()
+  }
+  ipcMain.on('snip:ready', onReady)
+  ipcMain.on('snip:finish', onFinish)
+  ipcMain.on('snip:cancel', onCancel)
+  overlay.on('closed', close)
+  void overlay.loadFile(path.join(ASSETS, 'snip.html'))
+}

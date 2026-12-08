@@ -1,13 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type HTMLAttributes,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from 'react'
+import { useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { type Conversation, type Message, type ReplyPreview, type SystemEvent } from '../api/types'
@@ -16,11 +7,11 @@ import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
-import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ReplyIcon } from '../ui/icons'
-import { editedTime, fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
+import { EditHistoryDialog } from './EditHistoryDialog'
+import { startEdit, useEditDraft } from './editDraft'
+import { editedTime, fullTime, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
@@ -31,7 +22,9 @@ import { stickerLabel } from './stickerText'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
-import { edit, recall, toggleReaction } from './sync'
+import { EmojiText } from './EmojiImg'
+import { toggleReaction } from './sync'
+import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 
@@ -59,6 +52,8 @@ interface BubbleProps {
   /** 贴纸消息（也是 bare，引用和「转发自」照样显示在贴纸上面） */
   sticker?: boolean
   mentioned?: boolean
+  /** 正在底部输入框里编辑这条 */
+  editing?: boolean
   active?: boolean
   onTap?: () => void
   /** 点别人的头像和名字（自己的不传） */
@@ -70,9 +65,9 @@ interface BubbleProps {
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, sticker, mentioned, active, onTap, onProfile, bodyProps } = props
+  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps } = props
   const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
-    mentioned && 'is-mentioned', active && 'is-active']
+    mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
       {!mine && (
@@ -153,7 +148,7 @@ export function Quote({ conversationId, replyToId, preview, members }: {
       </span>
       <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
         {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
-        {deleted ? t('chat.quoteDeleted') : body}
+        {deleted ? t('chat.quoteDeleted') : <EmojiText text={body} />}
       </span>
     </button>
   )
@@ -173,9 +168,9 @@ function ForwardedFrom({ senderId, members, meId }: { senderId: string; members:
   return <span className="msg-forwarded">{t('chat.forwardedFrom', { name })}</span>
 }
 
-/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens） */
+/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens）；表情换成图片，所有设备一样 */
 export function MessageText({ body, tokens }: { body: string; tokens: Token[] }) {
-  if (tokens.length === 0) return <>{body}</>
+  if (tokens.length === 0) return <EmojiText text={body} />
   const sorted = [...tokens].sort((a, b) => b.text.length - a.text.length)
   const parts: ReactNode[] = []
   let i = 0
@@ -183,7 +178,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   while (i < body.length) {
     const hit = body[i] === '@' ? sorted.find((tk) => body.startsWith(tk.text, i)) : undefined
     if (hit) {
-      if (plain) parts.push(plain)
+      if (plain) parts.push(<EmojiText key={`t${i}`} text={plain} />)
       plain = ''
       parts.push(
         <span key={i} className={`mention${hit.me ? ' is-me' : ''}`}>
@@ -196,13 +191,32 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
       i++
     }
   }
-  if (plain) parts.push(plain)
+  if (plain) parts.push(<EmojiText key="end" text={plain} />)
   return <>{parts}</>
 }
 
-/** 系统消息那一行字；不认识的 type（以后加的）返回 null */
-function systemText(event: SystemEvent, who: string, t: ReturnType<typeof useTranslation>['t']): string | null {
+/**
+ * 系统消息那一行字；不认识的 type（以后加的）返回 null。who 是操作的人（发送人），target 是被操作的人（userId，没有时同 who），
+ * people 是被拉进群的人的名字，已经连好
+ */
+function systemText(event: SystemEvent, who: string, target: string, people: string, t: ReturnType<typeof useTranslation>['t']): string | null {
   switch (event.type) {
+    case 'group_members_added':
+      return t('chat.addedToGroup', { name: who, people })
+    case 'group_member_left':
+      return t('chat.leftGroup', { name: who })
+    case 'group_member_removed':
+      return t('chat.removedFromGroup', { name: who, target })
+    case 'group_owner_changed':
+      return t('chat.groupOwnerChanged', { name: who, target })
+    case 'group_admin_added':
+      return t('chat.groupAdminAdded', { name: who, target })
+    case 'group_admin_removed':
+      return t('chat.groupAdminRemoved', { name: who, target })
+    case 'group_locked':
+      return t('chat.groupLocked', { name: who })
+    case 'group_unlocked':
+      return t('chat.groupUnlocked', { name: who })
     case 'renamed':
       return event.name ? t('chat.renamedGroup', { name: who, groupName: event.name }) : t('chat.clearedGroupName', { name: who })
     case 'channel_renamed':
@@ -212,9 +226,9 @@ function systemText(event: SystemEvent, who: string, t: ReturnType<typeof useTra
     case 'post_policy_changed':
       return event.postPolicy === 'leaders' ? t('chat.announcementOn', { name: who }) : t('chat.announcementOff', { name: who })
     case 'member_joined':
-      return t('chat.joinedTeam', { name: who })
+      return t('chat.joinedTeam', { name: target })
     case 'member_left':
-      return t('chat.leftTeam', { name: who })
+      return t('chat.leftTeam', { name: target })
     case 'message_pinned':
       return t('chat.pinnedMessage', { name: who })
     case 'message_unpinned':
@@ -231,21 +245,25 @@ function SystemLine({ message: m, event, members, meId }: {
   meId: string
 }) {
   const { t, i18n } = useTranslation()
-  // 成员进出时说的是那个人（userId），别的是操作的人（senderId）
-  const personId = 'userId' in event ? event.userId : m.senderId
-  // 离开团队的人已经不在成员列表里：按 id 去问一次名字。名单还在加载时先不问，也先不显示（不然每行都闪一下「已离开的成员」）
+  // 被操作的人（团队进出、被移出群、成了群主等）是 userId，操作的人是 senderId
+  const targetId = 'userId' in event ? event.userId : m.senderId
+  // 团队进出的提示发送人就是那个人，不用再查一个
+  const actorId = event.type === 'member_joined' || event.type === 'member_left' ? targetId : m.senderId
+  // 小群里被拉进来的人（可能好几个），名字也要显示
+  const addedIds = event.type === 'group_members_added' ? event.userIds : []
+  // 离开团队、退群的人已经不在成员列表里：按 id 去问一次名字。名单还在加载时先不问，也先不显示（不然每行都闪一下「已离开的成员」）
   const ready = members.loaded !== false
-  const known = members.has(personId)
-  const lookup = usePeople(!ready || known || personId === meId ? [] : [personId])
-  const looked = lookup.data?.find((p) => p.id === personId)
-  const who =
-    personId === meId
+  const unknown = [...new Set([actorId, targetId, ...addedIds])].filter((id) => id !== meId && !members.has(id))
+  const lookup = usePeople(!ready ? [] : unknown)
+  const nameOf = (id: string) =>
+    id === meId
       ? t('chat.youShort')
-      : known
-        ? displayName(members, personId, t)
-        : (looked?.displayName ?? t('chat.formerMember'))
-  const line = systemText(event, who, t)
-  const waiting = personId !== meId && !known && (!ready || lookup.isLoading)
+      : members.has(id)
+        ? displayName(members, id, t)
+        : (lookup.data?.find((p) => p.id === id)?.displayName ?? t('chat.formerMember'))
+  const people = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(addedIds.map(nameOf))
+  const line = systemText(event, nameOf(actorId), nameOf(targetId), people, t)
+  const waiting = unknown.length > 0 && (!ready || lookup.isLoading)
   if (!line || waiting) return null
   return (
     <div className="msg-system" id={`msg-${m.id}`}>
@@ -285,9 +303,11 @@ export function MessageItem({
   const me = useMe().data!
   const mine = m.senderId === me.id
   const deleted = m.deletedAt !== null
-  const [editing, setEditing] = useState(false)
+  // 正在底部输入框里编辑这条：气泡加个框，下面写「正在编辑」
+  const editing = useEditDraft((s) => s.byConversation[m.conversationId]?.id === m.id)
+  const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
   const [sheet, setSheet] = useState(false)
-  const [confirmRecall, setConfirmRecall] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -295,7 +315,7 @@ export function MessageItem({
   const author = displayName(members, m.senderId, t)
   // 手机宽度：没有鼠标悬停，长按消息弹底部面板
   const phone = useMediaQuery(MOBILE)
-  const press = useLongPress(() => setSheet(true), phone && !editing && !deleted)
+  const press = useLongPress(() => setSheet(true), phone && !deleted)
 
   const run = async (action: () => Promise<void>) => {
     setError(null)
@@ -342,7 +362,7 @@ export function MessageItem({
     )
   }
 
-  const tools = editing ? null : (
+  const tools = (
     <MessageActions
       message={m}
       meId={me.id}
@@ -352,13 +372,16 @@ export function MessageItem({
       sheetOpen={sheet}
       onSheetClose={() => setSheet(false)}
       onReact={react}
-      onEdit={() => setEditing(true)}
-      onRecall={() => setConfirmRecall(true)}
+      onEdit={() => startEdit(m)}
+      onDelete={() => setConfirmDelete(true)}
+      onHistory={() => setHistory('open')}
     />
   )
+  const editedLabel = m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : ''
 
   const below = (
     <>
+      {editing && <p className="msg-editing-note">{t('chat.editingThis')}</p>}
       {m.reactions.length > 0 && (
         <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
       )}
@@ -389,138 +412,38 @@ export function MessageItem({
         tools={tools}
         below={below}
         mentioned={mentionsMe(m, me.id)}
-        bare={!editing && m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
+        editing={editing}
+        bare={m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
         sticker={!!m.sticker}
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? press : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
       >
-        {editing ? (
-          <EditBox
-            message={m}
-            onDone={() => setEditing(false)}
-            onSave={async (body) => {
-              const kept = (text: string) => body.includes(text)
-              const ok = await run(() =>
-                edit(m, {
-                  body,
-                  mentionIds: m.mentionIds.filter((id) => kept(`@${displayName(members, id, t)}`)),
-                  mentionsAll: m.mentionsAll && MENTION_ALL_LABELS.some(kept),
-                }),
-              )
-              if (ok) setEditing(false)
+        {m.sticker && <StickerMessage sticker={m.sticker} />}
+        {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
+        {/* 悬停看编辑时间，点一下看编辑记录；手机没有悬停，长按的面板顶部也写着 */}
+        {m.editedAt && (
+          <button
+            type="button"
+            className="msg-edited"
+            title={editedLabel}
+            aria-label={t('chat.editHistoryOpen', { time: editedTime(m.editedAt, i18n.language) })}
+            onClick={(e) => {
+              e.stopPropagation()
+              setHistory('open')
             }}
-          />
-        ) : (
-          <>
-            {m.sticker && <StickerMessage sticker={m.sticker} />}
-            {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
-            {/* 悬停看编辑时间；手机没有悬停，长按的面板顶部也写着 */}
-            {m.editedAt && (
-              <time
-                className="msg-edited"
-                dateTime={m.editedAt}
-                title={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
-                aria-label={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
-              >
-                {t('chat.edited')}
-              </time>
-            )}
-            <AttachmentList attachments={m.attachments ?? []} />
-          </>
+          >
+            <time dateTime={m.editedAt}>{t('chat.edited')}</time>
+          </button>
         )}
+        <AttachmentList attachments={m.attachments ?? []} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
-      <Dialog
-        open={confirmRecall}
-        title={t('chat.recallTitle')}
-        onClose={() => setConfirmRecall(false)}
-        actions={
-          <>
-            <Button variant="quiet" onClick={() => setConfirmRecall(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              busy={busy}
-              onClick={async () => {
-                if (await run(() => recall(m))) setConfirmRecall(false)
-              }}
-            >
-              {t('chat.recallConfirm')}
-            </Button>
-          </>
-        }
-      >
-        <p className="dialog-text">{t('chat.recallBody')}</p>
-        <ErrorNotice error={error} />
-      </Dialog>
+      {history !== 'never' && (
+        <EditHistoryDialog message={m} open={history === 'open'} onClose={() => setHistory('closed')} />
+      )}
+      <DeleteMessageDialog message={m} mine={mine} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
     </>
-  )
-}
-
-function EditBox({
-  message,
-  onSave,
-  onDone,
-}: {
-  message: Message
-  onSave: (body: string) => Promise<void>
-  onDone: () => void
-}) {
-  const { t } = useTranslation()
-  const [text, setText] = useState(message.body)
-  const [saving, setSaving] = useState(false)
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const body = text.trim()
-
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
-  }, [text])
-
-  useEffect(() => {
-    const el = ref.current
-    el?.focus()
-    el?.setSelectionRange(el.value.length, el.value.length)
-  }, [])
-
-  const save = async () => {
-    if (!body || body.length > 4000) return
-    if (body === message.body) return onDone()
-    setSaving(true)
-    await onSave(body)
-    setSaving(false)
-  }
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      onDone()
-    } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-      e.preventDefault()
-      void save()
-    }
-  }
-
-  return (
-    <span className="msg-edit">
-      <label className="visually-hidden" htmlFor={`edit-${message.id}`}>
-        {t('chat.edit')}
-      </label>
-      <textarea id={`edit-${message.id}`} ref={ref} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
-      <span className="msg-edit-actions">
-        <span className="msg-edit-hint">{t('chat.editHint')}</span>
-        <Button variant="quiet" size="small" onClick={onDone}>
-          {t('common.cancel')}
-        </Button>
-        <Button size="small" busy={saving} disabled={!body || body.length > 4000} onClick={() => void save()}>
-          {t('chat.save')}
-        </Button>
-      </span>
-    </span>
   )
 }

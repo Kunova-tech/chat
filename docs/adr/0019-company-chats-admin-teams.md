@@ -107,3 +107,33 @@
   被拉进来也只是普通成员（403），这样一个负责人能开别的负责人管不了的频道。建的人已经不在频道里（退出、被移出团队）时，
   频道里的负责人接手，免得没人能管。「综合」和老的标准频道还是所有负责人都能管。团队被删时频道一起删。
 - 有人进团队时 `team.updated` 推给团队全员（以前只推给他自己），别人页面上的成员名单（名字、头像）跟着刷新。
+
+## 补充（2026-12-08）：员工自己建有名字的群组（第一步）
+
+用户要「添加新群组，可以开独立的小组群聊」。团队还是只由管理员管（上面的决定不变），小组讨论用小群来做，把小群做成像微信群那样的「群组」：
+
+- **新建群组**：`POST /api/chats/groups` `{name, userIds}`，任何在职员工都能建，群名必填（最长 64 字），一次选 1–50 个同事。
+  数据上还是 `type = 'group'`、`team_id` 为空的会话，只是**不写 `member_key`**：同样的人可以建好几个群（「项目A」「项目B」），
+  只选 1 个人也是群组。「新聊天」照旧：选 1 人开私聊，选多人打开（或新建）那组人的小群，不会打开有名字的群组。
+- **进出群留系统消息**：拉人 `group_members_added`（`senderId` 拉人的人，`userIds` 被拉进来的人），退群 `group_member_left`。
+  建群时一起选的人不写。系统消息由 `ConversationService` 发会话模块内部事件 `GroupLine`，`MessageService` 在同一个事务里写（直接调会成环）。
+- 第一步权限不变：不是群成员一律 404；群里谁都能改名、换图标、拉人、退群。没有数据库迁移。
+
+## 补充（2026-12-08）：群主和管理员（第二步）
+
+- **库**：`V40__group_roles.sql`。`conversations.owner_id`（群主，只有小群有）、`conversations.manage_policy`（`everyone` / `admins`），
+  `conversation_members.group_admin`（群管理员，退群、被移出时随成员行一起没了）。已有小群的群主是建群的人，他不在群里了就是最早进群的人。
+  新建的小群（「新聊天」开的和「新建群组」建的）群主都是建的人。会话接口多了 `ownerId`、`adminIds`、`managePolicy`。
+- **群主**：设、取消管理员（`PUT` / `DELETE /api/chats/{id}/admins/{userId}`），转让（`PUT /api/chats/{id}/owner`，原群主变管理员），
+  解散（`DELETE /api/chats/{id}`，消息、文件、群图标一起删，发 `ChannelEvents.ChatDeleted` 让文件模块在提交后删文件）。
+- **群主和管理员**：移出成员（`DELETE /api/conversations/{id}/members/{userId}`，管理员只能移普通成员），
+  锁定（`PATCH /api/chats/{id}` `{managePolicy: "admins"}`）：锁定后只有群主和管理员能改群名、群图标、拉人，别人 403；发消息、退群不受影响。
+- **群主退群**：自动转给最早进群的管理员，没有管理员就给最早进群的成员（都优先在职的），群里留「退出了群」和「把群主转给了 X」两行。
+  最后一个人退群，群留着没人（和以前一样），`owner_id` 为空。
+- **人数**：一个群最多 200 人，拉人超过 409 `group_full`。
+- **404 / 403**：不是群成员一律 404；是成员但身份不够 403 `forbidden`；对私聊、频道调这些群接口 400 `not_a_group`；
+  对方不在群里 400 `not_group_member`；把群主设为管理员 409 `is_owner`。公司管理员对群没有任何特权（看不到别人的群，ADR-0010）。
+- 这些变化都留系统消息（`group_member_removed`、`group_owner_changed`、`group_admin_added` / `removed`、`group_locked` / `unlocked`），
+  并推 `conversation.group`（`ownerId`、`adminIds`、`managePolicy`）给群里所有人。
+- 代价：老客户端（桌面版、手机 App 缓存的网页）不认识这些字段，界面上不显示群主和管理员，锁定后点改名会收到 403；权限都在服务器上把关。
+  `V40` 和别的分支的迁移号可能撞，后上线的那个要改号。
