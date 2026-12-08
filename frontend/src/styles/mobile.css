@@ -36,6 +36,9 @@
   min-height: 0;
   overflow-y: auto;
   position: relative;
+  /* 滑到头不把手势交给整页（iPhone 上整页回弹时，内容区要等回弹停了才能再滑，就是「卡手」） */
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* 顶部栏：头像（或返回）、标题、搜索 */

@@ -228,6 +228,8 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  /* 只上下滚：伸出去的工具栏、表情面板不会撑出横向滚动条 */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

@@ -26,14 +26,28 @@ export function useVisualViewportHeight() {
     if (!viewport) return
     const root = document.documentElement
     // --vvt：iPhone 弹键盘时会把整页往上推一段，外框跟着这段距离放，顶部栏才不会被推出屏幕
-    const update = () => {
-      root.style.setProperty('--vvh', `${Math.round(viewport.height)}px`)
-      root.style.setProperty('--vvt', `${Math.round(viewport.offsetTop)}px`)
+    // iPhone 滑动时 visualViewport 的 scroll 事件一帧好几次，每次改根元素的变量都要整页重算样式、重排，滑起来卡。
+    // 所以一帧最多算一次，数没变就不写
+    let frame = 0
+    let last = ''
+    const apply = () => {
+      frame = 0
+      const h = Math.round(viewport.height)
+      const top = Math.max(0, Math.round(viewport.offsetTop))
+      const key = `${h},${top}`
+      if (key === last) return
+      last = key
+      root.style.setProperty('--vvh', `${h}px`)
+      root.style.setProperty('--vvt', `${top}px`)
     }
-    update()
+    const update = () => {
+      if (!frame) frame = requestAnimationFrame(apply)
+    }
+    apply()
     viewport.addEventListener('resize', update)
     viewport.addEventListener('scroll', update)
     return () => {
+      cancelAnimationFrame(frame)
       viewport.removeEventListener('resize', update)
       viewport.removeEventListener('scroll', update)
       root.style.removeProperty('--vvh')
