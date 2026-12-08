@@ -99,6 +99,20 @@ export function usePresenceOf(userId: string | undefined): PresenceStatus {
   return data ?? 'offline'
 }
 
+export const lastSeenKey = (userId: string) => ['presence', 'lastSeen', userId] as const
+
+/**
+ * 某个同事最后在线的时间（资料卡上「最后在线 5 分钟前」）。没记过是 null。
+ * 只在他离线时查；他下线时（presence.changed 变成 offline）这里会重新拉
+ */
+export function useLastSeen(userId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: lastSeenKey(userId),
+    queryFn: () => api<{ lastSeenAt: string | null }>(`/api/presence/${userId}/last-seen`).then((r) => r.lastSeenAt),
+    enabled,
+  })
+}
+
 /** 所有会话列表的缓存（聊天和每个团队的） */
 export function conversationLists(client: QueryClient) {
   return client.getQueriesData<Conversation[]>({

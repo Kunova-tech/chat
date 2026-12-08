@@ -8,6 +8,7 @@ import {
   conversationKey,
   dropConversation,
   findConversation,
+  lastSeenKey,
   listKeyOf,
   patchConversation,
   presenceKey,
@@ -247,6 +248,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         const { [userId]: _, ...rest } = presence
         return status === 'offline' ? rest : { ...rest, [userId]: status }
       })
+      // 刚下线：资料卡上的「最后在线」换成新的时间
+      if ((event.data.status ?? (event.data.online ? 'online' : 'offline')) === 'offline') {
+        void queryClient.invalidateQueries({ queryKey: lastSeenKey(event.data.userId) })
+      }
       return
     case 'user.updated': {
       // 改名、换头像、改资料卡：成员缓存里这个人的名字和照片地址换掉，查人的缓存里连部门、职位、电话一起换

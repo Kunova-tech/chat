@@ -58,7 +58,7 @@ class PresenceTrackerTests {
             }
             delivered.add(event);
         };
-        var tracker = new PresenceTracker(directory(), pusher);
+        var tracker = new PresenceTracker(directory(), pusher, mock(LastSeenRepository.class));
         try {
             tracker.connected(connectedEvent(ann, "s1"));
             tracker.connected(connectedEvent(ben, "s2"));
@@ -73,7 +73,7 @@ class PresenceTrackerTests {
 
     @Test
     void aConnectionAfterShutdownDoesNotThrow() {
-        var tracker = new PresenceTracker(directory(), (userIds, event) -> { });
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class));
         tracker.shutdown();
         assertThatCode(() -> tracker.connected(connectedEvent(ann, "s1"))).doesNotThrowAnyException();
         assertThat(tracker.isOnline(ann)).isTrue();

@@ -1711,6 +1711,26 @@ paths:
                   type: string
                   enum: [online, away]
               example: { "4f0c2b6e-1d2a-4c3b-9e8f-0a1b2c3d4e5f": "away" }
+  /api/presence/{userId}/last-seen:
+    get:
+      tags: [teams]
+      summary: 某个同事最后在线的时间（资料卡上显示「最后在线 5 分钟前」）
+      description: |
+        最后一个连接断开（变成离线）的时刻；服务器关闭时还连着的人也记成那一刻。还没记过时 lastSeenAt 为 null。
+        人在线时这里是上一次下线的时间，前端只在他离线时显示。只查得到在职同事。
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lastSeenAt]
+                properties:
+                  lastSeenAt: { type: string, format: date-time, nullable: true }
+        "404": { description: 不是在职同事 }
 
   /api/conversations/{conversationId}/calls:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
