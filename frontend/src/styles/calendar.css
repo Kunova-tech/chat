@@ -965,3 +965,77 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ---- 截图后补的修正 ---- */
+
+/* 全天那一条数据到了以后变高，浏览器的「滚动锚定」会把网格往下推，8:00 就被盖住了：不要锚定 */
+.cal-grid {
+  overflow-anchor: none;
+}
+
+/* 并排的窄方块：标题优先露出来，时间放不下就省略（之前标题被挤成 0 宽，只看得到时间） */
+.cal-ev-title {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.cal-ev-time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 矮的方块是「标题, 10:00」，逗号紧跟标题 */
+.is-short .cal-ev-open {
+  gap: 0;
+}
+
+/* 月视图：不是这个月的日子变淡 */
+.cal-month-cell.is-outside .cal-day-num {
+  font-weight: 400;
+  opacity: 0.55;
+}
+
+.cal-month-items .cal-chip {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 电脑上的日程视图：一个事件一行（时间、标题），不像手机那样是大卡片 */
+.cal-agenda-scroll .cal-agenda-day ul {
+  gap: 4px;
+}
+
+.cal-agenda-scroll .cal-agenda-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+
+.cal-agenda-scroll .cal-agenda-item.cal-tone-pending {
+  padding: 6px 11px;
+}
+
+.cal-agenda-scroll .cal-agenda-open {
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+}
+
+.cal-agenda-scroll .cal-agenda-time {
+  font-size: var(--text-sm);
+}
+
+.cal-agenda-scroll .cal-agenda-meta {
+  grid-column: 2;
+}
+
+.cal-agenda-scroll .cal-agenda-date {
+  padding-top: 2px;
+}
+
+/* 一天只有一个事件时，卡片不要被左边的日期撑高 */
+.cal-agenda-day ul {
+  align-content: start;
+}
