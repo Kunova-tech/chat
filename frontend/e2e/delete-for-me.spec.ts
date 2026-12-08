@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { newDevice, newEmployee, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 只对自己删除：甲、乙私聊。乙删掉甲的一条（只是乙看不到）；甲删自己的一条时选「为所有人撤回」或「只对我删除」；
-// 乙清空聊天记录，之后甲再发的照常出现。甲的另一台设备跟着同步。
+// 乙清空聊天记录：这个聊天从乙的列表里拿掉，甲再发一条时重新出现。甲的另一台设备跟着同步。
 
 test.use({ viewport: { width: 1280, height: 800 } })
 
@@ -96,8 +96,9 @@ test('delete for me, recall for everyone, clear chat history', async ({ browser,
   await shot(b, '4-clear-dialog')
   await clearBox.getByRole('button', { name: '清空' }).click()
   await expect(clearBox).toBeHidden()
-  await expect(b.locator('.msg', { hasText: second })).toHaveCount(0)
-  await expect(b.getByText('你清空了之前的聊天记录')).toBeVisible()
+  // 回到聊天首页，列表里没有甲了
+  await expect(b).toHaveURL(/\/chat$/)
+  await expect(b.locator('.convo-item', { hasText: nameA })).toHaveCount(0)
   await shot(b, '5-after-clear')
   // 甲不受影响
   await expect(a2.locator('.msg', { hasText: first })).toBeVisible()
@@ -105,7 +106,9 @@ test('delete for me, recall for everyone, clear chat history', async ({ browser,
   // 甲再发一条：乙照常收到
   const fourth = `第四条 ${stamp}`
   await send(a, nameB, fourth)
+  await b.locator('.convo-item', { hasText: nameA }).click()
   await expect(b.locator('.msg', { hasText: fourth })).toBeVisible()
+  await expect(b.getByText('你清空了之前的聊天记录')).toBeVisible()
   await b.reload()
   await expect(b.locator('.msg', { hasText: fourth })).toBeVisible()
   await expect(b.locator('.msg', { hasText: second })).toHaveCount(0)

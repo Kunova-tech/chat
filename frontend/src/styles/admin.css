@@ -213,13 +213,51 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   border-radius: var(--r-tile);
   background: var(--iris);
   color: var(--on-accent);
   font-size: var(--text-md);
   font-weight: 700;
+}
+
+/* 方块是按钮：点了换团队图标；右下角一个相机小圆，鼠标停上去方块变暗一点 */
+.manage-tile-button {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: none;
+  cursor: pointer;
+}
+
+.manage-tile-button:hover .manage-tile {
+  filter: brightness(0.9);
+}
+
+.manage-tile-button:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.manage-tile-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--night);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--mist);
+}
+
+.manage-icon-error {
+  margin: 0;
 }
 
 .manage-title {

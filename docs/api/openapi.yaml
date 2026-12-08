@@ -778,6 +778,79 @@ paths:
         "403": { description: forbidden }
         "404": { description: team_not_found }
 
+  /api/teams/{teamId}/icon:
+    parameters: [{ $ref: "#/components/parameters/TeamId" }]
+    put:
+      tags: [teams]
+      summary: 换团队图标（logo），只有公司管理员
+      description: |
+        multipart，字段名 file，最大 10 MB，每人每小时 20 次。规矩和小群图标一样：只认 JPEG 和 PNG（看文件头），
+        转正方向、取中间的正方形、重新编码成 256×256 的 JPEG，不带任何元数据；浏览器先裁好再传。
+        存成头像目录 teams 子目录里的「团队 id.jpg」（没有数据库字段），地址里的版本号是文件的修改时间。
+        成功后团队成员收到 team.updated（docs/events.md）。团队删掉时文件一起删。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 已换好
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [iconUrl]
+                properties:
+                  iconUrl: { type: string, example: /api/teams/3fa85f64-5717-4562-b3fc-2c963f66afa6/icon/19b0c3d4e5f }
+        "400":
+          description: invalid_image（不是 JPEG / PNG、解不开）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { description: 团队成员但不是公司管理员 }
+        "404": { description: team_not_found（看不到这个团队） }
+        "413":
+          description: file_too_large：超过 10 MB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [teams]
+      summary: 删掉团队图标，变回名字的首字，只有公司管理员
+      description: 本来就没有图标也是 204（不推送）。删了以后团队成员收到 team.updated。
+      responses:
+        "204": { description: 已删除 }
+        "403": { description: 团队成员但不是公司管理员 }
+        "404": { description: team_not_found }
+
+  /api/teams/{teamId}/icon/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/TeamId" }
+      - name: version
+        in: path
+        required: true
+        description: 图标的版本号（iconUrl 最后一段），每次换图标都变
+        schema: { type: string, pattern: "^[0-9a-f]+$" }
+    get:
+      tags: [teams]
+      summary: 团队现在的图标（256×256 JPEG）
+      description: |
+        团队成员和公司管理员能看，别人 404 team_not_found；版本不是现在的（换过或删了）、没有图标：404 icon_not_found。
+        响应头和头像照片一样：nosniff、CSP sandbox、Cache-Control: private, max-age=31536000, immutable。
+      responses:
+        "200":
+          description: 图标
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "404": { description: team_not_found 或 icon_not_found }
+
   /api/teams/{teamId}/members:
     parameters: [{ $ref: "#/components/parameters/TeamId" }]
     get:
@@ -2944,6 +3017,7 @@ components:
         name: { type: string }
         role: { oneOf: [{ $ref: "#/components/schemas/Role" }, { type: "null" }], description: 我在团队里的角色；公司管理员不是成员时为 null }
         memberCount: { type: integer }
+        iconUrl: { type: [string, "null"], description: 团队图标（logo）的地址，没有图标时为 null（显示名字的首字） }
 
     AdminTeam:
       type: object
@@ -2952,6 +3026,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         memberCount: { type: integer }
+        iconUrl: { type: [string, "null"], description: 团队图标（logo）的地址，没有时为 null }
         leaders:
           type: array
           description: 团队的负责人（role = admin 的成员），可以是空的

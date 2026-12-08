@@ -6,11 +6,11 @@ import { useAdminTeams, useRenameTeam, useTeams, type AdminTeam } from '../api/t
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { fieldError } from '../lib/errors'
-import { teamInitials } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowLeftIcon, PencilIcon } from '../ui/icons'
 import { TeamMembers } from './MembersPage'
+import { TeamIconPicker } from './TeamIconPicker'
 import '../styles/admin.css'
 
 /**
@@ -54,9 +54,8 @@ export function ManageTeamPage() {
         {isMember ? t('teams.manageTeam.back') : t('teams.manageTeam.backAdmin')}
       </Link>
       <div className="manage-head">
-        <span className="manage-tile" aria-hidden="true">
-          {teamInitials(team.name)}
-        </span>
+        {/* 点方块换团队图标（logo） */}
+        <TeamIconPicker team={team} />
         <div className="manage-head-text">
           <TeamNameHeading team={team} />
           <p className="manage-meta">

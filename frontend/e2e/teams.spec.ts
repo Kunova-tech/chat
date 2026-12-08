@@ -75,6 +75,26 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await shot(admin.page, 'rename-team')
   await admin.page.getByLabel('团队名').press('Escape')
   await expect(admin.page.getByRole('heading', { name: teamName, level: 1 })).toBeVisible()
+  // 点团队方块换图标（logo）：选一张图，裁好保存，方块和左栏都换成图片
+  const logo = await admin.page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 200
+    const g = canvas.getContext('2d')!
+    g.fillStyle = '#f59e0b'
+    g.fillRect(0, 0, 320, 200)
+    g.fillStyle = '#1e293b'
+    g.font = 'bold 120px sans-serif'
+    g.fillText('K', 110, 150)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await admin.page.getByLabel('选团队图标的图片').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(logo, 'base64') })
+  const cropDialog = admin.page.getByRole('dialog', { name: '调整团队图标' })
+  await cropDialog.getByRole('button', { name: '保存' }).click()
+  await expect(cropDialog).toBeHidden()
+  await expect(admin.page.locator('.manage-tile img')).toHaveAttribute('src', new RegExp(`/api/teams/${teamId}/icon/`))
+  await shot(admin.page, 'team-logo')
+
   // 管理后台「所有团队」里能看到负责人和人数（建团队的管理员自己 + 两个人）
   await admin.page.goto('/admin?tab=teams')
   const row = admin.page.getByRole('row', { name: new RegExp(escape(teamName)) })

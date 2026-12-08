@@ -149,6 +149,38 @@ describe('manage team page', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 
+  it('without a logo the tile shows the first letter and picks a picture straight away', async () => {
+    renderAt('/t/t1/manage', backend())
+
+    const tile = await screen.findByRole('button', { name: '更换团队图标' })
+    expect(tile).toHaveTextContent('I')
+    expect(tile.querySelector('img')).toBeNull()
+    // 没有图标：不出菜单，直接选图片
+    expect(tile).not.toHaveAttribute('aria-haspopup')
+    expect(screen.getByLabelText('选团队图标的图片')).toHaveAttribute('type', 'file')
+  })
+
+  it('with a logo the tile and the sidebar show it, and the menu removes it', async () => {
+    const icon = '/api/teams/t1/icon/18f2a'
+    const base = backend(me(), [{ ...itMine, iconUrl: icon }])
+    const { fetchMock } = renderAt('/t/t1/manage', (url, init) => {
+      const method = init?.method ?? 'GET'
+      if (url === '/api/admin/teams') return { status: 200, body: [{ ...it1, iconUrl: icon }] }
+      if (url === '/api/teams/t1/icon' && method === 'DELETE') return { status: 204 }
+      return base(url, init)
+    })
+
+    const tile = await screen.findByRole('button', { name: '更换团队图标' })
+    expect(tile.querySelector('img')).toHaveAttribute('src', icon)
+    await waitFor(() => expect(document.querySelector('.sidebar-teams .team-tile img')).toHaveAttribute('src', icon))
+
+    fireEvent.click(tile)
+    const menu = await screen.findByRole('menu', { name: '更换团队图标' })
+    expect(within(menu).getByRole('menuitem', { name: '更换图标' })).toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '移除图标' }))
+    await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/teams/t1/icon')).toHaveLength(1))
+  })
+
   it('an admin outside the team can add themself', async () => {
     const { fetchMock } = renderAt('/t/t1/manage', backend())
 

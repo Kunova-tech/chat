@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { useMe } from '../api/account'
 import { useCreateGroup, useOpenChat } from '../api/chats'
-import { TextField } from '../ui/Field'
+import { GroupAvatar } from '../ui/GroupAvatar'
 import { post } from '../api/client'
 import { upsertConversation } from '../api/conversations'
 import type { Conversation, Person } from '../api/types'
@@ -75,44 +76,65 @@ export function NewChatDialog({ open, onClose, withPerson, onNewGroup }: {
 }
 
 /**
- * 「新建群组」：先起群名（必填），再从全公司的同事里选人（至少 1 个）。总是建新的，
+ * 「新建群组」：选同事（至少 1 个），群名可以不填（不填就用前几个人的名字，像微信）。总是建新的，
  * 同样的人也能有好几个群（比如「项目A」「项目B」），不像「新聊天」那样打开原来那个
  */
 export function NewGroupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const me = useMe().data
   const create = useCreateGroup()
   const [name, setName] = useState('')
+  const nameId = useId()
   const close = () => {
     create.reset()
     setName('')
     onClose()
   }
   const cleanName = name.trim()
+  // 没起群名时用的名字：自己和选的人，前三个名字，多了加省略号
+  const fallbackName = (picked: Person[]) => {
+    const names = [me?.displayName, ...picked.map((p) => p.displayName)].filter(Boolean) as string[]
+    const joined = names.slice(0, 3).join(t('chats.groupNameJoin')) + (names.length > 3 ? '…' : '')
+    return joined.length > GROUP_NAME_MAX ? `${joined.slice(0, GROUP_NAME_MAX - 1)}…` : joined
+  }
   return (
     <PickColleaguesDialog
       open={open}
       title={t('chats.newGroupTitle')}
-      lead={t('chats.newGroupLead', { count: MAX_GROUP_PEOPLE })}
       max={MAX_GROUP_PEOPLE}
-      header={
-        <TextField
-          label={t('chat.groupName')}
-          value={name}
-          autoFocus
-          required
-          maxLength={GROUP_NAME_MAX}
-          placeholder={t('chats.newGroupNamePlaceholder')}
-          onChange={(e) => setName(e.target.value)}
-        />
-      }
-      ready={cleanName.length > 0}
-      submitLabel={(count) => t('chats.newGroupSubmit', { count: count + 1 })}
+      header={(picked) => (
+        <div className="new-group-head">
+          <GroupAvatar
+            people={picked.map((p) => ({ id: p.id, name: p.displayName, src: p.avatarUrl }))}
+            name={cleanName || t('chats.newGroupTitle')}
+            seed={nameId}
+            size={44}
+          />
+          <label className="visually-hidden" htmlFor={nameId}>
+            {t('chat.groupName')}
+          </label>
+          <input
+            id={nameId}
+            className="input new-group-name"
+            value={name}
+            maxLength={GROUP_NAME_MAX}
+            placeholder={
+              picked.length > 0
+                ? t('chats.newGroupNameDefault', { name: fallbackName(picked) })
+                : t('chats.newGroupNamePlaceholder')
+            }
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+      )}
+      summary={(count) => t('chats.newGroupSummary', { count, total: count + 1 })}
+      submitLabel={() => t('chats.newGroupSubmit')}
       busy={create.isPending}
       error={create.error}
-      onSubmit={(userIds) =>
+      onSubmit={(userIds, picked) =>
         create.mutate(
-          { name: cleanName, userIds },
+          { name: cleanName || fallbackName(picked), userIds },
           {
             onSuccess: (c) => {
               close()

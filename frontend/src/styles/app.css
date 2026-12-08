@@ -1130,3 +1130,17 @@
   text-align: center;
   box-sizing: border-box;
 }
+
+/* 团队方块里的图标（teams/TeamTile.tsx）：铺满方块，圆角跟着方块 */
+.team-tile.has-icon,
+.manage-tile.has-icon {
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.team-tile-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

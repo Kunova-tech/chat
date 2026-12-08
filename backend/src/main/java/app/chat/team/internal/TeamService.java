@@ -25,6 +25,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 团队和成员。团队只有公司管理员能建、改名、删、管成员（ADR-0010、ADR-0019）：
@@ -38,17 +40,20 @@ class TeamService implements TeamRoster {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final AdminAuditLog audit;
+    private final TeamIconStorage icons;
 
-    TeamService(TeamRepository teams, UserDirectory users, ApplicationEventPublisher events, AdminAuditLog audit) {
+    TeamService(TeamRepository teams, UserDirectory users, ApplicationEventPublisher events, AdminAuditLog audit,
+                TeamIconStorage icons) {
         this.teams = teams;
         this.users = users;
         this.events = events;
         this.audit = audit;
+        this.icons = icons;
     }
 
     /** 我所在的团队（管理员也只列自己是成员的；所有团队看 allTeams）。 */
     List<Team> myTeams(UUID userId) {
-        return teams.findForUser(userId).stream().map(TeamService::dto).toList();
+        return teams.findForUser(userId).stream().map(this::dto).toList();
     }
 
     /** 管理员看所有团队，带成员数和负责人。 */
@@ -58,7 +63,7 @@ class TeamService implements TeamRoster {
         return teams.findAll().stream().map(row -> new AdminTeam(row.id(), row.name(), row.memberCount(),
             leaders.getOrDefault(row.id(), List.of()).stream()
                 .filter(people::containsKey)
-                .map(id -> new Leader(id, people.get(id).displayName())).toList())).toList();
+                .map(id -> new Leader(id, people.get(id).displayName())).toList(), icons.url(row.id()))).toList();
     }
 
     /**
@@ -114,6 +119,7 @@ class TeamService implements TeamRoster {
         events.publishEvent(new TeamDeleted(teamId, teams.memberIds(teamId)));
         teams.delete(teamId);
         audit.recordTeamAction(userId, teamId, null, "team_delete");
+        deleteIconAfterCommit(teamId);
     }
 
     /** 成员可以看自己团队的成员；管理员不是成员也能看。 */
@@ -218,7 +224,7 @@ class TeamService implements TeamRoster {
     }
 
     /** 团队存在，而且是成员或管理员才算看得见；不然 404。 */
-    private TeamRow requireVisible(UUID teamId, UUID userId) {
+    TeamRow requireVisible(UUID teamId, UUID userId) {
         var team = teams.find(teamId, userId).orElseThrow(TeamService::teamNotFound);
         if (team.role() == null && !users.isAdmin(userId)) {
             throw teamNotFound();
@@ -235,7 +241,7 @@ class TeamService implements TeamRoster {
     }
 
     /** 管理接口的门：看不见的团队 404；看得见但不是公司管理员 403。 */
-    private TeamRow requireManager(UUID teamId, UUID userId) {
+    TeamRow requireManager(UUID teamId, UUID userId) {
         var team = requireVisible(teamId, userId);
         if (!users.isAdmin(userId)) {
             throw ApiException.forbidden();
@@ -243,8 +249,30 @@ class TeamService implements TeamRoster {
         return team;
     }
 
-    static Team dto(TeamRow row) {
-        return new Team(row.id(), row.name(), row.role() == null ? null : row.role().value(), row.memberCount());
+    Team dto(TeamRow row) {
+        return new Team(row.id(), row.name(), row.role() == null ? null : row.role().value(), row.memberCount(),
+            icons.url(row.id()));
+    }
+
+    /** 团队删掉了，图标文件在事务提交后删（回滚了就留着）；删不掉不影响删团队。 */
+    private void deleteIconAfterCommit(UUID teamId) {
+        Runnable remove = () -> {
+            try {
+                icons.delete(teamId);
+            } catch (java.io.IOException | RuntimeException e) {
+                org.slf4j.LoggerFactory.getLogger(TeamService.class).warn("team_icon.delete_failed team={}", teamId);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    remove.run();
+                }
+            });
+        } else {
+            remove.run();
+        }
     }
 
     private static List<UUID> concat(Collection<UUID> first, Collection<UUID> second) {
