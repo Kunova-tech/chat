@@ -419,7 +419,14 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {c.type === 'group' && <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />}
       {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}
       {c.type === 'group' && <DissolveGroupDialog conversation={c} open={dialog === 'dissolve'} onClose={() => setDialog(null)} />}
-      {!channel && <ClearHistoryDialog conversationId={c.id} open={dialog === 'clear'} onClose={() => setDialog(null)} />}
+      {!channel && (
+        <ClearHistoryDialog
+          conversationId={c.id}
+          open={dialog === 'clear'}
+          onClose={() => setDialog(null)}
+          onCleared={() => navigate(home, { replace: true })}
+        />
+      )}
       <Dialog
         open={dialog === 'leave'}
         title={t('chat.leaveTitle', { name: title })}

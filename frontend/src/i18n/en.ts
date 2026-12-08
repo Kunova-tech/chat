@@ -685,7 +685,7 @@ export const en: Messages = {
     recallForEveryone: 'Recall for everyone',
     clearHistory: 'Clear chat history',
     clearHistoryTitle: 'Clear chat history?',
-    clearHistoryBody: 'This clears the history only for you (on all your devices). Others aren’t affected. The chat stays, and new messages show up as usual. You can’t undo this.',
+    clearHistoryBody: 'This clears the history only for you (on all your devices). Others aren’t affected. The chat is removed from your list and comes back when someone sends a new message. You can’t undo this.',
     clearHistoryConfirm: 'Clear',
     historyCleared: 'You cleared the earlier chat history',
     cardTitle: 'Profile',

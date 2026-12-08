@@ -673,7 +673,7 @@ export const zh = {
     recallForEveryone: '为所有人撤回',
     clearHistory: '清空聊天记录',
     clearHistoryTitle: '清空聊天记录？',
-    clearHistoryBody: '只清空你这里的记录（你的其他设备也一起清空），其他人不受影响。聊天还在，之后的新消息照常显示。清空后不能恢复。',
+    clearHistoryBody: '只清空你这里的记录（你的其他设备也一起清空），其他人不受影响。这个聊天也会从列表里拿掉，有人再发消息时重新出现。清空后不能恢复。',
     clearHistoryConfirm: '清空',
     historyCleared: '你清空了之前的聊天记录',
     cardTitle: '资料',
