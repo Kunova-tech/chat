@@ -387,6 +387,11 @@ class MessageService {
                 return view(current);
             }
             long seq = messages.nextChangeSeq(current.conversationId());
+            if (!current.body().equals(body)) {
+                // 编辑记录：存下改之前的一版（只改了提及时正文没变，不存）
+                var writtenAt = current.editedAt() != null ? current.editedAt() : current.createdAt();
+                messages.saveVersion(messageId, current.body(), writtenAt);
+            }
             messages.updateBody(messageId, body, all, seq);
             messages.replaceMentions(messageId, current.teamId(), current.conversationId(), wanted);
             var members = conversationRows.memberIds(current.conversationId());
@@ -397,6 +402,29 @@ class MessageService {
             }
             return updated;
         });
+    }
+
+    /**
+     * 一条消息的编辑记录，会话成员都能看。不是成员 404；自己删掉或清空掉的消息也 404（看不到这条消息）；
+     * 撤回的 409 message_deleted（旧版本撤回时已经删了）。没编辑过的只有现在这一版。
+     */
+    ConversationDtos.EditHistory history(UUID messageId, UUID userId) {
+        var row = messages.findById(messageId).orElseThrow(MessageService::notFound);
+        var conversation = conversations.requireMember(row.conversationId(), userId);
+        if (!messages.visibleTo(messageId, userId, conversation.clearedSeq())) {
+            throw notFound();
+        }
+        if (row.deleted()) {
+            throw messageDeleted();
+        }
+        var older = messages.versions(messageId);
+        var versions = new ArrayList<ConversationDtos.EditVersion>();
+        versions.add(new ConversationDtos.EditVersion(row.body(),
+            row.editedAt() != null ? row.editedAt() : row.createdAt()));
+        versions.addAll(older);
+        boolean complete = row.editedAt() == null
+            || (!older.isEmpty() && older.getLast().writtenAt().equals(row.createdAt()));
+        return new ConversationDtos.EditHistory(messageId, versions, complete);
     }
 
     /**

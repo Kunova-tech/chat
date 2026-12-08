@@ -3,16 +3,32 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import { ApiError } from '../api/client'
+import { useEditHistory, type EditVersion } from '../api/conversations'
 import type { Message } from '../api/types'
 import i18n from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { stubViewport } from '../test/media'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
+import { useEditDraft } from './editDraft'
 import { useReplyDraft } from './replyDraft'
 import { hideForMe, recall, toggleReaction } from './sync'
 
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
+// 编辑记录：不发请求，给一份固定的（现在、原文）
+const { history } = vi.hoisted(() => ({
+  history: (versions: EditVersion[], complete = true) =>
+    ({ data: { messageId: 'm1', versions, complete }, isLoading: false, error: null }) as unknown as ReturnType<typeof useEditHistory>,
+}))
+vi.mock('../api/conversations', async (original) => ({
+  ...(await original<typeof import('../api/conversations')>()),
+  useEditHistory: vi.fn(() =>
+    history([
+      { body: '第二版', writtenAt: new Date(2026, 11, 7, 20, 25).toISOString() },
+      { body: '第一版', writtenAt: new Date(2026, 11, 7, 20, 20).toISOString() },
+    ]),
+  ),
+}))
 vi.mock('./sync', () => ({
   toggleReaction: vi.fn(async () => {}),
   edit: vi.fn(async () => {}),
@@ -233,37 +249,45 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(screen.getByRole('button', { name: '加表情' })).toHaveFocus()
   })
 
-  it('edited: a small 已编辑 right after the text, hover says when', () => {
+  it('edited: a small 已编辑 right after the text, hover says when, clicking opens the edit history', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
     try {
-      show(message({ editedAt: new Date(2026, 11, 7, 20, 25).toISOString() }))
-      const label = screen.getByText('已编辑')
-      expect(label.tagName).toBe('TIME')
+      const editedAt = new Date(2026, 11, 7, 20, 25).toISOString()
+      show(message({ editedAt }))
+      const label = screen.getByRole('button', { name: '编辑于 昨天 20:25，查看编辑记录' })
       expect(label).toHaveClass('msg-edited')
       expect(label).toHaveAttribute('title', '编辑于 昨天 20:25')
+      expect(label.querySelector('time')).toHaveAttribute('dateTime', editedAt)
+      fireEvent.click(label)
+      const dialog = screen.getByRole('dialog', { name: '编辑记录' })
+      const rows = within(dialog).getAllByRole('listitem').map((li) => li.textContent)
+      expect(rows).toEqual(['现在 · 编辑于 昨天 20:25第二版', '原文 · 发送于 昨天 20:20第一版'])
+      expect(useEditHistory).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1' }), true)
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('edit: the whole edit box (with save and cancel) is scrolled into view, not just the text box', () => {
-    const scrolled: Element[] = []
-    const scroll = vi.fn(function (this: Element) {
-      scrolled.push(this)
-    })
-    window.HTMLElement.prototype.scrollIntoView = scroll
-    try {
-      show(message())
-      openMenu()
-      fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
-      const box = screen.getByRole('textbox', { name: '编辑' })
-      expect(box).toHaveFocus()
-      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
-      expect(scrolled).toContain(box.closest('.msg-edit'))
-    } finally {
-      delete (window.HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
-    }
+  it('edit history: says when earlier versions were not kept', () => {
+    vi.mocked(useEditHistory).mockReturnValueOnce(history([{ body: '改过', writtenAt: '2026-12-07T09:50:00Z' }], false))
+    show(message({ editedAt: '2026-12-07T09:50:00Z' }))
+    fireEvent.click(screen.getByRole('button', { name: /查看编辑记录/ }))
+    expect(screen.getByText('更早的版本没有记录（这个功能上线前改的）。')).toBeInTheDocument()
+  })
+
+  it('edit: moves editing to the composer and marks this message as being edited', () => {
+    const m = message()
+    show(m)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+    expect(useEditDraft.getState().byConversation.c1).toEqual(m)
+    // 列表里没有编辑框了，气泡加框、下面写「正在编辑」
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(document.querySelector('.msg')).toHaveClass('is-editing')
+    expect(screen.getByText('正在编辑')).toBeInTheDocument()
+    act(() => useEditDraft.getState().set('c1', undefined))
+    expect(screen.queryByText('正在编辑')).not.toBeInTheDocument()
   })
 
   it('keyboard: Esc closes the full emoji panel too', () => {
@@ -340,13 +364,15 @@ describe('message actions: phone', () => {
     expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
   })
 
-  it('sheet: an edited message shows when it was edited at the top (no hover on a phone)', () => {
+  it('sheet: an edited message shows when it was edited at the top (no hover on a phone), tapping it opens the history', () => {
     vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
     show(message({ editedAt: new Date(2026, 11, 8, 20, 25).toISOString() }))
     fireEvent.touchStart(body(), touch(100, 100))
     act(() => void vi.advanceTimersByTime(401))
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
-    expect(within(sheet).getByText('编辑于 今天 20:25')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: '编辑于 今天 20:25 · 查看编辑记录' }))
+    expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '编辑记录' })).toBeInTheDocument()
   })
 
   it('moving more than 10px (scrolling) cancels the long press', () => {
@@ -397,13 +423,14 @@ describe('message actions: phone', () => {
     expect(body()).toHaveFocus()
   })
 
-  it('sheet: edit opens the edit box and delete asks first', () => {
-    show(message())
+  it('sheet: edit moves to the composer and delete asks first', () => {
+    const m = message()
+    show(m)
     fireEvent.touchStart(body(), touch(1, 1))
     act(() => void vi.advanceTimersByTime(450))
     fireEvent.click(within(screen.getByRole('dialog', { name: '消息操作' })).getByRole('menuitem', { name: '编辑' }))
-    expect(screen.getByRole('textbox', { name: '编辑' })).toBeInTheDocument()
-    fireEvent.keyDown(screen.getByRole('textbox', { name: '编辑' }), { key: 'Escape' })
+    expect(useEditDraft.getState().byConversation.c1).toEqual(m)
+    act(() => useEditDraft.getState().set('c1', undefined))
 
     fireEvent.touchStart(body(), touch(1, 1))
     act(() => void vi.advanceTimersByTime(450))

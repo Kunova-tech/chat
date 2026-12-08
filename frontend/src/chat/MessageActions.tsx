@@ -33,6 +33,8 @@ interface Props {
   onEdit: () => void
   /** 「删除」：弹窗里选为所有人撤回（还能撤回时）或只对我删除 */
   onDelete: () => void
+  /** 打开编辑记录（手机面板顶部「编辑于 …」那行） */
+  onHistory: () => void
 }
 
 /**
@@ -144,6 +146,7 @@ export function MessageActions(props: Props) {
         <ActionSheet
           title={t('chat.messageActions')}
           edited={m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : null}
+          onHistory={props.onHistory}
           items={items}
           isPressed={mineReacted}
           onReact={onReact}
@@ -234,13 +237,14 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
 }
 
 /**
- * 手机上长按弹出的底部面板：编辑过的消息最上面一行灰字写编辑时间（手机没有悬停），然后一排常用表情，下面是文字菜单。
- * 用原生 <dialog>，自带焦点限制和 Esc
+ * 手机上长按弹出的底部面板：编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录），
+ * 然后一排常用表情，下面是文字菜单。用原生 <dialog>，自带焦点限制和 Esc
  */
-function ActionSheet({ title, edited, items, isPressed, onReact, onClose }: {
+function ActionSheet({ title, edited, onHistory, items, isPressed, onReact, onClose }: {
   title: string
   /** 「编辑于 今天 20:25」；没编辑过是 null */
   edited: string | null
+  onHistory: () => void
   items: ConvoMenuItem[]
   isPressed: (emoji: string) => boolean
   onReact: (emoji: string) => void
@@ -279,7 +283,11 @@ function ActionSheet({ title, edited, items, isPressed, onReact, onClose }: {
         }
       }}
     >
-      {edited && <p className="msg-sheet-edited">{edited}</p>}
+      {edited && (
+        <button type="button" className="msg-sheet-edited" onClick={() => done(onHistory)}>
+          {edited} · {t('chat.editHistoryLink')}
+        </button>
+      )}
       <div className="msg-sheet-emoji">
         {QUICK_EMOJI.map((emoji) => (
           <button

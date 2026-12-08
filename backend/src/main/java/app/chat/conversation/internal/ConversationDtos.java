@@ -292,6 +292,17 @@ final class ConversationDtos {
     record ClearRequest(@NotNull @PositiveOrZero Long upToSeq) {
     }
 
+    /** 一条消息的一版正文。writtenAt：这一版写下的时间（原文是发送时间，之后是那次编辑的时间） */
+    record EditVersion(String body, Instant writtenAt) {
+    }
+
+    /**
+     * 编辑记录：versions 第一个是现在的内容，往后越来越早。
+     * complete：最早一版就是原文（这个功能之前的编辑没存旧内容，那时为 false）。
+     */
+    record EditHistory(UUID messageId, List<EditVersion> versions, boolean complete) {
+    }
+
     /** 清空的结果，也是 conversation.cleared 事件的内容 */
     record Cleared(long clearedSeq) {
     }

@@ -1174,11 +1174,17 @@
   }
 }
 
-/* 编辑过的消息：面板最上面一行灰字「编辑于 …」 */
+/* 编辑过的消息：面板最上面一行「编辑于 … · 查看编辑记录」，点了打开编辑记录 */
 .msg-sheet-edited {
-  margin: 0 4px 8px;
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--text-xs);
-  color: var(--slate);
+  color: var(--violet);
   text-align: center;
 }
 
@@ -1306,9 +1312,19 @@
 /* 「已编辑」小字跟在正文最后一行后面；不用全角括号（括号自带半个字的空白，看着和正文断开），整段不拆行，放不下就整体换到下一行 */
 .msg-edited {
   margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--text-xs);
   color: var(--slate);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 是个按钮（点了看编辑记录）：鼠标移上去加下划线，看得出能点 */
+.msg-edited:hover {
+  text-decoration: underline;
 }
 
 /* 撤回的消息只留一个虚线框 */
@@ -1335,59 +1351,58 @@
   animation: msg-flash 1.4s ease-out;
 }
 
-/* 原地编辑：外层是按内容定宽的，里面再写百分比会缩成一条窄缝，所以给编辑中的消息一个确定的宽度 */
-.msg-main:has(.msg-edit) {
-  width: min(560px, 82%);
+/* 正在底部输入框里编辑的那条：气泡加一圈紫框，下面一行「正在编辑」 */
+.msg.is-editing .msg-body {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
 }
 
-.msg-bubble-wrap:has(.msg-edit) {
-  width: 100%;
+.msg-editing-note {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  color: var(--violet);
 }
 
-.msg-body:has(.msg-edit) {
+/* 编辑记录：每一版一行，现在的在最上面 */
+.edit-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-history li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.edit-history li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.edit-history-time {
   display: block;
-  width: 100%;
+  font-size: var(--text-xs);
+  color: var(--slate);
 }
 
-/* 手机上窄：编辑框用上整行 */
-@media (max-width: 760px) {
-  .msg-main:has(.msg-edit) {
-    width: 100%;
-    max-width: 100%;
-  }
+.edit-history li.is-current .edit-history-time {
+  color: var(--violet);
 }
 
-.msg-edit {
-  display: grid;
-  gap: 8px;
-}
-
-.msg-edit textarea {
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--field);
-  color: var(--mist);
-  font: inherit;
+.edit-history-body {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.5;
-  resize: none;
 }
 
-.msg-edit textarea:focus {
-  outline: none;
-  border-color: var(--violet);
+.edit-history li:not(.is-current) .edit-history-body {
+  color: var(--slate);
 }
 
-.msg-edit-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.msg-edit-hint {
-  margin-right: auto;
+.edit-history-note {
+  margin: 8px 0 0;
   font-size: var(--text-xs);
   color: var(--slate);
 }
@@ -1557,6 +1572,12 @@
   border-left: 3px solid var(--violet);
   border-radius: 4px 10px 10px 4px;
   background: var(--deep);
+}
+
+/* 编辑消息时输入框上方那一条：和回复的一样，前面多一支笔 */
+.reply-bar-icon {
+  flex: none;
+  color: var(--violet);
 }
 
 .reply-bar-text {
@@ -3458,6 +3479,11 @@ a.activity-item:hover {
 /* 录音时回形针和输入框让位（它们自己的 display 会盖过 hidden 属性） */
 .composer-box.is-recording .composer-attach,
 .composer-box.is-recording textarea {
+  display: none;
+}
+
+/* 编辑消息时不能加附件、贴纸：回形针、相机、剪刀、贴纸都收起来 */
+.composer-box.is-editing .composer-attach {
   display: none;
 }
 

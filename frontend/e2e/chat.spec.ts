@@ -60,17 +60,25 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   const replyA = messageRow(a.page, '收到，今晚看')
   await expect(replyA.locator('.quote')).toContainText('发布前请看一下', WITHIN_ONE_SECOND)
 
-  // 4. 陈晨编辑：王芳 1 秒内看到新内容和「已编辑」，引用里的内容也跟着变
+  // 4. 陈晨编辑（在底部输入框里改）：王芳 1 秒内看到新内容和「已编辑」，引用里的内容也跟着变；点「已编辑」看得到改之前的
   await rowA.hover()
   await rowA.getByRole('button', { name: '更多' }).click()
   await a.page.getByRole('menuitem', { name: '编辑' }).click()
-  const editBox = rowA.locator('.msg-edit textarea')
+  await expect(a.page.locator('.reply-bar.is-edit')).toContainText('编辑消息')
+  const editBox = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` })
+  await expect(editBox).toBeFocused()
   await editBox.fill(`发布前请看一下 @${nameB}（周五前）`)
   await editBox.press('Enter')
+  await expect(a.page.locator('.reply-bar.is-edit')).toHaveCount(0)
   const editedB = messageRow(b.page, '（周五前）')
   await expect(editedB).toBeVisible(WITHIN_ONE_SECOND)
   await expect(editedB.locator('.msg-edited')).toBeVisible()
   await expect(messageRow(b.page, '收到，今晚看').locator('.quote')).toContainText('（周五前）')
+  await editedB.locator('.msg-edited').click()
+  const historyB = b.page.getByRole('dialog', { name: '编辑记录' })
+  await expect(historyB.getByRole('listitem')).toHaveCount(2)
+  await expect(historyB.getByRole('listitem').last()).toContainText('原文')
+  await historyB.press('Escape')
 
   // 5. 陈晨撤回：王芳 1 秒内看到「撤回了一条消息」，回复还在，引用显示原消息已撤回
   const editedA = messageRow(a.page, '（周五前）')

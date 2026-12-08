@@ -1629,7 +1629,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
     patch:
       tags: [messages]
-      summary: 编辑自己的消息。撤回过的不能编辑
+      summary: 编辑自己的消息。撤回过的不能编辑。正文改了时，改之前的一版存进编辑记录（GET /api/messages/{messageId}/edits）
       requestBody:
         required: true
         content:
@@ -1662,6 +1662,22 @@ paths:
         "400": { description: "system_message：系统消息不能撤回" }
         "403": { description: not_author }
         "409": { description: "recall_expired：发出超过撤回时限（见 Message.recallableUntil）" }
+
+  /api/messages/{messageId}/edits:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    get:
+      tags: [messages]
+      summary: >-
+        编辑记录：这条消息的每一版正文，会话成员都能看。versions 第一个是现在的内容，越往后越早。
+        没编辑过的只有一版。撤回时编辑记录一起删掉。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EditHistory" }
+        "404": { description: "not_found：消息不存在、不是会话成员，或自己删掉 / 清空掉了这条（只对自己删除）" }
+        "409": { description: "message_deleted：消息已撤回" }
 
   /api/messages/{messageId}/reactions:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
@@ -2899,6 +2915,24 @@ components:
         createdAt: { type: string, format: date-time, description: 消息的发送时间 }
         pinnedBy: { type: string, format: uuid, description: 谁置顶的 }
         sticker: { type: boolean, description: 是贴纸消息（客户端显示「贴纸 😂」） }
+
+    EditHistory:
+      type: object
+      required: [messageId, versions, complete]
+      properties:
+        messageId: { type: string, format: uuid }
+        versions:
+          type: array
+          description: 每一版正文，第一个是现在的内容，越往后越早
+          items:
+            type: object
+            required: [body, writtenAt]
+            properties:
+              body: { type: string }
+              writtenAt: { type: string, format: date-time, description: 这一版写下的时间（原文是发送时间，之后是那次编辑的时间） }
+        complete:
+          type: boolean
+          description: 最早一版就是原文。编辑记录上线前改过的消息为 false（那时没存旧内容）
 
     Message:
       type: object
