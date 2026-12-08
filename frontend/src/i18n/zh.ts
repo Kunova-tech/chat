@@ -435,6 +435,11 @@ export const zh = {
     away: '离开',
     presenceSuffix: '，{{status}}',
     offline: '离线',
+    lastSeen: '最后在线：{{when}}',
+    lastSeenJustNow: '刚刚',
+    lastSeenMinutes: '{{count}} 分钟前',
+    lastSeenToday: '今天 {{time}}',
+    lastSeenYesterday: '昨天 {{time}}',
     unreadSuffix: ' 条未读',
     formerMember: '已离开的成员',
     receipt: {

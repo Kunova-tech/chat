@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats, useOpenChat } from '../api/chats'
-import { conversationPath, usePresenceOf } from '../api/conversations'
+import { conversationPath, useLastSeen, usePresenceOf } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
@@ -15,7 +15,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CopyIcon } from '../ui/icons'
-import { presenceDotClass, presenceLabel } from './presence'
+import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
 
 /**
  * 资料卡：一页放全，不滚动。头像（带在线状态点）、名字、状态、「职位 · 部门」，下面邮箱、电话（都能复制，电话在手机上点了直接拨号），
@@ -31,13 +31,28 @@ export function PersonCard({ userId, open, onClose }: { userId: string; open: bo
   )
 }
 
+/** 现在的时间，running 时每分钟更新一次 */
+function useMinuteClock(running: boolean) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(timer)
+  }, [running])
+  return now
+}
+
 function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { conversationId } = useParams()
   const me = useMe().data!
   const person = usePeople([userId]).data?.find((p) => p.id === userId)
   const status = usePresenceOf(userId)
+  // 离线时显示「最后在线 5 分钟前」（像 Teams、Telegram）；卡开着时每分钟刷新一下「几分钟前」
+  const showLastSeen = status === 'offline' && person?.active !== false && userId !== me.id
+  const lastSeen = useLastSeen(userId, showLastSeen).data
+  const now = useMinuteClock(showLastSeen && !!lastSeen)
   const chats = useChats().data
   const openChat = useOpenChat()
   const call = useStartCall()
@@ -76,7 +91,13 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
           {!inactive && <span className={presenceDotClass(status)} aria-hidden="true" />}
         </div>
         <p className="person-card-name name-wrap">{person.displayName}</p>
-        <p className="person-card-status">{inactive ? t('chat.cardDeactivated') : presenceLabel(status, t)}</p>
+        <p className="person-card-status">
+          {inactive
+            ? t('chat.cardDeactivated')
+            : status === 'offline' && lastSeen
+              ? lastSeenLabel(lastSeen, i18n.language, t, now)
+              : presenceLabel(status, t)}
+        </p>
         {role && <p className="person-card-role name-wrap">{role}</p>}
         <dl className="person-card-facts">
           <div className="person-card-fact">
