@@ -178,16 +178,16 @@
   }
 }
 
-/* 管理团队页（teams/ManageTeamPage.tsx，/t/:id/manage）：标题、两个分页、设置里的改名和删除 */
+/* 管理团队页（teams/ManageTeamPage.tsx，/t/:id/manage）：顶部团队名，下面三张卡片（成员、团队名、删除团队） */
 .manage-page {
-  max-width: 920px;
+  max-width: 880px;
 }
 
 .manage-back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
   color: var(--slate);
   font-size: var(--text-sm);
 }
@@ -200,8 +200,8 @@
 .manage-head {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 20px;
 }
 
 .manage-head-text {
@@ -212,31 +212,75 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-tile);
   background: var(--iris);
   color: var(--on-accent);
-  font-size: var(--text-lg, 18px);
+  font-size: var(--text-md);
   font-weight: 700;
 }
 
+.manage-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
 .manage-meta {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: var(--slate);
   font-size: var(--text-sm);
 }
 
-.manage-settings {
-  display: grid;
-  gap: 32px;
-  max-width: 520px;
+/* 团队名、删除团队：一张卡片一行，说明在左，操作在右 */
+.manage-card {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--panel);
 }
 
-.manage-rename-actions {
+.manage-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px 24px;
+}
+
+.manage-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.manage-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.manage-card-hint {
+  margin: 4px 0 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.manage-row-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.manage-name-input {
+  width: 260px;
+}
+
+.manage-card-foot {
+  margin: 10px 0 0;
 }
 
 .manage-saved {
@@ -244,26 +288,33 @@
   font-size: var(--text-sm);
 }
 
-/* 危险区：红边框，不和改名混在一起 */
+/* 删除团队：红边框、红字描边按钮，不用实心红 */
 .manage-danger {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  padding: 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--line));
-  border-radius: var(--r-control);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
 }
 
 .manage-danger-title {
-  margin: 0;
   color: var(--danger);
-  font-size: var(--text-md);
-  font-weight: 700;
 }
 
-.manage-danger-text {
-  margin: 0;
-  color: var(--slate);
-  font-size: var(--text-sm);
-  line-height: 1.5;
+.danger-outline.btn {
+  flex: none;
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+.danger-outline.btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+@media (max-width: 640px) {
+  .manage-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .manage-name-input {
+    flex: 1;
+    width: auto;
+  }
 }

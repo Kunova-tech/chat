@@ -92,6 +92,8 @@ export interface Conversation {
   pinnedMessages?: PinnedMessage[]
   /** 小群自己的图标地址（成员上传的）；没有是 null，这时用其他成员的头像拼一个。私聊和频道总是 null */
   iconUrl?: string | null
+  /** 谁建的。私密频道的建立人也能管这个频道（改名、加人、移人、删除） */
+  createdBy?: string | null
 }
 
 /** 会话顶部横幅里的一条置顶消息 */
@@ -124,6 +126,10 @@ export interface Attachment {
   image: boolean
   /** 有缩略图（/api/files/{id}/thumbnail） */
   thumbnail: boolean
+  /** 有值就是语音消息：时长（毫秒），消息里显示成播放条 */
+  durationMs?: number | null
+  /** 语音的波形：每格一个 0–9 的数字 */
+  waveform?: string | null
 }
 
 export interface SearchHit {

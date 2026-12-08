@@ -22,8 +22,9 @@ const channel = (patch: Partial<Conversation> = {}): Conversation => ({
   type: 'channel',
   name: '运维',
   topic: null,
-  isPrivate: false,
+  isPrivate: true,
   isDefault: false,
+  createdBy: 'u1',
   lastSeq: 0,
   lastReadSeq: 0,
   unreadCount: 0,
@@ -38,7 +39,7 @@ const channel = (patch: Partial<Conversation> = {}): Conversation => ({
   ...patch,
 })
 
-function backend(conversation: Conversation) {
+function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'member') {
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (url === '/api/me') {
@@ -59,7 +60,7 @@ function backend(conversation: Conversation) {
     }
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
-    if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: 'member', memberCount: 2 }] }
+    if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: teamRole, memberCount: 2 }] }
     if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: [conversation] }
     if (url.startsWith('/api/teams/t1/members')) {
       return {
@@ -79,6 +80,8 @@ function backend(conversation: Conversation) {
       return { status: 200, body: { ...conversation, notifyLevel: JSON.parse(init!.body as string).level } }
     }
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+    if (url === '/api/conversations/c1/members/u2' && method === 'DELETE') return { status: 204 }
+    if (url === '/api/conversations/c1' && method === 'DELETE') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
 }
@@ -118,7 +121,7 @@ describe('conversation header on the phone', () => {
 
   it('phoneHeader: the default channel has no add or leave in the sheet', async () => {
     stubViewport(true)
-    renderAt('/t/t1/c/c1', backend(channel({ isDefault: true })))
+    renderAt('/t/t1/c/c1', backend(channel({ isDefault: true, isPrivate: false, createdBy: 'u2' })))
 
     fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
     const sheet = await screen.findByRole('dialog', { name: '更多操作' })
@@ -212,7 +215,7 @@ describe('conversation header on the phone', () => {
 
   it('desktopHeader: the default channel has no add or leave in the dropdown', async () => {
     stubViewport(false)
-    renderAt('/t/t1/c/c1', backend(channel({ isDefault: true })))
+    renderAt('/t/t1/c/c1', backend(channel({ isDefault: true, isPrivate: false, createdBy: 'u2' })))
 
     fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
     const menu = await screen.findByRole('menu')
@@ -233,6 +236,77 @@ describe('conversation header on the phone', () => {
     fireEvent.keyDown(menu, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     expect(more).toHaveFocus()
+  })
+
+  it('channelMenu: a member of a standard channel only sees the members, not add, leave, edit or delete', async () => {
+    stubViewport(false)
+    renderAt('/t/t1/c/c1', backend(channel({ isPrivate: false, createdBy: 'u2' })))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '频道成员' })).toBeInTheDocument()
+    for (const name of ['添加成员', '退出', '修改频道', '删除频道']) {
+      expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
+    }
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '频道成员' }))
+    const dialog = await screen.findByRole('dialog', { name: '「运维」的成员（2）' })
+    expect(within(dialog).getByText(/标准频道，团队全员都在里面/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
+  })
+
+  it('channelMenu: the creator of a private channel edits, deletes and removes people', async () => {
+    stubViewport(false)
+    const { fetchMock, router } = renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const menu = await screen.findByRole('menu')
+    for (const name of ['频道成员', '修改频道', '添加成员', '退出', '删除频道']) {
+      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+
+    // 头部的人数按钮打开频道成员，能把人移出去
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '频道成员' }))
+    const dialog = await screen.findByRole('dialog', { name: '「运维」的成员（2）' })
+    expect(within(dialog).getByText('建立人')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '把 王芳 移出频道' }))
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/members/u2' && init?.method === 'DELETE')).toBe(true),
+    )
+    await waitFor(() => expect(within(dialog).queryByRole('button', { name: '把 王芳 移出频道' })).not.toBeInTheDocument())
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '删除频道' }))
+    const confirm = await screen.findByRole('dialog', { name: '删除「运维」？' })
+    fireEvent.click(within(confirm).getByRole('button', { name: '删除频道' }))
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1' && init?.method === 'DELETE')).toBe(true),
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1'))
+  })
+
+  it('channelMenu: in the default channel a leader adds people to the team and removing asks first', async () => {
+    stubViewport(false)
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel({ isPrivate: false, isDefault: true, name: '综合', createdBy: 'u2' }), 'admin'))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: '添加成员' })).toBeInTheDocument()
+    // 默认频道退不了、删不了
+    expect(within(menu).queryByRole('menuitem', { name: '退出' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '删除频道' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '频道成员' }))
+    const dialog = await screen.findByRole('dialog', { name: '「综合」的成员（2）' })
+    expect(within(dialog).getByText(/在这里加人就是把他加进团队/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '把 王芳 移出团队' }))
+    // 先确认：是移出整个团队
+    const confirm = await screen.findByRole('dialog', { name: '把 王芳 移出「IT」？' })
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/members/u2' && init?.method === 'DELETE')).toBe(false)
+    fireEvent.click(within(confirm).getByRole('button', { name: '移出团队' }))
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/members/u2' && init?.method === 'DELETE')).toBe(true),
+    )
   })
 
   it('desktopHeader: leave in the dropdown opens the confirm dialog', async () => {

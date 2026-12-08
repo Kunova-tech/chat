@@ -19,10 +19,11 @@ final class ActivityDtos {
     }
 
     /**
-     * preview 是消息开头（撤回了为空）；attachmentCount 只有附件没有字的消息才要看。
+     * preview 是消息开头（撤回了为空）；attachmentCount 只有附件没有字的消息才要看；voiceMs 是语音的时长，不是语音为 null。
      * sticker 为 true 是贴纸消息，preview 是贴纸配的 emoji（可能为空）。
      */
-    record MessageRef(UUID id, long seq, String preview, boolean deleted, int attachmentCount, boolean sticker) {
+    record MessageRef(UUID id, long seq, String preview, boolean deleted, int attachmentCount, Integer voiceMs,
+                      boolean sticker) {
     }
 
     record EventRef(UUID id, String title, Instant startsAt, boolean allDay) {

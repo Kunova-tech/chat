@@ -14,10 +14,11 @@ public interface MessageLookup {
     Map<UUID, MessageBrief> briefs(Collection<UUID> messageIds);
 
     /**
-     * preview 是正文开头一段（压掉多余空白，最多 140 字符再加「…」），只有附件时为空字符串；
+     * preview 是正文开头一段（压掉多余空白，最多 140 字符再加「…」），只有附件时为空字符串。
+     * voiceMs 是语音消息的时长（毫秒），不是语音为 null。
      * 贴纸消息 sticker 为 true，preview 是贴纸配的 emoji（可能为空）。
      */
     record MessageBrief(UUID id, UUID conversationId, long seq, UUID senderId, String preview, boolean deleted,
-                        int attachmentCount, boolean sticker) {
+                        int attachmentCount, Integer voiceMs, boolean sticker) {
     }
 }

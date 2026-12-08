@@ -22,7 +22,8 @@ class ConversationRepository implements ConversationAccess {
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
-                           String notifyLevel, String postPolicy, Double recentPosition, String iconKey) {
+                           String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
+                           UUID createdBy) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -47,7 +48,8 @@ class ConversationRepository implements ConversationAccess {
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
                coalesce(m.pinned, false) AS pinned, m.pin_position,
-               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key
+               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key,
+               c.created_by
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -125,6 +127,17 @@ class ConversationRepository implements ConversationAccess {
                 """)
             .param("team", teamId).param("user", userId)
             .query(ConversationRepository::map).list();
+    }
+
+    /** 团队的标准频道（不是私密的，默认频道也是）：团队全员都在里面。 */
+    List<UUID> standardChannels(UUID teamId) {
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel' AND NOT is_private")
+            .param("team", teamId).query(UUID.class).list();
+    }
+
+    /** 删掉一个会话；消息、成员、附件记录、置顶等由外键一起删。 */
+    void delete(UUID conversationId) {
+        jdbc.sql("DELETE FROM conversations WHERE id = :c").param("c", conversationId).update();
     }
 
     Optional<UUID> defaultChannel(UUID teamId) {
@@ -502,6 +515,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getString("notify_level"),
             rs.getString("post_policy"),
             rs.getObject("recent_position", Double.class),
-            rs.getString("icon_key"));
+            rs.getString("icon_key"),
+            rs.getObject("created_by", UUID.class));
     }
 }

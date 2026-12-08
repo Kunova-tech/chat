@@ -63,7 +63,22 @@ class ConversationController {
     Conversation createChannel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
                                @Valid @RequestBody CreateChannelRequest body) {
         return conversations.createChannel(teamId, user.id(), body.name(), body.topic(),
-            Boolean.TRUE.equals(body.isPrivate()));
+            Boolean.TRUE.equals(body.isPrivate()), body.memberIds());
+    }
+
+    /** 删频道（连消息、文件一起），默认频道删不了。 */
+    @DeleteMapping("/api/conversations/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteChannel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        conversations.deleteChannel(conversationId, user.id());
+    }
+
+    /** 把人移出私密频道。 */
+    @DeleteMapping("/api/conversations/{conversationId}/members/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeMember(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                      @PathVariable UUID userId) {
+        conversations.removeMember(conversationId, user.id(), userId);
     }
 
     /** 我所在的私聊和小群（整个公司的聊天，不分团队）。 */

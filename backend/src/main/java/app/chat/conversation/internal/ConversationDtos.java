@@ -25,8 +25,9 @@ final class ConversationDtos {
     }
 
     /** 名字最长 64、说明最长 200（去掉首尾空格后在 ConversationService 里查），和改频道设置（ChannelSettings）一致 */
+    /** isPrivate 不带算标准频道（团队全员）；memberIds 只对私密频道有用：除了自己还拉谁进来 */
     record CreateChannelRequest(@NotBlank @Size(max = 64) String name, @Size(max = 400) String topic,
-                                Boolean isPrivate) {
+                                Boolean isPrivate, @Size(max = 200) List<@NotNull UUID> memberIds) {
     }
 
     record DirectRequest(@NotEmpty @Size(max = 8) List<@NotNull UUID> userIds) {
@@ -109,7 +110,7 @@ final class ConversationDtos {
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
                         List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
-                        List<PinnedMessage> pinnedMessages, String iconUrl) {
+                        List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy) {
 
         /** pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出） */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
@@ -117,13 +118,13 @@ final class ConversationDtos {
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
-                GroupIconStorage.url(row.id(), row.iconKey()));
+                GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy());
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
-                recentPosition, pins, iconUrl);
+                recentPosition, pins, iconUrl, createdBy);
         }
     }
 

@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { useAddMembers, useChangeRole, useMembers, useRemoveMember } from '../api/teams'
 import type { Member, Role } from '../api/types'
-import { PickColleaguesDialog } from '../chat/PickColleaguesDialog'
+import { ConvoMenu } from '../chat/ConvoMenu'
 import { formatDate } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { UserPlusIcon } from '../ui/icons'
+import { MoreIcon, SearchIcon, TrashIcon } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
 import { useCurrentTeam } from './useCurrentTeam'
 
@@ -17,13 +17,13 @@ const ROLES: Role[] = ['admin', 'member']
 /** 角色前面的小圆点：负责人紫色，成员绿色 */
 const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--ok)' }
 
-/** 团队页的「成员」：大家都能看；公司管理员在这里也能加人、移人、设负责人 */
+/** 团队页的「成员」：大家都能看；公司管理员在这里也能移人、设负责人 */
 export function MembersPage() {
   const { t } = useTranslation()
   const team = useCurrentTeam()!
   const me = useMe().data!
   return (
-    <div className="page">
+    <div className="page manage-page">
       <h1 className="page-title">{t('teams.members.title')}</h1>
       <p className="page-lead">{t('teams.memberCount', { count: team.memberCount })}</p>
       <TeamMembers teamId={team.id} teamName={team.name} manage={me.role === 'superadmin'} />
@@ -31,8 +31,17 @@ export function MembersPage() {
   )
 }
 
-/** 一个团队的成员表。manage 为 true（公司管理员）时能加人、移人、改角色。团队页和管理后台都用它 */
-export function TeamMembers({ teamId, teamName, manage }: { teamId: string; teamName: string; manage: boolean }) {
+/**
+ * 一个团队的成员卡片：上面一行是标题、人数和搜索，下面每人一行（名字和邮箱、角色、加入日期、⋯）。
+ * manage 为 true（公司管理员）时能改角色、移出团队。加人不在这里：在频道里「添加成员」，拉进频道就进了团队。
+ * title 不给时卡片上不写标题（页面自己的标题已经是「成员」）
+ */
+export function TeamMembers({ teamId, teamName, manage, title }: {
+  teamId: string
+  teamName: string
+  manage: boolean
+  title?: string
+}) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const members = useMembers(teamId)
@@ -40,61 +49,78 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
   const remove = useRemoveMember(teamId)
   const add = useAddMembers(teamId)
   const [pending, setPending] = useState<Member | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [menu, setMenu] = useState<{ member: Member; x: number; y: number } | null>(null)
+  const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
+  const menuButtons = useRef(new Map<string, HTMLButtonElement>())
   const list = members.data ?? []
-  // 管理员自己不在这个团队里：多一个「把我加进团队」（选人的名单里没有自己）
+  const q = query.trim().toLowerCase()
+  const shown = q
+    ? list.filter((m) => m.displayName.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q))
+    : list
+  // 管理员自己不在这个团队里：多一个「把我加进团队」，进来以后才看得到频道、能在频道里拉人
   const canJoinMyself = manage && members.isSuccess && !list.some((m) => m.userId === me.id)
 
   return (
-    <>
-      {manage && (
-        <div className="page-actions">
-          {canJoinMyself && (
-            <Button
-              variant="quiet"
-              busy={add.isPending && !adding}
-              onClick={() =>
-                add.mutate([me.id], { onSuccess: () => setStatus(t('teams.members.addedMyself')) })
-              }
-            >
-              {t('teams.members.addMyself')}
-            </Button>
-          )}
+    <section className="member-card" aria-labelledby={title ? 'member-card-title' : undefined} aria-label={title ? undefined : t('teams.members.title')}>
+      <div className="member-card-head">
+        {title && (
+          <h2 id="member-card-title" className="member-card-title">
+            {title}
+          </h2>
+        )}
+        {members.isSuccess && <span className="member-card-count">{list.length}</span>}
+        <span className="member-card-gap" />
+        {canJoinMyself && (
           <Button
-            onClick={() => {
-              add.reset()
-              setAdding(true)
-            }}
+            variant="quiet"
+            size="small"
+            busy={add.isPending}
+            onClick={() => add.mutate([me.id], { onSuccess: () => setStatus(t('teams.members.addedMyself')) })}
           >
-            <UserPlusIcon width={16} height={16} />
-            {t('teams.members.add')}
+            {t('teams.members.addMyself')}
           </Button>
-        </div>
-      )}
-      <ErrorNotice error={members.error ?? changeRole.error} />
+        )}
+        {list.length > 0 && (
+          <label className="member-search">
+            <SearchIcon width={15} height={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              placeholder={t('teams.members.search')}
+              aria-label={t('teams.members.search')}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        )}
+      </div>
+      {manage && <p className="member-card-hint">{t('teams.manageTeam.membersHint')}</p>}
+      <ErrorNotice error={members.error ?? changeRole.error ?? add.error} />
       <p className="visually-hidden" role="status">
         {status}
       </p>
-      {members.isSuccess && list.length === 0 && <p className="page-lead">{t('teams.members.empty')}</p>}
+      {members.isSuccess && list.length === 0 && <p className="member-card-empty">{t('teams.members.empty')}</p>}
+      {list.length > 0 && shown.length === 0 && (
+        <p className="member-card-empty">{t('teams.members.noMatch', { query: query.trim() })}</p>
+      )}
 
-      {list.length > 0 && (
+      {shown.length > 0 && (
         <table className="rows members-rows">
-          <thead>
+          <thead className="visually-hidden">
             <tr>
               <th scope="col">{t('teams.members.name')}</th>
               <th scope="col">{t('teams.members.role')}</th>
-              <th scope="col" className="col-date">{t('teams.members.joined')}</th>
-              {manage && <th scope="col"><span className="visually-hidden">{t('teams.members.remove')}</span></th>}
+              <th scope="col">{t('teams.members.joined')}</th>
+              {manage && <th scope="col">{t('teams.members.remove')}</th>}
             </tr>
           </thead>
           <tbody>
-            {list.map((m) => (
+            {shown.map((m) => (
               <tr key={m.userId}>
                 <td className="member-cell">
                   <span className="row-person">
                     <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
-                    {/* 邮箱放在名字下面：少一列，窄的地方（管理后台的弹窗、手机）名字也不会被挤成一字一行 */}
+                    {/* 邮箱放在名字下面：少一列，窄的地方名字也不会被挤成一字一行 */}
                     <span className="member-who">
                       <span className="name-wrap">
                         {m.displayName}
@@ -104,7 +130,7 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
                     </span>
                   </span>
                 </td>
-                <td>
+                <td className="col-role">
                   {manage ? (
                     <SelectMenu
                       value={m.role}
@@ -130,25 +156,57 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
                     <span className={`badge${m.role === 'admin' ? ' badge-admin' : ''}`}>{t(`teams.role.${m.role}`)}</span>
                   )}
                 </td>
-                <td className="col-date muted">{formatDate(m.joinedAt, i18n.language)}</td>
+                <td className="col-date muted">{t('teams.members.joinedOn', { date: formatDate(m.joinedAt, i18n.language) })}</td>
                 {manage && (
                   <td className="col-action">
-                    <Button
-                      variant="quiet"
-                      size="small"
-                      onClick={() => {
-                        remove.reset()
-                        setPending(m)
+                    <button
+                      type="button"
+                      className="icon-button member-more"
+                      ref={(el) => {
+                        if (el) menuButtons.current.set(m.userId, el)
+                        else menuButtons.current.delete(m.userId)
+                      }}
+                      aria-label={t('teams.members.more', { name: m.displayName })}
+                      aria-haspopup="menu"
+                      aria-expanded={menu?.member.userId === m.userId}
+                      onClick={(e) => {
+                        const box = e.currentTarget.getBoundingClientRect()
+                        setMenu({ member: m, x: box.right, y: box.bottom + 4 })
                       }}
                     >
-                      {t('teams.members.remove')}
-                    </Button>
+                      <MoreIcon width={18} height={18} />
+                    </button>
                   </td>
                 )}
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+
+      {menu && (
+        <ConvoMenu
+          x={menu.x}
+          y={menu.y}
+          alignRight
+          label={t('teams.members.more', { name: menu.member.displayName })}
+          items={[
+            {
+              key: 'remove',
+              label: t('teams.members.removeConfirm'),
+              danger: true,
+              icon: <TrashIcon />,
+              onSelect: () => {
+                remove.reset()
+                setPending(menu.member)
+              },
+            },
+          ]}
+          onClose={(restoreFocus) => {
+            if (restoreFocus) menuButtons.current.get(menu.member.userId)?.focus()
+            setMenu(null)
+          }}
+        />
       )}
 
       <Dialog
@@ -180,28 +238,6 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
         <p className="dialog-text">{t('teams.members.removeBody')}</p>
         <ErrorNotice error={remove.error} />
       </Dialog>
-
-      {manage && (
-        <PickColleaguesDialog
-          open={adding}
-          title={t('teams.members.addTitle', { team: teamName })}
-          lead={t('teams.members.addLead')}
-          max={50}
-          exclude={new Set(list.map((m) => m.userId))}
-          submitLabel={(count) => t('chat.addPeopleSubmit', { count })}
-          busy={add.isPending}
-          error={add.error}
-          onSubmit={(userIds) =>
-            add.mutate(userIds, {
-              onSuccess: () => {
-                setAdding(false)
-                setStatus(t('teams.members.added', { count: userIds.length }))
-              },
-            })
-          }
-          onClose={() => setAdding(false)}
-        />
-      )}
-    </>
+    </section>
   )
 }

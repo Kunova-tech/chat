@@ -8,16 +8,16 @@ import { RailBadge } from '../app/RailBadge'
 import { useRailUnread } from '../app/useRailUnread'
 import { ConvoMenu, type ConvoMenuItem } from '../chat/ConvoMenu'
 import { TeamChannelsList } from '../chat/ConversationList'
-import { BrowseChannelsDialog, NewChannelDialog } from '../chat/dialogs'
+import { NewChannelDialog } from '../chat/dialogs'
 import { canCreateChannel, isManuallyOrdered } from '../chat/listRules'
 import { useListOrder } from '../chat/pinnedOrder'
 import { teamInitials } from '../lib/format'
-import { ChevronDownIcon, CompassIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UsersIcon } from '../ui/icons'
+import { ChevronDownIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
 
 /**
- * 我所在的团队列表：一个团队一行，点团队展开、收起它的频道，⋯ 里是成员、浏览频道、新建频道、管理团队。
+ * 我所在的团队列表：一个团队一行，点团队展开、收起它的频道，⋯ 里是成员、新建频道、管理团队。
  * 手机「团队」标签和电脑「团队」应用的左边栏共用这一份。
  * 手机的 ⋯ 是从底部升起的列表；电脑是贴着按钮的下拉菜单，当前打开的团队（focus）一直展开
  */
@@ -64,7 +64,7 @@ interface SectionProps {
 function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps) {
   const { t } = useTranslation()
   const [actions, setActions] = useState<{ x: number; y: number } | true | null>(null)
-  const [dialog, setDialog] = useState<'browse' | 'channel' | null>(null)
+  const [newChannel, setNewChannel] = useState(false)
   const more = useRef<HTMLButtonElement>(null)
   const listId = `team-${team.id}-channels`
   const desktop = variant === 'desktop'
@@ -113,7 +113,7 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
               setActions(null)
               if (restoreFocus) more.current?.focus()
             }}
-            onPick={setDialog}
+            onNewChannel={() => setNewChannel(true)}
           />
         )
       ) : (
@@ -121,19 +121,21 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
           team={team}
           open={actions !== null}
           onClose={() => setActions(null)}
-          onPick={(which) => {
+          onNewChannel={() => {
             setActions(null)
-            setDialog(which)
+            setNewChannel(true)
           }}
         />
       )}
-      <NewChannelDialog teamId={team.id} open={dialog === 'channel'} onClose={() => setDialog(null)} />
-      <BrowseChannelsDialog teamId={team.id} open={dialog === 'browse'} onClose={() => setDialog(null)} />
+      <NewChannelDialog teamId={team.id} open={newChannel} onClose={() => setNewChannel(false)} />
     </section>
   )
 }
 
-/** 两种 ⋯ 菜单要的几样判断：自己给频道排过顺序时多一项「频道按名字排」，管理员多一项「管理团队」 */
+/**
+ * 两种 ⋯ 菜单要的几样判断：自己给频道排过顺序时多一项「频道按名字排」，管理员多一项「管理团队」。
+ * 管理员点「成员」直接去管理团队（那里就是成员表，能加人移人），不再有两处一样的页面
+ */
 function useTeamActionRules(team: Team) {
   const me = useMe().data
   const manual = isManuallyOrdered(useConversations(team.id).data ?? [])
@@ -143,6 +145,7 @@ function useTeamActionRules(team: Team) {
     manual,
     clearOrder: channelOrder.clear,
     isAdmin: me?.role === 'superadmin',
+    membersPath: me?.role === 'superadmin' ? `/t/${team.id}/manage` : `/t/${team.id}/members`,
   }
 }
 
@@ -151,21 +154,20 @@ function TeamMenu({
   team,
   at,
   onClose,
-  onPick,
+  onNewChannel,
 }: {
   team: Team
   at: { x: number; y: number }
   onClose: (restoreFocus: boolean) => void
-  onPick: (which: 'browse' | 'channel') => void
+  onNewChannel: () => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const rules = useTeamActionRules(team)
   const items: ConvoMenuItem[] = [
-    { key: 'members', label: t('teams.nav.members'), icon: <UsersIcon />, onSelect: () => navigate(`/t/${team.id}/members`) },
-    { key: 'browse', label: t('chat.browseChannels'), icon: <CompassIcon />, onSelect: () => onPick('browse') },
+    { key: 'members', label: t('teams.nav.members'), icon: <UsersIcon />, onSelect: () => navigate(rules.membersPath) },
   ]
-  if (rules.canCreate) items.push({ key: 'channel', label: t('chat.newChannel'), icon: <PlusIcon />, onSelect: () => onPick('channel') })
+  if (rules.canCreate) items.push({ key: 'channel', label: t('chat.newChannel'), icon: <PlusIcon />, onSelect: onNewChannel })
   if (rules.manual) items.push({ key: 'sort', label: t('mobile.teams.sortByName'), icon: <UndoIcon />, onSelect: rules.clearOrder })
   if (rules.isAdmin) {
     items.push({
@@ -183,12 +185,12 @@ function TeamActions({
   team,
   open,
   onClose,
-  onPick,
+  onNewChannel,
 }: {
   team: Team
   open: boolean
   onClose: () => void
-  onPick: (which: 'browse' | 'channel') => void
+  onNewChannel: () => void
 }) {
   const { t } = useTranslation()
   const rules = useTeamActionRules(team)
@@ -197,16 +199,12 @@ function TeamActions({
     <Sheet open={open} onClose={onClose} side="bottom" label={label}>
       <p className="sheet-title name-clip">{team.name}</p>
       <div className="me-list">
-        <Link to={`/t/${team.id}/members`} className="me-row" onClick={onClose}>
+        <Link to={rules.membersPath} className="me-row" onClick={onClose}>
           <UsersIcon />
           {t('teams.nav.members')}
         </Link>
-        <button type="button" className="me-row" onClick={() => onPick('browse')}>
-          <CompassIcon />
-          {t('chat.browseChannels')}
-        </button>
         {rules.canCreate && (
-          <button type="button" className="me-row" onClick={() => onPick('channel')}>
+          <button type="button" className="me-row" onClick={onNewChannel}>
             <PlusIcon />
             {t('chat.newChannel')}
           </button>

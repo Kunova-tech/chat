@@ -25,10 +25,19 @@ class MessageLookupRepository implements MessageLookup {
             return result;
         }
         var counts = new HashMap<UUID, Integer>();
-        jdbc.sql("SELECT message_id, count(*) AS n FROM attachments WHERE message_id IN (:ids) GROUP BY message_id")
+        var voices = new HashMap<UUID, Integer>();
+        jdbc.sql("""
+                SELECT message_id, count(*) AS n, max(duration_ms) AS voice_ms
+                FROM attachments WHERE message_id IN (:ids) GROUP BY message_id
+                """)
             .param("ids", messageIds)
             .query(rs -> {
-                counts.put(rs.getObject("message_id", UUID.class), rs.getInt("n"));
+                var id = rs.getObject("message_id", UUID.class);
+                counts.put(id, rs.getInt("n"));
+                var voiceMs = (Integer) rs.getObject("voice_ms");
+                if (voiceMs != null) {
+                    voices.put(id, voiceMs);
+                }
             });
         jdbc.sql("""
                 SELECT id, conversation_id, seq, sender_id, body, deleted_at, sticker IS NOT NULL AS is_sticker,
@@ -44,7 +53,7 @@ class MessageLookupRepository implements MessageLookup {
                 var text = deleted ? "" : sticker ? (emoji == null ? "" : emoji) : preview(rs.getString("body"));
                 result.put(id, new MessageBrief(id, rs.getObject("conversation_id", UUID.class), rs.getLong("seq"),
                     rs.getObject("sender_id", UUID.class), text, deleted, deleted ? 0 : counts.getOrDefault(id, 0),
-                    sticker));
+                    deleted ? null : voices.get(id), sticker));
             });
         return result;
     }

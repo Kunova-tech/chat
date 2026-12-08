@@ -69,14 +69,6 @@ export function keepNewerMessages(fetched: Conversation[], cached: Conversation[
 
 export const useConversations = (teamId: string) => useConversationList(teamId)
 
-export function useJoinableChannels(teamId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ['teams', teamId, 'channels'],
-    queryFn: () => api<Conversation[]>(`/api/teams/${teamId}/channels`),
-    enabled,
-  })
-}
-
 /** 一个人的在线状态：在线（绿）、离开（黄）、不在线（灰） */
 export type PresenceStatus = 'online' | 'away' | 'offline'
 /** 在线同事 id → 状态。不在线的人不在里面 */
@@ -161,32 +153,74 @@ export function findConversation(client: QueryClient, conversationId: string): C
   return undefined
 }
 
-export function useConversationMutation<T>(teamId: string | null, fn: (input: T) => Promise<Conversation>) {
+export function useConversationMutation<T>(fn: (input: T) => Promise<Conversation>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: fn,
+    onSuccess: (conversation) => upsertConversation(client, conversation),
+  })
+}
+
+export interface NewChannel {
+  name: string
+  topic?: string
+  /** false 是标准频道（团队全员）；true 是私密频道，只有自己和 memberIds 里的人 */
+  isPrivate: boolean
+  memberIds?: string[]
+}
+
+export function useCreateChannel(teamId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: NewChannel) => post<Conversation>(`/api/teams/${teamId}/channels`, input),
     onSuccess: (conversation) => {
       upsertConversation(client, conversation)
-      if (teamId) void client.invalidateQueries({ queryKey: ['teams', teamId, 'channels'] })
+      // 选的人里可能有不在团队的，一起进了团队：成员名单重新拉
+      void client.invalidateQueries({ queryKey: ['teams', teamId, 'members'] })
     },
   })
 }
 
-export const useCreateChannel = (teamId: string) =>
-  useConversationMutation(teamId, (input: { name: string; topic?: string; isPrivate: boolean }) =>
-    post<Conversation>(`/api/teams/${teamId}/channels`, input),
-  )
+/**
+ * 把人移出频道（建立人、团队负责人、管理员）。在默认频道里移人就是移出团队，团队成员名单也重新拉。
+ * 频道成员由推送 conversation.members 更新，这里先改掉缓存
+ */
+export function useRemoveChannelMember(conversationId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => del<void>(`/api/conversations/${conversationId}/members/${userId}`),
+    onSuccess: (_, userId) => {
+      patchConversation(client, conversationId, (c) => ({ ...c, memberIds: c.memberIds.filter((id) => id !== userId) }))
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'members' })
+      void client.invalidateQueries({ queryKey: ['admin', 'teams'] })
+    },
+  })
+}
 
-export const useJoinChannel = (teamId: string) =>
-  useConversationMutation(teamId, (conversationId: string) =>
-    post<Conversation>(`/api/conversations/${conversationId}/join`),
-  )
+/**
+ * 删频道（连消息、文件一起），默认频道删不了。onGone 先跑（离开这个会话的页面），再从列表里拿掉：
+ * 先拿掉的话会话页没了，弹窗跟着卸载，弹窗自己的回调就不会再跑，页面会停在「打不开这个会话」
+ */
+export function useDeleteChannel(onGone: () => void) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (conversationId: string) => del<void>(`/api/conversations/${conversationId}`),
+    onSuccess: (_, conversationId) => {
+      onGone()
+      dropConversation(client, conversationId)
+    },
+  })
+}
 
-export function useLeaveConversation() {
+/** 退出私密频道或小群。onGone 先跑（离开这个会话的页面），再从列表里拿掉，理由同 useDeleteChannel */
+export function useLeaveConversation(onGone: () => void) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (conversationId: string) => post<void>(`/api/conversations/${conversationId}/leave`),
-    onSuccess: (_, conversationId) => dropConversation(client, conversationId),
+    onSuccess: (_, conversationId) => {
+      onGone()
+      dropConversation(client, conversationId)
+    },
   })
 }
 

@@ -36,6 +36,9 @@
   min-height: 0;
   overflow-y: auto;
   position: relative;
+  /* 滑到头不把手势交给整页（iPhone 上整页回弹时，内容区要等回弹停了才能再滑，就是「卡手」） */
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* 顶部栏：头像（或返回）、标题、搜索 */
@@ -888,39 +891,47 @@
   gap: 6px;
 }
 
-/* 管理团队（手机）：顶部栏已经有返回，页面里的返回链接藏起来；标题带着团队名，留着 */
+/* 管理团队（手机）：顶部栏已经有返回，页面里的返回链接藏起来；卡片上下排，按钮占满一行 */
 .app-mobile .manage-back {
   display: none;
 }
 
 .app-mobile .manage-head {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
-.app-mobile .manage-tile {
-  width: 44px;
-  height: 44px;
-}
-
-.app-mobile .manage-head .page-title {
+.app-mobile .manage-title {
   font-size: var(--text-lg, 18px);
-  letter-spacing: -0.02em;
 }
 
-.app-mobile .manage-settings {
-  max-width: none;
+.app-mobile .manage-card {
+  padding: 14px 16px;
 }
 
-.app-mobile .manage-rename-actions .btn {
+.app-mobile .manage-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.app-mobile .manage-name-input {
   flex: 1;
+  width: auto;
 }
 
 .app-mobile .manage-danger .btn {
   width: 100%;
 }
 
-.app-mobile .page.manage-page .admin-tabs {
-  margin-bottom: 14px;
+.app-mobile .member-card-head {
+  padding: 12px 16px;
+}
+
+.app-mobile .member-search {
+  width: 100%;
+}
+
+.app-mobile .member-card-hint {
+  margin: -4px 16px 10px;
 }
 
 /* 日历（手机）：悬浮的 + 、新建和详情弹窗整屏 */
@@ -965,4 +976,59 @@
   border-top: 1px solid var(--line);
   background: var(--deep);
   flex-wrap: wrap;
+}
+
+/* 手机上按住麦克风说话：按住时按钮放大，上滑到取消时变红；长按不弹系统菜单、不选中文字 */
+.app-mobile .composer-mic {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.15s, background 0.15s;
+}
+
+.app-mobile .composer-mic.is-holding {
+  transform: scale(1.25);
+}
+
+.app-mobile .composer-mic.is-cancel {
+  background: var(--danger);
+}
+
+.app-mobile .voice-recording {
+  margin-left: 0;
+}
+
+/* 手机上拍照、录视频整屏，取景框占满中间 */
+.app-mobile .dialog.camera-dialog {
+  width: 100vw;
+  max-width: 100vw;
+  height: var(--vvh, 100dvh);
+  max-height: var(--vvh, 100dvh);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.app-mobile .camera-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.app-mobile .camera-stage {
+  flex: 1;
+  aspect-ratio: auto;
+  min-height: 0;
+}
+
+.app-mobile .camera-dialog .dialog-actions {
+  margin-top: 12px;
+}
+
+/* 资料卡四个按钮（关闭、建群聊、语音通话、发消息）时排成整齐的两行两列，「发消息」在右下角；三个以内还是一行 */
+.app-mobile .person-card-actions:has(> :nth-child(4)) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }

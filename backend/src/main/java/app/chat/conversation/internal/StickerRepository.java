@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 贴纸包、贴纸、每个人面板里的包（V34）。 */
+/** 贴纸包、贴纸、每个人面板里的包（V38）。 */
 @Repository
 class StickerRepository {
 

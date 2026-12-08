@@ -154,7 +154,8 @@ class MessageService {
         var text = sticker == null ? preview(row.body()) : sticker.emoji() == null ? "" : sticker.emoji();
         events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversation.id(),
             conversation.type(), conversation.name(), row.seq(), senderId, text, attachmentCount,
-            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId, sticker != null));
+            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId, voiceMs(message),
+            sticker != null));
         return message;
     }
 
@@ -302,7 +303,7 @@ class MessageService {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel",
                         "Only channels have these settings");
                 }
-                conversations.requireLeader(found.teamId(), userId);
+                conversations.requireChannelManager(found, userId);
                 messages.lockConversation(conversationId);
                 var current = conversations.requireMember(conversationId, userId);
                 var changes = new ArrayList<SystemEvent>();
@@ -526,6 +527,12 @@ class MessageService {
             return Message.of(r, original == null ? null : ReplyPreview.of(original), mentions.get(r.id()),
                 reactions.get(r.id()), files.get(r.id()));
         }).toList();
+    }
+
+    /** 消息里有语音就是它的时长（通知里写「语音 0:12」），没有是 null */
+    private static Integer voiceMs(Message message) {
+        return message.attachments().stream().filter(MessageAttachments.Attachment::voice)
+            .map(MessageAttachments.Attachment::durationMs).findFirst().orElse(null);
     }
 
     /** 通知里显示的正文开头。通知内容经推送服务转发时是加密的，只有收件人的浏览器能解开 */

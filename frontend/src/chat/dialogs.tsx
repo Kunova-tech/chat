@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { post } from '../api/client'
-import { upsertConversation, useCreateChannel, useJoinableChannels, useJoinChannel } from '../api/conversations'
-import { useMembers } from '../api/teams'
+import { upsertConversation, useCreateChannel } from '../api/conversations'
+import { useMembers, useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
+import { useColleagues } from '../api/users'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { fieldError } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
@@ -13,7 +14,8 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
-import { CheckIcon, HashIcon, LockIcon } from '../ui/icons'
+import { CheckIcon } from '../ui/icons'
+import { canCreateChannel } from './listRules'
 
 interface DialogProps {
   teamId: string
@@ -21,40 +23,89 @@ interface DialogProps {
   onClose: () => void
 }
 
+/** 一次最多拉多少人，和服务器一样 */
+const MAX_PICK = 50
+
+/** 我在这个团队里是不是负责人（或者在团队里的公司管理员）：只有他们能把不在团队的同事拉进频道 */
+function useIsLeader(teamId: string) {
+  const me = useMe().data
+  const team = useTeams().data?.find((x) => x.id === teamId)
+  return !!team && canCreateChannel(team, me?.role)
+}
+
+/**
+ * 新建频道（像 Teams）：先填名字、说明，点「下一步」选人。每个频道各自拉人，
+ * 选的人不在团队里就一起加进团队（只有负责人能建频道，所以能从全公司选）
+ */
 export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const create = useCreateChannel(teamId)
   const [name, setName] = useState('')
   const [topic, setTopic] = useState('')
-  const [isPrivate, setPrivate] = useState(false)
+  const [step, setStep] = useState<'details' | 'people'>('details')
+  const [picked, setPicked] = useState<string[]>([])
 
   const close = () => {
     create.reset()
     setName('')
     setTopic('')
-    setPrivate(false)
+    setStep('details')
+    setPicked([])
     onClose()
   }
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const finish = () =>
     create.mutate(
-      { name: name.trim(), topic: topic.trim() || undefined, isPrivate },
+      { name: name.trim(), topic: topic.trim() || undefined, isPrivate: true, memberIds: picked },
       {
         onSuccess: (c) => {
           close()
           navigate(`/t/${teamId}/c/${c.id}`)
         },
+        // 名字被占了：回到第一步改名字
+        onError: (e) => {
+          if ((e as { code?: string }).code === 'channel_name_taken') setStep('details')
+        },
       },
     )
+
+  const submitDetails = (e: FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return
+    create.reset()
+    setStep('people')
   }
 
   const nameTaken = (create.error as { code?: string } | null)?.code === 'channel_name_taken'
 
+  if (step === 'people') {
+    return (
+      <Dialog
+        open={open}
+        title={t('chat.pickChannelPeopleTitle', { name: name.trim() })}
+        onClose={close}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setStep('details')}>
+              {t('chat.previousStep')}
+            </Button>
+            <Button onClick={finish} busy={create.isPending}>
+              {t('chat.createChannel')}
+            </Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{t('chat.pickChannelPeopleLead')}</p>
+        <TeamPeoplePicker teamId={teamId} wide exclude={[]} picked={picked} onChange={setPicked} />
+        <ErrorNotice error={create.error} />
+      </Dialog>
+    )
+  }
+
   return (
     <Dialog open={open} title={t('chat.newChannelTitle')} onClose={close}>
-      <form onSubmit={submit} noValidate>
+      <form onSubmit={submitDetails} noValidate>
         <p className="dialog-text">{t('chat.newChannelLead')}</p>
         <TextField
           label={t('chat.channelName')}
@@ -63,7 +114,10 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
           maxLength={80}
           required
           autoFocus
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            if (nameTaken) create.reset()
+          }}
           error={nameTaken ? t('errors.channel_name_taken') : fieldError(create.error, 'name', t)}
         />
         <TextField
@@ -73,32 +127,13 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
           maxLength={250}
           onChange={(e) => setTopic(e.target.value)}
         />
-        <fieldset className="choice">
-          <legend className="field-label">{t('chat.visibility')}</legend>
-          <div className="role-options">
-            <label className="role-option">
-              <input type="radio" name="visibility" checked={!isPrivate} onChange={() => setPrivate(false)} />
-              <span className="role-option-name">
-                <HashIcon width={15} height={15} /> {t('chat.public')}
-              </span>
-              <span className="role-option-hint">{t('chat.publicHint')}</span>
-            </label>
-            <label className="role-option">
-              <input type="radio" name="visibility" checked={isPrivate} onChange={() => setPrivate(true)} />
-              <span className="role-option-name">
-                <LockIcon width={15} height={15} /> {t('chat.private')}
-              </span>
-              <span className="role-option-hint">{t('chat.privateHint')}</span>
-            </label>
-          </div>
-        </fieldset>
         {!nameTaken && create.error ? <ErrorNotice error={create.error} /> : null}
         <div className="dialog-actions">
           <Button type="button" variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" busy={create.isPending} disabled={!name.trim()}>
-            {t('chat.createChannel')}
+          <Button type="submit" disabled={!name.trim()}>
+            {t('chat.nextStep')}
           </Button>
         </div>
       </form>
@@ -106,93 +141,116 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
   )
 }
 
-export function BrowseChannelsDialog({ teamId, open, onClose }: DialogProps) {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-  const channels = useJoinableChannels(teamId, open)
-  const join = useJoinChannel(teamId)
-
-  return (
-    <Dialog
-      open={open}
-      title={t('chat.browseTitle')}
-      onClose={onClose}
-      actions={
-        <Button variant="quiet" onClick={onClose}>
-          {t('common.close')}
-        </Button>
-      }
-    >
-      {channels.data?.length === 0 && <p className="dialog-text">{t('chat.browseEmpty')}</p>}
-      <ul className="pick-list">
-        {channels.data?.map((c) => (
-          <li key={c.id} className="pick-row">
-            <span className="pick-icon">
-              <HashIcon />
-            </span>
-            <span className="pick-text">
-              <span className="pick-name">{c.name}</span>
-              <span className="pick-meta">
-                {c.topic ? `${c.topic}，` : ''}
-                {t('teams.memberCount', { count: c.memberIds.length })}
-              </span>
-            </span>
-            <Button
-              size="small"
-              variant="quiet"
-              busy={join.isPending && join.variables === c.id}
-              onClick={() =>
-                join.mutate(c.id, {
-                  onSuccess: () => {
-                    onClose()
-                    navigate(`/t/${teamId}/c/${c.id}`)
-                  },
-                })
-              }
-            >
-              {t('chat.join')}
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <ErrorNotice error={channels.error ?? join.error} />
-    </Dialog>
-  )
+/** 选人名单里的一个人 */
+interface Candidate {
+  id: string
+  name: string
+  avatarUrl: string | null
+  /** 名字下面的小字：团队角色，或者「不在团队，会一起加进来」 */
+  meta: string
 }
 
-/** 把团队成员拉进私有频道（频道只能加团队里的人）。小群加人用 NewChatDialog 里的 AddToGroupDialog */
-export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProps & { conversation: Conversation }) {
+/**
+ * 给频道选人（按名字搜），自己和 exclude 里的人不在名单上。wide 时（负责人）从全公司的在职同事里选，
+ * 不在团队的人选了会一起进团队；不然只能选团队成员。建频道、往频道里加人都用它
+ */
+export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChange }: {
+  teamId: string
+  wide?: boolean
+  /** 已经在里面的人，不让再选 */
+  exclude: readonly string[]
+  picked: string[]
+  onChange: (picked: string[]) => void
+}) {
   const { t } = useTranslation()
-  const client = useQueryClient()
   const me = useMe().data
   const members = useMembers(teamId)
   const [query, setQuery] = useState('')
+  const colleagues = useColleagues(query, wide, MAX_PICK)
+  const skip = new Set(exclude)
+  const q = query.trim().toLowerCase()
+  const roles = new Map((members.data ?? []).map((m) => [m.userId, m.role]))
+  const all: Candidate[] = wide
+    ? (colleagues.data ?? [])
+        .filter((p) => p.active)
+        .map((p) => ({
+          id: p.id,
+          name: p.displayName,
+          avatarUrl: p.avatarUrl,
+          meta: roles.has(p.id) ? t(`teams.role.${roles.get(p.id)}`) : t('chat.notInTeam'),
+        }))
+    : (members.data ?? [])
+        .filter((m) => m.displayName.toLowerCase().includes(q))
+        .map((m) => ({ id: m.userId, name: m.displayName, avatarUrl: m.avatarUrl, meta: t(`teams.role.${m.role}`) }))
+  const candidates = all.filter((p) => p.id !== me?.id && !skip.has(p.id))
+  const loaded = wide ? colleagues.isSuccess : members.isSuccess
+  const toggle = (id: string) =>
+    onChange(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length >= MAX_PICK ? picked : [...picked, id])
+
+  return (
+    <>
+      <TextField
+        label={wide ? t('chat.searchColleagues') : t('chat.searchPeople')}
+        type="search"
+        value={query}
+        autoFocus
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {candidates.length === 0 && loaded && <p className="dialog-text">{t('chat.noPeople')}</p>}
+      <ul className="pick-list" aria-label={t('chat.searchPeople')}>
+        {candidates.map((p) => {
+          const selected = picked.includes(p.id)
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                className={`pick-row pick-person${selected ? ' is-picked' : ''}`}
+                aria-pressed={selected}
+                onClick={() => toggle(p.id)}
+              >
+                <Avatar name={p.name} seed={p.id} size={32} src={p.avatarUrl} />
+                <span className="pick-text">
+                  <span className="pick-name name-clip" title={p.name}>
+                    {p.name}
+                  </span>
+                  <span className="pick-meta">{p.meta}</span>
+                </span>
+                <span className="pick-check" aria-hidden="true">
+                  {selected && <CheckIcon width={14} height={14} />}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <ErrorNotice error={wide ? colleagues.error : members.error} />
+    </>
+  )
+}
+
+/**
+ * 往频道里拉人。负责人能拉全公司的同事（不在团队的一起进团队）；后来不是负责人的频道建立人只能拉团队里的人。
+ * 默认频道是团队全员，在那里拉人就是拉进团队。小群加人用 NewChatDialog 里的 AddToGroupDialog
+ */
+export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProps & { conversation: Conversation }) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const leader = useIsLeader(teamId)
   const [picked, setPicked] = useState<string[]>([])
   const addMembers = useMutation({
     mutationFn: (userIds: string[]) => post<Conversation>(`/api/conversations/${conversation.id}/members`, { userIds }),
-    onSuccess: (c) => upsertConversation(client, c),
+    onSuccess: (c) => {
+      upsertConversation(client, c)
+      // 可能有人一起进了团队：成员名单（名字、头像）重新拉
+      void client.invalidateQueries({ queryKey: ['teams', teamId, 'members'] })
+    },
   })
-  const max = 50
-  const existing = new Set(conversation.memberIds)
-
-  const candidates = (members.data ?? []).filter(
-    (m) =>
-      m.userId !== me?.id &&
-      !existing.has(m.userId) &&
-      m.displayName.toLowerCase().includes(query.trim().toLowerCase()),
-  )
 
   const close = () => {
-    setQuery('')
     setPicked([])
     addMembers.reset()
     onClose()
   }
-
-  const toggle = (id: string) =>
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= max ? p : [...p, id]))
-
-  const submit = () => addMembers.mutate(picked, { onSuccess: close })
 
   return (
     <Dialog
@@ -204,47 +262,28 @@ export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProp
           <Button variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={submit} disabled={picked.length === 0} busy={addMembers.isPending}>
+          <Button onClick={() => addMembers.mutate(picked, { onSuccess: close })} disabled={picked.length === 0} busy={addMembers.isPending}>
             {t('chat.addPeopleSubmit', { count: picked.length })}
           </Button>
         </>
       }
     >
-      <p className="dialog-text">{t('chat.addPeopleLead')}</p>
-      <TextField
-        label={t('chat.searchPeople')}
-        type="search"
-        value={query}
-        autoFocus
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      {candidates.length === 0 && members.isSuccess && <p className="dialog-text">{t('chat.noPeople')}</p>}
-      <ul className="pick-list" aria-label={t('chat.searchPeople')}>
-        {candidates.map((m) => {
-          const selected = picked.includes(m.userId)
-          return (
-            <li key={m.userId}>
-              <button
-                type="button"
-                className={`pick-row pick-person${selected ? ' is-picked' : ''}`}
-                aria-pressed={selected}
-                onClick={() => toggle(m.userId)}
-              >
-                <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
-                <span className="pick-text">
-                  <span className="pick-name name-clip" title={m.displayName}>
-                    {m.displayName}
-                  </span>
-                  <span className="pick-meta">{t(`teams.role.${m.role}`)}</span>
-                </span>
-                <span className="pick-check" aria-hidden="true">
-                  {selected && <CheckIcon width={14} height={14} />}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      <p className="dialog-text">
+        {conversation.isDefault
+          ? t('chat.addPeopleDefaultLead', { name: conversation.name ?? '' })
+          : leader
+            ? t('chat.addPeopleLead')
+            : t('chat.addPeopleTeamLead')}
+      </p>
+      {open && (
+        <TeamPeoplePicker
+          teamId={teamId}
+          wide={leader}
+          exclude={conversation.memberIds}
+          picked={picked}
+          onChange={setPicked}
+        />
+      )}
       <ErrorNotice error={addMembers.error} />
     </Dialog>
   )

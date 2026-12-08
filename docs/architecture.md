@@ -76,6 +76,33 @@
 
 文件放在 `FileStorage` 后面（第一版是硬盘目录 `chat.files.root`，ADR-0008），数据库只存 key 和文件名、大小、尺寸。
 
+### 语音消息
+
+语音消息就是一个附件，多两列 `duration_ms`（不为空就是语音）和 `waveform`（每格一个 0–9 的数字）：
+
+- 录：`chat/voice.ts` 的 `VoiceRecorder` 用 MediaRecorder 录（Chrome / Edge / 安卓 webm，Safari / iPhone mp4，Firefox ogg），
+  录音时每 100 毫秒量一次音量做波形，最长 2 分钟，不到 1 秒不发。浏览器录的 webm 里没有时长，所以时长由录音的一端量好，
+  上传时放在 `?durationMs=&waveform=` 里；后端只认 webm / ogg / mp4 的文件头，时长 1–125000 毫秒，否则 400 `invalid_voice`。
+  传好马上发一条只有这个附件的消息（不进输入框的附件列表），发不出去在输入框下面给「重试」。
+- 放：`chat/VoicePlayer.tsx` 第一次点播放才下载，按记下的类型包成 blob 再放（下载接口一律回 octet-stream），
+  所以网站 CSP 里有 `media-src 'self' blob:`（`deploy/Caddyfile`）。同一时间只放一段。
+- 预览：通知写「🎤 语音 0:12」（`MessagePosted.voiceMs`），动态写「[语音] 0:12」（`MessageBrief.voiceMs`）。
+- 麦克风只在 https 或 localhost 下有，局域网 IP 上点麦克风会提示原因。安卓 App 用通话已经申请的录音权限。
+
+### 拍照和录视频
+
+拍的照片、录的视频就是普通附件，放进输入框的附件列表，和选的文件一样上传（25 MB 上限不变）。
+
+- 拍：`chat/CameraDialog.tsx`，取景 → 拍（canvas 存 JPEG）或录（MediaRecorder，优先 VP8 webm，720p、约 1.2 Mbps、最长 2 分钟，
+  2 分钟大约 18 MB）→ 预览，「重拍 / 用这张」。前后摄像头有两个以上才显示切换。
+  视频编码器第一次启动要好几秒，这期间录的是空的，所以进录像模式先开一个丢掉的录制预热，出了第一块数据才让点「开始录」（最多等 5 秒）；
+  还是录空了就提示，给「再试一次」。Edge 录的 mp4 只有声音没有画面，所以不先选 mp4。
+- 放：`chat/VideoPlayer.tsx`，浏览器自带的 `<video controls>`，`preload="metadata"`、`#t=0.1` 让第一帧当封面。
+  webm 里没有时长（`duration` 是 Infinity），`videoDuration.ts` 跳到最后一下再跳回来让浏览器算出来。
+- 后端：认 webm（EBML 头）、mp4、mov（ftyp）的文件头，认出来才按 `video/*` 存、`inline` 地给（和图片一样，仍有 nosniff 和沙盒 CSP），
+  光改扩展名的还是 octet-stream 下载。原文件带 `Accept-Ranges`，支持 Range（206），拖进度只下要的那段。ftyp 是 M4A 的当成音频。
+- 摄像头只在 https 或 localhost 下有，局域网 IP 上会说明原因。安卓 App 用通话已经申请的摄像头权限。
+
 ## 搜索
 
 `GET /api/search?q=`：在自己所在的所有会话（聊天和频道）里搜正文和文件名（`ILIKE '%词%'`，中文不用分词），
