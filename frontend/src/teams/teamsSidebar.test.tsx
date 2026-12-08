@@ -112,6 +112,9 @@ describe('desktop teams app', () => {
     fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: '新建频道' })).toBeInTheDocument()
+    // 管理员只有「管理团队」，没有去同一页的「成员」；「管理团队」排第一
+    expect(within(menu).queryByRole('menuitem', { name: '成员' })).not.toBeInTheDocument()
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName('管理团队')
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理团队' }))
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/t/t1/manage'))
   })

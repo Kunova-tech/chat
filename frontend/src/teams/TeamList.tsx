@@ -133,8 +133,9 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
 }
 
 /**
- * 两种 ⋯ 菜单要的几样判断：自己给频道排过顺序时多一项「频道按名字排」，管理员多一项「管理团队」。
- * 管理员点「成员」直接去管理团队（那里就是成员表，能加人移人），不再有两处一样的页面
+ * 两种 ⋯ 菜单要的几样判断：自己给频道排过顺序时多一项「频道按名字排」。
+ * 第一项：管理员是「管理团队」（成员表、改名、删团队都在那里），别人是「成员」（只能看）。
+ * 两项去的地方对管理员来说一样，所以只放一项
  */
 function useTeamActionRules(team: Team) {
   const me = useMe().data
@@ -145,7 +146,6 @@ function useTeamActionRules(team: Team) {
     manual,
     clearOrder: channelOrder.clear,
     isAdmin: me?.role === 'superadmin',
-    membersPath: me?.role === 'superadmin' ? `/t/${team.id}/manage` : `/t/${team.id}/members`,
   }
 }
 
@@ -165,18 +165,12 @@ function TeamMenu({
   const navigate = useNavigate()
   const rules = useTeamActionRules(team)
   const items: ConvoMenuItem[] = [
-    { key: 'members', label: t('teams.nav.members'), icon: <UsersIcon />, onSelect: () => navigate(rules.membersPath) },
+    rules.isAdmin
+      ? { key: 'manage', label: t('mobile.teams.manage'), icon: <ShieldIcon />, onSelect: () => navigate(`/t/${team.id}/manage`) }
+      : { key: 'members', label: t('teams.nav.members'), icon: <UsersIcon />, onSelect: () => navigate(`/t/${team.id}/members`) },
   ]
   if (rules.canCreate) items.push({ key: 'channel', label: t('chat.newChannel'), icon: <PlusIcon />, onSelect: onNewChannel })
   if (rules.manual) items.push({ key: 'sort', label: t('mobile.teams.sortByName'), icon: <UndoIcon />, onSelect: rules.clearOrder })
-  if (rules.isAdmin) {
-    items.push({
-      key: 'manage',
-      label: t('mobile.teams.manage'),
-      icon: <ShieldIcon />,
-      onSelect: () => navigate(`/t/${team.id}/manage`),
-    })
-  }
   return <ConvoMenu x={at.x} y={at.y} alignRight label={t('mobile.teams.actions', { name: team.name })} items={items} onClose={onClose} />
 }
 
@@ -199,10 +193,17 @@ function TeamActions({
     <Sheet open={open} onClose={onClose} side="bottom" label={label}>
       <p className="sheet-title name-clip">{team.name}</p>
       <div className="me-list">
-        <Link to={rules.membersPath} className="me-row" onClick={onClose}>
-          <UsersIcon />
-          {t('teams.nav.members')}
-        </Link>
+        {rules.isAdmin ? (
+          <Link to={`/t/${team.id}/manage`} className="me-row" onClick={onClose}>
+            <ShieldIcon />
+            {t('mobile.teams.manage')}
+          </Link>
+        ) : (
+          <Link to={`/t/${team.id}/members`} className="me-row" onClick={onClose}>
+            <UsersIcon />
+            {t('teams.nav.members')}
+          </Link>
+        )}
         {rules.canCreate && (
           <button type="button" className="me-row" onClick={onNewChannel}>
             <PlusIcon />
@@ -221,12 +222,6 @@ function TeamActions({
             <UndoIcon />
             {t('mobile.teams.sortByName')}
           </button>
-        )}
-        {rules.isAdmin && (
-          <Link to={`/t/${team.id}/manage`} className="me-row" onClick={onClose}>
-            <ShieldIcon />
-            {t('mobile.teams.manage')}
-          </Link>
         )}
       </div>
     </Sheet>
