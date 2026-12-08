@@ -108,6 +108,19 @@ function backend(chats: Conversation[], messages: Message[] = [], presence: Reco
     if (url === '/api/presence/u2/last-seen') {
       return { status: 200, body: { lastSeenAt: new Date(Date.now() - 5.5 * 60_000).toISOString() } }
     }
+    if (url === '/api/calendar/availability/u2') {
+      return {
+        status: 200,
+        body: {
+          timeZone: null,
+          workDays: [1, 2, 3, 4, 5],
+          workStart: '09:00',
+          workEnd: '18:00',
+          busyUntil: null,
+          nextBusyAt: null,
+        },
+      }
+    }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
@@ -165,6 +178,14 @@ describe('profile cards and group info', () => {
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
     const card = await screen.findByRole('dialog')
     expect(await within(card).findByText('最后在线：5 分钟前')).toBeInTheDocument()
+  })
+
+  it('availability: the card shows free / busy and work hours like Teams', async () => {
+    renderAt('/chat/c/c1', backend([chat({})], [], { u2: 'online' }))
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    expect(await within(card).findByText('今天都空闲')).toBeInTheDocument()
+    expect(within(card).getByText('工作时间：周一至周五 09:00–18:00')).toBeInTheDocument()
   })
 
   it('away: group info lists who is away', async () => {
