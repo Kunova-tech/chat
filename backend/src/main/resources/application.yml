@@ -73,6 +73,10 @@ chat:
     allowed-origins: ${WS_ALLOWED_ORIGINS:}
   mail:
     from: ${MAIL_FROM:Chat <no-reply@localhost>}
+  messages:
+    # 消息发出后多久内还能编辑、撤回（按服务器时间，过了回 409）。写法如 24h、30m、2d；设成 0 表示不限时
+    edit-window: ${CHAT_EDIT_WINDOW:24h}
+    recall-window: ${CHAT_RECALL_WINDOW:24h}
   privacy:
     # 隐私政策改版时改这里，所有人下次打开会被要求重新同意
     policy-version: "2026-12-05.2"

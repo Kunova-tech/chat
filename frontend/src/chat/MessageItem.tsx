@@ -17,10 +17,9 @@ import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ReplyIcon } from '../ui/icons'
-import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
+import { editedTime, fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
@@ -31,7 +30,9 @@ import { stickerLabel } from './stickerText'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
-import { edit, recall, toggleReaction } from './sync'
+import { EmojiText } from './EmojiImg'
+import { edit, toggleReaction } from './sync'
+import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 
@@ -153,7 +154,7 @@ export function Quote({ conversationId, replyToId, preview, members }: {
       </span>
       <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
         {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
-        {deleted ? t('chat.quoteDeleted') : body}
+        {deleted ? t('chat.quoteDeleted') : <EmojiText text={body} />}
       </span>
     </button>
   )
@@ -173,9 +174,9 @@ function ForwardedFrom({ senderId, members, meId }: { senderId: string; members:
   return <span className="msg-forwarded">{t('chat.forwardedFrom', { name })}</span>
 }
 
-/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens） */
+/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens）；表情换成图片，所有设备一样 */
 export function MessageText({ body, tokens }: { body: string; tokens: Token[] }) {
-  if (tokens.length === 0) return <>{body}</>
+  if (tokens.length === 0) return <EmojiText text={body} />
   const sorted = [...tokens].sort((a, b) => b.text.length - a.text.length)
   const parts: ReactNode[] = []
   let i = 0
@@ -183,7 +184,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   while (i < body.length) {
     const hit = body[i] === '@' ? sorted.find((tk) => body.startsWith(tk.text, i)) : undefined
     if (hit) {
-      if (plain) parts.push(plain)
+      if (plain) parts.push(<EmojiText key={`t${i}`} text={plain} />)
       plain = ''
       parts.push(
         <span key={i} className={`mention${hit.me ? ' is-me' : ''}`}>
@@ -196,7 +197,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
       i++
     }
   }
-  if (plain) parts.push(plain)
+  if (plain) parts.push(<EmojiText key="end" text={plain} />)
   return <>{parts}</>
 }
 
@@ -310,7 +311,7 @@ export function MessageItem({
   const deleted = m.deletedAt !== null
   const [editing, setEditing] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [confirmRecall, setConfirmRecall] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -376,7 +377,7 @@ export function MessageItem({
       onSheetClose={() => setSheet(false)}
       onReact={react}
       onEdit={() => setEditing(true)}
-      onRecall={() => setConfirmRecall(true)}
+      onDelete={() => setConfirmDelete(true)}
     />
   )
 
@@ -439,40 +440,23 @@ export function MessageItem({
           <>
             {m.sticker && <StickerMessage sticker={m.sticker} />}
             {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
+            {/* 悬停看编辑时间；手机没有悬停，长按的面板顶部也写着 */}
             {m.editedAt && (
-              <span className="msg-edited" title={fullTime(m.editedAt, i18n.language)}>
+              <time
+                className="msg-edited"
+                dateTime={m.editedAt}
+                title={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
+                aria-label={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
+              >
                 {t('chat.edited')}
-              </span>
+              </time>
             )}
             <AttachmentList attachments={m.attachments ?? []} />
           </>
         )}
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
-      <Dialog
-        open={confirmRecall}
-        title={t('chat.recallTitle')}
-        onClose={() => setConfirmRecall(false)}
-        actions={
-          <>
-            <Button variant="quiet" onClick={() => setConfirmRecall(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              busy={busy}
-              onClick={async () => {
-                if (await run(() => recall(m))) setConfirmRecall(false)
-              }}
-            >
-              {t('chat.recallConfirm')}
-            </Button>
-          </>
-        }
-      >
-        <p className="dialog-text">{t('chat.recallBody')}</p>
-        <ErrorNotice error={error} />
-      </Dialog>
+      <DeleteMessageDialog message={m} mine={mine} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
     </>
   )
 }
@@ -501,8 +485,12 @@ function EditBox({
 
   useEffect(() => {
     const el = ref.current
-    el?.focus()
-    el?.setSelectionRange(el.value.length, el.value.length)
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+    // 编辑最下面那条时，编辑框比原来的气泡高，下半截（保存、取消）会藏在输入框后面：把整个编辑框滚进来。
+    // 只让输入框获得焦点时浏览器只滚到输入框露出来为止，按钮还是看不到
+    el.closest('.msg-edit')?.scrollIntoView?.({ block: 'nearest' })
   }, [])
 
   const save = async () => {

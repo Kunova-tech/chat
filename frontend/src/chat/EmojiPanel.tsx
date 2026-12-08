@@ -4,7 +4,7 @@ import { SearchIcon } from '../ui/icons'
 import {
   EMOJI_CATEGORIES, emojiName, searchEmoji, useEmojiSet, type EmojiCategory, type EmojiInfo, type EmojiSet,
 } from './emoji'
-import { SPRITE_SHOW_PX, spriteLoader, useEmojiSprites, type SpriteLoader } from './emojiSprites'
+import { Emoji } from './EmojiImg'
 import { useRecentEmoji } from './recentEmoji'
 
 type Section = 'recent' | EmojiCategory
@@ -58,19 +58,6 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
     ],
     [set, recent],
   )
-
-  // 拼图：先画「最近用过」和正在看的分类，再在后台把剩下的画完；搜索时先画搜到的
-  const sprites = spriteLoader(set)
-  useEffect(() => {
-    if (!sprites) return
-    sprites.want(Array.from({ length: sprites.count }, (_, i) => i))
-    sprites.want(sprites.spritesOf(recent))
-  }, [sprites, recent])
-  useEffect(() => {
-    if (!sprites) return
-    const list = results ? results.map((r) => r.emoji) : sections.find((s) => s.key === active)?.list
-    if (list) sprites.want(sprites.spritesOf(list.slice(0, 120)))
-  }, [sprites, active, results, sections])
 
   // 跳到某个分类时滚动会触发 spy，滚完之前别让它把高亮改回别的
   const jumping = useRef(false)
@@ -129,7 +116,6 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
       <div ref={body} className="emoji-body" onScroll={spy}>
         <EmojiGrid
           set={set}
-          sprites={sprites}
           sections={sections}
           results={results}
           language={i18n.language}
@@ -148,7 +134,7 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
             disabled={!set && key !== 'recent'}
             onClick={() => jump(key)}
           >
-            {ICONS[key]}
+            <Emoji emoji={ICONS[key]} />
           </button>
         ))}
       </div>
@@ -156,10 +142,8 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
   )
 }
 
-
 interface GridProps {
   set: EmojiSet | null
-  sprites: SpriteLoader | null
   language: string
   isPressed?: (emoji: string) => boolean
   onPick: (emoji: string) => void
@@ -185,31 +169,9 @@ const EmojiGrid = memo(function EmojiGrid({ sections, results, ...grid }: GridPr
   return sections.map((s) => <EmojiSection key={s.key} section={s.key} label={t(`emoji.cat.${s.key}`)} list={s.list} {...grid} />)
 })
 
-/** 一个分类。只在它用到的拼图画好时重画，别的分类的拼图画好不碰它 */
-const EmojiSection = memo(function EmojiSection({ section, label, list, set, sprites, language, isPressed, onPick }:
+/** 一个分类 */
+const EmojiSection = memo(function EmojiSection({ section, label, list, set, language, isPressed, onPick }:
   GridProps & { section?: Section; label: string; list: string[] }) {
-  const used = useMemo(() => sprites?.spritesOf(list) ?? [], [sprites, list])
-  // 用到的拼图有哪些画好了，拼成一个字符串：没变就不重画
-  const ready = useEmojiSprites((s) => (s.failed ? 'failed' : used.map((i) => s.urls[i] ?? '').join(' ')))
-  const { urls } = useEmojiSprites.getState()
-
-  const face = (emoji: string) => {
-    const at = ready === 'failed' ? undefined : sprites?.position(emoji)
-    if (!at) return emoji
-    const url = urls[at.sprite]
-    if (!url) return <span className="emoji-loading" aria-hidden="true" />
-    return (
-      <span
-        className="emoji-sprite"
-        aria-hidden="true"
-        style={{
-          backgroundImage: `url(${url})`,
-          backgroundPosition: `${-at.col * SPRITE_SHOW_PX}px ${-at.row * SPRITE_SHOW_PX}px`,
-        }}
-      />
-    )
-  }
-
   return (
     <section data-section={section} aria-label={label}>
       <h3 className="emoji-heading">{label}</h3>
@@ -224,7 +186,7 @@ const EmojiSection = memo(function EmojiSection({ section, label, list, set, spr
             aria-pressed={isPressed ? isPressed(emoji) : undefined}
             onClick={() => onPick(emoji)}
           >
-            {face(emoji)}
+            <Emoji emoji={emoji} />
           </button>
         ))}
       </div>

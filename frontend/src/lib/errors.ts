@@ -26,6 +26,8 @@ const KNOWN = new Set([
   'not_author',
   'message_not_found',
   'message_deleted',
+  'edit_expired',
+  'recall_expired',
   'too_many_pins',
   'recipient_inactive',
   'cannot_forward',

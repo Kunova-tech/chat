@@ -47,4 +47,8 @@ final class ActivityDtos {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record ReadChanged(List<UUID> ids, Boolean all, long unreadCount) {
     }
+
+    /** activity.removed 的 data：自己只对自己删掉了消息、清空了聊天记录，这几条动态跟着没了 */
+    record Removed(List<UUID> ids, long unreadCount) {
+    }
 }

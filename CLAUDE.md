@@ -29,6 +29,8 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
   PWA 的 PNG 图标由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
+  表情显示成自己的图片（所有设备一样）：`public/emoji/<码位>.webp` 和清单 `chat/emojiImages.ts` 由 `scripts/make-fluent-emoji.mjs` 从 Fluent Emoji 和 flag-icons 生成（用法在脚本开头）；
+  界面里显示表情用 `chat/EmojiImg.tsx` 的 `Emoji` / `EmojiText`，不要直接写表情字符。测试里看表情文字用 `test/emojiText.ts` 的 `seenText`。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
 - 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`

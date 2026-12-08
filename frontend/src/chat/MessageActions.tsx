@@ -7,10 +7,13 @@ import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessage
 import { QUICK_EMOJI, type Message } from '../api/types'
 import { copyText } from '../lib/clipboard'
 import { errorMessage } from '../lib/errors'
+import { passed } from '../lib/serverClock'
 import { MoreIcon, PlusIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
+import { editedTime } from './messageFormat'
 import { startReply } from './replyDraft'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
@@ -28,7 +31,8 @@ interface Props {
   onSheetClose: () => void
   onReact: (emoji: string) => void
   onEdit: () => void
-  onRecall: () => void
+  /** 「删除」：弹窗里选为所有人撤回（还能撤回时）或只对我删除 */
+  onDelete: () => void
 }
 
 /**
@@ -37,7 +41,7 @@ interface Props {
  */
 export function MessageActions(props: Props) {
   const { message: m, meId, phone, sheetOpen, onSheetClose } = props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [picker, setPicker] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
@@ -78,7 +82,7 @@ export function MessageActions(props: Props) {
               aria-pressed={mineReacted(emoji)}
               onClick={() => onReact(emoji)}
             >
-              {emoji}
+              <Emoji emoji={emoji} />
             </button>
           ))}
           <div className="msg-tool-wrap">
@@ -139,6 +143,7 @@ export function MessageActions(props: Props) {
       {phone && sheetOpen && (
         <ActionSheet
           title={t('chat.messageActions')}
+          edited={m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : null}
           items={items}
           isPressed={mineReacted}
           onReact={onReact}
@@ -170,7 +175,7 @@ export function MessageActions(props: Props) {
 function useActionItems(props: Props, setNote: (text: string) => void, openForward: () => void): ConvoMenuItem[] {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const { message: m, mine, canReply, onEdit, onRecall } = props
+  const { message: m, mine, canReply, onEdit, onDelete } = props
   // 只读缓存里的置顶（横幅负责拉）：这条已经置顶就给「取消置顶」；满 3 条时点置顶只给提示
   const pins = usePinnedMessages(m.conversationId, false)
   const pinned = pins.some((p) => p.messageId === m.id)
@@ -221,14 +226,21 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
   // 自己的消息不算未读（服务器的未读数跳过自己发的），标了也没有变化，所以不给
   if (!mine) items.push({ key: 'unread', label: t('chat.markUnread'), onSelect: () => void markAsUnread() })
   // 只有附件、没有文字的消息没什么可编辑的
-  if (mine && m.body !== '') items.push({ key: 'edit', label: t('chat.edit'), onSelect: onEdit })
-  if (mine) items.push({ key: 'recall', label: t('chat.recall'), danger: true, onSelect: onRecall })
+  // 发出超过时限（默认 24 小时，按服务器时间）就不能再编辑、撤回；卡在边上时服务器回 409，由调用的地方提示
+  if (mine && m.body !== '' && !passed(m.editableUntil)) items.push({ key: 'edit', label: t('chat.edit'), onSelect: onEdit })
+  // 删除：谁的消息都能只对自己删；自己的、还能撤回的，弹窗里还能选为所有人撤回（DeleteMessageDialog）
+  items.push({ key: 'delete', label: t('chat.delete'), danger: true, onSelect: onDelete })
   return items
 }
 
-/** 手机上长按弹出的底部面板：上面一排常用表情，下面是文字菜单。用原生 <dialog>，自带焦点限制和 Esc */
-function ActionSheet({ title, items, isPressed, onReact, onClose }: {
+/**
+ * 手机上长按弹出的底部面板：编辑过的消息最上面一行灰字写编辑时间（手机没有悬停），然后一排常用表情，下面是文字菜单。
+ * 用原生 <dialog>，自带焦点限制和 Esc
+ */
+function ActionSheet({ title, edited, items, isPressed, onReact, onClose }: {
   title: string
+  /** 「编辑于 今天 20:25」；没编辑过是 null */
+  edited: string | null
   items: ConvoMenuItem[]
   isPressed: (emoji: string) => boolean
   onReact: (emoji: string) => void
@@ -267,6 +279,7 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
         }
       }}
     >
+      {edited && <p className="msg-sheet-edited">{edited}</p>}
       <div className="msg-sheet-emoji">
         {QUICK_EMOJI.map((emoji) => (
           <button
@@ -276,7 +289,7 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
             aria-pressed={isPressed(emoji)}
             onClick={() => done(() => onReact(emoji))}
           >
-            {emoji}
+            <Emoji emoji={emoji} />
           </button>
         ))}
         <button type="button" aria-label={t('chat.react')} aria-expanded={all} onClick={() => setAll((v) => !v)}>

@@ -76,6 +76,34 @@ describe('message store', () => {
     expect(useMessageStore.getState().byConversation.conv.syncSeq).toBe(6)
   })
 
+  it('delete for me: a hidden message is gone and stays gone when a newer version is pushed', () => {
+    const store = useMessageStore.getState()
+    store.merge('conv', [msg(1), msg(2)], { loaded: true, syncSeq: 2 })
+    store.hide('conv', ['m1'])
+    expect(seqs()).toEqual([2])
+    // 别人给它点了表情：推来的新版本也不收
+    store.merge('conv', [msg(1, 'c1', { updatedSeq: 3, reactions: [{ emoji: '👍', userIds: ['u2'] }] })])
+    expect(seqs()).toEqual([2])
+  })
+
+  it('clear history: everything up to the cleared seq is gone, newer messages still come in', () => {
+    const store = useMessageStore.getState()
+    store.merge('conv', [msg(1), msg(2), msg(3)], { loaded: true, hasOlder: true, syncSeq: 3 })
+    store.clearUpTo('conv', 3)
+    expect(seqs()).toEqual([])
+    expect(useMessageStore.getState().byConversation.conv.hasOlder).toBe(false)
+    store.merge('conv', [msg(2, 'c2', { updatedSeq: 4 }), msg(5)])
+    expect(seqs()).toEqual([5])
+    // 只往前走
+    store.clearUpTo('conv', 1)
+    expect(useMessageStore.getState().byConversation.conv.clearedSeq).toBe(3)
+  })
+
+  it('the first page brings the cleared position with it', () => {
+    useMessageStore.getState().merge('conv', [msg(1), msg(4)], { loaded: true, syncSeq: 4, clearedSeq: 2 })
+    expect(seqs()).toEqual([4])
+  })
+
   it('decides what to do with a numbered event', () => {
     expect(syncStep(5, 6)).toBe('advance')
     expect(syncStep(6, 6)).toBe('applied') // 新回复和它的原消息共用一个号

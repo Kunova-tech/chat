@@ -254,7 +254,8 @@
 }
 
 .msg-loading,
-.msg-loading-older {
+.msg-loading-older,
+.msg-cleared {
   padding: 16px 0;
   text-align: center;
   font-size: var(--text-sm);
@@ -1062,35 +1063,11 @@
   cursor: pointer;
 }
 
-/* 拼图里的一格（emojiSprites.ts：每行 8 个，每格显示 28px） */
-.emoji-sprite {
-  display: block;
+/* 面板里的表情图片大一点 */
+.emoji-cell .emoji {
   width: 28px;
   height: 28px;
-  background-repeat: no-repeat;
-  background-size: calc(8 * 28px) auto;
-}
-
-/* 拼图还没画好：一个会闪的灰点 */
-.emoji-loading {
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  animation: emoji-loading 1.2s ease-in-out infinite;
-}
-
-@keyframes emoji-loading {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .emoji-loading {
-    animation: none;
-  }
+  vertical-align: middle;
 }
 
 .emoji-cell:focus-visible {
@@ -1204,6 +1181,14 @@
     transform: translateY(24px);
     opacity: 0;
   }
+}
+
+/* 编辑过的消息：面板最上面一行灰字「编辑于 …」 */
+.msg-sheet-edited {
+  margin: 0 4px 8px;
+  font-size: var(--text-xs);
+  color: var(--slate);
+  text-align: center;
 }
 
 .msg-sheet-emoji {
@@ -1327,10 +1312,12 @@
   box-shadow: inset 3px 0 0 var(--violet);
 }
 
+/* 「已编辑」小字跟在正文最后一行后面；不用全角括号（括号自带半个字的空白，看着和正文断开），整段不拆行，放不下就整体换到下一行 */
 .msg-edited {
   margin-left: 6px;
   font-size: var(--text-xs);
   color: var(--slate);
+  white-space: nowrap;
 }
 
 /* 撤回的消息只留一个虚线框 */
@@ -3525,6 +3512,10 @@ a.activity-item:hover {
   margin-left: -4px;
 }
 
+.composer-snip {
+  margin-left: -4px;
+}
+
 .dialog.camera-dialog {
   width: min(720px, calc(100vw - 32px));
 }
@@ -3668,6 +3659,154 @@ a.activity-item:hover {
 
 .camera-switch {
   justify-self: end;
+}
+
+/* ---- 图片标注编辑器（snip/ImageEditor.tsx）：输入框里的图片附件点「编辑」打开 ---- */
+
+.dialog.image-editor-dialog {
+  width: min(1080px, calc(100vw - 32px));
+  --editor-h: min(64vh, 680px);
+}
+
+.image-editor-dialog .dialog-title {
+  margin-bottom: 10px;
+}
+
+.image-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+
+.image-editor-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.image-editor-history {
+  margin-left: auto;
+}
+
+.image-editor-tools .icon-button {
+  width: 36px;
+  height: 36px;
+}
+
+.image-editor-tools .icon-button[aria-pressed='true'] {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.image-editor-tools .icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+/* 三档粗细：圆点由小到大 */
+.image-editor-size span {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.image-editor-size.is-small span {
+  width: 5px;
+  height: 5px;
+}
+
+.image-editor-size.is-medium span {
+  width: 9px;
+  height: 9px;
+}
+
+.image-editor-size.is-large span {
+  width: 14px;
+  height: 14px;
+}
+
+.image-editor-swatch {
+  width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.image-editor-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* 画布区：棋盘格底（透明图也看得出边），图完整放进去 */
+.image-editor-stage {
+  display: grid;
+  place-items: center;
+  height: var(--editor-h);
+  overflow: hidden;
+  border-radius: 12px;
+  background: repeating-conic-gradient(rgb(128 128 128 / 0.18) 0 25%, transparent 0 50%) 0 0 / 20px 20px, #1b1f2a;
+}
+
+.image-editor-canvas {
+  position: relative;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.image-editor-canvas canvas {
+  display: block;
+  max-width: 100%;
+  max-height: var(--editor-h);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.image-editor-canvas canvas.is-text {
+  cursor: text;
+}
+
+/* 图上正在写的字：透明底，字的大小、颜色和画上去以后一样 */
+.image-editor-text {
+  position: absolute;
+  min-width: 2ch;
+  max-width: calc(100% - 4px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed rgb(255 255 255 / 0.8);
+  outline: 1px dashed rgb(0 0 0 / 0.5);
+  background: transparent;
+  font-weight: 600;
+  white-space: pre;
+  resize: none;
+}
+
+.image-editor-text::placeholder {
+  color: rgb(255 255 255 / 0.6);
+}
+
+.image-editor-problem {
+  padding: 24px;
+  color: #fff;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.image-editor-hint {
+  margin: 8px 0 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.image-editor-hint[role='alert'] {
+  color: var(--danger);
 }
 
 /* 消息里的视频 */

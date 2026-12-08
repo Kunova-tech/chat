@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
+import { ApiError } from '../api/client'
 import type { Message } from '../api/types'
 import i18n from '../i18n'
 import { copyText } from '../lib/clipboard'
@@ -9,10 +10,15 @@ import { stubViewport } from '../test/media'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
-import { recall, toggleReaction } from './sync'
+import { hideForMe, recall, toggleReaction } from './sync'
 
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
-vi.mock('./sync', () => ({ toggleReaction: vi.fn(async () => {}), edit: vi.fn(async () => {}), recall: vi.fn(async () => {}) }))
+vi.mock('./sync', () => ({
+  toggleReaction: vi.fn(async () => {}),
+  edit: vi.fn(async () => {}),
+  recall: vi.fn(async () => {}),
+  hideForMe: vi.fn(async () => {}),
+}))
 
 // jsdom 没有 showModal：补一个，行为和浏览器一样（加 open、关的时候发 close 事件、焦点回到打开前的元素）
 const opener = new WeakMap<HTMLDialogElement, Element | null>()
@@ -104,16 +110,16 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(toggleReaction).toHaveBeenCalledWith(m, '🎉', 'u1')
   })
 
-  it('menu items: my own text message has reply, copy, edit and recall in that order', () => {
+  it('menu items: my own text message has reply, copy, edit and delete in that order', () => {
     show(message())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '撤回'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
   })
 
-  it('menu items: someone else’s message has no edit or recall', () => {
+  it('menu items: someone else’s message has no edit, but can still be deleted (for me)', () => {
     show(message({ senderId: 'u2' }))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '删除'])
   })
 
   it('menu items: attachment only has no copy and no edit', () => {
@@ -124,13 +130,13 @@ describe('message actions: desktop toolbar and menu', () => {
       }),
     )
     openMenu()
-    expect(menuNames()).toEqual(['回复', '转发', '置顶到聊天顶部', '撤回'])
+    expect(menuNames()).toEqual(['回复', '转发', '置顶到聊天顶部', '删除'])
   })
 
   it('menu items: no reply when replying is not possible', () => {
     show(message({ senderId: 'u2' }), false)
     openMenu()
-    expect(menuNames()).toEqual(['复制', '转发', '标为未读'])
+    expect(menuNames()).toEqual(['复制', '转发', '标为未读', '删除'])
   })
 
   it('reply: starts a reply to this message', () => {
@@ -149,15 +155,63 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(await screen.findByText('已复制')).toBeInTheDocument()
   })
 
-  it('recall: still asks first, then recalls', async () => {
+  it('delete my own message: asks first, can recall for everyone', async () => {
     const m = message()
     show(m)
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: '撤回' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
     expect(recall).not.toHaveBeenCalled()
-    const box = await screen.findByRole('dialog', { name: '撤回这条消息？' })
-    fireEvent.click(within(box).getByRole('button', { name: '撤回' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    fireEvent.click(within(box).getByRole('button', { name: '为所有人撤回' }))
     await waitFor(() => expect(recall).toHaveBeenCalledWith(m))
+    expect(hideForMe).not.toHaveBeenCalled()
+  })
+
+  it('delete my own message: or only for me', async () => {
+    const m = message()
+    show(m)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    fireEvent.click(within(box).getByRole('button', { name: '只对我删除' }))
+    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith(m))
+    expect(recall).not.toHaveBeenCalled()
+  })
+
+  it('delete my own message past the recall deadline: only for me, no recall button', async () => {
+    const m = message({ recallableUntil: new Date(Date.now() - 60_000).toISOString() })
+    show(m)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    expect(within(box).queryByRole('button', { name: '为所有人撤回' })).not.toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith(m))
+    expect(recall).not.toHaveBeenCalled()
+  })
+
+  it('recall rejected with 409 recall_expired (stuck right at the deadline): the dialog stays and says why', async () => {
+    vi.mocked(recall).mockRejectedValueOnce(new ApiError(409, 'recall_expired'))
+    const m = message({ recallableUntil: new Date(Date.now() + 60_000).toISOString() })
+    show(m)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    fireEvent.click(within(box).getByRole('button', { name: '为所有人撤回' }))
+    expect(await within(box).findByText('消息发出超过 24 小时，不能再撤回了。')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '删除这条消息？' })).toBeInTheDocument()
+  })
+
+  it('delete someone else’s message: only for me, no recall button', async () => {
+    const m = message({ senderId: 'u2' })
+    show(m)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    expect(within(box).queryByRole('button', { name: '为所有人撤回' })).not.toBeInTheDocument()
+    expect(within(box).getByText(/其他人仍能看到/)).toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith(m))
   })
 
   it('keyboard: arrows move through the menu, Esc closes it and focus goes back to the more button', () => {
@@ -177,6 +231,39 @@ describe('message actions: desktop toolbar and menu', () => {
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
     fireEvent.click(screen.getByRole('button', { name: '🎉' }))
     expect(screen.getByRole('button', { name: '加表情' })).toHaveFocus()
+  })
+
+  it('edited: a small 已编辑 right after the text, hover says when', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
+    try {
+      show(message({ editedAt: new Date(2026, 11, 7, 20, 25).toISOString() }))
+      const label = screen.getByText('已编辑')
+      expect(label.tagName).toBe('TIME')
+      expect(label).toHaveClass('msg-edited')
+      expect(label).toHaveAttribute('title', '编辑于 昨天 20:25')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('edit: the whole edit box (with save and cancel) is scrolled into view, not just the text box', () => {
+    const scrolled: Element[] = []
+    const scroll = vi.fn(function (this: Element) {
+      scrolled.push(this)
+    })
+    window.HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      show(message())
+      openMenu()
+      fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+      const box = screen.getByRole('textbox', { name: '编辑' })
+      expect(box).toHaveFocus()
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      expect(scrolled).toContain(box.closest('.msg-edit'))
+    } finally {
+      delete (window.HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+    }
   })
 
   it('keyboard: Esc closes the full emoji panel too', () => {
@@ -249,7 +336,17 @@ describe('message actions: phone', () => {
     act(() => void vi.advanceTimersByTime(2))
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
     expect(within(sheet).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
-    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '撤回'])
+    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
+    expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
+  })
+
+  it('sheet: an edited message shows when it was edited at the top (no hover on a phone)', () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
+    show(message({ editedAt: new Date(2026, 11, 8, 20, 25).toISOString() }))
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const sheet = screen.getByRole('dialog', { name: '消息操作' })
+    expect(within(sheet).getByText('编辑于 今天 20:25')).toBeInTheDocument()
   })
 
   it('moving more than 10px (scrolling) cancels the long press', () => {
@@ -300,7 +397,7 @@ describe('message actions: phone', () => {
     expect(body()).toHaveFocus()
   })
 
-  it('sheet: edit opens the edit box and recall asks first', () => {
+  it('sheet: edit opens the edit box and delete asks first', () => {
     show(message())
     fireEvent.touchStart(body(), touch(1, 1))
     act(() => void vi.advanceTimersByTime(450))
@@ -310,9 +407,9 @@ describe('message actions: phone', () => {
 
     fireEvent.touchStart(body(), touch(1, 1))
     act(() => void vi.advanceTimersByTime(450))
-    fireEvent.click(within(screen.getByRole('dialog', { name: '消息操作' })).getByRole('menuitem', { name: '撤回' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '消息操作' })).getByRole('menuitem', { name: '删除' }))
     expect(recall).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog', { name: '撤回这条消息？' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '删除这条消息？' })).toBeInTheDocument()
   })
 
   it('sheet: the full emoji group marks reactions I already added', () => {

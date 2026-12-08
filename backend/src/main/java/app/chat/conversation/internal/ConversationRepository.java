@@ -23,7 +23,7 @@ class ConversationRepository implements ConversationAccess {
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
-                           UUID createdBy, UUID ownerId, List<UUID> adminIds, String managePolicy) {
+                           UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -39,6 +39,7 @@ class ConversationRepository implements ConversationAccess {
         }
     }
 
+    // 未读数和 @ 数不算自己删掉的消息（只对自己删除，V39）；清空时读到的位置已经推到清空的地方，不用另算
     private static final String SELECT = """
         SELECT c.id, c.team_id, c.type, c.name, c.topic, c.is_private, c.is_default, c.last_seq, c.last_message_at,
                m.user_id IS NOT NULL AS member,
@@ -48,17 +49,21 @@ class ConversationRepository implements ConversationAccess {
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
                      AND x.sender_id <> m.user_id AND x.deleted_at IS NULL
                      AND x.system_event IS NULL
-                     AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))) END AS unread_count,
+                     AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))
+                     AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                                     WHERE h.user_id = m.user_id AND h.message_id = x.id)) END AS unread_count,
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
                      AND x.sender_id <> m.user_id AND x.deleted_at IS NULL AND x.system_event IS NULL
                      AND (x.mentions_all OR EXISTS (
-                         SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
+                         SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))
+                     AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                                     WHERE h.user_id = m.user_id AND h.message_id = x.id)) END
                    AS mention_count,
                coalesce(m.pinned, false) AS pinned, m.pin_position,
                coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key,
-               c.created_by, c.owner_id, c.manage_policy,
+               c.created_by, coalesce(m.cleared_seq, 0) AS cleared_seq, c.owner_id, c.manage_policy,
                ARRAY(SELECT a.user_id FROM conversation_members a
                      WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids
         FROM conversations c
@@ -576,8 +581,22 @@ class ConversationRepository implements ConversationAccess {
             rs.getObject("recent_position", Double.class),
             rs.getString("icon_key"),
             rs.getObject("created_by", UUID.class),
+            rs.getLong("cleared_seq"),
             rs.getObject("owner_id", UUID.class),
             List.of((UUID[]) rs.getArray("admin_ids").getArray()),
             rs.getString("manage_policy"));
+    }
+
+    /** 清空聊天记录：清空到的位置推到 least(seq, last_seq)，只往前走。返回新的位置；没变返回空。 */
+    Optional<Long> clear(UUID conversationId, UUID userId, long seq) {
+        return jdbc.sql("""
+                UPDATE conversation_members m SET cleared_seq = least(:seq, c.last_seq)
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
+                  AND least(:seq, c.last_seq) > m.cleared_seq
+                RETURNING m.cleared_seq
+                """)
+            .param("c", conversationId).param("user", userId).param("seq", seq)
+            .query(Long.class).optional();
     }
 }

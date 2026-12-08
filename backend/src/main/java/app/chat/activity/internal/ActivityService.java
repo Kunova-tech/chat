@@ -111,6 +111,22 @@ class ActivityService {
         }
     }
 
+    /**
+     * 只对自己删掉了几条消息，或者清空了聊天记录到 clearedUpTo（MessagesHidden）：和这些消息有关的动态删掉，
+     * 推 activity.removed 给自己的所有设备。
+     */
+    @Transactional
+    void messagesHidden(UUID userId, UUID conversationId, List<UUID> messageIds, long clearedUpTo) {
+        var ids = new ArrayList<UUID>(repository.removeForMessages(userId, messageIds));
+        if (clearedUpTo > 0) {
+            ids.addAll(repository.removeInConversationUpTo(userId, conversationId, clearedUpTo));
+        }
+        if (!ids.isEmpty()) {
+            pusher.push(List.of(userId), RealtimeEvent.of("activity.removed", null, null,
+                new ActivityDtos.Removed(ids, unreadCount(userId))));
+        }
+    }
+
     /** 清理：超过 30 天的、每人超过 500 条的旧条目。返回删了几条。 */
     @Transactional
     int cleanup() {

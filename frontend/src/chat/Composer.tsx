@@ -1,4 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import {
+  Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
@@ -7,7 +9,7 @@ import type { Conversation, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
+  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
 } from '../ui/icons'
 import { CameraDialog } from './CameraDialog'
 import { useRecentStickers } from './recentStickers'
@@ -17,12 +19,19 @@ import { StickerManager } from './StickerManager'
 import { StickerPanel } from './StickerPanel'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
-import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
+import {
+  addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
+} from './attachmentDrafts'
+import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
+import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
+
+// 图片标注编辑器用到时才下载
+const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
@@ -83,6 +92,56 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
+  // 正在编辑的图片附件（草稿的 key 和原文件）
+  const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
+  const editDraft = (key: string) => {
+    const file = draftFile(key)
+    if (file) setEditing({ key, file })
+  }
+
+  // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
+  // 手机上没有截屏接口，不显示剪刀
+  const snipSupport = useMemo(() => captureSupport(), [])
+  const canSnip = snipSupport !== 'unsupported' && !mobile
+  const [shot, setShot] = useState<File | null>(null)
+  const [snipNotice, setSnipNotice] = useState<'insecure' | 'failed' | 'copied' | 'downloaded' | null>(null)
+  const snipping = useRef(false)
+  const takeScreenshot = async () => {
+    if (snipSupport === 'insecure') return setSnipNotice('insecure')
+    if (snipping.current) return
+    snipping.current = true
+    setSnipNotice(null)
+    try {
+      const file = await captureScreen(screenshotName(t('snip.filePrefix')))
+      if (file) setShot(file)
+    } catch {
+      setSnipNotice('failed')
+    } finally {
+      snipping.current = false
+    }
+  }
+  const takeScreenshotRef = useRef(takeScreenshot)
+  useEffect(() => {
+    takeScreenshotRef.current = takeScreenshot
+  })
+  useEffect(() => {
+    if (!canSnip) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'a') return
+      // 开着别的弹窗时不截
+      if (document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      void takeScreenshotRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canSnip])
+  // 「已复制」过几秒自己消失；打不开截图的原因留着，等用户点「知道了」
+  useEffect(() => {
+    if (snipNotice !== 'copied' && snipNotice !== 'downloaded') return
+    const timer = window.setTimeout(() => setSnipNotice(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [snipNotice])
 
   // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
   const [voiceSending, setVoiceSending] = useState(false)
@@ -122,7 +181,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }, [recording, mobile, cancelVoice])
 
   const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
-    || voice.problem !== null || failedVoice !== null
+    || voice.problem !== null || failedVoice !== null || snipNotice !== null
 
   const attach = (list: Iterable<File>) => {
     setFileNotice(addFiles(c.id, list))
@@ -339,9 +398,46 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       {files.length > 0 && (
         <ul className="composer-files" aria-label={t('chat.filesCount', { count: files.length })}>
           {files.map((f) => (
-            <FileChip key={f.key} draft={f} conversationId={c.id} />
+            <FileChip key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
           ))}
         </ul>
+      )}
+      {editing && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            file={editing.file}
+            onClose={() => {
+              setEditing(null)
+              ref.current?.focus()
+            }}
+            onDone={(edited) => {
+              setFileNotice(replaceDraftFile(c.id, editing.key, edited))
+              setEditing(null)
+              ref.current?.focus()
+            }}
+          />
+        </Suspense>
+      )}
+      {shot && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            file={shot}
+            screenshot
+            onClose={() => {
+              setShot(null)
+              ref.current?.focus()
+            }}
+            onDone={(file) => {
+              setShot(null)
+              attach([file])
+            }}
+            onCopied={(how) => {
+              setShot(null)
+              setSnipNotice(how)
+              ref.current?.focus()
+            }}
+          />
+        </Suspense>
       )}
       <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}`}>
         {recording && (
@@ -372,6 +468,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         >
           <CameraIcon />
         </button>
+        {canSnip && (
+          <button
+            type="button"
+            className="composer-attach composer-snip"
+            hidden={recording}
+            aria-label={t('snip.take')}
+            title={t('snip.takeTitle')}
+            onClick={() => void takeScreenshot()}
+          >
+            <ScissorsIcon />
+          </button>
+        )}
         <CameraDialog
           open={cameraOpen}
           onClose={() => {
@@ -509,6 +617,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             t('chat.voiceSending')
           ) : text.length > MAX - 500 ? (
             <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
+          ) : snipNotice ? (
+            <span className={snipNotice === 'insecure' || snipNotice === 'failed' ? 'composer-over voice-notice' : undefined} role="status">
+              {t(`snip.notice.${snipNotice}`)}
+              {(snipNotice === 'insecure' || snipNotice === 'failed') && (
+                <button type="button" className="link-button" onClick={() => setSnipNotice(null)}>
+                  {t('snip.noticeDismiss')}
+                </button>
+              )}
+            </span>
           ) : fileNotice ? (
             <span className="composer-over" role="status">
               {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
@@ -525,7 +642,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 }
 
 /** 输入框上方一个待发的附件：图片显示本地预览，其他显示文件图标；上传中有进度条 */
-function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conversationId: string }) {
+function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft; conversationId: string; onEdit: () => void }) {
   const { t, i18n } = useTranslation()
   const percent = Math.round(f.progress * 100)
   const meta =
@@ -545,6 +662,17 @@ function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conver
           {meta}
         </span>
       </span>
+      {isEditableImage(f.type) && f.previewUrl && (
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={t('snip.edit', { name: f.name })}
+          title={t('snip.edit', { name: f.name })}
+          onClick={onEdit}
+        >
+          <PencilIcon />
+        </button>
+      )}
       {f.status === 'failed' && (
         <button
           type="button"

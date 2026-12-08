@@ -46,6 +46,7 @@ import { DissolveGroupDialog, GroupInfoDialog } from './GroupInfoDialog'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel, canManageChannel } from './listRules'
 import { ChannelManageDialog, DeleteChannelDialog, type ChannelTab } from './ChannelManageDialog'
+import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
 import { PinnedBanner } from './PinnedBanner'
@@ -257,7 +258,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const navigate = useNavigate()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | 'clear' | null>(null)
   const meId = useMe().data?.id ?? ''
   const people = usePeopleMap(c.teamId)
   const roles = groupRoles(c, meId)
@@ -331,6 +332,10 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         }]
       : []),
     ...(c.type === 'group' && roles.canEdit ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
+    // 清空聊天记录（只对自己）：只有私聊和小群，频道是团队共用的地方不给
+    ...(!channel
+      ? [{ key: 'clear', label: t('chat.clearHistory'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('clear') }]
+      : []),
     ...(canLeave
       ? [{ key: 'leave', label: t('chat.leave'), icon: <DoorIcon />, danger: true, onSelect: () => setDialog('leave') }]
       : []),
@@ -414,6 +419,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {c.type === 'group' && <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />}
       {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}
       {c.type === 'group' && <DissolveGroupDialog conversation={c} open={dialog === 'dissolve'} onClose={() => setDialog(null)} />}
+      {!channel && <ClearHistoryDialog conversationId={c.id} open={dialog === 'clear'} onClose={() => setDialog(null)} />}
       <Dialog
         open={dialog === 'leave'}
         title={t('chat.leaveTitle', { name: title })}

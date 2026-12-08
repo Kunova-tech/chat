@@ -2,7 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import { EMOJI_CATEGORIES, emojiName, loadEmoji, searchEmoji } from './emoji'
+import { Emoji, EmojiText } from './EmojiImg'
+import { emojiKey, emojiSrc, splitEmoji } from './emojiImage'
 import { EmojiPanel } from './EmojiPanel'
+import { seenText } from '../test/emojiText'
 import { useRecentEmoji } from './recentEmoji'
 
 describe('emoji data', () => {
@@ -43,7 +46,7 @@ describe('EmojiPanel', () => {
     const onPick = vi.fn()
     render(<EmojiPanel onPick={onPick} isPressed={(e) => e === '🎉'} />)
     const recent = screen.getByRole('region', { name: '最近用过' })
-    expect(within(recent).getAllByRole('button').map((b) => b.textContent)).toEqual(['🎉', '👍'])
+    expect(within(recent).getAllByRole('button').map(seenText)).toEqual(['🎉', '👍'])
     expect(within(recent).getByRole('button', { name: '🎉' })).toHaveAttribute('aria-pressed', 'true')
 
     const animals = await screen.findByRole('region', { name: '动物和自然' })
@@ -66,7 +69,7 @@ describe('EmojiPanel', () => {
 
     fireEvent.change(search, { target: { value: '熊猫' } })
     const results = screen.getByRole('region', { name: '搜索结果' })
-    expect(within(results).getAllByRole('button').map((b) => b.textContent)).toEqual(['🐼'])
+    expect(within(results).getAllByRole('button').map(seenText)).toEqual(['🐼'])
     expect(screen.queryByRole('region', { name: '最近用过' })).toBeNull()
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(onPick).toHaveBeenCalledWith('🐼')
@@ -84,5 +87,38 @@ describe('EmojiPanel', () => {
     expect(list[0]).toBe('😃')
     expect(list.filter((e) => e === '😃')).toHaveLength(1)
     expect(JSON.parse(localStorage.getItem('chat:recent-emoji')!)[0]).toBe('😃')
+  })
+})
+
+describe('emoji images', () => {
+  it('names each picture after its code points, without FE0F; emoji without a picture stay text', () => {
+    expect(emojiKey('❤️')).toBe('2764')
+    expect(emojiSrc('❤️')).toBe('/emoji/2764.webp')
+    expect(emojiSrc('❤')).toBe('/emoji/2764.webp')
+    expect(emojiSrc('🇲🇾')).toBe('/emoji/1f1f2-1f1fe.webp')
+    expect(emojiSrc('🏳️‍🌈')).toBe('/emoji/1f3f3-200d-1f308.webp')
+    expect(emojiSrc('👨‍👩‍👧')).toBeNull() // 家庭没有图
+    expect(emojiSrc('a')).toBeNull()
+  })
+
+  it('splits text into words and pictures, keeping joined emoji and flags whole', () => {
+    expect(splitEmoji('没有表情')).toEqual(['没有表情'])
+    expect(splitEmoji('好的👍🏳️‍🌈谢谢🇲🇾')).toEqual(['好的', { emoji: '👍' }, { emoji: '🏳️‍🌈' }, '谢谢', { emoji: '🇲🇾' }])
+    // 家庭没有图，留在文字里
+    expect(splitEmoji('全家👨‍👩‍👧')).toEqual(['全家👨‍👩‍👧'])
+  })
+
+  it('shows a loading dot until the picture arrives, and falls back to text if it cannot load', () => {
+    const { container } = render(<p><EmojiText text="好的👍" /></p>)
+    const img = container.querySelector('img.emoji')!
+    expect(img).toHaveAttribute('alt', '👍')
+    expect(img).toHaveClass('is-loading')
+    fireEvent.load(img)
+    expect(img).not.toHaveClass('is-loading')
+    expect(seenText(container.firstElementChild)).toBe('好的👍')
+
+    const broken = render(<Emoji emoji="🎉" />)
+    fireEvent.error(broken.container.querySelector('img')!)
+    expect(broken.container.textContent).toBe('🎉')
   })
 })
