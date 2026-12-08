@@ -868,13 +868,18 @@
 /* 只在鼠标移上去、键盘聚焦（focus-visible）或它的菜单、表情面板开着时显示；点过一下留下的焦点不算 */
 .msg:hover .msg-tools,
 .msg:has(:focus-visible) .msg-tools,
-.msg:has(.msg-tool[aria-expanded='true']) .msg-tools,
-.msg.is-active .msg-tools {
+.msg:has(.msg-tool[aria-expanded='true']) .msg-tools {
   opacity: 1;
   pointer-events: auto;
 }
 
+/* 点一下消息让工具条留着（is-active）只给触屏用：有鼠标时点消息（比如选字）会让它一直挂着，再移到别的消息就出来两条 */
 @media (hover: none) {
+  .msg.is-active .msg-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   .msg:hover:not(.is-active, :has(:focus-visible)) .msg-tools {
     opacity: 0;
     pointer-events: none;

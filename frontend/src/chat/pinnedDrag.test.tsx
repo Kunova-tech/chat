@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Me } from '../api/types'
 import i18n from '../i18n'
 import { longPressPoint } from './longPress'
+import { keyboardDrag } from '../test/keyboardDrag'
 import { renderAt } from '../test/render'
 
 const me: Me = {
@@ -125,40 +126,18 @@ describe('pinned chats: order and menu', () => {
     expect(names()).toEqual(['王芳', '李娜', '赵六', '钱七', '孙八'])
   })
 
-  it('context menu on a pinned item moves it up, first/last are disabled', async () => {
-    const { fetchMock } = open()
-    const second = await screen.findByRole('link', { name: /李娜/ })
-    fireEvent.contextMenu(second, { clientX: 20, clientY: 20 })
-
-    const menu = await screen.findByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: '上移' })).toBeEnabled()
-    expect(within(menu).getByRole('menuitem', { name: '下移' })).toBeEnabled()
-    expect(within(menu).getByRole('menuitem', { name: '取消置顶' })).toBeEnabled()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '上移' }))
-
-    await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'p2', body: { pinned: true } }]))
-    await waitFor(() => expect(names().slice(0, 3)).toEqual(['李娜', '王芳', '赵六']))
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  })
-
-  it('moving down sends the id of the one it goes after', async () => {
-    const { fetchMock } = open()
-    fireEvent.contextMenu(await screen.findByRole('link', { name: /王芳/ }), { clientX: 20, clientY: 20 })
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '下移' }))
-
-    await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'p1', body: { pinned: true, afterId: 'p2' } }]))
-  })
-
-  it('the first item cannot move up and the last cannot move down', async () => {
+  it('context menu on a pinned item only has Unpin (no Move up / Move down: order by dragging)', async () => {
     open()
-    fireEvent.contextMenu(await screen.findByRole('link', { name: /王芳/ }), { clientX: 20, clientY: 20 })
-    expect(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '上移' })).toBeDisabled()
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-
-    fireEvent.contextMenu(screen.getByRole('link', { name: /赵六/ }), { clientX: 20, clientY: 20 })
+    fireEvent.contextMenu(await screen.findByRole('link', { name: /李娜/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: '下移' })).toBeDisabled()
-    expect(within(menu).getByRole('menuitem', { name: '上移' })).toBeEnabled()
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶'])
+  })
+
+  it('dragging a pinned item down sends the id of the one it goes after', async () => {
+    const { fetchMock } = open()
+    await keyboardDrag(await screen.findByRole('link', { name: /王芳/ }), 'ArrowDown', async () => {
+      await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'p1', body: { pinned: true, afterId: 'p2' } }]))
+    })
   })
 
   it('unpin from the menu', async () => {
@@ -169,30 +148,27 @@ describe('pinned chats: order and menu', () => {
     await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'p2', body: { pinned: false } }]))
   })
 
-  it('context menu on a recent item offers Pin, and moving it within Recent', async () => {
+  it('context menu on a recent item only offers Pin', async () => {
     const { fetchMock } = open()
     fireEvent.contextMenu(await screen.findByRole('link', { name: /钱七/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    // 钱七是「最近」的第一个：不能上移
-    expect(within(menu).getByRole('menuitem', { name: '上移' })).toBeDisabled()
-    expect(within(menu).getByRole('menuitem', { name: '下移' })).toBeEnabled()
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['置顶'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: '置顶' }))
 
     await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'r2', body: { pinned: true } }]))
     await waitFor(() => expect(names()).toEqual(['钱七', '王芳', '李娜', '赵六', '孙八']))
   })
 
-  it('moving a Recent item down saves the whole Recent order, and Sort by time goes back', async () => {
+  it('dragging a Recent item down saves the whole Recent order, and Sort by time goes back', async () => {
     const { fetchMock } = open()
     await screen.findByRole('link', { name: /钱七/ })
     expect(screen.queryByRole('button', { name: '按时间排' })).not.toBeInTheDocument()
-    fireEvent.contextMenu(screen.getByRole('link', { name: /钱七/ }), { clientX: 20, clientY: 20 })
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '下移' }))
-
-    await waitFor(() => expect(names().slice(3)).toEqual(['孙八', '钱七']))
     const puts = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/chats/recent-order').map(([, init]) => init as RequestInit)
-    await waitFor(() => expect(puts()).toHaveLength(1))
+    await keyboardDrag(screen.getByRole('link', { name: /钱七/ }), 'ArrowDown', async () => {
+      await waitFor(() => expect(names().slice(3)).toEqual(['孙八', '钱七']))
+      await waitFor(() => expect(puts()).toHaveLength(1))
+    })
     expect(puts()[0].method).toBe('PUT')
     expect(JSON.parse(puts()[0].body as string)).toEqual({ ids: ['r1', 'r2'] })
 
@@ -222,24 +198,11 @@ describe('pinned chats: order and menu', () => {
     const item = await screen.findByRole('link', { name: /李娜/ })
     fireEvent.contextMenu(item, { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '上移' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '取消置顶' })).toHaveFocus())
     fireEvent.keyDown(menu, { key: 'Escape' })
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(item).toHaveFocus()
-  })
-
-  it('arrow keys move through the menu items and skip disabled ones', async () => {
-    open()
-    await settled()
-    fireEvent.contextMenu(await screen.findByRole('link', { name: /王芳/ }), { clientX: 20, clientY: 20 })
-    const menu = await screen.findByRole('menu')
-    // 第一项「上移」是禁用的，第一个能用的是「下移」
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '下移' })).toHaveFocus())
-    fireEvent.keyDown(menu, { key: 'ArrowDown' })
-    expect(screen.getByRole('menuitem', { name: '取消置顶' })).toHaveFocus()
-    fireEvent.keyDown(menu, { key: 'ArrowDown' })
-    expect(screen.getByRole('menuitem', { name: '下移' })).toHaveFocus()
   })
 
   it('keyboard drag: space, arrow up, space moves a pinned item up', async () => {
@@ -346,7 +309,7 @@ describe('pinned chats: order and menu', () => {
     })
     try {
       fireEvent.contextMenu(await screen.findByRole('link', { name: /李娜/ }), { clientX: 20, clientY: 20 })
-      await waitFor(() => expect(screen.getByRole('menuitem', { name: '上移' })).toHaveFocus())
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: '取消置顶' })).toHaveFocus())
       expect(seen.length).toBeGreaterThan(0)
       expect(seen.every((v) => v !== 'hidden')).toBe(true)
     } finally {

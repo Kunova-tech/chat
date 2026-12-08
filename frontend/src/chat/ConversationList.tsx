@@ -35,7 +35,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { ArrowDownIcon, ArrowUpIcon, BellOffIcon, ChatIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
@@ -261,7 +261,6 @@ interface DndState {
   /** 下面那一组能拖着排时（「聊天」页的「最近」、没在筛选），它现在从上到下的 id；不能排是 null */
   restOrder: string[] | null
   /** 把「最近」排成这个顺序（存到服务器） */
-  reorderRest: (ids: string[]) => void
   activeId: UniqueIdentifier | null
   /** 触屏长按没动就松开：请这一项把菜单打开（每次是新对象） */
   menuRequest: { id: string; x: number; y: number } | null
@@ -501,7 +500,7 @@ function PinnedDnd({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, restOrder, reorderRest: recentOrder.save, activeId, menuRequest, move, unpin, shift, room }}>
+      <DndStateContext.Provider value={{ pinned, restOrder, activeId, menuRequest, move, unpin, shift, room }}>
         <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -623,39 +622,12 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     setMenu(null)
     if (restoreFocus) link.current?.focus()
   }
+  // 菜单里只有置顶 / 取消置顶；排顺序用拖的（键盘也能拖：空格拿起、方向键移动、空格放下）
   const items: ConvoMenuItem[] = !dnd
     ? []
     : c.pinned
-      ? [
-          { key: 'up', label: t('chat.menuMoveUp'), icon: <ArrowUpIcon />, disabled: index <= 0, onSelect: () => dnd.move(c.id, dnd.pinned[index - 2]?.id ?? null) },
-          {
-            key: 'down',
-            label: t('chat.menuMoveDown'),
-            icon: <ArrowDownIcon />,
-            disabled: index < 0 || index >= dnd.pinned.length - 1,
-            onSelect: () => dnd.move(c.id, dnd.pinned[index + 1].id),
-          },
-          { key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) },
-        ]
-      : restOrder && restIndex >= 0
-        ? [
-            {
-              key: 'up',
-              label: t('chat.menuMoveUp'),
-              icon: <ArrowUpIcon />,
-              disabled: restIndex <= 0,
-              onSelect: () => dnd.reorderRest(arrayMove(restOrder, restIndex, restIndex - 1)),
-            },
-            {
-              key: 'down',
-              label: t('chat.menuMoveDown'),
-              icon: <ArrowDownIcon />,
-              disabled: restIndex >= restOrder.length - 1,
-              onSelect: () => dnd.reorderRest(arrayMove(restOrder, restIndex, restIndex + 1)),
-            },
-            { key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) },
-          ]
-        : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]
+      ? [{ key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) }]
+      : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]
 
   return (
     <li
