@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Chat</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: crosshair; user-select: none;
+        font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+      /* 冻住的整屏画面，上面一层压暗，选中的地方挖空 */
+      #shot, #shade { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      #box { position: fixed; display: none; border: 1px solid #8a69e8; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); pointer-events: none; }
+      #size { position: fixed; display: none; padding: 2px 6px; border-radius: 4px; background: rgb(0 0 0 / 0.7); color: #fff;
+        font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+      #hint { position: fixed; top: 16px; left: 50%; translate: -50% 0; padding: 6px 14px; border-radius: 999px;
+        background: rgb(0 0 0 / 0.7); color: #fff; font-size: 13px; pointer-events: none; }
+      #bar { position: fixed; display: none; gap: 4px; padding: 4px; border-radius: 10px; background: #1b2236;
+        box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); cursor: default; }
+      #bar button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border: 0; border-radius: 8px;
+        cursor: pointer; background: transparent; color: #e6e9f2; }
+      #bar button:hover { background: rgb(255 255 255 / 0.1); }
+      #bar button.primary { background: #8a69e8; color: #fff; }
+      #bar button:focus-visible { outline: 2px solid #8a69e8; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="shot"></canvas>
+    <canvas id="shade"></canvas>
+    <div id="box"></div>
+    <div id="size"></div>
+    <div id="hint"></div>
+    <div id="bar" role="toolbar">
+      <button type="button" id="cancel"></button>
+      <button type="button" id="copy"></button>
+      <button type="button" id="chat" class="primary"></button>
+    </div>
+    <script src="snip.js"></script>
+  </body>
+</html>

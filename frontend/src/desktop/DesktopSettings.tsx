@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { SelectMenu } from '../ui/SelectMenu'
 import { Switch } from '../ui/Switch'
-import { desktop } from './bridge'
+import { desktop, type SnipShortcutState } from './bridge'
 import { useDesktopDownload } from './download'
 import { DownloadButton } from './DownloadButton'
 
@@ -12,12 +13,25 @@ export function DesktopSettings() {
   const [autostart, setAutostart] = useState<boolean | null>(null)
   const [info, setInfo] = useState<{ version: string; packaged: boolean } | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [snip, setSnip] = useState<SnipShortcutState | null>(null)
 
   useEffect(() => {
     if (!desktop) return
     void desktop.getAutostart().then(setAutostart)
     void desktop.getInfo().then(setInfo)
+    // 旧外壳没有截图快捷键，这一项就不显示
+    void desktop.getSnipShortcut?.().then(setSnip)
   }, [])
+
+  const changeSnip = async (shortcut: string) => {
+    if (!desktop?.setSnipShortcut) return
+    setError(null)
+    try {
+      setSnip(await desktop.setSnipShortcut(shortcut))
+    } catch (e) {
+      setError(e)
+    }
+  }
 
   const toggle = async (on: boolean) => {
     if (!desktop) return
@@ -45,6 +59,27 @@ export function DesktopSettings() {
             label={t('desktop.autostart')}
             hint={info && !info.packaged ? t('desktop.autostartDev') : t('desktop.autostartHint')}
           />
+        </div>
+      )}
+      {snip && (
+        <div className="quiet-block">
+          <p className="field-label">{t('desktop.snipShortcut')}</p>
+          <SelectMenu
+            value={snip.shortcut}
+            label={t('desktop.snipShortcut')}
+            options={[
+              ...snip.options.map((key) => ({ value: key, label: key })),
+              { value: 'off', label: t('desktop.snipShortcutOff') },
+            ]}
+            onChange={(value) => void changeSnip(value)}
+          />
+          <p className="field-hint" role={snip.shortcut !== 'off' && !snip.registered ? 'alert' : undefined}>
+            {snip.shortcut === 'off'
+              ? t('desktop.snipShortcutOffHint')
+              : snip.registered
+                ? t('desktop.snipShortcutHint', { key: snip.shortcut })
+                : t('desktop.snipShortcutTaken', { key: snip.shortcut })}
+          </p>
         </div>
       )}
       {info && <p className="field-hint">{t('desktop.version', { version: info.version })}</p>}

@@ -1040,6 +1040,11 @@ export const en: Messages = {
     seeAll: 'See all results for "{{q}}"',
   },
   desktop: {
+    snipShortcut: 'Screenshot shortcut',
+    snipShortcutOff: 'No shortcut',
+    snipShortcutHint: 'Press {{key}} anywhere (even with Chat in the background), drag over an area, then Send to chat or Copy.',
+    snipShortcutOffHint: 'You can still use the scissors next to the message box.',
+    snipShortcutTaken: '{{key}} is used by another app (for example WeChat or QQ screenshots). Try another one.',
     notifications: 'This is the desktop app: you get Windows notifications when its window isn’t in front, and the taskbar icon flashes when someone mentions you. Do not disturb and each conversation’s bell decide which messages notify you.',
     autostart: 'Start when Windows starts',
     autostartHint: 'Chat runs in the tray after you sign in to Windows, so you get notifications even with the window closed.',

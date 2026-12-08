@@ -31,6 +31,19 @@ export interface ChatDesktopBridge {
   stopRinging?(): void
   /** 新版外壳才有：整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中。旧外壳没有，网页就只看自己页面里的动静 */
   getIdle?(): Promise<DesktopIdle | null>
+  /** 新版外壳才有：盖一个冻住整屏画面的窗口框选截图（不弹选择共享内容的窗口）。旧外壳没有，网页就走浏览器的共享屏幕 */
+  startSnip?(): void
+  /** 新版外壳才有：框选后点「发到聊天」，外壳把 PNG 交给网页。返回取消监听的函数 */
+  onSnipShot?(callback: (png: Uint8Array) => void): () => void
+  /** 新版外壳才有：截图的全局快捷键（off 是不用），registered=false 是被别的程序占了 */
+  getSnipShortcut?(): Promise<SnipShortcutState | null>
+  setSnipShortcut?(shortcut: string): Promise<SnipShortcutState | null>
+}
+
+export interface SnipShortcutState {
+  shortcut: string
+  registered: boolean
+  options: string[]
 }
 
 export interface DesktopIdle {
