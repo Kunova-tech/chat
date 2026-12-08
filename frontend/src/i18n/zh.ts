@@ -225,6 +225,8 @@ export const zh = {
       addTitle: '往「{{team}}」里加人',
       addLead: '加进来的人自动进默认频道，其他公开频道自己加入。',
       added: '已添加 {{count}} 人',
+      addMyself: '把我加进团队',
+      addedMyself: '你已经加进这个团队',
       remove: '移除',
       removeTitle: '把 {{name}} 移出「{{team}}」？',
       removeBody: '他会退出这个团队的所有频道（包括私有频道），之前发的消息留着。他的私聊和小群不受影响。',

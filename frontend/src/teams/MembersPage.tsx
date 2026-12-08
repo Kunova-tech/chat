@@ -43,11 +43,24 @@ export function TeamMembers({ teamId, teamName, manage }: { teamId: string; team
   const [adding, setAdding] = useState(false)
   const [status, setStatus] = useState('')
   const list = members.data ?? []
+  // 管理员自己不在这个团队里：多一个「把我加进团队」（选人的名单里没有自己）
+  const canJoinMyself = manage && members.isSuccess && !list.some((m) => m.userId === me.id)
 
   return (
     <>
       {manage && (
         <div className="page-actions">
+          {canJoinMyself && (
+            <Button
+              variant="quiet"
+              busy={add.isPending && !adding}
+              onClick={() =>
+                add.mutate([me.id], { onSuccess: () => setStatus(t('teams.members.addedMyself')) })
+              }
+            >
+              {t('teams.members.addMyself')}
+            </Button>
+          )}
           <Button
             onClick={() => {
               add.reset()

@@ -144,6 +144,27 @@ describe('manage team page', () => {
     expect(screen.getByRole('tab', { name: '成员', selected: true })).toBeInTheDocument()
   })
 
+  it('an admin outside the team can add themself', async () => {
+    const { fetchMock } = renderAt('/t/t1/manage', backend())
+
+    fireEvent.click(await screen.findByRole('button', { name: '把我加进团队' }))
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
+    expect(bodyOf(calls(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u1'], role: 'member' })
+  })
+
+  it('no add-myself button when the admin is already in the team', async () => {
+    const who = me()
+    const base = backend(who)
+    renderAt('/t/t1/manage', (url: string, init?: RequestInit) =>
+      url === '/api/teams/t1/members' && (init?.method ?? 'GET') === 'GET'
+        ? { status: 200, body: [member('u1', 'Boss', 'admin'), member('u3', '李娜')] }
+        : base(url, init),
+    )
+
+    expect(await screen.findByText('李娜')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '把我加进团队' })).not.toBeInTheDocument()
+  })
+
   it('links back to the team when the admin is a member', async () => {
     renderAt('/t/t1/manage', backend(me(), [itMine]))
 

@@ -228,6 +228,8 @@ export const en: Messages = {
       addTitle: 'Add people to “{{team}}”',
       addLead: 'New members join the default channel automatically and can join other public channels themselves.',
       added: 'Added {{count}}',
+      addMyself: 'Add me to the team',
+      addedMyself: 'You joined this team',
       remove: 'Remove',
       removeTitle: 'Remove {{name}} from “{{team}}”?',
       removeBody: 'They leave every channel in this team (private ones too); their messages stay. Their direct messages and groups are not affected.',
