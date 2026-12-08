@@ -9,6 +9,7 @@ import { copyText } from '../lib/clipboard'
 import { errorMessage } from '../lib/errors'
 import { MoreIcon, PlusIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
 import { startReply } from './replyDraft'
@@ -78,7 +79,7 @@ export function MessageActions(props: Props) {
               aria-pressed={mineReacted(emoji)}
               onClick={() => onReact(emoji)}
             >
-              {emoji}
+              <Emoji emoji={emoji} />
             </button>
           ))}
           <div className="msg-tool-wrap">
@@ -276,7 +277,7 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
             aria-pressed={isPressed(emoji)}
             onClick={() => done(() => onReact(emoji))}
           >
-            {emoji}
+            <Emoji emoji={emoji} />
           </button>
         ))}
         <button type="button" aria-label={t('chat.react')} aria-expanded={all} onClick={() => setAll((v) => !v)}>

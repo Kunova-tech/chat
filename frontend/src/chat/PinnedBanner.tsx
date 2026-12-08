@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { usePinnedMessages } from '../api/conversations'
 import type { PinnedMessage } from '../api/types'
+import { EmojiText } from './EmojiImg'
 import { displayName, type MemberMap } from './names'
 import { stickerLabel } from './stickerText'
 
@@ -63,7 +64,7 @@ export function PinnedBanner({ conversationId, members }: { conversationId: stri
     >
       <div className="pinned-banner-row">
         <button type="button" className="pinned-banner-main" onClick={() => jump(pins[0])}>
-          <span className="name-clip">{line(pins[0])}</span>
+          <span className="name-clip"><EmojiText text={line(pins[0])} /></span>
         </button>
         {pins.length > 1 && (
           <button
@@ -82,7 +83,7 @@ export function PinnedBanner({ conversationId, members }: { conversationId: stri
           {pins.map((pin) => (
             <li key={pin.messageId}>
               <button type="button" className="pinned-banner-main" onClick={() => jump(pin)}>
-                <span className="name-clip">{line(pin)}</span>
+                <span className="name-clip"><EmojiText text={line(pin)} /></span>
               </button>
             </li>
           ))}

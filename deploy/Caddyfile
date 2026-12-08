@@ -68,8 +68,10 @@
 	handle {
 		# 只有 /assets/ 里的文件名带内容指纹，可以放心缓存；页面、sw.js 这些每次都要问一下服务器有没有变，
 		# 不然新版本上线后浏览器和桌面版还拿着旧的
-		@notAssets not path /assets/*
+		@notAssets not path /assets/* /emoji/*
 		header @notAssets Cache-Control "no-cache"
+		# 表情图片（近 1900 张，换表情版本才变）：浏览器存 30 天，不用每张都回来问
+		header /emoji/* Cache-Control "public, max-age=2592000"
 		root * /srv
 		try_files {path} /index.html
 		file_server

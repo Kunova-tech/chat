@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Message, Reaction } from '../api/types'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { Emoji } from './EmojiImg'
 import { displayName, type MemberMap } from './names'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { useLongPress } from './useLongPress'
@@ -58,7 +59,7 @@ function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 
         onClick={() => onReact(r.emoji)}
         {...press}
       >
-        <span aria-hidden="true">{r.emoji}</span>
+        <span aria-hidden="true"><Emoji emoji={r.emoji} /></span>
         <span className="reaction-count">{r.userIds.length}</span>
         <span className="visually-hidden">{tip}</span>
       </button>

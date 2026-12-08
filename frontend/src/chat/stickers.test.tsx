@@ -6,6 +6,7 @@ import type { StickerPack } from '../api/stickers'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { activityDetail } from '../activity/activityText'
 import i18n from '../i18n'
+import { seenText } from '../test/emojiText'
 import { stubViewport } from '../test/media'
 import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
@@ -156,7 +157,7 @@ describe('stickers', () => {
   it('a reply to a sticker quotes it as 贴纸 and its emoji', () => {
     const reply = message({ id: 'm2', body: '哈哈', sticker: null, replyToId: 'm1', replyTo: { id: 'm1', senderId: 'u2', body: '', deleted: false, sticker: cat } })
     setup(<MessageItem message={reply} grouped={false} members={members} active={false} onActivate={() => {}} />)
-    expect(screen.getByText('贴纸 😺')).toBeTruthy()
+    expect(seenText(document.querySelector('.quote-body'))).toBe('贴纸 😺')
   })
 
   it('the composer panel lists my packs and sends a sticker on its own, keeping the typed text', async () => {

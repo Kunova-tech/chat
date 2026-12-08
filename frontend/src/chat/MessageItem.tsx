@@ -31,6 +31,7 @@ import { stickerLabel } from './stickerText'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
+import { EmojiText } from './EmojiImg'
 import { edit, recall, toggleReaction } from './sync'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
@@ -153,7 +154,7 @@ export function Quote({ conversationId, replyToId, preview, members }: {
       </span>
       <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
         {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
-        {deleted ? t('chat.quoteDeleted') : body}
+        {deleted ? t('chat.quoteDeleted') : <EmojiText text={body} />}
       </span>
     </button>
   )
@@ -173,9 +174,9 @@ function ForwardedFrom({ senderId, members, meId }: { senderId: string; members:
   return <span className="msg-forwarded">{t('chat.forwardedFrom', { name })}</span>
 }
 
-/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens） */
+/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens）；表情换成图片，所有设备一样 */
 export function MessageText({ body, tokens }: { body: string; tokens: Token[] }) {
-  if (tokens.length === 0) return <>{body}</>
+  if (tokens.length === 0) return <EmojiText text={body} />
   const sorted = [...tokens].sort((a, b) => b.text.length - a.text.length)
   const parts: ReactNode[] = []
   let i = 0
@@ -183,7 +184,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   while (i < body.length) {
     const hit = body[i] === '@' ? sorted.find((tk) => body.startsWith(tk.text, i)) : undefined
     if (hit) {
-      if (plain) parts.push(plain)
+      if (plain) parts.push(<EmojiText key={`t${i}`} text={plain} />)
       plain = ''
       parts.push(
         <span key={i} className={`mention${hit.me ? ' is-me' : ''}`}>
@@ -196,7 +197,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
       i++
     }
   }
-  if (plain) parts.push(plain)
+  if (plain) parts.push(<EmojiText key="end" text={plain} />)
   return <>{parts}</>
 }
 

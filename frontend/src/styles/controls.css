@@ -821,3 +821,30 @@
     transform: none;
   }
 }
+
+/* 表情图片（chat/EmojiImg.tsx）：和文字一样大、坐在字的基线上；没下载好时是一个闪动的灰点 */
+.emoji {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: -0.25em;
+  object-fit: contain;
+  user-select: text;
+}
+
+.emoji.is-loading {
+  background: radial-gradient(circle, var(--line-strong) 0 55%, transparent 58%);
+  animation: emoji-loading 1.2s ease-in-out infinite;
+}
+
+@keyframes emoji-loading {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emoji.is-loading {
+    animation: none;
+  }
+}
