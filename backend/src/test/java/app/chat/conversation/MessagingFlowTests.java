@@ -264,33 +264,26 @@ class MessagingFlowTests extends IntegrationTest {
     }
 
     @Test
-    void channelsCanBeCreatedJoinedAndLeft() throws Exception {
+    void channelsCanBeCreatedAndPrivateOnesLeft() throws Exception {
         var t = team();
-        var created = t.admin().post("/api/teams/" + t.id() + "/channels", Map.of("name", "设计", "topic", "评审"));
-        assertThat(created.status()).isEqualTo(201);
-        var channelId = created.json().path("id").asString();
+        try (var memberSocket = StompTestClient.connect(port, t.member())) {
+            var created = t.admin().post("/api/teams/" + t.id() + "/channels", Map.of("name", "设计", "topic", "评审"));
+            assertThat(created.status()).isEqualTo(201);
+            // 标准频道：团队全员直接在里面，成员收到 conversation.added
+            assertThat(memberSocket.await("conversation.added").path("conversationId").asString())
+                .isEqualTo(created.json().path("id").asString());
+        }
         assertThat(t.admin().post("/api/teams/" + t.id() + "/channels", Map.of("name", "设计")).code())
             .isEqualTo("channel_name_taken");
 
-        var joinable = t.member().get("/api/teams/" + t.id() + "/channels").json();
-        assertThat(joinable.size()).isEqualTo(1);
-        assertThat(t.member().get("/api/conversations/" + channelId + "/messages").status()).isEqualTo(403);
-
-        try (var adminSocket = StompTestClient.connect(port, t.admin())) {
-            assertThat(t.member().post("/api/conversations/" + channelId + "/join", null).status()).isEqualTo(200);
-            var members = adminSocket.await("conversation.members");
-            assertThat(members).isNotNull();
-            assertThat(members.path("data").path("memberIds").size()).isEqualTo(2);
-        }
-        assertThat(t.member().post("/api/conversations/" + channelId + "/leave", null).status()).isEqualTo(204);
-
         var secret = t.admin().post("/api/teams/" + t.id() + "/channels", Map.of("name", "机密", "isPrivate", true));
         var secretId = secret.json().path("id").asString();
-        assertThat(t.member().get("/api/teams/" + t.id() + "/channels").json().size()).isEqualTo(1); // 只有「设计」
-        assertThat(t.member().post("/api/conversations/" + secretId + "/join", null).status()).isEqualTo(403);
+        assertThat(t.member().get("/api/teams/" + t.id() + "/channels").json().size()).isZero();
+        assertThat(t.member().post("/api/conversations/" + secretId + "/join", null).status()).isEqualTo(404);
         assertThat(t.admin().post("/api/conversations/" + secretId + "/members",
             Map.of("userIds", List.of(t.memberId()))).status()).isEqualTo(200);
         assertThat(t.member().get("/api/conversations/" + secretId).status()).isEqualTo(200);
+        assertThat(t.member().post("/api/conversations/" + secretId + "/leave", null).status()).isEqualTo(204);
     }
 
     @Test

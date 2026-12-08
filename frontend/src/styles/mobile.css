@@ -919,8 +919,9 @@
   width: 100%;
 }
 
-.app-mobile .page.manage-page .admin-tabs {
-  margin-bottom: 14px;
+.app-mobile .manage-section + .manage-section {
+  margin-top: 28px;
+  padding-top: 20px;
 }
 
 /* 日历（手机）：悬浮的 + 、新建和详情弹窗整屏 */

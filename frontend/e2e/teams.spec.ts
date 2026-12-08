@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { DEV_ADMIN, devAdminPassword, newDevice, newEmployee, signInThroughUi } from './helpers'
 
-// 团队由公司管理员管：管理员建团队、加人、指定负责人；负责人建频道；成员进频道聊天，但不能新建频道。
+// 团队由公司管理员管：管理员建团队、加人、指定负责人；负责人建频道（标准频道团队全员都在）；成员在频道里聊天，但不能新建频道。
 
 test('the admin builds a team, the leader makes a channel, a member chats in it', async ({ browser, request }) => {
   const stamp = Date.now()
@@ -43,7 +43,7 @@ test('the admin builds a team, the leader makes a channel, a member chats in it'
   await row.getByRole('link', { name: '管理' }).click()
   await expect(admin.page.getByRole('heading', { name: `管理团队：${teamName}`, level: 1 })).toBeVisible()
 
-  // 负责人：打开「团队」，团队名右边 ⋯ 里有「新建频道」，建一个公开频道
+  // 负责人：打开「团队」，团队名右边 ⋯ 里有「新建频道」，建一个标准频道
   const leader = await newDevice(browser)
   await signInThroughUi(leader.page, userL.email, userL.password)
   await leader.page.getByRole('link', { name: '团队' }).click()
@@ -54,16 +54,16 @@ test('the admin builds a team, the leader makes a channel, a member chats in it'
   await channelDialog.getByRole('button', { name: '创建频道' }).click()
   await expect(leader.page.getByRole('heading', { name: '设计', level: 1 })).toBeVisible()
 
-  // 成员：看不到「新建频道」；从「浏览频道」加入「设计」，发一句话，负责人 2 秒内看到
+  // 成员：看不到「新建频道」，也没有「浏览频道」；标准频道「设计」已经在左边，点进去发一句话，负责人 2 秒内看到
   const member = await newDevice(browser)
   await signInThroughUi(member.page, userM.email, userM.password)
   await member.page.getByRole('link', { name: '团队' }).click()
   await member.page.getByRole('button', { name: `「${teamName}」的更多操作` }).click()
-  await expect(member.page.getByRole('menuitem', { name: '浏览频道' })).toBeVisible()
+  await expect(member.page.getByRole('menuitem', { name: '成员' })).toBeVisible()
   await expect(member.page.getByRole('menuitem', { name: '新建频道' })).toHaveCount(0)
-  await member.page.getByRole('menuitem', { name: '浏览频道' }).click()
-  const browseDialog = member.page.getByRole('dialog', { name: '浏览频道' })
-  await browseDialog.getByRole('button', { name: '加入' }).first().click()
+  await expect(member.page.getByRole('menuitem', { name: '浏览频道' })).toHaveCount(0)
+  await member.page.keyboard.press('Escape')
+  await member.page.getByRole('link', { name: /设计/ }).click()
   await expect(member.page.getByRole('heading', { name: '设计', level: 1 })).toBeVisible()
   const composer = member.page.getByRole('combobox', { name: '发消息到 #设计' })
   await composer.fill('大家好，我来了')

@@ -169,7 +169,7 @@ describe('team channels on the phone Teams page', () => {
     open(undefined, '/teams')
     await waitFor(() => expect(channelNames()).toEqual(['综合', 'a-dev', 'b-design']))
     fireEvent.click(screen.getByRole('button', { name: '「IT」的更多操作' }))
-    expect(await screen.findByRole('button', { name: '浏览频道' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: '成员' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '频道按名字排' })).not.toBeInTheDocument()
   })
 })

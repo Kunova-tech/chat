@@ -286,6 +286,10 @@ class AttachmentService implements MessageAttachments {
         return attachments.keysForTeam(teamId);
     }
 
+    List<String> keysForConversation(UUID conversationId) {
+        return attachments.keysForConversation(conversationId);
+    }
+
     List<String> deleteUnclaimedBefore(Instant cutoff) {
         return attachments.deleteUnclaimedBefore(cutoff);
     }

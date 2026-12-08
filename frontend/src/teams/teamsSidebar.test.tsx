@@ -96,11 +96,11 @@ describe('desktop teams app', () => {
     expect(screen.getByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
   })
 
-  it('employeeMenuHasMembersAndBrowseOnly', async () => {
+  it('employeeMenuHasMembersOnly', async () => {
     const { router } = renderAt('/teams', backend({ teams: [it1] }))
     fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
     const menu = await screen.findByRole('menu', { name: '「IT」的更多操作' })
-    expect(within(menu).getByRole('menuitem', { name: '浏览频道' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '浏览频道' })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: '新建频道' })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: '管理团队' })).not.toBeInTheDocument()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '成员' }))
