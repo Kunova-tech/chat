@@ -190,7 +190,12 @@ export function reminderLabel(minutes: number | null, t: TFunction) {
   return t(`calendar.reminder.${minutes === null ? 'none' : minutes}`)
 }
 
-/** 现在能不能「加入」线上会议：开始前 5 分钟到结束 */
+/** 详情里能不能「加入」线上会议：只要还没结束，开始前多早都可以（像 Teams） */
+export function canJoinBeforeEnd(event: Pick<CalendarEvent, 'online' | 'conversation' | 'end'>, now: number) {
+  return Boolean(event.online && event.conversation) && now < new Date(event.end).getTime()
+}
+
+/** 日历格子和手机列表里能不能「加入」线上会议：开始前 5 分钟到结束，免得格子上到处是按钮 */
 export function canJoin(event: Pick<CalendarEvent, 'online' | 'conversation' | 'start' | 'end'>, now: number) {
   if (!event.online || !event.conversation) return false
   return now >= new Date(event.start).getTime() - JOIN_EARLY_MINUTES * 60_000 && now < new Date(event.end).getTime()

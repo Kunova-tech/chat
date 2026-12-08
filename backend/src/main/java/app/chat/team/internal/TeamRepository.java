@@ -95,6 +95,13 @@ class TeamRepository implements TeamMembership {
         return id;
     }
 
+    /** 有没有别的团队用这个名字（去首尾空格、不分大小写）。exceptTeamId 是正在改名的团队，可以为空。 */
+    boolean nameTaken(String name, UUID exceptTeamId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM teams WHERE lower(trim(name)) = lower(trim(:name)) AND id <> :except)")
+            .param("name", name).param("except", exceptTeamId == null ? new UUID(0, 0) : exceptTeamId)
+            .query(Boolean.class).single();
+    }
+
     void rename(UUID teamId, String name) {
         jdbc.sql("UPDATE teams SET name = :name, updated_at = now() WHERE id = :team")
             .param("team", teamId).param("name", name).update();

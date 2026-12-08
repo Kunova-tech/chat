@@ -7,7 +7,7 @@ import { PlusIcon } from '../ui/icons'
 
 /**
  * 管理员的「创建团队」：填名字，建好直接进新团队的「管理团队」加人。
- * 建团队的管理员不会自动进团队，所以不能跳到 /t/<id>（那里会把非成员送回聊天）
+ * 建团队的管理员自动是负责人，左栏的团队列表在建好后会重新拉（useCreateTeam 里）
  */
 export function CreateTeamButton() {
   const { t } = useTranslation()

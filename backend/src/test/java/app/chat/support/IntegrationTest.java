@@ -164,11 +164,11 @@ public abstract class IntegrationTest {
 
     /**
      * 团队只有公司管理员能建：这里临时找一个管理员，建好团队，leader 当负责人（可以为 null），其他人当成员。
-     * 返回团队 id。
+     * 返回团队 id。团队名不能重名，所有测试共用一个库，所以名字后面加一段随机的，不要在测试里断言完整的团队名。
      */
     protected String createTeam(String name, ApiClient leader, ApiClient... members) {
         var body = new java.util.HashMap<String, Object>();
-        body.put("name", name);
+        body.put("name", name + " " + java.util.UUID.randomUUID().toString().substring(0, 8));
         body.put("memberIds", java.util.Arrays.stream(members).map(IntegrationTest::idOf).toList());
         body.put("leaderIds", leader == null ? java.util.List.of() : java.util.List.of(idOf(leader)));
         var created = companyAdmin().post("/api/teams", body);

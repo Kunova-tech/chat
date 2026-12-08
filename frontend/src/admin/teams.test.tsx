@@ -43,8 +43,12 @@ function backend(who: Me = me(), mine: Team[] = []) {
     if (url === '/api/admin/teams') return { status: 200, body: teams }
     if (url === '/api/teams' && method === 'POST') {
       const name = JSON.parse(init!.body as string).name
+      if (name.toLowerCase() === 'it') return { status: 409, body: { code: 'team_name_taken' } }
       teams = [...teams, { id: 't2', name, memberCount: 0, leaders: [] }]
       return { status: 201, body: { id: 't2', name, role: null, memberCount: 0 } }
+    }
+    if (url === '/api/teams/t1' && method === 'PATCH' && JSON.parse(init!.body as string).name === 'Taken') {
+      return { status: 409, body: { code: 'team_name_taken' } }
     }
     if (url === '/api/teams/t1' && method === 'PATCH') return { status: 200, body: { id: 't1', name: 'IT 部', role: null, memberCount: 2 } }
     if (url === '/api/teams/t1' && method === 'DELETE') {
@@ -99,6 +103,19 @@ describe('admin all-teams list', () => {
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'POST', '/api/teams')[0])).toEqual({ name: '财务部' })
     await waitFor(() => expect(router.state.location.pathname).toBe('/t/t2/manage'))
+    // 我的团队列表重新拉过：新团队（创建人是负责人）马上出现在左栏
+    await waitFor(() => expect(calls(fetchMock, 'GET', '/api/teams').length).toBeGreaterThan(1))
+  })
+
+  it('says so when a team with the same name exists, and stays in the dialog', async () => {
+    const { router } = renderAt('/admin?tab=teams', backend())
+
+    fireEvent.click(await screen.findByRole('button', { name: '新建团队' }))
+    fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: 'it' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建团队', hidden: true }))
+
+    expect(await screen.findByText('已经有叫这个名字的团队了')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/admin')
   })
 
   it('normal employees cannot open it', async () => {
@@ -170,6 +187,15 @@ describe('manage team page', () => {
     await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/teams/t1')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'PATCH', '/api/teams/t1')[0])).toEqual({ name: 'IT 部' })
     expect(await screen.findByText('已保存')).toBeInTheDocument()
+  })
+
+  it('says so when the new name is taken by another team', async () => {
+    renderAt('/t/t1/manage?tab=settings', backend())
+
+    fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: 'Taken' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(await screen.findByText('已经有叫这个名字的团队了')).toBeInTheDocument()
   })
 
   it('deleting asks to type the team name first, then leaves the page', async () => {

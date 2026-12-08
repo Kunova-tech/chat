@@ -26,9 +26,9 @@ class TeamFlowTests extends IntegrationTest {
         var teams = leader.get("/api/teams").json();
         assertThat(teams.size()).isEqualTo(1);
         assertThat(teams.get(0).path("id").asString()).isEqualTo(teamId);
-        assertThat(teams.get(0).path("name").asString()).isEqualTo("Design");
+        assertThat(teams.get(0).path("name").asString()).startsWith("Design ").doesNotStartWith(" ");
         assertThat(teams.get(0).path("role").asString()).isEqualTo("admin");
-        assertThat(teams.get(0).path("memberCount").asInt()).isEqualTo(2);
+        assertThat(teams.get(0).path("memberCount").asInt()).isEqualTo(3);
         assertThat(member.get("/api/teams").json().get(0).path("role").asString()).isEqualTo("member");
     }
 
@@ -94,7 +94,7 @@ class TeamFlowTests extends IntegrationTest {
         assertThat(admin.delete("/api/teams/" + teamId + "/members/" + idOf(stays)).status()).isEqualTo(204);
 
         assertThat(stays.get("/api/teams/" + teamId).status()).isEqualTo(404);
-        assertThat(owner.get("/api/teams/" + teamId).json().path("memberCount").asInt()).isEqualTo(2);
+        assertThat(owner.get("/api/teams/" + teamId).json().path("memberCount").asInt()).isEqualTo(3);
         assertThat(admin.delete("/api/teams/" + teamId + "/members/" + idOf(stays)).code())
             .isEqualTo("member_not_found");
     }

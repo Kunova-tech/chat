@@ -70,7 +70,8 @@ class MessagingFlowTests extends IntegrationTest {
         var general = adminList.get(0);
         assertThat(general.path("name").asString()).isEqualTo("综合");
         assertThat(general.path("type").asString()).isEqualTo("channel");
-        assertThat(general.path("memberIds").size()).isEqualTo(2);
+        // 负责人、成员，加上建团队的管理员
+        assertThat(general.path("memberIds").size()).isEqualTo(3);
         assertThat(defaultChannel(t.member(), t.id())).isEqualTo(general.path("id").asString());
 
         var left = t.member().post("/api/conversations/" + general.path("id").asString() + "/leave", null);

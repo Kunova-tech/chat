@@ -138,6 +138,7 @@ export const en: Messages = {
     csrf_invalid: 'This page is out of date. Reload it and try again.',
     validation_failed: 'Some fields need fixing. Check the ones marked in red.',
     channel_name_taken: 'A channel with this name already exists. Pick another name.',
+    team_name_taken: 'A team with this name already exists',
     announcement_only: 'Only team leaders can post in this channel.',
     not_member: 'You’re not in this conversation.',
     conversation_not_found: 'This conversation doesn’t exist.',

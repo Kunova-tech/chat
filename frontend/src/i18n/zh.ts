@@ -135,6 +135,7 @@ export const zh = {
     csrf_invalid: '页面已过期，刷新后再试。',
     validation_failed: '有些内容填得不对，看一下标红的地方。',
     channel_name_taken: '已经有同名的频道了，换个名字。',
+    team_name_taken: '已经有叫这个名字的团队了',
     announcement_only: '这个频道只有负责人能发消息。',
     not_member: '你不在这个会话里。',
     conversation_not_found: '找不到这个会话。',

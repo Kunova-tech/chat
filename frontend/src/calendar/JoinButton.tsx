@@ -3,16 +3,26 @@ import type { CalendarEvent } from '../api/calendar'
 import { StartCallNotice } from '../calls/CallButtons'
 import { useStartCall } from '../calls/useStartCall'
 import { VideoIcon } from '../ui/icons'
-import { canJoin } from './dates'
+import { canJoin, canJoinBeforeEnd } from './dates'
 
 /**
- * 线上会议的「加入」：开始前 5 分钟到结束才出现。和聊天顶部的通话按钮是同一条路（useStartCall）：
+ * 线上会议的「加入」：格子和列表里开始前 5 分钟到结束才出现；beforeEnd（详情里）是没结束就出现。和聊天顶部的通话按钮是同一条路（useStartCall）：
  * 会话里已经有通话就加入，没有就发起；频道是会议（不看 kind），聊天默认开视频
  */
-export function JoinButton({ event, now, compact = false }: { event: CalendarEvent; now: number; compact?: boolean }) {
+export function JoinButton({
+  event,
+  now,
+  compact = false,
+  beforeEnd = false,
+}: {
+  event: CalendarEvent
+  now: number
+  compact?: boolean
+  beforeEnd?: boolean
+}) {
   const { t } = useTranslation()
   const start = useStartCall()
-  if (!event.conversation || !canJoin(event, now)) return null
+  if (!event.conversation || !(beforeEnd ? canJoinBeforeEnd(event, now) : canJoin(event, now))) return null
   const conversation = event.conversation
   return (
     <>

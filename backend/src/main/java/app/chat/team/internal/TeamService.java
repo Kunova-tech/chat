@@ -60,19 +60,27 @@ class TeamService {
                 .map(id -> new Leader(id, people.get(id).displayName())).toList())).toList();
     }
 
-    /** 建团队：只有管理员。创建人不自动加入；leaderIds 当负责人，memberIds 当成员，都得是在职账号。 */
+    /**
+     * 建团队：只有管理员。建团队的管理员自动成为负责人（不想留可以在管理团队里移出自己，ADR-0019）；
+     * leaderIds 当负责人，memberIds 当成员，都得是在职账号。同一个人只加一次，管理员自己出现在 memberIds 里也算负责人。
+     * 团队名不能和别的团队重名（去掉首尾空格、不分大小写比），重名返回 409 team_name_taken。
+     */
     @Transactional
     Team create(UUID adminId, String name, List<UUID> memberIds, List<UUID> leaderIds) {
         if (!users.isAdmin(adminId)) {
             throw ApiException.forbidden();
         }
-        var leaders = new LinkedHashSet<>(leaderIds == null ? List.<UUID>of() : leaderIds);
+        var cleanName = name.trim();
+        requireNameFree(cleanName, null);
+        var leaders = new LinkedHashSet<UUID>();
+        leaders.add(adminId);
+        leaders.addAll(leaderIds == null ? List.<UUID>of() : leaderIds);
         var members = new LinkedHashSet<>(memberIds == null ? List.<UUID>of() : memberIds);
         members.removeAll(leaders);
         requireActive(concat(leaders, members));
 
         var admin = users.find(adminId).orElseThrow();
-        var id = teams.create(name.trim(), adminId, admin.companyId());
+        var id = teams.create(cleanName, adminId, admin.companyId());
         events.publishEvent(new TeamCreated(id, adminId, admin.locale()));
         audit.recordTeamAction(adminId, id, null, "team_create");
         join(id, adminId, leaders, Role.ADMIN, true);
@@ -88,6 +96,7 @@ class TeamService {
     @Transactional
     Team rename(UUID teamId, UUID userId, String name) {
         requireManager(teamId, userId);
+        requireNameFree(name.trim(), teamId);
         teams.rename(teamId, name.trim());
         audit.recordTeamAction(userId, teamId, null, "team_rename");
         // 团队里的人左栏的名字要跟着变
@@ -166,6 +175,13 @@ class TeamService {
                 audit.recordTeamAction(actorId, teamId, userId, "team_add_member");
                 events.publishEvent(new MemberJoined(teamId, userId, role, onCreate));
             }
+        }
+    }
+
+    /** 别的团队已经叫这个名字就 409（只改大小写、改成自己原来的名字不算）。库里已有的重名不管。 */
+    private void requireNameFree(String name, UUID exceptTeamId) {
+        if (teams.nameTaken(name, exceptTeamId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "team_name_taken", "A team with this name already exists");
         }
     }
 

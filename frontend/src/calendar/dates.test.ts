@@ -4,6 +4,7 @@ import i18n from '../i18n'
 import {
   addDays,
   canJoin,
+  canJoinBeforeEnd,
   dateParam,
   dayHeading,
   eventsOnDay,
@@ -144,6 +145,16 @@ describe('calendar dates', () => {
     expect(canJoin(meeting, at(8, 11).getTime())).toBe(false)
     expect(canJoin({ ...meeting, online: false }, start)).toBe(false)
     expect(canJoin({ ...meeting, conversation: null }, start)).toBe(false)
+  })
+
+  it('lets the details join any online meeting that has not ended', () => {
+    const meeting = event({ online: true, conversation: { id: 'c1', kind: 'dm', title: null, teamId: null } })
+    const start = at(8, 10).getTime()
+    expect(canJoinBeforeEnd(meeting, start - 3 * 86_400_000)).toBe(true)
+    expect(canJoinBeforeEnd(meeting, start + 30 * 60_000)).toBe(true)
+    expect(canJoinBeforeEnd(meeting, at(8, 11).getTime())).toBe(false)
+    expect(canJoinBeforeEnd({ ...meeting, online: false }, start)).toBe(false)
+    expect(canJoinBeforeEnd({ ...meeting, conversation: null }, start)).toBe(false)
   })
 
   it('tells personal, pending, accepted and declined events apart', () => {

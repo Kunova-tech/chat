@@ -16,6 +16,7 @@ const KNOWN = new Set([
   'validation_failed',
   'network',
   'channel_name_taken',
+  'team_name_taken',
   'announcement_only',
   'not_member',
   'conversation_not_found',

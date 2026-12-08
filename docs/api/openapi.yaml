@@ -680,7 +680,7 @@ paths:
                 items: { $ref: "#/components/schemas/Team" }
     post:
       tags: [teams]
-      summary: 创建团队（只有公司管理员）。自动建默认频道；创建人不自动加入，除非在 memberIds 里
+      summary: 创建团队（只有公司管理员）。自动建默认频道；创建的管理员自动成为负责人（不想留可以在管理团队里移出自己），在 memberIds / leaderIds 里重复写也只加一次。团队名不能和别的团队重名（去首尾空格、不分大小写）
       requestBody:
         required: true
         content:
@@ -708,6 +708,7 @@ paths:
               schema: { $ref: "#/components/schemas/Team" }
         "400": { description: "validation_failed，fields.userIds = invalid：有人不存在或不是 kunzz 的在职账号" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: "team_name_taken：已经有同名的团队（去首尾空格、不分大小写）" }
 
   /api/admin/teams:
     get:
@@ -755,6 +756,7 @@ paths:
               schema: { $ref: "#/components/schemas/Team" }
         "403": { description: "forbidden：自己所在的团队，但不是公司管理员（负责人也不行）" }
         "404": { description: "team_not_found：团队不存在，或你不是成员也不是管理员" }
+        "409": { description: "team_name_taken：别的团队已经叫这个名字（只改自己名字的大小写不算）" }
     delete:
       tags: [teams]
       summary: |

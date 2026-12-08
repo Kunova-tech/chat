@@ -20,6 +20,8 @@ test('the admin builds a team, the leader makes a channel, a member chats in it'
   await createDialog.getByLabel('团队名').fill(teamName)
   await createDialog.getByRole('button', { name: '创建团队' }).click()
   await expect(admin.page.getByRole('heading', { name: `管理团队：${teamName}`, level: 1 })).toBeVisible()
+  // 建团队的管理员自动是负责人：新团队马上出现在自己左边的「团队」里
+  await expect(admin.page.getByRole('button', { name: `「${teamName}」的更多操作` })).toBeVisible()
   await admin.page.getByRole('button', { name: '添加成员' }).click()
   const addDialog = admin.page.getByRole('dialog', { name: `往「${teamName}」里加人` })
   for (const user of [userL, userM]) {
@@ -36,7 +38,8 @@ test('the admin builds a team, the leader makes a channel, a member chats in it'
   await admin.page.goto('/admin?tab=teams')
   const row = admin.page.getByRole('row', { name: new RegExp(teamName) })
   await expect(row).toContainText(nameL)
-  await expect(row).toContainText('2')
+  // 人数：建团队的管理员自己 + 两个人
+  await expect(row).toContainText('3')
   await row.getByRole('link', { name: '管理' }).click()
   await expect(admin.page.getByRole('heading', { name: `管理团队：${teamName}`, level: 1 })).toBeVisible()
 

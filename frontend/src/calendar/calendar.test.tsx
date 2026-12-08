@@ -569,12 +569,14 @@ describe('calendar online meetings', () => {
     return screen.findByRole('dialog', { name: '线上周会' })
   }
 
-  it('has no join button more than 5 minutes before the start', async () => {
+  it('has no join button on the grid more than 5 minutes before the start, but the details still do', async () => {
     setNow(at(8, 10, 54))
     renderAt('/calendar', backend([meeting()]).handler)
-    const dialog = await details()
-    expect(within(dialog).queryByRole('button', { name: '加入' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '加入' })).not.toBeInTheDocument()
+    const dialog = await details()
+    expect(within(dialog).getByRole('button', { name: '加入' })).toBeInTheDocument()
+    // 方块上还是没有，只有详情里这一个
+    expect(screen.getAllByRole('button', { name: '加入' })).toHaveLength(1)
   })
 
   it('joins the call in the meeting’s chat from 5 minutes before, using the same call path as the chat header', async () => {

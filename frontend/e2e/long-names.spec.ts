@@ -89,7 +89,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
   const userC = await newEmployee(request, nameC)
 
   // 管理员建团队：A 是负责人，B 和 C 是成员。A 在浏览器里；B 和 C 用接口登录（另外两台设备）
-  const teamId = await adminCreatesTeam('长名字团队', [userA.id, userB.id, userC.id], [userA.id])
+  const teamId = await adminCreatesTeam(`长名字团队 ${stamp}`, [userA.id, userB.id, userC.id], [userA.id])
   const a = await newDevice(browser)
   await signInThroughUi(a.page, userA.email, userA.password)
   const devices: Awaited<ReturnType<typeof apiDevice>>[] = []
@@ -135,7 +135,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await cPage.page.setViewportSize(viewport)
     const shot = (p: Page, name: string) => p.screenshot({ path: `test-results/long-names/${size}-${name}.png` })
     // 浏览器里这两个宽度都是手机外框：成员在团队行的 ⋯ 里
-    const teamActions = page.getByRole('button', { name: '「长名字团队」的更多操作' })
+    const teamActions = page.getByRole('button', { name: `「长名字团队 ${stamp}」的更多操作` })
 
     // 聊天列表（窄窗口下 /chat 就是列表）：小群的名字是几个长名字拼起来，要显示省略号
     await page.goto('/chat')
@@ -214,7 +214,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     // 成员页，不是团队管理员看到的样子（C）：角色是「管理员」「成员」标签，不能被长名字挤成一字一行、撑出胶囊
     await cPage.page.goto(`${base}/members`)
     const badges = cPage.page.locator('.members-rows .badge')
-    await expect(badges).toHaveCount(3)
+    // 建团队的管理员也在团队里（是负责人），所以是 4 个：A、B、C 加管理员
+    await expect(badges).toHaveCount(4)
     await expectNoHorizontalOverflow(cPage.page, `${size} 成员页（普通成员）`)
     const squeezed = await badges.evaluateAll((els) =>
       els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),

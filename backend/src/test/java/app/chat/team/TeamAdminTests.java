@@ -66,17 +66,68 @@ class TeamAdminTests extends IntegrationTest {
         assertThat(user.post("/api/teams", Map.of("name", "Nope")).status()).isEqualTo(403);
 
         var admin = companyAdmin();
-        var created = admin.post("/api/teams", Map.of("name", "  Design  ", "memberIds", List.of(idOf(member))));
+        var design = "Design " + UUID.randomUUID();
+        var created = admin.post("/api/teams", Map.of("name", "  " + design + "  ", "memberIds", List.of(idOf(member))));
         assertThat(created.status()).isEqualTo(201);
         var teamId = created.json().path("id").asString();
-        assertThat(created.json().path("name").asString()).isEqualTo("Design");
+        assertThat(created.json().path("name").asString()).isEqualTo(design);
 
-        // 创建人不自动加入；成员自动进默认频道
-        assertThat(admin.get("/api/teams").json().size()).isZero();
+        // 创建人自动成为负责人，成员和他都自动进默认频道
+        var mine = admin.get("/api/teams").json();
+        assertThat(mine.size()).isEqualTo(1);
+        assertThat(mine.get(0).path("role").asString()).isEqualTo("admin");
+        assertThat(mine.get(0).path("memberCount").asInt()).isEqualTo(2);
         var channel = defaultChannel(member, teamId);
         var channelMembers = member.get("/api/conversations/" + channel).json().path("memberIds").valueStream()
             .map(JsonNode::asString).toList();
-        assertThat(channelMembers).containsExactly(idOf(member));
+        assertThat(channelMembers).containsExactlyInAnyOrder(idOf(member), idOf(admin));
+    }
+
+    @Test
+    void creatorIsLeaderOnceEvenWhenListedAgainAndCanLeaveLater() {
+        var admin = companyAdmin();
+        var other = employee("Other");
+        var asLeader = admin.post("/api/teams", Map.of("name", "Dup Leader " + UUID.randomUUID(),
+            "leaderIds", List.of(idOf(admin), idOf(other)))).json().path("id").asString();
+        var asMember = admin.post("/api/teams", Map.of("name", "Dup Member " + UUID.randomUUID(),
+            "memberIds", List.of(idOf(admin), idOf(other)))).json().path("id").asString();
+        for (var teamId : List.of(asLeader, asMember)) {
+            var members = admin.get("/api/teams/" + teamId + "/members").json();
+            assertThat(members.size()).isEqualTo(2);
+            var role = members.valueStream().filter(m -> m.path("userId").asString().equals(idOf(admin)))
+                .findFirst().orElseThrow().path("role").asString();
+            assertThat(role).isEqualTo("admin");
+        }
+        // 不想留可以把自己移出，移出后团队还在，管理员仍然能管
+        assertThat(admin.delete("/api/teams/" + asLeader + "/members/" + idOf(admin)).status()).isEqualTo(204);
+        assertThat(admin.get("/api/admin/teams").json().valueStream()
+            .anyMatch(t -> t.path("id").asString().equals(asLeader))).isTrue();
+        assertThat(admin.get("/api/teams").json().valueStream()
+            .noneMatch(t -> t.path("id").asString().equals(asLeader))).isTrue();
+    }
+
+    @Test
+    void teamNamesAreUniqueIgnoringCaseAndSpaces() {
+        var admin = companyAdmin();
+        var base = "Unique " + UUID.randomUUID();
+        var first = admin.post("/api/teams", Map.of("name", base));
+        assertThat(first.status()).isEqualTo(201);
+        var teamId = first.json().path("id").asString();
+
+        var dup = admin.post("/api/teams", Map.of("name", "  " + base.toUpperCase() + " "));
+        assertThat(dup.status()).isEqualTo(409);
+        assertThat(dup.code()).isEqualTo("team_name_taken");
+
+        var other = admin.post("/api/teams", Map.of("name", base + " 2")).json().path("id").asString();
+        var clash = admin.patch("/api/teams/" + other, Map.of("name", base.toLowerCase()));
+        assertThat(clash.status()).isEqualTo(409);
+        assertThat(clash.code()).isEqualTo("team_name_taken");
+
+        // 改成自己的名字、只改大小写都可以
+        assertThat(admin.patch("/api/teams/" + teamId, Map.of("name", base)).status()).isEqualTo(200);
+        var recased = admin.patch("/api/teams/" + teamId, Map.of("name", base.toUpperCase()));
+        assertThat(recased.status()).isEqualTo(200);
+        assertThat(recased.json().path("name").asString()).isEqualTo(base.toUpperCase());
     }
 
     @Test
@@ -111,16 +162,22 @@ class TeamAdminTests extends IntegrationTest {
     @Test
     void adminListsAllTeamsWithLeaders() {
         var leader = employee("Boss Leader");
-        var teamId = createTeam("Everything", leader, employee("A"), employee("B"));
+        var admin = companyAdmin();
+        var teamId = admin.post("/api/teams", Map.of("name", "Everything " + UUID.randomUUID(),
+            "leaderIds", List.of(idOf(leader)),
+            "memberIds", List.of(idOf(employee("A")), idOf(employee("B"))))).json().path("id").asString();
 
-        var list = companyAdmin().get("/api/admin/teams");
+        var list = admin.get("/api/admin/teams");
         assertThat(list.status()).isEqualTo(200);
         var team = list.json().valueStream().filter(t -> t.path("id").asString().equals(teamId)).findFirst().orElseThrow();
-        assertThat(team.path("name").asString()).isEqualTo("Everything");
-        assertThat(team.path("memberCount").asInt()).isEqualTo(3);
-        assertThat(team.path("leaders").size()).isEqualTo(1);
-        assertThat(team.path("leaders").get(0).path("id").asString()).isEqualTo(idOf(leader));
-        assertThat(team.path("leaders").get(0).path("displayName").asString()).isEqualTo("Boss Leader");
+        assertThat(team.path("name").asString()).startsWith("Everything");
+        assertThat(team.path("memberCount").asInt()).isEqualTo(4);
+        // 负责人有两个：Boss Leader 和建团队的管理员
+        assertThat(team.path("leaders").size()).isEqualTo(2);
+        assertThat(team.path("leaders").valueStream().map(l -> l.path("id").asString()).toList())
+            .contains(idOf(leader), idOf(admin));
+        assertThat(team.path("leaders").valueStream().map(l -> l.path("displayName").asString()).toList())
+            .contains("Boss Leader");
     }
 
     @Test
@@ -152,7 +209,7 @@ class TeamAdminTests extends IntegrationTest {
     @Test
     void adminWhoIsAlsoAMemberCanCreateChannels() {
         var admin = companyAdmin();
-        var teamId = admin.post("/api/teams", Map.of("name", "Joined", "memberIds", List.of(idOf(admin))))
+        var teamId = admin.post("/api/teams", Map.of("name", "Joined " + UUID.randomUUID(), "memberIds", List.of(idOf(admin))))
             .json().path("id").asString();
 
         assertThat(admin.post("/api/teams/" + teamId + "/channels", Map.of("name", "ok")).status()).isEqualTo(201);
@@ -241,13 +298,16 @@ class TeamAdminTests extends IntegrationTest {
     @Test
     void teamMayHaveNoLeaderOrMembers() {
         var leader = employee("Leader");
-        var teamId = createTeam("Hollow", leader);
         var admin = companyAdmin();
+        var teamId = admin.post("/api/teams", Map.of("name", "Hollow " + UUID.randomUUID(),
+            "leaderIds", List.of(idOf(leader)))).json().path("id").asString();
         var leaderId = idOf(leader);
 
         assertThat(admin.patch("/api/teams/" + teamId + "/members/" + leaderId, Map.of("role", "member")).status())
             .isEqualTo(200);
         assertThat(admin.delete("/api/teams/" + teamId + "/members/" + leaderId).status()).isEqualTo(204);
+        // 建团队的管理员也是负责人，一起移出去，团队就空了
+        assertThat(admin.delete("/api/teams/" + teamId + "/members/" + idOf(admin)).status()).isEqualTo(204);
 
         assertThat(admin.get("/api/admin/teams").json().valueStream()
             .anyMatch(t -> t.path("id").asString().equals(teamId) && t.path("memberCount").asInt() == 0)).isTrue();
@@ -278,8 +338,9 @@ private List<String> teamActions(String teamId) {
         var firstId = idOf(first);
         var secondId = idOf(second);
 
-        var teamId = admin.post("/api/teams", Map.of("name", "Audited")).json().path("id").asString();
-        assertThat(teamActions(teamId)).containsExactly("team_create:" + adminId + ":-");
+        var teamId = admin.post("/api/teams", Map.of("name", "Audited " + UUID.randomUUID())).json().path("id").asString();
+        assertThat(teamActions(teamId)).containsExactly("team_create:" + adminId + ":-",
+            "team_add_member:" + adminId + ":" + adminId);
 
         admin.patch("/api/teams/" + teamId, Map.of("name", "Audited 2"));
         admin.post("/api/teams/" + teamId + "/members", Map.of("userIds", List.of(firstId, secondId), "role", "member"));
@@ -292,6 +353,7 @@ private List<String> teamActions(String teamId) {
 
         assertThat(teamActions(teamId)).containsExactly(
             "team_create:" + adminId + ":-",
+            "team_add_member:" + adminId + ":" + adminId,
             "team_rename:" + adminId + ":-",
             "team_add_member:" + adminId + ":" + firstId,
             "team_add_member:" + adminId + ":" + secondId,
@@ -299,7 +361,7 @@ private List<String> teamActions(String teamId) {
             "team_remove_member:" + adminId + ":" + secondId);
 
         assertThat(admin.delete("/api/teams/" + teamId).status()).isEqualTo(204);
-        assertThat(teamActions(teamId)).hasSize(7).last().isEqualTo("team_delete:" + adminId + ":-");
+        assertThat(teamActions(teamId)).hasSize(8).last().isEqualTo("team_delete:" + adminId + ":-");
         // 记录只有人和团队，没有消息内容的列
         assertThat(jdbc.sql("SELECT count(*) FROM information_schema.columns WHERE table_name = 'admin_actions' "
             + "AND column_name IN ('body', 'content', 'text')").query(Long.class).single()).isZero();
@@ -310,7 +372,7 @@ private List<String> teamActions(String teamId) {
         var member = employee("Online");
         var memberId = idOf(member);
         var admin = companyAdmin();
-        var teamId = admin.post("/api/teams", Map.of("name", "Live")).json().path("id").asString();
+        var teamId = admin.post("/api/teams", Map.of("name", "Live " + UUID.randomUUID())).json().path("id").asString();
 
         try (var socket = StompTestClient.connect(port, member)) {
             admin.post("/api/teams/" + teamId + "/members", Map.of("userIds", List.of(memberId), "role", "member"));

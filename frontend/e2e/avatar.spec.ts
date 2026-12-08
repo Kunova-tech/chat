@@ -28,7 +28,7 @@ test('upload, crop and remove an avatar photo', async ({ browser, request }) => 
   const userB = await newEmployee(request, nameB)
 
   // 管理员建团队、把两个人加进去（团队不再靠邀请链接）
-  const teamId = await adminCreatesTeam('头像团队', [userA.id, userB.id])
+  const teamId = await adminCreatesTeam(`头像团队 ${stamp}`, [userA.id, userB.id])
   const a = await newDevice(browser)
   await signInThroughUi(a.page, userA.email, userA.password)
   const b = await newDevice(browser)

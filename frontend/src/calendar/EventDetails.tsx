@@ -109,7 +109,7 @@ export function EventDetails({ event, onClose, onEdit }: { event: CalendarEvent;
           </div>
         )}
       </dl>
-      <JoinButton event={event} now={now} />
+      <JoinButton event={event} now={now} beforeEnd />
 
       <Dialog
         open={confirming}
