@@ -7,33 +7,87 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: crosshair; user-select: none;
         font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; }
-      /* 冻住的整屏画面，上面一层压暗，选中的地方挖空 */
-      #shot, #shade { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
-      #box { position: fixed; display: none; border: 1px solid #8a69e8; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); pointer-events: none; }
+      /* 从下往上：冻住的整屏画面、标注、压暗层（选区挖空）、选区框和手柄、工具条 */
+      #shot, #ink, #shade { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      #box { position: fixed; display: none; border: 1px solid #8a69e8; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+        pointer-events: none; box-sizing: border-box; }
+      #box .h { position: absolute; width: 8px; height: 8px; margin: -5px 0 0 -5px; background: #8a69e8; border: 1px solid #fff;
+        box-sizing: border-box; pointer-events: auto; }
+      #box.locked .h { display: none; }
+      .h[data-h='nw'] { left: 0; top: 0; cursor: nwse-resize; }
+      .h[data-h='n'] { left: 50%; top: 0; cursor: ns-resize; }
+      .h[data-h='ne'] { left: 100%; top: 0; cursor: nesw-resize; }
+      .h[data-h='e'] { left: 100%; top: 50%; cursor: ew-resize; }
+      .h[data-h='se'] { left: 100%; top: 100%; cursor: nwse-resize; }
+      .h[data-h='s'] { left: 50%; top: 100%; cursor: ns-resize; }
+      .h[data-h='sw'] { left: 0; top: 100%; cursor: nesw-resize; }
+      .h[data-h='w'] { left: 0; top: 50%; cursor: ew-resize; }
       #size { position: fixed; display: none; padding: 2px 6px; border-radius: 4px; background: rgb(0 0 0 / 0.7); color: #fff;
-        font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+        font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
       #hint { position: fixed; top: 16px; left: 50%; translate: -50% 0; padding: 6px 14px; border-radius: 999px;
-        background: rgb(0 0 0 / 0.7); color: #fff; font-size: 13px; pointer-events: none; }
-      #bar { position: fixed; display: none; gap: 4px; padding: 4px; border-radius: 10px; background: #1b2236;
+        background: rgb(0 0 0 / 0.7); color: #fff; font-size: 13px; pointer-events: none; white-space: nowrap; }
+      /* 放大镜：鼠标旁边，放大的像素、坐标和颜色 */
+      #mag { position: fixed; display: none; width: 122px; pointer-events: none; border-radius: 6px; overflow: hidden;
+        background: rgb(0 0 0 / 0.8); box-shadow: 0 4px 16px rgb(0 0 0 / 0.4); }
+      #magc { display: block; width: 120px; height: 120px; border: 1px solid #fff; }
+      #maginfo { padding: 4px 6px; color: #fff; font-size: 11px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+      #magswatch { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border: 1px solid rgb(255 255 255 / 0.6);
+        vertical-align: -1px; }
+      .panel { position: fixed; display: none; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: #1b2236;
         box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); cursor: default; }
-      #bar button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border: 0; border-radius: 8px;
-        cursor: pointer; background: transparent; color: #e6e9f2; }
-      #bar button:hover { background: rgb(255 255 255 / 0.1); }
-      #bar button.primary { background: #8a69e8; color: #fff; }
-      #bar button:focus-visible { outline: 2px solid #8a69e8; outline-offset: 2px; }
+      .panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px;
+        padding: 0 8px; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: #e6e9f2;
+        font: inherit; font-size: 13px; font-weight: 600; }
+      .panel button:hover:not(:disabled) { background: rgb(255 255 255 / 0.1); }
+      .panel button.active { background: rgb(138 105 232 / 0.35); color: #fff; }
+      .panel button:disabled { opacity: 0.35; cursor: default; }
+      .panel button.primary { background: #8a69e8; color: #fff; padding: 0 12px; }
+      .panel button.primary:hover { background: #7b58df; }
+      .panel svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+        stroke-linecap: round; stroke-linejoin: round; }
+      .sep { width: 1px; height: 20px; margin: 0 4px; background: rgb(255 255 255 / 0.18); }
+      /* 粗细：三个大小不同的圆点；颜色：色块 */
+      #opts button.size i { display: block; border-radius: 50%; background: currentColor; }
+      #opts button.color { min-width: 26px; height: 26px; padding: 0; margin: 0 1px; }
+      #opts button.color i { display: block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgb(255 255 255 / 0.35); }
+      #opts button.color.active { background: transparent; box-shadow: 0 0 0 2px #fff inset; }
+      #tip { position: fixed; display: none; padding: 4px 8px; border-radius: 6px; background: #000; color: #fff; font-size: 12px;
+        pointer-events: none; white-space: nowrap; }
+      /* 正在输入的文字：直接写在截图上，虚线框只是提示位置，不会画进图里 */
+      #text { position: fixed; display: none; margin: 0; padding: 0; border: 0; outline: 1px dashed currentColor; outline-offset: 2px;
+        background: transparent; resize: none; overflow: hidden; white-space: pre; line-height: 1.3;
+        font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif; cursor: text; }
     </style>
   </head>
   <body>
     <canvas id="shot"></canvas>
+    <canvas id="ink"></canvas>
     <canvas id="shade"></canvas>
-    <div id="box"></div>
+    <div id="box">
+      <div class="h" data-h="nw"></div><div class="h" data-h="n"></div><div class="h" data-h="ne"></div><div class="h" data-h="e"></div>
+      <div class="h" data-h="se"></div><div class="h" data-h="s"></div><div class="h" data-h="sw"></div><div class="h" data-h="w"></div>
+    </div>
     <div id="size"></div>
     <div id="hint"></div>
-    <div id="bar" role="toolbar">
-      <button type="button" id="cancel"></button>
-      <button type="button" id="copy"></button>
-      <button type="button" id="chat" class="primary"></button>
+    <div id="mag"><canvas id="magc" width="120" height="120"></canvas><div id="maginfo"><div id="magpos"></div><div><span id="magswatch"></span><span id="magrgb"></span></div></div></div>
+    <textarea id="text" spellcheck="false" rows="1"></textarea>
+    <div id="bar" class="panel" role="toolbar">
+      <button type="button" data-tool="rect"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5" /></svg></button>
+      <button type="button" data-tool="ellipse"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="7" /></svg></button>
+      <button type="button" data-tool="arrow"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9" /></svg></button>
+      <button type="button" data-tool="pen"><svg viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>
+      <button type="button" data-tool="mosaic"><svg viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M4 4h5v5H4zM15 4h5v5h-5zM9.5 9.5h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z" /></svg></button>
+      <button type="button" data-tool="text"><svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6" /></svg></button>
+      <span class="sep"></span>
+      <button type="button" id="undo" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg></button>
+      <span class="sep"></span>
+      <button type="button" id="save"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg></button>
+      <button type="button" id="cancel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+      <button type="button" id="chat"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.4A8 8 0 1 1 21 12z" /></svg><span id="chatLabel"></span></button>
+      <button type="button" id="done" class="primary"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg><span id="doneLabel"></span></button>
     </div>
+    <div id="opts" class="panel" role="toolbar"></div>
+    <div id="tip"></div>
     <script src="snip.js"></script>
   </body>
 </html>

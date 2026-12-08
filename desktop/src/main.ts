@@ -4,6 +4,7 @@ import {
   clipboard,
   ClipboardItem,
   desktopCapturer,
+  dialog,
   type DesktopCapturerSource,
   globalShortcut,
   type IpcMainEvent,
@@ -29,8 +30,11 @@ import {
   parseSnipAction,
   parseSnipShortcut,
   SNIP_SHORTCUTS,
+  snipFileName,
+  snipLang,
   sourceForDisplay,
   toAccelerator,
+  type SnipLang,
   type SnipShortcut,
 } from './snip'
 import {
@@ -86,9 +90,6 @@ const text = {
   selectAll: () => (zh() ? '全选' : 'Select all'),
   copyLink: () => (zh() ? '复制链接' : 'Copy link'),
   snip: () => (zh() ? '截图' : 'Screenshot'),
-  snipHint: () => (zh() ? '拖动选择要截的区域 · 双击或回车发到聊天 · Esc 退出' : 'Drag to select · Double-click or Enter to send to chat · Esc to quit'),
-  snipChat: () => (zh() ? '发到聊天' : 'Send to chat'),
-  snipCopy: () => (zh() ? '复制' : 'Copy'),
   snipShortcutTaken: () => (zh() ? '截图快捷键被别的软件占用了' : 'Screenshot shortcut is taken'),
   snipShortcutTakenBody: (key: string) =>
     zh() ? `${key} 已经被别的程序用了。可以在 Chat 的「个人资料 → 通知」里换一个。` : `${key} is used by another app. Pick another one in Chat under Profile → Notifications.`,
@@ -557,18 +558,29 @@ function registerSnip() {
   })
   // 网页里点剪刀：不弹「选择要共享的内容」，直接走全屏框选
   ipcMain.on('snip:start', (event) => {
-    if (isFromApp(event.senderFrame?.url)) void startSnip()
+    if (isFromApp(event.senderFrame?.url)) void startSnip(true)
   })
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function startSnip() {
+/** 聊天室网页现在用的语言（<html lang>）；页面没开着、没回话就当拿不到 */
+async function pageLang(): Promise<unknown> {
+  if (!win || win.isDestroyed() || !isAppUrl(win.webContents.getURL(), APP_URL)) return null
+  return Promise.race([
+    win.webContents.executeJavaScript('document.documentElement.lang', false).catch(() => null),
+    wait(300).then(() => null),
+  ])
+}
+
+/** fromChat：点的是输入框旁的剪刀，「完成」时图也放进那个输入框（和微信一样） */
+async function startSnip(fromChat = false) {
   if (snipping) return
   snipping = true
   // 截图前先让 Chat 窗口看不见（透明，不藏到托盘，任务栏不闪），截完马上恢复
   const hideChat = win !== null && win.isVisible() && !win.isMinimized()
   try {
+    const lang = snipLang(await pageLang(), zh())
     if (hideChat) {
       win!.setOpacity(0)
       await wait(180)
@@ -585,7 +597,7 @@ async function startSnip() {
       snipping = false
       return
     }
-    openSnipOverlay(display.bounds, image)
+    openSnipOverlay(display.bounds, image, lang, fromChat)
   } catch (error) {
     debug('snip: failed', error instanceof Error ? error.message : 'unknown')
     if (hideChat) win?.setOpacity(1)
@@ -593,7 +605,21 @@ async function startSnip() {
   }
 }
 
-function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage) {
+/** 「保存」：问存到哪（默认「图片」文件夹），框选窗口已经关了，对话框正常弹在最前面 */
+async function saveShot(buffer: Buffer, lang: SnipLang) {
+  const result = await dialog.showSaveDialog({
+    defaultPath: path.join(app.getPath('pictures'), snipFileName(lang, new Date())),
+    filters: [{ name: 'PNG', extensions: ['png'] }],
+  })
+  if (result.canceled || !result.filePath) return
+  try {
+    await fs.promises.writeFile(result.filePath, buffer)
+  } catch (error) {
+    debug('snip: save failed', error instanceof Error ? error.message : 'unknown')
+  }
+}
+
+function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage, lang: SnipLang, fromChat: boolean) {
   const overlay = new BrowserWindow({
     ...bounds,
     frame: false,
@@ -633,8 +659,10 @@ function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage
   const onReady = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents) return
     const { width, height } = image.getSize()
+    // 框选窗口里的文字（两种语言）写在 snip.js 里，这里只告诉它用哪种
     overlay.webContents.send('snip:image', {
-      labels: { lang: zh() ? 'zh-CN' : 'en', hint: text.snipHint(), chat: text.snipChat(), copy: text.snipCopy(), cancel: text.cancel() },
+      lang,
+      fromChat,
       width,
       height,
       bitmap: image.toBitmap(),
@@ -649,14 +677,16 @@ function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage
     close()
     if (!what || !isPngBytes(png)) return
     const buffer = Buffer.from(png)
-    // 两种都放进剪贴板（和微信一样）：网页那边没收到也能 Ctrl+V 粘贴
+    debug('snip:', what, buffer.length, 'bytes')
+    if (what === 'save') return void saveShot(buffer, lang)
+    // 「完成」和「发到聊天」都放进剪贴板（和微信一样）：网页那边没收到也能 Ctrl+V 粘贴
     void clipboard
       .write([new ClipboardItem({ 'image/png': new Blob([buffer], { type: 'image/png' }) })])
       .catch(() => debug('snip: clipboard write failed'))
-    debug('snip:', what, buffer.length, 'bytes')
-    if (what === 'chat' && win && isAppUrl(win.webContents.getURL(), APP_URL)) {
+    if ((what === 'chat' || fromChat) && win && isAppUrl(win.webContents.getURL(), APP_URL)) {
       showWindow()
-      win.webContents.send('snip:shot', new Uint8Array(buffer))
+      // annotated：已经在框选窗口里标注好了，网页直接放进输入框（旧网页不认这个参数，还是打开编辑器）
+      win.webContents.send('snip:shot', new Uint8Array(buffer), { annotated: true })
     }
   }
   const onCancel = (event: IpcMainEvent) => {

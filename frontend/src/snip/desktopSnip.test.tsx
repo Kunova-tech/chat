@@ -13,7 +13,7 @@ const dm = {
 
 /** 假的新版桌面外壳：记下网页注册的「截图回来了」监听，测试里手动调它 */
 function fakeShell(state = { shortcut: 'Alt+A', registered: true, options: ['Alt+A', 'Ctrl+Alt+A'] }) {
-  let onShot: ((png: Uint8Array) => void) | null = null
+  let onShot: ((png: Uint8Array, info?: { annotated?: boolean }) => void) | null = null
   const bridge = {
     setUnreadCount: vi.fn(),
     notify: vi.fn(),
@@ -22,7 +22,7 @@ function fakeShell(state = { shortcut: 'Alt+A', registered: true, options: ['Alt
     setAutostart: async (on: boolean) => on,
     getInfo: async () => ({ version: '0.2.0', packaged: true }),
     startSnip: vi.fn(),
-    onSnipShot: (cb: (png: Uint8Array) => void) => {
+    onSnipShot: (cb: (png: Uint8Array, info?: { annotated?: boolean }) => void) => {
       onShot = cb
       return () => {
         onShot = null
@@ -31,7 +31,7 @@ function fakeShell(state = { shortcut: 'Alt+A', registered: true, options: ['Alt
     getSnipShortcut: vi.fn(async () => state),
     setSnipShortcut: vi.fn(async (shortcut: string) => ({ ...state, shortcut })),
   }
-  return { bridge, shoot: (png: Uint8Array) => onShot?.(png) }
+  return { bridge, shoot: (png: Uint8Array, info?: { annotated?: boolean }) => onShot?.(png, info) }
 }
 
 beforeEach(() => {
@@ -91,6 +91,24 @@ describe('desktop app screenshot', () => {
     const editor = await screen.findByRole('dialog', { name: '截图' })
     expect(editor).toBeInTheDocument()
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined })
+  })
+
+  it('a shot already annotated in the shell overlay goes straight into the message box', async () => {
+    const { bridge, shoot } = fakeShell()
+    await loadWith(bridge)
+    const { renderAt } = await import('../test/render')
+    renderAt('/chat/c/c2', (url) => {
+      if (url === '/api/me') return { status: 200, body: { id: 'u1', email: 'a@x', displayName: 'Ana', policyAccepted: true, theme: 'dark' } }
+      if (url === '/api/teams') return { status: 200, body: [] }
+      if (url === '/api/chats') return { status: 200, body: [dm] }
+      if (url.startsWith('/api/users')) return { status: 200, body: [] }
+      if (url.includes('/messages')) return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+      return { status: 404, body: { code: 'unknown' } }
+    })
+    await screen.findByRole('button', { name: '截图' })
+    act(() => shoot(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { annotated: true }))
+    expect(await screen.findByText(/^截图.*.png$/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '截图' })).toBeNull()
   })
 
   it('settings: pick the global shortcut, turn it off, see when another app has it', async () => {

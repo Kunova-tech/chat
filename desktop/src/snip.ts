@@ -55,8 +55,27 @@ export function isPngBytes(value: unknown): value is Uint8Array {
   return PNG_SIGNATURE.every((byte, i) => value[i] === byte)
 }
 
-export type SnipAction = 'chat' | 'copy'
+/** chat：发到聊天；copy：「完成」，放进剪贴板（从输入框的剪刀开始的还会放进输入框）；save：存成文件 */
+export type SnipAction = 'chat' | 'copy' | 'save'
 
 export function parseSnipAction(value: unknown): SnipAction | null {
-  return value === 'chat' || value === 'copy' ? value : null
+  return value === 'chat' || value === 'copy' || value === 'save' ? value : null
+}
+
+export type SnipLang = 'zh-CN' | 'en'
+
+/**
+ * 框选窗口用什么语言：跟聊天室网页里选的语言（页面的 <html lang>），
+ * 拿不到（窗口还没打开、在离线页）再看 Windows 的语言
+ */
+export function snipLang(pageLang: unknown, systemZh: boolean): SnipLang {
+  if (typeof pageLang === 'string' && pageLang.trim()) return pageLang.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+  return systemZh ? 'zh-CN' : 'en'
+}
+
+/** 「保存」时默认的文件名：截图 2026-12-08 213045.png（文件名里不能有冒号） */
+export function snipFileName(lang: SnipLang, now: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  const stamp = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
+  return `${lang === 'zh-CN' ? '截图' : 'Screenshot'} ${stamp}.png`
 }

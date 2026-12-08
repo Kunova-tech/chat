@@ -33,8 +33,11 @@ export interface ChatDesktopBridge {
   getIdle?(): Promise<DesktopIdle | null>
   /** 新版外壳才有：盖一个冻住整屏画面的窗口框选截图（不弹选择共享内容的窗口）。旧外壳没有，网页就走浏览器的共享屏幕 */
   startSnip?(): void
-  /** 新版外壳才有：框选后点「发到聊天」，外壳把 PNG 交给网页。返回取消监听的函数 */
-  onSnipShot?(callback: (png: Uint8Array) => void): () => void
+  /**
+   * 新版外壳才有：框选后点「发到聊天」，外壳把 PNG 交给网页。返回取消监听的函数。
+   * 0.1.5 起框选窗口里能标注，info.annotated=true，直接放进输入框；0.1.4 不带 info，在截图编辑器里打开
+   */
+  onSnipShot?(callback: (png: Uint8Array, info?: { annotated?: boolean }) => void): () => void
   /** 新版外壳才有：截图的全局快捷键（off 是不用），registered=false 是被别的程序占了 */
   getSnipShortcut?(): Promise<SnipShortcutState | null>
   setSnipShortcut?(shortcut: string): Promise<SnipShortcutState | null>

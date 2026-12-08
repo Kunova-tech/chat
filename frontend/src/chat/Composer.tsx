@@ -133,16 +133,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       snipping.current = false
     }
   }
-  // 桌面版框好的图：输入框一出现（或图来了）就拿走，在截图编辑器里打开；正开着别的截图就不换
-  useEffect(() => {
-    const grab = () => {
-      if (!usePendingShot.getState().shot) return
-      const file = usePendingShot.getState().take()
-      if (file) setShot((open) => open ?? file)
-    }
-    grab()
-    return usePendingShot.subscribe(grab)
-  }, [])
   const takeScreenshotRef = useRef(takeScreenshot)
   useEffect(() => {
     takeScreenshotRef.current = takeScreenshot
@@ -210,6 +200,23 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setFileNotice(addFiles(c.id, list))
     ref.current?.focus()
   }
+
+  // 桌面版框好的图：输入框一出现（或图来了）就拿走。框选窗口里已经标注好的直接放进附件（和微信一样），
+  // 旧外壳交来的没标注，在截图编辑器里打开；正开着别的截图就不换
+  const attachRef = useRef(attach)
+  useEffect(() => {
+    attachRef.current = attach
+  })
+  useEffect(() => {
+    const grab = () => {
+      if (!usePendingShot.getState().shot) return
+      const shot = usePendingShot.getState().take()
+      if (shot?.annotated) attachRef.current([shot.file])
+      else if (shot) setShot((open) => open ?? shot.file)
+    }
+    grab()
+    return usePendingShot.subscribe(grab)
+  }, [])
 
   const query = mentionQuery(text, caret)
   const open = query !== null && dismissed !== query.start

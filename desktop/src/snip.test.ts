@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { capturePixels, isPngBytes, parseSnipAction, parseSnipShortcut, sourceForDisplay, toAccelerator } from './snip'
+import {
+  capturePixels,
+  isPngBytes,
+  parseSnipAction,
+  parseSnipShortcut,
+  snipFileName,
+  snipLang,
+  sourceForDisplay,
+  toAccelerator,
+} from './snip'
 
 test('only known shortcuts are accepted, anything else falls back to Alt+A', () => {
   assert.equal(parseSnipShortcut('Ctrl+Alt+A'), 'Ctrl+Alt+A')
@@ -38,8 +47,22 @@ test('only PNG bytes of a sane size come back from the overlay', () => {
   assert.equal(isPngBytes(png.slice(0, 8)), false)
 })
 
-test('the overlay can only ask to send to chat or copy', () => {
+test('the overlay can only ask to send to chat, copy or save', () => {
   assert.equal(parseSnipAction('chat'), 'chat')
   assert.equal(parseSnipAction('copy'), 'copy')
+  assert.equal(parseSnipAction('save'), 'save')
   assert.equal(parseSnipAction('delete'), null)
+})
+
+test('the snip overlay speaks the language picked in the chat page, else the Windows language', () => {
+  assert.equal(snipLang('zh-CN', false), 'zh-CN')
+  assert.equal(snipLang('en', true), 'en')
+  assert.equal(snipLang('', true), 'zh-CN')
+  assert.equal(snipLang(undefined, false), 'en')
+})
+
+test('saved screenshots get a dated file name without colons', () => {
+  const at = new Date(2026, 11, 8, 9, 5, 7)
+  assert.equal(snipFileName('zh-CN', at), '截图 2026-12-08 090507.png')
+  assert.equal(snipFileName('en', at), 'Screenshot 2026-12-08 090507.png')
 })
