@@ -1,0 +1,73 @@
+import { expect, test, type Page } from '@playwright/test'
+import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi } from './helpers'
+
+// 频道像 Teams：负责人建私密频道、选人；没被选的人看不到它；负责人在「频道成员」里移人，最后删掉频道
+
+/** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.E2E_SHOTS
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+test('a leader makes a private channel for some people, removes one, then deletes it', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const leader = await newEmployee(request, `私密负责人 ${stamp}`)
+  const picked = await newEmployee(request, `被选的人 ${stamp}`)
+  const other = await newEmployee(request, `没被选 ${stamp}`)
+  const teamName = `私密组 ${stamp}`
+  const teamId = await adminCreatesTeam(teamName, [leader.id, picked.id, other.id], [leader.id])
+  const channelName = `项目 ${stamp}`
+
+  // 负责人：⋯ → 新建频道 → 私密 → 下一步 → 选一个人 → 创建
+  const lead = await newDevice(browser)
+  await signInThroughUi(lead.page, leader.email, leader.password)
+  await lead.page.goto(`/t/${teamId}`)
+  await lead.page.getByRole('button', { name: `「${teamName}」的更多操作` }).click()
+  await expect(lead.page.getByRole('menuitem', { name: '浏览频道' })).toHaveCount(0)
+  await lead.page.getByRole('menuitem', { name: '新建频道' }).click()
+  const form = lead.page.getByRole('dialog', { name: '新建频道' })
+  await form.getByLabel('频道名').fill(channelName)
+  await form.getByText('私密', { exact: true }).click()
+  await shot(lead.page, 'new-channel')
+  await form.getByRole('button', { name: '下一步' }).click()
+  const pick = lead.page.getByRole('dialog', { name: `选「${channelName}」的成员` })
+  await pick.getByRole('button', { name: new RegExp(`被选的人 ${stamp}`) }).click()
+  await shot(lead.page, 'pick-members')
+  await pick.getByRole('button', { name: '创建频道' }).click()
+  await expect(lead.page.getByRole('heading', { name: channelName, level: 1 })).toBeVisible()
+
+  // 被选的人看得到，没被选的人看不到
+  const pickedDevice = await newDevice(browser)
+  await signInThroughUi(pickedDevice.page, picked.email, picked.password)
+  await pickedDevice.page.goto(`/t/${teamId}`)
+  await expect(pickedDevice.page.getByRole('link', { name: new RegExp(channelName) })).toBeVisible()
+  const otherDevice = await newDevice(browser)
+  await signInThroughUi(otherDevice.page, other.email, other.password)
+  await otherDevice.page.goto(`/t/${teamId}`)
+  await expect(otherDevice.page.getByRole('link', { name: /综合/ })).toBeVisible()
+  await expect(otherDevice.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
+
+  // 负责人：顶部人数按钮打开频道成员，把被选的人移出去；他那边频道马上消失
+  await lead.page.getByRole('button', { name: '频道成员（2）' }).click()
+  // 标题里的人数跟着变，所以按开头找
+  const members = lead.page.getByRole('dialog', { name: new RegExp(`^「${channelName}」的成员`) })
+  await expect(members).toHaveAccessibleName(`「${channelName}」的成员（2）`)
+  await expect(members.getByText('建立人')).toBeVisible()
+  await shot(lead.page, 'channel-members')
+  await members.getByRole('button', { name: `把 被选的人 ${stamp} 移出频道` }).click()
+  await expect(pickedDevice.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
+  await members.getByRole('button', { name: '关闭' }).click()
+
+  // ⋯ 里有修改频道、删除频道
+  await lead.page.getByRole('button', { name: '更多操作', exact: true }).click()
+  await expect(lead.page.getByRole('menuitem', { name: '修改频道' })).toBeVisible()
+  await shot(lead.page, 'channel-menu')
+  await lead.page.getByRole('menuitem', { name: '删除频道' }).click()
+  const confirm = lead.page.getByRole('dialog', { name: `删除「${channelName}」？` })
+  await shot(lead.page, 'delete-channel')
+  await confirm.getByRole('button', { name: '删除频道' }).click()
+  await expect(lead.page).toHaveURL(new RegExp(`/t/${teamId}$`))
+  await expect(lead.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
+
+  for (const device of [lead, pickedDevice, otherDevice]) await device.context.close()
+})

@@ -35,9 +35,9 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { ArrowDownIcon, ArrowUpIcon, BellOffIcon, ChatIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { ArrowDownIcon, ArrowUpIcon, BellOffIcon, ChatIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
-import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
+import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
 import { canCreateChannel, CHAT_FILTERS, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
@@ -55,7 +55,7 @@ export function ConversationList({ team }: { team: Team }) {
   const { t } = useTranslation()
   const me = useMe().data
   const conversations = useConversations(team.id)
-  const [dialog, setDialog] = useState<'channel' | 'browse' | null>(null)
+  const [newChannel, setNewChannel] = useState(false)
   const all = conversations.data ?? []
   // 置顶的单独放最上面，下面的分组里就不再出现
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
@@ -80,22 +80,13 @@ export function ConversationList({ team }: { team: Team }) {
                   {t('chat.sortByName')}
                 </button>
               )}
-              <button
-                type="button"
-                className="icon-button icon-button-small"
-                title={t('chat.browseChannels')}
-                aria-label={t('chat.browseChannels')}
-                onClick={() => setDialog('browse')}
-              >
-                <CompassIcon />
-              </button>
               {canCreateChannel(team, me?.role) && (
                 <button
                   type="button"
                   className="icon-button icon-button-small"
                   title={t('chat.newChannel')}
                   aria-label={t('chat.newChannel')}
-                  onClick={() => setDialog('channel')}
+                  onClick={() => setNewChannel(true)}
                 >
                   <PlusIcon />
                 </button>
@@ -108,8 +99,7 @@ export function ConversationList({ team }: { team: Team }) {
         </DropZone>
       </PinnedDnd>
 
-      <NewChannelDialog teamId={team.id} open={dialog === 'channel'} onClose={() => setDialog(null)} />
-      <BrowseChannelsDialog teamId={team.id} open={dialog === 'browse'} onClose={() => setDialog(null)} />
+      <NewChannelDialog teamId={team.id} open={newChannel} onClose={() => setNewChannel(false)} />
     </div>
   )
 }

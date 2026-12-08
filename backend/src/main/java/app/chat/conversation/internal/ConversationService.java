@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.ChannelEvents;
 import app.chat.conversation.ChannelPosting;
 import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents;
@@ -262,13 +263,26 @@ class ConversationService implements ChannelPosting {
         return result;
     }
 
+    /**
+     * 建频道（团队的负责人，或者自己也在这个团队里的公司管理员；普通成员 403）。
+     * 标准频道：团队全员都进来（之后新进团队的人也自动进来）。私密频道：自己加上 memberIds 里的人，都得是团队成员。
+     */
     @Transactional
-    Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate) {
-        // 建频道：团队的负责人，或者自己也在这个团队里的公司管理员；普通成员 403
+    Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate,
+                               Collection<UUID> memberIds) {
         requireLeader(teamId, userId);
         var cleanTopic = blankToNull(topic);
         if (cleanTopic != null && cleanTopic.length() > ChannelSettings.MAX_TOPIC) {
             throw ApiException.invalidField("topic", "length", "Descriptions are at most 200 characters");
+        }
+        var everyone = new LinkedHashSet<UUID>();
+        everyone.add(userId);
+        if (isPrivate) {
+            var picked = memberIds == null ? List.<UUID>of() : memberIds;
+            requireTeamMembers(teamId, picked);
+            everyone.addAll(picked);
+        } else {
+            everyone.addAll(teams.memberIds(teamId));
         }
         UUID id;
         try {
@@ -276,8 +290,8 @@ class ConversationService implements ChannelPosting {
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "channel_name_taken", "A channel with this name exists");
         }
-        conversations.addMember(id, teamId, userId);
-        announceAdded(id, List.of(userId));
+        everyone.forEach(member -> conversations.addMember(id, teamId, member));
+        announceAdded(id, everyone);
         return get(id, userId);
     }
 
@@ -325,7 +339,8 @@ class ConversationService implements ChannelPosting {
             return dto(row);
         }
         if (row.isPrivate()) {
-            throw notMember();
+            // 私密频道：没被拉进来的人当它不存在
+            throw notFound();
         }
         conversations.addMember(conversationId, row.teamId(), userId);
         announceAdded(conversationId, List.of(userId));
@@ -333,17 +348,22 @@ class ConversationService implements ChannelPosting {
         return get(conversationId, userId);
     }
 
+    /** 自己退出。标准频道（团队全员都在）和私聊退不了。 */
     @Transactional
     void leave(UUID conversationId, UUID userId) {
         var row = requireMember(conversationId, userId);
-        if (row.isDefault() || "dm".equals(row.type())) {
-            throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "The default channel and DMs can't be left");
+        if ((row.isChannel() && !row.isPrivate()) || "dm".equals(row.type())) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "Standard channels and DMs can't be left");
         }
         conversations.removeMember(conversationId, userId);
         conversations.clearMemberKey(conversationId);
         announceRemoved(conversationId, userId);
     }
 
+    /**
+     * 拉人进小群或私密频道。小群里谁都能拉（在职同事就行）；私密频道只有能管它的人（{@link #canManageChannel}），
+     * 拉的人得是团队成员。标准频道本来就是团队全员，不能单独加人。
+     */
     @Transactional
     Conversation addMembers(UUID conversationId, UUID userId, Collection<UUID> userIds) {
         var row = requireMember(conversationId, userId);
@@ -353,6 +373,8 @@ class ConversationService implements ChannelPosting {
         }
         var wanted = new LinkedHashSet<>(userIds);
         if (row.isChannel()) {
+            requireStandardUntouched(row);
+            requireChannelManager(row, userId);
             requireTeamMembers(row.teamId(), wanted);
         } else {
             requireActiveColleagues(wanted);
@@ -368,6 +390,43 @@ class ConversationService implements ChannelPosting {
         return get(conversationId, userId);
     }
 
+    /**
+     * 把人移出私密频道（能管这个频道的人才行）。移的是自己就等于退出。
+     * 标准频道是团队全员，要移人得把他移出团队；小群不支持踢人。本来就不在里面的什么都不做。
+     */
+    @Transactional
+    void removeMember(UUID conversationId, UUID userId, UUID targetId) {
+        var row = requireMember(conversationId, userId);
+        if (!row.isChannel()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only private channel members can be removed");
+        }
+        requireStandardUntouched(row);
+        requireChannelManager(row, userId);
+        if (conversations.removeMember(conversationId, targetId)) {
+            announceRemoved(conversationId, targetId);
+        }
+    }
+
+    /**
+     * 删频道：消息、文件一起删，删了找不回来。默认频道删不了；标准频道要负责人，私密频道建立人也行。
+     * 删之前通知频道里的人（conversation.removed，提交后才送出去），文件模块记下要删的文件。
+     */
+    @Transactional
+    void deleteChannel(UUID conversationId, UUID userId) {
+        var row = requireMember(conversationId, userId);
+        if (!row.isChannel()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only channels can be deleted");
+        }
+        if (row.isDefault()) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_delete_default", "The default channel can't be deleted");
+        }
+        requireChannelManager(row, userId);
+        var members = conversations.memberIds(conversationId);
+        events.publishEvent(new ChannelEvents.ChannelDeleted(conversationId, row.teamId()));
+        pusher.push(members, RealtimeEvent.of("conversation.removed", conversationId, null, Map.of()));
+        conversations.delete(conversationId);
+    }
+
     // ---- 团队事件（在团队模块的事务里同步执行） ----
 
     void createDefaultChannel(UUID teamId, UUID creatorId, String locale) {
@@ -375,16 +434,16 @@ class ConversationService implements ChannelPosting {
         conversations.createChannel(teamId, name, null, false, true, creatorId);
     }
 
-    /** 新成员（负责人也一样）自动进默认频道，其他频道自己加入。 */
+    /** 新成员（负责人也一样）自动进所有标准频道（含默认频道）；私密频道要有人拉。 */
     void memberJoined(UUID teamId, UUID userId) {
-        // 先告诉他团队列表变了（左栏出现这个团队），再推默认频道
+        // 先告诉他团队列表变了（左栏出现这个团队），再推频道
         teamChanged(teamId, List.of(userId));
-        conversations.defaultChannel(teamId).ifPresent(channel -> {
+        for (var channel : conversations.standardChannels(teamId)) {
             if (conversations.addMember(channel, teamId, userId)) {
                 announceAdded(channel, List.of(userId));
                 announceMembers(channel, List.of(userId));
             }
-        });
+        }
     }
 
     /** 团队信息变了（加入、改名、角色变）：这些人的页面重新问一次团队列表。 */
@@ -424,15 +483,39 @@ class ConversationService implements ChannelPosting {
 
     // ---- 权限 ----
 
-    /** 会话成员才能看；不存在返回 404。存在但不是成员：聊天返回 404，频道返回 403。 */
+    /**
+     * 会话成员才能看；不存在返回 404。存在但不是成员：聊天、私密频道返回 404（当它不存在），
+     * 标准频道：团队成员只是还没进来 403，团队外的人 404。
+     */
     ConversationRow requireMember(UUID conversationId, UUID userId) {
         var row = conversations.find(conversationId, userId).orElseThrow(ConversationService::notFound);
         if (!row.member()) {
-            // 聊天（私聊、小群）不是成员就当它不存在（404）；频道：团队成员只是没进这个频道 403，团队外的人 404
-            var inTeam = row.isChannel() && teams.roleOf(row.teamId(), userId).isPresent();
+            var inTeam = row.isChannel() && !row.isPrivate() && teams.roleOf(row.teamId(), userId).isPresent();
             throw inTeam ? notMember() : notFound();
         }
         return row;
+    }
+
+    /**
+     * 能不能管这个频道（改名字说明、删除；私密频道还有加人、移人）：团队负责人（含在团队里的公司管理员），
+     * 私密频道的建立人也行。调用前要已经确认他是频道成员。
+     */
+    boolean canManageChannel(ConversationRow row, UUID userId) {
+        return isLeader(row.teamId(), userId) || (row.isPrivate() && userId.equals(row.createdBy()));
+    }
+
+    void requireChannelManager(ConversationRow row, UUID userId) {
+        if (!canManageChannel(row, userId)) {
+            throw ApiException.forbidden();
+        }
+    }
+
+    /** 标准频道是团队全员，不能单独加人、移人（要加人就加进团队）。 */
+    private static void requireStandardUntouched(ConversationRow row) {
+        if (!row.isPrivate()) {
+            throw new ApiException(HttpStatus.CONFLICT, "standard_channel",
+                "Everyone in the team is in a standard channel");
+        }
     }
 
     /** 1 对 1 私聊的对方账号停用了：不能再发消息、改消息、加表情（小群不受影响）。 */

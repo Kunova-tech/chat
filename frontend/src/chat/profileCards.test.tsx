@@ -29,6 +29,7 @@ const basePeople: TestPerson[] = [
   { id: 'u1', displayName: 'Ana', email: 'ana@kunzz.example', avatarUrl: null, active: true },
   { id: 'u2', displayName: '王芳', email: 'wang@kunzz.example', avatarUrl: null, active: true },
   { id: 'u3', displayName: '李娜', email: 'li@kunzz.example', avatarUrl: null, active: false },
+  { id: 'u4', displayName: '赵磊', email: 'zhao@kunzz.example', avatarUrl: null, active: true },
 ]
 let people = basePeople
 
@@ -124,6 +125,10 @@ function backend(chats: Conversation[], messages: Message[] = [], presence: Reco
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
+    }
+    // 选人弹窗里搜同事：在职的、不含自己
+    if (u.pathname === '/api/users' && u.searchParams.has('query')) {
+      return { status: 200, body: people.filter((p) => p.active && p.id !== 'u1') }
     }
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages, hasMore: false, syncSeq: 1 } }
     return { status: 404, body: { code: 'unknown' } }
@@ -349,5 +354,38 @@ describe('profile cards and group info', () => {
     expect(await within(card).findByRole('alert')).toBeInTheDocument()
     expect(start).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('newGroup: 建群聊 on a colleague card opens the picker with them already picked; one more person makes a group', async () => {
+    const { fetchMock, router } = renderAt('/chat/c/c1', backend([chat({})]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    fireEvent.click(await within(card).findByRole('button', { name: '建群聊' }))
+
+    const picker = await screen.findByRole('dialog', { name: '和 王芳 建群聊' })
+    expect(within(picker).getByRole('list', { name: '已选 1 人' })).toHaveTextContent('王芳')
+    // 只有他一个人时还不能建（那是私聊，用「发消息」）
+    expect(within(picker).getByRole('button', { name: '建 3 人小群' })).toBeDisabled()
+
+    fireEvent.click(await within(picker).findByRole('button', { name: /赵磊/ }))
+    fireEvent.click(within(picker).getByRole('button', { name: '建 3 人小群' }))
+    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/chats')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0])).toEqual({ userIds: ['u2', 'u4'] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d9'))
+  })
+
+  it('newGroup: a deactivated colleague card has no 建群聊', async () => {
+    renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
+    fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
+    const box = await screen.findByRole('dialog', { name: '群信息' })
+    fireEvent.click(await within(box).findByRole('button', { name: /李娜/ }))
+    const card = await waitFor(() => {
+      const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('li@kunzz.example'))
+      if (!found) throw new Error('no card')
+      return found
+    })
+    expect(within(card).getByText('已停用')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: '建群聊' })).not.toBeInTheDocument()
   })
 })

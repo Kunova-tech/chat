@@ -125,6 +125,12 @@ class AttachmentRepository {
             .param("team", teamId));
     }
 
+    /** 频道删除前：这个频道所有附件的 key（记录会跟着频道级联删掉） */
+    List<String> keysForConversation(UUID conversationId) {
+        return keys(jdbc.sql("SELECT object_key, thumb_key FROM attachments WHERE conversation_id = :c")
+            .param("c", conversationId));
+    }
+
     private static List<String> keys(JdbcClient.StatementSpec statement) {
         var keys = new ArrayList<String>();
         statement.query(rs -> {

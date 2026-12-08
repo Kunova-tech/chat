@@ -5,7 +5,7 @@ import { useMe } from '../api/account'
 import { useAvailability, type Availability } from '../api/calendar'
 import { useChats, useOpenChat } from '../api/chats'
 import { conversationPath, useLastSeen, usePresenceOf } from '../api/conversations'
-import type { Conversation } from '../api/types'
+import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
 import { copyText } from '../lib/clipboard'
@@ -17,19 +17,33 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CalendarIcon, ClockIcon, CopyIcon } from '../ui/icons'
 import { freeBusyLabel, localTimeLabel, workHoursLabel } from './availability'
+import { NewChatDialog } from './NewChatDialog'
 import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
 
 /**
  * 资料卡：一页放全，不滚动。头像（带在线状态点）、名字、状态、「职位 · 部门」，下面邮箱、电话（都能复制，电话在手机上点了直接拨号），
- * 再下面「发消息」「语音通话」。别人的头像、名字和群成员都点得开
+ * 再下面「建群聊」「语音通话」「发消息」。别人的头像、名字和群成员都点得开
  */
 export function PersonCard({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
+  // 「建群聊」：关掉资料卡，打开选人弹窗，这个人已经选好（像 WhatsApp 在联系人资料里建群）。
+  // 记下整个人：有的地方关卡时把 userId 清空
+  const [groupWith, setGroupWith] = useState<Person | null>(null)
   return (
-    <Dialog open={open} title={t('chat.cardTitle')} onClose={onClose}>
-      {/* 里面的东西只在打开时才查，消息旁边的每个名字都挂一个也不贵 */}
-      <CardBody userId={userId} onClose={onClose} />
-    </Dialog>
+    <>
+      <Dialog open={open} title={t('chat.cardTitle')} onClose={onClose}>
+        {/* 里面的东西只在打开时才查，消息旁边的每个名字都挂一个也不贵 */}
+        <CardBody
+          userId={userId}
+          onClose={onClose}
+          onNewGroup={(person) => {
+            onClose()
+            setGroupWith(person)
+          }}
+        />
+      </Dialog>
+      {groupWith && <NewChatDialog open withPerson={groupWith} onClose={() => setGroupWith(null)} />}
+    </>
   )
 }
 
@@ -44,7 +58,7 @@ function useMinuteClock(running: boolean) {
   return now
 }
 
-function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
+function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: () => void; onNewGroup: (person: Person) => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { conversationId } = useParams()
@@ -131,10 +145,15 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
           {call.notice ?? errorMessage(call.error, t)}
         </div>
       )}
-      <div className="dialog-actions">
+      <div className="dialog-actions person-card-actions">
         <Button type="button" variant="quiet" onClick={onClose}>
           {t('common.close')}
         </Button>
+        {usable && (
+          <Button type="button" variant="quiet" onClick={() => onNewGroup(person)}>
+            {t('chat.cardNewGroup')}
+          </Button>
+        )}
         {usable && (
           <Button type="button" variant="quiet" busy={call.busy} onClick={() => void voiceCall()}>
             {t('calls.voiceCall')}

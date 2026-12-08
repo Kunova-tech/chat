@@ -868,7 +868,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/TeamId" }]
     get:
       tags: [conversations]
-      summary: 可以加入的公开频道（我还不在里面的）
+      summary: 我还不在里面的标准频道（旧接口，前端不再用：标准频道团队全员都在，一般是空的；私密频道不会出现）
       responses:
         "200":
           description: OK
@@ -879,7 +879,10 @@ paths:
                 items: { $ref: "#/components/schemas/Conversation" }
     post:
       tags: [conversations]
-      summary: 创建频道，创建人自动加入。要团队负责人，或自己也在团队里的公司管理员；普通成员 403，不在团队里（包括不是成员的管理员）404
+      summary: |
+        创建频道。要团队负责人，或自己也在团队里的公司管理员；普通成员 403，不在团队里（包括不是成员的管理员）404。
+        标准频道（isPrivate false）：团队全员都加进来，之后新进团队的人也自动加进来。
+        私密频道（isPrivate true）：创建人加上 memberIds 里的人，都得是团队成员。每个被加进来的人收到 conversation.added
       requestBody:
         required: true
         content:
@@ -890,13 +893,15 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 64 }
                 topic: { type: string, maxLength: 200, description: 去掉前后空格后最多 200 字；空白当作没有 }
-                isPrivate: { type: boolean, default: false }
+                isPrivate: { type: boolean, default: false, description: false 是标准频道（团队全员），true 是私密频道 }
+                memberIds: { type: array, items: { type: string, format: uuid }, maxItems: 200, description: 只对私密频道有用：除了自己还拉谁进来（团队成员） }
       responses:
         "201":
           description: 已创建
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: not_team_member（memberIds 里有人不在团队里） }
         "409": { description: channel_name_taken }
 
   /api/chats:
@@ -1140,12 +1145,23 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "403": { description: not_member }
+        "403": { description: not_member（团队成员，但还不在这个标准频道里） }
+        "404": { description: conversation_not_found（不存在；不是聊天的成员；不在私密频道里；不在这个团队里） }
+    delete:
+      tags: [conversations]
+      summary: |
+        删频道，消息、文件、置顶等一起删，不能恢复。默认频道删不了。
+        标准频道要团队负责人（或在团队里的公司管理员），私密频道的建立人也行。删之前给频道的所有成员推 conversation.removed
+      responses:
+        "204": { description: 已删除 }
+        "400": { description: not_a_channel（私聊、小群） }
+        "403": { description: forbidden（是频道成员，但不能管这个频道） }
         "404": { description: conversation_not_found }
+        "409": { description: cannot_delete_default }
     patch:
       tags: [conversations]
       summary: |
-        改频道设置（只有频道；「综合」也行），只改带了的字段。要团队负责人（团队角色 admin），或自己也在团队里的公司管理员。
+        改频道设置（只有频道；「综合」也行），只改带了的字段。要团队负责人（团队角色 admin），或自己也在团队里的公司管理员；私密频道的建立人也行。
         每改一项在频道里留一条系统消息（Message.systemEvent：channel_renamed → topic_changed → post_policy_changed 的顺序），
         推 message.created；有变化时最后给频道所有成员推 conversation.changed。值没变的项不写、不占 seq，都没变就什么都不做。
         改名后默认频道还是默认频道（新人自动进来、不能退出）
@@ -1166,27 +1182,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "not_a_channel（私聊、小群）；validation_failed（名字空或超过 64 个字、说明超过 200 字、postPolicy 不对），fields 里有字段名" }
-        "403": { description: "forbidden（是频道成员但不是负责人）；not_member（团队成员但没进这个频道）" }
-        "404": { description: "conversation_not_found（不在这个团队里，或不是聊天的成员）" }
+        "403": { description: "forbidden（是频道成员但不能管这个频道）；not_member（团队成员但还不在这个标准频道里）" }
+        "404": { description: "conversation_not_found（不在这个团队里、不在私密频道里，或不是聊天的成员）" }
         "409": { description: channel_name_taken }
 
   /api/conversations/{conversationId}/join:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     post:
       tags: [conversations]
-      summary: 加入公开频道（访客不行）
+      summary: 加入标准频道（旧接口，前端不再用：标准频道团队全员本来就在；私密频道不在里面回 404）
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
+        "404": { description: conversation_not_found（含私密频道） }
 
   /api/conversations/{conversationId}/leave:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     post:
       tags: [conversations]
-      summary: 退出频道或小群。默认频道和私聊不能退出
+      summary: 退出私密频道或小群。标准频道（团队全员，含默认频道）和私聊不能退出
       responses:
         "204": { description: 已退出 }
         "409": { description: cannot_leave }
@@ -1195,7 +1212,9 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     post:
       tags: [conversations]
-      summary: 把团队成员加进私有频道或小群（会话成员都可以加）
+      summary: |
+        拉人进私密频道或小群。小群：成员都能拉，在职同事就行。私密频道：只有能管它的人（建立人、团队负责人、在团队里的公司管理员），
+        拉的人得是团队成员。标准频道是团队全员，不能单独加人（409 standard_channel）
       requestBody:
         required: true
         content:
@@ -1212,7 +1231,24 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: not_team_member }
-        "409": { description: cannot_add_to_dm（私聊不能加人，改为新建小群） }
+        "403": { description: forbidden（私密频道里不能管这个频道的人） }
+        "409": { description: "cannot_add_to_dm（私聊不能加人，改为新建小群）；standard_channel" }
+
+  /api/conversations/{conversationId}/members/{userId}:
+    parameters:
+      - { $ref: "#/components/parameters/ConversationId" }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [conversations]
+      summary: |
+        把人移出私密频道（建立人、团队负责人、在团队里的公司管理员）。移的是自己等于退出；本来就不在里面什么都不做。
+        被移的人收到 conversation.removed，其余成员收到 conversation.members。标准频道要移人得把他移出团队
+      responses:
+        "204": { description: 已移出 }
+        "400": { description: not_a_channel（小群不支持踢人） }
+        "403": { description: forbidden }
+        "404": { description: conversation_not_found }
+        "409": { description: standard_channel }
 
   /api/conversations/{conversationId}/messages:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -2521,8 +2557,9 @@ components:
         type: { type: string, enum: [channel, group, dm] }
         name: { type: [string, "null"], description: 频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null }
         topic: { type: [string, "null"] }
-        isPrivate: { type: boolean }
+        isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
         isDefault: { type: boolean }
+        createdBy: { type: [string, "null"], format: uuid, description: 谁建的。私密频道的建立人也能管这个频道（改名、加人、移人、删除） }
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }

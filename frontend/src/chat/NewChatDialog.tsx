@@ -4,14 +4,17 @@ import { useNavigate } from 'react-router'
 import { useOpenChat } from '../api/chats'
 import { post } from '../api/client'
 import { upsertConversation } from '../api/conversations'
-import type { Conversation } from '../api/types'
+import type { Conversation, Person } from '../api/types'
 import { PickColleaguesDialog } from './PickColleaguesDialog'
 
 /** 开私聊和小群时最多选几个人（不含自己），和服务器一样 */
 const MAX_CHAT_PEOPLE = 8
 
-/** 「新聊天」：搜全公司的同事，选 1 人是私聊，选多人是小群。同一组人已经聊过就打开原来那个 */
-export function NewChatDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * 「新聊天」：搜全公司的同事，选 1 人是私聊，选多人是小群。同一组人已经聊过就打开原来那个。
+ * 带 withPerson 时是从资料卡点「建群聊」进来的（像 WhatsApp）：那个人已经选好，至少再选 1 个人，建的一定是小群
+ */
+export function NewChatDialog({ open, onClose, withPerson }: { open: boolean; onClose: () => void; withPerson?: Person }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const openChat = useOpenChat()
@@ -22,10 +25,14 @@ export function NewChatDialog({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <PickColleaguesDialog
       open={open}
-      title={t('chats.newTitle')}
-      lead={t('chats.newLead')}
+      title={withPerson ? t('chat.groupWithTitle', { name: withPerson.displayName }) : t('chats.newTitle')}
+      lead={withPerson ? t('chat.groupWithLead', { name: withPerson.displayName, count: MAX_CHAT_PEOPLE }) : t('chats.newLead')}
       max={MAX_CHAT_PEOPLE}
-      submitLabel={(count) => (count > 1 ? t('chat.startGroup', { count: count + 1 }) : t('chat.startDirect'))}
+      min={withPerson ? 2 : 1}
+      initial={withPerson && [withPerson]}
+      submitLabel={(count) =>
+        withPerson || count > 1 ? t('chat.startGroup', { count: Math.max(count, 2) + 1 }) : t('chat.startDirect')
+      }
       busy={openChat.isPending}
       error={openChat.error}
       onSubmit={(userIds) =>
