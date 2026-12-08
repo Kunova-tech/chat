@@ -98,20 +98,21 @@ final class ConversationDtos {
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
                         List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
-                        List<PinnedMessage> pinnedMessages) {
+                        List<PinnedMessage> pinnedMessages, String iconUrl) {
 
         /** pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出） */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
-                memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null);
+                memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
+                GroupIconStorage.url(row.id(), row.iconKey()));
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
-                recentPosition, pins);
+                recentPosition, pins, iconUrl);
         }
     }
 
@@ -238,6 +239,10 @@ final class ConversationDtos {
 
     /** name 为空或只有空格就是清除名字 */
     record RenameRequest(@Size(max = 64) String name) {
+    }
+
+    /** conversation.icon 事件：小群现在的图标地址，删掉了是 null */
+    record IconChanged(String iconUrl) {
     }
 
     record Renamed(String name) {

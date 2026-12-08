@@ -34,11 +34,11 @@ import type { Conversation, Team } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
-import { Avatar } from '../ui/Avatar'
+import { ConversationAvatar } from './ConversationAvatar'
 import { ArrowDownIcon, ArrowUpIcon, BellOffIcon, ChatIcon, CompassIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { BrowseChannelsDialog, NewChannelDialog } from './dialogs'
-import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from './names'
+import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
 import { canCreateChannel, CHAT_FILTERS, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
 import { NewChatDialog } from './NewChatDialog'
@@ -717,7 +717,6 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
   const title = conversationTitle(c, members, me.id, t)
   const unread = c.unreadCount > 0
   const needsYou = c.mentionCount > 0
-  const others = othersIn(c, me.id)
   const muted = c.notifyLevel === 'none'
   // 聊天（私聊、小群）：右边上面是最后一条消息的时间，下面是各种标记；手机头像 36px，电脑 28px；频道没有时间
   const isChat = c.type !== 'channel'
@@ -761,7 +760,7 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
           c.isPrivate ? <LockIcon /> : <HashIcon />
         ) : (
           <span className="convo-avatar">
-            <Avatar name={title} seed={others[0] ?? c.id} size={mobile ? 36 : 28} src={conversationAvatar(c, members, me.id)} />
+            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={mobile ? 36 : 28} />
             {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
           </span>
         )}

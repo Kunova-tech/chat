@@ -144,7 +144,11 @@ function backend(initial: CalendarEvent[], opts: { chats?: Conversation[]; error
         events = events.map((e) => (e.eventId === found.eventId ? { ...e, myResponse: body!.response as CalendarEvent['myResponse'] } : e))
         return { status: 204 }
       }
-      if (method === 'PUT') return opts.error ?? { status: 200, body: { ...found, ...(body as object) } }
+      if (method === 'PUT') {
+        if (opts.error) return opts.error
+        events = events.map((e) => (e.eventId === found.eventId ? ({ ...e, ...(body as object) } as CalendarEvent) : e))
+        return { status: 200, body: { ...found, ...(body as object) } }
+      }
       if (method === 'DELETE') {
         events = events.filter((e) => e.eventId !== found.eventId)
         return { status: 204 }
@@ -161,6 +165,20 @@ function backend(initial: CalendarEvent[], opts: { chats?: Conversation[]; error
 
 const eventFetches = (fetchMock: ReturnType<typeof renderAt>['fetchMock']) =>
   fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('/api/calendar/events?'))
+
+const column = (day: number) => document.querySelector(`.cal-col[data-date="${at(day).getTime()}"]`) as HTMLElement
+
+/** 在某一列的 y 像素处点一下（按下再抬起，没动） */
+function pressAt(el: HTMLElement, y: number) {
+  fireEvent.pointerDown(el, { clientX: 10, clientY: y, button: 0 })
+  fireEvent.pointerUp(el, { clientX: 10, clientY: y })
+}
+
+/** 用顶部的下拉换视图 */
+async function chooseView(option: RegExp) {
+  fireEvent.click(screen.getByRole('button', { name: /^视图/ }))
+  fireEvent.click(await screen.findByRole('option', { name: option }))
+}
 
 const setNow = (date: Date) => vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(date)
 
@@ -232,16 +250,17 @@ describe('calendar week view', () => {
     fireEvent.click(screen.getByRole('button', { name: '下一段' }))
     await waitFor(() => expect(router.state.location.search).toBe('?date=2026-12-15'))
     await waitFor(() => expect(eventFetches(fetchMock).at(-1)).toContain(encodeURIComponent(at(14).toISOString())))
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2026年12月14日 – 20日')
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2026年12月')
 
-    fireEvent.click(screen.getByRole('button', { name: '日' }))
+    await chooseView(/^日s*D$/)
     await waitFor(() => expect(router.state.location.search).toContain('view=day'))
     expect(document.querySelectorAll('.cal-day-head')).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: '今天' }))
     await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-08'))
     expect(await screen.findByText('周会')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '日' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '视图 日' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2026年12月8日')
   })
 
   it('opens the day view straight from the address', async () => {
@@ -251,16 +270,88 @@ describe('calendar week view', () => {
     expect(document.querySelector('.cal-day-head')).toHaveTextContent('周三')
   })
 
-  it('opens the new event form from an empty slot, rounded to 30 minutes', async () => {
+  it('shows a ghost and a quick form for an empty slot, rounded down to 30 minutes, and saves with defaults', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    pressAt(column(9), HOUR_PX * 14 + 30)
+
+    const quick = await screen.findByRole('dialog', { name: '快速新建' })
+    expect(screen.getByText('（无标题）')).toBeInTheDocument()
+    expect(within(quick).getByText('12月9日 周三 · 14:30 – 15:00')).toBeInTheDocument()
+    // 没写标题：和完整的表单一样提示，不发请求
+    fireEvent.click(within(quick).getByRole('button', { name: '保存' }))
+    expect(await within(quick).findByText('这里不能为空')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    fireEvent.change(within(quick).getByLabelText('标题'), { target: { value: '临时碰头' } })
+    fireEvent.submit(within(quick).getByLabelText('标题').closest('form') as HTMLFormElement)
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeDefined())
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      title: '临时碰头',
+      start: at(9, 14, 30).toISOString(),
+      end: at(9, 15).toISOString(),
+      allDay: false,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      recurrence: 'none',
+      reminderMinutes: 15,
+      online: false,
+      conversationId: null,
+      attendeeIds: [],
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '快速新建' })).not.toBeInTheDocument())
+    expect(screen.queryByText('（无标题）')).not.toBeInTheDocument()
+  })
+
+  it('opens the full form prefilled from the quick form with 更多选项', async () => {
     renderAt('/calendar', backend([]).handler)
     await screen.findByRole('button', { name: '新建事件' })
-    const wednesday = document.querySelector(`.cal-col[data-date="${at(9).getTime()}"]`) as HTMLElement
-    fireEvent.click(wednesday, { clientY: HOUR_PX * 14 + 30 })
+    pressAt(column(9), HOUR_PX * 14 + 30)
+    const quick = await screen.findByRole('dialog', { name: '快速新建' })
+    fireEvent.change(within(quick).getByLabelText('标题'), { target: { value: '写了一半' } })
+    fireEvent.click(within(quick).getByRole('button', { name: '更多选项' }))
 
     const dialog = await screen.findByRole('dialog', { name: '新建事件' })
+    expect(within(dialog).getByLabelText('标题')).toHaveValue('写了一半')
     expect(within(dialog).getByLabelText('日期')).toHaveValue('2026-12-09')
     expect(within(dialog).getByLabelText('开始')).toHaveValue('14:30')
     expect(within(dialog).getByLabelText('结束')).toHaveValue('15:00')
+    expect(screen.queryByRole('dialog', { name: '快速新建' })).not.toBeInTheDocument()
+    expect(screen.queryByText('（无标题）')).not.toBeInTheDocument()
+  })
+
+  it('closes the quick form and the ghost on Esc and on a click outside', async () => {
+    renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    pressAt(column(9), HOUR_PX * 14)
+    await screen.findByRole('dialog', { name: '快速新建' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('（无标题）')).not.toBeInTheDocument())
+
+    pressAt(column(9), HOUR_PX * 14)
+    await screen.findByRole('dialog', { name: '快速新建' })
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '快速新建' })).not.toBeInTheDocument())
+  })
+
+  it('drag-selects a range snapped to 15 minutes, at least 15 minutes long', async () => {
+    renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    const col = column(9)
+    fireEvent.pointerDown(col, { clientX: 10, clientY: HOUR_PX * 10 + 3, button: 0 })
+    fireEvent.pointerMove(col, { clientX: 10, clientY: HOUR_PX * 11 + 20 })
+    // 拖的时候格子上有一块虚线的选区
+    expect(document.querySelector('.cal-ghost')).not.toBeNull()
+    fireEvent.pointerUp(col, { clientX: 10, clientY: HOUR_PX * 11 + 20 })
+    const quick = await screen.findByRole('dialog', { name: '快速新建' })
+    expect(within(quick).getByText('12月9日 周三 · 10:00 – 11:30')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    // 往上拖也行；动得很少时至少 15 分钟
+    fireEvent.pointerDown(col, { clientX: 10, clientY: HOUR_PX * 10, button: 0 })
+    fireEvent.pointerMove(col, { clientX: 10, clientY: HOUR_PX * 10 + 5 })
+    fireEvent.pointerUp(col, { clientX: 10, clientY: HOUR_PX * 10 + 5 })
+    expect(await screen.findByText('12月9日 周三 · 10:00 – 10:15')).toBeInTheDocument()
   })
 
   it('shows an event’s details when it is clicked, with recurrence, people and reminder', async () => {
@@ -665,9 +756,9 @@ describe('calendar on the phone', () => {
     ])
     renderAt('/calendar', handler)
 
-    expect(await screen.findByRole('heading', { name: '今天' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '明天' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '12月14日 周一' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: '今天' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '明天' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '12月14日 周一' })).toBeInTheDocument()
     expect(screen.getByText('周会')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: '主导航' })
     expect(within(nav).getByRole('link', { name: '日历' })).toHaveAttribute('aria-current', 'page')
@@ -704,5 +795,432 @@ describe('calendar on the phone', () => {
     await waitFor(() => expect(eventFetches(fetchMock)).toHaveLength(2))
     // 第二段从第一段结束的地方接着拉
     expect(eventFetches(fetchMock)[1]).toContain(`from=${encodeURIComponent(new Date(2027, 0, 5).toISOString())}`)
+  })
+})
+
+describe('calendar sidebar', () => {
+  it('has a mini month: today filled, the shown week tinted, a click jumps the date and keeps the view', async () => {
+    const { router } = renderAt('/calendar', backend([event()]).handler)
+    await screen.findByText('周会')
+    const mini = document.querySelector('.cal-mini') as HTMLElement
+    expect(within(mini).getByText('2026年12月')).toBeInTheDocument()
+    expect(mini.querySelector('.cal-mini-day.is-today')).toHaveAttribute('data-date', '2026-12-08')
+    // 周视图：12 月 7–13 日这一周涂了底色
+    const tinted = [...mini.querySelectorAll('.cal-mini-day.is-in-range')].map((d) => d.getAttribute('data-date'))
+    expect(tinted).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'])
+
+    fireEvent.click(mini.querySelector('.cal-mini-day[data-date="2026-12-23"]') as HTMLElement)
+    await waitFor(() => expect(router.state.location.search).toBe('?date=2026-12-23'))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2026年12月')
+    // 小月历自己能翻月，不影响主视图
+    fireEvent.click(within(mini).getByRole('button', { name: '下个月' }))
+    expect(within(mini).getByText('2027年1月')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?date=2026-12-23')
+  })
+
+  it('keeps the day view when a day is picked in the mini month', async () => {
+    const { router } = renderAt('/calendar?view=day&date=2026-12-08', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    fireEvent.click(document.querySelector('.cal-mini-day[data-date="2026-12-10"]') as HTMLElement)
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-10'))
+    expect(router.state.location.search).toContain('view=day')
+    expect(document.querySelectorAll('.cal-day-head')).toHaveLength(1)
+  })
+
+  it('hides weekends and declined events with the two checkboxes, remembered on the device', async () => {
+    const declined = invitedByWang({ eventId: 'e4', title: '不去的会', myResponse: 'declined', start: at(11, 9).toISOString(), end: at(11, 10).toISOString() })
+    renderAt('/calendar', backend([event(), declined]).handler)
+    await screen.findByText('不去的会')
+    expect(document.querySelectorAll('.cal-day-head')).toHaveLength(7)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '显示周末' }))
+    expect(document.querySelectorAll('.cal-day-head')).toHaveLength(5)
+    expect(document.querySelector('.cal-day-head:last-child')).toHaveTextContent('周五')
+    expect(localStorage.getItem('chat.calendar.showWeekends')).toBe('0')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '显示已拒绝的事件' }))
+    expect(screen.queryByText('不去的会')).not.toBeInTheDocument()
+    expect(screen.getByText('周会')).toBeInTheDocument()
+  })
+
+  it('starts with the weekend hidden when the device remembers it', async () => {
+    localStorage.setItem('chat.calendar.showWeekends', '0')
+    renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    expect(document.querySelectorAll('.cal-day-head')).toHaveLength(5)
+    expect(screen.getByRole('checkbox', { name: '显示周末' })).not.toBeChecked()
+  })
+
+  it('puts the new event button in the header instead when the window is narrow', async () => {
+    const original = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('1000px'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    renderAt('/calendar', backend([]).handler)
+    const button = await screen.findByRole('button', { name: '新建事件' })
+    expect(button.closest('.cal-head')).not.toBeNull()
+    expect(document.querySelector('.cal-side')).toBeNull()
+    vi.stubGlobal('matchMedia', original)
+  })
+})
+
+describe('calendar views', () => {
+  const dayEvents = () => [
+    event({ eventId: 'm1', title: '团建日', allDay: true, start: at(9).toISOString(), end: at(10).toISOString() }),
+    event({ eventId: 'm2', title: 'A会', start: at(9, 10).toISOString(), end: at(9, 11).toISOString() }),
+    event({ eventId: 'm3', title: 'B会', start: at(9, 11).toISOString(), end: at(9, 12).toISOString() }),
+    event({ eventId: 'm4', title: 'C会', start: at(9, 12).toISOString(), end: at(9, 13).toISOString() }),
+  ]
+
+  it('shows the month as 6 weeks from the Monday before the 1st, with chips, times and a 还有 N 个 button', async () => {
+    const { fetchMock } = renderAt('/calendar?view=month', backend(dayEvents()).handler)
+    expect(await screen.findByText('团建日')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2026年12月')
+    expect(document.querySelectorAll('.cal-month-cell')).toHaveLength(42)
+    expect(document.querySelectorAll('.cal-month-weekday')).toHaveLength(7)
+    expect(document.querySelector('.cal-month-cell')).toHaveClass('is-outside')
+    expect(document.querySelector('.cal-month-cell.is-today .cal-day-num')).toHaveTextContent('8')
+    expect(eventFetches(fetchMock)[0]).toContain(`from=${encodeURIComponent(new Date(2026, 10, 30).toISOString())}`)
+    // 全天的是色块，有钟点的是「点 + 10:00 + 标题」
+    const cell = document.querySelector(`.cal-month-cell[data-date="${at(9).getTime()}"]`) as HTMLElement
+    expect(within(cell).getByRole('button', { name: '团建日' })).toHaveClass('cal-chip')
+    expect(within(cell).getByRole('button', { name: /A会/ })).toHaveTextContent('10:00')
+    // 一格最多 3 个，第 4 个收起来
+    expect(within(cell).queryByText('C会')).not.toBeInTheDocument()
+    fireEvent.click(within(cell).getByRole('button', { name: '还有 1 个' }))
+    const all = await screen.findByRole('dialog', { name: '12月9日 周三 的事件' })
+    fireEvent.click(within(all).getByRole('button', { name: /C会/ }))
+    expect(await screen.findByRole('dialog', { name: 'C会' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '12月9日 周三 的事件' })).not.toBeInTheDocument()
+  })
+
+  it('steps a month at a time, opens the day from its number, and quick-creates an all-day event from empty space', async () => {
+    const { handler, calls } = backend([])
+    const { router } = renderAt('/calendar?view=month&date=2026-12-08', handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    fireEvent.click(screen.getByRole('button', { name: '下一段' }))
+    await waitFor(() => expect(router.state.location.search).toContain('date=2027-01-08'))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2027年1月')
+    fireEvent.click(screen.getByRole('button', { name: '上一段' }))
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-08'))
+
+    fireEvent.click(document.querySelector(`.cal-month-cell[data-date="${at(9).getTime()}"]`) as HTMLElement)
+    const quick = await screen.findByRole('dialog', { name: '快速新建' })
+    expect(within(quick).getByText('12月9日 周三 · 全天')).toBeInTheDocument()
+    fireEvent.change(within(quick).getByLabelText('标题'), { target: { value: '休假' } })
+    fireEvent.click(within(quick).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeDefined())
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ title: '休假', allDay: true, start: at(9).toISOString(), end: at(10).toISOString() })
+
+    fireEvent.click(screen.getByRole('button', { name: '查看 12月9日 周三' }))
+    await waitFor(() => expect(router.state.location.search).toContain('view=day'))
+    expect(router.state.location.search).toContain('date=2026-12-09')
+  })
+
+  it('hides weekends in the month view too', async () => {
+    localStorage.setItem('chat.calendar.showWeekends', '0')
+    renderAt('/calendar?view=month', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    expect(document.querySelectorAll('.cal-month-weekday')).toHaveLength(5)
+    expect(document.querySelectorAll('.cal-month-cell')).toHaveLength(30)
+  })
+
+  it('lists 28 days from the date in the schedule view and steps 28 days', async () => {
+    const { router, fetchMock } = renderAt('/calendar?view=agenda&date=2026-12-08', backend([event(), event({ eventId: 'j1', title: '新年会', start: new Date(2027, 0, 4, 9).toISOString(), end: new Date(2027, 0, 4, 10).toISOString() })]).handler)
+    expect(await screen.findByText('周会')).toBeInTheDocument()
+    expect(await screen.findByText('新年会')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '2026年12月 – 2027年1月' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '2027年1月' })).toBeInTheDocument()
+    expect(eventFetches(fetchMock)[0]).toContain(`to=${encodeURIComponent(new Date(2027, 0, 5).toISOString())}`)
+    fireEvent.click(screen.getByRole('button', { name: '下一段' }))
+    await waitFor(() => expect(router.state.location.search).toContain('date=2027-01-05'))
+  })
+
+  it('switches views from the dropdown, which names the keyboard keys', async () => {
+    const { router } = renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    fireEvent.click(screen.getByRole('button', { name: /^视图/ }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(['日D', '周W', '月M', '日程A'])
+    fireEvent.click(options[2])
+    await waitFor(() => expect(router.state.location.search).toContain('view=month'))
+    await chooseView(/^周/)
+    await waitFor(() => expect(router.state.location.search).not.toContain('view='))
+  })
+})
+
+describe('calendar keyboard shortcuts', () => {
+  it('T today, J / N next, K / P previous, D W M A views, C new event', async () => {
+    const { router } = renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    const press = (key: string, target: Element = document.body) => fireEvent.keyDown(target, { key })
+
+    press('j')
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-15'))
+    press('n')
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-22'))
+    press('k')
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-15'))
+    press('p')
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-08'))
+    press('j')
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-15'))
+    press('t')
+    await waitFor(() => expect(router.state.location.search).toContain('date=2026-12-08'))
+
+    press('m')
+    await waitFor(() => expect(router.state.location.search).toContain('view=month'))
+    press('a')
+    await waitFor(() => expect(router.state.location.search).toContain('view=agenda'))
+    press('d')
+    await waitFor(() => expect(router.state.location.search).toContain('view=day'))
+    press('w')
+    await waitFor(() => expect(router.state.location.search).not.toContain('view='))
+
+    press('c')
+    expect(await screen.findByRole('dialog', { name: '新建事件' })).toBeInTheDocument()
+  })
+
+  it('ignores keys while typing, with a modifier, or while a dialog is open', async () => {
+    const { router } = renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '新建事件' })
+    pressAt(column(9), HOUR_PX * 14)
+    const field = within(await screen.findByRole('dialog', { name: '快速新建' })).getByLabelText('标题')
+    fireEvent.keyDown(field, { key: 'm' })
+    expect(router.state.location.search).toBe('')
+
+    fireEvent.keyDown(document.body, { key: 'm', ctrlKey: true })
+    expect(router.state.location.search).toBe('')
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: '新建事件' }))
+    await screen.findByRole('dialog', { name: '新建事件' })
+    fireEvent.keyDown(document.body, { key: 'm' })
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('shows the key in the button titles', async () => {
+    renderAt('/calendar', backend([]).handler)
+    expect(await screen.findByRole('button', { name: '今天' })).toHaveAttribute('title', '今天 (T)')
+    expect(screen.getByRole('button', { name: '下一段' })).toHaveAttribute('title', '下一段 (J)')
+  })
+})
+
+describe('calendar details popover', () => {
+  it('sits beside the clicked event with icon buttons on top, and is centered for a deep link', async () => {
+    const meeting = event({
+      attendees: [
+        { userId: 'u2', displayName: '王芳', response: 'accepted' },
+        { userId: 'u3', displayName: '李娜', response: 'declined' },
+      ],
+    })
+    renderAt('/calendar', backend([meeting]).handler)
+    fireEvent.click(await screen.findByText('周会'))
+    const dialog = await screen.findByRole('dialog', { name: '周会' })
+    expect(dialog).toHaveClass('cal-popover')
+    expect(dialog.style.left).not.toBe('')
+    expect(within(dialog).getByRole('button', { name: '编辑' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '取消事件' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '关闭' })).toBeInTheDocument()
+    // 组织者算参加：3 人，2 参加（含组织者），1 不参加
+    expect(within(dialog).getByText('3 人 · 2 参加 · 1 不参加 · 0 待定')).toBeInTheDocument()
+    expect(within(dialog).getByText('Ana').closest('li')).toHaveTextContent('组织者')
+  })
+
+  it('does not anchor a deep-linked event', async () => {
+    renderAt('/calendar?event=e1', backend([event()]).handler)
+    expect(await screen.findByRole('dialog', { name: '周会' })).not.toHaveClass('cal-popover')
+  })
+
+  it('has 参加 / 不参加 at the bottom for an invitee, and no edit buttons', async () => {
+    renderAt('/calendar', backend([invitedByWang()]).handler)
+    fireEvent.click(await screen.findByText('评审'))
+    const dialog = await screen.findByRole('dialog', { name: '评审' })
+    expect(within(dialog).queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+    expect(within(dialog).getByText('2 人 · 1 参加 · 0 不参加 · 1 待定')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '不参加' })).toBeInTheDocument()
+  })
+})
+
+describe('calendar grid details', () => {
+  it('fades events that already ended, shows the time range, and opens a day from its number', async () => {
+    const { router } = renderAt(
+      '/calendar',
+      backend([
+        event({ eventId: 'p1', title: '早会', start: at(8, 8).toISOString(), end: at(8, 9).toISOString() }),
+        event({ eventId: 'p2', title: '长会', start: at(8, 14).toISOString(), end: at(8, 16).toISOString() }),
+        event({ eventId: 'p3', title: '短会', start: at(9, 14).toISOString(), end: at(9, 14, 30).toISOString() }),
+      ]).handler,
+    )
+    expect((await screen.findByText('早会')).closest('.cal-ev')).toHaveClass('is-past')
+    expect(screen.getByText('长会').closest('.cal-ev')).not.toHaveClass('is-past')
+    expect(screen.getByText('长会').closest('.cal-ev')).toHaveTextContent('14:00 – 16:00')
+    // 矮的方块一行：标题加开始时间
+    expect(screen.getByText('短会').closest('.cal-ev')).toHaveClass('is-short')
+    expect(screen.getByText('短会').closest('.cal-ev')).toHaveTextContent('14:00')
+    expect(screen.getByText('短会').closest('.cal-ev')).not.toHaveTextContent('14:30')
+
+    fireEvent.click(screen.getByRole('button', { name: '查看 12月10日 周四' }))
+    await waitFor(() => expect(router.state.location.search).toContain('view=day'))
+    expect(router.state.location.search).toContain('date=2026-12-10')
+  })
+
+  it('shows two all-day events per day and a 还有 N 个 toggle that expands the row', async () => {
+    const chips = ['甲', '乙', '丙', '丁'].map((title, i) =>
+      event({ eventId: `a${i}`, title: `全天${title}`, allDay: true, start: at(9).toISOString(), end: at(10).toISOString() }),
+    )
+    renderAt('/calendar', backend(chips).handler)
+    expect(await screen.findByText('全天甲')).toBeInTheDocument()
+    expect(screen.queryByText('全天丙')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '还有 2 个' }))
+    expect(screen.getByText('全天丙')).toBeInTheDocument()
+    expect(screen.getByText('全天丁')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '收起' }))
+    expect(screen.queryByText('全天丙')).not.toBeInTheDocument()
+  })
+})
+
+describe('calendar drag to change times', () => {
+  /** jsdom 量不出位置：给每一列一个 100 宽的框，列 i 在 x = i * 100 */
+  function layoutColumns() {
+    document.querySelectorAll<HTMLElement>('.cal-col').forEach((col, i) => {
+      col.getBoundingClientRect = () => ({ left: i * 100, right: i * 100 + 100, top: 0, bottom: 24 * HOUR_PX, width: 100, height: 24 * HOUR_PX, x: i * 100, y: 0, toJSON: () => ({}) })
+    })
+  }
+  const blockOf = (title: string) => screen.getByText(title).closest('.cal-ev') as HTMLElement
+
+  it('moves an own one-off event to another day and time, then undoes it', async () => {
+    const { handler, calls } = backend([event({ notes: '带数据', attendees: [{ userId: 'u2', displayName: '王芳', response: 'accepted' }] })])
+    renderAt('/calendar', handler)
+    await screen.findByText('周会')
+    layoutColumns()
+    const block = blockOf('周会')
+    expect(block).toHaveClass('is-draggable')
+    // 周二（第 2 列）拖到周三（第 3 列），再往下一小时（多出 3px 对齐到 15 分钟）
+    fireEvent.pointerDown(block, { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 700 + HOUR_PX + 3 })
+    expect(blockOf('周会').closest('.cal-col')).toBe(column(9))
+    fireEvent.pointerUp(window, { clientX: 250, clientY: 700 + HOUR_PX + 3 })
+
+    // 界面马上动了
+    await waitFor(() => expect(blockOf('周会').closest('.cal-col')).toBe(column(9)))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeDefined())
+    const put = calls.find((c) => c.method === 'PUT')!
+    expect(put.url).toBe('/api/calendar/events/e1')
+    expect(put.body).toEqual({
+      title: '周会',
+      notes: '带数据',
+      start: at(9, 15).toISOString(),
+      end: at(9, 16).toISOString(),
+      allDay: false,
+      timeZone: 'Asia/Shanghai',
+      recurrence: 'none',
+      reminderMinutes: 15,
+      online: false,
+      conversationId: null,
+      attendeeIds: ['u2'],
+    })
+    const toast = await screen.findByRole('status')
+    expect(toast).toHaveTextContent('已改到 12月9日 周三 15:00')
+
+    fireEvent.click(within(toast).getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+    expect(calls.filter((c) => c.method === 'PUT')[1].body).toMatchObject({ start: at(8, 14).toISOString(), end: at(8, 15).toISOString() })
+    await waitFor(() => expect(blockOf('周会').closest('.cal-col')).toBe(column(8)))
+    expect(screen.queryByText('已改到', { exact: false })).not.toBeInTheDocument()
+  })
+
+  it('drags the bottom edge to change only the end, at least 15 minutes', async () => {
+    const { handler, calls } = backend([event()])
+    renderAt('/calendar', handler)
+    await screen.findByText('周会')
+    layoutColumns()
+    const handle = blockOf('周会').querySelector('.cal-ev-resize') as HTMLElement
+    fireEvent.pointerDown(handle, { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 150, clientY: 700 + HOUR_PX / 2 })
+    fireEvent.pointerUp(window, { clientX: 150, clientY: 700 + HOUR_PX / 2 })
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeDefined())
+    expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ start: at(8, 14).toISOString(), end: at(8, 15, 30).toISOString() })
+
+    // 往上拉过头：结束不会早于开始 + 15 分钟
+    layoutColumns()
+    const again = blockOf('周会').querySelector('.cal-ev-resize') as HTMLElement
+    fireEvent.pointerDown(again, { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 150, clientY: 700 - HOUR_PX * 5 })
+    fireEvent.pointerUp(window, { clientX: 150, clientY: 700 - HOUR_PX * 5 })
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+    expect(calls.filter((c) => c.method === 'PUT')[1].body).toMatchObject({ end: at(8, 14, 15).toISOString() })
+  })
+
+  it('still opens the details on a plain click, without any change', async () => {
+    const { handler, calls } = backend([event()])
+    renderAt('/calendar', handler)
+    await screen.findByText('周会')
+    layoutColumns()
+    const block = blockOf('周会')
+    fireEvent.pointerDown(block, { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 151, clientY: 702 })
+    fireEvent.pointerUp(window, { clientX: 151, clientY: 702 })
+    fireEvent.click(within(block).getByRole('button', { name: /周会/ }))
+    expect(await screen.findByRole('dialog', { name: '周会' })).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  })
+
+  it('puts the failed move back and says why', async () => {
+    const { handler } = backend([event()], { error: { status: 400, body: { code: 'validation_failed', message: 'x', fields: {} } } })
+    renderAt('/calendar', handler)
+    await screen.findByText('周会')
+    layoutColumns()
+    fireEvent.pointerDown(blockOf('周会'), { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 700 })
+    fireEvent.pointerUp(window, { clientX: 250, clientY: 700 })
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+    await waitFor(() => expect(blockOf('周会').closest('.cal-col')).toBe(column(8)))
+  })
+
+  it('cannot drag a repeating event or somebody else’s event', async () => {
+    const { handler, calls } = backend([event({ recurrence: 'weekly' }), invitedByWang()])
+    renderAt('/calendar', handler)
+    await screen.findByText('周会')
+    layoutColumns()
+    for (const title of ['周会', '评审']) {
+      const block = blockOf(title)
+      expect(block).not.toHaveClass('is-draggable')
+      expect(block.querySelector('.cal-ev-resize')).toBeNull()
+      fireEvent.pointerDown(block, { clientX: 150, clientY: 700, button: 0 })
+      fireEvent.pointerMove(window, { clientX: 350, clientY: 900 })
+      fireEvent.pointerUp(window, { clientX: 350, clientY: 900 })
+    }
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+    expect(blockOf('周会').closest('.cal-col')).toBe(column(8))
+  })
+})
+
+describe('calendar agenda list look', () => {
+  it('has a month heading when the month changes, a date column per day, and faded past events', async () => {
+    stubViewport(true)
+    const { handler } = backend([
+      event({ eventId: 'p1', title: '早会', start: at(8, 8).toISOString(), end: at(8, 9).toISOString() }),
+      event({ eventId: 'p2', title: '下午会', start: at(8, 14).toISOString(), end: at(8, 15).toISOString() }),
+      event({ eventId: 'j1', title: '新年会', start: new Date(2027, 0, 4, 9).toISOString(), end: new Date(2027, 0, 4, 10).toISOString() }),
+    ])
+    renderAt('/calendar', handler)
+    expect(await screen.findByText('新年会')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['2026年12月', '2027年1月'])
+
+    const today = screen.getByRole('region', { name: '今天' })
+    expect(today.querySelector('.cal-agenda-date')).toHaveClass('is-today')
+    expect(today.querySelector('.cal-agenda-weekday')).toHaveTextContent('周二')
+    expect(today.querySelector('.cal-agenda-num')).toHaveTextContent('8')
+    // 事件是卡片，写时间范围；已经结束的淡一些
+    expect(screen.getByText('早会').closest('li')).toHaveClass('is-past')
+    expect(screen.getByText('下午会').closest('li')).not.toHaveClass('is-past')
+    expect(within(screen.getByText('下午会').closest('li') as HTMLElement).getByText('14:00 – 15:00')).toBeInTheDocument()
+    const january = screen.getByRole('region', { name: '1月4日 周一' })
+    expect(january.querySelector('.cal-agenda-num')).toHaveTextContent('4')
+    expect(january.querySelector('.cal-agenda-date')).not.toHaveClass('is-today')
   })
 })

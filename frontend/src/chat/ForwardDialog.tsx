@@ -7,14 +7,14 @@ import { api } from '../api/client'
 import { conversationsKey, forwardMessage } from '../api/conversations'
 import { useTeams } from '../api/teams'
 import type { Conversation, Message } from '../api/types'
-import { Avatar } from '../ui/Avatar'
+import { ConversationAvatar } from './ConversationAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { CheckIcon, HashIcon, LockIcon } from '../ui/icons'
 import { byChannelOrder, byRecent, canCreateChannel } from './listRules'
-import { conversationAvatar, conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { conversationTitle, partnerInactive, usePeopleMap } from './names'
 
 /** 一次最多转发到几个会话，和服务器一样 */
 const MAX_TARGETS = 10
@@ -117,12 +117,7 @@ export function ForwardDialog({ message, onClose }: { message: Message; onClose:
                     {c.isPrivate ? <LockIcon width={16} height={16} /> : <HashIcon width={16} height={16} />}
                   </span>
                 ) : (
-                  <Avatar
-                    name={title}
-                    seed={othersIn(c, me.id)[0] ?? c.id}
-                    size={32}
-                    src={conversationAvatar(c, chatPeople, me.id)}
-                  />
+                  <ConversationAvatar conversation={c} members={chatPeople} meId={me.id} title={title} size={32} />
                 )}
                 <span className="pick-text">
                   <span className="pick-name name-clip" title={title}>

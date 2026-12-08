@@ -397,3 +397,22 @@ export const ChevronLeftIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="m15 6-6 6 6 6" />
   </svg>
 )
+
+export const ClockIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+)
+
+export const RepeatIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />
+  </svg>
+)
+
+export const NotesIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 6h16M4 12h16M4 18h10" />
+  </svg>
+)

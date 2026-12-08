@@ -8,7 +8,10 @@ import type { Conversation } from '../api/types'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { UserPlusIcon } from '../ui/icons'
+import { GroupIconEditor } from './GroupIconEditor'
 import { conversationTitle, usePeopleMap } from './names'
+import { AddToGroupDialog } from './NewChatDialog'
 import { presenceLabel } from './presence'
 import { PersonCard } from './PersonCard'
 
@@ -39,6 +42,7 @@ function GroupInfoBody({ conversation: c, onClose, onPerson }: { conversation: C
   const [name, setName] = useState(c.name ?? '')
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [adding, setAdding] = useState(false)
 
   const trimmed = name.trim()
   const tooLong = trimmed.length > MAX_NAME
@@ -63,6 +67,7 @@ function GroupInfoBody({ conversation: c, onClose, onPerson }: { conversation: C
 
   return (
     <>
+      <GroupIconEditor conversation={c} members={members} meId={me.id} title={conversationTitle(c, members, me.id, t)} />
       <form className="group-rename" onSubmit={(e) => void save(e)}>
         <div className="field">
           <label className="field-label" htmlFor={`group-name-${c.id}`}>
@@ -89,7 +94,13 @@ function GroupInfoBody({ conversation: c, onClose, onPerson }: { conversation: C
           )}
         </div>
       </form>
-      <h3 className="group-members-title">{t('chat.groupMembers', { count: c.memberIds.length })}</h3>
+      <div className="group-members-head">
+        <h3 className="group-members-title">{t('chat.groupMembers', { count: c.memberIds.length })}</h3>
+        <Button type="button" variant="quiet" size="small" onClick={() => setAdding(true)}>
+          <UserPlusIcon width={16} height={16} />
+          {t('chat.groupAddPeople')}
+        </Button>
+      </div>
       <ul className="group-members">
         {c.memberIds.map((id) => {
           const person = members.get(id)
@@ -125,6 +136,7 @@ function GroupInfoBody({ conversation: c, onClose, onPerson }: { conversation: C
           {t('common.close')}
         </Button>
       </div>
+      <AddToGroupDialog conversation={c} open={adding} onClose={() => setAdding(false)} />
     </>
   )
 }

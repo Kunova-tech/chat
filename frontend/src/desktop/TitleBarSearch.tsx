@@ -9,7 +9,8 @@ import { useOpenChat } from '../api/chats'
 import { useTeams } from '../api/teams'
 import type { Conversation, Person, SearchHit, SearchPage } from '../api/types'
 import { useColleagues } from '../api/users'
-import { conversationAvatar, conversationTitle, othersIn, usePeopleMap } from '../chat/names'
+import { ConversationAvatar } from '../chat/ConversationAvatar'
+import { conversationTitle, othersIn, usePeopleMap } from '../chat/names'
 import { matchConversations } from '../search/matchConversations'
 import { SearchHitContent } from '../search/SearchHitContent'
 import { searchHitPath } from '../search/searchHitPath'
@@ -294,12 +295,11 @@ export function TitleBarSearch() {
                           {c.type === 'channel' ? (
                             c.isPrivate ? <LockIcon /> : <HashIcon />
                           ) : (
-                            <Avatar
-                              name={row.title}
-                              seed={me ? (othersIn(c, me.id)[0] ?? c.id) : c.id}
-                              size={24}
-                              src={me ? conversationAvatar(c, members, me.id) : null}
-                            />
+                            me ? (
+                              <ConversationAvatar conversation={c} members={members} meId={me.id} title={row.title} size={24} />
+                            ) : (
+                              <Avatar name={row.title} seed={c.id} size={24} />
+                            )
                           )}
                         </span>
                         <span className="titlebar-option-text name-clip" title={row.title}>

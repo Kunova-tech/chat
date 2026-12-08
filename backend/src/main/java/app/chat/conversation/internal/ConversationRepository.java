@@ -22,7 +22,7 @@ class ConversationRepository implements ConversationAccess {
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
-                           String notifyLevel, String postPolicy, Double recentPosition) {
+                           String notifyLevel, String postPolicy, Double recentPosition, String iconKey) {
 
         boolean isChannel() {
             return "channel".equals(type);
@@ -47,7 +47,7 @@ class ConversationRepository implements ConversationAccess {
                          SELECT 1 FROM mentions n WHERE n.message_id = x.id AND n.user_id = m.user_id))) END
                    AS mention_count,
                coalesce(m.pinned, false) AS pinned, m.pin_position,
-               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position
+               coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         """;
@@ -253,6 +253,21 @@ class ConversationRepository implements ConversationAccess {
     void setName(UUID conversationId, String name) {
         jdbc.sql("UPDATE conversations SET name = :name, updated_at = now() WHERE id = :c")
             .param("c", conversationId).param("name", name).update();
+    }
+
+    /** 换小群图标（null 是删掉），返回原来的文件名。先锁住这一行，同时换两次时旧文件一个都不漏。 */
+    String replaceIconKey(UUID conversationId, String key) {
+        var old = jdbc.sql("SELECT icon_key FROM conversations WHERE id = :c FOR UPDATE")
+            .param("c", conversationId).query(String.class).optional().orElse(null);
+        jdbc.sql("UPDATE conversations SET icon_key = :key, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("key", key).update();
+        return old;
+    }
+
+    /** 小群现在的图标文件名；没有、或者不是小群是 null。 */
+    String iconKey(UUID conversationId) {
+        return jdbc.sql("SELECT icon_key FROM conversations WHERE id = :c AND type = 'group'")
+            .param("c", conversationId).query(String.class).optional().orElse(null);
     }
 
     /** 频道说明；null 表示清空。 */
@@ -482,6 +497,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getObject("pin_position", Double.class),
             rs.getString("notify_level"),
             rs.getString("post_policy"),
-            rs.getObject("recent_position", Double.class));
+            rs.getObject("recent_position", Double.class),
+            rs.getString("icon_key"));
     }
 }

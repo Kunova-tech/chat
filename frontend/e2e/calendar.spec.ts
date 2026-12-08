@@ -49,5 +49,5 @@ test('calendar: a colleague is invited, accepts, and the organizer sees the answ
   // 3. 甲打开详情，乙那一行写着「参加」
   await a.page.getByRole('button', { name: new RegExp(title) }).click()
   const organizerView = a.page.getByRole('dialog', { name: title })
-  await expect(organizerView.locator('li', { hasText: nameB })).toContainText('参加')
+  await expect(organizerView.locator('.cal-attendees li', { hasText: nameB })).toContainText('参加')
 })
