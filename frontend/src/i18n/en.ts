@@ -217,7 +217,7 @@ export const en: Messages = {
       leaderCount: '{{count}} leaders',
       membersTitle: 'Members',
       membersHint: 'To add people, use Add members in a channel: anyone added to a channel joins the team.',
-      nameHint: 'The name every member sees in the sidebar',
+      rename: 'Rename team',
       settingsTitle: 'Team settings',
       saved: 'Saved',
       dangerTitle: 'Delete team',

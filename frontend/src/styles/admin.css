@@ -205,6 +205,7 @@
 }
 
 .manage-head-text {
+  flex: 1;
   min-width: 0;
 }
 
@@ -268,20 +269,58 @@
   line-height: 1.5;
 }
 
-.manage-row-control {
+
+/* 顶部团队名：铅笔点了原地变成输入框 */
+.manage-title-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.manage-rename-button {
+  display: grid;
+  place-items: center;
   flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--slate);
+  cursor: pointer;
 }
 
-.manage-name-input {
-  width: 260px;
+.manage-rename-button:hover {
+  background: var(--violet-soft);
+  color: var(--mist);
 }
 
-.manage-card-foot {
-  margin: 10px 0 0;
+.manage-title-row .manage-saved {
+  margin-left: 6px;
 }
+
+.manage-rename {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 比 controls.css 的 .input（宽 100%、高 48）更具体，样式表先后顺序不影响 */
+.manage-rename .manage-name-input {
+  flex: none;
+  width: 280px;
+  height: 38px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.manage-rename-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 
 .manage-saved {
   color: var(--ok);
@@ -313,8 +352,8 @@
     align-items: stretch;
   }
 
-  .manage-name-input {
-    flex: 1;
+  .manage-rename .manage-name-input {
+    flex: 1 1 100%;
     width: auto;
   }
 }
