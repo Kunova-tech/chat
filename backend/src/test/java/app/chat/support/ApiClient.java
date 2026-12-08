@@ -92,9 +92,17 @@ public class ApiClient {
 
     /** 下载文件，拿到原始字节和响应头 */
     public HttpResponse<byte[]> download(String path) {
+        return download(path, null);
+    }
+
+    /** 只下载一段（Range: bytes=...），range 为 null 时下载整个文件 */
+    public HttpResponse<byte[]> download(String path, String range) {
         try {
-            return http.send(HttpRequest.newBuilder(URI.create(base + path)).GET().build(),
-                HttpResponse.BodyHandlers.ofByteArray());
+            var request = HttpRequest.newBuilder(URI.create(base + path)).GET();
+            if (range != null) {
+                request.header("Range", range);
+            }
+            return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

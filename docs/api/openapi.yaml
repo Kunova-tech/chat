@@ -1382,7 +1382,8 @@ paths:
       tags: [files]
       summary: |
         下载附件。会话成员才能打开（不是成员：频道 403 not_member，聊天 404）；还没发出去的附件只有上传的人能打开（别人 404）。
-        图片直接显示（inline），其他文件一律 application/octet-stream 下载；带 nosniff 和 sandbox CSP。
+        图片和视频（按文件头认出的 mp4 / mov / webm）直接显示（inline），其他文件一律 application/octet-stream 下载；带 nosniff 和 sandbox CSP。
+        原文件支持 Range（206，拖视频进度条用），缩略图不支持。
         内容永远不变，浏览器私有缓存一年
       parameters:
         - { name: download, in: query, schema: { type: boolean, default: false }, description: 图片也当附件下载 }

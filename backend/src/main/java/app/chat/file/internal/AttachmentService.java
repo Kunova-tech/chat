@@ -130,7 +130,9 @@ class AttachmentService implements MessageAttachments {
             if (voice != null) {
                 // 语音不是图片，不用量尺寸、做缩略图
             } else if (mime == null) {
-                mime = byExtension(name);
+                // 视频也按文件头认（不信扩展名），认不出再按扩展名猜个图标
+                var video = sniffVideo(head);
+                mime = video != null ? video : byExtension(name);
             } else if (SIZED_TYPES.contains(mime)) {
                 try {
                     var dims = sizeOf(key);
@@ -357,6 +359,28 @@ class AttachmentService implements MessageAttachments {
         return null;
     }
 
+    /**
+     * 视频文件头：webm（浏览器录的、Chrome 导出的），mp4 / mov（手机、浏览器录的 mp4）。
+     * mp4 容器里只有声音的（.m4a）算 audio/mp4，还是普通文件卡片
+     */
+    static String sniffVideo(byte[] head) {
+        if (head.length >= 4 && (head[0] & 0xff) == 0x1A && (head[1] & 0xff) == 0x45 && (head[2] & 0xff) == 0xDF
+            && (head[3] & 0xff) == 0xA3) {
+            return "video/webm";
+        }
+        if (head.length >= 12 && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p') {
+            var brand = new String(head, 8, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
+            if (brand.equals("qt  ")) {
+                return "video/quicktime";
+            }
+            if (brand.startsWith("M4A") || brand.startsWith("M4B")) {
+                return "audio/mp4";
+            }
+            return "video/mp4";
+        }
+        return null;
+    }
+
     private static ApiException invalidVoice() {
         return new ApiException(HttpStatus.BAD_REQUEST, "invalid_voice", "The voice message could not be read");
     }
@@ -383,7 +407,8 @@ class AttachmentService implements MessageAttachments {
             case "ppt", "pptx" -> "application/vnd.ms-powerpoint";
             case "zip", "rar", "7z", "gz", "tar" -> "application/zip";
             case "txt", "md", "log" -> "text/plain";
-            case "mp4", "mov", "webm" -> "video/" + (ext.equals("mov") ? "quicktime" : ext);
+            // 视频只认文件头（sniffVideo）：video/* 会在页面里直接播放，光看扩展名不算
+            case "mp4", "mov", "webm" -> "application/octet-stream";
             case "mp3", "wav", "m4a", "ogg" -> "audio/" + (ext.equals("mp3") ? "mpeg" : ext);
             default -> "application/octet-stream";
         };

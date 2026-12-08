@@ -987,3 +987,31 @@
 .app-mobile .voice-recording {
   margin-left: 0;
 }
+
+/* 手机上拍照、录视频整屏，取景框占满中间 */
+.app-mobile .dialog.camera-dialog {
+  width: 100vw;
+  max-width: 100vw;
+  height: var(--vvh, 100dvh);
+  max-height: var(--vvh, 100dvh);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.app-mobile .camera-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.app-mobile .camera-stage {
+  flex: 1;
+  aspect-ratio: auto;
+  min-height: 0;
+}
+
+.app-mobile .camera-dialog .dialog-actions {
+  margin-top: 12px;
+}

@@ -5,7 +5,10 @@ import app.chat.shared.security.CurrentUser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.io.InputStream;
+import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -22,7 +25,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 上传和下载。下载的响应头防止用户上传的文件在我们的域名下被当成网页执行：
- * 只有图片在页面里直接显示，其他一律当附件下载；不让浏览器猜类型；CSP sandbox。
+ * 只有图片和视频在页面里直接显示，其他一律当附件下载；不让浏览器猜类型；CSP sandbox。
+ * 原文件支持 Range（拖视频进度条时浏览器只要一段），缩略图不支持。
  */
 @RestController
 class FileController {
@@ -45,7 +49,7 @@ class FileController {
     }
 
     @GetMapping("/api/files/{attachmentId}")
-    ResponseEntity<InputStreamResource> download(@AuthenticationPrincipal CurrentUser user,
+    ResponseEntity<Resource> download(@AuthenticationPrincipal CurrentUser user,
                                                  @PathVariable UUID attachmentId,
                                                  @RequestParam(defaultValue = "false") boolean download)
         throws IOException {
@@ -53,15 +57,15 @@ class FileController {
     }
 
     @GetMapping("/api/files/{attachmentId}/thumbnail")
-    ResponseEntity<InputStreamResource> thumbnail(@AuthenticationPrincipal CurrentUser user,
+    ResponseEntity<Resource> thumbnail(@AuthenticationPrincipal CurrentUser user,
                                                   @PathVariable UUID attachmentId) throws IOException {
         return serve(attachments.download(attachmentId, user.id(), true), false);
     }
 
-    private ResponseEntity<InputStreamResource> serve(AttachmentService.Download file, boolean forceDownload)
+    private ResponseEntity<Resource> serve(AttachmentService.Download file, boolean forceDownload)
         throws IOException {
         var row = file.row();
-        boolean inline = row.image() && !forceDownload;
+        boolean inline = (row.image() || row.video()) && !forceDownload;
         var type = inline ? MediaType.parseMediaType(file.mimeType()) : MediaType.APPLICATION_OCTET_STREAM;
         var disposition = ContentDisposition.builder(inline ? "inline" : "attachment")
             .filename(row.fileName(), StandardCharsets.UTF_8).build();
@@ -73,8 +77,44 @@ class FileController {
             // 同一个 id 的内容永远不变，浏览器可以一直缓存（只缓存在自己的设备上）
             .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable());
         if (file.key().equals(row.objectKey())) {
-            builder.contentLength(row.size());
+            // 原文件知道大小：交给 Spring 处理 Range（206，只回要的那一段），长度也由它写
+            return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .body(new StoredFile(attachments, file.key(), row.size()));
         }
         return builder.body(new InputStreamResource(attachments.open(file.key())));
+    }
+
+    /** 存储里的一个文件，每次读都重新打开（Range 请求要从头跳到要的位置） */
+    private static final class StoredFile extends AbstractResource {
+
+        private final AttachmentService attachments;
+        private final String key;
+        private final long size;
+
+        StoredFile(AttachmentService attachments, String key, long size) {
+            this.attachments = attachments;
+            this.key = key;
+            this.size = size;
+        }
+
+        @Override
+        public InputStream getInputStream() throws IOException {
+            return attachments.open(key);
+        }
+
+        @Override
+        public long contentLength() {
+            return size;
+        }
+
+        @Override
+        public boolean exists() {
+            return true;
+        }
+
+        @Override
+        public String getDescription() {
+            return "attachment";
+        }
     }
 }
