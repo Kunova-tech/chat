@@ -6,7 +6,8 @@ import { formatSize, uploadFile } from '../api/files'
 import type { Conversation } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, TrashIcon, UndoIcon } from '../ui/icons'
+import { AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, TrashIcon, UndoIcon } from '../ui/icons'
+import { CameraDialog } from './CameraDialog'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
@@ -70,6 +71,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
+  // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
   const [voiceSending, setVoiceSending] = useState(false)
@@ -329,6 +332,25 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         >
           <PaperclipIcon />
         </button>
+        <button
+          type="button"
+          className="composer-attach composer-camera"
+          hidden={recording}
+          aria-label={t('chat.camera')}
+          title={t('chat.camera')}
+          onClick={() => setCameraOpen(true)}
+        >
+          <CameraIcon />
+        </button>
+        <CameraDialog
+          open={cameraOpen}
+          onClose={() => {
+            setCameraOpen(false)
+            ref.current?.focus()
+          }}
+          onUse={(file) => attach([file])}
+          defaultFacing={mobile ? 'environment' : 'user'}
+        />
         <input
           ref={picker}
           type="file"

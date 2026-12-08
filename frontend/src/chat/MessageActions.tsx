@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
@@ -308,8 +308,22 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
 function EmojiPicker({ onPick, onClose }: { onPick: (emoji: string) => void; onClose: (restoreFocus: boolean) => void }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
+  // 面板比工具栏宽：别人的消息往右伸、自己的往左伸，靠近聊天区边上时会伸出去被裁掉（还带出横向滚动条）。
+  // 打开时量一下，超出消息区就往里挪回来，左右各留 8px
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const box = el.getBoundingClientRect()
+    const area = el.closest('.msg-scroll')?.getBoundingClientRect()
+    const left = (area?.left ?? 0) + 8
+    const right = (area?.right ?? window.innerWidth) - 8
+    let shift = 0
+    if (box.right > right) shift = right - box.right
+    if (box.left + shift < left) shift = left - box.left
+    if (shift) el.style.transform = `translateX(${Math.round(shift)}px)`
+  }, [])
   useEffect(() => {
-    ref.current?.querySelector('button')?.focus()
+    ref.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [])
   useEffect(() => {
     const onDown = (e: PointerEvent) => {

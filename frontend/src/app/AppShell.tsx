@@ -53,6 +53,13 @@ export function AppShell() {
   const navigate = useNavigate()
   const mobile = useMobileShell()
 
+  // 进了应用，整页不滚，只让里面的内容区滚（见 base.css 的 html.app-page）：
+  // 电脑上个人资料页不会再被绝对定位的东西撑出一截空白；iPhone 主屏幕版不会整页回弹、抢走内容区的滑动
+  useEffect(() => {
+    document.documentElement.classList.add('app-page')
+    return () => document.documentElement.classList.remove('app-page')
+  }, [])
+
   // Ctrl+K / ⌘K：到搜索页（搜所有聊天和频道）。桌面版顶部有搜索框，由它自己处理（把光标放进框里）
   useEffect(() => {
     if (hasDesktopTitleBar) return

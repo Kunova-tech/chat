@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon, FileIcon } from '../ui/icons'
+import { VideoPlayer } from './VideoPlayer'
 import { VoicePlayer } from './VoicePlayer'
 
 /** 文件类型的简短标记，显示在文件图标上：PDF、ZIP、DOCX… */
@@ -18,11 +19,17 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
   if (attachments.length === 0) return null
   const images = attachments.filter((a) => a.image)
   const voices = attachments.filter((a) => !a.image && a.durationMs)
-  const files = attachments.filter((a) => !a.image && !a.durationMs)
+  // 视频（后端按文件头认出来的 video/*）在消息里直接播放
+  const isVideo = (a: Attachment) => !a.image && !a.durationMs && (a.mimeType ?? '').startsWith('video/')
+  const videos = attachments.filter(isVideo)
+  const files = attachments.filter((a) => !a.image && !a.durationMs && !isVideo(a))
   return (
     <div className="attachments" onClick={(e) => e.stopPropagation()}>
       {voices.map((a) => (
         <VoicePlayer key={a.id} attachment={a} />
+      ))}
+      {videos.map((a) => (
+        <VideoPlayer key={a.id} attachment={a} />
       ))}
       {images.length > 0 && (
         <div className={`attachment-images${images.length === 1 ? ' is-single' : ''}`}>

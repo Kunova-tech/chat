@@ -248,8 +248,12 @@
 }
 
 /* 内容区 */
+/* position: relative：里面绝对定位的东西（读屏用的隐藏文字、藏起来的单选框）以内容区为准，
+   不会按整页去放、在个人资料页下面撑出一截能滚到的空白 */
 .app-main {
+  position: relative;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .page {

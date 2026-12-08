@@ -25,6 +25,11 @@ class AttachmentRepository {
             return mimeType.startsWith("image/");
         }
 
+        /** 视频：在页面里直接播放（带 nosniff 和 sandbox，伪装成视频的网页也不会运行） */
+        boolean video() {
+            return mimeType.startsWith("video/");
+        }
+
         /** 语音消息：录音时量好了时长 */
         boolean voice() {
             return durationMs != null;

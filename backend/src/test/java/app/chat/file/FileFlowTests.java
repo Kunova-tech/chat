@@ -148,6 +148,49 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
+    void videosPlayInThePageAndCanBeSeekedWithRange() {
+        var t = team();
+        // mp4 的文件头：前 4 字节是长度，接着 ftyp 和品牌
+        var mp4 = new byte[4096];
+        System.arraycopy("\0\0\0\u0018ftypisom".getBytes(StandardCharsets.ISO_8859_1), 0, mp4, 0, 12);
+        for (int i = 12; i < mp4.length; i++) {
+            mp4[i] = (byte) i;
+        }
+        var uploaded = upload(t.admin(), t.general(), "clip.mp4", "video/mp4", mp4);
+        assertThat(uploaded.path("mimeType").asString()).isEqualTo("video/mp4");
+        assertThat(uploaded.path("image").asBoolean()).isFalse();
+        var id = uploaded.path("id").asString();
+        sendWith(t.admin(), t.general(), "", id);
+
+        var whole = t.member().download("/api/files/" + id);
+        assertThat(whole.statusCode()).isEqualTo(200);
+        assertThat(whole.headers().firstValue("Content-Type")).hasValue("video/mp4");
+        assertThat(whole.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("inline");
+        assertThat(whole.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(whole.headers().firstValue("Accept-Ranges")).hasValue("bytes");
+        assertThat(whole.body()).hasSize(4096);
+
+        // 拖进度条：只要中间一段
+        var part = t.member().download("/api/files/" + id, "bytes=100-199");
+        assertThat(part.statusCode()).isEqualTo(206);
+        assertThat(part.headers().firstValue("Content-Range")).hasValue("bytes 100-199/4096");
+        assertThat(part.body()).hasSize(100);
+        assertThat(part.body()[0]).isEqualTo(mp4[100]);
+
+        // 扩展名是 .mp4、内容却不是视频：当普通文件下载
+        var fake = upload(t.admin(), t.general(), "fake.mp4", "video/mp4", "<html>".getBytes(StandardCharsets.UTF_8));
+        assertThat(fake.path("mimeType").asString()).isEqualTo("application/octet-stream");
+        sendWith(t.admin(), t.general(), "", fake.path("id").asString());
+        var fakeDownload = t.member().download("/api/files/" + fake.path("id").asString());
+        assertThat(fakeDownload.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("attachment");
+        // 只有声音的 mp4（.m4a）不当视频
+        var m4a = new byte[64];
+        System.arraycopy("\0\0\0\u0018ftypM4A ".getBytes(StandardCharsets.ISO_8859_1), 0, m4a, 0, 12);
+        assertThat(upload(t.admin(), t.general(), "song.m4a", "audio/mp4", m4a).path("mimeType").asString())
+            .isEqualTo("audio/mp4");
+    }
+
+    @Test
     void aTwentyFiveMegabyteFileUploadsAndOneByteMoreIsRejected() {
         var t = team();
         var big = new byte[25 * MB];

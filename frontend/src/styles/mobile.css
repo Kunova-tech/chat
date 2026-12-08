@@ -36,6 +36,9 @@
   min-height: 0;
   overflow-y: auto;
   position: relative;
+  /* 滑到头不把手势交给整页（iPhone 上整页回弹时，内容区要等回弹停了才能再滑，就是「卡手」） */
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* 顶部栏：头像（或返回）、标题、搜索 */
@@ -994,4 +997,38 @@
 
 .app-mobile .voice-recording {
   margin-left: 0;
+}
+
+/* 手机上拍照、录视频整屏，取景框占满中间 */
+.app-mobile .dialog.camera-dialog {
+  width: 100vw;
+  max-width: 100vw;
+  height: var(--vvh, 100dvh);
+  max-height: var(--vvh, 100dvh);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.app-mobile .camera-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+
+.app-mobile .camera-stage {
+  flex: 1;
+  aspect-ratio: auto;
+  min-height: 0;
+}
+
+.app-mobile .camera-dialog .dialog-actions {
+  margin-top: 12px;
+}
+
+/* 资料卡四个按钮（关闭、建群聊、语音通话、发消息）时排成整齐的两行两列，「发消息」在右下角；三个以内还是一行 */
+.app-mobile .person-card-actions:has(> :nth-child(4)) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }
