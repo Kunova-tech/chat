@@ -15,6 +15,7 @@ import {
   type PresenceMap,
 } from '../api/conversations'
 import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
+import { activityKey, applyActivityCreated, applyActivityRead } from '../api/activity'
 import { calendarKey } from '../api/calendar'
 import { callKey } from '../api/calls'
 import { useCallStore } from '../calls/callStore'
@@ -127,6 +128,8 @@ export function resync(queryClient: QueryClient) {
   void queryClient.resetQueries({ queryKey: ['call'] })
   // 断线期间日历可能有变化
   void queryClient.invalidateQueries({ queryKey: calendarKey })
+  // 断线期间动态可能有新的、有别的设备读过的
+  void queryClient.invalidateQueries({ queryKey: activityKey })
   useCallStore.getState().clearIncoming()
   void queryClient.invalidateQueries({
     predicate: (q) =>
@@ -280,6 +283,14 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'calendar.changed':
       // 日历事件建了、改了、取消了，或者有人回复了：当前看的那段重新拉（见 docs/events.md）
       void queryClient.invalidateQueries({ queryKey: calendarKey })
+      return
+    case 'activity.created':
+      // 动态来了新的一条（@我、回复我、点表情、邀请、加进团队）：放进列表，未读数加一
+      applyActivityCreated(queryClient, event.data)
+      return
+    case 'activity.read':
+      // 别的设备点了、或在聊天里读到了：列表标已读，未读数用服务器给的
+      applyActivityRead(queryClient, event.data)
       return
     case 'notification': {
       // 只有桌面版处理：浏览器里由 service worker 的推送负责。正在看这个窗口时不弹

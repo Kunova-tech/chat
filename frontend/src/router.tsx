@@ -2,6 +2,7 @@ import { Navigate, type RouteObject } from 'react-router'
 import { AppShell } from './app/AppShell'
 import { RootLayout } from './app/RootLayout'
 import { GuestOnly, HomeRedirect, RequireAuth, RequireSuperadmin } from './app/guards'
+import { ActivityPage } from './activity/ActivityPage'
 import { AdminPage } from './admin/AdminPage'
 import { CalendarPage } from './calendar/CalendarPage'
 import { ChatHome } from './chat/ChatHome'
@@ -43,6 +44,10 @@ export const routes: RouteObject[] = [
       {
         element: <RequireAuth><AppShell /></RequireAuth>,
         children: [
+          // 「动态」：左栏是动态列表，点开一条后右边是那个会话（频道和聊天用同一个会话页，地址不同）
+          { path: '/activity', element: <ActivityPage /> },
+          { path: '/activity/c/:conversationId', element: <ConversationPage /> },
+          { path: '/activity/t/:teamId/c/:conversationId', element: <ConversationPage /> },
           { path: '/chat', element: <ChatsPage /> },
           { path: '/chat/c/:conversationId', element: <ConversationPage /> },
           { path: '/search', element: <SearchPage /> },
