@@ -1,0 +1,81 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { markActivityRead, readLocally, activityKey, type ActivityItem, type ActivityKind } from '../api/activity'
+import { Avatar } from '../ui/Avatar'
+import { AtIcon, CalendarIcon, ReplyIcon, UsersIcon } from '../ui/icons'
+import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
+import { activityDetail, activityHeadline, activityPath } from './activityText'
+
+/** 头像右下角那个小标记：@、回复箭头、表情本身、日历、团队 */
+function KindMark({ kind, emoji }: { kind: ActivityKind; emoji: string | null }) {
+  return (
+    <span className={`activity-kind activity-kind-${kind}`} aria-hidden="true">
+      {kind === 'mention' && <AtIcon width={11} height={11} />}
+      {kind === 'reply' && <ReplyIcon width={11} height={11} />}
+      {kind === 'reaction' && <span className="activity-kind-emoji">{emoji}</span>}
+      {kind === 'calendar_invite' && <CalendarIcon width={11} height={11} />}
+      {kind === 'team_added' && <UsersIcon width={11} height={11} />}
+    </span>
+  )
+}
+
+/** 一条动态：头像（带种类标记）、一句话、消息开头、右边的时间；没读的字加粗、有主题色小圆点。点一下标已读并打开 */
+export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where: string | null; mobile: boolean }) {
+  const { t, i18n } = useTranslation()
+  const client = useQueryClient()
+  const headline = activityHeadline(item, where, t)
+  const detail = activityDetail(
+    item,
+    (iso, allDay) => (allDay ? formatDate(iso, i18n.language) : formatDateTime(iso, i18n.language)),
+    t,
+  )
+  const time = formatListTime(item.createdAt, i18n.language, t('chat.yesterday'))
+  const path = activityPath(item, mobile)
+  const person = item.actor?.displayName ?? item.team?.name ?? '?'
+
+  const open = () => {
+    if (item.read) return
+    // 先在本地标已读，再告诉服务器；失败了就重新拉，不骗人
+    readLocally(client, item.id)
+    void markActivityRead(item.id).catch(() => client.invalidateQueries({ queryKey: activityKey }))
+  }
+
+  const content = (
+    <>
+      <span className="activity-avatar">
+        {item.actor ? (
+          <Avatar name={person} seed={item.actor.id} size={mobile ? 40 : 32} src={item.actor.avatarUrl} />
+        ) : (
+          <Avatar name={person} text={teamInitials(person)} seed={item.team?.id} size={mobile ? 40 : 32} />
+        )}
+        <KindMark kind={item.kind} emoji={item.emoji} />
+      </span>
+      <span className="activity-text">
+        <span className="activity-headline">
+          {headline}
+          <span className="visually-hidden">{item.read ? '' : `（${t('activity.unread')}）`}</span>
+        </span>
+        {detail && <span className="activity-detail">{detail}</span>}
+      </span>
+      <span className="activity-side">
+        <span className="activity-time">{time}</span>
+        {!item.read && <span className="activity-dot" aria-hidden="true" />}
+      </span>
+    </>
+  )
+  const className = `activity-item${item.read ? '' : ' is-unread'}`
+  return (
+    <li>
+      {path ? (
+        <Link to={path} className={className} data-kind={item.kind} onClick={open}>
+          {content}
+        </Link>
+      ) : (
+        <div className={className} data-kind={item.kind}>
+          {content}
+        </div>
+      )}
+    </li>
+  )
+}

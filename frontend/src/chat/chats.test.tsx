@@ -422,13 +422,20 @@ describe('company chats', () => {
     expect(router.state.location.search).toBe('?q=hi')
   })
 
-  it('the rail is a column of apps: chats on top, then teams, no tile per team', async () => {
+  it('the rail is a column of apps: activity on top, then chats, teams, calendar, no tile per team', async () => {
     const { handler } = backend({ teams: [team()] })
     renderAt('/chat', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     const links = await within(rail).findAllByRole('link')
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/', '/chat', '/teams', '/calendar', '/search'])
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/',
+      '/activity',
+      '/chat',
+      '/teams',
+      '/calendar',
+      '/search',
+    ])
     expect(within(rail).getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
     expect(within(rail).getByRole('link', { name: '团队' })).not.toHaveAttribute('aria-current')
     expect(within(rail).getByRole('link', { name: '日历' })).not.toHaveAttribute('aria-current')

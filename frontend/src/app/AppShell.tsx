@@ -1,7 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
+import { useActivityUnread } from '../api/activity'
 import { useTeams } from '../api/teams'
+import { ActivitySidebar } from '../activity/ActivityPage'
 import type { Team } from '../api/types'
 import { CallView } from '../calls/CallView'
 import { IncomingCall } from '../calls/IncomingCall'
@@ -9,7 +11,7 @@ import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList } from '../chat/ConversationList'
 import { useRealtime } from '../chat/useRealtime'
-import { CalendarIcon, ChatIcon, SearchIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, SearchIcon, UsersIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
@@ -26,15 +28,18 @@ import '../styles/app.css'
 import '../styles/chat.css'
 
 /**
- * 进入应用后的布局（和 Teams 一样）：最左边一栏是一列应用（聊天、团队、日历），中间是聊天列表或团队列表（点开是频道），右边是内容。
+ * 进入应用后的布局（和 Teams 一样）：最左边一栏是一列应用（动态、聊天、团队、日历），中间是动态列表、聊天列表或团队列表（点开是频道），右边是内容。
  * 个人资料、管理后台、搜索这些页面没有中间那一栏
  */
 export function AppShell() {
   const { t } = useTranslation()
   const { teamId } = useParams()
   const inChats = useMatch('/chat/*') !== null
+  // 「动态」应用：/activity 和它下面打开的会话（/activity/t/:teamId/c/:id 里也有 teamId，不算团队）
+  const inActivity = useMatch('/activity/*') !== null
   // 「团队」应用：/teams 和 /t/:teamId/* 都算
-  const inTeams = useMatch('/teams') !== null || teamId !== undefined
+  const onTeamsPage = useMatch('/teams') !== null
+  const inTeams = !inActivity && (onTeamsPage || teamId !== undefined)
   const inCalendar = useMatch('/calendar') !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
@@ -59,7 +64,7 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate])
 
-  const hasSidebar = inChats || inTeams
+  const hasSidebar = inActivity || inChats || inTeams
   return (
     <>
       {mobile ? (
@@ -67,18 +72,19 @@ export function AppShell() {
         <MobileShell teams={teams.data ?? []} current={current} />
       ) : (
         <div className={`app${hasSidebar ? '' : ' app-no-team'}`}>
-          <Rail teams={teams.data ?? []} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
+          <Rail teams={teams.data ?? []} inActivity={inActivity} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
+          {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
           {inTeams && <TeamsSidebar />}
           <main className="app-main" id="main">
             <UpdateBanner />
             <ConnectionBanner />
-            {current && <TeamTabs team={current} />}
+            {current && !inActivity && <TeamTabs team={current} />}
             <Outlet context={current} />
           </main>
           <IncomingCall />
           <span className="visually-hidden" aria-live="polite">
-            {current?.name ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : '')}
+            {(inActivity ? t('activity.title') : current?.name) ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : '')}
           </span>
         </div>
       )}
@@ -97,11 +103,25 @@ interface RailApp {
   unread: number
 }
 
-function Rail({ teams, inChats, inTeams, inCalendar }: { teams: Team[]; inChats: boolean; inTeams: boolean; inCalendar: boolean }) {
+function Rail({
+  teams,
+  inActivity,
+  inChats,
+  inTeams,
+  inCalendar,
+}: {
+  teams: Team[]
+  inActivity: boolean
+  inChats: boolean
+  inTeams: boolean
+  inCalendar: boolean
+}) {
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
+  const activity = useActivityUnread()
   // 竖栏上的一列应用
   const apps: RailApp[] = [
+    { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
     { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
     {
       key: 'teams',

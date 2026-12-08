@@ -18,6 +18,13 @@ public final class CalendarEvents {
     }
 
     /**
+     * 有人被加进了事件的参加人名单（建事件时的全部人，改事件时新加进来的人）。userIds 只含这次新邀请的人，不含组织者。
+     * 动态模块靠它告诉被邀请的人。
+     */
+    public record Invited(UUID eventId, UUID organizerId, Set<UUID> userIds) {
+    }
+
+    /**
      * 到点提醒。occurrenceStart 是这一次的开始时间（重复事件是其中的某一次）；minutesBefore 是提前几分钟（0 = 准时）；
      * recipientIds 已经去掉了回复「不参加」的人，免打扰、停用账号由通知模块再筛。
      */

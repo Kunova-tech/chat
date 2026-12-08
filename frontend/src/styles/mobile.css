@@ -131,6 +131,18 @@
   border-radius: var(--r-tile);
 }
 
+/* 五个标签（动态 / 聊天 / 团队 / 日历 / 更多）：每个平分宽度，名字太长就省略，不把别的挤歪 */
+.m-tab {
+  min-width: 0;
+}
+
+.m-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .m-tab-icon {
   position: relative;
   display: grid;
@@ -504,6 +516,25 @@
 .chat-fab:focus-visible {
   outline: 2px solid var(--mist);
   outline-offset: 3px;
+}
+
+/* 动态一整页：行高 64px，40px 头像 */
+.app-mobile .activity-item {
+  min-height: 64px;
+  gap: 12px;
+  padding: 8px 6px;
+}
+
+.app-mobile .activity-headline {
+  font-size: var(--text-md);
+}
+
+.app-mobile .activity-filters .chat-filter {
+  min-height: 44px;
+}
+
+.app-mobile .activity-filters .chat-filter::before {
+  inset: 6px 0;
 }
 
 /* 浮动按钮不要盖住列表最后一条 */

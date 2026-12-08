@@ -65,6 +65,11 @@ tags:
       日历（ADR-0023）：提醒、会议邀请、重复事件。时间存 UTC，每个事件带浏览器的时区名（重复和全天按它算）。
       谁看得到：组织者、明确邀请的人、事件所属会话（频道、聊天）的现任成员，别人一律 404 event_not_found；
       看得到但不是组织者去改、取消是 403 not_organizer。变化经 WebSocket 推 calendar.changed（docs/events.md），到点提醒走通知。
+  - name: activity
+    description: |
+      动态（通知中心）：和我有关的事——被 @（频道里 @所有人也算）、被回复、消息被点表情、被邀请参加日历事件、被加进团队。设计见 docs/superpowers/specs/2026-12-08-activity-feed-design.md。
+      不存消息正文，列表按消息 id 现查（改了显示新的，撤回了 deleted 为 true）；我已经不在那个会话 / 团队里、事件已删除或看不到的条目不返回，也不算进未读数。
+      别人的条目一律 404 activity_not_found。新条目和已读经 WebSocket 推 activity.created / activity.read（docs/events.md）。保留 30 天、每人最多 500 条。
 
 paths:
   /actuator/health:
@@ -1985,6 +1990,53 @@ paths:
         "403": { description: "organizer_cannot_respond：组织者不回复自己的事件" }
         "404": { description: event_not_found }
 
+  /api/activity:
+    get:
+      tags: [activity]
+      summary: 我的动态，新的在前，一页 30 条。nextCursor 为空就是没有更多了
+      parameters:
+        - { name: before, in: query, required: false, schema: { type: string }, description: 上一页返回的 nextCursor }
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions], default: all }, description: 全部 / 只看未读 / 只看 @我 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActivityPage" }
+        "400": { description: "validation_failed：filter 不是 all / unread / mentions" }
+
+  /api/activity/unread-count:
+    get:
+      tags: [activity]
+      summary: 未读的动态有几条（只算我现在还看得到的）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count: { type: integer }
+
+  /api/activity/{activityId}/read:
+    post:
+      tags: [activity]
+      summary: 把一条标为已读（已经读过的什么都不做）。我的其他设备收到 activity.read
+      parameters:
+        - { name: activityId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: 已读 }
+        "404": { description: "activity_not_found：不存在，或不是我的" }
+
+  /api/activity/read-all:
+    post:
+      tags: [activity]
+      summary: 全部标为已读。我的其他设备收到 activity.read（all: true）
+      responses:
+        "204": { description: 已读 }
+
   /api/livekit/webhook:
     post:
       tags: [calls]
@@ -2511,6 +2563,65 @@ components:
         online: { type: boolean, default: false, description: 为 true 必须带 conversationId，通话在那个会话里开（ADR-0022） }
         conversationId: { type: string, format: uuid, nullable: true, description: 给哪个频道、聊天的事件，里面的成员都看得到 }
         attendeeIds: { type: array, items: { type: string, format: uuid }, description: 明确邀请的人，最多 200 }
+
+    ActivityItem:
+      type: object
+      required: [id, kind, createdAt, read, actor, conversation, message, emoji, event, team]
+      description: |
+        一条动态。不适用的字段是 null：mention / reply / reaction 有 conversation 和 message，reaction 还有 emoji；
+        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added] }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+        actor:
+          type: [object, "null"]
+          required: [id, displayName, avatarUrl]
+          properties:
+            id: { type: string, format: uuid }
+            displayName: { type: string }
+            avatarUrl: { type: [string, "null"] }
+        conversation:
+          type: [object, "null"]
+          required: [id, type, name, teamId]
+          properties:
+            id: { type: string, format: uuid }
+            type: { type: string, enum: [channel, group, dm] }
+            name: { type: [string, "null"], description: 私聊没有；小群可能没有（客户端用成员名字拼） }
+            teamId: { type: [string, "null"], format: uuid, description: 只有频道有 }
+        message:
+          type: [object, "null"]
+          required: [id, seq, preview, deleted, attachmentCount]
+          description: 那条消息（reaction 是被点的那条，别的是 @我 / 回复我的那条）
+          properties:
+            id: { type: string, format: uuid }
+            seq: { type: integer, format: int64, description: 用来跳到那条消息（?m=id&seq=seq） }
+            preview: { type: string, description: 正文开头（最多 140 字符），撤回了或只有附件是空字符串 }
+            deleted: { type: boolean }
+            attachmentCount: { type: integer }
+        emoji: { type: [string, "null"] }
+        event:
+          type: [object, "null"]
+          required: [id, title, startsAt, allDay]
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string }
+            startsAt: { type: string, format: date-time, description: 事件第一次的开始（重复事件不展开） }
+            allDay: { type: boolean }
+        team:
+          type: [object, "null"]
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+
+    ActivityPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ActivityItem" } }
+        nextCursor: { type: [string, "null"], description: 下一页的 before 参数；没有更多是 null }
 
     CalendarEvent:
       type: object
