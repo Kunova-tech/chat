@@ -3,11 +3,18 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { formatSize, uploadFile } from '../api/files'
-import type { Conversation } from '../api/types'
+import type { Conversation, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, TrashIcon, UndoIcon } from '../ui/icons'
+import {
+  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
+} from '../ui/icons'
 import { CameraDialog } from './CameraDialog'
+import { useRecentStickers } from './recentStickers'
+import { stickerLabel } from './stickerText'
+import { StickerMaker } from './StickerMaker'
+import { StickerManager } from './StickerManager'
+import { StickerPanel } from './StickerPanel'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
@@ -71,6 +78,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
+  // 贴纸：面板、做贴纸、管理，同时只开一个
+  const [stickers, setStickers] = useState<'closed' | 'panel' | 'maker' | 'manager'>('closed')
+  const rememberSticker = useRecentStickers((s) => s.use)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
 
@@ -197,6 +207,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     attach(pasted)
   }
 
+  /** 点了面板里的贴纸：马上单独发出去（输入框里的字不动），正在回复的话贴纸也算回复 */
+  const sendSticker = (sticker: StickerInfo) => {
+    send(c.id, { body: '', replyToId: replyTo?.id ?? null, sticker })
+    rememberSticker(sticker)
+    setReply(c.id, undefined)
+    setStickers('closed')
+    window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
+  }
+  const closePanel = () => setStickers((s) => (s === 'panel' ? 'closed' : s))
+
   const submit = () => {
     if (!canSend) return
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
@@ -284,13 +304,23 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
+      {stickers === 'panel' && (
+        <StickerPanel
+          onPick={sendSticker}
+          onClose={closePanel}
+          onMake={() => setStickers('maker')}
+          onManage={() => setStickers('manager')}
+        />
+      )}
+      {stickers === 'maker' && <StickerMaker open onClose={() => setStickers('closed')} onSend={sendSticker} />}
+      {stickers === 'manager' && <StickerManager open onClose={() => setStickers('closed')} onMake={() => setStickers('maker')} />}
       {replyTo && (
         <div className="reply-bar">
           <div className="reply-bar-text">
             <span className="reply-bar-title name-clip" title={replyingTo}>
               {replyingTo}
             </span>
-            <span className="reply-bar-body">{replyTo.body}</span>
+            <span className="reply-bar-body">{replyTo.sticker ? stickerLabel(replyTo.sticker, t) : replyTo.body}</span>
           </div>
           <button
             type="button"
@@ -351,6 +381,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           onUse={(file) => attach([file])}
           defaultFacing={mobile ? 'environment' : 'user'}
         />
+        <button
+          type="button"
+          className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
+          hidden={recording}
+          aria-label={t('stickers.open')}
+          title={t('stickers.open')}
+          aria-expanded={stickers === 'panel'}
+          aria-haspopup="dialog"
+          onClick={() => setStickers((s) => (s === 'panel' ? 'closed' : 'panel'))}
+        >
+          <StickerIcon />
+        </button>
         <input
           ref={picker}
           type="file"

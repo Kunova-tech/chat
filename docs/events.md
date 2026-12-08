@@ -35,7 +35,7 @@
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
 | `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
 | `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`）  | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `read.receipt` | 私聊或小群里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发；频道没有回执不发）。读的人关了已读回执也不发 | 会话里其他在职、开着已读回执的成员（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
@@ -63,6 +63,7 @@
 | `calendar.changed` | 日历事件建了、改了、取消了，或者有人回复了参加 / 不参加（提交后才发） | 事件牵涉的人：组织者、明确邀请的人、会话成员（改的时候还包括被去掉的人和换会话前的成员）；回复时频道只告诉组织者、被邀请的人和回复的人，聊天、小群告诉所有成员 | 无 / 无 | `{ "eventId": "…" }`：只说哪个事件变了，前端重新拉当前看的那段（`GET /api/calendar/events`）；取消了的事件拉回来就没有了 |
 | `activity.created` | 有一条新的动态：有人 @ 我（频道里 @所有人也算）、回复我的消息、给我的消息点了表情、邀请我参加日历事件、把我加进团队（提交后才发；自己做的事不记、不推） | 那条动态的主人（所有设备） | 无 / 无 | ActivityItem（同 openapi，和 `GET /api/activity` 列表里的一项一样）。同一个人对同一条消息换了表情时，id 不变、`emoji` 和时间是新的、`read` 回到 false |
 | `activity.read` | 动态被读了：自己在某台设备上点了一条或「全部标为已读」，或者在聊天里读到了那条 @ / 回复所在的位置（自动已读） | 自己的所有设备 | 无 / 无 | `{ "ids": ["…"], "unreadCount": 3 }` 或 `{ "all": true, "unreadCount": 0 }`：`unreadCount` 是服务器按现在看得到的条目算的未读数，客户端直接换上 |
+| `stickers.changed` | 贴纸包改名、加删贴纸、排了顺序、被删了；或者我在别的设备上建包、加或移除别人的包、排了面板里包的顺序 | 包变了：面板里有这个包的所有人（包括主人）；我的面板变了：自己的所有设备 | 无 / 无 | `{ "packId": "…" }`，我的面板变了时 `packId` 是 `null`。只说变了，前端重新拉面板（`GET /api/stickers/packs`）和看过的包 |
 
 表情回应不单独发事件：表情变了，消息的 `reactions` 跟着变，发 `message.updated`。
 

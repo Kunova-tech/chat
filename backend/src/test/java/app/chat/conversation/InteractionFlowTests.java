@@ -176,6 +176,10 @@ class InteractionFlowTests extends IntegrationTest {
         var removed = t.member().delete(path + "?emoji=" + java.net.URLEncoder.encode("🎉", java.nio.charset.StandardCharsets.UTF_8));
         assertThat(removed.json().path("reactions").size()).isZero();
         assertThat(t.member().post(path, Map.of("emoji", "<b>")).code()).isEqualTo("invalid_emoji");
+        assertThat(t.member().post(path, Map.of("emoji", "😀😀")).code()).isEqualTo("invalid_emoji");
+        // 面板里的任意一个表情都能用，不只是原来的 10 个
+        var tear = t.member().post(path, Map.of("emoji", "🥲"));
+        assertThat(tear.json().path("reactions").get(0).path("emoji").asString()).isEqualTo("🥲");
     }
 
     @Test

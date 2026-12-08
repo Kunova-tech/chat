@@ -150,7 +150,8 @@ class ActivityResolver {
             var brief = context.conversations().get(row.conversationId());
             conversation = new ConversationRef(brief.id(), brief.type(), brief.name(), brief.teamId());
             var m = context.messages().get(row.messageId());
-            message = new MessageRef(m.id(), m.seq(), m.preview(), m.deleted(), m.attachmentCount(), m.voiceMs());
+            message = new MessageRef(m.id(), m.seq(), m.preview(), m.deleted(), m.attachmentCount(), m.voiceMs(),
+                m.sticker());
         }
         EventRef event = null;
         if (row.eventId() != null) {

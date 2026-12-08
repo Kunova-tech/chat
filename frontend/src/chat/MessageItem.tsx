@@ -26,6 +26,8 @@ import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
 import { PersonCard } from './PersonCard'
 import { ReceiptLine } from './ReadByDialog'
+import { StickerMessage } from './StickerMessage'
+import { stickerLabel } from './stickerText'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
@@ -54,6 +56,8 @@ interface BubbleProps {
   dim?: boolean
   /** 只有附件、没有文字：不画气泡底色，图片直接露出来 */
   bare?: boolean
+  /** 贴纸消息（也是 bare，引用和「转发自」照样显示在贴纸上面） */
+  sticker?: boolean
   mentioned?: boolean
   active?: boolean
   onTap?: () => void
@@ -66,8 +70,9 @@ interface BubbleProps {
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, mentioned, active, onTap, onProfile, bodyProps } = props
-  const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', mentioned && 'is-mentioned', active && 'is-active']
+  const { quote, below, tools, dim, bare, sticker, mentioned, active, onTap, onProfile, bodyProps } = props
+  const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
+    mentioned && 'is-mentioned', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
       {!mine && (
@@ -128,7 +133,8 @@ export function Quote({ conversationId, replyToId, preview, members }: {
   const local = useMessageStore((s) => s.byConversation[conversationId]?.messages.find((m) => m.id === replyToId))
   const senderId = local?.senderId ?? preview?.senderId
   const deleted = local ? local.deletedAt !== null : (preview?.deleted ?? true)
-  const body = local?.body ?? preview?.body ?? ''
+  const sticker = local ? local.sticker : preview?.sticker
+  const body = sticker ? stickerLabel(sticker, t) : (local?.body ?? preview?.body ?? '')
   const jump = (e: MouseEvent) => {
     e.stopPropagation()
     const target = document.getElementById(`msg-${replyToId}`)
@@ -145,7 +151,10 @@ export function Quote({ conversationId, replyToId, preview, members }: {
           {quoteOf}
         </span>
       </span>
-      <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>{deleted ? t('chat.quoteDeleted') : body}</span>
+      <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
+        {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
+        {deleted ? t('chat.quoteDeleted') : body}
+      </span>
     </button>
   )
 }
@@ -380,7 +389,8 @@ export function MessageItem({
         tools={tools}
         below={below}
         mentioned={mentionsMe(m, me.id)}
-        bare={!editing && m.body === '' && !m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0}
+        bare={!editing && m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
+        sticker={!!m.sticker}
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? press : undefined}
@@ -404,6 +414,7 @@ export function MessageItem({
           />
         ) : (
           <>
+            {m.sticker && <StickerMessage sticker={m.sticker} />}
             {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
             {m.editedAt && (
               <span className="msg-edited" title={fullTime(m.editedAt, i18n.language)}>

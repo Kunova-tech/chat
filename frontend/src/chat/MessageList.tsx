@@ -22,6 +22,7 @@ import { type MemberMap } from './names'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
+import { StickerMessage } from './StickerMessage'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
 
 const NO_PENDING: PendingMessage[] = []
@@ -365,10 +366,11 @@ export function PendingRow({ pending: p, members }: { pending: PendingMessage; m
     )
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p.createdAt} lang={i18n.language} below={status} dim
-      bare={p.body === '' && !p.replyToId && p.attachments.length > 0}>
+      bare={p.body === '' && ((!p.replyToId && p.attachments.length > 0) || !!p.sticker)} sticker={!!p.sticker}>
       {p.replyToId && (
         <Quote conversationId={p.conversationId} replyToId={p.replyToId} preview={null} members={members} />
       )}
+      {p.sticker && <StickerMessage sticker={p.sticker} interactive={false} />}
       {p.body}
       <AttachmentList attachments={p.attachments ?? []} />
     </Bubble>

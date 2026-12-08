@@ -18,6 +18,7 @@ import {
 import type { Conversation, Me, Member, Message, Person, ProfileDetails, RealtimeEvent, Team } from '../api/types'
 import { activityKey, applyActivityCreated, applyActivityRead } from '../api/activity'
 import { calendarKey } from '../api/calendar'
+import { refreshStickers } from '../api/stickers'
 import { callKey } from '../api/calls'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
@@ -296,6 +297,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'activity.created':
       // 动态来了新的一条（@我、回复我、点表情、邀请、加进团队）：放进列表，未读数加一
       applyActivityCreated(queryClient, event.data)
+      return
+    case 'stickers.changed':
+      // 自己或别人改了我面板里的贴纸包，或者我在别的设备上加、移、排了包：面板和看过的包重新拉
+      void refreshStickers(queryClient)
       return
     case 'activity.read':
       // 别的设备点了、或在聊天里读到了：列表标已读，未读数用服务器给的
