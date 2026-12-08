@@ -888,40 +888,47 @@
   gap: 6px;
 }
 
-/* 管理团队（手机）：顶部栏已经有返回，页面里的返回链接藏起来；标题带着团队名，留着 */
+/* 管理团队（手机）：顶部栏已经有返回，页面里的返回链接藏起来；卡片上下排，按钮占满一行 */
 .app-mobile .manage-back {
   display: none;
 }
 
 .app-mobile .manage-head {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
-.app-mobile .manage-tile {
-  width: 44px;
-  height: 44px;
-}
-
-.app-mobile .manage-head .page-title {
+.app-mobile .manage-title {
   font-size: var(--text-lg, 18px);
-  letter-spacing: -0.02em;
 }
 
-.app-mobile .manage-settings {
-  max-width: none;
+.app-mobile .manage-card {
+  padding: 14px 16px;
 }
 
-.app-mobile .manage-rename-actions .btn {
+.app-mobile .manage-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.app-mobile .manage-name-input {
   flex: 1;
+  width: auto;
 }
 
 .app-mobile .manage-danger .btn {
   width: 100%;
 }
 
-.app-mobile .manage-section + .manage-section {
-  margin-top: 28px;
-  padding-top: 20px;
+.app-mobile .member-card-head {
+  padding: 12px 16px;
+}
+
+.app-mobile .member-search {
+  width: 100%;
+}
+
+.app-mobile .member-card-hint {
+  margin: -4px 16px 10px;
 }
 
 /* 日历（手机）：悬浮的 + 、新建和详情弹窗整屏 */

@@ -281,7 +281,7 @@ describe('company chats', () => {
     expect(await screen.findByRole('menuitem', { name: '新建频道' })).toBeInTheDocument()
   })
 
-  it('newPrivateChannel: picks team members in a second step before creating', async () => {
+  it('newPrivateChannel: picks people from the whole company in a second step before creating', async () => {
     // jsdom 没有 showModal：补一个，弹窗才看得到
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
       this.setAttribute('open', '')
@@ -293,7 +293,7 @@ describe('company chats', () => {
     const { handler } = backend({
       teams: [team({ role: 'admin' })],
       channels: [general],
-      members: [member('u1', 'admin'), member('u2'), member('u3')],
+      members: [member('u1', 'admin'), member('u2')],
     })
     const { fetchMock } = renderAt('/t/t1', (url, init) =>
       url === '/api/teams/t1/channels' && init?.method === 'POST'
@@ -305,19 +305,22 @@ describe('company chats', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: '新建频道' }))
     const form = await screen.findByRole('dialog', { name: '新建频道' })
     fireEvent.change(within(form).getByLabelText('频道名'), { target: { value: '项目' } })
-    fireEvent.click(within(form).getByRole('radio', { name: /私密/ }))
+    // 不再分标准、私密：直接下一步选人
+    expect(within(form).queryByRole('radio')).not.toBeInTheDocument()
     fireEvent.click(within(form).getByRole('button', { name: '下一步' }))
 
     const pick = await screen.findByRole('dialog', { name: '选「项目」的成员' })
-    // 只列团队里的人，不列自己
+    // 负责人从全公司选：团队里的人写角色，不在团队的人写「会一起加进来」；不列自己
     expect(within(pick).queryByRole('button', { name: /Ana/ })).not.toBeInTheDocument()
+    expect(await within(pick).findByRole('button', { name: /李娜.*不在团队/ })).toBeInTheDocument()
     fireEvent.click(within(pick).getByRole('button', { name: /王芳/ }))
+    fireEvent.click(within(pick).getByRole('button', { name: /李娜/ }))
     fireEvent.click(within(pick).getByRole('button', { name: '创建频道' }))
     await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/channels')).toHaveLength(1))
     expect(JSON.parse(callsTo(fetchMock, 'POST', '/api/teams/t1/channels')[0][1]!.body as string)).toEqual({
       name: '项目',
       isPrivate: true,
-      memberIds: ['u2'],
+      memberIds: ['u2', 'u3'],
     })
   })
 
@@ -327,12 +330,12 @@ describe('company chats', () => {
 
     const row = (await screen.findByText('王芳')).closest('tr')!
     expect(within(row).getByText('负责人')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '移除' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '王芳 的更多操作' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '退出团队' })).not.toBeInTheDocument()
   })
 
-  it('membersPageAdminControls: the company admin adds, removes and sets leaders here', async () => {
+  it('membersPageAdminControls: the company admin removes and sets leaders here (adding is done in channels)', async () => {
     const { handler } = backend({
       me: me({ role: 'superadmin' }),
       teams: [team()],
@@ -352,16 +355,11 @@ describe('company chats', () => {
     await waitFor(() => expect(callsTo(fetchMock, 'PATCH', '/api/teams/t1/members/u2')).toHaveLength(1))
     expect(bodyOf(callsTo(fetchMock, 'PATCH', '/api/teams/t1/members/u2')[0])).toEqual({ role: 'admin' })
 
-    // 加人
-    fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
-    fireEvent.click(await screen.findByRole('button', { name: /李娜/, hidden: true }))
-    fireEvent.click(screen.getByRole('button', { name: '添加 1 人', hidden: true }))
-    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
-    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u3'], role: 'member' })
+    expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
 
-    // 移人
-    const row = screen.getByText('王芳').closest('tr')!
-    fireEvent.click(within(row).getByRole('button', { name: '移除' }))
+    // 移人：在这一行的 ⋯ 里
+    fireEvent.click(screen.getByRole('button', { name: '王芳 的更多操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '移出团队' }))
     fireEvent.click(await screen.findByRole('button', { name: '移出团队', hidden: true }))
     await waitFor(() => expect(callsTo(fetchMock, 'DELETE', '/api/teams/t1/members/u2')).toHaveLength(1))
   })
