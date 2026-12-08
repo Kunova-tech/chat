@@ -43,13 +43,18 @@ interface Props {
   event?: CalendarEvent
   /** 新建时预填的开始时间（点了格子的那个时间） */
   initialStart?: Date
+  /** 新建时预填的结束时间（拖选或快速新建带过来的）；不给就是开始后 30 分钟 */
+  initialEnd?: Date
+  /** 新建时预填的标题和是不是全天（快速新建点「更多选项」带过来的） */
+  initialTitle?: string
+  initialAllDay?: boolean
   onClose: () => void
   /** 存好了，带回存下的事件 */
   onSaved?: (event: CalendarEvent) => void
 }
 
 /** 新建和修改事件。只在要用的时候才挂上（关了就卸掉），所以每次打开都是新填的 */
-export function EventDialog({ event, initialStart, onClose, onSaved }: Props) {
+export function EventDialog({ event, initialStart, initialEnd, initialTitle, initialAllDay, onClose, onSaved }: Props) {
   const { t } = useTranslation()
   const formId = useId()
   const conversationFieldId = useId()
@@ -60,16 +65,17 @@ export function EventDialog({ event, initialStart, onClose, onSaved }: Props) {
   const seed = (() => {
     if (event) return { start: new Date(event.start), end: new Date(event.end) }
     const start = initialStart ?? roundedNow()
-    return { start, end: new Date(start.getTime() + 30 * 60_000) }
+    return { start, end: initialEnd ?? new Date(start.getTime() + (initialAllDay ? 24 * 60 : 30) * 60_000) }
   })()
-  const allDayEnd = event?.allDay ? addDays(seed.end, -1) : seed.end
+  const startsAllDay = event?.allDay ?? initialAllDay ?? false
+  const allDayEnd = startsAllDay ? addDays(seed.end, -1) : seed.end
 
-  const [title, setTitle] = useState(event?.title ?? '')
-  const [allDay, setAllDay] = useState(event?.allDay ?? false)
+  const [title, setTitle] = useState(event?.title ?? initialTitle ?? '')
+  const [allDay, setAllDay] = useState(startsAllDay)
   const [date, setDate] = useState(dateParam(seed.start))
-  const [startTime, setStartTime] = useState(event?.allDay ? '09:00' : timeInput(seed.start))
+  const [startTime, setStartTime] = useState(startsAllDay ? '09:00' : timeInput(seed.start))
   const [endDate, setEndDate] = useState(dateParam(allDayEnd))
-  const [endTime, setEndTime] = useState(event?.allDay ? '09:30' : timeInput(seed.end))
+  const [endTime, setEndTime] = useState(startsAllDay ? '09:30' : timeInput(seed.end))
   const [recurrence, setRecurrence] = useState<Recurrence>(event?.recurrence ?? 'none')
   const [reminder, setReminder] = useState<number | null>(event ? event.reminderMinutes : DEFAULT_REMINDER)
   const [invitees, setInvitees] = useState<Invitee[]>(() => (event ? event.attendees.map((a) => ({ id: a.userId, displayName: a.displayName })) : []))

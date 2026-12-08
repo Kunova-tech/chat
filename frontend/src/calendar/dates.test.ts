@@ -3,6 +3,8 @@ import type { CalendarEvent } from '../api/calendar'
 import i18n from '../i18n'
 import {
   addDays,
+  atMinutes,
+  canDrag,
   canJoin,
   canJoinBeforeEnd,
   dateParam,
@@ -13,9 +15,16 @@ import {
   HOUR_PX,
   layoutOverlaps,
   minutesAtOffset,
+  minutesAtPixel,
+  monthDays,
+  monthHeading,
   parseDateParam,
+  quickSummary,
+  rangeTitle,
   recurrenceLabel,
   reminderLabel,
+  snapMinutes,
+  startOfMonth,
   startOfWeek,
   stepDate,
   viewRange,
@@ -172,5 +181,77 @@ describe('calendar dates', () => {
     expect(dayHeading(at(8), now, t, 'zh')).toBe('今天')
     expect(dayHeading(at(9), now, t, 'zh')).toBe('明天')
     expect(dayHeading(at(11), now, t, 'zh')).toBe('12月11日 周五')
+  })
+
+  it('ranges for the month view are 42 days from the Monday of the week with the 1st', () => {
+    // 2026-12-01 是周二：从 11-30（周一）起 42 天，到 2027-01-11（不含）
+    const month = viewRange('month', at(8))
+    expect(month.from).toEqual(new Date(2026, 10, 30))
+    expect(month.to).toEqual(new Date(2027, 0, 11))
+    // 1 号正好是周一（2026-06-01）：就从 1 号起
+    expect(viewRange('month', new Date(2026, 5, 15)).from).toEqual(new Date(2026, 5, 1))
+    // 一次拉 42 天，不超过服务器的 62 天
+    expect((month.to.getTime() - month.from.getTime()) / 86_400_000).toBeLessThanOrEqual(62)
+    const days = monthDays(at(8))
+    expect(days).toHaveLength(42)
+    expect(days[0]).toEqual(new Date(2026, 10, 30))
+    expect(days[41]).toEqual(new Date(2027, 0, 10))
+    expect(startOfMonth(at(20))).toEqual(at(1))
+  })
+
+  it('the schedule view is 28 days from the date, and each view steps by its own size', () => {
+    expect(viewRange('agenda', at(8, 15))).toEqual({ from: at(8), to: at(36) })
+    expect(stepDate('agenda', at(8), 1)).toEqual(at(36))
+    // 月视图走一个月，日子超出的取月底
+    expect(stepDate('month', at(8), 1)).toEqual(new Date(2027, 0, 8))
+    expect(stepDate('month', new Date(2026, 0, 31), 1)).toEqual(new Date(2026, 1, 28))
+    expect(stepDate('month', new Date(2026, 0, 15), -1)).toEqual(new Date(2025, 11, 15))
+  })
+
+  it('titles the range by month, like Google Calendar', () => {
+    expect(rangeTitle('day', at(8), 'zh')).toBe('2026年12月8日')
+    expect(rangeTitle('week', at(8), 'zh')).toBe('2026年12月')
+    expect(rangeTitle('month', at(8), 'zh')).toBe('2026年12月')
+    // 周跨月、跨年
+    expect(rangeTitle('week', new Date(2026, 10, 30), 'zh')).toBe('2026年11月 – 12月')
+    expect(rangeTitle('week', new Date(2026, 11, 29), 'zh')).toBe('2026年12月 – 2027年1月')
+    // 月视图只看 1 号所在的月，不管补的那几天
+    expect(rangeTitle('month', new Date(2026, 10, 30), 'zh')).toBe('2026年11月')
+    // 日程 28 天：12-08 到 01-04
+    expect(rangeTitle('agenda', at(8), 'zh')).toBe('2026年12月 – 2027年1月')
+    expect(rangeTitle('day', at(8), 'en')).toBe('December 8, 2026')
+    expect(rangeTitle('week', at(8), 'en')).toBe('December 2026')
+    expect(rangeTitle('week', new Date(2026, 10, 30), 'en')).toBe('Nov – Dec 2026')
+    expect(rangeTitle('week', new Date(2026, 11, 29), 'en')).toBe('Dec 2026 – Jan 2027')
+    expect(monthHeading(at(8), 'zh')).toBe('2026年12月')
+    expect(monthHeading(at(8), 'en')).toBe('December 2026')
+  })
+
+  it('snaps dragged minutes to 15 and turns pixels into minutes', () => {
+    expect(snapMinutes(0)).toBe(0)
+    expect(snapMinutes(7)).toBe(0)
+    expect(snapMinutes(8)).toBe(15)
+    expect(snapMinutes(603.75)).toBe(600)
+    expect(snapMinutes(685)).toBe(690)
+    expect(snapMinutes(-20)).toBe(-15)
+    expect(snapMinutes(50, 30)).toBe(60)
+    expect(minutesAtPixel(HOUR_PX * 10 + HOUR_PX / 2)).toBe(630)
+    expect(minutesAtPixel(-5)).toBe(0)
+    expect(minutesAtPixel(HOUR_PX * 30)).toBe(24 * 60)
+    expect(atMinutes(at(9), 14 * 60 + 45)).toEqual(at(9, 14, 45))
+  })
+
+  it('writes the quick-create summary with the day, the times or all day', () => {
+    const t = i18n.t.bind(i18n)
+    expect(quickSummary(at(9, 14, 30), at(9, 15), false, t, 'zh')).toBe('12月9日 周三 · 14:30 – 15:00')
+    expect(quickSummary(at(9), at(10), true, t, 'zh')).toBe('12月9日 周三 · 全天')
+    expect(quickSummary(at(9, 14, 30), at(9, 15), false, i18n.getFixedT('en'), 'en')).toBe('Wed, Dec 9 · 14:30 – 15:00')
+  })
+
+  it('only own one-off timed events can be dragged', () => {
+    expect(canDrag(event())).toBe(true)
+    expect(canDrag(event({ recurrence: 'weekly' }))).toBe(false)
+    expect(canDrag(event({ allDay: true }))).toBe(false)
+    expect(canDrag(event({ canEdit: false }))).toBe(false)
   })
 })

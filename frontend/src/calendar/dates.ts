@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { CalendarEvent, Recurrence } from '../api/calendar'
 
-export type CalendarView = 'day' | 'week'
+export type CalendarView = 'day' | 'week' | 'month' | 'agenda'
 
 /** 周视图里一小时的高度（像素） */
 export const HOUR_PX = 48
@@ -54,35 +54,79 @@ export function fromInputs(date: string, time: string): Date | null {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute)
 }
 
-/** 当前看的这一段：日视图是一天，周视图是周一到周日。to 不含 */
+/** 月视图一共 6 行 × 7 列 */
+export const MONTH_CELLS = 42
+/** 日程视图一次看多少天（和手机上一段的长度一样） */
+export const AGENDA_VIEW_DAYS = 28
+
+/** 这个月的 1 号 0 点 */
+export const startOfMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1)
+
+/** 月视图和小月历要画的 42 天：从 1 号所在那周的周一开始 */
+export function monthDays(date: Date): Date[] {
+  const first = startOfWeek(startOfMonth(date))
+  return Array.from({ length: MONTH_CELLS }, (_, i) => addDays(first, i))
+}
+
+/** 当前看的这一段：日视图一天，周视图周一到周日，月视图 42 天（含前后月份的几天），日程视图从这天起 28 天。to 不含 */
 export function viewRange(view: CalendarView, date: Date): { from: Date; to: Date } {
   if (view === 'day') {
     const from = startOfDay(date)
     return { from, to: addDays(from, 1) }
   }
+  if (view === 'month') {
+    const from = startOfWeek(startOfMonth(date))
+    return { from, to: addDays(from, MONTH_CELLS) }
+  }
+  if (view === 'agenda') {
+    const from = startOfDay(date)
+    return { from, to: addDays(from, AGENDA_VIEW_DAYS) }
+  }
   const from = startOfWeek(date)
   return { from, to: addDays(from, 7) }
 }
 
-/** ‹ › 一次走多远：日视图一天，周视图一周 */
-export const stepDate = (view: CalendarView, date: Date, direction: 1 | -1) => addDays(date, direction * (view === 'day' ? 1 : 7))
+/** ‹ › 一次走多远：日视图一天，周视图一周，月视图一个月（日子超出时取月底），日程视图 28 天 */
+export function stepDate(view: CalendarView, date: Date, direction: 1 | -1) {
+  if (view === 'month') {
+    const last = new Date(date.getFullYear(), date.getMonth() + direction + 1, 0).getDate()
+    return new Date(date.getFullYear(), date.getMonth() + direction, Math.min(date.getDate(), last))
+  }
+  const days = view === 'day' ? 1 : view === 'week' ? 7 : AGENDA_VIEW_DAYS
+  return addDays(date, direction * days)
+}
 
-/** 顶部显示的日期范围：2026年12月7日 – 13日（跨月、跨年时两头都写全） */
+/**
+ * 顶部的标题，像谷歌日历按月写：日视图「2026年12月8日」，周和日程视图「2026年12月」，
+ * 跨月「2026年11月 – 12月」，跨年「2026年12月 – 2027年1月」；月视图「2026年12月」
+ */
 export function rangeTitle(view: CalendarView, date: Date, lang: string) {
   const { from, to } = viewRange(view, date)
   const last = addDays(to, -1)
-  if (lang === 'en') {
-    const md = (x: Date) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(x)
-    if (view === 'day') return `${md(from)}, ${from.getFullYear()}`
-    if (from.getFullYear() !== last.getFullYear()) return `${md(from)}, ${from.getFullYear()} – ${md(last)}, ${last.getFullYear()}`
-    return `${md(from)} – ${from.getMonth() === last.getMonth() ? last.getDate() : md(last)}, ${last.getFullYear()}`
+  const en = lang === 'en'
+  const month = (x: Date, style: 'long' | 'short') => new Intl.DateTimeFormat('en', { month: style }).format(x)
+  if (view === 'day') {
+    return en
+      ? new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric' }).format(from)
+      : `${from.getFullYear()}年${from.getMonth() + 1}月${from.getDate()}日`
   }
-  const full = (x: Date) => `${x.getFullYear()}年${x.getMonth() + 1}月${x.getDate()}日`
-  if (view === 'day') return full(from)
-  if (from.getFullYear() !== last.getFullYear()) return `${full(from)} – ${full(last)}`
-  if (from.getMonth() !== last.getMonth()) return `${full(from)} – ${last.getMonth() + 1}月${last.getDate()}日`
-  return `${full(from)} – ${last.getDate()}日`
+  // 月视图只看 1 号所在的那个月，不管前后补的那几天
+  const [a, b] = view === 'month' ? [startOfMonth(date), startOfMonth(date)] : [from, last]
+  if (en) {
+    if (a.getFullYear() !== b.getFullYear()) return `${month(a, 'short')} ${a.getFullYear()} – ${month(b, 'short')} ${b.getFullYear()}`
+    if (a.getMonth() !== b.getMonth()) return `${month(a, 'short')} – ${month(b, 'short')} ${b.getFullYear()}`
+    return `${month(a, 'long')} ${a.getFullYear()}`
+  }
+  if (a.getFullYear() !== b.getFullYear()) return `${a.getFullYear()}年${a.getMonth() + 1}月 – ${b.getFullYear()}年${b.getMonth() + 1}月`
+  if (a.getMonth() !== b.getMonth()) return `${a.getFullYear()}年${a.getMonth() + 1}月 – ${b.getMonth() + 1}月`
+  return `${a.getFullYear()}年${a.getMonth() + 1}月`
 }
+
+/** 手机列表里的月份小标题：2026年12月 / December 2026 */
+export const monthHeading = (d: Date, lang: string) =>
+  lang === 'en'
+    ? new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(d)
+    : `${d.getFullYear()}年${d.getMonth() + 1}月`
 
 const locale = (lang: string) => (lang === 'en' ? 'en' : 'zh-CN')
 
@@ -228,3 +272,40 @@ export const AGENDA_CHUNK_DAYS = 28
 
 /** 第 n 段的起止（从 from 起，每段 28 天） */
 export const agendaChunk = (from: Date, n: number) => ({ from: addDays(from, n * AGENDA_CHUNK_DAYS), to: addDays(from, (n + 1) * AGENDA_CHUNK_DAYS) })
+
+/** 拖选和拖动时，时间对齐到几分钟 */
+export const DRAG_SNAP_MINUTES = 15
+
+/** 把分钟数对齐到最近的 15 分钟 */
+export const snapMinutes = (minutes: number, step = DRAG_SNAP_MINUTES) => Math.round(minutes / step) * step
+
+/** 在一天的格子里纵向 y 像素对应当天的第几分钟（不对齐，0–1440） */
+export const minutesAtPixel = (y: number) => Math.min(24 * 60, Math.max(0, (y / HOUR_PX) * 60))
+
+/** 某天的第几分钟，换成一个时刻 */
+export const atMinutes = (day: Date, minutes: number) =>
+  new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minutes / 60), minutes % 60)
+
+/** 能不能在格子里拖动：自己组织的、不重复的、不是全天的（重复事件只能在编辑里改整个系列） */
+export const canDrag = (e: Pick<CalendarEvent, 'canEdit' | 'recurrence' | 'allDay'>) =>
+  e.canEdit && e.recurrence === 'none' && !e.allDay
+
+/** 12月9日 周三 / Wed, Dec 9 */
+export function dayLabel(d: Date, t: TFunction, lang: string) {
+  const weekday = t(`calendar.weekdays.${d.getDay()}`)
+  if (lang === 'en') return `${weekday}, ${new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(d)}`
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`
+}
+
+/** 快速新建里的一行时间：12月9日 周三 · 14:30 – 15:00，全天的是「… · 全天」 */
+export function quickSummary(start: Date, end: Date, allDay: boolean, t: TFunction, lang: string) {
+  const day = dayLabel(start, t, lang)
+  if (allDay) return `${day} · ${t('calendar.allDay')}`
+  return `${day} · ${formatTime(start, lang)} – ${formatTime(end, lang)}`
+}
+
+/** 拖动后提示里的时间：12月9日 周三 10:00 */
+export const movedLabel = (start: Date, t: TFunction, lang: string) => `${dayLabel(start, t, lang)} ${formatTime(start, lang)}`
+
+/** 一个事件已经结束了：格子和列表里淡一些 */
+export const isPast = (e: Pick<CalendarEvent, 'end'>, now: number) => new Date(e.end).getTime() <= now
