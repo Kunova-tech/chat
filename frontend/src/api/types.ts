@@ -96,7 +96,15 @@ export interface Conversation {
   createdBy?: string | null
   /** 自己清空聊天记录到的位置：号不超过它的消息自己看不到（只对自己删除）。没清空过是 0 */
   clearedSeq?: number
+  /** 小群的群主（能设管理员、转让、解散）；私聊、频道是 null。老服务器没有这个字段 */
+  ownerId?: string | null
+  /** 小群的管理员（能移出普通成员、锁定）；私聊、频道是空的 */
+  adminIds?: string[]
+  /** 谁能改群名、图标、拉人：everyone 群里所有人，admins 只有群主和管理员 */
+  managePolicy?: ManagePolicy
 }
+
+export type ManagePolicy = 'everyone' | 'admins'
 
 /** 会话顶部横幅里的一条置顶消息 */
 export interface PinnedMessage {
@@ -272,6 +280,14 @@ export type SystemEvent =
   | { type: 'post_policy_changed'; name: null; postPolicy: PostPolicy }
   | { type: 'member_joined' | 'member_left'; name: null; userId: string }
   | { type: 'message_pinned' | 'message_unpinned'; name: null; messageId: string }
+  /** 小群里有人拉人进来：发送人是拉人的人，userIds 是被拉进来的人 */
+  | { type: 'group_members_added'; name: null; userIds: string[] }
+  /** 小群里有人退出：发送人就是退出的人 */
+  | { type: 'group_member_left'; name: null }
+  /** 小群里的身份变化：发送人是操作的人，userId 是被操作的人（被移出、成了群主、设为 / 取消管理员） */
+  | { type: 'group_member_removed' | 'group_owner_changed' | 'group_admin_added' | 'group_admin_removed'; name: null; userId: string }
+  /** 打开、关闭「只有群主和管理员能改群名、图标、拉人」 */
+  | { type: 'group_locked' | 'group_unlocked'; name: null }
 
 export interface MessagePage {
   messages: Message[]
@@ -309,6 +325,13 @@ export type RealtimeEvent =
       data: { name: string | null; topic: string | null; postPolicy: PostPolicy }
     }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
+  | {
+      type: 'conversation.group'
+      conversationId: string
+      seq: null
+      occurredAt: string
+      data: { ownerId: string | null; adminIds: string[]; managePolicy: ManagePolicy }
+    }
   | { type: 'conversation.pins'; conversationId: string; seq: null; occurredAt: string; data: { pinnedMessages: PinnedMessage[] } }
   | {
       type: 'presence.changed'

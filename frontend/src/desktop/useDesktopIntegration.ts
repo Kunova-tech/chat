@@ -1,15 +1,24 @@
 // 桌面版：任务栏未读数、点系统通知后跳到会话。在浏览器里什么都不做
 import { useQueries } from '@tanstack/react-query'
-import { useEffect } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { chatsKey, conversationsKey } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
+import { screenshotName } from '../snip/captureWeb'
+import { usePendingShot } from '../snip/pendingShot'
 import { desktop } from './bridge'
 import { totalUnread } from './unread'
 
 export function useDesktopIntegration(teams: Team[]) {
   const navigate = useNavigate()
+  const { t } = useTranslation()
+  const { pathname } = useLocation()
+  const path = useRef(pathname)
+  useEffect(() => {
+    path.current = pathname
+  }, [pathname])
   // 聊天列表和每个团队的频道列表（和侧栏用同一份缓存，推送来了会跟着更新）
   const lists = useQueries({
     queries: [
@@ -36,4 +45,14 @@ export function useDesktopIntegration(teams: Team[]) {
       if (url.startsWith('/') && !url.startsWith('//')) navigate(url)
     })
   }, [navigate])
+
+  // 桌面版框选截图后点了「发到聊天」：交给当前会话的输入框（在截图编辑器里打开）。没开着会话就先去聊天页（会打开上次的聊天）
+  useEffect(() => {
+    if (!desktop?.onSnipShot) return
+    return desktop.onSnipShot((png) => {
+      const file = new File([png.slice()], screenshotName(t('snip.filePrefix')), { type: 'image/png' })
+      usePendingShot.getState().put(file)
+      if (!/\/c\/[^/]+$/.test(path.current)) navigate('/chat')
+    })
+  }, [navigate, t])
 }

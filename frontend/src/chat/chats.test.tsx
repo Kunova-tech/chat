@@ -237,6 +237,38 @@ describe('company chats', () => {
     expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0]).userIds.sort()).toEqual(['u2', 'u3'])
   })
 
+  it('newGroup: needs a name and at least one colleague, then always creates a new group', async () => {
+    const { handler } = backend()
+    const { fetchMock, router } = renderAt('/chat', (url, init) => {
+      if (url === '/api/chats/groups' && init?.method === 'POST') {
+        return { status: 201, body: conversation({ id: 'g7', type: 'group', name: '项目A', memberIds: ['u1', 'u2'] }) }
+      }
+      return handler(url, init)
+    })
+
+    fireEvent.click((await screen.findAllByRole('button', { name: '新建群组' }))[0])
+    const submit = () => screen.getByRole('button', { name: /^建群/, hidden: true })
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/, hidden: true }))
+    // 没起群名不能建
+    expect(submit()).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('群名'), { target: { value: '  项目A ' } })
+    expect(submit()).toBeEnabled()
+    expect(submit()).toHaveTextContent('建群（2 人）')
+    fireEvent.click(submit())
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g7'))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats/groups')[0])).toEqual({ name: '项目A', userIds: ['u2'] })
+    expect(callsTo(fetchMock, 'POST', '/api/chats')).toHaveLength(0)
+  })
+
+  it('newGroup: the new chat dialog links to it', async () => {
+    const { handler } = backend()
+    renderAt('/chat', handler)
+    fireEvent.click((await screen.findAllByRole('button', { name: '新聊天' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: /^要起群名/, hidden: true }))
+    expect(await screen.findByLabelText('群名')).toBeInTheDocument()
+  })
+
   it('inactiveDmShowsNotice: the composer is replaced when the other person is disabled', async () => {
     const { handler } = backend({
       chats: [conversation({ id: 'd1' })],
@@ -577,5 +609,50 @@ describe('group names', () => {
 
     expect(await screen.findByText('王芳 renamed the group to 项目组')).toBeInTheDocument()
     expect(screen.getByText('王芳 cleared the group name')).toBeInTheDocument()
+  })
+
+  it('groupMemberLines: who pulled whom into the group, and who left (looked up by id)', async () => {
+    const zhao = { id: 'u4', displayName: '赵六', email: 'zhao@kunzz.example', avatarUrl: null, active: true }
+    const { handler } = backend({ chats: [group], people: [...people, zhao] })
+    renderAt('/chat/c/g1', (url, init) => {
+      if (url.startsWith('/api/conversations/g1/messages')) {
+        const messages = [
+          { ...systemMessage(null, 'm1', 1), senderId: 'u1', systemEvent: { type: 'group_members_added', name: null, userIds: ['u2', 'u3'] } },
+          { ...systemMessage(null, 'm2', 2), senderId: 'u4', systemEvent: { type: 'group_member_left', name: null } },
+        ]
+        return { status: 200, body: { messages, hasMore: false, syncSeq: 2 } }
+      }
+      return handler(url, init)
+    })
+
+    expect(await screen.findByText('你 把 王芳和李娜 拉进了群')).toBeInTheDocument()
+    expect(await screen.findByText('赵六 退出了群')).toBeInTheDocument()
+  })
+
+  it('groupRoleLines: removing, owner and admin changes, and locking read as sentences', async () => {
+    const zhao = { id: 'u4', displayName: '赵六', email: 'zhao@kunzz.example', avatarUrl: null, active: true }
+    const { handler } = backend({ chats: [group], people: [...people, zhao] })
+    const line = (seq: number, systemEvent: object) => ({ ...systemMessage(null, `m${seq}`, seq), senderId: 'u2', systemEvent })
+    renderAt('/chat/c/g1', (url, init) => {
+      if (url.startsWith('/api/conversations/g1/messages')) {
+        const messages = [
+          line(1, { type: 'group_member_removed', name: null, userId: 'u4' }),
+          line(2, { type: 'group_owner_changed', name: null, userId: 'u3' }),
+          line(3, { type: 'group_admin_added', name: null, userId: 'u1' }),
+          line(4, { type: 'group_admin_removed', name: null, userId: 'u3' }),
+          line(5, { type: 'group_locked', name: null }),
+          line(6, { type: 'group_unlocked', name: null }),
+        ]
+        return { status: 200, body: { messages, hasMore: false, syncSeq: 6 } }
+      }
+      return handler(url, init)
+    })
+
+    expect(await screen.findByText('王芳 把 赵六 移出了群')).toBeInTheDocument()
+    expect(screen.getByText('王芳 把群主转给了 李娜')).toBeInTheDocument()
+    expect(screen.getByText('王芳 把 你 设为管理员')).toBeInTheDocument()
+    expect(screen.getByText('王芳 取消了 李娜 的管理员')).toBeInTheDocument()
+    expect(screen.getByText('王芳 设置了只有群主和管理员能改群名、群图标和拉人')).toBeInTheDocument()
+    expect(screen.getByText('王芳 设置了所有人都能改群名、群图标和拉人')).toBeInTheDocument()
   })
 })

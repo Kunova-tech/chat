@@ -1,6 +1,7 @@
 package app.chat.file.internal;
 
 import app.chat.conversation.ChannelEvents.ChannelDeleted;
+import app.chat.conversation.ChannelEvents.ChatDeleted;
 import app.chat.team.TeamEvents.TeamDeleted;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +35,12 @@ class FileMaintenance {
     /** 频道删除前（同一个事务里）记下文件，事务提交后删 */
     @EventListener
     void on(ChannelDeleted event) {
+        attachments.deleteAfterCommit(attachments.keysForConversation(event.conversationId()));
+    }
+
+    /** 群解散前（同一个事务里）记下文件，事务提交后删 */
+    @EventListener
+    void on(ChatDeleted event) {
         attachments.deleteAfterCommit(attachments.keysForConversation(event.conversationId()));
     }
 

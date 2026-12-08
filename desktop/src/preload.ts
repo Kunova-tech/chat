@@ -61,4 +61,22 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   ringing: (info: { title: string; body: string }) =>
     ipcRenderer.send('ringing:start', { title: String(info?.title ?? ''), body: String(info?.body ?? '') }),
   stopRinging: () => ipcRenderer.send('ringing:stop'),
+  /** 截图：网页里点剪刀时调，外壳直接盖全屏框选（不弹「选择要共享的内容」） */
+  startSnip: () => ipcRenderer.send('snip:start'),
+  /** 框选后点了「发到聊天」：外壳把 PNG 交给网页。返回取消监听的函数 */
+  onSnipShot: (callback: (png: Uint8Array) => void) => {
+    const listener = (_event: IpcRendererEvent, png: unknown) => {
+      if (png instanceof Uint8Array) callback(png)
+    }
+    ipcRenderer.on('snip:shot', listener)
+    return () => ipcRenderer.removeListener('snip:shot', listener)
+  },
+  getSnipShortcut: (): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:get'),
+  setSnipShortcut: (shortcut: string): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:set', String(shortcut)),
 })
+
+interface SnipShortcutState {
+  shortcut: string
+  registered: boolean
+  options: string[]
+}

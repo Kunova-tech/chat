@@ -34,6 +34,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -283,6 +284,7 @@ class MessageService {
             }
             messages.lockConversation(conversationId);
             var current = conversations.requireMember(conversationId, userId);
+            ConversationService.requireGroupEditor(current, userId);
             if (Objects.equals(current.name(), wanted)) {
                 return conversations.get(conversationId, userId);
             }
@@ -361,6 +363,21 @@ class MessageService {
             postSystemLine(teamId, channelId, memberId, SystemEvent.member(type, memberId),
                 conversationRows.memberIds(channelId));
         }));
+    }
+
+    /**
+     * 小群里有人拉人进来、有人退出：留一条系统消息，推给现在群里的人（拉进来的人已经在里面，退出的人已经不在）。
+     * 在 ConversationService 的事务里同步执行，失败就一起回滚。群里没人了就不写。
+     */
+    @EventListener
+    void on(ConversationService.GroupLine line) {
+        tx.executeWithoutResult(status -> {
+            messages.lockConversation(line.conversationId());
+            var members = conversationRows.memberIds(line.conversationId());
+            if (!members.isEmpty()) {
+                postSystemLine(null, line.conversationId(), line.senderId(), line.event(), members);
+            }
+        });
     }
 
     /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。发出超过 chat.messages.edit-window（默认 24 小时）409 edit_expired。 */

@@ -35,7 +35,10 @@
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人；小群里有人拉人进来 `group_members_added`，带 `systemEvent.userIds`（被拉进来的人），`senderId` 是拉人的人，
+推给包括新人在内的现在群里所有人；有人退出小群 `group_member_left`，`senderId` 是退出的人，推给剩下的人；
+小群里被移出 `group_member_removed`、成了群主 `group_owner_changed`、设为 / 取消管理员 `group_admin_added` / `group_admin_removed`，带 `systemEvent.userId`（被操作的人），`senderId` 是操作的人；
+锁定 / 解锁 `group_locked` / `group_unlocked`）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
 | `message.updated` | 编辑、撤回、表情增减 | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
 | `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`）  | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `messages.hidden` | 自己只对自己删掉了几条消息（`POST /api/messages/hide`，都删过了不发）。别人收不到，消息本身不变。删除不占会话的号：断线漏了的，补拉（`after=`）的 `hiddenIds` 会带回来 | 自己的所有设备 | 有 / 无 | `{ "messageIds": ["…"] }`，从列表里拿掉；以后推来这几条的 `message.updated`（别人点表情、编辑）也不收 |
@@ -45,10 +48,11 @@
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `chats.order` | 自己在某台设备上给「最近」排了顺序（`PUT /api/chats/recent-order`），或者回到按时间排（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：「最近」现在从上到下的手动顺序，照这个把 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到按时间排。`conversationId` 为 null |
 | `channels.order` | 自己在某台设备上给一个团队的「频道」排了顺序（`PUT /api/teams/{teamId}/channel-order`），或者回到默认顺序（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "teamId": "…", "ids": [...] }`：这个团队的「频道」现在从上到下的手动顺序，照这个把这个团队列表里的 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到默认顺序。`conversationId` 为 null |
-| `conversation.removed` | 离开会话、被移出私密频道、被移出团队（团队的所有频道，含私密频道）、频道被删除、团队被删除（每个频道） | 离开或被移出的人；频道或团队被删时是频道的所有成员 | 有 / 无 | `{}` |
+| `conversation.removed` | 离开会话、被移出私密频道或小群、被移出团队（团队的所有频道，含私密频道）、频道被删除、团队被删除（每个频道）、小群被群主解散 | 离开或被移出的人；频道或团队被删、小群解散时是所有成员 | 有 / 无 | `{}` |
 | `team.updated` | 有人进了团队（管理员加的，或者被拉进团队的某个频道）、团队改了名、某人在团队里的角色变了（负责人或成员） | 有人进团队和改名时是团队的所有成员（含刚进来的人）；角色变化时是那个人 | 无 / 无 | `{ "teamId": "…" }`，前端据此重新拉团队列表（左栏出现新团队、新名字、「新建频道」按钮）和这个团队的成员名单 |
 | `team.removed` | 被管理员移出团队，或团队被管理员删除 | 被移出的人；团队被删时是团队的所有成员 | 无 / 无 | `{ "teamId": "…" }`，前端据此刷新团队列表，正在看这个团队的人跳回「聊天」 |
 | `conversation.members` | 会话成员变化 | 会话剩下的所有成员 | 有 / 无 | `{ "memberIds": [...] }` |
+| `conversation.group` | 小群换了群主（转让、群主退群自动转让）、设或取消了管理员、被移出的人是管理员、锁定或解锁 | 小群现在的所有成员 | 有 / 无 | `{ "ownerId": "…", "adminIds": [...], "managePolicy": "everyone" \| "admins" }`；群里没人了 `ownerId` 是 null |
 | `conversation.renamed` | 小群改名或清除名字（名字没变不发）。紧接着还有一条 `message.created`（系统消息） | 会话所有成员（包括改名的人的其他设备） | 有 / 无 | `{ "name": "项目组" }`，清除时 `name` 是 `null` |
 | `conversation.icon` | 小群的图标换了或删了（`PUT` / `DELETE /api/chats/{id}/icon`；本来就没有图标时删不发）。不留系统消息 | 会话所有成员（包括换的人的其他设备） | 有 / 无 | `{ "iconUrl": "/api/chats/{id}/icon/{版本}" }`，删掉时 `iconUrl` 是 `null` |
 | `conversation.changed` | 负责人改了频道的名字、说明或公告模式（`PATCH /api/conversations/{id}`，都没变不发）。之前每改一项先有一条 `message.created`（系统消息） | 频道所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders" }`，改完之后的三项；没有说明时 `topic` 是 `null` |

@@ -953,6 +953,36 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不在 kunzz）" }
 
+  /api/chats/groups:
+    post:
+      tags: [conversations]
+      summary: 新建有名字的群组（type 是 group）。总是新建，不按成员去重：同样的人也能有好几个群；只选 1 个人也是群组，不是私聊
+      description: >
+        建的人和选的人一起进群，每个人收到 conversation.added。建群时一起选的人不写「拉进了群」的系统消息。
+        之后拉人、退群和小群一样（POST /api/conversations/{id}/members、POST /api/conversations/{id}/leave），会留系统消息。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, userIds]
+              properties:
+                name: { type: string, maxLength: 64, description: 群名，去掉首尾空格后不能是空的 }
+                userIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { type: string, format: uuid }
+                  description: 不含自己（带了自己会被忽略）；都必须是 kunzz 的在职账号
+      responses:
+        "201":
+          description: 新建的群
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: "validation_failed：fields 里有 name（空的或太长）或 userIds（没选人、超过 50 个，或有人不存在、已停用）" }
+
   /api/chats/recent-order:
     put:
       tags: [conversations]
@@ -1008,6 +1038,79 @@ paths:
         "204": { description: 清好了（本来就没排过也是 204）；清了的话自己的所有设备收到 channels.order（ids 为空） }
         "404": { description: 我不在这个团队 }
 
+  /api/chats/{conversationId}:
+    parameters:
+      - { $ref: "#/components/parameters/ConversationId" }
+    patch:
+      tags: [conversations]
+      summary: 改群设置：锁定「只有群主和管理员能改群名、群图标、拉人」（群主和管理员）
+      description: 值变了才写，群里留一条 group_locked / group_unlocked 系统消息，推 conversation.group 给群里所有人
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [managePolicy]
+              properties:
+                managePolicy: { type: string, enum: [everyone, admins] }
+      responses:
+        "200": { description: 改好的会话, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "400": { description: "validation_failed（managePolicy 不对）；not_a_group（私聊、频道）" }
+        "403": { description: forbidden（不是群主或管理员） }
+        "404": { description: conversation_not_found（不是群成员） }
+    delete:
+      tags: [conversations]
+      summary: 解散群（只有群主）：消息、文件、群图标一起删，不能恢复。群里所有人收到 conversation.removed
+      responses:
+        "204": { description: 已解散 }
+        "400": { description: not_a_group }
+        "403": { description: forbidden（不是群主） }
+        "404": { description: conversation_not_found }
+
+  /api/chats/{conversationId}/owner:
+    put:
+      tags: [conversations]
+      summary: 转让群主（只有群主）。原群主变成管理员，群里留一条 group_owner_changed，推 conversation.group。转给自己什么都不做
+      parameters:
+        - { $ref: "#/components/parameters/ConversationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: { type: string, format: uuid, description: 新群主，得是群里的在职同事 }
+      responses:
+        "200": { description: 改好的会话, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "400": { description: "not_group_member（对方不在群里）；validation_failed（对方停用了）；not_a_group" }
+        "403": { description: forbidden（不是群主） }
+        "404": { description: conversation_not_found }
+
+  /api/chats/{conversationId}/admins/{userId}:
+    parameters:
+      - { $ref: "#/components/parameters/ConversationId" }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [conversations]
+      summary: 设为群管理员（只有群主）。有变化时留一条 group_admin_added，推 conversation.group
+      responses:
+        "200": { description: 改好的会话, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "400": { description: "not_group_member；not_a_group" }
+        "403": { description: forbidden（不是群主） }
+        "404": { description: conversation_not_found }
+        "409": { description: is_owner（群主不用设） }
+    delete:
+      tags: [conversations]
+      summary: 取消群管理员（只有群主）。有变化时留一条 group_admin_removed，推 conversation.group
+      responses:
+        "200": { description: 改好的会话, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "400": { description: "not_group_member；not_a_group" }
+        "403": { description: forbidden（不是群主） }
+        "404": { description: conversation_not_found }
+
   /api/chats/{conversationId}/name:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
@@ -1032,6 +1135,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "not_a_group（私聊或频道不能改名）；validation_failed（名字超过 64 个字）" }
+        "403": { description: forbidden（群锁定了，只有群主和管理员能改；换、删群图标和拉人也一样） }
         "404": { description: 不是这个会话的成员 }
 
   /api/chats/{conversationId}/icon:
@@ -1239,8 +1343,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "not_team_member（不是负责人，拉了不在团队的人）；invalid（有人不是在职同事）" }
-        "403": { description: forbidden（不能管这个频道的人） }
-        "409": { description: "cannot_add_to_dm（私聊不能加人，改为新建小群）；standard_channel" }
+        "403": { description: forbidden（不能管这个频道的人；群锁定了而自己不是群主或管理员） }
+        "409": { description: "cannot_add_to_dm（私聊不能加人，改为新建小群）；standard_channel；group_full（小群最多 200 人）" }
 
   /api/conversations/{conversationId}/members/{userId}:
     parameters:
@@ -1252,11 +1356,13 @@ paths:
         把人移出私密频道（只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手）。移的是自己等于退出；本来就不在里面什么都不做。
         被移的人收到 conversation.removed，其余成员收到 conversation.members。
         默认频道：只有负责人和管理员，移人就是把他移出团队和所有频道（发 MemberRemoved，他收到 team.removed），不能移自己（409 cannot_leave）。
-        别的标准频道不能单独移人
+        别的标准频道不能单独移人。
+        小群：群主能移任何人，管理员只能移普通成员（不能移群主和别的管理员，403）；移自己等于退群。
+        群里留一条 group_member_removed 系统消息；移的是管理员还会推 conversation.group
       responses:
         "204": { description: 已移出 }
-        "400": { description: not_a_channel（小群不支持踢人） }
-        "403": { description: forbidden }
+        "400": { description: not_a_channel（私聊不能移人） }
+        "403": { description: forbidden（频道：管不了这个频道；小群：不是群主或管理员，或管理员想移群主、别的管理员） }
         "404": { description: conversation_not_found }
         "409": { description: "standard_channel；cannot_leave（在默认频道里移自己）" }
 
@@ -2879,6 +2985,9 @@ components:
         isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
         isDefault: { type: boolean }
         createdBy: { type: [string, "null"], format: uuid, description: 谁建的。私密频道只有建立人能管（改名、加人、移人、删除）；建立人不在频道里了，频道里的负责人接手 }
+        ownerId: { type: [string, "null"], format: uuid, description: 小群的群主（能设管理员、转让、解散）；私聊、频道是 null }
+        adminIds: { type: array, items: { type: string, format: uuid }, description: 小群的管理员（能移出普通成员、锁定），按进群先后；私聊、频道是空的 }
+        managePolicy: { type: string, enum: [everyone, admins], description: 小群里谁能改群名、群图标、拉人：everyone 所有人，admins 只有群主和管理员。私聊、频道总是 everyone }
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }
@@ -2991,12 +3100,13 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned]
-                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息
+                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」。客户端不认识的 type 不显示
                 name: { type: [string, "null"], description: renamed、channel_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
-                userId: { type: string, format: uuid, description: 只有 member_joined、member_left 才有：加入或离开的人 }
+                userId: { type: string, format: uuid, description: 只有 member_joined、member_left 和 group_member_removed、group_owner_changed、group_admin_added、group_admin_removed 才有：被操作的人 }
                 messageId: { type: string, format: uuid, description: 只有 message_pinned、message_unpinned 才有：被置顶或取消置顶的消息 }
+                userIds: { type: array, items: { type: string, format: uuid }, description: 只有 group_members_added 才有：被拉进群的人 }
         createdAt: { type: string, format: date-time }
         forwardedFrom:
           type: [object, "null"]

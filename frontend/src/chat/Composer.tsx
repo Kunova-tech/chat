@@ -25,7 +25,9 @@ import { formatClock, voiceFileName, voiceSupport, type Recording } from './voic
 import {
   addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
 } from './attachmentDrafts'
+import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
+import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -109,13 +111,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
 
   // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
-  // 手机上没有截屏接口，不显示剪刀
+  // 手机上没有截屏接口，不显示剪刀。新版桌面版由外壳盖全屏框选（不弹选择窗口），框好的图经 pendingShot 回到这里
   const snipSupport = useMemo(() => captureSupport(), [])
-  const canSnip = snipSupport !== 'unsupported' && !mobile
+  const desktopSnip = typeof desktop?.startSnip === 'function'
+  const canSnip = !mobile && (desktopSnip || snipSupport !== 'unsupported')
   const [shot, setShot] = useState<File | null>(null)
   const [snipNotice, setSnipNotice] = useState<'insecure' | 'failed' | 'copied' | 'downloaded' | null>(null)
   const snipping = useRef(false)
   const takeScreenshot = async () => {
+    if (desktopSnip) return desktop?.startSnip?.()
     if (snipSupport === 'insecure') return setSnipNotice('insecure')
     if (snipping.current) return
     snipping.current = true
@@ -129,6 +133,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       snipping.current = false
     }
   }
+  // 桌面版框好的图：输入框一出现（或图来了）就拿走，在截图编辑器里打开；正开着别的截图就不换
+  useEffect(() => {
+    const grab = () => {
+      if (!usePendingShot.getState().shot) return
+      const file = usePendingShot.getState().take()
+      if (file) setShot((open) => open ?? file)
+    }
+    grab()
+    return usePendingShot.subscribe(grab)
+  }, [])
   const takeScreenshotRef = useRef(takeScreenshot)
   useEffect(() => {
     takeScreenshotRef.current = takeScreenshot

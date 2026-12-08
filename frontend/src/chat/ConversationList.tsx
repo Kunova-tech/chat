@@ -35,13 +35,13 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, GripIcon, HashIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, GripIcon, HashIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, UsersIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
 import { canCreateChannel, CHAT_FILTERS, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
-import { NewChatDialog } from './NewChatDialog'
+import { NewChatDialog, NewGroupDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
@@ -147,6 +147,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   const { t } = useTranslation()
   const chats = useChats()
   const [open, setOpen] = useState(false)
+  const [newGroup, setNewGroup] = useState(false)
   const [filter, setFilter] = useState<ChatFilter>('all')
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
@@ -180,7 +181,8 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           <p className="empty-state-text">{t('mobile.chatsEmpty')}</p>
           <Button onClick={() => setOpen(true)}>{t('chats.new')}</Button>
         </div>
-        <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
+        <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} onNewGroup={() => setNewGroup(true)} />
+        <NewGroupDialog key="new-group" open={newGroup} onClose={() => setNewGroup(false)} />
       </div>
     )
   }
@@ -207,10 +209,16 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           </button>
         </>
       ) : (
-        <button type="button" className="btn btn-primary chat-new" onClick={() => setOpen(true)}>
-          <PlusIcon width={16} height={16} />
-          {t('chats.new')}
-        </button>
+        <div className="chat-new-row">
+          <button type="button" className="btn btn-primary chat-new" onClick={() => setOpen(true)}>
+            <PlusIcon width={16} height={16} />
+            {t('chats.new')}
+          </button>
+          <button type="button" className="btn btn-quiet chat-new" onClick={() => setNewGroup(true)}>
+            <UsersIcon width={16} height={16} />
+            {t('chats.newGroup')}
+          </button>
+        </div>
       )}
       <PinnedDnd teamId={null} all={all} pinned={pinned} rest={list} restOrderable={orderable} manual={manual}>
         <PinnedSection list={pinned} />
@@ -236,7 +244,8 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           )}
         </DropZone>
       </PinnedDnd>
-      <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
+      <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} onNewGroup={() => setNewGroup(true)} />
+      <NewGroupDialog key="new-group" open={newGroup} onClose={() => setNewGroup(false)} />
     </div>
   )
 }
