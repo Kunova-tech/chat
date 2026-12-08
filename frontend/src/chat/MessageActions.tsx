@@ -11,6 +11,7 @@ import { MoreIcon, PlusIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
+import { editedTime } from './messageFormat'
 import { startReply } from './replyDraft'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
@@ -37,7 +38,7 @@ interface Props {
  */
 export function MessageActions(props: Props) {
   const { message: m, meId, phone, sheetOpen, onSheetClose } = props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [picker, setPicker] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
@@ -139,6 +140,7 @@ export function MessageActions(props: Props) {
       {phone && sheetOpen && (
         <ActionSheet
           title={t('chat.messageActions')}
+          edited={m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : null}
           items={items}
           isPressed={mineReacted}
           onReact={onReact}
@@ -226,9 +228,14 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
   return items
 }
 
-/** 手机上长按弹出的底部面板：上面一排常用表情，下面是文字菜单。用原生 <dialog>，自带焦点限制和 Esc */
-function ActionSheet({ title, items, isPressed, onReact, onClose }: {
+/**
+ * 手机上长按弹出的底部面板：编辑过的消息最上面一行灰字写编辑时间（手机没有悬停），然后一排常用表情，下面是文字菜单。
+ * 用原生 <dialog>，自带焦点限制和 Esc
+ */
+function ActionSheet({ title, edited, items, isPressed, onReact, onClose }: {
   title: string
+  /** 「编辑于 今天 20:25」；没编辑过是 null */
+  edited: string | null
   items: ConvoMenuItem[]
   isPressed: (emoji: string) => boolean
   onReact: (emoji: string) => void
@@ -267,6 +274,7 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
         }
       }}
     >
+      {edited && <p className="msg-sheet-edited">{edited}</p>}
       <div className="msg-sheet-emoji">
         {QUICK_EMOJI.map((emoji) => (
           <button

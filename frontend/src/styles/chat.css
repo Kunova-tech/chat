@@ -1197,6 +1197,14 @@
   }
 }
 
+/* 编辑过的消息：面板最上面一行灰字「编辑于 …」 */
+.msg-sheet-edited {
+  margin: 0 4px 8px;
+  font-size: var(--text-xs);
+  color: var(--slate);
+  text-align: center;
+}
+
 .msg-sheet-emoji {
   display: flex;
   justify-content: space-between;
@@ -1318,10 +1326,12 @@
   box-shadow: inset 3px 0 0 var(--violet);
 }
 
+/* 「已编辑」小字跟在正文最后一行后面；不用全角括号（括号自带半个字的空白，看着和正文断开），整段不拆行，放不下就整体换到下一行 */
 .msg-edited {
   margin-left: 6px;
   font-size: var(--text-xs);
   color: var(--slate);
+  white-space: nowrap;
 }
 
 /* 撤回的消息只留一个虚线框 */
