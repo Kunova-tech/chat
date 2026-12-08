@@ -28,6 +28,10 @@ public final class CalendarEvents {
      * 到点提醒。occurrenceStart 是这一次的开始时间（重复事件是其中的某一次）；minutesBefore 是提前几分钟（0 = 准时）；
      * recipientIds 已经去掉了回复「不参加」的人，免打扰、停用账号由通知模块再筛。
      */
+    /** 浏览器报告的时区变了（比如出差换了时区）。通知模块跟着改免打扰用的时区。 */
+    public record TimeZoneChanged(UUID userId, String timeZone) {
+    }
+
     public record ReminderDue(UUID eventId, String title, Instant occurrenceStart, boolean allDay, int minutesBefore,
                               Set<UUID> recipientIds) {
     }

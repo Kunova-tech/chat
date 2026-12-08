@@ -13,6 +13,7 @@ import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { AvatarEditor } from './AvatarEditor'
 import { PhoneSetting } from './PhoneSetting'
+import { WorkHoursSetting } from './WorkHoursSetting'
 
 /** 个人资料：名字和账号信息只读（名字由公司管理员管理）；头像照片自己传、自己删；语言、深浅色保存在账号里，其他设备马上跟着变 */
 export function ProfilePage() {
@@ -70,6 +71,10 @@ export function ProfilePage() {
 
       <section className="profile-section">
         <PhoneSetting me={me} />
+      </section>
+
+      <section className="profile-section">
+        <WorkHoursSetting />
       </section>
 
       {/* 手机上语言、深浅色、已读回执、通知都在「更多」里，这里只放「我」的东西 */}

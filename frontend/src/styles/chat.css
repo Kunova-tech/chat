@@ -2097,6 +2097,45 @@
   font-weight: 600;
 }
 
+/* 空闲忙碌、工作时间、当地时间那一块：有边框的小框，像 Teams */
+.person-card-availability {
+  width: 100%;
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.person-card-availability-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.person-card-availability-row > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--slate);
+}
+
+.person-card-availability-row p {
+  margin: 0;
+}
+
+.person-card-localtime {
+  border-top: 1px solid var(--line);
+}
+
+.person-card-freebusy {
+  font-weight: 600;
+}
+
+.person-card-workhours {
+  color: var(--slate);
+}
+
 .person-card-facts {
   display: grid;
   gap: 2px;
