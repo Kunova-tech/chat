@@ -245,7 +245,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   canCall: boolean
   /** 公告模式的频道里只有负责人能开会（开着的会谁都能加入） */
   canStartMeeting: boolean
-  /** 能管这个频道（改名字说明、删除，私密频道还能加人移人） */
+  /** 能管这个频道（改名字说明、删除、加人移人） */
   canManage: boolean
   /** 打开频道信息（改名字、说明、公告模式） */
   onEdit: () => void
@@ -263,8 +263,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const channel = c.type === 'channel'
-  // 标准频道是团队全员：不能单独加人，也退不了；私密频道能管它的人才能拉人
-  const canAdd = c.type === 'group' || (channel && c.isPrivate && canManage)
+  // 能管频道的人拉人；默认频道是团队全员，在那里拉人就是拉进团队。默认频道退不了
+  const canAdd = c.type === 'group' || (channel && (c.isPrivate || c.isDefault) && canManage)
   const canLeave = c.type === 'group' || (channel && c.isPrivate)
   const canDelete = channel && canManage && !c.isDefault
   const [pinning, setPinning] = useState(false)
@@ -395,7 +395,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           />
         )
       )}
-      {/* 频道从团队成员里选人，小群从全公司的同事里选 */}
+      {/* 频道和小群各有各的选人弹窗：频道里负责人能拉不在团队的同事（一起进团队） */}
       {c.teamId ? (
         <PeopleDialog teamId={c.teamId} conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />
       ) : (
@@ -407,7 +407,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
             conversation={c}
             canManage={canManage}
             open={dialog === 'members'}
-            onClose={() => setDialog(null)}
+            // 从这里点「添加成员」时它关掉，原生 close 事件晚一步才到：那时已经换成加人弹窗了，别把它也关掉
+            onClose={() => setDialog((d) => (d === 'members' ? null : d))}
             onAdd={() => setDialog('add')}
           />
           <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />

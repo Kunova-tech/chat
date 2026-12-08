@@ -49,6 +49,15 @@ class ChannelMembershipTests extends IntegrationTest {
         return ids;
     }
 
+    private static String general(Team t) {
+        for (var c : t.leader().get("/api/teams/" + t.id() + "/conversations").json()) {
+            if (c.path("isDefault").asBoolean()) {
+                return c.path("id").asString();
+            }
+        }
+        throw new AssertionError("no default channel");
+    }
+
     @Test
     void standardChannelHasEveryoneAndNewcomersJoinIt() {
         var t = team();
@@ -86,10 +95,12 @@ class ChannelMembershipTests extends IntegrationTest {
         assertThat(t.other().get("/api/teams/" + t.id() + "/conversations").json().findValuesAsString("id"))
             .doesNotContain(id);
 
-        // 只能拉团队里的人
+        // 负责人拉了不在团队的同事：他一起进团队（在默认频道里），能看到这个频道
         var outsider = employee("Outsider");
-        assertThat(create(t.leader(), t.id(), "外人", true, List.of(idOf(outsider))).code())
-            .isEqualTo("not_team_member");
+        var withOutsider = createId(t.leader(), t.id(), "外人", true, List.of(idOf(outsider)));
+        assertThat(outsider.get("/api/conversations/" + withOutsider).status()).isEqualTo(200);
+        assertThat(outsider.get("/api/conversations/" + general(t)).status()).isEqualTo(200);
+        assertThat(outsider.get("/api/conversations/" + id).status()).isEqualTo(404);
         // 新进团队的人不会自动进私密频道
         var newcomer = employee("Newcomer");
         companyAdmin().post("/api/teams/" + t.id() + "/members",
@@ -133,8 +144,41 @@ class ChannelMembershipTests extends IntegrationTest {
         assertThat(t.leader().patch("/api/conversations/" + id, Map.of("name", "改名了")).status()).isEqualTo(200);
         assertThat(t.leader().post("/api/conversations/" + id + "/members",
             Map.of("userIds", List.of(t.otherId()))).status()).isEqualTo(200);
+        // 不是负责人了：只能拉团队里的人，不能把外人带进团队
+        var outsider = employee("Outsider");
+        assertThat(t.leader().post("/api/conversations/" + id + "/members",
+            Map.of("userIds", List.of(idOf(outsider)))).code()).isEqualTo("not_team_member");
         // 普通成员改不了别人的频道
         assertThat(t.member().patch("/api/conversations/" + id, Map.of("name", "我也想改")).status()).isEqualTo(403);
+    }
+
+    @Test
+    void defaultChannelAddsAndRemovesTeamMembers() throws Exception {
+        var t = team();
+        var general = general(t);
+        var membersPath = "/api/conversations/" + general + "/members";
+        var newcomer = employee("Newcomer");
+        var newcomerId = idOf(newcomer);
+
+        // 普通成员不能在默认频道里加人
+        assertThat(t.member().post(membersPath, Map.of("userIds", List.of(newcomerId))).status()).isEqualTo(403);
+        // 负责人在默认频道里加人：他进了团队
+        var added = t.leader().post(membersPath, Map.of("userIds", List.of(newcomerId)));
+        assertThat(added.status()).as(added.body()).isEqualTo(200);
+        assertThat(memberIds(added.json())).contains(newcomerId);
+        assertThat(newcomer.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(200);
+
+        // 在默认频道里移除：移出团队和所有频道
+        var project = createId(t.leader(), t.id(), "项目", true, List.of(newcomerId));
+        assertThat(t.member().delete(membersPath + "/" + newcomerId).status()).isEqualTo(403);
+        try (var socket = StompTestClient.connect(port, newcomer)) {
+            assertThat(t.leader().delete(membersPath + "/" + newcomerId).status()).isEqualTo(204);
+            assertThat(socket.await("team.removed").path("data").path("teamId").asString()).isEqualTo(t.id());
+        }
+        assertThat(newcomer.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(404);
+        assertThat(newcomer.get("/api/conversations/" + project).status()).isEqualTo(404);
+        // 不能把自己移出团队
+        assertThat(t.leader().delete(membersPath + "/" + t.leaderId()).code()).isEqualTo("cannot_leave");
     }
 
     @Test

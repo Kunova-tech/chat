@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { usePinnedMessages } from '../api/conversations'
 import type { PinnedMessage } from '../api/types'
 import { displayName, type MemberMap } from './names'
+import { stickerLabel } from './stickerText'
 
 /**
  * 会话顶部的置顶横幅：最新置顶的一条「📌 名字：开头…」，点它跳到那条消息（MessageList 认 ?m=&seq=，
@@ -41,7 +42,10 @@ export function PinnedBanner({ conversationId, members }: { conversationId: stri
       { replace: true },
     )
   }
-  const line = (pin: PinnedMessage) => `📌 ${t('chat.pinnedBy', { name: displayName(members, pin.senderId, t), text: pin.excerpt })}`
+  const line = (pin: PinnedMessage) => {
+    const text = pin.sticker ? stickerLabel({ emoji: pin.excerpt || null }, t) : pin.excerpt
+    return `📌 ${t('chat.pinnedBy', { name: displayName(members, pin.senderId, t), text })}`
+  }
 
   return (
     <section

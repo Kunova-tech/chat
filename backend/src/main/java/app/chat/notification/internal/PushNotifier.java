@@ -248,6 +248,9 @@ class PushNotifier {
         var lines = new ArrayList<String>();
         if (event.callKind() != null) {
             lines.add(english ? "Missed call" : "未接来电");
+        } else if (event.sticker()) {
+            var label = english ? "Sticker" : "贴纸";
+            lines.add(event.preview().isEmpty() ? label : label + " " + event.preview());
         } else if (!event.preview().isEmpty()) {
             lines.add(event.preview());
         }

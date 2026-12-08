@@ -11,9 +11,10 @@ import {
   sendMessage,
   type Outgoing,
 } from '../api/conversations'
-import type { Attachment, Message } from '../api/types'
+import type { Attachment, Message, StickerInfo } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
+import { useRecentStickers } from './recentStickers'
 
 const PAGE = 50
 const CATCH_UP_PAGE = 200
@@ -135,7 +136,10 @@ const delivering = new Set<string>()
 const queues = new Map<string, Promise<void>>()
 
 /** 发消息：先显示在列表里，再发给服务器。断网时留在「发送中」，网络恢复后用同一个 clientMsgId 重发，不会重复 */
-export function send(conversationId: string, message: Omit<Outgoing, 'attachmentIds'> & { attachments?: Attachment[] }) {
+export function send(
+  conversationId: string,
+  message: Omit<Outgoing, 'attachmentIds' | 'stickerId'> & { attachments?: Attachment[]; sticker?: StickerInfo },
+) {
   const pending: PendingMessage = {
     clientMsgId: uuid(),
     conversationId,
@@ -144,6 +148,7 @@ export function send(conversationId: string, message: Omit<Outgoing, 'attachment
     mentionIds: message.mentionIds ?? [],
     mentionsAll: message.mentionsAll ?? false,
     attachments: message.attachments ?? [],
+    sticker: message.sticker ?? null,
     createdAt: new Date().toISOString(),
     status: 'sending',
   }
@@ -181,6 +186,7 @@ async function attempt(p: PendingMessage) {
       mentionIds: p.mentionIds,
       mentionsAll: p.mentionsAll,
       attachmentIds: p.attachments.map((a) => a.id),
+      ...(p.sticker ? { stickerId: p.sticker.id } : {}),
     })
     accept(message)
     if (queryClient) {
@@ -202,6 +208,8 @@ async function attempt(p: PendingMessage) {
         void queryClient?.invalidateQueries({ queryKey: ['teams'], exact: true })
         void queryClient?.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations' })
       }
+      // 贴纸刚被做它的人删了：从「最近用过」里拿掉
+      if (e instanceof ApiError && e.code === 'invalid_sticker' && p.sticker) useRecentStickers.getState().forget([p.sticker.id])
       store().updatePending(p.conversationId, p.clientMsgId, {
         status: 'failed',
         errorCode: e instanceof ApiError ? e.code : 'unknown',

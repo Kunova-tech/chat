@@ -248,8 +248,12 @@
 }
 
 /* 内容区 */
+/* position: relative：里面绝对定位的东西（读屏用的隐藏文字、藏起来的单选框）以内容区为准，
+   不会按整页去放、在个人资料页下面撑出一截能滚到的空白 */
 .app-main {
+  position: relative;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .page {
@@ -388,6 +392,148 @@
   white-space: nowrap;
 }
 
+/* 成员卡片（teams/MembersPage.tsx 的 TeamMembers）：头一行是标题、人数、搜索，下面每人一行 */
+.member-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--panel);
+}
+
+.member-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 20px;
+}
+
+.member-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.member-card-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--violet-soft);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.member-card-gap {
+  flex: 1;
+}
+
+.member-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--slate);
+}
+
+.member-search:focus-within {
+  border-color: var(--violet);
+}
+
+.member-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.member-card-hint {
+  margin: -6px 20px 10px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.member-card-empty {
+  margin: 0;
+  padding: 18px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--slate);
+}
+
+.member-card > .error-notice,
+.member-card > [role='alert'] {
+  margin: 0 20px 12px;
+}
+
+.member-card .members-rows td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.member-card .members-rows tr > td:first-child {
+  padding-left: 20px;
+}
+
+.member-card .members-rows tr > td:last-child {
+  padding-right: 12px;
+}
+
+.member-card .members-rows tbody tr:first-child td {
+  border-top: 1px solid var(--line);
+}
+
+.member-card .members-rows tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.member-card .col-role {
+  width: 130px;
+}
+
+.member-card .col-date {
+  width: 120px;
+  font-size: var(--text-sm);
+}
+
+.member-card .col-action {
+  width: 44px;
+}
+
+.member-more {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.member-more:hover,
+.member-more[aria-expanded='true'] {
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+@media (max-width: 640px) {
+  .member-search {
+    width: 100%;
+  }
+
+  .member-card .col-date {
+    display: none;
+  }
+}
+
 /* 成员表在手机竖屏上：名字占一整行（长名字完整换行，不被挤成一字一行），角色和退出 / 移除按钮放到下一行。
    表头只给读屏用 */
 @media (max-width: 480px) {
@@ -426,6 +572,34 @@
   /* 角色对齐到名字下面（头像 32 + 间距 12） */
   .members-rows td:nth-child(2) {
     padding-left: 44px;
+  }
+}
+
+/* 卡片里的成员表在手机竖屏上：每行左右留出卡片的边距 */
+@media (max-width: 480px) {
+  .member-card .members-rows tr {
+    padding: 12px 12px 12px 16px;
+  }
+
+  .member-card .members-rows tr > td:first-child,
+  .member-card .members-rows tr > td:last-child {
+    padding: 0;
+  }
+
+  .member-card .members-rows tbody tr:first-child {
+    border-top: 1px solid var(--line);
+  }
+
+  .member-card .members-rows tbody tr:first-child td {
+    border-top: 0;
+  }
+
+  .member-card .members-rows tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .member-card .col-role {
+    width: auto;
   }
 }
 

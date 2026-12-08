@@ -173,17 +173,27 @@ export function useCreateChannel(teamId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (input: NewChannel) => post<Conversation>(`/api/teams/${teamId}/channels`, input),
-    onSuccess: (conversation) => upsertConversation(client, conversation),
+    onSuccess: (conversation) => {
+      upsertConversation(client, conversation)
+      // 选的人里可能有不在团队的，一起进了团队：成员名单重新拉
+      void client.invalidateQueries({ queryKey: ['teams', teamId, 'members'] })
+    },
   })
 }
 
-/** 把人移出私密频道（建立人、团队负责人、管理员）。成员列表由推送 conversation.members 更新，这里先改掉缓存 */
+/**
+ * 把人移出频道（建立人、团队负责人、管理员）。在默认频道里移人就是移出团队，团队成员名单也重新拉。
+ * 频道成员由推送 conversation.members 更新，这里先改掉缓存
+ */
 export function useRemoveChannelMember(conversationId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (userId: string) => del<void>(`/api/conversations/${conversationId}/members/${userId}`),
-    onSuccess: (_, userId) =>
-      patchConversation(client, conversationId, (c) => ({ ...c, memberIds: c.memberIds.filter((id) => id !== userId) })),
+    onSuccess: (_, userId) => {
+      patchConversation(client, conversationId, (c) => ({ ...c, memberIds: c.memberIds.filter((id) => id !== userId) }))
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'members' })
+      void client.invalidateQueries({ queryKey: ['admin', 'teams'] })
+    },
   })
 }
 
@@ -246,6 +256,8 @@ export interface Outgoing {
   mentionsAll?: boolean
   /** 先上传好的附件（uploadFile 返回的 id） */
   attachmentIds?: string[]
+  /** 发贴纸：body 要是空的，不能带附件 */
+  stickerId?: string
 }
 
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>

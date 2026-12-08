@@ -10,6 +10,20 @@ body,
   height: 100%;
 }
 
+/* 应用里（AppShell 加的 class）整页不滚、不回弹，只有内容区自己滚；登录这些页面照常整页滚 */
+html.app-page,
+html.app-page body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* iPhone 上光靠 overflow: hidden 挡不住整页回弹（手指放在顶部栏、标签栏上滑，或内容滑到头时整个页面会跟着弹、晃），
+   把 body 钉住，整页就没有东西可以弹 */
+html.app-page body {
+  position: fixed;
+  inset: 0;
+}
+
 /*
  * 滚动条：细条、圆角、没有箭头，轨道透明，跟深浅色走。
  * Chrome / Edge / 桌面版用 ::-webkit-scrollbar；只有不支持它的浏览器（Firefox）才用标准属性，
