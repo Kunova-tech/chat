@@ -20,7 +20,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ReplyIcon } from '../ui/icons'
-import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
+import { editedTime, fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
@@ -416,10 +416,16 @@ export function MessageItem({
           <>
             {m.sticker && <StickerMessage sticker={m.sticker} />}
             {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
+            {/* 悬停看编辑时间；手机没有悬停，长按的面板顶部也写着 */}
             {m.editedAt && (
-              <span className="msg-edited" title={fullTime(m.editedAt, i18n.language)}>
+              <time
+                className="msg-edited"
+                dateTime={m.editedAt}
+                title={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
+                aria-label={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
+              >
                 {t('chat.edited')}
-              </span>
+              </time>
             )}
             <AttachmentList attachments={m.attachments ?? []} />
           </>
