@@ -432,3 +432,50 @@ export const CameraIcon = (p: SVGProps<SVGSVGElement>) => (
     <circle cx="12" cy="12.5" r="3.5" />
   </svg>
 )
+
+/* ---- 图片标注编辑器（snip/ImageEditor.tsx）的工具 ---- */
+
+export const CropIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" />
+  </svg>
+)
+
+export const SquareIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="4" y="5" width="16" height="14" rx="1.5" />
+  </svg>
+)
+
+export const ArrowUpRightIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M5 19 19 5M9 5h10v10" />
+  </svg>
+)
+
+export const BrushIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 18c3 1 5-1 5.5-3.5L19 5a1.4 1.4 0 0 0-2-2L7.5 12.5C5 13 3 15 4 18Z" />
+  </svg>
+)
+
+export const TextIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6" />
+  </svg>
+)
+
+/** 马赛克：四格，两格实心 */
+export const MosaicIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="4" y="4" width="16" height="16" rx="1.5" />
+    <path d="M4 12h16M12 4v16" />
+    <path d="M4.9 4.9h7.1V12H4.9zM12 12h7.1v7.1H12z" fill="currentColor" stroke="none" />
+  </svg>
+)
+
+export const RedoIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+  </svg>
+)

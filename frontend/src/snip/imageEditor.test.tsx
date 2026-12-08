@@ -1,0 +1,117 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ImageEditor } from './ImageEditor'
+
+// jsdom 里读不出图片：直接给一张 800×600 的空画布
+vi.mock('./loadImage', () => ({
+  loadForEditing: vi.fn(async () => {
+    const source = document.createElement('canvas')
+    source.width = 800
+    source.height = 600
+    return { source, width: 800, height: 600 }
+  }),
+}))
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+  // jsdom 没有 canvas：画图的方法都是空的，导出给一段假的 PNG
+  const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+    get: (target, key) => {
+      if (key === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
+      if (!(key in target)) target[key] = vi.fn()
+      return target[key]
+    },
+    set: () => true,
+  })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type) => done(new Blob(['img'], { type })))
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+const shot = () => new File(['x'], 'shot.webp', { type: 'image/webp' })
+
+async function openEditor() {
+  const onDone = vi.fn()
+  const onClose = vi.fn()
+  render(<ImageEditor file={shot()} onClose={onClose} onDone={onDone} />)
+  const canvas = await screen.findByRole('img', { name: 'Image being edited' })
+  return { canvas, onDone, onClose }
+}
+
+describe('ImageEditor', () => {
+  it('closes without a new file when nothing was changed', async () => {
+    const { onDone, onClose } = await openEditor()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onClose).toHaveBeenCalled()
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('draws a box, undoes and redoes it, and hands over a PNG', async () => {
+    const { canvas, onDone } = await openEditor()
+    expect(screen.getByRole('button', { name: 'Box' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 120, clientY: 90, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    const undo = screen.getByRole('button', { name: 'Undo' })
+    expect(undo).toBeEnabled()
+    fireEvent.click(undo)
+    expect(undo).toBeDisabled()
+    fireEvent.keyDown(canvas, { key: 'y', ctrlKey: true })
+    expect(undo).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    const edited = onDone.mock.calls[0][0] as File
+    expect(edited.name).toBe('shot.png')
+    expect(edited.type).toBe('image/png')
+  })
+
+  it('a click without dragging draws nothing', async () => {
+    const { canvas } = await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Arrow' }))
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  })
+
+  it('writes text: Enter places it, Esc throws it away without closing the editor', async () => {
+    const { canvas, onClose } = await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }))
+    // 文字和画笔有颜色可选，裁剪没有
+    expect(screen.getByRole('button', { name: 'Yellow' })).toBeInTheDocument()
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 30, clientY: 40, pointerId: 1 })
+    const box = screen.getByRole('textbox', { name: 'Text on the image' })
+    expect(box).toHaveFocus()
+    fireEvent.change(box, { target: { value: 'look here' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.queryByRole('textbox', { name: 'Text on the image' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
+
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 200, clientY: 40, pointerId: 1 })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Text on the image' }), { target: { value: 'nope' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Text on the image' }), { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Text on the image' })).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    // 撤销一次就回到没写字的样子：放弃的那段没进历史
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  })
+
+  it('crop has no colors; a crop alone counts as a change', async () => {
+    const { canvas, onDone } = await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Crop' }))
+    expect(screen.queryByRole('button', { name: 'Yellow' })).toBeNull()
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 300, clientY: 250, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+  })
+})

@@ -1,4 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import {
+  Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
@@ -7,7 +9,7 @@ import type { Conversation, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
+  AtIcon, CameraIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, SendIcon, StickerIcon, TrashIcon, UndoIcon,
 } from '../ui/icons'
 import { CameraDialog } from './CameraDialog'
 import { useRecentStickers } from './recentStickers'
@@ -17,12 +19,18 @@ import { StickerManager } from './StickerManager'
 import { StickerPanel } from './StickerPanel'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
-import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
+import {
+  addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
+} from './attachmentDrafts'
+import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
+
+// 图片标注编辑器用到时才下载
+const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
@@ -83,6 +91,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
+  // 正在编辑的图片附件（草稿的 key 和原文件）
+  const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
+  const editDraft = (key: string) => {
+    const file = draftFile(key)
+    if (file) setEditing({ key, file })
+  }
 
   // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
   const [voiceSending, setVoiceSending] = useState(false)
@@ -339,9 +353,25 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       {files.length > 0 && (
         <ul className="composer-files" aria-label={t('chat.filesCount', { count: files.length })}>
           {files.map((f) => (
-            <FileChip key={f.key} draft={f} conversationId={c.id} />
+            <FileChip key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
           ))}
         </ul>
+      )}
+      {editing && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            file={editing.file}
+            onClose={() => {
+              setEditing(null)
+              ref.current?.focus()
+            }}
+            onDone={(edited) => {
+              setFileNotice(replaceDraftFile(c.id, editing.key, edited))
+              setEditing(null)
+              ref.current?.focus()
+            }}
+          />
+        </Suspense>
       )}
       <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}`}>
         {recording && (
@@ -525,7 +555,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 }
 
 /** 输入框上方一个待发的附件：图片显示本地预览，其他显示文件图标；上传中有进度条 */
-function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conversationId: string }) {
+function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft; conversationId: string; onEdit: () => void }) {
   const { t, i18n } = useTranslation()
   const percent = Math.round(f.progress * 100)
   const meta =
@@ -545,6 +575,17 @@ function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conver
           {meta}
         </span>
       </span>
+      {isEditableImage(f.type) && f.previewUrl && (
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={t('snip.edit', { name: f.name })}
+          title={t('snip.edit', { name: f.name })}
+          onClick={onEdit}
+        >
+          <PencilIcon />
+        </button>
+      )}
       {f.status === 'failed' && (
         <button
           type="button"
