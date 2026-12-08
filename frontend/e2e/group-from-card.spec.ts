@@ -63,5 +63,19 @@ test('new group from a profile card: the colleague is already picked, one more m
   await mobileCard.getByRole('button', { name: '建群聊' }).click()
   await expect(p.getByRole('dialog', { name: `和 ${nameB} 建群聊` })).toBeVisible()
   await shot(p, 'group-from-card-mobile-picker')
+  await p.getByRole('button', { name: '取消' }).click()
+
+  // 在群里点成员打开的卡：多一个「发消息」，四个按钮也不挤出弹窗
+  // 手机上开着聊天时看不到列表，先回到「聊天」
+  await p.goto('/chat')
+  await p.locator('.convo-item', { hasText: nameC }).click()
+  await p.locator('.convo-title-button').click()
+  const info = p.getByRole('dialog', { name: '群信息' })
+  await info.getByRole('button', { name: new RegExp(nameB) }).click()
+  const memberCard = p.getByRole('dialog', { name: '资料' })
+  await expect(memberCard.getByRole('button', { name: '发消息' })).toBeVisible()
+  await expect(memberCard.getByRole('button', { name: '建群聊' })).toBeVisible()
+  expect(await memberCard.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false)
+  await shot(p, 'group-from-card-mobile-member')
   await phone.close()
 })

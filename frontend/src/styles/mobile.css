@@ -987,3 +987,9 @@
 .app-mobile .voice-recording {
   margin-left: 0;
 }
+
+/* 资料卡四个按钮（关闭、建群聊、语音通话、发消息）时排成整齐的两行两列，「发消息」在右下角；三个以内还是一行 */
+.app-mobile .person-card-actions:has(> :nth-child(4)) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
