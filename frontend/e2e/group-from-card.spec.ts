@@ -71,7 +71,8 @@ test('new group from a profile card: the colleague is already picked, one more m
   await p.locator('.convo-item', { hasText: nameC }).click()
   await p.locator('.convo-title-button').click()
   const info = p.getByRole('dialog', { name: '群信息' })
-  await info.getByRole('button', { name: new RegExp(nameB) }).click()
+  // 群主看到每个人旁边还有「管理 乙」，点的是名字本身
+  await info.getByRole('button', { name: nameB, exact: true }).click()
   const memberCard = p.getByRole('dialog', { name: '资料' })
   await expect(memberCard.getByRole('button', { name: '发消息' })).toBeVisible()
   await expect(memberCard.getByRole('button', { name: '建群聊' })).toBeVisible()

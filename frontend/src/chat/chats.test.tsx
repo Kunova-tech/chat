@@ -237,7 +237,7 @@ describe('company chats', () => {
     expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0]).userIds.sort()).toEqual(['u2', 'u3'])
   })
 
-  it('newGroup: needs a name and at least one colleague, then always creates a new group', async () => {
+  it('newGroup: needs at least one colleague, takes the typed name, then always creates a new group', async () => {
     const { handler } = backend()
     const { fetchMock, router } = renderAt('/chat', (url, init) => {
       if (url === '/api/chats/groups' && init?.method === 'POST') {
@@ -247,18 +247,44 @@ describe('company chats', () => {
     })
 
     fireEvent.click((await screen.findAllByRole('button', { name: '新建群组' }))[0])
-    const submit = () => screen.getByRole('button', { name: /^建群/, hidden: true })
-    fireEvent.click(await screen.findByRole('button', { name: /王芳/, hidden: true }))
-    // 没起群名不能建
+    const submit = () => screen.getByRole('button', { name: '建群', hidden: true })
+    // 一个人都没选不能建
+    await screen.findByRole('button', { name: /王芳/, hidden: true })
     expect(submit()).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('群名'), { target: { value: '  项目A ' } })
+    fireEvent.click(screen.getByRole('button', { name: /王芳/, hidden: true }))
     expect(submit()).toBeEnabled()
-    expect(submit()).toHaveTextContent('建群（2 人）')
+    expect(screen.getByText('已选 1 人，加上你共 2 人')).toBeInTheDocument()
+    // 选上的人是搜索框里的小标签
+    expect(within(screen.getByRole('list', { name: '已选 1 人', hidden: true })).getByText('王芳')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('群名'), { target: { value: '  项目A ' } })
     fireEvent.click(submit())
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g7'))
     expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats/groups')[0])).toEqual({ name: '项目A', userIds: ['u2'] })
     expect(callsTo(fetchMock, 'POST', '/api/chats')).toHaveLength(0)
+  })
+
+  it('newGroup: with no name the group is named after me and the people picked', async () => {
+    const { handler } = backend()
+    const { fetchMock } = renderAt('/chat', (url, init) => {
+      if (url === '/api/chats/groups' && init?.method === 'POST') {
+        return { status: 201, body: conversation({ id: 'g8', type: 'group', name: 'Ana、王芳、李娜', memberIds: ['u1', 'u2', 'u3'] }) }
+      }
+      return handler(url, init)
+    })
+
+    fireEvent.click((await screen.findAllByRole('button', { name: '新建群组' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/, hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: /李娜/, hidden: true }))
+    expect(screen.getByLabelText('群名')).toHaveAttribute('placeholder', '群名（不填就用「Ana、王芳、李娜」）')
+    // 框里没字时按退格去掉最后选的人，再选回来
+    fireEvent.keyDown(screen.getByLabelText('搜索同事（名字或邮箱）'), { key: 'Backspace' })
+    expect(screen.getByText('已选 1 人，加上你共 2 人')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /李娜/, hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: '建群', hidden: true }))
+
+    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/chats/groups')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats/groups')[0])).toEqual({ name: 'Ana、王芳、李娜', userIds: ['u2', 'u3'] })
   })
 
   it('newGroup: the new chat dialog links to it', async () => {
