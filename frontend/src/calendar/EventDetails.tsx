@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useMe } from '../api/account'
@@ -7,6 +7,8 @@ import { conversationPath } from '../api/conversations'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { BellIcon, ChatIcon, ClockIcon, CloseIcon, NotesIcon, PencilIcon, RepeatIcon, TrashIcon, UsersIcon } from '../ui/icons'
+import { placeBeside, type AnchorRect } from './anchor'
 import { eventChatName } from './chatName'
 import { formatTimeRange, recurrenceLabel, reminderLabel } from './dates'
 import { JoinButton } from './JoinButton'
@@ -20,96 +22,138 @@ const responseKey: Record<AttendeeResponse, string> = {
   declined: 'calendar.response.declined',
 }
 
-/** 事件的详情：时间、谁组织、谁回复了什么、挂在哪个会话、备注、提醒；组织者能编辑和取消，别人回复参加或不参加 */
-export function EventDetails({ event, onClose, onEdit }: { event: CalendarEvent; onClose: () => void; onEdit: () => void }) {
+const POPOVER_WIDTH = 380
+
+interface Props {
+  event: CalendarEvent
+  /** 电脑上点事件打开时，被点的那个元素的位置：详情贴着它弹出；不给就居中（深链接、手机整屏） */
+  anchor?: AnchorRect | null
+  onClose: () => void
+  onEdit: () => void
+}
+
+/** 事件的详情：右上角编辑、取消（组织者）和关闭；下面是时间、会议、人、提醒、备注，每行前面一个图标；别人回复参加或不参加 */
+export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
   const { t, i18n } = useTranslation()
   const now = useNow()
   const [confirming, setConfirming] = useState(false)
   const remove = useDeleteEvent()
   const me = useMe().data
   const choices = useMyConversations()
+  const marker = useRef<HTMLSpanElement>(null)
   const start = new Date(event.start)
-  const when = event.allDay
-    ? `${new Intl.DateTimeFormat(i18n.language === 'en' ? 'en' : 'zh-CN', { dateStyle: 'full' }).format(start)} · ${t('calendar.allDay')}`
-    : `${new Intl.DateTimeFormat(i18n.language === 'en' ? 'en' : 'zh-CN', { dateStyle: 'full' }).format(start)} ${formatTimeRange(event, i18n.language)}`
+  const dateText = new Intl.DateTimeFormat(i18n.language === 'en' ? 'en' : 'zh-CN', { dateStyle: 'full' }).format(start)
+  const when = event.allDay ? `${dateText} · ${t('calendar.allDay')}` : `${dateText} ${formatTimeRange(event, i18n.language)}`
   const c = event.conversation
   const conversationName = c ? eventChatName(event, choices, me?.id, t) : null
+
+  // 人数：组织者算参加
+  const counts = { accepted: 1, declined: 0, pending: 0 }
+  for (const a of event.attendees) counts[a.response] += 1
+  const total = event.attendees.length + 1
+
+  // 先按点的位置放，弹出来之后量一下实际有多高，再往上挪到不超出屏幕
+  const place = anchor ? placeBeside(anchor, POPOVER_WIDTH, 0) : null
+  useEffect(() => {
+    if (!anchor) return
+    const frame = requestAnimationFrame(() => {
+      const dialog = marker.current?.closest('dialog')
+      if (!dialog) return
+      const { top } = placeBeside(anchor, POPOVER_WIDTH, dialog.offsetHeight)
+      dialog.style.top = `${top}px`
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [anchor])
 
   return (
     <Dialog
       open
-      className="cal-dialog"
+      className={`cal-dialog${anchor ? ' cal-popover' : ''}`}
+      style={place ? { left: place.left, top: place.top, width: POPOVER_WIDTH } : undefined}
       initialFocus="dialog"
       title={event.title}
       onClose={onClose}
-      actions={
+      toolbar={
         <>
-          <Button variant="quiet" onClick={onClose}>
-            {t('common.close')}
-          </Button>
-          {event.canEdit ? (
+          <span ref={marker} />
+          {event.canEdit && (
             <>
-              <Button variant="danger" onClick={() => setConfirming(true)}>
-                {t('calendar.cancelEvent')}
-              </Button>
-              <Button onClick={onEdit}>{t('calendar.edit')}</Button>
+              <button type="button" className="icon-button" aria-label={t('calendar.edit')} title={t('calendar.edit')} onClick={onEdit}>
+                <PencilIcon />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t('calendar.cancelEvent')}
+                title={t('calendar.cancelEvent')}
+                onClick={() => setConfirming(true)}
+              >
+                <TrashIcon />
+              </button>
             </>
-          ) : (
-            <RespondButtons event={event} />
           )}
+          <button type="button" className="icon-button" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}>
+            <CloseIcon />
+          </button>
         </>
       }
+      actions={event.canEdit ? undefined : <RespondButtons event={event} />}
     >
-      <dl className="cal-facts">
-        <div>
-          <dt>{t('calendar.when')}</dt>
-          <dd>
-            {when}
-            {event.recurrence !== 'none' && <span className="cal-fact-sub">{recurrenceLabel(event.recurrence, start, t)}</span>}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('calendar.organizer')}</dt>
-          <dd>{event.organizer.displayName}</dd>
-        </div>
-        {event.attendees.length > 0 && (
+      <ul className="cal-facts">
+        <li>
+          <ClockIcon className="cal-fact-icon" />
           <div>
-            <dt>{t('calendar.attendees')}</dt>
-            <dd>
-              <ul className="cal-attendees">
-                {event.attendees.map((a) => (
-                  <li key={a.userId}>
-                    <span className="name-clip">{a.displayName}</span>
-                    <span className={`cal-response cal-response-${a.response}`}>{t(responseKey[a.response])}</span>
-                  </li>
-                ))}
-              </ul>
-            </dd>
+            <span>{when}</span>
+            {event.recurrence !== 'none' && (
+              <span className="cal-fact-sub">
+                <RepeatIcon width={13} height={13} />
+                {recurrenceLabel(event.recurrence, start, t)}
+              </span>
+            )}
           </div>
-        )}
+        </li>
         {c && conversationName && (
-          <div>
-            <dt>{c.kind === 'channel' ? t('calendar.channel') : t('calendar.chat')}</dt>
-            <dd>
+          <li>
+            <ChatIcon className="cal-fact-icon" />
+            <div>
               <Link to={conversationPath({ id: c.id, teamId: c.teamId })} onClick={onClose}>
                 {conversationName}
               </Link>
+              <span className="cal-fact-sub">{c.kind === 'channel' ? t('calendar.channel') : t('calendar.chat')}</span>
               {event.online && <span className="cal-fact-sub">{t('calendar.onlineMeeting')}</span>}
-            </dd>
-          </div>
+              <JoinButton event={event} now={now} beforeEnd />
+            </div>
+          </li>
         )}
-        <div>
-          <dt>{t('calendar.reminder.label')}</dt>
-          <dd>{reminderLabel(event.reminderMinutes, t)}</dd>
-        </div>
-        {event.notes && (
+        <li>
+          <UsersIcon className="cal-fact-icon" />
           <div>
-            <dt>{t('calendar.notes')}</dt>
-            <dd className="cal-notes-text">{event.notes}</dd>
+            <span>{t('calendar.peopleSummary', { total, ...counts })}</span>
+            <ul className="cal-attendees">
+              <li>
+                <span className="name-clip">{event.organizer.displayName}</span>
+                <span className="cal-response">{t('calendar.organizer')}</span>
+              </li>
+              {event.attendees.map((a) => (
+                <li key={a.userId}>
+                  <span className="name-clip">{a.displayName}</span>
+                  <span className={`cal-response cal-response-${a.response}`}>{t(responseKey[a.response])}</span>
+                </li>
+              ))}
+            </ul>
           </div>
+        </li>
+        <li>
+          <BellIcon className="cal-fact-icon" />
+          <div>{reminderLabel(event.reminderMinutes, t)}</div>
+        </li>
+        {event.notes && (
+          <li>
+            <NotesIcon className="cal-fact-icon" />
+            <div className="cal-notes-text">{event.notes}</div>
+          </li>
         )}
-      </dl>
-      <JoinButton event={event} now={now} beforeEnd />
+      </ul>
 
       <Dialog
         open={confirming}
