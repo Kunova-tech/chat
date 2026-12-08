@@ -298,6 +298,110 @@ class ChatFlowTests extends IntegrationTest {
         return openChat(owner, ids).json().path("id").asString();
     }
 
+    private static ApiClient.Response createGroup(ApiClient client, String name, String... userIds) {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("name", name);
+        body.put("userIds", List.of(userIds));
+        return client.post("/api/chats/groups", body);
+    }
+
+    private static tools.jackson.databind.JsonNode lastMessage(ApiClient client, String conversationId) {
+        var history = client.get("/api/conversations/" + conversationId + "/messages").json().path("messages");
+        return history.get(history.size() - 1);
+    }
+
+    @Test
+    void namedGroupsAreNewEveryTime() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cy = employee("Cy");
+        var benId = me(ben);
+
+        var first = createGroup(ann, "  项目A  ", benId, me(cy));
+        assertThat(first.status()).as(first.body()).isEqualTo(201);
+        assertThat(first.json().path("type").asString()).isEqualTo("group");
+        assertThat(first.json().path("name").asString()).isEqualTo("项目A");
+        assertThat(first.json().path("teamId").isNull()).isTrue();
+        assertThat(first.json().path("memberIds").size()).isEqualTo(3);
+
+        // 同样的人再建一个，是另一个群
+        var second = createGroup(ann, "项目B", benId, me(cy));
+        assertThat(second.status()).isEqualTo(201);
+        assertThat(second.json().path("id").asString()).isNotEqualTo(first.json().path("id").asString());
+        // 只选 1 个人也是群组，不是私聊；「新聊天」开私聊照旧
+        var pair = createGroup(ann, "两个人", benId);
+        assertThat(pair.json().path("type").asString()).isEqualTo("group");
+        assertThat(openChat(ann, benId).json().path("type").asString()).isEqualTo("dm");
+        // 「新聊天」选同样的三个人也不会打开有名字的群
+        assertThat(openChat(ann, benId, me(cy)).status()).isEqualTo(201);
+        assertThat(ben.get("/api/chats").json().size()).isEqualTo(5);
+    }
+
+    @Test
+    void namedGroupNeedsANameAndColleagues() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var drop = employee("Drop");
+        var benId = me(ben);
+
+        assertThat(createGroup(ann, "   ", benId).status()).isEqualTo(400);
+        assertThat(createGroup(ann, null, benId).status()).isEqualTo(400);
+        assertThat(createGroup(ann, "x".repeat(65), benId).status()).isEqualTo(400);
+        assertThat(createGroup(ann, "只有我", me(ann)).status()).isEqualTo(400);
+        var dropId = me(drop);
+        disable(dropId);
+        assertThat(createGroup(ann, "项目", benId, dropId).code()).isEqualTo("validation_failed");
+        assertThat(createGroup(ann, "项目", benId, UUID.randomUUID().toString()).status()).isEqualTo(400);
+        assertThat(ann.get("/api/chats").json().size()).isZero();
+    }
+
+    @Test
+    void addingAndLeavingLeaveALineInTheGroup() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var cy = employee("Cy");
+        var dee = employee("Dee");
+        var annId = me(ann);
+        var id = createGroup(ann, "项目", me(ben)).json().path("id").asString();
+
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            var added = ann.post("/api/conversations/" + id + "/members", Map.of("userIds", List.of(me(cy), me(dee))));
+            assertThat(added.status()).isEqualTo(200);
+            var pushed = benSocket.withinOneSecond("message.created");
+            assertThat(pushed).isNotNull();
+            assertThat(pushed.path("data").path("systemEvent").path("type").asString()).isEqualTo("group_members_added");
+        }
+        var line = lastMessage(cy, id);
+        assertThat(line.path("senderId").asString()).isEqualTo(annId);
+        assertThat(line.path("systemEvent").path("type").asString()).isEqualTo("group_members_added");
+        assertThat(line.path("systemEvent").path("userIds").size()).isEqualTo(2);
+        // 系统消息不算未读
+        assertThat(cy.get("/api/chats").json().get(0).path("unreadCount").asLong()).isZero();
+
+        // 已经在群里的人再拉一次：什么都不写
+        var before = lastMessage(ann, id).path("seq").asLong();
+        ann.post("/api/conversations/" + id + "/members", Map.of("userIds", List.of(me(cy))));
+        assertThat(lastMessage(ann, id).path("seq").asLong()).isEqualTo(before);
+
+        var deeId = me(dee);
+        assertThat(dee.post("/api/conversations/" + id + "/leave", null).status()).isEqualTo(204);
+        var left = lastMessage(ann, id);
+        assertThat(left.path("senderId").asString()).isEqualTo(deeId);
+        assertThat(left.path("systemEvent").path("type").asString()).isEqualTo("group_member_left");
+        assertThat(dee.get("/api/conversations/" + id + "/messages").status()).isEqualTo(404);
+    }
+
+    @Test
+    void outsiderCannotSeeANamedGroup() {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var spy = employee("Spy");
+        var id = createGroup(ann, "项目", me(ben)).json().path("id").asString();
+        assertThat(spy.get("/api/conversations/" + id).status()).isEqualTo(404);
+        assertThat(spy.post("/api/conversations/" + id + "/members", Map.of("userIds", List.of(me(spy)))).status())
+            .isEqualTo(404);
+    }
+
     @Test
     void anyMemberCanRenameAGroupAndEveryoneSeesIt() throws Exception {
         var ann = employee("Ann");

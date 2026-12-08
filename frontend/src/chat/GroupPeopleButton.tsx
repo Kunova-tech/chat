@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
+import { groupRoles } from '../api/chats'
 import type { Conversation } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Avatar } from '../ui/Avatar'
@@ -35,7 +36,8 @@ export function GroupPeopleButton({ conversation: c, onAdd }: { conversation: Co
   }
 
   const items: ConvoMenuItem[] = [
-    { key: 'add', label: t('chat.groupAddPeople'), icon: <UserPlusIcon />, onSelect: onAdd },
+    // 群锁定了，普通成员不能拉人
+    ...(groupRoles(c, me.id).canEdit ? [{ key: 'add', label: t('chat.groupAddPeople'), icon: <UserPlusIcon />, onSelect: onAdd }] : []),
     ...c.memberIds.map((id, i) => ({
       key: `member-${id}`,
       label: nameOf(id),

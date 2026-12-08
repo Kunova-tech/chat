@@ -200,9 +200,28 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   return <>{parts}</>
 }
 
-/** 系统消息那一行字；不认识的 type（以后加的）返回 null */
-function systemText(event: SystemEvent, who: string, t: ReturnType<typeof useTranslation>['t']): string | null {
+/**
+ * 系统消息那一行字；不认识的 type（以后加的）返回 null。who 是操作的人（发送人），target 是被操作的人（userId，没有时同 who），
+ * people 是被拉进群的人的名字，已经连好
+ */
+function systemText(event: SystemEvent, who: string, target: string, people: string, t: ReturnType<typeof useTranslation>['t']): string | null {
   switch (event.type) {
+    case 'group_members_added':
+      return t('chat.addedToGroup', { name: who, people })
+    case 'group_member_left':
+      return t('chat.leftGroup', { name: who })
+    case 'group_member_removed':
+      return t('chat.removedFromGroup', { name: who, target })
+    case 'group_owner_changed':
+      return t('chat.groupOwnerChanged', { name: who, target })
+    case 'group_admin_added':
+      return t('chat.groupAdminAdded', { name: who, target })
+    case 'group_admin_removed':
+      return t('chat.groupAdminRemoved', { name: who, target })
+    case 'group_locked':
+      return t('chat.groupLocked', { name: who })
+    case 'group_unlocked':
+      return t('chat.groupUnlocked', { name: who })
     case 'renamed':
       return event.name ? t('chat.renamedGroup', { name: who, groupName: event.name }) : t('chat.clearedGroupName', { name: who })
     case 'channel_renamed':
@@ -212,9 +231,9 @@ function systemText(event: SystemEvent, who: string, t: ReturnType<typeof useTra
     case 'post_policy_changed':
       return event.postPolicy === 'leaders' ? t('chat.announcementOn', { name: who }) : t('chat.announcementOff', { name: who })
     case 'member_joined':
-      return t('chat.joinedTeam', { name: who })
+      return t('chat.joinedTeam', { name: target })
     case 'member_left':
-      return t('chat.leftTeam', { name: who })
+      return t('chat.leftTeam', { name: target })
     case 'message_pinned':
       return t('chat.pinnedMessage', { name: who })
     case 'message_unpinned':
@@ -231,21 +250,25 @@ function SystemLine({ message: m, event, members, meId }: {
   meId: string
 }) {
   const { t, i18n } = useTranslation()
-  // 成员进出时说的是那个人（userId），别的是操作的人（senderId）
-  const personId = 'userId' in event ? event.userId : m.senderId
-  // 离开团队的人已经不在成员列表里：按 id 去问一次名字。名单还在加载时先不问，也先不显示（不然每行都闪一下「已离开的成员」）
+  // 被操作的人（团队进出、被移出群、成了群主等）是 userId，操作的人是 senderId
+  const targetId = 'userId' in event ? event.userId : m.senderId
+  // 团队进出的提示发送人就是那个人，不用再查一个
+  const actorId = event.type === 'member_joined' || event.type === 'member_left' ? targetId : m.senderId
+  // 小群里被拉进来的人（可能好几个），名字也要显示
+  const addedIds = event.type === 'group_members_added' ? event.userIds : []
+  // 离开团队、退群的人已经不在成员列表里：按 id 去问一次名字。名单还在加载时先不问，也先不显示（不然每行都闪一下「已离开的成员」）
   const ready = members.loaded !== false
-  const known = members.has(personId)
-  const lookup = usePeople(!ready || known || personId === meId ? [] : [personId])
-  const looked = lookup.data?.find((p) => p.id === personId)
-  const who =
-    personId === meId
+  const unknown = [...new Set([actorId, targetId, ...addedIds])].filter((id) => id !== meId && !members.has(id))
+  const lookup = usePeople(!ready ? [] : unknown)
+  const nameOf = (id: string) =>
+    id === meId
       ? t('chat.youShort')
-      : known
-        ? displayName(members, personId, t)
-        : (looked?.displayName ?? t('chat.formerMember'))
-  const line = systemText(event, who, t)
-  const waiting = personId !== meId && !known && (!ready || lookup.isLoading)
+      : members.has(id)
+        ? displayName(members, id, t)
+        : (lookup.data?.find((p) => p.id === id)?.displayName ?? t('chat.formerMember'))
+  const people = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(addedIds.map(nameOf))
+  const line = systemText(event, nameOf(actorId), nameOf(targetId), people, t)
+  const waiting = unknown.length > 0 && (!ready || lookup.isLoading)
   if (!line || waiting) return null
   return (
     <div className="msg-system" id={`msg-${m.id}`}>

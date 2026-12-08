@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 're
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useMatch, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
-import { useChats } from '../api/chats'
+import { groupRoles, nextOwnerOf, useChats } from '../api/chats'
 import {
   pinConversation,
   setNotifyLevel,
@@ -42,7 +42,7 @@ import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
 import { presenceLabel } from './presence'
-import { GroupInfoDialog } from './GroupInfoDialog'
+import { DissolveGroupDialog, GroupInfoDialog } from './GroupInfoDialog'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel, canManageChannel } from './listRules'
 import { ChannelManageDialog, DeleteChannelDialog, type ChannelTab } from './ChannelManageDialog'
@@ -257,7 +257,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const navigate = useNavigate()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | null>(null)
+  const meId = useMe().data?.id ?? ''
+  const people = usePeopleMap(c.teamId)
+  const roles = groupRoles(c, meId)
+  // 群主退群：群主会转给谁（退群确认框里说一声）
+  const heir = c.type === 'group' && roles.isOwner ? nextOwnerOf(c, meId) : null
   const leave = useLeaveConversation(() => {
     setDialog(null)
     navigate(home, { replace: true })
@@ -325,12 +330,15 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           onSelect: () => onManage('members'),
         }]
       : []),
-    ...(c.type === 'group' ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
+    ...(c.type === 'group' && roles.canEdit ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
     ...(canLeave
       ? [{ key: 'leave', label: t('chat.leave'), icon: <DoorIcon />, danger: true, onSelect: () => setDialog('leave') }]
       : []),
     ...(canDelete
       ? [{ key: 'delete', label: t('chat.deleteChannel'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('delete') }]
+      : []),
+    ...(c.type === 'group' && roles.isOwner
+      ? [{ key: 'dissolve', label: t('chat.groupDissolve'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('dissolve') }]
       : []),
   ]
 
@@ -405,6 +413,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {/* 小群加人；频道加人在「管理频道」的成员页里 */}
       {c.type === 'group' && <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />}
       {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}
+      {c.type === 'group' && <DissolveGroupDialog conversation={c} open={dialog === 'dissolve'} onClose={() => setDialog(null)} />}
       <Dialog
         open={dialog === 'leave'}
         title={t('chat.leaveTitle', { name: title })}
@@ -427,6 +436,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         }
       >
         <p className="dialog-text">{t('chat.leavePrivateBody')}</p>
+        {heir && <p className="dialog-text">{t('chat.leaveOwnerBody', { name: people.get(heir)?.displayName ?? t('chat.formerMember') })}</p>}
         <ErrorNotice error={leave.error} />
       </Dialog>
     </div>

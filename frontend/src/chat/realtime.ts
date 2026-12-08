@@ -247,6 +247,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'conversation.members':
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, memberIds: event.data.memberIds }))
       return
+    case 'conversation.group': {
+      // 小群换了群主、管理员，或者锁定、解锁
+      const { ownerId, adminIds, managePolicy } = event.data
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, ownerId, adminIds, managePolicy }))
+      return
+    }
     case 'presence.changed':
       queryClient.setQueryData<PresenceMap>(presenceKey, (presence) => {
         if (!presence) return presence

@@ -72,6 +72,10 @@ function backend(chat: Conversation) {
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) return { status: 200, body: people }
     if (u.pathname === '/api/users') return { status: 200, body: [] }
     if (url === '/api/chats/g1/icon' && method === 'DELETE') return { status: 204 }
+    if (url === '/api/chats/g1/admins/u2' && method === 'PUT') return { status: 200, body: { ...chat, adminIds: ['u2'] } }
+    if (url === '/api/chats/g1' && method === 'PATCH') return { status: 200, body: { ...chat, managePolicy: 'admins' } }
+    if (url === '/api/chats/g1' && method === 'DELETE') return { status: 204 }
+    if (url === '/api/conversations/g1/members/u3' && method === 'DELETE') return { status: 204 }
     if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
     return { status: 404, body: { code: 'unknown' } }
@@ -158,5 +162,76 @@ describe('group chat header', () => {
     )
     await waitFor(() => expect(within(info).queryByRole('button', { name: '移除' })).not.toBeInTheDocument())
     expect(within(info).getByRole('button', { name: '上传图标' })).toBeInTheDocument()
+  })
+})
+
+describe('group owner and admins', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const calls = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], method: string, path: string) =>
+    fetchMock.mock.calls.filter(([url, init]) => String(url) === path && (init as RequestInit | undefined)?.method === method)
+
+  async function openInfo() {
+    fireEvent.click(await screen.findByRole('button', { name: '项目组' }))
+    return screen.findByRole('dialog', { name: '群信息' })
+  }
+
+  it('owner: sees badges, makes an admin, removes a member, locks and dissolves', async () => {
+    const { fetchMock, router } = renderAt('/chat/c/g1', backend(group({ ownerId: 'u1', adminIds: [], managePolicy: 'everyone' })))
+    const info = await openInfo()
+    expect(within(info).getByText('群主')).toBeInTheDocument()
+
+    fireEvent.click(within(info).getByRole('button', { name: '管理 王芳' }))
+    fireEvent.click(within(info).getByRole('button', { name: '设为管理员' }))
+    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/chats/g1/admins/u2')).toHaveLength(1))
+    expect(await within(info).findByText('管理员')).toBeInTheDocument()
+
+    fireEvent.click(within(info).getByRole('button', { name: '管理 李明' }))
+    fireEvent.click(within(info).getByRole('button', { name: '移出群' }))
+    await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/conversations/g1/members/u3')).toHaveLength(1))
+
+    fireEvent.click(within(info).getByRole('switch', { name: /只有群主和管理员/ }))
+    await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/chats/g1')).toHaveLength(1))
+    expect(JSON.parse(calls(fetchMock, 'PATCH', '/api/chats/g1')[0][1]!.body as string)).toEqual({ managePolicy: 'admins' })
+
+    fireEvent.click(within(info).getByRole('button', { name: '解散群组' }))
+    const confirm = await screen.findByRole('dialog', { name: '解散这个群？' })
+    fireEvent.click(within(confirm).getByRole('button', { name: '解散' }))
+    await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/chats/g1')).toHaveLength(1))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+  })
+
+  it('plain member of a locked group: can only look, no add people, no manage buttons', async () => {
+    renderAt('/chat/c/g1', backend(group({ ownerId: 'u2', adminIds: ['u3'], managePolicy: 'admins' })))
+    const info = await openInfo()
+    expect(within(info).getByText('群主')).toBeInTheDocument()
+    expect(within(info).getByText('管理员')).toBeInTheDocument()
+    expect(within(info).getByText('这个群只有群主和管理员能改群名、群图标和拉人。')).toBeInTheDocument()
+    expect(within(info).queryByRole('button', { name: '添加人员' })).not.toBeInTheDocument()
+    expect(within(info).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
+    expect(within(info).queryByRole('button', { name: /^管理 / })).not.toBeInTheDocument()
+    expect(within(info).queryByRole('switch')).not.toBeInTheDocument()
+    expect(within(info).queryByRole('button', { name: '解散群组' })).not.toBeInTheDocument()
+  })
+
+  it('admin: can remove plain members only, not the owner or other admins', async () => {
+    renderAt('/chat/c/g1', backend(group({ memberIds: ['u1', 'u2', 'u3'], ownerId: 'u2', adminIds: ['u1'] })))
+    const info = await openInfo()
+    expect(within(info).queryByRole('button', { name: '管理 王芳' })).not.toBeInTheDocument()
+    fireEvent.click(within(info).getByRole('button', { name: '管理 李明' }))
+    expect(within(info).getByRole('button', { name: '移出群' })).toBeInTheDocument()
+    expect(within(info).queryByRole('button', { name: '设为管理员' })).not.toBeInTheDocument()
+    expect(within(info).queryByRole('button', { name: '转让群主' })).not.toBeInTheDocument()
+  })
+
+  it('owner leaving is told who takes over', async () => {
+    renderAt('/chat/c/g1', backend(group({ ownerId: 'u1', adminIds: ['u3'] })))
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '退出' }))
+    expect(await screen.findByText('你是群主，退出后群主会交给 李明。')).toBeInTheDocument()
   })
 })

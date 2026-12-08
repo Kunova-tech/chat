@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useColleagues } from '../api/users'
 import type { Person } from '../api/types'
@@ -22,6 +22,12 @@ interface Props {
   /** 已经在里面的人，不让再选 */
   exclude?: ReadonlySet<string>
   submitLabel: (count: number) => string
+  /** 搜索框上面再放的东西（新建群组的群名框） */
+  header?: ReactNode
+  /** 除了人数够，还要满足这个才能提交（比如群名填了），默认 true */
+  ready?: boolean
+  /** 说明下面的一个小链接（新聊天里的「新建群组」） */
+  aside?: ReactNode
   busy: boolean
   error: unknown
   /** 选好了；成功以后由调用的地方关掉弹窗 */
@@ -34,7 +40,8 @@ interface Props {
  * 开私聊、建小群、往小群里加人、管理员往团队里加人都用它
  */
 export function PickColleaguesDialog(props: Props) {
-  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, busy, error, onSubmit, onClose } = props
+  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, header, ready = true, aside, busy, error, onSubmit, onClose } =
+    props
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   // 选中的人记下整条资料：换了搜索词他不在列表里了，上面还能显示他
@@ -68,18 +75,20 @@ export function PickColleaguesDialog(props: Props) {
           <Button variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => onSubmit(picked.map((p) => p.id))} disabled={picked.length < min} busy={busy}>
+          <Button onClick={() => onSubmit(picked.map((p) => p.id))} disabled={picked.length < min || !ready} busy={busy}>
             {submitLabel(picked.length)}
           </Button>
         </>
       }
     >
       <p className="dialog-text">{lead}</p>
+      {aside}
+      {header}
       <TextField
         label={t('chat.searchColleagues')}
         type="search"
         value={query}
-        autoFocus
+        autoFocus={!header}
         maxLength={100}
         onChange={(e) => setQuery(e.target.value)}
       />

@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.ChannelEvents;
 import app.chat.conversation.internal.ConversationDtos.IconChanged;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -66,7 +68,7 @@ class GroupIconService {
      * 一小时换太多次：429。成功后给所有成员推 conversation.icon。
      */
     String upload(UUID conversationId, UUID userId, MultipartFile file) {
-        requireGroup(conversationId, userId);
+        requireIconEditor(conversationId, userId);
         long wait = limiter.acquire("groupicon:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
@@ -90,7 +92,7 @@ class GroupIconService {
 
     /** 删掉群图标，退回成员头像拼起来的样子。本来就没有也算成功。 */
     void delete(UUID conversationId, UUID userId) {
-        requireGroup(conversationId, userId);
+        requireIconEditor(conversationId, userId);
         tx.executeWithoutResult(status -> replace(conversationId, userId, null));
         log.info("group_icon.deleted conversation={}", conversationId);
     }
@@ -115,10 +117,25 @@ class GroupIconService {
     // ---- 内部 ----
 
     /** 不是成员 404；不是小群 400 not_a_group。 */
-    private void requireGroup(UUID conversationId, UUID userId) {
+    private ConversationRepository.ConversationRow requireGroup(UUID conversationId, UUID userId) {
         var row = conversations.requireMember(conversationId, userId);
         if (!"group".equals(row.type())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_group", "Only group chats have an icon");
+        }
+        return row;
+    }
+
+    /** 换、删图标：群锁定了只有群主和管理员能做（403）。 */
+    private void requireIconEditor(UUID conversationId, UUID userId) {
+        ConversationService.requireGroupEditor(requireGroup(conversationId, userId), userId);
+    }
+
+    /** 群解散：图标文件在事务提交后删掉。 */
+    @EventListener
+    void on(ChannelEvents.ChatDeleted event) {
+        var key = rows.iconKey(event.conversationId());
+        if (key != null) {
+            deleteAfterCommit(key);
         }
     }
 

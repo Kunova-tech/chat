@@ -8,6 +8,7 @@ import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.MembersChanged;
 import app.chat.conversation.internal.ConversationDtos.PinnedMessage;
+import app.chat.conversation.internal.ConversationDtos.SystemEvent;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
@@ -39,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 class ConversationService implements ChannelPosting {
 
     static final int MAX_GROUP_OTHERS = 8;
+    /** 一个小群（群组）最多几个人，拉人超过就 409 group_full */
+    static final int MAX_GROUP_MEMBERS = 200;
 
     private final ConversationRepository conversations;
     private final TeamMembership teams;
@@ -61,6 +64,13 @@ class ConversationService implements ChannelPosting {
     }
 
     record OpenResult(Conversation conversation, boolean created) {
+    }
+
+    /**
+     * 小群里要留一条系统消息（有人拉人进来、有人退出）。会话模块内部事件：MessageService 在同一个事务里同步写，
+     * 这里不直接调 MessageService（它依赖本类，会成环）。
+     */
+    record GroupLine(UUID conversationId, UUID senderId, ConversationDtos.SystemEvent event) {
     }
 
     List<Conversation> list(UUID teamId, UUID userId) {
@@ -332,6 +342,31 @@ class ConversationService implements ChannelPosting {
         return new OpenResult(get(id, userId), true);
     }
 
+    /**
+     * 新建群组：有群名，总是新建（同样的人也可以有好几个群，各聊各的事）。
+     * 群名去掉首尾空格后不能是空的；其他人同样必须是在职同事。
+     */
+    @Transactional
+    Conversation createGroup(UUID userId, String name, Collection<UUID> userIds) {
+        var cleanName = name == null ? "" : name.strip();
+        if (cleanName.isEmpty()) {
+            throw ApiException.invalidField("name", "blank", "A group needs a name");
+        }
+        var others = new LinkedHashSet<>(userIds);
+        others.remove(userId);
+        if (others.isEmpty()) {
+            throw ApiException.invalidField("userIds", "length", "Pick at least 1 other person");
+        }
+        requireActiveColleagues(others);
+        var everyone = new LinkedHashSet<UUID>();
+        everyone.add(userId);
+        everyone.addAll(others);
+        var id = conversations.createNamedGroup(cleanName, userId);
+        everyone.forEach(member -> conversations.addMember(id, null, member));
+        announceAdded(id, everyone);
+        return get(id, userId);
+    }
+
     @Transactional
     Conversation join(UUID conversationId, UUID userId) {
         var row = conversations.find(conversationId, userId).orElseThrow(ConversationService::notFound);
@@ -356,16 +391,180 @@ class ConversationService implements ChannelPosting {
         return get(conversationId, userId);
     }
 
-    /** 自己退出。标准频道（团队全员都在）和私聊退不了。 */
+    /**
+     * 自己退出。标准频道（团队全员都在）和私聊退不了。
+     * 群主退群：群主自动转给最早进群的管理员，没有管理员就给最早进群的成员（都优先在职的），群里留两行提示。
+     */
     @Transactional
     void leave(UUID conversationId, UUID userId) {
         var row = requireMember(conversationId, userId);
         if ((row.isChannel() && !row.isPrivate()) || "dm".equals(row.type())) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "Standard channels and DMs can't be left");
         }
+        if (row.isGroup()) {
+            row = lockedGroup(conversationId, userId);
+        }
         conversations.removeMember(conversationId, userId);
         conversations.clearMemberKey(conversationId);
         announceRemoved(conversationId, userId);
+        if (row.isGroup()) {
+            events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.groupMemberLeft()));
+            if (userId.equals(row.ownerId())) {
+                var next = pickNextOwner(conversationId);
+                conversations.setOwner(conversationId, next);
+                if (next != null) {
+                    conversations.setGroupAdmin(conversationId, next, false);
+                    events.publishEvent(new GroupLine(conversationId, userId,
+                        SystemEvent.member("group_owner_changed", next)));
+                }
+                pushGroup(conversationId);
+            }
+        }
+    }
+
+    /** 群主走了以后接手的人：管理员优先，再按进群早晚，在职的优先；群里没人了是 null。 */
+    private UUID pickNextOwner(UUID conversationId) {
+        var candidates = conversations.ownerCandidates(conversationId);
+        var active = users.activeUserIds();
+        return candidates.stream().filter(active::contains).findFirst()
+            .orElse(candidates.isEmpty() ? null : candidates.get(0));
+    }
+
+    // ---- 群组：群主、管理员、踢人、转让、锁定、解散 ----
+
+    /**
+     * 把人移出小群。群主能移任何人，管理员只能移普通成员（不能移群主和别的管理员）：不然 403。
+     * 移的是自己就是退群。本来就不在群里的什么都不做。
+     */
+    private void removeFromGroup(UUID conversationId, UUID userId, UUID targetId) {
+        if (targetId.equals(userId)) {
+            leave(conversationId, userId);
+            return;
+        }
+        var row = lockedGroup(conversationId, userId);
+        requireGroupManager(row, userId);
+        if (targetId.equals(row.ownerId()) || (row.adminIds().contains(targetId) && !userId.equals(row.ownerId()))) {
+            throw ApiException.forbidden();
+        }
+        if (conversations.removeMember(conversationId, targetId)) {
+            conversations.clearMemberKey(conversationId);
+            announceRemoved(conversationId, targetId);
+            events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.member("group_member_removed", targetId)));
+            if (row.adminIds().contains(targetId)) {
+                pushGroup(conversationId);
+            }
+        }
+    }
+
+    /** 设、取消群管理员：只有群主（不然 403）。对方得在群里（400 not_group_member），群主自己不用设。没变化什么都不做。 */
+    @Transactional
+    Conversation setGroupAdmin(UUID conversationId, UUID userId, UUID targetId, boolean admin) {
+        var row = lockedGroup(conversationId, userId);
+        requireGroupOwner(row, userId);
+        if (!conversations.memberIds(conversationId).contains(targetId)) {
+            throw notGroupMember();
+        }
+        if (targetId.equals(row.ownerId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "is_owner", "The owner already manages the group");
+        }
+        if (conversations.setGroupAdmin(conversationId, targetId, admin)) {
+            events.publishEvent(new GroupLine(conversationId, userId,
+                SystemEvent.member(admin ? "group_admin_added" : "group_admin_removed", targetId)));
+            pushGroup(conversationId);
+        }
+        return get(conversationId, userId);
+    }
+
+    /** 转让群主：只有群主（403）。对方得是群里的在职同事（400）；原群主变成管理员。转给自己什么都不做。 */
+    @Transactional
+    Conversation transferOwner(UUID conversationId, UUID userId, UUID targetId) {
+        var row = lockedGroup(conversationId, userId);
+        requireGroupOwner(row, userId);
+        if (targetId.equals(userId)) {
+            return get(conversationId, userId);
+        }
+        if (!conversations.memberIds(conversationId).contains(targetId)) {
+            throw notGroupMember();
+        }
+        requireActiveColleagues(List.of(targetId));
+        conversations.setOwner(conversationId, targetId);
+        conversations.setGroupAdmin(conversationId, targetId, false);
+        conversations.setGroupAdmin(conversationId, userId, true);
+        events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.member("group_owner_changed", targetId)));
+        pushGroup(conversationId);
+        return get(conversationId, userId);
+    }
+
+    /** 锁定、解锁「只有群主和管理员能改群名、图标、拉人」：群主和管理员才能改（403）。没变化什么都不做。 */
+    @Transactional
+    Conversation setManagePolicy(UUID conversationId, UUID userId, String policy) {
+        var row = lockedGroup(conversationId, userId);
+        requireGroupManager(row, userId);
+        if (!policy.equals(row.managePolicy())) {
+            conversations.setManagePolicy(conversationId, policy);
+            events.publishEvent(new GroupLine(conversationId, userId,
+                new SystemEvent("admins".equals(policy) ? "group_locked" : "group_unlocked", null)));
+            pushGroup(conversationId);
+        }
+        return get(conversationId, userId);
+    }
+
+    /**
+     * 解散群：只有群主（403）。消息、文件、群图标一起删，删了找不回来。删之前给群里所有人推 conversation.removed
+     * （提交后才送出去），文件模块和群图标记下要删的文件。
+     */
+    @Transactional
+    void dissolveGroup(UUID conversationId, UUID userId) {
+        var row = lockedGroup(conversationId, userId);
+        requireGroupOwner(row, userId);
+        var members = conversations.memberIds(conversationId);
+        events.publishEvent(new ChannelEvents.ChatDeleted(conversationId));
+        pusher.push(members, RealtimeEvent.of("conversation.removed", conversationId, null, Map.of()));
+        conversations.delete(conversationId);
+    }
+
+    /** 小群的群主、管理员、锁定设置变了：推给群里所有人 conversation.group。 */
+    private void pushGroup(UUID conversationId) {
+        var members = conversations.memberIds(conversationId);
+        if (members.isEmpty()) {
+            return;
+        }
+        conversations.find(conversationId, members.get(0)).ifPresent(row ->
+            pusher.push(members, RealtimeEvent.of("conversation.group", conversationId, null,
+                new ConversationDtos.GroupRolesChanged(row.ownerId(), row.adminIds(), row.managePolicy()))));
+    }
+
+    /** 是成员（不然 404）、是小群（不然 400 not_a_group），锁住会话行后再读一次（避免同时转让、踢人打架）。 */
+    private ConversationRow lockedGroup(UUID conversationId, UUID userId) {
+        var row = requireMember(conversationId, userId);
+        if (!row.isGroup()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_group", "Only group chats have owners and admins");
+        }
+        conversations.lock(conversationId);
+        return requireMember(conversationId, userId);
+    }
+
+    private static void requireGroupOwner(ConversationRow row, UUID userId) {
+        if (!userId.equals(row.ownerId())) {
+            throw ApiException.forbidden();
+        }
+    }
+
+    private static void requireGroupManager(ConversationRow row, UUID userId) {
+        if (!row.isGroupManager(userId)) {
+            throw ApiException.forbidden();
+        }
+    }
+
+    /** 改群名、群图标、拉人：群锁定了（managePolicy = admins）只有群主和管理员能做，不然 403。 */
+    static void requireGroupEditor(ConversationRow row, UUID userId) {
+        if (row.isGroup() && "admins".equals(row.managePolicy()) && !row.isGroupManager(userId)) {
+            throw ApiException.forbidden();
+        }
+    }
+
+    private static ApiException notGroupMember() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "not_group_member", "That person is not in this group");
     }
 
     /**
@@ -382,6 +581,13 @@ class ConversationService implements ChannelPosting {
         }
         var wanted = new LinkedHashSet<>(userIds);
         requireActiveColleagues(wanted);
+        if (row.isGroup()) {
+            requireGroupEditor(row, userId);
+            var current = conversations.memberIds(conversationId);
+            if (current.size() + wanted.stream().filter(id -> !current.contains(id)).count() > MAX_GROUP_MEMBERS) {
+                throw new ApiException(HttpStatus.CONFLICT, "group_full", "A group has at most 200 people");
+            }
+        }
         if (row.isChannel()) {
             if (!row.isDefault()) {
                 requireStandardUntouched(row);
@@ -397,6 +603,9 @@ class ConversationService implements ChannelPosting {
             conversations.clearMemberKey(conversationId);
             announceAdded(conversationId, added);
             announceMembers(conversationId, added);
+            if (row.isGroup()) {
+                events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.groupMembersAdded(added)));
+            }
         }
         return get(conversationId, userId);
     }
@@ -404,11 +613,15 @@ class ConversationService implements ChannelPosting {
     /**
      * 把人移出私密频道（能管这个频道的人才行）。移的是自己就等于退出。
      * 默认频道是团队全员：在这里移人就是移出团队（和所有频道），只有负责人能做，不能移自己。
-     * 别的标准频道不能单独移人；小群不支持踢人。本来就不在里面的什么都不做。
+     * 别的标准频道不能单独移人；小群见 {@link #removeFromGroup}。本来就不在里面的什么都不做。
      */
     @Transactional
     void removeMember(UUID conversationId, UUID userId, UUID targetId) {
         var row = requireMember(conversationId, userId);
+        if (row.isGroup()) {
+            removeFromGroup(conversationId, userId, targetId);
+            return;
+        }
         if (!row.isChannel()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only private channel members can be removed");
         }

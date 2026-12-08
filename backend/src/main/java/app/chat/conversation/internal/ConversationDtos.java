@@ -33,6 +33,11 @@ final class ConversationDtos {
     record DirectRequest(@NotEmpty @Size(max = 8) List<@NotNull UUID> userIds) {
     }
 
+    /** 新建群组：一定要有群名，同样的人也能建多个（不按成员去重）。userIds 是除了自己以外的人 */
+    record CreateGroupRequest(@NotBlank @Size(max = 64) String name,
+                              @NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
+    }
+
     record AddMembersRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
     }
 
@@ -110,21 +115,26 @@ final class ConversationDtos {
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
                         List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
-                        List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy) {
+                        List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy,
+                        UUID ownerId, List<UUID> adminIds, String managePolicy) {
 
-        /** pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出） */
+        /**
+         * pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出）。
+         * ownerId（群主）、adminIds（群管理员）只对小群有意义，私聊和频道是 null 和空列表；managePolicy 私聊和频道总是 everyone
+         */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
-                GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy());
+                GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy(),
+                row.ownerId(), row.adminIds(), row.managePolicy());
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
-                recentPosition, pins, iconUrl, createdBy);
+                recentPosition, pins, iconUrl, createdBy, ownerId, adminIds, managePolicy);
         }
     }
 
@@ -228,8 +238,13 @@ final class ConversationDtos {
      * topic_changed（改了频道说明，不带内容）、post_policy_changed（开关公告模式，postPolicy 是新的值）。
      * member_joined / member_left（有人加入或离开团队，写在默认频道里，userId 是那个人）。
      * message_pinned / message_unpinned（置顶、取消置顶，发送人是操作的人，messageId 是那条消息）。
-     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 才有；
-     * messageId 只有 message_pinned / message_unpinned 才有。
+     * group_members_added（有人把别人拉进小群，发送人是拉人的人，userIds 是被拉进来的人）、
+     * group_member_left（有人退出小群，发送人是退出的人）。
+     * 下面这些发送人都是操作的人，userId 是被操作的人：group_member_removed（被移出群）、group_owner_changed（成了新群主，
+     * 群主退群自动转让时发送人是退群的人）、group_admin_added / group_admin_removed（设为、取消群管理员）。
+     * group_locked / group_unlocked（打开、关闭「只有群主和管理员能改群名、图标、拉人」，不带内容）。
+     * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 和上面那几种 group_* 才有；
+     * messageId 只有 message_pinned / message_unpinned 才有；userIds 只有 group_members_added 才有。
      */
     record SystemEvent(String type, String name,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -237,23 +252,45 @@ final class ConversationDtos {
                        @JsonInclude(JsonInclude.Include.NON_NULL)
                        UUID userId,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
-                       UUID messageId) {
+                       UUID messageId,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       List<UUID> userIds) {
 
         SystemEvent(String type, String name) {
-            this(type, name, null, null, null);
+            this(type, name, null, null, null, null);
         }
 
         SystemEvent(String type, String name, String postPolicy) {
-            this(type, name, postPolicy, null, null);
+            this(type, name, postPolicy, null, null, null);
         }
 
         static SystemEvent member(String type, UUID userId) {
-            return new SystemEvent(type, null, null, userId, null);
+            return new SystemEvent(type, null, null, userId, null, null);
         }
 
         static SystemEvent pin(String type, UUID messageId) {
-            return new SystemEvent(type, null, null, null, messageId);
+            return new SystemEvent(type, null, null, null, messageId, null);
         }
+
+        static SystemEvent groupMembersAdded(List<UUID> userIds) {
+            return new SystemEvent("group_members_added", null, null, null, null, List.copyOf(userIds));
+        }
+
+        static SystemEvent groupMemberLeft() {
+            return new SystemEvent("group_member_left", null);
+        }
+    }
+
+    /** 设群主：PUT /api/chats/{id}/owner */
+    record OwnerRequest(@NotNull UUID userId) {
+    }
+
+    /** 改群设置：PATCH /api/chats/{id}。managePolicy：everyone 群里所有人能改群名、图标、拉人；admins 只有群主和管理员 */
+    record GroupSettingsRequest(@NotNull @Pattern(regexp = "everyone|admins") String managePolicy) {
+    }
+
+    /** conversation.group 事件：小群的群主、管理员、锁定设置变了 */
+    record GroupRolesChanged(UUID ownerId, List<UUID> adminIds, String managePolicy) {
     }
 
     /** name 为空或只有空格就是清除名字 */
