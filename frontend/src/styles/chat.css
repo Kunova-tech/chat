@@ -2129,6 +2129,11 @@
   margin: 0;
 }
 
+/* 四个按钮（关闭、建群聊、语音通话、发消息）手机上一行放不下时换行，不挤出弹窗 */
+.person-card-actions {
+  flex-wrap: wrap;
+}
+
 .person-card-fact a {
   min-width: 0;
   color: inherit;
