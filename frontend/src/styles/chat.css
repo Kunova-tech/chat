@@ -53,6 +53,14 @@
   font-weight: 500;
 }
 
+.convo-item.is-chat {
+  height: 48px;
+}
+
+.convo-item.is-chat .convo-icon {
+  width: 28px;
+}
+
 .convo-item:hover {
   text-decoration: none;
   color: var(--mist);
@@ -113,6 +121,7 @@
 /* 一行省略号来自 .name-clip */
 .convo-name {
   flex: 1;
+  min-width: 0;
 }
 
 .convo-badge {

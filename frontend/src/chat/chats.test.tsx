@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Me, Member, SearchHit, Team } from '../api/types'
 import i18n from '../i18n'
@@ -128,6 +128,31 @@ describe('company chats', () => {
     expect(await screen.findByRole('heading', { name: '聊天' })).toBeInTheDocument()
     expect(await screen.findByText('还没有聊天。点「新聊天」找同事聊天。')).toBeInTheDocument()
     expect(screen.queryByText(/创建团队/)).not.toBeInTheDocument()
+  })
+
+  it('desktop chat rows show the last message time, unread ones in the accent style; channels have no time', async () => {
+    const at = new Date(2020, 2, 4, 10, 30).toISOString()
+    const { handler } = backend({
+      teams: [team()],
+      chats: [
+        conversation({ id: 'd1', lastSeq: 3, lastReadSeq: 1, unreadCount: 2, lastMessageAt: at }),
+        conversation({ id: 'd2', memberIds: ['u1', 'u3'], lastMessageAt: null }),
+      ],
+      channels: [{ ...general, lastMessageAt: at }],
+      members: [member('u1'), member('u2')],
+    })
+    renderAt('/chat', handler)
+    const row = (await screen.findByText('王芳')).closest('.convo-item')!
+    expect(row).toHaveClass('is-chat', 'is-unread')
+    expect(row.querySelector('.convo-time')).toHaveTextContent('2020/3/4')
+    expect(row.querySelector('.convo-side .convo-badge')).toHaveTextContent('2')
+    expect((await screen.findByText('李娜')).closest('.convo-item')!.querySelector('.convo-time')).toBeNull()
+    cleanup()
+
+    renderAt('/t/t1/c/c1', handler)
+    const channel = (await screen.findAllByText('General'))[0].closest('.convo-item')!
+    expect(channel).not.toHaveClass('is-chat')
+    expect(channel.querySelector('.convo-time')).toBeNull()
   })
 
   it('railShowsUnread: chats and each team tile carry their own count, muted ones left out', async () => {

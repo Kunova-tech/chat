@@ -411,13 +411,14 @@
 }
 
 /* 聊天列表（手机）：一行 60px，36px 头像，右边上面是时间、下面是未读和各种标记 */
-.app-mobile .chat-home-mobile .convo-item {
+.app-mobile .chat-home-mobile .convo-item,
+.app-mobile .chat-home-mobile .convo-item.is-chat {
   height: 60px;
   gap: 12px;
   padding: 0 10px 0 6px;
 }
 
-.app-mobile .chat-home-mobile .convo-icon {
+.app-mobile .chat-home-mobile .convo-item .convo-icon {
   width: 36px;
 }
 
@@ -455,6 +456,11 @@
   align-items: center;
   gap: 6px;
   min-height: 20px;
+}
+
+/* 没有未读、@、置顶这些标记时不占第二行：时间和名字对齐在中间 */
+.convo-marks:empty {
+  display: none;
 }
 
 /* 团队页里的频道：行高稍微大一点 */

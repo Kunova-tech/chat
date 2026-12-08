@@ -702,7 +702,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
 }
 
 const rowClass = (c: Conversation) =>
-  `convo-item${c.unreadCount > 0 ? ' is-unread' : ''}${c.mentionCount > 0 ? ' needs-you' : ''}${c.notifyLevel === 'none' ? ' is-muted' : ''}`
+  `convo-item${c.type !== 'channel' ? ' is-chat' : ''}${c.unreadCount > 0 ? ' is-unread' : ''}${c.mentionCount > 0 ? ' needs-you' : ''}${c.notifyLevel === 'none' ? ' is-muted' : ''}`
 
 /** 一项里面的东西：图标或头像（私聊带在线状态点）、名字、通话中、免打扰、@、未读数 */
 function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
@@ -719,9 +719,9 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
   const needsYou = c.mentionCount > 0
   const others = othersIn(c, me.id)
   const muted = c.notifyLevel === 'none'
-  // 手机上的聊天（私聊、小群）：头像 36px，右边上面是最后一条消息的时间，下面是各种标记；频道只是行高大一点
-  const phoneChat = mobile && c.type !== 'channel'
-  const time = phoneChat && c.lastMessageAt ? formatListTime(c.lastMessageAt, i18n.language, t('chat.yesterday')) : ''
+  // 聊天（私聊、小群）：右边上面是最后一条消息的时间，下面是各种标记；手机头像 36px，电脑 28px；频道没有时间
+  const isChat = c.type !== 'channel'
+  const time = isChat && c.lastMessageAt ? formatListTime(c.lastMessageAt, i18n.language, t('chat.yesterday')) : ''
   const marks = (
     <>
       {inCall && (
@@ -761,7 +761,7 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
           c.isPrivate ? <LockIcon /> : <HashIcon />
         ) : (
           <span className="convo-avatar">
-            <Avatar name={title} seed={others[0] ?? c.id} size={phoneChat ? 36 : 24} src={conversationAvatar(c, members, me.id)} />
+            <Avatar name={title} seed={others[0] ?? c.id} size={mobile ? 36 : 28} src={conversationAvatar(c, members, me.id)} />
             {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
           </span>
         )}
@@ -770,7 +770,7 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
         {title}
         {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
       </span>
-      {phoneChat ? (
+      {isChat ? (
         <span className="convo-side">
           {time && <span className="convo-time">{time}</span>}
           <span className="convo-marks">{marks}</span>

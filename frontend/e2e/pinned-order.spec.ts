@@ -132,7 +132,7 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   const pinnedB = pinnedList.filter({ hasText: nameB })
   const pinnedA = pinnedList.filter({ hasText: nameA })
   await dragTo(page, recentList.filter({ hasText: nameC }), pinnedA, 'top', async () => {
-    await expect(pinnedA).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, 3\d\)$/)
+    await expect(pinnedA).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, 4\d\)$/)
     await expect(pinnedB).toHaveCSS('transform', 'none')
     await page.waitForTimeout(200)
     await shot(page, 'pin-drag-make-room')
