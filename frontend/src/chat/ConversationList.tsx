@@ -26,7 +26,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink } from 'react-router'
+import { NavLink, useMatch } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
 import { conversationPath, useConversations, usePresenceOf } from '../api/conversations'
@@ -40,7 +40,7 @@ import { useCachedActiveCall } from '../api/calls'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
-import { canCreateChannel, CHAT_FILTERS, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
+import { canCreateChannel, CHAT_FILTERS, clearedAway, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
 import { NewChatDialog, NewGroupDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { landingOn } from './dropPlacement'
@@ -151,7 +151,8 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   const [filter, setFilter] = useState<ChatFilter>('all')
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
-  const all = chats.data ?? []
+  const openId = useMatch('/chat/c/:id')?.params.id
+  const all = (chats.data ?? []).filter((c) => c.id === openId || !clearedAway(c))
   const shown = mobile ? all.filter(CHAT_FILTERS[filter]) : all
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)
   // 手动排过「最近」（随便哪个聊天有位置）就按排的顺序，没排过按时间

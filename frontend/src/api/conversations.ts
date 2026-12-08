@@ -268,6 +268,29 @@ export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId
 
 export const recallMessage = (messageId: string) => del<Message>(`/api/messages/${messageId}`)
 
+/** 一条消息的一版正文。writtenAt：这一版写下的时间（原文是发送时间，之后是那次编辑的时间） */
+export interface EditVersion {
+  body: string
+  writtenAt: string
+}
+
+/** 编辑记录：versions 第一个是现在的内容，越往后越早；complete 为 false 时最早的版本没存（功能上线前改的） */
+export interface EditHistory {
+  messageId: string
+  versions: EditVersion[]
+  complete: boolean
+}
+
+/** 编辑记录：消息每次改了（updatedSeq 变了）重新拉 */
+export function useEditHistory(message: Message, enabled: boolean) {
+  return useQuery({
+    queryKey: ['edits', message.id, message.updatedSeq],
+    queryFn: () => api<EditHistory>(`/api/messages/${message.id}/edits`),
+    enabled,
+    retry: false,
+  })
+}
+
 /** 只对自己删除几条消息（同一个会话里，最多 100 条）：别人照常看得到 */
 export const hideMessages = (messageIds: string[]) => post<void>('/api/messages/hide', { messageIds })
 

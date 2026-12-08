@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -191,7 +192,28 @@ class MessageRepository {
             .param("id", id).param("body", body).param("all", mentionsAll).param("seq", seq).update();
     }
 
-    /** 撤回：只清空正文（和贴纸），留下这一行，seq 不会空出来。 */
+    /** 编辑前存下旧的一版正文（V40）。writtenAt：这一版写下的时间（原文是发送时间，之后是那次编辑的时间） */
+    void saveVersion(UUID messageId, String body, Instant writtenAt) {
+        jdbc.sql("INSERT INTO message_edits (message_id, body, written_at) VALUES (:id, :body, :at)")
+            .param("id", messageId).param("body", body).param("at", writtenAt.atOffset(ZoneOffset.UTC)).update();
+    }
+
+    /** 存下的旧版本，新的在前 */
+    List<ConversationDtos.EditVersion> versions(UUID messageId) {
+        return jdbc.sql("SELECT body, written_at FROM message_edits WHERE message_id = :id ORDER BY id DESC")
+            .param("id", messageId)
+            .query((rs, n) -> new ConversationDtos.EditVersion(rs.getString("body"), instant(rs, "written_at")))
+            .list();
+    }
+
+    /** viewer 看得到这条消息吗：没有自己删掉，也不在清空的范围里（V39） */
+    boolean visibleTo(UUID messageId, UUID viewer, long cleared) {
+        return jdbc.sql("SELECT count(*) FROM messages WHERE id = :id" + VISIBLE)
+            .param("id", messageId).param("viewer", viewer).param("cleared", cleared)
+            .query(Long.class).single() > 0;
+    }
+
+    /** 撤回：只清空正文（和贴纸），留下这一行，seq 不会空出来。编辑记录一起删掉。 */
     void markDeleted(UUID id, long seq) {
         jdbc.sql("""
                 UPDATE messages SET body = '', sticker = NULL, mentions_all = false, deleted_at = now(),
@@ -201,6 +223,7 @@ class MessageRepository {
             .param("id", id).param("seq", seq).update();
         jdbc.sql("DELETE FROM message_reactions WHERE message_id = :id").param("id", id).update();
         jdbc.sql("DELETE FROM mentions WHERE message_id = :id").param("id", id).update();
+        jdbc.sql("DELETE FROM message_edits WHERE message_id = :id").param("id", id).update();
     }
 
     void setUpdatedSeq(UUID id, long seq) {

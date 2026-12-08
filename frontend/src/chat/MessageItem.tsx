@@ -1,13 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type HTMLAttributes,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from 'react'
+import { useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { type Conversation, type Message, type ReplyPreview, type SystemEvent } from '../api/types'
@@ -16,10 +7,11 @@ import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
-import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ReplyIcon } from '../ui/icons'
-import { editedTime, fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
+import { EditHistoryDialog } from './EditHistoryDialog'
+import { startEdit, useEditDraft } from './editDraft'
+import { editedTime, fullTime, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
@@ -31,7 +23,7 @@ import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
 import { EmojiText } from './EmojiImg'
-import { edit, toggleReaction } from './sync'
+import { toggleReaction } from './sync'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
@@ -60,6 +52,8 @@ interface BubbleProps {
   /** 贴纸消息（也是 bare，引用和「转发自」照样显示在贴纸上面） */
   sticker?: boolean
   mentioned?: boolean
+  /** 正在底部输入框里编辑这条 */
+  editing?: boolean
   active?: boolean
   onTap?: () => void
   /** 点别人的头像和名字（自己的不传） */
@@ -71,9 +65,9 @@ interface BubbleProps {
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, sticker, mentioned, active, onTap, onProfile, bodyProps } = props
+  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps } = props
   const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
-    mentioned && 'is-mentioned', active && 'is-active']
+    mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
       {!mine && (
@@ -309,7 +303,9 @@ export function MessageItem({
   const me = useMe().data!
   const mine = m.senderId === me.id
   const deleted = m.deletedAt !== null
-  const [editing, setEditing] = useState(false)
+  // 正在底部输入框里编辑这条：气泡加个框，下面写「正在编辑」
+  const editing = useEditDraft((s) => s.byConversation[m.conversationId]?.id === m.id)
+  const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
   const [sheet, setSheet] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -319,7 +315,7 @@ export function MessageItem({
   const author = displayName(members, m.senderId, t)
   // 手机宽度：没有鼠标悬停，长按消息弹底部面板
   const phone = useMediaQuery(MOBILE)
-  const press = useLongPress(() => setSheet(true), phone && !editing && !deleted)
+  const press = useLongPress(() => setSheet(true), phone && !deleted)
 
   const run = async (action: () => Promise<void>) => {
     setError(null)
@@ -366,7 +362,7 @@ export function MessageItem({
     )
   }
 
-  const tools = editing ? null : (
+  const tools = (
     <MessageActions
       message={m}
       meId={me.id}
@@ -376,13 +372,16 @@ export function MessageItem({
       sheetOpen={sheet}
       onSheetClose={() => setSheet(false)}
       onReact={react}
-      onEdit={() => setEditing(true)}
+      onEdit={() => startEdit(m)}
       onDelete={() => setConfirmDelete(true)}
+      onHistory={() => setHistory('open')}
     />
   )
+  const editedLabel = m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : ''
 
   const below = (
     <>
+      {editing && <p className="msg-editing-note">{t('chat.editingThis')}</p>}
       {m.reactions.length > 0 && (
         <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
       )}
@@ -413,119 +412,38 @@ export function MessageItem({
         tools={tools}
         below={below}
         mentioned={mentionsMe(m, me.id)}
-        bare={!editing && m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
+        editing={editing}
+        bare={m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
         sticker={!!m.sticker}
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? press : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
       >
-        {editing ? (
-          <EditBox
-            message={m}
-            onDone={() => setEditing(false)}
-            onSave={async (body) => {
-              const kept = (text: string) => body.includes(text)
-              const ok = await run(() =>
-                edit(m, {
-                  body,
-                  mentionIds: m.mentionIds.filter((id) => kept(`@${displayName(members, id, t)}`)),
-                  mentionsAll: m.mentionsAll && MENTION_ALL_LABELS.some(kept),
-                }),
-              )
-              if (ok) setEditing(false)
+        {m.sticker && <StickerMessage sticker={m.sticker} />}
+        {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
+        {/* 悬停看编辑时间，点一下看编辑记录；手机没有悬停，长按的面板顶部也写着 */}
+        {m.editedAt && (
+          <button
+            type="button"
+            className="msg-edited"
+            title={editedLabel}
+            aria-label={t('chat.editHistoryOpen', { time: editedTime(m.editedAt, i18n.language) })}
+            onClick={(e) => {
+              e.stopPropagation()
+              setHistory('open')
             }}
-          />
-        ) : (
-          <>
-            {m.sticker && <StickerMessage sticker={m.sticker} />}
-            {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
-            {/* 悬停看编辑时间；手机没有悬停，长按的面板顶部也写着 */}
-            {m.editedAt && (
-              <time
-                className="msg-edited"
-                dateTime={m.editedAt}
-                title={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
-                aria-label={t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) })}
-              >
-                {t('chat.edited')}
-              </time>
-            )}
-            <AttachmentList attachments={m.attachments ?? []} />
-          </>
+          >
+            <time dateTime={m.editedAt}>{t('chat.edited')}</time>
+          </button>
         )}
+        <AttachmentList attachments={m.attachments ?? []} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
+      {history !== 'never' && (
+        <EditHistoryDialog message={m} open={history === 'open'} onClose={() => setHistory('closed')} />
+      )}
       <DeleteMessageDialog message={m} mine={mine} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
     </>
-  )
-}
-
-function EditBox({
-  message,
-  onSave,
-  onDone,
-}: {
-  message: Message
-  onSave: (body: string) => Promise<void>
-  onDone: () => void
-}) {
-  const { t } = useTranslation()
-  const [text, setText] = useState(message.body)
-  const [saving, setSaving] = useState(false)
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const body = text.trim()
-
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
-  }, [text])
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.focus({ preventScroll: true })
-    el.setSelectionRange(el.value.length, el.value.length)
-    // 编辑最下面那条时，编辑框比原来的气泡高，下半截（保存、取消）会藏在输入框后面：把整个编辑框滚进来。
-    // 只让输入框获得焦点时浏览器只滚到输入框露出来为止，按钮还是看不到
-    el.closest('.msg-edit')?.scrollIntoView?.({ block: 'nearest' })
-  }, [])
-
-  const save = async () => {
-    if (!body || body.length > 4000) return
-    if (body === message.body) return onDone()
-    setSaving(true)
-    await onSave(body)
-    setSaving(false)
-  }
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      onDone()
-    } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-      e.preventDefault()
-      void save()
-    }
-  }
-
-  return (
-    <span className="msg-edit">
-      <label className="visually-hidden" htmlFor={`edit-${message.id}`}>
-        {t('chat.edit')}
-      </label>
-      <textarea id={`edit-${message.id}`} ref={ref} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
-      <span className="msg-edit-actions">
-        <span className="msg-edit-hint">{t('chat.editHint')}</span>
-        <Button variant="quiet" size="small" onClick={onDone}>
-          {t('common.cancel')}
-        </Button>
-        <Button size="small" busy={saving} disabled={!body || body.length > 4000} onClick={() => void save()}>
-          {t('chat.save')}
-        </Button>
-      </span>
-    </span>
   )
 }

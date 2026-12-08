@@ -520,6 +520,81 @@ class MessageActionsTests extends IntegrationTest {
         assertThat(w.a().delete(recalledPath).status()).isEqualTo(200);
     }
 
+    // ---- 编辑记录 ----
+
+    private static List<String> bodies(JsonNode history) {
+        var result = new ArrayList<String>();
+        history.path("versions").forEach(v -> result.add(v.path("body").asString()));
+        return result;
+    }
+
+    @Test
+    void editHistoryKeepsEveryVersionNewestFirstForEveryMember() {
+        var w = world();
+        var m = send(w.a(), w.dm(), "第一版");
+        var path = "/api/messages/" + m.path("id").asString();
+        // 没编辑过：只有现在这一版，就是原文
+        var plain = w.b().get(path + "/edits").json();
+        assertThat(bodies(plain)).containsExactly("第一版");
+        assertThat(plain.path("complete").asBoolean()).isTrue();
+
+        w.a().patch(path, Map.of("body", "第二版"));
+        var second = w.a().patch(path, Map.of("body", "第三版")).json();
+        // 内容没变（只是再存一次）不多一版
+        w.a().patch(path, Map.of("body", "第三版"));
+
+        var history = w.b().get(path + "/edits").json();
+        assertThat(bodies(history)).containsExactly("第三版", "第二版", "第一版");
+        assertThat(history.path("complete").asBoolean()).isTrue();
+        var versions = history.path("versions");
+        // 每一版写下的时间：现在这版是最后一次编辑，最早一版是发送时间
+        assertThat(versions.get(0).path("writtenAt").asString()).isEqualTo(second.path("editedAt").asString());
+        assertThat(java.time.Instant.parse(versions.get(2).path("writtenAt").asString()))
+            .isEqualTo(java.time.Instant.parse(m.path("createdAt").asString()));
+    }
+
+    @Test
+    void editHistoryBeforeThisFeatureSaysItIsIncomplete() {
+        var w = world();
+        var m = send(w.a(), w.dm(), "原文");
+        var id = UUID.fromString(m.path("id").asString());
+        // 模拟这个功能之前的编辑：edited_at 有值，但没存旧版本
+        jdbc.sql("UPDATE messages SET body = '旧的改法', edited_at = now() WHERE id = :id").param("id", id).update();
+        var path = "/api/messages/" + id;
+        var before = w.a().get(path + "/edits").json();
+        assertThat(bodies(before)).containsExactly("旧的改法");
+        assertThat(before.path("complete").asBoolean()).isFalse();
+
+        w.a().patch(path, Map.of("body", "新的改法"));
+        var after = w.a().get(path + "/edits").json();
+        assertThat(bodies(after)).containsExactly("新的改法", "旧的改法");
+        assertThat(after.path("complete").asBoolean()).isFalse();
+    }
+
+    @Test
+    void editHistoryIsGoneAfterRecallAndHiddenFromPeopleWhoCannotSeeTheMessage() {
+        var w = world();
+        var m = send(w.a(), w.dm(), "第一版");
+        var path = "/api/messages/" + m.path("id").asString();
+        w.a().patch(path, Map.of("body", "第二版"));
+
+        // 不在会话里：当它不存在
+        assertThat(w.c().get(path + "/edits").status()).isEqualTo(404);
+        assertThat(w.a().get("/api/messages/" + UUID.randomUUID() + "/edits").status()).isEqualTo(404);
+        // 自己删掉的消息（只对自己删除）：看不到它的记录，别人照常
+        w.b().post("/api/messages/hide", Map.of("messageIds", List.of(m.path("id").asString())));
+        assertThat(w.b().get(path + "/edits").status()).isEqualTo(404);
+        assertThat(w.a().get(path + "/edits").status()).isEqualTo(200);
+
+        // 撤回：旧版本一起删掉
+        w.a().delete(path);
+        var recalled = w.a().get(path + "/edits");
+        assertThat(recalled.status()).isEqualTo(409);
+        assertThat(recalled.code()).isEqualTo("message_deleted");
+        assertThat(jdbc.sql("SELECT count(*) FROM message_edits WHERE message_id = :id")
+            .param("id", UUID.fromString(m.path("id").asString())).query(Long.class).single()).isZero();
+    }
+
     @Test
     void anAttachmentOnlyMessageIsShownByItsFileName() {
         var w = world();

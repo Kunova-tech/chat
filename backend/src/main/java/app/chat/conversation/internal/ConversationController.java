@@ -243,6 +243,11 @@ class ConversationController {
         return messages.recall(messageId, user.id());
     }
 
+    @GetMapping("/api/messages/{messageId}/edits")
+    ConversationDtos.EditHistory edits(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        return messages.history(messageId, user.id());
+    }
+
     @PostMapping("/api/messages/{messageId}/reactions")
     Message react(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
                   @Valid @RequestBody ReactionRequest body) {
