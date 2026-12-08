@@ -575,8 +575,6 @@ export const zh = {
     pinMoveFailed: '没保存上，顺序已恢复',
     pinDropHere: '放到这里置顶',
     sortByName: '按名字排',
-    menuMoveUp: '上移',
-    menuMoveDown: '下移',
     menuPin: '置顶',
     menuLabel: '会话操作',
     pinDrag: {
