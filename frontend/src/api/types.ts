@@ -122,6 +122,10 @@ export interface Attachment {
   image: boolean
   /** 有缩略图（/api/files/{id}/thumbnail） */
   thumbnail: boolean
+  /** 有值就是语音消息：时长（毫秒），消息里显示成播放条 */
+  durationMs?: number | null
+  /** 语音的波形：每格一个 0–9 的数字 */
+  waveform?: string | null
 }
 
 export interface SearchHit {

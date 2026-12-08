@@ -1344,7 +1344,17 @@ paths:
       summary: |
         上传一个文件（multipart，字段名 file），最大 25 MB，每人每小时 200 个。传完先不属于任何消息，
         只有自己看得到；发消息时放进 attachmentIds。24 小时内没发出去的自动删除。
-        类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型
+        类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型。
+        语音消息：带上 durationMs（和可选的 waveform），文件开头必须是 webm / ogg / mp4，类型记成 audio/webm、audio/ogg、audio/mp4
+      parameters:
+        - name: durationMs
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 125000 }
+          description: 有它就是语音消息，录音那端量好的时长（浏览器录的 webm 里没有时长）
+        - name: waveform
+          in: query
+          schema: { type: string, pattern: "^[0-9]{1,64}$" }
+          description: 语音播放条上竖条的高低，每格一个 0–9 的数字；格式不对就当没传
       requestBody:
         required: true
         content:
@@ -1360,7 +1370,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Attachment" }
-        "400": { description: file_empty }
+        "400": { description: file_empty；invalid_voice（语音不是音频，或时长不在 1–125000 毫秒） }
         "403": { description: not_member }
         "404": { description: conversation_not_found }
         "413": { description: file_too_large }
@@ -2600,6 +2610,7 @@ components:
             preview: { type: string, description: 正文开头（最多 140 字符），撤回了或只有附件是空字符串 }
             deleted: { type: boolean }
             attachmentCount: { type: integer }
+            voiceMs: { type: [integer, "null"], description: 语音消息的时长（毫秒），列表里写「[语音] 0:12」；不是语音为 null }
         emoji: { type: [string, "null"] }
         event:
           type: [object, "null"]
@@ -2702,6 +2713,8 @@ components:
         height: { type: [integer, "null"] }
         image: { type: boolean, description: 能直接显示的图片（png、jpeg、gif、webp） }
         thumbnail: { type: boolean, description: 有缩略图 }
+        durationMs: { type: [integer, "null"], description: 不为空就是语音消息，显示成播放条；值是时长（毫秒） }
+        waveform: { type: [string, "null"], description: 语音的波形，每格一个 0–9 的数字（最多 64 格） }
 
     SearchHit:
       type: object

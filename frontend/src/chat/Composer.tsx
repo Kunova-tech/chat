@@ -2,11 +2,13 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Clip
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
-import { formatSize } from '../api/files'
+import { formatSize, uploadFile } from '../api/files'
 import type { Conversation } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, CloseIcon, FileIcon, PaperclipIcon, SendIcon, UndoIcon } from '../ui/icons'
+import { AtIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, TrashIcon, UndoIcon } from '../ui/icons'
+import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
+import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import { addFiles, removeDraft, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft } from './attachmentDrafts'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -67,8 +69,47 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const ready = files.filter((f) => f.status === 'done').length
   const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
-  const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading
   const picker = useRef<HTMLInputElement>(null)
+
+  // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
+  const [voiceSending, setVoiceSending] = useState(false)
+  // 没发出去的那段语音，可以点「重试」再发
+  const [failedVoice, setFailedVoice] = useState<Recording | null>(null)
+  const sendVoice = (recording: Recording) => {
+    const replyId = replyTo?.id ?? null
+    const file = new File([recording.blob], voiceFileName(recording.mimeType), { type: recording.mimeType })
+    setVoiceSending(true)
+    setFailedVoice(null)
+    uploadFile(c.id, file, () => undefined, undefined, { durationMs: recording.durationMs, waveform: recording.waveform })
+      .then((attachment) => {
+        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment] })
+        if (replyId) setReply(c.id, undefined)
+        window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
+      })
+      .catch(() => setFailedVoice(recording))
+      .finally(() => setVoiceSending(false))
+  }
+  const voice = useVoiceRecording(sendVoice)
+  const recording = voice.phase !== 'idle'
+  const showMic = !canSend && body === '' && files.length === 0 && !tooLong
+  const micAvailable = voiceSupport() === 'ok'
+  // 手机上按住说话：手指往上滑过这么多就是要取消
+  const [cancelArmed, setCancelArmed] = useState(false)
+  const holdStartY = useRef<number | null>(null)
+
+  // 电脑上录音时按 Esc 不发了
+  const cancelVoice = voice.cancel
+  useEffect(() => {
+    if (!recording || mobile) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') cancelVoice()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [recording, mobile, cancelVoice])
+
+  const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
+    || voice.problem !== null || failedVoice !== null
 
   const attach = (list: Iterable<File>) => {
     setFileNotice(addFiles(c.id, list))
@@ -269,10 +310,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
-      <div className={`composer-box${tooLong ? ' is-invalid' : ''}`}>
+      <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}`}>
+        {recording && (
+          <VoiceBar
+            phase={voice.phase}
+            elapsed={voice.elapsed}
+            levels={voice.levels}
+            onCancel={mobile ? undefined : voice.cancel}
+          />
+        )}
         <button
           type="button"
           className="composer-attach"
+          hidden={recording}
           aria-label={t('chat.attach')}
           title={t('chat.attach')}
           onClick={() => picker.current?.click()}
@@ -296,6 +346,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <textarea
           id={`${id}-input`}
           ref={ref}
+          hidden={recording}
           rows={1}
           value={text}
           placeholder={placeholder}
@@ -314,19 +365,85 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           onBlur={() => query && setDismissed(query.start)}
           onFocus={() => setDismissed(null)}
         />
-        <button
-          type="submit"
-          className="composer-send"
-          disabled={!canSend}
-          aria-label={t('chat.send')}
-          title={uploading ? t('chat.waitUpload') : t('chat.send')}
-        >
-          <SendIcon />
-        </button>
+        {recording && !mobile ? (
+          // 电脑上：录音时右边是「发送」，点了停下发出去
+          <button
+            type="button"
+            className="composer-send"
+            disabled={voice.phase !== 'recording'}
+            aria-label={t('chat.voiceSend')}
+            title={t('chat.voiceSend')}
+            onClick={voice.finish}
+          >
+            <SendIcon />
+          </button>
+        ) : showMic || recording ? (
+          // 手机上按住的就是这个按钮：录音时它不能换掉，不然手指松开时收不到事件
+          <button
+            type="button"
+            className={`composer-send composer-mic${micAvailable ? '' : ' is-unavailable'}${recording ? ' is-holding' : ''}${cancelArmed ? ' is-cancel' : ''}`}
+            disabled={voiceSending}
+            aria-label={mobile ? t('chat.voiceHold') : t('chat.voiceRecord')}
+            title={mobile ? t('chat.voiceHold') : t('chat.voiceRecord')}
+            onClick={() => {
+              if (!mobile) void voice.start()
+            }}
+            onContextMenu={(e) => mobile && e.preventDefault()}
+            onPointerDown={(e) => {
+              if (!mobile || e.button !== 0) return
+              e.preventDefault()
+              e.currentTarget.setPointerCapture?.(e.pointerId)
+              holdStartY.current = e.clientY
+              setCancelArmed(false)
+              void voice.start()
+            }}
+            onPointerMove={(e) => {
+              if (holdStartY.current === null) return
+              setCancelArmed(holdStartY.current - e.clientY > 60)
+            }}
+            onPointerUp={(e) => {
+              if (holdStartY.current === null) return
+              const cancel = holdStartY.current - e.clientY > 60
+              holdStartY.current = null
+              setCancelArmed(false)
+              if (cancel) voice.cancel()
+              else voice.finish()
+            }}
+            onPointerCancel={() => {
+              if (holdStartY.current === null) return
+              holdStartY.current = null
+              setCancelArmed(false)
+              voice.cancel()
+            }}
+          >
+            <MicIcon />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="composer-send"
+            disabled={!canSend}
+            aria-label={t('chat.send')}
+            title={uploading ? t('chat.waitUpload') : t('chat.send')}
+          >
+            <SendIcon />
+          </button>
+        )}
       </div>
       {showHint && (
         <p className="composer-hint" id={`${id}-hint`}>
-          {text.length > MAX - 500 ? (
+          {recording ? (
+            <span role="status">
+              {mobile ? t(cancelArmed ? 'chat.voiceReleaseCancel' : 'chat.voiceReleaseSend')
+                : t('chat.voiceRecordingHint')}
+            </span>
+          ) : failedVoice ? (
+            <VoiceNotice problem="send_failed" onRetry={() => sendVoice(failedVoice)} onDismiss={() => setFailedVoice(null)} />
+          ) : voice.problem ? (
+            <VoiceNotice problem={voice.problem} onDismiss={() => voice.setProblem(null)} />
+          ) : voiceSending ? (
+            t('chat.voiceSending')
+          ) : text.length > MAX - 500 ? (
             <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
           ) : fileNotice ? (
             <span className="composer-over" role="status">
@@ -388,6 +505,62 @@ function FileChip({ draft: f, conversationId }: { draft: AttachmentDraft; conver
         <span className="composer-file-progress" style={{ width: `${percent}%` }} aria-hidden="true" />
       )}
     </li>
+  )
+}
+
+/** 录音时代替输入框的一条：（电脑上）删除按钮、红点和计时、跟着声音跳的竖条 */
+function VoiceBar({ phase, elapsed, levels, onCancel }: {
+  phase: 'idle' | 'starting' | 'recording'
+  elapsed: number
+  levels: number[]
+  onCancel?: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="voice-recording">
+      {onCancel && (
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={t('chat.voiceCancel')}
+          title={t('chat.voiceCancel')}
+          onClick={onCancel}
+        >
+          <TrashIcon />
+        </button>
+      )}
+      <span className="voice-recording-dot" aria-hidden="true" />
+      <span className="voice-recording-time" aria-label={t('chat.voiceRecording')}>
+        {phase === 'starting' ? t('chat.voiceStarting') : formatClock(elapsed)}
+      </span>
+      <span className="voice-recording-bars" aria-hidden="true">
+        {levels.map((level, i) => (
+          <span key={i} style={{ height: `${Math.max(12, Math.round(level * 100))}%` }} />
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/** 录音出了问题：为什么、怎么办；没发出去的可以重试 */
+function VoiceNotice({ problem, onRetry, onDismiss }: {
+  problem: VoiceProblem | 'send_failed'
+  onRetry?: () => void
+  onDismiss: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <span className="composer-over voice-notice" role="status">
+      {t(`chat.voiceProblem.${problem}`)}
+      {onRetry && (
+        <button type="button" className="link-button" onClick={onRetry}>
+          {t('chat.voiceRetry')}
+        </button>
+      )}
+      <button type="button" className="link-button" onClick={onDismiss}>
+        {t('chat.voiceDismiss')}
+      </button>
+    </span>
   )
 }
 

@@ -35,8 +35,13 @@ class FileController {
 
     @PostMapping(path = "/api/conversations/{conversationId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<Upload> upload(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
-                                  @RequestParam("file") MultipartFile file) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(attachments.upload(conversationId, user.id(), file));
+                                  @RequestParam("file") MultipartFile file,
+                                  @RequestParam(required = false) Integer durationMs,
+                                  @RequestParam(required = false) String waveform) {
+        // 带了 durationMs 就是语音消息
+        var voice = durationMs == null ? null : new AttachmentService.Voice(durationMs, waveform);
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(attachments.upload(conversationId, user.id(), file, voice));
     }
 
     @GetMapping("/api/files/{attachmentId}")

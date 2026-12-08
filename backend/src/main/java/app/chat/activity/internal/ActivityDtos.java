@@ -18,8 +18,8 @@ final class ActivityDtos {
     record ConversationRef(UUID id, String type, String name, UUID teamId) {
     }
 
-    /** preview 是消息开头（撤回了为空）；attachmentCount 只有附件没有字的消息才要看。 */
-    record MessageRef(UUID id, long seq, String preview, boolean deleted, int attachmentCount) {
+    /** preview 是消息开头（撤回了为空）；attachmentCount 只有附件没有字的消息才要看；voiceMs 是语音的时长，不是语音为 null。 */
+    record MessageRef(UUID id, long seq, String preview, boolean deleted, int attachmentCount, Integer voiceMs) {
     }
 
     record EventRef(UUID id, String title, Instant startsAt, boolean allDay) {
