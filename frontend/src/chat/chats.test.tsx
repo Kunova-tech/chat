@@ -125,7 +125,7 @@ describe('company chats', () => {
     const { router } = renderAt('/', handler)
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
-    expect(await screen.findByRole('heading', { name: '聊天' })).toBeInTheDocument()
+    expect(await screen.findByRole('complementary', { name: '聊天' })).toBeInTheDocument()
     expect(await screen.findByText('还没有聊天。点「新聊天」找同事聊天。')).toBeInTheDocument()
     expect(screen.queryByText(/创建团队/)).not.toBeInTheDocument()
   })

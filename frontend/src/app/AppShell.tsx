@@ -184,15 +184,11 @@ function TeamTabs({ team }: { team: Team }) {
   )
 }
 
-/** 「聊天」的侧栏：私聊和小群，顶上「新聊天」 */
+/** 「聊天」的侧栏：私聊和小群，顶上直接是「新聊天」（不放标题和说明，左边栏已经标着「聊天」） */
 function ChatsSidebar() {
   const { t } = useTranslation()
   return (
-    <aside className="sidebar">
-      <div className="sidebar-head">
-        <h1 className="sidebar-team">{t('chats.title')}</h1>
-        <p className="sidebar-meta">{t('chats.lead')}</p>
-      </div>
+    <aside className="sidebar" aria-label={t('chats.title')}>
       <ChatList listenForNew />
     </aside>
   )

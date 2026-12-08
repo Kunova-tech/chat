@@ -436,7 +436,6 @@ export const zh = {
   },
   chats: {
     title: '聊天',
-    lead: '和公司里的任何同事私聊，或者建小群',
     new: '新聊天',
     newTitle: '新聊天',
     newLead: '按名字或邮箱找同事。选 1 个人开私聊，选多个人（最多 8 个）建小群。',

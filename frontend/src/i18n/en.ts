@@ -448,7 +448,6 @@ export const en: Messages = {
   },
   chats: {
     title: 'Chat',
-    lead: 'Message anyone in your company, or start a group',
     new: 'New chat',
     newTitle: 'New chat',
     newLead: 'Find colleagues by name or email. Pick one for a direct message, or several (up to 8) for a group.',

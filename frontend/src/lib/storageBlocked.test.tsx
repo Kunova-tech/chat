@@ -84,7 +84,7 @@ describe('storage blocked', () => {
   it('chatsStillOpen: /chat shows the chats and opens the last one', async () => {
     const { router } = renderAt('/chat', backend)
 
-    expect(await screen.findByRole('heading', { name: '聊天' })).toBeInTheDocument()
+    expect(await screen.findByRole('complementary', { name: '聊天' })).toBeInTheDocument()
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d1'))
     expect((await screen.findAllByText('王芳')).length).toBeGreaterThan(0)
     // 账号里的浅色照样用上，只是记不到本机
