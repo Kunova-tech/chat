@@ -3481,6 +3481,10 @@ a.activity-item:hover {
   margin-left: -4px;
 }
 
+.composer-snip {
+  margin-left: -4px;
+}
+
 .dialog.camera-dialog {
   width: min(720px, calc(100vw - 32px));
 }
