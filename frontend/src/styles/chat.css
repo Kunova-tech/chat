@@ -1048,6 +1048,37 @@
   cursor: pointer;
 }
 
+/* 拼图里的一格（emojiSprites.ts：每行 8 个，每格显示 28px） */
+.emoji-sprite {
+  display: block;
+  width: 28px;
+  height: 28px;
+  background-repeat: no-repeat;
+  background-size: calc(8 * 28px) auto;
+}
+
+/* 拼图还没画好：一个会闪的灰点 */
+.emoji-loading {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  animation: emoji-loading 1.2s ease-in-out infinite;
+}
+
+@keyframes emoji-loading {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emoji-loading {
+    animation: none;
+  }
+}
+
 .emoji-cell:focus-visible {
   background: var(--violet-soft);
   outline: none;
