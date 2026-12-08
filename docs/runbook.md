@@ -14,10 +14,12 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
    - 部署用户下生成：`ssh-keygen -t ed25519 -N "" -C "chat-vps deploy (read-only)" -f ~/.ssh/github_chat_deploy`，
      `~/.ssh/config` 加 `Host github.com` / `IdentityFile ~/.ssh/github_chat_deploy` / `IdentitiesOnly yes`；
      `ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts`，用 `ssh-keygen -lf` 看指纹，和 GitHub 文档公布的对一下。
-   - 公钥（`.pub`）加到仓库 Settings → Deploy keys，**不勾** Allow write access（列表里显示 Read-only）。`ssh -T git@github.com` 回 `Hi kunzzit01/chat!` 就通了。
+   - 公钥（`.pub`）加到仓库 Settings → Deploy keys，**不勾** Allow write access（列表里显示 Read-only）。`ssh -T git@github.com` 回 `Hi Kunova-tech/chat!` 就通了。
    - 目录里已经有 `data/`，不能直接 clone，用 init + fetch：
-     `cd /opt/chat && git init -q && git remote add origin git@github.com:kunzzit01/chat.git && git fetch -q origin main && git checkout -q --detach FETCH_HEAD`。
-   - 镜像在 ghcr.io 上是公开的，拉镜像不用登录；哪天改成私有，服务器要先 `docker login ghcr.io`（只给 read:packages 的令牌）。
+     `cd /opt/chat && git init -q && git remote add origin git@github.com:Kunova-tech/chat.git && git fetch -q origin main && git checkout -q --detach FETCH_HEAD`。
+   - 仓库在组织 Kunova-tech 下（2026-12-08 从个人账号转过去），组织设置里要允许 Deploy keys，不然这把密钥被停用。
+   - 镜像在 `ghcr.io/kunova-tech`，是私有的：GitHub 部署时用那次运行自带的临时令牌在服务器上登录拉取（登录信息放在临时目录，拉完就删），
+     服务器上不存令牌。自己在服务器上手动 `docker compose pull` 会被拒，要拉就重跑 GitHub 的 Deploy。
    以后由 GitHub 的部署脚本把它切到每次部署的提交（detached HEAD），**不要在服务器上 `git pull` 或改仓库里的文件**。
    记下提交号 `git rev-parse HEAD`，并在 GitHub Actions 里确认这个提交的 Deploy 运行中 `images` 已经成功（镜像推完了才拉得到）。
    正式环境用标签：`git fetch -q origin tag vX.Y.Z && git checkout -q --detach vX.Y.Z`，下一步的 `APP_TAG` 填 `vX.Y.Z`。
