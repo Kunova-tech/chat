@@ -386,7 +386,26 @@ export function MessageItem({
         <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
       )}
       {error ? <ErrorNotice error={error} /> : null}
-      {receipt && <ReceiptLine receipt={receipt} members={members} />}
+      {/* 气泡下面一行小字：「已编辑 · 已发送」。悬停看编辑时间，点「已编辑」看编辑记录；手机没有悬停，长按的面板顶部也写着 */}
+      {m.editedAt ? (
+        <div className="msg-foot">
+          <button
+            type="button"
+            className="msg-edited"
+            title={editedLabel}
+            aria-label={t('chat.editHistoryOpen', { time: editedTime(m.editedAt, i18n.language) })}
+            onClick={(e) => {
+              e.stopPropagation()
+              setHistory('open')
+            }}
+          >
+            <time dateTime={m.editedAt}>{t('chat.edited')}</time>
+          </button>
+          {receipt && <ReceiptLine receipt={receipt} members={members} />}
+        </div>
+      ) : (
+        receipt && <ReceiptLine receipt={receipt} members={members} />
+      )}
     </>
   )
 
@@ -422,21 +441,6 @@ export function MessageItem({
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
         {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
-        {/* 悬停看编辑时间，点一下看编辑记录；手机没有悬停，长按的面板顶部也写着 */}
-        {m.editedAt && (
-          <button
-            type="button"
-            className="msg-edited"
-            title={editedLabel}
-            aria-label={t('chat.editHistoryOpen', { time: editedTime(m.editedAt, i18n.language) })}
-            onClick={(e) => {
-              e.stopPropagation()
-              setHistory('open')
-            }}
-          >
-            <time dateTime={m.editedAt}>{t('chat.edited')}</time>
-          </button>
-        )}
         <AttachmentList attachments={m.attachments ?? []} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
