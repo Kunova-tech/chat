@@ -13,7 +13,7 @@ import { formatDate } from '../lib/format'
 import { ConversationAvatar } from './ConversationAvatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ArrowDownIcon, HashIcon, LockIcon } from '../ui/icons'
+import { ArrowDownIcon, HashIcon } from '../ui/icons'
 import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
@@ -384,7 +384,7 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
     <div className="convo-intro">
       <span className="convo-intro-mark" aria-hidden="true">
         {c.type === 'channel' ? (
-          c.isPrivate ? <LockIcon width={28} height={28} /> : <HashIcon width={28} height={28} />
+          <HashIcon width={28} height={28} />
         ) : (
           <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={56} />
         )}

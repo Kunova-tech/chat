@@ -35,7 +35,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, GripIcon, HashIcon, LockIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, GripIcon, HashIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
@@ -719,7 +719,7 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
     <>
       <span className="convo-icon">
         {c.type === 'channel' ? (
-          c.isPrivate ? <LockIcon /> : <HashIcon />
+          <HashIcon />
         ) : (
           <span className="convo-avatar">
             <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={mobile ? 36 : 28} />

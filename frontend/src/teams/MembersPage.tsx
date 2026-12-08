@@ -4,12 +4,13 @@ import { useMe } from '../api/account'
 import { useAddMembers, useChangeRole, useMembers, useRemoveMember } from '../api/teams'
 import type { Member, Role } from '../api/types'
 import { ConvoMenu } from '../chat/ConvoMenu'
+import { TeamPeoplePicker } from '../chat/dialogs'
 import { formatDate } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { MoreIcon, SearchIcon, TrashIcon } from '../ui/icons'
+import { MoreIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
 import { useCurrentTeam } from './useCurrentTeam'
 
@@ -33,7 +34,7 @@ export function MembersPage() {
 
 /**
  * 一个团队的成员卡片：上面一行是标题、人数和搜索，下面每人一行（名字和邮箱、角色、加入日期、⋯）。
- * manage 为 true（公司管理员）时能改角色、移出团队。加人不在这里：在频道里「添加成员」，拉进频道就进了团队。
+ * manage 为 true（公司管理员）时能加人、改角色、移出团队。在这里加的人进团队和「综合」；别的频道在频道里各自拉人。
  * title 不给时卡片上不写标题（页面自己的标题已经是「成员」）
  */
 export function TeamMembers({ teamId, teamName, manage, title }: {
@@ -51,6 +52,9 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
   const [pending, setPending] = useState<Member | null>(null)
   const [menu, setMenu] = useState<{ member: Member; x: number; y: number } | null>(null)
   const [query, setQuery] = useState('')
+  // 「添加成员」弹窗开着没有、选了谁
+  const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const menuButtons = useRef(new Map<string, HTMLButtonElement>())
   const list = members.data ?? []
@@ -81,6 +85,19 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
             {t('teams.members.addMyself')}
           </Button>
         )}
+        {manage && members.isSuccess && (
+          <Button
+            size="small"
+            onClick={() => {
+              add.reset()
+              setPicked([])
+              setAdding(true)
+            }}
+          >
+            <UserPlusIcon width={16} height={16} />
+            {t('teams.members.add')}
+          </Button>
+        )}
         {list.length > 0 && (
           <label className="member-search">
             <SearchIcon width={15} height={15} aria-hidden="true" />
@@ -95,7 +112,7 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
         )}
       </div>
       {manage && <p className="member-card-hint">{t('teams.manageTeam.membersHint')}</p>}
-      <ErrorNotice error={members.error ?? changeRole.error ?? add.error} />
+      <ErrorNotice error={members.error ?? changeRole.error ?? (adding ? null : add.error)} />
       <p className="visually-hidden" role="status">
         {status}
       </p>
@@ -208,6 +225,39 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
           }}
         />
       )}
+
+      <Dialog
+        open={adding}
+        title={t('teams.members.addTitle', { team: teamName })}
+        onClose={() => setAdding(false)}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setAdding(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              disabled={picked.length === 0}
+              busy={add.isPending}
+              onClick={() =>
+                add.mutate(picked, {
+                  onSuccess: () => {
+                    setStatus(t('teams.members.added', { count: picked.length }))
+                    setAdding(false)
+                  },
+                })
+              }
+            >
+              {t('chat.addPeopleSubmit', { count: picked.length })}
+            </Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{t('teams.members.addLead')}</p>
+        {adding && (
+          <TeamPeoplePicker teamId={teamId} wide exclude={list.map((m) => m.userId)} picked={picked} onChange={setPicked} />
+        )}
+        <ErrorNotice error={add.error} />
+      </Dialog>
 
       <Dialog
         open={pending !== null}

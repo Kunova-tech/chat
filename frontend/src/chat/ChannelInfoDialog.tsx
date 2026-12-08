@@ -6,7 +6,6 @@ import { updateChannel, upsertConversation, type ChannelChange } from '../api/co
 import type { Conversation } from '../api/types'
 import { fieldError } from '../lib/errors'
 import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
@@ -16,28 +15,9 @@ const MAX_NAME = 64
 const MAX_TOPIC = 200
 
 /**
- * 频道信息（点频道顶部的名字打开）：名字、说明、公告模式。
- * 负责人（团队负责人和在团队里的公司管理员）能改，别人只能看
+ * 「管理频道」的设置页：名字、说明、公告模式。能管频道的人能改（ChannelSettingsEdit），别人只能看（ChannelSettingsView）
  */
-export function ChannelInfoDialog({ conversation, canEdit, open, onClose }: {
-  conversation: Conversation
-  canEdit: boolean
-  open: boolean
-  onClose: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <Dialog open={open} title={t('chat.channelInfo')} onClose={onClose}>
-      {canEdit ? (
-        <EditBody conversation={conversation} onClose={onClose} />
-      ) : (
-        <ReadOnlyBody conversation={conversation} onClose={onClose} />
-      )}
-    </Dialog>
-  )
-}
-
-function EditBody({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
+export function ChannelSettingsEdit({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   // 打开时的名字和说明：和它比有没有改。别的负责人在我打开期间改了名字，我只改说明时不会把旧名字发回去盖掉
@@ -143,7 +123,7 @@ function EditBody({ conversation: c, onClose }: { conversation: Conversation; on
   )
 }
 
-function ReadOnlyBody({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
+export function ChannelSettingsView({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
   const { t } = useTranslation()
   return (
     <>

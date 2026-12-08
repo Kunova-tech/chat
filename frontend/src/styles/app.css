@@ -3,6 +3,8 @@
 .app {
   display: grid;
   grid-template-columns: 72px 300px minmax(0, 1fr);
+  /* 行高固定成一屏：团队很多时左栏自己滚，不把整页撑高（不然页面会被滚上去，顶部栏看不见，⋯ 菜单一开就被滚动关掉） */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   background: var(--night);
 }

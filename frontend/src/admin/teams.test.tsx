@@ -140,12 +140,12 @@ describe('manage team page', () => {
     expect(document.querySelector('.manage-meta')).toHaveTextContent('管理团队 · 2 位成员 · 1 位负责人')
     expect(await screen.findByText('李娜')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '回到管理后台' })).toHaveAttribute('href', '/admin?tab=teams')
-    // 顶部团队名带铅笔，下面是成员和删除团队，没有分页、没有单独的团队名卡片。团队这边没有「添加成员」（在频道里加）
+    // 顶部团队名带铅笔，下面是成员和删除团队，没有分页、没有单独的团队名卡片。成员卡片上有「添加成员」
     expect(screen.getByRole('button', { name: '改团队名' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '成员' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '删除团队' })).toBeInTheDocument()
     expect(screen.queryByLabelText('团队名')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加成员' })).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 

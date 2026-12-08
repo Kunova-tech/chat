@@ -130,9 +130,15 @@ const patches = (fetchMock: ReturnType<typeof renderAt>['fetchMock']) =>
 /** 输入框（textarea 的 role 是 combobox，按灰字找） */
 const INPUT = '发消息到 #综合'
 
+/** 「管理频道」弹窗：能管的人叫「管理「综合」」，别人叫「「综合」频道」 */
+const CHANNEL_DIALOG = /^管理「.*」$|^「.*」频道$/
+
+/** 点频道名：打开「管理频道」的设置页 */
 const openInfo = async (name = '综合') => {
   fireEvent.click(await screen.findByRole('button', { name }))
-  return await screen.findByRole('dialog', { name: '频道信息' })
+  const box = await screen.findByRole('dialog', { name: CHANNEL_DIALOG })
+  expect(within(box).getByRole('tab', { name: '设置' })).toHaveAttribute('aria-selected', 'true')
+  return box
 }
 
 describe('channel info, announcement mode and system lines', () => {
@@ -215,7 +221,7 @@ describe('channel info, announcement mode and system lines', () => {
     fireEvent.change(within(box).getByLabelText('频道名'), { target: { value: '设计' } })
     fireEvent.click(within(box).getByRole('button', { name: '保存' }))
     expect(await within(box).findByText(/这个团队已经有同名频道/)).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: '频道信息' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: CHANNEL_DIALOG })).toBeInTheDocument()
   })
 
   it('memberReadOnly: a plain member sees the info but cannot change it', async () => {

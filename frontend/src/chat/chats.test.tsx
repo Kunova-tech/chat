@@ -335,7 +335,7 @@ describe('company chats', () => {
     expect(screen.queryByRole('button', { name: '退出团队' })).not.toBeInTheDocument()
   })
 
-  it('membersPageAdminControls: the company admin removes and sets leaders here (adding is done in channels)', async () => {
+  it('membersPageAdminControls: the company admin adds, removes and sets leaders here', async () => {
     const { handler } = backend({
       me: me({ role: 'superadmin' }),
       teams: [team()],
@@ -355,7 +355,16 @@ describe('company chats', () => {
     await waitFor(() => expect(callsTo(fetchMock, 'PATCH', '/api/teams/t1/members/u2')).toHaveLength(1))
     expect(bodyOf(callsTo(fetchMock, 'PATCH', '/api/teams/t1/members/u2')[0])).toEqual({ role: 'admin' })
 
-    expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    // 加人：从公司同事里选，已经在团队里的人不在名单上
+    fireEvent.click(screen.getByRole('button', { name: '添加成员' }))
+    const add = await screen.findByRole('dialog', { name: '添加成员到「IT」' })
+    expect(await within(add).findByRole('button', { name: /李娜/ })).toBeInTheDocument()
+    expect(within(add).queryByRole('button', { name: /王芳/ })).not.toBeInTheDocument()
+    fireEvent.click(within(add).getByRole('button', { name: /李娜/ }))
+    fireEvent.click(within(add).getByRole('button', { name: '添加 1 人' }))
+    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u3'], role: 'member' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加成员到「IT」' })).not.toBeInTheDocument())
 
     // 移人：在这一行的 ⋯ 里
     fireEvent.click(screen.getByRole('button', { name: '王芳 的更多操作' }))
