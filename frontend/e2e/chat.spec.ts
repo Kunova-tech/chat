@@ -43,7 +43,7 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   // 2. 王芳加表情：陈晨 1 秒内看到
   await rowB.hover()
   await rowB.getByRole('button', { name: '加表情' }).click()
-  await b.page.getByRole('button', { name: '🎉' }).click()
+  await b.page.getByRole('group', { name: '加表情' }).getByRole('button', { name: '🎉' }).first().click()
   const rowA = messageRow(a.page, '发布前请看一下')
   await expect(rowA.locator('.reaction')).toContainText('🎉', WITHIN_ONE_SECOND)
 

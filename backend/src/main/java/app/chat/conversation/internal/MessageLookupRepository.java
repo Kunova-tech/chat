@@ -39,14 +39,21 @@ class MessageLookupRepository implements MessageLookup {
                     voices.put(id, voiceMs);
                 }
             });
-        jdbc.sql("SELECT id, conversation_id, seq, sender_id, body, deleted_at FROM messages WHERE id IN (:ids)")
+        jdbc.sql("""
+                SELECT id, conversation_id, seq, sender_id, body, deleted_at, sticker IS NOT NULL AS is_sticker,
+                       sticker->>'emoji' AS sticker_emoji
+                FROM messages WHERE id IN (:ids)
+                """)
             .param("ids", messageIds)
             .query(rs -> {
                 var id = rs.getObject("id", UUID.class);
                 boolean deleted = rs.getObject("deleted_at") != null;
+                boolean sticker = !deleted && rs.getBoolean("is_sticker");
+                var emoji = rs.getString("sticker_emoji");
+                var text = deleted ? "" : sticker ? (emoji == null ? "" : emoji) : preview(rs.getString("body"));
                 result.put(id, new MessageBrief(id, rs.getObject("conversation_id", UUID.class), rs.getLong("seq"),
-                    rs.getObject("sender_id", UUID.class), deleted ? "" : preview(rs.getString("body")), deleted,
-                    deleted ? 0 : counts.getOrDefault(id, 0), deleted ? null : voices.get(id)));
+                    rs.getObject("sender_id", UUID.class), text, deleted, deleted ? 0 : counts.getOrDefault(id, 0),
+                    deleted ? null : voices.get(id), sticker));
             });
         return result;
     }

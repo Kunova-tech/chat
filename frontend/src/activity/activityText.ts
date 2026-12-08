@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { ActivityItem } from '../api/activity'
+import { stickerLabel } from '../chat/stickerText'
 import { formatClock } from '../chat/voice'
 
 /** 点一条动态去哪：消息类的去那个会话并跳到那条（电脑留在动态页，右边打开会话），邀请去日历，加进团队去团队 */
@@ -40,6 +41,7 @@ export function activityAction(item: ActivityItem, where: string | null, t: TFun
 export function activityDetail(item: ActivityItem, when: (iso: string, allDay: boolean) => string, t: TFunction): string {
   if (item.message) {
     if (item.message.deleted) return t('activity.recalled')
+    if (item.message.sticker) return stickerLabel({ emoji: item.message.preview || null }, t)
     if (item.message.preview) return item.message.preview
     if (item.message.voiceMs) return t('activity.voice', { time: formatClock(item.message.voiceMs) })
     return item.message.attachmentCount > 0 ? t('activity.attachment') : ''

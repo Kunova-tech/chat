@@ -1,15 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
-import { QUICK_EMOJI, REACTION_EMOJI, type Message } from '../api/types'
+import { QUICK_EMOJI, type Message } from '../api/types'
 import { copyText } from '../lib/clipboard'
 import { errorMessage } from '../lib/errors'
 import { MoreIcon, PlusIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
 import { startReply } from './replyDraft'
+import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 
 interface Props {
@@ -33,7 +36,7 @@ interface Props {
  * 手机上是长按弹出的底部面板（同样的表情和菜单）。菜单项在 useActionItems 里按情况排好，两处共用。
  */
 export function MessageActions(props: Props) {
-  const { message: m, meId, phone, sheetOpen, onSheetClose, onReact } = props
+  const { message: m, meId, phone, sheetOpen, onSheetClose } = props
   const { t } = useTranslation()
   const [picker, setPicker] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
@@ -50,6 +53,11 @@ export function MessageActions(props: Props) {
   }, [note])
 
   const items = useActionItems(props, setNote, () => setForwarding(true))
+  // 用过的表情记进面板的「最近用过」
+  const onReact = (emoji: string) => {
+    useRecentEmoji.getState().use(emoji)
+    props.onReact(emoji)
+  }
   const mineReacted = (emoji: string) => m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
 
   const closePicker = useCallback((restoreFocus: boolean) => {
@@ -87,6 +95,9 @@ export function MessageActions(props: Props) {
             </button>
             {picker && (
               <EmojiPicker
+                anchor={plus}
+                mine={props.mine}
+                isPressed={mineReacted}
                 onPick={(emoji) => {
                   closePicker(true)
                   onReact(emoji)
@@ -273,18 +284,8 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
         </button>
       </div>
       {all && (
-        <div className="msg-sheet-emoji" role="group" aria-label={t('chat.react')}>
-          {REACTION_EMOJI.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              aria-label={emoji}
-              aria-pressed={isPressed(emoji)}
-              onClick={() => done(() => onReact(emoji))}
-            >
-              {emoji}
-            </button>
-          ))}
+        <div className="msg-sheet-picker" role="group" aria-label={t('chat.react')}>
+          <EmojiPanel isPressed={isPressed} onPick={(emoji) => done(() => onReact(emoji))} />
         </div>
       )}
       <div className="msg-sheet-menu" role="menu" aria-label={title}>
@@ -304,54 +305,74 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
   )
 }
 
-/** 「+」打开的完整表情面板 */
-function EmojiPicker({ onPick, onClose }: { onPick: (emoji: string) => void; onClose: (restoreFocus: boolean) => void }) {
+/** 面板大小，和 chat.css 的 .emoji-picker 一样 */
+const PICKER_W = 360
+const PICKER_H = 440
+
+/**
+ * 「+」打开的完整表情面板。挂在 body 上、固定定位（消息列表会裁掉超出的部分）：
+ * 优先在按钮下面，放不下就在上面；自己的消息靠右对齐。点外面、滚动消息列表、改窗口大小都会关掉。
+ */
+function EmojiPicker({ anchor, mine, isPressed, onPick, onClose }: {
+  anchor: React.RefObject<HTMLButtonElement | null>
+  mine: boolean
+  isPressed: (emoji: string) => boolean
+  onPick: (emoji: string) => void
+  onClose: (restoreFocus: boolean) => void
+}) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
-  // 面板比工具栏宽：别人的消息往右伸、自己的往左伸，靠近聊天区边上时会伸出去被裁掉（还带出横向滚动条）；
-  // 最下面几条消息往下开，会被输入框那一块挡住。打开时量一下：下面放不下就开在工具栏上面，左右超出就往里挪，都留 8px
+
   useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const area = el.closest('.msg-scroll')?.getBoundingClientRect()
-    const bottom = (area?.bottom ?? window.innerHeight) - 8
-    if (el.getBoundingClientRect().bottom > bottom) el.classList.add('is-above')
-    const box = el.getBoundingClientRect()
-    const left = (area?.left ?? 0) + 8
-    const right = (area?.right ?? window.innerWidth) - 8
-    let shift = 0
-    if (box.right > right) shift = right - box.right
-    if (box.left + shift < left) shift = left - box.left
-    if (shift) el.style.transform = `translateX(${Math.round(shift)}px)`
-  }, [])
+    const panel = ref.current
+    const box = anchor.current?.getBoundingClientRect()
+    if (!panel || !box) return
+    const width = Math.min(PICKER_W, window.innerWidth - 16)
+    const height = Math.min(PICKER_H, window.innerHeight - 16)
+    let top = box.bottom + 6
+    if (top + height > window.innerHeight - 8) top = Math.max(8, box.top - 6 - height)
+    const left = Math.min(Math.max(8, mine ? box.right - width : box.left), window.innerWidth - width - 8)
+    panel.style.top = `${top}px`
+    panel.style.left = `${left}px`
+    panel.style.width = `${width}px`
+    panel.style.height = `${height}px`
+  }, [anchor, mine])
+
   useEffect(() => {
-    ref.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [])
-  useEffect(() => {
+    const inside = (target: EventTarget | null) =>
+      target instanceof Node && (ref.current?.contains(target) || anchor.current?.contains(target))
     const onDown = (e: PointerEvent) => {
-      if (!ref.current?.parentElement?.contains(e.target as Node)) onClose(false)
+      if (!inside(e.target)) onClose(false)
     }
+    const onScroll = (e: Event) => {
+      if (!inside(e.target)) onClose(false)
+    }
+    const onResize = () => onClose(false)
     document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
-  }, [onClose])
-  return (
+    document.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [anchor, onClose])
+
+  return createPortal(
     <div
       ref={ref}
       className="emoji-picker"
       role="group"
       aria-label={t('chat.react')}
+      // 挂在 body 上，但 React 的事件还会冒到消息上：在这里拦住
+      onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          onClose(true)
-        }
+        e.stopPropagation()
+        if (e.key === 'Escape') onClose(true)
       }}
     >
-      {REACTION_EMOJI.map((emoji) => (
-        <button key={emoji} type="button" onClick={() => onPick(emoji)} aria-label={emoji}>
-          {emoji}
-        </button>
-      ))}
-    </div>
+      <EmojiPanel focusSearch isPressed={isPressed} onPick={onPick} />
+    </div>,
+    document.body,
   )
 }

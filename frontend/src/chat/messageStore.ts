@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Attachment, Message } from '../api/types'
+import type { Attachment, Message, StickerInfo } from '../api/types'
 
 /** 自己刚发、服务器还没确认的消息 */
 export interface PendingMessage {
@@ -11,6 +11,8 @@ export interface PendingMessage {
   mentionIds: string[]
   mentionsAll: boolean
   attachments: Attachment[]
+  /** 发贴纸时才有（body 是空的） */
+  sticker?: StickerInfo | null
   createdAt: string
   /** sending：在发或者等网络恢复后自动重发；failed：服务器拒绝了，要用户处理 */
   status: 'sending' | 'failed'

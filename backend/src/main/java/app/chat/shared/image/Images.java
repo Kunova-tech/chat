@@ -222,6 +222,38 @@ public final class Images {
         return jpeg(out);
     }
 
+    /**
+     * 贴纸：缩到最长边不超过 maxSide（小图不放大），保留透明，存成不带元数据的 PNG。
+     * 尺寸未知或太大（{@link #tooBigToDecode}）时抛 IllegalArgumentException；读不出图片时抛 IOException。
+     */
+    public static Sticker stickerPng(InputStream in, Size size, int maxSide) throws IOException {
+        if (tooBigToDecode(size)) {
+            throw new IllegalArgumentException("image size unknown or too large");
+        }
+        BufferedImage source = readDownsampled(in, size, maxSide * 2);
+        if (source == null) {
+            throw new IOException("not a readable image");
+        }
+        double scale = Math.min(1.0, (double) maxSide / Math.max(source.getWidth(), source.getHeight()));
+        int w = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        var out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.drawImage(source, 0, 0, w, h, null);
+        } finally {
+            g.dispose();
+        }
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(out, "png", bytes);
+        return new Sticker(bytes.toByteArray(), w, h);
+    }
+
+    public record Sticker(byte[] png, int width, int height) {
+    }
+
     /** 大图先隔行隔列读（最长边不超过 target 的两倍左右），不把几千万像素整张读进内存；不是图片时返回 null */
     private static BufferedImage readDownsampled(InputStream in, Size size, int target) throws IOException {
         try (ImageInputStream stream = ImageIO.createImageInputStream(in)) {

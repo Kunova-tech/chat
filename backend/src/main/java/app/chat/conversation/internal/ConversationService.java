@@ -655,7 +655,9 @@ class ConversationService implements ChannelPosting {
         var files = attachments.forMessages(rows.stream().map(ConversationRepository.PinRow::messageId).toList());
         return rows.stream().map(r -> {
             var text = r.body().strip().replaceAll("\\s+", " ");
-            if (text.isEmpty()) {
+            if (r.sticker()) {
+                text = r.stickerEmoji() == null ? "" : r.stickerEmoji();
+            } else if (text.isEmpty()) {
                 var list = files.get(r.messageId());
                 text = list == null || list.isEmpty() ? "" : list.getFirst().fileName();
             }
@@ -663,7 +665,8 @@ class ConversationService implements ChannelPosting {
                 // 按码点切，不把表情（两个 char）从中间劈开
                 text = text.substring(0, text.offsetByCodePoints(0, EXCERPT_MAX)) + "…";
             }
-            return new PinnedMessage(r.messageId(), r.seq(), r.senderId(), text, r.createdAt(), r.pinnedBy());
+            return new PinnedMessage(r.messageId(), r.seq(), r.senderId(), text, r.createdAt(), r.pinnedBy(),
+                r.sticker());
         }).toList();
     }
 

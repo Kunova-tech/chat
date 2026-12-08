@@ -36,10 +36,17 @@ final class ConversationDtos {
     record AddMembersRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
     }
 
-    /** body 可以为空，但这时至少要有一个附件（在 MessageService 里检查） */
+    /**
+     * body 可以为空，但这时至少要有一个附件（在 MessageService 里检查）。
+     * 带 stickerId 就是发贴纸：正文要为空、不能带附件。
+     */
     record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = 4000) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll,
-                       @Size(max = 10) List<@NotNull UUID> attachmentIds) {
+                       @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId) {
+    }
+
+    /** 贴纸消息里的贴纸：发出时的样子，贴纸后来被删、包被删也照样显示。 */
+    record StickerInfo(UUID id, UUID packId, String url, int width, int height, String emoji) {
     }
 
     record EditRequest(@NotBlank @Size(max = 4000) String body, @Size(max = 50) List<@NotNull UUID> mentionIds,
@@ -86,8 +93,12 @@ final class ConversationDtos {
     record ForwardedFrom(UUID senderId, UUID conversationId) {
     }
 
-    /** 会话顶部的置顶横幅：excerpt 是消息开头一段（没有文字就是第一个附件的文件名），seq 用来跳到那条消息 */
-    record PinnedMessage(UUID messageId, long seq, UUID senderId, String excerpt, Instant createdAt, UUID pinnedBy) {
+    /**
+     * 会话顶部的置顶横幅：excerpt 是消息开头一段（没有文字就是第一个附件的文件名；贴纸是它配的 emoji），
+     * sticker 表示是贴纸消息；seq 用来跳到那条消息
+     */
+    record PinnedMessage(UUID messageId, long seq, UUID senderId, String excerpt, Instant createdAt, UUID pinnedBy,
+                         boolean sticker) {
     }
 
     /** conversation.pins 事件：这个会话现在的置顶（最新置顶的在前） */
@@ -166,20 +177,27 @@ final class ConversationDtos {
     record ChannelChanged(String name, String topic, String postPolicy) {
     }
 
-    /** 回复里引用的原消息：谁发的、开头一段。撤回了的话 body 为空、deleted 为 true，不再露出内容 */
-    record ReplyPreview(UUID id, UUID senderId, String body, boolean deleted) {
+    /**
+     * 回复里引用的原消息：谁发的、开头一段。撤回了的话 body 为空、deleted 为 true，不再露出内容。
+     * 引用的是贴纸时 sticker 是那张贴纸（显示一个小图），body 为空；别的时候没有这个字段。
+     */
+    record ReplyPreview(UUID id, UUID senderId, String body, boolean deleted,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) StickerInfo sticker) {
 
         static final int MAX = 200;
 
         static ReplyPreview of(MessageRow row) {
             if (row.deleted()) {
-                return new ReplyPreview(row.id(), row.senderId(), "", true);
+                return new ReplyPreview(row.id(), row.senderId(), "", true, null);
+            }
+            if (row.sticker() != null) {
+                return new ReplyPreview(row.id(), row.senderId(), "", false, row.sticker());
             }
             var text = row.body();
             // 按码点切，不把表情（两个 char）从中间劈开
             var body = text.codePointCount(0, text.length()) > MAX
                 ? text.substring(0, text.offsetByCodePoints(0, MAX)) : text;
-            return new ReplyPreview(row.id(), row.senderId(), body, false);
+            return new ReplyPreview(row.id(), row.senderId(), body, false, null);
         }
     }
 
@@ -187,7 +205,7 @@ final class ConversationDtos {
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
                    Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent,
-                   ForwardedFrom forwardedFrom) {
+                   ForwardedFrom forwardedFrom, StickerInfo sticker) {
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
                           List<Attachment> attachments) {
@@ -196,7 +214,7 @@ final class ConversationDtos {
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
                 row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent(),
-                row.forwardedFrom());
+                row.forwardedFrom(), row.sticker());
         }
     }
 

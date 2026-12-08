@@ -1,0 +1,224 @@
+package app.chat.conversation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.chat.support.ApiClient;
+import app.chat.support.IntegrationTest;
+import app.chat.support.StompTestClient;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 自创贴纸：建包、传图（重新编码成最长边 512 的透明 PNG）、全公司都能看能加、只有主人能改；
+ * 贴纸消息：正文为空、不能编辑、能转发、撤回后贴纸没了；贴纸删了旧消息照样显示。
+ */
+class StickerTests extends IntegrationTest {
+
+    private static String openChat(ApiClient client, ApiClient other) {
+        return client.post("/api/chats", Map.of("userIds", List.of(idOf(other)))).json().path("id").asString();
+    }
+
+    /** 一张半透明的图：左半边橙色、右半边全透明 */
+    private static byte[] png(int width, int height) throws Exception {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        var g = image.createGraphics();
+        g.setColor(Color.ORANGE);
+        g.fillRect(0, 0, width / 2, height);
+        g.dispose();
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+
+    private static JsonNode newPack(ApiClient client, String name) {
+        var res = client.post("/api/stickers/packs", Map.of("name", name));
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        return res.json();
+    }
+
+    private static JsonNode addSticker(ApiClient client, String packId) throws Exception {
+        var res = client.upload("/api/stickers/packs/" + packId + "/stickers", "s.png", "image/png", png(800, 400));
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        return res.json();
+    }
+
+    private static ApiClient.Response sendSticker(ApiClient client, String conversationId, String stickerId) {
+        return client.post("/api/conversations/" + conversationId + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "", "stickerId", stickerId));
+    }
+
+    @Test
+    void ownerBuildsAPackAndTheImageIsAShrunkTransparentPng() throws Exception {
+        var ann = employee("Ann");
+        var pack = newPack(ann, "  猫猫  ");
+        assertThat(pack.path("name").asString()).isEqualTo("猫猫");
+        assertThat(pack.path("mine").asBoolean()).isTrue();
+        assertThat(pack.path("added").asBoolean()).isTrue();
+        var packId = pack.path("id").asString();
+
+        var sticker = addSticker(ann, packId);
+        assertThat(sticker.path("width").asInt()).isEqualTo(512);
+        assertThat(sticker.path("height").asInt()).isEqualTo(256);
+        assertThat(sticker.path("url").asString()).matches("/api/stickers/files/[0-9a-f]{20}\\.png");
+
+        var emoji = ann.patch("/api/stickers/" + sticker.path("id").asString(), Map.of("emoji", "😺"));
+        assertThat(emoji.status()).as(emoji.body()).isEqualTo(200);
+        assertThat(emoji.json().path("emoji").asString()).isEqualTo("😺");
+
+        var file = employee("Ben").download(sticker.path("url").asString());
+        assertThat(file.statusCode()).isEqualTo(200);
+        assertThat(file.headers().firstValue("Content-Type")).hasValue("image/png");
+        assertThat(file.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(file.headers().firstValue("Cache-Control")).hasValue("private, max-age=31536000, immutable");
+        var image = ImageIO.read(new ByteArrayInputStream(file.body()));
+        assertThat(image.getWidth()).isEqualTo(512);
+        assertThat(image.getColorModel().hasAlpha()).isTrue();
+        assertThat(image.getRGB(500, 100) >>> 24).as("右半边还是透明的").isZero();
+
+        var mine = ann.get("/api/stickers/packs").json().path("packs");
+        assertThat(mine).hasSize(1);
+        assertThat(mine.get(0).path("stickers")).hasSize(1);
+        assertThat(mine.get(0).path("stickers").get(0).path("emoji").asString()).isEqualTo("😺");
+    }
+
+    @Test
+    void rejectsWhatIsNotAPicture() throws Exception {
+        var ann = employee("Ann");
+        var packId = newPack(ann, "坏图").path("id").asString();
+        var text = ann.upload("/api/stickers/packs/" + packId + "/stickers", "a.png", "image/png",
+            "<html>not a picture</html>".getBytes(StandardCharsets.UTF_8));
+        assertThat(text.status()).isEqualTo(400);
+        assertThat(text.code()).isEqualTo("invalid_image");
+        assertThat(ann.get("/api/stickers/packs/" + packId).json().path("stickers")).isEmpty();
+
+        var blank = ann.post("/api/stickers/packs", Map.of("name", "   "));
+        assertThat(blank.status()).isEqualTo(400);
+    }
+
+    @Test
+    void othersCanLookAndAddButOnlyTheOwnerChangesIt() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var packId = newPack(ann, "Ann 的包").path("id").asString();
+        var sticker = addSticker(ann, packId).path("id").asString();
+
+        var seen = ben.get("/api/stickers/packs/" + packId);
+        assertThat(seen.status()).isEqualTo(200);
+        assertThat(seen.json().path("mine").asBoolean()).isFalse();
+        assertThat(seen.json().path("added").asBoolean()).isFalse();
+        assertThat(seen.json().path("stickers")).hasSize(1);
+
+        assertThat(ben.patch("/api/stickers/packs/" + packId, Map.of("name", "抢走")).code()).isEqualTo("not_pack_owner");
+        assertThat(ben.delete("/api/stickers/" + sticker).status()).isEqualTo(403);
+        assertThat(ben.upload("/api/stickers/packs/" + packId + "/stickers", "s.png", "image/png", png(10, 10))
+            .status()).isEqualTo(403);
+        assertThat(ben.delete("/api/stickers/packs/" + packId).status()).isEqualTo(403);
+        assertThat(ben.get("/api/stickers/packs/" + UUID.randomUUID()).code()).isEqualTo("sticker_pack_not_found");
+
+        var added = ben.put("/api/stickers/packs/" + packId + "/added", Map.of());
+        assertThat(added.status()).as(added.body()).isEqualTo(200);
+        assertThat(added.json().path("added").asBoolean()).isTrue();
+        assertThat(ben.get("/api/stickers/packs").json().path("packs")).hasSize(1);
+
+        // 主人改了包，加了这个包的人收到 stickers.changed
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            assertThat(ann.patch("/api/stickers/packs/" + packId, Map.of("name", "新名字")).status()).isEqualTo(200);
+            var event = benSocket.withinOneSecond("stickers.changed");
+            assertThat(event).isNotNull();
+            assertThat(event.path("data").path("packId").asString()).isEqualTo(packId);
+        }
+
+        assertThat(ann.delete("/api/stickers/packs/" + packId + "/added").code()).isEqualTo("own_pack");
+        assertThat(ben.delete("/api/stickers/packs/" + packId + "/added").status()).isEqualTo(204);
+        assertThat(ben.get("/api/stickers/packs").json().path("packs")).isEmpty();
+    }
+
+    @Test
+    void reordersStickersAndPacks() throws Exception {
+        var ann = employee("Ann");
+        var first = newPack(ann, "一").path("id").asString();
+        var second = newPack(ann, "二").path("id").asString();
+        var a = addSticker(ann, first).path("id").asString();
+        var b = addSticker(ann, first).path("id").asString();
+
+        var reordered = ann.put("/api/stickers/packs/" + first + "/stickers/order", Map.of("ids", List.of(b, a)));
+        assertThat(reordered.status()).as(reordered.body()).isEqualTo(200);
+        assertThat(reordered.json().path("stickers").get(0).path("id").asString()).isEqualTo(b);
+        assertThat(ann.put("/api/stickers/packs/" + first + "/stickers/order", Map.of("ids", List.of(a))).code())
+            .isEqualTo("invalid_order");
+
+        assertThat(ann.put("/api/stickers/packs/order", Map.of("ids", List.of(second, first))).status()).isEqualTo(204);
+        var packs = ann.get("/api/stickers/packs").json().path("packs");
+        assertThat(packs.get(0).path("id").asString()).isEqualTo(second);
+    }
+
+    @Test
+    void stickerMessagesStayAfterTheStickerIsGone() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var chat = openChat(ann, ben);
+        var packId = newPack(ann, "表情").path("id").asString();
+        var sticker = addSticker(ann, packId);
+        var stickerId = sticker.path("id").asString();
+
+        var mixed = ann.post("/api/conversations/" + chat + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "带字", "stickerId", stickerId));
+        assertThat(mixed.status()).isEqualTo(400);
+
+        var sent = sendSticker(ann, chat, stickerId);
+        assertThat(sent.status()).as(sent.body()).isEqualTo(201);
+        var message = sent.json();
+        assertThat(message.path("body").asString()).isEmpty();
+        assertThat(message.path("sticker").path("id").asString()).isEqualTo(stickerId);
+        assertThat(message.path("sticker").path("url").asString()).isEqualTo(sticker.path("url").asString());
+        var messageId = message.path("id").asString();
+
+        // 回复贴纸：引用里带着那张贴纸
+        var reply = ben.post("/api/conversations/" + chat + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "哈哈", "replyToId", messageId));
+        assertThat(reply.json().path("replyTo").path("sticker").path("id").asString()).isEqualTo(stickerId);
+
+        var edit = ann.patch("/api/messages/" + messageId, Map.of("body", "改成字"));
+        assertThat(edit.code()).isEqualTo("sticker_readonly");
+
+        // 贴纸删了，已经发出的消息照样显示，再发就不行
+        assertThat(ann.delete("/api/stickers/" + stickerId).status()).isEqualTo(204);
+        var listed = ben.get("/api/conversations/" + chat + "/messages").json().path("messages");
+        assertThat(listed.get(0).path("sticker").path("url").asString()).isEqualTo(sticker.path("url").asString());
+        assertThat(ben.download(sticker.path("url").asString()).statusCode()).isEqualTo(200);
+        assertThat(sendSticker(ann, chat, stickerId).code()).isEqualTo("invalid_sticker");
+
+        // 转发带着贴纸
+        var other = openChat(ann, employee("Cat"));
+        var forwarded = ann.post("/api/messages/" + messageId + "/forward", Map.of("conversationIds", List.of(other)));
+        assertThat(forwarded.status()).as(forwarded.body()).isEqualTo(200);
+        assertThat(forwarded.json().path("messages").get(0).path("sticker").path("id").asString()).isEqualTo(stickerId);
+
+        // 撤回后贴纸没了
+        var recalled = ann.delete("/api/messages/" + messageId);
+        assertThat(recalled.status()).as(recalled.body()).isEqualTo(200);
+        assertThat(recalled.json().path("sticker").isNull()).isTrue();
+    }
+
+    @Test
+    void anyoneCanSendAnyPacksSticker() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var chat = openChat(ben, ann);
+        var packId = newPack(ann, "公用").path("id").asString();
+        var stickerId = addSticker(ann, packId).path("id").asString();
+
+        var sent = sendSticker(ben, chat, stickerId);
+        assertThat(sent.status()).as(sent.body()).isEqualTo(201);
+        assertThat(sent.json().path("sticker").path("packId").asString()).isEqualTo(packId);
+    }
+}
