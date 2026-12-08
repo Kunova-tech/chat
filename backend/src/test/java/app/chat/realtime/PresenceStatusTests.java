@@ -210,4 +210,28 @@ class PresenceStatusTests extends IntegrationTest {
         }
         assertThat(output.getAll()).doesNotContain("marker-7f3a");
     }
+
+    /** 最后在线时间：最后一个连接断开时记下来，同事在资料卡上看得到；没下线过是空的，不认识的人 404。 */
+    @Test
+    void lastSeenIsRecordedWhenThePersonGoesOffline() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        var path = "/api/presence/" + annId + "/last-seen";
+        assertThat(ben.get(path).status()).isEqualTo(200);
+        assertThat(ben.get(path).json().path("lastSeenAt").isNull()).isTrue();
+
+        var before = java.time.Instant.now().minusSeconds(1);
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+            }
+            assertStatus(nextPresence(benSocket, annId), "offline");
+        }
+        var seen = java.time.Instant.parse(ben.get(path).json().path("lastSeenAt").asString());
+        assertThat(seen).isAfter(before).isBefore(java.time.Instant.now().plusSeconds(1));
+
+        assertThat(ben.get("/api/presence/" + java.util.UUID.randomUUID() + "/last-seen").status()).isEqualTo(404);
+        assertThat(client().get(path).status()).isEqualTo(401);
+    }
 }

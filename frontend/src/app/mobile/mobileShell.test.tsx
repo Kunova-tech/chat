@@ -117,6 +117,14 @@ describe('mobile shell', () => {
     await waitFor(() => expect(within(nav).getByRole('link', { name: '团队 条未读' })).toHaveTextContent('3'))
     expect(within(nav).getByRole('link', { name: '日历' })).toHaveAttribute('href', '/calendar')
     expect(within(nav).getByRole('link', { name: '更多' })).toBeInTheDocument()
+    // 五项：动态 / 聊天 / 团队 / 日历 / 更多
+    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+      '/activity',
+      '/chat',
+      '/teams',
+      '/calendar',
+      '/more',
+    ])
     expect(screen.queryByRole('navigation', { name: '聊天和团队' })).not.toBeInTheDocument()
   })
 
@@ -147,6 +155,9 @@ describe('mobile shell', () => {
   })
 
   it('mobileScreenRules', () => {
+    expect(mobileScreen('/activity')).toEqual({ kind: 'tab', tab: 'activity', titleKey: 'mobile.tabs.activity' })
+    expect(mobileScreen('/activity/c/d1')).toEqual({ kind: 'conversation' })
+    expect(mobileScreen('/activity/t/t1/c/c1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/chat')).toEqual({ kind: 'tab', tab: 'chats', titleKey: 'mobile.tabs.chats' })
     expect(mobileScreen('/teams')).toEqual({ kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' })
     expect(mobileScreen('/calendar')).toEqual({ kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' })

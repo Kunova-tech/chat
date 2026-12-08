@@ -1,6 +1,7 @@
 package app.chat.calendar.internal;
 
 import app.chat.calendar.CalendarEvents.Changed;
+import app.chat.calendar.CalendarEvents.Invited;
 import app.chat.calendar.CalendarEvents.ReminderDue;
 import app.chat.calendar.internal.CalendarDtos.AttendeeView;
 import app.chat.calendar.internal.CalendarDtos.ConversationRef;
@@ -108,6 +109,7 @@ class CalendarService {
             valid.conversationId(), series.nextReminderAfter(now, request.reminderMinutes()));
         events.insert(row);
         events.setInvited(row.id(), attendees);
+        publishInvited(row.id(), me, attendees);
         publishChanged(row.id(), audience(row, events.attendees(row.id())));
         return get(me, row.id());
     }
@@ -122,7 +124,10 @@ class CalendarService {
             throw notFound();
         }
         var attendees = attendeeIds(me, request);
-        var before = audience(old, events.attendees(id));
+        var oldAttendees = events.attendees(id);
+        var before = audience(old, oldAttendees);
+        var alreadyInvited = new HashSet<UUID>();
+        oldAttendees.stream().filter(AttendeeRow::invited).forEach(a -> alreadyInvited.add(a.userId()));
         var series = new Series(valid.start(), valid.end(), valid.allDay(), valid.zone(), valid.recurrence());
         var row = new EventRow(id, me, valid.title(), valid.notes(), valid.start(), valid.end(), valid.allDay(),
             valid.zone().getId(), valid.recurrence(), request.reminderMinutes(), valid.online(), valid.conversationId(),
@@ -132,6 +137,9 @@ class CalendarService {
             events.deleteMemberResponses(id);
         }
         events.setInvited(id, attendees);
+        var newlyInvited = new LinkedHashSet<>(attendees);
+        newlyInvited.removeAll(alreadyInvited);
+        publishInvited(id, me, newlyInvited);
         // 时间或重复规则改了，大家要重新回复
         if (!old.startsAt().equals(row.startsAt()) || !old.endsAt().equals(row.endsAt())
             || !old.recurrence().equals(row.recurrence()) || old.allDay() != row.allDay()
@@ -342,6 +350,13 @@ class CalendarService {
             all.addAll(conversations.memberIds(row.conversationId()));
         }
         return all;
+    }
+
+    /** 新邀请的人（不含组织者）：没有新人就不发。 */
+    private void publishInvited(UUID eventId, UUID organizerId, Set<UUID> userIds) {
+        if (!userIds.isEmpty()) {
+            publisher.publishEvent(new Invited(eventId, organizerId, Set.copyOf(userIds)));
+        }
     }
 
     private void publishChanged(UUID eventId, Set<UUID> userIds) {

@@ -1,0 +1,46 @@
+package app.chat.activity.internal;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** 动态接口和 WebSocket 事件的形状（docs/api/openapi.yaml、docs/events.md）。 */
+final class ActivityDtos {
+
+    private ActivityDtos() {
+    }
+
+    record Person(UUID id, String displayName, String avatarUrl) {
+    }
+
+    /** name 私聊为 null，小群可能为 null；teamId 只有频道有。 */
+    record ConversationRef(UUID id, String type, String name, UUID teamId) {
+    }
+
+    /** preview 是消息开头（撤回了为空）；attachmentCount 只有附件没有字的消息才要看。 */
+    record MessageRef(UUID id, long seq, String preview, boolean deleted, int attachmentCount) {
+    }
+
+    record EventRef(UUID id, String title, Instant startsAt, boolean allDay) {
+    }
+
+    record TeamRef(UUID id, String name) {
+    }
+
+    /** kind：mention / reply / reaction / calendar_invite / team_added；不适用的字段为 null。 */
+    record ActivityView(UUID id, String kind, Instant createdAt, boolean read, Person actor,
+                        ConversationRef conversation, MessageRef message, String emoji, EventRef event, TeamRef team) {
+    }
+
+    record ActivityPage(List<ActivityView> items, String nextCursor) {
+    }
+
+    record UnreadCount(long count) {
+    }
+
+    /** activity.read 的 data：ids 或 all 二选一。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ReadChanged(List<UUID> ids, Boolean all, long unreadCount) {
+    }
+}

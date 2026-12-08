@@ -2,11 +2,12 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
+import { useActivityUnread } from '../../api/activity'
 import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
 import { Avatar } from '../../ui/Avatar'
-import { ArrowLeftIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
+import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { useRailUnread } from '../useRailUnread'
@@ -16,7 +17,7 @@ import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
 import '../../styles/mobile.css'
 
 /**
- * 手机外框（照 Teams 手机版）：顶部栏（头像、标题、搜索）、中间内容、底部「聊天 / 团队 / 日历 / 更多」。
+ * 手机外框（照 Teams 手机版）：顶部栏（头像、标题、搜索）、中间内容、底部「动态 / 聊天 / 团队 / 日历 / 更多」。
  * 打开会话时整屏，顶部栏和标签栏都不要；个人资料、成员这些子页面顶部是返回
  */
 export function MobileShell({ teams, current }: { teams: Team[]; current?: Team }) {
@@ -88,8 +89,10 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
 function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
+  const activity = useActivityUnread()
   const teamsUnread = Object.values(unread.teams).reduce((sum, n) => sum + n, 0)
   const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
+    { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <BellIcon /> },
     { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
     { tab: 'teams', to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> },
     { tab: 'calendar', to: '/calendar', label: t('mobile.tabs.calendar'), count: 0, icon: <CalendarIcon /> },

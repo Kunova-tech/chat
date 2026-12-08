@@ -1,6 +1,7 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.MessageAttachments;
+import app.chat.conversation.MessageEvents;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.internal.ConversationDtos.ChannelChanged;
 import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
@@ -92,6 +93,7 @@ class MessageService {
                 var conversation = conversations.requireMember(conversationId, senderId);
                 conversations.requireRecipientActive(conversation, senderId);
                 requireCanPost(conversation, senderId);
+                UUID replyToSenderId = null;
                 if (replyToId != null) {
                     var original = messages.findById(replyToId)
                         .filter(r -> r.conversationId().equals(conversationId))
@@ -101,6 +103,7 @@ class MessageService {
                     if (original.deleted()) {
                         throw messageDeleted();
                     }
+                    replyToSenderId = original.senderId();
                 }
                 long seq = messages.nextSeq(conversationId);
                 var row = messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
@@ -109,7 +112,7 @@ class MessageService {
                     attachments.attach(row.id(), conversationId, senderId, files);
                 }
                 saveMentions(row, conversation, senderId, mentionIds);
-                return new SendResult(announcePosted(conversation, row, files.size()), true);
+                return new SendResult(announcePosted(conversation, row, files.size(), replyToSenderId), true);
             });
         } catch (DuplicateKeyException e) {
             var row = messages.findByClientId(senderId, clientMsgId).orElseThrow(() -> e);
@@ -121,7 +124,8 @@ class MessageService {
      * 新消息已经写好（附件、提及也挂上了）之后：发送人本来读完了的话跟着读到这条（自己发的不算未读）、推给会话成员、发 MessagePosted
      * 让通知模块处理。发消息和转发共用。
      */
-    private Message announcePosted(ConversationRow conversation, MessageRow row, int attachmentCount) {
+    private Message announcePosted(ConversationRow conversation, MessageRow row, int attachmentCount,
+                                   UUID replyToSenderId) {
         var senderId = row.senderId();
         conversationRows.markReadIfCaughtUp(conversation.id(), senderId, row.seq());
         var levels = conversationRows.notifyLevels(conversation.id());
@@ -130,7 +134,7 @@ class MessageService {
         levels.remove(senderId);
         events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversation.id(),
             conversation.type(), conversation.name(), row.seq(), senderId, preview(row.body()), attachmentCount,
-            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null));
+            Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId));
         return message;
     }
 
@@ -177,7 +181,7 @@ class MessageService {
                 if (fileCount > 0) {
                     attachments.copyToMessage(messageId, row.id(), conversation.id(), userId);
                 }
-                sent.put(conversation.id(), announcePosted(conversation, row, fileCount));
+                sent.put(conversation.id(), announcePosted(conversation, row, fileCount, null));
             }
             return wanted.stream().map(sent::get).toList();
         });
@@ -408,6 +412,10 @@ class MessageService {
             }
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.setUpdatedSeq(messageId, seq);
+            if (add) {
+                events.publishEvent(new MessageEvents.ReactionAdded(messageId, current.conversationId(),
+                    current.teamId(), current.seq(), current.senderId(), userId, emoji));
+            }
             return pushUpdated(conversationRows.memberIds(current.conversationId()), messageId, seq);
         });
     }

@@ -105,6 +105,9 @@ function backend(chats: Conversation[], messages: Message[] = [], presence: Reco
       return { status: 200, body: { ...chats[0], name: JSON.parse(init!.body as string).name } }
     }
     if (url === '/api/presence/status') return { status: 200, body: presence }
+    if (url === '/api/presence/u2/last-seen') {
+      return { status: 200, body: { lastSeenAt: new Date(Date.now() - 5.5 * 60_000).toISOString() } }
+    }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
@@ -155,6 +158,13 @@ describe('profile cards and group info', () => {
     fireEvent.click(document.querySelector<HTMLElement>('.convo-title-button')!)
     const card = await screen.findByRole('dialog')
     expect(await within(card).findByText('离开')).toBeInTheDocument()
+  })
+
+  it('lastSeen: an offline colleague card says when they were last online', async () => {
+    renderAt('/chat/c/c1', backend([chat({})]))
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    expect(await within(card).findByText('最后在线：5 分钟前')).toBeInTheDocument()
   })
 
   it('away: group info lists who is away', async () => {
