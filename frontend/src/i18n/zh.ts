@@ -992,6 +992,11 @@ export const zh = {
     seeAll: '查看「{{q}}」的全部结果',
   },
   desktop: {
+    snipShortcut: '截图快捷键',
+    snipShortcutOff: '不用快捷键',
+    snipShortcutHint: '在任何地方按 {{key}}（Chat 在后台也行）截图：拖出一块，选「发到聊天」或「复制」。',
+    snipShortcutOffHint: '还可以点输入框左边的剪刀截图。',
+    snipShortcutTaken: '{{key}} 被别的软件占用了（比如微信、QQ 的截图），换一个试试。',
     notifications: '这是桌面版：窗口不在前台时会弹出 Windows 通知，被 @ 时任务栏图标会闪。哪些消息提醒，看下面的免打扰和每个会话的铃铛。',
     autostart: '开机自动启动',
     autostartHint: '登录 Windows 后自动在托盘里运行，关掉窗口也能收到通知。',
