@@ -397,8 +397,8 @@ describe('teams tab', () => {
     const sheet = await screen.findByRole('dialog', { name: '「IT」的更多操作' })
     expect(within(sheet).getByRole('button', { name: '新建频道' })).toBeInTheDocument()
     expect(within(sheet).getByRole('link', { name: '管理团队' })).toHaveAttribute('href', '/t/t1/manage')
-    // 管理员点「成员」直接去管理团队，不再有两处一样的成员页
-    expect(within(sheet).getByRole('link', { name: '成员' })).toHaveAttribute('href', '/t/t1/manage')
+    // 管理员只有「管理团队」一项，没有一样的「成员」
+    expect(within(sheet).queryByRole('link', { name: '成员' })).not.toBeInTheDocument()
   })
 
   it('teamsTabWithoutTeamsExplains', async () => {

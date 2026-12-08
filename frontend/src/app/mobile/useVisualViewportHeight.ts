@@ -33,9 +33,11 @@ export function useVisualViewportHeight() {
     const apply = () => {
       frame = 0
       const h = Math.round(viewport.height)
-      // 只有键盘开着（可见区域明显比窗口矮）才跟着偏移挪外框。平时整页回弹也会让 offsetTop 变，
-      // 外框一帧一帧追着它挪，整个页面看起来就在晃
-      const keyboard = window.innerHeight - viewport.height > 120
+      // 只有键盘开着（可见区域明显比页面矮）才跟着偏移挪外框。平时整页回弹也会让 offsetTop 变，
+      // 外框一帧一帧追着它挪，整个页面看起来就在晃。
+      // 页面高度要用 documentElement.clientHeight（布局高度，键盘弹出也不变）：iPhone 上 window.innerHeight 会跟着键盘变矮，
+      // 用它就永远认不出键盘，外框留在原地，页面被推上去以后整屏空白
+      const keyboard = root.clientHeight - viewport.height > 120
       const top = keyboard ? Math.max(0, Math.round(viewport.offsetTop)) : 0
       const key = `${h},${top}`
       if (key === last) return
