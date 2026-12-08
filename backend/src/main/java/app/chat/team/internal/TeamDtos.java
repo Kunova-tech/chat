@@ -31,12 +31,12 @@ final class TeamDtos {
                              @NotBlank @Pattern(regexp = "admin|member") String role) {
     }
 
-    /** role 是我在团队里的角色；管理员不是成员时没有。 */
-    record Team(UUID id, String name, String role, int memberCount) {
+    /** role 是我在团队里的角色；管理员不是成员时没有。iconUrl 是团队图标（logo）的地址，没有图标时为空。 */
+    record Team(UUID id, String name, String role, int memberCount, String iconUrl) {
     }
 
     /** 管理员看的团队列表。 */
-    record AdminTeam(UUID id, String name, int memberCount, List<Leader> leaders) {
+    record AdminTeam(UUID id, String name, int memberCount, List<Leader> leaders, String iconUrl) {
     }
 
     record Leader(UUID id, String displayName) {

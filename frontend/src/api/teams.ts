@@ -9,6 +9,8 @@ export interface AdminTeam {
   memberCount: number
   /** 负责人（团队里角色是 admin 的人），可以没有 */
   leaders: { id: string; displayName: string }[]
+  /** 团队图标（logo）的地址，没有时是 null */
+  iconUrl?: string | null
 }
 
 export const adminTeamsKey = ['admin', 'teams'] as const
@@ -41,6 +43,17 @@ export const useCreateTeam = () => useTeamAdmin((name: string) => post<Team>('/a
 
 export const useRenameTeam = () =>
   useTeamAdmin(({ teamId, name }: { teamId: string; name: string }) => patch<Team>(`/api/teams/${teamId}`, { name }))
+
+/** 换团队图标（浏览器里已经裁好的 JPEG），只有公司管理员 */
+export const useUploadTeamIcon = () =>
+  useTeamAdmin(({ teamId, blob }: { teamId: string; blob: Blob }) => {
+    const form = new FormData()
+    form.append('file', blob, 'icon.jpg')
+    return api<{ iconUrl: string }>(`/api/teams/${teamId}/icon`, { method: 'PUT', body: form })
+  })
+
+/** 删掉团队图标，变回名字的首字 */
+export const useDeleteTeamIcon = () => useTeamAdmin((teamId: string) => del(`/api/teams/${teamId}/icon`))
 
 export const useDeleteTeam = () => useTeamAdmin((teamId: string) => del(`/api/teams/${teamId}`))
 

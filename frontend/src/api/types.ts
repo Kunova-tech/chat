@@ -38,6 +38,8 @@ export interface Team {
   /** 我在团队里的角色；公司管理员不是成员时是 null（/api/teams 只列我是成员的，所以这里一般有值） */
   role: Role | null
   memberCount: number
+  /** 团队图标（logo）的地址；没有图标时是 null，显示名字的首字 */
+  iconUrl?: string | null
 }
 
 /** 公司里的一个人（GET /api/users）。active = false 是已经停用的账号（只有和我同在某个会话里时才查得到） */
@@ -92,7 +94,7 @@ export interface Conversation {
   pinnedMessages?: PinnedMessage[]
   /** 小群自己的图标地址（成员上传的）；没有是 null，这时用其他成员的头像拼一个。私聊和频道总是 null */
   iconUrl?: string | null
-  /** 谁建的。私密频道的建立人也能管这个频道（改名、加人、移人、删除） */
+  /** 谁建的。选人的频道只有建立人能管（改名、加人、移人、删除）；他不在频道里了，频道里的负责人接手 */
   createdBy?: string | null
 }
 

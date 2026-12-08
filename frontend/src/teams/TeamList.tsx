@@ -11,7 +11,7 @@ import { TeamChannelsList } from '../chat/ConversationList'
 import { NewChannelDialog } from '../chat/dialogs'
 import { canCreateChannel, isManuallyOrdered } from '../chat/listRules'
 import { useListOrder } from '../chat/pinnedOrder'
-import { teamInitials } from '../lib/format'
+import { TeamTile } from './TeamTile'
 import { ChevronDownIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
@@ -79,9 +79,7 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
     <section className="team-block" aria-label={team.name}>
       <div className="team-row">
         <button type="button" className="team-toggle" aria-expanded={expanded} aria-controls={listId} onClick={onToggle}>
-          <span className="team-tile" aria-hidden="true">
-            {teamInitials(team.name)}
-          </span>
+          <TeamTile team={team} className="team-tile" />
           <span className="team-name name-clip" title={team.name}>
             {team.name}
           </span>
