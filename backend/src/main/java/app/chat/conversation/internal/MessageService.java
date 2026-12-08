@@ -282,7 +282,7 @@ class MessageService {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel",
                         "Only channels have these settings");
                 }
-                conversations.requireLeader(found.teamId(), userId);
+                conversations.requireChannelManager(found, userId);
                 messages.lockConversation(conversationId);
                 var current = conversations.requireMember(conversationId, userId);
                 var changes = new ArrayList<SystemEvent>();

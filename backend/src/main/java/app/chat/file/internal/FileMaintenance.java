@@ -1,5 +1,6 @@
 package app.chat.file.internal;
 
+import app.chat.conversation.ChannelEvents.ChannelDeleted;
 import app.chat.team.TeamEvents.TeamDeleted;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,7 +11,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
-/** 删掉没人要的文件：上传了 24 小时还没发出去的附件；团队删除时这个团队的所有文件。 */
+/** 删掉没人要的文件：上传了 24 小时还没发出去的附件；团队、频道删除时里面的所有文件。 */
 @Configuration
 @EnableScheduling
 class FileMaintenance {
@@ -28,6 +29,12 @@ class FileMaintenance {
     @EventListener
     void on(TeamDeleted event) {
         attachments.deleteAfterCommit(attachments.keysForTeam(event.teamId()));
+    }
+
+    /** 频道删除前（同一个事务里）记下文件，事务提交后删 */
+    @EventListener
+    void on(ChannelDeleted event) {
+        attachments.deleteAfterCommit(attachments.keysForConversation(event.conversationId()));
     }
 
     @Scheduled(initialDelayString = "PT10M", fixedDelayString = "PT1H")

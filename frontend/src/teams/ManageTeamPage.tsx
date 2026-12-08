@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { DeleteTeamDialog } from '../admin/DeleteTeamDialog'
 import { useAdminTeams, useRenameTeam, useTeams, type AdminTeam } from '../api/teams'
 import { FullPageLoading } from '../app/FullPageLoading'
@@ -14,18 +14,14 @@ import { ArrowLeftIcon } from '../ui/icons'
 import { TeamMembers } from './MembersPage'
 import '../styles/admin.css'
 
-const TABS = ['members', 'settings'] as const
-type Tab = (typeof TABS)[number]
-
 /**
  * 管理团队（/t/:teamId/manage，只有管理员，路由上由 RequireSuperadmin 挡住）：
- * 「成员」加人、移人、设负责人；「设置」改名、删除团队。分页记在地址里（?tab=settings）。
+ * 一页放完，不分页：上面是成员（加人、移人、设负责人），下面是团队名和删除团队。
  * 管理员不一定是这个团队的成员，所以这一页不走 TeamGate，团队从管理员的团队列表里按 id 找
  */
 export function ManageTeamPage() {
   const { t } = useTranslation()
   const { teamId = '' } = useParams()
-  const [params] = useSearchParams()
   const admin = useAdminTeams()
   const mine = useTeams()
   const found = admin.data?.find((x) => x.id === teamId)
@@ -51,8 +47,6 @@ export function ManageTeamPage() {
   }
 
   const isMember = mine.data?.some((x) => x.id === team.id) ?? false
-  const asked = params.get('tab')
-  const tab: Tab = TABS.find((x) => x === asked) ?? 'members'
   const leaders = team.leaders.length
     ? team.leaders.map((l) => l.displayName).join(t('chat.nameSeparator'))
     : t('admin.teams.noLeader')
@@ -78,34 +72,24 @@ export function ManageTeamPage() {
         </div>
       </div>
 
-      <div className="admin-tabs" role="tablist" aria-label={t('teams.manageTeam.tabs')}>
-        {TABS.map((x) => (
-          <Link
-            key={x}
-            to={x === 'members' ? `/t/${team.id}/manage` : `/t/${team.id}/manage?tab=${x}`}
-            role="tab"
-            id={`manage-tab-${x}`}
-            aria-selected={tab === x}
-            aria-controls="manage-panel"
-            replace
-          >
-            {t(`teams.manageTeam.tab.${x}`)}
-          </Link>
-        ))}
-      </div>
-      <div id="manage-panel" role="tabpanel" aria-labelledby={`manage-tab-${tab}`}>
-        {tab === 'members' ? (
-          <TeamMembers teamId={team.id} teamName={team.name} manage />
-        ) : (
-          <SettingsTab team={team} onRemoving={() => setRemoving(team)} onDeleted={() => navigate('/teams', { replace: true })} />
-        )}
-      </div>
+      <section className="manage-section" aria-labelledby="manage-members-title">
+        <h2 id="manage-members-title" className="manage-section-title">
+          {t('teams.manageTeam.membersTitle')}
+        </h2>
+        <TeamMembers teamId={team.id} teamName={team.name} manage />
+      </section>
+      <section className="manage-section" aria-labelledby="manage-settings-title">
+        <h2 id="manage-settings-title" className="manage-section-title">
+          {t('teams.manageTeam.settingsTitle')}
+        </h2>
+        <TeamSettings team={team} onRemoving={() => setRemoving(team)} onDeleted={() => navigate('/teams', { replace: true })} />
+      </section>
     </div>
   )
 }
 
-/** 「设置」：改名，和最下面的删除团队 */
-function SettingsTab({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemoving: () => void; onDeleted: () => void }) {
+/** 团队设置：改名，和最下面的删除团队 */
+function TeamSettings({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemoving: () => void; onDeleted: () => void }) {
   const { t } = useTranslation()
   const rename = useRenameTeam()
   const [name, setName] = useState(team.name)

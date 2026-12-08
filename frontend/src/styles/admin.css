@@ -178,7 +178,7 @@
   }
 }
 
-/* 管理团队页（teams/ManageTeamPage.tsx，/t/:id/manage）：标题、两个分页、设置里的改名和删除 */
+/* 管理团队页（teams/ManageTeamPage.tsx，/t/:id/manage）：标题，下面一页放完成员和设置（改名、删除） */
 .manage-page {
   max-width: 920px;
 }
@@ -225,6 +225,18 @@
   margin: 4px 0 0;
   color: var(--slate);
   font-size: var(--text-sm);
+}
+
+.manage-section + .manage-section {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.manage-section-title {
+  margin: 0 0 14px;
+  font-size: var(--text-md);
+  font-weight: 700;
 }
 
 .manage-settings {

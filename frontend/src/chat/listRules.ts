@@ -40,6 +40,15 @@ export const CHAT_FILTERS: Record<ChatFilter, (c: Conversation) => boolean> = {
   group: (c) => c.type === 'group',
 }
 
-/** 负责人和公司管理员（自己也在团队里）能建频道；成员只能浏览和加入公开频道 */
+/** 负责人和公司管理员（自己也在团队里）能建频道 */
 export const canCreateChannel = (team: Team, meRole: string | undefined) =>
   team.role === 'admin' || (team.role !== null && meRole === 'superadmin')
+
+/**
+ * 能不能管这个频道（改名字说明、删除；私密频道还有加人、移人）：团队负责人和在团队里的公司管理员，
+ * 私密频道的建立人也行。和服务器的规则一样
+ */
+export const canManageChannel = (c: Conversation, team: Team | undefined, me: { id: string; role: string } | undefined) =>
+  c.type === 'channel' &&
+  !!me &&
+  ((!!team && team.id === c.teamId && canCreateChannel(team, me.role)) || (c.isPrivate && c.createdBy === me.id))
