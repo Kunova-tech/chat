@@ -33,7 +33,10 @@ export function useVisualViewportHeight() {
     const apply = () => {
       frame = 0
       const h = Math.round(viewport.height)
-      const top = Math.max(0, Math.round(viewport.offsetTop))
+      // 只有键盘开着（可见区域明显比窗口矮）才跟着偏移挪外框。平时整页回弹也会让 offsetTop 变，
+      // 外框一帧一帧追着它挪，整个页面看起来就在晃
+      const keyboard = window.innerHeight - viewport.height > 120
+      const top = keyboard ? Math.max(0, Math.round(viewport.offsetTop)) : 0
       const key = `${h},${top}`
       if (key === last) return
       last = key

@@ -970,6 +970,12 @@
   right: 0;
 }
 
+/* 下面放不下（最下面几条消息）：开在工具栏上面 */
+.emoji-picker.is-above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
 .emoji-picker button {
   width: 36px;
   height: 36px;

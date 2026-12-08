@@ -308,13 +308,15 @@ function ActionSheet({ title, items, isPressed, onReact, onClose }: {
 function EmojiPicker({ onPick, onClose }: { onPick: (emoji: string) => void; onClose: (restoreFocus: boolean) => void }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
-  // 面板比工具栏宽：别人的消息往右伸、自己的往左伸，靠近聊天区边上时会伸出去被裁掉（还带出横向滚动条）。
-  // 打开时量一下，超出消息区就往里挪回来，左右各留 8px
+  // 面板比工具栏宽：别人的消息往右伸、自己的往左伸，靠近聊天区边上时会伸出去被裁掉（还带出横向滚动条）；
+  // 最下面几条消息往下开，会被输入框那一块挡住。打开时量一下：下面放不下就开在工具栏上面，左右超出就往里挪，都留 8px
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const box = el.getBoundingClientRect()
     const area = el.closest('.msg-scroll')?.getBoundingClientRect()
+    const bottom = (area?.bottom ?? window.innerHeight) - 8
+    if (el.getBoundingClientRect().bottom > bottom) el.classList.add('is-above')
+    const box = el.getBoundingClientRect()
     const left = (area?.left ?? 0) + 8
     const right = (area?.right ?? window.innerWidth) - 8
     let shift = 0
