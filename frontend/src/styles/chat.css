@@ -2435,7 +2435,7 @@ button.group-member:hover {
 
 .activity-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-height: 56px;
   padding: 8px 8px 8px 10px;
@@ -2457,6 +2457,7 @@ a.activity-item:hover {
   position: relative;
   display: grid;
   flex: none;
+  margin-top: 2px;
 }
 
 .activity-avatar .avatar {
@@ -2489,27 +2490,50 @@ a.activity-item:hover {
   font-size: 11px;
 }
 
+/* 右边三行：名字 + 时间、做了什么 + 未读点、消息开头。每行各自截断 */
 .activity-text {
   display: grid;
   flex: 1;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
-.activity-headline,
+.activity-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.activity-who,
+.activity-action,
 .activity-detail {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.activity-headline {
+.activity-who {
+  flex: 1;
   font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--mist);
+}
+
+.activity-item.is-unread .activity-who {
+  font-weight: 760;
+}
+
+.activity-action {
+  flex: 1;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 
-.activity-item.is-unread .activity-headline {
-  font-weight: 720;
+.activity-item.is-unread .activity-action {
+  color: var(--mist);
+  font-weight: 650;
 }
 
 .activity-detail {
@@ -2518,16 +2542,8 @@ a.activity-item:hover {
   color: var(--slate);
 }
 
-.activity-side {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  min-width: 36px;
-}
-
 .activity-time {
+  flex: none;
   color: var(--slate);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
@@ -2540,6 +2556,7 @@ a.activity-item:hover {
 }
 
 .activity-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;

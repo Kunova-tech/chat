@@ -5,7 +5,7 @@ import { markActivityRead, readLocally, activityKey, type ActivityItem, type Act
 import { Avatar } from '../ui/Avatar'
 import { AtIcon, CalendarIcon, ReplyIcon, UsersIcon } from '../ui/icons'
 import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
-import { activityDetail, activityHeadline, activityPath } from './activityText'
+import { activityAction, activityDetail, activityPath, activityWho } from './activityText'
 
 /** 头像右下角那个小标记：@、回复箭头、表情本身、日历、团队 */
 function KindMark({ kind, emoji }: { kind: ActivityKind; emoji: string | null }) {
@@ -20,11 +20,15 @@ function KindMark({ kind, emoji }: { kind: ActivityKind; emoji: string | null })
   )
 }
 
-/** 一条动态：头像（带种类标记）、一句话、消息开头、右边的时间；没读的字加粗、有主题色小圆点。点一下标已读并打开 */
+/**
+ * 一条动态，像 Teams：头像（带种类标记）右边三行：名字和时间、做了什么（和未读小圆点）、消息开头。
+ * 每行各自截断，名字再长也看得到做了什么。没读的字加粗。点一下标已读并打开
+ */
 export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where: string | null; mobile: boolean }) {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
-  const headline = activityHeadline(item, where, t)
+  const who = activityWho(item, t)
+  const action = activityAction(item, where, t)
   const detail = activityDetail(
     item,
     (iso, allDay) => (allDay ? formatDate(iso, i18n.language) : formatDateTime(iso, i18n.language)),
@@ -52,15 +56,18 @@ export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where
         <KindMark kind={item.kind} emoji={item.emoji} />
       </span>
       <span className="activity-text">
-        <span className="activity-headline">
-          {headline}
-          <span className="visually-hidden">{item.read ? '' : `（${t('activity.unread')}）`}</span>
+        <span className="activity-line">
+          <span className="activity-who">{who}</span>
+          <span className="activity-time">{time}</span>
+        </span>
+        <span className="activity-line">
+          <span className="activity-action">
+            {action}
+            <span className="visually-hidden">{item.read ? '' : `（${t('activity.unread')}）`}</span>
+          </span>
+          {!item.read && <span className="activity-dot" aria-hidden="true" />}
         </span>
         {detail && <span className="activity-detail">{detail}</span>}
-      </span>
-      <span className="activity-side">
-        <span className="activity-time">{time}</span>
-        {!item.read && <span className="activity-dot" aria-hidden="true" />}
       </span>
     </>
   )

@@ -13,24 +13,29 @@ export function activityPath(item: ActivityItem, mobile: boolean): string | null
   return null
 }
 
-/** 第一行：谁做了什么。where 是群聊或频道的名字（私聊不带），频道前面加 # */
-export function activityHeadline(item: ActivityItem, where: string | null, t: TFunction): string {
-  const name = item.actor?.displayName ?? t('activity.unknownPerson')
+/** 第一行：谁（被加进团队的那条是团队名）。像 Teams 一样名字单独一行，名字再长也只截名字 */
+export function activityWho(item: ActivityItem, t: TFunction): string {
+  if (item.kind === 'team_added') return item.team?.name ?? t('activity.unknownPerson')
+  return item.actor?.displayName ?? t('activity.unknownPerson')
+}
+
+/** 第二行：做了什么。动词在前、地点在后（where 是群聊或频道的名字，私聊不带，频道前面加 #），太长只截掉地点 */
+export function activityAction(item: ActivityItem, where: string | null, t: TFunction): string {
   switch (item.kind) {
     case 'mention':
-      return where ? t('activity.mentionIn', { name, where }) : t('activity.mention', { name })
+      return where ? t('activity.mentionIn', { where }) : t('activity.mention')
     case 'reply':
-      return where ? t('activity.replyIn', { name, where }) : t('activity.reply', { name })
+      return where ? t('activity.replyIn', { where }) : t('activity.reply')
     case 'reaction':
-      return t('activity.reaction', { name, emoji: item.emoji ?? '' })
+      return t('activity.reaction', { emoji: item.emoji ?? '' })
     case 'calendar_invite':
-      return t('activity.invite', { name, title: item.event?.title ?? '' })
+      return t('activity.invite', { title: item.event?.title ?? '' })
     case 'team_added':
-      return t('activity.teamAdded', { team: item.team?.name ?? '' })
+      return t('activity.teamAdded')
   }
 }
 
-/** 第二行：消息开头（撤回了、只有附件的有固定的话）；邀请是开始时间 */
+/** 第三行：消息开头（撤回了、只有附件的有固定的话）；邀请是开始时间 */
 export function activityDetail(item: ActivityItem, when: (iso: string, allDay: boolean) => string, t: TFunction): string {
   if (item.message) {
     if (item.message.deleted) return t('activity.recalled')
