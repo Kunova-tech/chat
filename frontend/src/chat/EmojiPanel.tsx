@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SearchIcon } from '../ui/icons'
-import { EMOJI_CATEGORIES, emojiName, searchEmoji, useEmojiSet, type EmojiCategory } from './emoji'
+import {
+  EMOJI_CATEGORIES, emojiName, searchEmoji, useEmojiSet, type EmojiCategory, type EmojiInfo, type EmojiSet,
+} from './emoji'
 import { useRecentEmoji } from './recentEmoji'
 
 type Section = 'recent' | EmojiCategory
@@ -47,49 +49,45 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
     if (focusSearch) search.current?.focus()
   }, [focusSearch])
 
-  const results = set && query.trim() ? searchEmoji(set, query) : null
-  const sections: { key: Section; list: string[] }[] = [
-    { key: 'recent', list: recent },
-    ...(set?.categories ?? []).map((c) => ({ key: c.key, list: c.list.map((i) => i.emoji) })),
-  ]
+  const results = useMemo(() => (set && query.trim() ? searchEmoji(set, query) : null), [set, query])
+  const sections = useMemo(
+    () => [
+      { key: 'recent' as Section, list: recent },
+      ...(set?.categories ?? []).map((c) => ({ key: c.key as Section, list: c.list.map((i) => i.emoji) })),
+    ],
+    [set, recent],
+  )
 
-  const cell = (emoji: string) => {
-    const name = emojiName(set?.byEmoji.get(emoji), i18n.language)
-    return (
-      <button
-        key={emoji}
-        type="button"
-        className="emoji-cell"
-        aria-label={emoji}
-        title={name || undefined}
-        aria-pressed={isPressed ? isPressed(emoji) : undefined}
-        onClick={() => onPick(emoji)}
-      >
-        {emoji}
-      </button>
-    )
-  }
-
+  // 跳到某个分类时滚动会触发 spy，滚完之前别让它把高亮改回别的
+  const jumping = useRef(false)
   const jump = (key: Section) => {
     setQuery('')
     setActive(key)
+    jumping.current = true
     // 清掉搜索后分类要先画出来，下一帧再滚过去
     requestAnimationFrame(() => {
       const el = body.current?.querySelector<HTMLElement>(`[data-section="${key}"]`)
       if (body.current && el) body.current.scrollTop = el.offsetTop
+      requestAnimationFrame(() => (jumping.current = false))
     })
   }
 
-  // 滚动时底部高亮当前看到的分类
+  // 滚动时底部高亮当前看到的分类；一帧最多算一次
+  const spyFrame = useRef(0)
   const spy = () => {
-    const box = body.current
-    if (!box || results) return
-    let current: Section = 'recent'
-    for (const el of box.querySelectorAll<HTMLElement>('[data-section]')) {
-      if (el.offsetTop <= box.scrollTop + 8) current = el.dataset.section as Section
-    }
-    setActive(current)
+    if (spyFrame.current || jumping.current) return
+    spyFrame.current = requestAnimationFrame(() => {
+      spyFrame.current = 0
+      const box = body.current
+      if (!box || results || jumping.current) return
+      let current: Section = 'recent'
+      for (const el of box.querySelectorAll<HTMLElement>('[data-section]')) {
+        if (el.offsetTop <= box.scrollTop + 8) current = el.dataset.section as Section
+      }
+      setActive(current)
+    })
   }
+  useEffect(() => () => cancelAnimationFrame(spyFrame.current), [])
 
   return (
     <div className="emoji-panel">
@@ -115,23 +113,14 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
         <SearchIcon width={16} height={16} aria-hidden="true" />
       </label>
       <div ref={body} className="emoji-body" onScroll={spy}>
-        {results ? (
-          results.length ? (
-            <section aria-label={t('emoji.results')}>
-              <h3 className="emoji-heading">{t('emoji.results')}</h3>
-              <div className="emoji-grid">{results.map((r) => cell(r.emoji))}</div>
-            </section>
-          ) : (
-            <p className="emoji-empty">{t('emoji.noResults')}</p>
-          )
-        ) : (
-          sections.map((s) => (
-            <section key={s.key} data-section={s.key} aria-label={t(`emoji.cat.${s.key}`)}>
-              <h3 className="emoji-heading">{t(`emoji.cat.${s.key}`)}</h3>
-              <div className="emoji-grid">{s.list.map(cell)}</div>
-            </section>
-          ))
-        )}
+        <EmojiGrid
+          set={set}
+          sections={sections}
+          results={results}
+          language={i18n.language}
+          isPressed={isPressed}
+          onPick={onPick}
+        />
       </div>
       <div className="emoji-tabs" role="toolbar" aria-label={t('emoji.categories')}>
         {SECTIONS.map((key) => (
@@ -151,3 +140,51 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
     </div>
   )
 }
+
+/**
+ * 中间那一大片表情（全套近 1900 个按钮）。单独一层、只在内容变了才重画：
+ * 点分类、滚动时只换底部高亮，不能每次把所有按钮重画一遍（会卡）。
+ */
+const EmojiGrid = memo(function EmojiGrid({ set, sections, results, language, isPressed, onPick }: {
+  set: EmojiSet | null
+  sections: { key: Section; list: string[] }[]
+  results: EmojiInfo[] | null
+  language: string
+  isPressed?: (emoji: string) => boolean
+  onPick: (emoji: string) => void
+}) {
+  const { t } = useTranslation()
+  const cell = (emoji: string) => {
+    const name = emojiName(set?.byEmoji.get(emoji), language)
+    return (
+      <button
+        key={emoji}
+        type="button"
+        className="emoji-cell"
+        aria-label={emoji}
+        title={name || undefined}
+        aria-pressed={isPressed ? isPressed(emoji) : undefined}
+        onClick={() => onPick(emoji)}
+      >
+        {emoji}
+      </button>
+    )
+  }
+
+  if (results) {
+    return results.length ? (
+      <section aria-label={t('emoji.results')}>
+        <h3 className="emoji-heading">{t('emoji.results')}</h3>
+        <div className="emoji-grid">{results.map((r) => cell(r.emoji))}</div>
+      </section>
+    ) : (
+      <p className="emoji-empty">{t('emoji.noResults')}</p>
+    )
+  }
+  return sections.map((s) => (
+    <section key={s.key} data-section={s.key} aria-label={t(`emoji.cat.${s.key}`)}>
+      <h3 className="emoji-heading">{t(`emoji.cat.${s.key}`)}</h3>
+      <div className="emoji-grid">{s.list.map(cell)}</div>
+    </section>
+  ))
+})
