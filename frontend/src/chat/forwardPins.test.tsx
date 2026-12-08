@@ -152,11 +152,11 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('menu items for forward, pin and mark unread', () => {
-  it('order: reply, copy, forward, pin, edit, recall (no mark unread on my own)', () => {
+  it('order: reply, copy, forward, pin, edit, delete (no mark unread on my own)', () => {
     fakeServer({})
     setup(item(message({ senderId: 'u1' })))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '撤回'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
   })
 
   it('mark unread is offered on others’ messages only', () => {
@@ -171,7 +171,7 @@ describe('menu items for forward, pin and mark unread', () => {
     fakeServer({})
     setup(item(message(), false))
     openMenu()
-    expect(menuNames()).toEqual(['复制', '转发', '标为未读'])
+    expect(menuNames()).toEqual(['复制', '转发', '标为未读', '删除'])
   })
 
   it('an already pinned message offers unpin instead', () => {
@@ -197,6 +197,7 @@ describe('menu items for forward, pin and mark unread', () => {
         '转发',
         '置顶到聊天顶部',
         '标为未读',
+        '删除',
       ])
     } finally {
       vi.useRealTimers()

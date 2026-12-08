@@ -1,5 +1,7 @@
 // 所有接口调用都经过这里：带上登录 Cookie 和 CSRF 令牌，出错时统一抛出 ApiError
 
+import { noteServerDate } from '../lib/serverClock'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -63,6 +65,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError(0, 'network')
   }
+  noteServerDate(res.headers.get('Date'))
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     const retry = res.headers.get('Retry-After')

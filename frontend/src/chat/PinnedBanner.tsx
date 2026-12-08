@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { usePinnedMessages } from '../api/conversations'
 import type { PinnedMessage } from '../api/types'
+import { useMessageStore } from './messageStore'
 import { displayName, type MemberMap } from './names'
 import { stickerLabel } from './stickerText'
 
@@ -13,7 +14,11 @@ import { stickerLabel } from './stickerText'
  */
 export function PinnedBanner({ conversationId, members }: { conversationId: string; members: MemberMap }) {
   const { t } = useTranslation()
-  const pins = usePinnedMessages(conversationId, true)
+  const all = usePinnedMessages(conversationId, true)
+  // 自己清空了、只对自己删掉了的消息，置顶也不显示（置顶本身是大家共用的，别人照常看得到）
+  const clearedSeq = useMessageStore((s) => s.byConversation[conversationId]?.clearedSeq ?? 0)
+  const hidden = useMessageStore((s) => s.byConversation[conversationId]?.hidden)
+  const pins = all.filter((p) => p.seq > clearedSeq && !hidden?.includes(p.messageId))
   const [, setParams] = useSearchParams()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLElement>(null)

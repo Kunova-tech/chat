@@ -17,7 +17,6 @@ import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ReplyIcon } from '../ui/icons'
 import { fullTime, MENTION_ALL_LABELS, mentionTokens, time, type Token } from './messageFormat'
@@ -31,7 +30,8 @@ import { stickerLabel } from './stickerText'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
-import { edit, recall, toggleReaction } from './sync'
+import { edit, toggleReaction } from './sync'
+import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 
@@ -287,7 +287,7 @@ export function MessageItem({
   const deleted = m.deletedAt !== null
   const [editing, setEditing] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [confirmRecall, setConfirmRecall] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -353,7 +353,7 @@ export function MessageItem({
       onSheetClose={() => setSheet(false)}
       onReact={react}
       onEdit={() => setEditing(true)}
-      onRecall={() => setConfirmRecall(true)}
+      onDelete={() => setConfirmDelete(true)}
     />
   )
 
@@ -426,30 +426,7 @@ export function MessageItem({
         )}
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
-      <Dialog
-        open={confirmRecall}
-        title={t('chat.recallTitle')}
-        onClose={() => setConfirmRecall(false)}
-        actions={
-          <>
-            <Button variant="quiet" onClick={() => setConfirmRecall(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              busy={busy}
-              onClick={async () => {
-                if (await run(() => recall(m))) setConfirmRecall(false)
-              }}
-            >
-              {t('chat.recallConfirm')}
-            </Button>
-          </>
-        }
-      >
-        <p className="dialog-text">{t('chat.recallBody')}</p>
-        <ErrorNotice error={error} />
-      </Dialog>
+      <DeleteMessageDialog message={m} mine={mine} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
     </>
   )
 }

@@ -245,7 +245,8 @@
 }
 
 .msg-loading,
-.msg-loading-older {
+.msg-loading-older,
+.msg-cleared {
   padding: 16px 0;
   text-align: center;
   font-size: var(--text-sm);
@@ -3477,10 +3478,6 @@ a.activity-item:hover {
 /* ---- 拍照、录视频 ---- */
 
 .composer-camera {
-  margin-left: -4px;
-}
-
-.composer-snip {
   margin-left: -4px;
 }
 

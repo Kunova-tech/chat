@@ -94,6 +94,8 @@ export interface Conversation {
   iconUrl?: string | null
   /** 谁建的。私密频道的建立人也能管这个频道（改名、加人、移人、删除） */
   createdBy?: string | null
+  /** 自己清空聊天记录到的位置：号不超过它的消息自己看不到（只对自己删除）。没清空过是 0 */
+  clearedSeq?: number
 }
 
 /** 会话顶部横幅里的一条置顶消息 */
@@ -214,6 +216,12 @@ export interface Message {
   editedAt: string | null
   deletedAt: string | null
   createdAt: string
+  /**
+   * 到这个时间（服务器时间）为止还能编辑、撤回，默认发出后 24 小时。null：不能改（系统消息、已撤回、贴纸不能编辑）
+   * 或不限时；旧数据里可能没有这个字段。过没过用 lib/serverClock 的 passed() 判断
+   */
+  editableUntil?: string | null
+  recallableUntil?: string | null
   /** 通话记录；普通消息是 null（旧数据里可能没有这个字段） */
   call?: CallInfo | null
   /** 系统消息（改群名、改频道、成员进出）才有；body 是空的，senderId 是操作的人（成员进出时就是那个人）。普通消息是 null 或没有这个字段 */
@@ -270,6 +278,10 @@ export interface MessagePage {
   hasMore: boolean
   /** 这一页之后，会话已同步到第几号；翻历史时是 null */
   syncSeq: number | null
+  /** 只在补拉（after=）时有：自己（在别的设备上）只对自己删掉的消息，要从列表里拿掉 */
+  hiddenIds?: string[]
+  /** 自己清空聊天记录到的位置，号不超过它的消息要拿掉 */
+  clearedSeq?: number
 }
 
 /** WebSocket 推送的事件，见 docs/events.md */
@@ -277,6 +289,10 @@ export type RealtimeEvent =
   | { type: 'message.created'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'message.updated'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number } }
+  /** 自己在别的设备上只对自己删掉了几条消息 */
+  | { type: 'messages.hidden'; conversationId: string; seq: null; occurredAt: string; data: { messageIds: string[] } }
+  /** 自己在别的设备上清空了这个聊天的记录 */
+  | { type: 'conversation.cleared'; conversationId: string; seq: null; occurredAt: string; data: { clearedSeq: number } }
   | { type: 'read.receipt'; conversationId: string; seq: null; occurredAt: string; data: { userId: string; lastReadSeq: number } }
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
@@ -311,6 +327,8 @@ export type RealtimeEvent =
   | { type: 'stickers.changed'; conversationId: null; seq: null; occurredAt: string; data: { packId: string | null } }
   | { type: 'activity.created'; conversationId: null; seq: null; occurredAt: string; data: ActivityItem }
   | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }
+  /** 只对自己删了消息、清空了聊天：和那些消息有关的动态没了 */
+  | { type: 'activity.removed'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[]; unreadCount: number } }
   | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
   | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }

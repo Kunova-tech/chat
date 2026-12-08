@@ -472,6 +472,54 @@ class MessageActionsTests extends IntegrationTest {
         assertThat(excerpt).isEqualTo("a".repeat(99) + "😀…");
     }
 
+    /** 把消息的发送时间往前挪，模拟它是很久以前发的 */
+    private void age(JsonNode message, String interval) {
+        jdbc.sql("UPDATE messages SET created_at = now() - CAST(:i AS interval) WHERE id = :id")
+            .param("i", interval).param("id", UUID.fromString(message.path("id").asString())).update();
+    }
+
+    @Test
+    void aMessageCarriesItsEditAndRecallDeadlines() {
+        var w = world();
+        var m = send(w.a(), w.dm(), "你好");
+        var created = java.time.Instant.parse(m.path("createdAt").asString());
+        var day = java.time.Duration.ofHours(24);
+        assertThat(java.time.Instant.parse(m.path("editableUntil").asString())).isEqualTo(created.plus(day));
+        assertThat(java.time.Instant.parse(m.path("recallableUntil").asString())).isEqualTo(created.plus(day));
+        var recalled = w.a().delete("/api/messages/" + m.path("id").asString()).json();
+        assertThat(recalled.path("editableUntil").isNull()).isTrue();
+        assertThat(recalled.path("recallableUntil").isNull()).isTrue();
+    }
+
+    @Test
+    void editingAndRecallingStopAfter24Hours() {
+        var w = world();
+        var fresh = send(w.a(), w.dm(), "刚发的");
+        age(fresh, "23 hours 59 minutes");
+        var path = "/api/messages/" + fresh.path("id").asString();
+        assertThat(w.a().patch(path, Map.of("body", "改了")).status()).isEqualTo(200);
+
+        var old = send(w.a(), w.dm(), "昨天的");
+        age(old, "24 hours 1 minute");
+        var oldPath = "/api/messages/" + old.path("id").asString();
+        var edit = w.a().patch(oldPath, Map.of("body", "改了"));
+        assertThat(edit.status()).isEqualTo(409);
+        assertThat(edit.code()).isEqualTo("edit_expired");
+        var recall = w.a().delete(oldPath);
+        assertThat(recall.status()).isEqualTo(409);
+        assertThat(recall.code()).isEqualTo("recall_expired");
+        // 内容原样留着
+        assertThat(messagesOf(w.b(), w.dm()).stream().filter(x -> x.path("id").equals(old.path("id"))).findFirst()
+            .orElseThrow().path("body").asString()).isEqualTo("昨天的");
+
+        // 时限内撤回的，过了时限再撤回一次照常成功（不变）
+        var recalled = send(w.a(), w.dm(), "撤回的");
+        var recalledPath = "/api/messages/" + recalled.path("id").asString();
+        assertThat(w.a().delete(recalledPath).status()).isEqualTo(200);
+        age(recalled, "3 days");
+        assertThat(w.a().delete(recalledPath).status()).isEqualTo(200);
+    }
+
     @Test
     void anAttachmentOnlyMessageIsShownByItsFileName() {
         var w = world();

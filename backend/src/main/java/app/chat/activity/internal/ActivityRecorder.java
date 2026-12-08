@@ -5,6 +5,7 @@ import app.chat.activity.internal.ActivityRepository.Row;
 import app.chat.calendar.CalendarEvents.Invited;
 import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
+import app.chat.conversation.MessageEvents.MessagesHidden;
 import app.chat.conversation.MessageEvents.ReactionAdded;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
@@ -125,6 +126,16 @@ class ActivityRecorder {
                 service.conversationRead(event.userId(), event.conversationId(), event.lastReadSeq()));
         } catch (RuntimeException e) {
             log.error("Marking activity read for conversation {} failed", event.conversationId(), e);
+        }
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(MessagesHidden event) {
+        try {
+            transaction.executeWithoutResult(status -> service.messagesHidden(event.userId(), event.conversationId(),
+                event.messageIds(), event.clearedUpTo()));
+        } catch (RuntimeException e) {
+            log.error("Removing activity for hidden messages in conversation {} failed", event.conversationId(), e);
         }
     }
 

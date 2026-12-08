@@ -126,6 +126,26 @@ class ActivityRepository {
             .query(UUID.class).list();
     }
 
+    /** 自己只对自己删掉了这几条消息：和它们有关的动态删掉，返回删了的 id */
+    List<UUID> removeForMessages(UUID userId, List<UUID> messageIds) {
+        if (messageIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("DELETE FROM activity_items WHERE user_id = :user AND message_id IN (:ids) RETURNING id")
+            .param("user", userId).param("ids", messageIds).query(UUID.class).list();
+    }
+
+    /** 清空了这个会话的聊天记录到 seq：号不超过它的消息上的动态删掉，返回删了的 id */
+    List<UUID> removeInConversationUpTo(UUID userId, UUID conversationId, long seq) {
+        return jdbc.sql("""
+                DELETE FROM activity_items
+                WHERE user_id = :user AND conversation_id = :conversation AND message_seq <= :seq
+                RETURNING id
+                """)
+            .param("user", userId).param("conversation", conversationId).param("seq", seq)
+            .query(UUID.class).list();
+    }
+
     /** 清理：超过 cutoff 的删掉；每人只留最新的 keep 条。返回一共删了多少条。 */
     int cleanup(Instant cutoff, int keep) {
         int old = jdbc.sql("DELETE FROM activity_items WHERE created_at < :cutoff").param("cutoff", ts(cutoff)).update();

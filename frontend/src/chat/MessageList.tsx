@@ -297,6 +297,10 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
         <div ref={topSentinel} aria-hidden="true" />
         {loaded && !entry?.hasOlder && <Intro conversation={c} title={title} meId={me.id} members={members} />}
         {loaded && entry?.hasOlder && <p className="msg-loading-older">{t('common.loading')}</p>}
+        {/* 自己清空过聊天记录：开头写一句，免得以为消息丢了 */}
+        {loaded && !entry?.hasOlder && (entry?.clearedSeq ?? 0) > 0 && (
+          <p className="msg-cleared">{t('chat.historyCleared')}</p>
+        )}
         {jumpMissed && (
           <p className="msg-jump-missed" role="status">
             {t('search.notLoaded')}

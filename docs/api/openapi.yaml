@@ -1291,6 +1291,14 @@ paths:
                     type: integer
                     format: int64
                     description: 拿到这些消息后，客户端已同步到第几号（见 docs/events.md）。翻历史时可以忽略
+                  hiddenIds:
+                    type: array
+                    items: { type: string, format: uuid }
+                    description: 只在补拉（after=）时有：我（在别的设备上）只对自己删掉的消息里，删的时候会话号 >= after 的（可能有重复），客户端从列表里拿掉。只对自己删掉的消息和号不超过 clearedSeq 的消息本来就不返回
+                  clearedSeq:
+                    type: integer
+                    format: int64
+                    description: 我清空聊天记录到的位置，号不超过它的消息不返回、客户端也拿掉；没清空过是 0
     post:
       tags: [messages]
       summary: 发消息。同一个 clientMsgId 重复提交时返回已经存在的那条（200），不会出现两条
@@ -1641,10 +1649,10 @@ paths:
               schema: { $ref: "#/components/schemas/Message" }
         "400": { description: "system_message：系统消息（小群改名）不能编辑" }
         "403": { description: "not_author：只能编辑自己的消息" }
-        "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用）" }
+        "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用）；edit_expired（发出超过 chat.messages.edit-window，默认 24 小时，见 Message.editableUntil）" }
     delete:
       tags: [messages]
-      summary: 撤回自己的消息。正文清空、表情清空，所有人看到「消息已撤回」
+      summary: 撤回自己的消息。正文清空、表情清空，所有人看到「消息已撤回」。发出超过 chat.messages.recall-window（默认 24 小时）不能撤回；已撤回的再撤回照常返回 200
       responses:
         "200":
           description: 撤回后的消息
@@ -1653,6 +1661,7 @@ paths:
               schema: { $ref: "#/components/schemas/Message" }
         "400": { description: "system_message：系统消息不能撤回" }
         "403": { description: not_author }
+        "409": { description: "recall_expired：发出超过撤回时限（见 Message.recallableUntil）" }
 
   /api/messages/{messageId}/reactions:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
@@ -1755,6 +1764,64 @@ paths:
       responses:
         "204": { description: 已记录 }
         "404": { description: 不是会话成员（聊天），或消息不在这个会话里 }
+
+  /api/messages/hide:
+    post:
+      tags: [messages]
+      summary: 只对自己删除几条消息（别人照常看得到）
+      description: |
+        只是我看不到了，消息本身不动；和撤回（DELETE /api/messages/{id}，为所有人）是两回事。别人的消息、撤回了的、系统消息都能删。
+        都要在同一个会话里（不然 400），我要是那个会话的成员（不是成员当它不存在，404）。已经删过的跳过。
+        删掉的消息不再出现在消息列表、补拉、搜索里，不算未读和 @，和它们有关的动态也删掉（推 activity.removed）。
+        不占会话的号；给我的所有设备推 messages.hidden，断线漏了的补拉时从 hiddenIds 带回。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageIds]
+              properties:
+                messageIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string, format: uuid }
+      responses:
+        "204": { description: 已删除（只对我） }
+        "400": { description: 不在同一个会话里 }
+        "404": { description: 消息不存在，或我不是那个会话的成员 }
+
+  /api/conversations/{conversationId}/clear:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [messages]
+      summary: 清空聊天记录（只对自己，只有私聊和小群）
+      description: |
+        号不超过 least(upToSeq, 会话的 lastSeq) 的消息我都看不到了（只往前走），别人不受影响；聊天还在，之后的新消息照常显示。
+        upToSeq 传客户端已经同步到的位置，点清空的同一瞬间刚到的新消息不会被一起清掉。同时读到那里（未读数清零，照常推 read.updated）。
+        清空的位置变了就给我的所有设备推 conversation.cleared；和那些消息有关的动态删掉（推 activity.removed）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upToSeq]
+              properties:
+                upToSeq: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: 清空到的位置（没变时是原来的位置）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clearedSeq]
+                properties:
+                  clearedSeq: { type: integer, format: int64 }
+        "404": { description: 不是会话成员 }
+        "409": { description: "cannot_clear：频道不能清空" }
 
   /api/messages/{messageId}/forward:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
@@ -2814,10 +2881,11 @@ components:
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
         iconUrl: { type: [string, "null"], description: "小群自己的图标地址（GET /api/chats/{id}/icon/{version}），带版本号，换图标地址就变；没有图标是 null（前端用其他成员的头像拼一个）。私聊和频道总是 null" }
+        clearedSeq: { type: integer, format: int64, description: 我清空聊天记录到的位置（POST /api/conversations/{id}/clear），号不超过它的消息我看不到；没清空过是 0 }
         pinnedMessages:
           type: array
           maxItems: 3
-          description: 置顶在会话顶部的消息，最新置顶的在前。只有单个会话的接口（GET /api/conversations/{id} 等）才带，会话列表里没有
+          description: 置顶在会话顶部的消息，最新置顶的在前。只有单个会话的接口（GET /api/conversations/{id} 等）才带，会话列表里没有。置顶是大家共用的：我清空了或只对自己删掉了的消息也在里面，客户端自己不显示
           items: { $ref: "#/components/schemas/PinnedMessage" }
 
     PinnedMessage:
@@ -2872,6 +2940,14 @@ components:
           items: { $ref: "#/components/schemas/Attachment" }
         editedAt: { type: [string, "null"], format: date-time }
         deletedAt: { type: [string, "null"], format: date-time, description: 撤回时间；撤回后 body 为空字符串 }
+        editableUntil:
+          type: [string, "null"]
+          format: date-time
+          description: 到这个时间（服务器时间，createdAt + chat.messages.edit-window）为止发送人还能编辑。系统消息、通话记录、贴纸、已撤回的为 null；设成不限时也是 null
+        recallableUntil:
+          type: [string, "null"]
+          format: date-time
+          description: 到这个时间为止发送人还能撤回（createdAt + chat.messages.recall-window）。系统消息、通话记录、已撤回的为 null；不限时也是 null
         systemEvent:
           description: 系统消息的内容，普通消息为 null。系统消息的 body 是空字符串、senderId 是触发的人，不算未读、不进搜索、不触发通知
           oneOf:

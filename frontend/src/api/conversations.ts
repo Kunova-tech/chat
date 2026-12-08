@@ -268,6 +268,13 @@ export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId
 
 export const recallMessage = (messageId: string) => del<Message>(`/api/messages/${messageId}`)
 
+/** 只对自己删除几条消息（同一个会话里，最多 100 条）：别人照常看得到 */
+export const hideMessages = (messageIds: string[]) => post<void>('/api/messages/hide', { messageIds })
+
+/** 清空聊天记录（只对自己，只有私聊和小群）：清到 upToSeq（已经同步到的位置），返回清空到的位置 */
+export const clearConversation = (conversationId: string, upToSeq: number) =>
+  post<{ clearedSeq: number }>(`/api/conversations/${conversationId}/clear`, { upToSeq })
+
 export const addReaction = (messageId: string, emoji: string) =>
   post<Message>(`/api/messages/${messageId}/reactions`, { emoji })
 

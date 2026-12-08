@@ -110,7 +110,7 @@ final class ConversationDtos {
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
                         List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
-                        List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy) {
+                        List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy, long clearedSeq) {
 
         /** pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出） */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
@@ -118,13 +118,13 @@ final class ConversationDtos {
                 row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
-                GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy());
+                GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy(), row.clearedSeq());
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
-                recentPosition, pins, iconUrl, createdBy);
+                recentPosition, pins, iconUrl, createdBy, clearedSeq);
         }
     }
 
@@ -205,16 +205,21 @@ final class ConversationDtos {
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
                    Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent,
-                   ForwardedFrom forwardedFrom, StickerInfo sticker) {
+                   ForwardedFrom forwardedFrom, StickerInfo sticker, Instant editableUntil, Instant recallableUntil) {
+
+        /** 发出后到这个时间为止还能编辑、撤回（服务器时间）。null：不能改（系统消息、已撤回）或不限时 */
+        record Deadlines(Instant edit, Instant recall) {
+            static final Deadlines NONE = new Deadlines(null, null);
+        }
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
-                          List<Attachment> attachments) {
+                          List<Attachment> attachments, Deadlines deadlines) {
             return new Message(row.id(), row.conversationId(), row.seq(), row.updatedSeq(), row.senderId(),
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
                 row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent(),
-                row.forwardedFrom(), row.sticker());
+                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall());
         }
     }
 
@@ -267,7 +272,28 @@ final class ConversationDtos {
     record Renamed(String name) {
     }
 
-    record MessagePage(List<Message> messages, boolean hasMore, Long syncSeq) {
+    /**
+     * 一页消息。hiddenIds 只在补拉（after=）时有：自己（在别的设备上）删掉的消息，客户端拿掉；
+     * clearedSeq 是自己清空聊天记录到的位置，号不超过它的消息客户端也拿掉（只对自己删除，V39）。
+     */
+    record MessagePage(List<Message> messages, boolean hasMore, Long syncSeq,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> hiddenIds, long clearedSeq) {
+    }
+
+    /** 只对自己删除几条消息（可以是别人的、撤回了的、系统消息）：最多 100 条，要在同一个会话里 */
+    record HideRequest(@NotEmpty @Size(max = 100) List<@NotNull UUID> messageIds) {
+    }
+
+    /** messages.hidden 事件：自己（在别的设备上）删掉了这几条 */
+    record MessagesHidden(List<UUID> messageIds) {
+    }
+
+    /** 清空聊天记录：upToSeq 是客户端已经同步到的位置（之后刚到的新消息不清） */
+    record ClearRequest(@NotNull @PositiveOrZero Long upToSeq) {
+    }
+
+    /** 清空的结果，也是 conversation.cleared 事件的内容 */
+    record Cleared(long clearedSeq) {
     }
 
     record ReadUpdated(long lastReadSeq) {
