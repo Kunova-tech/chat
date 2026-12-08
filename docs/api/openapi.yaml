@@ -1158,7 +1158,7 @@ paths:
       tags: [conversations]
       summary: |
         删频道，消息、文件、置顶等一起删，不能恢复。默认频道删不了。
-        标准频道要团队负责人（或在团队里的公司管理员），私密频道的建立人也行。删之前给频道的所有成员推 conversation.removed
+        标准频道要团队负责人（或在团队里的公司管理员）；私密频道只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手（别的负责人是普通成员，403）。删之前给频道的所有成员推 conversation.removed
       responses:
         "204": { description: 已删除 }
         "400": { description: not_a_channel（私聊、小群） }
@@ -1168,7 +1168,7 @@ paths:
     patch:
       tags: [conversations]
       summary: |
-        改频道设置（只有频道；「综合」也行），只改带了的字段。要团队负责人（团队角色 admin），或自己也在团队里的公司管理员；私密频道的建立人也行。
+        改频道设置（只有频道；「综合」也行），只改带了的字段。「综合」和标准频道要团队负责人（团队角色 admin），或自己也在团队里的公司管理员；私密频道只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手。
         每改一项在频道里留一条系统消息（Message.systemEvent：channel_renamed → topic_changed → post_policy_changed 的顺序），
         推 message.created；有变化时最后给频道所有成员推 conversation.changed。值没变的项不写、不占 seq，都没变就什么都不做。
         改名后默认频道还是默认频道（新人自动进来、不能退出）
@@ -1220,7 +1220,7 @@ paths:
     post:
       tags: [conversations]
       summary: |
-        拉人进频道或小群。小群：成员都能拉，在职同事就行。私密频道：只有能管它的人（建立人、团队负责人、在团队里的公司管理员）；
+        拉人进频道或小群。小群：成员都能拉，在职同事就行。私密频道：只有能管它的人（只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手）；
         负责人和管理员拉了不在团队的在职同事，他们一起进团队（进默认频道），别人只能拉团队成员（400 not_team_member）。
         默认频道是团队全员：只有负责人和管理员能拉，拉人就是把他加进团队。别的标准频道不能单独加人（409 standard_channel）
       requestBody:
@@ -1249,7 +1249,7 @@ paths:
     delete:
       tags: [conversations]
       summary: |
-        把人移出私密频道（建立人、团队负责人、在团队里的公司管理员）。移的是自己等于退出；本来就不在里面什么都不做。
+        把人移出私密频道（只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手）。移的是自己等于退出；本来就不在里面什么都不做。
         被移的人收到 conversation.removed，其余成员收到 conversation.members。
         默认频道：只有负责人和管理员，移人就是把他移出团队和所有频道（发 MemberRemoved，他收到 team.removed），不能移自己（409 cannot_leave）。
         别的标准频道不能单独移人
@@ -2862,7 +2862,7 @@ components:
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
         isDefault: { type: boolean }
-        createdBy: { type: [string, "null"], format: uuid, description: 谁建的。私密频道的建立人也能管这个频道（改名、加人、移人、删除） }
+        createdBy: { type: [string, "null"], format: uuid, description: 谁建的。私密频道只有建立人能管（改名、加人、移人、删除）；建立人不在频道里了，频道里的负责人接手 }
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }

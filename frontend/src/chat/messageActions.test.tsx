@@ -233,6 +233,39 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(screen.getByRole('button', { name: '加表情' })).toHaveFocus()
   })
 
+  it('edited: a small 已编辑 right after the text, hover says when', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
+    try {
+      show(message({ editedAt: new Date(2026, 11, 7, 20, 25).toISOString() }))
+      const label = screen.getByText('已编辑')
+      expect(label.tagName).toBe('TIME')
+      expect(label).toHaveClass('msg-edited')
+      expect(label).toHaveAttribute('title', '编辑于 昨天 20:25')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('edit: the whole edit box (with save and cancel) is scrolled into view, not just the text box', () => {
+    const scrolled: Element[] = []
+    const scroll = vi.fn(function (this: Element) {
+      scrolled.push(this)
+    })
+    window.HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      show(message())
+      openMenu()
+      fireEvent.click(screen.getByRole('menuitem', { name: '编辑' }))
+      const box = screen.getByRole('textbox', { name: '编辑' })
+      expect(box).toHaveFocus()
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      expect(scrolled).toContain(box.closest('.msg-edit'))
+    } finally {
+      delete (window.HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
+    }
+  })
+
   it('keyboard: Esc closes the full emoji panel too', () => {
     show(message())
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
@@ -304,6 +337,16 @@ describe('message actions: phone', () => {
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
     expect(within(sheet).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
     expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
+    expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
+  })
+
+  it('sheet: an edited message shows when it was edited at the top (no hover on a phone)', () => {
+    vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
+    show(message({ editedAt: new Date(2026, 11, 8, 20, 25).toISOString() }))
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const sheet = screen.getByRole('dialog', { name: '消息操作' })
+    expect(within(sheet).getByText('编辑于 今天 20:25')).toBeInTheDocument()
   })
 
   it('moving more than 10px (scrolling) cancels the long press', () => {

@@ -6,6 +6,7 @@ import { meKey } from '../api/account'
 import { chatsKey, conversationKey } from '../api/conversations'
 import type { Conversation, Message, PinnedMessage } from '../api/types'
 import i18n from '../i18n'
+import { seenText } from '../test/emojiText'
 import { stubViewport } from '../test/media'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
@@ -434,7 +435,7 @@ describe('pinned banner', () => {
     fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(2, { senderId: 'u3' }), pin(1)] }) })
     setup(banner())
     const jump = await screen.findByRole('button', { name: /陈晨：第 2 条置顶/ })
-    expect(jump).toHaveTextContent('📌 陈晨：第 2 条置顶')
+    expect(seenText(jump)).toContain('📌 陈晨：第 2 条置顶')
     fireEvent.click(jump)
     expect(screen.getByTestId('where')).toHaveTextContent('/chat/c/c1?m=p2&seq=20')
   })

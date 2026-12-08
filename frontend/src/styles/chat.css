@@ -1054,35 +1054,11 @@
   cursor: pointer;
 }
 
-/* 拼图里的一格（emojiSprites.ts：每行 8 个，每格显示 28px） */
-.emoji-sprite {
-  display: block;
+/* 面板里的表情图片大一点 */
+.emoji-cell .emoji {
   width: 28px;
   height: 28px;
-  background-repeat: no-repeat;
-  background-size: calc(8 * 28px) auto;
-}
-
-/* 拼图还没画好：一个会闪的灰点 */
-.emoji-loading {
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  animation: emoji-loading 1.2s ease-in-out infinite;
-}
-
-@keyframes emoji-loading {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .emoji-loading {
-    animation: none;
-  }
+  vertical-align: middle;
 }
 
 .emoji-cell:focus-visible {
@@ -1196,6 +1172,14 @@
     transform: translateY(24px);
     opacity: 0;
   }
+}
+
+/* 编辑过的消息：面板最上面一行灰字「编辑于 …」 */
+.msg-sheet-edited {
+  margin: 0 4px 8px;
+  font-size: var(--text-xs);
+  color: var(--slate);
+  text-align: center;
 }
 
 .msg-sheet-emoji {
@@ -1319,10 +1303,12 @@
   box-shadow: inset 3px 0 0 var(--violet);
 }
 
+/* 「已编辑」小字跟在正文最后一行后面；不用全角括号（括号自带半个字的空白，看着和正文断开），整段不拆行，放不下就整体换到下一行 */
 .msg-edited {
   margin-left: 6px;
   font-size: var(--text-xs);
   color: var(--slate);
+  white-space: nowrap;
 }
 
 /* 撤回的消息只留一个虚线框 */

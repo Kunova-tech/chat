@@ -18,6 +18,14 @@ export default defineConfig({
         importScripts: ['/push-sw.js'],
         // 接口和文件地址不能被换成 index.html：在新标签打开图片、下载文件都走网络
         navigateFallbackDenylist: [/^\/api\//, /^\/ws/, /^\/actuator/],
+        // 表情图片（public/emoji/，近 1900 张）不预先下载：用到哪张下载哪张，下载过的存起来，断网也能看
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/emoji/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'emoji', expiration: { maxEntries: 2500 } },
+          },
+        ],
       },
       // 开发时也注册 service worker，在 localhost 上能测通知（局域网 IP 不是安全上下文，浏览器不会注册）
       devOptions: { enabled: true, navigateFallbackAllowlist: [/^\/$/] },
