@@ -51,9 +51,6 @@ class MessageService {
 
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
-    /** 表情回应只能用这几个，前端的选择器也只有这几个 */
-    static final Set<String> EMOJI = Set.of("👍", "❤️", "😂", "😆", "😮", "😢", "😡", "🙏", "🎉", "👀");
-
     private final ConversationService conversations;
     private final ConversationRepository conversationRows;
     private final MessageRepository messages;
@@ -417,8 +414,8 @@ class MessageService {
 
     /** 加或取消一个表情。已经是这个状态时什么都不做，不占号。 */
     Message react(UUID messageId, UUID userId, String emoji, boolean add) {
-        if (!EMOJI.contains(emoji)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_emoji", "This reaction is not offered");
+        if (!ReactionEmoji.isValid(emoji)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_emoji", "A reaction must be a single emoji");
         }
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);

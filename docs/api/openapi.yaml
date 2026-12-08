@@ -1616,14 +1616,14 @@ paths:
               type: object
               required: [emoji]
               properties:
-                emoji: { type: string, enum: ["👍", "❤️", "😂", "😆", "😮", "😢", "😡", "🙏", "🎉", "👀"] }
+                emoji: { type: string, maxLength: 16, description: 任意一个 emoji（含肤色、国旗、ZWJ 组合），不能是普通文字或几个 emoji }
       responses:
         "200":
           description: 消息的最新状态
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Message" }
-        "400": { description: "system_message：系统消息不能加表情（invalid_emoji 表情不在可用的几个里）" }
+        "400": { description: "system_message：系统消息不能加表情（invalid_emoji 不是一个 emoji）" }
         "409": { description: "message_deleted；recipient_inactive（1 对 1 私聊的对方已停用，取消表情不受影响）" }
     delete:
       tags: [messages]

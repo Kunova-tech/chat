@@ -156,10 +156,10 @@ export interface NotificationSettings {
   timeZone: string
 }
 
+/** 表情面板「最近用过」一开始放的几个（还没用过别的表情时）。回应可以用任意一个 emoji */
 export const REACTION_EMOJI = ['👍', '❤️', '😂', '😆', '😮', '😢', '😡', '🙏', '🎉', '👀'] as const
-/** 鼠标移上去的工具栏、手机长按面板里那一排常用表情（只在这一处定义，都要在上面的可用表情里） */
+/** 鼠标移上去的工具栏、手机长按面板里那一排常用表情（只在这一处定义） */
 export const QUICK_EMOJI = ['👍', '❤️', '😆', '😮', '😢', '😡'] as const
-export type ReactionEmoji = (typeof REACTION_EMOJI)[number]
 
 export interface Reaction {
   emoji: string
