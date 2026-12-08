@@ -30,7 +30,6 @@ import {
   LockIcon,
   MoreIcon,
   PaperclipIcon,
-  PencilIcon,
   PinIcon,
   TrashIcon,
   UserPlusIcon,
@@ -41,15 +40,13 @@ import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { addFiles } from './attachmentDrafts'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
-import { PeopleDialog } from './dialogs'
 import { MessageList } from './MessageList'
 import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
 import { presenceLabel } from './presence'
-import { ChannelInfoDialog } from './ChannelInfoDialog'
 import { GroupInfoDialog } from './GroupInfoDialog'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel, canManageChannel } from './listRules'
-import { ChannelMembersDialog, DeleteChannelDialog } from './ChannelMembersDialog'
+import { ChannelManageDialog, DeleteChannelDialog, type ChannelTab } from './ChannelManageDialog'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
 import { PinnedBanner } from './PinnedBanner'
@@ -96,6 +93,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const mobile = useMobileShell()
   // 点标题：私聊看对方的资料，小群看群信息（改名、成员），频道看频道信息（名字、说明、公告模式）
   const [info, setInfo] = useState(false)
+  // 频道的「管理频道」弹窗开着哪一页：点频道名开设置页，点人数、⋯ 里的「管理频道」开成员页
+  const [channelTab, setChannelTab] = useState<ChannelTab | null>(null)
+  const openInfo = () => (c.type === 'channel' ? setChannelTab('settings') : setInfo(true))
   const infoFor = c.type === 'dm' ? others[0] : c.id
   // 负责人（团队负责人和在团队里的公司管理员）能改频道信息；公告模式下也只有他们能发消息。
   // 角色变了会推 team.updated，团队列表重新拉，这里跟着变
@@ -169,7 +169,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <span
           className={`convo-head-icon${infoFor ? ' is-clickable' : ''}`}
           aria-hidden="true"
-          onClick={infoFor ? () => setInfo(true) : undefined}
+          onClick={infoFor ? openInfo : undefined}
         >
           {c.type === 'channel' ? (
             c.isPrivate ? (
@@ -184,7 +184,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <div className="convo-head-text">
           <h1 className="convo-title name-clip" title={title}>
             {infoFor ? (
-              <button type="button" className="convo-title-button" onClick={() => setInfo(true)}>
+              <button type="button" className="convo-title-button" onClick={openInfo}>
                 {title}
               </button>
             ) : (
@@ -207,13 +207,21 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canCall={!inactive}
           canStartMeeting={!announcementOnly}
           canManage={manage}
-          onEdit={() => setInfo(true)}
+          onManage={setChannelTab}
         />
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
-      {c.type === 'channel' && <ChannelInfoDialog conversation={c} canEdit={manage} open={info} onClose={() => setInfo(false)} />}
+      {c.type === 'channel' && (
+        <ChannelManageDialog
+          conversation={c}
+          canManage={manage}
+          tab={channelTab}
+          onTab={setChannelTab}
+          onClose={() => setChannelTab(null)}
+        />
+      )}
       <PinnedBanner conversationId={c.id} members={members} />
       <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
       {inactive ? (
@@ -237,7 +245,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   )
 }
 
-function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting, canManage, onEdit }: {
+function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting, canManage, onManage }: {
   conversation: Conversation
   title: string
   home: string
@@ -247,14 +255,14 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   canStartMeeting: boolean
   /** 能管这个频道（改名字说明、删除、加人移人） */
   canManage: boolean
-  /** 打开频道信息（改名字、说明、公告模式） */
-  onEdit: () => void
+  /** 打开「管理频道」的某一页 */
+  onManage: (tab: ChannelTab) => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const [dialog, setDialog] = useState<'add' | 'leave' | 'members' | 'delete' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | null>(null)
   const leave = useLeaveConversation(() => {
     setDialog(null)
     navigate(home, { replace: true })
@@ -263,8 +271,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const channel = c.type === 'channel'
-  // 能管频道的人拉人；默认频道是团队全员，在那里拉人就是拉进团队。默认频道退不了
-  const canAdd = c.type === 'group' || (channel && (c.isPrivate || c.isDefault) && canManage)
+  // 频道里加人、移人、改名字都在「管理频道」里；默认频道退不了
   const canLeave = c.type === 'group' || (channel && c.isPrivate)
   const canDelete = channel && canManage && !c.isDefault
   const [pinning, setPinning] = useState(false)
@@ -314,11 +321,16 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       separated: true,
       onSelect: () => void togglePin().catch(() => undefined),
     },
+    // 频道成员、修改频道、添加成员合成一项：能管的人叫「管理频道」，别人叫「频道成员」
     ...(channel
-      ? [{ key: 'members', label: t('chat.channelMembers'), icon: <UsersIcon />, onSelect: () => setDialog('members') }]
+      ? [{
+          key: 'manage',
+          label: t(canManage ? 'chat.manageChannel' : 'chat.channelMembers'),
+          icon: <UsersIcon />,
+          onSelect: () => onManage('members'),
+        }]
       : []),
-    ...(channel && canManage ? [{ key: 'edit', label: t('chat.editChannel'), icon: <PencilIcon />, onSelect: onEdit }] : []),
-    ...(canAdd ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
+    ...(c.type === 'group' ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
     ...(canLeave
       ? [{ key: 'leave', label: t('chat.leave'), icon: <DoorIcon />, danger: true, onSelect: () => setDialog('leave') }]
       : []),
@@ -343,7 +355,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           className="convo-people"
           title={t('chat.channelMembers')}
           aria-label={t('chat.channelMembersCount', { count: c.memberIds.length })}
-          onClick={() => setDialog('members')}
+          onClick={() => onManage('members')}
         >
           <UsersIcon />
           <span className="convo-people-count">{c.memberIds.length}</span>
@@ -395,25 +407,9 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           />
         )
       )}
-      {/* 频道和小群各有各的选人弹窗：频道里负责人能拉不在团队的同事（一起进团队） */}
-      {c.teamId ? (
-        <PeopleDialog teamId={c.teamId} conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />
-      ) : (
-        <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />
-      )}
-      {channel && (
-        <>
-          <ChannelMembersDialog
-            conversation={c}
-            canManage={canManage}
-            open={dialog === 'members'}
-            // 从这里点「添加成员」时它关掉，原生 close 事件晚一步才到：那时已经换成加人弹窗了，别把它也关掉
-            onClose={() => setDialog((d) => (d === 'members' ? null : d))}
-            onAdd={() => setDialog('add')}
-          />
-          <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />
-        </>
-      )}
+      {/* 小群加人；频道加人在「管理频道」的成员页里 */}
+      {c.type === 'group' && <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />}
+      {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}
       <Dialog
         open={dialog === 'leave'}
         title={t('chat.leaveTitle', { name: title })}

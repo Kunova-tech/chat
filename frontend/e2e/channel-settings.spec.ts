@@ -26,9 +26,10 @@ test('leader edits channel settings, member sees them, announcement mode hides t
   // 成员有输入框
   await expect(m.page.getByRole('combobox', { name: /^发消息到/ })).toBeVisible()
 
-  // 负责人：点标题 → 频道信息 → 改名、写说明、保存
+  // 负责人：点标题 → 管理频道的「设置」页 → 改名、写说明、保存（改名后弹窗标题跟着变，按开头找）
   await l.page.locator('.convo-title-button').click()
-  const info = l.page.getByRole('dialog', { name: '频道信息' })
+  const info = l.page.getByRole('dialog', { name: /^管理「/ })
+  await expect(info.getByRole('tab', { name: '设置' })).toHaveAttribute('aria-selected', 'true')
   await info.getByLabel('频道名').fill('IT 大群')
   await info.getByLabel('频道说明').fill('网络和设备的事都在这里')
   await info.getByRole('button', { name: '保存' }).click()
