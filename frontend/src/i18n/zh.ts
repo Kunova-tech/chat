@@ -205,7 +205,7 @@ export const zh = {
       leaderCount: '{{count}} 位负责人',
       membersTitle: '成员',
       membersHint: '要加人，在频道里点「添加成员」：拉进任何一个频道就进了团队。',
-      nameHint: '所有成员在侧边栏里看到的名字',
+      rename: '改团队名',
       settingsTitle: '团队设置',
       saved: '已保存',
       dangerTitle: '删除团队',

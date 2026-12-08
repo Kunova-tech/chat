@@ -913,8 +913,8 @@
   align-items: stretch;
 }
 
-.app-mobile .manage-name-input {
-  flex: 1;
+.app-mobile .manage-rename .manage-name-input {
+  flex: 1 1 100%;
   width: auto;
 }
 

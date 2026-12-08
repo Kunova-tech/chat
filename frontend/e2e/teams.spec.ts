@@ -55,6 +55,12 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await admin.page.getByRole('option', { name: /负责人/ }).click()
   await expect(admin.page.locator('.manage-meta')).toContainText('3 位成员 · 2 位负责人')
   await shot(admin.page, 'manage-team')
+  // 团队名旁边的铅笔：原地改名，Esc 不改
+  await admin.page.getByRole('button', { name: '改团队名' }).click()
+  await expect(admin.page.getByLabel('团队名')).toHaveValue(teamName)
+  await shot(admin.page, 'rename-team')
+  await admin.page.getByLabel('团队名').press('Escape')
+  await expect(admin.page.getByRole('heading', { name: teamName, level: 1 })).toBeVisible()
   // 管理后台「所有团队」里能看到负责人和人数（建团队的管理员自己 + 两个人）
   await admin.page.goto('/admin?tab=teams')
   const row = admin.page.getByRole('row', { name: new RegExp(escape(teamName)) })
