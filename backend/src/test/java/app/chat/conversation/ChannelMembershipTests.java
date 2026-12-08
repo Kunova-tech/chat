@@ -153,6 +153,38 @@ class ChannelMembershipTests extends IntegrationTest {
     }
 
     @Test
+    void otherLeadersAreOrdinaryMembersOfSomeoneElsesChannel() {
+        var t = team();
+        var admin = companyAdmin();
+        // other 也是负责人
+        assertThat(admin.patch("/api/teams/" + t.id() + "/members/" + t.otherId(), Map.of("role", "admin")).status())
+            .isEqualTo(200);
+        var secret = createId(t.leader(), t.id(), "只给我", true, List.of(t.memberId()));
+        var shared = createId(t.leader(), t.id(), "一起", true, List.of(t.otherId(), t.memberId()));
+        var path = "/api/conversations/" + shared;
+
+        // 没被拉进来的负责人、公司管理员：当它不存在
+        assertThat(t.other().get("/api/conversations/" + secret).status()).isEqualTo(404);
+        assertThat(t.other().patch("/api/conversations/" + secret, Map.of("name", "我来改")).status()).isEqualTo(404);
+        assertThat(t.other().delete("/api/conversations/" + secret).status()).isEqualTo(404);
+        assertThat(admin.get("/api/conversations/" + secret).status()).isEqualTo(404);
+
+        // 被拉进来的负责人：能看、能发消息，但改名、拉人、移人、删频道都不行
+        assertThat(t.other().post(path + "/messages",
+            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "你好")).status()).isEqualTo(201);
+        assertThat(t.other().patch(path, Map.of("name", "我来改")).status()).isEqualTo(403);
+        assertThat(t.other().post(path + "/members", Map.of("userIds", List.of(idOf(employee("Extra"))))).status())
+            .isEqualTo(403);
+        assertThat(t.other().delete(path + "/members/" + t.memberId()).status()).isEqualTo(403);
+        assertThat(t.other().delete(path).status()).isEqualTo(403);
+
+        // 建的人退出了：频道里的负责人接手，普通成员还是不行
+        assertThat(t.leader().post(path + "/leave", null).status()).isEqualTo(204);
+        assertThat(t.member().patch(path, Map.of("name", "成员改")).status()).isEqualTo(403);
+        assertThat(t.other().patch(path, Map.of("name", "接手了")).status()).isEqualTo(200);
+    }
+
+    @Test
     void defaultChannelAddsAndRemovesTeamMembers() throws Exception {
         var t = team();
         var general = general(t);
