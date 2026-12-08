@@ -76,6 +76,19 @@
 
 文件放在 `FileStorage` 后面（第一版是硬盘目录 `chat.files.root`，ADR-0008），数据库只存 key 和文件名、大小、尺寸。
 
+### 语音消息
+
+语音消息就是一个附件，多两列 `duration_ms`（不为空就是语音）和 `waveform`（每格一个 0–9 的数字）：
+
+- 录：`chat/voice.ts` 的 `VoiceRecorder` 用 MediaRecorder 录（Chrome / Edge / 安卓 webm，Safari / iPhone mp4，Firefox ogg），
+  录音时每 100 毫秒量一次音量做波形，最长 2 分钟，不到 1 秒不发。浏览器录的 webm 里没有时长，所以时长由录音的一端量好，
+  上传时放在 `?durationMs=&waveform=` 里；后端只认 webm / ogg / mp4 的文件头，时长 1–125000 毫秒，否则 400 `invalid_voice`。
+  传好马上发一条只有这个附件的消息（不进输入框的附件列表），发不出去在输入框下面给「重试」。
+- 放：`chat/VoicePlayer.tsx` 第一次点播放才下载，按记下的类型包成 blob 再放（下载接口一律回 octet-stream），
+  所以网站 CSP 里有 `media-src 'self' blob:`（`deploy/Caddyfile`）。同一时间只放一段。
+- 预览：通知写「🎤 语音 0:12」（`MessagePosted.voiceMs`），动态写「[语音] 0:12」（`MessageBrief.voiceMs`）。
+- 麦克风只在 https 或 localhost 下有，局域网 IP 上点麦克风会提示原因。安卓 App 用通话已经申请的录音权限。
+
 ## 搜索
 
 `GET /api/search?q=`：在自己所在的所有会话（聊天和频道）里搜正文和文件名（`ILIKE '%词%'`，中文不用分词），

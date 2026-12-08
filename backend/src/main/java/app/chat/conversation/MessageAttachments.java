@@ -33,8 +33,15 @@ public interface MessageAttachments {
     /** 撤回消息时删掉它的附件（记录马上删，硬盘上的文件等事务提交后删）。 */
     void removeForMessage(UUID messageId);
 
-    /** 消息里显示的附件信息。width / height 只有图片才有 */
+    /**
+     * 消息里显示的附件信息。width / height 只有图片才有。
+     * durationMs 不为空就是语音消息（录音的那一端量好的时长）；waveform 是播放条上竖条的高低，每格一个 0–9 的数字。
+     */
     record Attachment(UUID id, String fileName, String mimeType, long size, Integer width, Integer height,
-                      boolean image, boolean thumbnail) {
+                      boolean image, boolean thumbnail, Integer durationMs, String waveform) {
+
+        public boolean voice() {
+            return durationMs != null;
+        }
     }
 }

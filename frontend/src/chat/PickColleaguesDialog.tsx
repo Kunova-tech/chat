@@ -15,6 +15,10 @@ interface Props {
   lead: string
   /** 最多选几个人 */
   max: number
+  /** 至少选几个人才能提交，默认 1 */
+  min?: number
+  /** 一打开就已经选好的人（从资料卡「建群聊」进来时是那个同事） */
+  initial?: Person[]
   /** 已经在里面的人，不让再选 */
   exclude?: ReadonlySet<string>
   submitLabel: (count: number) => string
@@ -29,11 +33,12 @@ interface Props {
  * 从全公司的在职同事里选人（按名字或邮箱搜，邮箱用来分清同名的人）。
  * 开私聊、建小群、往小群里加人、管理员往团队里加人都用它
  */
-export function PickColleaguesDialog({ open, title, lead, max, exclude, submitLabel, busy, error, onSubmit, onClose }: Props) {
+export function PickColleaguesDialog(props: Props) {
+  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, busy, error, onSubmit, onClose } = props
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   // 选中的人记下整条资料：换了搜索词他不在列表里了，上面还能显示他
-  const [picked, setPicked] = useState<Person[]>([])
+  const [picked, setPicked] = useState<Person[]>(() => initial ?? [])
   // 已经在里面的人在这里才筛掉，所以多要几个：前 20 个都是已有成员时，后面的人也找得到（最多 50）
   const colleagues = useColleagues(query, open, Math.min(50, 20 + (exclude?.size ?? 0)))
   const candidates = (colleagues.data ?? []).filter((p) => !exclude?.has(p.id))
@@ -63,7 +68,7 @@ export function PickColleaguesDialog({ open, title, lead, max, exclude, submitLa
           <Button variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => onSubmit(picked.map((p) => p.id))} disabled={picked.length === 0} busy={busy}>
+          <Button onClick={() => onSubmit(picked.map((p) => p.id))} disabled={picked.length < min} busy={busy}>
             {submitLabel(picked.length)}
           </Button>
         </>

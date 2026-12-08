@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
+import { useAvailability, type Availability } from '../api/calendar'
 import { useChats, useOpenChat } from '../api/chats'
 import { conversationPath, useLastSeen, usePresenceOf } from '../api/conversations'
-import type { Conversation } from '../api/types'
+import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
 import { copyText } from '../lib/clipboard'
@@ -14,20 +15,35 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { CopyIcon } from '../ui/icons'
+import { CalendarIcon, ClockIcon, CopyIcon } from '../ui/icons'
+import { freeBusyLabel, localTimeLabel, workHoursLabel } from './availability'
+import { NewChatDialog } from './NewChatDialog'
 import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
 
 /**
  * 资料卡：一页放全，不滚动。头像（带在线状态点）、名字、状态、「职位 · 部门」，下面邮箱、电话（都能复制，电话在手机上点了直接拨号），
- * 再下面「发消息」「语音通话」。别人的头像、名字和群成员都点得开
+ * 再下面「建群聊」「语音通话」「发消息」。别人的头像、名字和群成员都点得开
  */
 export function PersonCard({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
+  // 「建群聊」：关掉资料卡，打开选人弹窗，这个人已经选好（像 WhatsApp 在联系人资料里建群）。
+  // 记下整个人：有的地方关卡时把 userId 清空
+  const [groupWith, setGroupWith] = useState<Person | null>(null)
   return (
-    <Dialog open={open} title={t('chat.cardTitle')} onClose={onClose}>
-      {/* 里面的东西只在打开时才查，消息旁边的每个名字都挂一个也不贵 */}
-      <CardBody userId={userId} onClose={onClose} />
-    </Dialog>
+    <>
+      <Dialog open={open} title={t('chat.cardTitle')} onClose={onClose}>
+        {/* 里面的东西只在打开时才查，消息旁边的每个名字都挂一个也不贵 */}
+        <CardBody
+          userId={userId}
+          onClose={onClose}
+          onNewGroup={(person) => {
+            onClose()
+            setGroupWith(person)
+          }}
+        />
+      </Dialog>
+      {groupWith && <NewChatDialog open withPerson={groupWith} onClose={() => setGroupWith(null)} />}
+    </>
   )
 }
 
@@ -42,7 +58,7 @@ function useMinuteClock(running: boolean) {
   return now
 }
 
-function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
+function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: () => void; onNewGroup: (person: Person) => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { conversationId } = useParams()
@@ -52,7 +68,9 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
   // 离线时显示「最后在线 5 分钟前」（像 Teams、Telegram）；卡开着时每分钟刷新一下「几分钟前」
   const showLastSeen = status === 'offline' && person?.active !== false && userId !== me.id
   const lastSeen = useLastSeen(userId, showLastSeen).data
-  const now = useMinuteClock(showLastSeen && !!lastSeen)
+  // 空闲忙碌、工作时间、当地时间（像 Teams 资料卡上那一块）
+  const availability = useAvailability(userId, person !== undefined && person.active !== false).data
+  const now = useMinuteClock((showLastSeen && !!lastSeen) || !!availability)
   const chats = useChats().data
   const openChat = useOpenChat()
   const call = useStartCall()
@@ -99,6 +117,7 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
               : presenceLabel(status, t)}
         </p>
         {role && <p className="person-card-role name-wrap">{role}</p>}
+        {!inactive && availability && <AvailabilityBox availability={availability} now={now} />}
         <dl className="person-card-facts">
           <div className="person-card-fact">
             <dt>{t('chat.cardEmail')}</dt>
@@ -126,10 +145,15 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
           {call.notice ?? errorMessage(call.error, t)}
         </div>
       )}
-      <div className="dialog-actions">
+      <div className="dialog-actions person-card-actions">
         <Button type="button" variant="quiet" onClick={onClose}>
           {t('common.close')}
         </Button>
+        {usable && (
+          <Button type="button" variant="quiet" onClick={() => onNewGroup(person)}>
+            {t('chat.cardNewGroup')}
+          </Button>
+        )}
         {usable && (
           <Button type="button" variant="quiet" busy={call.busy} onClick={() => void voiceCall()}>
             {t('calls.voiceCall')}
@@ -142,6 +166,33 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
         )}
       </div>
     </>
+  )
+}
+
+/**
+ * 资料卡中间那一块：「空闲到 15:00」/「忙碌 · 16:00 结束」/「今天都空闲」，下面一行工作时间；
+ * 他的时区和我不一样时再加一行「当地时间 00:44 · 比你快 16 小时」。只有时间，不显示是什么会
+ */
+function AvailabilityBox({ availability, now }: { availability: Availability; now: Date }) {
+  const { t, i18n } = useTranslation()
+  const hours = workHoursLabel(availability, i18n.language, t)
+  const local = localTimeLabel(availability.timeZone, i18n.language, t, now)
+  return (
+    <div className="person-card-availability">
+      <div className="person-card-availability-row">
+        <CalendarIcon width={16} height={16} aria-hidden="true" />
+        <div>
+          <p className="person-card-freebusy">{freeBusyLabel(availability, i18n.language, t, now)}</p>
+          {hours && <p className="person-card-workhours">{hours}</p>}
+        </div>
+      </div>
+      {local && (
+        <div className="person-card-availability-row person-card-localtime">
+          <ClockIcon width={16} height={16} aria-hidden="true" />
+          <p>{local}</p>
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -49,7 +49,7 @@ class AttachmentService implements MessageAttachments {
     private static final Set<String> SIZED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
 
     record Upload(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
-                  boolean thumbnail) {
+                  boolean thumbnail, Integer durationMs, String waveform) {
     }
 
     record Download(AttachmentRow row, String key, String mimeType, boolean thumbnail) {
@@ -68,7 +68,26 @@ class AttachmentService implements MessageAttachments {
         this.limiter = limiter;
     }
 
+    /** 语音消息最长 2 分钟；录音那端到点自动停，这里多留几秒余量 */
+    static final int MAX_VOICE_MS = 125_000;
+    private static final java.util.regex.Pattern WAVEFORM = java.util.regex.Pattern.compile("[0-9]{1,64}");
+
+    /** 上传语音消息时多带的两样：时长（毫秒）和波形（每格一个 0–9 的数字） */
+    record Voice(int durationMs, String waveform) {
+    }
+
     Upload upload(UUID conversationId, UUID userId, MultipartFile file) {
+        return upload(conversationId, userId, file, null);
+    }
+
+    /**
+     * 上传附件。voice 不为空时是一段语音：文件开头必须像 webm / ogg / mp4 音频（浏览器录音的格式），
+     * 时长 1 毫秒到 {@link #MAX_VOICE_MS}，否则 400 invalid_voice；波形格式不对就不要波形。
+     */
+    Upload upload(UUID conversationId, UUID userId, MultipartFile file, Voice voice) {
+        if (voice != null && (voice.durationMs() <= 0 || voice.durationMs() > MAX_VOICE_MS)) {
+            throw invalidVoice();
+        }
         var type = access.typeOf(conversationId).orElseThrow(() ->
             new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
         if (!access.isMember(conversationId, userId)) {
@@ -92,10 +111,25 @@ class AttachmentService implements MessageAttachments {
             }
             var name = cleanName(file.getOriginalFilename());
             var head = readHead(key);
-            var mime = Images.sniff(head, head.length);
             Integer width = null;
             Integer height = null;
-            if (mime == null) {
+            Integer durationMs = null;
+            String waveform = null;
+            String mime;
+            if (voice != null) {
+                mime = sniffAudio(head);
+                if (mime == null) {
+                    throw invalidVoice();
+                }
+                durationMs = voice.durationMs();
+                waveform = voice.waveform() != null && WAVEFORM.matcher(voice.waveform()).matches()
+                    ? voice.waveform() : null;
+            } else {
+                mime = Images.sniff(head, head.length);
+            }
+            if (voice != null) {
+                // 语音不是图片，不用量尺寸、做缩略图
+            } else if (mime == null) {
                 mime = byExtension(name);
             } else if (SIZED_TYPES.contains(mime)) {
                 try {
@@ -116,11 +150,12 @@ class AttachmentService implements MessageAttachments {
                 }
             }
             var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, key, thumbKey, name,
-                mime, size, width, height, Instant.now());
+                mime, size, width, height, durationMs, waveform, Instant.now());
             attachments.insert(row);
-            log.info("attachment.uploaded id={} size={} image={} thumbnail={}", row.id(), size, row.image(),
-                thumbKey != null);
-            return new Upload(row.id(), name, mime, size, width, height, row.image(), thumbKey != null);
+            log.info("attachment.uploaded id={} size={} image={} thumbnail={} voice={}", row.id(), size, row.image(),
+                thumbKey != null, row.voice());
+            return new Upload(row.id(), name, mime, size, width, height, row.image(), thumbKey != null, durationMs,
+                waveform);
         } catch (FileTooLargeException e) {
             deleteQuietly(key, thumbKey);
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 25 MB");
@@ -200,7 +235,7 @@ class AttachmentService implements MessageAttachments {
                 var thumbKey = source.thumbKey() == null ? null : copyFile(source.thumbKey(), created);
                 attachments.insertAttached(new AttachmentRow(UUID.randomUUID(), teamId, toConversationId, toMessageId,
                     uploaderId, key, thumbKey, source.fileName(), source.mimeType(), source.size(), source.width(),
-                    source.height(), Instant.now()), i);
+                    source.height(), source.durationMs(), source.waveform(), Instant.now()), i);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -308,7 +343,26 @@ class AttachmentService implements MessageAttachments {
 
     private static Attachment view(AttachmentRow row) {
         return new Attachment(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
-            row.image(), row.thumbKey() != null || row.image());
+            row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform());
+    }
+
+    /** 浏览器录音的几种格式，按文件开头认：webm（Chrome、Edge、安卓）、ogg（Firefox）、mp4（Safari、iPhone） */
+    static String sniffAudio(byte[] head) {
+        if (head.length >= 4 && (head[0] & 0xff) == 0x1A && (head[1] & 0xff) == 0x45 && (head[2] & 0xff) == 0xDF
+            && (head[3] & 0xff) == 0xA3) {
+            return "audio/webm";
+        }
+        if (head.length >= 4 && head[0] == 'O' && head[1] == 'g' && head[2] == 'g' && head[3] == 'S') {
+            return "audio/ogg";
+        }
+        if (head.length >= 8 && head[4] == 'f' && head[5] == 't' && head[6] == 'y' && head[7] == 'p') {
+            return "audio/mp4";
+        }
+        return null;
+    }
+
+    private static ApiException invalidVoice() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_voice", "The voice message could not be read");
     }
 
     /** 去掉路径和控制字符，最多 255 个字符。只用来显示和下载时的文件名，硬盘上的名字由服务器生成 */

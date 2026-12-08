@@ -227,9 +227,15 @@ class PushNotifier {
 
     /**
      * 推送内容（明文 JSON，发出前加密）。标题是发消息的人，频道和小群后面加会话名；
-     * 正文是消息开头一段，只有附件时写「N 个文件」。
+     * 正文是消息开头一段，只有附件时写「N 个文件」，语音消息写「语音 0:12」。
      * senderId、senderAvatarUrl 给桌面版的系统通知当图标用；发消息的人没有照片时 senderAvatarUrl 是 null。
      */
+    /** 语音时长写成「0:12」「1:05」，不足一秒按一秒 */
+    static String clock(int ms) {
+        int seconds = Math.max(1, Math.round(ms / 1000f));
+        return seconds / 60 + ":" + String.format("%02d", seconds % 60);
+    }
+
     static Map<String, Object> payload(MessagePosted event, String senderName, String senderAvatarUrl, boolean english,
                                        boolean mentioned) {
         var title = new StringBuilder(senderName);
@@ -245,7 +251,9 @@ class PushNotifier {
         } else if (!event.preview().isEmpty()) {
             lines.add(event.preview());
         }
-        if (event.attachmentCount() > 0 && event.preview().isEmpty()) {
+        if (event.voiceMs() != null && event.preview().isEmpty()) {
+            lines.add("🎤 " + (english ? "Voice message " : "语音 ") + clock(event.voiceMs()));
+        } else if (event.attachmentCount() > 0 && event.preview().isEmpty()) {
             int n = event.attachmentCount();
             lines.add("📎 " + (english ? n + (n == 1 ? " file" : " files") : n + " 个文件"));
         }

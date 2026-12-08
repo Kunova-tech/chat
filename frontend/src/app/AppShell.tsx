@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { useActivityUnread } from '../api/activity'
+import { useReportTimeZone } from '../api/calendar'
 import { useTeams } from '../api/teams'
 import { ActivitySidebar } from '../activity/ActivityPage'
 import type { Team } from '../api/types'
@@ -48,6 +49,7 @@ export function AppShell() {
   usePushSubscriptionRefresh()
   useDesktopIntegration(teams.data ?? [])
   useNativeIntegration()
+  useReportTimeZone()
   const navigate = useNavigate()
   const mobile = useMobileShell()
 

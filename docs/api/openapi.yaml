@@ -1380,7 +1380,17 @@ paths:
       summary: |
         上传一个文件（multipart，字段名 file），最大 25 MB，每人每小时 200 个。传完先不属于任何消息，
         只有自己看得到；发消息时放进 attachmentIds。24 小时内没发出去的自动删除。
-        类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型
+        类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型。
+        语音消息：带上 durationMs（和可选的 waveform），文件开头必须是 webm / ogg / mp4，类型记成 audio/webm、audio/ogg、audio/mp4
+      parameters:
+        - name: durationMs
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 125000 }
+          description: 有它就是语音消息，录音那端量好的时长（浏览器录的 webm 里没有时长）
+        - name: waveform
+          in: query
+          schema: { type: string, pattern: "^[0-9]{1,64}$" }
+          description: 语音播放条上竖条的高低，每格一个 0–9 的数字；格式不对就当没传
       requestBody:
         required: true
         content:
@@ -1396,7 +1406,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Attachment" }
-        "400": { description: file_empty }
+        "400": { description: file_empty；invalid_voice（语音不是音频，或时长不在 1–125000 毫秒） }
         "403": { description: not_member }
         "404": { description: conversation_not_found }
         "413": { description: file_too_large }
@@ -2026,6 +2036,80 @@ paths:
         "403": { description: "organizer_cannot_respond：组织者不回复自己的事件" }
         "404": { description: event_not_found }
 
+  /api/calendar/settings:
+    get:
+      tags: [calendar]
+      summary: 我的时区和工作时间
+      description: 没设过就是默认：timeZone 为 null（页面还没报告过），周一到周五 09:00–18:00。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarSettings" }
+  /api/calendar/settings/time-zone:
+    put:
+      tags: [calendar]
+      summary: 报告这台设备的时区（页面打开时和存着的不一样才报）。变了的话免打扰也改按这个时区算
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timeZone]
+              properties:
+                timeZone: { type: string, maxLength: 64, example: Asia/Kuala_Lumpur }
+      responses:
+        "204": { description: 已记下 }
+        "400": { description: validation_failed（不认识的时区名） }
+  /api/calendar/settings/work-hours:
+    put:
+      tags: [calendar]
+      summary: 改我的工作时间（同事的资料卡上看得到），按我自己的时区算
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workDays, workStart, workEnd]
+              properties:
+                workDays: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 周一 … 7 周日，可以为空 }
+                workStart: { type: string, example: "09:00" }
+                workEnd: { type: string, example: "18:00", description: 要晚于 workStart }
+      responses:
+        "200":
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalendarSettings" }
+        "400": { description: validation_failed（工作日不在 1–7、时刻格式不对、下班不晚于上班） }
+  /api/calendar/availability/{userId}:
+    get:
+      tags: [calendar]
+      summary: 同事的空闲忙碌、工作时间、时区（资料卡上那一块，像 Teams）
+      description: |
+        忙碌只给时间，不给标题。算忙的会：他组织的、被明确邀请且没回复不参加的、自己回复了参加的；全天事件不算。
+        busyUntil：现在正在开会，连着的会算一段，忙到几点；不忙为 null。nextBusyAt：接下来 24 小时里下一个会几点开始；没有为 null。
+        只查得到在职同事（含自己）。
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CalendarSettings"
+                  - type: object
+                    required: [busyUntil, nextBusyAt]
+                    properties:
+                      busyUntil: { type: string, format: date-time, nullable: true }
+                      nextBusyAt: { type: string, format: date-time, nullable: true }
+        "404": { description: 不是在职同事 }
+
   /api/activity:
     get:
       tags: [activity]
@@ -2162,6 +2246,14 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    CalendarSettings:
+      type: object
+      required: [timeZone, workDays, workStart, workEnd]
+      properties:
+        timeZone: { type: string, nullable: true, description: 浏览器报告的时区名，还没报告过为 null }
+        workDays: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 周一 … 7 周日 }
+        workStart: { type: string, example: "09:00" }
+        workEnd: { type: string, example: "18:00" }
     Error:
       type: object
       required: [code]
@@ -2637,6 +2729,7 @@ components:
             preview: { type: string, description: 正文开头（最多 140 字符），撤回了或只有附件是空字符串 }
             deleted: { type: boolean }
             attachmentCount: { type: integer }
+            voiceMs: { type: [integer, "null"], description: 语音消息的时长（毫秒），列表里写「[语音] 0:12」；不是语音为 null }
         emoji: { type: [string, "null"] }
         event:
           type: [object, "null"]
@@ -2739,6 +2832,8 @@ components:
         height: { type: [integer, "null"] }
         image: { type: boolean, description: 能直接显示的图片（png、jpeg、gif、webp） }
         thumbnail: { type: boolean, description: 有缩略图 }
+        durationMs: { type: [integer, "null"], description: 不为空就是语音消息，显示成播放条；值是时长（毫秒） }
+        waveform: { type: [string, "null"], description: 语音的波形，每格一个 0–9 的数字（最多 64 格） }
 
     SearchHit:
       type: object

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon, FileIcon } from '../ui/icons'
+import { VoicePlayer } from './VoicePlayer'
 
 /** 文件类型的简短标记，显示在文件图标上：PDF、ZIP、DOCX… */
 function extension(name: string) {
@@ -16,9 +17,13 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
   const [viewing, setViewing] = useState<number | null>(null)
   if (attachments.length === 0) return null
   const images = attachments.filter((a) => a.image)
-  const files = attachments.filter((a) => !a.image)
+  const voices = attachments.filter((a) => !a.image && a.durationMs)
+  const files = attachments.filter((a) => !a.image && !a.durationMs)
   return (
     <div className="attachments" onClick={(e) => e.stopPropagation()}>
+      {voices.map((a) => (
+        <VoicePlayer key={a.id} attachment={a} />
+      ))}
       {images.length > 0 && (
         <div className={`attachment-images${images.length === 1 ? ' is-single' : ''}`}>
           {images.map((a, i) => (

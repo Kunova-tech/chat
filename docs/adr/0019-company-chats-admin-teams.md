@@ -83,6 +83,6 @@
 - **删频道**：`DELETE /api/conversations/{id}`，默认频道删不了。消息等由外键级联删掉；文件模块听 `ChannelEvents.ChannelDeleted`
   （同一个事务里、删之前同步发）记下文件，提交后删（和删团队一样）。转发的附件是复制的文件，不受影响。
 - **移人**：`DELETE /api/conversations/{id}/members/{userId}`，只对私密频道；小群不支持踢人。
-- **旧数据**：`V35__private_channels.sql` 把默认频道以外的公开频道都改成私密频道，成员不变。以前这些频道是自己加入的，只有一部分人，
+- **旧数据**：`V36__private_channels.sql` 把默认频道以外的公开频道都改成私密频道，成员不变。以前这些频道是自己加入的，只有一部分人，
   改成标准频道就得把全员拉进去，等于让没加入的人突然看到它。
 - `GET /api/teams/{id}/channels` 和 `POST /api/conversations/{id}/join` 留着给还没更新的旧客户端（桌面版、手机 App 里缓存的网页），前端不再用。
