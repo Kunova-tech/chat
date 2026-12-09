@@ -49,6 +49,7 @@ let loaded = false
 let busy = false
 let sel = null // 选区（CSS 像素）{ x, y, w, h }
 let windows = [] // 这块屏上的窗口（CSS 像素，最上面的在前，最后一个是整块屏），外壳给的
+let startPoint = null // 外壳告诉的、窗口出来前鼠标的位置（CSS 像素）
 let hover = null // 还没选区时鼠标下面的窗口：高亮出来，单击就选中它（和微信一样）
 let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw', ... }
 let tool = null // 选中的标注工具，null 是没选（可以移动选区）
@@ -717,6 +718,8 @@ window.snip.onInit((data) => {
   // 这台电脑编不出文字识别的小程序时不显示「提取文字」
   $('ocr').style.display = data.ocr === true ? '' : 'none'
   windows = validRects(data.windows)
+  const c = data.cursor
+  startPoint = c && Number.isFinite(c.x) && Number.isFinite(c.y) ? { x: c.x, y: c.y } : null
   ratio = data.width / window.innerWidth
   applyLabels()
 })
@@ -745,6 +748,12 @@ window.snip.onImage((data) => {
   ink.height = data.height
   ratio = data.width / window.innerWidth
   loaded = true
+  // 第一帧就和鼠标动过以后一样：鼠标下的窗口亮着、有放大镜（不会先整屏暗、再亮一块，像闪了一下）
+  if (startPoint && !sel) {
+    hover = windowAt(startPoint)
+    updateCursor(startPoint)
+    showMag(startPoint)
+  }
   render()
   // 等画面真的画到屏幕上再让外壳显示窗口（两帧），不会先看到黑的
   requestAnimationFrame(() => requestAnimationFrame(() => window.snip.drawn()))
