@@ -5,17 +5,19 @@ import { fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
+import { ComboField } from '../ui/ComboField'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
+import { useDepartmentOptions } from './departments'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
 export type PanelAsk = 'link' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar' | 'delete'
 
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
- * 资料（名字、部门、电话）一起保存；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
+ * 资料（名字、部门、电话）一起保存；部门从现有的里选，也可以写新的；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
  * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始
  */
 export function EmployeePanel({
@@ -36,6 +38,7 @@ export function EmployeePanel({
 }) {
   const { t } = useTranslation()
   const active = e.status === 'active'
+  const departments = useDepartmentOptions()
   const [form, setForm] = useState({
     displayName: e.displayName,
     department: e.department ?? '',
@@ -89,12 +92,13 @@ export function EmployeePanel({
             error={fieldError(save.error, 'displayName', t)}
             onChange={(ev) => edit({ displayName: ev.target.value })}
           />
-          <TextField
+          <ComboField
             label={t('admin.employees.department')}
             value={form.department}
+            options={departments}
             maxLength={64}
             error={fieldError(save.error, 'department', t)}
-            onChange={(ev) => edit({ department: ev.target.value })}
+            onChange={(department) => edit({ department })}
           />
           <TextField
             label={t('admin.employees.phone')}

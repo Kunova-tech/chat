@@ -46,14 +46,11 @@ export const disable = (id: string) => post<void>(employeePath(id, '/disable'))
 
 export const enable = (id: string) => post<void>(employeePath(id, '/enable'))
 
-/** 管理员添加员工：建好就是能用的账号，系统把临时密码发到他的邮箱，第一次登录要换成自己的密码。电话、部门可以空着 */
-export const addEmployee = (body: {
-  displayName: string
-  email: string
-  locale: 'zh-CN' | 'en'
-  phone: string
-  department: string
-}) =>
+/**
+ * 管理员添加员工：建好就是能用的账号，系统把临时密码发到他的邮箱，第一次登录要换成自己的密码。电话、部门可以空着。
+ * 不传语言：新账号的界面语言是中文（接口还认 locale，是给旧版本用的）
+ */
+export const addEmployee = (body: { displayName: string; email: string; phone: string; department: string }) =>
   post<EmployeeMail>('/api/admin/employees', body)
 
 /** 改登录邮箱（谁的都能改，包括停用的和自己的） */

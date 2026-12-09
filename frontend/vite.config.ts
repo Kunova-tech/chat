@@ -75,5 +75,7 @@ export default defineConfig({
     // e2e/ 下是 Playwright 的测试，不归 vitest 跑
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
+    // 每个测试最多 20 秒（默认 5 秒）：电脑忙时整页渲染慢，和上面 findBy 等 5 秒配套
+    testTimeout: 20_000,
   },
 })

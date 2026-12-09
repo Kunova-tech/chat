@@ -201,16 +201,18 @@ describe('desktop title bar', () => {
   })
 
   it('only searches after a pause, once, for the last words', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
     const { fetchMock } = await renderInDesktop('/t/123/members', newBridge())
-
     const box = await searchBox()
+
+    // 页面画好以后才接管时钟，而且不跟着真实时间走：电脑忙时打字和检查之间真的过了 300 毫秒，也不会提前搜
+    vi.useFakeTimers()
     type(box, 'p')
     type(box, 'pu')
     type(box, 'pub')
     await act(() => vi.advanceTimersByTimeAsync(250))
     expect(searchCalls(fetchMock)).toEqual([])
-    await act(() => vi.advanceTimersByTimeAsync(100))
+    await act(() => vi.advanceTimersByTimeAsync(150))
+    vi.useRealTimers()
     await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=pub&limit=5']))
   })
 

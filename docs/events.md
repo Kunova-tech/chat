@@ -43,7 +43,7 @@
 | `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`）  | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `messages.hidden` | 自己只对自己删掉了几条消息（`POST /api/messages/hide`，都删过了不发）。别人收不到，消息本身不变。删除不占会话的号：断线漏了的，补拉（`after=`）的 `hiddenIds` 会带回来 | 自己的所有设备 | 有 / 无 | `{ "messageIds": ["…"] }`，从列表里拿掉；以后推来这几条的 `message.updated`（别人点表情、编辑）也不收 |
 | `conversation.cleared` | 自己清空了私聊或小群的聊天记录（`POST /api/conversations/{id}/clear`，位置没变不发）。读到的位置跟着推上去，另有一条 `read.updated` | 自己的所有设备 | 有 / 无 | `{ "clearedSeq": 42 }`：号不超过它的消息都拿掉，之后推来的也不收；补拉、拉消息的结果里也带 `clearedSeq` |
-| `read.receipt` | 私聊或小群里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发；频道没有回执不发）。读的人关了已读回执也不发 | 会话里其他在职、开着已读回执的成员（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
+| `read.receipt` | 私聊、小群、频道或话题里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发）。读的人关了已读回执也不发 | 会话里其他在职、开着已读回执的成员（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道）；频道里开了新话题（频道所有成员），被拉进频道时频道下面的每个话题也各发一条 | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `chats.order` | 自己在某台设备上给「最近」排了顺序（`PUT /api/chats/recent-order`），或者回到按时间排（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：「最近」现在从上到下的手动顺序，照这个把 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到按时间排。`conversationId` 为 null |

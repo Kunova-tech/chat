@@ -172,6 +172,13 @@ export const DoorIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 引号「99」：消息工具栏上的「回复」（像 Teams） */
+export const QuoteIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M10 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0c0 3.5-2 6-4.5 7.5M19 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0c0 3.5-2 6-4.5 7.5" />
+  </svg>
+)
+
 export const ReplyIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M9.5 6 4 11.5 9.5 17M4.5 11.5H14a6 6 0 0 1 6 6V19" />

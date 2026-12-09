@@ -150,7 +150,8 @@ paths:
       summary: 添加员工（新人不能自己申请，都由管理员添加）
       description: |
         账号马上能用，带上电话和部门（可以不填）。生成一个临时密码（10 位，72 小时有效，
-        数据库只存哈希，接口不返回），事务提交以后按 locale 发邮件：登录邮箱、临时密码、登录地址。
+        数据库只存哈希，接口不返回），事务提交以后发邮件：登录邮箱、临时密码、登录地址。
+        这封邮件不分账号语言：标题和正文都是中文在上、英文在下（临时密码在两段里一样）。
         他用临时密码登录以后先换成自己的密码（POST /api/me/password/initial），再同意隐私政策。
         显示名称和邮箱先去掉前后空格，邮箱再转小写。locale 不填当 zh-CN。记一条操作 add_employee。
         邮件发送失败或这个收件人这一小时已经收了 5 封：照样添加，mailSent 为 false，之后在员工的「管理」里点「重发临时密码」。
@@ -1961,10 +1962,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     get:
       tags: [messages]
-      summary: 已读回执：私聊、小群里其他人读到第几条
+      summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
-        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。频道没有回执，我自己关了回执也看不到别人的：
-        这两种情况返回空列表。不是成员 404。
+        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。我自己关了回执也看不到别人的：
+        返回空列表。不是成员 404。
       responses:
         "200":
           description: 其他人读到哪
@@ -2899,7 +2900,12 @@ components:
           maxLength: 80
           description: 显示名称，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符
         email: { type: string, format: email, maxLength: 254 }
-        locale: { type: string, enum: [zh-CN, en], description: 邮件和界面语言，不填当 zh-CN }
+        locale:
+          type: string
+          enum: [zh-CN, en]
+          description: >-
+            新账号的界面语言，不填当 zh-CN。网页版添加员工时不再发这一项（不问语言），
+            留着是为了旧版本的客户端还能用；登录信息邮件不看它，一律中英文都写
         phone:
           type: string
           maxLength: 32
