@@ -4,6 +4,7 @@ import type { Conversation, Me, Team } from '../../api/types'
 import i18n from '../../i18n'
 import { stubViewport } from '../../test/media'
 import { renderAt } from '../../test/render'
+import { appVersion } from '../../lib/version'
 import { initialOpen } from '../../teams/teamsOpenState'
 import { mobileScreen } from './screens'
 
@@ -76,6 +77,10 @@ function backend(opts: Backend = {}) {
     if (url === '/api/teams' && method === 'POST') return { status: 201, body: { id: 't9', name: 'Ops', role: null, memberCount: 0 } }
     if (url === '/api/chats' && method === 'GET') return { status: 200, body: opts.chats ?? [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/notifications/settings') {
+      const quiet = { quietEnabled: false, quietFrom: '22:00', quietTo: '08:00', quietDaysEnabled: false, quietDays: [] }
+      return { status: 200, body: { ...quiet, timeZone: 'UTC' } }
+    }
     if (url === '/api/admin/teams') {
       return { status: 200, body: teams.map((x) => ({ id: x.id, name: x.name, memberCount: x.memberCount, leaders: [] })) }
     }
@@ -163,11 +168,9 @@ describe('mobile shell', () => {
     expect(mobileScreen('/calendar')).toEqual({ kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' })
     expect(mobileScreen('/more')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' })
     expect(mobileScreen('/search')).toEqual({ kind: 'sub', titleKey: 'search.title', back: '/chat' })
-    expect(mobileScreen('/settings/notifications')).toEqual({
-      kind: 'sub',
-      titleKey: 'mobile.me.notifications',
-      back: '/more',
-    })
+    expect(mobileScreen('/settings/notifications')).toEqual({ kind: 'sub', titleKey: 'settings.notifications', back: '/more' })
+    expect(mobileScreen('/settings/quiet')).toEqual({ kind: 'sub', titleKey: 'settings.quiet', back: '/more' })
+    expect(mobileScreen('/settings/about')).toEqual({ kind: 'sub', titleKey: 'settings.about', back: '/more' })
     expect(mobileScreen('/chat/c/d1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/c/c1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/members')).toEqual({ kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' })
@@ -191,7 +194,8 @@ describe('me drawer', () => {
     expect(card).toHaveAttribute('href', '/profile')
     expect(card).toHaveTextContent('Ana')
     expect(card).toHaveTextContent('ana@kunzz.example')
-    expect(within(drawer).getByRole('link', { name: '通知和免打扰' })).toHaveAttribute('href', '/settings/notifications')
+    expect(within(drawer).getByRole('link', { name: '通知' })).toHaveAttribute('href', '/settings/notifications')
+    expect(within(drawer).getByRole('link', { name: '免打扰' })).toHaveAttribute('href', '/settings/quiet')
     expect(within(drawer).getByRole('link', { name: '设置' })).toHaveAttribute('href', '/more')
     expect(within(drawer).getByRole('button', { name: '退出登录' })).toBeInTheDocument()
     // 深浅色、语言、管理后台只在「更多」里
@@ -228,18 +232,9 @@ describe('me drawer', () => {
   })
 })
 
-describe('profile notifications anchor', () => {
-  it('notificationsLinkScrollsToTheSectionOnDesktop', async () => {
+describe('profile has no notification settings', () => {
+  it('oldNotificationsAnchorGoesToSettings', async () => {
     stubViewport(false)
-    const scroll = vi.fn()
-    Element.prototype.scrollIntoView = scroll
-    renderAt('/profile#notifications', backend())
-    await waitFor(() => expect(scroll).toHaveBeenCalled())
-    expect(scroll.mock.contexts[0]).toHaveAttribute('id', 'notifications')
-  })
-
-  it('notificationsAnchorOnMobileGoesToTheSubPage', async () => {
-    stubViewport(true)
     const { router } = renderAt('/profile#notifications', backend())
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
   })
@@ -252,31 +247,85 @@ describe('profile notifications anchor', () => {
     expect(screen.queryByText('深浅色')).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: /已读回执/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '通知' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '免打扰' })).not.toBeInTheDocument()
   })
 
-  it('desktopProfileKeepsEverything', async () => {
+  it('desktopProfileHasPreferencesButNoNotifications', async () => {
     stubViewport(false)
     renderAt('/profile', backend())
     expect(await screen.findByRole('switch', { name: /已读回执/ })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '通知' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '通知' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '免打扰' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
+    // 开头那句说明去掉了
+    expect(screen.queryByText(/改了以后你的其他设备马上跟着变/)).not.toBeInTheDocument()
+  })
+
+  it('desktopProfileBackGoesToThePreviousPageOrChat', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/profile', backend())
+    // 直接打开，没有上一页：回聊天
+    fireEvent.click(await screen.findByRole('button', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+
+    await act(() => router.navigate('/calendar'))
+    await act(() => router.navigate('/profile'))
+    fireEvent.click(await screen.findByRole('button', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/calendar'))
   })
 })
 
-describe('notifications sub page', () => {
-  it('mobileShowsItWithBackToMore', async () => {
+describe('settings pages', () => {
+  it('mobileNotificationsSubPageWithBackToMore', async () => {
     stubViewport(true)
     renderAt('/settings/notifications', backend())
-    expect(await screen.findByRole('heading', { name: '通知和免打扰', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '通知', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
     expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+    // 免打扰不在这一页，有自己的子页面；手机上没有电脑那排分页
+    expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 
-  it('desktopGoesToProfileSection', async () => {
+  it('mobileQuietHasItsOwnSubPage', async () => {
+    stubViewport(true)
+    renderAt('/settings/quiet', backend())
+    expect(await screen.findByRole('heading', { name: '免打扰', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('switch', { name: /每天定时免打扰/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
+    expect(screen.queryByRole('button', { name: '打开通知' })).not.toBeInTheDocument()
+  })
+
+  it('mobileAboutShowsTheVersion', async () => {
+    stubViewport(true)
+    renderAt('/settings/about', backend())
+    expect(await screen.findByRole('heading', { name: '关于', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('网页版本')).toBeInTheDocument()
+    expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
+  })
+
+  it('desktopSettingsPageHasTabsAndStaysOnSettings', async () => {
     stubViewport(false)
-    Element.prototype.scrollIntoView = vi.fn()
-    const { router } = renderAt('/settings/notifications', backend())
-    await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
-    expect(router.state.location.hash).toBe('#notifications')
+    const { router } = renderAt('/settings/quiet', backend())
+    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/settings/quiet')
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((x) => x.textContent)).toEqual(['通知', '免打扰', '关于'])
+    expect(screen.getByRole('tab', { name: '免打扰' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('switch', { name: /每天定时免打扰/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: '关于' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
+    expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
+  })
+
+  it('bareSettingsOpensNotifications', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/settings', backend())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
   })
 })
 
@@ -489,7 +538,12 @@ describe('more tab', () => {
     expect(card).toHaveAttribute('href', '/profile')
     expect(card).toHaveTextContent('市场专员 · 市场部')
     expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '通知和免打扰' })).toHaveAttribute('href', '/settings/notifications')
+    expect(screen.getByRole('link', { name: '通知' })).toHaveAttribute('href', '/settings/notifications')
+    expect(screen.getByRole('link', { name: '免打扰' })).toHaveAttribute('href', '/settings/quiet')
+    // 关于一行右边直接写着版本
+    const about = screen.getByRole('link', { name: /关于/ })
+    expect(about).toHaveAttribute('href', '/settings/about')
+    expect(about).toHaveTextContent(`版本 ${appVersion.commit}`)
     expect(screen.getByRole('button', { name: /深浅色/ })).toHaveTextContent('跟随系统')
     expect(screen.getByRole('button', { name: /语言/ })).toHaveTextContent('中文')
     expect(screen.getByRole('switch', { name: '发送已读回执' })).toBeChecked()

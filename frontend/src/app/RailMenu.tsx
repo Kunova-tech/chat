@@ -7,14 +7,14 @@ import type { Lang } from '../i18n'
 import { ConvoMenu, type ConvoMenuItem } from '../chat/ConvoMenu'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { Avatar } from '../ui/Avatar'
-import { BellIcon, ChevronRightIcon, LogOutIcon, ShieldIcon } from '../ui/icons'
+import { BellIcon, BellOffIcon, ChevronRightIcon, InfoIcon, LogOutIcon, ShieldIcon } from '../ui/icons'
 import { LANGS, useChooseLanguage } from '../ui/usePreferences'
 
 const THEMES: Theme[] = ['system', 'dark', 'light']
 
 /**
  * 电脑版左边栏最下面的头像：点开一个菜单（和手机的头像菜单一样）。
- * 名片（进个人资料）、通知和免打扰、深浅色三选一、语言、退出登录
+ * 名片（进个人资料）、通知、免打扰、关于（版本）、深浅色三选一、语言、退出登录
  */
 export function RailMe() {
   const { t, i18n } = useTranslation()
@@ -53,9 +53,15 @@ export function RailMe() {
     },
     {
       key: 'notifications',
-      label: t('mobile.me.notifications'),
+      label: t('settings.notifications'),
       icon: <BellIcon />,
-      onSelect: () => navigate('/profile#notifications'),
+      onSelect: () => navigate('/settings/notifications'),
+    },
+    {
+      key: 'quiet',
+      label: t('settings.quiet'),
+      icon: <BellOffIcon />,
+      onSelect: () => navigate('/settings/quiet'),
     },
     // 管理后台从竖栏挪到这里，只有管理员有
     ...(me.role === 'superadmin'
@@ -80,6 +86,14 @@ export function RailMe() {
         if (value !== lang) chooseLanguage(value)
       },
     })),
+    // 关于：现在的版本
+    {
+      key: 'about',
+      label: t('settings.about'),
+      icon: <InfoIcon />,
+      separated: true,
+      onSelect: () => navigate('/settings/about'),
+    },
     {
       key: 'signOut',
       label: t('common.signOut'),

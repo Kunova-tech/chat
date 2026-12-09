@@ -1164,3 +1164,50 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* 「设置」页（通知、免打扰、关于）：电脑上顶部一排分页，和管理后台一样 */
+.settings-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-tabs a {
+  padding: 8px 14px 12px;
+  color: var(--slate);
+  font-size: var(--text-md);
+}
+
+.settings-tabs a:hover {
+  text-decoration: none;
+  color: var(--mist);
+}
+
+.settings-tabs a[aria-selected='true'] {
+  color: var(--mist);
+  box-shadow: inset 0 -2px 0 var(--violet);
+}
+
+/* 分页（手机上是顶部栏）已经写着这一页叫什么，那一节自己的小标题不重复显示（读屏软件还能读到） */
+.settings-page .profile-section-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 版本号是提交号，等宽好认 */
+.settings-version {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+/* 电脑上个人资料、设置的标题行：左边返回按钮，右边标题 */
+.page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: -6px;
+}

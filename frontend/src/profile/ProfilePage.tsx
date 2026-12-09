@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -7,8 +6,8 @@ import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { PageBack } from '../ui/PageBack'
 import { Switch } from '../ui/Switch'
-import { NotificationSettings } from '../notifications/NotificationSettings'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { AvatarEditor } from './AvatarEditor'
@@ -27,14 +26,8 @@ export function ProfilePage() {
 
   const mobile = useMobileShell()
 
-  // 电脑上 /profile#notifications 直接滚到通知那一节；手机上通知有自己的子页面
-  useEffect(() => {
-    if (!mobile && hash === '#notifications') {
-      document.getElementById('notifications')?.scrollIntoView?.({ block: 'start' })
-    }
-  }, [hash, mobile])
-
-  if (mobile && hash === '#notifications') return <Navigate to="/settings/notifications" replace />
+  // 通知以前是个人资料里的一节，现在在「设置」里：旧链接 /profile#notifications 跳过去
+  if (hash === '#notifications') return <Navigate to="/settings/notifications" replace />
 
   const chooseLang = (next: Lang) => {
     void setLanguage(next)
@@ -48,9 +41,11 @@ export function ProfilePage() {
 
   return (
     <div className="page page-narrow profile">
-      <h1 className="page-title">{t('profile.title')}</h1>
-      {/* 手机上语言、深浅色在「更多」里，这句说明不对了，不显示 */}
-      {!mobile && <p className="page-lead">{t('profile.lead')}</p>}
+      {/* 手机上顶部栏有返回和标题；电脑上自己画返回按钮 */}
+      <div className="page-title-row">
+        {!mobile && <PageBack />}
+        <h1 className="page-title">{t('profile.title')}</h1>
+      </div>
 
       <AvatarEditor me={me}>
         <p className="profile-name name-wrap">{me.displayName}</p>
@@ -77,7 +72,7 @@ export function ProfilePage() {
         <WorkHoursSetting />
       </section>
 
-      {/* 手机上语言、深浅色、已读回执、通知都在「更多」里，这里只放「我」的东西 */}
+      {/* 手机上语言、深浅色、已读回执都在「更多」里（通知、免打扰在「设置」里，不在个人资料），这里只放「我」的东西 */}
       {!mobile && (
         <>
       <fieldset className="profile-section">
@@ -119,8 +114,6 @@ export function ProfilePage() {
         />
         {privacy.error ? <ErrorNotice error={privacy.error} /> : null}
       </section>
-
-      <NotificationSettings />
         </>
       )}
       <AppLockSetting />

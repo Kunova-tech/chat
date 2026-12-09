@@ -2,11 +2,11 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../../api/account'
 import { Avatar } from '../../ui/Avatar'
-import { BellIcon, ChevronRightIcon, LogOutIcon, SettingsIcon } from '../../ui/icons'
+import { BellIcon, BellOffIcon, ChevronRightIcon, LogOutIcon, SettingsIcon } from '../../ui/icons'
 import { Sheet } from '../../ui/Sheet'
 
 /**
- * 点左上角头像出来的菜单（照 Teams）：名片（点了进个人资料）、通知和免打扰、设置（去「更多」）、退出登录。
+ * 点左上角头像出来的菜单（照 Teams）：名片（点了进个人资料）、通知、免打扰、设置（去「更多」）、退出登录。
  * 深浅色、语言、管理后台都在「更多」里，这里不重复
  */
 export function MeDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -30,7 +30,11 @@ export function MeDrawer({ open, onClose }: { open: boolean; onClose: () => void
       <nav className="me-list" aria-label={t('mobile.me.title')}>
         <Link to="/settings/notifications" className="me-row" onClick={onClose}>
           <BellIcon />
-          {t('mobile.me.notifications')}
+          {t('settings.notifications')}
+        </Link>
+        <Link to="/settings/quiet" className="me-row" onClick={onClose}>
+          <BellOffIcon />
+          {t('settings.quiet')}
         </Link>
         <Link to="/more" className="me-row" onClick={onClose}>
           <SettingsIcon />

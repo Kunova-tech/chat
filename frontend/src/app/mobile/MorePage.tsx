@@ -5,6 +5,7 @@ import { useLogout, useMe, useUpdateMe } from '../../api/account'
 import type { Theme } from '../../api/types'
 import type { Lang } from '../../i18n'
 import { applyTheme, useChosenTheme } from '../../lib/theme'
+import { appVersion } from '../../lib/version'
 import { useAndroidDownload } from '../../native/androidDownload'
 import { AppUpdateRow } from '../../native/AppUpdateRow'
 import { native } from '../../native/bridge'
@@ -12,10 +13,12 @@ import { DownloadAppLink } from '../../native/DownloadAppLink'
 import { Avatar } from '../../ui/Avatar'
 import {
   BellIcon,
+  BellOffIcon,
   CheckIcon,
   ChevronRightIcon,
   EyeIcon,
   GlobeIcon,
+  InfoIcon,
   LogOutIcon,
   MoonIcon,
   ShieldIcon,
@@ -71,7 +74,14 @@ export function MorePage() {
         <li>
           <Link to="/settings/notifications" className="me-row">
             <BellIcon />
-            {t('mobile.me.notifications')}
+            {t('settings.notifications')}
+            <ChevronRightIcon className="more-chevron" />
+          </Link>
+        </li>
+        <li>
+          <Link to="/settings/quiet" className="me-row">
+            <BellOffIcon />
+            {t('settings.quiet')}
             <ChevronRightIcon className="more-chevron" />
           </Link>
         </li>
@@ -126,6 +136,16 @@ export function MorePage() {
           <AppUpdateRow />
         </Group>
       )}
+
+      {/* 关于：右边直接写着现在的网页版本，点进去看打包时间和 App 外壳的版本 */}
+      <div className="more-card">
+        <Link to="/settings/about" className="me-row">
+          <InfoIcon />
+          {t('settings.about')}
+          <span className="me-row-value">{t('settings.versionShort', { version: appVersion.commit })}</span>
+          <ChevronRightIcon className="more-chevron" />
+        </Link>
+      </div>
 
       <div className="more-card">
         <button
