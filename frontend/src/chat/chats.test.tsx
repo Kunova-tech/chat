@@ -672,12 +672,14 @@ describe('group names', () => {
   }
 
   it('groupTitle: a named group shows its name, clearing it goes back to the member names', async () => {
-    const { handler } = backend({ chats: [group] })
+    const { handler, state } = backend({ chats: [group] })
     const { client } = renderAt('/chat', handler)
 
     expect(await screen.findByText('项目组')).toBeInTheDocument()
     expect(screen.queryByText(/王芳/)).not.toBeInTheDocument()
 
+    // 服务器上也清掉了：之后再拉列表（比如刚打开时的补拉）不会把旧群名带回来
+    state.chats = state.chats.map((c) => (c.id === 'g1' ? { ...c, name: null } : c))
     act(() =>
       handle(client, 'u1', {
         type: 'conversation.renamed',
