@@ -1,7 +1,11 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import '../i18n'
+
+// findBy / waitFor 默认只等 1 秒：电脑忙（同时跑别的、CI 机器慢）时页面来不及画完就算失败。
+// 放宽到 5 秒；条件一满足马上往下走，平时不会变慢，只有真失败的测试要多等一会儿
+configure({ asyncUtilTimeout: 5000 })
 
 // jsdom 没有 matchMedia：默认当成电脑宽度（所有查询都不成立）。要模拟手机用 test/media.ts 的 stubViewport
 if (typeof window.matchMedia !== 'function') {

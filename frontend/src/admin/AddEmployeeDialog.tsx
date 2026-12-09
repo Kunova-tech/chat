@@ -4,16 +4,16 @@ import { addEmployee, useAdminAction, type EmployeeMail } from '../api/admin'
 import { emailConflict, fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
 import { Button } from '../ui/Button'
+import { ComboField } from '../ui/ComboField'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
-import { SelectMenu } from '../ui/SelectMenu'
-
-type Locale = 'zh-CN' | 'en'
+import { useDepartmentOptions } from './departments'
 
 /**
- * 管理员添加员工：真名、邮箱、电话、部门、语言（默认中文）；电话和部门可以不填。
- * 建好以后系统把临时密码发到他的邮箱，他第一次登录要换成自己的密码
+ * 管理员添加员工：真名、邮箱、电话、部门；电话和部门可以不填，部门从现有的里选，也可以写新的。
+ * 新账号的界面语言是中文（不再问语言）。建好以后系统把临时密码发到他的邮箱，他第一次登录要换成自己的密码。
+ * 两列排（名字和邮箱、电话和部门），手机宽度退回一列
  */
 export function AddEmployeeDialog({
   open,
@@ -25,13 +25,13 @@ export function AddEmployeeDialog({
   onDone: (result: EmployeeMail) => void
 }) {
   const { t } = useTranslation()
+  const departments = useDepartmentOptions()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [department, setDepartment] = useState('')
-  const [locale, setLocale] = useState<Locale>('zh-CN')
   const add = useAdminAction(() =>
-    addEmployee({ displayName: name.trim(), email: email.trim(), locale, phone: phone.trim(), department: department.trim() }),
+    addEmployee({ displayName: name.trim(), email: email.trim(), phone: phone.trim(), department: department.trim() }),
   )
   const phoneInvalid = !validPhone(phone.trim())
   // 每次打开都是空白的（在渲染时比较上一次的 open，不用 effect）
@@ -43,7 +43,6 @@ export function AddEmployeeDialog({
       setEmail('')
       setPhone('')
       setDepartment('')
-      setLocale('zh-CN')
       add.reset()
     }
   }
@@ -56,6 +55,7 @@ export function AddEmployeeDialog({
       open={open}
       title={t('admin.addEmployee.title')}
       onClose={onClose}
+      className="add-employee-dialog"
       actions={
         <>
           <Button variant="quiet" onClick={onClose}>
@@ -78,7 +78,7 @@ export function AddEmployeeDialog({
         </>
       }
     >
-      <div className="admin-form">
+      <div className="admin-form admin-form-two">
         <TextField
           label={t('admin.addEmployee.name')}
           value={name}
@@ -108,27 +108,15 @@ export function AddEmployeeDialog({
           error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(add.error, 'phone', t)}
           onChange={(e) => setPhone(e.target.value)}
         />
-        <TextField
+        <ComboField
           label={t('admin.addEmployee.department')}
           hint={t('admin.addEmployee.optional')}
           value={department}
+          options={departments}
           maxLength={64}
-          autoComplete="off"
           error={fieldError(add.error, 'department', t)}
-          onChange={(e) => setDepartment(e.target.value)}
+          onChange={setDepartment}
         />
-        <div className="field">
-          <span className="field-label">{t('admin.addEmployee.language')}</span>
-          <SelectMenu<Locale>
-            value={locale}
-            label={t('admin.addEmployee.language')}
-            options={[
-              { value: 'zh-CN', label: '中文' },
-              { value: 'en', label: 'English' },
-            ]}
-            onChange={setLocale}
-          />
-        </div>
         <p className="field-hint">{t('admin.addEmployee.hint')}</p>
         {showNotice && <ErrorNotice error={add.error} />}
       </div>

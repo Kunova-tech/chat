@@ -310,11 +310,155 @@ describe('admin console', () => {
     expect(bodyOf(posts(fetchMock)[0])).toEqual({
       displayName: 'New Hire',
       email: 'new@example.com',
-      locale: 'zh-CN',
       phone: '012-345 6789',
       department: '财务部',
     })
     expect(await screen.findByText(/已添加 New Hire，临时密码发到 new@example\.com/)).toBeInTheDocument()
+  })
+
+  it('add employee has no language picker and lays out name, email, phone, department', async () => {
+    renderAt('/admin?tab=employees', backend({ employees: [employee()] }))
+
+    fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
+    const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
+    expect(within(dialog).queryByLabelText('语言')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /语言|中文|English/, hidden: true })).not.toBeInTheDocument()
+    const order = ['显示名称', '邮箱', '电话', '部门'].map((label) => within(dialog).getByLabelText(label))
+    const inputs = [...dialog.querySelectorAll('.admin-form-two input')]
+    expect(inputs).toEqual(order)
+  })
+
+  describe('department picker', () => {
+    const staff = [
+      employee({ id: 'u2', displayName: 'Chen Chen', department: 'Sales' }),
+      employee({ id: 'u3', displayName: 'Wang Fang', email: 'wang@example.com', department: ' Finance ' }),
+      employee({ id: 'u4', displayName: 'Li Si', email: 'li@example.com', department: 'finance' }),
+      employee({ id: 'u5', displayName: 'Zhao Wu', email: 'zhao@example.com', department: '   ' }),
+      employee({ id: 'u6', displayName: 'Qian Liu', email: 'qian@example.com', department: null }),
+      employee({ id: 'u7', displayName: 'Sun Qi', email: 'sun@example.com', department: 'Engineering' }),
+    ]
+    const optionNames = (root: HTMLElement) =>
+      within(root).queryAllByRole('option', { hidden: true }).map((o) => o.textContent)
+
+    async function openAddDialog() {
+      const created = employee({ id: 'u9', displayName: 'New Hire', email: 'new@example.com', passwordSet: false })
+      const base = backend({ employees: staff })
+      const view = renderAt('/admin?tab=employees', (url, init) => {
+        if (url === '/api/admin/employees' && init?.method === 'POST') {
+          return { status: 201, body: { employee: created, mailSent: true } }
+        }
+        return base(url, init)
+      })
+      await screen.findByText('Wang Fang')
+      fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
+      const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
+      fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
+      fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
+      return { ...view, dialog }
+    }
+
+    it('suggests the departments existing employees already use', async () => {
+      const { dialog } = await openAddDialog()
+      const department = within(dialog).getByLabelText('部门')
+      expect(department).toHaveAttribute('role', 'combobox')
+      expect(department).toHaveAttribute('aria-expanded', 'false')
+
+      fireEvent.click(department)
+      expect(department).toHaveAttribute('aria-expanded', 'true')
+      // 去掉空的、去掉空格、大小写不同的算一个（留先出现的写法）、排好序
+      expect(optionNames(dialog)).toEqual(['Engineering', 'Finance', 'Sales'])
+    })
+
+    it('picking a suggestion fills the field and is sent', async () => {
+      const { dialog, fetchMock } = await openAddDialog()
+      const department = within(dialog).getByLabelText('部门')
+
+      fireEvent.click(department)
+      fireEvent.click(within(dialog).getByRole('option', { name: 'Finance', hidden: true }))
+
+      expect(department).toHaveValue('Finance')
+      expect(within(dialog).queryByRole('listbox', { hidden: true })).not.toBeInTheDocument()
+      fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'Finance' })
+    })
+
+    it('a new department can be typed, and typing filters the suggestions', async () => {
+      const { dialog, fetchMock } = await openAddDialog()
+      const department = within(dialog).getByLabelText('部门')
+
+      fireEvent.change(department, { target: { value: 'in' } })
+      expect(optionNames(dialog)).toEqual(['Engineering', 'Finance'])
+      fireEvent.change(department, { target: { value: ' 法务部 ' } })
+      expect(within(dialog).queryByRole('listbox', { hidden: true })).not.toBeInTheDocument()
+      expect(department).toHaveValue(' 法务部 ')
+
+      fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: '法务部' })
+    })
+
+    it('works from the keyboard: arrows move, Enter picks, Esc closes only the list', async () => {
+      const { dialog } = await openAddDialog()
+      const department = within(dialog).getByLabelText('部门')
+
+      fireEvent.keyDown(department, { key: 'ArrowDown' })
+      expect(optionNames(dialog)).toEqual(['Engineering', 'Finance', 'Sales'])
+      expect(department).toHaveAttribute('aria-activedescendant', within(dialog).getAllByRole('option', { hidden: true })[0].id)
+      fireEvent.keyDown(department, { key: 'ArrowDown' })
+      fireEvent.keyDown(department, { key: 'ArrowDown' })
+      fireEvent.keyDown(department, { key: 'ArrowDown' })
+      // 到头了绕回第一项
+      expect(within(dialog).getAllByRole('option', { hidden: true })[0]).toHaveClass('is-active')
+      fireEvent.keyDown(department, { key: 'ArrowUp' })
+      expect(within(dialog).getAllByRole('option', { hidden: true })[2]).toHaveClass('is-active')
+
+      const escape = fireEvent.keyDown(department, { key: 'Escape' })
+      // 被拦下了：不会再传给弹窗，弹窗不关
+      expect(escape).toBe(false)
+      expect(within(dialog).queryByRole('listbox', { hidden: true })).not.toBeInTheDocument()
+
+      fireEvent.keyDown(department, { key: 'ArrowDown' })
+      fireEvent.keyDown(department, { key: 'ArrowDown' })
+      fireEvent.keyDown(department, { key: 'Enter' })
+      expect(department).toHaveValue('Finance')
+      expect(within(dialog).queryByRole('listbox', { hidden: true })).not.toBeInTheDocument()
+      // 没有选中的项时 Esc 和 Enter 不被拦（弹窗、表单照常处理）
+      expect(fireEvent.keyDown(department, { key: 'Escape' })).toBe(true)
+    })
+
+    it('empty department is fine', async () => {
+      const { dialog, fetchMock } = await openAddDialog()
+
+      fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: '' })
+    })
+
+    it('the manage panel offers the same suggestions and saves the pick', async () => {
+      let saved = staff[0]
+      const base = backend({ employees: staff })
+      const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+        if (url === '/api/admin/employees') return { status: 200, body: [saved, ...staff.slice(1)] }
+        if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
+          saved = { ...saved, ...JSON.parse(init.body as string) }
+          return { status: 200, body: saved }
+        }
+        return base(url, init)
+      })
+
+      const panel = await openPanel('Chen Chen')
+      const department = within(panel).getByLabelText('部门')
+      expect(department).toHaveValue('Sales')
+      fireEvent.click(department)
+      expect(optionNames(panel)).toEqual(['Engineering', 'Finance', 'Sales'])
+      fireEvent.click(within(panel).getByRole('option', { name: 'Engineering', hidden: true }))
+      expect(department).toHaveValue('Engineering')
+      fireEvent.click(within(panel).getByRole('button', { name: '保存', hidden: true }))
+
+      await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: 'Engineering', phone: '' })
+    })
   })
 
   it('add employee leaves phone and department empty when not filled', async () => {

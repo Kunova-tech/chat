@@ -579,7 +579,8 @@ describe('company chats', () => {
     // 清空了回到没搜的样子
     fireEvent.change(box, { target: { value: '' } })
     await waitFor(() => expect(router.state.location.search).toBe(''))
-    expect(screen.queryByRole('region', { name: '同事' })).not.toBeInTheDocument()
+    // 地址先变，结果区下一次渲染才收起：要等，不能马上查
+    await waitFor(() => expect(screen.queryByRole('region', { name: '同事' })).not.toBeInTheDocument())
   })
 
   it('the search page shows no colleague group when nobody matches', async () => {

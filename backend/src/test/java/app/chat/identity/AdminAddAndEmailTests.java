@@ -2,6 +2,7 @@ package app.chat.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.chat.shared.mail.MailMessage;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import java.util.List;
@@ -47,10 +48,10 @@ class AdminAddAndEmailTests extends IntegrationTest {
         assertThat(employee.path("department").asString()).isEqualTo("Finance");
         assertThat(employee.path("jobTitle").isMissingNode()).isTrue();
         var letter = mail.last(email);
-        assertThat(letter.subject()).isEqualTo("Your Chat sign-in details");
         assertThat(letter.text()).contains(email).contains("/login").doesNotContain("token=");
         var temp = mail.tempPassword(email);
         assertThat(temp).hasSize(10);
+        assertBilingualCredentials(letter, temp);
 
         var bob = client();
         var login = bob.post("/api/auth/login", Map.of("email", email, "password", temp));
@@ -186,6 +187,31 @@ class AdminAddAndEmailTests extends IntegrationTest {
         assertThat(res.status()).as(res.body()).isEqualTo(201);
         assertThat(jdbc.sql("SELECT locale FROM users WHERE email = :e").param("e", email).query(String.class)
             .single()).isEqualTo("zh-CN");
+    }
+
+    @Test
+    void credentialsMailIsBilingualForChineseAccountsToo() {
+        var admin = superadmin();
+        var email = uniqueEmail("zhmail");
+
+        var res = admin.client().post("/api/admin/employees", Map.of("displayName", "Zhang San", "email", email));
+
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        var letter = mail.last(email);
+        assertBilingualCredentials(letter, mail.tempPassword(email));
+        assertThat(letter.text()).startsWith("Zhang San，你好 / Hi Zhang San,");
+    }
+
+    @Test
+    void resentCredentialsMailIsBilingual() {
+        var admin = superadmin();
+        var email = uniqueEmail("resend");
+        var id = UUID.fromString(add(admin, email).json().path("employee").path("id").asString());
+
+        var res = admin.client().post("/api/admin/employees/" + id + "/send-password-link", null);
+
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        assertBilingualCredentials(mail.last(email), mail.tempPassword(email));
     }
 
     @Test
@@ -448,6 +474,18 @@ class AdminAddAndEmailTests extends IntegrationTest {
         var id = accounts.employee(email, "Admin " + email);
         accounts.makeSuperadmin(id);
         return new Admin(signedIn(email), id);
+    }
+
+    /** 登录信息邮件：标题和正文中英文都有，中文在英文上面，临时密码在两段里一模一样。 */
+    private static void assertBilingualCredentials(MailMessage letter, String temp) {
+        assertThat(letter.subject()).isEqualTo("你的 Chat 登录信息 / Your Chat sign-in details");
+        var text = letter.text();
+        assertThat(text).contains("临时密码：" + temp + "\n").contains("Temporary password: " + temp + "\n");
+        assertThat(text.indexOf("临时密码：")).isLessThan(text.indexOf("Temporary password: "));
+        assertThat(text).contains("你的 Chat 账号已经开通").contains("Your Chat account is ready");
+        assertThat(text).contains("72 小时").contains("72 hours");
+        assertThat(text.split("\\Q" + temp + "\\E", -1)).hasSize(3);
+        assertThat(letter.html()).contains("去登录 / Sign in");
     }
 
     private ApiClient.Response add(Admin admin, String email) {

@@ -6,7 +6,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 管理员操作发出的账号邮件：登录信息（邮箱 + 临时密码）、改邮箱时发给旧邮箱的通知。
- * 按账号的语言出中文或英文；纯文本里一行一项（「临时密码：…」），HTML 用 AuthEmails.build 的统一样式。
+ * 登录信息邮件不分账号语言，中英文各写一段（中文在上）；改邮箱的通知按账号的语言出中文或英文。
+ * 纯文本里一行一项（「临时密码：…」），HTML 用 AuthEmails.build 的统一样式。
  * 临时密码只出现在邮件里，这里也不记日志。设密码、重设密码的链接邮件在 AuthEmails。
  */
 @Component
@@ -33,28 +34,29 @@ class AccountEmails {
      */
     MailMessage credentials(UserRow user, String tempPassword) {
         var login = loginUrl();
-        if (english(user.locale())) {
-            var lines = """
-                Your Chat account is ready. Sign in with your email and the temporary password below.
-
-                Email: %s
-                Temporary password: %s
-                Sign-in page: %s
-                The temporary password works for 72 hours.
-                You'll choose your own password the first time you sign in.""".formatted(user.email(), tempPassword,
-                login);
-            return message(user.email(), "Your Chat sign-in details", "Hi " + user.displayName() + ",", lines,
-                "Sign in", login, "Temporary password expired? Ask your admin to send a new one.");
-        }
+        // 不看账号的语言：同一封信，中文在上、英文在下。临时密码在两段里写得一模一样，
+        // 测试和 e2e 按「临时密码：」或「Temporary password: 」取，取到哪一段都是它
         var lines = """
             你的 Chat 账号已经开通，请用下面的邮箱和临时密码登录。
 
-            邮箱：%s
-            临时密码：%s
-            登录地址：%s
-            临时密码 72 小时内有效，第一次登录要改成你自己的密码。""".formatted(user.email(), tempPassword, login);
-        return message(user.email(), "你的 Chat 登录信息", user.displayName() + "，你好：", lines, "去登录", login,
-            "临时密码过期了？请管理员重新发一个。");
+            邮箱：%1$s
+            临时密码：%2$s
+            登录地址：%3$s
+            临时密码 72 小时内有效，第一次登录要改成你自己的密码。
+
+            ----------
+
+            Your Chat account is ready. Sign in with your email and the temporary password below.
+
+            Email: %1$s
+            Temporary password: %2$s
+            Sign-in page: %3$s
+            The temporary password works for 72 hours.
+            You'll choose your own password the first time you sign in.""".formatted(user.email(), tempPassword,
+            login);
+        return message(user.email(), "你的 Chat 登录信息 / Your Chat sign-in details",
+            user.displayName() + "，你好 / Hi " + user.displayName() + ",", lines, "去登录 / Sign in", login,
+            "临时密码过期了？请管理员重新发一个。\nTemporary password expired? Ask your admin to send a new one.");
     }
 
     /**
