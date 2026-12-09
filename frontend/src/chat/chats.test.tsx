@@ -604,7 +604,8 @@ describe('company chats', () => {
     renderAt('/chat', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    const links = await within(rail).findAllByRole('link')
+    await within(rail).findByRole('link', { name: '团队' })
+    const links = within(rail).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/activity',
       '/chat',

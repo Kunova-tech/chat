@@ -142,14 +142,19 @@ function Rail({
   const apps: RailApp[] = [
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
     { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
-    {
-      key: 'teams',
-      to: '/teams',
-      label: t('teams.title'),
-      icon: <UsersIcon />,
-      current: inTeams,
-      unread: Object.values(unread.teams).reduce((sum, n) => sum + n, 0),
-    },
+    // 「团队」：管理员一直有；员工要被加进团队才有
+    ...(admin || teams.length > 0
+      ? [
+          {
+            key: 'teams',
+            to: '/teams',
+            label: t('teams.title'),
+            icon: <UsersIcon />,
+            current: inTeams,
+            unread: Object.values(unread.teams).reduce((sum, n) => sum + n, 0),
+          },
+        ]
+      : []),
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
     // 管理后台：只有管理员有，放在日历下面
     ...(admin

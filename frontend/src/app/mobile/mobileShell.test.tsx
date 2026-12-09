@@ -446,11 +446,13 @@ describe('teams tab', () => {
     expect(within(sheet).queryByRole('link', { name: '成员' })).not.toBeInTheDocument()
   })
 
-  it('teamsTabWithoutTeamsExplains', async () => {
+  it('employeeWithoutTeamsHasNoTeamsTab', async () => {
     stubViewport(true)
-    renderAt('/teams', backend({ teams: [] }))
-    expect(await screen.findByText('团队由管理员建，加进去后会出现在这里。')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /创建团队/ })).not.toBeInTheDocument()
+    const { router } = renderAt('/teams', backend({ teams: [] }))
+    // 员工不在任何团队里：底部没有「团队」，直接打开 /teams 回到聊天
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    const nav = await screen.findByRole('navigation', { name: '主导航' })
+    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/activity', '/chat', '/calendar', '/more'])
   })
 
   it('teamsTabWithoutTeamsForAdminOffersCreate', async () => {

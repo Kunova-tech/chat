@@ -169,9 +169,17 @@ describe('desktop teams app', () => {
     expect(screen.getByRole('button', { name: /创建团队/ })).toBeInTheDocument()
   })
 
-  it('employeeInNoTeamSeesTheOldExplanation', async () => {
-    renderAt('/teams', backend({ teams: [] }))
-    expect(await screen.findByText('团队由管理员建，加进去后会出现在这里。')).toBeInTheDocument()
+  it('employeeInNoTeamHasNoTeamsAppAndIsSentToChat', async () => {
+    const { router } = renderAt('/teams', backend({ teams: [] }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    expect(within(rail).queryByRole('link', { name: '团队' })).not.toBeInTheDocument()
+  })
+
+  it('adminInNoTeamStillHasTheTeamsApp', async () => {
+    renderAt('/chat', backend({ who: me({ role: 'superadmin' }), teams: [] }))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    expect(await within(rail).findByRole('link', { name: '团队' })).toBeInTheDocument()
   })
 
   it('teamsPageDoesNotRedirectOnDesktop', async () => {
