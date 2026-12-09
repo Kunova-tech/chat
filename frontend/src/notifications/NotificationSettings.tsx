@@ -6,6 +6,7 @@ import type { NotificationSettings as Settings } from '../api/types'
 import { Button } from '../ui/Button'
 import { isDesktopApp } from '../desktop/bridge'
 import { isNativeApp } from '../native/bridge'
+import { isIOS, isStandalone } from '../lib/ios'
 import { NativePushSettings } from '../native/NativePushSettings'
 import { DesktopDownloadHint, DesktopSettings } from '../desktop/DesktopSettings'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -81,9 +82,9 @@ function DevicePush() {
         {state === 'insecure'
           ? t('notifications.insecure', { origin: window.location.origin })
           : state === 'unsupported'
-            ? t('notifications.unsupported')
+            ? t(isIOS() && !isStandalone() ? 'notifications.iosHomeScreen' : 'notifications.unsupported')
             : state === 'denied'
-              ? t('notifications.denied')
+              ? t(isIOS() ? 'notifications.iosDenied' : 'notifications.denied')
               : state === 'on'
                 ? t('notifications.deviceOn')
                 : t('notifications.deviceOff')}

@@ -225,21 +225,24 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
         ) : (
           <div className="cal-row">
             <TextField label={t('calendar.date')} type="date" value={date} onChange={(e) => moveStart(e.target.value, startTime)} />
-            <TextField
-              label={t('calendar.startTime')}
-              type="time"
-              step={1800}
-              value={startTime}
-              onChange={(e) => moveStart(date, e.target.value)}
-            />
-            <TextField
-              label={t('calendar.endTime')}
-              type="time"
-              step={1800}
-              value={endTime}
-              error={fieldMessage('end')}
-              onChange={(e) => setEndTime(e.target.value)}
-            />
+            {/* 开始、结束包成一组：窄的时候日期占一行，下面两个时间并排，不会剩一个时间框单独占一行 */}
+            <div className="cal-times">
+              <TextField
+                label={t('calendar.startTime')}
+                type="time"
+                step={1800}
+                value={startTime}
+                onChange={(e) => moveStart(date, e.target.value)}
+              />
+              <TextField
+                label={t('calendar.endTime')}
+                type="time"
+                step={1800}
+                value={endTime}
+                error={fieldMessage('end')}
+                onChange={(e) => setEndTime(e.target.value)}
+              />
+            </div>
             {multiDay && (
               <TextField label={t('calendar.endDate')} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             )}

@@ -1065,3 +1065,15 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
+
+/* iPhone 的 Safari 一点字号小于 16px 的输入框就整页放大，打完字也不缩回去：手机宽度下输入框至少 16px。
+   各处输入框的字号由很多条样式各自定（15px、13.5px），这里统一兜底，所以用 !important。
+   弹窗（<dialog>）不在 .app-mobile 里面，所以按宽度判断，不挂在外框的类名上 */
+@media (max-width: 760px) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: 16px !important;
+  }
+}

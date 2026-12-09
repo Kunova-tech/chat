@@ -463,10 +463,33 @@
   gap: 14px;
 }
 
+/* 日期、时间、重复和提醒排一行，放不下就换行。不用等宽的列：日期框（日期加日历图标）至少要 175px 左右（手机上 16px 的字），
+   等分成三列时只有 130 多 px，会伸到旁边的「开始」上面。每个框按自己的最小宽度排，宽出来的平分 */
 .cal-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.cal-row > * {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.cal-row > :has(> .field-control input[type='date']) {
+  flex-basis: 176px;
+}
+
+/* 开始、结束两个时间框：一组占两个时间框的宽度，组里两个并排平分 */
+.cal-row > .cal-times {
+  display: flex;
+  flex: 2 1 300px;
+  gap: 10px;
+}
+
+.cal-times > * {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .cal-invite {

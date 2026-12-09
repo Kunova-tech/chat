@@ -325,6 +325,7 @@ export const en: Messages = {
       desktop:
         'Windows blocked the microphone or camera. Open Windows Settings → Privacy & security → Microphone (Camera), allow desktop apps, then retry.',
       android: 'Chat has no microphone or camera permission. Open your phone Settings → Apps → Chat → Permissions, allow both, then retry.',
+      ios: 'Microphone or camera access was blocked. In Safari tap aA in the address bar → Website Settings and allow both; if you opened Chat from the Home Screen, change it in iPhone Settings → Safari. Then retry.',
     },
     noDevice: 'No microphone or camera found. Plug one in and retry.',
     deviceBusy: 'Another program is using the microphone or camera. Close it and retry.',
@@ -790,6 +791,7 @@ export const en: Messages = {
       insecure: 'The microphone isn’t available on this address: browsers only allow it on https or localhost.',
       unsupported: 'This browser can’t record. Try a recent Chrome, Edge or Safari.',
       denied: 'Microphone access was blocked. Allow it in the site settings left of the address bar and try again.',
+      deniedIos: 'Microphone access was blocked. In Safari tap aA in the address bar → Website Settings and allow the microphone; if you opened Chat from the Home Screen, change it in iPhone Settings → Safari. Then try again.',
       no_mic: 'No microphone found.',
       too_short: 'Too short to send.',
       failed: 'Couldn’t open the microphone. Another app may be using it.',
@@ -819,6 +821,7 @@ export const en: Messages = {
       insecure: 'The camera isn’t available on this address: browsers only allow it on https or localhost.',
       unsupported: 'This browser can’t take photos or record video. Try a recent Chrome, Edge or Safari.',
       denied: 'Camera access was blocked. Allow the camera and microphone in the site settings left of the address bar and try again.',
+      deniedIos: 'Camera access was blocked. In Safari tap aA in the address bar → Website Settings and allow the camera and microphone; if you opened Chat from the Home Screen, change it in iPhone Settings → Safari. Then try again.',
       no_camera: 'No camera found.',
       failed: 'Couldn’t open the camera. Another app (such as a meeting) may be using it.',
       empty: 'Nothing was recorded, the computer may be busy. Try again.',
@@ -1022,6 +1025,8 @@ export const en: Messages = {
     unsupported: 'This browser doesn’t support push notifications.',
     insecure: 'Browsers only allow notifications on https or localhost. This page is {{origin}}; open the https address and turn them on there.',
     denied: 'The browser blocked notifications. Click the icon left of the address bar, allow notifications, then come back.',
+    iosHomeScreen: 'On iPhone, add Chat to your Home Screen first: in Safari tap Share → Add to Home Screen, open Chat from that icon, then come back here and turn notifications on (needs iOS 16.4 or later).',
+    iosDenied: 'Notifications are turned off. Open iPhone Settings → Notifications → Chat, allow notifications, then come back.',
     app: {
       denied: 'You haven’t allowed Chat to send notifications. Tap the button to be asked again; if nothing pops up, turn them on in the phone’s Settings → Apps → Chat → Notifications.',
       'no-services': 'This phone has neither Google nor Huawei services, so it can’t get push notifications. Messages still arrive while the app is open.',
