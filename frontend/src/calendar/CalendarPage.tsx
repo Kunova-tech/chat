@@ -13,6 +13,7 @@ import {
   useSaveEvent,
   type CalendarEvent,
   type CalendarEventInput,
+  type EventKind,
 } from '../api/calendar'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMediaQuery } from '../chat/useMediaQuery'
@@ -37,6 +38,7 @@ import {
 } from './dates'
 import { EventDetails } from './EventDetails'
 import { EventDialog } from './EventDialog'
+import { CreateFab, CreateKindMenu } from './CreateMenu'
 import { MiniMonth } from './MiniMonth'
 import { MonthGrid } from './MonthGrid'
 import { useCalendarPrefs } from './prefs'
@@ -53,6 +55,8 @@ interface NewEvent {
   end?: Date
   title?: string
   allDay?: boolean
+  /** 「+」菜单里选的种类，不给是事件 */
+  eventKind?: EventKind
 }
 type Editor = NewEvent | { kind: 'edit'; event: CalendarEvent }
 
@@ -324,9 +328,9 @@ export function CalendarPage() {
   const gridSwipe = useSwipe((direction) =>
     go(mobileView === 'week' || mobileView === 'month' ? stepDate(mobileView, date, direction) : addDays(date, direction * span)),
   )
-  const newEvent = () => {
+  const newEvent = (eventKind: EventKind = 'event') => {
     setQuick(null)
-    setEditor({ kind: 'new' })
+    setEditor({ kind: 'new', eventKind })
   }
 
   // 键盘：T 今天，J / N 下一段，K / P 上一段，D W M A 换视图，C 新建。在输入框里、有弹窗时、按着 Ctrl / Alt / Meta 时不管
@@ -480,9 +484,7 @@ export function CalendarPage() {
               />
             </div>
           )}
-          <button type="button" className="cal-fab" aria-label={t('calendar.new')} onClick={() => setEditor({ kind: 'new' })}>
-            <PlusIcon width={24} height={24} />
-          </button>
+          <CreateFab onCreate={newEvent} />
         </>
       ) : (
         <>
@@ -490,10 +492,13 @@ export function CalendarPage() {
           <div className="cal-layout">
             {!narrow && (
               <aside className="cal-side" aria-label={t('calendar.sidebar')}>
-                <button type="button" className="cal-new" onClick={newEvent} title={`${t('calendar.new')} (C)`}>
-                  <PlusIcon width={18} height={18} />
-                  {t('calendar.new')}
-                </button>
+                <div className="cal-new-group">
+                  <button type="button" className="cal-new" onClick={() => newEvent()} title={`${t('calendar.new')} (C)`}>
+                    <PlusIcon width={18} height={18} />
+                    {t('calendar.new')}
+                  </button>
+                  <CreateKindMenu onCreate={newEvent} />
+                </div>
                 <MiniMonth date={date} view={view} now={now} onPick={go} />
                 <div className="cal-prefs">
                   <label className="cal-check">
@@ -535,10 +540,13 @@ export function CalendarPage() {
                 <h2 className="cal-range">{rangeTitle(view, date, i18n.language)}</h2>
                 <SelectMenu className="cal-view-select" value={view} options={viewOptions} label={t('calendar.view.label')} onChange={setView} />
                 {narrow && (
-                  <Button onClick={newEvent}>
-                    <PlusIcon width={16} height={16} />
-                    {t('calendar.new')}
-                  </Button>
+                  <span className="cal-new-group is-small">
+                    <Button onClick={() => newEvent()}>
+                      <PlusIcon width={16} height={16} />
+                      {t('calendar.new')}
+                    </Button>
+                    <CreateKindMenu onCreate={newEvent} />
+                  </span>
                 )}
               </header>
               <ErrorNotice error={ranged.error} />
@@ -601,6 +609,7 @@ export function CalendarPage() {
           initialEnd={editor.end}
           initialTitle={editor.title}
           initialAllDay={editor.allDay}
+          kind={editor.eventKind}
           onClose={() => setEditor(null)}
         />
       )}

@@ -49,9 +49,6 @@ let loaded = false
 let busy = false
 let sel = null // 选区（CSS 像素）{ x, y, w, h }
 let windows = [] // 这块屏上的窗口（CSS 像素，最上面的在前，最后一个是整块屏），外壳给的
-let live = false // 外壳给了窗口位置、画面还没到：已经能压暗、框窗口，还不能框选
-let early = null // 画面到之前按下的鼠标：{ start, end }（end 为空是还按着）
-let lastMove = null // 鼠标最后在哪（窗口里面的各块晚到时，按这里重新高亮）
 let hover = null // 还没选区时鼠标下面的窗口：高亮出来，单击就选中它（和微信一样）
 let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw', ... }
 let tool = null // 选中的标注工具，null 是没选（可以移动选区）
@@ -451,8 +448,6 @@ for (const h of box.querySelectorAll('.h')) {
 }
 
 window.addEventListener('pointerdown', (e) => {
-  // 画面还没到（截屏要 0.5–1 秒）：先记下来，画面到了照样算
-  if (!loaded && live && e.button === 0) early = { start: point(e), end: null }
   if (e.button !== 0 || !loaded || busy || onUi(e.target)) return
   hideTip()
   const p = point(e)
@@ -488,17 +483,9 @@ window.addEventListener('pointerdown', (e) => {
 })
 
 window.addEventListener('pointermove', (e) => {
-  if (!loaded) {
-    if (!live) return
-    // 画面还没到：已经能高亮鼠标下面的窗口
-    lastMove = point(e)
-    hover = windowAt(lastMove)
-    schedule()
-    return
-  }
+  if (!loaded) return
   const p = point(e)
   const overUi = onUi(e.target) && !drag
-  lastMove = overUi ? null : p
   if (!drag) {
     updateCursor(p)
     if (!sel && !overUi) {
@@ -566,7 +553,6 @@ function meaningful(s) {
 }
 
 window.addEventListener('pointerup', (e) => {
-  if (!loaded && early && !early.end) early.end = point(e)
   if (!drag) return
   const kind = drag.kind
   const clickedWindow = drag.window ?? null
@@ -723,18 +709,7 @@ function validRects(list) {
     : []
 }
 
-// 窗口里面的各块（地址栏下面的网页、侧边栏、按钮）比整个窗口晚到：换上，鼠标停着的地方马上按新的高亮
-window.snip.onWindows?.((list) => {
-  const next = validRects(list)
-  if (!next.length) return
-  windows = next
-  if ((loaded || live) && !sel && !drag && lastMove) {
-    hover = windowAt(lastMove)
-    schedule()
-  }
-})
-
-// 先到的：语言、窗口位置、画面多大。框选窗口这时显示出来（透明，下面是真的屏幕），压暗、框窗口马上就有
+// 先到的：语言、窗口位置、画面多大（紧接着是画面，画好了窗口才显示）
 window.snip.onInit((data) => {
   if (!data || !data.width || !data.height) return window.snip.cancel()
   L = LABELS[data.lang] ?? LABELS['zh-CN']
@@ -744,27 +719,7 @@ window.snip.onInit((data) => {
   windows = validRects(data.windows)
   ratio = data.width / window.innerWidth
   applyLabels()
-  live = true
-  render()
 })
-
-/** 画面到之前就点了、拖了：照样选中那个窗口、那一块；还按着就接着拖 */
-function applyEarly() {
-  if (!early || sel) return
-  const { start, end } = early
-  early = null
-  if (!end) {
-    drag = { kind: 'new', start, window: windowAt(start) }
-    sel = { x: start.x, y: start.y, w: 0, h: 0 }
-    return
-  }
-  const w = Math.abs(end.x - start.x)
-  const h = Math.abs(end.y - start.y)
-  if (w < 4 || h < 4) {
-    const clicked = windowAt(start)
-    sel = clicked ? { ...clicked } : null
-  } else sel = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), w, h }
-}
 
 window.snip.onImage((data) => {
   if (!data || !(data.bitmap instanceof Uint8Array) || !data.width || !data.height) return window.snip.cancel()
@@ -786,7 +741,7 @@ window.snip.onImage((data) => {
   ink.height = data.height
   ratio = data.width / window.innerWidth
   loaded = true
-  applyEarly()
-  refreshBar()
   render()
+  // 等画面真的画到屏幕上再让外壳显示窗口（两帧），不会先看到黑的
+  requestAnimationFrame(() => requestAnimationFrame(() => window.snip.drawn()))
 })

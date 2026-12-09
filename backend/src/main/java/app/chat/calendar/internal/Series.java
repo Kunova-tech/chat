@@ -15,7 +15,8 @@ import java.util.List;
  * 重复按「当地日期 + 当地时间」算：夏令时换了以后，每次还是当地同一个钟点（早 9 点还是早 9 点）。
  * 当地不存在的钟点（夏令时跳过的那一小时）顺延到跳过之后；全天事件从当地 0 点到后面某天的 0 点。
  *
- * @param recurrence none / daily / weekdays / weekly / monthly（weekdays 是当地周一到周五）
+ * @param recurrence none / daily / weekdays / weekly / monthly / yearly（weekdays 是当地周一到周五；yearly 给生日用，
+ *                   2 月 29 日的在不是闰年的年份放在 2 月 28 日）
  */
 record Series(Instant start, Instant end, boolean allDay, ZoneId zone, String recurrence) {
 
@@ -40,6 +41,9 @@ record Series(Instant start, Instant end, boolean allDay, ZoneId zone, String re
             case "weekly" -> date.getDayOfWeek() == first.getDayOfWeek();
             // 31 号的事件在没有 31 号的月份跳过
             case "monthly" -> date.getDayOfMonth() == first.getDayOfMonth();
+            case "yearly" -> date.getMonth() == first.getMonth() && (date.getDayOfMonth() == first.getDayOfMonth()
+                || (first.getMonthValue() == 2 && first.getDayOfMonth() == 29 && !date.isLeapYear()
+                    && date.getDayOfMonth() == 28));
             default -> false;
         };
     }

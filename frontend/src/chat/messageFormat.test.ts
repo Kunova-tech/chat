@@ -40,6 +40,14 @@ describe('editedTime', () => {
     expect(editedTime(at(2026, 11, 7, 20, 25), 'en', now)).toMatch(/^yesterday 0?8:25\sPM$/)
   })
 
+  it('short (the line under the bubble): today is just the clock, the rest unchanged', () => {
+    expect(editedTime(at(2026, 11, 8, 9, 18), 'zh', now, true)).toBe('09:18')
+    expect(editedTime(at(2026, 11, 8, 9, 18), 'en', now, true)).toMatch(/^0?9:18\sAM$/)
+    expect(editedTime(at(2026, 11, 7, 20, 25), 'zh', now, true)).toBe('昨天 20:25')
+    expect(editedTime(at(2026, 0, 5, 9, 3), 'zh', now, true)).toBe('1月5日 09:03')
+    expect(editedTime(at(2025, 11, 31, 23, 59), 'zh', now, true)).toBe('2025年12月31日 23:59')
+  })
+
   it('earlier this year: month and day, no year', () => {
     expect(editedTime(at(2026, 0, 5, 9, 3), 'zh', now)).toBe('1月5日 09:03')
     expect(editedTime(at(2026, 0, 5, 9, 3), 'en', now)).toMatch(/^Jan 5 0?9:03\sAM$/)

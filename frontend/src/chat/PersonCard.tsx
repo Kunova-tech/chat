@@ -15,8 +15,8 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { CalendarIcon, ClockIcon, CopyIcon } from '../ui/icons'
-import { freeBusyLabel, localTimeLabel, workHoursLabel } from './availability'
+import { CalendarIcon, ClockIcon, CopyIcon, MapPinIcon } from '../ui/icons'
+import { freeBusyLabel, localTimeLabel, workHoursLabel, workingLocationLabel } from './availability'
 import { NewChatDialog } from './NewChatDialog'
 import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
 
@@ -177,15 +177,23 @@ function AvailabilityBox({ availability, now }: { availability: Availability; no
   const { t, i18n } = useTranslation()
   const hours = workHoursLabel(availability, i18n.language, t)
   const local = localTimeLabel(availability.timeZone, i18n.language, t, now)
+  const place = workingLocationLabel(availability, t)
+  const away = Boolean(availability.outOfOfficeUntil)
   return (
     <div className="person-card-availability">
       <div className="person-card-availability-row">
         <CalendarIcon width={16} height={16} aria-hidden="true" />
         <div>
-          <p className="person-card-freebusy">{freeBusyLabel(availability, i18n.language, t, now)}</p>
+          <p className={`person-card-freebusy${away ? ' is-away' : ''}`}>{freeBusyLabel(availability, i18n.language, t, now)}</p>
           {hours && <p className="person-card-workhours">{hours}</p>}
         </div>
       </div>
+      {place && !away && (
+        <div className="person-card-availability-row">
+          <MapPinIcon width={16} height={16} aria-hidden="true" />
+          <p>{place}</p>
+        </div>
+      )}
       {local && (
         <div className="person-card-availability-row person-card-localtime">
           <ClockIcon width={16} height={16} aria-hidden="true" />

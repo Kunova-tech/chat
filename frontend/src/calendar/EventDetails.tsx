@@ -7,11 +7,13 @@ import { conversationPath } from '../api/conversations'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { BellIcon, ChatIcon, ClockIcon, CloseIcon, NotesIcon, PencilIcon, RepeatIcon, TrashIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, BellOffIcon, ChatIcon, ClockIcon, CloseIcon, NotesIcon, PencilIcon, RepeatIcon, TrashIcon, UsersIcon } from '../ui/icons'
 import { placeBeside, type AnchorRect } from './anchor'
 import { eventChatName } from './chatName'
 import { formatTimeRange, recurrenceLabel, reminderLabel } from './dates'
 import { JoinButton } from './JoinButton'
+import { KindIcon, TaskCheck } from './kinds'
+import { eventTitle } from './kindText'
 import { RespondButtons } from './RespondButtons'
 import { useMyConversations } from './useMyConversations'
 import { useNow } from './useNow'
@@ -45,6 +47,9 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
   const dateText = new Intl.DateTimeFormat(i18n.language === 'en' ? 'en' : 'zh-CN', { dateStyle: 'full' }).format(start)
   const when = event.allDay ? `${dateText} · ${t('calendar.allDay')}` : `${dateText} ${formatTimeRange(event, i18n.language)}`
   const c = event.conversation
+  const isEvent = event.kind === 'event'
+  const kindName = t(`calendar.kinds.${event.kind}`)
+  const removeLabel = isEvent ? t('calendar.cancelEvent') : t('calendar.deleteItem')
   const conversationName = c ? eventChatName(event, choices, me?.id, t) : null
 
   // 人数：组织者算参加
@@ -71,7 +76,7 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
       className={`cal-dialog${anchor ? ' cal-popover' : ''}`}
       style={place ? { left: place.left, top: place.top, width: POPOVER_WIDTH } : undefined}
       initialFocus="dialog"
-      title={event.title}
+      title={eventTitle(event, t)}
       onClose={onClose}
       toolbar={
         <>
@@ -84,8 +89,8 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
               <button
                 type="button"
                 className="icon-button"
-                aria-label={t('calendar.cancelEvent')}
-                title={t('calendar.cancelEvent')}
+                aria-label={removeLabel}
+                title={removeLabel}
                 onClick={() => setConfirming(true)}
               >
                 <TrashIcon />
@@ -112,6 +117,34 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
             )}
           </div>
         </li>
+        {event.kind === 'task' && (
+          <li>
+            <TaskCheck event={event} />
+            <div>
+              <span>{kindName}</span>
+              {event.done && <span className="cal-fact-sub">{t('calendar.taskIsDone')}</span>}
+            </div>
+          </li>
+        )}
+        {!isEvent && event.kind !== 'task' && (
+          <li>
+            <KindIcon kind={event.kind} size={18} className="cal-fact-icon" />
+            <div>
+              <span>{kindName}</span>
+              {event.autoDecline && (
+                <span className="cal-fact-sub cal-fact-wrap">
+                  {event.declineMessage ? `${t('calendar.autoDecline')} · ${event.declineMessage}` : t('calendar.autoDecline')}
+                </span>
+              )}
+              {event.muteNotifications && (
+                <span className="cal-fact-sub">
+                  <BellOffIcon width={13} height={13} />
+                  {t('calendar.muteNotifications')}
+                </span>
+              )}
+            </div>
+          </li>
+        )}
         {c && conversationName && (
           <li>
             <ChatIcon className="cal-fact-icon" />
@@ -125,28 +158,33 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
             </div>
           </li>
         )}
-        <li>
-          <UsersIcon className="cal-fact-icon" />
-          <div>
-            <span>{t('calendar.peopleSummary', { total, ...counts })}</span>
-            <ul className="cal-attendees">
-              <li>
-                <span className="name-clip">{event.organizer.displayName}</span>
-                <span className="cal-response">{t('calendar.organizer')}</span>
-              </li>
-              {event.attendees.map((a) => (
-                <li key={a.userId}>
-                  <span className="name-clip">{a.displayName}</span>
-                  <span className={`cal-response cal-response-${a.response}`}>{t(responseKey[a.response])}</span>
+        {isEvent && (
+          <li>
+            <UsersIcon className="cal-fact-icon" />
+            <div>
+              <span>{t('calendar.peopleSummary', { total, ...counts })}</span>
+              <ul className="cal-attendees">
+                <li>
+                  <span className="name-clip">{event.organizer.displayName}</span>
+                  <span className="cal-response">{t('calendar.organizer')}</span>
                 </li>
-              ))}
-            </ul>
-          </div>
-        </li>
-        <li>
-          <BellIcon className="cal-fact-icon" />
-          <div>{reminderLabel(event.reminderMinutes, t)}</div>
-        </li>
+                {event.attendees.map((a) => (
+                  <li key={a.userId}>
+                    <span className="name-clip">{a.displayName}</span>
+                    <span className={`cal-response cal-response-${a.response}`}>{t(responseKey[a.response])}</span>
+                    {a.comment && <span className="cal-attendee-comment">{t('calendar.autoDeclined', { message: a.comment })}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        )}
+        {event.kind !== 'out_of_office' && event.kind !== 'working_location' && (
+          <li>
+            <BellIcon className="cal-fact-icon" />
+            <div>{reminderLabel(event.reminderMinutes, t)}</div>
+          </li>
+        )}
         {event.notes && (
           <li>
             <NotesIcon className="cal-fact-icon" />
@@ -157,7 +195,7 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
 
       <Dialog
         open={confirming}
-        title={t('calendar.cancelTitle')}
+        title={isEvent ? t('calendar.cancelTitle') : t('calendar.deleteTitle', { kind: kindName })}
         onClose={() => {
           setConfirming(false)
           remove.reset()
@@ -168,13 +206,19 @@ export function EventDetails({ event, anchor, onClose, onEdit }: Props) {
               {t('calendar.keep')}
             </Button>
             <Button variant="danger" busy={remove.isPending} onClick={() => remove.mutate(event.eventId, { onSuccess: onClose })}>
-              {t('calendar.cancelEvent')}
+              {removeLabel}
             </Button>
           </>
         }
       >
         <p className="dialog-text">
-          {event.recurrence !== 'none' ? t('calendar.cancelSeriesBody') : t('calendar.cancelBody')}
+          {isEvent
+            ? event.recurrence !== 'none'
+              ? t('calendar.cancelSeriesBody')
+              : t('calendar.cancelBody')
+            : event.recurrence !== 'none'
+              ? t('calendar.deleteSeriesBody')
+              : t('calendar.deleteBody')}
         </p>
         <ErrorNotice error={remove.error} />
       </Dialog>

@@ -2,7 +2,11 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, del, post, put } from './client'
 
-export type Recurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
+export type Recurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
+/** 「+」里的几种（像谷歌日历）：事件、任务、外出、专注时间、工作地点、生日。除了事件都只有自己看得到 */
+export type EventKind = 'event' | 'task' | 'out_of_office' | 'focus' | 'working_location' | 'birthday'
+/** 工作地点：办公室 / 在家 / 其他地点（自己写名字） */
+export type LocationKind = 'office' | 'home' | 'other'
 export type AttendeeResponse = 'pending' | 'accepted' | 'declined'
 /** 我对这个事件的状态：organizer 是我自己建的 */
 export type MyResponse = 'organizer' | AttendeeResponse
@@ -32,11 +36,21 @@ export interface CalendarEvent {
   online: boolean
   conversation: CalendarConversation | null
   organizer: { id: string; displayName: string }
-  /** 不含组织者 */
-  attendees: { userId: string; displayName: string; response: AttendeeResponse }[]
+  /** 不含组织者。comment：他开着外出 / 专注时间的自动拒绝时附上的话（可能是空字符串），自己回复的是 null */
+  attendees: { userId: string; displayName: string; response: AttendeeResponse; comment?: string | null }[]
   myResponse: MyResponse
   /** 是不是组织者 */
   canEdit: boolean
+  kind: EventKind
+  /** 任务的这一次做完了没有 */
+  done: boolean
+  /** 外出、专注时间：盖住的会自动回不参加，附上 declineMessage */
+  autoDecline: boolean
+  declineMessage: string
+  /** 专注时间：这段时间不推送通知 */
+  muteNotifications: boolean
+  locationKind: LocationKind | null
+  locationName: string
 }
 
 export interface CalendarEventInput {
@@ -51,6 +65,13 @@ export interface CalendarEventInput {
   online: boolean
   conversationId?: string | null
   attendeeIds: string[]
+  /** 只在新建时有用，建了不能改 */
+  kind?: EventKind
+  autoDecline?: boolean
+  declineMessage?: string
+  muteNotifications?: boolean
+  locationKind?: LocationKind
+  locationName?: string
 }
 
 /** 所有日历查询共用这个开头：有变化（自己改了、WebSocket 的 calendar.changed）时整批作废重拉 */
@@ -120,6 +141,22 @@ export function useRespondToEvent() {
   })
 }
 
+/** 任务的某一次打勾或取消（occurrenceStart 是列表里那一次的 start） */
+export function useTaskDone() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ eventId, occurrenceStart, done }: { eventId: string; occurrenceStart: string; done: boolean }) =>
+      put<void>(`/api/calendar/events/${eventId}/done`, { occurrenceStart, done }),
+    // 先在已经拉到的列表里改掉，打勾马上看得到
+    onMutate: ({ eventId, occurrenceStart, done }) => {
+      client.setQueriesData<CalendarEvent[]>({ queryKey: [...calendarKey, 'events'] }, (list) =>
+        list?.map((e) => (e.eventId === eventId && e.start === occurrenceStart ? { ...e, done } : e)),
+      )
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: calendarKey }),
+  })
+}
+
 /** 自己的日历设置：时区（浏览器报告的，没报告过是 null）、工作日（1 周一 … 7 周日）、上下班时刻 "09:00" */
 export interface CalendarSettings {
   timeZone: string | null
@@ -128,10 +165,17 @@ export interface CalendarSettings {
   workEnd: string
 }
 
-/** 同事的空闲忙碌：busyUntil 正在开会、几点结束；nextBusyAt 接下来 24 小时里下一个会几点开始。只有时间，没有标题 */
+/**
+ * 同事的空闲忙碌：busyUntil 正在开会、几点结束；nextBusyAt 接下来 24 小时里下一个会几点开始。只有时间，没有标题。
+ * outOfOfficeUntil / focusUntil：正在外出 / 专注时间里，到几点；locationKind / locationName：今天的工作地点
+ */
 export interface Availability extends CalendarSettings {
   busyUntil: string | null
   nextBusyAt: string | null
+  outOfOfficeUntil: string | null
+  focusUntil: string | null
+  locationKind: LocationKind | null
+  locationName: string | null
 }
 
 const settingsKey = [...calendarKey, 'settings'] as const

@@ -22,7 +22,7 @@ import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { TeamsPage } from './teams/TeamsPage'
 import { MorePage } from './app/mobile/MorePage'
-import { NotificationsPage } from './app/mobile/NotificationsPage'
+import { SettingsPage } from './settings/SettingsPage'
 import { ProfilePage } from './profile/ProfilePage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
 import { SharePage } from './native/SharePage'
@@ -58,7 +58,11 @@ export const routes: RouteObject[] = [
           { path: '/teams', element: <TeamsPage /> },
           { path: '/calendar', element: <CalendarPage /> },
           { path: '/more', element: <MorePage /> },
-          { path: '/settings/notifications', element: <NotificationsPage /> },
+          // 设置：通知、免打扰、关于各一页（电脑和手机都是），/settings 打开通知
+          { path: '/settings', element: <Navigate to="/settings/notifications" replace /> },
+          { path: '/settings/notifications', element: <SettingsPage part="notifications" /> },
+          { path: '/settings/quiet', element: <SettingsPage part="quiet" /> },
+          { path: '/settings/about', element: <SettingsPage part="about" /> },
           { path: '/profile', element: <ProfilePage /> },
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },

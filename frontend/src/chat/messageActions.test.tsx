@@ -249,7 +249,7 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(screen.getByRole('button', { name: '加表情' })).toHaveFocus()
   })
 
-  it('edited: a small 已编辑 under the bubble (not inside it), hover says when, clicking opens the edit history', () => {
+  it('edited: a small 「编辑于 昨天 20:25」 under the bubble (not inside it), clicking opens the edit history', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
     try {
@@ -259,7 +259,9 @@ describe('message actions: desktop toolbar and menu', () => {
       expect(label).toHaveClass('msg-edited')
       expect(label.closest('.msg-foot')).not.toBeNull()
       expect(container.querySelector('.msg-body .msg-edited')).toBeNull()
-      expect(label).toHaveAttribute('title', '编辑于 昨天 20:25')
+      expect(label).toHaveTextContent('编辑于 昨天 20:25')
+      expect(label).toHaveAttribute('title', '查看编辑记录')
+      expect(label.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
       expect(label.querySelector('time')).toHaveAttribute('dateTime', editedAt)
       fireEvent.click(label)
       const dialog = screen.getByRole('dialog', { name: '编辑记录' })

@@ -111,6 +111,31 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+/* 日期、时间框：放在并排的一行里时可以缩到比自己的内容窄 */
+.field-control:has(> .input[type='date'], > .input[type='time']) {
+  min-width: 0;
+}
+
+/* iPhone 的 Safari：原生的日期、时间框有自带的最小宽度，width: 100% 管不住，会伸出屏幕、压到旁边的框上；
+   文字还居中。去掉原生外观、允许缩窄、靠左写（点开还是系统自己的日期、时间选择器）。只对 iOS 生效，电脑上的日历小图标不受影响 */
+@supports (-webkit-touch-callout: none) {
+  .input[type='date'],
+  .input[type='time'] {
+    display: block;
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    line-height: 46px;
+    text-align: left;
+  }
+
+  .input[type='date']::-webkit-date-and-time-value,
+  .input[type='time']::-webkit-date-and-time-value {
+    min-height: 1.2em;
+    text-align: left;
+  }
+}
+
 .input::placeholder {
   color: var(--slate);
   opacity: 0.8;

@@ -434,7 +434,8 @@
 /* 聊天列表（手机）：一行 60px，36px 头像，右边上面是时间、下面是未读和各种标记 */
 .app-mobile .chat-home-mobile .convo-item,
 .app-mobile .chat-home-mobile .convo-item.is-chat {
-  height: 60px;
+  height: auto;
+  min-height: 60px;
   gap: 12px;
   padding: 0 10px 0 6px;
 }
@@ -451,9 +452,11 @@
   font-size: var(--text-md);
 }
 
+/* 名字省略号和时间之间多空一点，「…」不贴着时间 */
 .convo-side {
   display: flex;
   flex: none;
+  margin-left: 4px;
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
@@ -775,6 +778,7 @@
 
 /* 子页面、搜索页自己的大标题：顶部栏已经写着了，画面上藏起来（读屏软件还能读到） */
 .app-mobile-sub .page > .page-title,
+.app-mobile-sub .page > .page-title-row .page-title,
 .app-mobile-more .page > .page-title {
   position: absolute;
   width: 1px;
@@ -871,16 +875,6 @@
 /* 团队页里一个团队的频道：置顶的和其他的两份列表挨着，像一份 */
 .team-channels.convo-list {
   gap: 1px;
-}
-
-/* 「通知和免打扰」子页面：顶部栏已经写着标题，通知那一节自己的「通知」小标题不重复显示（读屏软件还能读到） */
-.notifications-page .profile-section-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* 团队标签最下面管理员的「创建团队」 */
@@ -1299,4 +1293,60 @@
 .cal-m-grid.is-three .name-clip,
 .cal-m-grid.is-seven .name-clip {
   text-overflow: clip;
+}
+
+/* 「+」展开：背景压暗，往上一排六个，左边文字、右边圆形图标（像谷歌日历） */
+.cal-fab-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.cal-fab-menu {
+  position: fixed;
+  right: 20px;
+  bottom: calc(env(safe-area-inset-bottom) + 144px);
+  z-index: 6;
+  display: grid;
+  justify-items: end;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-fab-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cal-fab-label {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--deep);
+  font-weight: 600;
+  box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.5);
+}
+
+.cal-fab-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--deep);
+  color: var(--violet);
+  box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.5);
+}
+
+.cal-fab.is-open {
+  z-index: 6;
 }

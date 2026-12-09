@@ -64,11 +64,11 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
    等 180 毫秒再截，截完马上恢复；按快捷键、托盘截的，Chat 窗口照常截进去（常常要截的就是聊天窗口）。
    同时跑 `dist/windows.exe` 列出屏幕上看得见的窗口位置（约 0.1 秒，1.5 秒超时就当没有），换成 DIP（`screen.screenToDipRect`）、
    剪到这块屏上，交给框选窗口：鼠标停在哪个窗口上就高亮它，单击选中（最后一项是整块屏）。
-   `desktopCapturer` 截一整块屏要 0.5–1 秒（刚启动后第一次 3 秒多），所以框选窗口不等它：一按快捷键就打开，透明、
-   `setContentProtection(true)`（Windows 10 2004 起截图时跳过它，不会变黑），窗口位置到了（约 0.05 秒）就发 `snip:init` 并显示，
-   压暗和框窗口马上就有；画面截好再发 `snip:image` 铺上，这之前点的、拖的记下来，画面到了照样算。
-   语言也不等聊天室网页回话（Chat 在托盘里时网页回话慢），先用上一次的。
-   试过用 GDI（BitBlt）自己截屏更快，但「截屏幕再输出」的小程序刚编出来就被杀毒软件隔离了，不用。
+   `desktopCapturer` 截一整块屏要 0.5–1 秒（刚启动后第一次 3 秒多），这段时间里框选窗口同时建好、加载好（不显示），
+   画面、窗口位置都到了发 `snip:init`、`snip:image`，页面画好回 `snip:drawn` 才显示：一出来就是定格的画面，和微信一样没有过渡。
+   框选窗口 `thickFrame: false`：不然 Windows 11 显示无边框窗口时会播打开的动画。语言不等聊天室网页回话（Chat 在托盘里时慢），先用上一次的。
+   0.1.8 试过先显示一层透明压暗、画面到了再铺上（快一些），看起来像动画，用户不要；
+   用 GDI（BitBlt）自己截屏更快，但「截屏幕再输出」的小程序一运行就被 Windows 的防护删掉了，不用。
 2. 在那块屏上盖一个无边框、置顶到 `screen-saver` 级别的窗口（`assets/snip.html` / `snip.js`，预加载 `snip-preload.ts`），
    显示冻住的画面（外壳把 `toBitmap()` 的 BGRA 原始像素发过去，页面里换成 RGBA 画到 canvas，不用先编码成 PNG）。
 3. 拖出一块，之后拖手柄调整、拖中间移动（拖的时候有放大镜）；工具条上直接标注（矩形、椭圆、箭头、画笔、马赛克、文字、撤销），
@@ -86,9 +86,7 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 窗口位置：Electron 拿不到别的窗口的位置，`native/windows.cs` 用 Windows 自带的 C# 编译器（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，
 .NET Framework 4 自带，只能写 C# 5）在 `npm run build` 时编成 `dist/windows.exe`（`scripts/build-windows.cjs`），打包时 `asarUnpack` 放到 asar 外面才能运行。
 它只输出「句柄 左 上 右 下」（从最上面到最下面，跳过最小化、点不到的透明层、别的虚拟桌面上的），不读标题和内容。
-`windows.exe parts` 还在每个窗口前面列出里面的各块（从小到大）：子窗口，加上 Windows 的界面自动化（UI Automation）看得到的元素
-（浏览器的地址栏和网页区域、按钮、侧边栏；网页正文只取整块，不往里读）。要问每个程序，约 0.5–1 秒，只问最上面 8 个大窗口，1.5 秒到点就输出问到的。
-外壳两个一起跑：框选窗口先用快的那份打开，慢的到了发 `snip:windows` 换上，鼠标停着的地方马上改成高亮里面那块。
+只认整个窗口，不认窗口里面的按钮、面板（0.1.7 认过，用户觉得不如微信那样只框窗口准）。
 第一次运行时杀毒软件可能先扫一下这个新程序，那一次会慢（最多等 1.5 秒，超时就没有自动框窗口）。
 
 钉在桌面：选区连同标注变成一个置顶、不在任务栏的小窗口（`assets/pin.html` / `pin.js`，预加载 `pin-preload.ts`），摆在原处、原大小。

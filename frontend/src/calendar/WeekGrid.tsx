@@ -24,6 +24,8 @@ import {
   type DaySegment,
 } from './dates'
 import { JoinButton } from './JoinButton'
+import { KindIcon } from './kinds'
+import { eventTitle, kindClass } from './kindText'
 import { RespondButtons } from './RespondButtons'
 
 interface Props {
@@ -249,11 +251,12 @@ export function WeekGrid({ days, events, now, ghost, onCreate, onOpen, onOpenDay
                   <button
                     key={keyOf(e)}
                     type="button"
-                    className={`cal-chip cal-tone-${eventTone(e)}${isPast(e, now) ? ' is-past' : ''}`}
-                    title={e.title}
+                    className={`cal-chip cal-tone-${eventTone(e)}${kindClass(e)}${isPast(e, now) ? ' is-past' : ''}`}
+                    title={eventTitle(e, t)}
                     onClick={(c) => onOpen(e, c.currentTarget)}
                   >
-                    <span className="name-clip">{e.title}</span>
+                    <KindIcon kind={e.kind} done={e.done} />
+                    <span className="name-clip">{eventTitle(e, t)}</span>
                   </button>
                 ))}
               </div>
@@ -354,7 +357,7 @@ function EventBlock({ segment, col, cols, now, dragging, movable, onOpen, onDrag
       : `${formatTime(new Date(event.start), i18n.language)} – ${formatTime(new Date(event.end), i18n.language)}`
   return (
     <div
-      className={`cal-ev cal-tone-${tone} is-${size}${draggable ? ' is-draggable' : ''}${dragging ? ' is-dragging' : ''}${isPast(event, now) ? ' is-past' : ''}`}
+      className={`cal-ev cal-tone-${tone}${kindClass(event)} is-${size}${draggable ? ' is-draggable' : ''}${dragging ? ' is-dragging' : ''}${isPast(event, now) ? ' is-past' : ''}`}
       style={{
         top: (startMin / 60) * HOUR_PX,
         height,
@@ -367,12 +370,15 @@ function EventBlock({ segment, col, cols, now, dragging, movable, onOpen, onDrag
         type="button"
         className="cal-ev-open"
         onClick={(e) => onOpen(event, e.currentTarget)}
-        title={series ? `${event.title}（${t('calendar.seriesDragHint')}）` : event.title}
+        title={series ? `${eventTitle(event, t)}（${t('calendar.seriesDragHint')}）` : eventTitle(event, t)}
       >
-        <span className="cal-ev-title">{event.title}</span>
+        <span className="cal-ev-title">
+          <KindIcon kind={event.kind} done={event.done} />
+          {eventTitle(event, t)}
+        </span>
         <span className="cal-ev-time">{time}</span>
       </button>
-      {(joinable || size !== 'short') && (
+      {(joinable || size !== 'short') && event.kind === 'event' && (
         <div className="cal-ev-actions">
           {joinable ? <JoinButton event={event} now={now} compact /> : <RespondButtons event={event} compact />}
         </div>
