@@ -549,6 +549,7 @@ export const zh = {
     deleteChannelTitle: '删除「{{name}}」？',
     deleteChannelBody: '频道里的消息和文件会一起删掉，不能恢复。里面的 {{count}} 位成员都会看不到这个频道。',
     deleteChannelConfirm: '删除频道',
+    deleteChannelHint: '频道里的消息、文件和话题会一起删掉，所有成员都看不到这个频道，不能恢复。',
     addPeopleTitle: '添加成员',
     addPeopleLead: '被添加的人能看到这里所有的历史消息。不在团队里的同事会一起加进团队。',
     addPeopleTeamLead: '被添加的人能看到这里所有的历史消息。只能选团队里的人。',

@@ -1087,7 +1087,7 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       tags: [conversations]
-      summary: 这个团队的「频道」手动排顺序（只影响自己，每个团队分开）。发整份从上到下的频道 id，编成 1..n；我在这个团队里别的频道的手动位置清空（排在最上面，照默认顺序）。列表里置顶的会被取消置顶
+      summary: 这个团队的「频道」手动排顺序（只影响自己，每个团队分开；话题有自己的顺序，见 topic-order）。发整份从上到下的频道 id，编成 1..n；我在这个团队里别的频道的手动位置清空（排在最上面，照默认顺序）。列表里置顶的会被取消置顶
       requestBody:
         required: true
         content:
@@ -1110,6 +1110,29 @@ paths:
       responses:
         "204": { description: 清好了（本来就没排过也是 204）；清了的话自己的所有设备收到 channels.order（ids 为空） }
         "404": { description: 我不在这个团队 }
+
+  /api/conversations/{channelId}/topic-order:
+    parameters:
+      - { name: channelId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [conversations]
+      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  maxItems: 1000
+                  items: { type: string, format: uuid }
+      responses:
+        "204": { description: 存好了；自己的所有设备收到 topics.order }
+        "400": { description: "not_a_channel（不是频道，或者本身是话题）；invalid_topic_order（有重复），或者超过 1000 个" }
+        "404": { description: 我不在这个频道，或者里面有不是这个频道的话题、我不在的、不存在的 }
 
   /api/chats/{conversationId}:
     parameters:

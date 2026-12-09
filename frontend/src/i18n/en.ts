@@ -561,6 +561,7 @@ export const en: Messages = {
     deleteChannelTitle: 'Delete “{{name}}”?',
     deleteChannelBody: 'Its messages and files are deleted for good. All {{count}} members lose the channel.',
     deleteChannelConfirm: 'Delete channel',
+    deleteChannelHint: 'Messages, files and topics in the channel are deleted with it. Nobody will see the channel again, and it cannot be undone.',
     addPeopleTitle: 'Add people',
     addPeopleLead: 'People you add can see all earlier messages here. Colleagues outside the team join the team too.',
     addPeopleTeamLead: 'People you add can see all earlier messages here. Only people in the team can be picked.',

@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { meKey } from '../api/account'
 import {
   applyListOrder,
+  applyTopicOrder,
   conversationKey,
   conversationLists,
   dropConversation,
@@ -243,6 +244,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'channels.order':
       // 自己在别的设备上给一个团队的「频道」排了顺序（或者回到默认顺序）
       applyListOrder(queryClient, event.data.teamId, event.data.ids)
+      return
+    case 'topics.order':
+      // 自己在别的设备上给一个频道的话题排了顺序
+      applyTopicOrder(queryClient, event.data.channelId, event.data.ids)
       return
     case 'conversation.removed':
       dropConversation(queryClient, event.conversationId)

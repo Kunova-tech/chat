@@ -300,6 +300,37 @@ class ConversationRepository implements ConversationAccess {
             .param("c", channelId).query(UUID.class).list();
     }
 
+    /** 这些会话里，是这个频道的话题、他也在里面的有哪些 */
+    List<UUID> topicsOfChannelAmong(UUID userId, UUID channelId, List<UUID> ids) {
+        return jdbc.sql("""
+                SELECT m.conversation_id FROM conversation_members m
+                JOIN conversations c ON c.id = m.conversation_id
+                WHERE m.user_id = :user AND m.conversation_id = ANY (:ids) AND c.parent_id = :channel
+                """)
+            .param("user", userId).param("channel", channelId).param("ids", ids.toArray(UUID[]::new))
+            .query(UUID.class).list();
+    }
+
+    /**
+     * 他自己看这个频道的话题照这个顺序排（位置也存在 recent_position：话题不在「最近」和「频道」那两组里）：
+     * 编成 1..n，这个频道别的话题的位置清空（排在最上面）。调用前要先确认 ids 都是这个频道里他在的话题
+     */
+    void setTopicOrder(UUID userId, UUID channelId, List<UUID> ids) {
+        jdbc.sql("""
+                UPDATE conversation_members m SET recent_position = o.position
+                FROM (SELECT id, ordinality AS position FROM unnest(:ids::uuid[]) WITH ORDINALITY AS t(id, ordinality)) o
+                WHERE m.user_id = :user AND m.conversation_id = o.id
+                """)
+            .param("user", userId).param("ids", ids.toArray(UUID[]::new)).update();
+        jdbc.sql("""
+                UPDATE conversation_members m SET recent_position = NULL
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND c.parent_id = :channel
+                  AND m.user_id = :user AND m.recent_position IS NOT NULL AND NOT (m.conversation_id = ANY (:ids))
+                """)
+            .param("user", userId).param("channel", channelId).param("ids", ids.toArray(UUID[]::new)).update();
+    }
+
     void setTopicIcon(UUID topicId, String icon) {
         jdbc.sql("UPDATE conversations SET topic_icon = :icon, updated_at = now() WHERE id = :c")
             .param("c", topicId).param("icon", icon).update();
@@ -474,7 +505,7 @@ class ConversationRepository implements ConversationAccess {
         return jdbc.sql("""
                 SELECT m.conversation_id FROM conversation_members m
                 JOIN conversations c ON c.id = m.conversation_id
-                WHERE m.user_id = :user AND m.conversation_id = ANY (:ids) AND c.team_id = :team
+                WHERE m.user_id = :user AND m.conversation_id = ANY (:ids) AND c.team_id = :team AND c.parent_id IS NULL
                 """)
             .param("user", userId).param("team", teamId).param("ids", ids.toArray(UUID[]::new))
             .query(UUID.class).list();
@@ -510,7 +541,7 @@ class ConversationRepository implements ConversationAccess {
         jdbc.sql("""
                 UPDATE conversation_members m SET recent_position = NULL
                 FROM conversations c
-                WHERE c.id = m.conversation_id AND c.team_id IS NOT DISTINCT FROM CAST(:team AS uuid)
+                WHERE c.id = m.conversation_id AND c.team_id IS NOT DISTINCT FROM CAST(:team AS uuid) AND c.parent_id IS NULL
                   AND m.user_id = :user AND m.recent_position IS NOT NULL AND NOT (m.conversation_id = ANY (:ids))
                 """)
             .param("user", userId).param("team", teamId).param("ids", ids.toArray(UUID[]::new)).update();
@@ -522,7 +553,7 @@ class ConversationRepository implements ConversationAccess {
         return jdbc.sql("""
                 UPDATE conversation_members m SET recent_position = NULL
                 FROM conversations c
-                WHERE c.id = m.conversation_id AND c.team_id IS NOT DISTINCT FROM CAST(:team AS uuid)
+                WHERE c.id = m.conversation_id AND c.team_id IS NOT DISTINCT FROM CAST(:team AS uuid) AND c.parent_id IS NULL
                   AND m.user_id = :user AND m.recent_position IS NOT NULL
                 """)
             .param("user", userId).param("team", teamId).update() > 0;

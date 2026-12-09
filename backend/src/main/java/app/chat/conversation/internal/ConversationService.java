@@ -248,6 +248,27 @@ class ConversationService implements ChannelPosting {
             RealtimeEvent.of("channels.order", null, null, new ConversationDtos.ChannelOrder(teamId, ids)));
     }
 
+    /**
+     * 这个频道的话题按这个顺序排（只影响自己，左栏频道下面的顺序）。不在频道里 404；不是频道（聊天、话题）400 not_a_channel；
+     * 重复 400；每个都要是这个频道里我在的话题，不然 404。通知自己的所有设备（topics.order）。
+     */
+    @Transactional
+    void setTopicOrder(UUID userId, UUID channelId, List<UUID> ids) {
+        var channel = requireMember(channelId, userId);
+        if (!"channel".equals(channel.type()) || channel.isTopic()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only a channel's topics can be ordered");
+        }
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_topic_order", "ids must not repeat");
+        }
+        if (conversations.topicsOfChannelAmong(userId, channelId, ids).size() != ids.size()) {
+            throw notFound();
+        }
+        conversations.setTopicOrder(userId, channelId, ids);
+        pusher.push(List.of(userId),
+            RealtimeEvent.of("topics.order", null, null, new ConversationDtos.TopicOrder(channelId, ids)));
+    }
+
     /** 这个团队的「频道」回到默认顺序；本来就是就什么都不做。 */
     @Transactional
     void clearChannelOrder(UUID userId, UUID teamId) {

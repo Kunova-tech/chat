@@ -193,6 +193,56 @@ class ChannelTopicsTests extends IntegrationTest {
         assertThat(t.member().get("/api/conversations/" + channelId).status()).isEqualTo(200);
     }
 
+    private static Map<String, JsonNode> positions(ApiClient client, String teamId) {
+        var byId = new HashMap<String, JsonNode>();
+        client.get("/api/teams/" + teamId + "/conversations").json()
+            .forEach(c -> byId.put(c.path("id").asString(), c.path("recentPosition")));
+        return byId;
+    }
+
+    @Test
+    void eachPersonOrdersTheTopicsOfAChannelAndChannelOrderLeavesThemAlone() {
+        var t = team();
+        var channelId = channel(t.leader(), t.id(), "AIOS", List.of(t.memberId()));
+        var a = topicId(t.leader(), channelId, "A");
+        var b = topicId(t.leader(), channelId, "B");
+        var c = topicId(t.leader(), channelId, "C");
+
+        // 我把 C 拖到最上面：只有我的顺序变了
+        assertThat(t.member().put("/api/conversations/" + channelId + "/topic-order", Map.of("ids", List.of(c, a, b)))
+            .status()).isEqualTo(204);
+        var mine = positions(t.member(), t.id());
+        assertThat(mine.get(c).asDouble()).isEqualTo(1);
+        assertThat(mine.get(a).asDouble()).isEqualTo(2);
+        assertThat(mine.get(b).asDouble()).isEqualTo(3);
+        assertThat(positions(t.leader(), t.id()).get(c).isNull()).isTrue();
+
+        // 排频道（只能排频道，话题 id 不算）不会把话题的顺序清掉
+        var general = general(t);
+        assertThat(t.member().put("/api/teams/" + t.id() + "/channel-order", Map.of("ids", List.of(channelId, general)))
+            .status()).isEqualTo(204);
+        assertThat(positions(t.member(), t.id()).get(c).asDouble()).isEqualTo(1);
+        assertThat(t.member().put("/api/teams/" + t.id() + "/channel-order", Map.of("ids", List.of(c))).status())
+            .isEqualTo(404);
+        assertThat(t.member().delete("/api/teams/" + t.id() + "/channel-order").status()).isEqualTo(204);
+        assertThat(positions(t.member(), t.id()).get(c).asDouble()).isEqualTo(1);
+
+        // 只给一部分排：没给的回到没位置（排在最上面）
+        assertThat(t.member().put("/api/conversations/" + channelId + "/topic-order", Map.of("ids", List.of(b, a)))
+            .status()).isEqualTo(204);
+        mine = positions(t.member(), t.id());
+        assertThat(mine.get(c).isNull()).isTrue();
+        assertThat(mine.get(b).asDouble()).isEqualTo(1);
+
+        // 规则：重复 400；别的频道的话题、频道本身 404；拿话题当频道 400；不在频道里 404
+        var url = "/api/conversations/" + channelId + "/topic-order";
+        assertThat(t.member().put(url, Map.of("ids", List.of(a, a))).code()).isEqualTo("invalid_topic_order");
+        assertThat(t.member().put(url, Map.of("ids", List.of(channelId))).status()).isEqualTo(404);
+        assertThat(t.member().put("/api/conversations/" + a + "/topic-order", Map.of("ids", List.of())).code())
+            .isEqualTo("not_a_channel");
+        assertThat(t.other().put(url, Map.of("ids", List.of(a))).status()).isEqualTo(404);
+    }
+
     @Test
     void channelManagersCanLimitWhoOpensTopicsAndDeletingTheChannelDeletesThem() {
         var t = team();

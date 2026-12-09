@@ -47,7 +47,8 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await expect(admin.page.getByRole('heading', { name: '综合', level: 1 })).toBeVisible()
   await admin.page.getByRole('button', { name: '更多操作', exact: true }).click()
   await admin.page.getByRole('menuitem', { name: '管理频道' }).click()
-  const members = admin.page.getByRole('dialog', { name: '管理「综合」' })
+  await expect(admin.page.getByRole('heading', { name: '管理「综合」', level: 1 })).toBeVisible()
+  const members = admin.page.getByRole('region', { name: /^成员（/ })
   await members.getByRole('button', { name: '添加成员' }).click()
   const add = admin.page.getByRole('dialog', { name: '添加成员' })
   await add.getByLabel('搜索同事（名字或邮箱）').fill(nameM)
@@ -57,9 +58,6 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await expect(add).toBeHidden()
   await expect(members.getByText(nameM)).toBeVisible()
   await shot(admin.page, 'manage-channel')
-  await members.getByRole('tab', { name: '设置' }).click()
-  await shot(admin.page, 'manage-channel-settings')
-  await members.getByRole('button', { name: '关闭' }).click()
 
   // 回到管理团队：两个人都在，把一个人设为负责人
   await admin.page.goto(`/t/${teamId}/manage`)

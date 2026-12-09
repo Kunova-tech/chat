@@ -7,7 +7,7 @@ import { renderAt } from '../test/render'
 import { useAttachmentDrafts } from './attachmentDrafts'
 import { handle } from './realtime'
 
-// jsdom 没有 showModal：补一个（加 open、关的时候发 close 事件）
+// jsdom 没有 showModal：补一个（加 open、关的时候发 close 事件）。管理频道是整页，这里给别的弹窗用
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
@@ -130,15 +130,14 @@ const patches = (fetchMock: ReturnType<typeof renderAt>['fetchMock']) =>
 /** 输入框（textarea 的 role 是 combobox，按灰字找） */
 const INPUT = '发消息到 #综合'
 
-/** 「管理频道」弹窗：能管的人叫「管理「综合」」，别人叫「「综合」频道」 */
-const CHANNEL_DIALOG = /^管理「.*」$|^「.*」频道$/
+/** 管理频道页的标题：能管的人是「管理「综合」」，别人是「「综合」频道」 */
+const CHANNEL_PAGE = /^管理「.*」$|^「.*」频道$/
 
-/** 点频道名：打开「管理频道」的设置页 */
+/** 点频道名：去管理频道页（整页），返回「设置」那块卡片 */
 const openInfo = async (name = '综合') => {
   fireEvent.click(await screen.findByRole('button', { name }))
-  const box = await screen.findByRole('dialog', { name: CHANNEL_DIALOG })
-  expect(within(box).getByRole('tab', { name: '设置' })).toHaveAttribute('aria-selected', 'true')
-  return box
+  expect(await screen.findByRole('heading', { level: 1, name: CHANNEL_PAGE })).toBeInTheDocument()
+  return screen.findByRole('region', { name: '设置' })
 }
 
 describe('channel info, announcement mode and system lines', () => {
@@ -161,20 +160,22 @@ describe('channel info, announcement mode and system lines', () => {
     fireEvent.click(within(box).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
     expect(patches(fetchMock)[0]).toEqual({ topic: '每周一的例会在这里通知' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // 存好留在这一页，「保存」变灰
+    await waitFor(() => expect(within(box).getByRole('button', { name: '保存' })).toBeDisabled())
+    expect(screen.getByRole('heading', { level: 1, name: CHANNEL_PAGE })).toBeInTheDocument()
   })
 
   it('leaderEdits: renaming sends only the name; clearing the description sends null', async () => {
     const { fetchMock } = renderAt('/t/t1/c/c1', backend({ conversation: channel({ topic: '旧说明' }) }))
 
-    let box = await openInfo()
+    const box = await openInfo()
     fireEvent.change(within(box).getByLabelText('频道名'), { target: { value: '公告栏' } })
     fireEvent.click(within(box).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
     expect(patches(fetchMock)[0]).toEqual({ name: '公告栏' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-
-    box = await openInfo('公告栏')
+    // 还在这一页，标题跟着新名字；接着改说明
+    expect(await screen.findByRole('heading', { level: 1, name: '管理「公告栏」' })).toBeInTheDocument()
+    await waitFor(() => expect(within(box).getByRole('button', { name: '保存' })).toBeDisabled())
     fireEvent.change(within(box).getByLabelText('频道说明'), { target: { value: '   ' } })
     fireEvent.click(within(box).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(2))
@@ -214,14 +215,14 @@ describe('channel info, announcement mode and system lines', () => {
     await waitFor(() => expect(within(box).getByRole('switch', { name: /只有负责人能发消息/ })).toBeChecked())
   })
 
-  it('nameTaken: 409 keeps the dialog open and says the team already has that name', async () => {
+  it('nameTaken: 409 stays on the page and says the team already has that name', async () => {
     renderAt('/t/t1/c/c1', backend({ patchStatus: 409, patchBody: { code: 'channel_name_taken' } }))
 
     const box = await openInfo()
     fireEvent.change(within(box).getByLabelText('频道名'), { target: { value: '设计' } })
     fireEvent.click(within(box).getByRole('button', { name: '保存' }))
     expect(await within(box).findByText(/这个团队已经有同名频道/)).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: CHANNEL_DIALOG })).toBeInTheDocument()
+    expect(within(box).getByLabelText('频道名')).toHaveValue('设计')
   })
 
   it('memberReadOnly: a plain member sees the info but cannot change it', async () => {
@@ -296,11 +297,15 @@ describe('channel info, announcement mode and system lines', () => {
     // team.updated 之后团队列表重新拉回来，角色变成负责人
     act(() => client.setQueryData(['teams'], [{ id: 't1', name: 'IT', role: 'admin', memberCount: 3 }]))
     expect(await screen.findByPlaceholderText(INPUT)).toBeInTheDocument()
+    // 开着管理频道页时角色又变了：设置跟着变成只能看、又能改（页面打开时会重新拉团队列表，所以开了以后再改角色）
+    act(() => client.setQueryData(['teams'], [{ id: 't1', name: 'IT', role: 'member', memberCount: 3 }]))
     const box = await openInfo()
-    expect(within(box).getByLabelText('频道名')).toBeInTheDocument()
+    await waitFor(() => expect(within(box).queryByLabelText('频道名')).not.toBeInTheDocument())
+    act(() => client.setQueryData(['teams'], [{ id: 't1', name: 'IT', role: 'admin', memberCount: 3 }]))
+    expect(await within(screen.getByRole('region', { name: '设置' })).findByLabelText('频道名')).toBeInTheDocument()
   })
 
-  it('staleName: another leader renames while my dialog is open; saving only my description does not send the old name', async () => {
+  it('staleName: another leader renames while my page is open; saving only my description does not send the old name', async () => {
     const { fetchMock, client } = renderAt('/t/t1/c/c1', backend({}))
 
     const box = await openInfo()
@@ -313,7 +318,7 @@ describe('channel info, announcement mode and system lines', () => {
         data: { name: '公告栏', topic: null, postPolicy: 'everyone' },
       })
     })
-    expect(await screen.findByRole('button', { name: '公告栏' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '管理「公告栏」' })).toBeInTheDocument()
     fireEvent.change(within(box).getByLabelText('频道说明'), { target: { value: '说明' } })
     fireEvent.click(within(box).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))

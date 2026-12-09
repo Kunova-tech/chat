@@ -19,15 +19,35 @@ export const saveListOrder = (teamId: string | null, ids: string[]) => put<void>
 /** 下面那一组回到默认顺序（「最近」按时间，「频道」默认频道在前、其余按名字） */
 export const clearListOrder = (teamId: string | null) => del(listOrderPath(teamId))
 
-/** 照这份顺序改缓存：列表里的编成 1..n（顺便取消置顶），这份列表里别的清空；空数组就是回到默认顺序 */
+/** 照这份顺序改缓存：列表里的编成 1..n（顺便取消置顶），这份列表里别的清空；空数组就是回到默认顺序。话题有自己的顺序，不动 */
 export function applyListOrder(client: QueryClient, teamId: string | null, ids: string[]) {
   client.setQueryData<Conversation[]>(listKeyOf(teamId), (list) =>
     list?.map((c) => {
+      if (c.parentId) return c
       const i = ids.indexOf(c.id)
       if (i >= 0) return { ...c, pinned: false, pinPosition: null, recentPosition: i + 1 }
       return c.recentPosition == null ? c : { ...c, recentPosition: null }
     }),
   )
+}
+
+/** 自己看这个频道的话题照这个顺序排（从上到下的 id） */
+export const saveTopicOrder = (channelId: string, ids: string[]) => put<void>(`/api/conversations/${channelId}/topic-order`, { ids })
+
+/** 照这份顺序改缓存：这个频道的话题里，列表里的编成 1..n，别的清空 */
+export function applyTopicOrder(client: QueryClient, channelId: string, ids: string[]) {
+  for (const [key, list] of conversationLists(client)) {
+    if (!list?.some((c) => c.parentId === channelId)) continue
+    client.setQueryData<Conversation[]>(
+      key,
+      list.map((c) => {
+        if (c.parentId !== channelId) return c
+        const i = ids.indexOf(c.id)
+        if (i >= 0) return { ...c, recentPosition: i + 1 }
+        return c.recentPosition == null ? c : { ...c, recentPosition: null }
+      }),
+    )
+  }
 }
 
 /** 会话在站内的地址：频道 /t/{团队}/c/{会话}，聊天 /chat/c/{会话} */

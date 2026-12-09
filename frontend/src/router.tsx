@@ -8,6 +8,7 @@ import { CalendarPage } from './calendar/CalendarPage'
 import { ChatHome } from './chat/ChatHome'
 import { ChatsPage } from './chat/ChatsPage'
 import { ConversationPage } from './chat/ConversationPage'
+import { ChannelInfoPage } from './chat/ChannelInfoPage'
 import { GroupInfoPage } from './chat/GroupInfoPage'
 import { ApplyPage } from './auth/ApplyPage'
 import { ConsentPage } from './auth/ConsentPage'
@@ -70,6 +71,8 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <ChatHome /> },
               { path: 'c/:conversationId', element: <ConversationPage /> },
+              // 管理频道（设置、成员）：整页，左上角返回回到频道
+              { path: 'c/:conversationId/info', element: <ChannelInfoPage /> },
               { path: 'search', element: <OldTeamSearch /> },
               { path: 'members', element: <MembersPage /> },
             ],

@@ -137,7 +137,8 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
  */
 function useTeamActionRules(team: Team) {
   const me = useMe().data
-  const manual = isManuallyOrdered(useConversations(team.id).data ?? [])
+  // 话题有自己的顺序，只看频道本身排过没有
+  const manual = isManuallyOrdered((useConversations(team.id).data ?? []).filter((c) => !c.parentId))
   const channelOrder = useListOrder(team.id)
   return {
     canCreate: canCreateChannel(team, me?.role),

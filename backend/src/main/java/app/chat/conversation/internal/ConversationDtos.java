@@ -77,6 +77,10 @@ final class ConversationDtos {
     record ChannelOrder(UUID teamId, List<UUID> ids) {
     }
 
+    /** topics.order 事件：自己给这个频道的话题排的顺序 */
+    record TopicOrder(UUID channelId, List<UUID> ids) {
+    }
+
     record NotifyRequest(@NotNull @Pattern(regexp = "all|mentions|none") String level) {
     }
 

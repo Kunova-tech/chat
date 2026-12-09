@@ -49,7 +49,7 @@ import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, topicsOf } from './listRules'
 import { useTopicActions } from './topicHooks'
 import { TopicDialog, TopicIcon } from './topics'
-import { ChannelManageDialog, DeleteChannelDialog, type ChannelTab } from './ChannelManageDialog'
+import { DeleteChannelDialog } from './DeleteChannelDialog'
 import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
@@ -95,16 +95,16 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const inactive = partnerInactive(c, members, me.id)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
-  // 点标题：私聊看对方的资料卡，小群去群信息页（改名、成员，整页 /chat/c/:id/info），频道看频道信息（名字、说明、公告模式）
+  // 点标题：私聊看对方的资料卡，小群去群信息页（改名、成员，整页 /chat/c/:id/info），
+  // 频道去管理频道页（设置、成员，整页 /t/:teamId/c/:id/info），话题打开改话题的弹窗
   const [info, setInfo] = useState(false)
   const navigate = useNavigate()
-  // 频道的「管理频道」弹窗开着哪一页：点频道名开设置页，点人数、⋯ 里的「管理频道」开成员页
-  const [channelTab, setChannelTab] = useState<ChannelTab | null>(null)
+  const openChannelPage = () => navigate(`/t/${c.teamId}/c/${c.id}/info`)
   const openInfo = () =>
     c.parentId
       ? setEditTopic(true)
       : c.type === 'channel'
-        ? setChannelTab('settings')
+        ? openChannelPage()
         : c.type === 'group'
           ? navigate(`/chat/c/${c.id}/info`)
           : setInfo(true)
@@ -246,21 +246,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canCall={!inactive && !isTopic}
           canStartMeeting={!announcementOnly}
           canManage={manage}
-          onManage={setChannelTab}
+          onManage={openChannelPage}
         />
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
-      {c.type === 'channel' && !isTopic && (
-        <ChannelManageDialog
-          conversation={c}
-          canManage={manage}
-          tab={channelTab}
-          onTab={setChannelTab}
-          onClose={() => setChannelTab(null)}
-        />
-      )}
       <PinnedBanner conversationId={c.id} members={members} />
       <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
       {inactive ? (
@@ -295,7 +286,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   /** 能管这个频道（改名字说明、删除、加人移人） */
   canManage: boolean
   /** 打开「管理频道」的某一页 */
-  onManage: (tab: ChannelTab) => void
+  /** 打开管理频道页 */
+  onManage: () => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -387,12 +379,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           key: 'manage',
           label: t(canManage ? 'chat.manageChannel' : 'chat.channelMembers'),
           icon: <UsersIcon />,
-          onSelect: () => onManage('members'),
+          onSelect: onManage,
         }]
       : []),
     ...(c.type === 'group' && roles.canEdit ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
-    // 清空聊天记录（只对自己）：只有私聊和小群，频道是团队共用的地方不给
-    ...(!channel
+    // 清空聊天记录（只对自己）：只有私聊和小群，频道和频道里的话题是团队共用的地方不给（服务器也不让清）
+    ...(c.type !== 'channel'
       ? [{ key: 'clear', label: t('chat.clearHistory'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('clear') }]
       : []),
     ...(canLeave
@@ -471,7 +463,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           className="convo-people"
           title={t('chat.channelMembers')}
           aria-label={t('chat.channelMembersCount', { count: c.memberIds.length })}
-          onClick={() => onManage('members')}
+          onClick={onManage}
         >
           <UsersIcon />
           <span className="convo-people-count">{c.memberIds.length}</span>

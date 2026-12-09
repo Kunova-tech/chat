@@ -330,6 +330,7 @@ export type RealtimeEvent =
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'chats.order'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[] } }
   | { type: 'channels.order'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string; ids: string[] } }
+  | { type: 'topics.order'; conversationId: null; seq: null; occurredAt: string; data: { channelId: string; ids: string[] } }
   | { type: 'conversation.removed'; conversationId: string; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'conversation.renamed'; conversationId: string; seq: null; occurredAt: string; data: { name: string | null } }
   | { type: 'conversation.icon'; conversationId: string; seq: null; occurredAt: string; data: { iconUrl: string | null } }

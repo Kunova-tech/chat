@@ -29,7 +29,8 @@ import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
-import { conversationPath, useConversations, usePresenceOf } from '../api/conversations'
+import { useQueryClient } from '@tanstack/react-query'
+import { applyTopicOrder, conversationPath, listKeyOf, saveTopicOrder, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
@@ -180,6 +181,10 @@ function useTopicsState(team: Team, all: Conversation[]): TopicsState {
  * 频道下面的分支：一条竖线挂着每个话题（图标、名字、未读），最下面「＋ 新话题」（能开的话）。
  * 话题那一行电脑上鼠标移上去右边出现 ⋯（能管的人：编辑、关闭、删除）
  */
+/**
+ * 频道下面的话题：可以拖着排顺序（只影响自己，只在这个频道里面挪），和频道一样鼠标拖、手指长按拖、键盘空格拿起。
+ * 自己有一份拖动区域，和频道、置顶的拖动分开：话题拖不出自己的频道
+ */
 function TopicBranch({ channel, topics, canOpen, onNew }: {
   channel: Conversation
   topics: Conversation[]
@@ -187,11 +192,62 @@ function TopicBranch({ channel, topics, canOpen, onNew }: {
   onNew: () => void
 }) {
   const { t } = useTranslation()
+  const client = useQueryClient()
+  const [failed, setFailed] = useState(false)
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+    }),
+  )
+  const ids = topics.map((x) => x.id)
+  const nameOf = (id: UniqueIdentifier) => topics.find((x) => x.id === id)?.name ?? ''
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t('chat.pinDrag.pickedUp', { name: nameOf(active.id) }),
+    onDragOver: ({ active, over }) =>
+      over && over.id !== active.id ? t('chat.pinDrag.movedOver', { name: nameOf(active.id), over: nameOf(over.id) }) : undefined,
+    onDragEnd: ({ active }) => t('chat.pinDrag.dropped', { name: nameOf(active.id) }),
+    onDragCancel: ({ active }) => t('chat.pinDrag.cancelled', { name: nameOf(active.id) }),
+  }
+  const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
+    swallowNextClick(activatorEvent)
+    if (!over || over.id === active.id) return
+    const from = ids.indexOf(String(active.id))
+    const to = ids.indexOf(String(over.id))
+    if (from < 0 || to < 0) return
+    const order = arrayMove(ids, from, to)
+    // 先在这台设备上排好，存不了再退回去
+    const key = listKeyOf(channel.teamId)
+    const before = client.getQueryData<Conversation[]>(key)
+    applyTopicOrder(client, channel.id, order)
+    saveTopicOrder(channel.id, order).catch(() => {
+      client.setQueryData(key, before)
+      void client.invalidateQueries({ queryKey: key })
+      setFailed(true)
+      window.setTimeout(() => setFailed(false), 4000)
+    })
+  }
   return (
     <ul className="topic-branch" aria-label={t('topics.listLabel', { channel: channel.name ?? '' })}>
-      {topics.map((topic) => (
-        <TopicRow key={topic.id} topic={topic} channel={channel} />
-      ))}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
+        onDragEnd={onDragEnd}
+      >
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          {topics.map((topic) => (
+            <TopicRow key={topic.id} topic={topic} channel={channel} />
+          ))}
+        </SortableContext>
+      </DndContext>
+      {failed && (
+        <li className="convo-note" role="alert">
+          {t('chat.pinMoveFailed')}
+        </li>
+      )}
       {canOpen && (
         <li>
           <button type="button" className="topic-item topic-new" onClick={onNew}>
@@ -218,10 +274,26 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
   const unread = topic.unreadCount > 0
   const muted = topic.notifyLevel === 'none'
   const showMore = !mobile && items.length > 0
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: topic.id,
+    transition: { duration: 150, easing: 'ease' },
+    animateLayoutChanges: (args) => !args.wasDragging && defaultAnimateLayoutChanges(args),
+  })
+  // 只上下挪（话题拖不出自己的频道）
+  const shift = transform ? { ...transform, x: 0 } : null
   return (
-    <li className={showMore ? 'has-more' : undefined}>
+    <li
+      ref={setNodeRef}
+      style={{ transform: `${CSS.Transform.toString(shift) ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
+      className={`${showMore ? 'has-more' : ''}${isDragging ? ' is-dragging' : ''}` || undefined}
+    >
       <NavLink
+        ref={setActivatorNodeRef}
         to={conversationPath(topic)}
+        draggable={false}
+        {...attributes}
+        role={undefined}
+        {...listeners}
         className={`topic-item${unread ? ' is-unread' : ''}${topic.mentionCount > 0 ? ' needs-you' : ''}${topic.closed ? ' is-closed' : ''}`}
         onContextMenu={(e) => {
           if (items.length === 0) return

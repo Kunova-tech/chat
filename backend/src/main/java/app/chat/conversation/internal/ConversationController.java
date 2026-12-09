@@ -220,6 +220,13 @@ class ConversationController {
         conversations.clearRecentOrder(user.id());
     }
 
+    @PutMapping("/api/conversations/{channelId}/topic-order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setTopicOrder(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID channelId,
+                       @Valid @RequestBody RecentOrderRequest body) {
+        conversations.setTopicOrder(user.id(), channelId, body.ids());
+    }
+
     @PutMapping("/api/teams/{teamId}/channel-order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void setChannelOrder(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,

@@ -15,13 +15,13 @@ const MAX_NAME = 64
 const MAX_TOPIC = 200
 
 /**
- * 「管理频道」的设置页：名字、说明、公告模式。能管频道的人能改（ChannelSettingsEdit），别人只能看（ChannelSettingsView）
+ * 管理频道页的「设置」：名字、说明、公告模式、谁能开话题。能管频道的人能改（ChannelSettingsEdit），别人只能看（ChannelSettingsView）
  */
-export function ChannelSettingsEdit({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
+export function ChannelSettingsEdit({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  // 打开时的名字和说明：和它比有没有改。别的负责人在我打开期间改了名字，我只改说明时不会把旧名字发回去盖掉
-  const [initial] = useState(() => ({ name: c.name ?? '', topic: c.topic ?? '' }))
+  // 打开时（和上次存好时）的名字和说明：和它比有没有改。别的负责人在我打开期间改了名字，我只改说明时不会把旧名字发回去盖掉
+  const [initial, setInitial] = useState(() => ({ name: c.name ?? '', topic: c.topic ?? '' }))
   const [name, setName] = useState(initial.name)
   const [topic, setTopic] = useState(initial.topic)
   const [saving, setSaving] = useState(false)
@@ -59,8 +59,12 @@ export function ChannelSettingsEdit({ conversation: c, onClose }: { conversation
     setError(null)
     setSaving(true)
     try {
-      upsertConversation(client, await updateChannel(c.id, change))
-      onClose()
+      const saved = await updateChannel(c.id, change)
+      upsertConversation(client, saved)
+      // 存好留在这一页：以存好的为准，「保存」变灰
+      setInitial({ name: saved.name ?? '', topic: saved.topic ?? '' })
+      setName(saved.name ?? '')
+      setTopic(saved.topic ?? '')
     } catch (err) {
       setError(err)
     } finally {
@@ -123,16 +127,11 @@ export function ChannelSettingsEdit({ conversation: c, onClose }: { conversation
         />
         <ErrorNotice error={policyError} />
       </div>
-      <div className="dialog-actions">
-        <Button type="button" variant="quiet" onClick={onClose}>
-          {t('common.close')}
-        </Button>
-      </div>
     </>
   )
 }
 
-export function ChannelSettingsView({ conversation: c, onClose }: { conversation: Conversation; onClose: () => void }) {
+export function ChannelSettingsView({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   return (
     <>
@@ -159,11 +158,6 @@ export function ChannelSettingsView({ conversation: c, onClose }: { conversation
         />
       </div>
       <p className="field-hint">{t('chat.channelReadOnly')}</p>
-      <div className="dialog-actions">
-        <Button type="button" variant="quiet" onClick={onClose}>
-          {t('common.close')}
-        </Button>
-      </div>
     </>
   )
 }

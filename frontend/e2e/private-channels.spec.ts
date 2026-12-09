@@ -47,15 +47,17 @@ test('a leader makes a private channel for some people, removes one, then delete
   await expect(otherDevice.page.getByRole('link', { name: /综合/ })).toBeVisible()
   await expect(otherDevice.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
 
-  // 负责人：顶部人数按钮打开「管理频道」的成员页，把被选的人移出去；他那边频道马上消失
+  // 负责人：顶部人数按钮打开管理频道页（整页），在「成员」里把被选的人移出去；他那边频道马上消失。返回频道
   await lead.page.getByRole('button', { name: '频道成员（2）' }).click()
-  const members = lead.page.getByRole('dialog', { name: `管理「${channelName}」` })
-  await expect(members.getByRole('tab', { name: '成员（2）' })).toHaveAttribute('aria-selected', 'true')
+  await expect(lead.page.getByRole('heading', { name: `管理「${channelName}」`, level: 1 })).toBeVisible()
+  const members = lead.page.getByRole('region', { name: '成员（2）' })
   await expect(members.getByText('建立人')).toBeVisible()
   await shot(lead.page, 'channel-members')
   await members.getByRole('button', { name: `把 被选的人 ${stamp} 移出频道` }).click()
   await expect(pickedDevice.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
-  await members.getByRole('button', { name: '关闭' }).click()
+  await expect(lead.page.getByRole('region', { name: '成员（1）' })).toBeVisible()
+  await lead.page.getByRole('link', { name: '返回' }).click()
+  await expect(lead.page.getByRole('heading', { name: channelName, level: 1 })).toBeVisible()
 
   // ⋯ 里是「管理频道」（成员、修改、加人合成一项）和删除频道
   await lead.page.getByRole('button', { name: '更多操作', exact: true }).click()
