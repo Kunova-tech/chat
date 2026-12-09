@@ -31,6 +31,7 @@ import {
   movedLabel,
   parseDateParam,
   rangeTitle,
+  isoWeek,
   startOfDay,
   stepDate,
   viewRange,
@@ -40,6 +41,7 @@ import { EventDetails } from './EventDetails'
 import { EventDialog } from './EventDialog'
 import { CreateFab, CreateKindMenu } from './CreateMenu'
 import { MiniMonth } from './MiniMonth'
+import { TodaySide } from './TodaySide'
 import { MonthGrid } from './MonthGrid'
 import { useCalendarPrefs } from './prefs'
 import { QuickCreate } from './QuickCreate'
@@ -492,6 +494,12 @@ export function CalendarPage() {
           <div className="cal-layout">
             {!narrow && (
               <aside className="cal-side" aria-label={t('calendar.sidebar')}>
+                {/* 标题只是看的（h1 在上面藏着），不再多一个 h2 */}
+                <div className="sidebar-heading">
+                  <span className="sidebar-heading-text" aria-hidden="true">
+                    {t('calendar.title')}
+                  </span>
+                </div>
                 <div className="cal-new-group">
                   <button type="button" className="cal-new" onClick={() => newEvent()} title={`${t('calendar.new')} (C)`}>
                     <PlusIcon width={18} height={18} />
@@ -500,6 +508,11 @@ export function CalendarPage() {
                   <CreateKindMenu onCreate={newEvent} />
                 </div>
                 <MiniMonth date={date} view={view} now={now} onPick={go} />
+                <TodaySide
+                  now={now}
+                  shown={{ from: range.from, to: range.to, events: ranged.data ?? [], ready: ranged.isSuccess }}
+                  onOpen={open}
+                />
                 <div className="cal-prefs">
                   <label className="cal-check">
                     <input type="checkbox" checked={prefs.showWeekends} onChange={(e) => prefs.setShowWeekends(e.target.checked)} />
@@ -514,7 +527,12 @@ export function CalendarPage() {
             )}
             <div className="cal-main">
               <header className="cal-head">
-                <Button variant="quiet" title={`${t('calendar.today')} (T)`} onClick={() => go(new Date())}>
+                {/* 草图：左边「2026年12月 第 50 周」、今天、上一段 / 下一段，右边 日 / 周 / 月 / 日程 */}
+                <h2 className="cal-range">{rangeTitle(view, date, i18n.language)}</h2>
+                {(view === 'week' || view === 'day') && (
+                  <span className="cal-week-no">{t('calendar.weekNumber', { n: isoWeek(date) })}</span>
+                )}
+                <Button variant="quiet" size="small" title={`${t('calendar.today')} (T)`} onClick={() => go(new Date())}>
                   {t('calendar.today')}
                 </Button>
                 <div className="cal-step">
@@ -537,8 +555,14 @@ export function CalendarPage() {
                     <ChevronRightIcon />
                   </button>
                 </div>
-                <h2 className="cal-range">{rangeTitle(view, date, i18n.language)}</h2>
-                <SelectMenu className="cal-view-select" value={view} options={viewOptions} label={t('calendar.view.label')} onChange={setView} />
+                <div className="segmented cal-view-seg" role="radiogroup" aria-label={t('calendar.view.label')}>
+                  {viewOptions.map((o) => (
+                    <label key={o.value} title={`${o.label} (${o.hint})`}>
+                      <input type="radio" name="cal-view" checked={view === o.value} onChange={() => setView(o.value)} />
+                      {o.label}
+                    </label>
+                  ))}
+                </div>
                 {narrow && (
                   <span className="cal-new-group is-small">
                     <Button onClick={() => newEvent()}>

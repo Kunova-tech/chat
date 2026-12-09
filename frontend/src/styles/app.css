@@ -1414,7 +1414,8 @@ dt.settings-row-label {
   padding: 6px 12px 2px 14px;
 }
 
-.sidebar-heading h2 {
+.sidebar-heading h2,
+.sidebar-heading-text {
   margin: 0;
   font-size: var(--text-xl, 22px);
   font-weight: 750;

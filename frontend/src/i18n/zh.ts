@@ -385,6 +385,10 @@ export const zh = {
   },
   calendar: {
     title: '日历',
+    todayNone: '今天没有日程',
+    myStatus: '我的状态',
+    workHoursLine: '工作时间 {{start}} – {{end}}',
+    weekNumber: '第 {{n}} 周',
     today: '今天',
     tomorrow: '明天',
     previous: '上一段',

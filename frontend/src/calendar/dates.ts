@@ -313,3 +313,12 @@ export const movedLabel = (start: Date, t: TFunction, lang: string) => `${dayLab
 
 /** 一个事件已经结束了：格子和列表里淡一些 */
 export const isPast = (e: Pick<CalendarEvent, 'end'>, now: number) => new Date(e.end).getTime() <= now
+
+/** 一年里的第几周（ISO：周一开始，有 1 月 4 日的那周是第 1 周） */
+export function isoWeek(date: Date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const day = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - day)
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+}

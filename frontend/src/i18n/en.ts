@@ -388,6 +388,10 @@ export const en: Messages = {
   },
   calendar: {
     title: 'Calendar',
+    todayNone: 'Nothing today',
+    myStatus: 'My status',
+    workHoursLine: 'Working hours {{start}} – {{end}}',
+    weekNumber: 'Week {{n}}',
     today: 'Today',
     tomorrow: 'Tomorrow',
     previous: 'Previous',
