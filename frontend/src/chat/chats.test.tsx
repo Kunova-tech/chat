@@ -674,9 +674,13 @@ describe('group names', () => {
 
   it('groupTitle: a named group shows its name, clearing it goes back to the member names', async () => {
     const { handler, state } = backend({ chats: [group] })
-    const { client } = renderAt('/chat', handler)
+    const { client, router } = renderAt('/chat', handler)
 
-    expect(await screen.findByText('项目组')).toBeInTheDocument()
+    // 电脑上 /chat 会自动打开最近的聊天，之后标题、开头介绍、输入框说明里也有群名。
+    // 先等它打开再看，免得慢的时候有时一处、有时四处；名字只在左边列表那一行里找
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g1'))
+    const list = await screen.findByRole('complementary', { name: '聊天' })
+    expect(await within(list).findByText('项目组')).toBeInTheDocument()
     expect(screen.queryByText(/王芳/)).not.toBeInTheDocument()
 
     // 服务器上也清掉了：之后再拉列表（比如刚打开时的补拉）不会把旧群名带回来
@@ -690,7 +694,7 @@ describe('group names', () => {
         data: { name: null },
       }),
     )
-    expect(await screen.findByText(/王芳/)).toBeInTheDocument()
+    expect(await within(list).findByText('王芳、李娜')).toBeInTheDocument()
     expect(screen.queryByText('项目组')).not.toBeInTheDocument()
   })
 
