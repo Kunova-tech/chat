@@ -53,33 +53,18 @@
   border-right: 1px solid var(--line);
 }
 
-/* 竖栏最上面的「新聊天」（原来放 logo 的地方）：紫色圆角方块，和侧栏原来的「新聊天」按钮一个颜色 */
+/* 竖栏最上面的「新聊天」（原来放 logo 的地方）：和下面的应用一个样子（线条图标 + 字），这里只去掉按钮自带的样式 */
 .rail-new {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
   border: 0;
-  border-radius: 12px;
-  color: var(--on-accent);
-  background: linear-gradient(105deg, var(--violet), var(--iris));
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
-  transition: filter 0.2s;
-}
-
-.rail-new:hover {
-  filter: brightness(1.08);
 }
 
 .rail-new:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
-}
-
-.rail-new > svg {
-  width: 20px;
-  height: 20px;
 }
 
 /* 竖栏上的一列应用（聊天、团队……）：图标在上，字在下，当前的底色淡紫、左边一条短竖线 */
