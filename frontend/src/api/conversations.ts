@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
-import type { Conversation, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy } from './types'
+import type { Conversation, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy, TopicPolicy } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
 /** 我所在的私聊和小群（不属于任何团队） */
@@ -316,6 +316,21 @@ export interface ChannelChange {
   name?: string
   topic?: string | null
   postPolicy?: PostPolicy
+  /** 频道：谁能开话题 */
+  topicPolicy?: TopicPolicy
+  /** 话题：图标（一个表情，null 是去掉）、关闭 */
+  icon?: string | null
+  closed?: boolean
+}
+
+/** 在频道下面开话题，返回话题（也是一个会话）。频道里的人都会收到 conversation.added */
+export function useCreateTopic(channelId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { name: string; icon: string | null }) =>
+      post<Conversation>(`/api/conversations/${channelId}/topics`, input.icon ? input : { name: input.name }),
+    onSuccess: (topic) => upsertConversation(client, topic),
+  })
 }
 
 /** 负责人改频道的名字、说明、公告模式 */

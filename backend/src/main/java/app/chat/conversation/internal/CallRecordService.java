@@ -59,7 +59,7 @@ class CallRecordService implements CallRecords {
                 var recipients = levels.entrySet().stream().filter(e -> missed.contains(e.getKey()))
                     .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
                 events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), record.conversationId(),
-                    conversation.type(), conversation.name(), seq, record.callerId(), "", 0, Set.of(), false,
+                    conversation.type(), conversation.fullName(), seq, record.callerId(), "", 0, Set.of(), false,
                     recipients, record.kind(), null, null, false));
             }
             return row.id();

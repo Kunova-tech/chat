@@ -212,6 +212,20 @@
   background: transparent;
 }
 
+/* 团队那一行的 ⋯ 也是鼠标移上去才出现（像 Teams）；键盘移到它、菜单开着时一直在；触屏一直显示 */
+@media (hover: hover) {
+  .sidebar-teams .team-more {
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+
+  .sidebar-teams .team-row:hover .team-more,
+  .sidebar-teams .team-row:has(:focus-visible) .team-more,
+  .sidebar-teams .team-more[aria-expanded='true'] {
+    opacity: 1;
+  }
+}
+
 .sidebar-teams .team-channels {
   margin: 0 0 6px 18px;
 }

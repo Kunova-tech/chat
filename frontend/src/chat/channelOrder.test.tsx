@@ -148,10 +148,10 @@ describe('team channels on the phone Teams page', () => {
     const pinnedItem = screen.getByRole('link', { name: /b-design/ }).closest('li')!
     expect(pinnedItem).toHaveClass('is-sortable')
 
-    // 长按菜单里只有置顶，排顺序靠拖
+    // 长按菜单里只有置顶和新话题，排顺序靠拖
     fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['置顶'])
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['置顶', '新话题'])
     fireEvent.keyDown(menu, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
 

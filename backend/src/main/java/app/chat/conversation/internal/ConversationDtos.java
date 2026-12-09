@@ -116,11 +116,13 @@ final class ConversationDtos {
                         List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
                         List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy, long clearedSeq,
-                        UUID ownerId, List<UUID> adminIds, String managePolicy) {
+                        UUID ownerId, List<UUID> adminIds, String managePolicy, UUID parentId, String parentName,
+                        String topicIcon, boolean closed, String topicPolicy) {
 
         /**
          * pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出）。
-         * ownerId（群主）、adminIds（群管理员）只对小群有意义，私聊和频道是 null 和空列表；managePolicy 私聊和频道总是 everyone
+         * ownerId（群主）、adminIds（群管理员）只对小群有意义，私聊和频道是 null 和空列表；managePolicy 私聊和频道总是 everyone。
+         * parentId、parentName：频道下面的话题指向所属频道和它现在的名字，别的都是 null；topicIcon、closed 只对话题有意义，topicPolicy 只对频道有意义
          */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
@@ -128,21 +130,25 @@ final class ConversationDtos {
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
                 GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy(), row.clearedSeq(),
-                row.ownerId(), row.adminIds(), row.managePolicy());
+                row.ownerId(), row.adminIds(), row.managePolicy(), row.parentId(), row.parentName(), row.topicIcon(), row.closed(),
+                row.topicPolicy());
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
-                recentPosition, pins, iconUrl, createdBy, clearedSeq, ownerId, adminIds, managePolicy);
+                recentPosition, pins, iconUrl, createdBy, clearedSeq, ownerId, adminIds, managePolicy, parentId,
+                parentName, topicIcon, closed, topicPolicy);
         }
     }
 
     /**
      * 改频道设置（PATCH /api/conversations/{id}），只改带了的字段：name、postPolicy 为 null 表示不改；
      * topic 带了 null 或空字符串是清空，所以要分清「没带」（hasTopic = false）和「带了 null」，从原始 JSON 读。
+     * 话题（V42）另有 icon（一个表情，null 是去掉，同样分「没带」）、closed；频道另有 topicPolicy（谁能开话题）。
      */
-    record ChannelSettings(String name, boolean hasTopic, String topic, String postPolicy) {
+    record ChannelSettings(String name, boolean hasTopic, String topic, String postPolicy,
+                           boolean hasIcon, String icon, Boolean closed, String topicPolicy) {
 
         static final int MAX_NAME = 64;
         static final int MAX_TOPIC = 200;
@@ -177,14 +183,45 @@ final class ConversationDtos {
                 }
                 postPolicy = raw;
             }
-            return new ChannelSettings(name, hasTopic, topic, postPolicy);
+            boolean hasIcon = body.containsKey("icon");
+            String icon = null;
+            if (hasIcon && body.get("icon") != null) {
+                if (!(body.get("icon") instanceof String raw)) {
+                    throw ApiException.invalidField("icon", "invalid", "The icon must be one emoji");
+                }
+                icon = raw.isBlank() ? null : raw;
+                if (icon != null && !ReactionEmoji.isValid(icon)) {
+                    throw ApiException.invalidField("icon", "invalid", "The icon must be one emoji");
+                }
+            }
+            Boolean closed = null;
+            if (body.containsKey("closed")) {
+                if (!(body.get("closed") instanceof Boolean raw)) {
+                    throw ApiException.invalidField("closed", "invalid", "Use true or false");
+                }
+                closed = raw;
+            }
+            String topicPolicy = null;
+            if (body.containsKey("topicPolicy")) {
+                if (!(body.get("topicPolicy") instanceof String raw) || !TOPIC_POLICIES.contains(raw)) {
+                    throw ApiException.invalidField("topicPolicy", "invalid", "Use everyone or managers");
+                }
+                topicPolicy = raw;
+            }
+            return new ChannelSettings(name, hasTopic, topic, postPolicy, hasIcon, icon, closed, topicPolicy);
         }
     }
 
     static final Set<String> POST_POLICIES = Set.of("everyone", "leaders");
+    static final Set<String> TOPIC_POLICIES = Set.of("everyone", "managers");
 
-    /** 频道设置变了，推给频道所有成员（conversation.changed）。 */
-    record ChannelChanged(String name, String topic, String postPolicy) {
+    /** 频道（或话题）设置变了，推给所有成员（conversation.changed）。 */
+    record ChannelChanged(String name, String topic, String postPolicy, String topicIcon, boolean closed,
+                          String topicPolicy) {
+    }
+
+    /** 在频道下面开话题：名字必填，icon 是一个表情或不带 */
+    record CreateTopicRequest(@NotBlank @Size(max = 64) String name, @Size(max = 32) String icon) {
     }
 
     /**

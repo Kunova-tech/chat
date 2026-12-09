@@ -6,6 +6,7 @@ import { meKey } from '../api/account'
 import {
   applyListOrder,
   conversationKey,
+  conversationLists,
   dropConversation,
   findConversation,
   lastSeenKey,
@@ -255,9 +256,17 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, iconUrl: event.data.iconUrl }))
       return
     case 'conversation.changed': {
-      // 负责人改了频道的名字、说明或公告模式：标题、说明、输入框马上跟着变
-      const { name, topic, postPolicy } = event.data
-      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name, topic, postPolicy }))
+      // 负责人改了频道的名字、说明或公告模式（话题：名字、图标、关闭）：标题、说明、输入框马上跟着变
+      const { name, topic, postPolicy, topicIcon, closed, topicPolicy } = event.data
+      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name, topic, postPolicy, topicIcon, closed, topicPolicy }))
+      // 频道改了名：它的话题显示的「频道 › 话题」也跟着变
+      for (const [key, list] of conversationLists(queryClient)) {
+        if (!list?.some((c) => c.parentId === event.conversationId)) continue
+        queryClient.setQueryData<Conversation[]>(
+          key,
+          list.map((c) => (c.parentId === event.conversationId ? { ...c, parentName: name } : c)),
+        )
+      }
       return
     }
     case 'conversation.pins':

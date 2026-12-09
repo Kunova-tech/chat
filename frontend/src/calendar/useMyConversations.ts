@@ -10,7 +10,7 @@ import { conversationTitle, usePeopleMap } from '../chat/names'
 export interface ConversationChoice {
   id: string
   kind: 'channel' | 'group' | 'dm'
-  /** 下拉里显示的名字：频道是「# 名字 · 团队」，聊天是对方的名字或群名 */
+  /** 下拉里显示的名字：频道是「# 名字 · 团队」，话题是「# 频道 › 话题 · 团队」，聊天是对方的名字或群名 */
   label: string
 }
 
@@ -36,7 +36,8 @@ export function useMyConversations() {
   const result: ConversationChoice[] = []
   teams.forEach((team, i) => {
     for (const c of channelLists[i]?.data ?? []) {
-      result.push({ id: c.id, kind: 'channel', label: `# ${c.name ?? ''} · ${team.name}` })
+      const name = c.parentId ? `${c.parentName ?? ''} › ${c.name ?? ''}` : (c.name ?? '')
+      result.push({ id: c.id, kind: 'channel', label: `# ${name} · ${team.name}` })
     }
   })
   for (const c of chats.data ?? []) {

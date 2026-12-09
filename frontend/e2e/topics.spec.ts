@@ -1,0 +1,104 @@
+import { expect, test, type Page } from '@playwright/test'
+import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi } from './helpers'
+
+// 频道下面的话题：负责人在频道里开话题（带表情图标），左栏话题挂在频道下面；
+// 频道里的成员看到话题和未读，进去聊天；负责人关闭话题后成员不能再发言。
+
+/** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.E2E_SHOTS
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+test('topics are branches of a channel: open, chat, see unread, close', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameL = `负责人 ${stamp}`
+  const nameM = `成员 ${stamp}`
+  const teamName = `话题组 ${stamp}`
+  const userL = await newEmployee(request, nameL)
+  const userM = await newEmployee(request, nameM)
+  const teamId = await adminCreatesTeam(teamName, [userL.id, userM.id], [userL.id])
+
+  // 负责人建频道 AIOS，拉上成员
+  const leader = await newDevice(browser)
+  await signInThroughUi(leader.page, userL.email, userL.password)
+  await leader.page.goto(`/t/${teamId}`)
+  await leader.page.getByRole('button', { name: `「${teamName}」的更多操作` }).click()
+  await leader.page.getByRole('menuitem', { name: '新建频道' }).click()
+  const channelDialog = leader.page.getByRole('dialog', { name: '新建频道' })
+  await channelDialog.getByLabel('频道名').fill('AIOS')
+  await channelDialog.getByRole('button', { name: '下一步' }).click()
+  const pick = leader.page.getByRole('dialog', { name: '选「AIOS」的成员' })
+  await pick.getByLabel('搜索同事（名字或邮箱）').fill(nameM)
+  await pick.getByRole('button', { name: new RegExp(nameM) }).click()
+  await pick.getByRole('button', { name: '创建频道' }).click()
+  await expect(leader.page.getByRole('heading', { name: 'AIOS', level: 1 })).toBeVisible()
+
+  // 频道顶部的 ⋯ →「新话题」：起名字、搜一个表情当图标
+  await leader.page.getByRole('button', { name: '更多操作', exact: true }).click()
+  await leader.page.getByRole('menuitem', { name: '新话题' }).click()
+  const topicDialog = leader.page.getByRole('dialog', { name: '在 # AIOS 里新建话题' })
+  await topicDialog.getByLabel('话题名').fill('需求讨论')
+  await topicDialog.getByRole('button', { name: '选话题图标' }).click()
+  const search = topicDialog.getByRole('searchbox')
+  await search.fill('bulb')
+  await search.press('Enter')
+  await expect(topicDialog.getByRole('button', { name: '选话题图标' }).locator('img, span')).toBeVisible()
+  await shot(leader.page, 'topic-new')
+  await topicDialog.getByRole('button', { name: '新建话题' }).click()
+
+  // 进了话题：上面写着是哪个频道的话题，输入框也写着「# AIOS › 需求讨论」
+  await expect(leader.page.getByRole('heading', { name: '需求讨论', level: 1 })).toBeVisible()
+  await expect(leader.page.getByRole('link', { name: '# AIOS 的话题' })).toBeVisible()
+  await expect(leader.page.getByText('这是 # AIOS 频道里的一个话题')).toBeVisible()
+  const composer = leader.page.getByRole('combobox', { name: '发消息到 #AIOS › 需求讨论' })
+  await composer.fill('登录页再改一下')
+  await composer.press('Enter')
+  await expect(leader.page.locator('.msg-scroll .msg', { hasText: '登录页再改一下' })).toBeVisible()
+
+  // 左栏：话题挂在 AIOS 下面，最下面「新话题」再开一个
+  const branch = leader.page.getByRole('list', { name: '# AIOS 的话题' })
+  await expect(branch.getByRole('link', { name: /需求讨论/ })).toBeVisible()
+  await branch.getByRole('button', { name: '新话题' }).click()
+  const second = leader.page.getByRole('dialog', { name: '在 # AIOS 里新建话题' })
+  await second.getByLabel('话题名').fill('Bug 跟进')
+  await second.getByRole('button', { name: '新建话题' }).click()
+  await expect(leader.page.getByRole('heading', { name: 'Bug 跟进', level: 1 })).toBeVisible()
+  await shot(leader.page, 'topic-page')
+
+  // 成员：左栏 AIOS 下面有两个话题，「需求讨论」有 1 条未读
+  const member = await newDevice(browser)
+  await signInThroughUi(member.page, userM.email, userM.password)
+  await member.page.goto(`/t/${teamId}`)
+  const memberBranch = member.page.getByRole('list', { name: '# AIOS 的话题' })
+  await expect(memberBranch.getByRole('link', { name: /需求讨论/ })).toContainText('1')
+  await expect(memberBranch.getByRole('link', { name: /Bug 跟进/ })).toBeVisible()
+  await member.page.getByRole('link', { name: /^AIOS/ }).click()
+  await expect(member.page.getByRole('heading', { name: 'AIOS', level: 1 })).toBeVisible()
+  await member.page.getByRole('link', { name: /^AIOS/ }).hover()
+  await shot(member.page, 'topic-sidebar')
+
+  // 频道顶部的「话题」按钮列出这个频道的话题
+  await member.page.getByRole('button', { name: '话题（2 个）' }).click()
+  await expect(member.page.getByRole('menuitem', { name: /需求讨论/ })).toBeVisible()
+  await shot(member.page, 'topic-list-menu')
+  await member.page.getByRole('menuitem', { name: /需求讨论/ }).click()
+  await expect(member.page.locator('.msg-scroll .msg', { hasText: '登录页再改一下' })).toBeVisible()
+
+  // 收起 AIOS 的话题：未读加到频道上；再展开
+  await member.page.getByRole('button', { name: '收起 # AIOS 的话题' }).click()
+  await expect(member.page.getByRole('list', { name: '# AIOS 的话题' })).toHaveCount(0)
+  await member.page.getByRole('button', { name: '展开 # AIOS 的话题' }).click()
+  await expect(member.page.getByRole('list', { name: '# AIOS 的话题' })).toBeVisible()
+
+  // 负责人关闭「需求讨论」：成员马上不能再发言
+  await leader.page.getByRole('list', { name: '# AIOS 的话题' }).getByRole('link', { name: /需求讨论/ }).click()
+  await expect(leader.page.getByRole('heading', { name: '需求讨论', level: 1 })).toBeVisible()
+  await leader.page.getByRole('button', { name: '更多操作', exact: true }).click()
+  await leader.page.getByRole('menuitem', { name: '关闭话题' }).click()
+  await expect(member.page.getByText('这个话题已关闭，只有开话题的人和管理频道的人能发言。')).toBeVisible()
+  await expect(member.page.getByText('关闭了这个话题')).toBeVisible()
+  await shot(member.page, 'topic-closed')
+
+  for (const device of [leader, member]) await device.context.close()
+})

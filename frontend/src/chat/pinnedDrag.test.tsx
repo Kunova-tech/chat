@@ -133,6 +133,20 @@ describe('pinned chats: order and menu', () => {
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶'])
   })
 
+  it('the ⋯ on a row (shown on hover) opens the same menu, Esc puts focus back on the ⋯', async () => {
+    open()
+    const row = (await screen.findByRole('link', { name: /李娜/ })).closest('li')!
+    expect(row).toHaveClass('has-more')
+    const more = within(row).getByRole('button', { name: '会话操作' })
+    fireEvent.click(more)
+    const menu = await screen.findByRole('menu')
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶'])
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(more).toHaveFocus()
+  })
+
   it('dragging a pinned item down sends the id of the one it goes after', async () => {
     const { fetchMock } = open()
     await keyboardDrag(await screen.findByRole('link', { name: /王芳/ }), 'ArrowDown', async () => {

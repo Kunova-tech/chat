@@ -35,12 +35,25 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, GripIcon, HashIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, UsersIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronRightIcon, GripIcon, HashIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, UsersIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
-import { canCreateChannel, CHAT_FILTERS, clearedAway, isManuallyOrdered, sortChannels, sortRecent, type ChatFilter } from './listRules'
+import {
+  canCreateChannel,
+  canManageTopic,
+  canOpenTopic,
+  CHAT_FILTERS,
+  clearedAway,
+  isManuallyOrdered,
+  sortChannels,
+  sortRecent,
+  topicsOf,
+  type ChatFilter,
+} from './listRules'
+import { useCollapsedTopics, useTopicActions } from './topicHooks'
+import { TopicDialog, TopicIcon } from './topics'
 import { NewChatDialog, NewGroupDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { landingOn } from './dropPlacement'
@@ -56,7 +69,9 @@ export function ConversationList({ team }: { team: Team }) {
   const me = useMe().data
   const conversations = useConversations(team.id)
   const [newChannel, setNewChannel] = useState(false)
-  const all = conversations.data ?? []
+  const everything = conversations.data ?? []
+  const all = everything.filter((c) => !c.parentId)
+  const topics = useTopicsState(team, everything)
   // 置顶的单独放最上面，下面的分组里就不再出现
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
   // 手动排过（每个人自己的顺序）就按排的，没排过默认频道在前、其余按名字
@@ -69,6 +84,7 @@ export function ConversationList({ team }: { team: Team }) {
 
   return (
     <div className="convo-list">
+      <TopicsContext.Provider value={topics}>
       <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={channels} restOrderable manual={manual}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy="channels-heading">
@@ -98,6 +114,7 @@ export function ConversationList({ team }: { team: Team }) {
           </SortableContext>
         </DropZone>
       </PinnedDnd>
+      </TopicsContext.Provider>
 
       <NewChannelDialog teamId={team.id} open={newChannel} onClose={() => setNewChannel(false)} />
     </div>
@@ -112,7 +129,10 @@ export function ConversationList({ team }: { team: Team }) {
 export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
   const { t } = useTranslation()
   const conversations = useConversations(team.id)
-  const all = (conversations.data ?? []).filter((c) => c.type === 'channel')
+  const everything = conversations.data ?? []
+  // 话题不单独排，挂在所属频道下面
+  const all = everything.filter((c) => c.type === 'channel' && !c.parentId)
+  const topics = useTopicsState(team, everything)
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
   const manual = isManuallyOrdered(all)
   const rest = sortChannels(
@@ -121,6 +141,7 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
   )
   return (
     <div className="convo-list team-channels" id={id}>
+      <TopicsContext.Provider value={topics}>
       <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={rest} restOrderable manual={manual}>
         {pinned.length > 0 && (
           <ul aria-label={t('chat.pinned')}>
@@ -135,7 +156,144 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
           </SortableContext>
         </DropZone>
       </PinnedDnd>
+      </TopicsContext.Provider>
     </div>
+  )
+}
+
+/** 团队频道列表里话题要用的东西：每个频道下面的话题、哪些频道收起了话题、能不能开和管 */
+interface TopicsState {
+  team: Team
+  all: Conversation[]
+  isCollapsed: (channelId: string) => boolean
+  toggle: (channelId: string) => void
+}
+
+const TopicsContext = createContext<TopicsState | null>(null)
+
+function useTopicsState(team: Team, all: Conversation[]): TopicsState {
+  const { isCollapsed, toggle } = useCollapsedTopics()
+  return { team, all, isCollapsed, toggle }
+}
+
+/**
+ * 频道下面的分支：一条竖线挂着每个话题（图标、名字、未读），最下面「＋ 新话题」（能开的话）。
+ * 话题那一行电脑上鼠标移上去右边出现 ⋯（能管的人：编辑、关闭、删除）
+ */
+function TopicBranch({ channel, topics, canOpen, onNew }: {
+  channel: Conversation
+  topics: Conversation[]
+  canOpen: boolean
+  onNew: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <ul className="topic-branch" aria-label={t('topics.listLabel', { channel: channel.name ?? '' })}>
+      {topics.map((topic) => (
+        <TopicRow key={topic.id} topic={topic} channel={channel} />
+      ))}
+      {canOpen && (
+        <li>
+          <button type="button" className="topic-item topic-new" onClick={onNew}>
+            <span className="topic-icon" aria-hidden="true">
+              <PlusIcon width={14} height={14} />
+            </span>
+            <span className="topic-name">{t('topics.new')}</span>
+          </button>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversation }) {
+  const { t } = useTranslation()
+  const me = useMe().data
+  const state = useContext(TopicsContext)
+  const mobile = useMobileShell()
+  const more = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const manage = canManageTopic(topic, channel, state?.team, me ?? undefined)
+  const { items, dialogs } = useTopicActions(topic, channel, manage)
+  const unread = topic.unreadCount > 0
+  const muted = topic.notifyLevel === 'none'
+  const showMore = !mobile && items.length > 0
+  return (
+    <li className={showMore ? 'has-more' : undefined}>
+      <NavLink
+        to={conversationPath(topic)}
+        className={`topic-item${unread ? ' is-unread' : ''}${topic.mentionCount > 0 ? ' needs-you' : ''}${topic.closed ? ' is-closed' : ''}`}
+        onContextMenu={(e) => {
+          if (items.length === 0) return
+          e.preventDefault()
+          setMenu({ x: e.clientX, y: e.clientY })
+        }}
+      >
+        <span className="topic-icon" aria-hidden="true">
+          <TopicIcon topic={topic} />
+        </span>
+        <span className="topic-name name-clip" title={topic.name ?? ''}>
+          {topic.name}
+          <span className="visually-hidden">{t('topics.inChannel', { channel: channel.name ?? '' })}</span>
+        </span>
+        {topic.closed && (
+          <span className="topic-closed" title={t('topics.closed')}>
+            <LockIcon width={12} height={12} />
+            <span className="visually-hidden">{t('topics.closed')}</span>
+          </span>
+        )}
+        {muted && (
+          <span className="convo-muted" title={t('chat.muted')}>
+            <BellOffIcon width={13} height={13} />
+            <span className="visually-hidden">{t('chat.muted')}</span>
+          </span>
+        )}
+        {topic.mentionCount > 0 && (
+          <span className="convo-mention" title={t('chat.needsYou')}>
+            @<span className="visually-hidden">{t('chat.needsYouCount', { count: topic.mentionCount })}</span>
+          </span>
+        )}
+        {unread && (
+          <span className="convo-badge">
+            {topic.unreadCount > 99 ? '99+' : topic.unreadCount}
+            <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
+          </span>
+        )}
+      </NavLink>
+      {showMore && (
+        <button
+          ref={more}
+          type="button"
+          className="convo-more"
+          title={t('topics.actions')}
+          aria-label={t('topics.actionsFor', { name: topic.name ?? '' })}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          onPointerDown={(e) => menu && e.stopPropagation()}
+          onClick={() => {
+            if (menu) return setMenu(null)
+            const box = more.current?.getBoundingClientRect()
+            if (box) setMenu({ x: box.right, y: box.bottom + 4 })
+          }}
+        >
+          <MoreIcon width={16} height={16} />
+        </button>
+      )}
+      {menu && (
+        <ConvoMenu
+          x={menu.x}
+          y={menu.y}
+          alignRight
+          label={t('topics.actions')}
+          items={items}
+          onClose={(restoreFocus) => {
+            setMenu(null)
+            if (restoreFocus) more.current?.focus()
+          }}
+        />
+      )}
+      {dialogs}
+    </li>
   )
 }
 
@@ -587,7 +745,11 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const me = useMe().data
   const dnd = useContext(DndStateContext)
   const link = useRef<HTMLAnchorElement>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  const mobile = useMobileShell()
+  const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
+  const topicState = useContext(TopicsContext)
+  const [newTopic, setNewTopic] = useState(false)
   // 别的项让开时 150ms 平滑滑过去。刚放下的那一项不做位置动画：它是自己跟着手走的，dnd-kit 记的起点不对，
   // 会先跳到别处再滑回来；放下时它已经在落点附近，直接落位就好
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -605,6 +767,18 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     if (request?.id === c.id) setMenu({ x: request.x, y: request.y })
   } else if (dragging && menu) setMenu(null)
   if (!me) return null
+
+  // 团队频道列表里的频道：下面挂着它的话题，有话题时左边一个小箭头收起、展开；收起时话题的未读加到频道上
+  const topics = topicState && c.type === 'channel' && !c.parentId ? topicsOf(topicState.all, c.id) : []
+  const canOpen = !!topicState && canOpenTopic(c, topicState.team, me)
+  const collapsed = topics.length > 0 && !!topicState?.isCollapsed(c.id)
+  const shown = collapsed
+    ? {
+        ...c,
+        unreadCount: c.unreadCount + topics.reduce((n, x) => n + x.unreadCount, 0),
+        mentionCount: c.mentionCount + topics.reduce((n, x) => n + x.mentionCount, 0),
+      }
+    : c
 
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
   const restOrder = dnd?.restOrder ?? null
@@ -628,16 +802,26 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     const fromKeyboard = e.clientX === 0 && e.clientY === 0 && box
     setMenu(fromKeyboard ? { x: box.left + 12, y: box.bottom } : { x: e.clientX, y: e.clientY })
   }
+  // 电脑上鼠标移到这一行，右边出现 ⋯（像 Teams），点了打开和右键一样的菜单，贴着 ⋯ 的下面
+  const openFromMore = () => {
+    if (menu) return setMenu(null)
+    const box = more.current?.getBoundingClientRect()
+    if (box) setMenu({ x: box.right, y: box.bottom + 4, fromMore: true })
+  }
   const closeMenu = (restoreFocus: boolean) => {
+    const fromMore = menu?.fromMore
     setMenu(null)
-    if (restoreFocus) link.current?.focus()
+    if (restoreFocus) (fromMore ? more : link).current?.focus()
   }
   // 菜单里只有置顶 / 取消置顶；排顺序用拖的（键盘也能拖：空格拿起、方向键移动、空格放下）
-  const items: ConvoMenuItem[] = !dnd
+  const pinItems: ConvoMenuItem[] = !dnd
     ? []
     : c.pinned
       ? [{ key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) }]
       : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]
+  const items: ConvoMenuItem[] = canOpen
+    ? [...pinItems, { key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }]
+    : pinItems
 
   return (
     <li
@@ -647,8 +831,23 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined,
         transition: room && roomIndex >= 0 ? 'transform 150ms ease' : transition,
       }}
-      className={`${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}` || undefined}
+      className={
+        `${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}${dnd && !mobile ? ' has-more' : ''}${topics.length > 0 ? ' has-topics' : ''}` ||
+        undefined
+      }
     >
+      {topics.length > 0 && topicState && (
+        <button
+          type="button"
+          className={`topic-toggle${collapsed ? '' : ' is-open'}`}
+          aria-expanded={!collapsed}
+          aria-label={t(collapsed ? 'topics.expand' : 'topics.collapse', { channel: c.name ?? '' })}
+          title={t(collapsed ? 'topics.expand' : 'topics.collapse', { channel: c.name ?? '' })}
+          onClick={() => topicState.toggle(c.id)}
+        >
+          <ChevronRightIcon width={12} height={12} />
+        </button>
+      )}
       {sortable && (
         <span className="convo-grip" aria-hidden="true">
           <GripIcon width={10} height={13} />
@@ -666,9 +865,31 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         onContextMenu={openMenu}
         className={rowClass(c)}
       >
-        <ConvoRowContent conversation={c} pinMark={pinMark} />
+        <ConvoRowContent conversation={shown} pinMark={pinMark} topicCount={topics.length} />
       </NavLink>
-      {menu && <ConvoMenu x={menu.x} y={menu.y} label={t('chat.menuLabel')} items={items} onClose={closeMenu} />}
+      {dnd && !mobile && (
+        <button
+          ref={more}
+          type="button"
+          className="convo-more"
+          title={t('chat.menuLabel')}
+          aria-label={t('chat.menuLabel')}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          // 菜单开着时再点 ⋯：只关菜单，不要被「点到外面」先关掉又重新打开
+          onPointerDown={(e) => menu && e.stopPropagation()}
+          onClick={openFromMore}
+        >
+          <MoreIcon width={16} height={16} />
+        </button>
+      )}
+      {menu && (
+        <ConvoMenu x={menu.x} y={menu.y} alignRight={menu.fromMore} label={t('chat.menuLabel')} items={items} onClose={closeMenu} />
+      )}
+      {topics.length > 0 && !collapsed && (
+        <TopicBranch channel={c} topics={topics} canOpen={canOpen} onNew={() => setNewTopic(true)} />
+      )}
+      {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
     </li>
   )
 }
@@ -677,7 +898,12 @@ const rowClass = (c: Conversation) =>
   `convo-item${c.type !== 'channel' ? ' is-chat' : ''}${c.unreadCount > 0 ? ' is-unread' : ''}${c.mentionCount > 0 ? ' needs-you' : ''}${c.notifyLevel === 'none' ? ' is-muted' : ''}`
 
 /** 一项里面的东西：图标或头像（私聊带在线状态点）、名字、通话中、免打扰、@、未读数 */
-function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
+function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
+  conversation: Conversation
+  pinMark?: boolean
+  /** 频道下面有几个话题（名字后面小字「· 3 个话题」） */
+  topicCount?: number
+}) {
   const { t, i18n } = useTranslation()
   const mobile = useMobileShell()
   const me = useMe().data
@@ -739,6 +965,7 @@ function ConvoRowContent({ conversation: c, pinMark = false }: { conversation: C
       </span>
       <span className="convo-name name-clip" title={title}>
         {title}
+        {topicCount > 0 && <span className="convo-topic-count">{t('topics.count', { count: topicCount })}</span>}
         {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
       </span>
       {isChat ? (
