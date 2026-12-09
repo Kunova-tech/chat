@@ -999,6 +999,7 @@ paths:
                 topic: { type: string, maxLength: 200, description: 去掉前后空格后最多 200 字；空白当作没有 }
                 isPrivate: { type: boolean, default: false, description: false 是标准频道（团队全员），true 是私密频道 }
                 memberIds: { type: array, items: { type: string, format: uuid }, maxItems: 200, description: 只对私密频道有用：除了自己还拉谁进来（在职同事，不在团队的一起进团队） }
+                icon: { type: [string, "null"], maxLength: 32, description: 频道的表情图标，一个表情；不带是默认的 #。图片图标建好以后用 PUT /api/conversations/{id}/icon 传 }
       responses:
         "201":
           description: 已创建
@@ -1262,8 +1263,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
       tags: [conversations]
-      summary: 换小群的图标，任何成员都可以（只有小群）
+      summary: 换小群、频道、话题的图片图标
       description: |
+        小群任何成员都能换（群锁定了只有群主和管理员）；频道和话题只有能管它的人（频道的建立人、负责人、管理员；话题再加上开话题的人），别人 403。
+        频道和话题也可以用 /api/conversations/{conversationId}/icon（同样的 PUT / DELETE）。图片和表情图标（topicIcon）都有时客户端显示图片。
         multipart，字段名 file，最大 10 MB，每人每小时 20 次。规矩和头像照片一样：只认 JPEG 和 PNG（看文件头），
         转正方向、取中间的正方形、重新编码成 256×256 的 JPEG，不带任何元数据；浏览器先裁好 512×512 的 JPEG 再传。
         成功后给所有成员推 conversation.icon（docs/events.md）；旧文件在事务提交后删掉。不在聊天里留系统消息。
@@ -1287,10 +1290,11 @@ paths:
                 properties:
                   iconUrl: { type: string, example: /api/chats/3fa85f64-5717-4562-b3fc-2c963f66afa6/icon/0a1b2c3d4e }
         "400":
-          description: not_a_group（私聊、频道没有图标）；invalid_image（不是 JPEG / PNG、解不开、像素太多或某一边太长）
+          description: not_a_group（私聊没有图标）；invalid_image（不是 JPEG / PNG、解不开、像素太多或某一边太长）
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "403": { description: forbidden（锁定的群里不是群主或管理员；频道、话题里不能管它） }
         "404": { description: 不是这个会话的成员 }
         "413":
           description: file_too_large：超过 10 MB
@@ -1300,11 +1304,12 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
     delete:
       tags: [conversations]
-      summary: 删掉小群的图标，退回成员头像拼起来的样子，任何成员都可以
-      description: 本来就没有图标也是 204（不推送）。删了以后给所有成员推 conversation.icon，iconUrl 为 null。
+      summary: 删掉小群、频道、话题的图片图标（小群退回成员头像拼起来的样子，频道、话题退回表情或 #），谁能删和换一样
+      description: 本来就没有图标也是 204（不推送）。删了以后给所有成员推 conversation.icon，iconUrl 为 null。频道、话题、团队删掉时图标文件跟着删。
       responses:
         "204": { description: 已删除 }
         "400": { description: not_a_group }
+        "403": { description: forbidden }
         "404": { description: 不是这个会话的成员 }
 
   /api/chats/{conversationId}/icon/{version}:
@@ -1397,7 +1402,7 @@ paths:
         推 message.created；有变化时最后给频道所有成员推 conversation.changed。值没变的项不写、不占 seq，都没变就什么都不做。
         改名后默认频道还是默认频道（新人自动进来、不能退出）。
         话题（parentId 不为空）也用这个接口：开话题的人或能管所属频道的人能改 name、icon、closed（name 写系统消息 topic_renamed，
-        closed 写 topic_closed / topic_reopened，换图标不写）；话题没有 topic、postPolicy、topicPolicy（400 not_a_channel），频道没有 icon、closed（400 not_a_topic）
+        closed 写 topic_closed / topic_reopened，换图标不写）；话题没有 topic、postPolicy、topicPolicy（400 not_a_channel），频道没有 closed（400 not_a_topic）
       requestBody:
         required: true
         content:
@@ -1409,7 +1414,7 @@ paths:
                 topic: { type: [string, "null"], maxLength: 200, description: 频道说明，去掉首尾空格；null 或空字符串是清空 }
                 postPolicy: { type: string, enum: [everyone, leaders], description: "leaders：公告模式，只有负责人能发消息（频道里的话题跟着）" }
                 topicPolicy: { type: string, enum: [everyone, managers], description: "只有频道：谁能在这个频道里开话题。managers 是只有能管这个频道的人" }
-                icon: { type: [string, "null"], maxLength: 32, description: "只有话题：图标，一个表情（和加表情能选的一样）；null 是去掉，显示 #" }
+                icon: { type: [string, "null"], maxLength: 32, description: "频道和话题的表情图标，一个表情（和加表情能选的一样）；null 是去掉，显示 #。图片图标用 PUT /api/conversations/{id}/icon" }
                 closed: { type: boolean, description: "只有话题：关闭后只有开话题的人和能管频道的人能发言，消息都留着" }
       responses:
         "200":
@@ -1417,7 +1422,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "not_a_channel（私聊、小群，或者给话题改 topic / postPolicy / topicPolicy）；not_a_topic（给频道改 icon / closed）；validation_failed（名字空或超过 64 个字、说明超过 200 字、postPolicy / topicPolicy 不对、图标不是一个表情），fields 里有字段名" }
+        "400": { description: "not_a_channel（私聊、小群，或者给话题改 topic / postPolicy / topicPolicy）；not_a_topic（给频道改 closed）；validation_failed（名字空或超过 64 个字、说明超过 200 字、postPolicy / topicPolicy 不对、图标不是一个表情），fields 里有字段名" }
         "403": { description: "forbidden（是频道成员但不能管这个频道）；not_member（团队成员但还不在这个标准频道里）" }
         "404": { description: "conversation_not_found（不在这个团队里、不在私密频道里，或不是聊天的成员）" }
         "409": { description: "channel_name_taken；topic_name_taken（话题改名和同一个频道里的别的话题重名）" }
@@ -3194,10 +3199,10 @@ components:
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
         parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道；频道、聊天是 null }
         parentName: { type: [string, "null"], description: 话题所属频道的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
-        topicIcon: { type: [string, "null"], description: 话题的图标（一个表情）；没选或不是话题是 null }
+        topicIcon: { type: [string, "null"], description: 频道、话题的表情图标（一个表情）；没选是 null。同时有 iconUrl 时客户端显示图片 }
         closed: { type: boolean, description: 话题关闭了（只有开话题的人和能管频道的人能发言）；不是话题总是 false }
         topicPolicy: { type: string, enum: [everyone, managers], description: 频道里谁能开话题；话题、聊天总是 everyone }
-        iconUrl: { type: [string, "null"], description: "小群自己的图标地址（GET /api/chats/{id}/icon/{version}），带版本号，换图标地址就变；没有图标是 null（前端用其他成员的头像拼一个）。私聊和频道总是 null" }
+        iconUrl: { type: [string, "null"], description: "小群自己的图标地址（GET /api/chats/{id}/icon/{version}），带版本号，换图标地址就变；没有图标是 null（前端用其他成员的头像拼一个）。频道、话题上传了图片也有；私聊总是 null" }
         clearedSeq: { type: integer, format: int64, description: 我清空聊天记录到的位置（POST /api/conversations/{id}/clear），号不超过它的消息我看不到；没清空过是 0 }
         pinnedMessages:
           type: array

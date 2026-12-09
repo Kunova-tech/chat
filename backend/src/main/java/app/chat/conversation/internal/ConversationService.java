@@ -306,11 +306,15 @@ class ConversationService implements ChannelPosting {
      */
     @Transactional
     Conversation createChannel(UUID teamId, UUID userId, String name, String topic, boolean isPrivate,
-                               Collection<UUID> memberIds) {
+                               Collection<UUID> memberIds, String icon) {
         requireLeader(teamId, userId);
         var cleanTopic = blankToNull(topic);
         if (cleanTopic != null && cleanTopic.length() > ChannelSettings.MAX_TOPIC) {
             throw ApiException.invalidField("topic", "length", "Descriptions are at most 200 characters");
+        }
+        var cleanIcon = blankToNull(icon);
+        if (cleanIcon != null && !ReactionEmoji.isValid(cleanIcon)) {
+            throw ApiException.invalidField("icon", "invalid", "The icon must be one emoji");
         }
         var everyone = new LinkedHashSet<UUID>();
         everyone.add(userId);
@@ -326,6 +330,9 @@ class ConversationService implements ChannelPosting {
             id = conversations.createChannel(teamId, name.trim(), cleanTopic, isPrivate, false, userId);
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "channel_name_taken", "A channel with this name exists");
+        }
+        if (cleanIcon != null) {
+            conversations.setTopicIcon(id, cleanIcon);
         }
         // 先建频道再拉进团队：进团队时只自动进标准频道，这个私密频道下面自己加
         bringIntoTeam(teamId, userId, everyone);

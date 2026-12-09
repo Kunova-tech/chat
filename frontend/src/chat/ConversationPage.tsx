@@ -26,7 +26,6 @@ import {
   BellOffIcon,
   CheckIcon,
   DoorIcon,
-  HashIcon,
   MoreIcon,
   PaperclipIcon,
   PinIcon,
@@ -48,7 +47,8 @@ import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, topicsOf } from './listRules'
 import { useTopicActions } from './topicHooks'
-import { TopicDialog, TopicIcon } from './topics'
+import { ChannelIcon } from './ChannelIcon'
+import { TopicDialog } from './topics'
 import { DeleteChannelDialog } from './DeleteChannelDialog'
 import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { AddToGroupDialog } from './NewChatDialog'
@@ -202,10 +202,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           aria-hidden="true"
           onClick={infoFor ? openInfo : undefined}
         >
-          {isTopic ? (
-            <TopicIcon topic={c} />
-          ) : c.type === 'channel' ? (
-            <HashIcon />
+          {c.type === 'channel' ? (
+            <ChannelIcon conversation={c} />
           ) : (
             <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={28} />
           )}
@@ -442,7 +440,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
             ...topics.map((x) => ({
               key: x.id,
               label: x.unreadCount > 0 ? `${x.name ?? ''} (${x.unreadCount > 99 ? '99+' : x.unreadCount})` : (x.name ?? ''),
-              icon: <TopicIcon topic={x} />,
+              icon: <ChannelIcon conversation={x} />,
               onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
             })),
             ...(canOpen

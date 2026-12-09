@@ -167,7 +167,7 @@ class ChannelTopicsTests extends IntegrationTest {
         assertThat(renamed.status()).as(renamed.body()).isEqualTo(200);
         assertThat(renamed.json().path("name").asString()).isEqualTo("上线 12 月");
         assertThat(renamed.json().path("topicIcon").asString()).isEqualTo("🚀");
-        // 话题没有说明、公告模式、谁能开话题；频道没有图标、关闭
+        // 话题没有说明、公告模式、谁能开话题；频道不能关闭（图标频道也能换，见 ChannelIconTests）
         assertThat(t.member().patch("/api/conversations/" + topicId, Map.of("postPolicy", "leaders")).code())
             .isEqualTo("not_a_channel");
         assertThat(t.leader().patch("/api/conversations/" + channelId, Map.of("closed", true)).code())

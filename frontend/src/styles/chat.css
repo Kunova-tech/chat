@@ -1630,9 +1630,10 @@
 }
 
 /* 气泡下面一行小字「已编辑 · 已发送」：「已编辑」放在气泡外面，不和正文挤在一起。自己的消息靠右，别人的靠左 */
+/* 按中线对齐：「编辑于」前面有铅笔图标，按基线对齐会把后面的「已读」往下挤 */
 .msg-foot {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: flex-start;
   margin-top: 2px;
   font-size: var(--text-xs);
@@ -1652,7 +1653,11 @@
   margin: 0 6px;
 }
 
+/* 「✎ 编辑于 09:18」：小铅笔加编辑时间，一行不换 */
 .msg-edited {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 0;
   border: 0;
   background: none;
@@ -1663,8 +1668,17 @@
   cursor: pointer;
 }
 
-/* 是个按钮（点了看编辑记录）：鼠标移上去加下划线，看得出能点 */
+.msg-edited svg {
+  flex: none;
+  opacity: 0.8;
+}
+
+/* 是个按钮（点了看编辑记录）：鼠标移上去文字加下划线、颜色深一点，看得出能点 */
 .msg-edited:hover {
+  color: color-mix(in srgb, var(--slate) 60%, var(--mist));
+}
+
+.msg-edited:hover time {
   text-decoration: underline;
 }
 
@@ -4177,9 +4191,45 @@ a.activity-item:hover {
   color: var(--violet);
 }
 
-/* 成员卡片标题下面那句说明（标准频道、私密频道、默认频道各一句） */
-.channel-info-page .group-card-members > .field-hint {
+/* 成员卡片、添加成员卡片标题下面那句说明 */
+.channel-info-page :is(.group-card-members, .channel-add-card) > .field-hint {
   margin: -4px 0 4px;
+}
+
+/* 「成员」和下面的「添加成员」两块卡片：一栏时跟着整页排；电脑两栏时一起放在右栏，右栏整栏自己滚 */
+.channel-people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+}
+
+/* 成员卡片在群信息页的两栏里占右栏（grid-area: members）；这里它在右栏的这一块里面，正常往下排 */
+.channel-people > .group-card {
+  grid-area: auto;
+}
+
+.channel-add-card .group-member-manage {
+  display: inline-flex;
+  gap: 6px;
+}
+
+@container (min-width: 820px) {
+  .channel-people {
+    grid-area: members;
+    align-self: start;
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+
+  .channel-people .group-card-members {
+    max-height: none;
+  }
+
+  .channel-info-page .channel-people .group-members {
+    overflow-y: visible;
+  }
 }
 
 /* ---- 群信息页（/chat/c/:id/info）----
@@ -4700,10 +4750,6 @@ a.activity-item:hover {
   color: var(--slate);
 }
 
-.topic-new {
-  color: var(--slate);
-}
-
 /* 话题顶部：上面一行「# AIOS 的话题」，点了回到频道 */
 .topic-crumb {
   display: inline-flex;
@@ -4798,7 +4844,90 @@ a.activity-item:hover {
   overflow: hidden;
 }
 
-.topic-icon-clear {
-  justify-self: start;
+/* 图标面板上面一排：上传图片、移除图片、去掉表情 */
+.icon-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.icon-panel-actions .btn {
+  gap: 6px;
+}
+
+/* 频道、话题上传的图片图标：圆角方块，大小跟着各处的表情 */
+.channel-pic {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.convo-icon .topic-emoji {
+  width: 18px;
+  height: 18px;
+}
+
+.topic-icon .channel-pic {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.convo-head-icon .channel-pic {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.convo-intro-mark .channel-pic.convo-intro-topic {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+}
+
+.topic-icon-pick .channel-pic {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+/* 管理频道页最上面的大图标：能管的人点了出菜单换图标，右下角一个相机 */
+.channel-hero-button {
+  position: relative;
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: none;
+  cursor: pointer;
+}
+
+.channel-hero-button .channel-hero-icon {
+  margin-bottom: 0;
+}
+
+.channel-hero-button:hover .channel-hero-icon {
+  filter: brightness(0.92);
+}
+
+.channel-hero-button:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.channel-hero-icon {
+  overflow: hidden;
+}
+
+.channel-hero-icon .channel-pic.channel-hero-pic {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.channel-hero-icon .topic-emoji.channel-hero-pic {
+  width: 56px;
+  height: 56px;
 }

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 小群图标：成员换、删、看。响应头和头像照片一样：不让浏览器猜类型、CSP sandbox，地址带版本号可以一直缓存。
+ * 小群、频道、话题的图片图标：换、删、看（频道和话题用 /api/conversations/{id}/icon，小群原来的 /api/chats/{id}/icon 也一样）。响应头和头像照片一样：不让浏览器猜类型、CSP sandbox，地址带版本号可以一直缓存。
  */
 @RestController
 class GroupIconController {
@@ -33,13 +33,13 @@ class GroupIconController {
         this.icons = icons;
     }
 
-    @PutMapping(path = "/api/chats/{conversationId}/icon", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PutMapping(path = {"/api/chats/{conversationId}/icon", "/api/conversations/{conversationId}/icon"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     Icon upload(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                 @RequestParam("file") MultipartFile file) {
         return new Icon(icons.upload(conversationId, user.id(), file));
     }
 
-    @DeleteMapping("/api/chats/{conversationId}/icon")
+    @DeleteMapping({"/api/chats/{conversationId}/icon", "/api/conversations/{conversationId}/icon"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
         icons.delete(conversationId, user.id());

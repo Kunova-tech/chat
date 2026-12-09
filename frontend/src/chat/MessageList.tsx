@@ -20,7 +20,7 @@ import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
 import { displayName, type MemberMap } from './names'
-import { TopicIcon } from './topics'
+import { ChannelIcon } from './ChannelIcon'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
@@ -389,10 +389,12 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
   return (
     <div className="convo-intro">
       <span className="convo-intro-mark" aria-hidden="true">
-        {c.parentId ? (
-          <TopicIcon topic={c} className="convo-intro-topic" />
-        ) : c.type === 'channel' ? (
-          <HashIcon width={28} height={28} />
+        {c.type === 'channel' ? (
+          <ChannelIcon
+            conversation={c}
+            className="convo-intro-topic"
+            fallback={c.parentId ? undefined : <HashIcon width={28} height={28} />}
+          />
         ) : (
           <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={56} />
         )}

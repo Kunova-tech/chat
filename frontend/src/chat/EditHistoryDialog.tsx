@@ -11,7 +11,7 @@ import { plainText } from './inlineImages'
 
 /**
  * 编辑记录：这条消息的每一版，现在的在最上面，最下面是原文。会话里的人都能看。
- * 点气泡下面的「已编辑」（手机上是长按面板顶部那行）打开。
+ * 点气泡下面的「编辑于 …」（手机上是长按面板顶部那行）打开。
  */
 export function EditHistoryDialog({ message, open, onClose }: { message: Message; open: boolean; onClose: () => void }) {
   const { t, i18n } = useTranslation()

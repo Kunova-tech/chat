@@ -187,6 +187,8 @@ export interface NewChannel {
   /** false 是标准频道（团队全员）；true 是私密频道，只有自己和 memberIds 里的人 */
   isPrivate: boolean
   memberIds?: string[]
+  /** 频道图标：一个表情（图片建好以后再传） */
+  icon?: string | null
 }
 
 export function useCreateChannel(teamId: string) {
@@ -205,6 +207,19 @@ export function useCreateChannel(teamId: string) {
  * 把人移出频道（建立人、团队负责人、管理员）。在默认频道里移人就是移出团队，团队成员名单也重新拉。
  * 频道成员由推送 conversation.members 更新，这里先改掉缓存
  */
+/** 往频道里加人（不在团队的一起进团队）：返回新的频道，名单里有了他们；团队成员名单重新拉 */
+export function useAddChannelMembers(conversationId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userIds: string[]) => post<Conversation>(`/api/conversations/${conversationId}/members`, { userIds }),
+    onSuccess: (c) => {
+      upsertConversation(client, c)
+      void client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'members' })
+      void client.invalidateQueries({ queryKey: ['admin', 'teams'] })
+    },
+  })
+}
+
 export function useRemoveChannelMember(conversationId: string) {
   const client = useQueryClient()
   return useMutation({
@@ -338,7 +353,7 @@ export interface ChannelChange {
   postPolicy?: PostPolicy
   /** 频道：谁能开话题 */
   topicPolicy?: TopicPolicy
-  /** 话题：图标（一个表情，null 是去掉）、关闭 */
+  /** 频道和话题的表情图标（一个表情，null 是去掉）；话题还能关闭 */
   icon?: string | null
   closed?: boolean
 }
@@ -356,6 +371,16 @@ export function useCreateTopic(channelId: string) {
 /** 负责人改频道的名字、说明、公告模式 */
 export const updateChannel = (conversationId: string, change: ChannelChange) =>
   patch<Conversation>(`/api/conversations/${conversationId}`, change)
+
+/** 上传频道或话题的图片图标（浏览器里已经裁好的正方形 JPEG），返回新图标的地址 */
+export function uploadConversationIcon(conversationId: string, blob: Blob) {
+  const form = new FormData()
+  form.append('file', blob, 'icon.jpg')
+  return api<{ iconUrl: string }>(`/api/conversations/${conversationId}/icon`, { method: 'PUT', body: form })
+}
+
+/** 删掉频道或话题的图片图标（有表情就显示表情，没有就是 #） */
+export const deleteConversationIcon = (conversationId: string) => del<void>(`/api/conversations/${conversationId}/icon`)
 
 export const markRead = (conversationId: string, seq: number) =>
   post<void>(`/api/conversations/${conversationId}/read`, { seq })

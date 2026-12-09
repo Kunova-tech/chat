@@ -36,14 +36,15 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, HashIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, UserPlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
-import { NewChannelDialog } from './dialogs'
+import { NewChannelDialog, PeopleDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
 import {
   canCreateChannel,
+  canManageChannel,
   canManageTopic,
   canOpenTopic,
   CHAT_FILTERS,
@@ -55,7 +56,8 @@ import {
   type ChatFilter,
 } from './listRules'
 import { useCollapsedTopics, useTopicActions } from './topicHooks'
-import { TopicDialog, TopicIcon } from './topics'
+import { ChannelIcon } from './ChannelIcon'
+import { TopicDialog } from './topics'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { landingOn } from './dropPlacement'
@@ -184,14 +186,10 @@ function useTopicsState(team: Team, all: Conversation[]): TopicsState {
  */
 /**
  * 频道下面的话题：可以拖着排顺序（只影响自己，只在这个频道里面挪），和频道一样鼠标拖、手指长按拖、键盘空格拿起。
- * 自己有一份拖动区域，和频道、置顶的拖动分开：话题拖不出自己的频道
+ * 自己有一份拖动区域，和频道、置顶的拖动分开：话题拖不出自己的频道。
+ * 下面不放「新话题」一行（占地方）：开话题用频道的 ⋯、顶部的「话题」按钮
  */
-function TopicBranch({ channel, topics, canOpen, onNew }: {
-  channel: Conversation
-  topics: Conversation[]
-  canOpen: boolean
-  onNew: () => void
-}) {
+function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conversation[] }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const [failed, setFailed] = useState(false)
@@ -249,16 +247,6 @@ function TopicBranch({ channel, topics, canOpen, onNew }: {
           {t('chat.pinMoveFailed')}
         </li>
       )}
-      {canOpen && (
-        <li>
-          <button type="button" className="topic-item topic-new" onClick={onNew}>
-            <span className="topic-icon" aria-hidden="true">
-              <PlusIcon width={14} height={14} />
-            </span>
-            <span className="topic-name">{t('topics.new')}</span>
-          </button>
-        </li>
-      )}
     </ul>
   )
 }
@@ -303,7 +291,7 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
         }}
       >
         <span className="topic-icon" aria-hidden="true">
-          <TopicIcon topic={topic} />
+          <ChannelIcon conversation={topic} />
         </span>
         <span className="topic-name name-clip" title={topic.name ?? ''}>
           {topic.name}
@@ -797,6 +785,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
   const topicState = useContext(TopicsContext)
   const [newTopic, setNewTopic] = useState(false)
+  const [adding, setAdding] = useState(false)
   // 别的项让开时 150ms 平滑滑过去。刚放下的那一项不做位置动画：它是自己跟着手走的，dnd-kit 记的起点不对，
   // 会先跳到别处再滑回来；放下时它已经在落点附近，直接落位就好
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -866,9 +855,14 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     : c.pinned
       ? [{ key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) }]
       : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]
-  const items: ConvoMenuItem[] = canOpen
-    ? [...pinItems, { key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }]
-    : pinItems
+  // 团队里的频道，能管的人在菜单里直接「添加成员」（和管理频道页一样：默认频道加人就是加进团队）
+  const canAdd =
+    !!topicState && c.type === 'channel' && !c.parentId && (c.isPrivate || c.isDefault) && canManageChannel(c, topicState.team, me)
+  const items: ConvoMenuItem[] = [
+    ...pinItems,
+    ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }] : []),
+    ...(canAdd ? [{ key: 'add-people', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setAdding(true) }] : []),
+  ]
 
   return (
     <li
@@ -935,9 +929,10 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         <ConvoMenu x={menu.x} y={menu.y} alignRight={menu.fromMore} label={t('chat.menuLabel')} items={items} onClose={closeMenu} />
       )}
       {topics.length > 0 && !collapsed && (
-        <TopicBranch channel={c} topics={topics} canOpen={canOpen} onNew={() => setNewTopic(true)} />
+        <TopicBranch channel={c} topics={topics} />
       )}
       {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
+      {canAdd && c.teamId && <PeopleDialog teamId={c.teamId} conversation={c} open={adding} onClose={() => setAdding(false)} />}
     </li>
   )
 }
@@ -1001,9 +996,9 @@ function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
   )
   return (
     <>
-      <span className="convo-icon">
+      <span className="convo-icon" aria-hidden={c.type === 'channel' || undefined}>
         {c.type === 'channel' ? (
-          <HashIcon />
+          <ChannelIcon conversation={c} />
         ) : (
           <span className="convo-avatar">
             <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={mobile ? 36 : 28} />

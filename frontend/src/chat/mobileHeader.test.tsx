@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
+import { seenText } from '../test/emojiText'
 import { renderAt } from '../test/render'
+import { useRecentEmoji } from './recentEmoji'
 
 // jsdom 没有 showModal：补一个（加 open、关的时候发 close 事件）
 beforeEach(() => {
@@ -68,6 +70,7 @@ function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'mem
         body: [
           { userId: 'u1', displayName: 'Ana', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z', avatarUrl: null },
           { userId: 'u2', displayName: '王芳', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z', avatarUrl: null },
+          { userId: 'u3', displayName: '李娜', email: null, role: 'member', joinedAt: '2026-12-01T00:00:00Z', avatarUrl: null },
         ],
       }
     }
@@ -81,7 +84,21 @@ function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'mem
     }
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
     if (url === '/api/conversations/c1/members/u2' && method === 'DELETE') return { status: 204 }
+    if (url === '/api/conversations/c1/members' && method === 'POST') {
+      const { userIds } = JSON.parse(init!.body as string) as { userIds: string[] }
+      return { status: 200, body: { ...conversation, memberIds: [...conversation.memberIds, ...userIds] } }
+    }
+    // 全公司的同事（负责人加人时列出来）：赵六不在团队里
+    if (url.startsWith('/api/users?')) {
+      const person = (id: string, displayName: string) => ({ id, displayName, avatarUrl: null, active: true })
+      return { status: 200, body: [person('u1', 'Ana'), person('u2', '王芳'), person('u3', '李娜'), person('u9', '赵六')] }
+    }
     if (url === '/api/conversations/c1' && method === 'DELETE') return { status: 204 }
+    if (url === '/api/conversations/c1' && method === 'PATCH') {
+      const { icon } = JSON.parse(init!.body as string) as { icon?: string | null }
+      return { status: 200, body: { ...conversation, topicIcon: icon ?? null } }
+    }
+    if (url === '/api/conversations/c1/icon' && method === 'DELETE') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
 }
@@ -258,6 +275,42 @@ describe('conversation header on the phone', () => {
     expect(within(members).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: '设置' })).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '删除频道' })).not.toBeInTheDocument()
+    // 图标只能看，不能换
+    expect(screen.queryByRole('button', { name: '频道图标' })).not.toBeInTheDocument()
+  })
+
+  it('channelIcon: the creator picks an emoji from the big icon on the manage page, and removes the picture', async () => {
+    stubViewport(false)
+    useRecentEmoji.setState({ list: ['🎉', '❤️'] })
+    const { fetchMock } = renderAt('/t/t1/c/c1/info', backend(channel({ iconUrl: '/api/chats/c1/icon/abc' })))
+
+    // 有图片时显示图片
+    const hero = await screen.findByRole('button', { name: '频道图标' })
+    expect(hero.querySelector('img.channel-pic')).toHaveAttribute('src', '/api/chats/c1/icon/abc')
+    fireEvent.click(hero)
+    const menu = await screen.findByRole('menu', { name: '频道图标' })
+    for (const name of ['选表情', '上传图片', '移除图片']) {
+      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '选表情' }))
+    const dialog = await screen.findByRole('dialog', { name: '选表情' })
+    fireEvent.click(within(within(dialog).getByRole('region', { name: '最近用过' })).getByRole('button', { name: '❤️' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/conversations/c1' && init?.method === 'PATCH' && init.body === JSON.stringify({ icon: '❤️' }),
+        ),
+      ).toBe(true),
+    )
+
+    // 移除图片：退回表情
+    fireEvent.click(screen.getByRole('button', { name: '频道图标' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '移除图片' }))
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/icon' && init?.method === 'DELETE')).toBe(true),
+    )
+    await waitFor(() => expect(screen.getByRole('button', { name: '频道图标' }).querySelector('img.channel-pic')).toBeNull())
+    expect(seenText(screen.getByRole('button', { name: '频道图标' }))).toBe('❤️')
   })
 
   it('channelMenu: the creator of a private channel edits, deletes and removes people', async () => {
@@ -278,18 +331,28 @@ describe('conversation header on the phone', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理频道' }))
     expect(await screen.findByRole('heading', { level: 1, name: '管理「运维」' })).toBeInTheDocument()
     await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1/c/c1/info'))
-    const members = screen.getByRole('region', { name: '成员（2）' })
-    expect(within(members).getByText('建立人')).toBeInTheDocument()
-    fireEvent.click(within(members).getByRole('button', { name: '添加成员' }))
-    const add = await screen.findByRole('dialog', { name: '添加成员' })
-    fireEvent.click(within(add).getByRole('button', { name: '取消' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加成员' })).not.toBeInTheDocument())
+    const members = () => screen.getByRole('region', { name: /^成员（/ })
+    expect(within(members()).getByText('建立人')).toBeInTheDocument()
+    // 下面「添加成员」直接列出团队里还不在频道的人（李娜），点「添加」就进了成员名单
+    expect(within(members()).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    const add = screen.getByRole('region', { name: '添加成员' })
+    fireEvent.click(await within(add).findByRole('button', { name: '把 李娜 加进频道' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/conversations/c1/members' && init?.method === 'POST' && init.body === JSON.stringify({ userIds: ['u3'] }),
+        ),
+      ).toBe(true),
+    )
+    expect(await screen.findByRole('region', { name: '成员（3）' })).toBeInTheDocument()
+    await waitFor(() => expect(within(add).queryByRole('button', { name: '把 李娜 加进频道' })).not.toBeInTheDocument())
+    expect(within(add).getByText('没有可以添加的人了。')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: '设置' })).getByLabelText('频道名')).toHaveValue('运维')
-    fireEvent.click(within(members).getByRole('button', { name: '把 王芳 移出频道' }))
+    fireEvent.click(within(members()).getByRole('button', { name: '把 王芳 移出频道' }))
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/members/u2' && init?.method === 'DELETE')).toBe(true),
     )
-    await waitFor(() => expect(within(members).queryByRole('button', { name: '把 王芳 移出频道' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(members()).queryByRole('button', { name: '把 王芳 移出频道' })).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: '删除频道' })).toBeInTheDocument()
     // 左上角返回回到频道
     fireEvent.click(screen.getByRole('link', { name: '返回' }))
@@ -344,7 +407,10 @@ describe('conversation header on the phone', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理频道' }))
     expect(await screen.findByRole('heading', { level: 1, name: '管理「综合」' })).toBeInTheDocument()
     expect(screen.getByText(/在这里加人就是把他加进团队/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '添加成员' })).toBeInTheDocument()
+    // 默认频道：下面「添加到团队」列出还不在团队的同事（赵六），团队里的人不再列
+    const add = screen.getByRole('region', { name: '添加到团队' })
+    expect(await within(add).findByRole('button', { name: '把 赵六 加进团队' })).toBeInTheDocument()
+    expect(within(add).queryByText('李娜')).not.toBeInTheDocument()
     // 默认频道删不了：页面最下面没有「删除频道」
     expect(screen.queryByRole('button', { name: '删除频道' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '把 王芳 移出团队' }))

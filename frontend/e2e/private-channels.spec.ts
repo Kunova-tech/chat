@@ -52,10 +52,15 @@ test('a leader makes a private channel for some people, removes one, then delete
   await expect(lead.page.getByRole('heading', { name: `管理「${channelName}」`, level: 1 })).toBeVisible()
   const members = lead.page.getByRole('region', { name: '成员（2）' })
   await expect(members.getByText('建立人')).toBeVisible()
+  // 下面「添加成员」直接列出团队里还没进这个频道的人（没被选的那位），不用点按钮开弹窗
+  const add = lead.page.getByRole('region', { name: '添加成员' })
+  await expect(add.getByRole('button', { name: `把 没被选 ${stamp} 加进频道` })).toBeVisible()
   await shot(lead.page, 'channel-members')
   await members.getByRole('button', { name: `把 被选的人 ${stamp} 移出频道` }).click()
   await expect(pickedDevice.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
   await expect(lead.page.getByRole('region', { name: '成员（1）' })).toBeVisible()
+  // 移出去的人马上出现在「添加成员」里
+  await expect(add.getByRole('button', { name: `把 被选的人 ${stamp} 加进频道` })).toBeVisible()
   await lead.page.getByRole('link', { name: '返回' }).click()
   await expect(lead.page.getByRole('heading', { name: channelName, level: 1 })).toBeVisible()
 

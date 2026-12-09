@@ -1,13 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../api/account'
-import { post } from '../api/client'
-import { upsertConversation, useCreateChannel } from '../api/conversations'
+import { useAddChannelMembers, useCreateChannel } from '../api/conversations'
 import { useMembers, useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { useColleagues } from '../api/users'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { fieldError } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -15,6 +14,7 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { CheckIcon } from '../ui/icons'
+import { savePicture, useIconChooser } from './iconChooser'
 import { canCreateChannel } from './listRules'
 
 interface DialogProps {
@@ -45,6 +45,8 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
   const [topic, setTopic] = useState('')
   const [step, setStep] = useState<'details' | 'people'>('details')
   const [picked, setPicked] = useState<string[]>([])
+  const client = useQueryClient()
+  const icon = useIconChooser(t('chat.channelIcon'))
 
   const close = () => {
     create.reset()
@@ -52,14 +54,17 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
     setTopic('')
     setStep('details')
     setPicked([])
+    icon.reset()
     onClose()
   }
 
   const finish = () =>
     create.mutate(
-      { name: name.trim(), topic: topic.trim() || undefined, isPrivate: true, memberIds: picked },
+      { name: name.trim(), topic: topic.trim() || undefined, isPrivate: true, memberIds: picked, ...(icon.emoji ? { icon: icon.emoji } : {}) },
       {
-        onSuccess: (c) => {
+        onSuccess: async (c) => {
+          // 图片要等频道建好才能传；传不上频道照样建好，在管理频道里再传
+          await savePicture(client, c.id, icon.draft).catch(() => undefined)
           close()
           navigate(`/t/${teamId}/c/${c.id}`)
         },
@@ -107,19 +112,23 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
     <Dialog open={open} title={t('chat.newChannelTitle')} onClose={close}>
       <form onSubmit={submitDetails} noValidate>
         <p className="dialog-text">{t('chat.newChannelLead')}</p>
-        <TextField
-          label={t('chat.channelName')}
-          placeholder={t('chat.channelNamePlaceholder')}
-          value={name}
-          maxLength={80}
-          required
-          autoFocus
-          onChange={(e) => {
-            setName(e.target.value)
-            if (nameTaken) create.reset()
-          }}
-          error={nameTaken ? t('errors.channel_name_taken') : fieldError(create.error, 'name', t)}
-        />
+        <div className="topic-name-row">
+          {icon.button}
+          <TextField
+            label={t('chat.channelName')}
+            placeholder={t('chat.channelNamePlaceholder')}
+            value={name}
+            maxLength={80}
+            required
+            autoFocus
+            onChange={(e) => {
+              setName(e.target.value)
+              if (nameTaken) create.reset()
+            }}
+            error={nameTaken ? t('errors.channel_name_taken') : fieldError(create.error, 'name', t)}
+          />
+        </div>
+        {icon.panel}
         <TextField
           label={t('chat.channelTopic')}
           hint={t('chat.optional')}
@@ -234,17 +243,9 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
  */
 export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProps & { conversation: Conversation }) {
   const { t } = useTranslation()
-  const client = useQueryClient()
   const leader = useIsLeader(teamId)
   const [picked, setPicked] = useState<string[]>([])
-  const addMembers = useMutation({
-    mutationFn: (userIds: string[]) => post<Conversation>(`/api/conversations/${conversation.id}/members`, { userIds }),
-    onSuccess: (c) => {
-      upsertConversation(client, c)
-      // 可能有人一起进了团队：成员名单（名字、头像）重新拉
-      void client.invalidateQueries({ queryKey: ['teams', teamId, 'members'] })
-    },
-  })
+  const addMembers = useAddChannelMembers(conversation.id)
 
   const close = () => {
     setPicked([])
