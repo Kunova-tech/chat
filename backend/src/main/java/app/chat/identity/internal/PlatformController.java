@@ -15,9 +15,11 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -76,6 +78,20 @@ class PlatformController {
     MailResult sendTempPassword(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                                 @PathVariable String userId) {
         return platform.sendTempPassword(user.id(), companyId(id), uuid(userId, PlatformService::adminNotFound));
+    }
+
+    /** 把自己公司的一个员工设为超级管理员（已经是就什么都不做）。 */
+    @PutMapping("/api/platform/super-admins/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void grantPlatformAdmin(@AuthenticationPrincipal CurrentUser user, @PathVariable String userId) {
+        platform.setPlatformAdmin(user.id(), uuid(userId, AdminService::employeeNotFound), true);
+    }
+
+    /** 取消超级管理员（不能取消自己）。 */
+    @DeleteMapping("/api/platform/super-admins/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void revokePlatformAdmin(@AuthenticationPrincipal CurrentUser user, @PathVariable String userId) {
+        platform.setPlatformAdmin(user.id(), uuid(userId, AdminService::employeeNotFound), false);
     }
 
     private static UUID companyId(String id) {

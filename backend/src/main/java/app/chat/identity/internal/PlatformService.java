@@ -209,6 +209,50 @@ class PlatformService {
         return new MailResult(mail.sendIfAllowed(outgoing::message));
     }
 
+    // ---- 超级管理员 ----
+
+    /**
+     * 把自己公司的一个员工设为（或取消）超级管理员：开公司、停用公司、给各家公司加管理员（看不到别家的员工和聊天）。
+     * 只能是自己公司的人（别家的 id 和不存在的一样：404 employee_not_found）；停用了的不能设（409 employee_disabled），
+     * 但可以取消。给自己设：本来就是，什么都不做；取消自己：409 cannot_target_self（免得没人能开公司）。
+     * 已经是（或已经不是）就什么都不做。两个人同时互相取消：按 id 顺序锁两行，后到的发现自己已经不是了，当作没有权限（404）。
+     */
+    void setPlatformAdmin(UUID actorId, UUID userId, boolean platformAdmin) {
+        var actor = access.requirePlatformAdmin(actorId);
+        var companyId = actor.companyId();
+        tx.executeWithoutResult(status -> {
+            if (userId.equals(actorId)) {
+                if (platformAdmin) {
+                    return;
+                }
+                throw AdminService.cannotTargetSelf();
+            }
+            // 按 id 顺序锁，两个人同时操作对方时不会死锁
+            boolean actorFirst = actorId.compareTo(userId) < 0;
+            var first = users.lockEmployee(companyId, actorFirst ? actorId : userId);
+            var second = users.lockEmployee(companyId, actorFirst ? userId : actorId);
+            var me = actorFirst ? first : second;
+            var user = (actorFirst ? second : first).orElseThrow(AdminService::employeeNotFound);
+            if (me.filter(u -> u.status() == AccountStatus.active && u.platformAdmin()).isEmpty()) {
+                throw AdminAccess.notFound();
+            }
+            if (platformAdmin) {
+                if (user.status() != AccountStatus.active) {
+                    throw new ApiException(HttpStatus.CONFLICT, "employee_disabled", "Enable this employee first");
+                }
+                if (!user.platformAdmin()) {
+                    users.setPlatformAdmin(user.id(), true);
+                    actions.record(companyId, actorId, user.id(), "grant_platform_admin");
+                }
+                return;
+            }
+            if (user.platformAdmin()) {
+                users.setPlatformAdmin(user.id(), false);
+                actions.record(companyId, actorId, user.id(), "revoke_platform_admin");
+            }
+        });
+    }
+
     // ---- 工具 ----
 
     /** 在调用方的事务里建一个能用的公司管理员，发临时密码（只存哈希）。返回重新读的一行。 */

@@ -13,7 +13,14 @@ import { Switch } from '../ui/Switch'
 import { useDepartmentOptions } from './departments'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
-export type PanelAsk = 'link' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar' | 'delete'
+export type PanelAsk =
+  | 'link'
+  | 'makeAdmin'
+  | 'removeAdmin'
+  | 'makePlatformAdmin'
+  | 'removePlatformAdmin'
+  | 'deleteAvatar'
+  | 'delete'
 
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
@@ -23,6 +30,7 @@ export type PanelAsk = 'link' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar' | '
 export function EmployeePanel({
   employee: e,
   isMe,
+  canGrantPlatformAdmin,
   onClose,
   onAsk,
   onChangeEmail,
@@ -30,6 +38,8 @@ export function EmployeePanel({
 }: {
   employee: Employee
   isMe: boolean
+  /** 看的人是超级管理员：能把员工设为（或取消）超级管理员 */
+  canGrantPlatformAdmin: boolean
   onClose: () => void
   onAsk: (kind: PanelAsk) => void
   onChangeEmail: () => void
@@ -177,6 +187,15 @@ export function EmployeePanel({
           disabled={isMe || (!active && !e.superadmin) || (guarded && e.superadmin)}
           onChange={(on) => onAsk(on ? 'makeAdmin' : 'removeAdmin')}
         />
+        {canGrantPlatformAdmin && (
+          <Switch
+            label={t('admin.employees.platformAdmin')}
+            hint={t(isMe ? 'admin.employees.platformAdminSelfHint' : 'admin.employees.platformAdminSwitchHint')}
+            checked={e.platformAdmin === true}
+            disabled={isMe || (!active && e.platformAdmin !== true)}
+            onChange={(on) => onAsk(on ? 'makePlatformAdmin' : 'removePlatformAdmin')}
+          />
+        )}
       </section>
 
       <section className="employee-section" aria-labelledby="ep-photo">

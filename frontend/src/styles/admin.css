@@ -297,6 +297,11 @@
   font-size: var(--text-md);
 }
 
+/* 「权限」里管理员、超级管理员两个开关之间留点空 */
+.employee-section .switch-row + .switch-row {
+  margin-top: 16px;
+}
+
 .employee-section form {
   display: grid;
   gap: 12px;

@@ -63,6 +63,12 @@ export const sendPasswordLink = (id: string) => post<MailResult>(employeePath(id
 
 export const setSuperadmin = (id: string, superadmin: boolean) => put<void>(employeePath(id, '/superadmin'), { superadmin })
 
+/** 超级管理员把自己公司的一个员工设为（或取消）超级管理员：能开公司、停用公司、给各家公司加管理员 */
+export const setPlatformAdmin = (id: string, on: boolean) => {
+  const path = `/api/platform/super-admins/${encodeURIComponent(id)}`
+  return on ? put<void>(path, {}) : del(path)
+}
+
 /** 删掉员工不合适的头像照片，他的头像变回名字缩写（记进操作记录） */
 export const deleteEmployeeAvatar = (id: string) => del(employeePath(id, '/avatar'))
 

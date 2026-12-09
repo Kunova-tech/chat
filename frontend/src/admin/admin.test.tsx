@@ -285,6 +285,37 @@ describe('admin console', () => {
     expect(bodyOf(callsTo(fetchMock, '/u2/superadmin')[0])).toEqual({ superadmin: true })
   })
 
+  it('super admin can make a colleague a super admin, after asking', async () => {
+    const base = backend({ me: me({ platformAdmin: true }), employees: [employee(), employee({ id: 'u1', displayName: 'Boss' })] })
+    const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+      if (url === '/api/platform/super-admins/u2' && init?.method === 'PUT') return { status: 204 }
+      return base(url, init)
+    })
+
+    const panel = await openPanel('Chen Chen')
+    fireEvent.click(within(panel).getByRole('switch', { name: /^超级管理员/, hidden: true }))
+    expect(callsTo(fetchMock, '/super-admins/u2')).toHaveLength(0)
+
+    const dialog = (await screen.findByText('把 Chen Chen 设为超级管理员？')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认设为超级管理员', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, '/super-admins/u2')).toHaveLength(1))
+  })
+
+  it('super admin cannot remove their own super admin', async () => {
+    renderAt(
+      '/admin?tab=employees',
+      backend({ me: me({ platformAdmin: true }), employees: [employee({ id: 'u1', displayName: 'Boss', platformAdmin: true })] }),
+    )
+    const own = await openPanel('Boss')
+    expect(within(own).getByRole('switch', { name: /^超级管理员/, hidden: true })).toBeDisabled()
+  })
+
+  it('company admins do not see the super admin switch', async () => {
+    renderAt('/admin?tab=employees', backend({ employees: [employee()] }))
+    const panel = await openPanel('Chen Chen')
+    expect(within(panel).queryByRole('switch', { name: /^超级管理员/, hidden: true })).not.toBeInTheDocument()
+  })
+
   it('add employee', async () => {
     const created = employee({ id: 'u9', displayName: 'New Hire', email: 'new@example.com', passwordSet: false })
     const base = backend({ employees: [employee()] })

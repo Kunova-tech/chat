@@ -8,6 +8,7 @@ import {
   disable,
   enable,
   sendPasswordLink,
+  setPlatformAdmin,
   setSuperadmin,
   useAdminAction,
   useEmployees,
@@ -85,6 +86,10 @@ export function EmployeesTab() {
         return run(() => setSuperadmin(e.id, true))
       case 'removeAdmin':
         return run(() => setSuperadmin(e.id, false))
+      case 'makePlatformAdmin':
+        return run(() => setPlatformAdmin(e.id, true))
+      case 'removePlatformAdmin':
+        return run(() => setPlatformAdmin(e.id, false))
       case 'deleteAvatar':
         return run(() => deleteEmployeeAvatar(e.id))
       case 'delete':
@@ -107,6 +112,8 @@ export function EmployeesTab() {
     disable: t('admin.employees.disableTitle', { name }),
     makeAdmin: t('admin.employees.makeAdminTitle', { name }),
     removeAdmin: t('admin.employees.removeAdminTitle', { name }),
+    makePlatformAdmin: t('admin.employees.makePlatformAdminTitle', { name }),
+    removePlatformAdmin: t('admin.employees.removePlatformAdminTitle', { name }),
     deleteAvatar: t('admin.employees.deleteAvatarTitle', { name }),
     delete: t('admin.employees.deleteTitle', { name }),
   }
@@ -115,10 +122,12 @@ export function EmployeesTab() {
     disable: t('admin.employees.disableConfirm'),
     makeAdmin: t('admin.employees.makeAdminConfirm'),
     removeAdmin: t('admin.employees.removeAdminConfirm'),
+    makePlatformAdmin: t('admin.employees.makePlatformAdminConfirm'),
+    removePlatformAdmin: t('admin.employees.removePlatformAdminConfirm'),
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
     delete: t('admin.employees.deleteConfirm'),
   }
-  const dangerous = pending && ['disable', 'removeAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
+  const dangerous = pending && ['disable', 'removeAdmin', 'removePlatformAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
   // 删除要先输入他的邮箱（不分大小写）
   const deleteBlocked = pending?.kind === 'delete' && typed.trim().toLowerCase() !== who?.email.toLowerCase()
 
@@ -269,6 +278,7 @@ export function EmployeesTab() {
           key={managing.id}
           employee={managing}
           isMe={managing.id === me.id}
+          canGrantPlatformAdmin={me.platformAdmin === true}
           onClose={() => setManagingId(null)}
           onAsk={(kind) => ask(kind, managing)}
           onChangeEmail={() => {
@@ -307,6 +317,12 @@ export function EmployeesTab() {
         {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
         {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
         {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
+        {pending?.kind === 'makePlatformAdmin' && (
+          <p className="dialog-text">{t('admin.employees.makePlatformAdminBody')}</p>
+        )}
+        {pending?.kind === 'removePlatformAdmin' && (
+          <p className="dialog-text">{t('admin.employees.removePlatformAdminBody')}</p>
+        )}
         {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
         {pending?.kind === 'delete' && (
           <>

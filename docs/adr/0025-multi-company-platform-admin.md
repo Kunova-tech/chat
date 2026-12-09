@@ -29,13 +29,16 @@
   停了就可能没有人能进「公司」页了。停用的公司不能加管理员（409 `company_disabled`）。
 - **超级管理员受保护**：公司管理员不能在管理后台停用、删除、取消管理员、改邮箱一个超级管理员（409 `cannot_target_platform_admin`），
   他自己改自己的邮箱可以。员工列表里多一个「超级管理员」标记（`Employee.platformAdmin`），这些按钮灰掉。
-  要撤掉超级管理员只能改库（见 runbook），界面上没有入口，防止误操作把所有人锁在外面。
+  超级管理员能在管理后台员工的「管理」里把**自己公司**的人设为或取消超级管理员（`PUT` / `DELETE /api/platform/super-admins/{userId}`，
+  记 `grant_platform_admin` / `revoke_platform_admin`）：老板要能自己开公司，不能只靠服务器上的环境变量（2026-12-09 补充）。
+  不能取消自己，所以总有一个能用的超级管理员；别家公司的人他看不到，也设不了。
 - **谁是超级管理员**：V46 把所有人的 `platform_admin` 清掉重新算。启动时 `PLATFORM_ADMIN_EMAIL` 指定：哪里都没有能用的超级管理员时，
   这个邮箱已有账号（任何公司）就设成超级管理员；没有账号就在 kunzz 新建（同时是 kunzz 的管理员，发设密码链接）。
   已经有超级管理员时什么都不做。这也是超级管理员被锁在外面时的恢复办法。开发时 `admin@chat.test` 一直是超级管理员。
   kunzz 没有管理员时照旧把这个邮箱设成 kunzz 的管理员（ADR-0018），两件事分开看。
 - **团队名按公司不重复**：两家公司可以各有一个同名团队。
-- **记录**：`admin_actions` 多了 `create_company`、`disable_company`、`enable_company`、`add_company_admin`，
+- **记录**：`admin_actions` 多了 `create_company`、`disable_company`、`enable_company`、`add_company_admin`、
+  `grant_platform_admin`、`revoke_platform_admin`（后两个记在超级管理员自己的公司下面），
   重发临时密码照旧记 `send_temp_password`，都记在那家公司下面，执行人是超级管理员。
 - **库的变化** `V46__multi_company.sql`：
   - 以前留下的别的公司（不是 kunzz 的，都是测试数据）先停用，要用的话超级管理员在「公司」页恢复。

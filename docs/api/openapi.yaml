@@ -869,6 +869,46 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/platform/super-admins/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [platform]
+      summary: 把自己公司的一个员工设为超级管理员
+      description: |
+        只能是超级管理员自己公司的人；已经是（包括给自己设）什么都不做。记 grant_platform_admin。
+        对方下次拉 /api/me 时 platformAdmin 变成 true（刷新页面后看到「公司」页）。
+      responses:
+        "204": { description: 已设好 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "not_found：不是超级管理员；employee_not_found：没有这个人，或者是别家公司的（写错格式的 id 也是）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "employee_disabled：他停用了，先恢复"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [platform]
+      summary: 取消一个超级管理员
+      description: 只能是自己公司的人，不能取消自己（总留着做这件事的人）。已经不是什么都不做。记 revoke_platform_admin。
+      responses:
+        "204": { description: 已取消 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "not_found：不是超级管理员；employee_not_found：没有这个人，或者是别家公司的"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "cannot_target_self：不能取消自己"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/teams/{teamId}:
     parameters: [{ $ref: "#/components/parameters/TeamId" }]
     get:

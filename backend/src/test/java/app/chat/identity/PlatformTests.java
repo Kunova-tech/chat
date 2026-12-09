@@ -220,6 +220,61 @@ class PlatformTests extends IntegrationTest {
             "add_company_admin", "send_temp_password");
     }
 
+    @Test
+    void superAdminGrantsAndRevokesSuperAdminForOwnColleagues() {
+        var boss = platformAdmin();
+        var email = uniqueEmail("next-boss");
+        var colleague = accounts.employee(email, "Next Boss");
+        var path = "/api/platform/super-admins/" + colleague;
+
+        // 普通员工、公司管理员都调不了（404，看不出接口在不在）
+        assertThat(employee("Plain").put(path, null).status()).isEqualTo(404);
+        assertThat(companyAdmin().put(path, null).status()).isEqualTo(404);
+
+        assertThat(boss.put(path, null).status()).isEqualTo(204);
+        assertThat(boss.put(path, null).status()).isEqualTo(204);
+        var next = signedIn(email);
+        assertThat(next.get("/api/me").json().path("platformAdmin").asBoolean()).isTrue();
+        // 新的超级管理员也能开公司
+        assertThat(next.get("/api/platform/companies").status()).isEqualTo(200);
+
+        assertThat(boss.delete(path).status()).isEqualTo(204);
+        assertThat(next.get("/api/me").json().path("platformAdmin").asBoolean()).isFalse();
+        assertThat(next.get("/api/platform/companies").status()).isEqualTo(404);
+        assertThat(boss.delete(path).status()).isEqualTo(204);
+
+        var kunzz = jdbc.sql("SELECT id FROM companies WHERE code = 'kunzz'").query(UUID.class).single();
+        assertThat(actions(kunzz).stream().filter(a -> a.endsWith("_platform_admin")))
+            .containsSubsequence("grant_platform_admin", "revoke_platform_admin");
+    }
+
+    @Test
+    void superAdminCannotRemoveSelfOrTouchOtherCompaniesOrDisabledPeople() {
+        var boss = platformAdmin();
+        var myId = boss.get("/api/me").json().path("id").asString();
+
+        assertThat(boss.put("/api/platform/super-admins/" + myId, null).status()).isEqualTo(204);
+        var self = boss.delete("/api/platform/super-admins/" + myId);
+        assertThat(self.status()).isEqualTo(409);
+        assertThat(self.code()).isEqualTo("cannot_target_self");
+
+        // 别家公司的人：和不存在的一样
+        var outsider = uniqueEmail("outsider");
+        create(boss, companyName("Elsewhere"), outsider);
+        var outsiderId = jdbc.sql("SELECT id FROM users WHERE email = :e").param("e", outsider).query(UUID.class).single();
+        var other = boss.put("/api/platform/super-admins/" + outsiderId, null);
+        assertThat(other.status()).isEqualTo(404);
+        assertThat(other.code()).isEqualTo("employee_not_found");
+        assertThat(boss.put("/api/platform/super-admins/" + UUID.randomUUID(), null).code()).isEqualTo("employee_not_found");
+        assertThat(boss.put("/api/platform/super-admins/not-a-uuid", null).code()).isEqualTo("employee_not_found");
+
+        var gone = accounts.employee(uniqueEmail("gone"), "Gone");
+        jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", gone).update();
+        var disabled = boss.put("/api/platform/super-admins/" + gone, null);
+        assertThat(disabled.status()).isEqualTo(409);
+        assertThat(disabled.code()).isEqualTo("employee_disabled");
+    }
+
     // ---- 工具 ----
 
     /** kunzz 里一个超级管理员（随机邮箱），返回已登录的客户端。 */
