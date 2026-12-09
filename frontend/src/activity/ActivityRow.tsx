@@ -27,10 +27,17 @@ function KindMark({ kind, emoji }: { kind: ActivityKind; emoji: string | null })
  * 一条动态，像 Teams：头像（带种类标记）右边三行：名字和时间、做了什么（和未读小圆点）、消息开头。
  * 每行各自截断，名字再长也看得到做了什么。没读的字加粗。点一下标已读并打开
  */
-export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where: string | null; mobile: boolean }) {
+export function ActivityRow({ item, also = [], where, mobile }: {
+  item: ActivityItem
+  /** 并进这一行的同类动态（几个人回应了同一条消息） */
+  also?: ActivityItem[]
+  where: string | null
+  mobile: boolean
+}) {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
-  const who = activityWho(item, t)
+  const who = also.length > 0 ? t('activity.andOthers', { name: activityWho(item, t), count: also.length + 1 }) : activityWho(item, t)
+  const read = item.read && also.every((x) => x.read)
   const action = activityAction(item, where, t)
   const detail = activityDetail(
     item,
@@ -47,10 +54,12 @@ export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where
   const [sent, setSent] = useState(false)
 
   const open = () => {
-    if (item.read) return
-    // 先在本地标已读，再告诉服务器；失败了就重新拉，不骗人
-    readLocally(client, item.id)
-    void markActivityRead(item.id).catch(() => client.invalidateQueries({ queryKey: activityKey }))
+    // 先在本地标已读，再告诉服务器；失败了就重新拉，不骗人。合并的几条一起标
+    for (const x of [item, ...also]) {
+      if (x.read) continue
+      readLocally(client, x.id)
+      void markActivityRead(x.id).catch(() => client.invalidateQueries({ queryKey: activityKey }))
+    }
   }
 
   const content = (
@@ -64,22 +73,25 @@ export function ActivityRow({ item, where, mobile }: { item: ActivityItem; where
         <KindMark kind={item.kind} emoji={item.emoji} />
       </span>
       <span className="activity-text">
+        {/* 草图：第一行「林晓 在 官网改版小组 提到了你」和时间，第二行消息开头和未读小圆点 */}
         <span className="activity-line">
-          <span className="activity-who">{who}</span>
+          <span className="activity-headline">
+            <span className="activity-who">{who}</span>{' '}
+            <span className="activity-action">
+              <EmojiText text={action} />
+              <span className="visually-hidden">{read ? '' : `（${t('activity.unread')}）`}</span>
+            </span>
+          </span>
           <span className="activity-time">{time}</span>
         </span>
         <span className="activity-line">
-          <span className="activity-action">
-            <EmojiText text={action} />
-            <span className="visually-hidden">{item.read ? '' : `（${t('activity.unread')}）`}</span>
-          </span>
-          {!item.read && <span className="activity-dot" aria-hidden="true" />}
+          <span className="activity-detail">{detail && <EmojiText text={detail} />}</span>
+          {!read && <span className="activity-dot" aria-hidden="true" />}
         </span>
-        {detail && <span className="activity-detail"><EmojiText text={detail} /></span>}
       </span>
     </>
   )
-  const className = `activity-item${item.read ? '' : ' is-unread'}`
+  const className = `activity-item${read ? '' : ' is-unread'}`
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const body = text.trim()

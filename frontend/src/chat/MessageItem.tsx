@@ -70,15 +70,16 @@ interface BubbleProps {
   post?: boolean
   /** 帖子里展开的回复：不画卡片框 */
   nested?: boolean
+  highlighted?: boolean
 }
 
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department, post, nested } = props
+  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department, post, nested, highlighted } = props
   // 帖子：头像、名字都画出来，自己的也一样
   const side = !mine || post
-  const classes = ['msg', mine && !post && 'is-mine', post && 'is-post', nested && 'is-nested', grouped && 'is-grouped',
+  const classes = ['msg', mine && !post && 'is-mine', post && 'is-post', nested && 'is-nested', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
     mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active']
   return (
@@ -309,6 +310,8 @@ interface ItemProps {
   thread?: { replies: Message[]; open: boolean; onToggle: () => void; body: ReactNode }
   /** 画在帖子里面的回复：不再显示引用（就在原帖下面） */
   nested?: boolean
+  /** 一直标着（从「动态」点开的那条） */
+  highlighted?: boolean
   /** 这条消息下面要画的已读回执（MessageList 算好的） */
   receipt?: Receipt
 }
@@ -324,6 +327,7 @@ export function MessageItem({
   receipt,
   thread,
   nested = false,
+  highlighted = false,
 }: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
@@ -478,6 +482,7 @@ export function MessageItem({
         grouped={grouped && !post}
         post={post}
         nested={nested}
+        highlighted={highlighted}
         author={author}
         authorId={m.senderId}
         authorAvatar={avatarOf(members, m.senderId)}

@@ -10,7 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,7 +27,9 @@ class ActivityService {
     private static final int BATCH = 100;
     static final int KEEP_PER_USER = 500;
     static final Duration KEEP_FOR = Duration.ofDays(30);
-    static final Set<String> FILTERS = Set.of("all", "unread", "mentions");
+    /** 筛选：全部、没读的，其他每个只看一种动态（@我、回应、日程邀请、被加进团队） */
+    static final Map<String, String> KIND_FILTERS = Map.of(
+        "mentions", "mention", "reactions", "reaction", "invites", "calendar_invite", "teams", "team_added");
 
     private final ActivityRepository repository;
     private final ActivityResolver resolver;
@@ -44,14 +46,15 @@ class ActivityService {
     @Transactional(readOnly = true)
     ActivityPage list(UUID userId, String filter, String before) {
         var effective = filter == null || filter.isBlank() ? "all" : filter;
-        if (!FILTERS.contains(effective)) {
-            throw ApiException.invalidField("filter", "invalid", "filter must be all, unread or mentions");
+        if (!effective.equals("all") && !effective.equals("unread") && !KIND_FILTERS.containsKey(effective)) {
+            throw ApiException.invalidField("filter", "invalid", "filter must be all, unread, mentions, reactions, invites or teams");
         }
+        var kind = KIND_FILTERS.get(effective);
         var cursor = Cursor.decode(before);
         var items = new ArrayList<ActivityDtos.ActivityView>();
         Cursor next = null;
         while (items.size() < PAGE_SIZE) {
-            var rows = repository.page(userId, "unread".equals(effective), "mentions".equals(effective), cursor, BATCH);
+            var rows = repository.page(userId, "unread".equals(effective), kind, cursor, BATCH);
             if (rows.isEmpty()) {
                 break;
             }

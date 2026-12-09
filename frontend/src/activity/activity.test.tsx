@@ -150,14 +150,15 @@ describe('activity', () => {
     const list = await screen.findByRole('list', { name: '动态列表' })
     const rows = within(list).getAllByRole('link')
     expect(rows).toHaveLength(5)
-    // 名字单独一行，下面一行是做了什么（动词在前、地点在后），再下面是消息开头
+    // 第一行「谁 在哪 做了什么」（2026-12 改版草图），下面一行是消息开头
     const line = (row: HTMLElement, cls: string) => row.querySelector(`.${cls}`)
     expect(line(rows[0], 'activity-who')).toHaveTextContent('王芳')
-    expect(line(rows[0], 'activity-action')).toHaveTextContent('@了你 · #常规')
+    expect(line(rows[0], 'activity-action')).toHaveTextContent('在 # 常规 提到了你')
+    expect(line(rows[0], 'activity-headline')).toHaveTextContent('王芳 在 # 常规 提到了你')
     expect(line(rows[0], 'activity-detail')).toHaveTextContent('看一下设计稿')
     expect(line(rows[1], 'activity-action')).toHaveTextContent('回复了你')
     expect(rows[1]).toHaveTextContent('同意')
-    expect(seenText(line(rows[2], 'activity-action'))).toContain('对你的消息点了 👍')
+    expect(seenText(line(rows[2], 'activity-action'))).toContain('回应了你的消息 👍')
     expect(rows[2]).toHaveTextContent('这条消息已撤回')
     expect(line(rows[3], 'activity-action')).toHaveTextContent('邀请你参加「周会」')
     expect(line(rows[4], 'activity-who')).toHaveTextContent('研发部')
@@ -205,15 +206,18 @@ describe('activity', () => {
     expect(await screen.findByText('和你有关的事会出现在这里')).toBeInTheDocument()
   })
 
-  it('filtersAskTheServerForUnreadAndMentions', async () => {
+  // 2026-12 改版：筛选是「全部 / @我 N / 回应 / 日程邀请 / 团队」，每个都问服务器
+  it('filtersAskTheServerForEachKind', async () => {
     const { handler, state } = backend([mention, reply, invite])
     renderAt('/activity', handler)
     await screen.findByRole('list', { name: '动态列表' })
+    const filters = screen.getByRole('group', { name: '筛选动态' })
+    expect(within(filters).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['全部', '@我', '回应', '日程邀请', '团队'])
+    // @我 后面是没看的 @ 数
+    expect(within(filters).getByRole('button', { name: '@我' })).toHaveTextContent('@我 1')
 
-    fireEvent.click(screen.getByRole('button', { name: '未读' }))
-    await waitFor(() => expect(state.urls.some((u) => u.includes('filter=unread'))).toBe(true))
-    await waitFor(() => expect(within(screen.getByRole('list', { name: '动态列表' })).getAllByRole('link')).toHaveLength(2))
-    expect(screen.queryByText('同意')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '日程邀请' }))
+    await waitFor(() => expect(state.urls.some((u) => u.includes('filter=invites'))).toBe(true))
 
     fireEvent.click(screen.getByRole('button', { name: '@我' }))
     await waitFor(() => expect(state.urls.some((u) => u.includes('filter=mentions'))).toBe(true))
@@ -230,14 +234,26 @@ describe('activity', () => {
     // 会话页打开后会把地址里的 m、seq 去掉，所以边走边记
     const visited: string[] = []
     router.subscribe((state) => visited.push(state.location.pathname + state.location.search))
-    fireEvent.click(await screen.findByRole('link', { name: /@了你/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /提到了你/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/activity/t/t1/c/c1'))
     expect(visited[0]).toBe('/activity/t/t1/c/c1?m=m1&seq=7')
     await waitFor(() => expect(state.reads).toEqual(['a1']))
     // 未读数从 2 变成 1，列表里这条不再加粗；左栏还在（右边是会话）
     await waitFor(() => expect(badge).toHaveTextContent('1'))
     expect(screen.getByRole('link', { name: /邀请你参加/ })).toHaveClass('is-unread')
-    expect(screen.getByRole('link', { name: /@了你/ })).not.toHaveClass('is-unread')
+    expect(screen.getByRole('link', { name: /提到了你/ })).not.toHaveClass('is-unread')
+  })
+
+  it('severalReactionsToOneMessageShowAsOneRowAndOpeningItReadsThemAll', async () => {
+    const second = { ...reaction, id: 'a6', actor: { ...reaction.actor!, id: 'u9', displayName: '李娜' } }
+    const { handler, state } = backend([reaction, second])
+    renderAt('/activity', handler)
+    const list = await screen.findByRole('list', { name: '动态列表' })
+    const rows = within(list).getAllByRole('link')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].querySelector('.activity-who')).toHaveTextContent('等 2 人')
+    fireEvent.click(rows[0])
+    await waitFor(() => expect([...state.reads].sort()).toEqual(['a3', 'a6']))
   })
 
   it('calendarInvitesOpenTheEventAndTeamsOpenTheTeam', async () => {
@@ -248,17 +264,16 @@ describe('activity', () => {
     expect(router.state.location.search).toBe('?event=e1')
   })
 
-  it('markAllReadFromTheMenuClearsTheBadge', async () => {
+  it('markAllReadNextToTheTitleClearsTheBadge', async () => {
     const { handler, state } = backend([mention, invite])
     renderAt('/activity', handler)
     const badge = await railBadge()
     await waitFor(() => expect(badge).toHaveTextContent('2'))
 
-    fireEvent.click(await screen.findByRole('button', { name: '动态的更多操作' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: '全部标为已读' }))
+    fireEvent.click(await screen.findByRole('button', { name: '全部标为已读' }))
     await waitFor(() => expect(state.readAll).toBe(1))
     await waitFor(() => expect(within(badge).queryByTestId('rail-badge')).not.toBeInTheDocument())
-    expect(screen.getByRole('link', { name: /@了你/ })).not.toHaveClass('is-unread')
+    expect(screen.getByRole('link', { name: /提到了你/ })).not.toHaveClass('is-unread')
   })
 
   it('aNewItemOverTheWebSocketPrependsAndBumpsTheUnreadCount', async () => {
@@ -273,7 +288,7 @@ describe('activity', () => {
     })
     await waitFor(() => expect(badge).toHaveTextContent('1'))
     const rows = within(screen.getByRole('list', { name: '动态列表' })).getAllByRole('link')
-    expect(rows[0]).toHaveTextContent('@了你')
+    expect(rows[0]).toHaveTextContent('提到了你')
     expect(rows).toHaveLength(2)
 
     // 同一条又来一次（没读的换了内容）：不重复、不再加一
@@ -288,7 +303,7 @@ describe('activity', () => {
       handle(client, 'u1', { type: 'activity.read', conversationId: null, seq: null, occurredAt: '', data: { ids: ['a1'], unreadCount: 0 } })
     })
     await waitFor(() => expect(within(badge).queryByTestId('rail-badge')).not.toBeInTheDocument())
-    expect(screen.getByRole('link', { name: /@了你/ })).not.toHaveClass('is-unread')
+    expect(screen.getByRole('link', { name: /提到了你/ })).not.toHaveClass('is-unread')
   })
 
   it('theMobileTabBarHasActivityFirstWithTheBadgeAndBackComesBack', async () => {
@@ -304,7 +319,7 @@ describe('activity', () => {
     expect(within(nav).getByRole('link', { name: '动态 条未读' })).toHaveAttribute('aria-current', 'page')
 
     // 一整页列表；点一条进会话，整屏，返回回到动态
-    fireEvent.click(await screen.findByRole('link', { name: /@了你/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /提到了你/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/activity/t/t1/c/c1'))
     const back = await screen.findByRole('link', { name: '返回' })
     expect(back).toHaveAttribute('href', '/activity')

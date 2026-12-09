@@ -76,20 +76,23 @@ class ActivityRepository {
             .query(ActivityRepository::map).optional();
     }
 
-    /** 新的在前。cursor 是上一页最后一条（不含），为 null 从头开始。 */
-    List<Row> page(UUID userId, boolean unreadOnly, boolean mentionsOnly, Cursor cursor, int limit) {
+    /** 新的在前。kind 不为 null 时只要这一种。cursor 是上一页最后一条（不含），为 null 从头开始。 */
+    List<Row> page(UUID userId, boolean unreadOnly, String kind, Cursor cursor, int limit) {
         var sql = new StringBuilder("SELECT " + COLUMNS + " FROM activity_items WHERE user_id = :user");
         if (unreadOnly) {
             sql.append(" AND read_at IS NULL");
         }
-        if (mentionsOnly) {
-            sql.append(" AND kind = 'mention'");
+        if (kind != null) {
+            sql.append(" AND kind = :kind");
         }
         if (cursor != null) {
             sql.append(" AND (created_at, id) < (:at, :id)");
         }
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT :limit");
         var spec = jdbc.sql(sql.toString()).param("user", userId).param("limit", limit);
+        if (kind != null) {
+            spec = spec.param("kind", kind);
+        }
         if (cursor != null) {
             spec = spec.param("at", ts(cursor.at())).param("id", cursor.id());
         }

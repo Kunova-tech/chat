@@ -165,6 +165,11 @@ class ActivityFlowTests extends IntegrationTest {
         var annItems = list(t.ann());
         assertThat(annItems).hasSize(2);
         assertThat(annItems.getFirst().path("kind").asString()).isEqualTo("reaction");
+        // 筛选「回应」只有这两条；「日程邀请」「团队」里没有它们（2026-12 改版的筛选）
+        assertThat(items(t.ann(), "?filter=reactions").path("items")).hasSize(2);
+        assertThat(items(t.ann(), "?filter=invites").path("items")).isEmpty();
+        items(t.ann(), "?filter=teams").path("items")
+            .forEach(i -> assertThat(i.path("kind").asString()).isEqualTo("team_added"));
         assertThat(annItems.getFirst().path("emoji").asString()).isEqualTo("🎉");
         assertThat(annItems.getFirst().path("message").path("preview").asString()).isEqualTo("发布了");
         assertThat(unread(t.ann())).isEqualTo(2);

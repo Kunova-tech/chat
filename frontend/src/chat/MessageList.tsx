@@ -43,9 +43,11 @@ interface Props {
   members: MemberMap
   /** 我能在这里发消息（公告模式下的成员不能）：不能时消息上没有「回复」 */
   canPost?: boolean
+  /** 一直标着的那条（从「动态」点开的消息） */
+  highlightId?: string
 }
 
-export function MessageList({ conversation: c, title, members, canPost = true }: Props) {
+export function MessageList({ conversation: c, title, members, canPost = true, highlightId }: Props) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
@@ -290,6 +292,7 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
         canReply={canPost}
         receipt={receipts.get(m.id)}
         nested={nested}
+        highlighted={m.id === highlightId}
         thread={
           replies && !nested
             ? {

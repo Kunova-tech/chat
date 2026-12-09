@@ -2514,7 +2514,7 @@ paths:
       summary: 我的动态，新的在前，一页 30 条。nextCursor 为空就是没有更多了
       parameters:
         - { name: before, in: query, required: false, schema: { type: string }, description: 上一页返回的 nextCursor }
-        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions], default: all }, description: 全部 / 只看未读 / 只看 @我 }
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions, reactions, invites, teams], default: all }, description: 全部 / 只看未读 / 只看 @我 / 回应 / 日程邀请 / 被加进团队 }
       responses:
         "200":
           description: OK

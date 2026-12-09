@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from 
 import { api, post } from './client'
 
 export type ActivityKind = 'mention' | 'reply' | 'reaction' | 'calendar_invite' | 'team_added'
-export type ActivityFilter = 'all' | 'unread' | 'mentions'
+export type ActivityFilter = 'all' | 'unread' | 'mentions' | 'reactions' | 'invites' | 'teams'
 
 export interface ActivityItem {
   id: string

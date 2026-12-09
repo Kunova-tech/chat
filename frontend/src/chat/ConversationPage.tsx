@@ -48,7 +48,9 @@ import { addFiles } from './attachmentDrafts'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
-import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
+import { conversationTitle, displayName, othersIn, partnerInactive, usePeopleMap } from './names'
+import { useMessageStore } from './messageStore'
+import { useReplyDraft } from './replyDraft'
 import { presenceLabel } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
@@ -144,11 +146,25 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           : `/t/${c.teamId}`
   // 点标题能打开什么：私聊对方的资料，小群群信息，频道「管理频道」；话题只有能管它的人能点（改名、图标）
   const infoFor = c.type === 'dm' ? others[0] : isTopic && !manage ? undefined : c.id
+  // 电脑上从「动态」点开（草图）：头部只有「打开会话」，那条消息一直标着，输入框直接回复它
+  const activityView = fromActivity && !mobile
+  const realPath = c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
   // 右边的详情面板（电脑上）：开着还是收着存在这台设备上
-  const detailsOpen = useDetailsOpen() && !mobile
+  const detailsOpen = useDetailsOpen() && !mobile && !activityView
   // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
   const [params, setParams] = useSearchParams()
-  const tab = tabOf(params.get('tab'))
+  const tab = activityView ? 'messages' : tabOf(params.get('tab'))
+  // 动态点开的是哪条（?m= 跳过去以后会从地址里去掉，这里记住）
+  const linked = params.get('m')
+  const [activityTarget, setActivityTarget] = useState<string | null>(linked)
+  if (linked && linked !== activityTarget) setActivityTarget(linked)
+  const targetMessage = useMessageStore((s) =>
+    activityView && activityTarget ? s.byConversation[c.id]?.messages.find((m) => m.id === activityTarget) : undefined,
+  )
+  const replyTo = targetMessage && targetMessage.senderId !== me.id && targetMessage.deletedAt === null ? targetMessage : undefined
+  useEffect(() => {
+    if (replyTo && !useReplyDraft.getState().byConversation[c.id]) useReplyDraft.getState().set(c.id, replyTo)
+  }, [replyTo, c.id])
   const setTab = (next: ConvoTab) =>
     setParams((p) => {
       const copy = new URLSearchParams(p)
@@ -262,7 +278,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
                 `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`}
           </p>}
         </div>
-        {!mobile && !isTopic && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
+        {!mobile && !isTopic && !activityView && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
+        {activityView ? (
+          <Link to={realPath} className="btn btn-primary btn-small convo-open-full">
+            {t('activity.openConversation')}
+          </Link>
+        ) : (
         <ConversationActions
           conversation={c}
           title={title}
@@ -272,7 +293,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canManage={manage}
           onManage={openChannelPage}
         />
-        {!mobile && (
+        )}
+        {!mobile && !activityView && (
           <button
             type="button"
             className={`icon-button icon-button-small convo-details-toggle${detailsOpen ? ' is-on' : ''}`}
@@ -293,7 +315,13 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       ) : (
         <>
           <PinnedBanner conversationId={c.id} members={members} />
-          <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
+          <MessageList
+            conversation={c}
+            title={title}
+            members={members}
+            canPost={!announcementOnly}
+            highlightId={activityView ? (activityTarget ?? undefined) : undefined}
+          />
         </>
       )}
       {tab !== 'messages' && !mobile ? null : inactive ? (
@@ -310,7 +338,11 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <Composer
           conversation={c}
           members={members}
-          placeholder={t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })}
+          placeholder={
+            replyTo
+              ? t('activity.replyTo', { name: displayName(members, replyTo.senderId, t) })
+              : t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })
+          }
         />
       )}
     </div>
