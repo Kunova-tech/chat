@@ -9,7 +9,7 @@ import { AttachmentList } from './Attachments'
 import { IMAGE_MARK, plainText } from './inlineImages'
 import { flashMessage } from './flash'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ReplyIcon } from '../ui/icons'
+import { PencilIcon, ReplyIcon } from '../ui/icons'
 import { EditHistoryDialog } from './EditHistoryDialog'
 import { startEdit, useEditDraft } from './editDraft'
 import { editedTime, fullTime, mentionTokens, time, type Token } from './messageFormat'
@@ -385,7 +385,6 @@ export function MessageItem({
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
-  const editedLabel = m.editedAt ?t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : ''
 
   const below = (
     <>
@@ -394,20 +393,23 @@ export function MessageItem({
         <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
       )}
       {error ? <ErrorNotice error={error} /> : null}
-      {/* 气泡下面一行小字：「已编辑 · 已发送」。悬停看编辑时间，点「已编辑」看编辑记录；手机没有悬停，长按的面板顶部也写着 */}
+      {/* 气泡下面一行小字：「✎ 编辑于 09:18 · 已发送」，编辑时间直接写出来，点它看编辑记录 */}
       {m.editedAt ? (
         <div className="msg-foot">
           <button
             type="button"
             className="msg-edited"
-            title={editedLabel}
+            title={t('chat.editHistoryLink')}
             aria-label={t('chat.editHistoryOpen', { time: editedTime(m.editedAt, i18n.language) })}
             onClick={(e) => {
               e.stopPropagation()
               setHistory('open')
             }}
           >
-            <time dateTime={m.editedAt}>{t('chat.edited')}</time>
+            <PencilIcon width={11} height={11} aria-hidden />
+            <time dateTime={m.editedAt}>
+              {t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language, undefined, true) })}
+            </time>
           </button>
           {receipt && <ReceiptLine receipt={receipt} members={members} />}
         </div>

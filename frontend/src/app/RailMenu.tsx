@@ -7,14 +7,14 @@ import type { Lang } from '../i18n'
 import { ConvoMenu, type ConvoMenuItem } from '../chat/ConvoMenu'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { Avatar } from '../ui/Avatar'
-import { BellIcon, ChevronRightIcon, LogOutIcon, ShieldIcon } from '../ui/icons'
+import { ChevronRightIcon, LogOutIcon, SettingsIcon, ShieldIcon } from '../ui/icons'
 import { LANGS, useChooseLanguage } from '../ui/usePreferences'
 
 const THEMES: Theme[] = ['system', 'dark', 'light']
 
 /**
  * 电脑版左边栏最下面的头像：点开一个菜单（和手机的头像菜单一样）。
- * 名片（进个人资料）、通知和免打扰、深浅色三选一、语言、退出登录
+ * 名片（进个人资料）、设置（通知、免打扰、关于）、深浅色三选一、语言、退出登录
  */
 export function RailMe() {
   const { t, i18n } = useTranslation()
@@ -51,11 +51,12 @@ export function RailMe() {
       ),
       onSelect: () => navigate('/profile'),
     },
+    // 通知、免打扰、关于都在「设置」页里（顶部分页切换），菜单里只放一个入口
     {
-      key: 'notifications',
-      label: t('mobile.me.notifications'),
-      icon: <BellIcon />,
-      onSelect: () => navigate('/profile#notifications'),
+      key: 'settings',
+      label: t('settings.title'),
+      icon: <SettingsIcon />,
+      onSelect: () => navigate('/settings/notifications'),
     },
     // 管理后台从竖栏挪到这里，只有管理员有
     ...(me.role === 'superadmin'

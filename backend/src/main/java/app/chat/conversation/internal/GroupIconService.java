@@ -1,6 +1,7 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.ChannelEvents;
+import app.chat.team.TeamEvents;
 import app.chat.conversation.internal.ConversationDtos.IconChanged;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
@@ -27,9 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 小群图标：任何成员都能换、能删，成员才能看。规矩和头像照片一样：只认 JPEG 和 PNG（看文件头），
- * 重新编码成 256×256 的 JPEG，不带任何元数据；换了、删了在事务提交后才删旧文件。
- * 只有小群（group）有图标：私聊、频道 400 not_a_group；不是成员 404（ADR-0010）。
+ * 小群、频道、话题的图片图标：成员才能看。小群里成员能换、能删（群锁定了只有群主和管理员）；
+ * 频道和话题只有能管它的人能换、能删（频道的建立人、负责人；话题再加上开话题的人），别人 403。
+ * 规矩和头像照片一样：只认 JPEG 和 PNG（看文件头），重新编码成 256×256 的 JPEG，不带任何元数据；换了、删了在事务提交后才删旧文件。
+ * 私聊没有图标：400 not_a_group；不是成员 404（ADR-0010）。频道、话题、团队删掉时图标文件跟着删。
  * 日志只记会话 id 和大小，不记文件名和图片内容。
  */
 @Service
@@ -99,7 +101,7 @@ class GroupIconService {
 
     /** 打开群现在的图标。不是成员 404；版本不是现在的、没有图标、写错格式：404 icon_not_found。 */
     InputStream open(UUID conversationId, UUID userId, String version) {
-        requireGroup(conversationId, userId);
+        requireIconHolder(conversationId, userId);
         var key = rows.iconKey(conversationId);
         if (!VERSION.matcher(version).matches() || !version.equals(GroupIconStorage.version(key))) {
             throw notFound();
@@ -116,24 +118,45 @@ class GroupIconService {
 
     // ---- 内部 ----
 
-    /** 不是成员 404；不是小群 400 not_a_group。 */
-    private ConversationRepository.ConversationRow requireGroup(UUID conversationId, UUID userId) {
+    /** 不是成员 404；私聊 400 not_a_group（小群、频道、话题才有图标）。 */
+    private ConversationRepository.ConversationRow requireIconHolder(UUID conversationId, UUID userId) {
         var row = conversations.requireMember(conversationId, userId);
-        if (!"group".equals(row.type())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_group", "Only group chats have an icon");
+        if (!"group".equals(row.type()) && !row.isChannel()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_group", "Only groups, channels and topics have an icon");
         }
         return row;
     }
 
-    /** 换、删图标：群锁定了只有群主和管理员能做（403）。 */
+    /** 换、删图标：小群锁定了只有群主和管理员；频道、话题只有能管它的人（403）。 */
     private void requireIconEditor(UUID conversationId, UUID userId) {
-        ConversationService.requireGroupEditor(requireGroup(conversationId, userId), userId);
+        var row = requireIconHolder(conversationId, userId);
+        if (row.isChannel()) {
+            conversations.requireChannelManager(row, userId);
+        } else {
+            ConversationService.requireGroupEditor(row, userId);
+        }
     }
 
     /** 群解散：图标文件在事务提交后删掉。 */
     @EventListener
     void on(ChannelEvents.ChatDeleted event) {
-        var key = rows.iconKey(event.conversationId());
+        deleteIconOf(event.conversationId());
+    }
+
+    /** 频道、话题删掉（删频道时它的话题各发一个）：图标文件在事务提交后删掉。 */
+    @EventListener
+    void on(ChannelEvents.ChannelDeleted event) {
+        deleteIconOf(event.conversationId());
+    }
+
+    /** 团队马上要删（频道还在库里）：所有频道、话题的图标文件在事务提交后删掉。 */
+    @EventListener
+    void on(TeamEvents.TeamDeleted event) {
+        rows.iconKeysOfTeam(event.teamId()).forEach(this::deleteAfterCommit);
+    }
+
+    private void deleteIconOf(UUID conversationId) {
+        var key = rows.iconKey(conversationId);
         if (key != null) {
             deleteAfterCommit(key);
         }

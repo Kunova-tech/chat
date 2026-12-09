@@ -314,13 +314,13 @@ class MessageService {
                 conversations.requireChannelManager(found, userId);
                 messages.lockConversation(conversationId);
                 var current = conversations.requireMember(conversationId, userId);
-                // 话题只有名字、图标、关闭；频道没有图标、关闭（话题的说明、公告模式跟着频道）
+                // 话题只有名字、图标、关闭；频道没有关闭（话题的说明、公告模式跟着频道）。频道和话题都能有表情图标
                 if (current.isTopic() && (settings.hasTopic() || settings.postPolicy() != null
                     || settings.topicPolicy() != null)) {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Topics only have a name and an icon");
                 }
-                if (!current.isTopic() && (settings.hasIcon() || settings.closed() != null)) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_topic", "Only topics have an icon or can be closed");
+                if (!current.isTopic() && settings.closed() != null) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_topic", "Only topics can be closed");
                 }
                 var changes = new ArrayList<SystemEvent>();
                 boolean quiet = false;

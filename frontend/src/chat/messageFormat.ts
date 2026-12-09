@@ -17,13 +17,14 @@ export function fullTime(iso: string, lang: string) {
  * 编辑时间，按本地时区：今天 →「今天 20:25」，昨天 →「昨天 20:25」，今年 →「12月8日 20:25」，更早带年份。
  * 英文同理：today / yesterday / Dec 8 / Dec 8, 2025。
  */
-export function editedTime(iso: string, lang: string, now = new Date()) {
+export function editedTime(iso: string, lang: string, now = new Date(), short = false) {
   const en = lang === 'en'
   const d = new Date(iso)
   const clock = time(iso, lang)
   const sameDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  if (sameDay(d, now)) return `${en ? 'today' : '今天'} ${clock}`
+  // short：气泡下面那行小字里，今天的只写钟点（「编辑于 09:18」）
+  if (sameDay(d, now)) return short ? clock : `${en ? 'today' : '今天'} ${clock}`
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   if (sameDay(d, yesterday)) return `${en ? 'yesterday' : '昨天'} ${clock}`
   const date = new Intl.DateTimeFormat(en ? 'en' : 'zh-CN', {

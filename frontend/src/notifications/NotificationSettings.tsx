@@ -18,11 +18,10 @@ const settingsKey = ['notifications', 'settings'] as const
 /** 这台设备的时区，比如 Asia/Shanghai。免打扰按它算 */
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-/** 个人资料里的「通知」：这台设备开关推送，以及免打扰时段（跟着账号走） */
+/** 「设置 → 通知」（/settings/notifications）：这台设备开关推送；桌面版、安卓 App 里是外壳自己的通知设置 */
 export function NotificationSettings() {
   const { t } = useTranslation()
   return (
-    // id：电脑上 /profile#notifications 滚到这里
     <section className="profile-section" id="notifications" aria-labelledby="notifications-title">
       <h2 className="profile-section-title" id="notifications-title">
         {t('notifications.title')}
@@ -30,6 +29,19 @@ export function NotificationSettings() {
       <p className="field-hint">{t('notifications.lead')}</p>
       {isDesktopApp ? <DesktopSettings /> : isNativeApp ? <NativePushSettings /> : <DevicePush />}
       <DesktopDownloadHint />
+    </section>
+  )
+}
+
+/** 「设置 → 免打扰」（/settings/quiet）：哪些时间不弹通知。跟着账号走，和这台设备开没开推送无关 */
+export function QuietHoursSettings() {
+  const { t } = useTranslation()
+  return (
+    <section className="profile-section" id="quiet" aria-labelledby="quiet-title">
+      <h2 className="profile-section-title" id="quiet-title">
+        {t('notifications.quiet')}
+      </h2>
+      <p className="field-hint">{t('notifications.quietLead')}</p>
       <QuietHours />
     </section>
   )
@@ -222,9 +234,6 @@ function QuietHours() {
 
   return (
     <div className="notify-quiet">
-      <p className="field-label">{t('notifications.quiet')}</p>
-      <p className="field-hint">{t('notifications.quietLead')}</p>
-
       <div className="quiet-block">
         <Switch
           checked={form.quietEnabled}

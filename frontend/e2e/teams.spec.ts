@@ -41,7 +41,7 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await expect(addToTeam).toBeHidden()
   await expect(admin.page.getByText(nameL)).toBeVisible()
 
-  // 进「综合」：⋯ → 管理频道 → 添加成员，选另一个人（他不在团队，会一起加进来）。加好回到成员名单
+  // 进「综合」：⋯ → 管理频道。页面上「添加到团队」直接列出还不在团队的同事，搜到另一个人点「添加」（他一起进团队），马上出现在成员名单里
   await admin.page.goto(`/t/${teamId}`)
   await admin.page.getByRole('link', { name: /综合/ }).click()
   await expect(admin.page.getByRole('heading', { name: '综合', level: 1 })).toBeVisible()
@@ -49,14 +49,16 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await admin.page.getByRole('menuitem', { name: '管理频道' }).click()
   await expect(admin.page.getByRole('heading', { name: '管理「综合」', level: 1 })).toBeVisible()
   const members = admin.page.getByRole('region', { name: /^成员（/ })
-  await members.getByRole('button', { name: '添加成员' }).click()
-  const add = admin.page.getByRole('dialog', { name: '添加成员' })
+  const add = admin.page.getByRole('region', { name: '添加到团队' })
+  // 已经在团队的负责人那位不在可以添加的名单里
+  await add.getByLabel('搜索同事（名字或邮箱）').fill(nameL)
+  await expect(add.getByRole('button', { name: `把 ${nameL} 加进团队` })).toHaveCount(0)
   await add.getByLabel('搜索同事（名字或邮箱）').fill(nameM)
-  await add.getByRole('button', { name: new RegExp(`${escape(nameM)}.*不在团队`) }).click()
   await shot(admin.page, 'add-to-general')
-  await add.getByRole('button', { name: '添加 1 人' }).click()
-  await expect(add).toBeHidden()
+  await add.getByRole('button', { name: `把 ${nameM} 加进团队` }).click()
   await expect(members.getByText(nameM)).toBeVisible()
+  await expect(add.getByRole('button', { name: `把 ${nameM} 加进团队` })).toHaveCount(0)
+  await add.getByLabel('搜索同事（名字或邮箱）').fill('')
   await shot(admin.page, 'manage-channel')
 
   // 回到管理团队：两个人都在，把一个人设为负责人
