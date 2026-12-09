@@ -28,9 +28,14 @@ test('rename a group and open a member profile card', async ({ browser, request 
   // 乙打开小群（没起名，标题是成员名字连起来），点标题改名
   await b.page.locator('.convo-item', { hasText: nameA }).click()
   await b.page.locator('.convo-title-button').click()
-  const info = b.page.getByRole('dialog', { name: '群信息' })
+  // 群信息是整页（/chat/c/:id/info），存好留在页上，大图标下面的群名跟着变；左上角返回回到聊天
+  await expect(b.page).toHaveURL(/\/chat\/c\/[^/]+\/info$/)
+  const info = b.page.locator('.group-info-page')
   await info.getByLabel('群名').fill('项目组')
   await info.getByRole('button', { name: '保存' }).click()
+  await expect(info.getByRole('button', { name: '保存' })).toBeDisabled()
+  await expect(info.getByRole('heading', { name: '项目组', level: 2 })).toBeVisible()
+  await info.getByRole('link', { name: '返回' }).click()
   await expect(info).toBeHidden()
   await expect(b.page.getByRole('heading', { name: '项目组', level: 1 })).toBeVisible()
   await expect(b.page.locator('.msg-system', { hasText: '你 把群名改成了 项目组' })).toBeVisible()
@@ -42,7 +47,7 @@ test('rename a group and open a member profile card', async ({ browser, request 
 
   // 甲点标题 → 群信息里点丙 → 资料卡「发消息」→ 进入和丙的私聊
   await a.page.locator('.convo-title-button').click()
-  const infoA = a.page.getByRole('dialog', { name: '群信息' })
+  const infoA = a.page.locator('.group-info-page')
   await infoA.getByRole('button', { name: nameC, exact: true }).click()
   const card = a.page.getByRole('dialog', { name: '资料' })
   await expect(card).toContainText(userC.email)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { deleteGroupIcon, uploadGroupIcon } from '../api/chats'
@@ -9,11 +9,15 @@ import { ACCEPT, MAX_BYTES, OUT, VIEW, decode, paint, uploadError, type Crop } f
 import { minZoom } from '../profile/cropSquare'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { CameraIcon } from '../ui/icons'
 import { ConversationAvatar } from './ConversationAvatar'
 import type { MemberMap } from './names'
 
+/** 群信息页顶部的大图标 */
+const HERO_SIZE = 96
+
 /**
- * 群信息最上面的群图标：当前的图标（没有就是成员头像拼的）、「更换图标」和「移除」。
+ * 群信息页最上面居中的一块：大群图标（没有就是成员头像拼的），下面群名和人数（children），再下面「更换图标」和「移除」。
  * 选好图片后和个人头像一样在弹窗里拖动、缩放选一个正方形，浏览器裁成 512×512 JPEG 再上传。
  * 换好、移除后马上改缓存里的会话；其他成员和自己的其他设备靠 conversation.icon 推送
  */
@@ -23,6 +27,7 @@ export function GroupIconEditor({
   meId,
   title,
   readOnly = false,
+  children,
 }: {
   conversation: Conversation
   members: MemberMap
@@ -30,19 +35,24 @@ export function GroupIconEditor({
   title: string
   /** 群锁定了、自己不是群主或管理员：只显示图标，不能换 */
   readOnly?: boolean
+  /** 放在大图标和「更换图标」按钮之间（群信息页的群名和人数） */
+  children?: ReactNode
 }) {
   const { t } = useTranslation()
   if (readOnly) {
     return (
-      <div className="group-icon-editor">
-        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={64} />
-        <div className="group-icon-text">
-          <p className="field-hint">{t('chat.groupLockedHint')}</p>
-        </div>
+      <div className="group-hero">
+        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={HERO_SIZE} />
+        {children}
+        <p className="field-hint group-hero-note">{t('chat.groupLockedHint')}</p>
       </div>
     )
   }
-  return <GroupIconEditable conversation={c} members={members} meId={meId} title={title} />
+  return (
+    <GroupIconEditable conversation={c} members={members} meId={meId} title={title}>
+      {children}
+    </GroupIconEditable>
+  )
 }
 
 function GroupIconEditable({
@@ -50,11 +60,13 @@ function GroupIconEditable({
   members,
   meId,
   title,
+  children,
 }: {
   conversation: Conversation
   members: MemberMap
   meId: string
   title: string
+  children?: ReactNode
 }) {
   const { t } = useTranslation()
   const client = useQueryClient()
@@ -138,31 +150,33 @@ function GroupIconEditable({
   }
 
   return (
-    <div className="group-icon-editor">
-      {/* 点图标也能换；给鼠标用，读屏软件和键盘用旁边的按钮，免得同一个操作读两遍 */}
+    <div className="group-hero">
+      {/* 点图标也能换（右下角小相机提示）；给鼠标用，读屏软件和键盘用下面的按钮，免得同一个操作读两遍 */}
       <button
         type="button"
-        className="avatar-pick"
+        className="avatar-pick group-hero-pick"
         tabIndex={-1}
         aria-hidden="true"
+        title={t('chat.groupIconHint')}
         onClick={() => input.current?.click()}
       >
-        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={64} />
+        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={HERO_SIZE} />
+        <span className="group-hero-camera">
+          <CameraIcon width={16} height={16} />
+        </span>
       </button>
-      <div className="group-icon-text">
-        <div className="avatar-actions">
-          <Button variant="quiet" size="small" onClick={() => input.current?.click()}>
-            {c.iconUrl ? t('chat.groupIconChange') : t('chat.groupIconUpload')}
+      {children}
+      <div className="avatar-actions group-hero-actions">
+        <Button variant="quiet" size="small" onClick={() => input.current?.click()}>
+          {c.iconUrl ? t('chat.groupIconChange') : t('chat.groupIconUpload')}
+        </Button>
+        {c.iconUrl && (
+          <Button variant="quiet" size="small" busy={removing} onClick={() => void remove()}>
+            {t('chat.groupIconRemove')}
           </Button>
-          {c.iconUrl && (
-            <Button variant="quiet" size="small" busy={removing} onClick={() => void remove()}>
-              {t('chat.groupIconRemove')}
-            </Button>
-          )}
-        </div>
-        <p className="field-hint">{t('chat.groupIconHint')}</p>
-        <div role="alert">{pickError && <div className="notice notice-error">{pickError}</div>}</div>
+        )}
       </div>
+      <div role="alert">{pickError && <div className="notice notice-error">{pickError}</div>}</div>
       <input
         ref={input}
         type="file"

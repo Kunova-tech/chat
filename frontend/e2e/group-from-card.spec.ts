@@ -70,7 +70,7 @@ test('new group from a profile card: the colleague is already picked, one more m
   await p.goto('/chat')
   await p.locator('.convo-item', { hasText: nameC }).click()
   await p.locator('.convo-title-button').click()
-  const info = p.getByRole('dialog', { name: '群信息' })
+  const info = p.locator('.group-info-page')
   // 群主看到每个人旁边还有「管理 乙」，点的是名字本身
   await info.getByRole('button', { name: nameB, exact: true }).click()
   const memberCard = p.getByRole('dialog', { name: '资料' })

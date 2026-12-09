@@ -150,7 +150,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   const [filter, setFilter] = useState<ChatFilter>('all')
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
-  const openId = useMatch('/chat/c/:id')?.params.id
+  const openId = useMatch('/chat/c/:id/*')?.params.id
   const all = (chats.data ?? []).filter((c) => c.id === openId || !clearedAway(c))
   const shown = mobile ? all.filter(CHAT_FILTERS[filter]) : all
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)

@@ -8,6 +8,7 @@ import { CalendarPage } from './calendar/CalendarPage'
 import { ChatHome } from './chat/ChatHome'
 import { ChatsPage } from './chat/ChatsPage'
 import { ConversationPage } from './chat/ConversationPage'
+import { GroupInfoPage } from './chat/GroupInfoPage'
 import { ApplyPage } from './auth/ApplyPage'
 import { ConsentPage } from './auth/ConsentPage'
 import { ForgotPasswordPage } from './auth/ForgotPasswordPage'
@@ -50,6 +51,7 @@ export const routes: RouteObject[] = [
           { path: '/activity/t/:teamId/c/:conversationId', element: <ConversationPage /> },
           { path: '/chat', element: <ChatsPage /> },
           { path: '/chat/c/:conversationId', element: <ConversationPage /> },
+          { path: '/chat/c/:conversationId/info', element: <GroupInfoPage /> },
           { path: '/search', element: <SearchPage /> },
           // 「团队」应用：手机是底部「团队」标签的页面；电脑上左边栏是团队列表，这里是还没打开频道时的空白
           { path: '/teams', element: <TeamsPage /> },
