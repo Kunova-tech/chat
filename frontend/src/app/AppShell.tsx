@@ -152,8 +152,9 @@ function Rail({
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
       {/* 原来放 logo 的地方：「新聊天」，一个按钮管私聊和建群（选 1 人私聊，选 2 人起建群） */}
-      <button type="button" className="rail-new" title={t('chats.new')} aria-label={t('chats.new')} onClick={() => setNewChat(true)}>
+      <button type="button" className="rail-tile rail-new" title={t('chats.new')} onClick={() => setNewChat(true)}>
         <PencilIcon />
+        <span className="rail-tile-label">{t('chats.new')}</span>
       </button>
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
       <ul className="rail-apps">
