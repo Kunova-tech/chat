@@ -6,6 +6,7 @@ import { safeNext } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PasswordField, TextField } from '../ui/Field'
+import { LockIcon, MailIcon } from '../ui/icons'
 import { AuthLayout, PanelHeading } from './AuthLayout'
 
 export function LoginPage() {
@@ -42,6 +43,7 @@ export function LoginPage() {
           autoCapitalize="none"
           spellCheck={false}
           placeholder={t('auth.emailPlaceholder')}
+          icon={<MailIcon />}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -50,6 +52,8 @@ export function LoginPage() {
         <PasswordField
           label={t('auth.password')}
           autoComplete="current-password"
+          placeholder={t('auth.login.passwordPlaceholder')}
+          icon={<LockIcon />}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required

@@ -381,7 +381,7 @@ describe('desktop title bar', () => {
   it('is there on the login page too, without a search box', async () => {
     await renderInDesktop('/login', newBridge(), false)
 
-    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: '搜索同事、消息和文件名' })).not.toBeInTheDocument()
   })

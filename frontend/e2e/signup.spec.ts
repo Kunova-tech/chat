@@ -30,7 +30,7 @@ test('admin adds an employee, who signs in with the temporary password and choos
   await expect(n.page.getByRole('heading', { name: '设置你自己的密码' })).toBeVisible({ timeout: 15_000 })
   await n.page.getByLabel('新密码', { exact: true }).fill(PASSWORD)
   await n.page.getByLabel('再输一次新密码').fill(PASSWORD)
-  await n.page.getByRole('button', { name: '保存密码' }).click()
+  await n.page.getByRole('button', { name: '保存并进入' }).click()
 
   // 换好密码，接着同意隐私说明，进到聊天页（还没有聊天，提示开一个新聊天）
   await expect(n.page.getByRole('heading', { name: '隐私说明更新了' })).toBeVisible({ timeout: 15_000 })

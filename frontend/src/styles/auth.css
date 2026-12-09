@@ -386,3 +386,132 @@
 .consent-row input {
   margin-top: 3px;
 }
+
+/* ---- 2026-12 改版草图：光晕背景正中一张卡片，没有左边的标语和对话示例 ---- */
+.auth {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-areas:
+    'top'
+    'panel'
+    'downloads'
+    'foot';
+  justify-items: center;
+  row-gap: 16px;
+}
+
+.auth-top {
+  justify-self: stretch;
+  justify-content: flex-end;
+}
+
+.auth-panel {
+  max-width: 420px;
+  padding: 36px;
+  border-radius: 24px;
+}
+
+.auth-card-logo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+}
+
+/* 图标原来的渐变底在紫色方块上看不出来：整个换成白色线条 */
+.auth-card-logo svg path {
+  fill: none;
+  stroke: #fff;
+  stroke-opacity: 1;
+}
+
+.auth-card-logo svg :is(path:nth-child(n + 3), rect, circle) {
+  display: none;
+}
+
+.auth .panel-heading {
+  margin-bottom: 22px;
+}
+
+.auth .panel-title {
+  font-size: var(--text-xl);
+}
+
+.auth .panel-subtitle {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+}
+
+.auth .form {
+  gap: 16px;
+}
+
+.auth .panel-switch {
+  margin-top: 18px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.auth-downloads {
+  grid-area: downloads;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.auth-downloads:empty {
+  display: none;
+}
+
+.auth-foot {
+  justify-content: center;
+}
+
+.panel-foot-note {
+  margin-top: 16px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.password-checklist {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--hover);
+  list-style: none;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.password-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-checklist li.is-ok {
+  color: var(--mist);
+}
+
+.password-check {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--slate);
+  border-radius: 50%;
+}
+
+.is-ok .password-check {
+  border-color: transparent;
+  background: var(--ok);
+  color: #fff;
+}

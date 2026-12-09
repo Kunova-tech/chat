@@ -34,7 +34,7 @@ describe('sign in', () => {
   it('sends people who are not signed in to the login page and remembers where they were going', async () => {
     const { router } = renderAt('/t/123/members', anonymous)
 
-    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
     expect(router.state.location.search).toBe('?next=%2Ft%2F123%2Fmembers')
   })
 
@@ -68,7 +68,7 @@ describe('sign in', () => {
   it('says the admin opens accounts, with no apply link', async () => {
     renderAt('/login', anonymous)
 
-    expect(await screen.findByText(/还没有账号？请管理员给你开通/)).toBeInTheDocument()
+    expect(await screen.findByText(/没有账号？请联系管理员添加/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '申请账号' })).not.toBeInTheDocument()
   })
 
@@ -119,7 +119,7 @@ describe('sign in', () => {
       return anonymous(url)
     })
 
-    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
     expect(router.state.location.search).toBe('?next=%2Ft%2Ft1')
   })
@@ -365,7 +365,7 @@ describe('temporary password', () => {
 
   it.each(['/join', '/join/kunzz'])('the old apply link %s goes to the login page', async (path) => {
     const { router } = renderAt(path, anonymous)
-    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
   })
 
@@ -383,7 +383,7 @@ describe('temporary password', () => {
     expect(await screen.findByRole('heading', { name: '设置你自己的密码' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/change-password')
     expect(router.state.location.search).toBe('?next=%2Fchat')
-    const save = screen.getByRole('button', { name: '保存密码' })
+    const save = screen.getByRole('button', { name: '保存并进入' })
     fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'my-own-password' } })
     fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'my-own-password' } })
     expect(save).toBeDisabled()
@@ -409,7 +409,7 @@ describe('temporary password', () => {
 
     fireEvent.change(await screen.findByLabelText('新密码'), { target: { value: 'Temp1234ab' } })
     fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'Temp1234ab' } })
-    fireEvent.click(screen.getByRole('button', { name: '保存密码' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存并进入' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('新密码不能和临时密码一样。')
   })
@@ -464,6 +464,6 @@ describe('server down', () => {
     expect(await screen.findByRole('heading', { name: '连不上服务器' })).toBeInTheDocument()
     down = false
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
   })
 })

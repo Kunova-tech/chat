@@ -1,14 +1,16 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EyeIcon, EyeOffIcon } from './icons'
+import { EyeIcon, EyeOffIcon, LockIcon } from './icons'
 
 interface Props extends InputHTMLAttributes<HTMLInputElement> {
   label: string
   hint?: ReactNode
   error?: string
+  /** 框里左边的小图标（登录页的信封、锁，2026-12 改版草图） */
+  icon?: ReactNode
 }
 
-export function TextField({ label, hint, error, id, ...rest }: Props) {
+export function TextField({ label, hint, error, id, icon, ...rest }: Props) {
   const fallbackId = useId()
   const inputId = id ?? fallbackId
   const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined
@@ -18,9 +20,10 @@ export function TextField({ label, hint, error, id, ...rest }: Props) {
         {label}
       </label>
       <div className="field-control">
+        {icon && <span className="field-icon">{icon}</span>}
         <input
           id={inputId}
-          className="input"
+          className={`input${icon ? ' input-with-icon' : ''}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           {...rest}
@@ -41,7 +44,8 @@ export function TextField({ label, hint, error, id, ...rest }: Props) {
   )
 }
 
-export function PasswordField({ label, hint, error, id, ...rest }: Props) {
+/** 密码框：左边一把锁，右边「显示密码」 */
+export function PasswordField({ label, hint, error, id, icon = <LockIcon />, ...rest }: Props) {
   const { t } = useTranslation()
   const [visible, setVisible] = useState(false)
   const fallbackId = useId()
@@ -53,9 +57,10 @@ export function PasswordField({ label, hint, error, id, ...rest }: Props) {
         {label}
       </label>
       <div className="field-control">
+        <span className="field-icon">{icon}</span>
         <input
           id={inputId}
-          className="input input-with-action"
+          className="input input-with-action input-with-icon"
           type={visible ? 'text' : 'password'}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}

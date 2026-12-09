@@ -889,3 +889,23 @@
     animation: none;
   }
 }
+
+/* 框里左边的小图标 */
+.field-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  display: grid;
+  color: var(--slate);
+  pointer-events: none;
+}
+
+.field-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.input.input-with-icon {
+  padding-left: 40px;
+}

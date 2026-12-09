@@ -32,11 +32,12 @@ export const en: Messages = {
     hidePassword: 'Hide password',
     displayName: 'Your name',
     login: {
-      title: 'Sign in',
-      subtitle: 'Welcome back.',
+      title: 'Sign in to Chat',
+      subtitle: 'Use your work email and password',
       submit: 'Sign in',
       forgot: 'Forgot password?',
-      noAccount: 'No account yet? Ask your admin to add you. Your sign-in details will be emailed to you.',
+      passwordPlaceholder: 'Enter password',
+      noAccount: 'No account? Ask your admin to add you',
       passwordUpdated: 'Password updated. Sign in with your new password.',
     },
     forgot: {
@@ -67,8 +68,10 @@ export const en: Messages = {
     firstPassword: {
       title: 'Choose your own password',
       subtitle: 'Hello, {{name}}. You signed in with a temporary password from your admin. Choose your own password to get started.',
-      submit: 'Save password',
+      submit: 'Save and continue',
+      expires: 'Temporary passwords work for 72 hours',
     },
+    checklist: { label: 'Password rules', length: 'At least 6 characters', case: 'Upper and lower case letters', same: 'Both entries match', met: ' (done)', notMet: ' (not yet)' },
     consent: {
       title: 'Our privacy notice changed',
       body: 'Please read the updated privacy notice before you continue.',

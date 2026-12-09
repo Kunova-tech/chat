@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PasswordField } from '../ui/Field'
 import { AuthLayout, PanelHeading } from './AuthLayout'
+import { PasswordChecklist } from './PasswordChecklist'
 import { passwordProblem } from './passwordRule'
 
 /**
@@ -63,7 +64,6 @@ export function FirstPasswordPage() {
         <ErrorNotice error={mutation.error} />
         <PasswordField
           label={t('auth.newPassword')}
-          hint={t('auth.passwordHint')}
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -77,11 +77,13 @@ export function FirstPasswordPage() {
           onChange={(e) => setConfirm(e.target.value)}
           error={mismatch ? t('auth.reset.mismatch') : undefined}
         />
+        <PasswordChecklist password={password} confirm={confirm} />
         <Button type="submit" block busy={mutation.isPending} disabled={problem !== undefined || confirm !== password}>
           {t('auth.firstPassword.submit')}
         </Button>
         {signOut}
       </form>
+      <p className="panel-foot-note">{t('auth.firstPassword.expires')}</p>
     </AuthLayout>
   )
 }

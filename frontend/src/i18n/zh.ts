@@ -31,11 +31,12 @@ export const zh = {
     hidePassword: '隐藏密码',
     displayName: '你的名字',
     login: {
-      title: '登录',
-      subtitle: '欢迎回来。',
+      title: '登录 Chat',
+      subtitle: '用公司邮箱和密码登录',
       submit: '登录',
       forgot: '忘记密码？',
-      noAccount: '还没有账号？请管理员给你开通，登录信息会发到你的邮箱。',
+      passwordPlaceholder: '输入密码',
+      noAccount: '没有账号？请联系管理员添加',
       passwordUpdated: '密码已更新，用新密码登录。',
     },
     forgot: {
@@ -66,8 +67,10 @@ export const zh = {
     firstPassword: {
       title: '设置你自己的密码',
       subtitle: '{{name}}，你好。你现在用的是管理员发的临时密码，先换成你自己的密码再开始用。',
-      submit: '保存密码',
+      submit: '保存并进入',
+      expires: '临时密码 72 小时内有效',
     },
+    checklist: { label: '密码要求', length: '至少 6 位', case: '有大写也有小写字母', same: '两次输入一样', met: '（已满足）', notMet: '（还没满足）' },
     consent: {
       title: '隐私说明更新了',
       body: '继续使用前，请看一下更新后的隐私说明。',
