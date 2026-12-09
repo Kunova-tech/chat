@@ -68,7 +68,7 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await expect(channelDialog.getByRole('button', { name: '频道图标' }).locator('img')).toHaveAttribute('alt', '🚀')
   await channelDialog.getByRole('button', { name: '下一步' }).click()
   const pick = leader.page.getByRole('dialog', { name: '选「AIOS」的成员' })
-  await pick.getByLabel('搜索同事（名字或邮箱）').fill(nameM)
+  await pick.getByRole('searchbox', { name: '搜索名字' }).fill(nameM)
   await pick.getByRole('button', { name: new RegExp(nameM) }).click()
   await pick.getByRole('button', { name: '创建频道' }).click()
   await expect(leader.page.getByRole('heading', { name: 'AIOS', level: 1 })).toBeVisible()

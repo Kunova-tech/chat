@@ -144,12 +144,19 @@ class ChannelTopicsTests extends IntegrationTest {
         assertThat(memberIds(t.other().get("/api/conversations/" + topicId).json()))
             .contains(t.leaderId(), t.memberId(), t.otherId());
 
-        // 新进团队的人自动进默认频道和它的话题；移出团队的人看不到
+        // 新进团队的普通成员不自动进默认频道和它的话题，负责人拉进默认频道后话题跟着有；新进的负责人自动进
         var newcomer = employee("Newcomer");
         var admin = companyAdmin();
         assertThat(admin.post("/api/teams/" + t.id() + "/members",
             Map.of("userIds", List.of(idOf(newcomer)), "role", "member")).status()).isEqualTo(200);
+        assertThat(newcomer.get("/api/conversations/" + topicId).status()).isEqualTo(403);
+        assertThat(t.leader().post("/api/conversations/" + generalId + "/members",
+            Map.of("userIds", List.of(idOf(newcomer)))).status()).isEqualTo(200);
         assertThat(newcomer.get("/api/conversations/" + topicId).status()).isEqualTo(200);
+        var newLeader = employee("New leader");
+        assertThat(admin.post("/api/teams/" + t.id() + "/members",
+            Map.of("userIds", List.of(idOf(newLeader)), "role", "admin")).status()).isEqualTo(200);
+        assertThat(newLeader.get("/api/conversations/" + topicId).status()).isEqualTo(200);
         assertThat(admin.delete("/api/teams/" + t.id() + "/members/" + t.otherId()).status()).isEqualTo(204);
         assertThat(t.other().get("/api/conversations/" + topicId).status()).isEqualTo(404);
     }

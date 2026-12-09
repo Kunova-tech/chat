@@ -163,7 +163,8 @@ public abstract class IntegrationTest {
     }
 
     /**
-     * 团队只有公司管理员能建：这里临时找一个管理员，建好团队，leader 当负责人（可以为 null），其他人当成员。
+     * 团队只有公司管理员能建：这里临时找一个管理员，建好团队，leader 当负责人（可以为 null），其他人当成员，
+     * 再由建团队的管理员（自动是负责人）把成员都拉进默认频道。
      * 返回团队 id。团队名不能重名，所有测试共用一个库，所以名字后面加一段随机的，不要在测试里断言完整的团队名。
      */
     protected String createTeam(String name, ApiClient leader, ApiClient... members) {
@@ -171,9 +172,22 @@ public abstract class IntegrationTest {
         body.put("name", name + " " + java.util.UUID.randomUUID().toString().substring(0, 8));
         body.put("memberIds", java.util.Arrays.stream(members).map(IntegrationTest::idOf).toList());
         body.put("leaderIds", leader == null ? java.util.List.of() : java.util.List.of(idOf(leader)));
-        var created = companyAdmin().post("/api/teams", body);
+        var admin = companyAdmin();
+        var created = admin.post("/api/teams", body);
         assertThat(created.status()).as(created.body()).isEqualTo(201);
-        return created.json().path("id").asString();
+        var teamId = created.json().path("id").asString();
+        // 默认频道只自动放负责人：像负责人那样把成员都拉进默认频道，测试里大家照旧在「综合」里聊
+        var memberIds = (java.util.List<?>) body.get("memberIds");
+        if (!memberIds.isEmpty()) {
+            for (var c : admin.get("/api/teams/" + teamId + "/conversations").json()) {
+                if (c.path("isDefault").asBoolean()) {
+                    var added = admin.post("/api/conversations/" + c.path("id").asString() + "/members",
+                        java.util.Map.of("userIds", memberIds));
+                    assertThat(added.status()).as(added.body()).isEqualTo(200);
+                }
+            }
+        }
+        return teamId;
     }
 
     /** kunzz 里一个新员工（随机邮箱），返回已登录的客户端。 */

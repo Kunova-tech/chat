@@ -72,15 +72,16 @@ class TeamAdminTests extends IntegrationTest {
         var teamId = created.json().path("id").asString();
         assertThat(created.json().path("name").asString()).isEqualTo(design);
 
-        // 创建人自动成为负责人，成员和他都自动进默认频道
+        // 创建人自动成为负责人；默认频道里只自动放负责人，普通成员由负责人在频道里拉
         var mine = admin.get("/api/teams").json();
         assertThat(mine.size()).isEqualTo(1);
         assertThat(mine.get(0).path("role").asString()).isEqualTo("admin");
         assertThat(mine.get(0).path("memberCount").asInt()).isEqualTo(2);
-        var channel = defaultChannel(member, teamId);
-        var channelMembers = member.get("/api/conversations/" + channel).json().path("memberIds").valueStream()
+        var channel = defaultChannel(admin, teamId);
+        var channelMembers = admin.get("/api/conversations/" + channel).json().path("memberIds").valueStream()
             .map(JsonNode::asString).toList();
-        assertThat(channelMembers).containsExactlyInAnyOrder(idOf(member), idOf(admin));
+        assertThat(channelMembers).containsExactly(idOf(admin));
+        assertThat(member.get("/api/teams/" + teamId + "/conversations").json().findValuesAsString("id")).doesNotContain(channel);
     }
 
     @Test

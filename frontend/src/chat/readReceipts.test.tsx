@@ -117,10 +117,17 @@ describe('readReceiptsFor', () => {
     ])
   })
 
-  it('nothing when reads is empty, for channels, or when I sent nothing', () => {
+  it('nothing when reads is empty or when I sent nothing', () => {
     expect(readReceiptsFor([msg(1)], 'u1', [], 'dm')).toEqual([])
-    expect(readReceiptsFor([msg(1)], 'u1', [read('u2', 1)], 'channel')).toEqual([])
+    expect(readReceiptsFor([msg(1)], 'u1', [], 'channel')).toEqual([])
     expect(readReceiptsFor([msg(1, 'u2')], 'u1', [read('u2', 1)], 'dm')).toEqual([])
+  })
+
+  it('channel and topic: same as a group, read n/m on my newest message', () => {
+    const reads = [read('u2', 2), read('u3', 1)]
+    expect(readReceiptsFor([msg(1), msg(2)], 'u1', reads, 'channel')).toEqual([
+      { messageId: 'm2', kind: 'group', readers: ['u2'], unreaders: ['u3'], total: 2 },
+    ])
   })
 
   it('group: counts readers on my newest message only', () => {
@@ -209,13 +216,12 @@ describe('read receipts in the message list', () => {
     expect(screen.queryByText('已发送')).not.toBeInTheDocument()
   })
 
-  it('channel: never asks and never draws', async () => {
+  it('channel: read n/m on my newest message, like a group', async () => {
     load([msg(1), msg(2)])
-    show('channel', [read('u2', 2)])
-    await new Promise((r) => setTimeout(r, 50))
-    expect(screen.queryByText('已读')).not.toBeInTheDocument()
+    show('channel', [read('u2', 2), read('u3', 1), read('u4', 2)])
+    const button = await screen.findByRole('button', { name: '已读 2/3' })
+    expect(document.getElementById('msg-m2')).toContainElement(button)
     expect(screen.queryByText('已发送')).not.toBeInTheDocument()
-    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(([u]) => String(u).includes('/reads'))).toBe(false)
   })
 
   it('group: read 2/3 on my newest message, dialog lists readers and unreaders, Esc returns focus', async () => {

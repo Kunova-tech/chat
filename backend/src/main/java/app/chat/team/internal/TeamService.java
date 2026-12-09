@@ -12,7 +12,6 @@ import app.chat.team.TeamEvents.MemberRemoved;
 import app.chat.team.TeamEvents.TeamChanged;
 import app.chat.team.TeamEvents.TeamCreated;
 import app.chat.team.TeamEvents.TeamDeleted;
-import app.chat.team.TeamRoster;
 import app.chat.team.internal.TeamDtos.AdminTeam;
 import app.chat.team.internal.TeamDtos.Leader;
 import app.chat.team.internal.TeamDtos.Member;
@@ -38,7 +37,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 管理员不是成员也能管，但看不到频道（频道那边照旧按成员算）。团队可以没有负责人、没有成员。
  */
 @Service
-class TeamService implements TeamRoster {
+class TeamService {
 
     private final TeamRepository teams;
     private final UserDirectory users;
@@ -194,18 +193,6 @@ class TeamService implements TeamRoster {
         teams.removeMember(teamId, targetId);
         audit.recordTeamAction(actorId, teamId, targetId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, targetId));
-    }
-
-    @Override
-    @Transactional
-    public void addFromChannel(UUID teamId, UUID actorId, Collection<UUID> userIds) {
-        var wanted = new LinkedHashSet<>(userIds);
-        if (wanted.isEmpty()) {
-            return;
-        }
-        requireActive(wanted);
-        teams.lock(teamId);
-        join(teamId, actorId, wanted, Role.MEMBER, false);
     }
 
     /** 管理员删除了这个员工：移出他所在的每个团队，和管理员移人一样记操作记录、发 MemberRemoved（频道由会话模块收拾）。 */

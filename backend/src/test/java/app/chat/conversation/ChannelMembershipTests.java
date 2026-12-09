@@ -95,12 +95,16 @@ class ChannelMembershipTests extends IntegrationTest {
         assertThat(t.other().get("/api/teams/" + t.id() + "/conversations").json().findValuesAsString("id"))
             .doesNotContain(id);
 
-        // 负责人拉了不在团队的同事：他一起进团队（在默认频道里），能看到这个频道
+        // 频道只能拉团队里的人：不在团队的同事 400（进团队在管理后台）
         var outsider = employee("Outsider");
-        var withOutsider = createId(t.leader(), t.id(), "外人", true, List.of(idOf(outsider)));
-        assertThat(outsider.get("/api/conversations/" + withOutsider).status()).isEqualTo(200);
-        assertThat(outsider.get("/api/conversations/" + general(t)).status()).isEqualTo(200);
-        assertThat(outsider.get("/api/conversations/" + id).status()).isEqualTo(404);
+        var body = new HashMap<String, Object>();
+        body.put("name", "外人");
+        body.put("isPrivate", true);
+        body.put("memberIds", List.of(idOf(outsider)));
+        assertThat(t.leader().post("/api/teams/" + t.id() + "/channels", body).code()).isEqualTo("not_team_member");
+        assertThat(t.leader().post("/api/conversations/" + id + "/members", Map.of("userIds", List.of(idOf(outsider)))).code())
+            .isEqualTo("not_team_member");
+        assertThat(outsider.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(404);
         // 新进团队的人不会自动进私密频道
         var newcomer = employee("Newcomer");
         companyAdmin().post("/api/teams/" + t.id() + "/members",
@@ -192,13 +196,22 @@ class ChannelMembershipTests extends IntegrationTest {
         var newcomer = employee("Newcomer");
         var newcomerId = idOf(newcomer);
 
-        // 普通成员不能在默认频道里加人
+        // 不在团队的人拉不进默认频道
+        assertThat(t.leader().post(membersPath, Map.of("userIds", List.of(newcomerId))).code()).isEqualTo("not_team_member");
+        // 管理员把他加进团队（普通成员）：不会自动进默认频道
+        assertThat(companyAdmin().post("/api/teams/" + t.id() + "/members",
+            Map.of("userIds", List.of(newcomerId), "role", "member")).status()).isEqualTo(200);
+        assertThat(newcomer.get("/api/conversations/" + general).status()).isEqualTo(403);
+        // 普通成员不能在默认频道里加人；负责人拉他进来
         assertThat(t.member().post(membersPath, Map.of("userIds", List.of(newcomerId))).status()).isEqualTo(403);
-        // 负责人在默认频道里加人：他进了团队
         var added = t.leader().post(membersPath, Map.of("userIds", List.of(newcomerId)));
         assertThat(added.status()).as(added.body()).isEqualTo(200);
         assertThat(memberIds(added.json())).contains(newcomerId);
-        assertThat(newcomer.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(200);
+        // 新进团队的负责人自动在默认频道里
+        var newLeader = employee("New leader");
+        assertThat(companyAdmin().post("/api/teams/" + t.id() + "/members",
+            Map.of("userIds", List.of(idOf(newLeader)), "role", "admin")).status()).isEqualTo(200);
+        assertThat(newLeader.get("/api/conversations/" + general).status()).isEqualTo(200);
 
         // 在默认频道里移除：只移出默认频道，人还在团队和别的频道里
         var project = createId(t.leader(), t.id(), "项目", true, List.of(newcomerId));

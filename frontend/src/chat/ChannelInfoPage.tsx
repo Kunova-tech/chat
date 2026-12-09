@@ -5,7 +5,6 @@ import { useMe } from '../api/account'
 import { useAddChannelMembers, useConversations, useRemoveChannelMember } from '../api/conversations'
 import { useMembers, useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
-import { useColleagues } from '../api/users'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -15,7 +14,7 @@ import { ArrowLeftIcon, UserPlusIcon } from '../ui/icons'
 import { ChannelHeroIcon } from './ChannelIconPicker'
 import { ChannelSettingsEdit, ChannelSettingsView } from './ChannelSettings'
 import { DeleteChannelDialog } from './DeleteChannelDialog'
-import { canCreateChannel, canManageChannel } from './listRules'
+import { canManageChannel } from './listRules'
 import { usePeopleMap } from './names'
 import { PersonCard } from './PersonCard'
 
@@ -97,31 +96,17 @@ export function ChannelInfoPage() {
 function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data
-  const team = useTeams().data?.find((x) => x.id === c.teamId)
-  const wide = !!team && canCreateChannel(team, me?.role)
   const members = useMembers(c.teamId ?? '')
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  // 团队外的同事：搜的时候才查
-  const outside = wide && q !== ''
-  const colleagues = useColleagues(query, outside, 50)
   const add = useAddChannelMembers(c.id)
-  const roles = new Map((members.data ?? []).map((m) => [m.userId, m.role]))
   const inChannel = new Set(c.memberIds)
-  // 团队里还没进来的人一直列着（不受公司人多少影响），团队外的同事接在后面
-  const teamPeople = (members.data ?? [])
-    .filter((m) => m.displayName.toLowerCase().includes(q))
-    .map((m) => ({ id: m.userId, name: m.displayName, avatarUrl: m.avatarUrl, role: m.role as string | undefined }))
-  const others = outside
-    ? (colleagues.data ?? [])
-        .filter((p) => p.active && !roles.has(p.id))
-        .map((p) => ({ id: p.id, name: p.displayName, avatarUrl: p.avatarUrl, role: undefined }))
-    : []
-  // 团队里的人排前面，其余按名字
-  const candidates = [...teamPeople, ...others]
-    .filter((p) => p.id !== me?.id && !inChannel.has(p.id))
-    .sort((a, b) => Number(!a.role) - Number(!b.role) || a.name.localeCompare(b.name))
-  const loaded = members.isSuccess && (!outside || colleagues.isSuccess)
+  // 只列团队里还没进来的人，按名字排
+  const candidates = (members.data ?? [])
+    .filter((m) => m.userId !== me?.id && !inChannel.has(m.userId) && m.displayName.toLowerCase().includes(q))
+    .map((m) => ({ id: m.userId, name: m.displayName, avatarUrl: m.avatarUrl, role: m.role }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const loaded = members.isSuccess
   const titleId = `channel-add-${c.id}`
 
   return (
@@ -129,15 +114,9 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
       <h3 className="group-card-title" id={titleId}>
         {t('chat.addPeople')}
       </h3>
-      <p className="field-hint">
-        {c.isDefault
-          ? t('chat.addPeopleDefaultLead', { name: c.name ?? '' })
-          : wide
-            ? t('chat.addPeopleLead')
-            : t('chat.addPeopleTeamLead')}
-      </p>
+      <p className="field-hint">{t('chat.addPeopleTeamLead')}</p>
       <TextField
-        label={wide ? t('chat.searchColleagues') : t('chat.searchPeople')}
+        label={t('chat.searchPeople')}
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -156,7 +135,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
                 <span className="group-member-name name-clip" title={p.name}>
                   {p.name}
                 </span>
-                <span className="group-member-badge">{p.role ? t(`teams.role.${p.role}`) : t('chat.notInTeamShort')}</span>
+                <span className="group-member-badge">{t(`teams.role.${p.role}`)}</span>
               </div>
               <Button
                 type="button"
@@ -164,7 +143,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
                 variant="quiet"
                 className="group-member-manage"
                 busy={add.isPending && add.variables?.[0] === p.id}
-                aria-label={t(p.role ? 'chat.addToChannel' : 'chat.addToTeam', { name: p.name })}
+                aria-label={t('chat.addToChannel', { name: p.name })}
                 onClick={() => add.mutate([p.id])}
               >
                 <UserPlusIcon width={16} height={16} />
@@ -174,7 +153,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
           </li>
         ))}
       </ul>
-      <ErrorNotice error={add.error ?? members.error ?? (outside ? colleagues.error : null)} />
+      <ErrorNotice error={add.error ?? members.error} />
     </section>
   )
 }

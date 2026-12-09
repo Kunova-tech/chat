@@ -30,7 +30,7 @@ test('a leader makes a private channel for some people, removes one, then delete
   await shot(lead.page, 'new-channel')
   await form.getByRole('button', { name: '下一步' }).click()
   const pick = lead.page.getByRole('dialog', { name: `选「${channelName}」的成员` })
-  await pick.getByLabel('搜索同事（名字或邮箱）').fill(`被选的人 ${stamp}`)
+  await pick.getByRole('searchbox', { name: '搜索名字' }).fill(`被选的人 ${stamp}`)
   await pick.getByRole('button', { name: new RegExp(`被选的人 ${stamp}`) }).click()
   await shot(lead.page, 'pick-members')
   await pick.getByRole('button', { name: '创建频道' }).click()

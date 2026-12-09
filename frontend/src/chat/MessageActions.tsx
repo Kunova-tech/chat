@@ -8,7 +8,7 @@ import { QUICK_EMOJI, type Message } from '../api/types'
 import { copyText } from '../lib/clipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { MoreIcon, PlusIcon } from '../ui/icons'
+import { MoreIcon, PlusIcon, QuoteIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -114,6 +114,24 @@ export function MessageActions(props: Props) {
               />
             )}
           </div>
+          {/* 回复放在外面（像 Teams 的引号按钮），一点就在输入框上方引用这条，不用再进「更多」 */}
+          {props.canReply && (
+            <>
+              <span className="msg-tool-sep" aria-hidden="true" />
+              <button
+                type="button"
+                className="msg-tool"
+                aria-label={t('chat.reply')}
+                title={t('chat.reply')}
+                onClick={() => {
+                  setPicker(false)
+                  startReply(m)
+                }}
+              >
+                <QuoteIcon width={16} height={16} />
+              </button>
+            </>
+          )}
           <button
             ref={more}
             type="button"

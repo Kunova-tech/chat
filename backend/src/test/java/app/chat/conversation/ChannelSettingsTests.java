@@ -237,7 +237,7 @@ class ChannelSettingsTests extends IntegrationTest {
 
         var newcomer = employee("Newcomer");
         var added = companyAdmin().post("/api/teams/" + t.id() + "/members",
-            Map.of("userIds", List.of(idOf(newcomer)), "role", "member"));
+            Map.of("userIds", List.of(idOf(newcomer)), "role", "admin"));
         assertThat(added.status()).as(added.body()).isLessThan(300);
         assertThat(defaultChannel(newcomer, t.id())).isEqualTo(t.general());
         assertThat(newcomer.get("/api/conversations/" + t.general()).json().path("name").asString()).isEqualTo("大厅");
@@ -253,7 +253,7 @@ class ChannelSettingsTests extends IntegrationTest {
         var newcomerId = idOf(newcomer);
         try (var memberSocket = StompTestClient.connect(port, t.member())) {
             var added = companyAdmin().post("/api/teams/" + t.id() + "/members",
-                Map.of("userIds", List.of(newcomerId), "role", "member"));
+                Map.of("userIds", List.of(newcomerId), "role", "admin"));
             assertThat(added.status()).as(added.body()).isLessThan(300);
             var created = memberSocket.await("message.created");
             assertThat(created).isNotNull();
@@ -272,7 +272,7 @@ class ChannelSettingsTests extends IntegrationTest {
 
         // 已经在里面的人再加一次：不重复写
         companyAdmin().post("/api/teams/" + t.id() + "/members",
-            Map.of("userIds", List.of(newcomerId), "role", "member"));
+            Map.of("userIds", List.of(newcomerId), "role", "admin"));
         assertThat(systemMessages(t.member(), t.general())).hasSize(1);
 
         try (var leaderSocket = StompTestClient.connect(port, t.leader())) {

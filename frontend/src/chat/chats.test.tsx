@@ -410,7 +410,7 @@ describe('company chats', () => {
     expect(await screen.findByRole('menuitem', { name: '新建频道' })).toBeInTheDocument()
   })
 
-  it('newPrivateChannel: picks people from the whole company in a second step before creating', async () => {
+  it('newPrivateChannel: picks team members in a second step before creating', async () => {
     // jsdom 没有 showModal：补一个，弹窗才看得到
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
       this.setAttribute('open', '')
@@ -439,17 +439,16 @@ describe('company chats', () => {
     fireEvent.click(within(form).getByRole('button', { name: '下一步' }))
 
     const pick = await screen.findByRole('dialog', { name: '选「项目」的成员' })
-    // 负责人从全公司选：团队里的人写角色，不在团队的人写「会一起加进来」；不列自己
+    // 只列团队里的人（写角色），不在团队的同事（李娜）不列；不列自己
     expect(within(pick).queryByRole('button', { name: /Ana/ })).not.toBeInTheDocument()
-    expect(await within(pick).findByRole('button', { name: /李娜.*不在团队/ })).toBeInTheDocument()
-    fireEvent.click(within(pick).getByRole('button', { name: /王芳/ }))
-    fireEvent.click(within(pick).getByRole('button', { name: /李娜/ }))
+    fireEvent.click(await within(pick).findByRole('button', { name: /王芳/ }))
+    expect(within(pick).queryByRole('button', { name: /李娜/ })).not.toBeInTheDocument()
     fireEvent.click(within(pick).getByRole('button', { name: '创建频道' }))
     await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/channels')).toHaveLength(1))
     expect(JSON.parse(callsTo(fetchMock, 'POST', '/api/teams/t1/channels')[0][1]!.body as string)).toEqual({
       name: '项目',
       isPrivate: true,
-      memberIds: ['u2', 'u3'],
+      memberIds: ['u2'],
     })
   })
 
@@ -674,9 +673,13 @@ describe('group names', () => {
 
   it('groupTitle: a named group shows its name, clearing it goes back to the member names', async () => {
     const { handler, state } = backend({ chats: [group] })
-    const { client } = renderAt('/chat', handler)
+    const { client, router } = renderAt('/chat', handler)
 
-    expect(await screen.findByText('项目组')).toBeInTheDocument()
+    // 电脑上 /chat 会自动打开最近的聊天，之后标题、开头介绍、输入框说明里也有群名。
+    // 先等它打开再看，免得慢的时候有时一处、有时四处；名字只在左边列表那一行里找
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g1'))
+    const list = await screen.findByRole('complementary', { name: '聊天' })
+    expect(await within(list).findByText('项目组')).toBeInTheDocument()
     expect(screen.queryByText(/王芳/)).not.toBeInTheDocument()
 
     // 服务器上也清掉了：之后再拉列表（比如刚打开时的补拉）不会把旧群名带回来
@@ -690,7 +693,7 @@ describe('group names', () => {
         data: { name: null },
       }),
     )
-    expect(await screen.findByText(/王芳/)).toBeInTheDocument()
+    expect(await within(list).findByText('王芳、李娜')).toBeInTheDocument()
     expect(screen.queryByText('项目组')).not.toBeInTheDocument()
   })
 

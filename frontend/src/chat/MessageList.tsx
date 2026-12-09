@@ -240,8 +240,8 @@ export function MessageList({ conversation: c, title, members, canPost = true }:
     setNewBelow(false)
   }
 
-  // 已读回执：私聊、小群才有，算出画在我哪几条消息下面
-  const reads = useReads(c.id, c.type !== 'channel').data
+  // 已读回执：算出画在我哪几条消息下面（私聊「已读 / 已发送」，小群、频道、话题「已读 n/m」）
+  const reads = useReads(c.id).data
   const receipts = useMemo(() => {
     const byMessage = new Map<string, Receipt>()
     for (const r of readReceiptsFor(messages, me.id, reads ?? [], c.type)) byMessage.set(r.messageId, r)

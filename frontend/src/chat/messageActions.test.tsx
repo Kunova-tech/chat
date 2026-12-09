@@ -108,7 +108,21 @@ describe('message actions: desktop toolbar and menu', () => {
     const names = within(bar)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
-    expect(names).toEqual(['👍', '❤️', '😆', '😮', '😢', '😡', '加表情', '更多'])
+    expect(names).toEqual(['👍', '❤️', '😆', '😮', '😢', '😡', '加表情', '回复', '更多'])
+  })
+
+  it('toolbar: no reply button when replying is not possible', () => {
+    show(message({ senderId: 'u2' }), false)
+    const bar = screen.getByRole('toolbar', { name: '消息操作' })
+    expect(within(bar).queryByRole('button', { name: '回复' })).toBeNull()
+  })
+
+  it('toolbar reply: one click starts a reply to this message', () => {
+    const m = message({ id: 'm9', senderId: 'u2' })
+    show(m)
+    const bar = screen.getByRole('toolbar', { name: '消息操作' })
+    fireEvent.click(within(bar).getByRole('button', { name: '回复' }))
+    expect(useReplyDraft.getState().byConversation.c1).toEqual(m)
   })
 
   it('quick emoji: one click toggles my reaction', () => {

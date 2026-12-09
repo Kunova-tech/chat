@@ -686,7 +686,7 @@ paths:
                   type: array
                   maxItems: 500
                   items: { type: string, format: uuid }
-                  description: 初始成员，自动进默认频道
+                  description: 初始成员（普通成员不自动进默认频道，负责人才自动进；成员由负责人在频道里拉）
                 leaderIds:
                   type: array
                   maxItems: 500
@@ -848,7 +848,7 @@ paths:
         "404": { description: team_not_found }
     post:
       tags: [teams]
-      summary: 加人（只有公司管理员）。已经在团队里的人不动；新成员自动进默认频道。返回现在的全部成员
+      summary: 加人（只有公司管理员）。已经在团队里的人不动；新的负责人自动进默认频道，普通成员不进（由负责人在频道里拉）。返回现在的全部成员
       requestBody:
         required: true
         content:
@@ -942,8 +942,8 @@ paths:
       summary: |
         创建频道。要团队负责人，或自己也在团队里的公司管理员；普通成员 403，不在团队里（包括不是成员的管理员）404。
         标准频道（isPrivate false）：团队全员都加进来，之后新进团队的人也自动加进来。
-        私密频道（isPrivate true，网页上建的都是这种）：创建人加上 memberIds 里的人。不在团队里的在职同事一起加进团队（发 MemberJoined，
-        他们进默认频道）。每个被加进来的人收到 conversation.added
+        私密频道（isPrivate true，网页上建的都是这种）：创建人加上 memberIds 里的人，只能是团队里的人（400 not_team_member）。
+        每个被加进来的人收到 conversation.added
       requestBody:
         required: true
         content:
@@ -955,7 +955,7 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 64 }
                 topic: { type: string, maxLength: 200, description: 去掉前后空格后最多 200 字；空白当作没有 }
                 isPrivate: { type: boolean, default: false, description: false 是标准频道（团队全员），true 是私密频道 }
-                memberIds: { type: array, items: { type: string, format: uuid }, maxItems: 200, description: 只对私密频道有用：除了自己还拉谁进来（在职同事，不在团队的一起进团队） }
+                memberIds: { type: array, items: { type: string, format: uuid }, maxItems: 200, description: 只对私密频道有用：除了自己还拉谁进来（团队里的人） }
                 icon: { type: [string, "null"], maxLength: 32, description: 频道的表情图标，一个表情；不带是默认的 #。图片图标建好以后用 PUT /api/conversations/{id}/icon 传 }
       responses:
         "201":
@@ -1356,7 +1356,7 @@ paths:
         改频道设置（只有频道；「综合」也行），只改带了的字段。「综合」和标准频道要团队负责人（团队角色 admin），或自己也在团队里的公司管理员；私密频道只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手。
         每改一项在频道里留一条系统消息（Message.systemEvent：channel_renamed → topic_changed → post_policy_changed 的顺序），
         推 message.created；有变化时最后给频道所有成员推 conversation.changed。值没变的项不写、不占 seq，都没变就什么都不做。
-        改名后默认频道还是默认频道（新人自动进来、不能退出）。
+        改名后默认频道还是默认频道（新的负责人自动进来、不能退出）。
         话题（parentId 不为空）也用这个接口：开话题的人或能管所属频道的人能改 name、icon、closed（name 写系统消息 topic_renamed，
         closed 写 topic_closed / topic_reopened，换图标不写）；话题没有 topic、postPolicy、topicPolicy（400 not_a_channel），频道没有 closed（400 not_a_topic）
       requestBody:
@@ -1441,8 +1441,8 @@ paths:
       tags: [conversations]
       summary: |
         拉人进频道或小群。小群：成员都能拉，在职同事就行。私密频道：只有能管它的人（只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手）；
-        负责人和管理员拉了不在团队的在职同事，他们一起进团队（进默认频道），别人只能拉团队成员（400 not_team_member）。
-        默认频道是团队全员：只有负责人和管理员能拉，拉人就是把他加进团队。别的标准频道不能单独加人（409 standard_channel）
+        频道（默认频道也一样）只能拉团队里的人（400 not_team_member，进团队在管理后台）。默认频道只有负责人和管理员能拉。
+        别的标准频道不能单独加人（409 standard_channel）
       requestBody:
         required: true
         content:
@@ -1458,7 +1458,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "not_team_member（不是负责人，拉了不在团队的人）；invalid（有人不是在职同事）" }
+        "400": { description: "not_team_member（有人不在团队里）；invalid（有人不是在职同事）" }
         "403": { description: forbidden（不能管这个频道的人；群锁定了而自己不是群主或管理员） }
         "409": { description: "cannot_add_to_dm（私聊不能加人，改为新建小群）；standard_channel；group_full（小群最多 200 人）" }
 
@@ -1962,10 +1962,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     get:
       tags: [messages]
-      summary: 已读回执：私聊、小群里其他人读到第几条
+      summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
-        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。频道没有回执，我自己关了回执也看不到别人的：
-        这两种情况返回空列表。不是成员 404。
+        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。我自己关了回执也看不到别人的：
+        返回空列表。不是成员 404。
       responses:
         "200":
           description: 其他人读到哪
