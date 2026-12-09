@@ -726,13 +726,17 @@ window.snip.onImage((data) => {
   L = LABELS[data.lang] ?? L
   fromChat = data.fromChat === true
   applyLabels()
-  // 外壳给的是 Windows 的 BGRA 原始像素，换成 canvas 要的 RGBA
-  const pixels = new Uint8ClampedArray(data.bitmap.length)
-  for (let i = 0; i < pixels.length; i += 4) {
-    pixels[i] = data.bitmap[i + 2]
-    pixels[i + 1] = data.bitmap[i + 1]
-    pixels[i + 2] = data.bitmap[i]
-    pixels[i + 3] = 255
+  // 一直开着的画面给的已经是 RGBA；现截的是 Windows 的 BGRA，换成 canvas 要的 RGBA
+  let pixels
+  if (data.rgba === true) pixels = new Uint8ClampedArray(data.bitmap.buffer, data.bitmap.byteOffset, data.bitmap.length)
+  else {
+    pixels = new Uint8ClampedArray(data.bitmap.length)
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = data.bitmap[i + 2]
+      pixels[i + 1] = data.bitmap[i + 1]
+      pixels[i + 2] = data.bitmap[i]
+      pixels[i + 3] = 255
+    }
   }
   shot.width = data.width
   shot.height = data.height

@@ -31,7 +31,11 @@ function compile(name, references) {
   }
 }
 
-compile('windows', [])
+// 窗口里占大部分的那一块用界面自动化（UI Automation）找：.NET Framework 自带的 WPF 那几个程序集
+compile(
+  'windows',
+  ['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map((n) => path.join(framework, 'WPF', `${n}.dll`)),
+)
 // 文字识别是 WinRT 接口：引用系统自带的 .winmd（不用 Windows SDK）
 compile('ocr', [
   ...['Foundation', 'Media', 'Graphics', 'Storage', 'Globalization'].map((n) => path.join(winmd, `Windows.${n}.winmd`)),
