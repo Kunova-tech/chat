@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
@@ -6,7 +7,23 @@ import { defineConfig } from 'vitest/config'
 // 两个工作树同时开发时，另一个后端可以开在别的端口：CHAT_BACKEND_URL=http://localhost:8081
 const backend = process.env.CHAT_BACKEND_URL ?? 'http://localhost:8080'
 
+// 「设置 → 关于」里显示的网页版本：哪个提交、什么时候打包的。
+// 部署时 Docker 里没有 .git，由 CI 经构建参数 APP_COMMIT 传进来；本机开发时问 git，问不到写 dev
+function commit(): string {
+  const fromCi = process.env.APP_COMMIT?.trim()
+  if (fromCi) return fromCi.slice(0, 7)
+  try {
+    return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev'
+  } catch {
+    return 'dev'
+  }
+}
+
 export default defineConfig({
+  define: {
+    __APP_COMMIT__: JSON.stringify(commit()),
+    __APP_BUILT_AT__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     VitePWA({

@@ -778,6 +778,7 @@
 
 /* 子页面、搜索页自己的大标题：顶部栏已经写着了，画面上藏起来（读屏软件还能读到） */
 .app-mobile-sub .page > .page-title,
+.app-mobile-sub .page > .page-title-row .page-title,
 .app-mobile-more .page > .page-title {
   position: absolute;
   width: 1px;
@@ -874,16 +875,6 @@
 /* 团队页里一个团队的频道：置顶的和其他的两份列表挨着，像一份 */
 .team-channels.convo-list {
   gap: 1px;
-}
-
-/* 「通知和免打扰」子页面：顶部栏已经写着标题，通知那一节自己的「通知」小标题不重复显示（读屏软件还能读到） */
-.notifications-page .profile-section-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* 团队标签最下面管理员的「创建团队」 */
