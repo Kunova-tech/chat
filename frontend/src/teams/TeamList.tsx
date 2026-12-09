@@ -181,7 +181,9 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
             {team.name}
           </span>
           {unread > 0 && <span className="visually-hidden">{t('chat.unreadSuffix')}</span>}
-          <RailBadge count={unread} />
+          {/* 电脑上团队名后面写人数（草图）；收起时有未读才显示未读数 */}
+          {desktop && <span className="team-count">{t('teams.people', { count: team.memberCount })}</span>}
+          {(!desktop || !expanded) && <RailBadge count={unread} />}
           <ChevronDownIcon className={`team-caret${expanded ? ' is-open' : ''}`} aria-hidden="true" />
         </button>
         <button

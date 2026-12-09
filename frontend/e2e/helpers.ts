@@ -64,6 +64,7 @@ export async function apiDevice() {
   return {
     get: <T>(path: string) => call<T>('GET', path),
     post: <T>(path: string, body?: unknown) => call<T>('POST', path, body ?? {}),
+    put: <T>(path: string, body?: unknown) => call<T>('PUT', path, body ?? {}),
     login: (email: string, password: string) =>
       call<{ policyAccepted: boolean }>('POST', '/api/auth/login', { email, password }),
     dispose: () => context.dispose(),

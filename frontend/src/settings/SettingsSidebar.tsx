@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../api/account'
+import { SidebarHeading } from '../app/SidebarHeading'
 import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { BellIcon, InfoIcon, LogOutIcon, ShieldIcon, SunIcon, UserIcon } from '../ui/icons'
@@ -26,9 +27,7 @@ export function SettingsSidebar() {
   ]
   return (
     <aside className="sidebar settings-sidebar" aria-label={t('settings.title')}>
-      <div className="sidebar-heading">
-        <h2>{t('settings.title')}</h2>
-      </div>
+      <SidebarHeading title={t('settings.title')} />
       <div className="settings-me">
         <Avatar name={me.displayName} seed={me.id} size={40} src={me.avatarUrl} />
         <span className="settings-me-text">

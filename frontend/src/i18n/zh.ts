@@ -198,6 +198,9 @@ export const zh = {
   },
   teams: {
     rail: '聊天和团队',
+    people: '{{count}} 人',
+    findChannel: '找频道',
+    noChannelMatch: '没有叫这个的频道',
     myTeams: '我的团队',
     title: '团队',
     create: '创建团队',
@@ -544,6 +547,7 @@ export const zh = {
     meeting: { online: '视频会议', join: '加入日历', joined: '已加入', view: '查看', gone: '已取消' },
     tabs: { label: '会话内容', messages: '消息', posts: '帖子', files: '文件', pins: '置顶', schedule: '日程' },
     onlineCount: '{{total}} 人 · {{online}} 人在线',
+    replies: { count_one: '{{count}} 条回复', count_other: '{{count}} 条回复', last: '最后回复 {{time}}', hide: '收起' },
     preview: {
       meeting: '[会议] {{title}}',
       me: '你',

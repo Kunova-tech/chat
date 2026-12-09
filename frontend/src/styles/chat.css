@@ -5678,3 +5678,117 @@ a.activity-item:hover {
 .convo-tabs {
   margin-left: 8px;
 }
+
+/* ---- 频道帖子卡片（电脑上，2026-12 改版草图）：一条消息一张卡片，正文不再有气泡底 ---- */
+.msg.is-post {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.msg.is-post.is-mentioned {
+  border-color: var(--accent);
+}
+
+.msg.is-post .msg-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.msg.is-post .msg-body {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mist);
+}
+
+.msg.is-post.is-bare .msg-body {
+  display: inline-block;
+}
+
+.msg.is-post .quote {
+  margin-bottom: 6px;
+}
+
+.reply-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 3px 10px 3px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.reply-summary:hover {
+  background: var(--hover);
+}
+
+.reply-summary-faces {
+  display: flex;
+}
+
+.reply-summary-faces .avatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--card-solid);
+}
+
+.reply-summary-faces .avatar + .avatar {
+  margin-left: -6px;
+}
+
+.reply-summary-count {
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
+/* 帖子里展开的回复：左边一条竖线，回复本身不画卡片框 */
+.post-thread {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.msg.is-post.is-nested {
+  margin-top: 6px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.msg.is-post.is-nested .msg-avatar .avatar {
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 11px !important;
+}
+
+/* 帖子卡片里正文占满整行，不按气泡的最大宽度折行 */
+.msg.is-post .msg-main {
+  max-width: none;
+}
+
+/* 置顶消息（2026-12 改版草图）：电脑上是会话里一张浮着的圆角卡片，不是贴着标题栏的一条 */
+@media (min-width: 761px) {
+  .pinned-banner {
+    margin: 10px clamp(16px, 3vw, 28px) 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    border-radius: 12px;
+  }
+
+  .pinned-banner-row {
+    min-height: 42px;
+    padding: 0 14px;
+  }
+}

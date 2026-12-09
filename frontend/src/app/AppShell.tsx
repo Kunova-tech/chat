@@ -13,6 +13,7 @@ import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
 import { SettingsSidebar } from '../settings/SettingsSidebar'
+import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
 import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SettingsIcon, UsersIcon } from '../ui/icons'
@@ -229,15 +230,6 @@ function RailSettings() {
 }
 
 /** 中间一栏的大标题（草图：「聊天」「团队」…），右边可以放一个按钮 */
-export function SidebarHeading({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className="sidebar-heading">
-      <h2>{title}</h2>
-      {children}
-    </div>
-  )
-}
-
 /** 「聊天」的侧栏：标题「聊天」，旁边是「新聊天」（一个按钮管私聊和建群），下面是私聊和小群 */
 function ChatsSidebar() {
   const { t } = useTranslation()

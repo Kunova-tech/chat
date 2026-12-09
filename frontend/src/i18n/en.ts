@@ -201,6 +201,9 @@ export const en: Messages = {
   },
   teams: {
     rail: 'Chats and teams',
+    people: '{{count}} people',
+    findChannel: 'Find a channel',
+    noChannelMatch: 'No channel by that name',
     myTeams: 'My teams',
     title: 'Teams',
     create: 'Create team',
@@ -556,6 +559,7 @@ export const en: Messages = {
     meeting: { online: 'Video meeting', join: 'Add to calendar', joined: 'Going', view: 'View', gone: 'Cancelled' },
     tabs: { label: 'Conversation content', messages: 'Messages', posts: 'Posts', files: 'Files', pins: 'Pinned', schedule: 'Schedule' },
     onlineCount: '{{total}} people · {{online}} online',
+    replies: { count_one: '{{count}} reply', count_other: '{{count}} replies', last: 'Last reply {{time}}', hide: 'Hide' },
     preview: {
       meeting: '[Meeting] {{title}}',
       me: 'You',
