@@ -4246,7 +4246,7 @@ a.activity-item:hover {
 
   .group-card-members {
     grid-area: members;
-    align-self: stretch;
+    align-self: start; /* 人少时卡片跟内容一样高，人多时最多到底，名单在里面滚 */
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -4254,7 +4254,9 @@ a.activity-item:hover {
   }
 
   .group-info-page .group-card-members .group-members {
-    flex: 1;
+    flex: 0 1 auto;
+    /* 行不被拉高：名单是 grid，默认会把多出来的高度分给每一行 */
+    align-content: start;
     min-height: 0;
     overflow-y: auto;
   }
