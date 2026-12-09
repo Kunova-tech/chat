@@ -462,8 +462,8 @@ export const zh = {
     cancelSeriesBody: '这是重复事件，取消会取消整个系列，所有被邀请的人的日历里都会没有它。',
     emptyAgenda: '接下来几周没有事件。',
     noEventsDay: '没有事件',
-    week: '这一周',
-    hasEvents: '，有事件',
+    months: '月份',
+    monthOf: '{{year}}年{{month}}月',
     pickDate: '{{month}}，选日期',
     missing: '这个事件不存在，或者已经被取消了。',
     errors: {

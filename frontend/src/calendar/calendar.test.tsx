@@ -754,7 +754,7 @@ describe('calendar on the phone', () => {
       invitedByWang(),
       event({ eventId: 'e8', title: '远一点的会', start: at(14, 9).toISOString(), end: at(14, 10).toISOString() }),
     ])
-    renderAt('/calendar', handler)
+    renderAt('/calendar?view=agenda', handler)
 
     // 「今天」那一行没事件也先列出来，要等事件到了再看
     expect(await screen.findByText('周会')).toBeInTheDocument()
@@ -770,7 +770,7 @@ describe('calendar on the phone', () => {
   it('answers an invitation right in the list and creates events from the + button', async () => {
     stubViewport(true)
     const { handler, calls } = backend([invitedByWang()])
-    renderAt('/calendar', handler)
+    renderAt('/calendar?view=agenda', handler)
     const item = (await screen.findByText('评审')).closest('li') as HTMLElement
     fireEvent.click(within(item).getByRole('button', { name: '参加' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ response: 'accepted' }))
@@ -782,7 +782,7 @@ describe('calendar on the phone', () => {
   it('shows the other person’s name under a direct chat event in the list', async () => {
     stubViewport(true)
     const meeting = event({ start: at(8, 14).toISOString(), conversation: { id: 'd1', kind: 'dm', title: null, teamId: null } })
-    renderAt('/calendar', backend([meeting], { chats: [dm] }).handler)
+    renderAt('/calendar?view=agenda', backend([meeting], { chats: [dm] }).handler)
     const item = (await screen.findByText('周会')).closest('li') as HTMLElement
     expect(await within(item).findByText('王芳')).toHaveClass('cal-agenda-meta')
   })
@@ -812,19 +812,16 @@ describe('calendar on the phone', () => {
       hit.callback([{ target, isIntersecting: true } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
     }
     stubViewport(true)
-    const { handler } = backend([])
-    const { fetchMock } = renderAt('/calendar', handler)
-    // 没有按钮；空的几周各写一行日期范围，没有「接下来几周没有事件。」
-    expect(await screen.findByText('12月14日 – 20日')).toBeInTheDocument()
+    const { handler } = backend([event({ eventId: 'e8', title: '一月的会', start: new Date(2027, 0, 20, 9).toISOString(), end: new Date(2027, 0, 20, 10).toISOString() })])
+    const { fetchMock } = renderAt('/calendar?view=agenda', handler)
+    // 没有按钮，没有空周的行，没有「接下来几周没有事件。」：只有今天（没有事件）
+    expect(await screen.findByRole('region', { name: '今天' })).toHaveTextContent('没有事件')
     expect(screen.queryByRole('button', { name: /看更/ })).not.toBeInTheDocument()
     expect(screen.queryByText('接下来几周没有事件。')).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: '今天' })).toHaveTextContent('没有事件')
-    // 今天所在的这一周有今天那一行，不另写日期范围
-    expect(screen.queryByText('12月10日 – 13日')).not.toBeInTheDocument()
+    expect(screen.queryByText(/12月14日 – 20日/)).not.toBeInTheDocument()
 
-    // 日期条的这一周一个请求（从周一 12月7日起）；日程是今天往前 4 周、往后 4 周两段
-    const week = `from=${encodeURIComponent(at(7).toISOString())}`
-    const chunks = () => eventFetches(fetchMock).filter((url) => !url.includes(week))
+    // 日程是今天往前 4 周、往后 4 周两段
+    const chunks = () => eventFetches(fetchMock)
     await waitFor(() => expect(chunks()).toHaveLength(2))
     expect(chunks().map((u) => new URL(u, 'http://x').searchParams.get('from'))).toEqual([
       new Date(2026, 10, 10).toISOString(),
@@ -835,11 +832,20 @@ describe('calendar on the phone', () => {
     await waitFor(() => reach(1))
     await waitFor(() => expect(chunks()).toHaveLength(3))
     expect(chunks()[2]).toContain(`from=${encodeURIComponent(new Date(2027, 0, 5).toISOString())}`)
-    expect(await screen.findByText('1月25日 – 31日')).toBeInTheDocument()
+    expect(await screen.findByText('一月的会')).toBeInTheDocument()
     // 滑到顶：再往前拉 4 周
     await waitFor(() => reach(0))
     await waitFor(() => expect(chunks()).toHaveLength(4))
     expect(chunks()[3]).toContain(`from=${encodeURIComponent(new Date(2026, 9, 13).toISOString())}`)
+
+    // 往后最多拉半年（6 段）：拉满了就不再看底下，顶上照样能往前拉
+    for (let n = 5; n <= 8; n++) {
+      await waitFor(() => reach(1))
+      await waitFor(() => expect(chunks()).toHaveLength(n))
+    }
+    const bottom = document.querySelectorAll('.cal-sentinel')[1]
+    await waitFor(() => expect(watching.some((w) => w.target === document.querySelectorAll('.cal-sentinel')[0])).toBe(true))
+    expect(watching.some((w) => w.target === bottom)).toBe(false)
   })
 
   it('has week and month views like Google; tapping a day number in the month opens that day', async () => {
@@ -882,60 +888,41 @@ describe('calendar on the phone', () => {
     await waitFor(() => expect(document.querySelectorAll('.cal-col')).toHaveLength(1))
   })
 
-  it('has a week strip like Teams: today picked, a dot under busy days, tap a day or swipe to another week', async () => {
+  it('opens on the month like Google; the month name opens a row of months to jump to', async () => {
     stubViewport(true)
-    const { handler } = backend([event({ eventId: 'e8', title: '周四的会', start: at(10, 9).toISOString(), end: at(10, 10).toISOString() })])
-    renderAt('/calendar', handler)
-    const strip = await screen.findByRole('group', { name: '这一周' })
-    const days = within(strip).getAllByRole('button')
-    expect(days.map((d) => d.textContent)).toEqual(['一7', '二8', '三9', '四10', '五11', '六12', '日13'])
-    expect(within(strip).getByRole('button', { name: '12月8日 周二' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(strip).getByRole('button', { name: '12月8日 周二' })).toHaveAttribute('aria-current', 'date')
-    expect(await within(strip).findByRole('button', { name: '12月10日 周四，有事件' })).toBeInTheDocument()
+    renderAt('/calendar', backend([event({ eventId: 'e9', title: '平安夜', allDay: true, start: at(24).toISOString(), end: at(25).toISOString() })]).handler)
+    // 没写视图就是月视图，没有一周日期条
+    expect(await screen.findByText('平安夜')).toBeInTheDocument()
+    expect(document.querySelector('.cal-month')).not.toBeNull()
+    expect(screen.queryByRole('group', { name: '这一周' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^视图/ })).toHaveTextContent('月')
 
-    // 点周五：列表停在周五（前面 4 周也在，往上滑看得到），周五没事件也写一行「没有事件」
-    fireEvent.click(within(strip).getByRole('button', { name: '12月11日 周五' }))
-    const friday = await screen.findByRole('region', { name: '12月11日 周五' })
-    expect(friday).toHaveTextContent('没有事件')
-    // 前面的日子还在：今天、周四的会都在周五上面
-    expect(screen.getByRole('region', { name: '今天' }).compareDocumentPosition(friday) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByText('周四的会')).toBeInTheDocument()
-
-    // 往左滑看下一周，往右滑回来
-    const swipe = (dx: number) => {
-      const el = screen.getByRole('group', { name: '这一周' })
-      fireEvent.touchStart(el, { touches: [{ clientX: 200, clientY: 50 }] })
-      fireEvent.touchEnd(el, { changedTouches: [{ clientX: 200 + dx, clientY: 55 }] })
-    }
-    swipe(-120)
-    expect(within(screen.getByRole('group', { name: '这一周' })).getAllByRole('button')[0]).toHaveTextContent('一14')
-    swipe(120)
-    expect(within(screen.getByRole('group', { name: '这一周' })).getAllByRole('button')[0]).toHaveTextContent('一7')
-    // 滑得太短、或者是在竖着滚，都不换周
-    const el = screen.getByRole('group', { name: '这一周' })
-    fireEvent.touchStart(el, { touches: [{ clientX: 200, clientY: 50 }] })
-    fireEvent.touchEnd(el, { changedTouches: [{ clientX: 160, clientY: 200 }] })
-    expect(within(screen.getByRole('group', { name: '这一周' })).getAllByRole('button')[0]).toHaveTextContent('一7')
-
-    // 「今天」回到今天
-    fireEvent.click(screen.getByRole('button', { name: '今天' }))
-    expect(await screen.findByRole('region', { name: '今天' })).toBeInTheDocument()
-  })
-
-  it('opens a month from the month name to jump to any day, hiding the week strip meanwhile', async () => {
-    stubViewport(true)
-    renderAt('/calendar', backend([]).handler)
-    const month = await screen.findByRole('button', { name: '2026年12月，选日期' })
-    expect(month).toHaveAttribute('aria-expanded', 'false')
+    const month = screen.getByRole('button', { name: '2026年12月，选日期' })
     fireEvent.click(month)
     expect(month).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.queryByRole('group', { name: '这一周' })).not.toBeInTheDocument()
+    const pills = screen.getByRole('group', { name: '月份' })
+    expect(within(pills).getByRole('button', { name: '2026年12月' })).toHaveAttribute('aria-pressed', 'true')
+    // 1 月前面写年份
+    expect(within(pills).getByText('2027')).toBeInTheDocument()
+    fireEvent.click(within(pills).getByRole('button', { name: '2027年2月' }))
+    expect(await screen.findByRole('button', { name: '2027年2月，选日期' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('group', { name: '月份' })).not.toBeInTheDocument()
+    expect(document.querySelector('.cal-month-cell .cal-day-num')).toHaveTextContent('1')
+
+    // 「今天」回到这个月
+    fireEvent.click(screen.getByRole('button', { name: '今天' }))
+    expect(await screen.findByRole('button', { name: '2026年12月，选日期' })).toBeInTheDocument()
+  })
+
+  it('opens a small month from the month name in the other views to jump to any day', async () => {
+    stubViewport(true)
+    renderAt('/calendar?view=agenda', backend([]).handler)
+    const month = await screen.findByRole('button', { name: '2026年12月，选日期' })
+    fireEvent.click(month)
+    expect(screen.queryByRole('group', { name: '月份' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '下个月' }))
     fireEvent.click(document.querySelector('.cal-mini-day[data-date="2027-01-20"]') as HTMLElement)
-
     expect(await screen.findByRole('button', { name: '2027年1月，选日期' })).toHaveAttribute('aria-expanded', 'false')
-    const strip = screen.getByRole('group', { name: '这一周' })
-    expect(within(strip).getByRole('button', { name: '1月20日 周三' })).toHaveAttribute('aria-pressed', 'true')
     expect(await screen.findByRole('region', { name: '1月20日 周三' })).toHaveTextContent('没有事件')
   })
 
@@ -1392,9 +1379,9 @@ describe('calendar agenda list look', () => {
       event({ eventId: 'p2', title: '下午会', start: at(8, 14).toISOString(), end: at(8, 15).toISOString() }),
       event({ eventId: 'j1', title: '新年会', start: new Date(2027, 0, 4, 9).toISOString(), end: new Date(2027, 0, 4, 10).toISOString() }),
     ])
-    renderAt('/calendar', handler)
+    renderAt('/calendar?view=agenda', handler)
     expect(await screen.findByText('新年会')).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['2026年11月', '2026年12月', '2027年1月'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['2026年12月', '2027年1月'])
 
     const today = screen.getByRole('region', { name: '今天' })
     expect(today.querySelector('.cal-agenda-date')).toHaveClass('is-today')

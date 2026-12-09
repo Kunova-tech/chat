@@ -1001,62 +1001,42 @@
   border-radius: 18px;
 }
 
-/* 一周日期条：七天平分，选中的是实心圆，今天的字是紫色，有事件的下面一个点 */
-.cal-strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  touch-action: pan-y;
+/* 月视图顶上一排月份（点「12月 ▾」展开，像谷歌日历）：横着滑，选中的是实心的，每年 1 月前写年份 */
+.cal-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 16px 10px;
+  scrollbar-width: none;
 }
 
-.cal-strip-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-height: 60px;
-  padding: 4px 0;
-  border: 0;
+.cal-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.cal-pill {
+  flex-shrink: 0;
+  min-width: 60px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
   background: none;
   color: var(--mist);
   font: inherit;
-}
-
-.cal-strip-weekday {
-  color: var(--slate);
-  font-size: var(--text-xs);
-}
-
-.cal-strip-num {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
   font-weight: 600;
 }
 
-.cal-strip-day.is-today .cal-strip-num,
-.cal-strip-day.is-today .cal-strip-weekday {
-  color: var(--violet);
-}
-
-.cal-strip-day.is-in-span .cal-strip-num {
-  background: var(--violet-soft);
-}
-
-.cal-strip-day.is-selected .cal-strip-num {
+.cal-pill.is-picked {
+  border-color: var(--violet);
   background: var(--violet);
   color: var(--on-accent);
 }
 
-.cal-strip-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-}
-
-.cal-strip-dot.is-on {
-  background: var(--slate);
+.cal-pills-year {
+  flex-shrink: 0;
+  font-weight: 700;
 }
 
 /* 日程列表自己滚。往上加载更早的时自己把眼前那一行放回原处（iPhone 的 Safari 没有滚动锚定），浏览器的锚定要关掉，不然会挪两次 */
@@ -1074,14 +1054,6 @@
   height: 1px;
 }
 
-/* 一整周没有事件：一行小字「12月14日 – 20日」（像谷歌日历） */
-.cal-agenda-week {
-  margin: 0;
-  padding: 10px 16px 10px 60px;
-  color: var(--slate);
-  font-size: var(--text-sm);
-}
-
 /* 列表里今天、选中的那天没有事件：一行灰字 */
 .cal-agenda-none {
   margin: 0;
@@ -1096,12 +1068,6 @@
   flex-direction: column;
   min-height: 0;
   touch-action: pan-y;
-}
-
-/* 一天的格子：上面的日期条已经写了是哪天，格子顶上不再写一遍（全天事件那一行照常） */
-.cal-m-grid.is-one .cal-grid-head > .cal-gutter:first-child,
-.cal-m-grid.is-one .cal-day-head {
-  display: none;
 }
 
 /* 三天、一周的列窄：方块里只放标题和时间，回复按钮在点开的详情里 */

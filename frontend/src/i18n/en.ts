@@ -474,8 +474,8 @@ export const en: Messages = {
     cancelSeriesBody: 'This event repeats. Cancelling removes the whole series from everyone’s calendar.',
     emptyAgenda: 'Nothing coming up in the next few weeks.',
     noEventsDay: 'No events',
-    week: 'This week',
-    hasEvents: ', has events',
+    months: 'Months',
+    monthOf: '{{month}}/{{year}}',
     pickDate: '{{month}}, pick a date',
     missing: 'This event doesn’t exist or was cancelled.',
     errors: {
