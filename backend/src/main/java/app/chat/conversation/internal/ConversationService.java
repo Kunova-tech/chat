@@ -96,18 +96,16 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知）。
-     * 私聊和小群里读的人开着已读回执的话，再把新位置推给其他开着回执的成员（read.receipt）。
+     * 读的人开着已读回执的话，再把新位置推给其他开着回执的成员（read.receipt）。私聊、小群、频道、话题都一样。
      */
     @Transactional
     void markRead(UUID conversationId, UUID userId, long seq) {
-        var row = requireMember(conversationId, userId);
+        requireMember(conversationId, userId);
         conversations.markRead(conversationId, userId, seq).ifPresent(lastRead -> {
             pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
                 new ConversationDtos.ReadUpdated(lastRead)));
             events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, lastRead));
-            if (!row.isChannel()) {
-                pushReceipt(conversationId, userId, lastRead);
-            }
+            pushReceipt(conversationId, userId, lastRead);
         });
     }
 
@@ -125,12 +123,12 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 私聊、小群里其他人读到哪：只列现在的成员、账号在职、开着已读回执的人。
-     * 频道没有回执，我自己关了回执也看不到别人的：返回空列表。
+     * 其他人读到哪（私聊、小群、频道、话题）：只列现在的成员、账号在职、开着已读回执的人。
+     * 我自己关了回执也看不到别人的：返回空列表。
      */
     ConversationDtos.ReadsResponse reads(UUID conversationId, UUID userId) {
-        var row = requireMember(conversationId, userId);
-        if (row.isChannel() || users.sharingReadReceipts(List.of(userId)).isEmpty()) {
+        requireMember(conversationId, userId);
+        if (users.sharingReadReceipts(List.of(userId)).isEmpty()) {
             return new ConversationDtos.ReadsResponse(List.of());
         }
         var reads = conversations.memberReads(conversationId);

@@ -267,12 +267,11 @@ export interface ReadEntry {
 
 export const readsKey = (conversationId: string) => ['reads', conversationId] as const
 
-/** 别人读到哪（私聊、小群）：只有在职、开着回执的其他成员；我自己关了回执就是空的。频道不问 */
-export function useReads(conversationId: string, enabled: boolean) {
+/** 别人读到哪（私聊、小群、频道、话题）：只有在职、开着回执的其他成员；我自己关了回执就是空的 */
+export function useReads(conversationId: string) {
   return useQuery({
     queryKey: readsKey(conversationId),
     queryFn: async () => (await api<{ reads: ReadEntry[] }>(`/api/conversations/${conversationId}/reads`)).reads,
-    enabled,
     staleTime: 60_000,
   })
 }

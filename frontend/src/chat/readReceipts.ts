@@ -5,7 +5,7 @@ import type { ConversationType, Message } from '../api/types'
 
 export interface Receipt {
   messageId: string
-  /** read：私聊对方读到了；sent：私聊对方还没读到；group：小群的「已读 n/m」 */
+  /** read：私聊对方读到了；sent：私聊对方还没读到；group：小群、频道、话题的「已读 n/m」 */
   kind: 'read' | 'sent' | 'group'
   /** 小群：读到这条的人和还没读到的人（点开名单用） */
   readers: string[]
@@ -18,16 +18,17 @@ export interface Receipt {
 const isMyPlain = (m: Message, myId: string) => m.senderId === myId && m.deletedAt === null && !m.call && !m.systemEvent
 
 /**
- * 算出哪几条消息下面画回执。只看已经加载的消息；频道不画；reads 是空的（我或对方关了回执）也不画。
- * 私聊最多两条：对方读到的我最新那条画「已读」，我更新的那条画「已发送」。小群只画我最新一条的「已读 n/m」
+ * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（我或对方关了回执）不画。
+ * 私聊最多两条：对方读到的我最新那条画「已读」，我更新的那条画「已发送」。
+ * 小群、频道、话题只画我最新一条的「已读 n/m」
  */
 export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEntry[], type: ConversationType): Receipt[] {
-  if (type === 'channel' || reads.length === 0) return []
+  if (reads.length === 0) return []
   const mine = messages.filter((m) => isMyPlain(m, myId))
   const newest = mine.at(-1)
   if (!newest) return []
 
-  if (type === 'group') {
+  if (type !== 'dm') {
     const readers = reads.filter((r) => r.lastReadSeq >= newest.seq).map((r) => r.userId)
     const unreaders = reads.filter((r) => r.lastReadSeq < newest.seq).map((r) => r.userId)
     return [{ messageId: newest.id, kind: 'group', readers, unreaders, total: reads.length }]

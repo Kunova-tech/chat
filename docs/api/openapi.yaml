@@ -1962,10 +1962,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     get:
       tags: [messages]
-      summary: 已读回执：私聊、小群里其他人读到第几条
+      summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
-        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。频道没有回执，我自己关了回执也看不到别人的：
-        这两种情况返回空列表。不是成员 404。
+        只列除我以外、现在的成员里、账号在职、开着「发送已读回执」的人。我自己关了回执也看不到别人的：
+        返回空列表。不是成员 404。
       responses:
         "200":
           description: 其他人读到哪

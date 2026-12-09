@@ -6,7 +6,7 @@ import { Dialog } from '../ui/Dialog'
 import { avatarOf, displayName, type MemberMap } from './names'
 import type { Receipt } from './readReceipts'
 
-/** 我发的消息下面那一行小字：私聊「已读」「已发送」，小群「已读 2/3」（点开看谁读了） */
+/** 我发的消息下面那一行小字：私聊「已读」「已发送」，小群、频道、话题「已读 2/3」（点开看谁读了） */
 export function ReceiptLine({ receipt, members }: { receipt: Receipt; members: MemberMap }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)

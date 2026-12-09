@@ -122,23 +122,46 @@ class ReadReceiptsTests extends IntegrationTest {
     }
 
     @Test
-    void channelHasNoReceipts() throws Exception {
+    void channelAndTopicHaveReceiptsLikeGroups() throws Exception {
         var a = employee("Alice");
         var b = employee("Bob");
-        var team = createTeam("Studio", a, b);
+        var c = employee("Carol");
+        var team = createTeam("Studio", a, b, c);
         String channel = null;
-        for (var c : a.get("/api/teams/" + team + "/conversations").json()) {
-            if (c.path("isDefault").asBoolean()) {
-                channel = c.path("id").asString();
+        for (var conv : a.get("/api/teams/" + team + "/conversations").json()) {
+            if (conv.path("isDefault").asBoolean()) {
+                channel = conv.path("id").asString();
             }
         }
         var m = send(a, channel, "大家好");
         try (var socket = StompTestClient.connect(port, a)) {
             read(b, channel, m.path("seq").asLong());
-            assertThat(socket.withinOneSecond("read.receipt")).isNull();
+            var event = socket.await("read.receipt");
+            assertThat(event).isNotNull();
+            assertThat(event.path("conversationId").asString()).isEqualTo(channel);
+            assertThat(event.path("data").path("userId").asString()).isEqualTo(idOf(b));
         }
-        assertThat(readers(a, channel)).isEmpty();
-        assertThat(readers(b, channel)).isEmpty();
+        assertThat(readers(a, channel)).contains(idOf(b), idOf(c)).doesNotContain(idOf(a));
+        assertThat(readers(b, channel)).contains(idOf(a), idOf(c)).doesNotContain(idOf(b));
+
+        // 话题也是：频道里的人都在话题里，读了就推
+        var res = a.post("/api/conversations/" + channel + "/topics", Map.of("name", "需求"));
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        var topic = res.json().path("id").asString();
+        var t = send(a, topic, "这个需求");
+        try (var socket = StompTestClient.connect(port, a)) {
+            read(c, topic, t.path("seq").asLong());
+            var event = socket.await("read.receipt");
+            assertThat(event).isNotNull();
+            assertThat(event.path("conversationId").asString()).isEqualTo(topic);
+            assertThat(event.path("data").path("userId").asString()).isEqualTo(idOf(c));
+        }
+        assertThat(readers(a, topic)).contains(idOf(b), idOf(c));
+
+        // 关了回执的人在频道里一样看不到、也不被看到
+        share(c, false);
+        assertThat(readers(a, channel)).contains(idOf(b)).doesNotContain(idOf(c));
+        assertThat(readers(c, channel)).isEmpty();
     }
 
     @Test
