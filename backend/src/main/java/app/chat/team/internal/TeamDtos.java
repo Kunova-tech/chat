@@ -24,6 +24,14 @@ final class TeamDtos {
                              @Size(max = 500) List<@NotNull UUID> leaderIds) {
     }
 
+    /** 拖着排好的团队顺序（我所在的团队 id，从上到下）。 */
+    record TeamOrderRequest(@NotNull @Size(max = 1000) List<@NotNull UUID> ids) {
+    }
+
+    /** teams.order 事件：自己的团队现在的顺序 */
+    record TeamOrder(List<UUID> ids) {
+    }
+
     record RoleRequest(@NotBlank @Pattern(regexp = "admin|member") String role) {
     }
 

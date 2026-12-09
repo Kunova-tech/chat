@@ -12,4 +12,6 @@ contextBridge.exposeInMainWorld('scrollShot', {
   panel: (over: boolean) => ipcRenderer.send('scroll:panel', over === true),
   finish: (action: string) => ipcRenderer.send('scroll:finish', String(action)),
   cancel: () => ipcRenderer.send('scroll:cancel'),
+  // 自动滚：暂停 / 继续
+  auto: (on: boolean) => ipcRenderer.send('scroll:auto', on === true),
 })

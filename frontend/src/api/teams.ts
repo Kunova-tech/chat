@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, del, patch, post } from './client'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { api, del, patch, post, put } from './client'
 import type { Member, Role, Team } from './types'
 
 /** 管理后台「团队」页的一行：所有团队，管理员不是成员也看得到 */
@@ -18,6 +18,21 @@ export const adminTeamsKey = ['admin', 'teams'] as const
 /** 我是成员的团队 */
 export function useTeams(enabled = true) {
   return useQuery({ queryKey: ['teams'], queryFn: () => api<Team[]>('/api/teams'), enabled })
+}
+
+/** 存我拖着排好的团队顺序（只影响自己） */
+export const saveTeamOrder = (ids: string[]) => put<void>('/api/teams/order', { ids })
+
+/** 照这份顺序排缓存里的团队列表（不在 ids 里的照原来的先后排在后面） */
+export function applyTeamOrder(client: QueryClient, ids: string[]) {
+  client.setQueryData<Team[]>(['teams'], (list) => {
+    if (!list) return list
+    const rank = (t: Team) => {
+      const i = ids.indexOf(t.id)
+      return i < 0 ? ids.length + list.indexOf(t) : i
+    }
+    return [...list].sort((a, b) => rank(a) - rank(b))
+  })
 }
 
 export function useMembers(teamId: string) {

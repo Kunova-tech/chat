@@ -50,6 +50,13 @@ class TeamController {
         return teams.myTeams(user.id());
     }
 
+    /** 我拖着排好的团队顺序（只影响自己）。 */
+    @PutMapping("/api/teams/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setOrder(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody TeamDtos.TeamOrderRequest body) {
+        teams.setOrder(user.id(), body.ids());
+    }
+
     /** 所有团队（只有管理员，/api/admin 的门卫先挡）。 */
     @GetMapping("/api/admin/teams")
     List<AdminTeam> allTeams() {

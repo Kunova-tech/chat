@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Me, Team } from '../api/types'
 import i18n from '../i18n'
+import { keyboardDrag } from '../test/keyboardDrag'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
@@ -57,6 +58,7 @@ function backend(opts: { who?: Me; teams?: Team[]; onCreate?: () => Team } = {})
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
     if (url === '/api/teams' && method === 'POST') return { status: 201, body: opts.onCreate?.() }
+    if (url === '/api/teams/order' && method === 'PUT') return { status: 204 }
     if (url === '/api/teams') return { status: 200, body: teams }
     if (url === '/api/chats') return { status: 200, body: [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
@@ -87,6 +89,26 @@ describe('desktop teams app', () => {
     expect(JSON.parse(localStorage.getItem('chat:mobile:open-teams')!)).toEqual(expect.arrayContaining(['t1', 't2']))
     fireEvent.click(screen.getByRole('button', { name: /^IT/, expanded: true }))
     await waitFor(() => expect(screen.queryByRole('link', { name: /General/ })).not.toBeInTheDocument())
+  })
+
+  it('teamsCanBeDraggedIntoMyOwnOrder', async () => {
+    const { fetchMock } = renderAt('/teams', backend())
+    await screen.findByRole('button', { name: /^Sales/ })
+    const order = () => Array.from(document.querySelectorAll('.team-block')).map((s) => s.getAttribute('aria-label'))
+    expect(order()).toEqual(['IT', 'Sales'])
+    const calls = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teams/order').map(([, init]) => init as RequestInit)
+    // 键盘：空格拿起 Sales、往上、空格放下；拖完团队没有被收起、展开
+    await keyboardDrag(
+      screen.getByRole('button', { name: /^Sales/ }),
+      'ArrowUp',
+      async () => {
+        await waitFor(() => expect(order()).toEqual(['Sales', 'IT']))
+        await waitFor(() => expect(calls()).toHaveLength(1))
+      },
+      '.team-block',
+    )
+    expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['t2', 't1'] })
+    expect(screen.getByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
   })
 
   it('theTeamInTheAddressIsAlwaysExpanded', async () => {

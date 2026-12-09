@@ -1,13 +1,37 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+  type UniqueIdentifier,
+} from '@dnd-kit/core'
+import {
+  arrayMove,
+  defaultAnimateLayoutChanges,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { useConversations } from '../api/conversations'
+import { applyTeamOrder, saveTeamOrder } from '../api/teams'
 import type { Team } from '../api/types'
 import { RailBadge } from '../app/RailBadge'
 import { useRailUnread } from '../app/useRailUnread'
 import { ConvoMenu, type ConvoMenuItem } from '../chat/ConvoMenu'
 import { TeamChannelsList } from '../chat/ConversationList'
+import { swallowNextClick } from '../chat/swallowClick'
 import { NewChannelDialog } from '../chat/dialogs'
 import { canCreateChannel, isManuallyOrdered } from '../chat/listRules'
 import { useListOrder } from '../chat/pinnedOrder'
@@ -22,6 +46,7 @@ import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
  * 手机的 ⋯ 是从底部升起的列表；电脑是贴着按钮的下拉菜单，当前打开的团队（focus）一直展开
  */
 export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'phone' | 'desktop'; focus?: string }) {
+  const { t } = useTranslation()
   const unread = useRailUnread(teams)
   const [saved] = useState(readOpenTeams)
   // 用户点过以后按用户的来；没点过时按默认（数据到了以后，有未读的团队会自己展开）
@@ -37,19 +62,69 @@ export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'p
     writeOpenTeams([...next])
   }
 
+  // 团队可以拖着排顺序（只影响自己）：鼠标拖团队那一行、手指长按拖、键盘空格拿起，和频道、话题一样
+  const client = useQueryClient()
+  const [failed, setFailed] = useState(false)
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+    }),
+  )
+  const ids = teams.map((x) => x.id)
+  const nameOf = (id: UniqueIdentifier) => teams.find((x) => x.id === id)?.name ?? ''
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t('chat.pinDrag.pickedUp', { name: nameOf(active.id) }),
+    onDragOver: ({ active, over }) =>
+      over && over.id !== active.id ? t('chat.pinDrag.movedOver', { name: nameOf(active.id), over: nameOf(over.id) }) : undefined,
+    onDragEnd: ({ active }) => t('chat.pinDrag.dropped', { name: nameOf(active.id) }),
+    onDragCancel: ({ active }) => t('chat.pinDrag.cancelled', { name: nameOf(active.id) }),
+  }
+  const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
+    swallowNextClick(activatorEvent)
+    if (!over || over.id === active.id) return
+    const from = ids.indexOf(String(active.id))
+    const to = ids.indexOf(String(over.id))
+    if (from < 0 || to < 0) return
+    const order = arrayMove(ids, from, to)
+    // 先在这台设备上排好，存不了再退回去
+    const before = client.getQueryData<Team[]>(['teams'])
+    applyTeamOrder(client, order)
+    saveTeamOrder(order).catch(() => {
+      client.setQueryData(['teams'], before)
+      void client.invalidateQueries({ queryKey: ['teams'], exact: true })
+      setFailed(true)
+      window.setTimeout(() => setFailed(false), 4000)
+    })
+  }
+
   return (
-    <>
-      {teams.map((team) => (
-        <TeamSection
-          key={team.id}
-          team={team}
-          variant={variant}
-          unread={unread.teams[team.id] ?? 0}
-          expanded={open.has(team.id)}
-          onToggle={() => toggle(team.id)}
-        />
-      ))}
-    </>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
+      onDragEnd={onDragEnd}
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        {teams.map((team) => (
+          <TeamSection
+            key={team.id}
+            team={team}
+            variant={variant}
+            unread={unread.teams[team.id] ?? 0}
+            expanded={open.has(team.id)}
+            onToggle={() => toggle(team.id)}
+          />
+        ))}
+      </SortableContext>
+      {failed && (
+        <p className="convo-note" role="alert">
+          {t('chat.pinMoveFailed')}
+        </p>
+      )}
+    </DndContext>
   )
 }
 
@@ -68,6 +143,13 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
   const more = useRef<HTMLButtonElement>(null)
   const listId = `team-${team.id}-channels`
   const desktop = variant === 'desktop'
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: team.id,
+    transition: { duration: 150, easing: 'ease' },
+    animateLayoutChanges: (args) => !args.wasDragging && defaultAnimateLayoutChanges(args),
+  })
+  // 只上下挪
+  const shift = transform ? { ...transform, x: 0, scaleY: 1 } : null
 
   const openActions = () => {
     const box = more.current?.getBoundingClientRect()
@@ -76,9 +158,24 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
   }
 
   return (
-    <section className="team-block" aria-label={team.name}>
+    <section
+      ref={setNodeRef}
+      className={`team-block${isDragging ? ' is-dragging' : ''}`}
+      aria-label={team.name}
+      style={{ transform: CSS.Transform.toString(shift) ?? undefined, transition, zIndex: isDragging ? 2 : undefined }}
+    >
       <div className="team-row">
-        <button type="button" className="team-toggle" aria-expanded={expanded} aria-controls={listId} onClick={onToggle}>
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          className="team-toggle"
+          {...attributes}
+          role={undefined}
+          {...listeners}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={onToggle}
+        >
           <TeamTile team={team} className="team-tile" />
           <span className="team-name name-clip" title={team.name}>
             {team.name}

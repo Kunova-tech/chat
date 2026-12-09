@@ -30,6 +30,7 @@ import { captureScreen, captureSupport, screenshotName } from '../snip/captureWe
 import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { edit, send } from './sync'
@@ -764,7 +765,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   value={segment}
                   placeholder={segments.length === 1 ? placeholder : undefined}
                   aria-label={i === 0 ? undefined : placeholder}
-                  autoFocus={i === 0 && autoFocus}
+                  // 手机上一进会话就聚焦会弹出键盘、挡住半屏消息：等用户自己点输入框
+                  autoFocus={i === 0 && autoFocus && !mobile}
                   role="combobox"
                   aria-expanded={showList}
                   aria-controls={showList ? listId : undefined}
@@ -1082,7 +1084,7 @@ function VoiceNotice({ problem, onRetry, onDismiss }: {
   const { t } = useTranslation()
   return (
     <span className="composer-over voice-notice" role="status">
-      {t(`chat.voiceProblem.${problem}`)}
+      {t(`chat.voiceProblem.${problem === 'denied' && isIOS() ? 'deniedIos' : problem}`)}
       {onRetry && (
         <button type="button" className="link-button" onClick={onRetry}>
           {t('chat.voiceRetry')}

@@ -10,12 +10,13 @@ import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
 import { MoreIcon, PlusIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
-import { Emoji } from './EmojiImg'
+import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
 import { editedTime } from './messageFormat'
 import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
+import { stickerLabel } from './stickerText'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 
@@ -146,6 +147,7 @@ export function MessageActions(props: Props) {
       {phone && sheetOpen && (
         <ActionSheet
           title={t('chat.messageActions')}
+          preview={m.sticker ? stickerLabel(m.sticker, t) : m.body || m.attachments.map((a) => a.fileName).join('、')}
           edited={m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : null}
           onHistory={props.onHistory}
           items={items}
@@ -241,8 +243,10 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
  * 手机上长按弹出的底部面板：编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录），
  * 然后一排常用表情，下面是文字菜单。用原生 <dialog>，自带焦点限制和 Esc
  */
-function ActionSheet({ title, edited, onHistory, items, isPressed, onReact, onClose }: {
+function ActionSheet({ title, preview, edited, onHistory, items, isPressed, onReact, onClose }: {
   title: string
+  /** 长按的是哪条：面板常常盖住那条消息，顶部写出它的前两行（贴纸写「贴纸 😂」，只有附件写文件名） */
+  preview: string
   /** 「编辑于 今天 20:25」；没编辑过是 null */
   edited: string | null
   onHistory: () => void
@@ -284,6 +288,11 @@ function ActionSheet({ title, edited, onHistory, items, isPressed, onReact, onCl
         }
       }}
     >
+      {preview && (
+        <p className="msg-sheet-preview">
+          <EmojiText text={preview} />
+        </p>
+      )}
       {edited && (
         <button type="button" className="msg-sheet-edited" onClick={() => done(onHistory)}>
           {edited} · {t('chat.editHistoryLink')}

@@ -2,12 +2,13 @@
 import { isDesktopApp } from '../desktop/bridge'
 import i18n from '../i18n'
 import { isNativeApp } from '../native/bridge'
+import { isIOS } from '../lib/ios'
 
-export type MediaPlatform = 'browser' | 'desktop' | 'android'
+export type MediaPlatform = 'browser' | 'desktop' | 'android' | 'ios'
 
-/** 现在在哪里打开的：安卓 App、桌面版还是普通浏览器（权限在不同的地方改） */
+/** 现在在哪里打开的：安卓 App、桌面版、iPhone 还是普通浏览器（权限在不同的地方改） */
 export function currentPlatform(): MediaPlatform {
-  return isNativeApp ? 'android' : isDesktopApp ? 'desktop' : 'browser'
+  return isNativeApp ? 'android' : isDesktopApp ? 'desktop' : isIOS() ? 'ios' : 'browser'
 }
 
 /**
