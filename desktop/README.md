@@ -60,7 +60,10 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 
 全局快捷键默认 Alt+A（和微信一样；托盘菜单里也有「截图」，网页里点剪刀走的也是这条路）：
 
-1. Chat 窗口先变透明（`setOpacity(0)`，不藏到托盘、任务栏不闪），等 180 毫秒，用 `desktopCapturer` 按真实像素截鼠标所在的那块屏，马上恢复窗口。
+1. 用 `desktopCapturer` 按真实像素截鼠标所在的那块屏。只有从网页的剪刀开始时（`fromChat`）Chat 窗口先变透明（`setOpacity(0)`，不藏到托盘、任务栏不闪），
+   等 180 毫秒再截，截完马上恢复；按快捷键、托盘截的，Chat 窗口照常截进去（常常要截的就是聊天窗口）。
+   同时跑 `dist/windows.exe` 列出屏幕上看得见的窗口位置（约 0.1 秒，1.5 秒超时就当没有），换成 DIP（`screen.screenToDipRect`）、
+   剪到这块屏上，交给框选窗口：鼠标停在哪个窗口上就高亮它，单击选中（最后一项是整块屏）。
 2. 在那块屏上盖一个无边框、置顶到 `screen-saver` 级别的窗口（`assets/snip.html` / `snip.js`，预加载 `snip-preload.ts`），
    显示冻住的画面（外壳把 `toBitmap()` 的 BGRA 原始像素发过去，页面里换成 RGBA 画到 canvas，不用先编码成 PNG）。
 3. 拖出一块，之后拖手柄调整、拖中间移动（拖的时候有放大镜）；工具条上直接标注（矩形、椭圆、箭头、画笔、马赛克、文字、撤销），
@@ -73,7 +76,15 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 
 快捷键可选 Alt+A、Ctrl+Alt+A、Ctrl+Shift+A、Alt+Shift+A 或不用，在网页「个人资料 → 通知」的桌面版一块里改，
 记在 `%APPDATA%\chat-desktop\snip-shortcut`。被别的程序占了（微信、QQ 的截图常用 Alt+A / Ctrl+Alt+A）启动时弹一次通知，设置里也显示。
-现在一次只截鼠标所在的一块屏，不能跨屏框选；也没有微信那种「鼠标停在窗口上自动框住窗口」（Electron 拿不到别的窗口的位置）。
+现在一次只截鼠标所在的一块屏，不能跨屏框选；自动框住的只是整个窗口，不认窗口里面的按钮、面板（微信那种要读别的程序的界面结构）。
+
+窗口位置：Electron 拿不到别的窗口的位置，`native/windows.cs` 用 Windows 自带的 C# 编译器（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，
+.NET Framework 4 自带，只能写 C# 5）在 `npm run build` 时编成 `dist/windows.exe`（`scripts/build-windows.cjs`），打包时 `asarUnpack` 放到 asar 外面才能运行。
+它只输出「句柄 左 上 右 下」（从最上面到最下面，跳过最小化、点不到的透明层、别的虚拟桌面上的），不读标题和内容。
+第一次运行时杀毒软件可能先扫一下这个新程序，那一次会慢（最多等 1.5 秒，超时就没有自动框窗口）。
+
+钉在桌面：选区连同标注变成一个置顶、不在任务栏的小窗口（`assets/pin.html` / `pin.js`，预加载 `pin-preload.ts`），摆在原处、原大小。
+拖动、滚轮缩放（原大小的 20%–400%）、双击或 Esc 关掉；右键菜单（复制、保存、关闭）由外壳弹。`thickFrame: false`：不然无边框窗口带着看不见的缩放边，位置偏 7 像素。
 旧外壳没有 `startSnip`，网页的剪刀走浏览器的共享屏幕（会弹「选择要共享的内容」）。
 
 ## 调试

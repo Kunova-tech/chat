@@ -1,13 +1,13 @@
 {
   "name": "chat-desktop",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Chat Windows 桌面版：Electron 外壳，加载线上网页版",
   "author": "Chat",
   "main": "dist/main.js",
   "scripts": {
     "postinstall": "install-electron --no",
-    "build": "tsc -p .",
+    "build": "tsc -p . && node scripts/build-windows.cjs",
     "dev": "npm run build && electron .",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
     "dist": "npm ls --omit=dev --all --silent && npm run build && electron-builder --win --publish never",
@@ -23,6 +23,9 @@
       "dist/**",
       "!dist/**/*.test.js",
       "assets/**"
+    ],
+    "asarUnpack": [
+      "dist/windows.exe"
     ],
     "win": {
       "target": "nsis",
