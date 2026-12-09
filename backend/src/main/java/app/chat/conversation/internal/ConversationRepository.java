@@ -429,10 +429,16 @@ class ConversationRepository implements ConversationAccess {
         return old;
     }
 
-    /** 小群现在的图标文件名；没有、或者不是小群是 null。 */
+    /** 小群、频道、话题现在的图标文件名；没有、或者是私聊是 null。 */
     String iconKey(UUID conversationId) {
-        return jdbc.sql("SELECT icon_key FROM conversations WHERE id = :c AND type = 'group'")
+        return jdbc.sql("SELECT icon_key FROM conversations WHERE id = :c AND type IN ('group', 'channel')")
             .param("c", conversationId).query(String.class).optional().orElse(null);
+    }
+
+    /** 这个团队所有频道、话题的图标文件名（删团队前用）。 */
+    List<String> iconKeysOfTeam(UUID teamId) {
+        return jdbc.sql("SELECT icon_key FROM conversations WHERE team_id = :t AND icon_key IS NOT NULL")
+            .param("t", teamId).query(String.class).list();
     }
 
     /** 频道说明；null 表示清空。 */

@@ -25,9 +25,13 @@ final class ConversationDtos {
     }
 
     /** 名字最长 64、说明最长 200（去掉首尾空格后在 ConversationService 里查），和改频道设置（ChannelSettings）一致 */
-    /** isPrivate 不带算标准频道（团队全员）；memberIds 只对私密频道有用：除了自己还拉谁进来 */
+    /**
+     * isPrivate 不带算标准频道（团队全员）；memberIds 只对私密频道有用：除了自己还拉谁进来。
+     * icon 是一个表情当频道图标，可以不带（图片图标建好以后再传）
+     */
     record CreateChannelRequest(@NotBlank @Size(max = 64) String name, @Size(max = 400) String topic,
-                                Boolean isPrivate, @Size(max = 200) List<@NotNull UUID> memberIds) {
+                                Boolean isPrivate, @Size(max = 200) List<@NotNull UUID> memberIds,
+                                @Size(max = 32) String icon) {
     }
 
     record DirectRequest(@NotEmpty @Size(max = 8) List<@NotNull UUID> userIds) {

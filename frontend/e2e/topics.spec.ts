@@ -23,6 +23,24 @@ async function dragAbove(page: Page, from: Locator, to: Locator) {
   await page.mouse.up()
 }
 
+/** 画一张带字母的方块 PNG（base64），当上传的图标 */
+const pngOf = (page: Page, color: string, letter: string) =>
+  page.evaluate(
+    ([fill, text]) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 200
+      canvas.height = 200
+      const g = canvas.getContext('2d')!
+      g.fillStyle = fill
+      g.fillRect(0, 0, 200, 200)
+      g.fillStyle = '#fff'
+      g.font = 'bold 120px sans-serif'
+      g.fillText(text, 60, 145)
+      return canvas.toDataURL('image/png').split(',')[1]
+    },
+    [color, letter],
+  )
+
 test('topics are branches of a channel: open, chat, see unread, close', async ({ browser, request }) => {
   const stamp = Date.now()
   const nameL = `话题负责人 ${stamp}`
@@ -42,12 +60,37 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await leader.page.getByRole('menuitem', { name: '新建频道' }).click()
   const channelDialog = leader.page.getByRole('dialog', { name: '新建频道' })
   await channelDialog.getByLabel('频道名').fill('AIOS')
+  // 名字左边的图标按钮：搜一个表情当频道图标
+  await channelDialog.getByRole('button', { name: '频道图标' }).click()
+  await expect(channelDialog.getByRole('button', { name: '上传图片' })).toBeVisible()
+  await channelDialog.getByRole('searchbox').fill('rocket')
+  await channelDialog.getByRole('searchbox').press('Enter')
+  await expect(channelDialog.getByRole('button', { name: '频道图标' }).locator('img')).toHaveAttribute('alt', '🚀')
   await channelDialog.getByRole('button', { name: '下一步' }).click()
   const pick = leader.page.getByRole('dialog', { name: '选「AIOS」的成员' })
   await pick.getByLabel('搜索同事（名字或邮箱）').fill(nameM)
   await pick.getByRole('button', { name: new RegExp(nameM) }).click()
   await pick.getByRole('button', { name: '创建频道' }).click()
   await expect(leader.page.getByRole('heading', { name: 'AIOS', level: 1 })).toBeVisible()
+  const aiosLink = leader.page.locator('.team-channels').getByRole('link', { name: /^AIOS/ })
+  await expect(aiosLink.locator('.convo-icon img')).toHaveAttribute('alt', '🚀')
+
+  // 管理频道页：点最上面的大图标 →「上传图片」，裁好以后左栏、顶部都换成图片
+  const pictureFile = { name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(await pngOf(leader.page, '#0ea5e9', 'A'), 'base64') }
+  await leader.page.getByRole('button', { name: '更多操作', exact: true }).click()
+  await leader.page.getByRole('menuitem', { name: '管理频道' }).click()
+  await leader.page.getByRole('button', { name: '频道图标' }).click()
+  await expect(leader.page.getByRole('menuitem', { name: '选表情' })).toBeVisible()
+  await leader.page.getByRole('menuitem', { name: '上传图片' }).click()
+  await leader.page.getByLabel('选一张图片当图标').setInputFiles(pictureFile)
+  const crop = leader.page.getByRole('dialog', { name: '调整图标' })
+  await crop.getByRole('button', { name: '用这张' }).click()
+  await expect(crop).toBeHidden()
+  await expect(leader.page.locator('.channel-hero-icon img.channel-pic')).toHaveAttribute('src', /icon[/]/)
+  await expect(aiosLink.locator('.convo-icon img.channel-pic')).toHaveAttribute('src', /icon[/]/)
+  await shot(leader.page, 'channel-icon-manage')
+  await leader.page.getByRole('link', { name: '返回' }).click()
+  await expect(leader.page.locator('.convo-head-icon img.channel-pic')).toBeVisible()
 
   // 频道顶部的 ⋯ →「新话题」：起名字、搜一个表情当图标
   await leader.page.getByRole('button', { name: '更多操作', exact: true }).click()
@@ -82,14 +125,35 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await composer.press('Enter')
   await expect(leader.page.locator('.msg-scroll .msg', { hasText: '登录页再改一下' })).toBeVisible()
 
-  // 左栏：话题挂在 AIOS 下面，最下面「新话题」再开一个
+  // 左栏：话题挂在 AIOS 下面（下面没有「新话题」一行）；鼠标移到 AIOS 上点 ⋯ →「新话题」再开一个
   const branch = leader.page.getByRole('list', { name: '# AIOS 的话题' })
   await expect(branch.getByRole('link', { name: /需求讨论/ })).toBeVisible()
-  await branch.getByRole('button', { name: '新话题' }).click()
+  await expect(branch.getByRole('button', { name: '新话题' })).toHaveCount(0)
+  const aiosRow = leader.page.locator('.team-channels li.has-topics', { has: leader.page.getByRole('link', { name: /^AIOS/ }) })
+  await aiosRow.hover()
+  await aiosRow.locator('> .convo-more').click()
+  // 建频道的人在这个菜单里还能直接「添加成员」（打开选人弹窗，这里先取消）
+  await leader.page.getByRole('menuitem', { name: '添加成员' }).click()
+  const addDialog = leader.page.getByRole('dialog', { name: '添加成员' })
+  await expect(addDialog).toBeVisible()
+  await shot(leader.page, 'channel-menu-add-people')
+  await addDialog.getByRole('button', { name: '取消' }).click()
+  await expect(addDialog).toBeHidden()
+  await aiosRow.hover()
+  await aiosRow.locator('> .convo-more').click()
+  await leader.page.getByRole('menuitem', { name: '新话题' }).click()
   const second = leader.page.getByRole('dialog', { name: '在 # AIOS 里新建话题' })
   await second.getByLabel('话题名').fill('Bug 跟进')
+  // 话题也能上传图片当图标
+  await second.getByRole('button', { name: '选话题图标' }).click()
+  await second.getByRole('button', { name: '上传图片' }).click()
+  await second.getByLabel('选一张图片当图标').setInputFiles({ ...pictureFile, buffer: Buffer.from(await pngOf(leader.page, '#f97316', 'B'), 'base64') })
+  await leader.page.getByRole('dialog', { name: '调整图标' }).getByRole('button', { name: '用这张' }).click()
+  await expect(second.getByRole('button', { name: '选话题图标' }).locator('img.channel-pic')).toBeVisible()
+  await shot(leader.page, 'topic-icon-picture')
   await second.getByRole('button', { name: '新建话题' }).click()
   await expect(leader.page.getByRole('heading', { name: 'Bug 跟进', level: 1 })).toBeVisible()
+  await expect(branch.getByRole('link', { name: /Bug 跟进/ }).locator('img.channel-pic')).toHaveAttribute('src', /icon[/]/)
   await shot(leader.page, 'topic-page')
 
   // 话题拖着排顺序（只影响自己）：「Bug 跟进」拖到「需求讨论」上面，刷新还在；拖完不会打开话题

@@ -63,7 +63,7 @@ class ConversationController {
     Conversation createChannel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
                                @Valid @RequestBody CreateChannelRequest body) {
         return conversations.createChannel(teamId, user.id(), body.name(), body.topic(),
-            Boolean.TRUE.equals(body.isPrivate()), body.memberIds());
+            Boolean.TRUE.equals(body.isPrivate()), body.memberIds(), body.icon());
     }
 
     /** 删频道（连消息、文件一起），默认频道删不了。 */
