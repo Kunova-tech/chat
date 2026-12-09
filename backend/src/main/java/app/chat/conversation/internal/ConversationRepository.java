@@ -24,7 +24,8 @@ class ConversationRepository implements ConversationAccess {
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
                            UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy,
-                           UUID parentId, String topicIcon, boolean closed, String topicPolicy, String parentName) {
+                           UUID parentId, String topicIcon, boolean closed, String topicPolicy, String parentName,
+                           LastMessageRow lastMessage) {
 
         /** 频道和频道的话题都算 channel */
         boolean isChannel() {
@@ -49,6 +50,14 @@ class ConversationRepository implements ConversationAccess {
         boolean isGroupManager(UUID userId) {
             return userId.equals(ownerId) || adminIds.contains(userId);
         }
+    }
+
+    /**
+     * 会话列表里每行下面那一句预览用的：这个人能看到的最后一条消息（不算自己删掉的、清空之前的）。
+     * 不是成员、一条消息都没有时整个是 null
+     */
+    record LastMessageRow(long seq, UUID senderId, String body, boolean deleted, boolean system, boolean call,
+                          boolean sticker, String stickerEmoji, String fileName) {
     }
 
     // 未读数和 @ 数不算自己删掉的消息（只对自己删除，V39）；清空时读到的位置已经推到清空的地方，不用另算
@@ -79,9 +88,21 @@ class ConversationRepository implements ConversationAccess {
                c.parent_id, c.topic_icon, c.closed, c.topic_policy,
                (SELECT p.name FROM conversations p WHERE p.id = c.parent_id) AS parent_name,
                ARRAY(SELECT a.user_id FROM conversation_members a
-                     WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids
+                     WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids,
+               pv.id AS pv_id, pv.seq AS pv_seq, pv.sender_id AS pv_sender, left(pv.body, 400) AS pv_body,
+               pv.deleted_at IS NOT NULL AS pv_deleted, pv.system_event IS NOT NULL AS pv_system,
+               pv.call_info IS NOT NULL AS pv_call, pv.sticker IS NOT NULL AS pv_sticker,
+               pv.sticker->>'emoji' AS pv_sticker_emoji,
+               (SELECT f.file_name FROM attachments f WHERE f.message_id = pv.id
+                ORDER BY f.position LIMIT 1) AS pv_file
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
+        LEFT JOIN LATERAL (
+            SELECT x.id, x.seq, x.sender_id, x.body, x.deleted_at, x.system_event, x.call_info, x.sticker
+            FROM messages x
+            WHERE m.user_id IS NOT NULL AND x.conversation_id = c.id AND x.seq > coalesce(m.cleared_seq, 0)
+              AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = m.user_id AND h.message_id = x.id)
+            ORDER BY x.seq DESC LIMIT 1) pv ON true
         """;
 
     private final JdbcClient jdbc;
@@ -683,7 +704,17 @@ class ConversationRepository implements ConversationAccess {
             rs.getString("topic_icon"),
             rs.getBoolean("closed"),
             rs.getString("topic_policy"),
-            rs.getString("parent_name"));
+            rs.getString("parent_name"),
+            rs.getObject("pv_id", UUID.class) == null ? null : new LastMessageRow(
+                rs.getLong("pv_seq"),
+                rs.getObject("pv_sender", UUID.class),
+                rs.getString("pv_body"),
+                rs.getBoolean("pv_deleted"),
+                rs.getBoolean("pv_system"),
+                rs.getBoolean("pv_call"),
+                rs.getBoolean("pv_sticker"),
+                rs.getString("pv_sticker_emoji"),
+                rs.getString("pv_file")));
     }
 
     /** 清空聊天记录：清空到的位置推到 least(seq, last_seq)，只往前走。返回新的位置；没变返回空。 */

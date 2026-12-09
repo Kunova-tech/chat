@@ -28,6 +28,7 @@ import { toggleReaction } from './sync'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
+import { departmentLabel } from '../profile/details'
 
 interface BubbleProps {
   /** 有 id 的才能被引用跳转过来 */
@@ -59,6 +60,8 @@ interface BubbleProps {
   onTap?: () => void
   /** 点别人的头像和名字（自己的不传） */
   onProfile?: () => void
+  /** 发消息的人的部门（已经换成界面语言的名字），名字旁边一个小标签；没填不显示 */
+  department?: string
   /** 挂在气泡正文上的事件（手机上的长按） */
   bodyProps?: HTMLAttributes<HTMLDivElement>
 }
@@ -66,7 +69,7 @@ interface BubbleProps {
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps } = props
+  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department } = props
   const classes = ['msg', mine && 'is-mine', grouped && 'is-grouped', dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
     mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active']
   return (
@@ -98,6 +101,7 @@ export function Bubble(props: BubbleProps) {
                 )}
               </span>
             )}
+            {!mine && department && <span className="msg-dept">{department}</span>}
             <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
               {time(createdAt, lang)}
             </time>
@@ -436,6 +440,7 @@ export function MessageItem({
         author={author}
         authorId={m.senderId}
         authorAvatar={avatarOf(members, m.senderId)}
+        department={departmentLabel(members.get(m.senderId)?.department, i18n.language) || undefined}
         createdAt={m.createdAt}
         lang={i18n.language}
         tools={tools}

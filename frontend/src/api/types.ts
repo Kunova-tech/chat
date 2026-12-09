@@ -60,9 +60,19 @@ export interface Member {
   joinedAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
+  /** 资料卡上的部门（库里的英文名）；没填是 null，老服务器没有这个字段 */
+  department?: string | null
 }
 
 export type ConversationType = 'channel' | 'group' | 'dm'
+
+/** 会话列表的预览（Conversation.lastMessage）。kind 见 openapi；text 是文字开头、文件名或贴纸的 emoji */
+export interface LastMessage {
+  seq: number
+  senderId: string
+  kind: 'text' | 'file' | 'sticker' | 'call' | 'system' | 'deleted'
+  text: string
+}
 
 export interface Conversation {
   id: string
@@ -77,6 +87,8 @@ export interface Conversation {
   lastReadSeq: number
   unreadCount: number
   lastMessageAt: string | null
+  /** 列表里名字下面那一句：我看得到的最后一条消息；还没有消息是 null。老服务器没有这个字段 */
+  lastMessage?: LastMessage | null
   memberIds: string[]
   /** 未读里 @我 或 @频道 的条数 */
   mentionCount: number

@@ -125,7 +125,7 @@ final class ConversationDtos {
                         @JsonInclude(JsonInclude.Include.NON_NULL)
                         List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy, long clearedSeq,
                         UUID ownerId, List<UUID> adminIds, String managePolicy, UUID parentId, String parentName,
-                        String topicIcon, boolean closed, String topicPolicy) {
+                        String topicIcon, boolean closed, String topicPolicy, LastMessage lastMessage) {
 
         /**
          * pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出）。
@@ -139,14 +139,50 @@ final class ConversationDtos {
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
                 GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy(), row.clearedSeq(),
                 row.ownerId(), row.adminIds(), row.managePolicy(), row.parentId(), row.parentName(), row.topicIcon(), row.closed(),
-                row.topicPolicy());
+                row.topicPolicy(), LastMessage.of(row.lastMessage()));
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
                 recentPosition, pins, iconUrl, createdBy, clearedSeq, ownerId, adminIds, managePolicy, parentId,
-                parentName, topicIcon, closed, topicPolicy);
+                parentName, topicIcon, closed, topicPolicy, lastMessage);
+        }
+    }
+
+    /**
+     * 会话列表里名字下面那一句（像微信、Telegram）：最后一条消息是谁发的、什么样的、开头一段字。
+     * kind：text 文字，file 文件或图片（text 是第一个文件名），sticker 贴纸（text 是它配的 emoji），
+     * call 通话记录，system 系统消息（改名、进出），deleted 已撤回；后三种 text 是空的。seq 是那条消息的号（编辑、撤回时对得上）
+     */
+    record LastMessage(long seq, UUID senderId, String kind, String text) {
+
+        static final int MAX = 80;
+
+        static LastMessage of(ConversationRepository.LastMessageRow row) {
+            if (row == null) {
+                return null;
+            }
+            if (row.deleted()) {
+                return new LastMessage(row.seq(), row.senderId(), "deleted", "");
+            }
+            if (row.system()) {
+                return new LastMessage(row.seq(), row.senderId(), "system", "");
+            }
+            if (row.call()) {
+                return new LastMessage(row.seq(), row.senderId(), "call", "");
+            }
+            if (row.sticker()) {
+                return new LastMessage(row.seq(), row.senderId(), "sticker", row.stickerEmoji() == null ? "" : row.stickerEmoji());
+            }
+            var text = InlineImages.plain(row.body()).strip().replaceAll("\\s+", " ");
+            if (text.isEmpty()) {
+                return new LastMessage(row.seq(), row.senderId(), "file", row.fileName() == null ? "" : row.fileName());
+            }
+            if (text.codePointCount(0, text.length()) > MAX) {
+                text = text.substring(0, text.offsetByCodePoints(0, MAX)) + "…";
+            }
+            return new LastMessage(row.seq(), row.senderId(), "text", text);
         }
     }
 

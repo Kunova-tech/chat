@@ -80,6 +80,7 @@ export function keepNewerMessages(fetched: Conversation[], cached: Conversation[
       ...c,
       lastSeq: old.lastSeq,
       lastMessageAt: old.lastMessageAt,
+      lastMessage: old.lastMessage,
       lastReadSeq: Math.max(c.lastReadSeq, old.lastReadSeq),
       unreadCount: old.unreadCount,
       mentionCount: old.mentionCount,
@@ -140,7 +141,10 @@ export function upsertConversation(client: QueryClient, conversation: Conversati
     const rest = list.filter((c) => c.id !== conversation.id)
     // 推送可能比刚拉到的列表旧（新聊天的第一条消息先到、引起重新拉取，建聊天的推送后到）：最新消息只往前走，不退回去
     if (old && old.lastSeq > conversation.lastSeq) {
-      return [...rest, { ...conversation, lastSeq: old.lastSeq, lastMessageAt: old.lastMessageAt }]
+      return [
+        ...rest,
+        { ...conversation, lastSeq: old.lastSeq, lastMessageAt: old.lastMessageAt, lastMessage: old.lastMessage },
+      ]
     }
     return [...rest, conversation]
   })

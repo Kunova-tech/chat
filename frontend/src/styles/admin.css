@@ -654,3 +654,45 @@
     width: auto;
   }
 }
+
+/* 最上面的三个数字（admin/AdminStats.tsx）：三张小卡片排一行，手机上也是一行 */
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+  color: var(--mist);
+}
+
+.admin-stat:hover {
+  text-decoration: none;
+  background: var(--hover);
+}
+
+.admin-stat-value {
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.admin-stat.is-warn .admin-stat-value {
+  color: var(--accent-text);
+}
+
+.admin-stat-label {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}

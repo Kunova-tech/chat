@@ -60,6 +60,7 @@ import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
 import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
+import { ConvoPreview } from './ConvoPreview'
 import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
 import { byPinPosition, useListOrder, useMovePinned, useUnpin } from './pinnedOrder'
@@ -727,6 +728,9 @@ function DropZone({ id, labelledBy, label, children }: { id: string; labelledBy?
   )
 }
 
+/** 在置顶区里：手机上置顶是一排大头像卡片，头像要画大一点 */
+const InPinnedCards = createContext(false)
+
 function PinnedSection({ list }: { list: Conversation[] }) {
   const { t } = useTranslation()
   const headingId = useId()
@@ -746,18 +750,20 @@ function PinnedSection({ list }: { list: Conversation[] }) {
     )
   }
   return (
-    <section ref={setNodeRef} aria-labelledby={headingId}>
+    <section ref={setNodeRef} aria-labelledby={headingId} className="convo-pinned">
       <div className="convo-section-head">
         <h2 id={headingId}>
           <PinIcon width={13} height={13} />
           {t('chat.pinned')}
         </h2>
       </div>
-      <ul>
-        {list.map((c) => (
-          <ConversationItem key={c.id} conversation={c} />
-        ))}
-      </ul>
+      <InPinnedCards.Provider value>
+        <ul>
+          {list.map((c) => (
+            <ConversationItem key={c.id} conversation={c} />
+          ))}
+        </ul>
+      </InPinnedCards.Provider>
     </section>
   )
 }
@@ -954,6 +960,7 @@ function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
   // 私聊对方的状态：只订阅这一个人，别人变了这一项不重新渲染
   const status = usePresenceOf(me && c.type === 'dm' ? othersIn(c, me.id)[0] : undefined)
   const inCall = useCachedActiveCall(c.id).data != null
+  const card = useContext(InPinnedCards) && mobile
   if (!me) return null
   const title = conversationTitle(c, members, me.id, t)
   const unread = c.unreadCount > 0
@@ -1001,16 +1008,30 @@ function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
           <ChannelIcon conversation={c} />
         ) : (
           <span className="convo-avatar">
-            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={mobile ? 40 : 36} />
+            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={card ? 54 : mobile ? 40 : 36} />
             {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
           </span>
         )}
       </span>
-      <span className="convo-name name-clip" title={title}>
-        {title}
-        {topicCount > 0 && <span className="convo-topic-count">{t('topics.count', { count: topicCount })}</span>}
-        {c.type === 'dm' && <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>}
-      </span>
+      {(() => {
+        const name = (
+          <span className="convo-name name-clip" title={title}>
+            {title}
+            {topicCount > 0 && <span className="convo-topic-count">{t('topics.count', { count: topicCount })}</span>}
+            {c.type === 'dm' && (
+              <span className="visually-hidden">{t('chat.presenceSuffix', { status: presenceLabel(status, t) })}</span>
+            )}
+          </span>
+        )
+        // 聊天：名字下面一行是最后一条消息（2026-12 改版）；没有消息时只有名字，名字可以占两行
+        if (!isChat || !c.lastMessage) return name
+        return (
+          <span className="convo-main">
+            {name}
+            <ConvoPreview conversation={c} members={members} meId={me.id} />
+          </span>
+        )
+      })()}
       {isChat ? (
         <span className="convo-side">
           {time && <span className="convo-time">{time}</span>}

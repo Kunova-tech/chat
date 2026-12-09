@@ -33,10 +33,12 @@ export const sortChannels = (list: Conversation[], manual: boolean) => sortManua
 export const isManuallyOrdered = (list: Conversation[]) => list.some((c) => c.recentPosition != null)
 
 /** 手机聊天列表顶上的筛选：全部 / 有未读的 / 小群 */
-export type ChatFilter = 'all' | 'unread' | 'group'
+export type ChatFilter = 'all' | 'unread' | 'mention' | 'group'
 export const CHAT_FILTERS: Record<ChatFilter, (c: Conversation) => boolean> = {
   all: () => true,
   unread: (c) => c.unreadCount > 0,
+  // 有人 @我（或 @所有人）还没看的
+  mention: (c) => c.mentionCount > 0,
   group: (c) => c.type === 'group',
 }
 

@@ -12,6 +12,8 @@ export interface PersonInfo {
   displayName: string
   avatarUrl: string | null
   active?: boolean
+  /** 部门（库里的英文名），消息上名字旁边的小标签用；不知道是 undefined */
+  department?: string | null
 }
 
 /** loaded：usePeopleMap 给的才有，false 是名单还在加载（这时查不到的人不一定是离开了）。自己 new 的 Map 没有，当作已加载 */
@@ -35,13 +37,13 @@ export function usePeopleMap(teamId: string | null): MemberMap {
   return useMemo(() => {
     const map: MemberMap = new Map()
     if (teamId !== null) {
-      for (const m of members.data ?? []) map.set(m.userId, { displayName: m.displayName, avatarUrl: m.avatarUrl })
+      for (const m of members.data ?? []) map.set(m.userId, { displayName: m.displayName, avatarUrl: m.avatarUrl, department: m.department })
       map.loaded = members.data !== undefined || members.isError
       return map
     }
     map.loaded = ids.length === 0 || people.data !== undefined || people.isError
     if (me) map.set(me.id, { displayName: me.displayName, avatarUrl: me.avatarUrl, active: true })
-    for (const p of people.data ?? []) map.set(p.id, { displayName: p.displayName, avatarUrl: p.avatarUrl, active: p.active })
+    for (const p of people.data ?? []) map.set(p.id, { displayName: p.displayName, avatarUrl: p.avatarUrl, active: p.active, department: p.department })
     return map
   }, [teamId, members.data, members.isError, people.data, people.isError, ids.length, me])
 }

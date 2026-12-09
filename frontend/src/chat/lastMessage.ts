@@ -1,0 +1,30 @@
+import type { Conversation, LastMessage, Message } from '../api/types'
+
+/** 和服务器（ConversationDtos.LastMessage）一样：文字最多留 80 个字 */
+const MAX = 80
+
+/** 一条消息在会话列表里的那句预览；和服务器算法一样，推送来的新消息直接换上，不用重新拉列表 */
+export function previewOf(message: Message): LastMessage {
+  const base = { seq: message.seq, senderId: message.senderId }
+  if (message.deletedAt) return { ...base, kind: 'deleted', text: '' }
+  if (message.systemEvent) return { ...base, kind: 'system', text: '' }
+  if (message.call) return { ...base, kind: 'call', text: '' }
+  if (message.sticker) return { ...base, kind: 'sticker', text: message.sticker.emoji ?? '' }
+  // 夹在文字里的图片在正文里是一个占位符（U+FFFC），预览里当空格
+  const text = message.body.replace(/￼/g, ' ').trim().replace(/\s+/g, ' ')
+  if (!text) return { ...base, kind: 'file', text: message.attachments[0]?.fileName ?? '' }
+  const chars = [...text]
+  return { ...base, kind: 'text', text: chars.length > MAX ? chars.slice(0, MAX).join('') + '…' : text }
+}
+
+/** 新消息到了：比现在的预览新才换（推送可能乱序） */
+export function withNewMessage(c: Conversation, message: Message): Conversation {
+  if (c.lastMessage && c.lastMessage.seq > message.seq) return c
+  return { ...c, lastMessage: previewOf(message) }
+}
+
+/** 消息改了（编辑、撤回、表情）：正好是预览的那条才跟着变 */
+export function withChangedMessage(c: Conversation, message: Message): Conversation {
+  if (!c.lastMessage || c.lastMessage.seq !== message.seq) return c
+  return { ...c, lastMessage: previewOf(message) }
+}

@@ -48,6 +48,14 @@ class FileController {
             .body(attachments.upload(conversationId, user.id(), file, voice));
     }
 
+    /** 会话里发过的文件，新的在前；before 是上一页最后一个的 seq */
+    @GetMapping("/api/conversations/{conversationId}/files")
+    AttachmentService.SharedPage shared(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                        @RequestParam(required = false) Long before,
+                                        @RequestParam(defaultValue = "30") int limit) {
+        return attachments.shared(conversationId, user.id(), before, limit);
+    }
+
     @GetMapping("/api/files/{attachmentId}")
     ResponseEntity<Resource> download(@AuthenticationPrincipal CurrentUser user,
                                                  @PathVariable UUID attachmentId,

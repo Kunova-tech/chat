@@ -206,6 +206,41 @@
   min-width: 0;
 }
 
+/* 聊天行：名字一行，下面一行灰色的最后一条消息 */
+.convo-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.convo-item.is-chat .convo-main .convo-name {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.convo-preview {
+  overflow: hidden;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 450;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.convo-preview .emoji {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.convo-item.is-unread .convo-preview,
+.convo-item.active .convo-preview {
+  color: var(--mist);
+  opacity: 0.78;
+}
+
 .convo-badge {
   min-width: 20px;
   height: 20px;
@@ -242,6 +277,216 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* 右边开着详情面板：会话和面板左右排 */
+.app-main:has(> .details-panel) {
+  flex-direction: row;
+}
+
+.app-main:has(> .details-panel) > .convo {
+  min-width: 0;
+}
+
+.convo-details-toggle.is-on {
+  color: var(--accent-text);
+  background: var(--sel);
+}
+
+/* ---- 详情面板（chat/DetailsPanel.tsx） ---- */
+.details-panel {
+  flex: none;
+  width: 284px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  padding: 10px 14px 20px;
+}
+
+.details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+}
+
+.details-heading {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.details-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0 16px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.details-avatar {
+  display: grid;
+  width: 64px;
+  height: 64px;
+}
+
+.details-avatar .group-avatar {
+  border-radius: 18px;
+}
+
+.details-channel-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.details-channel-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.details-name {
+  margin: 8px 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.details-sub {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.details-hero-action {
+  height: 34px;
+  margin-top: 8px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.details-section {
+  padding: 14px 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.details-section:last-of-type {
+  border-bottom: 0;
+}
+
+.details-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.details-section-title {
+  margin: 0 0 6px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.details-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.details-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.details-row:hover {
+  background: var(--hover);
+}
+
+.details-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent-text);
+}
+
+.details-event-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.details-meta {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.details-thumb,
+.details-file-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.details-file-icon {
+  display: grid;
+  place-items: center;
+  background: var(--tag);
+  color: var(--accent-text);
+}
+
+.details-file-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.details-empty {
+  margin: 0 0 10px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.details-more {
+  display: inline-block;
+  margin: 4px 6px 8px;
+  font-size: var(--text-sm);
+}
+
+/* 窄屏（小于 1100px）面板会把聊天挤得太窄：浮在右边盖住一部分 */
+@media (max-width: 1100px) {
+  .app-main:has(> .details-panel) {
+    position: relative;
+  }
+
+  .details-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    background: var(--glass-strong);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-pop);
+  }
 }
 
 .convo {
@@ -452,6 +697,18 @@
   flex: none;
 }
 
+/* 名字旁边的部门小标签（2026-12 改版）：同事多的频道里一眼看出是哪个部门的 */
+.msg-dept {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--tag);
+  color: var(--slate);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
 /* 气泡：四个角一样圆（2026-12 改版，不要带尖角的样子），别人的是半透明的浅色，自己的是实心紫色白字 */
 .msg-body {
   display: inline-block;
@@ -489,8 +746,8 @@
   border-radius: var(--r-bubble);
 }
 
-/* 紫色气泡里的链接、@ 用白字加下划线，不然紫字压在紫底上看不见 */
-.msg.is-mine .msg-body a {
+/* 紫色气泡里的链接、@ 用白字加下划线，不然紫字压在紫底上看不见（文件卡片自己有底色，不算） */
+.msg.is-mine .msg-body a:not(.attachment-file) {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;

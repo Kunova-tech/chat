@@ -1661,6 +1661,51 @@ paths:
         "413": { description: file_too_large }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /api/conversations/{conversationId}/files:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    get:
+      tags: [files]
+      summary: |
+        会话里发过的文件和图片（会话头部的「文件」、右边详情面板用），新的在前。不含语音消息、撤回了的、
+        自己只对自己删掉的、清空聊天记录之前的。翻页：before 填上一页最后一个的 seq
+      parameters:
+        - name: before
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: 一页文件
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, fileName, mimeType, size, image, thumbnail, messageId, seq, senderId, createdAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        fileName: { type: string }
+                        mimeType: { type: string }
+                        size: { type: integer, format: int64 }
+                        width: { type: [integer, "null"] }
+                        height: { type: [integer, "null"] }
+                        image: { type: boolean }
+                        thumbnail: { type: boolean }
+                        messageId: { type: string, format: uuid }
+                        seq: { type: integer, format: int64, description: 所在消息的号，点了跳到那条消息 }
+                        senderId: { type: string, format: uuid }
+                        createdAt: { type: string, format: date-time }
+        "403": { description: not_member（频道） }
+        "404": { description: conversation_not_found（不存在，或不是成员的聊天） }
+
   /api/files/{attachmentId}:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:
@@ -3075,6 +3120,7 @@ components:
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
+        department: { type: [string, "null"], description: 资料卡上的部门（库里的英文名），没填是 null；频道消息上名字旁边的小标签用它 }
 
     Conversation:
       type: object
@@ -3100,6 +3146,17 @@ components:
         recentPosition: { type: [number, "null"], format: double, description: "我在下面那一组（聊天的「最近」，或者这个团队的「频道」）里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，照默认顺序：「最近」按时间，「频道」默认频道在前、其余按名字）。只要这一组里我有任何一个有位置，这一组就按手动顺序排" }
         notifyLevel: { type: string, enum: [all, mentions, none], description: 我对这个会话的通知设置 }
         lastMessageAt: { type: [string, "null"], format: date-time }
+        lastMessage:
+          type: [object, "null"]
+          description: >-
+            会话列表每行下面的一句预览：我看得到的最后一条消息（不算我只对自己删掉的、清空之前的）。不是成员或还没有消息时是 null。
+            kind：text 文字（text 是开头 80 个字，空白压成一个空格），file 只有文件或图片（text 是第一个文件名），
+            sticker 贴纸（text 是它配的 emoji），call 通话记录、system 系统消息、deleted 已撤回（text 是空的）
+          properties:
+            seq: { type: integer, format: int64, description: 那条消息的号 }
+            senderId: { type: string, format: uuid }
+            kind: { type: string, enum: [text, file, sticker, call, system, deleted] }
+            text: { type: string }
         memberIds:
           type: array
           items: { type: string, format: uuid }

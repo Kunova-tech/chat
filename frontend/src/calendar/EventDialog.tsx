@@ -52,6 +52,8 @@ interface Props {
   initialAllDay?: boolean
   /** 新建哪一种（「+」菜单里选的），不给是事件；修改时看事件本身 */
   kind?: EventKind
+  /** 新建时预填关联的会话（从聊天右边的详情面板「安排会议」进来），默认是线上会议 */
+  initialConversationId?: string
   onClose: () => void
   /** 存好了，带回存下的事件 */
   onSaved?: (event: CalendarEvent) => void
@@ -68,7 +70,8 @@ const LOCATIONS: LocationKind[] = ['office', 'home', 'other']
  * 只有事件能请人、选频道、开线上会议；外出和专注时间能自动拒绝会议；工作地点选办公室 / 在家 / 其他地点。
  * 只在要用的时候才挂上（关了就卸掉），所以每次打开都是新填的
  */
-export function EventDialog({ event, initialStart, initialEnd, initialTitle, initialAllDay, kind: newKind, onClose, onSaved }: Props) {
+export function EventDialog(props: Props) {
+  const { event, initialStart, initialEnd, initialTitle, initialAllDay, kind: newKind, initialConversationId, onClose, onSaved } = props
   const { t } = useTranslation()
   const formId = useId()
   const conversationFieldId = useId()
@@ -104,8 +107,8 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
   const [locationKind, setLocationKind] = useState<LocationKind>(event?.locationKind ?? 'office')
   const [locationName, setLocationName] = useState(event?.locationName ?? '')
   const [invitees, setInvitees] = useState<Invitee[]>(() => (event ? event.attendees.map((a) => ({ id: a.userId, displayName: a.displayName })) : []))
-  const [conversationId, setConversationId] = useState(event?.conversation?.id ?? '')
-  const [online, setOnline] = useState(event?.online ?? false)
+  const [conversationId, setConversationId] = useState(event?.conversation?.id ?? initialConversationId ?? '')
+  const [online, setOnline] = useState(event?.online ?? !!initialConversationId)
   const [notes, setNotes] = useState(event?.notes ?? '')
   const [query, setQuery] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})

@@ -1425,3 +1425,62 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+
+/* 手机聊天首页的置顶：一排大头像卡片，横着滑（2026-12 改版）。只显示头像和名字，未读数贴在头像右上角 */
+.app-mobile .chat-home-mobile .convo-pinned > ul {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scrollbar-width: none;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned > ul::-webkit-scrollbar {
+  display: none;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned > ul > li {
+  flex: none;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-item,
+.app-mobile .chat-home-mobile .convo-pinned .convo-item.is-chat {
+  position: relative;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 76px;
+  min-height: 0;
+  padding: 8px 4px;
+  border-radius: 16px;
+  text-align: center;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-item .convo-icon {
+  width: 54px;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-main {
+  align-items: center;
+  width: 100%;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-name {
+  width: 100%;
+  font-size: var(--text-xs);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-preview,
+.app-mobile .chat-home-mobile .convo-pinned .convo-time,
+.app-mobile .chat-home-mobile .convo-pinned .convo-pin {
+  display: none;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-side {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  margin: 0;
+}

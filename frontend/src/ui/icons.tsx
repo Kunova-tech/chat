@@ -569,3 +569,11 @@ export const PowerIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M7.2 6.6a7 7 0 1 0 9.6 0" />
   </svg>
 )
+
+/** 右边栏：会话头部打开、收起详情面板 */
+export const PanelIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+    <path d="M14.5 4.5v15" />
+  </svg>
+)

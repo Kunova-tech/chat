@@ -28,6 +28,7 @@ import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
+import { withChangedMessage, withNewMessage } from './lastMessage'
 import { mergeRead } from './readReceipts'
 import { bindQueryClient, receive, resyncAll } from './sync'
 
@@ -170,7 +171,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         // 系统消息（改群名）不算未读，也不算 @；通话记录算不算看下面
         const counts = !mine && !message.systemEvent && !message.call && message.seq > c.lastReadSeq
         return {
-          ...c,
+          ...withNewMessage(c, message),
           lastSeq: Math.max(c.lastSeq, event.seq),
           lastMessageAt: message.createdAt,
           // 自己发的普通消息算已读；系统消息和通话记录服务器不推进已读，这里也不推进
@@ -188,7 +189,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'message.updated': {
       const message = event.data
       receive(event.seq, message)
-      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, lastSeq: Math.max(c.lastSeq, event.seq) }))
+      patchConversation(queryClient, event.conversationId, (c) => ({
+        ...withChangedMessage(c, message),
+        lastSeq: Math.max(c.lastSeq, event.seq),
+      }))
       // 别人撤回了我还没读的消息：未读数和 @ 数要重新算，让服务器算
       if (message.deletedAt && message.senderId !== meId) {
         const c = findConversation(queryClient, event.conversationId)
@@ -214,9 +218,13 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       return
     case 'messages.hidden': {
       // 自己在别的设备上只对自己删了几条：这里也拿掉；未读数里可能有它们，让服务器重新算
-      useMessageStore.getState().hide(event.conversationId, event.data.messageIds)
       const c = findConversation(queryClient, event.conversationId)
-      if (c && c.unreadCount > 0) void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
+      // 删掉的正好是列表预览的那条，预览也要换成上一条：一起让服务器重新算（先看，拿掉以后就找不到了）
+      const previewHidden = (useMessageStore.getState().byConversation[event.conversationId]?.messages ?? []).some(
+        (m) => event.data.messageIds.includes(m.id) && m.seq === c?.lastMessage?.seq,
+      )
+      useMessageStore.getState().hide(event.conversationId, event.data.messageIds)
+      if (c && (c.unreadCount > 0 || previewHidden)) void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
       return
     }
     case 'conversation.cleared':

@@ -142,6 +142,35 @@ class AttachmentRepository {
         return keys;
     }
 
+    /** 会话里发过的一个文件，带上是哪条消息、谁发的 */
+    record SharedRow(AttachmentRow attachment, UUID messageId, long seq, UUID senderId) {
+    }
+
+    /**
+     * 这个会话里这个人看得到的文件（不算语音消息、撤回了的、自己删掉的、清空之前的），新的在前。
+     * beforeSeq 有值时只要比它早的消息里的（翻下一页）
+     */
+    List<SharedRow> shared(UUID conversationId, UUID userId, Long beforeSeq, int limit) {
+        return jdbc.sql("""
+                SELECT a.id, a.team_id, a.conversation_id, a.message_id, a.uploader_id, a.object_key, a.thumb_key,
+                       a.file_name, a.mime_type, a.size_bytes, a.width, a.height, a.duration_ms, a.waveform,
+                       a.created_at, m.seq, m.sender_id
+                FROM attachments a
+                JOIN messages m ON m.id = a.message_id
+                JOIN conversation_members cm ON cm.conversation_id = a.conversation_id AND cm.user_id = :user
+                WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
+                  AND m.seq > coalesce(cm.cleared_seq, 0)
+                  AND (CAST(:before AS bigint) IS NULL OR m.seq < :before)
+                  AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
+                ORDER BY m.seq DESC, a.position
+                LIMIT :limit
+                """)
+            .param("c", conversationId).param("user", userId).param("before", beforeSeq).param("limit", limit)
+            .query((rs, i) -> new SharedRow(map(rs, i), rs.getObject("message_id", UUID.class), rs.getLong("seq"),
+                rs.getObject("sender_id", UUID.class)))
+            .list();
+    }
+
     private static AttachmentRow map(ResultSet rs, int i) throws SQLException {
         return new AttachmentRow(
             rs.getObject("id", UUID.class),

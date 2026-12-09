@@ -13,6 +13,8 @@ import {
   usePresenceOf,
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
+import { DetailsPanel } from './DetailsPanel'
+import { setDetailsOpen, useDetailsOpen } from './detailsPanelState'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
@@ -27,6 +29,7 @@ import {
   CheckIcon,
   DoorIcon,
   MoreIcon,
+  PanelIcon,
   PaperclipIcon,
   PinIcon,
   PlusIcon,
@@ -137,6 +140,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           : `/t/${c.teamId}`
   // 点标题能打开什么：私聊对方的资料，小群群信息，频道「管理频道」；话题只有能管它的人能点（改名、图标）
   const infoFor = c.type === 'dm' ? others[0] : isTopic && !manage ? undefined : c.id
+  // 右边的详情面板（电脑上）：开着还是收着存在这台设备上
+  const detailsOpen = useDetailsOpen() && !mobile
+  const infoPath = c.parentId ? null : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
 
@@ -185,6 +191,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   }, [c.type, title, place])
 
   return (
+    <>
     <div className={`convo${dragging ? ' is-dragging' : ''}`} {...drop}>
       {dragging && (
         <div className="convo-drop" aria-hidden="true">
@@ -246,6 +253,18 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canManage={manage}
           onManage={openChannelPage}
         />
+        {!mobile && (
+          <button
+            type="button"
+            className={`icon-button icon-button-small convo-details-toggle${detailsOpen ? ' is-on' : ''}`}
+            aria-pressed={detailsOpen}
+            aria-label={t('details.toggle')}
+            title={t('details.toggle')}
+            onClick={() => setDetailsOpen(!detailsOpen)}
+          >
+            <PanelIcon />
+          </button>
+        )}
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
@@ -270,6 +289,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         />
       )}
     </div>
+    {detailsOpen && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
+    </>
   )
 }
 

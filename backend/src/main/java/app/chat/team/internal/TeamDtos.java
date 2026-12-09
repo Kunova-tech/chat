@@ -51,6 +51,7 @@ final class TeamDtos {
     }
 
     /** avatarUrl 是头像照片的地址，没有照片时为空。 */
-    record Member(UUID userId, String displayName, String email, String role, Instant joinedAt, String avatarUrl) {
+    record Member(UUID userId, String displayName, String email, String role, Instant joinedAt, String avatarUrl,
+                  String department) {
     }
 }

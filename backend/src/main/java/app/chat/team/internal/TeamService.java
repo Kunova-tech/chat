@@ -156,7 +156,8 @@ class TeamService {
             return new Member(row.userId(),
                 person == null ? "" : person.displayName(),
                 showEmail && person != null ? person.email() : null,
-                row.role().value(), row.joinedAt(), person == null ? null : person.avatarUrl());
+                row.role().value(), row.joinedAt(), person == null ? null : person.avatarUrl(),
+                person == null ? null : person.department());
         }).toList();
     }
 

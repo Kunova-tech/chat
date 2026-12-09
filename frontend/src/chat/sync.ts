@@ -15,6 +15,7 @@ import {
 } from '../api/conversations'
 import type { Attachment, Message, StickerInfo } from '../api/types'
 import { uuid } from '../lib/uuid'
+import { withNewMessage } from './lastMessage'
 import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
 import { useRecentStickers } from './recentStickers'
 
@@ -226,7 +227,7 @@ async function attempt(p: PendingMessage) {
     accept(message)
     if (queryClient) {
       patchConversation(queryClient, p.conversationId, (c) => ({
-        ...c,
+        ...withNewMessage(c, message),
         lastSeq: Math.max(c.lastSeq, message.seq),
         lastReadSeq: Math.max(c.lastReadSeq, message.seq),
         lastMessageAt: message.createdAt,

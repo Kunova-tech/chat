@@ -170,6 +170,33 @@ class AttachmentService implements MessageAttachments {
         }
     }
 
+    /** 会话「文件」分页、详情面板里的一个文件：文件本身，加上在哪条消息里、谁发的、什么时候 */
+    record SharedFile(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
+                      boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt) {
+    }
+
+    record SharedPage(List<SharedFile> files, boolean hasMore) {
+    }
+
+    static final int SHARED_MAX = 100;
+
+    /** 这个会话里发过的文件和图片，新的在前（不含语音消息）。不是成员和下载一样：聊天 404，频道 403 */
+    SharedPage shared(UUID conversationId, UUID userId, Long beforeSeq, int limit) {
+        var type = access.typeOf(conversationId).orElseThrow(() ->
+            new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
+        if (!access.isMember(conversationId, userId)) {
+            throw notMember(conversationId, userId, type);
+        }
+        int size = Math.clamp(limit, 1, SHARED_MAX);
+        var rows = attachments.shared(conversationId, userId, beforeSeq, size + 1);
+        var files = rows.stream().limit(size).map(r -> {
+            var a = r.attachment();
+            return new SharedFile(a.id(), a.fileName(), a.mimeType(), a.size(), a.width(), a.height(), a.image(),
+                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), a.createdAt());
+        }).toList();
+        return new SharedPage(files, rows.size() > size);
+    }
+
     /** 下载原文件或缩略图。还没发出去的附件只有上传的人能看（输入框里的预览） */
     Download download(UUID attachmentId, UUID userId, boolean thumbnail) {
         var row = attachments.find(attachmentId).orElseThrow(AttachmentService::notFound);

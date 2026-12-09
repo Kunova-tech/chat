@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
+import { AdminStats } from './AdminStats'
 import { EmployeesTab } from './EmployeesTab'
 import { TeamsTab } from './TeamsTab'
 import '../styles/admin.css'
@@ -22,6 +23,7 @@ export function AdminPage() {
     <div className="page admin-page">
       <h1 className="page-title">{t('admin.title')}</h1>
       <p className="page-lead">{t('admin.lead', { company: me.companyName })}</p>
+      <AdminStats />
       <div className="admin-tabs" role="tablist" aria-label={t('admin.tabs')}>
         {TABS.map((x) => (
           <Link

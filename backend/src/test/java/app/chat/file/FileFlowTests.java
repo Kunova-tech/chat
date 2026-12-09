@@ -298,4 +298,36 @@ class FileFlowTests extends IntegrationTest {
             "x".getBytes(StandardCharsets.UTF_8));
         assertThat(uploaded.path("fileName").asString()).isEqualTo("evil.txt");
     }
+
+    @Test
+    void conversationFilesListsSharedFilesNewestFirstForMembersOnly() throws Exception {
+        var t = team();
+        var dm = dm(t);
+        var first = upload(t.admin(), dm, "plan.pdf", "application/pdf", "%PDF-1.4 x".getBytes(StandardCharsets.UTF_8));
+        sendWith(t.admin(), dm, "", first.path("id").asString());
+        var second = upload(t.member(), dm, "photo.png", "image/png", png(40, 30));
+        var withPhoto = sendWith(t.member(), dm, "看图", second.path("id").asString());
+        // 上传了还没发的不算
+        upload(t.admin(), dm, "draft.txt", "text/plain", "x".getBytes(StandardCharsets.UTF_8));
+
+        var page = t.admin().get("/api/conversations/" + dm + "/files").json();
+        assertThat(page.path("hasMore").asBoolean()).isFalse();
+        var files = page.path("files");
+        assertThat(files.size()).isEqualTo(2);
+        assertThat(files.get(0).path("fileName").asString()).isEqualTo("photo.png");
+        assertThat(files.get(0).path("image").asBoolean()).isTrue();
+        assertThat(files.get(0).path("senderId").asString()).isEqualTo(t.memberId());
+        assertThat(files.get(0).path("messageId").asString()).isEqualTo(withPhoto.path("id").asString());
+        assertThat(files.get(1).path("fileName").asString()).isEqualTo("plan.pdf");
+
+        // 一页一个：第二页接着往前
+        var one = t.admin().get("/api/conversations/" + dm + "/files?limit=1").json();
+        assertThat(one.path("hasMore").asBoolean()).isTrue();
+        var before = one.path("files").get(0).path("seq").asLong();
+        var next = t.admin().get("/api/conversations/" + dm + "/files?limit=1&before=" + before).json();
+        assertThat(next.path("files").get(0).path("fileName").asString()).isEqualTo("plan.pdf");
+
+        // 不在私聊里：当它不存在
+        assertThat(t.outsider().get("/api/conversations/" + dm + "/files").status()).isEqualTo(404);
+    }
 }
