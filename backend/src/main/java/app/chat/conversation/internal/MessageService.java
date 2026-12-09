@@ -499,7 +499,10 @@ class MessageService {
         });
     }
 
-    /** 加或取消一个表情。已经是这个状态时什么都不做，不占号。 */
+    /**
+     * 加或取消一个表情。每人在一条消息上只留一个表情（和 Teams 一样）：加新的会换掉自己原来的。
+     * 已经是这个状态时什么都不做，不占号。
+     */
     Message react(UUID messageId, UUID userId, String emoji, boolean add) {
         if (!ReactionEmoji.isValid(emoji)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_emoji", "A reaction must be a single emoji");
@@ -514,15 +517,16 @@ class MessageService {
                 var conversation = conversations.requireMember(current.conversationId(), userId);
                 conversations.requireRecipientActive(conversation, userId);
             }
+            boolean added = add && messages.addReaction(messageId, current.teamId(), userId, emoji);
             boolean changed = add
-                ? messages.addReaction(messageId, current.teamId(), userId, emoji)
+                ? messages.removeOtherReactions(messageId, userId, emoji) | added
                 : messages.removeReaction(messageId, userId, emoji);
             if (!changed) {
                 return view(current);
             }
             long seq = messages.nextChangeSeq(current.conversationId());
             messages.setUpdatedSeq(messageId, seq);
-            if (add) {
+            if (added) {
                 events.publishEvent(new MessageEvents.ReactionAdded(messageId, current.conversationId(),
                     current.teamId(), current.seq(), current.senderId(), userId, emoji));
             }
