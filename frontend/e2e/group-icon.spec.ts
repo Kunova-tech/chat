@@ -105,7 +105,8 @@ test('group avatar from members, people button and group icon', async ({ browser
   await b.page.setViewportSize({ width: 390, height: 800 })
   await b.page.goto('/chat')
   await shot(b.page, 'group-phone-list')
-  await b.page.locator('.convo-item', { hasText: '赵敏' }).first().click()
+  // 五个人的大群：没起名，默认群名取前三个人加「…」（林雨、李明、张伟…）
+  await b.page.locator('.convo-item', { hasText: /张伟…/ }).first().click()
   await shot(b.page, 'group-phone-header')
   await b.page.locator('.convo-people').click()
   await shot(b.page, 'group-phone-sheet')
