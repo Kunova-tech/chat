@@ -22,6 +22,7 @@ html.app-page body {
 html.app-page body {
   position: fixed;
   inset: 0;
+  background: var(--shell);
 }
 
 /*

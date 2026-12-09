@@ -24,6 +24,7 @@
   background: var(--night);
   border-bottom: 1px solid var(--line);
   position: relative;
+  /* 进了应用以后底色是 body 上的 --shell，标题栏透明，和下面连成一片 */
   z-index: 30; /* 搜索框的下拉要盖在页面上面 */
   user-select: none;
   -webkit-app-region: drag; /* 按住这一条拖动窗口，双击最大化 */
@@ -223,4 +224,46 @@
 /* 桌面版里全屏的弹窗（看大图）：顶上 40px 是 Windows 画的三个按钮和拖动区，内容让开，不然下载、关闭点不到 */
 .has-titlebar .viewer {
   padding-top: 40px;
+}
+
+/* ---- 2026-12 改版：进了应用以后标题栏透明，搜索框大一点 ---- */
+html.app-page .titlebar {
+  background: transparent;
+  border-bottom: 0;
+}
+
+html.app-page .titlebar-search {
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+
+html.app-page .titlebar-search:focus-within {
+  background: var(--card-solid);
+}
+
+/* 网页版的顶栏（app/TopBar.tsx）：不是窗口，不能拖；右边没有 Windows 的按钮，左右对称 */
+.titlebar-web {
+  height: 54px;
+  padding: 0 18px;
+  grid-template-columns: 1fr minmax(0, 520px) 1fr;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-web .titlebar-brand {
+  gap: 10px;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+html.app-page .titlebar-web .titlebar-search {
+  height: 36px;
+}
+
+.titlebar-results {
+  border-radius: var(--r-card);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-pop);
 }

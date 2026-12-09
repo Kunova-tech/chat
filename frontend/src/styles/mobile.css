@@ -441,11 +441,11 @@
 }
 
 .app-mobile .chat-home-mobile .convo-item .convo-icon {
-  width: 36px;
+  width: 40px;
 }
 
 .app-mobile .chat-home-mobile .convo-avatar .avatar {
-  border-radius: 12px;
+  border-radius: 50%;
 }
 
 .app-mobile .chat-home-mobile .convo-name {
@@ -1349,4 +1349,79 @@
 
 .cal-fab.is-open {
   z-index: 6;
+}
+
+/* ---- 2026-12 改版：手机外框 ----
+ * 内容铺满（不像电脑上做成圆角卡片），顶部栏透明、标题大一点，
+ * 底部标签栏是一条浮起来的毛玻璃胶囊，当前标签的图标后面垫一块淡紫 */
+.app-mobile .app-main {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.m-top {
+  border-bottom: 0;
+  background: transparent;
+  padding-left: 14px;
+}
+
+.m-top-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.m-tabs {
+  margin: 0 12px max(10px, env(safe-area-inset-bottom));
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-float);
+}
+
+.m-tab {
+  min-height: 52px;
+  border-radius: 20px;
+}
+
+.m-tab.is-active {
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
+.m-tab.is-active .m-tab-icon {
+  border-radius: 999px;
+  background: var(--sel);
+}
+
+.m-tab-icon {
+  width: 46px;
+  height: 28px;
+}
+
+.m-tab-icon .rail-badge {
+  top: -4px;
+  right: 0;
+  border-color: transparent;
+}
+
+/* 会话页里的标题栏和输入框：贴边铺满，不要电脑上的圆角卡片阴影那么重 */
+.app-mobile .convo-head {
+  border-bottom-color: var(--line);
+}
+
+.app-mobile .composer-box {
+  box-shadow: none;
+  border-radius: 22px;
+}
+
+.sheet {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }

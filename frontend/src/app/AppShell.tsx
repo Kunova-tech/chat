@@ -14,7 +14,7 @@ import { UpdateBanner } from './UpdateBanner'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -24,6 +24,7 @@ import { useNativeIntegration } from '../native/useNativeIntegration'
 import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
+import { TopBar } from './TopBar'
 import { RailMe, RailSignOut } from './RailMenu'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
@@ -61,9 +62,9 @@ export function AppShell() {
     return () => document.documentElement.classList.remove('app-page')
   }, [])
 
-  // Ctrl+K / ⌘K：到搜索页（搜所有聊天和频道）。桌面版顶部有搜索框，由它自己处理（把光标放进框里）
+  // Ctrl+K / ⌘K：手机上到搜索页（搜所有聊天和频道）。电脑宽度时顶部有搜索框（网页版是 TopBar，桌面版是标题栏），由它自己处理（把光标放进框里）
   useEffect(() => {
-    if (hasDesktopTitleBar) return
+    if (hasDesktopTitleBar || !mobile) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -72,7 +73,7 @@ export function AppShell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate])
+  }, [navigate, mobile])
 
   const hasSidebar = inActivity || inChats || inTeams
   return (
@@ -81,7 +82,8 @@ export function AppShell() {
         // 手机（窄屏且不是桌面版）：换成 Teams 手机版那样的外框
         <MobileShell teams={teams.data ?? []} current={current} />
       ) : (
-        <div className={`app${hasSidebar ? '' : ' app-no-team'}`}>
+        <div className={`app${hasSidebar ? '' : ' app-no-team'}${hasDesktopTitleBar ? '' : ' has-topbar'}`}>
+          {!hasDesktopTitleBar && <TopBar />}
           <Rail teams={teams.data ?? []} inActivity={inActivity} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
@@ -187,11 +189,6 @@ function Rail({
         ))}
       </ul>
       <div className="rail-bottom">
-        {!hasDesktopTitleBar && (
-          <Link to="/search" className="icon-button" title={`${t('search.title')} (Ctrl+K)`} aria-label={t('search.title')}>
-            <SearchIcon />
-          </Link>
-        )}
         <RailSignOut />
         <RailMe />
       </div>

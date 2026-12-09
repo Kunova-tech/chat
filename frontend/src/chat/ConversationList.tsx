@@ -371,7 +371,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   const headingId = useId()
   const openId = useMatch('/chat/c/:id/*')?.params.id
   const all = (chats.data ?? []).filter((c) => c.id === openId || !clearedAway(c))
-  const shown = mobile ? all.filter(CHAT_FILTERS[filter]) : all
+  const shown = all.filter(CHAT_FILTERS[filter])
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)
   // 手动排过「最近」（随便哪个聊天有位置）就按排的顺序，没排过按时间
   const manual = isManuallyOrdered(all)
@@ -380,7 +380,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
     manual,
   )
   // 筛选时只显示一部分，拖了顺序说不清：只有「全部」能拖着排「最近」
-  const orderable = !mobile || filter === 'all'
+  const orderable = filter === 'all'
   const recentOrder = useListOrder(null)
 
   useEffect(() => {
@@ -407,26 +407,26 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
 
   return (
     <div className="convo-list">
-      {mobile ? (
-        <>
-          <div className="chat-filters" role="group" aria-label={t('mobile.filter.label')}>
-            {(Object.keys(CHAT_FILTERS) as ChatFilter[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                className="chat-filter"
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-              >
-                {t(`mobile.filter.${key}`)}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="chat-fab" aria-label={t('chats.new')} title={t('chats.new')} onClick={() => setOpen(true)}>
-            <PencilIcon />
+      {/* 筛选：全部、未读、群聊。电脑和手机都有（2026-12 改版前只有手机有） */}
+      <div className="chat-filters" role="group" aria-label={t('mobile.filter.label')}>
+        {(Object.keys(CHAT_FILTERS) as ChatFilter[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            className="chat-filter"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+          >
+            {t(`mobile.filter.${key}`)}
           </button>
-        </>
-      ) : null}
+        ))}
+      </div>
+      {/* 手机上右下角浮着「新聊天」；电脑上它在最左边一栏顶上 */}
+      {mobile && (
+        <button type="button" className="chat-fab" aria-label={t('chats.new')} title={t('chats.new')} onClick={() => setOpen(true)}>
+          <PencilIcon />
+        </button>
+      )}
       <PinnedDnd teamId={null} all={all} pinned={pinned} rest={list} restOrderable={orderable} manual={manual}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy={headingId}>
@@ -1001,7 +1001,7 @@ function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
           <ChannelIcon conversation={c} />
         ) : (
           <span className="convo-avatar">
-            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={mobile ? 36 : 28} />
+            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={mobile ? 40 : 36} />
             {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
           </span>
         )}

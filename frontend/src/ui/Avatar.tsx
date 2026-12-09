@@ -26,11 +26,13 @@ export function Avatar({
     <span
       className="avatar"
       aria-hidden="true"
+      // 底色和字色按名字取一个色相，深浅由主题决定（tokens.css 的 --av-*）：深色是暗底亮字，浅色是浅底深字。
+      // 不用鲜艳的渐变：一屏头像多了很花
       style={{
         width: size,
         height: size,
         fontSize: Math.round(size * 0.4),
-        background: `linear-gradient(140deg, hsl(${hue} 70% 62%), hsl(${hue + 24} 62% 46%))`,
+        ['--hue' as string]: hue,
       }}
     >
       {photo ? (

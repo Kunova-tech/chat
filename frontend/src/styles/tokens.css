@@ -40,6 +40,47 @@
   --r-control: 14px;
   --r-tile: 12px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /*
+   * 2026-12 改版（设计稿「新布局」）用的一套：整个应用铺在带一点紫光的深蓝底（--shell）上，
+   * 内容区是一张圆角卡片（--card），浮在内容上面的条（顶栏、输入框、手机底栏、菜单）是毛玻璃（--glass）。
+   * 新写的样式用这些；旧变量还在，慢慢换过来
+   */
+  --shell:
+    radial-gradient(820px 560px at 92% -14%, rgb(115 87 220 / 0.34), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(56 84 196 / 0.24), transparent 70%),
+    #0a1222;
+  --card: rgb(255 255 255 / 0.045);
+  --card-solid: #111a31;
+  --glass: rgb(18 27 52 / 0.58);
+  --glass-strong: rgb(20 29 56 / 0.86);
+  --glass-blur: blur(24px) saturate(170%);
+  --sel: rgb(138 105 232 / 0.22);
+  --hover: rgb(255 255 255 / 0.045);
+  --accent: #7357dc;
+  --accent-text: #b9a6f7;
+  --bubble-in: rgb(255 255 255 / 0.07);
+  --bubble-mine: #5a45bd;
+  --on-bubble-mine: #ffffff;
+  --tag: rgb(255 255 255 / 0.09);
+  --av-s: 36%;
+  --av-l: 30%;
+  --av-text-l: 84%;
+
+  --r-card: 16px;
+  --r-bubble: 14px;
+  --r-sm: 10px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  --shadow-float: 0 8px 24px rgb(4 8 26 / 0.22);
+  --shadow-pop: 0 18px 48px rgb(4 6 20 / 0.42);
 }
 
 :root[data-theme='light'] {
@@ -66,4 +107,26 @@
     radial-gradient(40% 36% at 40% 16%, rgb(214 206 255), transparent 76%),
     radial-gradient(52% 58% at 16% 80%, rgb(200 184 255 / 0.8), transparent 65%),
     radial-gradient(48% 56% at 74% 30%, rgb(170 140 240 / 0.25), transparent 72%);
+
+  /* 浅色：从深色推出来，底色带一点紫调，不是灰白 */
+  --shell:
+    radial-gradient(820px 560px at 92% -14%, rgb(138 105 232 / 0.3), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(92 120 232 / 0.2), transparent 70%),
+    #e7e9f6;
+  --card: rgb(255 255 255 / 0.62);
+  --card-solid: #f7f7fd;
+  --glass: rgb(250 250 255 / 0.62);
+  --glass-strong: rgb(252 252 255 / 0.92);
+  --sel: rgb(102 80 203 / 0.15);
+  --hover: rgb(40 40 110 / 0.045);
+  --accent: #6650cb;
+  --accent-text: #5740c0;
+  --bubble-in: rgb(255 255 255 / 0.9);
+  --bubble-mine: #6650cb;
+  --tag: rgb(102 80 203 / 0.11);
+  --av-s: 70%;
+  --av-l: 90%;
+  --av-text-l: 38%;
+  --shadow-float: 0 8px 24px rgb(40 40 110 / 0.1);
+  --shadow-pop: 0 18px 48px rgb(40 40 110 / 0.18);
 }

@@ -346,14 +346,15 @@ describe('company chats', () => {
     // 能全选时一次拉 50 个
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('limit=50'))).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '全选', hidden: true }))
-    expect(screen.getByRole('dialog', { name: '新建群组', hidden: true })).toBeInTheDocument()
-    const rows = screen.getAllByRole('button', { pressed: true, hidden: true })
+    const dialog = screen.getByRole('dialog', { name: '新建群组', hidden: true })
+    // 只数弹窗里按下的人（列表上面的筛选胶囊「全部」也是按下的按钮）
+    const rows = within(dialog).getAllByRole('button', { pressed: true, hidden: true })
     expect(rows.length).toBeGreaterThan(1)
     expect(screen.getByText(`已选 ${rows.length} 人，加上你共 ${rows.length + 1} 人`)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '全不选', hidden: true }))
-    expect(screen.getByRole('dialog', { name: '新聊天', hidden: true })).toBeInTheDocument()
-    expect(screen.queryAllByRole('button', { pressed: true, hidden: true })).toHaveLength(0)
+    const cleared = screen.getByRole('dialog', { name: '新聊天', hidden: true })
+    expect(within(cleared).queryAllByRole('button', { pressed: true, hidden: true })).toHaveLength(0)
   })
 
   it('newChatPicksColleagues: one button at the top of the left rail, no separate new group button', async () => {
@@ -611,7 +612,7 @@ describe('company chats', () => {
       '/chat',
       '/teams',
       '/calendar',
-      '/search',
+      // 搜索不在竖栏里了，在最上面的顶栏（2026-12 改版）
       // 头像：点了进设置
       '/settings/profile',
     ])

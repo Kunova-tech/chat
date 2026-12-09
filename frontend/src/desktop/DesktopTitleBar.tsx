@@ -36,7 +36,15 @@ export function DesktopTitleBar() {
   // 进了应用以后的页面都有搜索框（登录页、设密码页这些没有），搜所有聊天和频道
   const inChats = useMatch('/chat/*') !== null
   const inTeam = useMatch('/t/:teamId/*')
-  const elsewhere = [useMatch('/search'), useMatch('/profile'), useMatch('/admin')].some((m) => m !== null)
+  const elsewhere = [
+    useMatch('/search'),
+    useMatch('/profile'),
+    useMatch('/admin/*'),
+    useMatch('/activity/*'),
+    useMatch('/teams'),
+    useMatch('/calendar'),
+    useMatch('/settings/*'),
+  ].some((m) => m !== null)
 
   return (
     <header className="titlebar" aria-label={t('app.name')}>

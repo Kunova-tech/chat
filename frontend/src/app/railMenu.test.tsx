@@ -77,9 +77,9 @@ describe('rail avatar', () => {
     const { fetchMock, router } = renderAt('/chat', backend())
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     const signOut = await within(rail).findByRole('button', { name: '退出登录' })
-    // 顺序：搜索、退出登录、头像
+    // 顺序：退出登录、头像（搜索在最上面的顶栏，2026-12 改版）
     const bottom = signOut.parentElement!
-    expect([...bottom.children].map((el) => el.getAttribute('aria-label'))).toEqual(['搜索', '退出登录', '设置'])
+    expect([...bottom.children].map((el) => el.getAttribute('aria-label'))).toEqual(['退出登录', '设置'])
     fireEvent.click(signOut)
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true))
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))

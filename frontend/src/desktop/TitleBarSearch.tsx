@@ -48,7 +48,7 @@ const rowKey = (row: Row) =>
  * Enter 打开选中的那行，没选中就去搜索页。在搜索页时框里是当前的搜索词，去了别的页面就清空。
  * Ctrl+K 把光标放进来；Esc 先关下拉，再按一次放弃没搜的字并离开。
  */
-export function TitleBarSearch() {
+export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
@@ -150,6 +150,11 @@ export function TitleBarSearch() {
   useEffect(() => {
     if (onSearchPage && !q) input.current?.focus()
   }, [onSearchPage, q])
+
+  // 网页版顶栏先放的是假框，点进去才换成这个：一出来就把光标放进来（autoFocus 属性在 React 里不触发 onFocus，下拉不会开）
+  useEffect(() => {
+    if (autoFocus) input.current?.focus()
+  }, [autoFocus])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

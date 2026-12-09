@@ -27,7 +27,7 @@
 
 .btn-primary {
   color: var(--on-accent);
-  background: linear-gradient(105deg, var(--violet), var(--iris));
+  background: var(--accent);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -359,8 +359,9 @@
   place-items: center;
   flex: none;
   border-radius: 50%;
-  font-weight: 700;
-  color: #fff;
+  font-weight: 650;
+  background: hsl(var(--hue, 255) var(--av-s) var(--av-l));
+  color: hsl(var(--hue, 255) 70% var(--av-text-l));
   letter-spacing: 0;
   overflow: hidden;
 }
