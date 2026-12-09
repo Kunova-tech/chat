@@ -27,6 +27,8 @@ interface Props {
   summary?: (count: number) => string
   /** 搜索框上面再放的东西（新建群组的群头像和群名），拿到已经选的人（群名没填时用他们的名字） */
   header?: (picked: Person[]) => ReactNode
+  /** 名单下面再放的东西（新聊天的群名，2026-12 改版草图放在底部） */
+  footer?: (picked: Person[]) => ReactNode
   /** 名单上面有「全选 / 全不选」（建群、往群里加人时用）；名单也多拉一些，最多 50 个，和建群上限一样 */
   selectAll?: boolean
   /** 除了人数够，还要满足这个才能提交，默认 true */
@@ -44,7 +46,7 @@ interface Props {
  * 新聊天（私聊、建群）、往小群里加人都用它
  */
 export function PickColleaguesDialog(props: Props) {
-  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, selectAll = false, ready = true, busy, error, onSubmit, onClose } =
+  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, footer, selectAll = false, ready = true, busy, error, onSubmit, onClose } =
     props
   const { t } = useTranslation()
   const inputId = useId()
@@ -186,10 +188,14 @@ export function PickColleaguesDialog(props: Props) {
                 aria-pressed={selected}
                 onClick={() => pick(p)}
               >
-                <Avatar name={p.displayName} seed={p.id} size={28} src={p.avatarUrl} />
-                <span className="pick-line name-clip" title={`${p.displayName} ${p.email}`}>
-                  <span className="pick-name">{p.displayName}</span>
-                  <span className="pick-meta">{p.email}</span>
+                <Avatar name={p.displayName} seed={p.id} size={34} src={p.avatarUrl} />
+                {/* 两行：名字和部门小标签，下面是邮箱（分清同名的人） */}
+                <span className="pick-lines" title={`${p.displayName} ${p.email}`}>
+                  <span className="pick-line name-clip">
+                    <span className="pick-name">{p.displayName}</span>
+                    {p.department && <span className="member-dept-tag">{p.department}</span>}
+                  </span>
+                  <span className="pick-meta name-clip">{p.email}</span>
                 </span>
                 <span className="pick-check" aria-hidden="true">
                   {selected && <CheckIcon width={14} height={14} />}
@@ -199,6 +205,7 @@ export function PickColleaguesDialog(props: Props) {
           )
         })}
       </ul>
+      {footer?.(picked)}
       <ErrorNotice error={colleagues.error ?? error} />
     </Dialog>
   )

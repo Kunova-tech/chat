@@ -5884,3 +5884,53 @@ a.activity-item:hover {
 .activity-filters .chat-filter {
   padding-inline: 9px;
 }
+
+/* ---- 新聊天、选同事（2026-12 改版草图）：两行的名单、圆形勾选框，群名在名单下面 ---- */
+.pick-lines {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.pick-lines .pick-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pick-lines .pick-meta {
+  margin-left: 0;
+}
+
+.pick-compact {
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+
+.pick-compact:hover,
+.pick-compact.is-picked:hover {
+  background: var(--sel);
+}
+
+.pick-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.member-dept-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--tag);
+  color: var(--slate);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pick-dialog .new-group-head {
+  margin: 12px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}

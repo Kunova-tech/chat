@@ -66,7 +66,7 @@ export function NewChatDialog({ open, onClose, withPerson }: { open: boolean; on
       min={withPerson ? 2 : 1}
       selectAll
       initial={withPerson && [withPerson]}
-      header={(picked) =>
+      footer={(picked) =>
         isGroup(picked.length) && (
           <div className="new-group-head">
             <GroupAvatar
