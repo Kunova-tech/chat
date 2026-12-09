@@ -18,11 +18,11 @@ export function mobileScreen(pathname: string): MobileScreen {
   if (pathname.startsWith('/teams')) return { kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' }
   if (pathname.startsWith('/calendar')) return { kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' }
   if (pathname.startsWith('/more')) return { kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' }
-  // 搜索、设置（通知、免打扰、关于）都是从别处点进来的子页面：顶部是返回，没有标签栏
+  // 搜索、设置（通知、免打扰）、关于都是从别处点进来的子页面：顶部是返回，没有标签栏
   if (pathname.startsWith('/search')) return { kind: 'sub', titleKey: 'search.title', back: '/chat' }
   if (pathname.startsWith('/settings/notifications')) return { kind: 'sub', titleKey: 'settings.notifications', back: '/more' }
   if (pathname.startsWith('/settings/quiet')) return { kind: 'sub', titleKey: 'settings.quiet', back: '/more' }
-  if (pathname.startsWith('/settings/about')) return { kind: 'sub', titleKey: 'settings.about', back: '/more' }
+  if (pathname.startsWith('/about')) return { kind: 'sub', titleKey: 'settings.about', back: '/more' }
   if (/^\/t\/[^/]+\/manage/.test(pathname)) return { kind: 'sub', titleKey: 'teams.manage', back: '/teams' }
   if (/^\/t\/[^/]+\/members/.test(pathname)) return { kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' }
   if (pathname.startsWith('/share')) return { kind: 'sub', titleKey: 'share.title', back: '/chat' }

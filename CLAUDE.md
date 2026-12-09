@@ -25,7 +25,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、settings、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  设置 `/settings/notifications`、`/settings/quiet`、`/settings/about`（`settings/SettingsPage.tsx`，通知、免打扰、版本，不在个人资料里；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
+  设置 `/settings/notifications`、`/settings/quiet`（`settings/SettingsPage.tsx`，通知、免打扰，不在个人资料里），关于 `/about`（`settings/AboutPage.tsx`，版本和下载 Windows 版，不属于设置；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。

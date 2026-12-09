@@ -170,7 +170,7 @@ describe('mobile shell', () => {
     expect(mobileScreen('/search')).toEqual({ kind: 'sub', titleKey: 'search.title', back: '/chat' })
     expect(mobileScreen('/settings/notifications')).toEqual({ kind: 'sub', titleKey: 'settings.notifications', back: '/more' })
     expect(mobileScreen('/settings/quiet')).toEqual({ kind: 'sub', titleKey: 'settings.quiet', back: '/more' })
-    expect(mobileScreen('/settings/about')).toEqual({ kind: 'sub', titleKey: 'settings.about', back: '/more' })
+    expect(mobileScreen('/about')).toEqual({ kind: 'sub', titleKey: 'settings.about', back: '/more' })
     expect(mobileScreen('/chat/c/d1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/c/c1')).toEqual({ kind: 'conversation' })
     expect(mobileScreen('/t/t1/members')).toEqual({ kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' })
@@ -299,27 +299,37 @@ describe('settings pages', () => {
 
   it('mobileAboutShowsTheVersion', async () => {
     stubViewport(true)
-    renderAt('/settings/about', backend())
+    renderAt('/about', backend())
     expect(await screen.findByRole('heading', { name: '关于', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('网页版本')).toBeInTheDocument()
     expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
   })
 
-  it('desktopSettingsPageHasTabsAndStaysOnSettings', async () => {
+  it('desktopAboutIsItsOwnPageNotASettingsTab', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/settings/about', backend())
+    // 上一版的地址跳到 /about
+    await waitFor(() => expect(router.state.location.pathname).toBe('/about'))
+    expect(await screen.findByRole('heading', { name: '关于', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+  })
+
+  it('desktopSettingsPageHasTwoTabs', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings/quiet', backend())
     expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/quiet')
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((x) => x.textContent)).toEqual(['通知', '免打扰', '关于'])
+    expect(tabs.map((x) => x.textContent)).toEqual(['通知', '免打扰'])
     expect(screen.getByRole('tab', { name: '免打扰' })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByRole('switch', { name: /每天定时免打扰/ })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('tab', { name: '关于' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
-    expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: '通知' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
     expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
   })
 
@@ -543,7 +553,7 @@ describe('more tab', () => {
     expect(screen.getByRole('link', { name: '免打扰' })).toHaveAttribute('href', '/settings/quiet')
     // 关于一行右边直接写着版本
     const about = screen.getByRole('link', { name: /关于/ })
-    expect(about).toHaveAttribute('href', '/settings/about')
+    expect(about).toHaveAttribute('href', '/about')
     expect(about).toHaveTextContent(`版本 ${appVersion.commit}`)
     expect(screen.getByRole('button', { name: /深浅色/ })).toHaveTextContent('跟随系统')
     expect(screen.getByRole('button', { name: /语言/ })).toHaveTextContent('中文')

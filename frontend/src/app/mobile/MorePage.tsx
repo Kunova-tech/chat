@@ -139,7 +139,7 @@ export function MorePage() {
 
       {/* 关于：右边直接写着现在的网页版本，点进去看打包时间和 App 外壳的版本 */}
       <div className="more-card">
-        <Link to="/settings/about" className="me-row">
+        <Link to="/about" className="me-row">
           <InfoIcon />
           {t('settings.about')}
           <span className="me-row-value">{t('settings.versionShort', { version: appVersion.commit })}</span>
