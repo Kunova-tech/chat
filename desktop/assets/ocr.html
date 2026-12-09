@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Chat</title>
+    <style>
+      html, body { margin: 0; height: 100%; font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #f6f7fb; color: #1c2024; }
+      @media (prefers-color-scheme: dark) { html, body { background: #151a27; color: #e6e9f2; } }
+      body { display: flex; flex-direction: column; }
+      main { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px; }
+      /* 左边原图，右边认出来的字 */
+      #imgbox { flex: 0 0 40%; min-width: 0; display: flex; align-items: flex-start; justify-content: center; overflow: auto;
+        border-radius: 8px; background: rgb(127 127 127 / 0.12); }
+      #img { max-width: 100%; display: block; }
+      #text { flex: 1; min-width: 0; resize: none; padding: 10px; border-radius: 8px; border: 1px solid rgb(127 127 127 / 0.35);
+        background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 1.6; }
+      #text:focus { outline: 2px solid #8a69e8; outline-offset: -1px; }
+      footer { display: flex; align-items: center; gap: 8px; padding: 0 12px 12px; }
+      #status { flex: 1; font-size: 13px; opacity: 0.8; }
+      #status.problem { color: #e5484d; opacity: 1; }
+      button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 16px; border-radius: 8px; cursor: pointer;
+        border: 1px solid rgb(127 127 127 / 0.35); background: transparent; color: inherit; }
+      button.primary { background: #8a69e8; border-color: #8a69e8; color: #fff; }
+      button:disabled { opacity: 0.4; cursor: default; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="imgbox"><img id="img" alt="" /></div>
+      <textarea id="text" spellcheck="false" readonly></textarea>
+    </main>
+    <footer>
+      <div id="status" role="status"></div>
+      <button type="button" id="close"></button>
+      <button type="button" id="copy" class="primary" disabled></button>
+    </footer>
+    <script src="ocr.js"></script>
+  </body>
+</html>

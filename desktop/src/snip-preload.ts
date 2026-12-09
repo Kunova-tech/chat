@@ -10,4 +10,6 @@ contextBridge.exposeInMainWorld('snip', {
   finish: (action: string, png: Uint8Array, rect?: { x: number; y: number; width: number; height: number }) =>
     ipcRenderer.send('snip:finish', action, png, rect ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
   cancel: () => ipcRenderer.send('snip:cancel'),
+  // 窗口里面的各块（比整个窗口晚到，约 0.5–1 秒）
+  onWindows: (callback: (list: unknown) => void) => ipcRenderer.on('snip:windows', (_event, list: unknown) => callback(list)),
 })

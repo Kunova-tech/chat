@@ -23,11 +23,14 @@ import { autoUpdater } from 'electron-updater'
 import { createLockTracker } from './idle'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { orderSources, pickedSource } from './picker'
+import { Stitcher } from './stitch'
 import {
   capturePixels,
   isPngBytes,
+  MAX_SHOT_BYTES,
   parsePinRect,
   parseSnipAction,
   parseWindowList,
@@ -537,6 +540,8 @@ function applySnipShortcut(next: SnipShortcut): boolean {
 
 function registerSnip() {
   registerPins()
+  registerOcr()
+  registerScrollShot()
   let saved: unknown
   try {
     saved = fs.readFileSync(snipFile(), 'utf8')
@@ -595,10 +600,13 @@ async function startSnip(fromChat = false) {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
     const index = screen.getAllDisplays().findIndex((d) => d.id === display.id)
     const pixels = capturePixels(display)
-    // 截屏的同时列出窗口的位置（约 0.1 秒），鼠标停在窗口上时框住它
+    // 截屏的同时列出窗口的位置（约 0.1 秒），鼠标停在窗口上时框住它。
+    // 窗口里面的各块（地址栏下面的网页、侧边栏）要问每个程序，慢一些（约 0.5–1 秒）：不等它，框选窗口先开，到了再换上
+    const skip = hideChat ? chatHandle() : null
+    const parts = listWindows(display, skip, true)
     const [sources, windows] = await Promise.all([
       desktopCapturer.getSources({ types: ['screen'], thumbnailSize: pixels }),
-      listWindows(display, hideChat ? chatHandle() : null),
+      listWindows(display, skip),
     ])
     if (hideChat) win?.setOpacity(1)
     const source = sourceForDisplay(sources, display, index)
@@ -608,12 +616,32 @@ async function startSnip(fromChat = false) {
       snipping = false
       return
     }
-    openSnipOverlay(display.bounds, image, lang, fromChat, windows)
+    openSnipOverlay(display, image, lang, fromChat, windows, parts)
   } catch (error) {
     debug('snip: failed', error instanceof Error ? error.message : 'unknown')
     if (hideChat) win?.setOpacity(1)
     snipping = false
   }
+}
+
+/**
+ * 「完成」和「发到聊天」都放进剪贴板（和微信一样）：网页那边没收到也能 Ctrl+V 粘贴。
+ * toChat：再交给网页放进当前会话的输入框（太大的发不了，只放剪贴板）
+ */
+function deliverShot(buffer: Buffer, toChat: boolean) {
+  void clipboard
+    .write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(buffer)], { type: 'image/png' }) })])
+    .catch(() => debug('snip: clipboard write failed'))
+  if (toChat && buffer.length <= MAX_SHOT_BYTES && win && isAppUrl(win.webContents.getURL(), APP_URL)) {
+    showWindow()
+    // annotated：已经在框选窗口里标注好了，网页直接放进输入框（旧网页不认这个参数，还是打开编辑器）
+    win.webContents.send('snip:shot', new Uint8Array(buffer), { annotated: true })
+  }
+}
+
+/** dist 里截图用的小程序（windows.exe、ocr.exe）；打包后在 app.asar 外面才能运行 */
+function helperExe(name: string): string {
+  return path.join(__dirname, `${name}.exe`).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
 }
 
 /** Chat 主窗口的句柄（和窗口列表小程序输出的一样，十进制） */
@@ -627,11 +655,12 @@ function chatHandle(): string | null {
  * 截图那块屏上看得见的窗口（从最上面到最下面），框选窗口里的坐标。
  * 用 dist/windows.exe（native/windows.cs 编的）读位置；没有这个程序、超时、出错就当没有窗口，只能手动框
  */
-function listWindows(display: Electron.Display, skip: string | null): Promise<Rect[]> {
-  const exe = path.join(__dirname, 'windows.exe').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
+function listWindows(display: Electron.Display, skip: string | null, parts = false): Promise<Rect[]> {
+  const exe = helperExe('windows')
   return new Promise((resolve) => {
     if (process.platform !== 'win32' || !fs.existsSync(exe)) return resolve([])
-    execFile(exe, { timeout: 1500, windowsHide: true }, (error, stdout) => {
+    // parts：连窗口里面的各块一起（小程序自己 1.5 秒就输出问到的）
+    execFile(exe, parts ? ['parts'] : [], { timeout: parts ? 3000 : 1500, windowsHide: true }, (error, stdout) => {
       if (error) {
         debug('snip: window list failed')
         return resolve([])
@@ -732,6 +761,219 @@ function registerPins() {
   })
 }
 
+// —— 提取文字 ——
+
+const ocrWindows = new Set<number>()
+
+/**
+ * 「提取文字」：先开一个小窗口显示「正在识别」，图存成临时文件交给 ocr.exe（Windows 自带的文字识别，不联网），
+ * 认出来的字放进窗口里的文本框，可以改、选、复制。临时文件用完就删
+ */
+function openOcr(png: Buffer, lang: SnipLang) {
+  const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  const width = Math.min(760, cursor.width - 40)
+  const height = Math.min(520, cursor.height - 40)
+  const view = new BrowserWindow({
+    x: Math.round(cursor.x + (cursor.width - width) / 2),
+    y: Math.round(cursor.y + (cursor.height - height) / 2),
+    width,
+    height,
+    minWidth: 420,
+    minHeight: 300,
+    show: false,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    title: lang === 'zh-CN' ? '提取文字' : 'Extract text',
+    icon: path.join(ASSETS, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'ocr-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  })
+  view.removeMenu()
+  const id = view.webContents.id
+  ocrWindows.add(id)
+  view.on('closed', () => ocrWindows.delete(id))
+  const send = (state: Record<string, unknown>) => {
+    if (!view.isDestroyed()) view.webContents.send('ocr:state', { lang, ...state })
+  }
+  view.webContents.once('did-finish-load', () => {
+    send({ state: 'busy', image: new Uint8Array(png) })
+    view.show()
+    const file = path.join(os.tmpdir(), `chat-ocr-${process.pid}-${Date.now()}.png`)
+    try {
+      fs.writeFileSync(file, png)
+    } catch {
+      return send({ state: 'failed' })
+    }
+    execFile(helperExe('ocr'), [file], { timeout: 20_000, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      fs.rm(file, { force: true }, () => undefined)
+      if (error) {
+        debug('ocr: failed', typeof error.code === 'number' ? error.code : 'error')
+        return send({ state: error.code === 2 ? 'nolang' : 'failed' })
+      }
+      const text = stdout.replace(/\s+$/, '')
+      send({ state: text ? 'done' : 'empty', text })
+    })
+  })
+  void view.loadFile(path.join(ASSETS, 'ocr.html'))
+}
+
+function registerOcr() {
+  ipcMain.on('ocr:copy', (event, text: unknown) => {
+    if (ocrWindows.has(event.sender.id) && typeof text === 'string') clipboard.writeText(text.slice(0, 1_000_000))
+  })
+  ipcMain.on('ocr:close', (event) => {
+    if (ocrWindows.has(event.sender.id)) BrowserWindow.fromWebContents(event.sender)?.close()
+  })
+}
+
+// —— 长截图 ——
+
+let scrollShot: { webContentsId: number; finish: (action: unknown) => void; cancel: () => void; panel: (over: unknown) => void } | null = null
+
+/**
+ * 长截图：框选窗口关掉，选区周围画一圈框，旁边一个小面板（预览、完成、发到聊天、保存、取消）。
+ * 这个窗口点不到（鼠标、滚轮都穿过去，只有面板能点），用户照常滚下面的网页、文档；
+ * 外壳每隔一会儿截一次选区，和上一张比，把新露出来的部分接到长图下面（stitch.ts）。Esc 取消
+ */
+async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLang, fromChat: boolean) {
+  if (scrollShot) return
+  const sf = display.scaleFactor
+  const full = capturePixels(display)
+  const crop = {
+    x: Math.max(0, Math.round((at.x - display.bounds.x) * sf)),
+    y: Math.max(0, Math.round((at.y - display.bounds.y) * sf)),
+    width: 0,
+    height: 0,
+  }
+  crop.width = Math.min(full.width - crop.x, Math.round(at.width * sf))
+  crop.height = Math.min(full.height - crop.y, Math.round(at.height * sf))
+  if (crop.width < 8 || crop.height < 40) return
+  const index = screen.getAllDisplays().findIndex((d) => d.id === display.id)
+  const stitcher = new Stitcher(crop.width)
+  const view = new BrowserWindow({
+    ...display.bounds,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    thickFrame: false,
+    focusable: false, // 不抢焦点：键盘、滚轮照常给下面的程序
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'scroll-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  })
+  view.removeMenu()
+  view.setAlwaysOnTop(true, 'screen-saver')
+  view.setContentProtection(true) // 自己不出现在截图里
+  view.setIgnoreMouseEvents(true, { forward: true })
+  let active = true
+  let lastPreview = 0
+  const stop = () => {
+    if (!active) return
+    active = false
+    scrollShot = null
+    globalShortcut.unregister('Escape')
+    if (!view.isDestroyed()) view.close()
+  }
+  const send = (status: string) => {
+    if (view.isDestroyed()) return
+    const update: Record<string, unknown> = { status, height: stitcher.height }
+    if (Date.now() - lastPreview > 400 && stitcher.height > 0) {
+      lastPreview = Date.now()
+      const p = stitcher.preview(150, 2400)
+      update.preview = nativeImage.createFromBitmap(Buffer.from(p.data), { width: p.width, height: p.height }).toDataURL()
+    }
+    view.webContents.send('scroll:update', update)
+  }
+  const loop = async () => {
+    const started = Date.now()
+    while (active && Date.now() - started < 10 * 60 * 1000) {
+      const t = Date.now()
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: full })
+        const image = sourceForDisplay(sources, display, index)?.thumbnail
+        if (image && !image.isEmpty() && active) {
+          const part = image.crop(crop)
+          const bitmap = part.toBitmap()
+          const size = part.getSize()
+          if (size.width === crop.width) {
+            const result = stitcher.add({ width: size.width, height: size.height, data: new Uint8Array(bitmap.buffer, bitmap.byteOffset, bitmap.length) })
+            send(result)
+          }
+        }
+      } catch {
+        debug('scroll shot: capture failed')
+      }
+      await wait(Math.max(30, 160 - (Date.now() - t)))
+    }
+    if (active) stop()
+  }
+  const finish = (action: unknown) => {
+    if (!active || stitcher.height === 0) return
+    const what = action === 'save' ? 'save' : action === 'chat' ? 'chat' : 'copy'
+    const pixels = stitcher.pixels()
+    const width = stitcher.width
+    const height = stitcher.height
+    stop()
+    const png = nativeImage.createFromBitmap(Buffer.from(pixels.buffer, pixels.byteOffset, pixels.length), { width, height }).toPNG()
+    debug('scroll shot:', what, width, 'x', height)
+    if (what === 'save') void saveShot(png, lang)
+    else deliverShot(png, what === 'chat' || fromChat)
+  }
+  scrollShot = {
+    webContentsId: view.webContents.id,
+    finish,
+    cancel: stop,
+    panel: (over) => {
+      // 鼠标在面板上时让面板能点，离开了又穿透
+      if (!view.isDestroyed()) view.setIgnoreMouseEvents(over !== true, { forward: true })
+    },
+  }
+  globalShortcut.register('Escape', stop)
+  view.on('closed', stop)
+  view.webContents.once('did-finish-load', () => {
+    view.webContents.send('scroll:init', {
+      lang,
+      fromChat,
+      rect: { x: at.x - display.bounds.x, y: at.y - display.bounds.y, width: at.width, height: at.height },
+    })
+    view.setBounds(display.bounds)
+    view.showInactive()
+    // 等框选窗口消失再开始截
+    setTimeout(() => void loop(), 150)
+  })
+  void view.loadFile(path.join(ASSETS, 'scroll.html'))
+}
+
+function registerScrollShot() {
+  const mine = (event: IpcMainEvent) => scrollShot !== null && event.sender.id === scrollShot.webContentsId
+  ipcMain.on('scroll:finish', (event, action: unknown) => {
+    if (mine(event)) scrollShot?.finish(action)
+  })
+  ipcMain.on('scroll:cancel', (event) => {
+    if (mine(event)) scrollShot?.cancel()
+  })
+  ipcMain.on('scroll:panel', (event, over: unknown) => {
+    if (mine(event)) scrollShot?.panel(over)
+  })
+}
+
 /** 「保存」：问存到哪（默认「图片」文件夹），框选窗口已经关了，对话框正常弹在最前面 */
 async function saveShot(buffer: Buffer, lang: SnipLang) {
   const result = await dialog.showSaveDialog({
@@ -746,7 +988,15 @@ async function saveShot(buffer: Buffer, lang: SnipLang) {
   }
 }
 
-function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage, lang: SnipLang, fromChat: boolean, windows: Rect[]) {
+function openSnipOverlay(
+  display: Electron.Display,
+  image: Electron.NativeImage,
+  lang: SnipLang,
+  fromChat: boolean,
+  windows: Rect[],
+  parts: Promise<Rect[]>,
+) {
+  const bounds = display.bounds
   const overlay = new BrowserWindow({
     ...bounds,
     frame: false,
@@ -791,6 +1041,8 @@ function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage
       lang,
       fromChat,
       windows,
+      // 这台电脑能不能提取文字（ocr.exe 编出来了才有）
+      ocr: fs.existsSync(helperExe('ocr')),
       width,
       height,
       bitmap: image.toBitmap(),
@@ -798,11 +1050,20 @@ function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage
     overlay.setBounds(bounds)
     overlay.show()
     overlay.focus()
+    // 窗口里面的各块到了：换上（只有整块屏说明没问到，不用换）
+    void parts.then((list) => {
+      if (!done && !overlay.isDestroyed() && list.length > 1) overlay.webContents.send('snip:windows', list)
+    })
   }
   const onFinish = (event: IpcMainEvent, action: unknown, png: unknown, rect: unknown) => {
     if (event.sender !== overlay.webContents) return
     const what = parseSnipAction(action)
     close()
+    if (what === 'scroll') {
+      const at = parsePinRect(rect, bounds)
+      if (at) void startScrollShot(display, at, lang, fromChat)
+      return
+    }
     if (!what || !isPngBytes(png)) return
     const buffer = Buffer.from(png)
     debug('snip:', what, buffer.length, 'bytes')
@@ -812,15 +1073,8 @@ function openSnipOverlay(bounds: Electron.Rectangle, image: Electron.NativeImage
       if (at) openPin(buffer, at, lang)
       return
     }
-    // 「完成」和「发到聊天」都放进剪贴板（和微信一样）：网页那边没收到也能 Ctrl+V 粘贴
-    void clipboard
-      .write([new ClipboardItem({ 'image/png': new Blob([buffer], { type: 'image/png' }) })])
-      .catch(() => debug('snip: clipboard write failed'))
-    if ((what === 'chat' || fromChat) && win && isAppUrl(win.webContents.getURL(), APP_URL)) {
-      showWindow()
-      // annotated：已经在框选窗口里标注好了，网页直接放进输入框（旧网页不认这个参数，还是打开编辑器）
-      win.webContents.send('snip:shot', new Uint8Array(buffer), { annotated: true })
-    }
+    if (what === 'ocr') return void openOcr(buffer, lang)
+    deliverShot(buffer, what === 'chat' || fromChat)
   }
   const onCancel = (event: IpcMainEvent) => {
     if (event.sender === overlay.webContents) close()

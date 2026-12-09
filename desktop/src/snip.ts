@@ -55,11 +55,15 @@ export function isPngBytes(value: unknown): value is Uint8Array {
   return PNG_SIGNATURE.every((byte, i) => value[i] === byte)
 }
 
-/** chat：发到聊天；copy：「完成」，放进剪贴板（从输入框的剪刀开始的还会放进输入框）；save：存成文件；pin：钉在桌面 */
-export type SnipAction = 'chat' | 'copy' | 'save' | 'pin'
+/**
+ * chat：发到聊天；copy：「完成」，放进剪贴板（从输入框的剪刀开始的还会放进输入框）；save：存成文件；pin：钉在桌面；
+ * ocr：提取文字；scroll：长截图（只要选区位置）
+ */
+export type SnipAction = 'chat' | 'copy' | 'save' | 'pin' | 'ocr' | 'scroll'
+const SNIP_ACTIONS: readonly string[] = ['chat', 'copy', 'save', 'pin', 'ocr', 'scroll']
 
 export function parseSnipAction(value: unknown): SnipAction | null {
-  return value === 'chat' || value === 'copy' || value === 'save' || value === 'pin' ? value : null
+  return typeof value === 'string' && SNIP_ACTIONS.includes(value) ? (value as SnipAction) : null
 }
 
 export interface Rect {
@@ -79,7 +83,7 @@ export function parseWindowList(stdout: string): { handle: string; rect: Rect }[
     if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top) continue
     list.push({ handle: parts[0], rect: { x: left, y: top, width: right - left, height: bottom - top } })
   }
-  return list.slice(0, 500)
+  return list.slice(0, 2000)
 }
 
 /**
