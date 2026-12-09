@@ -1907,7 +1907,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
     post:
       tags: [messages]
-      summary: 加一个表情回应。已经加过同一个表情时什么都不变
+      summary: 加一个表情回应。每人在一条消息上只留一个：加新的会换掉自己原来的。已经加过同一个表情时什么都不变
       requestBody:
         required: true
         content:
