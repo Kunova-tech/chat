@@ -129,7 +129,8 @@ describe('desktop app screenshot', () => {
     await loadWith(old)
     const { DesktopSettings } = await import('../desktop/DesktopSettings')
     render(<DesktopSettings />)
-    await screen.findByText(/桌面版 0.2.0/)
+    // 等开机自动启动那一行出来（版本号在「关于」里，不在这里）
+    await screen.findByRole('switch', { name: /开机自动启动/ })
     expect(screen.queryByText('截图快捷键')).toBeNull()
   })
 })

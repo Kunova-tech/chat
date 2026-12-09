@@ -85,7 +85,7 @@ describe('profile page', () => {
   it('theme still saves', async () => {
     const { fetchMock } = renderAt('/profile', backend(me()))
 
-    const group = await screen.findByRole('group', { name: '深浅色' })
+    const group = await screen.findByRole('radiogroup', { name: '深浅色' })
     fireEvent.click(within(group).getByLabelText('深色'))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(true))

@@ -22,9 +22,7 @@ import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { TeamsPage } from './teams/TeamsPage'
 import { MorePage } from './app/mobile/MorePage'
-import { AboutPage } from './settings/AboutPage'
-import { SettingsPage } from './settings/SettingsPage'
-import { ProfilePage } from './profile/ProfilePage'
+import { OldProfileRedirect, SettingsPage } from './settings/SettingsPage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
 import { SharePage } from './native/SharePage'
 
@@ -59,14 +57,15 @@ export const routes: RouteObject[] = [
           { path: '/teams', element: <TeamsPage /> },
           { path: '/calendar', element: <CalendarPage /> },
           { path: '/more', element: <MorePage /> },
-          // 设置：通知、免打扰各一页（电脑和手机都是），/settings 打开通知
-          { path: '/settings', element: <Navigate to="/settings/notifications" replace /> },
+          // 设置：点头像进来，三个分页「个人资料｜通知｜关于」（免打扰在通知里）
+          { path: '/settings', element: <Navigate to="/settings/profile" replace /> },
+          { path: '/settings/profile', element: <SettingsPage part="profile" /> },
           { path: '/settings/notifications', element: <SettingsPage part="notifications" /> },
-          { path: '/settings/quiet', element: <SettingsPage part="quiet" /> },
-          // 关于（版本、下载桌面版）不属于设置，自己一页；/settings/about 是上一版的地址
-          { path: '/about', element: <AboutPage /> },
-          { path: '/settings/about', element: <Navigate to="/about" replace /> },
-          { path: '/profile', element: <ProfilePage /> },
+          { path: '/settings/about', element: <SettingsPage part="about" /> },
+          // 以前的地址
+          { path: '/settings/quiet', element: <Navigate to="/settings/notifications" replace /> },
+          { path: '/about', element: <Navigate to="/settings/about" replace /> },
+          { path: '/profile', element: <OldProfileRedirect /> },
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },

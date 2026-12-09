@@ -13,7 +13,6 @@ import { DownloadAppLink } from '../../native/DownloadAppLink'
 import { Avatar } from '../../ui/Avatar'
 import {
   BellIcon,
-  BellOffIcon,
   CheckIcon,
   ChevronRightIcon,
   EyeIcon,
@@ -59,7 +58,7 @@ export function MorePage() {
     <div className="more-page">
       {me && (
         <div className="more-card">
-          <Link to="/profile" className="me-row more-me">
+          <Link to="/settings/profile" className="me-row more-me">
             <Avatar name={me.displayName} seed={me.id} size={48} src={me.avatarUrl} />
             <span className="more-me-text">
               <span className="more-me-name name-clip">{me.displayName}</span>
@@ -75,13 +74,6 @@ export function MorePage() {
           <Link to="/settings/notifications" className="me-row">
             <BellIcon />
             {t('settings.notifications')}
-            <ChevronRightIcon className="more-chevron" />
-          </Link>
-        </li>
-        <li>
-          <Link to="/settings/quiet" className="me-row">
-            <BellOffIcon />
-            {t('settings.quiet')}
             <ChevronRightIcon className="more-chevron" />
           </Link>
         </li>
@@ -139,7 +131,7 @@ export function MorePage() {
 
       {/* 关于：右边直接写着现在的网页版本，点进去看打包时间和 App 外壳的版本 */}
       <div className="more-card">
-        <Link to="/about" className="me-row">
+        <Link to="/settings/about" className="me-row">
           <InfoIcon />
           {t('settings.about')}
           <span className="me-row-value">{t('settings.versionShort', { version: appVersion.commit })}</span>

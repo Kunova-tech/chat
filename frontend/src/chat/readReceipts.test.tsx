@@ -329,7 +329,7 @@ describe('read receipts switch on the profile page', () => {
     client.setQueryData(readsKey('c1'), [read('u2', 1)])
     const toggle = await screen.findByRole('switch', { name: /发送已读回执/ })
     expect(toggle).toBeChecked()
-    expect(screen.getByText('隐私')).toBeInTheDocument()
+    expect(screen.getByText('偏好')).toBeInTheDocument()
     fireEvent.click(toggle)
     await waitFor(() => expect(screen.getByRole('switch', { name: /发送已读回执/ })).not.toBeChecked())
     const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')!
@@ -343,6 +343,6 @@ describe('read receipts switch on the profile page', () => {
       url === '/api/me' ? { status: 200, body: { ...profile(true), locale: 'en' } } : url === '/api/teams' ? { status: 200, body: [] } : { status: 204 },
     )
     expect(await screen.findByRole('switch', { name: /Send read receipts/ })).toBeInTheDocument()
-    expect(screen.getByText('Privacy')).toBeInTheDocument()
+    expect(screen.getByText('Preferences')).toBeInTheDocument()
   })
 })
