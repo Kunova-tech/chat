@@ -145,7 +145,7 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
-        aria-label={`${label} ${current.label}`}
+        aria-label={options.some((o) => o.value === value) ? `${label} ${current.label}` : label}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onButtonKey}

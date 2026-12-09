@@ -65,6 +65,9 @@ tags:
       日历（ADR-0023）：提醒、会议邀请、重复事件。时间存 UTC，每个事件带浏览器的时区名（重复和全天按它算）。
       谁看得到：组织者、明确邀请的人、事件所属会话（频道、聊天）的现任成员，别人一律 404 event_not_found；
       看得到但不是组织者去改、取消是 403 not_organizer。变化经 WebSocket 推 calendar.changed（docs/events.md），到点提醒走通知。
+      除了事件（kind event），还有任务、外出、专注时间、工作地点、生日（像谷歌日历「+」里的几种）：这些没有参加人、会话、线上会议，
+      只有自己看得到。外出、专注时间算忙；开了 autoDecline 时，盖住的不重复的会（新收到的和已有的）自动回「不参加」，
+      附上 declineMessage（参加人的 comment）。专注时间开了 muteNotifications 时这段时间不推送消息通知。
   - name: activity
     description: |
       动态（通知中心）：和我有关的事——被 @（频道里 @所有人也算）、被回复、消息被点表情、被邀请参加日历事件、被加进团队。设计见 docs/superpowers/specs/2026-12-08-activity-feed-design.md。
@@ -2373,6 +2376,27 @@ paths:
         "403": { description: "organizer_cannot_respond：组织者不回复自己的事件" }
         "404": { description: event_not_found }
 
+  /api/calendar/events/{eventId}/done:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    put:
+      tags: [calendar]
+      summary: 任务的某一次打勾或取消打勾（重复的任务每一次分开记）。只有自己的任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [occurrenceStart, done]
+              properties:
+                occurrenceStart: { type: string, format: date-time, description: 那一次的开始（列表里的 start） }
+                done: { type: boolean }
+      responses:
+        "204": { description: 已记下 }
+        "400": { description: "not_a_task：不是任务；validation_failed：occurrenceStart 不是这个任务真有的一次" }
+        "403": { description: not_organizer }
+        "404": { description: event_not_found }
+
   /api/calendar/settings:
     get:
       tags: [calendar]
@@ -2427,8 +2451,10 @@ paths:
       tags: [calendar]
       summary: 同事的空闲忙碌、工作时间、时区（资料卡上那一块，像 Teams）
       description: |
-        忙碌只给时间，不给标题。算忙的会：他组织的、被明确邀请且没回复不参加的、自己回复了参加的；全天事件不算。
+        忙碌只给时间，不给标题。算忙的会：他组织的、被明确邀请且没回复不参加的、自己回复了参加的；全天事件不算（全天的外出算）；
+        任务、生日、工作地点不算。
         busyUntil：现在正在开会，连着的会算一段，忙到几点；不忙为 null。nextBusyAt：接下来 24 小时里下一个会几点开始；没有为 null。
+        outOfOfficeUntil / focusUntil：现在正在外出 / 专注时间里，到几点；locationKind / locationName：这会儿写的工作地点。
         只查得到在职同事（含自己）。
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -2441,10 +2467,14 @@ paths:
                 allOf:
                   - $ref: "#/components/schemas/CalendarSettings"
                   - type: object
-                    required: [busyUntil, nextBusyAt]
+                    required: [busyUntil, nextBusyAt, outOfOfficeUntil, focusUntil, locationKind, locationName]
                     properties:
                       busyUntil: { type: string, format: date-time, nullable: true }
                       nextBusyAt: { type: string, format: date-time, nullable: true }
+                      outOfOfficeUntil: { type: string, format: date-time, nullable: true }
+                      focusUntil: { type: string, format: date-time, nullable: true }
+                      locationKind: { type: string, nullable: true, enum: [office, home, other] }
+                      locationName: { type: string, nullable: true, description: 其他地点时自己写的名字 }
         "404": { description: 不是在职同事 }
 
   /api/activity:
@@ -3314,17 +3344,27 @@ components:
       type: object
       required: [title, start, end, timeZone]
       properties:
-        title: { type: string, description: 去掉首尾空白后 1–200 个字 }
+        kind:
+          type: string
+          enum: [event, task, out_of_office, focus, working_location, birthday]
+          default: event
+          description: 建了不能改（改的时候不看它）。除了 event 都不能带 attendeeIds、conversationId、online
+        title: { type: string, description: 去掉首尾空白后 1–200 个字；工作地点可以空着（用地点当标题） }
         notes: { type: string, description: 最多 4000 个字 }
         start: { type: string, format: date-time }
-        end: { type: string, format: date-time, description: 必须晚于 start；最长 14 天 }
+        end: { type: string, format: date-time, description: 必须晚于 start；最长 14 天（不重复的外出最长 92 天；生日正好一天） }
         allDay: { type: boolean, default: false, description: 为 true 时 start、end 都必须是 timeZone 里的 0 点（end 是最后一天的下一天） }
         timeZone: { type: string, description: IANA 时区名，如 Asia/Shanghai；重复和全天按它算 }
-        recurrence: { type: string, enum: [none, daily, weekdays, weekly, monthly], default: none, description: weekdays 是当地周一到周五；monthly 是每月同一天，没有这一天的月份跳过；只有整个系列，没有结束日期和单次例外 }
-        reminderMinutes: { type: integer, nullable: true, enum: [0, 5, 15, 30, 60, 1440], description: 为空不提醒，0 准时，其余是提前多少分钟 }
+        recurrence: { type: string, enum: [none, daily, weekdays, weekly, monthly, yearly], default: none, description: weekdays 是当地周一到周五；monthly 是每月同一天，没有这一天的月份跳过；yearly 是每年同一天（2 月 29 日的平年放在 28 日）；生日总是 yearly；只有整个系列，没有结束日期和单次例外 }
+        reminderMinutes: { type: integer, nullable: true, enum: [0, 5, 15, 30, 60, 1440], description: 为空不提醒，0 准时，其余是提前多少分钟；外出、工作地点没有提醒（忽略） }
         online: { type: boolean, default: false, description: 为 true 必须带 conversationId，通话在那个会话里开（ADR-0022） }
         conversationId: { type: string, format: uuid, nullable: true, description: 给哪个频道、聊天的事件，里面的成员都看得到 }
         attendeeIds: { type: array, items: { type: string, format: uuid }, description: 明确邀请的人，最多 200 }
+        autoDecline: { type: boolean, default: false, description: 外出、专注时间：盖住的会自动回不参加 }
+        declineMessage: { type: string, description: 自动拒绝时附上的话，最多 500 个字 }
+        muteNotifications: { type: boolean, default: false, description: 专注时间：这段时间不推送消息通知 }
+        locationKind: { type: string, enum: [office, home, other], description: 工作地点必填；工作地点和生日必须是全天 }
+        locationName: { type: string, description: 工作地点是 other 时必填，最多 100 个字 }
 
     ActivityItem:
       type: object
@@ -3389,7 +3429,7 @@ components:
 
     CalendarEvent:
       type: object
-      required: [eventId, start, end, allDay, title, notes, timeZone, recurrence, reminderMinutes, online, conversation, organizer, attendees, myResponse, canEdit]
+      required: [eventId, start, end, allDay, title, notes, timeZone, recurrence, reminderMinutes, online, conversation, organizer, attendees, myResponse, canEdit, kind, done, autoDecline, declineMessage, muteNotifications, locationKind, locationName]
       properties:
         eventId: { type: string, format: uuid }
         start: { type: string, format: date-time, description: 列表里是这一次的开始；按 id 查是第一次 }
@@ -3398,7 +3438,7 @@ components:
         title: { type: string }
         notes: { type: string }
         timeZone: { type: string }
-        recurrence: { type: string, enum: [none, daily, weekdays, weekly, monthly] }
+        recurrence: { type: string, enum: [none, daily, weekdays, weekly, monthly, yearly] }
         reminderMinutes: { type: integer, nullable: true }
         online: { type: boolean }
         conversation:
@@ -3422,13 +3462,21 @@ components:
             明确邀请的人、回复过的人；私聊和小群里没回复的成员也列出来（pending）。频道里只列邀请的和回复过的。不含组织者
           items:
             type: object
-            required: [userId, displayName, response]
+            required: [userId, displayName, response, comment]
             properties:
               userId: { type: string, format: uuid }
               displayName: { type: string }
               response: { type: string, enum: [pending, accepted, declined] }
+              comment: { type: string, nullable: true, description: 外出 / 专注时间自动拒绝时附上的话（可能是空字符串）；自己回复的为 null }
         myResponse: { type: string, enum: [organizer, pending, accepted, declined] }
         canEdit: { type: boolean, description: 是不是组织者 }
+        kind: { type: string, enum: [event, task, out_of_office, focus, working_location, birthday] }
+        done: { type: boolean, description: 任务的这一次做完了没有；别的种类总是 false }
+        autoDecline: { type: boolean }
+        declineMessage: { type: string }
+        muteNotifications: { type: boolean }
+        locationKind: { type: string, nullable: true, enum: [office, home, other] }
+        locationName: { type: string }
 
     JoinInfo:
       type: object

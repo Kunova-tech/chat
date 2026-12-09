@@ -1056,3 +1056,183 @@
 .cal-agenda-day ul {
   align-content: start;
 }
+
+/* 「+」里的几种：外出是斜条纹，工作地点是一行小字，做完的任务划掉，前面带小图标 */
+.cal-chip[class*=' cal-kind-'] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-kind-icon {
+  flex-shrink: 0;
+}
+
+.cal-agenda-title .cal-kind-icon,
+.cal-ev-title .cal-kind-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.cal-kind-out_of_office {
+  border-color: color-mix(in srgb, var(--violet) 60%, transparent);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--violet) 32%, var(--deep)) 0 6px,
+    color-mix(in srgb, var(--violet) 16%, var(--deep)) 6px 12px
+  );
+  color: var(--mist);
+}
+
+.cal-kind-working_location {
+  border-color: transparent;
+  background: transparent;
+  color: var(--slate);
+  font-weight: 500;
+}
+
+.cal-chip.cal-kind-working_location {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.cal-agenda-item.cal-kind-working_location {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.cal-agenda-item.cal-kind-working_location .cal-agenda-title {
+  font-weight: 500;
+  font-size: var(--text-sm);
+}
+
+.cal-kind-task.is-done .name-clip,
+.cal-kind-task.is-done .cal-ev-title,
+.cal-kind-task.is-done .cal-agenda-title {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.cal-agenda-item.cal-kind-task {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+}
+
+.cal-agenda-item.cal-kind-task .cal-agenda-actions {
+  grid-column: 1 / -1;
+}
+
+.cal-task-check {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cal-task-check:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.cal-facts .cal-task-check {
+  margin: -6px 0 0 -6px;
+  color: var(--violet);
+}
+
+.cal-attendees li {
+  flex-wrap: wrap;
+}
+
+.cal-attendee-comment {
+  flex-basis: 100%;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.cal-fact-wrap {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.cal-kind-hint {
+  margin: 0;
+}
+
+/* 工作地点：办公室 / 在家 / 其他地点，三个并排的选项 */
+.cal-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cal-choices legend {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.cal-choice {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cal-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cal-choice.is-on {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+  font-weight: 600;
+}
+
+.cal-choice:has(input:focus-visible) {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* 电脑上的「新建」和旁边的 ▾ */
+.cal-new-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-new-more {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--violet);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.cal-new-more:hover {
+  filter: brightness(1.08);
+}
+
+.cal-new-group.is-small .cal-new-more {
+  width: 32px;
+  height: 36px;
+  border-radius: 10px;
+}

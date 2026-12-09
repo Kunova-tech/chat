@@ -32,8 +32,10 @@ class AvailabilityController {
     record SettingsView(String timeZone, List<Integer> workDays, String workStart, String workEnd) {
     }
 
+    /** outOfOfficeUntil / focusUntil：正在外出 / 专注时间里，到几点；locationKind / locationName：今天写的工作地点。 */
     record AvailabilityView(String timeZone, List<Integer> workDays, String workStart, String workEnd,
-                            Instant busyUntil, Instant nextBusyAt) {
+                            Instant busyUntil, Instant nextBusyAt, Instant outOfOfficeUntil, Instant focusUntil,
+                            String locationKind, String locationName) {
     }
 
     record TimeZoneRequest(String timeZone) {
@@ -101,7 +103,7 @@ class AvailabilityController {
         }
         Availability a = availability.of(userId);
         return new AvailabilityView(a.timeZone(), dayNumbers(a.workDays()), format(a.workStart()), format(a.workEnd()),
-            a.busyUntil(), a.nextBusyAt());
+            a.busyUntil(), a.nextBusyAt(), a.outOfOfficeUntil(), a.focusUntil(), a.locationKind(), a.locationName());
     }
 
     private static SettingsView view(Settings s) {

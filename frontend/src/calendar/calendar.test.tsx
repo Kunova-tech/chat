@@ -78,6 +78,13 @@ const event = (patch: Partial<CalendarEvent> = {}): CalendarEvent => ({
   attendees: [],
   myResponse: 'organizer',
   canEdit: true,
+  kind: 'event',
+  done: false,
+  autoDecline: false,
+  declineMessage: '',
+  muteNotifications: false,
+  locationKind: null,
+  locationName: '',
   ...patch,
 })
 
@@ -136,10 +143,14 @@ function backend(initial: CalendarEvent[], opts: { chats?: Conversation[]; error
       if (opts.error) return opts.error
       return { status: 201, body: event({ eventId: 'new', ...(body as object) } as Partial<CalendarEvent>) }
     }
-    const one = /^\/api\/calendar\/events\/([^/]+)(\/response)?$/.exec(u.pathname)
+    const one = /^\/api\/calendar\/events\/([^/]+)(\/response|\/done)?$/.exec(u.pathname)
     if (one) {
       const found = (method === 'GET' && opts.series?.[one[1]]) || events.find((e) => e.eventId === one[1])
       if (!found) return { status: 404, body: { code: 'event_not_found' } }
+      if (one[2] === '/done' && method === 'PUT') {
+        events = events.map((e) => (e.eventId === found.eventId && e.start === body!.occurrenceStart ? { ...e, done: body!.done as boolean } : e))
+        return { status: 204 }
+      }
       if (one[2] && method === 'PUT') {
         events = events.map((e) => (e.eventId === found.eventId ? { ...e, myResponse: body!.response as CalendarEvent['myResponse'] } : e))
         return { status: 204 }
@@ -542,6 +553,7 @@ describe('calendar new event dialog', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.url === '/api/calendar/events')).toBeDefined())
     const body = calls.find((c) => c.url === '/api/calendar/events' && c.method === 'POST')!.body!
     expect(body).toEqual({
+      kind: 'event',
       title: '站会',
       notes: '讲进度',
       start: at(9, 9).toISOString(),
@@ -775,8 +787,14 @@ describe('calendar on the phone', () => {
     fireEvent.click(within(item).getByRole('button', { name: '参加' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ response: 'accepted' }))
 
+    // 右下角的 + 先往上展开几种（和谷歌一样的顺序），点「事件」才新建
     fireEvent.click(screen.getByRole('button', { name: '新建事件' }))
+    const menu = screen.getByRole('list', { name: '新建的种类' })
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['生日', '工作地点', '专注时间', '外出', '任务', '事件'])
+    expect(screen.getByRole('button', { name: '收起' })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(within(menu).getByRole('button', { name: '事件' }))
     expect(await screen.findByRole('dialog', { name: '新建事件' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '新建的种类' })).not.toBeInTheDocument()
   })
 
   it('shows the other person’s name under a direct chat event in the list', async () => {
@@ -1394,5 +1412,167 @@ describe('calendar agenda list look', () => {
     const january = screen.getByRole('region', { name: '1月4日 周一' })
     expect(january.querySelector('.cal-agenda-num')).toHaveTextContent('4')
     expect(january.querySelector('.cal-agenda-date')).not.toHaveClass('is-today')
+  })
+})
+
+describe('calendar: the other kinds in the + menu', () => {
+  async function openKind(name: string) {
+    fireEvent.click(await screen.findByRole('button', { name: '新建的种类' }))
+    fireEvent.click(await screen.findByRole('option', { name }))
+  }
+  const posted = (calls: Calls[]) => calls.find((c) => c.method === 'POST' && c.url === '/api/calendar/events')?.body
+  const save = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+
+  it('lists the kinds next to 新建 on a computer, in the same order as the phone', async () => {
+    const { handler } = backend([])
+    renderAt('/calendar', handler)
+    fireEvent.click(await screen.findByRole('button', { name: '新建的种类' }))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['生日', '工作地点', '专注时间', '外出', '任务', '事件'])
+  })
+
+  it('creates a private all-day task: no people, chat or online meeting', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await openKind('任务')
+    const dialog = await screen.findByRole('dialog', { name: '新建任务' })
+    expect(within(dialog).queryByLabelText('邀请同事')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('switch', { name: /线上会议/ })).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '交周报' } })
+    fireEvent.change(within(dialog).getByLabelText('日期'), { target: { value: '2026-12-09' } })
+    save(dialog)
+    await waitFor(() => expect(posted(calls)).toBeDefined())
+    expect(posted(calls)).toMatchObject({
+      kind: 'task',
+      title: '交周报',
+      allDay: true,
+      start: at(9).toISOString(),
+      end: at(10).toISOString(),
+      reminderMinutes: null,
+      online: false,
+      attendeeIds: [],
+    })
+  })
+
+  it('a task at a time only asks for when, and lasts 30 minutes', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await openKind('任务')
+    const dialog = await screen.findByRole('dialog', { name: '新建任务' })
+    fireEvent.click(within(dialog).getByRole('switch', { name: '全天' }))
+    expect(within(dialog).queryByLabelText('结束')).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '打电话' } })
+    fireEvent.change(within(dialog).getByLabelText('日期'), { target: { value: '2026-12-09' } })
+    fireEvent.change(within(dialog).getByLabelText('开始'), { target: { value: '17:00' } })
+    save(dialog)
+    await waitFor(() => expect(posted(calls)).toBeDefined())
+    expect(posted(calls)).toMatchObject({ allDay: false, start: at(9, 17).toISOString(), end: at(9, 17, 30).toISOString() })
+  })
+
+  it('out of office declines meetings with a message, on by default', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await openKind('外出')
+    const dialog = await screen.findByRole('dialog', { name: '外出' })
+    expect(within(dialog).getByLabelText('标题')).toHaveValue('外出')
+    expect(within(dialog).getByRole('switch', { name: /自动拒绝会议/ })).toBeChecked()
+    expect(within(dialog).queryByLabelText('提醒')).not.toBeInTheDocument()
+    // 默认就是今天一天（结束日期不会早于开始）
+    expect(within(dialog).getByLabelText('开始日期')).toHaveValue('2026-12-08')
+    expect(within(dialog).getByLabelText('结束日期')).toHaveValue('2026-12-08')
+    fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2026-12-21' } })
+    fireEvent.change(within(dialog).getByLabelText('结束日期'), { target: { value: '2026-12-30' } })
+    fireEvent.change(within(dialog).getByLabelText('拒绝时附上的话'), { target: { value: '休假中，31日回来' } })
+    save(dialog)
+    await waitFor(() => expect(posted(calls)).toBeDefined())
+    expect(posted(calls)).toMatchObject({
+      kind: 'out_of_office',
+      title: '外出',
+      allDay: true,
+      start: at(21).toISOString(),
+      end: at(31).toISOString(),
+      autoDecline: true,
+      declineMessage: '休假中，31日回来',
+      reminderMinutes: null,
+    })
+  })
+
+  it('focus time is always at a time and can mute notifications', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await openKind('专注时间')
+    const dialog = await screen.findByRole('dialog', { name: '专注时间' })
+    expect(within(dialog).queryByRole('switch', { name: '全天' })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('switch', { name: /自动拒绝会议/ }))
+    expect(within(dialog).queryByLabelText('拒绝时附上的话')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('switch', { name: '这段时间不推送通知' })).toBeChecked()
+    save(dialog)
+    await waitFor(() => expect(posted(calls)).toBeDefined())
+    expect(posted(calls)).toMatchObject({ kind: 'focus', title: '专注时间', allDay: false, autoDecline: false, declineMessage: '', muteNotifications: true })
+  })
+
+  it('a working location picks a place instead of a title', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await openKind('工作地点')
+    const dialog = await screen.findByRole('dialog', { name: '工作地点' })
+    expect(within(dialog).queryByLabelText('标题')).not.toBeInTheDocument()
+    // 其他地点要写名字
+    fireEvent.click(within(dialog).getByLabelText('其他地点'))
+    save(dialog)
+    expect(await within(dialog).findByLabelText('地点名称')).toHaveAttribute('aria-invalid', 'true')
+    expect(posted(calls)).toBeUndefined()
+
+    fireEvent.click(within(dialog).getByLabelText('在家'))
+    fireEvent.change(within(dialog).getByLabelText('日期'), { target: { value: '2026-12-09' } })
+    fireEvent.change(within(dialog).getByLabelText('重复'), { target: { value: 'weekdays' } })
+    save(dialog)
+    await waitFor(() => expect(posted(calls)).toBeDefined())
+    expect(posted(calls)).toMatchObject({
+      kind: 'working_location',
+      title: '',
+      locationKind: 'home',
+      locationName: '',
+      allDay: true,
+      recurrence: 'weekdays',
+      start: at(9).toISOString(),
+      end: at(10).toISOString(),
+    })
+  })
+
+  it('a birthday is one day that comes back every year', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    await openKind('生日')
+    const dialog = await screen.findByRole('dialog', { name: '添加生日' })
+    expect(within(dialog).getByLabelText('标题')).toHaveAttribute('placeholder', '例如：王芳的生日')
+    expect(within(dialog).getByLabelText('重复')).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '王芳的生日' } })
+    fireEvent.change(within(dialog).getByLabelText('日期'), { target: { value: '2026-12-20' } })
+    save(dialog)
+    await waitFor(() => expect(posted(calls)).toBeDefined())
+    expect(posted(calls)).toMatchObject({ kind: 'birthday', recurrence: 'yearly', allDay: true, start: at(20).toISOString(), end: at(21).toISOString() })
+  })
+
+  it('ticks off a task right in the list; shows the working location and out of office', async () => {
+    stubViewport(true)
+    const task = event({ eventId: 't1', kind: 'task', title: '交周报', start: at(8, 17).toISOString(), end: at(8, 17, 30).toISOString() })
+    const place = event({ eventId: 'w1', kind: 'working_location', title: 'home', locationKind: 'home', allDay: true, start: at(8).toISOString(), end: at(9).toISOString() })
+    const away = event({ eventId: 'o1', kind: 'out_of_office', title: '休假', allDay: true, start: at(9).toISOString(), end: at(12).toISOString() })
+    const { handler, calls } = backend([task, place, away])
+    renderAt('/calendar?view=agenda', handler)
+    expect(await screen.findByText('在家办公')).toBeInTheDocument()
+    expect(screen.getByText('休假').closest('li')).toHaveClass('cal-kind-out_of_office')
+
+    fireEvent.click(screen.getByRole('button', { name: '标为已完成 · 交周报' }))
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/done'))?.body).toEqual({ occurrenceStart: task.start, done: true }))
+    await waitFor(() => expect(screen.getByText('交周报').closest('li')).toHaveClass('is-done'))
+    expect(screen.getByRole('button', { name: '标为未完成 · 交周报' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows why a colleague declined automatically', async () => {
+    const meeting = event({ attendees: [{ userId: 'u3', displayName: '李娜', response: 'declined', comment: '休假中，30日回来' }] })
+    const { handler } = backend([meeting])
+    renderAt('/calendar?event=e1', handler)
+    expect(await screen.findByText('自动回复：休假中，30日回来')).toBeInTheDocument()
   })
 })

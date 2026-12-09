@@ -1,5 +1,6 @@
 package app.chat.notification.internal;
 
+import app.chat.calendar.CalendarStatus;
 import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.identity.UserDirectory;
@@ -51,11 +52,13 @@ class PushNotifier {
     private final NativePushSender nativeSender;
     private final UserDirectory users;
     private final EventPusher pusher;
+    private final CalendarStatus calendar;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
-                 EventPusher pusher) {
+                 EventPusher pusher, CalendarStatus calendar) {
+        this.calendar = calendar;
         this.repository = repository;
         this.gateway = gateway;
         this.nativeSender = nativeSender;
@@ -128,6 +131,10 @@ class PushNotifier {
         var now = clock.instant();
         var quiet = repository.quietHours(wanted);
         wanted.removeIf(userId -> quiet.getOrDefault(userId, QuietHours.DEFAULT).quietAt(now));
+        // 正在专注时间里、选了「不推送通知」的人也不推（像谷歌日历专注时间的免打扰）
+        if (!wanted.isEmpty()) {
+            wanted.removeAll(calendar.mutedAt(wanted, now));
+        }
         if (wanted.isEmpty()) {
             return;
         }

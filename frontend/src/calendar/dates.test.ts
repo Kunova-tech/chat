@@ -49,6 +49,13 @@ const event = (patch: Partial<CalendarEvent> = {}): CalendarEvent => ({
   attendees: [],
   myResponse: 'organizer',
   canEdit: true,
+  kind: 'event',
+  done: false,
+  autoDecline: false,
+  declineMessage: '',
+  muteNotifications: false,
+  locationKind: null,
+  locationName: '',
   ...patch,
 })
 

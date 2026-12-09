@@ -9,11 +9,25 @@ const timeIn = (date: Date, lang: string, zone?: string) =>
 const sameLocalDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 
+/** 到什么时候：今天之内写几点，不是今天写日期（外出常常好几天） */
+const untilLabel = (until: Date, lang: string, now: Date) =>
+  sameLocalDay(until, now)
+    ? timeIn(until, lang)
+    : new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', { month: 'short', day: 'numeric', weekday: 'short' }).format(until)
+
 /**
- * 空闲还是忙：正在开会「忙碌 · 16:00 结束」，今天后面还有会「空闲到 15:00」，今天没会了「今天都空闲」。
- * 时间按看的人自己的时区显示。now 只给测试用
+ * 空闲还是忙：外出「外出 · 到 12月30日」、专注时间「专注中 · 到 15:00」，正在开会「忙碌 · 16:00 结束」，
+ * 今天后面还有会「空闲到 15:00」，今天没会了「今天都空闲」。时间按看的人自己的时区显示。now 只给测试用
  */
-export function freeBusyLabel(a: Pick<Availability, 'busyUntil' | 'nextBusyAt'>, lang: string, t: TFunction, now = new Date()) {
+export function freeBusyLabel(
+  a: Pick<Availability, 'busyUntil' | 'nextBusyAt'> & Partial<Pick<Availability, 'outOfOfficeUntil' | 'focusUntil'>>,
+  lang: string,
+  t: TFunction,
+  now = new Date(),
+) {
+  // 全天的外出到的是第二天 0 点：往前退一点，显示成最后那一天
+  if (a.outOfOfficeUntil) return t('chat.outOfOfficeUntil', { time: untilLabel(new Date(new Date(a.outOfOfficeUntil).getTime() - 1), lang, now) })
+  if (a.focusUntil) return t('chat.focusUntil', { time: untilLabel(new Date(a.focusUntil), lang, now) })
   if (a.busyUntil) return t('chat.busyUntil', { time: timeIn(new Date(a.busyUntil), lang) })
   if (a.nextBusyAt && sameLocalDay(new Date(a.nextBusyAt), now)) {
     return t('chat.freeUntil', { time: timeIn(new Date(a.nextBusyAt), lang) })
@@ -23,6 +37,12 @@ export function freeBusyLabel(a: Pick<Availability, 'busyUntil' | 'nextBusyAt'>,
 
 const dayName = (day: number, lang: string) =>
   new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', { weekday: 'short' }).format(new Date(2024, 0, day)) // 2024-01-01 是周一
+
+/** 今天的工作地点：「今天在家办公」「今天在 xx 办公」；没写为 null */
+export function workingLocationLabel(a: Partial<Pick<Availability, 'locationKind' | 'locationName'>>, t: TFunction) {
+  if (!a.locationKind) return null
+  return t(`chat.workingFrom.${a.locationKind}`, { name: a.locationName ?? '' })
+}
 
 /** 工作日：连着的写成「周一至周五」，不连着的一个个列出来「周一、周三、周五」，没有工作日是空字符串 */
 export function workDaysLabel(days: number[], lang: string, t: TFunction) {

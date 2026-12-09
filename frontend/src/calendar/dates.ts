@@ -219,7 +219,7 @@ export function minutesAtOffset(y: number) {
   return Math.min(24 * 60 - SLOT_MINUTES, Math.max(0, slot))
 }
 
-export const RECURRENCES: Recurrence[] = ['none', 'daily', 'weekdays', 'weekly', 'monthly']
+export const RECURRENCES: Recurrence[] = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly']
 export const REMINDERS: (number | null)[] = [null, 0, 5, 15, 30, 60, 1440]
 export const DEFAULT_REMINDER = 15
 
@@ -227,6 +227,10 @@ export const DEFAULT_REMINDER = 15
 export function recurrenceLabel(recurrence: Recurrence, start: Date, t: TFunction) {
   if (recurrence === 'weekly') return t('calendar.rec.weeklyOn', { day: t(`calendar.weekdays.${start.getDay()}`) })
   if (recurrence === 'monthly') return t('calendar.rec.monthlyOn', { day: start.getDate() })
+  if (recurrence === 'yearly') {
+    const date = new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric' }).format(start)
+    return t('calendar.rec.yearlyOn', { month: start.getMonth() + 1, day: start.getDate(), date })
+  }
   return t(`calendar.rec.${recurrence}`)
 }
 

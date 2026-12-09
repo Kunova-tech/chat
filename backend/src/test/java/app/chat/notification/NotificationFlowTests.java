@@ -203,6 +203,33 @@ class NotificationFlowTests extends IntegrationTest {
     }
 
     @Test
+    void focusTimeThatMutesNotificationsHoldsBackPushes() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        // 推送按真的时钟算，专注时间要盖住真的「现在」
+        var now = java.time.Instant.now();
+        var focus = new java.util.HashMap<String, Object>();
+        focus.put("kind", "focus");
+        focus.put("title", "写方案");
+        focus.put("start", now.minusSeconds(3600).toString());
+        focus.put("end", now.plusSeconds(3600).toString());
+        focus.put("allDay", false);
+        focus.put("timeZone", "UTC");
+        focus.put("muteNotifications", true);
+        var created = t.member().post("/api/calendar/events", focus);
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+
+        send(t.admin(), dm(t), "专注时打扰", List.of());
+        Thread.sleep(500);
+        assertThat(pushes.to(endpoint)).isEmpty();
+
+        // 专注时间删了就照常推送
+        t.member().delete("/api/calendar/events/" + created.json().path("eventId").asString());
+        send(t.admin(), dm(t), "专注完了", List.of());
+        assertThat(pushes.await(endpoint, 1).getFirst().payload().path("body").asString()).isEqualTo("专注完了");
+    }
+
+    @Test
     void settingsHaveDefaultsAndAreValidated() {
         var t = team();
         var defaults = t.member().get("/api/notifications/settings").json();

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import type { CalendarEvent } from '../api/calendar'
 import { Dialog } from '../ui/Dialog'
 import { rectOf, type AnchorRect } from './anchor'
+import { KindIcon } from './kinds'
+import { eventTitle, kindClass } from './kindText'
 import { dayLabel, eventsOnDay, eventTone, formatTime, isPast, monthDays, sameDay, startOfDay } from './dates'
 
 interface Props {
@@ -36,7 +38,9 @@ function itemsOf(day: Date, events: CalendarEvent[]): Item[] {
 }
 
 /** 月视图：6 行 × 7 列（关了周末是 5 列），每格里是这天的事件 */
-export function MonthGrid({ date, events, now, showWeekends, onOpen, onOpenDay, onCreate, compact = false }: Props) {
+export function MonthGrid({ date, events: allEvents, now, showWeekends, onOpen, onOpenDay, onCreate, compact = false }: Props) {
+  // 手机上的月视图格子太小：工作地点（每天一行「在家」）不放进来，像谷歌一样；日、周、日程里照常有
+  const events = compact ? allEvents.filter((e) => e.kind !== 'working_location') : allEvents
   const { t, i18n } = useTranslation()
   const [more, setMore] = useState<Date | null>(null)
   const today = new Date(now)
@@ -53,16 +57,17 @@ export function MonthGrid({ date, events, now, showWeekends, onOpen, onOpenDay, 
     }
     if (item.kind === 'chip') {
       return (
-        <button key={`${e.eventId}${e.start}`} type="button" className={`cal-chip cal-tone-${eventTone(e)}${past}`} title={e.title} onClick={(c) => open(c.currentTarget)}>
-          <span className="name-clip">{e.title}</span>
+        <button key={`${e.eventId}${e.start}`} type="button" className={`cal-chip cal-tone-${eventTone(e)}${kindClass(e)}${past}`} title={eventTitle(e, t)} onClick={(c) => open(c.currentTarget)}>
+          <KindIcon kind={e.kind} done={e.done} />
+          <span className="name-clip">{eventTitle(e, t)}</span>
         </button>
       )
     }
     return (
-      <button key={`${e.eventId}${e.start}`} type="button" className={`cal-month-timed${past}`} title={e.title} onClick={(c) => open(c.currentTarget)}>
-        <span className={`cal-month-dot cal-tone-${eventTone(e)}`} aria-hidden="true" />
+      <button key={`${e.eventId}${e.start}`} type="button" className={`cal-month-timed${kindClass(e)}${past}`} title={eventTitle(e, t)} onClick={(c) => open(c.currentTarget)}>
+        {e.kind === 'event' ? <span className={`cal-month-dot cal-tone-${eventTone(e)}`} aria-hidden="true" /> : <KindIcon kind={e.kind} done={e.done} />}
         <span className="cal-month-time">{formatTime(new Date(e.start), i18n.language)}</span>
-        <span className="name-clip">{e.title}</span>
+        <span className="name-clip">{eventTitle(e, t)}</span>
       </button>
     )
   }

@@ -172,7 +172,7 @@ class CalendarFlowTests extends IntegrationTest {
         assertThat(ann.client().post("/api/calendar/events", zone).json().path("fields").path("timeZone").asString())
             .isEqualTo("invalid");
         var recurrence = body("ok");
-        recurrence.put("recurrence", "yearly");
+        recurrence.put("recurrence", "hourly");
         assertThat(ann.client().post("/api/calendar/events", recurrence).status()).isEqualTo(400);
         var reminder = body("ok");
         reminder.put("reminderMinutes", 7);

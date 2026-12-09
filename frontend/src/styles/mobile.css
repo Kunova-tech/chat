@@ -1300,3 +1300,59 @@
 .cal-m-grid.is-seven .name-clip {
   text-overflow: clip;
 }
+
+/* 「+」展开：背景压暗，往上一排六个，左边文字、右边圆形图标（像谷歌日历） */
+.cal-fab-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.cal-fab-menu {
+  position: fixed;
+  right: 20px;
+  bottom: calc(env(safe-area-inset-bottom) + 144px);
+  z-index: 6;
+  display: grid;
+  justify-items: end;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-fab-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cal-fab-label {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--deep);
+  font-weight: 600;
+  box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.5);
+}
+
+.cal-fab-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--deep);
+  color: var(--violet);
+  box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.5);
+}
+
+.cal-fab.is-open {
+  z-index: 6;
+}

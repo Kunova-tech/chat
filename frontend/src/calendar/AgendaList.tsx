@@ -5,6 +5,8 @@ import type { CalendarEvent } from '../api/calendar'
 import { eventChatName } from './chatName'
 import { dayHeading, eventTone, formatTimeRange, isPast, monthHeading, sameDay, startOfDay } from './dates'
 import { JoinButton } from './JoinButton'
+import { KindIcon, TaskCheck } from './kinds'
+import { eventTitle, kindClass } from './kindText'
 import { RespondButtons } from './RespondButtons'
 import { useMyConversations } from './useMyConversations'
 
@@ -58,10 +60,17 @@ export function AgendaList({ events, from, now, onOpen, keepDays = [] }: Props) 
               {groups.get(key)!.length === 0 && <p className="cal-agenda-none">{t('calendar.noEventsDay')}</p>}
               <ul>
                 {groups.get(key)!.map((e) => (
-                  <li key={`${e.eventId}${e.start}`} className={`cal-agenda-item cal-tone-${eventTone(e)}${isPast(e, now) ? ' is-past' : ''}`}>
+                  <li key={`${e.eventId}${e.start}`} className={`cal-agenda-item cal-tone-${eventTone(e)}${kindClass(e)}${isPast(e, now) ? ' is-past' : ''}`}>
+                    {e.kind === 'task' && <TaskCheck event={e} />}
                     <button type="button" className="cal-agenda-open" onClick={(c) => onOpen(e, c.currentTarget)}>
-                      <span className="cal-agenda-time">{e.allDay ? t('calendar.allDay') : formatTimeRange(e, i18n.language)}</span>
-                      <span className="cal-agenda-title">{e.title}</span>
+                      {/* 工作地点只是一行小字「在家办公」，不写「全天」 */}
+                      {e.kind !== 'working_location' && (
+                        <span className="cal-agenda-time">{e.allDay ? t('calendar.allDay') : formatTimeRange(e, i18n.language)}</span>
+                      )}
+                      <span className="cal-agenda-title">
+                        {e.kind !== 'task' && <KindIcon kind={e.kind} />}
+                        {eventTitle(e, t)}
+                      </span>
                       {e.conversation && !e.online && (
                         <span className="cal-agenda-meta">{eventChatName(e, choices, me?.id, t)}</span>
                       )}

@@ -1,5 +1,6 @@
 package app.chat.calendar.internal;
 
+import app.chat.calendar.internal.CalendarDtos.DoneRequest;
 import app.chat.calendar.internal.CalendarDtos.EventRequest;
 import app.chat.calendar.internal.CalendarDtos.EventView;
 import app.chat.calendar.internal.CalendarDtos.ResponseRequest;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 日历事件：查一段时间、建、改、取消、回复参加或不参加。 */
+/** 日历事件（含任务、外出、专注时间、工作地点、生日）：查一段时间、建、改、取消、回复参加或不参加、任务打勾。 */
 @RestController
 class CalendarController {
 
@@ -62,5 +63,12 @@ class CalendarController {
     void respond(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
                  @RequestBody ResponseRequest request) {
         calendar.respond(user.id(), id, request == null ? null : request.response());
+    }
+
+    @PutMapping("/api/calendar/events/{id}/done")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void done(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id, @RequestBody DoneRequest request) {
+        calendar.setDone(user.id(), id, request == null ? null : request.occurrenceStart(),
+            request == null ? null : request.done());
     }
 }
