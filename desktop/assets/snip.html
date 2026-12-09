@@ -8,7 +8,7 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: crosshair; user-select: none;
         font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; }
       /* 从下往上：冻住的整屏画面、标注、压暗层（选区挖空）、选区框和手柄、工具条 */
-      #shot, #ink, #shade { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      #shot, #ink, #shade { position: fixed; top: 0; left: 0; width: 100vw; height: var(--screen-h, 100vh); display: block; }
       #box { position: fixed; display: none; border: 1px solid #8a69e8; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
         pointer-events: none; box-sizing: border-box; }
       #box .h { position: absolute; width: 8px; height: 8px; margin: -5px 0 0 -5px; background: #8a69e8; border: 1px solid #fff;

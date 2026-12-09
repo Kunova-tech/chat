@@ -34,9 +34,10 @@ window.feed.onOpen(async (list) => {
       video.srcObject = stream
       await video.play()
       const entry = { video, stream, at: Date.now(), waiters: [] }
-      // 记下最新一帧是什么时候来的；有人在等新的一帧就叫醒它
-      const onFrame = () => {
-        entry.at = Date.now()
+      // 记下最新一帧是什么时候截的（有截屏时间就用它，比到这里的时间准）；有人在等新的一帧就叫醒它
+      const onFrame = (now, meta) => {
+        const captured = meta && Number.isFinite(meta.captureTime) ? meta.captureTime : now
+        entry.at = Date.now() - (performance.now() - captured)
         for (const wake of entry.waiters.splice(0)) wake()
         if (streams.get(s.key) === entry) video.requestVideoFrameCallback(onFrame)
       }
@@ -60,7 +61,8 @@ const canvas = document.createElement('canvas')
 window.feed.onGrab((req) => {
   const entry = req && streams.get(req.key)
   if (!entry || !entry.video.videoWidth) return window.feed.frame(req?.request ?? 0, 0, 0, null)
-  // 要的是某个时刻以后的画面（刚关掉的截图窗口还在最新一帧里）：等下一帧，最多等 0.3 秒
+  // 要的是某个时刻以后截的画面（刚关掉的截图窗口还在之前的画面里）：等下一帧。
+  // 屏幕不动时 Windows 不出新帧，等 0.15 秒还没有就是没变，用最新的
   const after = Number(req.after) || 0
   if (entry.at >= after) return send(req, entry)
   let sent = false
@@ -70,7 +72,7 @@ window.feed.onGrab((req) => {
     send(req, entry)
   }
   entry.waiters.push(go)
-  setTimeout(go, 300)
+  setTimeout(go, 150)
 })
 
 function send(req, entry) {
