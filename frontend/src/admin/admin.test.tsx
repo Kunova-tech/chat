@@ -85,7 +85,8 @@ describe('admin console', () => {
 
     expect(await screen.findByText('还没登录过')).toBeInTheDocument()
     expect(screen.getByText('还没改临时密码')).toBeInTheDocument()
-    expect(screen.getByText(/^最后登录 /)).toBeInTheDocument()
+    // 「上次登录」那一列只写时间
+    expect(document.querySelectorAll('.employee-seen')[2]).toHaveTextContent(/\d{1,2}:\d{2}/)
   })
 
   it('disable asks first, enable is instant, and the own switch is locked', async () => {
@@ -125,10 +126,11 @@ describe('admin console', () => {
     )
 
     await screen.findByText('Chen Chen')
-    fireEvent.click(screen.getByRole('button', { name: '已停用' }))
+    // 「状态：全部」下拉选「已停用」
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'disabled' } })
     expect(screen.queryByText('Chen Chen')).not.toBeInTheDocument()
     expect(screen.getByText('Gone')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '全部' }))
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'all' } })
     fireEvent.change(screen.getByRole('searchbox', { name: '按名字或邮箱找' }), { target: { value: 'GONE@' } })
     expect(screen.queryByText('Chen Chen')).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox', { name: '按名字或邮箱找' }), { target: { value: 'nobody' } })
@@ -221,7 +223,7 @@ describe('admin console', () => {
       return base(url, init)
     })
 
-    expect(await screen.findByText('财务部')).toBeInTheDocument()
+    expect(await screen.findByText('财务部', { selector: '.member-dept-tag' })).toBeInTheDocument()
     const panel = await openPanel('Chen Chen')
     const save = within(panel).getByRole('button', { name: '保存', hidden: true })
     expect(save).toBeDisabled()
@@ -238,7 +240,7 @@ describe('admin console', () => {
     expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: '会计部', phone: '012-345 6789' })
     // 名字没改：不调改名
     expect(callsTo(fetchMock, '/employees/u2')).toHaveLength(0)
-    expect(await screen.findByText('会计部')).toBeInTheDocument()
+    expect(await screen.findByText('会计部', { selector: '.member-dept-tag' })).toBeInTheDocument()
 
     fireEvent.change(within(panel).getByLabelText('显示名称'), { target: { value: 'Chen Fixed' } })
     fireEvent.click(save)
@@ -399,7 +401,7 @@ describe('admin console', () => {
         return base(url, init)
       })
       // 员工列表里也显示中文
-      expect(await screen.findByText('技术部')).toBeInTheDocument()
+      expect(await screen.findByText('技术部', { selector: '.member-dept-tag' })).toBeInTheDocument()
       fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
       const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
       fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })

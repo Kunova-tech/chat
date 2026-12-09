@@ -84,7 +84,7 @@ describe('admin all-teams list', () => {
   it('lists every team with member count, leaders and a manage link', async () => {
     renderAt('/admin?tab=teams', backend())
 
-    expect(await screen.findByRole('tab', { name: '所有团队', selected: true })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: '团队', selected: true })).toBeInTheDocument()
     const row = (await screen.findByText('IT')).closest('tr')!
     expect(within(row).getByText('2')).toBeInTheDocument()
     expect(within(row).getByText('王芳')).toBeInTheDocument()
@@ -122,7 +122,7 @@ describe('admin all-teams list', () => {
     const { router } = renderAt('/admin?tab=teams', backend(me({ role: 'employee' })))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
-    expect(screen.queryByRole('tab', { name: '所有团队' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: '团队' })).not.toBeInTheDocument()
   })
 })
 

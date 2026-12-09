@@ -14,6 +14,7 @@ import {
   type Employee,
 } from '../api/admin'
 import { formatDateTime } from '../lib/format'
+import { MoreIcon, SearchIcon } from '../ui/icons'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -26,26 +27,33 @@ import { EmployeePanel, type PanelAsk } from './EmployeePanel'
 /** 要先问一下的操作：会改权限、发邮件、收回访问或删东西（改资料在面板里直接保存，改邮箱和添加员工有自己的弹窗） */
 type Pending = { kind: PanelAsk | 'disable'; employee: Employee }
 
-type Filter = 'all' | 'active' | 'disabled'
+type Filter = 'all' | 'active' | 'waiting' | 'disabled'
 
 /**
- * 管理后台的「员工」：每行只有「启用」开关和「管理」按钮，别的编辑都在管理面板（EmployeePanel）里。
- * 上面能按名字、邮箱找人，按启用、停用筛
+ * 管理后台的「员工」（2026-12 改版草图）：一张表，姓名、邮箱、部门小标签、状态小胶囊、上次登录、⋯（管理）。
+ * 状态胶囊就是「启用」开关：点一下停用（先问）或恢复。别的编辑都在管理面板（EmployeePanel）里。
+ * 上面能按名字、邮箱找人，按部门、状态筛。「添加员工」按钮在页面标题那一行（AdminPage），这里管弹窗
  */
-export function EmployeesTab() {
+export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const employees = useEmployees()
   const [pending, setPending] = useState<Pending | null>(null)
-  const [adding, setAdding] = useState(false)
   const [emailOf, setEmailOf] = useState<Employee | null>(null)
   const [managingId, setManagingId] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [dept, setDept] = useState('')
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   // 所有操作共用一个：同一时间只会有一个在跑，错误显示在弹窗里（没有弹窗时显示在列表上面）
   const act = useAdminAction((job: () => Promise<unknown>) => job())
+  // 打开「添加员工」时收起上一条提示
+  const [wasAdding, setWasAdding] = useState(adding)
+  if (adding !== wasAdding) {
+    setWasAdding(adding)
+    if (adding) setNotice(null)
+  }
   // 面板跟着列表走：保存、改邮箱以后列表重新拉，面板里就是新的
   const managing = employees.data?.find((e) => e.id === managingId) ?? null
 
@@ -127,43 +135,50 @@ export function EmployeesTab() {
       ? t('admin.employees.noPassword')
       : e.lastSignInAt === null
         ? t('admin.employees.neverSignedIn')
-        : t('admin.employees.lastSignIn', { time: formatDateTime(e.lastSignInAt, i18n.language) })
+        : formatDateTime(e.lastSignInAt, i18n.language) // 列名已经是「上次登录」，这里只写时间
 
   const q = query.trim().toLowerCase()
+  const deptOf = (e: Employee) => departmentLabel(e.department, i18n.language)
+  const stateOf = (e: Employee): Exclude<Filter, 'all'> => (e.status !== 'active' ? 'disabled' : e.passwordSet ? 'active' : 'waiting')
   const shown = (employees.data ?? []).filter(
     (e) =>
-      (filter === 'all' || (filter === 'active') === (e.status === 'active')) &&
+      (filter === 'all' || stateOf(e) === filter) &&
+      (!dept || deptOf(e) === dept) &&
       (!q || e.displayName.toLowerCase().includes(q) || e.email.toLowerCase().includes(q)),
   )
-  const filters: Filter[] = ['all', 'active', 'disabled']
+  const filters: Filter[] = ['all', 'active', 'waiting', 'disabled']
+  const depts = [...new Set((employees.data ?? []).map(deptOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, i18n.language))
 
   return (
     <div>
       <div className="admin-toolbar employee-toolbar">
-        <input
-          type="search"
-          className="input employee-search"
-          value={query}
-          placeholder={t('admin.employees.search')}
-          aria-label={t('admin.employees.search')}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="employee-filter" role="group" aria-label={t('admin.employees.filter')}>
-          {filters.map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-              {t(`admin.employees.filter_${f}`)}
-            </button>
+        <span className="employee-search-box">
+          <SearchIcon width={16} height={16} aria-hidden="true" />
+          <input
+            type="search"
+            className="input employee-search"
+            value={query}
+            placeholder={t('admin.employees.search')}
+            aria-label={t('admin.employees.search')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </span>
+        {/* 「部门：全部」「状态：全部」两个下拉 */}
+        <select className="select employee-select" aria-label={t('admin.employees.department')} value={dept} onChange={(e) => setDept(e.target.value)}>
+          <option value="">{t('admin.employees.deptAll')}</option>
+          {depts.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
           ))}
-        </div>
-        <Button
-          size="small"
-          onClick={() => {
-            setNotice(null)
-            setAdding(true)
-          }}
-        >
-          {t('admin.employees.add')}
-        </Button>
+        </select>
+        <select className="select employee-select" aria-label={t('admin.employees.state')} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          {filters.map((f) => (
+            <option key={f} value={f}>
+              {f === 'all' ? t('admin.employees.stateAll') : t(`admin.employees.filter_${f}`)}
+            </option>
+          ))}
+        </select>
       </div>
       <div role="status">
         {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}
@@ -180,9 +195,11 @@ export function EmployeesTab() {
         <table className="rows admin-table employees-table">
           <thead>
             <tr>
-              <th scope="col">{t('admin.employees.name')}</th>
-              <th scope="col">{t('admin.employees.lastSignInColumn')}</th>
+              <th scope="col">{t('admin.employees.nameColumn')}</th>
+              <th scope="col">{t('admin.employees.emailColumn')}</th>
+              <th scope="col">{t('admin.employees.department')}</th>
               <th scope="col">{t('admin.employees.state')}</th>
+              <th scope="col">{t('admin.employees.lastSignInColumn')}</th>
               <th scope="col">
                 <span className="visually-hidden">{t('common.actions')}</span>
               </th>
@@ -197,26 +214,23 @@ export function EmployeesTab() {
                 <tr key={e.id} className={active ? undefined : 'is-disabled'}>
                   <td data-label={t('admin.employees.name')}>
                     <div className="admin-person">
-                      <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
-                      <div className="admin-person-text">
-                        <p className="admin-name name-wrap" id={nameId}>
-                          {e.displayName}
-                          {isMe && <span className="muted">{t('common.you')}</span>}
-                        </p>
-                        <p className="admin-meta">{e.email}</p>
-                        {e.department?.trim() && <p className="admin-meta">{departmentLabel(e.department, i18n.language)}</p>}
-                        <p className="admin-badges">
-                          {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
-                        </p>
-                      </div>
+                      <Avatar name={e.displayName} seed={e.id} size={30} src={e.avatarUrl} />
+                      <p className="admin-name name-wrap" id={nameId}>
+                        {e.displayName}
+                        {isMe && <span className="muted">{t('common.you')}</span>}
+                        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+                      </p>
                     </div>
                   </td>
-                  <td className="muted employee-seen">
-                    {signInState(e)}
+                  <td className="admin-meta employee-email" data-label={t('admin.employees.emailColumn')}>
+                    <span className="name-clip" title={e.email}>
+                      {e.email}
+                    </span>
                   </td>
+                  <td className="employee-dept">{deptOf(e) && <span className="member-dept-tag">{deptOf(e)}</span>}</td>
                   <td className="employee-state">
-                    {/* 停用要先问，启用马上生效；自己不能停用自己 */}
-                    <label className="employee-switch">
+                    {/* 状态小胶囊就是「启用」开关：停用要先问，启用马上生效；自己不能停用自己 */}
+                    <label className={`employee-switch employee-pill is-${stateOf(e)}`} title={isMe ? undefined : t(active ? 'admin.employees.pillDisable' : 'admin.employees.pillEnable')}>
                       <input
                         type="checkbox"
                         role="switch"
@@ -232,15 +246,18 @@ export function EmployeesTab() {
                           run(() => enable(e.id))
                         }}
                       />
-                      <span className={active ? 'employee-on' : 'muted'}>
-                        {t(active ? 'admin.employees.active' : 'admin.employees.disabled')}
+                      <span className="employee-pill-text">
+                        {t(`admin.employees.pill_${stateOf(e)}`)}
                       </span>
                     </label>
                   </td>
+                  <td className="muted employee-seen">{signInState(e)}</td>
                   <td className="employee-manage">
-                    <Button
-                      variant="quiet"
-                      size="small"
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t('admin.employees.manage')}
+                      title={t('admin.employees.manage')}
                       aria-describedby={nameId}
                       onClick={() => {
                         act.reset()
@@ -248,8 +265,8 @@ export function EmployeesTab() {
                         setManagingId(e.id)
                       }}
                     >
-                      {t('admin.employees.manage')}
-                    </Button>
+                      <MoreIcon />
+                    </button>
                   </td>
                 </tr>
               )
@@ -323,7 +340,7 @@ export function EmployeesTab() {
 
       <AddEmployeeDialog
         open={adding}
-        onClose={() => setAdding(false)}
+        onClose={() => onAdding(false)}
         onDone={(r) =>
           setNotice(
             r.mailSent
