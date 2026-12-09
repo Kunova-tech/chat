@@ -126,5 +126,6 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 ## 和用户合作
 
 - 用户说中文，回复用中文。
+- 出桌面版或安卓安装包时，先按 `docs/runbook.md`「安装包的版本号怎么定」看这次改动加哪一段（大版本.功能.修复），把建议的版本号和理由告诉用户再改。
 - 只在用户要求时提交；提交信息结尾加 `Co-Authored-By`。不要提交 `.vscode/settings.json`（用户自己的编辑器设置）。
 - 种子账号的密码在 `deploy/dev/seed-accounts.mjs` 顶部，dev 管理员的密码在 `backend/data/dev-admin.properties`，回复里都不要写出来，指向这些文件。
