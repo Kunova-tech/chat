@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SelectMenu } from '../ui/SelectMenu'
-import { BellIcon, DownloadIcon, PowerIcon, ScissorsIcon, WindowsIcon } from '../ui/icons'
+import { BellIcon, PowerIcon, ScissorsIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { desktop, type SnipShortcutState } from './bridge'
-import { formatInstallerSize, useDesktopDownload } from './download'
+import { useDesktopDownload } from './download'
+import { DownloadButton } from './DownloadButton'
 
 /** 个人资料「通知」里桌面版这一块：通知怎么来的、开机自动启动、版本号。只在桌面版里显示 */
 export function DesktopSettings() {
@@ -101,34 +102,20 @@ export function DesktopSettings() {
 }
 
 /**
- * 「关于」里「下载」那一组：Windows 标志、标题和版本大小，右边「下载」按钮。
+ * 「关于」里「下载」那一组：标题、一句说明，下面是和登录页一样的实心「下载 Windows 版」按钮和版本、大小。
  * 只在 Windows 电脑的浏览器里、服务器上有安装包时显示；桌面版、App 里不显示
  */
 export function DesktopDownloadHint({ title }: { title?: string }) {
   const { t } = useTranslation()
   const download = useDesktopDownload()
   if (!download) return null
-  const meta = download.size
-    ? t('desktop.downloadMeta', { version: download.version, size: formatInstallerSize(download.size) })
-    : t('desktop.downloadMetaNoSize', { version: download.version })
   return (
     <>
       {title && <p className="settings-group-title">{title}</p>}
-      <div className="settings-card">
-        <div className="settings-row">
-          <span className="settings-row-icon settings-row-icon-lg">
-            <WindowsIcon />
-          </span>
-          <span className="settings-row-text">
-            <span className="settings-row-label">{t('desktop.downloadTitle')}</span>
-            <span className="field-hint">{t('desktop.downloadHint')}</span>
-            <span className="field-hint">{meta}</span>
-          </span>
-          <a className="btn btn-quiet btn-small" href={download.url} download aria-label={t('desktop.downloadButton')}>
-            <DownloadIcon />
-            {t('desktop.downloadShort')}
-          </a>
-        </div>
+      <div className="settings-card settings-download">
+        <p className="settings-download-title">{t('desktop.downloadTitle')}</p>
+        <p className="field-hint">{t('desktop.downloadHint')}</p>
+        <DownloadButton download={download} className="settings-download-cta" />
       </div>
     </>
   )
