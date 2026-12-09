@@ -132,13 +132,15 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   })
   const flashed = () => b.evaluate(() => ((window as unknown as { __flashed?: string[] }).__flashed ?? []).join('\n'))
   // 像 Telegram：点一下跳到最新的那条，横幅换成下一条（第 2/2 条），再点跳到它
+  // 跳到哪条，横幅就显示哪条；再点一下换到下一条
   await banner.getByRole('button').first().click()
   await expect.poll(flashed).toContain(mineText)
-  await expect(banner).toContainText('置顶 2/2')
-  await expect(banner).toContainText(bText)
+  await expect(banner).toContainText('置顶 1/2')
+  await expect(banner).toContainText(mineText)
   await banner.getByRole('button').first().click()
   await expect.poll(flashed).toContain(bText)
-  await expect(banner).toContainText('置顶 1/2')
+  await expect(banner).toContainText('置顶 2/2')
+  await expect(banner).toContainText(bText)
   // 置顶了的消息，菜单里变成「取消置顶」
   const menu3 = await openMore(a, bText)
   await expect(menu3.getByRole('menuitem', { name: '取消置顶' })).toBeVisible()
