@@ -130,6 +130,19 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await leader.page.reload()
   await expect.poll(teamOrder).toEqual([otherTeam, teamName])
 
+  // 团队里的频道照样能用鼠标拖着排（团队能拖以后，频道在团队里面也不受影响）：AIOS 拖到「综合」上面，刷新还在
+  const channelList = leader.page.getByRole('region', { name: teamName })
+  const channelNames = () =>
+    channelList.locator('.team-channels li:not(.topic-branch li) > .convo-item .convo-name').evaluateAll((els) => els.map((e) => e.firstChild?.textContent ?? ''))
+  await expect.poll(channelNames).toEqual(['综合', 'AIOS'])
+  await dragAbove(leader.page, channelList.getByRole('link', { name: /^AIOS/ }), channelList.getByRole('link', { name: /^综合/ }))
+  await expect.poll(channelNames).toEqual(['AIOS', '综合'])
+  await expect.poll(teamOrder).toEqual([otherTeam, teamName])
+  await shot(leader.page, 'channel-dragged')
+  await leader.page.reload()
+  await expect.poll(channelNames).toEqual(['AIOS', '综合'])
+  await expect.poll(topicNames).toEqual(['Bug 跟进', '需求讨论'])
+
   // 成员：左栏 AIOS 下面有两个话题，「需求讨论」有 1 条未读
   const member = await newDevice(browser)
   await signInThroughUi(member.page, userM.email, userM.password)
