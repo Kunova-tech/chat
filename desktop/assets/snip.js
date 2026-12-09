@@ -710,6 +710,12 @@ function validRects(list) {
     : []
 }
 
+// 显示以后才问到的全部窗口的大块：换上，鼠标下现在亮着的框不动，鼠标一动按新的算
+window.snip.onWindows((list) => {
+  const next = validRects(list)
+  if (next.length) windows = next
+})
+
 // 先到的：语言、窗口位置、画面多大（紧接着是画面，画好了窗口才显示）
 window.snip.onInit((data) => {
   if (!data || !data.width || !data.height) return window.snip.cancel()

@@ -69,9 +69,47 @@ static class Program
         // 按每块屏真实像素算（不然缩放 150% 的屏上拿到的是被 Windows 换算过的坐标）
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
         if (args.Length > 0 && args[0] == "wheel") return WheelLoop();
+        if (args.Length > 0 && args[0] == "serve") return Serve();
+        Console.Out.Write(Describe(args.Length > 0 && args[0] == "parts" ? ALL_PARTS : NO_PARTS, 0, 0));
+        Console.Out.Flush();
+        // 界面自动化可能还卡在某个不回话的程序上：不等它
+        Environment.Exit(0);
+        return 0;
+    }
+
+    const int NO_PARTS = 0, ALL_PARTS = 1, PARTS_UNDER = 2;
+    const int UNDER_DEADLINE_MS = 400; // 只问鼠标下那个窗口：截图要等它，到点就不等
+
+    /**
+     * 一直开着（外壳打开截图快捷键时启动）：省掉每次启动程序、加载界面自动化的时间（约 0.1–0.3 秒）。
+     * 一行一个请求：list（只要窗口）、parts（每个窗口的大块）、under x y（只问这个点下面最上面的那个窗口的大块）。
+     * 回答和不带参数时一样一行一个，最后一行是「.」
+     */
+    static int Serve()
+    {
+        string line;
+        while ((line = Console.In.ReadLine()) != null)
+        {
+            var p = line.Trim().Split(' ');
+            int mode = p[0] == "parts" ? ALL_PARTS : p[0] == "under" ? PARTS_UNDER : NO_PARTS;
+            int x = 0, y = 0;
+            if (mode == PARTS_UNDER && (p.Length < 3 || !int.TryParse(p[1], out x) || !int.TryParse(p[2], out y))) mode = NO_PARTS;
+            string text;
+            try { text = Describe(mode, x, y); } catch (Exception) { text = ""; }
+            Console.Out.Write(text);
+            Console.Out.Write(".\n");
+            Console.Out.Flush();
+        }
+        return 0;
+    }
+
+    static bool Contains(RECT r, int x, int y) { return x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom; }
+
+    /** 从最上面到最下面每个窗口一行；mode 不是 NO_PARTS 时窗口前面先列它里面的大块 */
+    static string Describe(int mode, int x, int y)
+    {
         var wins = TopWindows();
-        bool parts = args.Length > 0 && args[0] == "parts";
-        if (parts)
+        if (mode != NO_PARTS)
         {
             var worker = new Thread(delegate ()
             {
@@ -79,7 +117,14 @@ static class Program
                 foreach (var w in wins)
                 {
                     if (asked >= MAX_WINDOWS) break;
-                    if (w.Rect.Right - w.Rect.Left < 200 || w.Rect.Bottom - w.Rect.Top < 150) continue;
+                    bool under = Contains(w.Rect, x, y);
+                    if (mode == PARTS_UNDER && !under) continue;
+                    if (w.Rect.Right - w.Rect.Left < 200 || w.Rect.Bottom - w.Rect.Top < 150)
+                    {
+                        // 鼠标下最上面的是个小窗口：没有大块可找
+                        if (mode == PARTS_UNDER) break;
+                        continue;
+                    }
                     asked++;
                     var list = new List<RECT>();
                     try { ChildWindows(w, list); } catch (Exception) { }
@@ -87,11 +132,12 @@ static class Program
                     list.Sort(delegate (RECT a, RECT b) { return Area(a).CompareTo(Area(b)); });
                     if (list.Count > MAX_PARTS) list.RemoveRange(MAX_PARTS, list.Count - MAX_PARTS);
                     lock (w) w.Parts = list;
+                    if (mode == PARTS_UNDER) break;
                 }
             });
             worker.IsBackground = true;
             worker.Start();
-            worker.Join(DEADLINE_MS);
+            worker.Join(mode == PARTS_UNDER ? UNDER_DEADLINE_MS : DEADLINE_MS);
         }
         var output = new StringBuilder();
         foreach (var w in wins)
@@ -101,11 +147,7 @@ static class Program
             if (list != null) foreach (var r in list) Append(output, w.Handle, r);
             Append(output, w.Handle, w.Rect);
         }
-        Console.Out.Write(output.ToString());
-        Console.Out.Flush();
-        // 界面自动化可能还卡在某个不回话的程序上：不等它
-        Environment.Exit(0);
-        return 0;
+        return output.ToString();
     }
 
     const uint WM_MOUSEWHEEL = 0x020A;

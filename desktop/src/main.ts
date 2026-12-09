@@ -28,6 +28,7 @@ import path from 'node:path'
 import { orderSources, pickedSource } from './picker'
 import { AutoScroll } from './autoscroll'
 import { ScreenFeed, type Shot } from './screenFeed'
+import { WindowHelper } from './windowHelper'
 import { Stitcher } from './stitch'
 import {
   capturePixels,
@@ -531,6 +532,8 @@ let snipping = false
 const snipFile = () => path.join(app.getPath('userData'), 'snip-shortcut')
 /** 一直开着的屏幕画面（screenFeed.ts）：按快捷键时直接取最新一帧，不用等 desktopCapturer 现截 */
 let screenFeed: ScreenFeed | null = null
+/** 一直开着的 windows.exe（windowHelper.ts）：按快捷键时约 20 毫秒拿到窗口位置，不用每次现启动 */
+let windowHelper: WindowHelper | null = null
 
 /** 注册（或换）全局快捷键。被别的程序占了返回 false */
 function applySnipShortcut(next: SnipShortcut): boolean {
@@ -538,10 +541,16 @@ function applySnipShortcut(next: SnipShortcut): boolean {
   snipShortcut = next
   snipRegistered = next === 'off' ? false : globalShortcut.register(toAccelerator(next), () => void startSnip())
   // 截图快捷键关掉了：屏幕画面也不开（托盘、剪刀截图还能用，只是慢一点）
-  if (next === 'off') screenFeed?.stop()
-  else {
+  if (next === 'off') {
+    screenFeed?.stop()
+    windowHelper?.stop()
+    dropWarmOverlay()
+  } else {
     screenFeed ??= new ScreenFeed(ASSETS, debug)
     screenFeed.start()
+    windowHelper ??= new WindowHelper(helperExe('windows'), debug)
+    windowHelper.start()
+    setTimeout(prepareOverlay, 1000)
   }
   refreshTrayMenu()
   debug('snip shortcut', next, snipRegistered ? 'registered' : 'not registered')
@@ -607,9 +616,14 @@ async function captureScreen(display: Electron.Display, index: number, pixels: E
 let lastSnipLang: SnipLang | null = null
 
 /** fromChat：点的是输入框旁的剪刀，「完成」时图也放进那个输入框（和微信一样） */
+/** 调试时看按快捷键后每一步花了多久（CHAT_DESKTOP_DEBUG=1） */
+let snipStarted = 0
+const snipMark = (step: string) => debug('snip time', step, Math.round(performance.now() - snipStarted), 'ms')
+
 async function startSnip(fromChat = false) {
   if (snipping) return
   snipping = true
+  snipStarted = performance.now()
   // 点的是输入框旁的剪刀：要截的是别的东西，先让 Chat 窗口看不见（透明，不藏到托盘，任务栏不闪），截完马上恢复。
   // 按全局快捷键、托盘菜单截的，Chat 窗口照常截进去（和微信一样，常常就是要截聊天窗口本身）
   const hideChat = fromChat && win !== null && win.isVisible() && !win.isMinimized()
@@ -622,6 +636,7 @@ async function startSnip(fromChat = false) {
     const freshLang = pageLang().then((value) => (lastSnipLang = snipLang(value, zh())))
     // 截屏本身要 0.5–1 秒（第一次更久）：框选窗口同时建好、加载好（先不显示），画面一到画上就显示，一下子出来（和微信一样，没有过渡）
     overlay = openSnipOverlay(display, lastSnipLang ?? snipLang(null, zh()), fromChat, pixels)
+    snipMark('window created')
     if (hideChat) {
       win!.setOpacity(0)
       // 一直开着的画面最多每秒 5 帧：多等一下，取到的是 Chat 已经看不见之后的那一帧
@@ -630,9 +645,14 @@ async function startSnip(fromChat = false) {
     // 截屏的同时列出窗口的位置（约 0.05 秒），鼠标停在窗口上时框住整个窗口；
     // 再读一份带「窗口里占大部分的那一块」的（浏览器地址栏下面的网页，约 0.2 秒），停在网页上框网页（和微信一样）
     const skip = [hideChat ? chatHandle() : null, handleOf(overlay.window)]
-    overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
+    if (windowHelper?.running) {
+      const at = screen.dipToScreenPoint(screen.getCursorScreenPoint())
+      const first = askWindows(display, skip, `under ${Math.round(at.x)} ${Math.round(at.y)}`)
+      overlay.setWindows(first, first.then(() => askWindows(display, skip, 'parts')))
+    } else overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
     // 先取一直开着的画面（约 30 毫秒），没有再现截（0.5–1 秒）
     const shot = (await screenFeed?.grab(display)) ?? (await captureScreen(display, index, pixels))
+    snipMark('image')
     if (hideChat) win?.setOpacity(1)
     if (!shot) {
       debug('snip: no screen image')
@@ -684,6 +704,20 @@ function chatHandle(): string | null {
  * 截图那块屏上看得见的窗口（从最上面到最下面），框选窗口里的坐标。
  * 用 dist/windows.exe（native/windows.cs 编的）读位置；没有这个程序、超时、出错就当没有窗口，只能手动框
  */
+/** 问一直开着的 windows.exe；它不回话就现启动一个 */
+async function askWindows(display: Electron.Display, skip: (string | null)[], command: string): Promise<Rect[]> {
+  const text = await windowHelper?.ask(command)
+  if (text == null) return listWindows(display, skip, command !== 'list')
+  return windowRects(text, display, skip)
+}
+
+function windowRects(stdout: string, display: Electron.Display, skip: (string | null)[]): Rect[] {
+  const rects = parseWindowList(stdout)
+    .filter((w) => !skip.includes(w.handle))
+    .map((w) => screen.screenToDipRect(null, w.rect))
+  return windowsOnDisplay(rects, display.bounds)
+}
+
 function listWindows(display: Electron.Display, skip: (string | null)[], parts = false): Promise<Rect[]> {
   const exe = helperExe('windows')
   return new Promise((resolve) => {
@@ -694,10 +728,7 @@ function listWindows(display: Electron.Display, skip: (string | null)[], parts =
         debug('snip: window list failed')
         return resolve([])
       }
-      const rects = parseWindowList(stdout)
-        .filter((w) => !skip.includes(w.handle))
-        .map((w) => screen.screenToDipRect(null, w.rect))
-      resolve(windowsOnDisplay(rects, display.bounds))
+      resolve(windowRects(stdout, display, skip))
     })
   })
 }
@@ -1068,9 +1099,35 @@ interface SnipOverlay {
  * 框选窗口：一按快捷键就建好、加载页面（不显示），和截屏同时进行。页面加载好 + 窗口位置 + 画面都到了 →
  * snip:init、snip:image；页面画好了回 snip:drawn 才显示，一出来就是定格的画面（不会先黑一下、先透明一下）
  */
-function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromChat: boolean, pixels: Electron.Size): SnipOverlay {
-  const bounds = display.bounds
-  let lang = initialLang
+/** 页面已经加载好（发过 snip:ready）的框选窗口 */
+const readyOverlays = new WeakSet<Electron.WebContents>()
+ipcMain.on('snip:ready', (event) => readyOverlays.add(event.sender))
+
+/** 先建好、藏着的框选窗口：按快捷键时省掉建窗口、加载页面（约 0.15 秒）。截图快捷键关掉时不留 */
+let warmOverlay: { window: BrowserWindow; key: string } | null = null
+const overlayKey = (d: Electron.Display) => `${d.id} ${d.bounds.x} ${d.bounds.y} ${d.bounds.width} ${d.bounds.height} ${d.scaleFactor}`
+
+function prepareOverlay() {
+  if (snipShortcut === 'off' || snipping || (warmOverlay && !warmOverlay.window.isDestroyed())) return
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  warmOverlay = { window: createOverlayWindow(display.bounds), key: overlayKey(display) }
+}
+
+function dropWarmOverlay() {
+  if (warmOverlay && !warmOverlay.window.isDestroyed()) warmOverlay.window.destroy()
+  warmOverlay = null
+}
+
+/** 建好的那个是这块屏的（位置、缩放都没变）就用它，不然现建 */
+function takeOverlay(display: Electron.Display): BrowserWindow {
+  const warm = warmOverlay
+  warmOverlay = null
+  if (warm && !warm.window.isDestroyed() && warm.key === overlayKey(display)) return warm.window
+  if (warm && !warm.window.isDestroyed()) warm.window.destroy()
+  return createOverlayWindow(display.bounds)
+}
+
+function createOverlayWindow(bounds: Electron.Rectangle): BrowserWindow {
   const overlay = new BrowserWindow({
     ...bounds,
     frame: false,
@@ -1101,6 +1158,14 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   overlay.setAlwaysOnTop(true, 'screen-saver')
   // 缩放比不同的几块屏之间，创建时给的位置可能被系统挪一下：显示前再按那块屏的范围摆一次
   overlay.setBounds(bounds)
+  void overlay.loadFile(path.join(ASSETS, 'snip.html'))
+  return overlay
+}
+
+function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromChat: boolean, pixels: Electron.Size): SnipOverlay {
+  const bounds = display.bounds
+  let lang = initialLang
+  const overlay = takeOverlay(display)
   let done = false
   const close = () => {
     if (done) return
@@ -1111,19 +1176,21 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     ipcMain.removeListener('snip:finish', onFinish)
     ipcMain.removeListener('snip:cancel', onCancel)
     if (!overlay.isDestroyed()) overlay.close()
+    // 下一次用的先建好
+    setTimeout(prepareOverlay, 500)
   }
-  let pageReady = false
+  let pageReady = readyOverlays.has(overlay.webContents)
   let windows: Rect[] | null = null
   let parts: Rect[] | null = null
-  let partsLate = false // 画面到了 0.3 秒还没读完：不等了，只框整个窗口（不会晚到再换，免得框跳一下）
   let image: Shot | null = null
   let sent = false
   // 每一步到了就看看齐了没有
   const advance = () => {
     if (done || overlay.isDestroyed() || !pageReady || !windows || !image || sent) return
-    if (!parts && !partsLate) return
     sent = true
+    // 全部窗口的大块已经到了就用它；没到，先用只有鼠标下那个窗口的大块的，到了再告诉页面（鼠标下的框不变，不会跳）
     if (parts && parts.length > 1) windows = parts
+    snipMark('send to page')
     {
       // 框选窗口里的文字（两种语言）写在 snip.js 里，这里只告诉它用哪种
       overlay.webContents.send('snip:init', {
@@ -1145,6 +1212,7 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   // 页面把画面画好了：这时才显示
   const onDrawn = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents || done) return
+    snipMark('drawn, show')
     overlay.setBounds(bounds)
     overlay.show()
     overlay.focus()
@@ -1155,6 +1223,7 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   }
   const onReady = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents) return
+    snipMark('page ready')
     pageReady = true
     advance()
   }
@@ -1187,29 +1256,28 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   ipcMain.on('snip:finish', onFinish)
   ipcMain.on('snip:cancel', onCancel)
   overlay.on('closed', close)
-  void overlay.loadFile(path.join(ASSETS, 'snip.html'))
   return {
     window: overlay,
     setWindows: (pending, more) => {
       // 列窗口出错、超时会给空的：至少有整块屏
       void pending.then((list) => {
         windows = list.length ? list : [{ x: 0, y: 0, width: bounds.width, height: bounds.height }]
+        snipMark('windows')
         advance()
       })
       void more.then((list) => {
         parts = list
+        snipMark('parts')
+        if (sent && list.length > 1 && !done && !overlay.isDestroyed()) overlay.webContents.send('snip:windows', list)
         advance()
       })
     },
     setImage: (shot, fresh) => {
       lang = fresh
       image = shot
-      setTimeout(() => {
-        partsLate = true
-        advance()
-      }, 300)
       advance()
     },
     cancel: close,
   }
 }
+
