@@ -23,15 +23,11 @@ export function ActivityPage() {
   )
 }
 
-/** 「动态」应用的左栏 */
+/** 「动态」应用的左栏（不放标题，左边栏已经标着「动态」，筛选直接顶到上面） */
 export function ActivitySidebar() {
   const { t } = useTranslation()
   return (
-    <aside className="sidebar">
-      <div className="sidebar-head">
-        <h1 className="sidebar-team">{t('activity.title')}</h1>
-        <p className="sidebar-meta">{t('activity.lead')}</p>
-      </div>
+    <aside className="sidebar" aria-label={t('activity.title')}>
       <ActivityList />
     </aside>
   )

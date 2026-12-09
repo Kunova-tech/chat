@@ -357,7 +357,6 @@ export const en: Messages = {
   },
   activity: {
     title: 'Activity',
-    lead: 'Things that involve you',
     filters: { label: 'Filter activity', all: 'All', unread: 'Unread', mentions: '@Mentions' },
     menu: 'More activity actions',
     markAllRead: 'Mark all as read',
