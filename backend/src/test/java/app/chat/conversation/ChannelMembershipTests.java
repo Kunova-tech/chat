@@ -200,16 +200,20 @@ class ChannelMembershipTests extends IntegrationTest {
         assertThat(memberIds(added.json())).contains(newcomerId);
         assertThat(newcomer.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(200);
 
-        // 在默认频道里移除：移出团队和所有频道
+        // 在默认频道里移除：只移出默认频道，人还在团队和别的频道里
         var project = createId(t.leader(), t.id(), "项目", true, List.of(newcomerId));
         assertThat(t.member().delete(membersPath + "/" + newcomerId).status()).isEqualTo(403);
         try (var socket = StompTestClient.connect(port, newcomer)) {
             assertThat(t.leader().delete(membersPath + "/" + newcomerId).status()).isEqualTo(204);
-            assertThat(socket.await("team.removed").path("data").path("teamId").asString()).isEqualTo(t.id());
+            assertThat(socket.await("conversation.removed").path("conversationId").asString()).isEqualTo(general);
         }
-        assertThat(newcomer.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(404);
-        assertThat(newcomer.get("/api/conversations/" + project).status()).isEqualTo(404);
-        // 不能把自己移出团队
+        assertThat(newcomer.get("/api/teams/" + t.id() + "/conversations").status()).isEqualTo(200);
+        assertThat(newcomer.get("/api/conversations/" + general).status()).isEqualTo(403);
+        assertThat(newcomer.get("/api/conversations/" + project).status()).isEqualTo(200);
+        // 再在默认频道里加回来
+        assertThat(t.leader().post(membersPath, Map.of("userIds", List.of(newcomerId))).status()).isEqualTo(200);
+        assertThat(newcomer.get("/api/conversations/" + general).status()).isEqualTo(200);
+        // 负责人不能在默认频道里移自己
         assertThat(t.leader().delete(membersPath + "/" + t.leaderId()).code()).isEqualTo("cannot_leave");
     }
 

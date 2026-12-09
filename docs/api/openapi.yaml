@@ -1515,7 +1515,7 @@ paths:
       summary: |
         把人移出私密频道（只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手）。移的是自己等于退出；本来就不在里面什么都不做。
         被移的人收到 conversation.removed，其余成员收到 conversation.members。
-        默认频道：只有负责人和管理员，移人就是把他移出团队和所有频道（发 MemberRemoved，他收到 team.removed），不能移自己（409 cannot_leave）。
+        默认频道：只有负责人和管理员，只移出默认频道和它的话题（人还在团队里，可以再加回来），不能移自己（409 cannot_leave）。
         别的标准频道不能单独移人。
         小群：群主能移任何人，管理员只能移普通成员（不能移群主和别的管理员，403）；移自己等于退群。
         群里留一条 group_member_removed 系统消息；移的是管理员还会推 conversation.group

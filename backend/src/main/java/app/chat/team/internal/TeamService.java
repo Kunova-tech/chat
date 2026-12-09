@@ -206,18 +206,6 @@ class TeamService implements TeamRoster {
         join(teamId, actorId, wanted, Role.MEMBER, false);
     }
 
-    @Override
-    @Transactional
-    public void removeFromChannel(UUID teamId, UUID actorId, UUID userId) {
-        teams.lock(teamId);
-        if (teams.roleOf(teamId, userId).isEmpty()) {
-            return;
-        }
-        teams.removeMember(teamId, userId);
-        audit.recordTeamAction(actorId, teamId, userId, "team_remove_member");
-        events.publishEvent(new MemberRemoved(teamId, userId));
-    }
-
     /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */
     private void join(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role,
                       boolean onCreate) {
