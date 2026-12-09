@@ -249,15 +249,15 @@ describe('conversation header on the phone', () => {
     for (const name of ['管理频道', '添加成员', '退出', '修改频道', '删除频道']) {
       expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
     }
+    // 「频道成员」去管理频道页（整页）：成员只能看，设置也只能看
     fireEvent.click(within(menu).getByRole('menuitem', { name: '频道成员' }))
-    const dialog = await screen.findByRole('dialog', { name: '「运维」频道' })
-    expect(within(dialog).getByRole('tab', { name: '成员（2）' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(dialog).getByText(/标准频道，团队全员都在里面/)).toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
-    // 设置页只能看
-    fireEvent.click(within(dialog).getByRole('tab', { name: '设置' }))
-    expect(within(dialog).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '「运维」频道' })).toBeInTheDocument()
+    const members = screen.getByRole('region', { name: '成员（2）' })
+    expect(within(members).getByText(/标准频道，团队全员都在里面/)).toBeInTheDocument()
+    expect(within(members).queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
+    expect(within(members).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: '设置' })).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '删除频道' })).not.toBeInTheDocument()
   })
 
   it('channelMenu: the creator of a private channel edits, deletes and removes people', async () => {
@@ -274,25 +274,26 @@ describe('conversation header on the phone', () => {
       expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
     }
 
-    // 管理频道：成员页能加人、移人，设置页能改名字
+    // 管理频道页（整页）：成员能加人、移人，设置能改名字，最下面能删频道
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理频道' }))
-    const dialog = await screen.findByRole('dialog', { name: '管理「运维」' })
-    expect(within(dialog).getByText('建立人')).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: '添加成员' }))
+    expect(await screen.findByRole('heading', { level: 1, name: '管理「运维」' })).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1/c/c1/info'))
+    const members = screen.getByRole('region', { name: '成员（2）' })
+    expect(within(members).getByText('建立人')).toBeInTheDocument()
+    fireEvent.click(within(members).getByRole('button', { name: '添加成员' }))
     const add = await screen.findByRole('dialog', { name: '添加成员' })
     fireEvent.click(within(add).getByRole('button', { name: '取消' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加成员' })).not.toBeInTheDocument())
-    // 加人弹窗关了，管理频道还开着
-    expect(screen.getByRole('dialog', { name: '管理「运维」' })).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('tab', { name: '设置' }))
-    expect(within(dialog).getByLabelText('频道名')).toHaveValue('运维')
-    fireEvent.click(within(dialog).getByRole('tab', { name: '成员（2）' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: '把 王芳 移出频道' }))
+    expect(within(screen.getByRole('region', { name: '设置' })).getByLabelText('频道名')).toHaveValue('运维')
+    fireEvent.click(within(members).getByRole('button', { name: '把 王芳 移出频道' }))
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/members/u2' && init?.method === 'DELETE')).toBe(true),
     )
-    await waitFor(() => expect(within(dialog).queryByRole('button', { name: '把 王芳 移出频道' })).not.toBeInTheDocument())
-    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(within(members).queryByRole('button', { name: '把 王芳 移出频道' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '删除频道' })).toBeInTheDocument()
+    // 左上角返回回到频道
+    fireEvent.click(screen.getByRole('link', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1/c/c1'))
 
     fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '删除频道' }))
@@ -314,9 +315,9 @@ describe('conversation header on the phone', () => {
     expect(within(menu).queryByRole('menuitem', { name: '管理频道' })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: '删除频道' })).not.toBeInTheDocument()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '频道成员' }))
-    const dialog = await screen.findByRole('dialog', { name: '「运维」频道' })
-    expect(within(dialog).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '「运维」频道' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
   })
 
   it('channelMenu: a leader takes over when the creator has left the channel', async () => {
@@ -341,10 +342,12 @@ describe('conversation header on the phone', () => {
     expect(within(menu).queryByRole('menuitem', { name: '删除频道' })).not.toBeInTheDocument()
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理频道' }))
-    const dialog = await screen.findByRole('dialog', { name: '管理「综合」' })
-    expect(within(dialog).getByText(/在这里加人就是把他加进团队/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: '添加成员' })).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: '把 王芳 移出团队' }))
+    expect(await screen.findByRole('heading', { level: 1, name: '管理「综合」' })).toBeInTheDocument()
+    expect(screen.getByText(/在这里加人就是把他加进团队/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加成员' })).toBeInTheDocument()
+    // 默认频道删不了：页面最下面没有「删除频道」
+    expect(screen.queryByRole('button', { name: '删除频道' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '把 王芳 移出团队' }))
     // 先确认：是移出整个团队
     const confirm = await screen.findByRole('dialog', { name: '把 王芳 移出「IT」？' })
     expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/conversations/c1/members/u2' && init?.method === 'DELETE')).toBe(false)

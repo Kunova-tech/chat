@@ -14,6 +14,11 @@
   gap: 18px;
 }
 
+/* 电脑左栏没有标题了，列表直接从顶上开始 */
+.sidebar > .convo-list {
+  margin-top: 0;
+}
+
 /* 弹窗（新聊天、新建群组）也挂在列表里，它们的列表不跟着变成一列（不然选上的人的小标签一人占一行） */
 .convo-list ul:not(.dialog ul) {
   list-style: none;
@@ -138,21 +143,6 @@
   text-align: center;
 }
 
-/* 聊天侧栏顶上的「新聊天」「新建群组」，并排各占一半 */
-.chat-new-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  justify-self: stretch;
-}
-
-.chat-new {
-  justify-self: stretch;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
 .convo-empty {
   width: 100%;
   padding: 6px 10px;
@@ -170,7 +160,9 @@
 }
 
 /* ---------- 会话页 ---------- */
-.app-main:has(.convo) {
+/* 群信息页也一样：内容区自己不滚，页面里的那一块滚（电脑上两栏时是成员名单自己滚） */
+.app-main:has(.convo),
+.app-main:has(.group-info-page) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -650,6 +642,9 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
+  /* 选的人多了最多三行高，框里自己滚；不然框越来越高，把名单和「建群」按钮挤出弹窗 */
+  max-height: 118px;
+  overflow-y: auto;
   padding: 6px 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-control);
@@ -669,8 +664,10 @@
   list-style: none;
 }
 
+/* 长名字（比如「Hong Ming Soon 1796477363331」）截成省略号，一行能放两三个人；鼠标停上去看全名 */
 .pick-field .pick-chip {
   min-width: 0;
+  max-width: 13em;
 }
 
 .pick-field-input {
@@ -716,6 +713,22 @@
   flex: 1;
   min-width: 0;
   height: 44px;
+}
+
+/* 选同事的弹窗比一般弹窗宽：名字和邮箱放得下，选上的小标签一行多放几个 */
+.dialog.pick-dialog {
+  width: min(600px, calc(100vw - 32px));
+}
+
+/* 名单上面一行：找到几个人，右边「全选 / 全不选」 */
+.pick-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--slate);
+  font-size: var(--text-sm);
 }
 
 /* 选人、选频道的列表 */
@@ -2542,7 +2555,12 @@
   font-size: var(--text-xs);
 }
 
-/* 频道信息：名字、说明，保存按钮靠右；下面一条线隔开公告模式开关（拨了马上生效） */
+/* 管理频道页的「设置」：名字、说明（中间留空），保存按钮靠右；下面一条线隔开两个开关（拨了马上生效） */
+.channel-info {
+  display: grid;
+  gap: 14px;
+}
+
 .channel-info-save {
   display: flex;
   justify-content: flex-end;
@@ -2601,10 +2619,13 @@
 
 .group-members {
   display: grid;
+  /* 一列、最宽就是弹窗：名字长、展开「管理」的按钮都不把列撑宽（不然左右滚、头像和名字被切掉） */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   max-height: 40vh;
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   list-style: none;
 }
@@ -2944,27 +2965,6 @@ button.group-member:hover {
   }
 }
 
-/* 群信息最上面：群图标（点它也能换）和旁边的按钮、提示 */
-.group-icon-editor {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.group-icon-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.group-icon-text .avatar-actions {
-  margin-top: 0;
-}
-
-.group-icon-editor .group-avatar {
-  border-radius: 18px;
-}
-
 /* 「成员（n）」和「添加人员」在同一行 */
 .group-members-head {
   display: flex;
@@ -2982,7 +2982,7 @@ button.group-member:hover {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  margin: 10px -6px 0;
+  margin: 0 -6px;
   padding: 0 6px;
   display: flex;
   flex-direction: column;
@@ -3980,48 +3980,297 @@ a.activity-item:hover {
   background: #000;
 }
 
-/* 「管理频道」弹窗（chat/ChannelManageDialog.tsx）：成员、设置两页，页签下面一条线，选中的那页紫色下划线 */
-.channel-tabs {
-  display: flex;
-  gap: 4px;
-  margin: 0 0 14px;
-  border-bottom: 1px solid var(--line);
+/* ---- 管理频道页（/t/:teamId/c/:id/info，chat/ChannelInfoPage.tsx）----
+ * 用群信息页的样子（.group-info-page 那一套）：上面居中一个大 #（私密频道是锁），下面「设置」「成员」卡片、删除频道 */
+.channel-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 12px;
+  border-radius: 28px;
+  background: var(--violet-soft);
+  color: var(--violet);
 }
 
-.channel-tab {
-  padding: 6px 10px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--slate);
-  font: inherit;
-  font-size: var(--text-md);
-  cursor: pointer;
+/* 成员卡片标题下面那句说明（标准频道、私密频道、默认频道各一句） */
+.channel-info-page .group-card-members > .field-hint {
+  margin: -4px 0 4px;
 }
 
-.channel-tab:hover {
-  color: var(--mist);
-}
-
-.channel-tab[aria-selected='true'] {
-  color: var(--mist);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--violet);
-}
-
-/* 成员页上面：说明在左，「添加成员」在右 */
-.channel-members-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.channel-members-head .dialog-text {
+/* ---- 群信息页（/chat/c/:id/info）----
+ * 顶部一行：返回和「群信息」。下面整页滚：居中的大群图标、群名、人数，然后一块一块的卡片（群资料、成员、解散） */
+.group-info-page {
   flex: 1;
-  margin-top: 4px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.channel-members-head .btn {
+.group-info-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.group-info-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 32px clamp(16px, 3vw, 28px) 56px;
+}
+
+/* 顶部居中的一块 */
+.group-hero {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding-bottom: 12px;
+  text-align: center;
+}
+
+.group-hero .group-avatar,
+.group-hero > .avatar {
+  border-radius: 28px;
+}
+
+.group-hero-pick {
+  position: relative;
+  margin-bottom: 12px;
+  border-radius: 28px;
+}
+
+/* 图标右下角的小相机：告诉人点图标能换 */
+.group-hero-camera {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--night);
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: linear-gradient(105deg, var(--violet), var(--iris));
+}
+
+.group-hero > .avatar,
+.group-hero > .group-avatar {
+  margin-bottom: 12px;
+}
+
+.group-hero-name {
+  max-width: 100%;
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.group-hero-sub {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.group-hero-actions {
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.group-hero-note {
+  max-width: 28em;
+  margin-top: 8px;
+}
+
+/* 一块卡片：和资料页的卡片一样的底色、边框、圆角 */
+.group-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+}
+
+.group-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.group-rename {
+  display: grid;
+  gap: 8px;
+}
+
+/* 卡片里的第二行（锁定开关），上面一条细线隔开 */
+.group-card-row {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* 成员：搜索框，一人一行，行之间细线，整行悬停变色 */
+.group-member-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+  color: var(--slate);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.group-member-search:focus-within {
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+.group-member-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  outline: none;
+}
+
+.group-member-none {
+  margin: 0;
+}
+
+.group-info-page .group-members {
+  max-height: none;
+  overflow-y: visible;
+  margin: 0 -10px;
+  gap: 0;
+}
+
+.group-info-page .group-members > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.group-info-page .group-member {
+  padding: 10px;
+}
+
+.group-info-page .group-member-name {
+  font-weight: 600;
+}
+
+.group-info-page .group-member-line {
+  padding-right: 10px;
+}
+
+.group-info-page .group-members > li.is-managing {
+  border-radius: 12px;
+  background: var(--violet-soft);
+}
+
+.group-info-page .group-member-actions {
+  padding: 0 10px 12px 58px;
+}
+
+/* 解散：单独一块，左边说明，右边红按钮；窄屏换行 */
+.group-card-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.group-danger-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* 群信息页在电脑上（内容区够宽，≥ 820px）：左右两栏，像 Teams。
+ * 左栏 340px：群图标那块也是卡片，下面群资料、解散；右栏是成员，占满整个高度，名单在卡片里自己滚。
+ * 按内容区宽度（容器查询）判断，不按窗口：窗口窄、左边还有聊天列表时还是一栏。手机外框里永远一栏 */
+.group-info-scroll {
+  container-type: inline-size;
+}
+
+@container (min-width: 820px) {
+  .group-info-content {
+    grid-template-columns: 340px minmax(0, 1fr);
+    /* 最后一行 minmax(0, 1fr)：不让长名单把行撑高，名单在卡片里自己滚 */
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'hero members'
+      'profile members'
+      'danger members';
+    align-items: start;
+    gap: 20px 24px;
+    max-width: 1120px;
+    height: 100%;
+    padding: 28px 32px;
+  }
+
+  .group-hero {
+    grid-area: hero;
+    padding: 28px 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-panel);
+    background: var(--panel);
+  }
+
+  .group-card-profile {
+    grid-area: profile;
+  }
+
+  .group-card-danger {
+    grid-area: danger;
+  }
+
+  /* 左栏窄，解散的说明和按钮上下排，按钮占满一行 */
+  .group-card-danger .btn {
+    flex: 1 1 100%;
+  }
+
+  .group-card-members {
+    grid-area: members;
+    align-self: start; /* 人少时卡片跟内容一样高，人多时最多到底，名单在里面滚 */
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .group-info-page .group-card-members .group-members {
+    flex: 0 1 auto;
+    /* 行不被拉高：名单是 grid，默认会把多出来的高度分给每一行 */
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+/* 群信息成员头像右下角的在线小圆点（圆点样式在 .presence-dot），边框颜色跟卡片底色 */
+.group-member-avatar {
+  position: relative;
+  display: grid;
   flex: none;
+}
+
+.group-member-avatar .presence-dot {
+  right: -1px;
+  bottom: -1px;
 }
 
 /*
@@ -4329,6 +4578,15 @@ a.activity-item:hover {
   display: grid;
   gap: 6px;
   margin-bottom: 12px;
+}
+
+/* 表情面板放在弹窗里也要有固定高度：表情在框里滚，底部分类一直看得到（不然全套表情摊开，弹窗变得很长，找不到别的表情） */
+.topic-icon-panel > .emoji-panel {
+  height: min(340px, 50vh);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--deep);
+  overflow: hidden;
 }
 
 .topic-icon-clear {

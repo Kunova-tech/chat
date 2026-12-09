@@ -50,11 +50,13 @@ test('only PNG bytes of a sane size come back from the overlay', () => {
   assert.equal(isPngBytes(png.slice(0, 8)), false)
 })
 
-test('the overlay can only ask to send to chat, copy or save', () => {
+test('the overlay can only ask for the known actions', () => {
   assert.equal(parseSnipAction('chat'), 'chat')
   assert.equal(parseSnipAction('copy'), 'copy')
   assert.equal(parseSnipAction('save'), 'save')
   assert.equal(parseSnipAction('pin'), 'pin')
+  assert.equal(parseSnipAction('ocr'), 'ocr')
+  assert.equal(parseSnipAction('scroll'), 'scroll')
   assert.equal(parseSnipAction('delete'), null)
 })
 

@@ -1,5 +1,5 @@
 // 截图的框选窗口（像微信的 Alt+A）：整块屏冻住的画面上拖出一块（或单击选中鼠标下的窗口），拖边角调整、拖中间移动，
-// 直接在上面画矩形、椭圆、箭头、画笔、马赛克、文字，然后「完成」（复制）、「发到聊天」、「保存」、「钉在桌面」或退出。
+// 直接在上面画矩形、椭圆、箭头、画笔、马赛克、文字，然后「完成」（复制）、「发到聊天」、「保存」、「钉在桌面」、「长截图」、「提取文字」或退出。
 // 文字全用 textContent 填，不拼 HTML。
 // 坐标：鼠标、选区是窗口的 CSS 像素；画面和标注是屏幕的真实像素（差一个缩放比 ratio），标注存真实像素，导出时不用再换算。
 const $ = (id) => document.getElementById(id)
@@ -20,7 +20,7 @@ const LABELS = {
   'zh-CN': {
     hint: '单击选中窗口，或按住鼠标拖出要截的区域 · Esc 退出',
     rect: '矩形', ellipse: '椭圆', arrow: '箭头', pen: '画笔', mosaic: '马赛克', text: '文字',
-    undo: '撤销 (Ctrl+Z)', save: '保存为图片 (Ctrl+S)', pin: '钉在桌面（图片浮在最上面，双击关掉）', cancel: '退出截图 (Esc)',
+    undo: '撤销 (Ctrl+Z)', save: '保存为图片 (Ctrl+S)', pin: '钉在桌面（图片浮在最上面，双击关掉）', scroll: '长截图（框好后滚动往下截）', ocr: '提取文字', cancel: '退出截图 (Esc)',
     chat: '发到聊天', chatTip: '在聊天输入框里打开，可以再写几句一起发',
     done: '完成', doneCopy: '复制到剪贴板 (Enter、双击)', doneChat: '放进输入框，也复制到剪贴板 (Enter、双击)',
     sizes: ['细', '中', '粗'], color: '颜色',
@@ -28,7 +28,7 @@ const LABELS = {
   en: {
     hint: 'Click a window, or drag to select an area · Esc to quit',
     rect: 'Rectangle', ellipse: 'Ellipse', arrow: 'Arrow', pen: 'Pen', mosaic: 'Mosaic', text: 'Text',
-    undo: 'Undo (Ctrl+Z)', save: 'Save as image (Ctrl+S)', pin: 'Pin to screen (stays on top, double-click to close)', cancel: 'Quit (Esc)',
+    undo: 'Undo (Ctrl+Z)', save: 'Save as image (Ctrl+S)', pin: 'Pin to screen (stays on top, double-click to close)', scroll: 'Scrolling screenshot (scroll down to extend)', ocr: 'Extract text', cancel: 'Quit (Esc)',
     chat: 'Send to chat', chatTip: 'Open it in the chat box to add a message',
     done: 'Done', doneCopy: 'Copy to clipboard (Enter, double-click)', doneChat: 'Put in the message box and copy (Enter, double-click)',
     sizes: ['Thin', 'Medium', 'Thick'], color: 'Color',
@@ -49,6 +49,9 @@ let loaded = false
 let busy = false
 let sel = null // 选区（CSS 像素）{ x, y, w, h }
 let windows = [] // 这块屏上的窗口（CSS 像素，最上面的在前，最后一个是整块屏），外壳给的
+let live = false // 外壳给了窗口位置、画面还没到：已经能压暗、框窗口，还不能框选
+let early = null // 画面到之前按下的鼠标：{ start, end }（end 为空是还按着）
+let lastMove = null // 鼠标最后在哪（窗口里面的各块晚到时，按这里重新高亮）
 let hover = null // 还没选区时鼠标下面的窗口：高亮出来，单击就选中它（和微信一样）
 let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw', ... }
 let tool = null // 选中的标注工具，null 是没选（可以移动选区）
@@ -448,6 +451,8 @@ for (const h of box.querySelectorAll('.h')) {
 }
 
 window.addEventListener('pointerdown', (e) => {
+  // 画面还没到（截屏要 0.5–1 秒）：先记下来，画面到了照样算
+  if (!loaded && live && e.button === 0) early = { start: point(e), end: null }
   if (e.button !== 0 || !loaded || busy || onUi(e.target)) return
   hideTip()
   const p = point(e)
@@ -483,9 +488,17 @@ window.addEventListener('pointerdown', (e) => {
 })
 
 window.addEventListener('pointermove', (e) => {
-  if (!loaded) return
+  if (!loaded) {
+    if (!live) return
+    // 画面还没到：已经能高亮鼠标下面的窗口
+    lastMove = point(e)
+    hover = windowAt(lastMove)
+    schedule()
+    return
+  }
   const p = point(e)
   const overUi = onUi(e.target) && !drag
+  lastMove = overUi ? null : p
   if (!drag) {
     updateCursor(p)
     if (!sel && !overUi) {
@@ -553,6 +566,7 @@ function meaningful(s) {
 }
 
 window.addEventListener('pointerup', (e) => {
+  if (!loaded && early && !early.end) early.end = point(e)
   if (!drag) return
   const kind = drag.kind
   const clickedWindow = drag.window ?? null
@@ -676,6 +690,8 @@ for (const b of bar.querySelectorAll('[data-tool]')) b.addEventListener('click',
 $('undo').addEventListener('click', undo)
 $('save').addEventListener('click', () => finish('save'))
 $('pin').addEventListener('click', () => finish('pin'))
+$('scroll').addEventListener('click', () => finish('scroll'))
+$('ocr').addEventListener('click', () => finish('ocr'))
 $('cancel').addEventListener('click', () => window.snip.cancel())
 $('chat').addEventListener('click', () => finish('chat'))
 $('done').addEventListener('click', () => finish('copy'))
@@ -691,6 +707,8 @@ function applyLabels() {
   label($('undo'), L.undo)
   label($('save'), L.save)
   label($('pin'), L.pin)
+  label($('scroll'), L.scroll)
+  label($('ocr'), L.ocr)
   label($('cancel'), L.cancel)
   label($('chat'), L.chatTip)
   label($('done'), fromChat ? L.doneChat : L.doneCopy)
@@ -698,13 +716,60 @@ function applyLabels() {
   $('doneLabel').textContent = L.done
 }
 
-window.snip.onImage((data) => {
-  if (!data || !(data.bitmap instanceof Uint8Array) || !data.width || !data.height) return window.snip.cancel()
+/** 外壳给的窗口位置，去掉不对的 */
+function validRects(list) {
+  return Array.isArray(list)
+    ? list.filter((r) => r && [r.x, r.y, r.width, r.height].every((n) => typeof n === 'number' && Number.isFinite(n)))
+    : []
+}
+
+// 窗口里面的各块（地址栏下面的网页、侧边栏、按钮）比整个窗口晚到：换上，鼠标停着的地方马上按新的高亮
+window.snip.onWindows?.((list) => {
+  const next = validRects(list)
+  if (!next.length) return
+  windows = next
+  if ((loaded || live) && !sel && !drag && lastMove) {
+    hover = windowAt(lastMove)
+    schedule()
+  }
+})
+
+// 先到的：语言、窗口位置、画面多大。框选窗口这时显示出来（透明，下面是真的屏幕），压暗、框窗口马上就有
+window.snip.onInit((data) => {
+  if (!data || !data.width || !data.height) return window.snip.cancel()
   L = LABELS[data.lang] ?? LABELS['zh-CN']
   fromChat = data.fromChat === true
-  windows = Array.isArray(data.windows)
-    ? data.windows.filter((r) => r && [r.x, r.y, r.width, r.height].every((n) => typeof n === 'number' && Number.isFinite(n)))
-    : []
+  // 这台电脑编不出文字识别的小程序时不显示「提取文字」
+  $('ocr').style.display = data.ocr === true ? '' : 'none'
+  windows = validRects(data.windows)
+  ratio = data.width / window.innerWidth
+  applyLabels()
+  live = true
+  render()
+})
+
+/** 画面到之前就点了、拖了：照样选中那个窗口、那一块；还按着就接着拖 */
+function applyEarly() {
+  if (!early || sel) return
+  const { start, end } = early
+  early = null
+  if (!end) {
+    drag = { kind: 'new', start, window: windowAt(start) }
+    sel = { x: start.x, y: start.y, w: 0, h: 0 }
+    return
+  }
+  const w = Math.abs(end.x - start.x)
+  const h = Math.abs(end.y - start.y)
+  if (w < 4 || h < 4) {
+    const clicked = windowAt(start)
+    sel = clicked ? { ...clicked } : null
+  } else sel = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), w, h }
+}
+
+window.snip.onImage((data) => {
+  if (!data || !(data.bitmap instanceof Uint8Array) || !data.width || !data.height) return window.snip.cancel()
+  L = LABELS[data.lang] ?? L
+  fromChat = data.fromChat === true
   applyLabels()
   // 外壳给的是 Windows 的 BGRA 原始像素，换成 canvas 要的 RGBA
   const pixels = new Uint8ClampedArray(data.bitmap.length)
@@ -721,5 +786,7 @@ window.snip.onImage((data) => {
   ink.height = data.height
   ratio = data.width / window.innerWidth
   loaded = true
+  applyEarly()
+  refreshBar()
   render()
 })

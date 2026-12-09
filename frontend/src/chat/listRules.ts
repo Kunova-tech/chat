@@ -76,8 +76,8 @@ export const canOpenTopic = (
   me: { id: string; role: string } | undefined,
 ) => channel.type === 'channel' && !channel.parentId && (channel.topicPolicy !== 'managers' || canManageChannel(channel, team, me))
 
-/** 一个频道下面的话题：最近有消息的在前（开了还没人说话的按开的时间） */
-export const topicsOf = (all: Conversation[], channelId: string) =>
-  all
-    .filter((c) => c.parentId === channelId)
-    .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))
+/** 一个频道下面的话题：自己拖着排过就按排的（新开的、没位置的在最上面），没排过最近有消息的在前 */
+export const topicsOf = (all: Conversation[], channelId: string) => {
+  const list = all.filter((c) => c.parentId === channelId)
+  return sortManual(list, isManuallyOrdered(list), byRecent)
+}

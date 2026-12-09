@@ -68,6 +68,15 @@ function open(seed?: (server: Conversation[]) => void, path = '/t/t1/c/c1') {
       }
       return { status: 204 }
     }
+    const topicOrder = url.match(/^\/api\/conversations\/(\w+)\/topic-order$/)
+    if (topicOrder && method === 'PUT') {
+      const ids = (JSON.parse(init!.body as string) as { ids: string[] }).ids
+      for (const c of server.filter((x) => x.parentId === topicOrder[1])) {
+        const i = ids.indexOf(c.id)
+        c.recentPosition = i >= 0 ? i + 1 : null
+      }
+      return { status: 204 }
+    }
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -114,6 +123,35 @@ describe('team channels: each person orders their own', () => {
     await waitFor(() => expect(names()).toEqual(['综合', 'a-dev', 'b-design']))
     await waitFor(() => expect(calls()).toHaveLength(2))
     expect(calls()[1].method).toBe('DELETE')
+    await expectNoSortItem()
+  })
+
+  it('topics under a channel can be dragged into my own order, without touching the channel order', async () => {
+    const { fetchMock } = open((server) => {
+      // a-dev 下面两个话题：没排过时最近有消息的在前
+      const topic = (id: string, name: string, at: string) =>
+        channel(id, name, { parentId: 'c3', parentName: 'a-dev', isPrivate: false, lastMessageAt: at })
+      server.push(topic('tp1', '需求', '2026-12-09T01:00:00Z'), topic('tp2', 'Bug', '2026-12-09T02:00:00Z'))
+    })
+    const branch = await screen.findByRole('list', { name: '# a-dev 的话题' })
+    const topicNames = () => Array.from(branch.querySelectorAll('a .topic-name')).map((n) => n.firstChild?.textContent ?? '')
+    await waitFor(() => expect(topicNames()).toEqual(['Bug', '需求']))
+
+    const calls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url) === '/api/conversations/c3/topic-order').map(([, init]) => init as RequestInit)
+    await keyboardDrag(
+      within(branch).getByRole('link', { name: /需求/ }),
+      'ArrowUp',
+      async () => {
+        await waitFor(() => expect(topicNames()).toEqual(['需求', 'Bug']))
+        await waitFor(() => expect(calls()).toHaveLength(1))
+      },
+      '.topic-branch li',
+    )
+    expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['tp1', 'tp2'] })
+    // 频道的顺序没动（没有存频道顺序，也没出现「频道按名字排」）
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/teams/t1/channel-order')).toBe(false)
+    expect(names()).toEqual(['综合', 'a-dev', 'b-design'])
     await expectNoSortItem()
   })
 

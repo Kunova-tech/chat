@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi } from './helpers'
 
 // 频道下面的话题：负责人在频道里开话题（带表情图标），左栏话题挂在频道下面；
@@ -10,10 +10,23 @@ const shot = async (page: Page, name: string) => {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
 }
 
+/** 用鼠标分步拖到目标的上边（先动超过 5px 才会启动拖动；目标在拿起以后再量） */
+async function dragAbove(page: Page, from: Locator, to: Locator) {
+  const a = (await from.boundingBox())!
+  const x = a.x + a.width / 2
+  await page.mouse.move(x, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, a.y + a.height / 2 - 8, { steps: 3 })
+  await page.waitForTimeout(100)
+  const b = (await to.boundingBox())!
+  await page.mouse.move(x, b.y + 3, { steps: 15 })
+  await page.mouse.up()
+}
+
 test('topics are branches of a channel: open, chat, see unread, close', async ({ browser, request }) => {
   const stamp = Date.now()
-  const nameL = `负责人 ${stamp}`
-  const nameM = `成员 ${stamp}`
+  const nameL = `话题负责人 ${stamp}`
+  const nameM = `话题成员 ${stamp}`
   const teamName = `话题组 ${stamp}`
   const userL = await newEmployee(request, nameL)
   const userM = await newEmployee(request, nameM)
@@ -44,6 +57,17 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await search.fill('bulb')
   await search.press('Enter')
   await expect(topicDialog.getByRole('button', { name: '选话题图标' }).locator('img, span')).toBeVisible()
+  // 选了以后还能换：再打开面板，面板有固定高度（弹窗不会被全套表情撑得很长），点底部分类跳过去选别的
+  await topicDialog.getByRole('button', { name: '选话题图标' }).click()
+  expect(await topicDialog.evaluate((d) => d.scrollHeight)).toBeLessThan(900)
+  await shot(leader.page, 'topic-icon-panel')
+  await topicDialog.getByRole('toolbar', { name: '表情分类' }).getByRole('button', { name: '动物和自然' }).click()
+  await topicDialog.getByRole('region', { name: '动物和自然' }).getByRole('button').nth(5).click()
+  await expect(topicDialog.getByRole('region', { name: '最近用过' })).toHaveCount(0)
+  // 按钮上真的换成了新表情的图（不是还显示旧的那张）
+  const picked = topicDialog.getByRole('button', { name: '选话题图标' }).locator('img')
+  await expect(picked).toHaveAttribute('alt', '🐕')
+  await expect.poll(() => picked.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   await shot(leader.page, 'topic-new')
   await topicDialog.getByRole('button', { name: '新建话题' }).click()
 
@@ -65,6 +89,18 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await second.getByRole('button', { name: '新建话题' }).click()
   await expect(leader.page.getByRole('heading', { name: 'Bug 跟进', level: 1 })).toBeVisible()
   await shot(leader.page, 'topic-page')
+
+  // 话题拖着排顺序（只影响自己）：「Bug 跟进」拖到「需求讨论」上面，刷新还在；拖完不会打开话题
+  const topicNames = () => branch.locator('a .topic-name').evaluateAll((els) => els.map((e) => e.firstChild?.textContent ?? ''))
+  await expect.poll(topicNames).toEqual(['需求讨论', 'Bug 跟进'])
+  await leader.page.goto(`/t/${teamId}`)
+  await expect(leader.page).toHaveURL(/\/c\//)
+  const here = leader.page.url()
+  await dragAbove(leader.page, branch.getByRole('link', { name: /Bug 跟进/ }), branch.getByRole('link', { name: /需求讨论/ }))
+  await expect.poll(topicNames).toEqual(['Bug 跟进', '需求讨论'])
+  await expect(leader.page).toHaveURL(here)
+  await leader.page.reload()
+  await expect.poll(topicNames).toEqual(['Bug 跟进', '需求讨论'])
 
   // 成员：左栏 AIOS 下面有两个话题，「需求讨论」有 1 条未读
   const member = await newDevice(browser)
@@ -95,6 +131,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await leader.page.getByRole('list', { name: '# AIOS 的话题' }).getByRole('link', { name: /需求讨论/ }).click()
   await expect(leader.page.getByRole('heading', { name: '需求讨论', level: 1 })).toBeVisible()
   await leader.page.getByRole('button', { name: '更多操作', exact: true }).click()
+  // 话题和频道一样是大家共用的，不能只对自己清空聊天记录
+  await expect(leader.page.getByRole('menuitem', { name: '清空聊天记录' })).toHaveCount(0)
   await leader.page.getByRole('menuitem', { name: '关闭话题' }).click()
   await expect(member.page.getByText('这个话题已关闭，只有开话题的人和管理频道的人能发言。')).toBeVisible()
   await expect(member.page.getByText('关闭了这个话题')).toBeVisible()
