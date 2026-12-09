@@ -1197,3 +1197,8 @@
   gap: 10px;
   margin-left: -6px;
 }
+
+/* 「关于」：标题下面空一点再写版本 */
+.about-page .profile-facts {
+  margin-top: 20px;
+}

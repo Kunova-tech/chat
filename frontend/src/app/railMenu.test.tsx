@@ -64,9 +64,10 @@ describe('rail avatar menu', () => {
     const card = within(menu).getByRole('menuitem', { name: '个人资料' })
     expect(card).toHaveTextContent('Ana')
     expect(card).toHaveTextContent('ana@kunzz.example')
-    // 通知、免打扰、关于只有一个入口「设置」
+    // 通知、免打扰只有一个入口「设置」；关于是另一项
     expect(within(menu).getByRole('menuitem', { name: '设置' })).toBeInTheDocument()
-    for (const name of ['通知', '免打扰', '关于']) expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: '关于' })).toBeInTheDocument()
+    for (const name of ['通知', '免打扰']) expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
     expect(within(menu).getAllByRole('menuitemradio').map((r) => r.textContent)).toEqual([
       '跟随系统',
       '深色',
@@ -84,6 +85,9 @@ describe('rail avatar menu', () => {
     let { menu } = await openMenu()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
+    ;({ menu } = await openMenu())
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '关于' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/about'))
     ;({ menu } = await openMenu())
     fireEvent.click(within(menu).getByRole('menuitem', { name: '个人资料' }))
     await waitFor(() => expect(router.state.location.hash).toBe(''))
@@ -133,12 +137,12 @@ describe('rail avatar menu', () => {
 
   it('adminItemOnlyForAdminsAndGoesToAdmin', async () => {
     const { router } = renderAt('/chat', backend(me({ role: 'superadmin' })))
-    // 竖栏上不再有管理后台的链接，它在头像菜单里（设置后面）
+    // 竖栏上不再有管理后台的链接，它在头像菜单里（关于后面）
     await screen.findByRole('button', { name: '打开我的菜单' })
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
     const { menu } = await openMenu()
     const names = within(menu).getAllByRole('menuitem').map((i) => i.getAttribute('aria-label') ?? i.textContent)
-    expect(names.slice(0, 3)).toEqual(['个人资料', '设置', '管理后台'])
+    expect(names.slice(0, 4)).toEqual(['个人资料', '设置', '关于', '管理后台'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理后台' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })

@@ -8,7 +8,7 @@ import { isDesktopApp } from '../desktop/bridge'
 import { isNativeApp } from '../native/bridge'
 import { isIOS, isStandalone } from '../lib/ios'
 import { NativePushSettings } from '../native/NativePushSettings'
-import { DesktopDownloadHint, DesktopSettings } from '../desktop/DesktopSettings'
+import { DesktopSettings } from '../desktop/DesktopSettings'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { Switch } from '../ui/Switch'
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from './push'
@@ -28,7 +28,6 @@ export function NotificationSettings() {
       </h2>
       <p className="field-hint">{t('notifications.lead')}</p>
       {isDesktopApp ? <DesktopSettings /> : isNativeApp ? <NativePushSettings /> : <DevicePush />}
-      <DesktopDownloadHint />
     </section>
   )
 }
