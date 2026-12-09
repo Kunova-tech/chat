@@ -1159,6 +1159,9 @@ export const zh = {
     found: '{{chats}} 个会话，{{people}} 位同事，{{messages}} 条消息',
     openChatFailed: '没能打开私聊，请再点一次。',
     noMessages: '没有匹配的消息',
+    nothingHere: '这一类没有找到',
+    tabs: { label: '搜索分类', all: '全部', messages: '消息', files: '文件', people: '同事', channels: '频道' },
+    hints: { select: '选择', open: '打开', switch: '换分类' },
     seeAll: '查看「{{q}}」的全部结果',
   },
   desktop: {

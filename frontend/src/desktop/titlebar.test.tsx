@@ -213,14 +213,31 @@ describe('desktop title bar', () => {
     expect(searchCalls(fetchMock)).toEqual([])
     await act(() => vi.advanceTimersByTimeAsync(150))
     vi.useRealTimers()
-    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=pub&limit=5']))
+    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=pub&limit=8']))
   })
 
   it('encodes the words in the request', async () => {
     const { fetchMock } = await renderInDesktop('/t/123/members', newBridge())
 
     type(await searchBox(), 'a&b')
-    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=a%26b&limit=5']))
+    await waitFor(() => expect(searchCalls(fetchMock)).toEqual(['/api/search?q=a%26b&limit=8']))
+  })
+
+  // 2026-12 改版草图：下拉上面一排分类，Tab 依次换（Shift+Tab 往回），点了也换
+  it('has categories on top that Tab and clicks switch', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+    const box = await searchBox()
+    type(box, 'pub')
+    const cats = await screen.findByRole('group', { name: '搜索分类' })
+    const pressed = () => within(cats).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.firstChild?.textContent
+    expect(pressed()).toBe('全部')
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(pressed()).toBe('消息')
+    fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })
+    fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })
+    expect(pressed()).toBe('频道')
+    fireEvent.click(within(cats).getByRole('button', { name: /^文件/ }))
+    expect(pressed()).toBe('文件')
   })
 
   it('clicking a message or file opens it, then closes the list and empties the box', async () => {

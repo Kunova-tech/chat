@@ -11,8 +11,11 @@ import { EmojiText } from '../chat/EmojiImg'
 import { plainText } from '../chat/inlineImages'
 import { highlight, snippet } from './highlight'
 
-/** 一条搜索结果里面的内容：头像、谁在哪儿什么时候发的、高亮的片段或文件名。搜索页和顶部搜索框的下拉共用 */
-export function SearchHitContent({ hit, q }: { hit: SearchHit; q: string }) {
+/**
+ * 一条搜索结果里面的内容：头像、谁在哪儿什么时候发的、高亮的片段或文件名。搜索页和顶部搜索框的下拉共用。
+ * compact（下拉里，2026-12 改版草图）：第一行「谁 + 高亮的片段（或文件名）」，第二行「在哪 · 什么时候」
+ */
+export function SearchHitContent({ hit, q, compact = false }: { hit: SearchHit; q: string; compact?: boolean }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   // 频道里的按团队成员显示名字，聊天里的按聊天的人
@@ -25,6 +28,29 @@ export function SearchHitContent({ hit, q }: { hit: SearchHit; q: string }) {
     ? `${conversation.type === 'channel' ? '#' : ''}${conversationTitle(conversation, members, me.id, t)}`
     : ''
   const where = channel && teamName ? `${teamName} · ${channel}` : channel
+  const body = hit.body && highlight(snippet(plainText(hit.body), q), q).map((p, i) => (typeof p === 'string' ? <EmojiText key={i} text={p} /> : p))
+  if (compact) {
+    return (
+      <>
+        <Avatar name={sender} seed={hit.senderId} size={30} src={avatarOf(members, hit.senderId)} />
+        <span className="search-result-main">
+          <span className="search-result-line">
+            {hit.fileName ? (
+              <span className="search-result-filename name-clip">{highlight(hit.fileName, q)}</span>
+            ) : (
+              <>
+                <span className="search-result-sender">{sender}</span>
+                <span className="search-result-snippet name-clip">{body}</span>
+              </>
+            )}
+          </span>
+          <span className="search-result-sub name-clip">
+            {[hit.fileName ? sender : '', where, formatDateTime(hit.createdAt, i18n.language)].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+      </>
+    )
+  }
   return (
     <>
       <Avatar name={sender} seed={hit.senderId} size={32} src={avatarOf(members, hit.senderId)} />
@@ -40,7 +66,7 @@ export function SearchHitContent({ hit, q }: { hit: SearchHit; q: string }) {
           )}
           <time dateTime={hit.createdAt}>{formatDateTime(hit.createdAt, i18n.language)}</time>
         </span>
-        {hit.body && <span className="search-result-body">{highlight(snippet(plainText(hit.body), q), q).map((p, i) => (typeof p === 'string' ? <EmojiText key={i} text={p} /> : p))}</span>}
+        {body && <span className="search-result-body">{body}</span>}
         {hit.fileName && (
           <span className="search-result-file">
             <FileIcon width={14} height={14} />

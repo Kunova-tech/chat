@@ -365,3 +365,142 @@ html.app-page .titlebar-web .titlebar-search {
   width: 24px !important;
   height: 24px !important;
 }
+
+/* ---- Ctrl K 搜索下拉（2026-12 改版草图）：更宽的毛玻璃面板，上面一排分类，最下面一行键盘提示 ---- */
+.titlebar-results {
+  width: max(calc(100% + 2px), 640px);
+  max-height: min(560px, 76vh);
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.titlebar-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+
+.titlebar-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.titlebar-cat[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  font-weight: 650;
+}
+
+.titlebar-cat-count {
+  opacity: 0.75;
+  font-size: var(--text-xs);
+}
+
+.titlebar-option.titlebar-option-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+}
+
+.titlebar-option-all .titlebar-option-text {
+  margin-left: auto;
+  color: var(--accent-text);
+  font-weight: 600;
+  text-align: right;
+}
+
+.titlebar-hints {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.titlebar-hints kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.titlebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(5 8 20 / 0.42);
+}
+
+.titlebar-results {
+  z-index: 41;
+}
+
+/* 键盘提示和「查看全部」那一行粘在下拉最下面，结果多了也看得到 */
+.titlebar-option.titlebar-option-all {
+  position: sticky;
+  bottom: -8px;
+  background: var(--card-solid);
+}
+
+.titlebar-option-hit {
+  align-items: center;
+}
+
+.search-result-line {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.search-result-line .search-result-sender {
+  flex: none;
+  font-weight: 650;
+}
+
+.search-result-snippet,
+.search-result-filename {
+  min-width: 0;
+  color: var(--mist);
+}
+
+.search-result-filename {
+  font-weight: 600;
+}
+
+.search-result-sub {
+  display: block;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.titlebar-option-hit.is-file .avatar {
+  border-radius: 8px;
+}
+
+/* 框本身在压暗的那层上面 */
+.titlebar-search > input,
+.titlebar-search > svg {
+  position: relative;
+  z-index: 41;
+}

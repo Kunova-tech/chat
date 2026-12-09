@@ -1170,6 +1170,9 @@ export const en: Messages = {
     found: 'Chats: {{chats}}, people: {{people}}, messages: {{messages}}',
     openChatFailed: 'Couldn’t open the chat. Click again.',
     noMessages: 'No matching messages',
+    nothingHere: 'Nothing found here',
+    tabs: { label: 'Search categories', all: 'All', messages: 'Messages', files: 'Files', people: 'People', channels: 'Channels' },
+    hints: { select: 'select', open: 'open', switch: 'switch category' },
     seeAll: 'See all results for "{{q}}"',
   },
   desktop: {

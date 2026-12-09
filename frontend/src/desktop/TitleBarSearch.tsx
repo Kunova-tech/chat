@@ -20,10 +20,14 @@ import '../styles/search.css'
 
 /** 停多久才去服务器搜消息：边打字边发请求太浪费 */
 const PAUSE_MS = 300
-/** 下拉里最多几条消息；更多的去搜索页看 */
-const PEEK_LIMIT = 5
+/** 下拉里最多几条消息和文件；更多的去搜索页看 */
+const PEEK_LIMIT = 8
 /** 下拉里最多几个同事；更多的去搜索页看 */
 const PEOPLE_LIMIT = 4
+
+/** 下拉上面的分类（2026-12 改版草图）：全部 / 消息 / 文件 / 同事 / 频道，Tab 键依次换 */
+const CATEGORIES = ['all', 'messages', 'files', 'people', 'channels'] as const
+type Category = (typeof CATEGORIES)[number]
 
 type Row =
   | { kind: 'chat'; conversation: Conversation; title: string }
@@ -72,6 +76,7 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const [text, setText] = useState(q)
   const [open, setOpen] = useState(false)
   const [activeKey, setActiveKey] = useState<string | null>(null)
+  const [category, setCategory] = useState<Category>('all')
   const openChat = useOpenChat()
 
   // 地址变了（搜了别的词、后退、去了别的页面）框里跟着变
@@ -125,14 +130,46 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
     paused === words && colleagues.data && !colleagues.isPlaceholderData
       ? colleagues.data.filter((p) => !shown.has(p.id))
       : []
-  const rows: Row[] = showList
-    ? [
-        ...chats.map((c) => ({ kind: 'chat' as const, ...c })),
-        ...people.map((person) => ({ kind: 'person' as const, person })),
-        ...hits.map((hit) => ({ kind: 'hit' as const, hit })),
-        { kind: 'all' as const },
-      ]
-    : []
+  // 分类：私聊算「同事」，频道和小群算「频道」；文件名对上的结果算「文件」
+  const messageHits = hits.filter((h) => !h.fileName)
+  const fileHits = hits.filter((h) => h.fileName)
+  const dmChats = chats.filter((c) => c.conversation.type === 'dm')
+  const roomChats = chats.filter((c) => c.conversation.type !== 'dm')
+  const more = peek.data?.hasMore ? '+' : ''
+  const counts: Record<Category, string> = {
+    all: `${chats.length + people.length + hits.length}${more}`,
+    messages: `${messageHits.length}${more}`,
+    files: `${fileHits.length}${more}`,
+    people: `${dmChats.length + people.length}`,
+    channels: `${roomChats.length}`,
+  }
+  const chatRows = (list: typeof chats) => list.map((c) => ({ kind: 'chat' as const, ...c }))
+  const personRows = people.map((person) => ({ kind: 'person' as const, person }))
+  const hitRows = (list: SearchHit[]) => list.map((hit) => ({ kind: 'hit' as const, hit }))
+  const picked: Row[] =
+    category === 'messages'
+      ? hitRows(messageHits)
+      : category === 'files'
+        ? hitRows(fileHits)
+        : category === 'people'
+          ? [...chatRows(dmChats), ...personRows]
+          : category === 'channels'
+            ? chatRows(roomChats)
+            : [...chatRows(chats), ...personRows, ...hitRows(messageHits), ...hitRows(fileHits)]
+  const rows: Row[] = showList ? [...picked, { kind: 'all' as const }] : []
+  // 每一行属于哪一段（段落小标题）：会话、同事、消息、文件
+  const groupOf = (row: Row) =>
+    row.kind === 'chat'
+      ? category === 'channels'
+        ? t('titlebar.tabs.channels')
+        : t('titlebar.chats')
+      : row.kind === 'person'
+        ? t('titlebar.people')
+        : row.kind === 'hit'
+          ? row.hit.fileName
+            ? t('titlebar.tabs.files')
+            : t('titlebar.tabs.messages')
+          : ''
   const optionId = (i: number) => `${listId}-${i}`
   // 选中的那行现在排第几；那行没了（结果变了）就是没选中
   const active = activeKey === null ? -1 : rows.findIndex((row) => rowKey(row) === activeKey)
@@ -245,6 +282,12 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
             setActiveKey(rowKey(rows[next]))
             // 下拉太长时滚到选中的那行（光标一直在输入框里，浏览器不会自己滚）
             document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
+          } else if (e.key === 'Tab' && showList && !e.altKey && !e.ctrlKey) {
+            // 下拉开着：Tab 换分类（Shift+Tab 往回）
+            e.preventDefault()
+            const i = CATEGORIES.indexOf(category)
+            setCategory(CATEGORIES[(i + (e.shiftKey ? -1 : 1) + CATEGORIES.length) % CATEGORIES.length])
+            setActiveKey(null)
           } else if (e.key === 'Enter') {
             e.preventDefault()
             const row = showList && active >= 0 ? rows[active] : undefined
@@ -267,16 +310,37 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
         {status}
       </span>
 
+      {/* 下拉开着时后面的页面压暗一点（草图）；按下去等于点到外面，收起下拉 */}
+      {showList && <div className="titlebar-scrim" aria-hidden="true" />}
       {showList && (
         // 在下拉里任何地方（行、空白、滚动条）按下鼠标都不让输入框失焦，不然下拉先关掉，点不到
         <div className="titlebar-results" onMouseDown={(e) => e.preventDefault()}>
+          <div className="titlebar-cats" role="group" aria-label={t('titlebar.tabs.label')}>
+            {CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                tabIndex={-1}
+                className="titlebar-cat"
+                aria-pressed={category === c}
+                onClick={() => {
+                  setCategory(c)
+                  setActiveKey(null)
+                }}
+              >
+                {t(`titlebar.tabs.${c}`)}
+                {!waiting && counts[c] !== '0' && <span className="titlebar-cat-count">{counts[c]}</span>}
+              </button>
+            ))}
+          </div>
           <ul id={listId} role="listbox" aria-label={t('search.label')}>
-            {chats.length > 0 && (
-              <li role="presentation" className="titlebar-results-group">
-                {t('titlebar.chats')}
-              </li>
-            )}
             {rows.map((row, i) => {
+              // 和上一行不是一段：先画这一段的小标题
+              const heading = row.kind !== 'all' && (i === 0 || groupOf(rows[i - 1]) !== groupOf(row)) && (
+                <li role="presentation" className="titlebar-results-group">
+                  {groupOf(row)}
+                </li>
+              )
               const option = (className: string, children: ReactNode) => (
                 <li
                   id={optionId(i)}
@@ -293,6 +357,7 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                 const c = row.conversation
                 return (
                   <Fragment key={c.id}>
+                    {heading}
                     {option(
                       'titlebar-option-chat',
                       <>
@@ -323,11 +388,7 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                 const p = row.person
                 return (
                   <Fragment key={p.id}>
-                    {i === chats.length && (
-                      <li role="presentation" className="titlebar-results-group">
-                        {t('titlebar.people')}
-                      </li>
-                    )}
+                    {heading}
                     {option(
                       'titlebar-option-chat',
                       <>
@@ -347,12 +408,11 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
               if (row.kind === 'hit') {
                 return (
                   <Fragment key={row.hit.messageId}>
-                    {i === chats.length + people.length && (
-                      <li role="presentation" className="titlebar-results-group">
-                        {t('titlebar.messages')}
-                      </li>
+                    {heading}
+                    {option(
+                      `titlebar-option-hit${row.hit.fileName ? ' is-file' : ''}`,
+                      <SearchHitContent hit={row.hit} q={paused} compact />,
                     )}
-                    {option('titlebar-option-hit', <SearchHitContent hit={row.hit} q={paused} />)}
                   </Fragment>
                 )
               }
@@ -363,20 +423,20 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                       {t('titlebar.openChatFailed')}
                     </li>
                   )}
-                  {hits.length === 0 && (
-                    <>
-                      <li role="presentation" className="titlebar-results-group">
-                        {t('titlebar.messages')}
-                      </li>
-                      <li role="presentation" className="titlebar-results-note">
-                        {waiting ? t('titlebar.searching') : peek.isError ? t('errors.unknown') : t('titlebar.noMessages')}
-                      </li>
-                    </>
+                  {picked.length === 0 && (
+                    <li role="presentation" className="titlebar-results-note">
+                      {waiting ? t('titlebar.searching') : peek.isError ? t('errors.unknown') : t('titlebar.nothingHere')}
+                    </li>
                   )}
+                  {/* 最下面一行：键盘提示，右边「查看全部结果」（也是一个选项，Enter 没选中时也去这里） */}
                   {option(
                     'titlebar-option-all',
                     <>
-                      <SearchIcon />
+                      <span className="titlebar-hints" aria-hidden="true">
+                        <span><kbd>↑↓</kbd> {t('titlebar.hints.select')}</span>
+                        <span><kbd>Enter</kbd> {t('titlebar.hints.open')}</span>
+                        <span><kbd>Tab</kbd> {t('titlebar.hints.switch')}</span>
+                      </span>
                       <span className="titlebar-option-text name-clip">{t('titlebar.seeAll', { q: words })}</span>
                     </>,
                   )}
