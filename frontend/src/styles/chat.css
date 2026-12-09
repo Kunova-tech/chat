@@ -1171,7 +1171,7 @@
    气泡很宽、旁边的空地放不下时，用整行宽度（cqw）把工具栏往里收，不会伸出聊天列被裁掉。
    上移的 28px 在聊天列顶部 24px 的内边距加名字那行里，第一条消息也不会被滚动区域裁掉 */
 .msg {
-  --tools-w: 248px;
+  --tools-w: 288px; /* 6 个表情、加表情、分隔线、回复、更多 */
   --msg-lead: 48px; /* 头像 36 + 间距 12 */
 }
 
@@ -1260,6 +1260,15 @@
 
 .msg-tool-wrap {
   position: relative;
+}
+
+/* 表情和「回复、更多」之间的细竖线 */
+.msg-tool-sep {
+  align-self: center;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line);
 }
 
 /* 「已复制」：一直在页面里、没字时不占地方。放在气泡下面，工具栏在上面，两个不会碰上 */
