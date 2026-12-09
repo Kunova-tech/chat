@@ -4316,6 +4316,15 @@ a.activity-item:hover {
   margin-bottom: 12px;
 }
 
+/* 表情面板放在弹窗里也要有固定高度：表情在框里滚，底部分类一直看得到（不然全套表情摊开，弹窗变得很长，找不到别的表情） */
+.topic-icon-panel > .emoji-panel {
+  height: min(340px, 50vh);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--deep);
+  overflow: hidden;
+}
+
 .topic-icon-clear {
   justify-self: start;
   gap: 6px;

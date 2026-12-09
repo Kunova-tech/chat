@@ -44,6 +44,17 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await search.fill('bulb')
   await search.press('Enter')
   await expect(topicDialog.getByRole('button', { name: '选话题图标' }).locator('img, span')).toBeVisible()
+  // 选了以后还能换：再打开面板，面板有固定高度（弹窗不会被全套表情撑得很长），点底部分类跳过去选别的
+  await topicDialog.getByRole('button', { name: '选话题图标' }).click()
+  expect(await topicDialog.evaluate((d) => d.scrollHeight)).toBeLessThan(900)
+  await shot(leader.page, 'topic-icon-panel')
+  await topicDialog.getByRole('toolbar', { name: '表情分类' }).getByRole('button', { name: '动物和自然' }).click()
+  await topicDialog.getByRole('region', { name: '动物和自然' }).getByRole('button').nth(5).click()
+  await expect(topicDialog.getByRole('region', { name: '最近用过' })).toHaveCount(0)
+  // 按钮上真的换成了新表情的图（不是还显示旧的那张）
+  const picked = topicDialog.getByRole('button', { name: '选话题图标' }).locator('img')
+  await expect(picked).toHaveAttribute('alt', '🐕')
+  await expect.poll(() => picked.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   await shot(leader.page, 'topic-new')
   await topicDialog.getByRole('button', { name: '新建话题' }).click()
 
