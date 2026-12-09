@@ -309,3 +309,13 @@ export const movedLabel = (start: Date, t: TFunction, lang: string) => `${dayLab
 
 /** 一个事件已经结束了：格子和列表里淡一些 */
 export const isPast = (e: Pick<CalendarEvent, 'end'>, now: number) => new Date(e.end).getTime() <= now
+
+/** 日程里一整周没有事件时的那一行：12月14日 – 20日，跨月 12月28日 – 1月3日；英文 Dec 14 – 20 / Dec 28 – Jan 3 */
+export function weekRangeLabel(from: Date, last: Date, lang: string) {
+  const sameMonth = from.getMonth() === last.getMonth() && from.getFullYear() === last.getFullYear()
+  if (lang === 'en') {
+    const md = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' })
+    return `${md.format(from)} – ${sameMonth ? last.getDate() : md.format(last)}`
+  }
+  return `${from.getMonth() + 1}月${from.getDate()}日 – ${sameMonth ? '' : `${last.getMonth() + 1}月`}${last.getDate()}日`
+}

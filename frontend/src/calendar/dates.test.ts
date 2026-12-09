@@ -3,6 +3,7 @@ import type { CalendarEvent } from '../api/calendar'
 import i18n from '../i18n'
 import {
   addDays,
+  weekRangeLabel,
   atMinutes,
   canDrag,
   canJoin,
@@ -253,5 +254,14 @@ describe('calendar dates', () => {
     expect(canDrag(event({ recurrence: 'weekly' }))).toBe(false)
     expect(canDrag(event({ allDay: true }))).toBe(false)
     expect(canDrag(event({ canEdit: false }))).toBe(false)
+  })
+})
+
+describe('weekRangeLabel', () => {
+  it('writes an empty stretch of the schedule like Google: same month once, across months both', () => {
+    expect(weekRangeLabel(new Date(2026, 11, 14), new Date(2026, 11, 20), 'zh')).toBe('12月14日 – 20日')
+    expect(weekRangeLabel(new Date(2026, 11, 28), new Date(2027, 0, 3), 'zh')).toBe('12月28日 – 1月3日')
+    expect(weekRangeLabel(new Date(2026, 11, 14), new Date(2026, 11, 20), 'en')).toBe('Dec 14 – 20')
+    expect(weekRangeLabel(new Date(2026, 11, 28), new Date(2027, 0, 3), 'en')).toBe('Dec 28 – Jan 3')
   })
 })

@@ -41,6 +41,8 @@ interface Props {
   onOpenDay: (day: Date) => void
   /** 拖动或拉长之后松手：事件新的开始和结束 */
   onReschedule: (event: CalendarEvent, start: Date, end: Date) => void
+  /** 手机：只能点。点空格子新建（半小时），不拖选一段，也不能拖动事件（手指拖动是在滚动） */
+  tapOnly?: boolean
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -66,7 +68,7 @@ interface Moving {
 const keyOf = (e: CalendarEvent) => `${e.eventId}${e.start}`
 
 /** 周视图和日视图：左边是 0–24 点，上面是每天的标题和全天事件，中间是事件方块。重叠的并排 */
-export function WeekGrid({ days, events, now, ghost, onCreate, onOpen, onOpenDay, onReschedule }: Props) {
+export function WeekGrid({ days, events, now, ghost, onCreate, onOpen, onOpenDay, onReschedule, tapOnly = false }: Props) {
   const { t, i18n } = useTranslation()
   const scroller = useRef<HTMLDivElement>(null)
   const today = new Date(now)
@@ -126,6 +128,8 @@ export function WeekGrid({ days, events, now, ghost, onCreate, onOpen, onOpenDay
     }
     const onMove = (m: PointerEvent) => {
       if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < CLICK_SLOP) return
+      // 手机上手指动了就是在滚动或横滑换天，不是点格子
+      if (tapOnly) return finish(null)
       moved = true
       range = rangeAt(m.clientY)
       setSelection({ day, ...range })
@@ -159,7 +163,7 @@ export function WeekGrid({ days, events, now, ghost, onCreate, onOpen, onOpenDay
     // 方块上的按下不要穿到下面的格子（那是拖选）
     e.stopPropagation()
     dragged.current = false
-    if (e.button !== 0 || !canDrag(event) || (e.target as HTMLElement).closest('.cal-ev-actions')) return
+    if (tapOnly || e.button !== 0 || !canDrag(event) || (e.target as HTMLElement).closest('.cal-ev-actions')) return
     // 方块现在在哪一天的列里（跨天的事件每天有一段）
     const originDay = Number(e.currentTarget.closest<HTMLElement>('.cal-col')?.dataset.date ?? startOfDay(new Date(event.start)).getTime())
     const x0 = e.clientX
@@ -288,6 +292,7 @@ export function WeekGrid({ days, events, now, ghost, onCreate, onOpen, onOpenDay
                   cols={cols}
                   now={now}
                   dragging={moving?.eventId === item.event.eventId}
+                  movable={!tapOnly}
                   onOpen={(e, el) => {
                     if (dragged.current) dragged.current = false
                     else onOpen(e, el)
@@ -326,11 +331,13 @@ interface BlockProps {
   cols: number
   now: number
   dragging: boolean
+  /** 手机上不能拖：不显示能拖的样子和下边的拉手 */
+  movable: boolean
   onOpen: (e: CalendarEvent, from: HTMLElement) => void
   onDrag: (e: ReactPointerEvent<HTMLElement>, event: CalendarEvent, segment: DaySegment, mode: 'move' | 'resize') => void
 }
 
-function EventBlock({ segment, col, cols, now, dragging, onOpen, onDrag }: BlockProps) {
+function EventBlock({ segment, col, cols, now, dragging, movable, onOpen, onDrag }: BlockProps) {
   const { t, i18n } = useTranslation()
   const { event, startMin, endMin } = segment
   const height = Math.max(((endMin - startMin) / 60) * HOUR_PX, 22)
@@ -339,7 +346,7 @@ function EventBlock({ segment, col, cols, now, dragging, onOpen, onDrag }: Block
   // 再矮就只有一行「标题, 10:00」，只有「加入」放在右边（回复在详情里）
   const size = height >= 64 ? 'roomy' : height >= 44 ? 'compact' : 'short'
   const joinable = canJoin(event, now)
-  const draggable = canDrag(event)
+  const draggable = movable && canDrag(event)
   const series = event.canEdit && event.recurrence !== 'none'
   const time =
     size === 'short'

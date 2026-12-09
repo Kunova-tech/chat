@@ -736,12 +736,6 @@
   gap: 8px;
 }
 
-.cal-more {
-  display: flex;
-  justify-content: center;
-  padding: 8px 0 96px;
-}
-
 .cal-missing {
   display: flex;
   align-items: center;

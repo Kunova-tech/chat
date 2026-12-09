@@ -940,6 +940,207 @@
   margin: -4px 16px 10px;
 }
 
+/* 日历（手机，像 Teams）：顶上固定一块（月份、今天、视图，可展开的小月历，一周日期条），下面日程列表或格子自己滚 */
+.cal.cal-mobile {
+  height: 100%;
+  overflow: hidden;
+}
+
+.cal-m-top {
+  flex: none;
+  padding: 6px 12px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-m-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.cal-m-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-right: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.cal-m-month svg {
+  color: var(--slate);
+  transition: transform 0.15s;
+}
+
+.cal-m-month[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* 两个按钮一样高，至少 40px 好点 */
+.cal-m-today.btn,
+.cal-m-bar .cal-view-select {
+  height: 40px;
+  min-height: 40px;
+}
+
+/* 展开的小月历：手机上格子大一些，好点 */
+.cal-m-top .cal-mini {
+  padding: 4px 0 8px;
+}
+
+.cal-m-top .cal-mini-day {
+  width: 40px;
+  height: 36px;
+  border-radius: 18px;
+}
+
+/* 一周日期条：七天平分，选中的是实心圆，今天的字是紫色，有事件的下面一个点 */
+.cal-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  touch-action: pan-y;
+}
+
+.cal-strip-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+}
+
+.cal-strip-weekday {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.cal-strip-num {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-weight: 600;
+}
+
+.cal-strip-day.is-today .cal-strip-num,
+.cal-strip-day.is-today .cal-strip-weekday {
+  color: var(--violet);
+}
+
+.cal-strip-day.is-in-span .cal-strip-num {
+  background: var(--violet-soft);
+}
+
+.cal-strip-day.is-selected .cal-strip-num {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+
+.cal-strip-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.cal-strip-dot.is-on {
+  background: var(--slate);
+}
+
+/* 日程列表自己滚。往上加载更早的时自己把眼前那一行放回原处（iPhone 的 Safari 没有滚动锚定），浏览器的锚定要关掉，不然会挪两次 */
+.cal-m-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  padding-bottom: 88px;
+}
+
+/* 列表头尾看不见的标记，滑到附近就接着加载 */
+.cal-sentinel {
+  height: 1px;
+}
+
+/* 一整周没有事件：一行小字「12月14日 – 20日」（像谷歌日历） */
+.cal-agenda-week {
+  margin: 0;
+  padding: 10px 16px 10px 60px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+/* 列表里今天、选中的那天没有事件：一行灰字 */
+.cal-agenda-none {
+  margin: 0;
+  padding: 12px 4px;
+  color: var(--slate);
+}
+
+/* 一天、三天的格子：横着滑换天，竖着滚钟点 */
+.cal-m-grid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  touch-action: pan-y;
+}
+
+/* 一天的格子：上面的日期条已经写了是哪天，格子顶上不再写一遍（全天事件那一行照常） */
+.cal-m-grid.is-one .cal-grid-head > .cal-gutter:first-child,
+.cal-m-grid.is-one .cal-day-head {
+  display: none;
+}
+
+/* 三天、一周的列窄：方块里只放标题和时间，回复按钮在点开的详情里 */
+.cal-m-grid.is-three .cal-ev-actions,
+.cal-m-grid.is-seven .cal-ev-actions {
+  display: none;
+}
+
+/* 一周的列只有四十多像素宽：像谷歌日历，方块里小字、标题一个字一个字往下排，不写时间（点开看） */
+.cal-m-grid.is-seven .cal-ev {
+  padding: 2px 3px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.cal-m-grid.is-seven .cal-ev-open {
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.cal-m-grid.is-seven .cal-ev-title {
+  flex-shrink: 1;
+  min-height: 0;
+  white-space: normal;
+  word-break: break-all;
+  text-overflow: clip;
+}
+
+.cal-m-grid.is-seven .cal-ev-time {
+  display: none;
+}
+
+/* 一周的格子顶上：星期写一个字就够 */
+.cal-m-grid.is-seven .cal-day-head {
+  padding-left: 0;
+  padding-right: 0;
+}
+
 /* 日历（手机）：悬浮的 + 、新建和详情弹窗整屏 */
 .cal-fab {
   position: fixed;
@@ -1076,4 +1277,60 @@
   [contenteditable='true'] {
     font-size: 16px !important;
   }
+}
+
+/* 日历（手机）：月视图像谷歌日历，六周铺满一屏，格子里一条条小色块，字直接截到格子边（不加省略号，多看几个字） */
+.cal-m-month-grid .cal-month {
+  flex: 1;
+  min-height: 0;
+}
+
+.cal-m-month-grid .cal-month-body .cal-month-cell {
+  padding: 4px 1px;
+}
+
+.cal-m-month-grid .cal-month-body .cal-month-items {
+  gap: 2px;
+  width: 100%;
+}
+
+.cal-m-month-grid .cal-month-body .cal-chip,
+.cal-m-month-grid .cal-month-body .cal-month-timed {
+  padding: 1px 3px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.cal-m-month-grid .cal-month-body .name-clip {
+  text-overflow: clip;
+}
+
+/* 有钟点的事件：不写时间（放不下），只写标题，用淡淡的底色和全天的色块分开 */
+.cal-m-month-grid .cal-month-body .cal-month-time,
+.cal-m-month-grid .cal-month-body .cal-month-dot {
+  display: none;
+}
+
+.cal-m-month-grid .cal-month-body .cal-month-timed {
+  background: var(--line-strong);
+  color: var(--mist);
+}
+
+.cal-m-month-grid .cal-month-body .cal-month-more {
+  padding: 0 3px;
+  font-size: 11px;
+}
+
+/* 三天、一周的全天那一行：小色块，字截到边，不加省略号 */
+.cal-m-grid.is-three .cal-chip,
+.cal-m-grid.is-seven .cal-chip {
+  padding: 1px 3px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.cal-m-grid.is-three .name-clip,
+.cal-m-grid.is-seven .name-clip {
+  text-overflow: clip;
 }
