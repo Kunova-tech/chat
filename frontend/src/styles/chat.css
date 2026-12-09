@@ -4138,8 +4138,6 @@ a.activity-item:hover {
   overflow-y: visible;
   margin: 0 -10px;
   gap: 0;
-  /* 电脑两栏时名单被拉满整栏高：人少时一行一行排在上面，不要把空出来的高度分给每一行 */
-  align-content: start;
 }
 
 .group-info-page .group-members > li + li {
