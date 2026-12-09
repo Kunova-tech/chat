@@ -679,10 +679,9 @@
   animation: dialog-in 0.22s var(--ease);
 }
 
-/* 后面的页面只压暗一点、轻轻虚化，还看得出是在哪一页（2026-12 改版草图） */
+/* 后面的页面只压暗一点、不虚化，还看得出是在哪一页（2026-12 改版草图） */
 .dialog::backdrop {
-  background: rgb(4 8 20 / 0.45);
-  backdrop-filter: blur(1.5px);
+  background: rgb(4 8 20 / 0.5);
 }
 
 @keyframes dialog-in {

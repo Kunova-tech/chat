@@ -789,6 +789,8 @@ export const zh = {
     clearHistoryConfirm: '清空',
     historyCleared: '你清空了之前的聊天记录',
     cardTitle: '资料',
+    cardLocalTime: '当地时间 {{time}}',
+    cardNextMeeting: '{{time}} 有会',
     cardMessage: '发消息',
     cardNewGroup: '建群聊',
     groupWithTitle: '和 {{name}} 建群聊',

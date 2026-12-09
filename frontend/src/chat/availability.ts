@@ -3,7 +3,7 @@ import type { Availability } from '../api/calendar'
 
 // 资料卡上「空闲 / 忙碌」「工作时间」「当地时间」的文字（像 Teams 的资料卡）
 
-const timeIn = (date: Date, lang: string, zone?: string) =>
+export const timeIn = (date: Date, lang: string, zone?: string) =>
   new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone }).format(date)
 
 const sameLocalDay = (a: Date, b: Date) =>

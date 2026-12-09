@@ -5934,3 +5934,233 @@ a.activity-item:hover {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+
+/* ---- 资料卡（2026-12 改版草图）：顶上紫色渐变条，头像压在上面，内容靠左 ---- */
+.dialog.person-dialog {
+  width: min(360px, calc(100vw - 32px));
+  overflow: hidden;
+}
+
+.person-dialog .dialog-body {
+  position: relative;
+  padding: 0 20px 18px;
+}
+
+/* 标题「资料」只给读屏念，卡上不显示 */
+.person-dialog .dialog-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.person-dialog .dialog-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  margin: 0;
+}
+
+.person-card-close {
+  color: #fff;
+  background: rgb(0 0 0 / 0.18);
+}
+
+.person-dialog .person-card {
+  justify-items: stretch;
+  gap: 2px;
+  text-align: left;
+}
+
+.person-card-banner {
+  height: 76px;
+  margin: 0 -20px;
+  background: linear-gradient(120deg, #6d4fe0 0%, #8b6cf6 55%, #4f46e5 100%);
+}
+
+.person-card-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: -38px;
+}
+
+.person-dialog .person-card-avatar {
+  margin-bottom: 0;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--card-solid);
+}
+
+.person-dialog .person-card-avatar .presence-dot {
+  right: 4px;
+  bottom: 4px;
+  border-color: var(--card-solid);
+}
+
+.person-dialog .person-card-status {
+  margin-bottom: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: var(--text-xs);
+}
+
+.person-card-status.is-online::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  vertical-align: 1px;
+}
+
+.person-dialog .person-card-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--text-xl);
+}
+
+.person-dialog .person-card-role {
+  color: var(--slate);
+  font-weight: 500;
+}
+
+.person-dialog .person-card-availability {
+  margin-top: 12px;
+  padding: 2px 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--hover);
+}
+
+.person-card-availability-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.person-card-freebusy {
+  color: var(--ok);
+}
+
+.person-card-freebusy.is-busy {
+  color: var(--accent-text);
+}
+
+.person-card-freebusy.is-away {
+  color: var(--warn);
+}
+
+.person-card-next {
+  flex: none;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.person-card-daybar {
+  padding: 0 12px;
+}
+
+.person-card-cells {
+  display: flex;
+  gap: 3px;
+}
+
+.person-card-cells span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.person-card-cells .is-now {
+  background: var(--ok);
+}
+
+.person-card-cells .is-busy {
+  background: var(--accent);
+}
+
+.person-card-hours {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--slate);
+  font-size: 10.5px;
+}
+
+.person-dialog .person-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.person-card-message {
+  flex: 1;
+  gap: 6px;
+}
+
+.person-card-message svg {
+  width: 17px;
+  height: 17px;
+}
+
+.person-card-action {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--hover);
+  color: var(--mist);
+  cursor: pointer;
+}
+
+.person-card-action:hover {
+  background: var(--sel);
+}
+
+.person-card-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.person-dialog .person-card-facts {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.person-dialog .person-card-fact {
+  grid-template-columns: 5.5em 1fr;
+  border-bottom: 1px solid var(--line);
+}
+
+.person-dialog .person-card-fact:last-child {
+  border-bottom: 0;
+}
+
+.person-dialog .person-card-fact dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.person-card-localnow {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.person-dialog .member-dept-tag.person-card-role {
+  color: var(--slate);
+  font-size: 11px;
+  font-weight: 600;
+}

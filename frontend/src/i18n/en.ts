@@ -801,6 +801,8 @@ export const en: Messages = {
     clearHistoryConfirm: 'Clear',
     historyCleared: 'You cleared the earlier chat history',
     cardTitle: 'Profile',
+    cardLocalTime: 'Local time {{time}}',
+    cardNextMeeting: 'Meeting at {{time}}',
     cardMessage: 'Message',
     cardNewGroup: 'New group',
     groupWithTitle: 'New group with {{name}}',
