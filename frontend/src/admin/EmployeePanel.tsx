@@ -95,7 +95,9 @@ export function EmployeePanel({
           <ComboField
             label={t('admin.employees.department')}
             value={form.department}
-            options={departments}
+            options={departments.options}
+            labelOf={departments.labelOf}
+            parse={departments.parse}
             maxLength={64}
             error={fieldError(save.error, 'department', t)}
             onChange={(department) => edit({ department })}

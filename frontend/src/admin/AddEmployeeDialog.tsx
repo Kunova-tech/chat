@@ -11,7 +11,7 @@ import { TextField } from '../ui/Field'
 import { useDepartmentOptions } from './departments'
 
 /**
- * 管理员添加员工：真名、邮箱、电话、部门；电话和部门可以不填，部门从现有的里选，也可以写新的。
+ * 管理员添加员工：显示名称、邮箱、电话、部门；电话和部门可以留空（不另外写提示），部门从现有的里选，也可以写新的。
  * 新账号的界面语言是中文（不再问语言）。建好以后系统把临时密码发到他的邮箱，他第一次登录要换成自己的密码。
  * 两列排（名字和邮箱、电话和部门），手机宽度退回一列
  */
@@ -99,7 +99,6 @@ export function AddEmployeeDialog({
         />
         <TextField
           label={t('admin.addEmployee.phone')}
-          hint={t('admin.addEmployee.optional')}
           type="tel"
           inputMode="tel"
           value={phone}
@@ -110,9 +109,10 @@ export function AddEmployeeDialog({
         />
         <ComboField
           label={t('admin.addEmployee.department')}
-          hint={t('admin.addEmployee.optional')}
           value={department}
-          options={departments}
+          options={departments.options}
+          labelOf={departments.labelOf}
+          parse={departments.parse}
           maxLength={64}
           error={fieldError(add.error, 'department', t)}
           onChange={setDepartment}

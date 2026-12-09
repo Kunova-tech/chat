@@ -1239,7 +1239,6 @@ export const zh = {
       email: '邮箱',
       phone: '电话',
       department: '部门',
-      optional: '可以不填',
       hint: '建好以后系统把邮箱和临时密码发到他的邮箱。他第一次登录要换成自己的密码。',
       confirm: '添加',
       added: '已添加 {{name}}，临时密码发到 {{email}}',

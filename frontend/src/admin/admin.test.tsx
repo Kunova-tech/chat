@@ -303,7 +303,7 @@ describe('admin console', () => {
     fireEvent.change(within(dialog).getByLabelText('电话'), { target: { value: 'call me' } })
     expect(within(dialog).getByRole('button', { name: '添加', hidden: true })).toBeDisabled()
     fireEvent.change(within(dialog).getByLabelText('电话'), { target: { value: ' 012-345 6789 ' } })
-    fireEvent.change(within(dialog).getByLabelText('部门'), { target: { value: '财务部' } })
+    fireEvent.change(within(dialog).getByLabelText('部门'), { target: { value: '采购部' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
 
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
@@ -311,7 +311,7 @@ describe('admin console', () => {
       displayName: 'New Hire',
       email: 'new@example.com',
       phone: '012-345 6789',
-      department: '财务部',
+      department: '采购部',
     })
     expect(await screen.findByText(/已添加 New Hire，临时密码发到 new@example\.com/)).toBeInTheDocument()
   })
@@ -381,6 +381,49 @@ describe('admin console', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
       await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
       expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'Finance' })
+    })
+
+    it('in Chinese, known departments show their Chinese name but the English name is what gets saved', async () => {
+      const base = backend({
+        employees: [employee({ department: 'TECHNOLOGY DEPARTMENT' }), employee({ id: 'u3', department: 'ACCOUNT & FINANCE DEPARTMENT' })],
+      })
+      const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+        if (url === '/api/admin/employees' && init?.method === 'POST') {
+          return { status: 201, body: { employee: employee({ id: 'u9' }), mailSent: true } }
+        }
+        return base(url, init)
+      })
+      // 员工列表里也显示中文
+      expect(await screen.findByText('技术部')).toBeInTheDocument()
+      fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
+      const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
+      fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
+      fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
+      const department = within(dialog).getByLabelText('部门')
+
+      // 下拉里是中文，英文小字在下面；按中文排序
+      fireEvent.click(department)
+      const options = within(dialog).getAllByRole('option', { hidden: true })
+      expect(options.map((o) => o.querySelector('.select-menu-label')?.textContent)).toEqual(['财务部', '技术部'])
+      expect(options[1]).toHaveTextContent('TECHNOLOGY DEPARTMENT')
+
+      // 选了以后输入框写中文，交上去的是英文
+      fireEvent.click(options[1])
+      expect(department).toHaveValue('技术部')
+      fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'TECHNOLOGY DEPARTMENT' })
+    })
+
+    it('typing a Chinese department name saves the English one, and English still finds it', async () => {
+      const { dialog, fetchMock } = await openAddDialog()
+      const department = within(dialog).getByLabelText('部门')
+
+      fireEvent.change(department, { target: { value: '财务部' } })
+      expect(department).toHaveValue('财务部')
+      fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'ACCOUNT & FINANCE DEPARTMENT' })
     })
 
     it('a new department can be typed, and typing filters the suggestions', async () => {

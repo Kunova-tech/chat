@@ -1,3 +1,4 @@
+import { departmentLabel } from '../../profile/details'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
@@ -46,7 +47,7 @@ export function MorePage() {
   if (!mobile) return <Navigate to="/chat" replace />
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
   const close = () => setSheet(null)
-  const roleLine = me?.department || me?.email
+  const roleLine = departmentLabel(me?.department, i18n.language) || me?.email
 
   const chooseTheme = (next: Theme) => {
     applyTheme(next)

@@ -20,6 +20,10 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'o
   /** 现成的选项；输入框里可以照样写一个不在里面的新值 */
   options: string[]
   onChange: (value: string) => void
+  /** 显示用的名字（比如部门在中文界面显示中文名）；不给就显示原值 */
+  labelOf?: (option: string) => string
+  /** 输入框里打的字换回要存的值（labelOf 的反过来）；不给就原样存 */
+  parse?: (text: string) => string
 }
 
 const GAP = 6
@@ -33,7 +37,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  * 键盘：上下键移动、Enter 选中（没有选中的就照常提交表单）、Esc 先关列表（列表没开时才轮到弹窗）。
  * 焦点一直在输入框里，列表靠 aria-activedescendant 告诉读屏现在指着哪一项
  */
-export function ComboField({ label, hint, error, id, value, options, onChange, ...rest }: Props) {
+export function ComboField({ label, hint, error, id, value, options, onChange, labelOf, parse, ...rest }: Props) {
+  const show = (option: string) => (labelOf ? labelOf(option) : option)
   const { t } = useTranslation()
   const fallbackId = useId()
   const inputId = id ?? fallbackId
@@ -47,8 +52,10 @@ export function ComboField({ label, hint, error, id, value, options, onChange, .
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)
 
-  const query = value.trim().toLowerCase()
-  const shown = typed && query ? options.filter((o) => o.toLowerCase().includes(query)) : options
+  // 显示名和原值都能搜到（中文界面打英文也找得到）
+  const query = show(value).trim().toLowerCase()
+  const matches = (o: string) => o.toLowerCase().includes(query) || show(o).toLowerCase().includes(query)
+  const shown = typed && query ? options.filter(matches) : options
   // 已经打成了某个现成的选项，就不再弹列表挡着下面的东西
   const listOpen = open && shown.length > 0 && !(typed && options.some((o) => same(o, value)))
   const current = listOpen && active < shown.length ? active : -1
@@ -142,9 +149,9 @@ export function ComboField({ label, hint, error, id, value, options, onChange, .
           aria-describedby={describedBy}
           autoComplete="off"
           ref={input}
-          value={value}
+          value={show(value)}
           onChange={(e) => {
-            onChange(e.target.value)
+            onChange(parse ? parse(e.target.value) : e.target.value)
             setTyped(true)
             setActive(-1)
             setOpen(true)
@@ -183,7 +190,9 @@ export function ComboField({ label, hint, error, id, value, options, onChange, .
                 onClick={() => choose(o)}
               >
                 <span className="select-menu-text">
-                  <span className="select-menu-label">{o}</span>
+                  <span className="select-menu-label">{show(o)}</span>
+                  {/* 显示的是换过的名字（比如中文）时，原来的名字小字写在下面 */}
+                  {show(o) !== o && <span className="select-menu-hint">{o}</span>}
                 </span>
                 {same(o, value) && <CheckIcon width={16} height={16} className="select-menu-check" />}
               </li>

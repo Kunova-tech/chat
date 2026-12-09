@@ -1250,7 +1250,6 @@ export const en: Messages = {
       email: 'Email',
       phone: 'Phone',
       department: 'Department',
-      optional: 'Optional',
       hint: 'We email them their sign-in email and a temporary password. They choose their own password the first time they sign in.',
       confirm: 'Add',
       added: 'Added {{name}}. A temporary password was sent to {{email}}',

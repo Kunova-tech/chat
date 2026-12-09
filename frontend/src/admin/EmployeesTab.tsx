@@ -1,3 +1,4 @@
+import { departmentLabel } from '../profile/details'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
@@ -203,7 +204,7 @@ export function EmployeesTab() {
                           {isMe && <span className="muted">{t('common.you')}</span>}
                         </p>
                         <p className="admin-meta">{e.email}</p>
-                        {e.department?.trim() && <p className="admin-meta">{e.department}</p>}
+                        {e.department?.trim() && <p className="admin-meta">{departmentLabel(e.department, i18n.language)}</p>}
                         <p className="admin-badges">
                           {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
                         </p>

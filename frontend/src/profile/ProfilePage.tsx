@@ -1,3 +1,4 @@
+import { departmentLabel } from './details'
 import { useTranslation } from 'react-i18next'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMe, useUpdateMe } from '../api/account'
@@ -53,7 +54,7 @@ export function ProfileSettings() {
           [
             ['company', me.companyName],
             ['email', me.email],
-            ['department', me.department],
+            ['department', departmentLabel(me.department, i18n.language)],
           ] as const
         ).map(([key, value]) => (
           <div className="settings-row" key={key}>

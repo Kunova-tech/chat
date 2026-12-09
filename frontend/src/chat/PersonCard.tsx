@@ -9,7 +9,7 @@ import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
 import { copyText } from '../lib/clipboard'
-import { telHref } from '../profile/details'
+import { departmentLabel, telHref } from '../profile/details'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -59,7 +59,7 @@ function useMinuteClock(running: boolean) {
 }
 
 function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: () => void; onNewGroup: (person: Person) => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { conversationId } = useParams()
   const me = useMe().data!
@@ -99,7 +99,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   }
 
   if (!person) return <p className="dialog-text">{t('common.loading')}</p>
-  const role = person.department?.trim()
+  const role = departmentLabel(person.department, i18n.language)
   const phone = inactive ? null : person.phone
   return (
     <>
