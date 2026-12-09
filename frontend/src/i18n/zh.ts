@@ -354,7 +354,6 @@ export const zh = {
   },
   activity: {
     title: '动态',
-    lead: '和你有关的事',
     filters: { label: '筛选动态', all: '全部', unread: '未读', mentions: '@我' },
     menu: '动态的更多操作',
     markAllRead: '全部标为已读',

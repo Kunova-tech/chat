@@ -6,6 +6,11 @@ import { emojiSrc, splitEmoji } from './emojiImage'
  * 没有图、或者图片打不开（断网），就用文字。alt 是表情本身：读屏念得出来，复制的时候也是表情。
  */
 export function Emoji({ emoji, className }: { emoji: string; className?: string }) {
+  // 换了表情就换一个新的图片元素：同一个 <img> 改 src 时，懒加载的图在弹窗里可能一直显示旧的那张，加载状态也会留着上一个的
+  return <EmojiImage key={emoji} emoji={emoji} className={className} />
+}
+
+function EmojiImage({ emoji, className }: { emoji: string; className?: string }) {
   const src = emojiSrc(emoji)
   const [state, setState] = useState<'loading' | 'ready' | 'broken'>('loading')
   if (!src || state === 'broken') return <span className={className}>{emoji}</span>
