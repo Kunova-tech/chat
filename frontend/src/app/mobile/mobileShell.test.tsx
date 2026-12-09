@@ -186,7 +186,7 @@ describe('me drawer', () => {
     return screen.findByRole('dialog', { name: '我的菜单' })
   }
 
-  it('drawerHasNameCardNotificationsSettingsAndSignOutOnly', async () => {
+  it('drawerHasNameCardSettingsAndSignOutOnly', async () => {
     stubViewport(true)
     renderAt('/chat', backend({ me: me({ role: 'superadmin' }) }))
     const drawer = await openDrawer()
@@ -194,8 +194,9 @@ describe('me drawer', () => {
     expect(card).toHaveAttribute('href', '/profile')
     expect(card).toHaveTextContent('Ana')
     expect(card).toHaveTextContent('ana@kunzz.example')
-    expect(within(drawer).getByRole('link', { name: '通知' })).toHaveAttribute('href', '/settings/notifications')
-    expect(within(drawer).getByRole('link', { name: '免打扰' })).toHaveAttribute('href', '/settings/quiet')
+    // 通知、免打扰在「设置」（更多）里，抽屉里不重复
+    expect(within(drawer).queryByRole('link', { name: '通知' })).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('link', { name: '免打扰' })).not.toBeInTheDocument()
     expect(within(drawer).getByRole('link', { name: '设置' })).toHaveAttribute('href', '/more')
     expect(within(drawer).getByRole('button', { name: '退出登录' })).toBeInTheDocument()
     // 深浅色、语言、管理后台只在「更多」里

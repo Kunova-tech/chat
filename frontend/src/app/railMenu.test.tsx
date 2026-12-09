@@ -5,7 +5,7 @@ import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
-// 电脑版左边栏最下面的头像菜单：名片、通知、免打扰、深浅色三选一、语言、关于、退出登录
+// 电脑版左边栏最下面的头像菜单：名片、设置、深浅色三选一、语言、退出登录
 
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
@@ -64,9 +64,9 @@ describe('rail avatar menu', () => {
     const card = within(menu).getByRole('menuitem', { name: '个人资料' })
     expect(card).toHaveTextContent('Ana')
     expect(card).toHaveTextContent('ana@kunzz.example')
-    expect(within(menu).getByRole('menuitem', { name: '通知' })).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: '免打扰' })).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: '关于' })).toBeInTheDocument()
+    // 通知、免打扰、关于只有一个入口「设置」
+    expect(within(menu).getByRole('menuitem', { name: '设置' })).toBeInTheDocument()
+    for (const name of ['通知', '免打扰', '关于']) expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
     expect(within(menu).getAllByRole('menuitemradio').map((r) => r.textContent)).toEqual([
       '跟随系统',
       '深色',
@@ -79,17 +79,11 @@ describe('rail avatar menu', () => {
     expect(within(menu).getByRole('menuitem', { name: '退出登录' })).toHaveClass('is-danger')
   })
 
-  it('nameCardGoesToProfileAndSettingsItemsToTheirPages', async () => {
+  it('nameCardGoesToProfileAndSettingsToTheSettingsPage', async () => {
     const { router } = renderAt('/chat', backend())
     let { menu } = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '通知' }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
-    ;({ menu } = await openMenu())
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '免打扰' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/quiet'))
-    ;({ menu } = await openMenu())
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '关于' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
     ;({ menu } = await openMenu())
     fireEvent.click(within(menu).getByRole('menuitem', { name: '个人资料' }))
     await waitFor(() => expect(router.state.location.hash).toBe(''))
@@ -139,12 +133,12 @@ describe('rail avatar menu', () => {
 
   it('adminItemOnlyForAdminsAndGoesToAdmin', async () => {
     const { router } = renderAt('/chat', backend(me({ role: 'superadmin' })))
-    // 竖栏上不再有管理后台的链接，它在头像菜单里（免打扰后面）
+    // 竖栏上不再有管理后台的链接，它在头像菜单里（设置后面）
     await screen.findByRole('button', { name: '打开我的菜单' })
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
     const { menu } = await openMenu()
     const names = within(menu).getAllByRole('menuitem').map((i) => i.getAttribute('aria-label') ?? i.textContent)
-    expect(names.slice(0, 4)).toEqual(['个人资料', '通知', '免打扰', '管理后台'])
+    expect(names.slice(0, 3)).toEqual(['个人资料', '设置', '管理后台'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理后台' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })

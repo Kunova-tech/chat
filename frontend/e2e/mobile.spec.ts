@@ -125,12 +125,12 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   await page.getByRole('link', { name: '返回' }).click()
   await expect(page).toHaveURL(/\/more$/)
 
-  // 头像菜单：名片、通知、免打扰、设置、退出登录
+  // 头像菜单：名片、设置、退出登录（通知、免打扰在「更多」里）
   await page.getByRole('button', { name: '打开我的菜单' }).click()
   const drawer = page.getByRole('dialog', { name: '我的菜单' })
   await expect(drawer.getByRole('link', { name: '个人资料' })).toContainText(a.email)
-  await expect(drawer.getByRole('link', { name: '通知', exact: true })).toBeVisible()
-  await expect(drawer.getByRole('link', { name: '免打扰', exact: true })).toBeVisible()
+  await expect(drawer.getByRole('link', { name: '通知', exact: true })).toHaveCount(0)
+  await expect(drawer.getByRole('link', { name: '免打扰', exact: true })).toHaveCount(0)
   await expect(drawer.getByRole('link', { name: '设置' })).toBeVisible()
   await expect(drawer.getByRole('button', { name: 'English' })).toHaveCount(0)
 
