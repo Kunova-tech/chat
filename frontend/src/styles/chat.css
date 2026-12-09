@@ -1630,9 +1630,10 @@
 }
 
 /* 气泡下面一行小字「已编辑 · 已发送」：「已编辑」放在气泡外面，不和正文挤在一起。自己的消息靠右，别人的靠左 */
+/* 按中线对齐：「编辑于」前面有铅笔图标，按基线对齐会把后面的「已读」往下挤 */
 .msg-foot {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: flex-start;
   margin-top: 2px;
   font-size: var(--text-xs);
@@ -1652,7 +1653,11 @@
   margin: 0 6px;
 }
 
+/* 「✎ 编辑于 09:18」：小铅笔加编辑时间，一行不换 */
 .msg-edited {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 0;
   border: 0;
   background: none;
@@ -1663,8 +1668,17 @@
   cursor: pointer;
 }
 
-/* 是个按钮（点了看编辑记录）：鼠标移上去加下划线，看得出能点 */
+.msg-edited svg {
+  flex: none;
+  opacity: 0.8;
+}
+
+/* 是个按钮（点了看编辑记录）：鼠标移上去文字加下划线、颜色深一点，看得出能点 */
 .msg-edited:hover {
+  color: color-mix(in srgb, var(--slate) 60%, var(--mist));
+}
+
+.msg-edited:hover time {
   text-decoration: underline;
 }
 

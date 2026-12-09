@@ -60,7 +60,7 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   const replyA = messageRow(a.page, '收到，今晚看')
   await expect(replyA.locator('.quote')).toContainText('发布前请看一下', WITHIN_ONE_SECOND)
 
-  // 4. 陈晨编辑（在底部输入框里改）：王芳 1 秒内看到新内容和「已编辑」，引用里的内容也跟着变；点「已编辑」看得到改之前的
+  // 4. 陈晨编辑（在底部输入框里改）：王芳 1 秒内看到新内容和「编辑于 …」，引用里的内容也跟着变；点它看得到改之前的
   await rowA.hover()
   await rowA.getByRole('button', { name: '更多' }).click()
   await a.page.getByRole('menuitem', { name: '编辑' }).click()
