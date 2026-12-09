@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubViewport } from '../test/media'
 import type { JoinInfo } from '../api/types'
@@ -13,6 +15,15 @@ vi.mock('../native/bridge', () => ({ native: shell, isNativeApp: false }))
 
 import { useCallStore } from './callStore'
 import { CallView } from './CallView'
+
+// 顶上的会话名要用缓存里的「我」和聊天列表：先放好，不去请求服务器
+function render(ui: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  client.setQueryData(['me'], { id: 'me', displayName: 'Me' })
+  client.setQueryData(['chats'], [{ id: 'c1', type: 'group', name: '项目组', teamId: null, memberIds: ['me', 'u2'] }])
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return rtlRender(ui, { wrapper })
+}
 
 const track = () => ({ attach: vi.fn((el: HTMLMediaElement) => el), detach: vi.fn() })
 const person = (userId: string, over: Partial<CallParticipant> = {}): CallParticipant => ({
@@ -83,6 +94,18 @@ describe('CallView', () => {
     expect(container.querySelector('[data-state]')?.getAttribute('data-state')).toBe('connected')
     expect(container.querySelector('.call-main [data-user="u2"]')).toBeTruthy()
     expect(container.querySelector('.call-pip [data-user="me"]')).toBeTruthy()
+  })
+
+  // 2026-12 改版草图：顶上会话名和「几人在会里」，三人以上自己在右下角小画面，名字旁边有麦克风状态
+  it('three or more: the chat name and head count on top, others in the grid, me in the corner, mic state by the name', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2', { micOn: false }), person('u3', { micOn: true })])
+    const { container } = render(<CallView />)
+    expect(container.querySelector('.call-top-name')).toHaveTextContent('项目组')
+    expect(container.querySelector('.call-top-status')).toHaveTextContent('3 people in the call')
+    expect(container.querySelector('.call-pip [data-user="me"]')).toBeTruthy()
+    expect(container.querySelectorAll('.call-grid > [data-user]').length).toBe(2)
+    expect(container.querySelector('[data-user="u2"] .call-tile-mic.is-off')).toBeTruthy()
+    expect(container.querySelector('[data-user="u3"] .call-tile-mic.is-off')).toBeNull()
   })
 
   it('shows at most 9 video tiles, the rest only as avatars', () => {

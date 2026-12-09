@@ -1,12 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { JoinInfo } from '../api/types'
+import type { Conversation } from '../api/types'
 import { usePeople } from '../api/users'
+import { useMe } from '../api/account'
+import { conversationTitle, usePeopleMap } from '../chat/names'
+import { departmentLabel } from '../profile/details'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { errorMessage } from '../lib/errors'
 import { isNativeApp, native } from '../native/bridge'
 import { Avatar } from '../ui/Avatar'
 import {
+  LayoutGridIcon,
   MaximizeIcon,
   MicIcon,
   MicOffIcon,
@@ -49,7 +55,9 @@ export function CallView() {
   return <ActiveCall key={current.joinInfo.callId} joinInfo={current.joinInfo} minimized={current.minimized} />
 }
 
-/** 排画面：有人共享屏幕时屏幕占主位置；一对一是对方大、自己小；其余是网格 */
+/**
+ * 排画面：有人共享屏幕时屏幕占主位置；一对一是对方大、自己小；三人以上是别人的网格，自己是右下角的小画面（2026-12 改版草图）
+ */
 function arrange(people: CallParticipant[]) {
   const sharer = people.find((p) => p.screenTrack)
   if (sharer) return { screen: sharer, main: undefined, pip: undefined, grid: people }
@@ -57,7 +65,24 @@ function arrange(people: CallParticipant[]) {
     const other = people.find((p) => !p.isLocal) ?? people[1]
     return { screen: undefined, main: other, pip: people.find((p) => p !== other), grid: [] }
   }
+  const me = people.find((p) => p.isLocal)
+  if (people.length >= 3 && me) return { screen: undefined, main: undefined, pip: me, grid: people.filter((p) => p !== me) }
   return { screen: undefined, main: undefined, pip: undefined, grid: people }
+}
+
+/** 通话所在会话的名字（顶上那行）：从已经拉过的会话列表里找，找不到就不写 */
+function useCallTitle(conversationId: string) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const me = useMe().data
+  const lists = [
+    ...client.getQueriesData<Conversation[]>({ queryKey: ['chats'] }),
+    ...client.getQueriesData<Conversation[]>({ queryKey: ['teams'] }),
+  ]
+  const conversation = lists.flatMap(([, data]) => (Array.isArray(data) ? data : [])).find((c) => c?.id === conversationId)
+  const members = usePeopleMap(conversation?.teamId ?? null)
+  if (!conversation || !me) return ''
+  return conversationTitle(conversation, members, me.id, t)
 }
 
 /** 哪些人的视频能显示：按顺序最多 9 个 */
@@ -94,6 +119,9 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   const elapsed = useElapsed(room.state === 'connected')
   const people = usePeople(room.participants.map((p) => p.userId)).data
   const photos = new Map((people ?? []).map((p) => [p.id, p.avatarUrl]))
+  const { i18n } = useTranslation()
+  const depts = new Map((people ?? []).map((p) => [p.id, departmentLabel(p.department, i18n.language)]))
+  const title = useCallTitle(joinInfo.conversationId)
   const setMinimized = useCallStore((s) => s.setMinimized)
   const [retryError, setRetryError] = useState<unknown>(null)
 
@@ -152,7 +180,14 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   const layout = arrange(room.participants)
   const videos = videoAllowed(room.participants)
   const tile = (p: CallParticipant, className = '') => (
-    <PersonTile key={p.userId} person={p} showVideo={videos.has(p.userId)} photo={photos.get(p.userId)} className={className} />
+    <PersonTile
+      key={p.userId}
+      person={p}
+      showVideo={videos.has(p.userId)}
+      photo={photos.get(p.userId)}
+      dept={depts.get(p.userId) || undefined}
+      className={className}
+    />
   )
 
   if (minimized) {
@@ -197,7 +232,20 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   return (
     <section className="call-view is-full" data-state={room.state} aria-label={t('calls.inCall')}>
       <header className="call-top">
-        <span className="call-top-status">{status}</span>
+        {/* 左边：会话名，下面「12:48 · 5 人在会里」；右边网格小标签 */}
+        <div className="call-top-title">
+          {title && <span className="call-top-name name-clip">{title}</span>}
+          <span className="call-top-status">
+            {status}
+            {room.participants.length > 1 && ` · ${t('calls.peopleIn', { count: room.participants.length })}`}
+          </span>
+        </div>
+        {!phone && room.participants.length >= 3 && !layout.screen && (
+          <span className="call-top-chip">
+            <LayoutGridIcon width={14} height={14} aria-hidden="true" />
+            {t('calls.gridView')}
+          </span>
+        )}
         {/* 手机上缩小在右上角；电脑上放到下面一排，不挨着窗口右上角的最小化 / 关闭 */}
         {phone && (
           <button type="button" className="icon-button" title={t('calls.minimize')} aria-label={t('calls.minimize')} onClick={minimize}>
@@ -206,7 +254,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         )}
       </header>
 
-      <div className={`call-stage${layout.grid.length > 0 && !layout.screen ? ` call-grid call-grid-${gridSize(layout.grid.length)}` : ''}`}>
+      <div className={`call-stage${layout.grid.length > 0 && !layout.screen ? ` call-grid call-grid-${gridSize(layout.grid.length)}${layout.pip ? ' has-self' : ''}` : ''}`}>
         {layout.screen && (
           <>
             <div className="call-main">
@@ -417,10 +465,12 @@ function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean
   )
 }
 
-function PersonTile({ person: p, showVideo, photo, className }: {
+function PersonTile({ person: p, showVideo, photo, dept, className }: {
   person: CallParticipant
   showVideo: boolean
   photo?: string | null
+  /** 名字后面的部门（草图：「陈予 产品」） */
+  dept?: string
   className?: string
 }) {
   const { t } = useTranslation()
@@ -435,8 +485,14 @@ function PersonTile({ person: p, showVideo, photo, className }: {
           <Avatar name={p.name} seed={p.userId} size={72} src={photo} />
         </span>
       )}
-      <span className="call-tile-name name-clip" title={name}>
-        {name}
+      <span className="call-tile-name" title={name}>
+        {p.micOn !== undefined && (
+          <span className={`call-tile-mic${p.micOn ? '' : ' is-off'}`} aria-label={p.micOn ? undefined : t('calls.muted')}>
+            {p.micOn ? <MicIcon width={13} height={13} aria-hidden="true" /> : <MicOffIcon width={13} height={13} aria-hidden="true" />}
+          </span>
+        )}
+        <span className="name-clip">{name}</span>
+        {dept && !p.isLocal && <span className="call-tile-dept">{dept}</span>}
       </span>
     </div>
   )

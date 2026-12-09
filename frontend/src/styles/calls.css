@@ -636,3 +636,123 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-pop);
 }
+
+/* ---- 通话界面（2026-12 改版草图 FlowCall）：顶上会话名和「几人在会里」，名字小标签带麦克风和部门，
+ * 三人以上时自己是右下角的小画面，下面一排按钮放在一个毛玻璃长条里 ---- */
+.call-top-title {
+  display: grid;
+  min-width: 0;
+}
+
+.call-top-name {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.call-top-status {
+  font-size: var(--text-xs);
+}
+
+.call-top-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: #c7ccd8;
+  font-size: var(--text-xs);
+}
+
+.call-tile.is-speaking {
+  outline-color: #8b6cf6;
+  box-shadow: 0 0 0 1px #8b6cf6, 0 0 24px rgb(139 108 246 / 0.35);
+}
+
+.call-tile-avatar .avatar {
+  width: 96px !important;
+  height: 96px !important;
+  font-size: 34px;
+}
+
+.call-tile-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(8 12 28 / 0.55);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-weight: 650;
+}
+
+.call-tile-mic {
+  display: grid;
+  flex: none;
+  color: #c7ccd8;
+}
+
+.call-tile-mic.is-off {
+  color: #f0718a;
+}
+
+.call-tile-dept {
+  flex: none;
+  color: #a9b1c6;
+  font-weight: 500;
+}
+
+/* 三人以上：自己的小画面浮在网格右下角，横的 */
+.call-grid.has-self ~ .call-pip,
+.call-stage.has-self .call-pip {
+  right: 28px;
+  bottom: 16px;
+  width: clamp(140px, 16%, 220px);
+  aspect-ratio: 4 / 3;
+}
+
+.call-controls {
+  justify-self: center;
+  gap: 8px;
+  margin: 6px 16px 4px;
+  padding: 12px 18px 10px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.05);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+.call-control {
+  width: 48px;
+  height: 48px;
+}
+
+/* 挂断：宽一点的红色胶囊，和别的按钮隔开 */
+.call-control-item:last-child {
+  margin-left: 10px;
+  padding-left: 18px;
+  border-left: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.call-control.is-danger {
+  width: 72px;
+  border-radius: 999px;
+}
+
+@media (max-width: 760px) {
+  .call-controls {
+    margin-inline: 8px;
+    padding-inline: 10px;
+  }
+
+  .call-control-item:last-child {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}

@@ -33,6 +33,8 @@ export interface CallParticipant {
   /** 共享的屏幕 */
   screenTrack?: MediaTrackHandle
   isLocal: boolean
+  /** 麦克风开着（名字旁边的小麦克风图标）；不知道时是 undefined */
+  micOn?: boolean
 }
 
 /** 电脑上可以换的声音设备：麦克风、声音从哪里出来 */
@@ -154,7 +156,9 @@ const CHANGES = [
 function toParticipant(p: Participant, isLocal: boolean): CallParticipant {
   const camera = p.getTrackPublication(Track.Source.Camera)
   const screen = p.getTrackPublication(Track.Source.ScreenShare)
+  const mic = p.getTrackPublication?.(Track.Source.Microphone)
   return {
+    micOn: mic ? !mic.isMuted : p.isMicrophoneEnabled,
     userId: p.identity,
     name: p.name || p.identity,
     speaking: p.isSpeaking,
