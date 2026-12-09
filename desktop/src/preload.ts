@@ -63,10 +63,14 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   stopRinging: () => ipcRenderer.send('ringing:stop'),
   /** 截图：网页里点剪刀时调，外壳直接盖全屏框选（不弹「选择要共享的内容」） */
   startSnip: () => ipcRenderer.send('snip:start'),
-  /** 框选后点了「发到聊天」：外壳把 PNG 交给网页。返回取消监听的函数 */
-  onSnipShot: (callback: (png: Uint8Array) => void) => {
-    const listener = (_event: IpcRendererEvent, png: unknown) => {
-      if (png instanceof Uint8Array) callback(png)
+  /**
+   * 框选后点了「发到聊天」（或从剪刀开始的点了「完成」）：外壳把 PNG 交给网页。
+   * annotated：在框选窗口里已经标注好了，直接放进输入框。返回取消监听的函数
+   */
+  onSnipShot: (callback: (png: Uint8Array, info: { annotated: boolean }) => void) => {
+    const listener = (_event: IpcRendererEvent, png: unknown, info: unknown) => {
+      const annotated = typeof info === 'object' && info !== null && (info as { annotated?: unknown }).annotated === true
+      if (png instanceof Uint8Array) callback(png, { annotated })
     }
     ipcRenderer.on('snip:shot', listener)
     return () => ipcRenderer.removeListener('snip:shot', listener)

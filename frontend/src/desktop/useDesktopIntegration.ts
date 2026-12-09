@@ -46,12 +46,12 @@ export function useDesktopIntegration(teams: Team[]) {
     })
   }, [navigate])
 
-  // 桌面版框选截图后点了「发到聊天」：交给当前会话的输入框（在截图编辑器里打开）。没开着会话就先去聊天页（会打开上次的聊天）
+  // 桌面版框选截图后点了「发到聊天」：交给当前会话的输入框（标注好的直接放进附件，旧外壳的在截图编辑器里打开）。没开着会话就先去聊天页（会打开上次的聊天）
   useEffect(() => {
     if (!desktop?.onSnipShot) return
-    return desktop.onSnipShot((png) => {
+    return desktop.onSnipShot((png, info) => {
       const file = new File([png.slice()], screenshotName(t('snip.filePrefix')), { type: 'image/png' })
-      usePendingShot.getState().put(file)
+      usePendingShot.getState().put(file, info?.annotated === true)
       if (!/\/c\/[^/]+$/.test(path.current)) navigate('/chat')
     })
   }, [navigate, t])

@@ -1418,9 +1418,30 @@
   box-shadow: inset 3px 0 0 var(--violet);
 }
 
-/* 「已编辑」小字跟在正文最后一行后面；不用全角括号（括号自带半个字的空白，看着和正文断开），整段不拆行，放不下就整体换到下一行 */
+/* 气泡下面一行小字「已编辑 · 已发送」：「已编辑」放在气泡外面，不和正文挤在一起。自己的消息靠右，别人的靠左 */
+.msg-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+
+.msg.is-mine .msg-foot {
+  justify-content: flex-end;
+}
+
+.msg-foot .msg-receipt {
+  margin: 0;
+}
+
+.msg-foot .msg-receipt::before {
+  content: '·';
+  margin: 0 6px;
+}
+
 .msg-edited {
-  margin-left: 6px;
   padding: 0;
   border: 0;
   background: none;
