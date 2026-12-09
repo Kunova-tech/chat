@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.team.Role;
 import app.chat.team.TeamEvents.MemberJoined;
 import app.chat.team.TeamEvents.MemberRemoved;
 import app.chat.team.TeamEvents.TeamChanged;
@@ -27,7 +28,7 @@ class TeamEventsListener {
 
     @EventListener
     void on(MemberJoined event) {
-        conversations.memberJoined(event.teamId(), event.userId());
+        conversations.memberJoined(event.teamId(), event.userId(), event.role() == Role.ADMIN);
         // 先加进默认频道再写提示，新人自己也看得到；建团队时一起加的人不写
         if (!event.onCreate()) {
             messages.postMemberLine(event.teamId(), event.userId(), "member_joined");

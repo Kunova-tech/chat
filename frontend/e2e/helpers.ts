@@ -112,17 +112,30 @@ export async function adminCreatesTeam(
   const admin = await devAdmin()
   try {
     const team = await admin.post<{ id: string }>('/api/teams', { name, memberIds, leaderIds })
+    await addToGeneral(admin, team.id, memberIds)
     return team.id
   } finally {
     await admin.dispose()
   }
 }
 
-/** 管理员把人加进已有的团队（作为普通成员，自动进默认频道） */
+/**
+ * 默认频道只自动放负责人：建团队的管理员（自动是负责人）像负责人那样把成员拉进默认频道，
+ * 测试里大家照旧在「综合」里聊。要测「普通成员不自动进综合」的测试自己用接口建团队
+ */
+async function addToGeneral(admin: Awaited<ReturnType<typeof devAdmin>>, teamId: string, userIds: string[]) {
+  if (userIds.length === 0) return
+  const channels = await admin.get<{ id: string; isDefault: boolean }[]>(`/api/teams/${teamId}/conversations`)
+  const general = channels.find((c) => c.isDefault)
+  if (general) await admin.post(`/api/conversations/${general.id}/members`, { userIds })
+}
+
+/** 管理员把人加进已有的团队（作为普通成员），再拉进默认频道 */
 export async function adminAddsTeamMembers(teamId: string, userIds: string[]) {
   const admin = await devAdmin()
   try {
     await admin.post(`/api/teams/${teamId}/members`, { userIds, role: 'member' })
+    await addToGeneral(admin, teamId, userIds)
   } finally {
     await admin.dispose()
   }

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../api/account'
 import { useAddChannelMembers, useCreateChannel } from '../api/conversations'
-import { useMembers, useTeams } from '../api/teams'
+import { useMembers } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { useColleagues } from '../api/users'
 import { fieldError } from '../lib/errors'
@@ -15,7 +15,6 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { CheckIcon } from '../ui/icons'
 import { savePicture, useIconChooser } from './iconChooser'
-import { canCreateChannel } from './listRules'
 
 interface DialogProps {
   teamId: string
@@ -26,16 +25,9 @@ interface DialogProps {
 /** 一次最多拉多少人，和服务器一样 */
 const MAX_PICK = 50
 
-/** 我在这个团队里是不是负责人（或者在团队里的公司管理员）：只有他们能把不在团队的同事拉进频道 */
-function useIsLeader(teamId: string) {
-  const me = useMe().data
-  const team = useTeams().data?.find((x) => x.id === teamId)
-  return !!team && canCreateChannel(team, me?.role)
-}
-
 /**
  * 新建频道（像 Teams）：先填名字、说明，点「下一步」选人。每个频道各自拉人，
- * 选的人不在团队里就一起加进团队（只有负责人能建频道，所以能从全公司选）
+ * 只能选团队里的人（进团队在管理后台的团队页）
  */
 export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
   const { t } = useTranslation()
@@ -102,7 +94,7 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
         }
       >
         <p className="dialog-text">{t('chat.pickChannelPeopleLead')}</p>
-        <TeamPeoplePicker teamId={teamId} wide exclude={[]} picked={picked} onChange={setPicked} />
+        <TeamPeoplePicker teamId={teamId} exclude={[]} picked={picked} onChange={setPicked} />
         <ErrorNotice error={create.error} />
       </Dialog>
     )
@@ -238,12 +230,10 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
 }
 
 /**
- * 往频道里拉人。负责人能拉全公司的同事（不在团队的一起进团队）；后来不是负责人的频道建立人只能拉团队里的人。
- * 默认频道是团队全员，在那里拉人就是拉进团队。小群加人用 NewChatDialog 里的 AddToGroupDialog
+ * 往频道里拉人（默认频道也一样）：只能拉团队里的人，进团队在管理后台的团队页。小群加人用 NewChatDialog 里的 AddToGroupDialog
  */
 export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProps & { conversation: Conversation }) {
   const { t } = useTranslation()
-  const leader = useIsLeader(teamId)
   const [picked, setPicked] = useState<string[]>([])
   const addMembers = useAddChannelMembers(conversation.id)
 
@@ -269,17 +259,10 @@ export function PeopleDialog({ teamId, open, onClose, conversation }: DialogProp
         </>
       }
     >
-      <p className="dialog-text">
-        {conversation.isDefault
-          ? t('chat.addPeopleDefaultLead', { name: conversation.name ?? '' })
-          : leader
-            ? t('chat.addPeopleLead')
-            : t('chat.addPeopleTeamLead')}
-      </p>
+      <p className="dialog-text">{t('chat.addPeopleTeamLead')}</p>
       {open && (
         <TeamPeoplePicker
           teamId={teamId}
-          wide={leader}
           exclude={conversation.memberIds}
           picked={picked}
           onChange={setPicked}

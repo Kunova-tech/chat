@@ -17,7 +17,6 @@ import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
 import app.chat.team.TeamMembership;
-import app.chat.team.TeamRoster;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,14 +50,11 @@ class ConversationService implements ChannelPosting {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final MessageAttachments attachments;
-    private final TeamRoster roster;
 
     ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher,
-                        UserDirectory users, ApplicationEventPublisher events, MessageAttachments attachments,
-                        TeamRoster roster) {
+                        UserDirectory users, ApplicationEventPublisher events, MessageAttachments attachments) {
         this.conversations = conversations;
         this.teams = teams;
-        this.roster = roster;
         this.pusher = pusher;
         this.users = users;
         this.events = events;
@@ -302,8 +298,8 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 建频道（团队的负责人，或者自己也在这个团队里的公司管理员；普通成员 403）。
-     * 标准频道：团队全员都进来（之后新进团队的人也自动进来）。私密频道：自己加上 memberIds 里的人；
-     * 不在团队里的在职同事一起加进团队（建频道的人本来就是负责人，见 {@link #bringIntoTeam}）。
+     * 标准频道：团队全员都进来（之后新进团队的人也自动进来）。私密频道：自己加上 memberIds 里的人，
+     * 只能是团队里的人（不然 400 not_team_member，进团队在管理后台）。
      * 页面上建的都是私密频道，标准频道只剩默认频道。
      */
     @Transactional
@@ -336,8 +332,7 @@ class ConversationService implements ChannelPosting {
         if (cleanIcon != null) {
             conversations.setTopicIcon(id, cleanIcon);
         }
-        // 先建频道再拉进团队：进团队时只自动进标准频道，这个私密频道下面自己加
-        bringIntoTeam(teamId, userId, everyone);
+        requireTeamMembers(teamId, everyone);
         everyone.forEach(member -> conversations.addMember(id, teamId, member));
         announceAdded(id, everyone);
         return get(id, userId);
@@ -619,8 +614,8 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 拉人进小群或频道。小群里谁都能拉（在职同事就行）。频道只有能管它的人（{@link #canManageChannel}）：
-     * 不在团队的在职同事一起加进团队（{@link #bringIntoTeam}）。默认频道是团队全员，在这里加人就是加进团队；
+     * 拉人进小群或频道。小群里谁都能拉（在职同事就行）。频道（默认频道也一样）只有能管它的人（{@link #canManageChannel}），
+     * 只能拉团队里的人（不然 400 not_team_member，进团队在管理后台）。
      * 别的标准频道（页面上已经建不出来）本来就是团队全员，不能单独加人。
      */
     @Transactional
@@ -647,8 +642,7 @@ class ConversationService implements ChannelPosting {
                 requireStandardUntouched(row);
             }
             requireChannelManager(row, userId);
-            // 进了团队就自动在默认频道里，下面再加一次什么都不做
-            bringIntoTeam(row.teamId(), userId, wanted);
+            requireTeamMembers(row.teamId(), wanted);
         }
         var added = wanted.stream()
             .filter(member -> conversations.addMember(conversationId, row.teamId(), member))
@@ -736,10 +730,21 @@ class ConversationService implements ChannelPosting {
     }
 
     /** 新成员（负责人也一样）自动进所有标准频道（含默认频道）；私密频道要有人拉。 */
-    void memberJoined(UUID teamId, UUID userId) {
+    void memberJoined(UUID teamId, UUID userId, boolean leader) {
         // 先告诉团队里的人团队变了（他的左栏出现这个团队，别人的成员名单里多了他），再推频道
         teamChanged(teamId, teams.memberIds(teamId));
+        // 默认频道（和它的话题）只自动放负责人，别的人由负责人在频道里拉；老的标准频道还是团队全员
+        var skip = new java.util.HashSet<UUID>();
+        if (!leader) {
+            conversations.defaultChannel(teamId).ifPresent(general -> {
+                skip.add(general);
+                skip.addAll(conversations.topicIds(general));
+            });
+        }
         for (var channel : conversations.standardChannels(teamId)) {
+            if (skip.contains(channel)) {
+                continue;
+            }
             if (conversations.addMember(channel, teamId, userId)) {
                 announceAdded(channel, List.of(userId));
                 announceMembers(channel, List.of(userId));
@@ -893,20 +898,12 @@ class ConversationService implements ChannelPosting {
             new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found"));
     }
 
-    /**
-     * 频道里拉了不在团队的人：只有负责人（含在团队里的公司管理员）能把他们一起带进团队，
-     * 别的人（比如后来被降成成员的频道建立人）只能拉团队里已有的人，不然 400 not_team_member。
-     */
-    private void bringIntoTeam(UUID teamId, UUID userId, Collection<UUID> userIds) {
+    /** 频道里只能拉团队里的人（进团队只在管理后台的团队页），有不在团队的 400 not_team_member。 */
+    private void requireTeamMembers(UUID teamId, Collection<UUID> userIds) {
         var members = new java.util.HashSet<>(teams.memberIds(teamId));
-        var outsiders = userIds.stream().filter(id -> !members.contains(id)).toList();
-        if (outsiders.isEmpty()) {
-            return;
-        }
-        if (!isLeader(teamId, userId)) {
+        if (!members.containsAll(userIds)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_team_member", "Everyone must be in the team");
         }
-        roster.addFromChannel(teamId, userId, outsiders);
     }
 
     static ApiException notMember() {

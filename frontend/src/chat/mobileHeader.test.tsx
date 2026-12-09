@@ -407,12 +407,11 @@ describe('conversation header on the phone', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理频道' }))
     expect(await screen.findByRole('heading', { level: 1, name: '管理「综合」' })).toBeInTheDocument()
     expect(screen.getByText(/在这里移除只是移出这个频道，人还在团队里/)).toBeInTheDocument()
-    // 「添加成员」列出团队里还不在这个频道的人（李娜）；团队外的同事（赵六）搜的时候才列
+    // 「添加成员」只列团队里还不在这个频道的人（李娜）；团队外的同事（赵六）搜也不列
     const add = screen.getByRole('region', { name: '添加成员' })
     expect(await within(add).findByRole('button', { name: '把 李娜 加进频道' })).toBeInTheDocument()
-    expect(within(add).queryByText('赵六')).not.toBeInTheDocument()
     fireEvent.change(within(add).getByRole('searchbox'), { target: { value: '赵' } })
-    expect(await within(add).findByRole('button', { name: '把 赵六 加进团队' })).toBeInTheDocument()
+    expect(within(add).queryByText('赵六')).not.toBeInTheDocument()
     // 默认频道删不了：页面最下面没有「删除频道」
     expect(screen.queryByRole('button', { name: '删除频道' })).not.toBeInTheDocument()
     // 移除只移出频道：不用确认，直接移
