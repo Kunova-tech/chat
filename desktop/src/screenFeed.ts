@@ -71,8 +71,11 @@ export class ScreenFeed {
     if (win && !win.isDestroyed()) win.destroy()
   }
 
-  /** 这块屏现在的画面；还没开好、超时就是 null（用 desktopCapturer） */
-  grab(display: Electron.Display, timeout = 250): Promise<Shot | null> {
+  /**
+   * 这块屏现在的画面；还没开好、超时就是 null（用 desktopCapturer）。
+   * after（Date.now() 的毫秒）：要这个时刻以后才来的一帧（刚关掉的截图窗口还在之前的画面里）
+   */
+  grab(display: Electron.Display, after = 0, timeout = 500): Promise<Shot | null> {
     const win = this.win
     if (!win || win.isDestroyed() || !this.live.has(display.id)) return Promise.resolve(null)
     const request = this.nextRequest++
@@ -85,7 +88,7 @@ export class ScreenFeed {
         clearTimeout(timer)
         resolve(shot)
       })
-      win.webContents.send('feed:grab', { request, key: display.id })
+      win.webContents.send('feed:grab', { request, key: display.id, after })
     })
   }
 

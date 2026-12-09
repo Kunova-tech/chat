@@ -43,6 +43,11 @@ npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=
 - 卸载（`installer/uninstall.nsh`）会删掉启动项和 `chatapp://` 协议；用户数据（`%APPDATA%\chat-desktop`）留着。
   自动更新时也会先跑旧版的卸载程序，那时不删（`${isUpdated}`），不然一更新开机自启就没了。
 
+## 版本号
+
+按 `docs/runbook.md`「安装包的版本号怎么定」（大版本.功能.修复，2026-12-09 定的）：加了新功能升第二段，修问题、提速升第三段。
+0.1.7–0.1.15 是定规则之前发的，都只升了第三段，不改。
+
 ## 在本机测自动更新
 
 不用服务器：打两个版本，用 Python 起一个静态服务器假装是更新服务器。
@@ -65,7 +70,7 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
    同时跑 `dist/windows.exe` 列出屏幕上看得见的窗口位置（约 0.1 秒，1.5 秒超时就当没有），换成 DIP（`screen.screenToDipRect`）、
    剪到这块屏上，交给框选窗口：鼠标停在哪个窗口上就高亮它，单击选中（最后一项是整块屏）。
    画面先从 `src/screenFeed.ts` 取：截图快捷键开着时，一个看不见的窗口（`assets/feed.html` / `feed.js`，预加载 `feed-preload.ts`，
-   单独的会话 `chat-screen-feed`）用 getUserMedia 一直开着每块屏的画面（最多每秒 5 帧，屏幕不变时不出新帧，空闲约 0.1% CPU），
+   单独的会话 `chat-screen-feed`）用 getUserMedia 一直开着每块屏的画面（最多每秒 10 帧，屏幕不变时不出新帧，空闲约 0.1% CPU），
    按快捷键时把最新一帧画到 canvas 上交回来（RGBA，约 60 毫秒）。画面只在内存里。屏幕变了、休眠回来、解锁、画面断了会重开；
    快捷键关掉时停掉。取不到（刚启动 1–2 秒内、出错）就用 `desktopCapturer` 现截：
    `desktopCapturer` 截一整块屏要 0.5–1 秒（刚启动后第一次 3 秒多），这段时间里框选窗口同时建好、加载好（不显示），
@@ -101,6 +106,8 @@ Electron 程序标题栏下面的内容，从子窗口和界面自动化（UI Au
 `parts`（全部）约 0.1 秒。框选窗口只等 `under` 的，显示以后 `parts` 到了用 `snip:windows` 换上：鼠标下亮着的框不变，鼠标一动按新的算。
 它没开着、不回话时还是每次现启动（等带大块的那份）。框选窗口也先建好一个藏着（页面加载好，`prepareOverlay`），
 屏幕位置、缩放变了就现建。`CHAT_DESKTOP_DEBUG=1` 时打印按快捷键后每一步的毫秒数（`snip time`），实测从按键到显示约 0.15 秒（以前 0.5 秒）。
+刚关掉截图窗口马上再按：最新一帧里可能还有它（已经压暗的那张，定格出来像闪一下，自测 5 次里 2 次），
+所以按 `snipClosedAt` 之后 60 毫秒以后来的一帧取（`grab(display, after)`，最多等 0.3 秒）。下一次用的框选窗口在显示后就建好。
 第一次运行时杀毒软件可能先扫一下这个新程序，那一次会慢（最多等 1.5 秒，超时就没有自动框窗口）。
 
 钉在桌面：选区连同标注变成一个置顶、不在任务栏的小窗口（`assets/pin.html` / `pin.js`，预加载 `pin-preload.ts`），摆在原处、原大小。

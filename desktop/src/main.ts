@@ -529,6 +529,8 @@ app.on('will-quit', () => globalShortcut.unregisterAll())
 let snipShortcut: SnipShortcut = 'off'
 let snipRegistered = false
 let snipping = false
+/** 上一个截图窗口关掉的时刻：之后马上再按，要等屏幕画面里没有它了（不然定格的是刚关掉的、已经压暗的那张，看起来闪一下） */
+let snipClosedAt = 0
 const snipFile = () => path.join(app.getPath('userData'), 'snip-shortcut')
 /** 一直开着的屏幕画面（screenFeed.ts）：按快捷键时直接取最新一帧，不用等 desktopCapturer 现截 */
 let screenFeed: ScreenFeed | null = null
@@ -651,7 +653,8 @@ async function startSnip(fromChat = false) {
       overlay.setWindows(first, first.then(() => askWindows(display, skip, 'parts')))
     } else overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
     // 先取一直开着的画面（约 30 毫秒），没有再现截（0.5–1 秒）
-    const shot = (await screenFeed?.grab(display)) ?? (await captureScreen(display, index, pixels))
+    // 关掉窗口后屏幕上真的没有它要一两帧（约 50 毫秒）
+    const shot = (await screenFeed?.grab(display, snipClosedAt + 60)) ?? (await captureScreen(display, index, pixels))
     snipMark('image')
     if (hideChat) win?.setOpacity(1)
     if (!shot) {
@@ -1108,7 +1111,7 @@ let warmOverlay: { window: BrowserWindow; key: string } | null = null
 const overlayKey = (d: Electron.Display) => `${d.id} ${d.bounds.x} ${d.bounds.y} ${d.bounds.width} ${d.bounds.height} ${d.scaleFactor}`
 
 function prepareOverlay() {
-  if (snipShortcut === 'off' || snipping || (warmOverlay && !warmOverlay.window.isDestroyed())) return
+  if (snipShortcut === 'off' || (warmOverlay && !warmOverlay.window.isDestroyed())) return
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   warmOverlay = { window: createOverlayWindow(display.bounds), key: overlayKey(display) }
 }
@@ -1171,13 +1174,14 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     if (done) return
     done = true
     snipping = false
+    snipClosedAt = Date.now()
     ipcMain.removeListener('snip:ready', onReady)
     ipcMain.removeListener('snip:drawn', onDrawn)
     ipcMain.removeListener('snip:finish', onFinish)
     ipcMain.removeListener('snip:cancel', onCancel)
     if (!overlay.isDestroyed()) overlay.close()
-    // 下一次用的先建好
-    setTimeout(prepareOverlay, 500)
+    // 下一次用的先建好（多半显示时已经建好了）
+    setTimeout(prepareOverlay, 300)
   }
   let pageReady = readyOverlays.has(overlay.webContents)
   let windows: Rect[] | null = null
@@ -1213,6 +1217,8 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   const onDrawn = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents || done) return
     snipMark('drawn, show')
+    // 下一次用的现在就建（快速来回按 Alt+A 也是现成的）
+    setTimeout(prepareOverlay, 300)
     overlay.setBounds(bounds)
     overlay.show()
     overlay.focus()
@@ -1280,4 +1286,5 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     cancel: close,
   }
 }
+
 
