@@ -330,8 +330,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     return () => window.removeEventListener('chat:focus-composer', onFocus)
   }, [c.id])
 
-  // 每一段跟着内容长高；整个输入框最多到一定高度后出现滚动条（样式里的 max-height）
-  useLayoutEffect(() => fitHeights(segRefs.current), [text])
+  // 每一段跟着内容长高；整个输入框最多到一定高度后出现滚动条（样式里的 max-height）。
+  // 夹了图片、有换行或字多到折行时「展开」：输入区占上面一整行，按钮排到下面一行（像 Teams），不再被左边的按钮挤到右边。
+  // 折行是打字时看出来的（wrapped），清空才收回，免得变宽少折一行又缩回去、来回跳
+  const [wrapped, setWrapped] = useState(false)
+  const tall = text !== '' && (wrapped || text.includes(IMAGE_MARK) || text.includes('\n'))
+  useLayoutEffect(() => fitHeights(segRefs.current), [text, tall])
 
   // 开始编辑：框里换成那条消息的内容，原来 @ 的人算选过的（正文里还留着名字的保存时照样 @）
   const namesRef = useRef({ members, t })
@@ -660,7 +664,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           />
         </Suspense>
       )}
-      <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${editingMsg ? ' is-editing' : ''}`}>
+      <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${editingMsg ? ' is-editing' : ''}${tall && !recording ? ' is-tall' : ''}`}>
         {recording && (
           <VoiceBar
             phase={voice.phase}
@@ -762,6 +766,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                     segRefs.current[i] = el
                   }}
                   rows={1}
+                  // 图片前面没字的一段（比如贴进空输入框的图上面）收成一条细缝，不白占一行；点进去或按方向键过来才撑开
+                  className={segment === '' && i < segments.length - 1 ? 'is-gap' : undefined}
                   value={segment}
                   placeholder={segments.length === 1 ? placeholder : undefined}
                   aria-label={i === 0 ? undefined : placeholder}
@@ -776,6 +782,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   aria-invalid={tooLong || undefined}
                   onChange={(e) => {
                     const value = withoutMarks(e.target.value)
+                    // 一行放不下了（scrollHeight 已经是新字的高度）就展开；从空开始打字时先收回
+                    const grew = e.target.scrollHeight > 44
+                    setWrapped((w) => grew || (w && text !== ''))
                     update([...segments.slice(0, i), value, ...segments.slice(i + 1)].join(IMAGE_MARK), start + e.target.selectionStart)
                   }}
                   onSelect={(e) => setCaret(start + e.currentTarget.selectionStart)}
@@ -784,6 +793,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   onBlur={() => query && setDismissed(query.start)}
                   onFocus={(e) => {
                     lastFocused.current = e.currentTarget
+                    fitHeights([e.currentTarget])
                     setCaret(start + e.currentTarget.selectionStart)
                     setDismissed(null)
                   }}

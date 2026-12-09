@@ -591,6 +591,30 @@
   outline: none;
 }
 
+/* 展开（夹了图片、有换行或字多）：输入区占上面一整行，回形针等按钮和发送排到下面一行 */
+.composer-box.is-tall {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+/* 一张图（最高 180px）加上下各一行字不用滚；屏幕矮时不超过四成高 */
+.composer-box.is-tall .composer-editor {
+  order: -1;
+  flex-basis: 100%;
+  max-height: min(280px, 40vh);
+}
+
+.composer-box.is-tall .composer-send {
+  margin-left: auto;
+}
+
+/* 图片前面没字的一段收成细缝（点进去才撑开） */
+.composer-box textarea.is-gap:not(:focus) {
+  height: 6px !important;
+  min-height: 0;
+  padding: 0;
+}
+
 /* 提示文字里有会话名（小群是几个长名字拼起来）：只占一行，输入框不会被撑高。Chromium 不给 textarea 的提示文字画省略号，放不下就直接截断 */
 .composer-box textarea::placeholder {
   color: var(--slate);
