@@ -60,7 +60,7 @@ class MessageLookupRepository implements MessageLookup {
 
     /** 和推送里的预览同一个规则：压掉空白，最多 140 字符。 */
     static String preview(String body) {
-        var text = body == null ? "" : body.strip().replaceAll("\\s+", " ");
+        var text = InlineImages.plain(body).strip().replaceAll("\\s+", " ");
         return text.length() > 140 ? text.substring(0, 140) + "…" : text;
     }
 }

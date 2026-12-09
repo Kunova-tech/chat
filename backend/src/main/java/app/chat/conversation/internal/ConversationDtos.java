@@ -244,7 +244,7 @@ final class ConversationDtos {
             if (row.sticker() != null) {
                 return new ReplyPreview(row.id(), row.senderId(), "", false, row.sticker());
             }
-            var text = row.body();
+            var text = InlineImages.plain(row.body()).strip();
             // 按码点切，不把表情（两个 char）从中间劈开
             var body = text.codePointCount(0, text.length()) > MAX
                 ? text.substring(0, text.offsetByCodePoints(0, MAX)) : text;

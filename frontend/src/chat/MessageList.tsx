@@ -15,6 +15,7 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon } from '../ui/icons'
 import { AttachmentList } from './Attachments'
+import { IMAGE_MARK } from './inlineImages'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
@@ -376,8 +377,8 @@ export function PendingRow({ pending: p, members }: { pending: PendingMessage; m
         <Quote conversationId={p.conversationId} replyToId={p.replyToId} preview={null} members={members} />
       )}
       {p.sticker && <StickerMessage sticker={p.sticker} interactive={false} />}
-      {p.body}
-      <AttachmentList attachments={p.attachments ?? []} />
+      {!p.body.includes(IMAGE_MARK) && p.body}
+      <AttachmentList attachments={p.attachments ?? []} body={p.body} renderText={(text) => text} />
     </Bubble>
   )
 }

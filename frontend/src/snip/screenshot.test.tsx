@@ -87,7 +87,7 @@ describe('screenshot from the composer', () => {
     await within(editor).findByRole('img', { name: '正在编辑的图片' })
     fireEvent.click(within(editor).getByRole('button', { name: '放进输入框' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '截图' })).toBeNull())
-    expect(await screen.findByText(/^截图-\d{8}-\d{6}\.png$/)).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: /^截图-\d{8}-\d{6}\.png$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^编辑 截图-/ })).toBeInTheDocument()
   })
 

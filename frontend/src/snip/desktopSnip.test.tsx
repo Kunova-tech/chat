@@ -107,7 +107,7 @@ describe('desktop app screenshot', () => {
     })
     await screen.findByRole('button', { name: '截图' })
     act(() => shoot(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { annotated: true }))
-    expect(await screen.findByText(/^截图.*.png$/)).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: /^截图.*.png$/ })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: '截图' })).toBeNull()
   })
 

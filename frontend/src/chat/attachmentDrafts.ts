@@ -44,10 +44,14 @@ const files = new Map<string, File>()
 const uploads = new Map<string, AbortController>()
 const drafts = (conversationId: string) => useAttachmentDrafts.getState().byConversation[conversationId] ?? []
 
-/** 加文件。返回没加进去的原因（太大、太多），全都加进去了返回 null */
-export function addFiles(conversationId: string, picked: Iterable<File>): 'too_large' | 'too_many' | null {
+/**
+ * 加文件，默认加在最后；at 是插在第几个草稿前面（输入框里图片插在光标处时用）。
+ * 返回没加进去的原因（太大、太多），全都加进去了返回 null
+ */
+export function addFiles(conversationId: string, picked: Iterable<File>, at?: number): 'too_large' | 'too_many' | null {
   let problem: 'too_large' | 'too_many' | null = null
   const list = [...drafts(conversationId)]
+  let insertAt = at === undefined ? list.length : Math.max(0, Math.min(at, list.length))
   for (const file of picked) {
     if (list.length >= MAX_FILES) {
       problem = 'too_many'
@@ -67,7 +71,7 @@ export function addFiles(conversationId: string, picked: Iterable<File>): 'too_l
       progress: 0,
     }
     files.set(draft.key, file)
-    list.push(draft)
+    list.splice(insertAt++, 0, draft)
   }
   useAttachmentDrafts.getState().set(conversationId, list)
   for (const d of list) if (d.status === 'uploading' && !uploads.has(d.key)) start(conversationId, d.key)
@@ -137,10 +141,14 @@ export function removeDraft(conversationId: string, key: string) {
   useAttachmentDrafts.getState().set(conversationId, list.filter((d) => d.key !== key))
 }
 
-/** 发送后清空。预览地址留给「发送中」的那条消息用，过一会儿再释放 */
-export function takeDrafts(conversationId: string): Attachment[] {
+/**
+ * 发送后清空。预览地址留给「发送中」的那条消息用，过一会儿再释放。
+ * first 选中的排在前面（夹在字中间的图片排在所有附件最前，第 n 个占位符才对得上第 n 张图）
+ */
+export function takeDrafts(conversationId: string, first?: (d: AttachmentDraft) => boolean): Attachment[] {
   const list = drafts(conversationId)
-  const done = list.filter((d) => d.status === 'done' && d.attachment).map((d) => d.attachment!)
+  const ordered = first ? [...list.filter(first), ...list.filter((d) => !first(d))] : list
+  const done = ordered.filter((d) => d.status === 'done' && d.attachment).map((d) => d.attachment!)
   for (const d of list) {
     files.delete(d.key)
     if (d.previewUrl) {

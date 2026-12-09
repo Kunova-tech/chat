@@ -100,6 +100,8 @@ export function findShift(prev: Float32Array, next: Float32Array): Shift | null 
   return { dy, top, bottom }
 }
 
+export type StitchResult = 'first' | 'moved' | 'still' | 'lost' | 'full'
+
 /** 拼好的长图：一行一行的引用（不复制像素），最后再拼成一块 */
 export class Stitcher {
   readonly width: number
@@ -119,7 +121,7 @@ export class Stitcher {
   }
 
   /** 接一张新截的；返回这一张怎么处理的：first 第一张，moved 接上了，still 没动，lost 对不上，full 长图到顶了 */
-  add(frame: Frame): 'first' | 'moved' | 'still' | 'lost' | 'full' {
+  add(frame: Frame): StitchResult {
     if (frame.width !== this.width) return 'lost'
     const features = rowFeatures(frame)
     const rowOf = (y: number) => frame.data.subarray(y * this.width * 4, (y + 1) * this.width * 4)

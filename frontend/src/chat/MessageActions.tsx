@@ -14,6 +14,7 @@ import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
 import { editedTime } from './messageFormat'
+import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
 import { stickerLabel } from './stickerText'
 import { useRecentEmoji } from './recentEmoji'
@@ -215,7 +216,7 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       key: 'copy',
       label: t('chat.copyText'),
       onSelect: () => {
-        void copyText(m.body).then((ok) => setNote(ok ? t('chat.copied') : t('chat.copyFailed')))
+        void copyText(plainText(m.body, '\n')).then((ok) => setNote(ok ? t('chat.copied') : t('chat.copyFailed')))
       },
     })
   }
