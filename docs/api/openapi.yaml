@@ -680,10 +680,31 @@ paths:
                 properties:
                   version: { type: string, example: "2026-12-05" }
 
+  /api/teams/order:
+    put:
+      tags: [teams]
+      summary: 我拖着排好的团队顺序（只影响自己，左栏 / 手机「团队」页的顺序）。发从上到下的团队 id，按先后编号；没写到的团队清空，按入队先后排在后面
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  maxItems: 1000
+                  items: { type: string, format: uuid }
+      responses:
+        "204": { description: 存好了；自己的所有设备收到 teams.order }
+        "400": { description: "invalid_team_order（有重复），或者超过 1000 个" }
+        "404": { description: "team_not_found：里面有我不在的、不存在的团队" }
+
   /api/teams:
     get:
       tags: [teams]
-      summary: 我是成员的团队（管理员也只列自己是成员的；所有团队用 /api/admin/teams）
+      summary: 我是成员的团队（管理员也只列自己是成员的；所有团队用 /api/admin/teams）。自己拖着排过的按排好的顺序，没排到的按入队先后排在后面
       responses:
         "200":
           description: OK
@@ -1554,7 +1575,10 @@ paths:
                 body:
                   type: string
                   maxLength: 4000
-                  description: 纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）
+                  description: >-
+                    纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）。
+                    图文穿插：正文里的 U+FFFC 是一张图片的位置，第 n 个对应 attachmentIds 里第 n 张图片（这些图排在附件最前）；
+                    前端把字和图按顺序显示，多出来的图和别的文件照旧排在下面。推送、动态、引用、置顶的预览里它换成空格
                 replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted），系统消息不能回复（400 system_message）。回复直接显示在聊天里" }
                 mentionIds:
                   type: array

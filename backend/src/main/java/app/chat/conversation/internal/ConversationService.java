@@ -1004,7 +1004,7 @@ class ConversationService implements ChannelPosting {
         }
         var files = attachments.forMessages(rows.stream().map(ConversationRepository.PinRow::messageId).toList());
         return rows.stream().map(r -> {
-            var text = r.body().strip().replaceAll("\\s+", " ");
+            var text = InlineImages.plain(r.body()).strip().replaceAll("\\s+", " ");
             if (r.sticker()) {
                 text = r.stickerEmoji() == null ? "" : r.stickerEmoji();
             } else if (text.isEmpty()) {

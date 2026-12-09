@@ -107,4 +107,35 @@ class TeamFlowTests extends IntegrationTest {
             .query(UUID.class).single();
         assertThat(teamCompany).isEqualTo(accounts.company("kunzz"));
     }
+
+    @Test
+    void eachPersonDragsTheirOwnTeamOrder() {
+        var me = signedUp(uniqueEmail("me"), "Me");
+        var other = signedUp(uniqueEmail("other"), "Other");
+        var a = createTeam("Order A", me, other);
+        var b = createTeam("Order B", me, other);
+        var c = createTeam("Order C", me);
+        var notMine = createTeam("Order X", other);
+
+        // 默认按入队先后
+        assertThat(teamIds(me)).containsExactly(a, b, c);
+
+        assertThat(me.put("/api/teams/order", Map.of("ids", List.of(c, a, b))).status()).isEqualTo(204);
+        assertThat(teamIds(me)).containsExactly(c, a, b);
+        // 只影响自己
+        assertThat(teamIds(other)).containsExactly(a, b, notMine);
+
+        // 只排一部分：没写到的排在后面
+        assertThat(me.put("/api/teams/order", Map.of("ids", List.of(b))).status()).isEqualTo(204);
+        assertThat(teamIds(me)).containsExactly(b, a, c);
+
+        // 别人的团队、重复的 id 不行
+        assertThat(me.put("/api/teams/order", Map.of("ids", List.of(a, notMine))).status()).isEqualTo(404);
+        assertThat(me.put("/api/teams/order", Map.of("ids", List.of(a, a))).code()).isEqualTo("invalid_team_order");
+        assertThat(teamIds(me)).containsExactly(b, a, c);
+    }
+
+    private static List<String> teamIds(app.chat.support.ApiClient client) {
+        return client.get("/api/teams").json().valueStream().map(t -> t.path("id").asString()).toList();
+    }
 }

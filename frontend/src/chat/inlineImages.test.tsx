@@ -1,0 +1,149 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { meKey } from '../api/account'
+import type { Attachment, Conversation } from '../api/types'
+import i18n from '../i18n'
+import { stubViewport } from '../test/media'
+import { AttachmentList } from './Attachments'
+import { useAttachmentDrafts } from './attachmentDrafts'
+import { Composer } from './Composer'
+import { useEditDraft } from './editDraft'
+import { IMAGE_MARK as M, alignMarks, bodyToSend, plainText, removeMark } from './inlineImages'
+import type { MemberMap } from './names'
+import { useReplyDraft } from './replyDraft'
+import { send } from './sync'
+import { textDrafts } from './textDrafts'
+
+vi.mock('./sync', () => ({ send: vi.fn(), edit: vi.fn(async () => {}) }))
+vi.mock('../api/files', async (original) => ({
+  ...(await original<typeof import('../api/files')>()),
+  // 上传立刻成功；图片就是图片
+  uploadFile: vi.fn(async (_c: string, file: File) => ({
+    id: `id-${file.name}`,
+    fileName: file.name,
+    mimeType: file.type || 'application/octet-stream',
+    size: file.size,
+    width: null,
+    height: null,
+    image: file.type.startsWith('image/'),
+    thumbnail: false,
+  })),
+}))
+
+describe('inline image marks', () => {
+  it('tidies the body before sending', () => {
+    // 图片前后的换行去掉；最后一段字后面的图不用记位置；只有图没有字时正文为空
+    expect(bodyToSend(`第一段${M}\n第二段\n${M}\n第三段\n`)).toBe(`第一段${M}第二段${M}第三段`)
+    expect(bodyToSend(`第一段${M}${M}\n`)).toBe('第一段')
+    expect(bodyToSend(`${M}\n文字`)).toBe(`${M}文字`)
+    expect(bodyToSend(` ${M}\n${M} `)).toBe('')
+    expect(bodyToSend('  只有字  ')).toBe('只有字')
+  })
+
+  it('keeps marks in step with the images', () => {
+    expect(alignMarks('a', 2)).toBe(`a${M}${M}`)
+    expect(alignMarks(`a${M}b${M}c`, 1)).toBe(`a${M}bc`)
+    expect(removeMark(`a${M}b${M}c`, 1)).toBe(`a${M}bc`)
+    expect(plainText(`看这个${M}还有${M}`)).toBe('看这个 还有')
+  })
+})
+
+const me = { id: 'u1', email: 'a@k.example', displayName: 'Ana', role: 'employee', locale: 'zh-CN', theme: 'system' }
+const members: MemberMap = new Map([
+  ['u1', { displayName: 'Ana', avatarUrl: null }],
+  ['u2', { displayName: '王芳', avatarUrl: null }],
+])
+const conversation = { id: 'c1', teamId: null, type: 'dm', memberIds: ['u1', 'u2'], postPolicy: 'everyone' } as unknown as Conversation
+
+function setup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(meKey, me)
+  return render(
+    <QueryClientProvider client={client}>
+      <Composer conversation={conversation} members={members} placeholder="发消息给 王芳" autoFocus={false} />
+    </QueryClientProvider>,
+  )
+}
+
+const boxes = () => screen.getAllByRole('combobox', { name: '发消息给 王芳' }) as HTMLTextAreaElement[]
+const png = (name: string) => new File([new Uint8Array(8)], name, { type: 'image/png' })
+const paste = (el: HTMLTextAreaElement, file: File) =>
+  fireEvent.paste(el, { clipboardData: { files: [file], types: ['Files'] } })
+const typeIn = (el: HTMLTextAreaElement, value: string) => fireEvent.change(el, { target: { value } })
+
+describe('images inside the composer (like Teams)', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+    vi.clearAllMocks()
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    useAttachmentDrafts.setState({ byConversation: {} })
+    useEditDraft.setState({ byConversation: {} })
+    useReplyDraft.setState({ byConversation: {} })
+    textDrafts.set('c1', '')
+  })
+
+  it('pasted images show in the box between the lines and go out as one message in that order', async () => {
+    setup()
+    typeIn(boxes()[0], '第一段')
+    paste(boxes()[0], png('a.png'))
+    // 图片预览在框里，光标到了图片后面的新一段
+    expect(screen.getByRole('img', { name: 'a.png' })).toBeInTheDocument()
+    expect(boxes()).toHaveLength(2)
+    typeIn(boxes()[1], '第二段')
+    paste(boxes()[1], png('b.png'))
+    typeIn(boxes()[2], '第三段')
+    // 别的文件不夹在字中间，还是上方的卡片
+    expect(screen.queryByRole('list', { name: /个文件/ })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled())
+    fireEvent.keyDown(boxes()[2], { key: 'Enter' })
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({
+      body: `第一段${M}第二段${M}第三段`,
+      attachments: [expect.objectContaining({ id: 'id-a.png' }), expect.objectContaining({ id: 'id-b.png' })],
+    }))
+    expect(boxes()).toHaveLength(1)
+    expect(boxes()[0].value).toBe('')
+  })
+
+  it('an image alone is an ordinary image message; Backspace after an image removes it', async () => {
+    setup()
+    paste(boxes()[0], png('a.png'))
+    typeIn(boxes()[1], '说明')
+    // 在「说明」前面按退格：删掉图片，字接回前一段
+    boxes()[1].setSelectionRange(0, 0)
+    fireEvent.keyDown(boxes()[1], { key: 'Backspace' })
+    expect(screen.queryByRole('img', { name: 'a.png' })).not.toBeInTheDocument()
+    expect(boxes()).toHaveLength(1)
+    expect(boxes()[0].value).toBe('说明')
+    expect(useAttachmentDrafts.getState().byConversation.c1).toEqual([])
+
+    paste(boxes()[0], png('b.png'))
+    await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled())
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    })
+    // 字在前、图在后：不用记位置，和以前的消息一样
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '说明' }))
+  })
+})
+
+const image = (id: string): Attachment => ({
+  id, fileName: `${id}.png`, mimeType: 'image/png', size: 10, width: 10, height: 10, image: true, thumbnail: false,
+}) as Attachment
+
+describe('a message with images between its lines', () => {
+  it('shows text and images in the order they were written; extra files stay below', () => {
+    const doc: Attachment = { ...image('doc'), fileName: 'doc.pdf', mimeType: 'application/pdf', image: false }
+    const { container } = render(
+      <div className="msg-body">
+        <AttachmentList attachments={[image('a'), image('b'), doc]} body={`看这个${M}还有这个${M}完`} renderText={(t) => t} />
+      </div>,
+    )
+    const order = [...container.querySelectorAll('.msg-inline > *')].map((el) =>
+      el.classList.contains('msg-inline-text') ? el.textContent : el.getAttribute('aria-label'))
+    expect(order).toEqual(['看这个', '查看大图：a.png', '还有这个', '查看大图：b.png', '完'])
+    expect(screen.getByText('doc.pdf')).toBeInTheDocument()
+  })
+})

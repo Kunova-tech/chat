@@ -1,10 +1,10 @@
 import {
-  Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
+  Fragment, Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
-import { formatSize, uploadFile } from '../api/files'
+import { fileUrl, formatSize, thumbnailUrl, uploadFile } from '../api/files'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
@@ -35,6 +35,9 @@ import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
+import {
+  IMAGE_MARK, alignMarks, bodyToSend, isInlineImage, marksBefore, plainText, removeMark, withoutMarks,
+} from './inlineImages'
 
 // 图片标注编辑器用到时才下载
 const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
@@ -60,9 +63,9 @@ interface Suggestion {
   avatarUrl?: string | null
 }
 
-/** 光标前面正在输入的 @… */
+/** 光标前面正在输入的 @…（紧跟在图片后面也算开头） */
 function mentionQuery(text: string, caret: number) {
-  const match = /(^|\s)@([^\s@]{0,20})$/.exec(text.slice(0, caret))
+  const match = /(^|[\s￼])@([^\s@￼]{0,20})$/.exec(text.slice(0, caret))
   return match ? { query: match[2], start: caret - match[2].length - 1 } : null
 }
 
@@ -72,27 +75,64 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const mobile = useMobileShell()
   const me = useMe().data!
   const draftKey = c.id
-  const [text, setText] = useState(() => useEditDraft.getState().byConversation[c.id]?.body ?? drafts.get(draftKey) ?? '')
+  const [typed, setText] = useState(() => useEditDraft.getState().byConversation[c.id]?.body ?? drafts.get(draftKey) ?? '')
+  // 正在编辑的消息：输入框里是它的内容，发送按钮变成保存；没发的草稿先放一边，编辑完回来
+  const editingMsg = useEditDraft((s) => s.byConversation[c.id])
+  const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
+  // 图片（常见的几种）放在输入框里的字中间预览；别的文件还是输入框上方的一张张卡片
+  const inlineDrafts = files.filter((f) => isInlineImage(f.type))
+  const fileChips = files.filter((f) => !isInlineImage(f.type))
+  // 图片位置和图片张数对不上时（拖进来的图、截图加在最后）按张数补齐：少的加在最后，多的去掉。编辑消息时框里的图是那条消息的
+  const text = editingMsg ? typed : alignMarks(typed, inlineDrafts.length)
   const replyTo = useReplyDraft((s) => s.byConversation[c.id])
   const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
   const setReply = useReplyDraft((s) => s.set)
-  const [caret, setCaret] = useState(0)
+  const [caret, setCaret] = useState(() => text.length)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
   // 从候选里选过的人：发送时正文里还有「@名字」的才算 @ 了他
   const picked = useRef(new Map<string, string>())
   const pickedAll = useRef<string | null>(null)
-  const ref = useRef<HTMLTextAreaElement>(null)
+  // 图片夹在字中间（像 Teams）：输入框按图片分成几段，每段一个 textarea，图片的预览排在段和段之间。
+  // text 是整段话，图片的位置是 IMAGE_MARK；caret 也按整段话算
+  const segments = text.split(IMAGE_MARK)
+  const segRefs = useRef<(HTMLTextAreaElement | null)[]>([])
+  const lastFocused = useRef<HTMLTextAreaElement | null>(null)
+  const textRef = useRef(text)
+  useLayoutEffect(() => {
+    textRef.current = text
+  })
+  /** 现在该把焦点放回哪一段：上次在打字的那段，没有就最后一段 */
+  const input = () => {
+    if (lastFocused.current?.isConnected) return lastFocused.current
+    const list = segRefs.current.filter((el) => el?.isConnected)
+    return list[list.length - 1] ?? null
+  }
+  /** 光标放到整段话的第 pos 个字处（等这次的字画出来以后） */
+  const focusAt = (pos: number) =>
+    requestAnimationFrame(() => {
+      const parts = textRef.current.split(IMAGE_MARK)
+      let start = 0
+      for (let i = 0; i < parts.length; i++) {
+        const end = start + parts[i].length
+        if (pos <= end || i === parts.length - 1) {
+          const el = segRefs.current[i]
+          if (!el) return
+          const local = Math.max(0, Math.min(pos - start, parts[i].length))
+          el.focus()
+          el.setSelectionRange(local, local)
+          return
+        }
+        start = end + 1
+      }
+    })
   const id = useId()
-  const body = text.trim()
+  const body = bodyToSend(text)
   const tooLong = text.length > MAX
-  // 正在编辑的消息：输入框里是它的内容，发送按钮变成保存；没发的草稿先放一边，编辑完回来
-  const editingMsg = useEditDraft((s) => s.byConversation[c.id])
   const editingId = editingMsg?.id
   const [saving, setSaving] = useState(false)
   const [editError, setEditError] = useState<unknown>(null)
   const draftPicked = useRef<{ picked: Map<string, string>; all: string | null } | null>(null)
-  const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
   const uploading = files.some((f) => f.status === 'uploading')
   const brokenFile = files.some((f) => f.status === 'failed')
   const ready = files.filter((f) => f.status === 'done').length
@@ -197,9 +237,49 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
     || voice.problem !== null || failedVoice !== null || snipNotice !== null || editError !== null
 
-  const attach = (list: Iterable<File>) => {
-    setFileNotice(addFiles(c.id, list))
-    ref.current?.focus()
+  const update = (value: string, at?: number) => {
+    setText(value)
+    setCaret(at ?? value.length)
+    setHighlight(0)
+    // 编辑时框里是那条消息的内容，不算草稿
+    if (!editingId) drafts.set(draftKey, value)
+  }
+
+  /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里 */
+  const attach = (list: Iterable<File>, pos = caret) => {
+    const picked = [...list]
+    // 编辑消息时不能加附件（按钮都收起来了）；桌面版框好的截图这时候来了，先放进附件，编辑完排在最后
+    if (editingId) {
+      setFileNotice(addFiles(c.id, picked))
+      return
+    }
+    const at = Math.max(0, Math.min(pos, text.length))
+    const k = marksBefore(text, at)
+    const index = k < inlineDrafts.length ? files.indexOf(inlineDrafts[k]) : files.length
+    const countInline = () =>
+      (useAttachmentDrafts.getState().byConversation[c.id] ?? []).filter((f) => isInlineImage(f.type)).length
+    const before = countInline()
+    setFileNotice(addFiles(c.id, picked, index))
+    const added = countInline() - before
+    if (added > 0) {
+      const next = text.slice(0, at) + IMAGE_MARK.repeat(added) + text.slice(at)
+      update(next, at + added)
+      focusAt(at + added)
+    } else {
+      input()?.focus()
+    }
+  }
+
+  /** 整段话里第 i 段从哪个位置开始 */
+  const segStart = (i: number) => segments.slice(0, i).reduce((n, s) => n + s.length + 1, 0)
+
+  /** 去掉输入框里第 k 张图（光标停在它原来的位置） */
+  const removeInline = (k: number) => {
+    const pos = segStart(k) + segments[k].length
+    const d = inlineDrafts[k]
+    if (d) removeDraft(c.id, d.key)
+    update(removeMark(text, k), pos)
+    focusAt(pos)
   }
 
   // 桌面版框好的图：输入框一出现（或图来了）就拿走。框选窗口里已经标注好的直接放进附件（和微信一样），
@@ -244,27 +324,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 点了某条消息的「回复」：光标放进输入框
   useEffect(() => {
     const onFocus = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === c.id) ref.current?.focus()
+      if ((e as CustomEvent<string>).detail === c.id) input()?.focus()
     }
     window.addEventListener('chat:focus-composer', onFocus)
     return () => window.removeEventListener('chat:focus-composer', onFocus)
   }, [c.id])
 
-  // 输入框跟着内容长高，最多到一定高度后出现滚动条
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`
-  }, [text])
-
-  const update = (value: string, at?: number) => {
-    setText(value)
-    setCaret(at ?? value.length)
-    setHighlight(0)
-    // 编辑时框里是那条消息的内容，不算草稿
-    if (!editingId) drafts.set(draftKey, value)
-  }
+  // 每一段跟着内容长高；整个输入框最多到一定高度后出现滚动条（样式里的 max-height）
+  useLayoutEffect(() => fitHeights(segRefs.current), [text])
 
   // 开始编辑：框里换成那条消息的内容，原来 @ 的人算选过的（正文里还留着名字的保存时照样 @）
   const namesRef = useRef({ members, t })
@@ -282,10 +349,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       setCaret(m.body.length)
       setHighlight(0)
       setEditError(null)
-      requestAnimationFrame(() => {
-        ref.current?.focus()
-        ref.current?.setSelectionRange(m.body.length, m.body.length)
-      })
+      focusAt(m.body.length)
     }
     // 回到这个会话时还在编辑：框里的字已经是那条消息（useState 的初始值），只补上 @ 过的人
     const already = useEditDraft.getState().byConversation[c.id]
@@ -306,7 +370,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     pickedAll.current = draftPicked.current?.all ?? null
     draftPicked.current = null
     setEditError(null)
-    ref.current?.focus()
+    focusAt(saved.length)
   }
 
   const saveEdit = async () => {
@@ -334,10 +398,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (s.userId) picked.current.set(s.userId, s.label)
     else pickedAll.current = s.label
     update(next, at)
-    requestAnimationFrame(() => {
-      ref.current?.focus()
-      ref.current?.setSelectionRange(at, at)
-    })
+    focusAt(at)
   }
 
   // 别的会话里拖进来的文件（ConversationPage 处理拖放）也提示超限
@@ -350,12 +411,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     return () => window.removeEventListener('chat:file-notice', onNotice)
   }, [c.id])
 
-  /** 粘贴截图：剪贴板里只有文件、没有文字时当附件加进来 */
-  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+  /** 粘贴截图：剪贴板里只有文件、没有文字时当附件加进来，图片插在光标处 */
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>, i: number) => {
     const pasted = [...e.clipboardData.files]
     if (pasted.length === 0 || e.clipboardData.types.includes('text/plain')) return
     e.preventDefault()
-    attach(pasted)
+    attach(pasted, segStart(i) + e.currentTarget.selectionStart)
   }
 
   /** 点了面板里的贴纸：马上单独发出去（输入框里的字不动），正在回复的话贴纸也算回复 */
@@ -373,7 +434,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!canSend) return
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
     const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
-    send(c.id, { body, replyToId: replyTo?.id ?? null, mentionIds, mentionsAll, attachments: takeDrafts(c.id) })
+    // 正文里记了图片位置时，这些图排在附件最前面，第 n 个位置对应第 n 张图
+    const attachments = body.includes(IMAGE_MARK) ? takeDrafts(c.id, (d) => isInlineImage(d.type)) : takeDrafts(c.id)
+    send(c.id, { body, replyToId: replyTo?.id ?? null, mentionIds, mentionsAll, attachments })
     setFileNotice(null)
     picked.current.clear()
     pickedAll.current = null
@@ -382,9 +445,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
   }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>, i: number) => {
     // 中文输入法选字时按键是给输入法的
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (!(open && suggestions.length > 0) && moveAcrossImages(e, i)) return
     if (open && suggestions.length > 0) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
@@ -418,6 +482,47 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       submit()
     }
   }
+
+  /**
+   * 段与段之间的按键：段首按退格删掉前面那张图、段尾按 Delete 删掉后面那张（编辑消息时图不能删，只跳过去），
+   * 段首按左 / 上跳到上一段末尾，段尾按右 / 下跳到下一段开头。处理了返回 true
+   */
+  const moveAcrossImages = (e: KeyboardEvent<HTMLTextAreaElement>, i: number) => {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return false
+    const el = e.currentTarget
+    if (el.selectionStart !== el.selectionEnd) return false
+    const atStart = el.selectionStart === 0
+    const atEnd = el.selectionEnd === el.value.length
+    const last = segments.length - 1
+    const back = atStart && i > 0
+    const forward = atEnd && i < last
+    if (e.key === 'Backspace' && back) {
+      e.preventDefault()
+      if (editingId) focusAt(segStart(i) - 1)
+      else removeInline(i - 1)
+      return true
+    }
+    if (e.key === 'Delete' && forward) {
+      e.preventDefault()
+      if (editingId) focusAt(segStart(i + 1))
+      else removeInline(i)
+      return true
+    }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && back) {
+      e.preventDefault()
+      focusAt(segStart(i) - 1)
+      return true
+    }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowDown') && forward) {
+      e.preventDefault()
+      focusAt(segStart(i + 1))
+      return true
+    }
+    return false
+  }
+
+  // 编辑消息时，夹在字中间的是那条消息里的图片
+  const editImages = editingMsg ? (editingMsg.attachments ?? []).filter((a) => a.image) : []
 
   const listId = `${id}-mentions`
   const showList = open && suggestions.length > 0
@@ -476,7 +581,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           <PencilIcon width={16} height={16} aria-hidden="true" className="reply-bar-icon" />
           <div className="reply-bar-text">
             <span className="reply-bar-title">{t('chat.editingMessage')}</span>
-            <span className="reply-bar-body">{editingMsg.body}</span>
+            <span className="reply-bar-body">{plainText(editingMsg.body)}</span>
           </div>
           <button
             type="button"
@@ -495,7 +600,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className="reply-bar-title name-clip" title={replyingTo}>
               {replyingTo}
             </span>
-            <span className="reply-bar-body">{replyTo.sticker ? stickerLabel(replyTo.sticker, t) : replyTo.body}</span>
+            <span className="reply-bar-body">{replyTo.sticker ? stickerLabel(replyTo.sticker, t) : plainText(replyTo.body)}</span>
           </div>
           <button
             type="button"
@@ -504,16 +609,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             title={t('chat.cancelReply')}
             onClick={() => {
               setReply(c.id, undefined)
-              ref.current?.focus()
+              input()?.focus()
             }}
           >
             <CloseIcon />
           </button>
         </div>
       )}
-      {files.length > 0 && !editingMsg && (
-        <ul className="composer-files" aria-label={t('chat.filesCount', { count: files.length })}>
-          {files.map((f) => (
+      {fileChips.length > 0 && !editingMsg && (
+        <ul className="composer-files" aria-label={t('chat.filesCount', { count: fileChips.length })}>
+          {fileChips.map((f) => (
             <FileChip key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
           ))}
         </ul>
@@ -524,12 +629,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             file={editing.file}
             onClose={() => {
               setEditing(null)
-              ref.current?.focus()
+              input()?.focus()
             }}
             onDone={(edited) => {
               setFileNotice(replaceDraftFile(c.id, editing.key, edited))
               setEditing(null)
-              ref.current?.focus()
+              input()?.focus()
             }}
           />
         </Suspense>
@@ -541,7 +646,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             screenshot
             onClose={() => {
               setShot(null)
-              ref.current?.focus()
+              input()?.focus()
             }}
             onDone={(file) => {
               setShot(null)
@@ -550,7 +655,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             onCopied={(how) => {
               setShot(null)
               setSnipNotice(how)
-              ref.current?.focus()
+              input()?.focus()
             }}
           />
         </Suspense>
@@ -600,7 +705,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           open={cameraOpen}
           onClose={() => {
             setCameraOpen(false)
-            ref.current?.focus()
+            input()?.focus()
           }}
           onUse={(file) => attach([file])}
           defaultFacing={mobile ? 'environment' : 'user'}
@@ -631,29 +736,62 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <label htmlFor={`${id}-input`} className="visually-hidden">
           {placeholder}
         </label>
-        <textarea
-          id={`${id}-input`}
-          ref={ref}
-          hidden={recording}
-          rows={1}
-          value={text}
-          placeholder={placeholder}
-          // 手机上一进会话就聚焦会弹出键盘、挡住半屏消息：等用户自己点输入框
-          autoFocus={autoFocus && !mobile}
-          role="combobox"
-          aria-expanded={showList}
-          aria-controls={showList ? listId : undefined}
-          aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
-          aria-autocomplete="list"
-          aria-describedby={showHint ? `${id}-hint` : undefined}
-          aria-invalid={tooLong || undefined}
-          onChange={(e) => update(e.target.value, e.target.selectionStart)}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          onBlur={() => query && setDismissed(query.start)}
-          onFocus={() => setDismissed(null)}
-        />
+        <div className="composer-editor" hidden={recording}>
+          {segments.map((segment, i) => {
+            const start = segStart(i)
+            const draft = editingMsg ? undefined : inlineDrafts[i - 1]
+            const sent = editingMsg ? editImages[i - 1] : undefined
+            return (
+              <Fragment key={i}>
+                {i > 0 && draft && (
+                  <InlineDraft
+                    draft={draft}
+                    onRemove={() => removeInline(i - 1)}
+                    onEdit={() => editDraft(draft.key)}
+                    onRetry={() => retryUpload(c.id, draft.key)}
+                  />
+                )}
+                {i > 0 && sent && (
+                  <span className="composer-inline">
+                    <img src={sent.thumbnail ? thumbnailUrl(sent.id) : fileUrl(sent.id)} alt={sent.fileName} />
+                  </span>
+                )}
+                <textarea
+                  id={i === 0 ? `${id}-input` : undefined}
+                  ref={(el) => {
+                    segRefs.current[i] = el
+                  }}
+                  rows={1}
+                  value={segment}
+                  placeholder={segments.length === 1 ? placeholder : undefined}
+                  aria-label={i === 0 ? undefined : placeholder}
+                  // 手机上一进会话就聚焦会弹出键盘、挡住半屏消息：等用户自己点输入框
+                  autoFocus={i === 0 && autoFocus && !mobile}
+                  role="combobox"
+                  aria-expanded={showList}
+                  aria-controls={showList ? listId : undefined}
+                  aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
+                  aria-autocomplete="list"
+                  aria-describedby={showHint ? `${id}-hint` : undefined}
+                  aria-invalid={tooLong || undefined}
+                  onChange={(e) => {
+                    const value = withoutMarks(e.target.value)
+                    update([...segments.slice(0, i), value, ...segments.slice(i + 1)].join(IMAGE_MARK), start + e.target.selectionStart)
+                  }}
+                  onSelect={(e) => setCaret(start + e.currentTarget.selectionStart)}
+                  onKeyDown={(e) => onKeyDown(e, i)}
+                  onPaste={(e) => onPaste(e, i)}
+                  onBlur={() => query && setDismissed(query.start)}
+                  onFocus={(e) => {
+                    lastFocused.current = e.currentTarget
+                    setCaret(start + e.currentTarget.selectionStart)
+                    setDismissed(null)
+                  }}
+                />
+              </Fragment>
+            )
+          })}
+        </div>
         {editingMsg ? (
           // 编辑时右边是「保存」
           <button
@@ -831,6 +969,75 @@ function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft
         <span className="composer-file-progress" style={{ width: `${percent}%` }} aria-hidden="true" />
       )}
     </li>
+  )
+}
+
+/** 输入框的每一段跟着内容长高 */
+function fitHeights(list: (HTMLTextAreaElement | null)[]) {
+  for (const el of list) {
+    if (!el?.isConnected) continue
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }
+}
+
+/** 输入框里夹在字中间的一张待发图片：直接显示本地预览；鼠标移上去（手机上一直）有编辑、删除；上传中有进度条 */
+function InlineDraft({ draft: f, onRemove, onEdit, onRetry }: {
+  draft: AttachmentDraft
+  onRemove: () => void
+  onEdit: () => void
+  onRetry: () => void
+}) {
+  const { t } = useTranslation()
+  const percent = Math.round(f.progress * 100)
+  return (
+    <span className={`composer-inline is-${f.status}`}>
+      {f.previewUrl && <img src={f.previewUrl} alt={f.name} />}
+      <span className="composer-inline-tools">
+        {isEditableImage(f.type) && f.previewUrl && (
+          <button
+            type="button"
+            className="icon-button icon-button-small"
+            aria-label={t('snip.edit', { name: f.name })}
+            title={t('snip.edit', { name: f.name })}
+            onClick={onEdit}
+          >
+            <PencilIcon />
+          </button>
+        )}
+        {f.status === 'failed' && (
+          <button
+            type="button"
+            className="icon-button icon-button-small"
+            aria-label={t('chat.retryUpload')}
+            title={t('chat.retryUpload')}
+            onClick={onRetry}
+          >
+            <UndoIcon />
+          </button>
+        )}
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={t('chat.removeFile', { name: f.name })}
+          title={t('chat.removeFile', { name: f.name })}
+          onClick={onRemove}
+        >
+          <CloseIcon />
+        </button>
+      </span>
+      {f.status === 'uploading' && (
+        <span className="composer-inline-progress" role="progressbar" aria-label={t('chat.uploading', { percent })}
+          aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${percent}%` }} />
+        </span>
+      )}
+      {f.status === 'failed' && (
+        <span className="composer-inline-error" role="alert">
+          {t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })}
+        </span>
+      )}
+    </span>
   )
 }
 

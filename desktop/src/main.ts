@@ -21,11 +21,12 @@ import {
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { createLockTracker } from './idle'
-import { execFile } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { orderSources, pickedSource } from './picker'
+import { AutoScroll } from './autoscroll'
 import { Stitcher } from './stitch'
 import {
   capturePixels,
@@ -841,12 +842,19 @@ function registerOcr() {
 
 // —— 长截图 ——
 
-let scrollShot: { webContentsId: number; finish: (action: unknown) => void; cancel: () => void; panel: (over: unknown) => void } | null = null
+let scrollShot: {
+  webContentsId: number
+  finish: (action: unknown) => void
+  cancel: () => void
+  panel: (over: unknown) => void
+  auto: (on: unknown) => void
+} | null = null
 
 /**
  * 长截图：框选窗口关掉，选区周围画一圈框，旁边一个小面板（预览、完成、发到聊天、保存、取消）。
  * 这个窗口点不到（鼠标、滚轮都穿过去，只有面板能点），用户照常滚下面的网页、文档；
- * 外壳每隔一会儿截一次选区，和上一张比，把新露出来的部分接到长图下面（stitch.ts）。Esc 取消
+ * 外壳每隔一会儿截一次选区，和上一张比，把新露出来的部分接到长图下面（stitch.ts）。Esc 取消。
+ * 自动滚（autoscroll.ts）：每拼好一张给选区中间下面的窗口发一下滚轮（windows.exe wheel，不动真的鼠标），面板上可以暂停、继续
  */
 async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLang, fromChat: boolean) {
   if (scrollShot) return
@@ -890,6 +898,26 @@ async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLa
   view.setAlwaysOnTop(true, 'screen-saver')
   view.setContentProtection(true) // 自己不出现在截图里
   view.setIgnoreMouseEvents(true, { forward: true })
+  // 发滚轮的小程序一直开着（每次现开一个要 0.05 秒）；没有就只能用户自己滚
+  let wheel: ChildProcess | null = null
+  const exe = helperExe('windows')
+  if (process.platform === 'win32' && fs.existsSync(exe)) {
+    try {
+      wheel = spawn(exe, ['wheel'], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] })
+      wheel.on('error', () => (wheel = null))
+      wheel.on('exit', () => (wheel = null))
+    } catch {
+      wheel = null
+    }
+  }
+  const auto = new AutoScroll(at.height, wheel !== null)
+  // 滚轮发到选区中间（屏幕真实像素），跳过长截图自己的窗口
+  const center = screen.dipToScreenPoint({ x: at.x + at.width / 2, y: at.y + at.height / 2 })
+  const skip = handleOf(view)
+  const scroll = (delta: number) => {
+    if (!delta || !wheel?.stdin?.writable) return
+    wheel.stdin.write(`${Math.round(center.x)} ${Math.round(center.y)} ${delta} ${skip ?? ''}\n`)
+  }
   let active = true
   let lastPreview = 0
   const stop = () => {
@@ -897,11 +925,14 @@ async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLa
     active = false
     scrollShot = null
     globalShortcut.unregister('Escape')
+    wheel?.stdin?.end()
+    wheel?.kill()
+    wheel = null
     if (!view.isDestroyed()) view.close()
   }
   const send = (status: string) => {
     if (view.isDestroyed()) return
-    const update: Record<string, unknown> = { status, height: stitcher.height }
+    const update: Record<string, unknown> = { status, height: stitcher.height, auto: auto.on, canAuto: wheel !== null, note: auto.note }
     if (Date.now() - lastPreview > 400 && stitcher.height > 0) {
       lastPreview = Date.now()
       const p = stitcher.preview(150, 2400)
@@ -922,6 +953,7 @@ async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLa
           const size = part.getSize()
           if (size.width === crop.width) {
             const result = stitcher.add({ width: size.width, height: size.height, data: new Uint8Array(bitmap.buffer, bitmap.byteOffset, bitmap.length) })
+            scroll(auto.next(result))
             send(result)
           }
         }
@@ -952,6 +984,10 @@ async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLa
       // 鼠标在面板上时让面板能点，离开了又穿透
       if (!view.isDestroyed()) view.setIgnoreMouseEvents(over !== true, { forward: true })
     },
+    auto: (on) => {
+      if (on === true && wheel) auto.resume()
+      else auto.pause()
+    },
   }
   globalShortcut.register('Escape', stop)
   view.on('closed', stop)
@@ -979,6 +1015,9 @@ function registerScrollShot() {
   })
   ipcMain.on('scroll:panel', (event, over: unknown) => {
     if (mine(event)) scrollShot?.panel(over)
+  })
+  ipcMain.on('scroll:auto', (event, on: unknown) => {
+    if (mine(event)) scrollShot?.auto(on)
   })
 }
 

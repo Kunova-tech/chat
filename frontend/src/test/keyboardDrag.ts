@@ -20,7 +20,7 @@ export async function keyboardDrag(
   try {
     item.focus()
     fireEvent.keyDown(item, { code: 'Space', key: ' ' })
-    await waitFor(() => expect(item.closest('li')).toHaveClass('is-dragging'))
+    await waitFor(() => expect(item.closest(listSelector)).toHaveClass('is-dragging'))
     fireEvent.keyDown(document, { code: key, key })
     fireEvent.keyDown(document, { code: 'Space', key: ' ' })
     await after()

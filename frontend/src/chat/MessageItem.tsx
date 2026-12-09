@@ -6,6 +6,7 @@ import { usePeople } from '../api/users'
 import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
+import { IMAGE_MARK, plainText } from './inlineImages'
 import { flashMessage } from './flash'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ReplyIcon } from '../ui/icons'
@@ -129,7 +130,7 @@ export function Quote({ conversationId, replyToId, preview, members }: {
   const senderId = local?.senderId ?? preview?.senderId
   const deleted = local ? local.deletedAt !== null : (preview?.deleted ?? true)
   const sticker = local ? local.sticker : preview?.sticker
-  const body = sticker ? stickerLabel(sticker, t) : (local?.body ?? preview?.body ?? '')
+  const body = sticker ? stickerLabel(sticker, t) : plainText(local?.body ?? preview?.body ?? '')
   const jump = (e: MouseEvent) => {
     e.stopPropagation()
     const target = document.getElementById(`msg-${replyToId}`)
@@ -383,7 +384,8 @@ export function MessageItem({
       onHistory={() => setHistory('open')}
     />
   )
-  const editedLabel = m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : ''
+  const tokens = mentionTokens(m, members, me.id, t)
+  const editedLabel = m.editedAt ?t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : ''
 
   const below = (
     <>
@@ -446,8 +448,8 @@ export function MessageItem({
         onProfile={mine ? undefined : () => setCard('open')}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
-        {m.body !== '' && <MessageText body={m.body} tokens={mentionTokens(m, members, me.id, t)} />}
-        <AttachmentList attachments={m.attachments ?? []} />
+        {m.body !== '' && !m.body.includes(IMAGE_MARK) && <MessageText body={m.body} tokens={tokens} />}
+        <AttachmentList attachments={m.attachments ?? []} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
       {history !== 'never' && (

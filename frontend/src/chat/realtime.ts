@@ -21,6 +21,7 @@ import type { Conversation, Me, Member, Message, Person, ProfileDetails, Realtim
 import { activityKey, applyActivityCreated, applyActivityRead, applyActivityRemoved } from '../api/activity'
 import { calendarKey } from '../api/calendar'
 import { refreshStickers } from '../api/stickers'
+import { applyTeamOrder } from '../api/teams'
 import { callKey } from '../api/calls'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
@@ -248,6 +249,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'topics.order':
       // 自己在别的设备上给一个频道的话题排了顺序
       applyTopicOrder(queryClient, event.data.channelId, event.data.ids)
+      return
+    case 'teams.order':
+      // 自己在别的设备上给团队排了顺序
+      applyTeamOrder(queryClient, event.data.ids)
       return
     case 'conversation.removed':
       dropConversation(queryClient, event.conversationId)
