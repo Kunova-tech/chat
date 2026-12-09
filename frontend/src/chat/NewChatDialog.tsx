@@ -10,86 +10,37 @@ import { upsertConversation } from '../api/conversations'
 import type { Conversation, Person } from '../api/types'
 import { PickColleaguesDialog } from './PickColleaguesDialog'
 
-/** 开私聊和小群时最多选几个人（不含自己），和服务器一样 */
-const MAX_CHAT_PEOPLE = 8
-/** 新建群组一次最多选几个人（不含自己），和服务器一样；建好以后还能再拉 */
+/** 一次最多选几个人（不含自己），和服务器建群的上限一样；建好以后还能再拉 */
 const MAX_GROUP_PEOPLE = 50
 /** 群名最长几个字，和服务器一样 */
 const GROUP_NAME_MAX = 64
 
-/**
- * 「新聊天」：搜全公司的同事，选 1 人是私聊，选多人是小群。同一组人已经聊过就打开原来那个。
- * 带 withPerson 时是从资料卡点「建群聊」进来的（像 WhatsApp）：那个人已经选好，至少再选 1 个人，建的一定是小群。
- * 带 onNewGroup 时说明下面有个「新建群组」链接（手机上没有单独的按钮，从这里进）
- */
-export function NewChatDialog({ open, onClose, withPerson, onNewGroup }: {
-  open: boolean
-  onClose: () => void
-  withPerson?: Person
-  onNewGroup?: () => void
-}) {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-  const openChat = useOpenChat()
-  const close = () => {
-    openChat.reset()
-    onClose()
-  }
-  return (
-    <PickColleaguesDialog
-      open={open}
-      title={withPerson ? t('chat.groupWithTitle', { name: withPerson.displayName }) : t('chats.newTitle')}
-      lead={withPerson ? t('chat.groupWithLead', { name: withPerson.displayName, count: MAX_CHAT_PEOPLE }) : t('chats.newLead')}
-      max={MAX_CHAT_PEOPLE}
-      min={withPerson ? 2 : 1}
-      initial={withPerson && [withPerson]}
-      submitLabel={(count) =>
-        withPerson || count > 1 ? t('chat.startGroup', { count: Math.max(count, 2) + 1 }) : t('chat.startDirect')
-      }
-      aside={
-        onNewGroup && (
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              close()
-              onNewGroup()
-            }}
-          >
-            {t('chats.newGroupLink')}
-          </button>
-        )
-      }
-      busy={openChat.isPending}
-      error={openChat.error}
-      onSubmit={(userIds) =>
-        openChat.mutate(userIds, {
-          onSuccess: (c) => {
-            close()
-            navigate(`/chat/c/${c.id}`)
-          },
-        })
-      }
-      onClose={close}
-    />
-  )
-}
+/** 选到几个人（不含自己）起算建群：2 个，加上自己 3 人 */
+const isGroup = (count: number) => count >= 2
 
 /**
- * 「新建群组」：选同事（至少 1 个），群名可以不填（不填就用前几个人的名字，像微信）。总是建新的，
- * 同样的人也能有好几个群（比如「项目A」「项目B」），不像「新聊天」那样打开原来那个
+ * 「新聊天」：一个按钮管私聊和建群。搜全公司的同事，选 1 个人是私聊（聊过就打开原来那个）；
+ * 选 2 个或更多人（加上自己 3 人起）就变成「新建群组」：出现群头像和群名（不填就用前几个人的名字，像微信），
+ * 总是建新群，同样的人也能有好几个群（比如「项目A」「项目B」）。
+ * 带 withPerson 时是从资料卡点「建群聊」进来的（像 WhatsApp）：那个人已经选好，至少再选 1 个人，建的一定是群
  */
-export function NewGroupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewChatDialog({ open, onClose, withPerson }: { open: boolean; onClose: () => void; withPerson?: Person }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const me = useMe().data
+  const openChat = useOpenChat()
   const create = useCreateGroup()
   const [name, setName] = useState('')
   const nameId = useId()
   const close = () => {
+    openChat.reset()
     create.reset()
     setName('')
     onClose()
+  }
+  const done = (c: Conversation) => {
+    close()
+    navigate(`/chat/c/${c.id}`)
   }
   const cleanName = name.trim()
   // 没起群名时用的名字：自己和选的人，前三个名字，多了加省略号
@@ -101,47 +52,51 @@ export function NewGroupDialog({ open, onClose }: { open: boolean; onClose: () =
   return (
     <PickColleaguesDialog
       open={open}
-      title={t('chats.newGroupTitle')}
+      title={(picked) =>
+        withPerson
+          ? t('chat.groupWithTitle', { name: withPerson.displayName })
+          : isGroup(picked.length)
+            ? t('chats.newGroupTitle')
+            : t('chats.newTitle')
+      }
+      lead={(picked) =>
+        isGroup(picked.length) ? undefined : withPerson ? t('chat.groupWithLead', { name: withPerson.displayName }) : t('chats.newLead')
+      }
       max={MAX_GROUP_PEOPLE}
-      header={(picked) => (
-        <div className="new-group-head">
-          <GroupAvatar
-            people={picked.map((p) => ({ id: p.id, name: p.displayName, src: p.avatarUrl }))}
-            name={cleanName || t('chats.newGroupTitle')}
-            seed={nameId}
-            size={44}
-          />
-          <label className="visually-hidden" htmlFor={nameId}>
-            {t('chat.groupName')}
-          </label>
-          <input
-            id={nameId}
-            className="input new-group-name"
-            value={name}
-            maxLength={GROUP_NAME_MAX}
-            placeholder={
-              picked.length > 0
-                ? t('chats.newGroupNameDefault', { name: fallbackName(picked) })
-                : t('chats.newGroupNamePlaceholder')
-            }
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-      )}
-      summary={(count) => t('chats.newGroupSummary', { count, total: count + 1 })}
-      submitLabel={() => t('chats.newGroupSubmit')}
-      busy={create.isPending}
-      error={create.error}
-      onSubmit={(userIds, picked) =>
-        create.mutate(
-          { name: cleanName || fallbackName(picked), userIds },
-          {
-            onSuccess: (c) => {
-              close()
-              navigate(`/chat/c/${c.id}`)
-            },
-          },
+      min={withPerson ? 2 : 1}
+      selectAll
+      initial={withPerson && [withPerson]}
+      header={(picked) =>
+        isGroup(picked.length) && (
+          <div className="new-group-head">
+            <GroupAvatar
+              people={picked.map((p) => ({ id: p.id, name: p.displayName, src: p.avatarUrl }))}
+              name={cleanName || t('chats.newGroupTitle')}
+              seed={nameId}
+              size={44}
+            />
+            <label className="visually-hidden" htmlFor={nameId}>
+              {t('chat.groupName')}
+            </label>
+            <input
+              id={nameId}
+              className="input new-group-name"
+              value={name}
+              maxLength={GROUP_NAME_MAX}
+              placeholder={t('chats.newGroupNameDefault', { name: fallbackName(picked) })}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
         )
+      }
+      summary={(count) => (isGroup(count) ? t('chats.newGroupSummary', { count, total: count + 1 }) : '')}
+      submitLabel={(count) => (isGroup(count) || withPerson ? t('chats.newGroupSubmit') : t('chat.startDirect'))}
+      busy={openChat.isPending || create.isPending}
+      error={openChat.error ?? create.error}
+      onSubmit={(userIds, picked) =>
+        isGroup(userIds.length)
+          ? create.mutate({ name: cleanName || fallbackName(picked), userIds }, { onSuccess: done })
+          : openChat.mutate(userIds, { onSuccess: done })
       }
       onClose={close}
     />
@@ -167,6 +122,7 @@ export function AddToGroupDialog({ conversation, open, onClose }: { conversation
       lead={t('chat.addPeopleLead')}
       max={50}
       exclude={new Set(conversation.memberIds)}
+      selectAll
       submitLabel={(count) => t('chat.addPeopleSubmit', { count })}
       busy={add.isPending}
       error={add.error}

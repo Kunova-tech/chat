@@ -138,21 +138,6 @@
   text-align: center;
 }
 
-/* 聊天侧栏顶上的「新聊天」「新建群组」，并排各占一半 */
-.chat-new-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  justify-self: stretch;
-}
-
-.chat-new {
-  justify-self: stretch;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
 .convo-empty {
   width: 100%;
   padding: 6px 10px;
@@ -650,6 +635,9 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
+  /* 选的人多了最多三行高，框里自己滚；不然框越来越高，把名单和「建群」按钮挤出弹窗 */
+  max-height: 118px;
+  overflow-y: auto;
   padding: 6px 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-control);
@@ -669,8 +657,10 @@
   list-style: none;
 }
 
+/* 长名字（比如「Hong Ming Soon 1796477363331」）截成省略号，一行能放两三个人；鼠标停上去看全名 */
 .pick-field .pick-chip {
   min-width: 0;
+  max-width: 13em;
 }
 
 .pick-field-input {
@@ -716,6 +706,22 @@
   flex: 1;
   min-width: 0;
   height: 44px;
+}
+
+/* 选同事的弹窗比一般弹窗宽：名字和邮箱放得下，选上的小标签一行多放几个 */
+.dialog.pick-dialog {
+  width: min(600px, calc(100vw - 32px));
+}
+
+/* 名单上面一行：找到几个人，右边「全选 / 全不选」 */
+.pick-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--slate);
+  font-size: var(--text-sm);
 }
 
 /* 选人、选频道的列表 */

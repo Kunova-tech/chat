@@ -170,15 +170,18 @@ export async function api<T>(page: Page, method: string, path: string, body?: un
   ) as Promise<T>
 }
 
-/** 在页面上点「新聊天」，按邮箱找到同事（名字可能重，邮箱不会），选上，开始私聊（选多人就是小群） */
+/**
+ * 在页面上点「新聊天」，按邮箱找到同事（名字可能重，邮箱不会），选上，开始私聊。
+ * 选 2 人起弹窗变成「新建群组」，群名不填（用大家的名字）
+ */
 export async function startChatThroughUi(page: Page, emails: string[]) {
   await page.getByRole('button', { name: '新聊天' }).first().click()
-  const dialog = page.getByRole('dialog', { name: '新聊天' })
+  const dialog = page.getByRole('dialog', { name: /^(新聊天|新建群组)$/ })
   for (const email of emails) {
     await dialog.getByLabel('搜索同事').fill(email)
     await dialog.getByRole('button', { name: new RegExp(email.replace(/[.+]/g, '\\$&')) }).click()
   }
-  await dialog.getByRole('button', { name: emails.length > 1 ? /人小群/ : '开始私聊' }).click()
+  await dialog.getByRole('button', { name: emails.length > 1 ? '建群' : '开始私聊', exact: true }).click()
   await expect(dialog).toBeHidden()
 }
 

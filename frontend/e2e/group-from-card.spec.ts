@@ -36,11 +36,11 @@ test('new group from a profile card: the colleague is already picked, one more m
   // 选人弹窗：乙已经选好，只有他一个人时还建不了
   const picker = a.page.getByRole('dialog', { name: `和 ${nameB} 建群聊` })
   await expect(picker.getByRole('list', { name: '已选 1 人' })).toContainText(nameB)
-  await expect(picker.getByRole('button', { name: '建 3 人小群' })).toBeDisabled()
+  await expect(picker.getByRole('button', { name: '建群', exact: true })).toBeDisabled()
   await picker.getByLabel('搜索同事').fill(userC.email)
   await picker.getByRole('button', { name: new RegExp(nameC) }).click()
   await shot(a.page, 'group-from-card-picker')
-  await picker.getByRole('button', { name: '建 3 人小群' }).click()
+  await picker.getByRole('button', { name: '建群', exact: true }).click()
 
   // 进了新群：顶部是三个人
   await expect(a.page).toHaveURL(/\/chat\/c\//)
