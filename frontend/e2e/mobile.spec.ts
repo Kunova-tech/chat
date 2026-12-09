@@ -88,7 +88,6 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   await expectNoHorizontalScroll(page, '更多页')
   for (const row of [
     page.getByRole('link', { name: '通知', exact: true }),
-    page.getByRole('link', { name: '免打扰', exact: true }),
     page.getByRole('button', { name: /深浅色/ }),
     page.getByRole('button', { name: /语言/ }),
     page.getByRole('button', { name: '退出登录' }),
@@ -107,13 +106,10 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   await page.getByRole('dialog', { name: 'Language' }).getByRole('button', { name: '中文' }).click()
   await expect(tabs.getByRole('link', { name: '团队' })).toBeVisible()
 
-  // 更多 → 通知、免打扰（各是子页面，没有标签栏），返回回「更多」
-  await page.getByRole('link', { name: '免打扰', exact: true }).click()
-  await expect(page).toHaveURL(/\/settings\/quiet$/)
-  await expect(page.getByRole('switch', { name: /每天定时免打扰/ })).toBeVisible()
-  await page.getByRole('link', { name: '返回' }).click()
+  // 更多 → 通知（子页面，没有标签栏；免打扰在同一页下半），返回回「更多」
   await page.getByRole('link', { name: '通知', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/notifications$/)
+  await expect(page.getByRole('switch', { name: /每天定时免打扰/ })).toBeVisible()
   await expect(tabs).toHaveCount(0)
   await page.getByRole('link', { name: '返回' }).click()
   await expect(page).toHaveURL(/\/more$/)

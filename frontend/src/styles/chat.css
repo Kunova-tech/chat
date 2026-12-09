@@ -2515,11 +2515,6 @@
   border-top: 1px solid var(--line);
 }
 
-/* 头像菜单：定宽，名片那一行可以换行，小标题上面带分隔线 */
-.convo-menu.rail-menu {
-  width: 264px;
-}
-
 .convo-menu .convo-menu-section {
   margin-top: 6px;
   padding: 8px 10px 4px;
@@ -2533,24 +2528,6 @@
   min-height: 56px;
   padding: 6px 10px;
   margin-bottom: 4px;
-}
-
-.convo-menu button.is-card .rail-menu-card-text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-
-.convo-menu button.is-card .rail-menu-card-name {
-  color: var(--mist);
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-
-.convo-menu button.is-card .rail-menu-card-email {
-  color: var(--slate);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
 }
 
 .convo-menu button:disabled {

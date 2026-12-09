@@ -64,9 +64,16 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
    等 180 毫秒再截，截完马上恢复；按快捷键、托盘截的，Chat 窗口照常截进去（常常要截的就是聊天窗口）。
    同时跑 `dist/windows.exe` 列出屏幕上看得见的窗口位置（约 0.1 秒，1.5 秒超时就当没有），换成 DIP（`screen.screenToDipRect`）、
    剪到这块屏上，交给框选窗口：鼠标停在哪个窗口上就高亮它，单击选中（最后一项是整块屏）。
+   画面先从 `src/screenFeed.ts` 取：截图快捷键开着时，一个看不见的窗口（`assets/feed.html` / `feed.js`，预加载 `feed-preload.ts`，
+   单独的会话 `chat-screen-feed`）用 getUserMedia 一直开着每块屏的画面（最多每秒 5 帧，屏幕不变时不出新帧，空闲约 0.1% CPU），
+   按快捷键时把最新一帧画到 canvas 上交回来（RGBA，约 60 毫秒）。画面只在内存里。屏幕变了、休眠回来、解锁、画面断了会重开；
+   快捷键关掉时停掉。取不到（刚启动 1–2 秒内、出错）就用 `desktopCapturer` 现截：
    `desktopCapturer` 截一整块屏要 0.5–1 秒（刚启动后第一次 3 秒多），这段时间里框选窗口同时建好、加载好（不显示），
    画面、窗口位置都到了发 `snip:init`、`snip:image`，页面画好回 `snip:drawn` 才显示：一出来就是定格的画面，和微信一样没有过渡。
-   框选窗口 `thickFrame: false`：不然 Windows 11 显示无边框窗口时会播打开的动画。语言不等聊天室网页回话（Chat 在托盘里时慢），先用上一次的。
+   框选窗口 `thickFrame: false`：不然 Windows 11 显示无边框窗口时会播打开的动画。建的时候 `opacity: 0`，显示 50 毫秒后才变不透明：
+   全屏窗口刚显示的头一两帧 Windows 画的是黑底（录屏实测 30–50 毫秒全黑，看起来像闪一下）。
+   `snip:init` 带着鼠标位置（`cursor`）：第一帧就亮出鼠标下的窗口、显示放大镜。不带的话页面要等鼠标动了才知道，
+   录屏里是先整屏压暗、34 毫秒后那个窗口才亮，也像闪一下。语言不等聊天室网页回话（Chat 在托盘里时慢），先用上一次的。
    0.1.8 试过先显示一层透明压暗、画面到了再铺上（快一些），看起来像动画，用户不要；
    用 GDI（BitBlt）自己截屏更快，但「截屏幕再输出」的小程序一运行就被 Windows 的防护删掉了，不用。
 2. 在那块屏上盖一个无边框、置顶到 `screen-saver` 级别的窗口（`assets/snip.html` / `snip.js`，预加载 `snip-preload.ts`），
@@ -86,7 +93,10 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 窗口位置：Electron 拿不到别的窗口的位置，`native/windows.cs` 用 Windows 自带的 C# 编译器（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`，
 .NET Framework 4 自带，只能写 C# 5）在 `npm run build` 时编成 `dist/windows.exe`（`scripts/build-windows.cjs`），打包时 `asarUnpack` 放到 asar 外面才能运行。
 它只输出「句柄 左 上 右 下」（从最上面到最下面，跳过最小化、点不到的透明层、别的虚拟桌面上的），不读标题和内容。
-只认整个窗口，不认窗口里面的按钮、面板（0.1.7 认过，用户觉得不如微信那样只框窗口准）。
+`windows.exe parts` 还在每个窗口前面列出「占了窗口大部分的那一块」（宽至少 60%、高至少 50%）：浏览器地址栏下面的网页、
+Electron 程序标题栏下面的内容，从子窗口和界面自动化（UI Automation）里找，只往大块里面看，约 0.2 秒，0.9 秒到点就输出。
+按钮、侧边栏、地址栏这些小块不认（0.1.7 认过，用户觉得不如微信准）。外壳两份一起跑，框选窗口等带大块的那份，
+画面到了 0.3 秒还没来就只用整个窗口的，不会晚到再换（框会跳一下）。
 第一次运行时杀毒软件可能先扫一下这个新程序，那一次会慢（最多等 1.5 秒，超时就没有自动框窗口）。
 
 钉在桌面：选区连同标注变成一个置顶、不在任务栏的小窗口（`assets/pin.html` / `pin.js`，预加载 `pin-preload.ts`），摆在原处、原大小。

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { sendTestPush } from '../notifications/push'
+import { TestRow } from '../notifications/TestRow'
+import { BellIcon } from '../ui/icons'
 import { registerNativePush, type NativePushState } from './nativePush'
 
 export function NativePushSettings() {
@@ -51,30 +53,31 @@ export function NativePushSettings() {
   }
 
   const on = state !== null && state.provider !== 'none'
+  const denied = state?.provider === 'none' && state.reason === 'denied'
   return (
-    <div className="notify-device">
-      <p className="field-label">{t('notifications.device')}</p>
-      {state && (
-        <p className={`notify-device-state${on ? ' is-on' : ''}`} role="status">
-          {state.provider === 'none' ? t(`notifications.app.${state.reason}`) : t('notifications.deviceOn')}
-        </p>
-      )}
-      <div className="profile-actions">
-        {on ? (
-          <Button variant="quiet" disabled={busy} onClick={() => void test()}>
-            {t('notifications.test')}
-          </Button>
-        ) : (
-          state?.provider === 'none' &&
-          state.reason === 'denied' && (
-            <Button variant="quiet" busy={busy} onClick={() => void check()}>
+    <>
+      <div className="settings-card">
+        <div className="settings-row">
+          <span className="settings-row-icon">
+            <BellIcon />
+          </span>
+          <span className="settings-row-text">
+            <span className="settings-row-label">{t('notifications.push')}</span>
+            {state && (
+              <span className={`field-hint${on ? ' is-on' : ''}`} role="status">
+                {state.provider === 'none' ? t(`notifications.app.${state.reason}`) : t('notifications.deviceOn')}
+              </span>
+            )}
+          </span>
+          {denied && (
+            <Button variant="quiet" size="small" busy={busy} onClick={() => void check()}>
               {t('notifications.app.retry')}
             </Button>
-          )
-        )}
+          )}
+        </div>
+        {on && <TestRow busy={busy} tested={tested} onTest={() => void test()} />}
       </div>
-      {tested && <p className="field-hint">{t(tested === 'sent' ? 'notifications.testSent' : 'notifications.testNone')}</p>}
       <ErrorNotice error={error} />
-    </div>
+    </>
   )
 }
