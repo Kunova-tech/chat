@@ -1253,8 +1253,8 @@ export const en: Messages = {
     emailPending: 'This email has a pending application. Approve it under Applications.',
   },
   settings: {
-    title: 'Settings',
-    tabs: 'Settings sections',
+    title: 'Notifications',
+    tabs: 'Notification sections',
     notifications: 'Notifications',
     quiet: 'Do not disturb',
     about: 'About',

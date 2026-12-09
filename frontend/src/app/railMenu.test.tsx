@@ -64,10 +64,10 @@ describe('rail avatar menu', () => {
     const card = within(menu).getByRole('menuitem', { name: '个人资料' })
     expect(card).toHaveTextContent('Ana')
     expect(card).toHaveTextContent('ana@kunzz.example')
-    // 通知、免打扰只有一个入口「设置」；关于是另一项
-    expect(within(menu).getByRole('menuitem', { name: '设置' })).toBeInTheDocument()
+    // 通知、免打扰只有一个入口「通知」；关于是另一项
+    expect(within(menu).getByRole('menuitem', { name: '通知' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: '关于' })).toBeInTheDocument()
-    for (const name of ['通知', '免打扰']) expect(within(menu).queryByRole('menuitem', { name })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '免打扰' })).not.toBeInTheDocument()
     expect(within(menu).getAllByRole('menuitemradio').map((r) => r.textContent)).toEqual([
       '跟随系统',
       '深色',
@@ -83,7 +83,7 @@ describe('rail avatar menu', () => {
   it('nameCardGoesToProfileAndSettingsToTheSettingsPage', async () => {
     const { router } = renderAt('/chat', backend())
     let { menu } = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '通知' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
     ;({ menu } = await openMenu())
     fireEvent.click(within(menu).getByRole('menuitem', { name: '关于' }))
@@ -142,7 +142,7 @@ describe('rail avatar menu', () => {
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
     const { menu } = await openMenu()
     const names = within(menu).getAllByRole('menuitem').map((i) => i.getAttribute('aria-label') ?? i.textContent)
-    expect(names.slice(0, 4)).toEqual(['个人资料', '设置', '关于', '管理后台'])
+    expect(names.slice(0, 4)).toEqual(['个人资料', '通知', '关于', '管理后台'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理后台' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })

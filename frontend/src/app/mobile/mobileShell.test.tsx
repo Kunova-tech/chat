@@ -320,7 +320,7 @@ describe('settings pages', () => {
   it('desktopSettingsPageHasTwoTabs', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings/quiet', backend())
-    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '通知', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/quiet')
     const tabs = screen.getAllByRole('tab')

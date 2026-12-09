@@ -1242,8 +1242,8 @@ export const zh = {
     emailPending: '这个邮箱正在申请，去「申请」里批准',
   },
   settings: {
-    title: '设置',
-    tabs: '设置分类',
+    title: '通知',
+    tabs: '通知分类',
     notifications: '通知',
     quiet: '免打扰',
     about: '关于',
