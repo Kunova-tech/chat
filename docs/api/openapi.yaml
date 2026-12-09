@@ -1551,7 +1551,10 @@ paths:
                 body:
                   type: string
                   maxLength: 4000
-                  description: 纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）
+                  description: >-
+                    纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）。
+                    图文穿插：正文里的 U+FFFC 是一张图片的位置，第 n 个对应 attachmentIds 里第 n 张图片（这些图排在附件最前）；
+                    前端把字和图按顺序显示，多出来的图和别的文件照旧排在下面。推送、动态、引用、置顶的预览里它换成空格
                 replyToId: { type: string, format: uuid, description: "引用回复：被回复的消息。必须在同一个会话里（否则 400 invalid_reply），已撤回的不能回复（409 message_deleted），系统消息不能回复（400 system_message）。回复直接显示在聊天里" }
                 mentionIds:
                   type: array

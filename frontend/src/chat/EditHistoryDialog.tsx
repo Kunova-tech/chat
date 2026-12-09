@@ -7,6 +7,7 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { EmojiText } from './EmojiImg'
 import { editedTime, fullTime } from './messageFormat'
+import { plainText } from './inlineImages'
 
 /**
  * 编辑记录：这条消息的每一版，现在的在最上面，最下面是原文。会话里的人都能看。
@@ -54,7 +55,7 @@ export function EditHistoryDialog({ message, open, onClose }: { message: Message
                   {label}
                 </time>
                 <p className="edit-history-body">
-                  <EmojiText text={v.body} />
+                  <EmojiText text={plainText(v.body, '\n')} />
                 </p>
               </li>
             )

@@ -8,6 +8,7 @@ import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { FileIcon } from '../ui/icons'
 import { EmojiText } from '../chat/EmojiImg'
+import { plainText } from '../chat/inlineImages'
 import { highlight, snippet } from './highlight'
 
 /** 一条搜索结果里面的内容：头像、谁在哪儿什么时候发的、高亮的片段或文件名。搜索页和顶部搜索框的下拉共用 */
@@ -39,7 +40,7 @@ export function SearchHitContent({ hit, q }: { hit: SearchHit; q: string }) {
           )}
           <time dateTime={hit.createdAt}>{formatDateTime(hit.createdAt, i18n.language)}</time>
         </span>
-        {hit.body && <span className="search-result-body">{highlight(snippet(hit.body, q), q).map((p, i) => (typeof p === 'string' ? <EmojiText key={i} text={p} /> : p))}</span>}
+        {hit.body && <span className="search-result-body">{highlight(snippet(plainText(hit.body), q), q).map((p, i) => (typeof p === 'string' ? <EmojiText key={i} text={p} /> : p))}</span>}
         {hit.fileName && (
           <span className="search-result-file">
             <FileIcon width={14} height={14} />

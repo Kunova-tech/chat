@@ -135,7 +135,8 @@ describe('分享进来', () => {
     fireEvent.click(screen.getByRole('button', { name: /Li Na/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/c-new'))
     expect(await screen.findByDisplayValue('Look https://example.com')).toBeInTheDocument()
-    expect(await screen.findByText('photo.jpg')).toBeInTheDocument()
+    // 图片在输入框里直接预览（夹在字后面）
+    expect(await screen.findByRole('img', { name: 'photo.jpg' })).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/messages') && init?.method === 'POST')).toBe(false)
     expect(take).toHaveBeenCalledTimes(1)
     // 选好了才告诉外壳可以删掉缓存

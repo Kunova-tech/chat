@@ -508,10 +508,33 @@
   border-color: var(--danger);
 }
 
-.composer-box textarea {
+/* 输入区：按夹在中间的图片分成几段，每段一个 textarea；整块最多这么高，再多出现滚动条 */
+.composer-editor {
+  display: flex;
   flex: 1;
-  min-height: 24px;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
   max-height: 220px;
+  overflow-y: auto;
+  /* 图片预览按输入区的宽度缩（100cqw），不会撑出框外 */
+  container-type: inline-size;
+}
+
+.composer-editor[hidden] {
+  display: none;
+}
+
+/* 内容多了是整块滚动，不把图片和字压扁 */
+.composer-editor > * {
+  flex-shrink: 0;
+}
+
+.composer-box textarea {
+  flex: none;
+  width: 100%;
+  min-height: 24px;
+  overflow: hidden;
   padding: 7px 0;
   border: 0;
   background: transparent;
@@ -530,6 +553,123 @@
   color: var(--slate);
   overflow: hidden;
   white-space: nowrap;
+}
+
+/* 输入框里夹在字中间的图片预览（像 Teams）：鼠标移上去出现编辑、删除 */
+.composer-inline {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--deep-2);
+  line-height: 0;
+}
+
+.composer-inline img {
+  display: block;
+  max-width: min(280px, 100cqw - 16px);
+  max-height: 180px;
+  min-width: 48px;
+  min-height: 32px;
+  object-fit: contain;
+}
+
+.composer-inline.is-uploading img {
+  opacity: 0.6;
+}
+
+.composer-inline.is-failed {
+  border-color: var(--danger);
+}
+
+.composer-inline-tools {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.composer-inline:hover .composer-inline-tools,
+.composer-inline:focus-within .composer-inline-tools,
+.composer-inline.is-failed .composer-inline-tools {
+  opacity: 1;
+}
+
+/* 手机上没有鼠标悬停：按钮一直显示 */
+@media (hover: none) {
+  .composer-inline-tools {
+    opacity: 1;
+  }
+}
+
+.composer-inline-tools .icon-button {
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+}
+
+.composer-inline-tools .icon-button:hover {
+  background: rgb(0 0 0 / 0.8);
+}
+
+.composer-inline-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.composer-inline-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+  transition: width 0.2s;
+}
+
+.composer-inline-error {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 4px 8px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* 消息里图文穿插：字和图一块块往下排 */
+.msg-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.msg-inline + .attachments {
+  margin-top: 8px;
+}
+
+.attachment-image.is-inline {
+  min-width: 48px;
+  min-height: 48px;
+  max-width: 100%;
+  aspect-ratio: auto;
+}
+
+.attachment-image.is-inline img {
+  width: auto;
+  height: auto;
+  max-width: min(340px, 100%);
+  max-height: 340px;
+  object-fit: contain;
 }
 
 .composer-send {
@@ -3644,7 +3784,8 @@ a.activity-item:hover {
 
 /* 录音时回形针和输入框让位（它们自己的 display 会盖过 hidden 属性） */
 .composer-box.is-recording .composer-attach,
-.composer-box.is-recording textarea {
+.composer-box.is-recording textarea,
+.composer-box.is-recording .composer-editor {
   display: none;
 }
 

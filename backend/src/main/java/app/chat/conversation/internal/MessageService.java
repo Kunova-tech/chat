@@ -626,7 +626,7 @@ class MessageService {
 
     /** 通知里显示的正文开头。通知内容经推送服务转发时是加密的，只有收件人的浏览器能解开 */
     private static String preview(String body) {
-        var text = body.strip().replaceAll("\\s+", " ");
+        var text = InlineImages.plain(body).strip().replaceAll("\\s+", " ");
         return text.length() > 140 ? text.substring(0, 140) + "…" : text;
     }
 
