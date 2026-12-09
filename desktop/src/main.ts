@@ -27,6 +27,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { orderSources, pickedSource } from './picker'
 import { AutoScroll } from './autoscroll'
+import { ScreenFeed, type Shot } from './screenFeed'
 import { Stitcher } from './stitch'
 import {
   capturePixels,
@@ -528,12 +529,20 @@ let snipShortcut: SnipShortcut = 'off'
 let snipRegistered = false
 let snipping = false
 const snipFile = () => path.join(app.getPath('userData'), 'snip-shortcut')
+/** 一直开着的屏幕画面（screenFeed.ts）：按快捷键时直接取最新一帧，不用等 desktopCapturer 现截 */
+let screenFeed: ScreenFeed | null = null
 
 /** 注册（或换）全局快捷键。被别的程序占了返回 false */
 function applySnipShortcut(next: SnipShortcut): boolean {
   if (snipRegistered && snipShortcut !== 'off') globalShortcut.unregister(toAccelerator(snipShortcut))
   snipShortcut = next
   snipRegistered = next === 'off' ? false : globalShortcut.register(toAccelerator(next), () => void startSnip())
+  // 截图快捷键关掉了：屏幕画面也不开（托盘、剪刀截图还能用，只是慢一点）
+  if (next === 'off') screenFeed?.stop()
+  else {
+    screenFeed ??= new ScreenFeed(ASSETS, debug)
+    screenFeed.start()
+  }
   refreshTrayMenu()
   debug('snip shortcut', next, snipRegistered ? 'registered' : 'not registered')
   return snipRegistered
@@ -585,6 +594,15 @@ async function pageLang(): Promise<unknown> {
   ])
 }
 
+/** desktopCapturer 现截一整块屏（BGRA） */
+async function captureScreen(display: Electron.Display, index: number, pixels: Electron.Size): Promise<Shot | null> {
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: pixels })
+  const image = sourceForDisplay(sources, display, index)?.thumbnail
+  if (!image || image.isEmpty()) return null
+  const { width, height } = image.getSize()
+  return { width, height, data: image.toBitmap(), rgba: false }
+}
+
 /** 上一次框选窗口用的语言：按快捷键时先用它，不等聊天室网页回话（Chat 在托盘里时网页回话慢） */
 let lastSnipLang: SnipLang | null = null
 
@@ -606,19 +624,22 @@ async function startSnip(fromChat = false) {
     overlay = openSnipOverlay(display, lastSnipLang ?? snipLang(null, zh()), fromChat, pixels)
     if (hideChat) {
       win!.setOpacity(0)
-      await wait(180)
+      // 一直开着的画面最多每秒 5 帧：多等一下，取到的是 Chat 已经看不见之后的那一帧
+      await wait(screenFeed?.running ? 260 : 180)
     }
-    // 截屏的同时列出窗口的位置（约 0.05 秒），鼠标停在窗口上时框住整个窗口
-    overlay.setWindows(listWindows(display, [hideChat ? chatHandle() : null, handleOf(overlay.window)]))
-    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: pixels })
+    // 截屏的同时列出窗口的位置（约 0.05 秒），鼠标停在窗口上时框住整个窗口；
+    // 再读一份带「窗口里占大部分的那一块」的（浏览器地址栏下面的网页，约 0.2 秒），停在网页上框网页（和微信一样）
+    const skip = [hideChat ? chatHandle() : null, handleOf(overlay.window)]
+    overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
+    // 先取一直开着的画面（约 30 毫秒），没有再现截（0.5–1 秒）
+    const shot = (await screenFeed?.grab(display)) ?? (await captureScreen(display, index, pixels))
     if (hideChat) win?.setOpacity(1)
-    const image = sourceForDisplay(sources, display, index)?.thumbnail
-    if (!image || image.isEmpty()) {
+    if (!shot) {
       debug('snip: no screen image')
       overlay.cancel()
       return
     }
-    overlay.setImage(image, await freshLang)
+    overlay.setImage(shot, await freshLang)
   } catch (error) {
     debug('snip: failed', error instanceof Error ? error.message : 'unknown')
     if (hideChat) win?.setOpacity(1)
@@ -663,11 +684,12 @@ function chatHandle(): string | null {
  * 截图那块屏上看得见的窗口（从最上面到最下面），框选窗口里的坐标。
  * 用 dist/windows.exe（native/windows.cs 编的）读位置；没有这个程序、超时、出错就当没有窗口，只能手动框
  */
-function listWindows(display: Electron.Display, skip: (string | null)[]): Promise<Rect[]> {
+function listWindows(display: Electron.Display, skip: (string | null)[], parts = false): Promise<Rect[]> {
   const exe = helperExe('windows')
   return new Promise((resolve) => {
     if (process.platform !== 'win32' || !fs.existsSync(exe)) return resolve([])
-    execFile(exe, { timeout: 1500, windowsHide: true }, (error, stdout) => {
+    // parts：连窗口里占大部分的那一块（小程序自己 0.9 秒到点就输出问到的）
+    execFile(exe, parts ? ['parts'] : [], { timeout: 1500, windowsHide: true }, (error, stdout) => {
       if (error) {
         debug('snip: window list failed')
         return resolve([])
@@ -1035,10 +1057,10 @@ async function saveShot(buffer: Buffer, lang: SnipLang) {
 
 interface SnipOverlay {
   window: BrowserWindow
-  /** 窗口的位置 */
-  setWindows: (list: Promise<Rect[]>) => void
+  /** 窗口的位置；parts 连窗口里占大部分的那一块，慢一些 */
+  setWindows: (list: Promise<Rect[]>, parts: Promise<Rect[]>) => void
   /** 截好的整屏画面，和网页回话后的语言 */
-  setImage: (image: Electron.NativeImage, lang: SnipLang) => void
+  setImage: (shot: Shot, lang: SnipLang) => void
   cancel: () => void
 }
 
@@ -1090,12 +1112,16 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   }
   let pageReady = false
   let windows: Rect[] | null = null
-  let image: Electron.NativeImage | null = null
+  let parts: Rect[] | null = null
+  let partsLate = false // 画面到了 0.3 秒还没读完：不等了，只框整个窗口（不会晚到再换，免得框跳一下）
+  let image: Shot | null = null
   let sent = false
   // 每一步到了就看看齐了没有
   const advance = () => {
     if (done || overlay.isDestroyed() || !pageReady || !windows || !image || sent) return
+    if (!parts && !partsLate) return
     sent = true
+    if (parts && parts.length > 1) windows = parts
     {
       // 框选窗口里的文字（两种语言）写在 snip.js 里，这里只告诉它用哪种
       overlay.webContents.send('snip:init', {
@@ -1107,8 +1133,8 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
         width: pixels.width,
         height: pixels.height,
       })
-      const { width, height } = image.getSize()
-      overlay.webContents.send('snip:image', { lang, fromChat, width, height, bitmap: image.toBitmap() })
+      const { width, height, data, rgba } = image
+      overlay.webContents.send('snip:image', { lang, fromChat, width, height, bitmap: data, rgba })
     }
   }
   // 页面把画面画好了：这时才显示
@@ -1155,16 +1181,24 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   void overlay.loadFile(path.join(ASSETS, 'snip.html'))
   return {
     window: overlay,
-    setWindows: (pending) => {
+    setWindows: (pending, more) => {
       // 列窗口出错、超时会给空的：至少有整块屏
       void pending.then((list) => {
         windows = list.length ? list : [{ x: 0, y: 0, width: bounds.width, height: bounds.height }]
+        advance()
+      })
+      void more.then((list) => {
+        parts = list
         advance()
       })
     },
     setImage: (shot, fresh) => {
       lang = fresh
       image = shot
+      setTimeout(() => {
+        partsLate = true
+        advance()
+      }, 300)
       advance()
     },
     cancel: close,
