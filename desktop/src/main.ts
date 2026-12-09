@@ -1134,6 +1134,9 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
         ocr: fs.existsSync(helperExe('ocr')),
         width: pixels.width,
         height: pixels.height,
+        // 鼠标现在在哪（这块屏上的 CSS 像素）：第一帧就把鼠标下的窗口亮出来。不给的话页面要等鼠标动了才知道，
+        // 先整屏压暗、下一帧那个窗口才亮，看起来闪一下
+        cursor: ((c) => ({ x: c.x - bounds.x, y: c.y - bounds.y }))(screen.getCursorScreenPoint()),
       })
       const { width, height, data, rgba } = image
       overlay.webContents.send('snip:image', { lang, fromChat, width, height, bitmap: data, rgba })

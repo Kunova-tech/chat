@@ -313,16 +313,14 @@ describe('admin console', () => {
   })
 
   it('rail shows admin only to admins', async () => {
-    const first = renderAt('/profile', backend({ me: me({ role: 'employee' }) }))
-    await screen.findByRole('button', { name: '打开我的菜单' })
-    expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
-    expect(first.fetchMock).toBeDefined()
+    renderAt('/settings/profile', backend({ me: me({ role: 'employee' }) }))
+    await screen.findByRole('link', { name: '设置' })
+    expect(screen.queryByRole('link', { name: '管理' })).not.toBeInTheDocument()
   })
 
-  it('avatar menu shows admin to admins', async () => {
-    const { router } = renderAt('/profile', backend())
-    fireEvent.click(await screen.findByRole('button', { name: '打开我的菜单' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: '管理后台' }))
+  it('rail has admin under calendar for admins', async () => {
+    const { router } = renderAt('/settings/profile', backend())
+    fireEvent.click(await screen.findByRole('link', { name: '管理' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })
 

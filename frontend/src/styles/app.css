@@ -849,6 +849,11 @@
   border-radius: 50%;
 }
 
+/* 在「设置」里时头像外面一圈紫色，和竖栏上当前的应用一样标出来 */
+.rail-me.is-current {
+  box-shadow: 0 0 0 2px var(--violet);
+}
+
 .rail-me:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 3px;
@@ -965,31 +970,6 @@
   letter-spacing: -0.02em;
 }
 
-.notify-device,
-.notify-quiet {
-  display: grid;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.notify-device-state {
-  color: var(--slate);
-}
-
-.notify-device-state.is-on {
-  color: var(--ok);
-  font-weight: 650;
-}
-
-.quiet-block {
-  display: grid;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-tile);
-  background: var(--panel);
-}
-
 .quiet-body {
   display: grid;
   gap: 8px;
@@ -1022,10 +1002,6 @@
 }
 
 @media (max-width: 480px) {
-  .quiet-block {
-    padding: 12px;
-  }
-
   .quiet-days {
     gap: 2px;
     padding: 3px;
@@ -1060,10 +1036,6 @@
   min-height: 32px;
 }
 
-.profile-section .switch-row .field-hint,
-.profile-section .quiet-footer .field-hint {
-  margin-top: 0;
-}
 
 .quiet-error {
   display: flex;
@@ -1175,15 +1147,6 @@
   box-shadow: inset 0 -2px 0 var(--violet);
 }
 
-/* 分页（手机上是顶部栏）已经写着这一页叫什么，那一节自己的小标题不重复显示（读屏软件还能读到） */
-.settings-page .profile-section-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 /* 版本号是提交号，等宽好认 */
 .settings-version {
@@ -1198,7 +1161,227 @@
   margin-left: -6px;
 }
 
-/* 「关于」：标题下面空一点再写版本 */
-.about-page .profile-facts {
-  margin-top: 20px;
+
+/*
+ * 设置卡片（通知、免打扰、关于）：照常见设置页，一组一个小标题、一张圆角卡片，
+ * 每行左边图标、标题和一句说明，右边开关、按钮或数值，行和行之间一条细线
+ */
+.settings-section {
+  display: grid;
+  gap: 0;
+  margin-top: 8px;
+}
+
+.settings-group-title {
+  margin: 20px 0 8px 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.settings-card {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.settings-card > .settings-row,
+.settings-card > .switch-row,
+.settings-row-group {
+  border-top: 1px solid var(--line);
+}
+
+.settings-card > :first-child {
+  border-top: 0;
+}
+
+.settings-row,
+.settings-card .switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+}
+
+.settings-row-group > .switch-row {
+  border-top: 0;
+}
+
+.settings-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  color: var(--slate);
+}
+
+.settings-row-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.settings-row-icon-lg svg {
+  width: 22px;
+  height: 22px;
+}
+
+.settings-row-text,
+.settings-card .switch-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-row-label,
+.settings-card .switch-label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--mist);
+}
+
+.settings-row .field-hint,
+.settings-card .switch-row .field-hint {
+  margin: 0;
+}
+
+.settings-row .field-hint.is-on {
+  color: var(--ok);
+}
+
+.settings-row-value {
+  margin: 0 0 0 auto;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.settings-row > .btn {
+  flex: none;
+  gap: 6px;
+}
+
+.settings-row > .btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 开关下面的时间、日子：和上面的文字对齐（左边空出图标的位置） */
+.settings-row-group > .quiet-body {
+  padding: 0 16px 14px 48px;
+}
+
+.settings-foot {
+  margin: 8px 4px 0;
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+
+/* 免打扰下面几句小字一行一句：说明、按哪个时区算、保存状态 */
+.settings-foot.quiet-footer {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 0;
+}
+
+.settings-foot.quiet-footer .btn-text {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* 通知、关于用卡片排，比个人资料那样的表单宽一些 */
+.page-narrow.settings-page {
+  max-width: 680px;
+}
+
+@media (max-width: 480px) {
+  .settings-row-group > .quiet-body {
+    padding-left: 16px;
+  }
+}
+
+/* 设置页顶上：左边返回，右边紧跟三个分页，没有大标题 */
+.settings-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 0 8px -6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-head .page-back {
+  margin-bottom: 8px;
+}
+
+.settings-head .settings-tabs {
+  margin: 0;
+  border-bottom: 0;
+}
+
+/* 每组第一个小标题紧贴分页 */
+.settings-group-title.settings-group-first {
+  margin-top: 12px;
+}
+
+/* 头像、电话和工作时间这种自己带输入框的：卡片里留白，不分行 */
+.settings-card-pad {
+  padding: 16px;
+}
+
+.settings-card-pad > .profile-card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.settings-card-stack {
+  display: grid;
+  gap: 20px;
+}
+
+/* 深浅色、语言：右边一小排分段按钮 */
+.settings-segmented {
+  flex: none;
+  min-width: 180px;
+}
+
+.settings-segmented label {
+  padding: 0 12px;
+}
+
+@media (max-width: 560px) {
+  .settings-row:has(.settings-segmented) {
+    flex-wrap: wrap;
+  }
+
+  .settings-segmented {
+    flex: 1 1 100%;
+  }
+}
+
+/* 左边栏的退出登录：平时和搜索一样灰，鼠标移上去变红 */
+.rail-signout:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+/* 设置里的「个人资料」节之间不用再空那么多 */
+.settings-page .profile-section {
+  margin-bottom: 0;
+}
+
+/* 只读的一行（公司、邮箱、版本）：左边名字不换行，长的值（邮箱）在右边换行 */
+dt.settings-row-label {
+  flex: none;
+  white-space: nowrap;
+}
+
+.settings-row-value {
+  min-width: 0;
 }

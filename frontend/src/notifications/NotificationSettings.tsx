@@ -10,7 +10,9 @@ import { isIOS, isStandalone } from '../lib/ios'
 import { NativePushSettings } from '../native/NativePushSettings'
 import { DesktopSettings } from '../desktop/DesktopSettings'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { BellIcon, CalendarIcon, MoonIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
+import { TestRow } from './TestRow'
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from './push'
 
 const settingsKey = ['notifications', 'settings'] as const
@@ -18,29 +20,32 @@ const settingsKey = ['notifications', 'settings'] as const
 /** 这台设备的时区，比如 Asia/Shanghai。免打扰按它算 */
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-/** 「设置 → 通知」（/settings/notifications）：这台设备开关推送；桌面版、安卓 App 里是外壳自己的通知设置 */
+/**
+ * 「设置 → 通知」（/settings/notifications）上半：这台设备开关推送；桌面版、安卓 App 里是外壳自己的通知设置。
+ * 排版照常见的设置页：一组一张卡片，每行左边图标和一句说明，右边开关或按钮
+ */
 export function NotificationSettings() {
   const { t } = useTranslation()
   return (
-    <section className="profile-section" id="notifications" aria-labelledby="notifications-title">
-      <h2 className="profile-section-title" id="notifications-title">
+    <section className="profile-section settings-section" id="notifications" aria-labelledby="notifications-title">
+      <h2 className="visually-hidden" id="notifications-title">
         {t('notifications.title')}
       </h2>
-      <p className="field-hint">{t('notifications.lead')}</p>
+      <p className="settings-group-title settings-group-first">{t('notifications.device')}</p>
       {isDesktopApp ? <DesktopSettings /> : isNativeApp ? <NativePushSettings /> : <DevicePush />}
+      <p className="settings-foot">{t('notifications.lead')}</p>
     </section>
   )
 }
 
-/** 「设置 → 免打扰」（/settings/quiet）：哪些时间不弹通知。跟着账号走，和这台设备开没开推送无关 */
+/** 「设置 → 通知」下半「免打扰」：哪些时间不弹通知。跟着账号走，和这台设备开没开推送无关 */
 export function QuietHoursSettings() {
   const { t } = useTranslation()
   return (
-    <section className="profile-section" id="quiet" aria-labelledby="quiet-title">
-      <h2 className="profile-section-title" id="quiet-title">
+    <section className="profile-section settings-section" id="quiet" aria-labelledby="quiet-title">
+      <h2 className="settings-group-title" id="quiet-title">
         {t('notifications.quiet')}
       </h2>
-      <p className="field-hint">{t('notifications.quietLead')}</p>
       <QuietHours />
     </section>
   )
@@ -86,41 +91,43 @@ function DevicePush() {
 
   if (state === null) return null
   const blocked = state === 'insecure' || state === 'unsupported' || state === 'denied'
+  const reason =
+    state === 'insecure'
+      ? t('notifications.insecure', { origin: window.location.origin })
+      : state === 'unsupported'
+        ? t(isIOS() && !isStandalone() ? 'notifications.iosHomeScreen' : 'notifications.unsupported')
+        : state === 'denied'
+          ? t(isIOS() ? 'notifications.iosDenied' : 'notifications.denied')
+          : ''
   return (
-    <div className="notify-device">
-      <p className="field-label">{t('notifications.device')}</p>
-      <p className={`notify-device-state${state === 'on' ? ' is-on' : ''}`} role="status">
-        {state === 'insecure'
-          ? t('notifications.insecure', { origin: window.location.origin })
-          : state === 'unsupported'
-            ? t(isIOS() && !isStandalone() ? 'notifications.iosHomeScreen' : 'notifications.unsupported')
-            : state === 'denied'
-              ? t(isIOS() ? 'notifications.iosDenied' : 'notifications.denied')
-              : state === 'on'
-                ? t('notifications.deviceOn')
-                : t('notifications.deviceOff')}
-      </p>
-      {!blocked && (
-        <div className="profile-actions">
-          {state === 'on' ? (
-            <>
-              <Button variant="quiet" busy={busy} onClick={() => void run(disablePush)}>
-                {t('notifications.disable')}
-              </Button>
-              <Button variant="quiet" disabled={busy} onClick={() => void test()}>
-                {t('notifications.test')}
-              </Button>
-            </>
-          ) : (
-            <Button busy={busy} onClick={() => void run(enablePush)}>
-              {t('notifications.enable')}
-            </Button>
-          )}
-        </div>
-      )}
-      {tested && <p className="field-hint">{t(tested === 'sent' ? 'notifications.testSent' : 'notifications.testNone')}</p>}
+    <>
+      <div className="settings-card">
+        {blocked ? (
+          <div className="settings-row">
+            <span className="settings-row-icon">
+              <BellIcon />
+            </span>
+            <span className="settings-row-text">
+              <span className="settings-row-label">{t('notifications.push')}</span>
+              <span className="field-hint" role="status">
+                {reason}
+              </span>
+            </span>
+          </div>
+        ) : (
+          <Switch
+            icon={<BellIcon />}
+            checked={state === 'on'}
+            disabled={busy}
+            onChange={(on) => void run(on ? enablePush : disablePush)}
+            label={t('notifications.push')}
+            hint={t(state === 'on' ? 'notifications.deviceOn' : 'notifications.deviceOff')}
+          />
+        )}
+        {state === 'on' && <TestRow busy={busy} tested={tested} onTest={() => void test()} />}
+      </div>
       <ErrorNotice error={error} />
-    </div>
+    </>
   )
 }
 
@@ -233,77 +240,82 @@ function QuietHours() {
 
   return (
     <div className="notify-quiet">
-      <div className="quiet-block">
-        <Switch
-          checked={form.quietEnabled}
-          onChange={(on) => change({ quietEnabled: on })}
-          label={t('notifications.daily')}
-          hint={form.quietEnabled ? range : t('notifications.dailyOff')}
-        />
-        {form.quietEnabled && (
-          <div className="quiet-body">
-            <div className="quiet-times">
-              <label>
-                <span>{t('notifications.from')}</span>
-                <input
-                  className="input"
-                  type="time"
-                  value={form.quietFrom}
-                  onChange={(e) => changeTime('quietFrom', e.target.value)}
-                  onBlur={() => restoreTime('quietFrom')}
-                />
-              </label>
-              <label>
-                <span>{t('notifications.to')}</span>
-                <input
-                  className="input"
-                  type="time"
-                  value={form.quietTo}
-                  aria-invalid={sameTime || undefined}
-                  aria-describedby={sameTime ? 'quiet-same' : undefined}
-                  onChange={(e) => changeTime('quietTo', e.target.value)}
-                  onBlur={() => restoreTime('quietTo')}
-                />
-              </label>
-            </div>
-            {sameTime && (
-              <p className="field-warning" id="quiet-same">
-                {t('notifications.dailySame')}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="quiet-block">
-        <Switch
-          checked={form.quietDaysEnabled}
-          onChange={(on) => change({ quietDaysEnabled: on })}
-          label={t('notifications.days')}
-          hint={t('notifications.daysHint')}
-        />
-        {form.quietDaysEnabled && (
-          <fieldset className="quiet-body">
-            <legend className="visually-hidden">{t('notifications.daysLabel')}</legend>
-            <div className="segmented quiet-days">
-              {DAYS.map((day) => (
-                <label key={day}>
-                  <input type="checkbox" checked={form.quietDays.includes(day)} onChange={() => toggleDay(day)} />
-                  {dayName(day, lang)}
+      <div className="settings-card">
+        <div className="settings-row-group">
+          <Switch
+            icon={<MoonIcon />}
+            checked={form.quietEnabled}
+            onChange={(on) => change({ quietEnabled: on })}
+            label={t('notifications.daily')}
+            hint={form.quietEnabled ? range : t('notifications.dailyOff')}
+          />
+          {form.quietEnabled && (
+            <div className="quiet-body">
+              <div className="quiet-times">
+                <label>
+                  <span>{t('notifications.from')}</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={form.quietFrom}
+                    onChange={(e) => changeTime('quietFrom', e.target.value)}
+                    onBlur={() => restoreTime('quietFrom')}
+                  />
                 </label>
-              ))}
+                <label>
+                  <span>{t('notifications.to')}</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={form.quietTo}
+                    aria-invalid={sameTime || undefined}
+                    aria-describedby={sameTime ? 'quiet-same' : undefined}
+                    onChange={(e) => changeTime('quietTo', e.target.value)}
+                    onBlur={() => restoreTime('quietTo')}
+                  />
+                </label>
+              </div>
+              {sameTime && (
+                <p className="field-warning" id="quiet-same">
+                  {t('notifications.dailySame')}
+                </p>
+              )}
             </div>
-            {form.quietDays.length === 0 && <p className="field-warning">{t('notifications.daysNone')}</p>}
-          </fieldset>
-        )}
+          )}
+        </div>
+
+        <div className="settings-row-group">
+          <Switch
+            icon={<CalendarIcon />}
+            checked={form.quietDaysEnabled}
+            onChange={(on) => change({ quietDaysEnabled: on })}
+            label={t('notifications.days')}
+            hint={t('notifications.daysHint')}
+          />
+          {form.quietDaysEnabled && (
+            <fieldset className="quiet-body">
+              <legend className="visually-hidden">{t('notifications.daysLabel')}</legend>
+              <div className="segmented quiet-days">
+                {DAYS.map((day) => (
+                  <label key={day}>
+                    <input type="checkbox" checked={form.quietDays.includes(day)} onChange={() => toggleDay(day)} />
+                    {dayName(day, lang)}
+                  </label>
+                ))}
+              </div>
+              {form.quietDays.length === 0 && <p className="field-warning">{t('notifications.daysNone')}</p>}
+            </fieldset>
+          )}
+        </div>
       </div>
 
-      <div className="quiet-footer">
+      <div className="quiet-footer settings-foot">
+        <span>{t('notifications.quietLead')}</span>
         {savedZone === zone ? (
-          <span className="field-hint">{t('notifications.timeZone', { zone })}</span>
+          <span>{t('notifications.timeZone', { zone })}</span>
         ) : (
           <>
-            <span className="field-hint">{t('notifications.otherZone', { saved: savedZone, zone })}</span>
+            <span>{t('notifications.otherZone', { saved: savedZone, zone })}</span>
             <Button variant="text" size="small" onClick={() => change({})}>
               {t('notifications.useZone', { zone })}
             </Button>

@@ -611,6 +611,8 @@ describe('company chats', () => {
       '/teams',
       '/calendar',
       '/search',
+      // 头像：点了进设置
+      '/settings/profile',
     ])
     expect(within(rail).getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
     expect(within(rail).getByRole('link', { name: '团队' })).not.toHaveAttribute('aria-current')

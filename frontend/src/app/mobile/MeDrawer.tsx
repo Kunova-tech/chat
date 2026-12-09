@@ -18,7 +18,7 @@ export function MeDrawer({ open, onClose }: { open: boolean; onClose: () => void
   return (
     <Sheet open={open} onClose={onClose} side="left" label={t('mobile.me.title')}>
       {me && (
-        <Link to="/profile" className="me-card" aria-label={t('mobile.me.profile')} onClick={onClose}>
+        <Link to="/settings/profile" className="me-card" aria-label={t('mobile.me.profile')} onClick={onClose}>
           <Avatar name={me.displayName} seed={me.id} size={44} src={me.avatarUrl} />
           <span className="me-card-text">
             <span className="me-card-name name-wrap">{me.displayName}</span>

@@ -25,7 +25,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、settings、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  设置 `/settings/notifications`、`/settings/quiet`（`settings/SettingsPage.tsx`，通知、免打扰，不在个人资料里），关于 `/about`（`settings/AboutPage.tsx`，版本和下载 Windows 版，不属于设置；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
+  设置 `/settings/profile`、`/settings/notifications`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点左下角头像进来，三个分页：个人资料 `profile/ProfilePage.tsx` 里有深浅色、语言（退出登录在左边栏头像上面），通知里带免打扰，关于 `settings/AboutSettings.tsx` 是版本和下载 Windows 版；管理后台在左边栏日历下面；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
@@ -126,5 +126,6 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 ## 和用户合作
 
 - 用户说中文，回复用中文。
+- 出桌面版或安卓安装包时，先按 `docs/runbook.md`「安装包的版本号怎么定」看这次改动加哪一段（大版本.功能.修复），把建议的版本号和理由告诉用户再改。
 - 只在用户要求时提交；提交信息结尾加 `Co-Authored-By`。不要提交 `.vscode/settings.json`（用户自己的编辑器设置）。
 - 种子账号的密码在 `deploy/dev/seed-accounts.mjs` 顶部，dev 管理员的密码在 `backend/data/dev-admin.properties`，回复里都不要写出来，指向这些文件。

@@ -302,9 +302,25 @@ docker compose start app
 只想看看备份里有什么、不动正在用的库：起一个临时的 `postgres:18-alpine` 容器（`--network none`），把 dump 用 `pg_restore` 恢复进去查，
 用完 `docker rm -f`。2026-12-05 这样演练过，用户、公司和 Flyway 版本都对得上。
 
+## 安装包的版本号怎么定
+
+桌面版和安卓 App 都用「大版本.功能.修复」三段，比如 1.1.10。每次出新安装包，看这次的改动加哪一段：
+
+| 哪一段 | 什么时候加 1 | 例子 |
+|---|---|---|
+| 第一段（大版本） | 整个系统重新设计，或者有更大的调整 | 1.1.10 → 2.0.0 |
+| 第二段（功能） | 加了新功能 | 1.1.10 → 1.2.0 |
+| 第三段（修复） | 优化已有功能，或者修 bug | 1.1.10 → 1.1.11 |
+
+- 前面一段加了，后面的归零（加新功能是 1.2.0，不是 1.2.10）。
+- 一次同时有几种改动，只按最大的那种加（有新功能也有修 bug：只加第二段）。
+- 桌面版和安卓各自算，只看这个安装包自己有没有变。
+- 安卓的第三段要小于 100：versionCode 按「主 × 10000 + 次 × 100 + 修复」算，到 100 会和下一个功能版本撞号。
+- 2026-12-09 定的规则，从下一次出安装包开始用，之前的版本号不改。
+
 ## 发布桌面版新版本
 
-1. 改 `desktop/package.json` 的 version。
+1. 改 `desktop/package.json` 的 version（按上面「安装包的版本号怎么定」）。
 2. 签名：证书还没买（选好云签名服务后在这里补上配置，账号只放在打包的电脑或 CI Secrets 里）。然后在 `desktop/` 里：
    ```powershell
    npm.cmd run dist -- '-c.extraMetadata.chatAppUrl=https://你的域名' '-c.publish.url=https://你的域名/desktop/'
@@ -318,7 +334,7 @@ docker compose start app
    （Caddy 在 `https://你的域名/desktop/` 提供下载，`latest.yml` 不缓存）。已安装的客户端 4 小时内发现新版本，
    后台下载，下次启动生效，托盘菜单里也能「重启并更新」。
 4. 第一次安装：把安装包链接发给大家；装好后默认开机自动启动。
-   网页版在 Windows 电脑上会自己出现「下载 Windows 版」（登录、申请加入页左边的标语下面，「关于」页里）：
+   网页版在 Windows 电脑上会自己出现「下载 Windows 版」（登录、申请加入页左边的标语下面，「设置 → 关于」里）：
    它读 `/desktop/latest.yml` 找最新的安装包，这个文件不在就不显示。
 
 ## 安卓签名密钥
@@ -342,7 +358,7 @@ docker compose start app
 
 ## 发布安卓新版本
 
-1. 改 `mobile/package.json` 的 version（比如 0.2.0；versionCode 自动算成 200）。
+1. 改 `mobile/package.json` 的 version（按上面「安装包的版本号怎么定」；比如 0.2.0，versionCode 自动算成 200）。
 2. 在 `mobile/` 里打包。签名密钥的路径和密码只放在这次打包的环境变量里：
    ```powershell
    $env:CHAT_KEYSTORE = 'C:/chat-keys/chat-release.keystore'

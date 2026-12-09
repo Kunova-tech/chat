@@ -5,7 +5,7 @@ import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
-// 电脑版左边栏最下面的头像菜单：名片、设置、深浅色三选一、语言、退出登录
+// 电脑版左边栏最下面的头像：点了直接进「设置」（个人资料｜通知｜关于），不弹菜单；管理后台在竖栏日历下面
 
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
@@ -34,12 +34,6 @@ function backend(who: Me = me()) {
   }
 }
 
-const openMenu = async () => {
-  const button = await screen.findByRole('button', { name: '打开我的菜单' })
-  fireEvent.click(button)
-  return { button, menu: await screen.findByRole('menu', { name: '我的菜单' }) }
-}
-
 beforeEach(async () => {
   stubViewport(false)
   await i18n.changeLanguage('zh')
@@ -50,122 +44,74 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('rail avatar menu', () => {
-  it('opensFromTheAvatarWithCardAndRows', async () => {
-    renderAt('/chat', backend())
-    const button = await screen.findByRole('button', { name: '打开我的菜单' })
-    expect(button).toHaveAttribute('aria-haspopup', 'menu')
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-    // 左边栏下面不再有单独的退出、语言、深浅色按钮
-    expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '语言' })).not.toBeInTheDocument()
-    const { menu } = await openMenu()
-    expect(button).toHaveAttribute('aria-expanded', 'true')
-    const card = within(menu).getByRole('menuitem', { name: '个人资料' })
-    expect(card).toHaveTextContent('Ana')
-    expect(card).toHaveTextContent('ana@kunzz.example')
-    // 通知、免打扰只有一个入口「通知」；关于是另一项
-    expect(within(menu).getByRole('menuitem', { name: '通知' })).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: '关于' })).toBeInTheDocument()
-    expect(within(menu).queryByRole('menuitem', { name: '免打扰' })).not.toBeInTheDocument()
-    expect(within(menu).getAllByRole('menuitemradio').map((r) => r.textContent)).toEqual([
-      '跟随系统',
-      '深色',
-      '浅色',
-      '中文',
-      'English',
-    ])
-    expect(within(menu).getByRole('menuitemradio', { name: '跟随系统' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(menu).getByRole('menuitemradio', { name: '中文' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(menu).getByRole('menuitem', { name: '退出登录' })).toHaveClass('is-danger')
-  })
+const patchedMe = (fetchMock: { mock: { calls: unknown[][] } }, body: string) =>
+  fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && (init as RequestInit)?.method === 'PATCH' && (init as RequestInit).body === body)
 
-  it('nameCardGoesToProfileAndSettingsToTheSettingsPage', async () => {
+describe('rail avatar', () => {
+  it('avatarGoesStraightToSettingsWithThreeTabs', async () => {
     const { router } = renderAt('/chat', backend())
-    let { menu } = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '通知' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
-    ;({ menu } = await openMenu())
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '关于' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/about'))
-    ;({ menu } = await openMenu())
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '个人资料' }))
-    await waitFor(() => expect(router.state.location.hash).toBe(''))
-    expect(router.state.location.pathname).toBe('/profile')
+    const avatar = await screen.findByRole('link', { name: '设置' })
+    // 不再是弹菜单的按钮；左边栏下面没有单独的语言、深浅色按钮
+    expect(screen.queryByRole('button', { name: '打开我的菜单' })).not.toBeInTheDocument()
+    fireEvent.click(avatar)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
+    const tabs = await screen.findAllByRole('tab')
+    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '通知', '关于'])
+    expect(screen.getByRole('tab', { name: '个人资料' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('themeChoiceKeepsFollowSystemAndSavesToTheAccount', async () => {
-    const { fetchMock } = renderAt('/chat', backend())
-    let { menu } = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: '深色' }))
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"theme":"dark"}'),
-      ).toBe(true),
-    )
+  it('themeAndLanguageAreInTheProfileTabAndSaveToTheAccount', async () => {
+    const { fetchMock } = renderAt('/settings/profile', backend())
+    fireEvent.click(await screen.findByRole('radio', { name: '深色' }))
+    await waitFor(() => expect(patchedMe(fetchMock, '{"theme":"dark"}')).toBe(true))
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    ;({ menu } = await openMenu())
-    expect(within(menu).getByRole('menuitemradio', { name: '深色' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: '跟随系统' }))
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"theme":"system"}'),
-      ).toBe(true),
-    )
-  })
-
-  it('switchesLanguage', async () => {
-    const { fetchMock } = renderAt('/chat', backend())
-    const { menu } = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'English' }))
+    fireEvent.click(screen.getByRole('radio', { name: '跟随系统' }))
+    await waitFor(() => expect(patchedMe(fetchMock, '{"theme":"system"}')).toBe(true))
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }))
     await waitFor(() => expect(i18n.language).toBe('en'))
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"locale":"en"}'),
-      ).toBe(true),
-    )
+    await waitFor(() => expect(patchedMe(fetchMock, '{"locale":"en"}')).toBe(true))
   })
 
-  it('signOutPostsLogoutAndGoesToLogin', async () => {
+  it('signOutSitsBetweenSearchAndTheAvatar', async () => {
     const { fetchMock, router } = renderAt('/chat', backend())
-    const { menu } = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '退出登录' }))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    const signOut = await within(rail).findByRole('button', { name: '退出登录' })
+    // 顺序：搜索、退出登录、头像
+    const bottom = signOut.parentElement!
+    expect([...bottom.children].map((el) => el.getAttribute('aria-label'))).toEqual(['搜索', '退出登录', '设置'])
+    fireEvent.click(signOut)
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true))
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('adminItemOnlyForAdminsAndGoesToAdmin', async () => {
+  it('adminIsOnTheRailUnderCalendarForAdminsOnly', async () => {
     const { router } = renderAt('/chat', backend(me({ role: 'superadmin' })))
-    // 竖栏上不再有管理后台的链接，它在头像菜单里（关于后面）
-    await screen.findByRole('button', { name: '打开我的菜单' })
-    expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
-    const { menu } = await openMenu()
-    const names = within(menu).getAllByRole('menuitem').map((i) => i.getAttribute('aria-label') ?? i.textContent)
-    expect(names.slice(0, 4)).toEqual(['个人资料', '通知', '关于', '管理后台'])
-    fireEvent.click(within(menu).getByRole('menuitem', { name: '管理后台' }))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    await within(rail).findByRole('link', { name: '管理' })
+    const names = within(rail)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+    expect(names.slice(-2)).toEqual(['日历', '管理'])
+    fireEvent.click(within(rail).getByRole('link', { name: '管理' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })
 
-  it('noAdminItemForEmployees', async () => {
+  it('noAdminOnTheRailForEmployees', async () => {
     renderAt('/chat', backend())
-    const { menu } = await openMenu()
-    expect(within(menu).queryByRole('menuitem', { name: '管理后台' })).not.toBeInTheDocument()
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    await within(rail).findByRole('link', { name: '设置' })
+    expect(within(rail).queryByRole('link', { name: '管理' })).not.toBeInTheDocument()
   })
 
-  it('escClosesAndReturnsFocusToTheAvatar', async () => {
-    renderAt('/chat', backend())
-    const { button, menu } = await openMenu()
-    fireEvent.keyDown(menu, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
-    expect(button).toHaveFocus()
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('clickingOutsideCloses', async () => {
-    renderAt('/chat', backend())
-    await openMenu()
-    fireEvent.pointerDown(document.body)
-    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+  it('oldAddressesLandInSettings', async () => {
+    const { router } = renderAt('/profile', backend())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
+    await router.navigate('/about')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
+    await router.navigate('/settings/quiet')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
+    await router.navigate('/settings')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
   })
 })

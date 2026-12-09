@@ -1,12 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation } from 'react-router'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMe, useUpdateMe } from '../api/account'
 import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { PageBack } from '../ui/PageBack'
+import { EyeIcon, GlobeIcon, MoonIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
@@ -14,20 +13,20 @@ import { AvatarEditor } from './AvatarEditor'
 import { PhoneSetting } from './PhoneSetting'
 import { WorkHoursSetting } from './WorkHoursSetting'
 
-/** 个人资料：名字和账号信息只读（名字由公司管理员管理）；头像照片自己传、自己删；语言、深浅色保存在账号里，其他设备马上跟着变 */
-export function ProfilePage() {
+/**
+ * 「设置 → 个人资料」（/settings/profile）：头像、账号信息（只读，管理员填）、电话、工作时间，
+ * 电脑上还有深浅色、语言、已读回执（手机上这几样在「更多」里；退出登录在左边栏头像上面）。排成一组组卡片，和「通知」「关于」一样
+ */
+export function ProfileSettings() {
   const { t, i18n } = useTranslation()
-  const me = useMe().data!
+  const me = useMe().data
   const prefs = useUpdateMe()
   const privacy = useUpdateMe()
   const theme = useChosenTheme()
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
-  const { hash } = useLocation()
-
   const mobile = useMobileShell()
-
-  // 通知以前是个人资料里的一节，现在在「设置」里：旧链接 /profile#notifications 跳过去
-  if (hash === '#notifications') return <Navigate to="/settings/notifications" replace />
+  // 退出登录后账号数据马上清掉，页面还没跳走的这一下什么也不画
+  if (!me) return null
 
   const chooseLang = (next: Lang) => {
     void setLanguage(next)
@@ -40,80 +39,85 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="page page-narrow profile">
-      {/* 手机上顶部栏有返回和标题；电脑上自己画返回按钮 */}
-      <div className="page-title-row">
-        {!mobile && <PageBack />}
-        <h1 className="page-title">{t('profile.title')}</h1>
+    <div className="settings-section profile">
+      <div className="settings-card settings-card-pad">
+        <AvatarEditor me={me}>
+          <p className="profile-name name-wrap">{me.displayName}</p>
+          <p className="profile-email">{t('profile.nameManaged')}</p>
+        </AvatarEditor>
       </div>
 
-      <AvatarEditor me={me}>
-        <p className="profile-name name-wrap">{me.displayName}</p>
-        <p className="profile-email">{t('profile.nameManaged')}</p>
-      </AvatarEditor>
-
-      <dl className="profile-section profile-facts">
-        <dt>{t('profile.company')}</dt>
-        <dd>{me.companyName}</dd>
-        <dt>{t('profile.email')}</dt>
-        <dd>{me.email}</dd>
-        <dt>{t('profile.department')}</dt>
-        <dd className={me.department ? undefined : 'muted'}>{me.department || t('profile.notSet')}</dd>
-        <dt>{t('profile.jobTitle')}</dt>
-        <dd className={me.jobTitle ? undefined : 'muted'}>{me.jobTitle || t('profile.notSet')}</dd>
+      <p className="settings-group-title">{t('profile.account')}</p>
+      <dl className="settings-card">
+        {(
+          [
+            ['company', me.companyName],
+            ['email', me.email],
+            ['department', me.department],
+            ['jobTitle', me.jobTitle],
+          ] as const
+        ).map(([key, value]) => (
+          <div className="settings-row" key={key}>
+            <dt className="settings-row-label">{t(`profile.${key}`)}</dt>
+            <dd className={`settings-row-value${value ? '' : ' muted'}`}>{value || t('profile.notSet')}</dd>
+          </div>
+        ))}
       </dl>
-      <p className="field-hint profile-facts-hint">{t('profile.detailsManaged')}</p>
+      <p className="settings-foot">{t('profile.detailsManaged')}</p>
 
-      <section className="profile-section">
+      <p className="settings-group-title">{t('profile.contact')}</p>
+      <div className="settings-card settings-card-pad settings-card-stack">
         <PhoneSetting me={me} />
-      </section>
-
-      <section className="profile-section">
         <WorkHoursSetting />
-      </section>
+      </div>
 
-      {/* 手机上语言、深浅色、已读回执都在「更多」里（通知、免打扰在「设置」里，不在个人资料），这里只放「我」的东西 */}
       {!mobile && (
         <>
-      <fieldset className="profile-section">
-        <legend className="field-label">{t('common.language')}</legend>
-        <div className="segmented">
-          {(['zh', 'en'] as const).map((value) => (
-            <label key={value}>
-              <input type="radio" name="language" checked={lang === value} onChange={() => chooseLang(value)} />
-              {value === 'zh' ? '中文' : 'English'}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="profile-section">
-        <legend className="field-label">{t('profile.theme')}</legend>
-        <div className="segmented">
-          {(['system', 'dark', 'light'] as const).map((value) => (
-            <label key={value}>
-              <input type="radio" name="theme" checked={theme === value} onChange={() => chooseTheme(value)} />
-              {t(`profile.themes.${value}`)}
-            </label>
-          ))}
-        </div>
-        <p className="field-hint">{t('profile.syncHint')}</p>
-        {prefs.error ? <ErrorNotice error={prefs.error} /> : null}
-      </fieldset>
-
-      <section className="profile-section" aria-labelledby="privacy-title">
-        <h2 className="profile-section-title" id="privacy-title">
-          {t('profile.privacy')}
-        </h2>
-        <Switch
-          checked={me.shareReadReceipts !== false}
-          disabled={privacy.isPending}
-          onChange={(shareReadReceipts) => privacy.mutate({ shareReadReceipts })}
-          label={t('profile.readReceipts')}
-          hint={t('profile.readReceiptsHint')}
-        />
-        {privacy.error ? <ErrorNotice error={privacy.error} /> : null}
-      </section>
+          <p className="settings-group-title">{t('profile.preferences')}</p>
+          <div className="settings-card">
+            <div className="settings-row">
+              <span className="settings-row-icon">
+                <MoonIcon />
+              </span>
+              <span className="settings-row-label settings-row-text" id="theme-label">
+                {t('profile.theme')}
+              </span>
+              <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="theme-label">
+                {(['system', 'dark', 'light'] as const).map((value) => (
+                  <label key={value}>
+                    <input type="radio" name="theme" checked={theme === value} onChange={() => chooseTheme(value)} />
+                    {t(`profile.themes.${value}`)}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="settings-row">
+              <span className="settings-row-icon">
+                <GlobeIcon />
+              </span>
+              <span className="settings-row-label settings-row-text" id="language-label">
+                {t('common.language')}
+              </span>
+              <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="language-label">
+                {(['zh', 'en'] as const).map((value) => (
+                  <label key={value}>
+                    <input type="radio" name="language" checked={lang === value} onChange={() => chooseLang(value)} />
+                    {value === 'zh' ? '中文' : 'English'}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <Switch
+              icon={<EyeIcon />}
+              checked={me.shareReadReceipts !== false}
+              disabled={privacy.isPending}
+              onChange={(shareReadReceipts) => privacy.mutate({ shareReadReceipts })}
+              label={t('profile.readReceipts')}
+              hint={t('profile.readReceiptsHint')}
+            />
+          </div>
+          <p className="settings-foot">{t('profile.syncHint')}</p>
+          <ErrorNotice error={prefs.error ?? privacy.error} />
         </>
       )}
       <AppLockSetting />
