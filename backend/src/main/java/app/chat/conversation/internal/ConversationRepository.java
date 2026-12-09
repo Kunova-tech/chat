@@ -23,10 +23,22 @@ class ConversationRepository implements ConversationAccess {
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
                            long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
-                           UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy) {
+                           UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy,
+                           UUID parentId, String topicIcon, boolean closed, String topicPolicy, String parentName) {
 
+        /** 频道和频道的话题都算 channel */
         boolean isChannel() {
             return "channel".equals(type);
+        }
+
+        /** 频道下面的话题（V42） */
+        boolean isTopic() {
+            return parentId != null;
+        }
+
+        /** 通知、动态里显示的名字：话题带上所属频道「AIOS › 需求讨论」 */
+        String fullName() {
+            return isTopic() && parentName != null ? parentName + " › " + name : name;
         }
 
         boolean isGroup() {
@@ -64,6 +76,8 @@ class ConversationRepository implements ConversationAccess {
                coalesce(m.pinned, false) AS pinned, m.pin_position,
                coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key,
                c.created_by, coalesce(m.cleared_seq, 0) AS cleared_seq, c.owner_id, c.manage_policy,
+               c.parent_id, c.topic_icon, c.closed, c.topic_policy,
+               (SELECT p.name FROM conversations p WHERE p.id = c.parent_id) AS parent_name,
                ARRAY(SELECT a.user_id FROM conversation_members a
                      WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids
         FROM conversations c
@@ -91,7 +105,7 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).param("user", userId).query(Integer.class).optional().isPresent();
     }
 
-    /** 团队的所有频道（含私有的）。 */
+    /** 团队的所有频道（含私有的、频道下面的话题）。 */
     List<UUID> channelIds(UUID teamId) {
         return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel'")
             .param("team", teamId).query(UUID.class).list();
@@ -139,15 +153,16 @@ class ConversationRepository implements ConversationAccess {
     List<ConversationRow> joinableChannels(UUID teamId, UUID userId) {
         return jdbc.sql(SELECT + """
                  WHERE c.team_id = :team AND c.type = 'channel' AND NOT c.is_private AND m.user_id IS NULL
+                   AND c.parent_id IS NULL
                  ORDER BY lower(c.name)
                 """)
             .param("team", teamId).param("user", userId)
             .query(ConversationRepository::map).list();
     }
 
-    /** 团队的标准频道（不是私密的，默认频道也是）：团队全员都在里面。 */
+    /** 团队的标准频道（不是私密的，默认频道也是）和它们的话题：团队全员都在里面。频道排在它的话题前面。 */
     List<UUID> standardChannels(UUID teamId) {
-        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel' AND NOT is_private")
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel' AND NOT is_private ORDER BY parent_id NULLS FIRST")
             .param("team", teamId).query(UUID.class).list();
     }
 
@@ -192,7 +207,13 @@ class ConversationRepository implements ConversationAccess {
         if (conversationIds.isEmpty()) {
             return result;
         }
-        jdbc.sql("SELECT id, type, name, team_id FROM conversations WHERE id IN (:ids)")
+        // 话题的名字带上所属频道：「AIOS › 需求讨论」，搜索、动态、通知里一看就知道是哪个频道的分支
+        jdbc.sql("""
+                SELECT c.id, c.type, CASE WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS name,
+                       c.team_id
+                FROM conversations c LEFT JOIN conversations p ON p.id = c.parent_id
+                WHERE c.id IN (:ids)
+                """)
             .param("ids", conversationIds)
             .query(rs -> {
                 var id = rs.getObject("id", UUID.class);
@@ -257,6 +278,42 @@ class ConversationRepository implements ConversationAccess {
             .param("private", isPrivate).param("default", isDefault).param("user", createdBy)
             .update();
         return id;
+    }
+
+    /** 在频道下面开一个话题：同一个团队、私密与否和频道一样。同一个频道里重名时抛 DuplicateKeyException。 */
+    UUID createTopic(ConversationRow channel, String name, String icon, UUID createdBy) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO conversations (id, team_id, type, name, is_private, created_by, parent_id, topic_icon)
+                VALUES (:id, :team, 'channel', :name, :private, :user, :parent, :icon)
+                """)
+            .param("id", id).param("team", channel.teamId()).param("name", name)
+            .param("private", channel.isPrivate()).param("user", createdBy).param("parent", channel.id())
+            .param("icon", icon)
+            .update();
+        return id;
+    }
+
+    /** 这个频道下面的话题，按开的先后。 */
+    List<UUID> topicIds(UUID channelId) {
+        return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c ORDER BY created_at, id")
+            .param("c", channelId).query(UUID.class).list();
+    }
+
+    void setTopicIcon(UUID topicId, String icon) {
+        jdbc.sql("UPDATE conversations SET topic_icon = :icon, updated_at = now() WHERE id = :c")
+            .param("c", topicId).param("icon", icon).update();
+    }
+
+    void setClosed(UUID topicId, boolean closed) {
+        jdbc.sql("UPDATE conversations SET closed = :closed, updated_at = now() WHERE id = :c")
+            .param("c", topicId).param("closed", closed).update();
+    }
+
+    /** 频道里谁能开话题：everyone 或 managers。 */
+    void setTopicPolicy(UUID channelId, String policy) {
+        jdbc.sql("UPDATE conversations SET topic_policy = :policy, updated_at = now() WHERE id = :c")
+            .param("c", channelId).param("policy", policy).update();
     }
 
     /** 同样成员的私聊/小群已经存在时返回空（并发创建时由唯一索引兜底）。 */
@@ -584,7 +641,12 @@ class ConversationRepository implements ConversationAccess {
             rs.getLong("cleared_seq"),
             rs.getObject("owner_id", UUID.class),
             List.of((UUID[]) rs.getArray("admin_ids").getArray()),
-            rs.getString("manage_policy"));
+            rs.getString("manage_policy"),
+            rs.getObject("parent_id", UUID.class),
+            rs.getString("topic_icon"),
+            rs.getBoolean("closed"),
+            rs.getString("topic_policy"),
+            rs.getString("parent_name"));
     }
 
     /** 清空聊天记录：清空到的位置推到 least(seq, last_seq)，只往前走。返回新的位置；没变返回空。 */

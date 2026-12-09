@@ -30,6 +30,8 @@ import {
   MoreIcon,
   PaperclipIcon,
   PinIcon,
+  PlusIcon,
+  TopicsIcon,
   TrashIcon,
   UserPlusIcon,
   UsersIcon,
@@ -44,7 +46,9 @@ import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './na
 import { presenceLabel } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
-import { canCreateChannel, canManageChannel } from './listRules'
+import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, topicsOf } from './listRules'
+import { useTopicActions } from './topicHooks'
+import { TopicDialog, TopicIcon } from './topics'
 import { ChannelManageDialog, DeleteChannelDialog, type ChannelTab } from './ChannelManageDialog'
 import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { AddToGroupDialog } from './NewChatDialog'
@@ -97,17 +101,42 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 频道的「管理频道」弹窗开着哪一页：点频道名开设置页，点人数、⋯ 里的「管理频道」开成员页
   const [channelTab, setChannelTab] = useState<ChannelTab | null>(null)
   const openInfo = () =>
-    c.type === 'channel' ? setChannelTab('settings') : c.type === 'group' ? navigate(`/chat/c/${c.id}/info`) : setInfo(true)
-  const infoFor = c.type === 'dm' ? others[0] : c.id
+    c.parentId
+      ? setEditTopic(true)
+      : c.type === 'channel'
+        ? setChannelTab('settings')
+        : c.type === 'group'
+          ? navigate(`/chat/c/${c.id}/info`)
+          : setInfo(true)
   // 负责人（团队负责人和在团队里的公司管理员）能改频道信息；公告模式下也只有他们能发消息。
   // 角色变了会推 team.updated，团队列表重新拉，这里跟着变
   const leader = c.type === 'channel' && !!team && team.id === c.teamId && canCreateChannel(team, me.role)
   // 能管这个频道（改名字说明、删除，私密频道还能加人移人）：负责人，私密频道的建立人也行
-  const manage = canManageChannel(c, team, me)
-  const announcementOnly = c.type === 'channel' && c.postPolicy === 'leaders' && !leader
+  // 频道下面的话题：所属频道在同一份列表里（成员一样，频道在话题就在）
+  const siblings = useConversationList(c.teamId).data
+  const parent = c.parentId ? siblings?.find((x) => x.id === c.parentId) : undefined
+  const isTopic = !!c.parentId
+  const manage = isTopic ? canManageTopic(c, parent, team, me) : canManageChannel(c, team, me)
+  // 话题跟着频道的公告模式；关闭了的话题只有开它的人和能管频道的人能说话
+  const closedForMe = isTopic && !!c.closed && !manage
+  const announcementOnly =
+    (c.type === 'channel' && (isTopic ? parent?.postPolicy : c.postPolicy) === 'leaders' && !leader) || closedForMe
+  const [editTopic, setEditTopic] = useState(false)
   // 从动态点开的（地址以 /activity 开头）：返回回到动态
   const fromActivity = useMatch('/activity/*') !== null
-  const home = fromActivity ? '/activity' : !c.teamId ? '/chat' : mobile ? `/teams?open=${c.teamId}` : `/t/${c.teamId}`
+  // 话题返回所属频道
+  const channelPath = c.parentId ? `/t/${c.teamId}/c/${c.parentId}` : null
+  const home = fromActivity
+    ? '/activity'
+    : channelPath
+      ? channelPath
+      : !c.teamId
+        ? '/chat'
+        : mobile
+          ? `/teams?open=${c.teamId}`
+          : `/t/${c.teamId}`
+  // 点标题能打开什么：私聊对方的资料，小群群信息，频道「管理频道」；话题只有能管它的人能点（改名、图标）
+  const infoFor = c.type === 'dm' ? others[0] : isTopic && !manage ? undefined : c.id
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
 
@@ -173,36 +202,48 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           aria-hidden="true"
           onClick={infoFor ? openInfo : undefined}
         >
-          {c.type === 'channel' ? (
+          {isTopic ? (
+            <TopicIcon topic={c} />
+          ) : c.type === 'channel' ? (
             <HashIcon />
           ) : (
             <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={28} />
           )}
         </span>
         <div className="convo-head-text">
-          <h1 className="convo-title name-clip" title={title}>
+          {channelPath && (
+            // 话题是频道的分支：上面一行写明是哪个频道的话题，点了回到频道
+            <Link to={channelPath} className="topic-crumb">
+              <span className="topic-crumb-channel"># {c.parentName}</span>
+              <span>{t('topics.crumbSuffix')}</span>
+            </Link>
+          )}
+          <h1 className="convo-title name-clip" title={isTopic ? (c.name ?? '') : title}>
             {infoFor ? (
               <button type="button" className="convo-title-button" onClick={openInfo}>
-                {title}
+                {isTopic ? c.name : title}
               </button>
+            ) : isTopic ? (
+              c.name
             ) : (
               title
             )}
+            {isTopic && c.closed && <span className="topic-closed-tag">{t('topics.closed')}</span>}
           </h1>
-          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数 */}
-          <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
+          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题上面已经有频道那一行，不再写 */}
+          {!isTopic && <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
             {c.type === 'dm'
               ? inactive
                 ? t('chat.inactiveShort')
                 : presenceLabel(status, t)
               : c.topic || t('teams.memberCount', { count: c.memberIds.length })}
-          </p>
+          </p>}
         </div>
         <ConversationActions
           conversation={c}
           title={title}
           home={home}
-          canCall={!inactive}
+          canCall={!inactive && !isTopic}
           canStartMeeting={!announcementOnly}
           canManage={manage}
           onManage={setChannelTab}
@@ -210,7 +251,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
-      {c.type === 'channel' && (
+      {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
+      {c.type === 'channel' && !isTopic && (
         <ChannelManageDialog
           conversation={c}
           canManage={manage}
@@ -229,7 +271,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       ) : announcementOnly ? (
         // 公告模式：只有负责人能发（服务器也会拒绝），别人还能看、点表情
         <p className="convo-inactive" role="status">
-          {t('chat.leadersOnlyNotice')}
+          {closedForMe ? t('topics.closedNotice') : t('chat.leadersOnlyNotice')}
         </p>
       ) : (
         <Composer
@@ -272,10 +314,22 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const [sheet, setSheet] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
-  const channel = c.type === 'channel'
+  // 话题（频道的分支）：成员跟着频道，没有退出、成员、删除频道，只有话题自己的编辑、关闭、删除
+  const isTopic = !!c.parentId
+  const channel = c.type === 'channel' && !isTopic
   // 频道里加人、移人、改名字都在「管理频道」里；默认频道退不了
   const canLeave = c.type === 'group' || (channel && c.isPrivate)
   const canDelete = channel && canManage && !c.isDefault
+  const team = useCurrentTeam()
+  const me = useMe().data
+  const siblings = useConversationList(c.teamId).data ?? []
+  const parent = isTopic ? siblings.find((x) => x.id === c.parentId) : undefined
+  const topicActions = useTopicActions(isTopic ? c : undefined, parent, canManage)
+  const topics = channel ? topicsOf(siblings, c.id) : []
+  const canOpen = channel && canOpenTopic(c, team, me ?? undefined)
+  const [newTopic, setNewTopic] = useState(false)
+  const [topicsAt, setTopicsAt] = useState<{ x: number; y: number } | null>(null)
+  const topicsButton = useRef<HTMLButtonElement>(null)
   const [pinning, setPinning] = useState(false)
   const togglePin = async () => {
     setPinning(true)
@@ -315,14 +369,18 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
     },
   }))
   const otherItems: ConvoMenuItem[] = [
-    {
-      key: 'pin',
-      label: c.pinned ? t('chat.unpin') : t('chat.pin'),
-      icon: <PinIcon />,
-      disabled: pinning,
-      separated: true,
-      onSelect: () => void togglePin().catch(() => undefined),
-    },
+    ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
+    // 话题挂在频道下面，不单独置顶
+    ...(isTopic
+      ? []
+      : [{
+          key: 'pin',
+          label: c.pinned ? t('chat.unpin') : t('chat.pin'),
+          icon: <PinIcon />,
+          disabled: pinning,
+          separated: true,
+          onSelect: () => void togglePin().catch(() => undefined),
+        }]),
     // 频道成员、修改频道、添加成员合成一项：能管的人叫「管理频道」，别人叫「频道成员」
     ...(channel
       ? [{
@@ -343,6 +401,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
     ...(canDelete
       ? [{ key: 'delete', label: t('chat.deleteChannel'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('delete') }]
       : []),
+    ...topicActions.items,
     ...(c.type === 'group' && roles.isOwner
       ? [{ key: 'dissolve', label: t('chat.groupDissolve'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('dissolve') }]
       : []),
@@ -358,6 +417,54 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
     <div className="convo-actions">
       {canCall && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
       {c.type === 'group' && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
+      {channel && topics.length > 0 && (
+        // 这个频道的话题：点开一个列表（图标、名字、未读），选了就进去
+        <button
+          ref={topicsButton}
+          type="button"
+          className="convo-people convo-topics"
+          title={t('topics.listTitle')}
+          aria-label={t('topics.listButton', { count: topics.length })}
+          aria-haspopup="menu"
+          aria-expanded={topicsAt !== null}
+          onPointerDown={(e) => {
+            if (topicsAt) e.stopPropagation()
+          }}
+          onClick={() => {
+            if (topicsAt) return setTopicsAt(null)
+            const box = topicsButton.current?.getBoundingClientRect()
+            if (box) setTopicsAt({ x: box.right, y: box.bottom + 4 })
+          }}
+        >
+          <TopicsIcon />
+          <span className="convo-people-count">{topics.length}</span>
+        </button>
+      )}
+      {topicsAt && (
+        <ConvoMenu
+          x={topicsAt.x}
+          y={topicsAt.y}
+          alignRight
+          label={t('topics.listTitle')}
+          items={[
+            ...topics.map((x) => ({
+              key: x.id,
+              label: x.unreadCount > 0 ? `${x.name ?? ''} (${x.unreadCount > 99 ? '99+' : x.unreadCount})` : (x.name ?? ''),
+              icon: <TopicIcon topic={x} />,
+              onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
+            })),
+            ...(canOpen
+              ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
+              : []),
+          ]}
+          onClose={(restoreFocus) => {
+            setTopicsAt(null)
+            if (restoreFocus) topicsButton.current?.focus()
+          }}
+        />
+      )}
+      {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
+      {topicActions.dialogs}
       {channel && (
         <button
           type="button"

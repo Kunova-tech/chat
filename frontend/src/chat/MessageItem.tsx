@@ -223,6 +223,12 @@ function systemText(event: SystemEvent, who: string, target: string, people: str
       return t('chat.renamedChannel', { name: who, channelName: event.name ?? '' })
     case 'topic_changed':
       return t('chat.changedTopic', { name: who })
+    case 'topic_renamed':
+      return t('topics.renamedLine', { name: who, topicName: event.name ?? '' })
+    case 'topic_closed':
+      return t('topics.closedLine', { name: who })
+    case 'topic_reopened':
+      return t('topics.reopenedLine', { name: who })
     case 'post_policy_changed':
       return event.postPolicy === 'leaders' ? t('chat.announcementOn', { name: who }) : t('chat.announcementOff', { name: who })
     case 'member_joined':

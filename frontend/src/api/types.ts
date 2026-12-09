@@ -104,9 +104,20 @@ export interface Conversation {
   adminIds?: string[]
   /** 谁能改群名、图标、拉人：everyone 群里所有人，admins 只有群主和管理员 */
   managePolicy?: ManagePolicy
+  /** 频道下面的话题：所属频道的 id 和现在的名字；频道和聊天是 null。老服务器没有这个字段 */
+  parentId?: string | null
+  parentName?: string | null
+  /** 话题的图标：一个表情；没有是 null（显示 #） */
+  topicIcon?: string | null
+  /** 话题关闭了：只有开它的人和能管频道的人还能发言 */
+  closed?: boolean
+  /** 频道里谁能开话题：everyone 所有成员，managers 只有能管这个频道的人 */
+  topicPolicy?: TopicPolicy
 }
 
 export type ManagePolicy = 'everyone' | 'admins'
+
+export type TopicPolicy = 'everyone' | 'managers'
 
 /** 会话顶部横幅里的一条置顶消息 */
 export interface PinnedMessage {
@@ -279,6 +290,9 @@ export type SystemEvent =
   | { type: 'renamed'; name: string | null }
   | { type: 'channel_renamed'; name: string | null }
   | { type: 'topic_changed'; name: null }
+  /** 频道下面的话题改了名（name 是新名字）、关闭、重新打开 */
+  | { type: 'topic_renamed'; name: string | null }
+  | { type: 'topic_closed' | 'topic_reopened'; name: null }
   | { type: 'post_policy_changed'; name: null; postPolicy: PostPolicy }
   | { type: 'member_joined' | 'member_left'; name: null; userId: string }
   | { type: 'message_pinned' | 'message_unpinned'; name: null; messageId: string }
@@ -324,7 +338,14 @@ export type RealtimeEvent =
       conversationId: string
       seq: null
       occurredAt: string
-      data: { name: string | null; topic: string | null; postPolicy: PostPolicy }
+      data: {
+        name: string | null
+        topic: string | null
+        postPolicy: PostPolicy
+        topicIcon?: string | null
+        closed?: boolean
+        topicPolicy?: TopicPolicy
+      }
     }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }
   | {

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Chat</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; cursor: move; user-select: none; }
+      /* 图片铺满窗口；细边框让它和后面的东西分得开 */
+      img { display: block; width: 100%; height: 100%; -webkit-user-drag: none; }
+      body::after { content: ''; position: fixed; inset: 0; border: 1px solid #8a69e8; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <img id="img" alt="" draggable="false" />
+    <script src="pin.js"></script>
+  </body>
+</html>

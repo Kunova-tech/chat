@@ -1348,7 +1348,9 @@ paths:
         改频道设置（只有频道；「综合」也行），只改带了的字段。「综合」和标准频道要团队负责人（团队角色 admin），或自己也在团队里的公司管理员；私密频道只有建立人能管；建立人不在频道里了，频道里的团队负责人（或在团队里的公司管理员）接手。
         每改一项在频道里留一条系统消息（Message.systemEvent：channel_renamed → topic_changed → post_policy_changed 的顺序），
         推 message.created；有变化时最后给频道所有成员推 conversation.changed。值没变的项不写、不占 seq，都没变就什么都不做。
-        改名后默认频道还是默认频道（新人自动进来、不能退出）
+        改名后默认频道还是默认频道（新人自动进来、不能退出）。
+        话题（parentId 不为空）也用这个接口：开话题的人或能管所属频道的人能改 name、icon、closed（name 写系统消息 topic_renamed，
+        closed 写 topic_closed / topic_reopened，换图标不写）；话题没有 topic、postPolicy、topicPolicy（400 not_a_channel），频道没有 icon、closed（400 not_a_topic）
       requestBody:
         required: true
         content:
@@ -1358,17 +1360,50 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 64, description: 去掉首尾空格后 1–64 个字；同一个团队里不能和别的频道重名（不分大小写） }
                 topic: { type: [string, "null"], maxLength: 200, description: 频道说明，去掉首尾空格；null 或空字符串是清空 }
-                postPolicy: { type: string, enum: [everyone, leaders], description: "leaders：公告模式，只有负责人能发消息" }
+                postPolicy: { type: string, enum: [everyone, leaders], description: "leaders：公告模式，只有负责人能发消息（频道里的话题跟着）" }
+                topicPolicy: { type: string, enum: [everyone, managers], description: "只有频道：谁能在这个频道里开话题。managers 是只有能管这个频道的人" }
+                icon: { type: [string, "null"], maxLength: 32, description: "只有话题：图标，一个表情（和加表情能选的一样）；null 是去掉，显示 #" }
+                closed: { type: boolean, description: "只有话题：关闭后只有开话题的人和能管频道的人能发言，消息都留着" }
       responses:
         "200":
           description: 改好之后的会话
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "not_a_channel（私聊、小群）；validation_failed（名字空或超过 64 个字、说明超过 200 字、postPolicy 不对），fields 里有字段名" }
+        "400": { description: "not_a_channel（私聊、小群，或者给话题改 topic / postPolicy / topicPolicy）；not_a_topic（给频道改 icon / closed）；validation_failed（名字空或超过 64 个字、说明超过 200 字、postPolicy / topicPolicy 不对、图标不是一个表情），fields 里有字段名" }
         "403": { description: "forbidden（是频道成员但不能管这个频道）；not_member（团队成员但还不在这个标准频道里）" }
         "404": { description: "conversation_not_found（不在这个团队里、不在私密频道里，或不是聊天的成员）" }
-        "409": { description: channel_name_taken }
+        "409": { description: "channel_name_taken；topic_name_taken（话题改名和同一个频道里的别的话题重名）" }
+
+  /api/conversations/{conversationId}/topics:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [conversations]
+      summary: |
+        在频道里开一个话题（像 Telegram 群里的话题）。话题也是一个会话（type channel，parentId 是频道，isPrivate 和频道一样），自己一串消息、自己的未读；
+        话题只挂一层，话题下面不能再开。频道里的成员都能开；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
+        话题的成员就是频道的成员：建好时频道所有成员都在里面，以后跟着频道加人、移人、退出、进出团队一起变；话题自己不能加人、移人、退出（400 topic_members）。
+        频道的公告模式对话题也有效；删频道时话题一起删（每个话题先推 conversation.removed）。通话只在频道里开，话题里没有
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64, description: 去掉首尾空格后 1–64 个字；同一个频道里的话题不能重名（不分大小写），可以和频道、别的频道的话题同名 }
+                icon: { type: [string, "null"], maxLength: 32, description: 图标，一个表情；不带是默认的 # }
+      responses:
+        "201":
+          description: 建好的话题
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "400": { description: "not_a_channel（不是频道，或者本身就是话题）；validation_failed（名字空或太长、图标不是一个表情）" }
+        "403": { description: forbidden（频道只让能管的人开话题） }
+        "404": { description: conversation_not_found（不在这个频道里） }
+        "409": { description: topic_name_taken }
 
   /api/conversations/{conversationId}/join:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -3080,6 +3115,11 @@ components:
           type: string
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
+        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道；频道、聊天是 null }
+        parentName: { type: [string, "null"], description: 话题所属频道的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        topicIcon: { type: [string, "null"], description: 话题的图标（一个表情）；没选或不是话题是 null }
+        closed: { type: boolean, description: 话题关闭了（只有开话题的人和能管频道的人能发言）；不是话题总是 false }
+        topicPolicy: { type: string, enum: [everyone, managers], description: 频道里谁能开话题；话题、聊天总是 everyone }
         iconUrl: { type: [string, "null"], description: "小群自己的图标地址（GET /api/chats/{id}/icon/{version}），带版本号，换图标地址就变；没有图标是 null（前端用其他成员的头像拼一个）。私聊和频道总是 null" }
         clearedSeq: { type: integer, format: int64, description: 我清空聊天记录到的位置（POST /api/conversations/{id}/clear），号不超过它的消息我看不到；没清空过是 0 }
         pinnedMessages:
@@ -3175,9 +3215,9 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [renamed, channel_renamed, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked]
-                  description: renamed：小群改名；channel_renamed：频道改名；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」。客户端不认识的 type 不显示
-                name: { type: [string, "null"], description: renamed、channel_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
+                  enum: [renamed, channel_renamed, topic_renamed, topic_closed, topic_reopened, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_renamed：话题改名；topic_closed / topic_reopened：关闭、重新打开话题，senderId 是操作的人；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」。客户端不认识的 type 不显示
+                name: { type: [string, "null"], description: renamed、channel_renamed、topic_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
                 userId: { type: string, format: uuid, description: 只有 member_joined、member_left 和 group_member_removed、group_owner_changed、group_admin_added、group_admin_removed 才有：被操作的人 }
                 messageId: { type: string, format: uuid, description: 只有 message_pinned、message_unpinned 才有：被置顶或取消置顶的消息 }

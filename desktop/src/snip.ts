@@ -55,11 +55,59 @@ export function isPngBytes(value: unknown): value is Uint8Array {
   return PNG_SIGNATURE.every((byte, i) => value[i] === byte)
 }
 
-/** chat：发到聊天；copy：「完成」，放进剪贴板（从输入框的剪刀开始的还会放进输入框）；save：存成文件 */
-export type SnipAction = 'chat' | 'copy' | 'save'
+/** chat：发到聊天；copy：「完成」，放进剪贴板（从输入框的剪刀开始的还会放进输入框）；save：存成文件；pin：钉在桌面 */
+export type SnipAction = 'chat' | 'copy' | 'save' | 'pin'
 
 export function parseSnipAction(value: unknown): SnipAction | null {
-  return value === 'chat' || value === 'copy' || value === 'save' ? value : null
+  return value === 'chat' || value === 'copy' || value === 'save' || value === 'pin' ? value : null
+}
+
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** 窗口列表小程序（native/windows.cs）的输出：每行「句柄 左 上 右 下」，从最上面的窗口到最下面 */
+export function parseWindowList(stdout: string): { handle: string; rect: Rect }[] {
+  const list: { handle: string; rect: Rect }[] = []
+  for (const line of stdout.split(/\r?\n/)) {
+    const parts = line.trim().split(' ')
+    if (parts.length !== 5 || !/^\d+$/.test(parts[0])) continue
+    const [left, top, right, bottom] = parts.slice(1).map(Number)
+    if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top) continue
+    list.push({ handle: parts[0], rect: { x: left, y: top, width: right - left, height: bottom - top } })
+  }
+  return list.slice(0, 500)
+}
+
+/**
+ * 截图那块屏上的窗口，换成框选窗口里的坐标（相对这块屏左上角的 CSS 像素），超出屏幕的部分剪掉。
+ * rects 已经从真实像素换成了 DIP；最后加上整块屏，鼠标停在桌面上时框住整个屏幕（和微信一样）
+ */
+export function windowsOnDisplay(rects: Rect[], display: Rect): Rect[] {
+  const out: Rect[] = []
+  for (const r of rects) {
+    const x0 = Math.max(r.x, display.x)
+    const y0 = Math.max(r.y, display.y)
+    const x1 = Math.min(r.x + r.width, display.x + display.width)
+    const y1 = Math.min(r.y + r.height, display.y + display.height)
+    if (x1 - x0 < 8 || y1 - y0 < 8) continue
+    out.push({ x: Math.round(x0 - display.x), y: Math.round(y0 - display.y), width: Math.round(x1 - x0), height: Math.round(y1 - y0) })
+  }
+  out.push({ x: 0, y: 0, width: display.width, height: display.height })
+  return out
+}
+
+/** 「钉在桌面」：框选窗口传回的选区（CSS 像素），不对就不钉 */
+export function parsePinRect(value: unknown, display: Rect): Rect | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { x, y, width, height } = value as Record<string, unknown>
+  if (![x, y, width, height].every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+  const r = { x: x as number, y: y as number, width: width as number, height: height as number }
+  if (r.width < 1 || r.height < 1 || r.x < -1 || r.y < -1 || r.x + r.width > display.width + 1 || r.y + r.height > display.height + 1) return null
+  return { x: Math.round(display.x + r.x), y: Math.round(display.y + r.y), width: Math.round(r.width), height: Math.round(r.height) }
 }
 
 export type SnipLang = 'zh-CN' | 'en'

@@ -68,12 +68,14 @@ export function ChannelSettingsEdit({ conversation: c, onClose }: { conversation
     }
   }
 
-  // 公告模式和别的开关一样，拨了马上生效，不用点保存
-  const togglePolicy = async (on: boolean) => {
+  // 公告模式、谁能开话题和别的开关一样，拨了马上生效，不用点保存
+  const togglePolicy = (on: boolean) => changeSwitch({ postPolicy: on ? 'leaders' : 'everyone' })
+  const toggleTopics = (on: boolean) => changeSwitch({ topicPolicy: on ? 'managers' : 'everyone' })
+  const changeSwitch = async (change: ChannelChange) => {
     setPolicyError(null)
     setPolicyBusy(true)
     try {
-      upsertConversation(client, await updateChannel(c.id, { postPolicy: on ? 'leaders' : 'everyone' }))
+      upsertConversation(client, await updateChannel(c.id, change))
     } catch (err) {
       setPolicyError(err)
     } finally {
@@ -112,6 +114,13 @@ export function ChannelSettingsEdit({ conversation: c, onClose }: { conversation
           label={t('chat.leadersOnly')}
           hint={t('chat.leadersOnlyHint')}
         />
+        <Switch
+          checked={c.topicPolicy === 'managers'}
+          disabled={policyBusy}
+          onChange={(on) => void toggleTopics(on)}
+          label={t('topics.managersOnly')}
+          hint={t('topics.managersOnlyHint')}
+        />
         <ErrorNotice error={policyError} />
       </div>
       <div className="dialog-actions">
@@ -140,6 +149,13 @@ export function ChannelSettingsView({ conversation: c, onClose }: { conversation
           onChange={() => undefined}
           label={t('chat.leadersOnly')}
           hint={t('chat.leadersOnlyHint')}
+        />
+        <Switch
+          checked={c.topicPolicy === 'managers'}
+          disabled
+          onChange={() => undefined}
+          label={t('topics.managersOnly')}
+          hint={t('topics.managersOnlyHint')}
         />
       </div>
       <p className="field-hint">{t('chat.channelReadOnly')}</p>

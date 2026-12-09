@@ -67,7 +67,8 @@ export function partnerInactive(c: Conversation, members: MemberMap, meId: strin
 
 /** 频道用名字；小群有名字用名字；私聊和没起名的小群用其他成员的名字 */
 export function conversationTitle(c: Conversation, members: MemberMap, meId: string, t: TFunction) {
-  if (c.type === 'channel') return c.name ?? ''
+  // 频道下面的话题带上频道名「AIOS › 需求讨论」：转发、搜索、标签页标题里都知道是哪个频道的分支
+  if (c.type === 'channel') return c.parentName ? `${c.parentName} › ${c.name ?? ''}` : (c.name ?? '')
   if (c.type === 'group' && c.name) return c.name
   const others = othersIn(c, meId)
   if (others.length === 0) return t('chat.justYou')

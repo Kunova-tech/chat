@@ -381,13 +381,15 @@ class ConversationService implements ChannelPosting {
         if (row.member()) {
             return dto(row);
         }
-        if (row.isPrivate()) {
+        if (row.isPrivate() || row.isTopic()) {
+            // 话题的成员跟着频道，不能单独加入
             // 私密频道：没被拉进来的人当它不存在
             throw notFound();
         }
         conversations.addMember(conversationId, row.teamId(), userId);
         announceAdded(conversationId, List.of(userId));
         announceMembers(conversationId, List.of(userId));
+        topicsJoined(conversationId, row.teamId(), List.of(userId));
         return get(conversationId, userId);
     }
 
@@ -401,12 +403,16 @@ class ConversationService implements ChannelPosting {
         if ((row.isChannel() && !row.isPrivate()) || "dm".equals(row.type())) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "Standard channels and DMs can't be left");
         }
+        if (row.isTopic()) {
+            throw topicMembers();
+        }
         if (row.isGroup()) {
             row = lockedGroup(conversationId, userId);
         }
         conversations.removeMember(conversationId, userId);
         conversations.clearMemberKey(conversationId);
         announceRemoved(conversationId, userId);
+        topicsLeft(conversationId, userId);
         if (row.isGroup()) {
             events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.groupMemberLeft()));
             if (userId.equals(row.ownerId())) {
@@ -588,6 +594,9 @@ class ConversationService implements ChannelPosting {
                 throw new ApiException(HttpStatus.CONFLICT, "group_full", "A group has at most 200 people");
             }
         }
+        if (row.isTopic()) {
+            throw topicMembers();
+        }
         if (row.isChannel()) {
             if (!row.isDefault()) {
                 requireStandardUntouched(row);
@@ -605,6 +614,9 @@ class ConversationService implements ChannelPosting {
             announceMembers(conversationId, added);
             if (row.isGroup()) {
                 events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.groupMembersAdded(added)));
+            }
+            if (row.isChannel()) {
+                topicsJoined(conversationId, row.teamId(), added);
             }
         }
         return get(conversationId, userId);
@@ -625,6 +637,9 @@ class ConversationService implements ChannelPosting {
         if (!row.isChannel()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only private channel members can be removed");
         }
+        if (row.isTopic()) {
+            throw topicMembers();
+        }
         if (row.isDefault()) {
             requireLeader(row.teamId(), userId);
             if (targetId.equals(userId)) {
@@ -637,6 +652,7 @@ class ConversationService implements ChannelPosting {
         requireChannelManager(row, userId);
         if (conversations.removeMember(conversationId, targetId)) {
             announceRemoved(conversationId, targetId);
+            topicsLeft(conversationId, targetId);
         }
     }
 
@@ -654,6 +670,14 @@ class ConversationService implements ChannelPosting {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_delete_default", "The default channel can't be deleted");
         }
         requireChannelManager(row, userId);
+        // 频道下面的话题一起删（外键级联）：各自的文件、成员的页面也要处理
+        for (var topicId : conversations.topicIds(conversationId)) {
+            events.publishEvent(new ChannelEvents.ChannelDeleted(topicId, row.teamId()));
+            var topicMembers = conversations.memberIds(topicId);
+            if (!topicMembers.isEmpty()) {
+                pusher.push(topicMembers, RealtimeEvent.of("conversation.removed", topicId, null, Map.of()));
+            }
+        }
         var members = conversations.memberIds(conversationId);
         events.publishEvent(new ChannelEvents.ChannelDeleted(conversationId, row.teamId()));
         pusher.push(members, RealtimeEvent.of("conversation.removed", conversationId, null, Map.of()));
@@ -738,6 +762,11 @@ class ConversationService implements ChannelPosting {
      * </ul>
      */
     boolean canManageChannel(ConversationRow row, UUID userId) {
+        if (row.isTopic()) {
+            // 话题：开它的人，或者能管所属频道的人
+            return userId.equals(row.createdBy()) || conversations.find(row.parentId(), userId)
+                .filter(ConversationRow::member).map(parent -> canManageChannel(parent, userId)).orElse(false);
+        }
         if (row.isDefault() || !row.isPrivate()) {
             return isLeader(row.teamId(), userId);
         }
@@ -790,6 +819,14 @@ class ConversationService implements ChannelPosting {
 
     /** 公告模式（post_policy = leaders）的频道里只有负责人能发消息、发起会议；别的会话里成员都能。 */
     boolean canPost(ConversationRow conversation, UUID userId) {
+        if (conversation.isTopic()) {
+            // 话题：所属频道是公告模式时一样只有负责人能发；关闭了的话题只有能管它的人能发
+            var parent = conversations.find(conversation.parentId(), userId).orElse(null);
+            if (parent == null || !canPost(parent, userId)) {
+                return false;
+            }
+            return !conversation.closed() || canManageChannel(conversation, userId);
+        }
         return !(conversation.isChannel() && "leaders".equals(conversation.postPolicy()))
             || isLeader(conversation.teamId(), userId);
     }
@@ -834,6 +871,74 @@ class ConversationService implements ChannelPosting {
 
     private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found");
+    }
+
+    // ---- 话题（频道下面的分支，V42） ----
+
+    /**
+     * 在频道下面开话题。要是频道成员（不然 404 / 403）；频道设成只有管理的人能开时，别人 403。
+     * 话题下面不能再开（400 not_a_channel）。名字 1–64 个字，同一个频道里不能重名（409 topic_name_taken）；
+     * icon 是一个表情或空。频道的成员都进这个话题，各自收到 conversation.added。
+     */
+    @Transactional
+    Conversation createTopic(UUID channelId, UUID userId, String name, String icon) {
+        var channel = requireMember(channelId, userId);
+        if (!channel.isChannel() || channel.isTopic()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Topics live in channels");
+        }
+        if ("managers".equals(channel.topicPolicy()) && !canManageChannel(channel, userId)) {
+            throw ApiException.forbidden();
+        }
+        var cleanName = name == null ? "" : name.strip();
+        if (cleanName.isEmpty()) {
+            throw ApiException.invalidField("name", "required", "A topic needs a name");
+        }
+        if (cleanName.length() > ChannelSettings.MAX_NAME) {
+            throw ApiException.invalidField("name", "length", "Names are at most 64 characters");
+        }
+        var cleanIcon = icon == null || icon.isBlank() ? null : icon;
+        if (cleanIcon != null && !ReactionEmoji.isValid(cleanIcon)) {
+            throw ApiException.invalidField("icon", "invalid", "The icon must be one emoji");
+        }
+        UUID id;
+        try {
+            id = conversations.createTopic(channel, cleanName, cleanIcon, userId);
+        } catch (DuplicateKeyException e) {
+            throw topicNameTaken();
+        }
+        var members = conversations.memberIds(channelId);
+        members.forEach(member -> conversations.addMember(id, channel.teamId(), member));
+        announceAdded(id, members);
+        return get(id, userId);
+    }
+
+    /** 有人进了频道：也进它的所有话题。 */
+    private void topicsJoined(UUID channelId, UUID teamId, Collection<UUID> userIds) {
+        for (var topicId : conversations.topicIds(channelId)) {
+            var added = userIds.stream().filter(user -> conversations.addMember(topicId, teamId, user)).toList();
+            if (!added.isEmpty()) {
+                announceAdded(topicId, added);
+                announceMembers(topicId, added);
+            }
+        }
+    }
+
+    /** 有人离开了频道：也离开它的所有话题。 */
+    private void topicsLeft(UUID channelId, UUID userId) {
+        for (var topicId : conversations.topicIds(channelId)) {
+            if (conversations.removeMember(topicId, userId)) {
+                announceRemoved(topicId, userId);
+            }
+        }
+    }
+
+    private static ApiException topicMembers() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "topic_members",
+            "Everyone in the channel is in its topics; add or remove people in the channel");
+    }
+
+    static ApiException topicNameTaken() {
+        return new ApiException(HttpStatus.CONFLICT, "topic_name_taken", "This channel has a topic with this name");
     }
 
     // ---- 推送 ----

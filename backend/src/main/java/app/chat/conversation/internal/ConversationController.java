@@ -161,6 +161,14 @@ class ConversationController {
         return messages.updateChannel(conversationId, user.id(), ChannelSettings.from(body));
     }
 
+    /** 在频道下面开话题（V42）：频道成员都能开，频道设成只有管理的人能开时别人 403 */
+    @PostMapping("/api/conversations/{conversationId}/topics")
+    @ResponseStatus(HttpStatus.CREATED)
+    Conversation createTopic(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                             @Valid @RequestBody ConversationDtos.CreateTopicRequest body) {
+        return conversations.createTopic(conversationId, user.id(), body.name(), body.icon());
+    }
+
     @PostMapping("/api/conversations/{conversationId}/join")
     Conversation join(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
         return conversations.join(conversationId, user.id());

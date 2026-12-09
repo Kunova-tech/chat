@@ -3,12 +3,15 @@ import { test } from 'node:test'
 import {
   capturePixels,
   isPngBytes,
+  parsePinRect,
   parseSnipAction,
+  parseWindowList,
   parseSnipShortcut,
   snipFileName,
   snipLang,
   sourceForDisplay,
   toAccelerator,
+  windowsOnDisplay,
 } from './snip'
 
 test('only known shortcuts are accepted, anything else falls back to Alt+A', () => {
@@ -51,6 +54,7 @@ test('the overlay can only ask to send to chat, copy or save', () => {
   assert.equal(parseSnipAction('chat'), 'chat')
   assert.equal(parseSnipAction('copy'), 'copy')
   assert.equal(parseSnipAction('save'), 'save')
+  assert.equal(parseSnipAction('pin'), 'pin')
   assert.equal(parseSnipAction('delete'), null)
 })
 
@@ -65,4 +69,33 @@ test('saved screenshots get a dated file name without colons', () => {
   const at = new Date(2026, 11, 8, 9, 5, 7)
   assert.equal(snipFileName('zh-CN', at), '截图 2026-12-08 090507.png')
   assert.equal(snipFileName('en', at), 'Screenshot 2026-12-08 090507.png')
+})
+
+test('window list lines become rects, junk lines are skipped', () => {
+  const list = parseWindowList('196988 0 1528 2560 1600\r\nbad line\n3477814 -8 -8 2568 1536\n5 10 10 10 20\n')
+  assert.deepEqual(list, [
+    { handle: '196988', rect: { x: 0, y: 1528, width: 2560, height: 72 } },
+    { handle: '3477814', rect: { x: -8, y: -8, width: 2576, height: 1544 } },
+  ])
+})
+
+test('windows are clipped to the snipped screen, relative to it, with the whole screen last', () => {
+  const display = { x: 1920, y: 0, width: 1707, height: 1067 }
+  const rects = [
+    { x: 1900, y: -5, width: 400, height: 300 }, // 跨屏：只留这块屏上的部分
+    { x: 0, y: 0, width: 1920, height: 1080 }, // 另一块屏上的
+    { x: 2000, y: 100, width: 4, height: 300 }, // 太窄
+  ]
+  assert.deepEqual(windowsOnDisplay(rects, display), [
+    { x: 0, y: 0, width: 380, height: 295 },
+    { x: 0, y: 0, width: 1707, height: 1067 },
+  ])
+})
+
+test('pin rects must lie on the screen', () => {
+  const display = { x: 1920, y: 0, width: 1707, height: 1067 }
+  assert.deepEqual(parsePinRect({ x: 10.4, y: 20, width: 300, height: 200 }, display), { x: 1930, y: 20, width: 300, height: 200 })
+  assert.equal(parsePinRect({ x: 10, y: 20, width: 3000, height: 200 }, display), null)
+  assert.equal(parsePinRect({ x: 10, y: 20, width: 0, height: 200 }, display), null)
+  assert.equal(parsePinRect('x', display), null)
 })

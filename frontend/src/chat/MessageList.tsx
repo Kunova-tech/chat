@@ -18,7 +18,8 @@ import { AttachmentList } from './Attachments'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
-import { type MemberMap } from './names'
+import { displayName, type MemberMap } from './names'
+import { TopicIcon } from './topics'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
@@ -387,15 +388,23 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
   return (
     <div className="convo-intro">
       <span className="convo-intro-mark" aria-hidden="true">
-        {c.type === 'channel' ? (
+        {c.parentId ? (
+          <TopicIcon topic={c} className="convo-intro-topic" />
+        ) : c.type === 'channel' ? (
           <HashIcon width={28} height={28} />
         ) : (
           <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={56} />
         )}
       </span>
-      <h2 className="convo-intro-title">{title}</h2>
+      <h2 className="convo-intro-title">{c.parentId ? c.name : title}</h2>
       <p className="convo-intro-text">
-        {c.type === 'channel'
+        {c.parentId
+          ? t(c.createdBy ? 'topics.intro' : 'topics.introNoOpener', {
+              channel: c.parentName ?? '',
+              name: c.createdBy ? displayName(members, c.createdBy, t) : '',
+              count: c.memberIds.length,
+            })
+          : c.type === 'channel'
           ? c.isDefault
             ? t('chat.introDefault', { name: title })
             : c.isPrivate

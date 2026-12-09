@@ -1,5 +1,5 @@
-// 截图的框选窗口（像微信的 Alt+A）：整块屏冻住的画面上拖出一块，拖边角调整、拖中间移动，
-// 直接在上面画矩形、椭圆、箭头、画笔、马赛克、文字，然后「完成」（复制）、「发到聊天」、「保存」或退出。
+// 截图的框选窗口（像微信的 Alt+A）：整块屏冻住的画面上拖出一块（或单击选中鼠标下的窗口），拖边角调整、拖中间移动，
+// 直接在上面画矩形、椭圆、箭头、画笔、马赛克、文字，然后「完成」（复制）、「发到聊天」、「保存」、「钉在桌面」或退出。
 // 文字全用 textContent 填，不拼 HTML。
 // 坐标：鼠标、选区是窗口的 CSS 像素；画面和标注是屏幕的真实像素（差一个缩放比 ratio），标注存真实像素，导出时不用再换算。
 const $ = (id) => document.getElementById(id)
@@ -18,17 +18,17 @@ const magc = $('magc')
 
 const LABELS = {
   'zh-CN': {
-    hint: '按住鼠标拖动，框出要截的区域 · Esc 退出',
+    hint: '单击选中窗口，或按住鼠标拖出要截的区域 · Esc 退出',
     rect: '矩形', ellipse: '椭圆', arrow: '箭头', pen: '画笔', mosaic: '马赛克', text: '文字',
-    undo: '撤销 (Ctrl+Z)', save: '保存为图片 (Ctrl+S)', cancel: '退出截图 (Esc)',
+    undo: '撤销 (Ctrl+Z)', save: '保存为图片 (Ctrl+S)', pin: '钉在桌面（图片浮在最上面，双击关掉）', cancel: '退出截图 (Esc)',
     chat: '发到聊天', chatTip: '在聊天输入框里打开，可以再写几句一起发',
     done: '完成', doneCopy: '复制到剪贴板 (Enter、双击)', doneChat: '放进输入框，也复制到剪贴板 (Enter、双击)',
     sizes: ['细', '中', '粗'], color: '颜色',
   },
   en: {
-    hint: 'Drag to select an area · Esc to quit',
+    hint: 'Click a window, or drag to select an area · Esc to quit',
     rect: 'Rectangle', ellipse: 'Ellipse', arrow: 'Arrow', pen: 'Pen', mosaic: 'Mosaic', text: 'Text',
-    undo: 'Undo (Ctrl+Z)', save: 'Save as image (Ctrl+S)', cancel: 'Quit (Esc)',
+    undo: 'Undo (Ctrl+Z)', save: 'Save as image (Ctrl+S)', pin: 'Pin to screen (stays on top, double-click to close)', cancel: 'Quit (Esc)',
     chat: 'Send to chat', chatTip: 'Open it in the chat box to add a message',
     done: 'Done', doneCopy: 'Copy to clipboard (Enter, double-click)', doneChat: 'Put in the message box and copy (Enter, double-click)',
     sizes: ['Thin', 'Medium', 'Thick'], color: 'Color',
@@ -48,6 +48,8 @@ let ratio = 1 // 画面像素 ÷ CSS 像素
 let loaded = false
 let busy = false
 let sel = null // 选区（CSS 像素）{ x, y, w, h }
+let windows = [] // 这块屏上的窗口（CSS 像素，最上面的在前，最后一个是整块屏），外壳给的
+let hover = null // 还没选区时鼠标下面的窗口：高亮出来，单击就选中它（和微信一样）
 let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw', ... }
 let tool = null // 选中的标注工具，null 是没选（可以移动选区）
 let color = COLORS[0]
@@ -74,6 +76,12 @@ function imgPoint(p) {
   return { x: clamp(p.x, sel.x, sel.x + sel.w) * ratio, y: clamp(p.y, sel.y, sel.y + sel.h) * ratio }
 }
 const onUi = (t) => t instanceof Node && (bar.contains(t) || opts.contains(t) || t === textEl || box.contains(t))
+
+/** 鼠标下面最上层的那个窗口（选区格式） */
+function windowAt(p) {
+  const w = windows.find((r) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height)
+  return w ? { x: w.x, y: w.y, w: Math.min(w.width, W() - w.x), h: Math.min(w.height, H() - w.y) } : null
+}
 
 // —— 画 ——
 
@@ -197,7 +205,8 @@ function render() {
   const sc = shade.getContext('2d')
   sc.fillStyle = 'rgba(0, 0, 0, 0.45)'
   sc.fillRect(0, 0, W(), H())
-  if (sel) sc.clearRect(sel.x, sel.y, sel.w, sel.h)
+  const shown = sel ?? (drag ? null : hover)
+  if (shown) sc.clearRect(shown.x, shown.y, shown.w, shown.h)
   // 标注：只画在选区里
   const ic = ink.getContext('2d')
   ic.clearRect(0, 0, ink.width, ink.height)
@@ -211,16 +220,17 @@ function render() {
     ic.restore()
   }
   // 选区框、手柄（画了标注后选区就固定了，和微信一样）、像素大小
-  box.style.display = sel ? 'block' : 'none'
-  size.style.display = sel ? 'block' : 'none'
+  box.style.display = shown ? 'block' : 'none'
+  size.style.display = shown ? 'block' : 'none'
   hint.style.display = sel || drag ? 'none' : 'block'
-  if (!sel) return
-  Object.assign(box.style, { left: `${sel.x}px`, top: `${sel.y}px`, width: `${sel.w}px`, height: `${sel.h}px` })
-  box.classList.toggle('locked', shapes.length > 0 || editing !== null || drag?.kind === 'new')
-  size.textContent = `${Math.round(sel.w * ratio)} × ${Math.round(sel.h * ratio)}`
-  const above = sel.y >= 26
-  Object.assign(size.style, { left: `${sel.x}px`, top: `${above ? sel.y - 24 : sel.y + 4}px` })
-  if (!above) size.style.left = `${sel.x + 4}px`
+  if (!shown) return
+  Object.assign(box.style, { left: `${shown.x}px`, top: `${shown.y}px`, width: `${shown.w}px`, height: `${shown.h}px` })
+  // 只是高亮着的窗口没有手柄；画了标注后选区固定，也没有
+  box.classList.toggle('locked', !sel || shapes.length > 0 || editing !== null || drag?.kind === 'new')
+  size.textContent = `${Math.round(shown.w * ratio)} × ${Math.round(shown.h * ratio)}`
+  const above = shown.y >= 26
+  Object.assign(size.style, { left: `${shown.x}px`, top: `${above ? shown.y - 24 : shown.y + 4}px` })
+  if (!above) size.style.left = `${shown.x + 4}px`
 }
 
 // —— 放大镜 ——
@@ -462,7 +472,7 @@ window.addEventListener('pointerdown', (e) => {
     drag = { kind: 'move', start: p, orig: { ...sel } }
   } else if (!sel || (!tool && !shapes.length)) {
     // 重新拖一块：原来的选区不要了
-    drag = { kind: 'new', start: p }
+    drag = { kind: 'new', start: p, window: sel ? null : windowAt(p) }
     sel = { x: p.x, y: p.y, w: 0, h: 0 }
   } else {
     return
@@ -478,8 +488,14 @@ window.addEventListener('pointermove', (e) => {
   const overUi = onUi(e.target) && !drag
   if (!drag) {
     updateCursor(p)
-    if (!sel && !overUi) showMag(p)
-    else hideMag()
+    if (!sel && !overUi) {
+      showMag(p)
+      const next = windowAt(p)
+      if (next !== hover) {
+        hover = next
+        schedule()
+      }
+    } else hideMag()
     return
   }
   if (drag.kind === 'new') {
@@ -539,10 +555,11 @@ function meaningful(s) {
 window.addEventListener('pointerup', (e) => {
   if (!drag) return
   const kind = drag.kind
+  const clickedWindow = drag.window ?? null
   drag = null
   if (kind === 'new' && sel && (sel.w < 4 || sel.h < 4)) {
-    // 只点了一下：不算选区
-    sel = null
+    // 只点了一下：选中鼠标下面的那个窗口；没有窗口信息就不算选区
+    sel = clickedWindow ? { ...clickedWindow } : null
   }
   if (kind === 'draw' && current) {
     if (meaningful(current)) shapes.push(current)
@@ -566,6 +583,7 @@ window.addEventListener('contextmenu', (e) => {
   if (sel) {
     closeText()
     sel = null
+    hover = windowAt(point(e))
     shapes = []
     current = null
     drag = null
@@ -622,7 +640,8 @@ function finish(action) {
       busy = false
       return
     }
-    void blob.arrayBuffer().then((buffer) => window.snip.finish(action, new Uint8Array(buffer)))
+    const rect = { x: sel.x, y: sel.y, width: sel.w, height: sel.h }
+    void blob.arrayBuffer().then((buffer) => window.snip.finish(action, new Uint8Array(buffer), rect))
   }, 'image/png')
 }
 
@@ -656,6 +675,7 @@ for (const panel of [bar, opts]) {
 for (const b of bar.querySelectorAll('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool))
 $('undo').addEventListener('click', undo)
 $('save').addEventListener('click', () => finish('save'))
+$('pin').addEventListener('click', () => finish('pin'))
 $('cancel').addEventListener('click', () => window.snip.cancel())
 $('chat').addEventListener('click', () => finish('chat'))
 $('done').addEventListener('click', () => finish('copy'))
@@ -670,6 +690,7 @@ function applyLabels() {
   for (const b of bar.querySelectorAll('[data-tool]')) label(b, L[b.dataset.tool])
   label($('undo'), L.undo)
   label($('save'), L.save)
+  label($('pin'), L.pin)
   label($('cancel'), L.cancel)
   label($('chat'), L.chatTip)
   label($('done'), fromChat ? L.doneChat : L.doneCopy)
@@ -681,6 +702,9 @@ window.snip.onImage((data) => {
   if (!data || !(data.bitmap instanceof Uint8Array) || !data.width || !data.height) return window.snip.cancel()
   L = LABELS[data.lang] ?? LABELS['zh-CN']
   fromChat = data.fromChat === true
+  windows = Array.isArray(data.windows)
+    ? data.windows.filter((r) => r && [r.x, r.y, r.width, r.height].every((n) => typeof n === 'number' && Number.isFinite(n)))
+    : []
   applyLabels()
   // 外壳给的是 Windows 的 BGRA 原始像素，换成 canvas 要的 RGBA
   const pixels = new Uint8ClampedArray(data.bitmap.length)

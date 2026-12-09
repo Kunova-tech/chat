@@ -105,6 +105,16 @@ export const HashIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 频道的话题（分支）：一条主线分出两个枝 */
+export const TopicsIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <circle cx="6" cy="5" r="2" />
+    <circle cx="6" cy="19" r="2" />
+    <circle cx="18" cy="12" r="2" />
+    <path d="M6 7v10M6 9c0 3 3 3 6 3h4" />
+  </svg>
+)
+
 export const LockIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />

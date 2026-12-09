@@ -160,7 +160,7 @@ class MessageService {
         var sticker = row.sticker();
         var text = sticker == null ? preview(row.body()) : sticker.emoji() == null ? "" : sticker.emoji();
         events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversation.id(),
-            conversation.type(), conversation.name(), row.seq(), senderId, text, attachmentCount,
+            conversation.type(), conversation.fullName(), row.seq(), senderId, text, attachmentCount,
             Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId, voiceMs(message),
             sticker != null));
         return message;
@@ -314,10 +314,32 @@ class MessageService {
                 conversations.requireChannelManager(found, userId);
                 messages.lockConversation(conversationId);
                 var current = conversations.requireMember(conversationId, userId);
+                // 话题只有名字、图标、关闭；频道没有图标、关闭（话题的说明、公告模式跟着频道）
+                if (current.isTopic() && (settings.hasTopic() || settings.postPolicy() != null
+                    || settings.topicPolicy() != null)) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Topics only have a name and an icon");
+                }
+                if (!current.isTopic() && (settings.hasIcon() || settings.closed() != null)) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_topic", "Only topics have an icon or can be closed");
+                }
                 var changes = new ArrayList<SystemEvent>();
+                boolean quiet = false;
                 if (settings.name() != null && !settings.name().equals(current.name())) {
                     conversationRows.setName(conversationId, settings.name());
-                    changes.add(new SystemEvent("channel_renamed", settings.name()));
+                    changes.add(new SystemEvent(current.isTopic() ? "topic_renamed" : "channel_renamed", settings.name()));
+                }
+                if (settings.hasIcon() && !Objects.equals(settings.icon(), current.topicIcon())) {
+                    // 换图标不留系统消息，左栏和顶部直接变
+                    conversationRows.setTopicIcon(conversationId, settings.icon());
+                    quiet = true;
+                }
+                if (settings.closed() != null && settings.closed() != current.closed()) {
+                    conversationRows.setClosed(conversationId, settings.closed());
+                    changes.add(new SystemEvent(settings.closed() ? "topic_closed" : "topic_reopened", null));
+                }
+                if (settings.topicPolicy() != null && !settings.topicPolicy().equals(current.topicPolicy())) {
+                    conversationRows.setTopicPolicy(conversationId, settings.topicPolicy());
+                    quiet = true;
                 }
                 if (settings.hasTopic() && !Objects.equals(settings.topic(), current.topic())) {
                     conversationRows.setTopic(conversationId, settings.topic());
@@ -327,7 +349,7 @@ class MessageService {
                     conversationRows.setPostPolicy(conversationId, settings.postPolicy());
                     changes.add(new SystemEvent("post_policy_changed", null, settings.postPolicy()));
                 }
-                if (changes.isEmpty()) {
+                if (changes.isEmpty() && !quiet) {
                     return conversations.get(conversationId, userId);
                 }
                 var members = conversationRows.memberIds(conversationId);
@@ -336,10 +358,14 @@ class MessageService {
                 }
                 var result = conversations.get(conversationId, userId);
                 pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
-                    new ChannelChanged(result.name(), result.topic(), result.postPolicy())));
+                    new ChannelChanged(result.name(), result.topic(), result.postPolicy(), result.topicIcon(),
+                        result.closed(), result.topicPolicy())));
                 return result;
             });
         } catch (DuplicateKeyException e) {
+            if (conversationRows.find(conversationId, userId).map(r -> r.isTopic()).orElse(false)) {
+                throw ConversationService.topicNameTaken();
+            }
             throw new ApiException(HttpStatus.CONFLICT, "channel_name_taken", "A channel with this name exists");
         }
     }
