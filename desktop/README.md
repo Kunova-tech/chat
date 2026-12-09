@@ -70,7 +70,8 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
    快捷键关掉时停掉。取不到（刚启动 1–2 秒内、出错）就用 `desktopCapturer` 现截：
    `desktopCapturer` 截一整块屏要 0.5–1 秒（刚启动后第一次 3 秒多），这段时间里框选窗口同时建好、加载好（不显示），
    画面、窗口位置都到了发 `snip:init`、`snip:image`，页面画好回 `snip:drawn` 才显示：一出来就是定格的画面，和微信一样没有过渡。
-   框选窗口 `thickFrame: false`：不然 Windows 11 显示无边框窗口时会播打开的动画。语言不等聊天室网页回话（Chat 在托盘里时慢），先用上一次的。
+   框选窗口 `thickFrame: false`：不然 Windows 11 显示无边框窗口时会播打开的动画。建的时候 `opacity: 0`，显示 50 毫秒后才变不透明：
+   全屏窗口刚显示的头一两帧 Windows 画的是黑底（录屏实测 30–50 毫秒全黑，看起来像闪一下）。语言不等聊天室网页回话（Chat 在托盘里时慢），先用上一次的。
    0.1.8 试过先显示一层透明压暗、画面到了再铺上（快一些），看起来像动画，用户不要；
    用 GDI（BitBlt）自己截屏更快，但「截屏幕再输出」的小程序一运行就被 Windows 的防护删掉了，不用。
 2. 在那块屏上盖一个无边框、置顶到 `screen-saver` 级别的窗口（`assets/snip.html` / `snip.js`，预加载 `snip-preload.ts`），

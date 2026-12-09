@@ -1085,6 +1085,8 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     enableLargerThanScreen: true,
     show: false,
     backgroundColor: '#000000',
+    // 先完全透明：全屏窗口刚显示的头一两帧 Windows 画的是黑底（屏幕会黑一下、像闪了一下），显示后再变不透明
+    opacity: 0,
     // 无边框窗口默认带着缩放边（WS_THICKFRAME），Windows 11 显示时会播打开的动画；截图要一下子出来
     thickFrame: false,
     webPreferences: {
@@ -1143,6 +1145,10 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     overlay.setBounds(bounds)
     overlay.show()
     overlay.focus()
+    // 录屏实测：显示后 30 毫秒内偶尔还是黑底，50 毫秒后都是画好的画面
+    setTimeout(() => {
+      if (!overlay.isDestroyed()) overlay.setOpacity(1)
+    }, 50)
   }
   const onReady = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents) return
