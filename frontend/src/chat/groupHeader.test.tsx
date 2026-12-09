@@ -146,12 +146,25 @@ describe('group chat header', () => {
     expect(head.querySelector('.group-avatar')).toHaveClass('is-single')
   })
 
+  it('group info is a page: the title opens /chat/c/:id/info, back returns to the chat', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/chat/c/g1', backend(group({})))
+    fireEvent.click(await screen.findByRole('button', { name: '项目组' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g1/info'))
+    expect(screen.queryByRole('dialog', { name: '群信息' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '群信息', level: 1 })).toBeInTheDocument()
+    // 页面里没有「关闭」，左上角返回回到聊天
+    expect(screen.queryByRole('button', { name: '关闭' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g1'))
+  })
+
   it('group info: Change picture and Remove are offered when there is an icon, Remove calls the API', async () => {
     stubViewport(false)
     const { fetchMock } = renderAt('/chat/c/g1', backend(group({ iconUrl: '/api/chats/g1/icon/abcdef0123' })))
 
     fireEvent.click(await screen.findByRole('button', { name: '项目组' }))
-    const info = await screen.findByRole('dialog', { name: '群信息' })
+    const info = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     expect(within(info).getByRole('button', { name: '更换图标' })).toBeInTheDocument()
     expect(within(info).getByRole('button', { name: '添加人员' })).toBeInTheDocument()
     fireEvent.click(within(info).getByRole('button', { name: '移除' }))
@@ -177,7 +190,7 @@ describe('group owner and admins', () => {
 
   async function openInfo() {
     fireEvent.click(await screen.findByRole('button', { name: '项目组' }))
-    return screen.findByRole('dialog', { name: '群信息' })
+    return (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
   }
 
   it('owner: sees badges, makes an admin, removes a member, locks and dissolves', async () => {

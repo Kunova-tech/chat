@@ -44,7 +44,7 @@ import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
 import { presenceLabel } from './presence'
-import { DissolveGroupDialog, GroupInfoDialog } from './GroupInfoDialog'
+import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, topicsOf } from './listRules'
 import { useTopicActions } from './topicHooks'
@@ -95,11 +95,19 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const inactive = partnerInactive(c, members, me.id)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
-  // 点标题：私聊看对方的资料，小群看群信息（改名、成员），频道看频道信息（名字、说明、公告模式）
+  // 点标题：私聊看对方的资料卡，小群去群信息页（改名、成员，整页 /chat/c/:id/info），频道看频道信息（名字、说明、公告模式）
   const [info, setInfo] = useState(false)
+  const navigate = useNavigate()
   // 频道的「管理频道」弹窗开着哪一页：点频道名开设置页，点人数、⋯ 里的「管理频道」开成员页
   const [channelTab, setChannelTab] = useState<ChannelTab | null>(null)
-  const openInfo = () => (c.parentId ? setEditTopic(true) : c.type === 'channel' ? setChannelTab('settings') : setInfo(true))
+  const openInfo = () =>
+    c.parentId
+      ? setEditTopic(true)
+      : c.type === 'channel'
+        ? setChannelTab('settings')
+        : c.type === 'group'
+          ? navigate(`/chat/c/${c.id}/info`)
+          : setInfo(true)
   // 负责人（团队负责人和在团队里的公司管理员）能改频道信息；公告模式下也只有他们能发消息。
   // 角色变了会推 team.updated，团队列表重新拉，这里跟着变
   const leader = c.type === 'channel' && !!team && team.id === c.teamId && canCreateChannel(team, me.role)
@@ -243,7 +251,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       </header>
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
-      {c.type === 'group' && <GroupInfoDialog conversation={c} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
       {c.type === 'channel' && !isTopic && (
         <ChannelManageDialog

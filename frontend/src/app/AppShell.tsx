@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { useActivityUnread } from '../api/activity'
@@ -10,10 +10,10 @@ import { CallView } from '../calls/CallView'
 import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
-import { ChatList } from '../chat/ConversationList'
+import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
+import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, SearchIcon, UsersIcon } from '../ui/icons'
-import { LogoMark } from '../ui/Logo'
+import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SearchIcon, UsersIcon } from '../ui/icons'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -128,6 +128,13 @@ function Rail({
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
+  const [newChat, setNewChat] = useState(false)
+  // 聊天页空着时中间的「新聊天」也打开这里的框
+  useEffect(() => {
+    const onNew = () => setNewChat(true)
+    window.addEventListener(NEW_CHAT_EVENT, onNew)
+    return () => window.removeEventListener(NEW_CHAT_EVENT, onNew)
+  }, [])
   // 竖栏上的一列应用
   const apps: RailApp[] = [
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
@@ -144,9 +151,11 @@ function Rail({
   ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
-      <Link to="/" className="rail-logo" aria-label={t('app.name')}>
-        <LogoMark size={30} />
-      </Link>
+      {/* 原来放 logo 的地方：「新聊天」，一个按钮管私聊和建群（选 1 人私聊，选 2 人起建群） */}
+      <button type="button" className="rail-new" title={t('chats.new')} aria-label={t('chats.new')} onClick={() => setNewChat(true)}>
+        <PencilIcon />
+      </button>
+      <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
       <ul className="rail-apps">
         {apps.map((app) => (
           <li key={app.key}>
@@ -193,12 +202,12 @@ function TeamTabs({ team }: { team: Team }) {
   )
 }
 
-/** 「聊天」的侧栏：私聊和小群，顶上直接是「新聊天」（不放标题和说明，左边栏已经标着「聊天」） */
+/** 「聊天」的侧栏：私聊和小群（不放标题和说明，左边栏已经标着「聊天」；「新聊天」在左边栏顶上） */
 function ChatsSidebar() {
   const { t } = useTranslation()
   return (
     <aside className="sidebar" aria-label={t('chats.title')}>
-      <ChatList listenForNew />
+      <ChatList />
     </aside>
   )
 }

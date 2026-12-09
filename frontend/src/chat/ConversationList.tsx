@@ -35,7 +35,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronRightIcon, GripIcon, HashIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, UsersIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronRightIcon, GripIcon, HashIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
@@ -54,7 +54,7 @@ import {
 } from './listRules'
 import { useCollapsedTopics, useTopicActions } from './topicHooks'
 import { TopicDialog, TopicIcon } from './topics'
-import { NewChatDialog, NewGroupDialog } from './NewChatDialog'
+import { NewChatDialog } from './NewChatDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
@@ -298,18 +298,17 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
 }
 
 /**
- * 「聊天」侧栏：我所有的私聊和小群，最近有消息的在上面，顶上「新聊天」按钮。手机上作为聊天首页单独显示。
+ * 「聊天」侧栏：我所有的私聊和小群，最近有消息的在上面。电脑上「新聊天」在最左边一栏顶上（Rail）。手机上作为聊天首页单独显示。
  * listenForNew：接住页面别处发来的「打开新聊天」（只让侧栏那一份接，免得手机上开两个框）
  */
 export function ChatList({ listenForNew = false, mobile = false }: { listenForNew?: boolean; mobile?: boolean }) {
   const { t } = useTranslation()
   const chats = useChats()
   const [open, setOpen] = useState(false)
-  const [newGroup, setNewGroup] = useState(false)
   const [filter, setFilter] = useState<ChatFilter>('all')
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
-  const openId = useMatch('/chat/c/:id')?.params.id
+  const openId = useMatch('/chat/c/:id/*')?.params.id
   const all = (chats.data ?? []).filter((c) => c.id === openId || !clearedAway(c))
   const shown = mobile ? all.filter(CHAT_FILTERS[filter]) : all
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)
@@ -340,8 +339,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           <p className="empty-state-text">{t('mobile.chatsEmpty')}</p>
           <Button onClick={() => setOpen(true)}>{t('chats.new')}</Button>
         </div>
-        <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} onNewGroup={() => setNewGroup(true)} />
-        <NewGroupDialog key="new-group" open={newGroup} onClose={() => setNewGroup(false)} />
+        <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
       </div>
     )
   }
@@ -367,18 +365,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
             <PencilIcon />
           </button>
         </>
-      ) : (
-        <div className="chat-new-row">
-          <button type="button" className="btn btn-primary chat-new" onClick={() => setOpen(true)}>
-            <PlusIcon width={16} height={16} />
-            {t('chats.new')}
-          </button>
-          <button type="button" className="btn btn-quiet chat-new" onClick={() => setNewGroup(true)}>
-            <UsersIcon width={16} height={16} />
-            {t('chats.newGroup')}
-          </button>
-        </div>
-      )}
+      ) : null}
       <PinnedDnd teamId={null} all={all} pinned={pinned} rest={list} restOrderable={orderable} manual={manual}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy={headingId}>
@@ -403,8 +390,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           )}
         </DropZone>
       </PinnedDnd>
-      <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} onNewGroup={() => setNewGroup(true)} />
-      <NewGroupDialog key="new-group" open={newGroup} onClose={() => setNewGroup(false)} />
+      <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
     </div>
   )
 }

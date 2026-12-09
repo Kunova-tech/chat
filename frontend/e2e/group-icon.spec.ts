@@ -78,7 +78,7 @@ test('group avatar from members, people button and group icon', async ({ browser
   // 小群的群信息：上传图标
   await a.page.goto(small)
   await a.page.locator('.convo-title-button').click()
-  const info = a.page.getByRole('dialog', { name: '群信息' })
+  const info = a.page.locator('.group-info-page')
   await expect(info.getByRole('button', { name: '添加人员' })).toBeVisible()
   await shot(a.page, 'group-info-no-icon')
   const iconChooser = a.page.waitForEvent('filechooser')
@@ -90,7 +90,7 @@ test('group avatar from members, people button and group icon', async ({ browser
   await expect(iconCrop).toBeHidden({ timeout: 15_000 })
   await expect(info.getByRole('button', { name: '更换图标' })).toBeVisible()
   await shot(a.page, 'group-info-icon')
-  await info.getByRole('button', { name: '关闭' }).click()
+  await info.getByRole('link', { name: '返回' }).click()
 
   // 乙那边不刷新也看到图标
   await expect(b.page.locator('.convo-item .group-avatar.is-single img.avatar-photo').first()).toBeVisible({ timeout: 10_000 })
@@ -105,7 +105,8 @@ test('group avatar from members, people button and group icon', async ({ browser
   await b.page.setViewportSize({ width: 390, height: 800 })
   await b.page.goto('/chat')
   await shot(b.page, 'group-phone-list')
-  await b.page.locator('.convo-item', { hasText: '赵敏' }).first().click()
+  // 五个人的大群：没起名，默认群名取前三个人加「…」（林雨、李明、张伟…）
+  await b.page.locator('.convo-item', { hasText: /张伟…/ }).first().click()
   await shot(b.page, 'group-phone-header')
   await b.page.locator('.convo-people').click()
   await shot(b.page, 'group-phone-sheet')

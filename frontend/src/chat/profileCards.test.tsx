@@ -102,6 +102,7 @@ function backend(chats: Conversation[], messages: Message[] = [], presence: Reco
     if (url === '/api/teams') return { status: 200, body: [] }
     if (url === '/api/chats' && method === 'GET') return { status: 200, body: chats }
     if (url === '/api/chats' && method === 'POST') return { status: 200, body: chat({ id: 'd9', memberIds: ['u1', 'u2'] }) }
+    if (url === '/api/chats/groups' && method === 'POST') return { status: 201, body: chat({ id: 'g9', memberIds: ['u1', 'u2', 'u4'] }) }
     if (url === '/api/chats/c1/name') {
       return { status: 200, body: { ...chats[0], name: JSON.parse(init!.body as string).name } }
     }
@@ -196,7 +197,7 @@ describe('profile cards and group info', () => {
   it('away: group info lists who is away', async () => {
     renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })], [], { u1: 'online', u2: 'away' }))
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     const row = (await within(box).findByRole('button', { name: /王芳/ })).closest('li')!
     expect(await within(row).findByText('离开')).toBeInTheDocument()
   })
@@ -205,7 +206,7 @@ describe('profile cards and group info', () => {
     const { fetchMock } = renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     const input = within(box).getByLabelText('群名') as HTMLInputElement
     expect(input.value).toBe('')
     expect(input.placeholder).toContain('王芳')
@@ -221,7 +222,7 @@ describe('profile cards and group info', () => {
     renderAt('/chat/c/c1', backend([chat({ type: 'group', name: '旧名字', memberIds: ['u1', 'u2', 'u3'] })]))
 
     fireEvent.click(await screen.findByRole('button', { name: /旧名字/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     const input = within(box).getByLabelText('群名') as HTMLInputElement
     expect(input.value).toBe('旧名字')
     fireEvent.change(input, { target: { value: '长'.repeat(65) } })
@@ -236,7 +237,7 @@ describe('profile cards and group info', () => {
     )
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     const cardWith = async (email: string) =>
       await waitFor(() => {
         const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText(email))
@@ -310,7 +311,7 @@ describe('profile cards and group info', () => {
     renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     fireEvent.click(await within(box).findByRole('button', { name: /李娜/ }))
     const card = await waitFor(() => {
       const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('li@kunzz.example'))
@@ -329,7 +330,7 @@ describe('profile cards and group info', () => {
     const { fetchMock, router } = renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     fireEvent.click(await within(box).findByRole('button', { name: /王芳/ }))
     const card = await waitFor(() => {
       const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('wang@kunzz.example'))
@@ -356,7 +357,7 @@ describe('profile cards and group info', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('newGroup: 建群聊 on a colleague card opens the picker with them already picked; one more person makes a group', async () => {
+  it('newGroup: 建群聊 on a colleague card opens the picker with them already picked; one more person creates a new group', async () => {
     const { fetchMock, router } = renderAt('/chat/c/c1', backend([chat({})]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
@@ -366,19 +367,19 @@ describe('profile cards and group info', () => {
     const picker = await screen.findByRole('dialog', { name: '和 王芳 建群聊' })
     expect(within(picker).getByRole('list', { name: '已选 1 人' })).toHaveTextContent('王芳')
     // 只有他一个人时还不能建（那是私聊，用「发消息」）
-    expect(within(picker).getByRole('button', { name: '建 3 人小群' })).toBeDisabled()
+    expect(within(picker).getByRole('button', { name: '建群' })).toBeDisabled()
 
     fireEvent.click(await within(picker).findByRole('button', { name: /赵磊/ }))
-    fireEvent.click(within(picker).getByRole('button', { name: '建 3 人小群' }))
-    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/chats')).toHaveLength(1))
-    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats')[0])).toEqual({ userIds: ['u2', 'u4'] })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d9'))
+    fireEvent.click(within(picker).getByRole('button', { name: '建群' }))
+    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/chats/groups')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/chats/groups')[0])).toEqual({ name: 'Ana、王芳、赵磊', userIds: ['u2', 'u4'] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/g9'))
   })
 
   it('newGroup: a deactivated colleague card has no 建群聊', async () => {
     renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))
-    const box = await screen.findByRole('dialog', { name: '群信息' })
+    const box = (await screen.findByRole('heading', { name: '群信息', level: 1 })).closest('.group-info-page') as HTMLElement
     fireEvent.click(await within(box).findByRole('button', { name: /李娜/ }))
     const card = await waitFor(() => {
       const found = screen.getAllByRole('dialog').find((d) => within(d).queryByText('li@kunzz.example'))

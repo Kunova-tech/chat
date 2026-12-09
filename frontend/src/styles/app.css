@@ -53,8 +53,33 @@
   border-right: 1px solid var(--line);
 }
 
-.rail-logo {
-  color: var(--mist);
+/* 竖栏最上面的「新聊天」（原来放 logo 的地方）：紫色圆角方块，和侧栏原来的「新聊天」按钮一个颜色 */
+.rail-new {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  color: var(--on-accent);
+  background: linear-gradient(105deg, var(--violet), var(--iris));
+  cursor: pointer;
+  transition: filter 0.2s;
+}
+
+.rail-new:hover {
+  filter: brightness(1.08);
+}
+
+.rail-new:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.rail-new > svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* 竖栏上的一列应用（聊天、团队……）：图标在上，字在下，当前的底色淡紫、左边一条短竖线 */
@@ -125,32 +150,13 @@
   gap: 10px;
 }
 
-/* 团队栏里的语言菜单：从按钮右边弹出 */
-/* 团队导航 */
+/* 动态、聊天、团队的左栏：不放标题（最左边一栏已经标着是哪个），内容从顶上开始 */
 .sidebar {
   display: flex;
   flex-direction: column;
-  padding: 22px 14px 16px;
+  padding: 12px 14px 16px;
   background: var(--deep);
   border-right: 1px solid var(--line);
-}
-
-.sidebar-head {
-  padding: 0 10px 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sidebar-team {
-  font-size: var(--text-lg);
-  font-weight: 760;
-  letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
-}
-
-.sidebar-meta {
-  margin-top: 2px;
-  font-size: var(--text-sm);
-  color: var(--slate);
 }
 
 .sidebar-nav {
@@ -167,7 +173,7 @@
 .sidebar-teams-list {
   flex: 1;
   min-height: 0;
-  margin: 8px -6px 0;
+  margin: 0 -6px;
   padding: 0 6px;
   overflow-y: auto;
 }

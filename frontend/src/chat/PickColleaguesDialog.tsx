@@ -10,9 +10,10 @@ import { CheckIcon, CloseIcon } from '../ui/icons'
 
 interface Props {
   open: boolean
-  title: string
+  /** 标题；可以随选的人变（新聊天选到 2 人起变成「新建群组」） */
+  title: string | ((picked: Person[]) => string)
   /** 标题下面的一句说明；没有就不显示 */
-  lead?: string
+  lead?: string | ((picked: Person[]) => string | undefined)
   /** 最多选几个人 */
   max: number
   /** 至少选几个人才能提交，默认 1 */
@@ -26,10 +27,10 @@ interface Props {
   summary?: (count: number) => string
   /** 搜索框上面再放的东西（新建群组的群头像和群名），拿到已经选的人（群名没填时用他们的名字） */
   header?: (picked: Person[]) => ReactNode
+  /** 名单上面有「全选 / 全不选」（建群、往群里加人时用）；名单也多拉一些，最多 50 个，和建群上限一样 */
+  selectAll?: boolean
   /** 除了人数够，还要满足这个才能提交，默认 true */
   ready?: boolean
-  /** 说明下面的一个小链接（新聊天里的「新建群组」） */
-  aside?: ReactNode
   busy: boolean
   error: unknown
   /** 选好了；成功以后由调用的地方关掉弹窗 */
@@ -40,10 +41,10 @@ interface Props {
 /**
  * 从全公司的在职同事里选人（按名字或邮箱搜，邮箱用来分清同名的人）。
  * 选上的人变成搜索框里的小标签（像 Teams、邮件的收件人），框里空着时按退格去掉最后一个。
- * 开私聊、建小群、新建群组、往小群里加人都用它
+ * 新聊天（私聊、建群）、往小群里加人都用它
  */
 export function PickColleaguesDialog(props: Props) {
-  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, ready = true, aside, busy, error, onSubmit, onClose } =
+  const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, selectAll = false, ready = true, busy, error, onSubmit, onClose } =
     props
   const { t } = useTranslation()
   const inputId = useId()
@@ -52,8 +53,23 @@ export function PickColleaguesDialog(props: Props) {
   // 选中的人记下整条资料：换了搜索词他不在列表里了，框里还能显示他
   const [picked, setPicked] = useState<Person[]>(() => initial ?? [])
   // 已经在里面的人在这里才筛掉，所以多要几个：前 20 个都是已有成员时，后面的人也找得到（最多 50）
-  const colleagues = useColleagues(query, open, Math.min(50, 20 + (exclude?.size ?? 0)))
+  // 能全选时一次拉满 50 个（服务器最多给 50），「全选」才是名单上的所有人
+  const colleagues = useColleagues(query, open, selectAll ? 50 : Math.min(50, 20 + (exclude?.size ?? 0)))
   const candidates = (colleagues.data ?? []).filter((p) => !exclude?.has(p.id))
+  const allPicked = candidates.length > 0 && candidates.every((c) => picked.some((p) => p.id === c.id))
+
+  // 全选：把名单上还没选的人加进来（不超过上限）；都选了就是全不选，去掉名单上的人
+  const toggleAll = () => {
+    setPicked((list) => {
+      if (allPicked) return list.filter((p) => !candidates.some((c) => c.id === p.id))
+      const more = candidates.filter((c) => !list.some((p) => p.id === c.id))
+      return [...list, ...more].slice(0, Math.max(max, list.length))
+    })
+    inputRef.current?.focus()
+  }
+
+  const shownLead = typeof lead === 'function' ? lead(picked) : lead
+  const shownSummary = summary && picked.length > 0 ? summary(picked.length) : ''
 
   const close = () => {
     setQuery('')
@@ -80,13 +96,14 @@ export function PickColleaguesDialog(props: Props) {
   return (
     <Dialog
       open={open}
-      title={title}
+      title={typeof title === 'function' ? title(picked) : title}
+      className="pick-dialog"
       onClose={close}
       actions={
         <>
-          {summary && picked.length > 0 && (
+          {shownSummary && (
             <span className="dialog-action-start pick-summary" role="status">
-              {summary(picked.length)}
+              {shownSummary}
             </span>
           )}
           <Button variant="quiet" onClick={close}>
@@ -98,8 +115,7 @@ export function PickColleaguesDialog(props: Props) {
         </>
       }
     >
-      {lead && <p className="dialog-text">{lead}</p>}
-      {aside}
+      {shownLead && <p className="dialog-text">{shownLead}</p>}
       {header?.(picked)}
       <label className="visually-hidden" htmlFor={inputId}>
         {t('chat.searchColleagues')}
@@ -151,6 +167,14 @@ export function PickColleaguesDialog(props: Props) {
         </p>
       )}
       {candidates.length === 0 && colleagues.isSuccess && <p className="dialog-text pick-note">{t('chat.noColleagues')}</p>}
+      {selectAll && candidates.length > 1 && (
+        <div className="pick-list-head">
+          <span>{t('chat.colleagueCount', { count: candidates.length })}</span>
+          <button type="button" className="link-button" onClick={toggleAll}>
+            {allPicked ? t('chat.selectNone') : t('chat.selectAll')}
+          </button>
+        </div>
+      )}
       <ul className="pick-list" aria-label={t('chat.colleagueResults')}>
         {candidates.map((p) => {
           const selected = picked.some((x) => x.id === p.id)
