@@ -13,7 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * 管理员直接添加员工、改员工的邮箱。数据库是所有测试共用的：每个用例用不重复的邮箱。
+ * 管理员添加员工（邮件发临时密码，第一次登录先换成自己的密码）、改员工的邮箱。
+ * 数据库是所有测试共用的：每个用例用不重复的邮箱。
  */
 class AdminAddAndEmailTests extends IntegrationTest {
 
@@ -26,12 +27,13 @@ class AdminAddAndEmailTests extends IntegrationTest {
     }
 
     @Test
-    void addEmployeeMailsALink() {
+    void addEmployeeMailsATempPassword() {
         var admin = superadmin();
         var email = uniqueEmail("bob");
 
         var res = admin.client().post("/api/admin/employees", Map.of("displayName", "  Bob Tan ",
-            "email", "  " + email.toUpperCase(Locale.ROOT) + " ", "locale", "en"));
+            "email", "  " + email.toUpperCase(Locale.ROOT) + " ", "locale", "en", "phone", " 012-345 6789 ",
+            "department", " Finance "));
 
         assertThat(res.status()).as(res.body()).isEqualTo(201);
         assertThat(res.json().path("mailSent").asBoolean()).isTrue();
@@ -41,17 +43,137 @@ class AdminAddAndEmailTests extends IntegrationTest {
         assertThat(employee.path("passwordSet").asBoolean()).isFalse();
         assertThat(employee.path("status").asString()).isEqualTo("active");
         assertThat(employee.path("superadmin").asBoolean()).isFalse();
-        assertThat(mail.last(email).subject()).isNotBlank();
+        assertThat(employee.path("phone").asString()).isEqualTo("012-345 6789");
+        assertThat(employee.path("department").asString()).isEqualTo("Finance");
+        assertThat(employee.path("jobTitle").isMissingNode()).isTrue();
+        var letter = mail.last(email);
+        assertThat(letter.subject()).isEqualTo("Your Chat sign-in details");
+        assertThat(letter.text()).contains(email).contains("/login").doesNotContain("token=");
+        var temp = mail.tempPassword(email);
+        assertThat(temp).hasSize(10);
 
         var bob = client();
-        var set = bob.post("/api/auth/password/set", Map.of("token", mail.setPasswordToken(email),
-            "password", NEW_PASSWORD));
-        assertThat(set.status()).as(set.body()).isEqualTo(200);
-        assertThat(bob.get("/api/me").json().path("policyAccepted").asBoolean()).isFalse();
+        var login = bob.post("/api/auth/login", Map.of("email", email, "password", temp));
+        assertThat(login.status()).as(login.body()).isEqualTo(200);
+        assertThat(login.json().path("mustChangePassword").asBoolean()).isTrue();
         var row = jdbc.sql("SELECT locale, company_role FROM users WHERE email = :e").param("e", email)
             .query().singleRow();
         assertThat(row.get("locale")).isEqualTo("en");
         assertThat(row.get("company_role")).isNull();
+    }
+
+    @Test
+    void tempPasswordSessionMustSetOwnPasswordFirst() {
+        var admin = superadmin();
+        var email = uniqueEmail("first");
+        add(admin, email);
+        var temp = mail.tempPassword(email);
+        var device = client();
+        var other = client();
+        assertThat(login(device, email, temp).status()).isEqualTo(200);
+        assertThat(login(other, email, temp).status()).isEqualTo(200);
+
+        var blocked = device.get("/api/teams");
+        assertThat(blocked.status()).isEqualTo(403);
+        assertThat(blocked.code()).isEqualTo("password_change_required");
+        assertThat(device.get("/api/me").status()).isEqualTo(200);
+        var same = device.post("/api/me/password/initial", Map.of("newPassword", temp));
+        assertThat(same.status()).isEqualTo(400);
+        var weak = device.post("/api/me/password/initial", Map.of("newPassword", "short"));
+        assertThat(weak.status()).isEqualTo(400);
+
+        var set = device.post("/api/me/password/initial", Map.of("newPassword", NEW_PASSWORD));
+
+        assertThat(set.status()).as(set.body()).isEqualTo(204);
+        var me = device.get("/api/me").json();
+        assertThat(me.path("mustChangePassword").asBoolean()).isFalse();
+        assertThat(me.path("policyAccepted").asBoolean()).isFalse();
+        assertThat(device.get("/api/teams").status()).isEqualTo(200);
+        // 别的设备（也是拿临时密码登录的）退出了
+        assertThat(other.get("/api/me").status()).isEqualTo(401);
+        assertThat(login(client(), email, temp).status()).isEqualTo(401);
+        var again = login(client(), email, NEW_PASSWORD);
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(again.json().path("mustChangePassword").asBoolean()).isFalse();
+        var listed = admin.client().get("/api/admin/employees").json();
+        for (var e : listed) {
+            if (e.path("email").asString().equals(email)) {
+                assertThat(e.path("passwordSet").asBoolean()).isTrue();
+            }
+        }
+        // 已经换过了：再调一次是 409
+        var twice = device.post("/api/me/password/initial", Map.of("newPassword", "Another-one-2"));
+        assertThat(twice.status()).isEqualTo(409);
+        assertThat(twice.code()).isEqualTo("password_already_set");
+    }
+
+    @Test
+    void normalSessionCannotUseInitialPassword() {
+        var email = uniqueEmail("normal");
+        accounts.employee(email, "Normal");
+        var device = signedIn(email);
+
+        var res = device.post("/api/me/password/initial", Map.of("newPassword", NEW_PASSWORD));
+
+        assertThat(res.status()).isEqualTo(409);
+        assertThat(res.code()).isEqualTo("password_already_set");
+        assertThat(device.get("/api/me").json().path("mustChangePassword").asBoolean()).isFalse();
+    }
+
+    @Test
+    void expiredTempPasswordIs401() {
+        var admin = superadmin();
+        var email = uniqueEmail("late");
+        add(admin, email);
+        var temp = mail.tempPassword(email);
+        jdbc.sql("UPDATE users SET temp_password_expires_at = now() - interval '1 minute' WHERE email = :e")
+            .param("e", email).update();
+
+        var res = login(client(), email, temp);
+        var wrong = login(client(), email, "Wrong-password-1");
+
+        assertThat(res.status()).isEqualTo(401);
+        assertThat(res.code()).isEqualTo("temp_password_expired");
+        assertThat(wrong.code()).isEqualTo("invalid_credentials");
+    }
+
+    @Test
+    void resendTempPasswordVoidsTheOldOne() {
+        var admin = superadmin();
+        var email = uniqueEmail("again");
+        var id = UUID.fromString(add(admin, email).json().path("employee").path("id").asString());
+        var first = mail.tempPassword(email);
+        var device = client();
+        assertThat(login(device, email, first).status()).isEqualTo(200);
+
+        var res = admin.client().post("/api/admin/employees/" + id + "/send-password-link", null);
+
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        assertThat(res.json().path("mailSent").asBoolean()).isTrue();
+        var second = mail.tempPassword(email);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(device.get("/api/me").status()).isEqualTo(401);
+        assertThat(login(client(), email, first).status()).isEqualTo(401);
+        assertThat(login(client(), email, second).status()).isEqualTo(200);
+        assertThat(actions(id)).containsExactly("add_employee:" + admin.id(), "send_temp_password:" + admin.id());
+    }
+
+    @Test
+    void forgotPasswordReplacesTheTempPassword() {
+        var admin = superadmin();
+        var email = uniqueEmail("forgot");
+        add(admin, email);
+        var temp = mail.tempPassword(email);
+
+        assertThat(client().post("/api/auth/password/forgot", Map.of("email", email)).status()).isEqualTo(202);
+        var reset = client().post("/api/auth/password/reset", Map.of("token", mail.lastToken(email),
+            "password", NEW_PASSWORD));
+
+        assertThat(reset.status()).as(reset.body()).isEqualTo(204);
+        assertThat(login(client(), email, temp).status()).isEqualTo(401);
+        var signedIn = login(client(), email, NEW_PASSWORD);
+        assertThat(signedIn.status()).isEqualTo(200);
+        assertThat(signedIn.json().path("mustChangePassword").asBoolean()).isFalse();
     }
 
     @Test
@@ -75,6 +197,8 @@ class AdminAddAndEmailTests extends IntegrationTest {
             Map.of("displayName", "Ann", "email", "not-an-email"),
             Map.of("displayName", "Ann", "email", uniqueEmail("a"), "locale", "fr"),
             Map.of("displayName", "Line\nBreak", "email", uniqueEmail("a")),
+            Map.of("displayName", "Ann", "email", uniqueEmail("a"), "phone", "call me"),
+            Map.of("displayName", "Ann", "email", uniqueEmail("a"), "department", "x".repeat(65)),
             Map.of("email", uniqueEmail("a")))) {
             var res = admin.post("/api/admin/employees", body);
             assertThat(res.status()).as("%s: %s", body, res.body()).isEqualTo(400);
@@ -90,8 +214,7 @@ class AdminAddAndEmailTests extends IntegrationTest {
         var disabledId = accounts.employee(disabled, "Disabled");
         jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", disabledId).update();
         var applicant = uniqueEmail("applicant");
-        assertThat(client().post("/api/applications", Map.of("displayName", "Applicant", "email", applicant,
-            "locale", "en", "policyVersion", policyVersion)).status()).isEqualTo(202);
+        var applicationId = accounts.pending(applicant, "Applicant");
         var rejected = uniqueEmail("rejected");
         var rejectedId = accounts.employee(rejected, "Rejected");
         jdbc.sql("UPDATE users SET status = 'rejected' WHERE id = :id").param("id", rejectedId).update();
@@ -103,15 +226,19 @@ class AdminAddAndEmailTests extends IntegrationTest {
         var gone = add(admin, disabled);
         assertThat(gone.status()).isEqualTo(409);
         assertThat(gone.code()).isEqualTo("email_taken");
-        var pending = add(admin, applicant);
-        assertThat(pending.status()).isEqualTo(409);
-        assertThat(pending.code()).isEqualTo("application_pending");
         assertThat(mail.to(existing)).isEmpty();
-        assertThat(mail.to(applicant)).isEmpty();
+
+        // 以前留下的申请不挡：那一行当作被拒，建一个新账号
+        var fromApplication = add(admin, applicant);
+        assertThat(fromApplication.status()).as(fromApplication.body()).isEqualTo(201);
+        assertThat(fromApplication.json().path("employee").path("id").asString()).isNotEqualTo(applicationId.toString());
+        assertThat(jdbc.sql("SELECT status FROM users WHERE id = :id").param("id", applicationId).query(String.class)
+            .single()).isEqualTo("rejected");
+        assertThat(mail.tempPassword(applicant)).isNotBlank();
 
         var again = add(admin, rejected);
         assertThat(again.status()).as(again.body()).isEqualTo(201);
-        assertThat(mail.setPasswordToken(rejected)).isNotBlank();
+        assertThat(mail.tempPassword(rejected)).isNotBlank();
     }
 
     @Test
@@ -157,11 +284,11 @@ class AdminAddAndEmailTests extends IntegrationTest {
     }
 
     @Test
-    void changeEmailBeforePasswordMovesTheLink() {
+    void changeEmailBeforePasswordSendsANewTempPassword() {
         var admin = superadmin();
         var oldEmail = uniqueEmail("old");
         var id = UUID.fromString(add(admin, oldEmail).json().path("employee").path("id").asString());
-        var oldToken = mail.setPasswordToken(oldEmail);
+        var oldTemp = mail.tempPassword(oldEmail);
         var newEmail = uniqueEmail("new");
 
         var res = change(admin, id, "  " + newEmail.toUpperCase(Locale.ROOT) + " ");
@@ -169,23 +296,18 @@ class AdminAddAndEmailTests extends IntegrationTest {
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         assertThat(res.json().path("employee").path("email").asString()).isEqualTo(newEmail);
         assertThat(res.json().path("mailSent").asBoolean()).isTrue();
-        var oldCheck = client().post("/api/auth/password/set/check", Map.of("token", oldToken));
-        assertThat(oldCheck.status()).isEqualTo(410);
         assertThat(mail.to(oldEmail)).hasSize(1);
-        var newToken = mail.setPasswordToken(newEmail);
-        var person = client();
-        var set = person.post("/api/auth/password/set", Map.of("token", newToken, "password", NEW_PASSWORD));
-        assertThat(set.status()).as(set.body()).isEqualTo(200);
-        assertThat(client().post("/api/auth/login", Map.of("email", newEmail, "password", NEW_PASSWORD)).status())
-            .isEqualTo(200);
+        var newTemp = mail.tempPassword(newEmail);
+        assertThat(newTemp).isNotEqualTo(oldTemp);
+        assertThat(login(client(), newEmail, oldTemp).status()).isEqualTo(401);
+        assertThat(login(client(), newEmail, newTemp).status()).isEqualTo(200);
     }
 
     @Test
-    void changeEmailOfDisabledAccountWithoutPasswordSendsNoLink() {
+    void changeEmailOfDisabledAccountWithoutPasswordSendsNothing() {
         var admin = superadmin();
         var oldEmail = uniqueEmail("off");
         var id = UUID.fromString(add(admin, oldEmail).json().path("employee").path("id").asString());
-        var oldToken = mail.setPasswordToken(oldEmail);
         jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", id).update();
         var newEmail = uniqueEmail("off-new");
 
@@ -194,7 +316,7 @@ class AdminAddAndEmailTests extends IntegrationTest {
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         assertThat(res.json().path("employee").path("email").asString()).isEqualTo(newEmail);
         assertThat(mail.to(newEmail)).isEmpty();
-        assertThat(client().post("/api/auth/password/set/check", Map.of("token", oldToken)).status()).isEqualTo(410);
+        assertThat(mail.last(oldEmail).subject()).isEqualTo("Your Chat sign-in email was changed");
     }
 
     @Test
@@ -241,16 +363,10 @@ class AdminAddAndEmailTests extends IntegrationTest {
         var id = accounts.employee(mine, "Mine");
         var other = uniqueEmail("other");
         accounts.employee(other, "Other");
-        var applicant = uniqueEmail("applicant");
-        assertThat(client().post("/api/applications", Map.of("displayName", "Applicant", "email", applicant,
-            "locale", "en", "policyVersion", policyVersion)).status()).isEqualTo(202);
 
         var taken = change(admin, id, other);
         assertThat(taken.status()).isEqualTo(409);
         assertThat(taken.code()).isEqualTo("email_taken");
-        var pending = change(admin, id, applicant);
-        assertThat(pending.status()).isEqualTo(409);
-        assertThat(pending.code()).isEqualTo("application_pending");
         assertThat(email(id)).isEqualTo(mine);
 
         var same = change(admin, id, mine.toUpperCase(Locale.ROOT));
@@ -264,11 +380,7 @@ class AdminAddAndEmailTests extends IntegrationTest {
     @Test
     void changeEmailUnknownEmployeeIs404() {
         var admin = superadmin();
-        var pendingEmail = uniqueEmail("pending");
-        client().post("/api/applications", Map.of("displayName", "P", "email", pendingEmail, "locale", "en",
-            "policyVersion", policyVersion));
-        var pending = jdbc.sql("SELECT id FROM users WHERE email = :e").param("e", pendingEmail).query(UUID.class)
-            .single();
+        var pending = accounts.pending(uniqueEmail("pending"), "P");
 
         for (var id : List.of(UUID.randomUUID().toString(), pending.toString(), "not-a-uuid")) {
             var res = admin.client().put("/api/admin/employees/" + id + "/email", Map.of("email", uniqueEmail("x")));
@@ -341,6 +453,10 @@ class AdminAddAndEmailTests extends IntegrationTest {
     private ApiClient.Response add(Admin admin, String email) {
         return admin.client().post("/api/admin/employees", Map.of("displayName", "New Person", "email", email,
             "locale", "en"));
+    }
+
+    private static ApiClient.Response login(ApiClient client, String email, String password) {
+        return client.post("/api/auth/login", Map.of("email", email, "password", password));
     }
 
     private ApiClient.Response change(Admin admin, UUID id, String email) {

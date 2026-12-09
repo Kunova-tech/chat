@@ -15,7 +15,7 @@ final class Dtos {
     /**
      * 真名里不能有控制字符（换行、制表符、NEL 等 Cc 类）、Unicode 的分行和分段符，以及改变文字方向的字符
      * （U+202A–U+202E、U+2066–U+2069）：真名会写进邮件和通知，不能让它多出一行，也不能让后面的字倒过来显示。
-     * 申请、批准前改申请、管理员改名都用这条。
+     * 管理员添加员工、改名都用这条。
      */
     static final String NO_CONTROL_CHARS = "[^\\p{Cc}\\p{Zl}\\p{Zp}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]*";
 
@@ -37,19 +37,6 @@ final class Dtos {
     /** 存进库之前：空字符串当没填（null）。 */
     static String emptyToNull(String value) {
         return value == null || value.isEmpty() ? null : value;
-    }
-
-    /** 新人申请（不填公司）。真名和邮箱先去掉前后空格再检查，真名 1–80 字、不能有控制字符。 */
-    record ApplyRequest(
-        @NotBlank @Size(max = 80) @Pattern(regexp = NO_CONTROL_CHARS) String displayName,
-        @NotBlank @Email @Size(max = 254) String email,
-        @Pattern(regexp = "zh-CN|en") String locale,
-        @NotBlank String policyVersion) {
-
-        ApplyRequest {
-            displayName = displayName == null ? null : displayName.trim();
-            email = email == null ? null : email.trim();
-        }
     }
 
     /**
@@ -82,6 +69,16 @@ final class Dtos {
                                  @NotBlank @Size(min = 6, max = 128) @Pattern(regexp = PASSWORD_RULE) String newPassword) {
     }
 
+    /** 用临时密码登录以后设自己的密码。规则见 PASSWORD_RULE。toString 不带密码。 */
+    record InitialPasswordRequest(
+        @NotBlank @Size(min = 6, max = 128) @Pattern(regexp = PASSWORD_RULE) String newPassword) {
+
+        @Override
+        public String toString() {
+            return "InitialPasswordRequest[]";
+        }
+    }
+
     /** 打开设密码链接时先查它还有没有效（不会用掉它）。toString 不带令牌。 */
     record SetPasswordCheckRequest(@NotBlank @Size(max = 128) String token) {
 
@@ -107,7 +104,7 @@ final class Dtos {
 
     /**
      * 自己能改语言、深浅色、已读回执开关和电话；不传的不改，电话传空字符串是清空。
-     * 请求里多出来的字段（比如 displayName、部门、职位：只有管理员能改）不管。
+     * 请求里多出来的字段（比如 displayName、部门：只有管理员能改）不管。
      */
     record UpdateMeRequest(
         @Pattern(regexp = "zh-CN|en") String locale,
@@ -129,11 +126,12 @@ final class Dtos {
     /**
      * 当前登录的人。email 也是登录用的；companyName 是公司名字（现在都是 kunzz 的）；
      * role 是 superadmin（管理员，只有这一种）或 employee。avatarUrl 是头像照片的地址，没有照片时为空。
-     * department、jobTitle 由管理员填，phone 自己填；没填时为空。
+     * department 由管理员填，phone 自己填；没填时为空。
+     * mustChangePassword 为真表示还在用管理员发的临时密码，先换成自己的密码才能用别的功能。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
               String companyName, String role, String avatarUrl, boolean shareReadReceipts,
-              String department, String jobTitle, String phone) {
+              String department, String phone, boolean mustChangePassword) {
     }
 
     /** 换了头像以后的新地址。 */

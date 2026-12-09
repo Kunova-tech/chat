@@ -8,7 +8,7 @@ const PIXEL = Buffer.from(
 )
 
 test('send a picture and a file, then find them with search', async ({ browser, request }) => {
-  // 两个人都是新申请的员工（都在 kunzz 里），名字带时间戳
+  // 两个人都是管理员新加的员工（都在 kunzz 里），名字带时间戳
   const stamp = Date.now()
   const nameA = `赵磊 ${stamp}`
   const nameB = `孙悦 ${stamp}`

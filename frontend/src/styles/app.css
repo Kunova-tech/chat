@@ -1044,7 +1044,7 @@
   gap: 8px 12px;
 }
 
-/* 部门、职位下面一句「由管理员填写」：紧贴在上面的表格下 */
+/* 部门下面一句「由管理员填写」：紧贴在上面的表格下 */
 .profile-section.profile-facts {
   margin-bottom: 0;
 }

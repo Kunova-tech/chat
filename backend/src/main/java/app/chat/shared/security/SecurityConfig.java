@@ -33,8 +33,6 @@ public class SecurityConfig {
         "/api/auth/login", "/api/auth/password/forgot", "/api/auth/password/reset",
         // 设密码链接：查链接还有没有效、设密码（不用登录，设好就登录）
         "/api/auth/password/set/check", "/api/auth/password/set",
-        // 新人在 /join 申请（不用填公司）
-        "/api/applications",
         // LiveKit 服务器发来的通话事件：不登录，靠请求里的签名认（通话模块检查）
         "/api/livekit/webhook",
     };

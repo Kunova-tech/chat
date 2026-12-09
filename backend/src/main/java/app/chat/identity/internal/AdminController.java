@@ -1,10 +1,7 @@
 package app.chat.identity.internal;
 
-import app.chat.identity.internal.AdminDtos.Application;
 import app.chat.identity.internal.AdminDtos.AddEmployeeRequest;
-import app.chat.identity.internal.AdminDtos.Approved;
 import app.chat.identity.internal.AdminDtos.ChangeEmailRequest;
-import app.chat.identity.internal.AdminDtos.EditApplicationRequest;
 import app.chat.identity.internal.AdminDtos.Employee;
 import app.chat.identity.internal.AdminDtos.EmployeeMail;
 import app.chat.identity.internal.AdminDtos.MailResult;
@@ -28,9 +25,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 公司管理后台 /admin 的「申请」和「员工」标签用的接口。只有公司管理员能用，别人一律 404 not_found（AdminGate 先挡）；
- * 只看自己公司（现在只有 kunzz）：不存在的（或别家公司的）申请 id 是 404 application_not_found，
- * 不存在的（或别家公司的、等审核、被拒的）员工 id 是 404 employee_not_found。
+ * 公司管理后台 /admin 的「员工」标签用的接口。只有公司管理员能用，别人一律 404 not_found（AdminGate 先挡）；
+ * 只看自己公司（现在只有 kunzz）：不存在的（或别家公司的、等审核、被拒的）员工 id 是 404 employee_not_found。
+ * 新人不能自己申请，都由管理员在这里添加（ADR-0024）。
  */
 @RestController
 class AdminController {
@@ -43,39 +40,17 @@ class AdminController {
         this.avatars = avatars;
     }
 
-    @GetMapping("/api/admin/applications")
-    List<Application> applications(@AuthenticationPrincipal CurrentUser user) {
-        return admin.applications(user.id());
-    }
-
-    @PatchMapping("/api/admin/applications/{id}")
-    Application edit(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
-                     @Valid @RequestBody EditApplicationRequest body) {
-        return admin.edit(user.id(), applicationId(id), body.displayName(), body.email());
-    }
-
-    /** 批准：不用填用户名，不要请求体（带了也不管）。 */
-    @PostMapping("/api/admin/applications/{id}/approve")
-    Approved approve(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
-        return admin.approve(user.id(), applicationId(id));
-    }
-
-    @PostMapping("/api/admin/applications/{id}/reject")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void reject(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
-        admin.reject(user.id(), applicationId(id));
-    }
-
     @GetMapping("/api/admin/employees")
     List<Employee> employees(@AuthenticationPrincipal CurrentUser user) {
         return admin.employees(user.id());
     }
 
-    /** 直接添加员工：马上能用，邮件发设密码链接。 */
+    /** 添加员工：马上能用，邮件发临时密码，第一次登录要换成自己的密码。 */
     @PostMapping("/api/admin/employees")
     @ResponseStatus(HttpStatus.CREATED)
     EmployeeMail addEmployee(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody AddEmployeeRequest body) {
-        return admin.addEmployee(user.id(), body.displayName(), body.email(), body.locale());
+        return admin.addEmployee(user.id(), body.displayName(), body.email(), body.locale(), body.phone(),
+            body.department());
     }
 
     /** 改员工的登录邮箱（管理员自己的也行）。 */
@@ -91,14 +66,14 @@ class AdminController {
         return admin.rename(user.id(), employeeId(id), body.displayName());
     }
 
-    /** 改资料卡上的部门、职位、电话（三项一起交，空的是清空）。 */
+    /** 改资料卡上的部门、电话（两项一起交，空的是清空）。 */
     @PutMapping("/api/admin/employees/{id}/profile")
     Employee editProfile(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                          @Valid @RequestBody ProfileRequest body) {
-        return admin.editProfile(user.id(), employeeId(id), body.department(), body.jobTitle(), body.phone());
+        return admin.editProfile(user.id(), employeeId(id), body.department(), body.phone());
     }
 
-    /** 还没设过密码的发设密码链接，设过的发重设密码链接（不清密码、不踢下线）。 */
+    /** 还没换过自己密码的重发临时密码，换过的发重设密码链接（不清密码、不踢下线）。 */
     @PostMapping("/api/admin/employees/{id}/send-password-link")
     MailResult sendPasswordLink(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
         return admin.sendPasswordLink(user.id(), employeeId(id));
@@ -138,14 +113,6 @@ class AdminController {
     }
 
     /** 写错格式的 id 和不存在的一样是 404（不是管理员的人在 AdminGate 就已经是 not_found 了）。 */
-    private static UUID applicationId(String id) {
-        try {
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            throw AdminService.applicationNotFound();
-        }
-    }
-
     private static UUID employeeId(String id) {
         try {
             return UUID.fromString(id);

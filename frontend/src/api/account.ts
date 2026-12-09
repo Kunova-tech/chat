@@ -39,10 +39,6 @@ export const forgotPassword = (email: string) => post<void>('/api/auth/password/
 export const resetPassword = (token: string, password: string) =>
   post<void>('/api/auth/password/reset', { token, password })
 
-/** 申请账号：不填密码，等管理员审核；批准后设置密码的链接发到邮箱 */
-export const applyForAccount = (body: { displayName: string; email: string; locale: 'zh-CN' | 'en'; policyVersion: string }) =>
-  post<void>('/api/applications', body)
-
 /** 设密码链接是不是还能用；能用时返回收信人的真名，页面用来打招呼。失效是 410 token_invalid */
 export const checkSetupLink = (token: string) => post<{ displayName: string }>('/api/auth/password/set/check', { token })
 
@@ -72,6 +68,18 @@ export function useSetPasswordWithLink() {
   return useMutation({
     mutationFn: (input: { token: string; password: string }) => post<Me>('/api/auth/password/set', input),
     onSuccess: (me) => rememberSignedIn(client, me),
+  })
+}
+
+/**
+ * 用临时密码登录以后换成自己的密码。成功后服务器不再挡这个会话，重新问一次「你是谁」，
+ * mustChangePassword 变成假，RequireAuth 就放行
+ */
+export function useSetInitialPassword() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (newPassword: string) => post<void>('/api/me/password/initial', { newPassword }),
+    onSuccess: () => client.invalidateQueries({ queryKey: meKey }),
   })
 }
 

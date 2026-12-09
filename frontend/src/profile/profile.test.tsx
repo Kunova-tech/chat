@@ -52,12 +52,11 @@ describe('profile page', () => {
     expect(screen.getByText('名字由公司管理员管理')).toBeInTheDocument()
   })
 
-  it('shows department and job title read-only, and saves the phone', async () => {
-    const { fetchMock } = renderAt('/profile', backend(me({ department: '财务部', jobTitle: null, phone: null })))
+  it('shows the department read-only, and saves the phone', async () => {
+    const { fetchMock } = renderAt('/profile', backend(me({ department: '财务部', phone: null })))
 
     expect(await screen.findByText('财务部')).toBeInTheDocument()
-    expect(screen.getByText('没填')).toBeInTheDocument()
-    expect(screen.getByText('部门和职位由公司管理员填写')).toBeInTheDocument()
+    expect(screen.getByText('部门由公司管理员填写')).toBeInTheDocument()
     const phone = screen.getByLabelText('电话')
     const save = screen.getByRole('button', { name: '保存电话' })
     expect(save).toBeDisabled()

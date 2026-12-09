@@ -5,9 +5,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 管理员操作发出的账号通知（现在只有改邮箱时发给旧邮箱的那一封）。
- * 按账号的语言出中文或英文；纯文本里一行一项（「登录地址：…」），HTML 用 AuthEmails.build 的统一样式。
- * 设密码、重设密码的链接邮件在 AuthEmails。
+ * 管理员操作发出的账号邮件：登录信息（邮箱 + 临时密码）、改邮箱时发给旧邮箱的通知。
+ * 按账号的语言出中文或英文；纯文本里一行一项（「临时密码：…」），HTML 用 AuthEmails.build 的统一样式。
+ * 临时密码只出现在邮件里，这里也不记日志。设密码、重设密码的链接邮件在 AuthEmails。
  */
 @Component
 class AccountEmails {
@@ -25,6 +25,36 @@ class AccountEmails {
     /** 语言以 en 开头出英文，其余出中文。 */
     private static boolean english(String locale) {
         return locale != null && locale.startsWith("en");
+    }
+
+    /**
+     * 管理员添加员工、重发临时密码、给还没换过密码的人改邮箱时发的登录信息：登录邮箱、临时密码、登录地址。
+     * 临时密码 72 小时内有效（TempPasswords.TTL），第一次登录要换成自己的密码。
+     */
+    MailMessage credentials(UserRow user, String tempPassword) {
+        var login = loginUrl();
+        if (english(user.locale())) {
+            var lines = """
+                Your Chat account is ready. Sign in with your email and the temporary password below.
+
+                Email: %s
+                Temporary password: %s
+                Sign-in page: %s
+                The temporary password works for 72 hours.
+                You'll choose your own password the first time you sign in.""".formatted(user.email(), tempPassword,
+                login);
+            return message(user.email(), "Your Chat sign-in details", "Hi " + user.displayName() + ",", lines,
+                "Sign in", login, "Temporary password expired? Ask your admin to send a new one.");
+        }
+        var lines = """
+            你的 Chat 账号已经开通，请用下面的邮箱和临时密码登录。
+
+            邮箱：%s
+            临时密码：%s
+            登录地址：%s
+            临时密码 72 小时内有效，第一次登录要改成你自己的密码。""".formatted(user.email(), tempPassword, login);
+        return message(user.email(), "你的 Chat 登录信息", user.displayName() + "，你好：", lines, "去登录", login,
+            "临时密码过期了？请管理员重新发一个。");
     }
 
     /**

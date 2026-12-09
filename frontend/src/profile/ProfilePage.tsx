@@ -54,7 +54,6 @@ export function ProfileSettings() {
             ['company', me.companyName],
             ['email', me.email],
             ['department', me.department],
-            ['jobTitle', me.jobTitle],
           ] as const
         ).map(([key, value]) => (
           <div className="settings-row" key={key}>

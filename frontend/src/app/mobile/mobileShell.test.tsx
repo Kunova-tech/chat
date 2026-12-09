@@ -531,10 +531,10 @@ describe('teams tab', () => {
 describe('more tab', () => {
   it('moreTabGroupsForAdmins', async () => {
     stubViewport(true)
-    renderAt('/more', backend({ me: me({ role: 'superadmin', jobTitle: '市场专员', department: '市场部' }) }))
+    renderAt('/more', backend({ me: me({ role: 'superadmin', department: '市场部' }) }))
     const card = await screen.findByRole('link', { name: /Ana/ })
     expect(card).toHaveAttribute('href', '/settings/profile')
-    expect(card).toHaveTextContent('市场专员 · 市场部')
+    expect(card).toHaveTextContent('市场部')
     expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '通知' })).toHaveAttribute('href', '/settings/notifications')
     // 免打扰在通知页里，不再单独一行

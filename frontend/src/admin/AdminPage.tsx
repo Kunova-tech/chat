@@ -1,21 +1,23 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
-import { ApplicationsTab } from './ApplicationsTab'
 import { EmployeesTab } from './EmployeesTab'
 import { TeamsTab } from './TeamsTab'
 import '../styles/admin.css'
 
-const TABS = ['applications', 'employees', 'teams'] as const
+const TABS = ['employees', 'teams'] as const
 type Tab = (typeof TABS)[number]
 
-/** 管理后台：分页记在地址里。/admin 是申请，?tab=employees 是员工，?tab=teams 是团队；别的 tab 值当作申请 */
+/**
+ * 管理后台：分页记在地址里。/admin 是员工（老链接 ?tab=employees 也是），?tab=teams 是团队；别的 tab 值当作员工。
+ * 新人不能自己申请，都在员工页由管理员添加（以前的「申请」页去掉了）
+ */
 export function AdminPage() {
   const { t } = useTranslation()
   const me = useMe().data!
   const [params] = useSearchParams()
   const asked = params.get('tab')
-  const tab: Tab = TABS.find((x) => x === asked) ?? 'applications'
+  const tab: Tab = TABS.find((x) => x === asked) ?? 'employees'
   return (
     <div className="page admin-page">
       <h1 className="page-title">{t('admin.title')}</h1>
@@ -24,7 +26,7 @@ export function AdminPage() {
         {TABS.map((x) => (
           <Link
             key={x}
-            to={x === 'applications' ? '/admin' : `/admin?tab=${x}`}
+            to={x === 'employees' ? '/admin' : `/admin?tab=${x}`}
             role="tab"
             id={`admin-tab-${x}`}
             aria-selected={tab === x}
@@ -36,7 +38,7 @@ export function AdminPage() {
         ))}
       </div>
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-        {tab === 'employees' ? <EmployeesTab /> : tab === 'teams' ? <TeamsTab /> : <ApplicationsTab />}
+        {tab === 'teams' ? <TeamsTab /> : <EmployeesTab />}
       </div>
     </div>
   )

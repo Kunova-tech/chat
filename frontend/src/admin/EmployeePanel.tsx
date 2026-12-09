@@ -15,7 +15,7 @@ export type PanelAsk = 'link' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar' | '
 
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
- * 资料（名字、职位、部门、电话）一起保存；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
+ * 资料（名字、部门、电话）一起保存；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
  * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始
  */
 export function EmployeePanel({
@@ -38,7 +38,6 @@ export function EmployeePanel({
   const active = e.status === 'active'
   const [form, setForm] = useState({
     displayName: e.displayName,
-    jobTitle: e.jobTitle ?? '',
     department: e.department ?? '',
     phone: e.phone ?? '',
   })
@@ -46,13 +45,9 @@ export function EmployeePanel({
   // 名字和资料卡是两个接口：只交改了的那个
   const save = useAdminAction(async () => {
     const name = form.displayName.trim()
-    const profile = { department: form.department.trim(), jobTitle: form.jobTitle.trim(), phone: form.phone.trim() }
+    const profile = { department: form.department.trim(), phone: form.phone.trim() }
     if (name !== e.displayName) await renameEmployee(e.id, name)
-    if (
-      profile.department !== (e.department ?? '') ||
-      profile.jobTitle !== (e.jobTitle ?? '') ||
-      profile.phone !== (e.phone ?? '')
-    ) {
+    if (profile.department !== (e.department ?? '') || profile.phone !== (e.phone ?? '')) {
       await editEmployeeProfile(e.id, profile)
     }
   })
@@ -64,7 +59,6 @@ export function EmployeePanel({
   const unchanged =
     form.displayName.trim() === e.displayName &&
     form.department.trim() === (e.department ?? '') &&
-    form.jobTitle.trim() === (e.jobTitle ?? '') &&
     form.phone.trim() === (e.phone ?? '')
 
   return (
@@ -94,13 +88,6 @@ export function EmployeePanel({
             maxLength={80}
             error={fieldError(save.error, 'displayName', t)}
             onChange={(ev) => edit({ displayName: ev.target.value })}
-          />
-          <TextField
-            label={t('admin.employees.jobTitle')}
-            value={form.jobTitle}
-            maxLength={64}
-            error={fieldError(save.error, 'jobTitle', t)}
-            onChange={(ev) => edit({ jobTitle: ev.target.value })}
           />
           <TextField
             label={t('admin.employees.department')}
@@ -155,7 +142,7 @@ export function EmployeePanel({
                 ? t('admin.employees.enableFirst')
                 : e.passwordSet
                   ? t('admin.employees.passwordHint')
-                  : t('admin.employees.noPassword')}
+                  : t('admin.employees.tempPasswordHint')}
             </p>
           </div>
           <Button variant="quiet" size="small" disabled={!active} onClick={() => onAsk('link')}>

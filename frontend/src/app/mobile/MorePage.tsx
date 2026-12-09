@@ -46,7 +46,7 @@ export function MorePage() {
   if (!mobile) return <Navigate to="/chat" replace />
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
   const close = () => setSheet(null)
-  const roleLine = [me?.jobTitle, me?.department].filter(Boolean).join(' · ') || me?.email
+  const roleLine = me?.department || me?.email
 
   const chooseTheme = (next: Theme) => {
     applyTheme(next)

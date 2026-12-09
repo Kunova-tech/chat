@@ -18,7 +18,6 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
-import { roleLine } from '../profile/details'
 import { AddEmployeeDialog } from './AddEmployeeDialog'
 import { ChangeEmailDialog } from './ChangeEmailDialog'
 import { EmployeePanel, type PanelAsk } from './EmployeePanel'
@@ -204,7 +203,7 @@ export function EmployeesTab() {
                           {isMe && <span className="muted">{t('common.you')}</span>}
                         </p>
                         <p className="admin-meta">{e.email}</p>
-                        {roleLine(e.jobTitle, e.department) && <p className="admin-meta">{roleLine(e.jobTitle, e.department)}</p>}
+                        {e.department?.trim() && <p className="admin-meta">{e.department}</p>}
                         <p className="admin-badges">
                           {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
                         </p>

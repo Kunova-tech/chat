@@ -10,7 +10,7 @@ public final class UserEvents {
 
     /**
      * 改了名字（只有管理员能改）、语言、深浅色，或者换了、删了头像照片。
-     * 也包括资料卡上的部门、职位（管理员改）和电话（自己或管理员改）：这时 detailsChanged 为 true。
+     * 也包括资料卡上的部门（管理员改）和电话（自己或管理员改）：这时 detailsChanged 为 true。
      * nameChanged、avatarChanged 或 detailsChanged 为 true 时同事也要知道。avatarUrl 是现在的照片地址，没有照片时为 null。
      */
     public record ProfileChanged(UUID userId, String displayName, String locale, String theme, boolean nameChanged,

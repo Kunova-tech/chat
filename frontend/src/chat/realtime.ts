@@ -309,7 +309,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       }
       return
     case 'user.updated': {
-      // 改名、换头像、改资料卡：成员缓存里这个人的名字和照片地址换掉，查人的缓存里连部门、职位、电话一起换
+      // 改名、换头像、改资料卡：成员缓存里这个人的名字和照片地址换掉，查人的缓存里连部门、电话一起换
       const { userId, displayName, avatarUrl } = event.data
       patchMember(queryClient, userId, { displayName, avatarUrl }, detailsOf(event.data))
       return
@@ -383,10 +383,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
 }
 
 /** 改缓存里某个人的资料：所有团队的成员列表，和按 id 查到的人（聊天里用） */
-/** 事件里带了资料卡三项才换（老服务器不带，就别把缓存里的清掉） */
+/** 事件里带了资料卡两项才换（老服务器不带，就别把缓存里的清掉） */
 function detailsOf(data: ProfileDetails): ProfileDetails {
   if (!('department' in data)) return {}
-  return { department: data.department ?? null, jobTitle: data.jobTitle ?? null, phone: data.phone ?? null }
+  return { department: data.department ?? null, phone: data.phone ?? null }
 }
 
 function patchMember(

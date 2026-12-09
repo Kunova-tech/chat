@@ -7,7 +7,10 @@ import { FullPageError, FullPageLoading } from './FullPageLoading'
 /** 问「你是谁」失败过、还没成功过：显示「连不上服务器」。重试的时候也留在这一页（按钮转圈），不跳回空白的转圈页 */
 const serverDown = (me: ReturnType<typeof useMe>) => me.isError || (me.isPending && me.errorUpdateCount > 0)
 
-/** 需要登录的页面：没登录去登录页（带上回来的地址），没同意新隐私说明去同意页 */
+/**
+ * 需要登录的页面：没登录去登录页（带上回来的地址）；还在用临时密码的先去改密码页（服务器在这之前也不让做别的事），
+ * 再看有没有同意新隐私说明
+ */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const me = useMe()
   const location = useLocation()
@@ -17,6 +20,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!me.data) {
     const next = location.pathname + location.search
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />
+  }
+  if (me.data.mustChangePassword) {
+    if (location.pathname === '/change-password') return children
+    const dest = location.pathname + location.search
+    const to = dest === '/' ? '/change-password' : `/change-password?next=${encodeURIComponent(dest)}`
+    return <Navigate to={to} replace />
   }
   if (!me.data.policyAccepted && location.pathname !== '/consent') return <Navigate to="/consent" replace />
   return children

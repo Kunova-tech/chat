@@ -9,9 +9,9 @@ import org.springframework.stereotype.Component;
 /**
  * 登录失败限速：同一邮箱失败 5 次、或同一 IP 失败 20 次，锁 15 分钟。
  * 邮箱是规范化以后的（AccountService.normalizeEmail），大小写、空格不同算同一个。
- * 发邮件限速：管理员触发的邮件按收件人每小时 5 封（allowRecipientMail）；忘记密码、申请按 IP 每小时 30 次。
+ * 发邮件限速：管理员触发的邮件按收件人每小时 5 封（allowRecipientMail）；忘记密码按 IP 每小时 30 次。
  * 忘记密码按填的邮箱单独一个桶（每小时 5 次），不占收件人邮箱的桶：
- * 不然谁都能拿别人的邮箱连点忘记密码，把这个人的批准、设密码链接邮件堵住。
+ * 不然谁都能拿别人的邮箱连点忘记密码，把这个人的临时密码、设密码链接邮件堵住。
  * Redis 的 key 里只放邮箱的哈希。下面参数名里的 login 就是登录用的邮箱。
  */
 @Component
@@ -47,8 +47,8 @@ class LoginThrottle {
     }
 
     /**
-     * 管理员触发的邮件（批准、发设密码链接）：只按收件人算，同一邮箱每小时 5 封。
-     * 不按管理员的 IP 算，不然一个人连点申请就能把整个办公室的管理员邮件堵住。
+     * 管理员触发的邮件（添加员工、重发临时密码、发重设链接）：只按收件人算，同一邮箱每小时 5 封。
+     * 不按管理员的 IP 算，不然有人连点忘记密码就能把整个办公室的管理员邮件堵住。
      * 返回 false 表示这一小时已经发够了，这封不发（管理员的操作照样生效，界面提示稍后重发）。
      */
     boolean allowRecipientMail(String email) {
@@ -60,14 +60,6 @@ class LoginThrottle {
         long wait = Math.max(
             limiter.acquire("mail:forgot:" + Tokens.sha256(login), 5, Duration.ofHours(1)),
             limiter.acquire("mail:ip:" + ip, 30, Duration.ofHours(1)));
-        if (wait > 0) {
-            throw ApiException.tooManyAttempts(wait);
-        }
-    }
-
-    /** 新人申请：和发邮件共用同一个 IP 的桶（每小时 30 次）。申请不发邮件，所以不按邮箱算。 */
-    void checkApply(String ip) {
-        long wait = limiter.acquire("mail:ip:" + ip, 30, Duration.ofHours(1));
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
         }

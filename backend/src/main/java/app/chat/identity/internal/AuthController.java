@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 登录（邮箱 + 密码）、找回密码、设密码链接。新人不能自己注册，要在 /join 申请（ApplicationController），
- * 批准后邮件里是设密码链接（/set-password?token=…），设好密码就直接登录。
+ * 登录（邮箱 + 密码）、找回密码、设密码链接。新人不能自己注册也不能申请，由管理员在员工页添加（AdminService.addEmployee），
+ * 邮件里是临时密码；用它登录以后先换成自己的密码（PasswordChangeGate、MeController.setInitialPassword）。
  */
 @RestController
 class AuthController {
@@ -65,7 +65,7 @@ class AuthController {
             throw e;
         }
         throttle.loginSucceeded(email);
-        sessions.signIn(request, response, user.id());
+        sessions.signIn(request, response, user.id(), user.mustChangePassword());
         return accounts.me(user.id());
     }
 
@@ -114,7 +114,7 @@ class AuthController {
             throw e;
         }
         sessions.signOutEverywhere(user.id(), null);
-        sessions.signIn(request, response, user.id());
+        sessions.signIn(request, response, user.id(), false);
         throttle.loginSucceeded(AccountService.normalizeEmail(user.email()));
         return accounts.me(user.id());
     }

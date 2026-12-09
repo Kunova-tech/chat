@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
-import type { Application, Employee } from '../api/admin'
+import type { Employee } from '../api/admin'
 import i18n from '../i18n'
 import { renderAt } from '../test/render'
 
@@ -15,15 +15,6 @@ const me = (patch: Partial<Me> = {}): Me => ({
   theme: 'system',
   policyAccepted: true,
   avatarUrl: null,
-  ...patch,
-})
-
-const application = (patch: Partial<Application> = {}): Application => ({
-  id: 'a1',
-  displayName: 'HONG MING SOON',
-  email: 'hms@example.com',
-  locale: 'zh-CN',
-  appliedAt: '2026-12-04T08:00:00Z',
   ...patch,
 })
 
@@ -42,31 +33,17 @@ const employee = (patch: Partial<Employee> = {}): Employee => ({
 
 interface Backend {
   me?: Me
-  applications?: Application[]
   employees?: Employee[]
-  approve?: { status: number; body: unknown }
 }
 
-/** 假后端：批准和拒绝以后申请从列表里消失 */
+/** 假后端 */
 function backend(opts: Backend = {}) {
-  let applications = opts.applications ?? []
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (url === '/api/me') return { status: 200, body: opts.me ?? me() }
     if (url === '/api/teams') return { status: 200, body: [] }
     if (url === '/api/auth/csrf') return { status: 204 }
-    if (url === '/api/admin/applications') return { status: 200, body: applications }
     if (url === '/api/admin/employees') return { status: 200, body: opts.employees ?? [] }
-    const approve = url.match(/^\/api\/admin\/applications\/([^/]+)\/approve$/)
-    if (approve && method === 'POST') {
-      applications = applications.filter((a) => a.id !== approve[1])
-      return opts.approve ?? { status: 200, body: { userId: 'n1', mailSent: true } }
-    }
-    const reject = url.match(/^\/api\/admin\/applications\/([^/]+)\/reject$/)
-    if (reject && method === 'POST') {
-      applications = applications.filter((a) => a.id !== reject[1])
-      return { status: 204 }
-    }
     if (url.match(/^\/api\/admin\/employees\/[^/]+\/(disable|enable)$/) && method === 'POST') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -94,49 +71,6 @@ describe('admin console', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('approve has no username box', async () => {
-    const { fetchMock } = renderAt('/admin', backend({ applications: [application()] }))
-
-    await screen.findByText('HONG MING SOON')
-    expect(screen.queryByLabelText(/用户名/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '批准' }))
-
-    await waitFor(() => expect(callsTo(fetchMock, '/a1/approve')).toHaveLength(1))
-    expect((callsTo(fetchMock, '/a1/approve')[0][1] as RequestInit).body).toBeUndefined()
-    expect(await screen.findByText(/已批准，设置密码的链接发到 hms@example\.com/)).toBeInTheDocument()
-    expect(await screen.findByText('没有等审核的申请')).toBeInTheDocument()
-  })
-
-  it('mail failure is shown with a resend hint', async () => {
-    const base = backend({
-      applications: [application()],
-      approve: { status: 200, body: { userId: 'n1', mailSent: false } },
-    })
-    const { fetchMock } = renderAt('/admin', (url, init) => {
-      if (url.endsWith('/n1/send-password-link') && init?.method === 'POST') return { status: 200, body: { mailSent: true } }
-      return base(url, init)
-    })
-
-    fireEvent.click(await screen.findByRole('button', { name: '批准' }))
-
-    expect(await screen.findByText(/邮件没发出去/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '重发' }))
-    await waitFor(() => expect(callsTo(fetchMock, '/n1/send-password-link')).toHaveLength(1))
-    expect(await screen.findByText(/已重发，设置密码的链接发到 hms@example\.com/)).toBeInTheDocument()
-  })
-
-  it('reject asks first', async () => {
-    const { fetchMock } = renderAt('/admin', backend({ applications: [application()] }))
-
-    fireEvent.click(await screen.findByRole('button', { name: '拒绝' }))
-    expect(callsTo(fetchMock, '/a1/reject')).toHaveLength(0)
-
-    const dialog = (await screen.findByText('拒绝 HONG MING SOON 的申请？')).closest('dialog')!
-    fireEvent.click(within(dialog).getByRole('button', { name: '确认拒绝', hidden: true }))
-
-    await waitFor(() => expect(callsTo(fetchMock, '/a1/reject')).toHaveLength(1))
-  })
-
   it('employees show sign-in state', async () => {
     renderAt(
       '/admin?tab=employees',
@@ -150,7 +84,7 @@ describe('admin console', () => {
     )
 
     expect(await screen.findByText('还没登录过')).toBeInTheDocument()
-    expect(screen.getByText('还没设密码')).toBeInTheDocument()
+    expect(screen.getByText('还没改临时密码')).toBeInTheDocument()
     expect(screen.getByText(/^最后登录 /)).toBeInTheDocument()
   })
 
@@ -271,8 +205,8 @@ describe('admin console', () => {
     expect(within(panel).getByRole('button', { name: '发重设密码链接', hidden: true })).toBeInTheDocument()
   })
 
-  it('edit profile: name, department, job title and phone save together', async () => {
-    let saved = employee({ department: '财务部', jobTitle: null, phone: null })
+  it('edit profile: name, department and phone save together (no job title)', async () => {
+    let saved = employee({ department: '财务部', phone: null })
     const base = backend({ employees: [saved] })
     const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
       if (url === '/api/admin/employees') return { status: 200, body: [saved] }
@@ -292,7 +226,8 @@ describe('admin console', () => {
     const save = within(panel).getByRole('button', { name: '保存', hidden: true })
     expect(save).toBeDisabled()
     expect(within(panel).getByLabelText('部门')).toHaveValue('财务部')
-    fireEvent.change(within(panel).getByLabelText('职位'), { target: { value: ' 经理 ' } })
+    expect(within(panel).queryByLabelText('职位')).not.toBeInTheDocument()
+    fireEvent.change(within(panel).getByLabelText('部门'), { target: { value: ' 会计部 ' } })
     fireEvent.change(within(panel).getByLabelText('电话'), { target: { value: 'abc' } })
     expect(within(panel).getByText('电话只能有数字、空格和 + - ( )')).toBeInTheDocument()
     expect(save).toBeDisabled()
@@ -300,12 +235,12 @@ describe('admin console', () => {
     fireEvent.click(save)
 
     await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
-    expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: '财务部', jobTitle: '经理', phone: '012-345 6789' })
+    expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: '会计部', phone: '012-345 6789' })
     // 名字没改：不调改名
     expect(callsTo(fetchMock, '/employees/u2')).toHaveLength(0)
-    expect(await screen.findByText('经理 · 财务部')).toBeInTheDocument()
+    expect(await screen.findByText('会计部')).toBeInTheDocument()
 
-    fireEvent.change(within(panel).getByLabelText('真名'), { target: { value: 'Chen Fixed' } })
+    fireEvent.change(within(panel).getByLabelText('显示名称'), { target: { value: 'Chen Fixed' } })
     fireEvent.click(save)
     await waitFor(() => expect(callsTo(fetchMock, '/employees/u2')).toHaveLength(1))
     expect(bodyOf(callsTo(fetchMock, '/employees/u2')[0])).toEqual({ displayName: 'Chen Fixed' })
@@ -324,45 +259,12 @@ describe('admin console', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })
 
-  it('falls back to applications for an unknown tab', async () => {
-    renderAt('/admin?tab=nope', backend({ applications: [application()] }))
-    expect(await screen.findByRole('button', { name: '批准' })).toBeInTheDocument()
-  })
-
-  it('refetches the applications when approve finds the application gone', async () => {
-    // 别的管理员刚处理掉了这条申请：服务器回 404，列表重新拉，过时的那一行消失
-    let lists = 0
-    let gone = false
-    const base = backend({ applications: [application()] })
-    renderAt('/admin', (url, init) => {
-      if (url === '/api/admin/applications') {
-        lists += 1
-        if (gone) return { status: 200, body: [] }
-      }
-      if (url.endsWith('/a1/approve')) {
-        gone = true
-        return { status: 404, body: { code: 'application_not_found' } }
-      }
-      return base(url, init)
-    })
-
-    fireEvent.click(await screen.findByRole('button', { name: '批准' }))
-
-    await waitFor(() => expect(lists).toBeGreaterThan(1))
-    expect(await screen.findByText('没有等审核的申请')).toBeInTheDocument()
-  })
-
-  it('edit dialog starts from the current details after cancel', async () => {
-    renderAt('/admin', backend({ applications: [application()] }))
-
-    fireEvent.click(await screen.findByRole('button', { name: '修改' }))
-    let dialog = (await screen.findByText('修改申请人信息')).closest('dialog')!
-    fireEvent.change(within(dialog).getByLabelText('真名'), { target: { value: 'Typo Name' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '取消', hidden: true }))
-
-    fireEvent.click(screen.getByRole('button', { name: '修改' }))
-    dialog = (await screen.findByText('修改申请人信息')).closest('dialog')!
-    expect(within(dialog).getByLabelText('真名')).toHaveValue('HONG MING SOON')
+  it('opens on employees, also for an unknown tab, and has no applications tab', async () => {
+    renderAt('/admin?tab=nope', backend({ employees: [employee()] }))
+    expect(await screen.findByRole('button', { name: '添加员工' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '员工' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: '员工' })).toHaveAttribute('href', '/admin')
+    expect(screen.queryByRole('tab', { name: '申请' })).not.toBeInTheDocument()
   })
 
   it('make admin asks first', async () => {
@@ -395,8 +297,13 @@ describe('admin console', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
     const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
-    fireEvent.change(within(dialog).getByLabelText('真名'), { target: { value: 'New Hire' } })
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
     fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
+    expect(within(dialog).queryByLabelText('职位')).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('电话'), { target: { value: 'call me' } })
+    expect(within(dialog).getByRole('button', { name: '添加', hidden: true })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('电话'), { target: { value: ' 012-345 6789 ' } })
+    fireEvent.change(within(dialog).getByLabelText('部门'), { target: { value: '财务部' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
 
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
@@ -404,12 +311,35 @@ describe('admin console', () => {
       displayName: 'New Hire',
       email: 'new@example.com',
       locale: 'zh-CN',
+      phone: '012-345 6789',
+      department: '财务部',
     })
-    expect(await screen.findByText(/已添加 New Hire，设置密码的链接发到 new@example\.com/)).toBeInTheDocument()
+    expect(await screen.findByText(/已添加 New Hire，临时密码发到 new@example\.com/)).toBeInTheDocument()
   })
 
-  it('add employee explains a pending application and a taken email', async () => {
-    let answer = { status: 409, body: { code: 'application_pending' } as unknown }
+  it('add employee leaves phone and department empty when not filled', async () => {
+    const created = employee({ id: 'u9', displayName: 'New Hire', email: 'new@example.com', passwordSet: false })
+    const base = backend({ employees: [employee()] })
+    const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+      if (url === '/api/admin/employees' && init?.method === 'POST') {
+        return { status: 201, body: { employee: created, mailSent: false } }
+      }
+      return base(url, init)
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
+    const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
+    fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
+
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+    expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ phone: '', department: '' })
+    expect(await screen.findByText(/邮件没发出去。在他的「管理」里点「重发临时密码」/)).toBeInTheDocument()
+  })
+
+  it('add employee explains a taken email', async () => {
+    const answer = { status: 409, body: { code: 'email_taken' } as unknown }
     const base = backend({ employees: [employee()] })
     renderAt('/admin?tab=employees', (url, init) => {
       if (url === '/api/admin/employees' && init?.method === 'POST') return answer
@@ -418,13 +348,8 @@ describe('admin console', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
     const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
-    fireEvent.change(within(dialog).getByLabelText('真名'), { target: { value: 'New Hire' } })
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
     fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
-
-    expect(await within(dialog).findByText('这个邮箱正在申请，去「申请」里批准')).toBeInTheDocument()
-
-    answer = { status: 409, body: { code: 'email_taken' } }
     fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
     const message = await within(dialog).findByText('这个邮箱已经是员工了')
     expect(message).toHaveClass('field-error')
@@ -467,7 +392,7 @@ describe('admin console', () => {
     expect(within(dialog).getByRole('button', { name: '保存', hidden: true })).toBeEnabled()
   })
 
-  it('send link', async () => {
+  it('send reset link or a new temporary password', async () => {
     const base = backend({
       employees: [
         employee({ id: 'u2', displayName: 'No Pass', passwordSet: false, lastSignInAt: null }),
@@ -480,7 +405,7 @@ describe('admin console', () => {
     })
 
     await screen.findByText('No Pass')
-    expect(screen.getByText('还没设密码')).toBeInTheDocument()
+    expect(screen.getByText('还没改临时密码')).toBeInTheDocument()
 
     const panel = await openPanel('Has Pass')
     fireEvent.click(within(panel).getByRole('button', { name: '发重设密码链接', hidden: true }))
@@ -490,12 +415,13 @@ describe('admin console', () => {
 
     await waitFor(() => expect(callsTo(fetchMock, '/u3/send-password-link')).toHaveLength(1))
     // 面板挡着列表：提示在面板里也有
-    expect(await within(panel).findByText(/链接已发到 chen@example\.com/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/已发到 chen@example\.com/)).toBeInTheDocument()
     fireEvent.click(within(panel).getByRole('button', { name: '关闭', hidden: true }))
 
     const other = await openPanel('No Pass')
-    fireEvent.click(within(other).getByRole('button', { name: '重发设置密码链接', hidden: true }))
-    const second = (await screen.findByText('给 No Pass 重发设置密码链接？')).closest('dialog')!
+    expect(within(other).getByText('他还在用临时密码。可以重发一个新的到他的邮箱')).toBeInTheDocument()
+    fireEvent.click(within(other).getByRole('button', { name: '重发临时密码', hidden: true }))
+    const second = (await screen.findByText('给 No Pass 重发临时密码？')).closest('dialog')!
     fireEvent.click(within(second).getByRole('button', { name: '确认发送', hidden: true }))
     await waitFor(() => expect(callsTo(fetchMock, '/u2/send-password-link')).toHaveLength(1))
   })

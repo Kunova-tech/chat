@@ -40,8 +40,7 @@ class AdminEmployeesTests extends IntegrationTest {
         var gone = person("Kunzz Gone");
         jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", gone.id()).update();
         var applicant = uniqueEmail("pending");
-        assertThat(client().post("/api/applications", Map.of("displayName", "Pending Person",
-            "email", applicant, "locale", "en", "policyVersion", policyVersion)).status()).isEqualTo(202);
+        accounts.pending(applicant, "Pending Person");
 
         var list = admin.client().get("/api/admin/employees");
 
@@ -80,10 +79,7 @@ class AdminEmployeesTests extends IntegrationTest {
     @Test
     void pendingRejectedAndUnknownAreNotEmployees() {
         var admin = superadmin().client();
-        var email = uniqueEmail("pending");
-        client().post("/api/applications", Map.of("displayName", "Pending Person",
-            "email", email, "locale", "en", "policyVersion", policyVersion));
-        var pending = jdbc.sql("SELECT id FROM users WHERE email = :e").param("e", email).query(UUID.class).single();
+        var pending = accounts.pending(uniqueEmail("pending"), "Pending Person");
 
         assertNotFound(admin.post("/api/admin/employees/" + pending + "/disable", null));
         assertNotFound(admin.put("/api/admin/employees/" + pending + "/superadmin", Map.of("superadmin", true)));
@@ -221,7 +217,7 @@ class AdminEmployeesTests extends IntegrationTest {
 
     /** 还没设密码的人（批准后没点链接）：员工列表里 passwordSet 为假，发的是设密码链接。 */
     @Test
-    void sendLinkToSomeoneWithoutPasswordSendsSetPasswordLink() {
+    void sendToSomeoneWithoutPasswordSendsATempPassword() {
         var admin = superadmin().client();
         var worker = person("No Password Yet");
         jdbc.sql("UPDATE users SET password_hash = NULL WHERE id = :id").param("id", worker.id()).update();
@@ -231,7 +227,10 @@ class AdminEmployeesTests extends IntegrationTest {
         var res = admin.post("/api/admin/employees/" + worker.id() + "/send-password-link", null);
 
         assertThat(res.status()).as(res.body()).isEqualTo(200);
-        assertThat(mail.setPasswordToken(worker.email())).isNotBlank();
+        var temp = mail.tempPassword(worker.email());
+        var signedIn = login(worker.email(), temp);
+        assertThat(signedIn.status()).as(signedIn.body()).isEqualTo(200);
+        assertThat(signedIn.json().path("mustChangePassword").asBoolean()).isTrue();
     }
 
     /** 以前的平台管理员（platform_admin 还是 true）现在就是普通的管理员：别的管理员能取消他的管理员、停用他。 */

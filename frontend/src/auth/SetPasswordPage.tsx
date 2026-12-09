@@ -13,7 +13,7 @@ import { passwordProblem } from './passwordRule'
 
 const isInvalidLink = (e: unknown) => e instanceof ApiError && e.status === 410
 
-/** 邮件里「设置密码」链接打开的页面（批准申请后、管理员重设密码后都走这里）：设好密码就直接登录。不需要先登录 */
+/** 邮件里「设置密码」链接打开的页面（没有密码的老账号点忘记密码、第一个管理员）：设好密码就直接登录。不需要先登录 */
 export function SetPasswordPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()

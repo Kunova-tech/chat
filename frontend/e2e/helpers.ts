@@ -28,22 +28,22 @@ export function devAdminPassword() {
 }
 
 /**
- * 从 Mailpit 里找发给这个邮箱的最新一封带「设置密码」链接的邮件，取出链接里的 token
- * （纯文本里是 …/set-password?token=xxx）。最多等 10 秒。
+ * 从 Mailpit 里找发给这个邮箱的最新一封登录信息邮件，取出临时密码
+ * （纯文本里是「临时密码：xxx」或「Temporary password: xxx」）。最多等 10 秒。
  */
-export async function setupLinkFromMail(request: APIRequestContext, email: string): Promise<string> {
+export async function tempPasswordFromMail(request: APIRequestContext, email: string): Promise<string> {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
     const query = encodeURIComponent(`to:"${email}"`)
     const list = await (await request.get(`${MAILPIT}/api/v1/search?query=${query}&limit=5`)).json()
     for (const summary of list.messages ?? []) {
       const message = await (await request.get(`${MAILPIT}/api/v1/message/${summary.ID}`)).json()
-      const token = /\/set-password\?token=(\S+)/.exec(message.Text)?.[1]
-      if (token) return token
+      const found = /(?:临时密码：|Temporary password: )(\S+)/.exec(message.Text)?.[1]
+      if (found) return found
     }
     await new Promise((r) => setTimeout(r, 250))
   }
-  throw new Error(`10 秒内 Mailpit 里没有发给 ${email} 的设置密码邮件（邮件限流的话清 Redis 的 chat:limit:mail:*）`)
+  throw new Error(`10 秒内 Mailpit 里没有发给 ${email} 的临时密码邮件（邮件限流的话清 Redis 的 chat:limit:mail:*）`)
 }
 
 /** 一个独立的接口客户端（自己的 Cookie），相当于另一台设备。写请求自动带 CSRF 令牌 */
@@ -77,11 +77,12 @@ export async function devAdmin() {
   return admin
 }
 
-/** 用邮件里的链接把密码设成 PASSWORD（设好就登录了）；还没同意当前隐私说明的顺便同意。返回他的用户 id */
+/** 用邮件里的临时密码登录，换成 PASSWORD；还没同意当前隐私说明的顺便同意。返回他的用户 id */
 export async function setOwnPassword(request: APIRequestContext, email: string): Promise<string> {
-  const token = await setupLinkFromMail(request, email)
+  const temp = await tempPasswordFromMail(request, email)
   const device = await apiDevice()
-  await device.post('/api/auth/password/set', { token, password: PASSWORD })
+  await device.login(email, temp)
+  await device.post('/api/me/password/initial', { newPassword: PASSWORD })
   const me = await device.get<{ id: string; policyAccepted: boolean }>('/api/me')
   if (!me.policyAccepted) {
     const policy = await device.get<{ version: string }>('/api/privacy/policy')
@@ -91,19 +92,11 @@ export async function setOwnPassword(request: APIRequestContext, email: string):
   return me.id
 }
 
-/** 公司里的新员工：申请 → admin@chat.test 批准 → 读邮件里的链接 → 密码设成 PASSWORD。用邮箱登录 */
+/** 公司里的新员工：admin@chat.test 添加 → 读邮件里的临时密码登录 → 密码换成 PASSWORD。用邮箱登录 */
 export async function newEmployee(request: APIRequestContext, displayName: string) {
   const email = uniqueEmail('e2e')
-  const applicant = await apiDevice()
-  const policy = await applicant.get<{ version: string }>('/api/privacy/policy')
-  await applicant.post('/api/applications', { displayName, email, locale: 'zh-CN', policyVersion: policy.version })
-  await applicant.dispose()
-
   const admin = await devAdmin()
-  const applications = await admin.get<{ id: string; email: string }[]>('/api/admin/applications')
-  const application = applications.find((a) => a.email === email)
-  if (!application) throw new Error(`申请列表里没有 ${email}`)
-  await admin.post(`/api/admin/applications/${application.id}/approve`)
+  await admin.post('/api/admin/employees', { displayName, email, locale: 'zh-CN' })
   await admin.dispose()
 
   const id = await setOwnPassword(request, email)
