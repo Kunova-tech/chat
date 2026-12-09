@@ -3606,7 +3606,67 @@ a.activity-item:hover {
 }
 
 .activity-avatar .avatar {
-  border-radius: 10px;
+  border-radius: 50%;
+}
+
+/* 直接回复：@我、回复我的那条，鼠标停上去右边出现回复按钮，点开下面一行输入框 */
+.activity-entry {
+  position: relative;
+}
+
+.activity-reply-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  color: var(--accent-text);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.activity-entry:hover .activity-reply-button,
+.activity-reply-button:focus-visible {
+  opacity: 1;
+}
+
+.activity-reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 8px 8px 52px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--violet);
+  border-radius: 12px;
+  background: var(--glass-strong);
+}
+
+.activity-reply input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.activity-replied {
+  margin: 0 8px 6px 52px;
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+}
+
+@media (hover: none) {
+  .activity-reply-button {
+    opacity: 1;
+  }
 }
 
 /* 头像右下角表示种类的小圆标 */

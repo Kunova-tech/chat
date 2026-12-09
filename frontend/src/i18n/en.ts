@@ -350,6 +350,10 @@ export const en: Messages = {
   },
   activity: {
     title: 'Activity',
+    quickReply: 'Reply to {{name}}',
+    quickReplyShort: 'Quick reply',
+    replyPlaceholder: 'Reply to {{name}}, press Enter to send',
+    replied: 'Replied',
     filters: { label: 'Filter activity', all: 'All', unread: 'Unread', mentions: '@Mentions' },
     menu: 'More activity actions',
     markAllRead: 'Mark all as read',

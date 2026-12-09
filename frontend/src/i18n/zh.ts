@@ -347,6 +347,10 @@ export const zh = {
   },
   activity: {
     title: '动态',
+    quickReply: '回复 {{name}}',
+    quickReplyShort: '直接回复',
+    replyPlaceholder: '回复 {{name}}，回车发送',
+    replied: '已回复',
     filters: { label: '筛选动态', all: '全部', unread: '未读', mentions: '@我' },
     menu: '动态的更多操作',
     markAllRead: '全部标为已读',

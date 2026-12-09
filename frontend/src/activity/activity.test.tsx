@@ -169,6 +169,36 @@ describe('activity', () => {
     expect(rows[0]).toHaveTextContent(/\d{2}:\d{2}/)
   })
 
+  it('repliesInPlaceToAMentionQuotingTheMessage', async () => {
+    const { state, handler } = backend([mention, reaction])
+    const posts: { url: string; body: { body: string; replyToId: string } }[] = []
+    renderAt('/activity', (url, init) => {
+      if (init?.method === 'POST' && url.endsWith('/messages')) {
+        const body = JSON.parse(String(init.body))
+        posts.push({ url, body })
+        return { status: 201, body: { id: 'n1', seq: 8, updatedSeq: 8, conversationId: 'c1', senderId: 'u1', clientMsgId: body.clientMsgId,
+          body: body.body, replyToId: 'm1', replyTo: null, mentionIds: [], mentionsAll: false, reactions: [], attachments: [],
+          editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } }
+      }
+      return handler(url, init)
+    })
+
+    // 撤回了的消息、表情那条没有回复按钮；@我 的那条有
+    const buttons = await screen.findAllByRole('button', { name: '回复 王芳' })
+    expect(buttons).toHaveLength(1)
+    fireEvent.click(buttons[0])
+    const box = screen.getByRole('textbox', { name: '回复 王芳' })
+    fireEvent.change(box, { target: { value: '马上看' } })
+    fireEvent.submit(box.closest('form')!)
+
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].url).toBe('/api/conversations/c1/messages')
+    expect(posts[0].body).toMatchObject({ body: '马上看', replyToId: 'm1' })
+    expect(await screen.findByText('已回复')).toBeInTheDocument()
+    // 回了就算看过了
+    await waitFor(() => expect(state.reads).toContain('a1'))
+  })
+
   it('showsTheEmptyHintWhenThereIsNothing', async () => {
     const { handler } = backend([])
     renderAt('/activity', handler)
