@@ -139,3 +139,32 @@ describe('editing a message in the composer', () => {
     expect(screen.queryByText('编辑消息')).not.toBeInTheDocument()
   })
 })
+
+describe('composer focus when a conversation opens', () => {
+  const open = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(meKey, me)
+    render(
+      <QueryClientProvider client={client}>
+        <Composer conversation={conversation} members={members} placeholder="发消息给 王芳" />
+      </QueryClientProvider>,
+    )
+  }
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    textDrafts.set('c1', '')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('computer: the box is focused right away', () => {
+    stubViewport(false)
+    open()
+    expect(input()).toHaveFocus()
+  })
+
+  it('phone: not focused, so the keyboard does not pop up over the messages', () => {
+    stubViewport(true)
+    open()
+    expect(input()).not.toHaveFocus()
+  })
+})

@@ -1296,6 +1296,21 @@
   }
 }
 
+/* 长按的是哪条：面板常常盖住那条消息，最上面用小字写出它的前两行 */
+.msg-sheet-preview {
+  display: -webkit-box;
+  margin: 2px 4px 10px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* 编辑过的消息：面板最上面一行「编辑于 … · 查看编辑记录」，点了打开编辑记录 */
 .msg-sheet-edited {
   display: block;

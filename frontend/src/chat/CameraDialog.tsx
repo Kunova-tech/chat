@@ -5,6 +5,7 @@ import { Dialog } from '../ui/Dialog'
 import { SwitchCameraIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
+import { isIOS } from '../lib/ios'
 
 /** 录视频最长 2 分钟（720p、约 1.2 Mbps，2 分钟约 18 MB，不超过附件的 25 MB） */
 const MAX_VIDEO_MS = 120_000
@@ -390,7 +391,7 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
           )
         ) : shownProblem ? (
           <p className="camera-problem" role="alert">
-            {t(`chat.cameraProblem.${shownProblem}`)}
+            {t(`chat.cameraProblem.${shownProblem === 'denied' && isIOS() ? 'deniedIos' : shownProblem}`)}
             {(shownProblem === 'empty' || shownProblem === 'failed') && (
               <Button type="button" variant="quiet" onClick={retry}>{t('chat.cameraRetry')}</Button>
             )}

@@ -17,6 +17,8 @@ interface Props {
   onOpenDay: (day: Date) => void
   /** 点了格子里的空白：给那天快速新建一个全天事件 */
   onCreate: (day: Date, anchor: AnchorRect) => void
+  /** 手机上：星期只写一个字（一 二 三，英文 M T W），格子窄 */
+  compact?: boolean
 }
 
 /** 每格最多放几个，多的收进「还有 N 个」 */
@@ -34,7 +36,7 @@ function itemsOf(day: Date, events: CalendarEvent[]): Item[] {
 }
 
 /** 月视图：6 行 × 7 列（关了周末是 5 列），每格里是这天的事件 */
-export function MonthGrid({ date, events, now, showWeekends, onOpen, onOpenDay, onCreate }: Props) {
+export function MonthGrid({ date, events, now, showWeekends, onOpen, onOpenDay, onCreate, compact = false }: Props) {
   const { t, i18n } = useTranslation()
   const [more, setMore] = useState<Date | null>(null)
   const today = new Date(now)
@@ -70,7 +72,7 @@ export function MonthGrid({ date, events, now, showWeekends, onOpen, onOpenDay, 
       <div className="cal-month-head">
         {heads.map((d) => (
           <span key={d.getDay()} className="cal-month-weekday">
-            {t(`calendar.weekdays.${d.getDay()}`)}
+            {t(`calendar.${compact ? 'weekdayInitials' : 'weekdays'}.${d.getDay()}`)}
           </span>
         ))}
       </div>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Chat</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none;
+        font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+      /* 选区外面压暗、选区一圈框（框画在选区外面，截不进去）；这个窗口本身也不会出现在截图里 */
+      #frame { position: fixed; display: none; outline: 2px solid #8a69e8; outline-offset: 1px;
+        box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.3); pointer-events: none; }
+      #panel { position: fixed; display: none; width: 190px; padding: 10px; border-radius: 12px; background: #1b2236; color: #e6e9f2;
+        box-shadow: 0 8px 28px rgb(0 0 0 / 0.45); font-size: 12px; box-sizing: border-box; }
+      #title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+      #hint { opacity: 0.75; line-height: 1.45; margin-bottom: 8px; }
+      #previewbox { max-height: 46vh; overflow: hidden; border-radius: 6px; background: rgb(255 255 255 / 0.06); margin-bottom: 6px;
+        display: flex; justify-content: center; }
+      #preview { display: block; max-width: 100%; }
+      #height { opacity: 0.75; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+      #warn { color: #ffc53d; min-height: 1.4em; line-height: 1.4; margin-bottom: 6px; }
+      .row { display: flex; gap: 6px; margin-top: 6px; }
+      button { flex: 1; font: inherit; font-size: 12px; font-weight: 600; padding: 7px 6px; border: 0; border-radius: 8px; cursor: pointer;
+        background: rgb(255 255 255 / 0.1); color: #e6e9f2; }
+      button:hover { background: rgb(255 255 255 / 0.18); }
+      button.primary { background: #8a69e8; color: #fff; }
+      button.primary:hover { background: #7b58df; }
+      button:disabled { opacity: 0.4; cursor: default; }
+    </style>
+  </head>
+  <body>
+    <div id="frame"></div>
+    <div id="panel">
+      <div id="title"></div>
+      <div id="hint"></div>
+      <div id="previewbox"><img id="preview" alt="" /></div>
+      <div id="height"></div>
+      <div id="warn" role="status"></div>
+      <div class="row"><button type="button" id="done" class="primary" disabled></button></div>
+      <div class="row"><button type="button" id="chat" disabled></button><button type="button" id="save" disabled></button></div>
+      <div class="row"><button type="button" id="cancel"></button></div>
+    </div>
+    <script src="scroll.js"></script>
+  </body>
+</html>

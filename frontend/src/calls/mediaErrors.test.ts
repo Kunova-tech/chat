@@ -8,10 +8,12 @@ describe('mediaErrorMessage', () => {
     const browser = mediaErrorMessage(denied, 'browser', true)
     const desktop = mediaErrorMessage(denied, 'desktop', true)
     const android = mediaErrorMessage(denied, 'android', true)
+    const ios = mediaErrorMessage(denied, 'ios', true)
     expect(browser).toMatch(/address bar/)
     expect(desktop).toMatch(/Windows Settings/)
     expect(android).toMatch(/phone Settings/)
-    expect(new Set([browser, desktop, android]).size).toBe(3)
+    expect(ios).toMatch(/iPhone Settings → Safari/)
+    expect(new Set([browser, desktop, android, ios]).size).toBe(4)
   })
 
   it('on an insecure address says to use https or localhost, whatever the error', () => {

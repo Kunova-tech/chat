@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { ApiError } from '../api/client'
@@ -18,7 +18,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMediaQuery } from '../chat/useMediaQuery'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from '../ui/icons'
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from '../ui/icons'
 import { SelectMenu, type SelectOption } from '../ui/SelectMenu'
 import { rectOf, type AnchorRect } from './anchor'
 import { AgendaList } from './AgendaList'
@@ -26,6 +26,7 @@ import {
   addDays,
   agendaChunk,
   dateParam,
+  monthHeading,
   movedLabel,
   parseDateParam,
   rangeTitle,
@@ -42,6 +43,8 @@ import { useCalendarPrefs } from './prefs'
 import { QuickCreate } from './QuickCreate'
 import { useNow } from './useNow'
 import { WeekGrid } from './WeekGrid'
+import { useSwipe } from './useSwipe'
+import { MonthPills } from './MonthPills'
 import '../styles/calendar.css'
 
 interface NewEvent {
@@ -67,10 +70,35 @@ const TOAST_MS = 8000
 const NARROW = '(max-width: 1000px)'
 
 const VIEWS: CalendarView[] = ['day', 'week', 'month', 'agenda']
+/** 手机上的三种看法（像 Teams、谷歌日历）：日程列表、一天的格子、三天的格子。地址里 ?view=day / ?view=3day，日程不写 */
+/** 手机日程往前、往后各最多拉几段（一段 4 周） */
+const MAX_CHUNKS = 6
+
+type MobileView = 'agenda' | 'day' | '3day' | 'week' | 'month'
+const MOBILE_VIEWS: MobileView[] = ['agenda', 'day', '3day', 'week']
+
+/** 列表里眼前最上面的那一行（日子或空的一周）：往上加载更早的时候记住它，加载完把它放回原处 */
+function rowAtTop(body: HTMLElement) {
+  const top = body.getBoundingClientRect().top
+  const row = [...body.querySelectorAll<HTMLElement>('[data-day]')].find((el) => el.getBoundingClientRect().bottom > top)
+  return row ? { day: Number(row.dataset.day), top: row.getBoundingClientRect().top - top } : null
+}
+
+/** 同一个事件的同一次可能在相邻两段里都拉到（跨段的事件），按 id 和开始时间去掉重复的 */
+function uniqueEvents(list: CalendarEvent[]) {
+  const seen = new Set<string>()
+  return list.filter((e) => {
+    const key = `${e.eventId}${e.start}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 const VIEW_KEYS: Record<string, CalendarView> = { d: 'day', w: 'week', m: 'month', a: 'agenda' }
 
 /**
- * 日历（/calendar）。电脑上是左边的小月历和开关、右边的日 / 周 / 月 / 日程视图，手机上是往后几周的日程列表。
+ * 日历（/calendar）。电脑上是左边的小月历和开关、右边的日 / 周 / 月 / 日程视图；
+ * 手机上顶部是月份（点开小月历）、「今天」、视图切换和一周日期条，下面是日程列表或一天 / 三天的格子。
  * 看哪一段、哪个事件的详情都放在地址里：?view=day&date=2026-12-08&event=<id>（提醒通知点开就是 ?event=）
  */
 export function CalendarPage() {
@@ -89,7 +117,16 @@ export function CalendarPage() {
   const [anchor, setAnchor] = useState<AnchorRect | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [quick, setQuick] = useState<Quick | null>(null)
-  const [chunks, setChunks] = useState(1)
+  // 手机日程列表往前、往后多拉了几段（每段 4 周）；换了日期就从那天重新开始
+  const [loaded, setLoaded] = useState({ key: '', before: 1, after: 1 })
+  const [monthOpen, setMonthOpen] = useState(false)
+  const agendaBody = useRef<HTMLDivElement>(null)
+  const topSentinel = useRef<HTMLDivElement>(null)
+  const bottomSentinel = useRef<HTMLDivElement>(null)
+  // 往上加载时眼前最上面的那一行（data-day）和它离列表顶的距离
+  const keepRow = useRef<{ day: number; top: number } | null>(null)
+  // 日程已经把选中的那天放到顶上了（记的是 agendaKey）；放好之前不往上加载
+  const positioned = useRef('')
   const client = useQueryClient()
   const [editError, setEditError] = useState<unknown>(null)
   const [toast, setToast] = useState<{ message: string; undo: () => void } | null>(null)
@@ -108,20 +145,91 @@ export function CalendarPage() {
       { replace: true },
     )
 
-  // 电脑：当前这一段；手机：从今天起往后，每段 4 周，「更早」之外的往后加载
-  const range = viewRange(view, date)
-  const desktop = useCalendarEvents(range.from.toISOString(), range.to.toISOString(), !mobile)
-  const agendaFrom = startOfDay(new Date(now))
-  // 只在换了一天或加载了更多时重算（now 每 30 秒变一次，但日期不变）
-  const todayKey = dateParam(agendaFrom)
-  const agendaRanges = useMemo(() => {
-    const from = parseDateParam(todayKey) ?? new Date(0)
-    return Array.from({ length: chunks }, (_, n) => agendaChunk(from, n)).map((r) => ({ from: r.from.toISOString(), to: r.to.toISOString() }))
-  }, [todayKey, chunks])
-  const agenda = useCalendarRanges(mobile ? agendaRanges : [])
-  const all = mobile ? agenda.events : (desktop.data ?? [])
+  // 手机上没写视图就是月视图（像谷歌日历的手机版）
+  const mobileView: MobileView = MOBILE_VIEWS.find((v) => v === viewParam) ?? 'month'
+  const span = mobileView === '3day' ? 3 : mobileView === 'week' ? 7 : 1
+
+  // 电脑：当前这一段；手机的日 / 3 天：从选中那天起一天或三天；周、月和电脑一样
+  const range =
+    !mobile || mobileView === 'week' || mobileView === 'month'
+      ? viewRange(mobile ? (mobileView as CalendarView) : view, date)
+      : { from: startOfDay(date), to: addDays(startOfDay(date), span) }
+  const ranged = useCalendarEvents(range.from.toISOString(), range.to.toISOString(), !mobile || mobileView !== 'agenda')
+  // 手机的日程：从选中那天（默认今天）起往后一段 4 周，往上、往下滑到头各接着拉一段。
+  // 每段的起止按日期算（没选日期时 date 跟着 now 每 30 秒新建一次，但日期不变，查询的 key 也不变）
+  const agendaKey = dateParam(date)
+  const { before, after } = loaded.key === agendaKey ? loaded : { before: 1, after: 1 }
+  const loadMore = (side: 'before' | 'after') =>
+    setLoaded({ key: agendaKey, before: before + (side === 'before' ? 1 : 0), after: after + (side === 'after' ? 1 : 0) })
+  const agendaRanges = Array.from({ length: before + after }, (_, i) => agendaChunk(startOfDay(date), i - before)).map((r) => ({
+    from: r.from.toISOString(),
+    to: r.to.toISOString(),
+  }))
+  const agenda = useCalendarRanges(mobile && mobileView === 'agenda' ? agendaRanges : [])
+  const agendaFrom = agendaChunk(startOfDay(date), -before).from
+  const agendaTo = agendaChunk(startOfDay(date), after - 1).to
+  const shown = mobile && mobileView === 'agenda' ? uniqueEvents(agenda.events) : (ranged.data ?? [])
+  const all = shown
   // 电脑上可以把已拒绝的事件藏起来（只是不画，点开详情、深链接照常找得到）
-  const events = mobile || prefs.showDeclined ? all : all.filter((e) => e.myResponse !== 'declined')
+  const events = mobile || prefs.showDeclined ? shown : shown.filter((e) => e.myResponse !== 'declined')
+
+  // 手机日程打开、换了日子：前面 4 周也拉好了，把选中的那天放到最上面（往上滑能看到更早的，像谷歌日历）
+  useLayoutEffect(() => {
+    const body = agendaBody.current
+    if (!body || positioned.current === agendaKey || agenda.isPending) return
+    keepRow.current = null
+    const row = body.querySelector<HTMLElement>(`[data-day="${startOfDay(date).getTime()}"]`)
+    if (!row) return
+    // 放在粘在顶上的月份标题下面，不被它盖住
+    const offset = () => row.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.querySelector('.cal-agenda-month')?.getBoundingClientRect().height ?? 0)
+    body.scrollTop += offset()
+    // 后面内容不够一屏时放不到顶：等下面接着拉到更多再放（后面拉满了还不够，就停在这里）
+    if (Math.abs(offset()) < 2 || after >= MAX_CHUNKS) positioned.current = agendaKey
+  })
+
+  // 往上加载更早的：上面插进来几周，眼前最上面那一行要停在原处（不跟着被推下去）。
+  // 自己算，不靠浏览器的滚动锚定（iPhone 的 Safari 没有），所以 .cal-m-body 关掉了 overflow-anchor
+  useLayoutEffect(() => {
+    const body = agendaBody.current
+    const keep = keepRow.current
+    if (!body || !keep) return
+    // 空的一周那一行，前面插进来几周后会从周一开始（11月11日 – 15日 变成 11月9日 – 15日）：找开始得不晚于它的最后一行
+    const row = [...body.querySelectorAll<HTMLElement>('[data-day]')].filter((el) => Number(el.dataset.day) <= keep.day).at(-1)
+    if (row) body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - keep.top
+    if (!agenda.isPending) keepRow.current = null
+  })
+
+  // 滑到列表头尾附近（或者内容还不满一屏）：接着拉前面 / 后面 4 周。一次只拉一段，拉完重新看一遍；出错了就停，不一直重试
+  const agendaPending = agenda.isPending
+  const agendaFailed = agenda.error !== null
+  useEffect(() => {
+    const body = agendaBody.current
+    if (!mobile || mobileView !== 'agenda' || !body || agendaPending || agendaFailed) return
+    // 没什么事件时列表一直不满一屏，会一直拉：前后各最多拉半年
+    if (before >= MAX_CHUNKS && after >= MAX_CHUNKS) return
+    if (typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.find((e) => e.isIntersecting)
+        if (!hit) return
+        observer.disconnect()
+        if (hit.target === topSentinel.current) {
+          keepRow.current = rowAtTop(body)
+          loadMore('before')
+        } else {
+          loadMore('after')
+        }
+      },
+      // 往下提前一屏拉；往上要真的滑到顶才拉（不然一打开就一路往前拉）
+      { root: body, rootMargin: '0px 0px 100% 0px' },
+    )
+    // 后面的先拉（更常看），所以先看底下那个；拉满了的那一头不再看
+    if (bottomSentinel.current && after < MAX_CHUNKS) observer.observe(bottomSentinel.current)
+    if (topSentinel.current && before < MAX_CHUNKS && positioned.current === agendaKey) observer.observe(topSentinel.current)
+    return () => observer.disconnect()
+    // loadMore 每次渲染都是新的，跟着 before / after 变就够了
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mobile, mobileView, agendaPending, agendaFailed, agendaKey, before, after])
 
   // 要看的那个事件：先在已经拉到的里面找（点的那一次，或者离现在最近的一次），找不到才按 id 查整个系列
   const listed = eventId ? all.filter((e) => e.eventId === eventId) : []
@@ -211,6 +319,11 @@ export function CalendarPage() {
   const go = (next: Date) => update({ date: dateParam(next) })
   const setView = (next: CalendarView) => update({ view: next === 'week' ? null : next })
   const openDay = (day: Date) => update({ date: dateParam(day), view: 'day' })
+  const setMobileView = (next: MobileView) => update({ view: next === 'month' ? null : next })
+  // 手机的格子左右滑：日、3 天按天走，周、月走一周、一个月
+  const gridSwipe = useSwipe((direction) =>
+    go(mobileView === 'week' || mobileView === 'month' ? stepDate(mobileView, date, direction) : addDays(date, direction * span)),
+  )
   const newEvent = () => {
     setQuick(null)
     setEditor({ kind: 'new' })
@@ -271,15 +384,102 @@ export function CalendarPage() {
     <div className={`cal${mobile ? ' cal-mobile' : ''}`}>
       {mobile ? (
         <>
-          {agenda.isPending && <p className="cal-status">{t('common.loading')}</p>}
-          <ErrorNotice error={agenda.error} />
-          {!agenda.isPending && agenda.events.length === 0 && <p className="cal-status">{t('calendar.emptyAgenda')}</p>}
-          <AgendaList events={agenda.events} from={agendaFrom} now={now} onOpen={open} />
-          <div className="cal-more">
-            <Button variant="quiet" onClick={() => setChunks((n) => n + 1)}>
-              {t('calendar.loadMore')}
-            </Button>
+          <div className="cal-m-top">
+            <div className="cal-m-bar">
+              <button
+                type="button"
+                className="cal-m-month"
+                aria-expanded={monthOpen}
+                aria-label={t('calendar.pickDate', { month: monthHeading(date, i18n.language) })}
+                onClick={() => setMonthOpen((v) => !v)}
+              >
+                {monthHeading(date, i18n.language)}
+                <ChevronDownIcon width={16} height={16} aria-hidden="true" />
+              </button>
+              <Button variant="quiet" size="small" className="cal-m-today" onClick={() => go(new Date())}>
+                {t('calendar.today')}
+              </Button>
+              <SelectMenu
+                className="cal-view-select"
+                value={mobileView}
+                label={t('calendar.view.label')}
+                options={[
+                  { value: 'agenda', label: t('calendar.view.agenda') },
+                  { value: 'day', label: t('calendar.view.day') },
+                  { value: '3day', label: t('calendar.view.threeDays') },
+                  { value: 'week', label: t('calendar.view.week') },
+                  { value: 'month', label: t('calendar.view.month') },
+                ]}
+                onChange={setMobileView}
+              />
+            </div>
+            {/* 点「12月 ▾」：月视图里展开一排月份（像谷歌日历），别的视图展开小月历挑一天 */}
+            {monthOpen && mobileView === 'month' && (
+              <MonthPills
+                date={date}
+                onPick={(d) => {
+                  go(d)
+                  setMonthOpen(false)
+                }}
+              />
+            )}
+            {monthOpen && mobileView !== 'month' && (
+              <MiniMonth
+                date={date}
+                view="day"
+                now={now}
+                onPick={(d) => {
+                  go(d)
+                  setMonthOpen(false)
+                }}
+              />
+            )}
           </div>
+          {mobileView === 'agenda' ? (
+            <div className="cal-m-body" ref={agendaBody}>
+              {/* 上下两头看不见的标记：滑到附近就接着拉前面 / 后面 4 周（像谷歌日历，没有按钮） */}
+              <div ref={topSentinel} className="cal-sentinel" aria-hidden="true" />
+              <ErrorNotice error={agenda.error} />
+              <AgendaList
+                events={events}
+                from={agendaFrom}
+                now={now}
+                onOpen={open}
+                keepDays={[new Date(now), date].filter((d) => d >= agendaFrom && d < agendaTo)}
+              />
+              {agenda.isPending && <p className="cal-status">{t('common.loading')}</p>}
+              <div ref={bottomSentinel} className="cal-sentinel" aria-hidden="true" />
+            </div>
+          ) : mobileView === 'month' ? (
+            <div className="cal-m-grid cal-m-month-grid" {...gridSwipe}>
+              <ErrorNotice error={ranged.error} />
+              <MonthGrid
+                date={date}
+                events={events}
+                now={now}
+                showWeekends
+                compact
+                onOpen={open}
+                onOpenDay={openDay}
+                onCreate={(day) => setEditor({ kind: 'new', start: day, end: addDays(day, 1), allDay: true })}
+              />
+            </div>
+          ) : (
+            <div className={`cal-m-grid ${span === 1 ? 'is-one' : span === 3 ? 'is-three' : 'is-seven'}`} {...gridSwipe}>
+              <ErrorNotice error={ranged.error} />
+              <WeekGrid
+                days={Array.from({ length: span }, (_, i) => addDays(span === 7 ? range.from : startOfDay(date), i))}
+                events={events}
+                now={now}
+                ghost={null}
+                tapOnly
+                onCreate={(start, end) => setEditor({ kind: 'new', start, end })}
+                onOpen={open}
+                onOpenDay={openDay}
+                onReschedule={reschedule}
+              />
+            </div>
+          )}
           <button type="button" className="cal-fab" aria-label={t('calendar.new')} onClick={() => setEditor({ kind: 'new' })}>
             <PlusIcon width={24} height={24} />
           </button>
@@ -341,7 +541,7 @@ export function CalendarPage() {
                   </Button>
                 )}
               </header>
-              <ErrorNotice error={desktop.error} />
+              <ErrorNotice error={ranged.error} />
               {view === 'month' ? (
                 <MonthGrid
                   date={date}
@@ -356,7 +556,7 @@ export function CalendarPage() {
                 />
               ) : view === 'agenda' ? (
                 <div className="cal-agenda-scroll">
-                  {!desktop.isPending && events.length === 0 && <p className="cal-status">{t('calendar.emptyAgenda')}</p>}
+                  {!ranged.isPending && events.length === 0 && <p className="cal-status">{t('calendar.emptyAgenda')}</p>}
                   <AgendaList events={events} from={range.from} now={now} onOpen={open} />
                 </div>
               ) : (

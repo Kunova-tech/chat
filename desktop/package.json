@@ -1,6 +1,6 @@
 {
   "name": "chat-desktop",
-  "version": "0.1.6",
+  "version": "0.1.8",
   "private": true,
   "description": "Chat Windows 桌面版：Electron 外壳，加载线上网页版",
   "author": "Chat",
@@ -25,7 +25,8 @@
       "assets/**"
     ],
     "asarUnpack": [
-      "dist/windows.exe"
+      "dist/windows.exe",
+      "dist/ocr.exe"
     ],
     "win": {
       "target": "nsis",

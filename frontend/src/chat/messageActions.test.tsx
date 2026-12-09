@@ -366,6 +366,14 @@ describe('message actions: phone', () => {
     expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
   })
 
+  it('sheet: the top says which message was pressed (the sheet often covers it)', () => {
+    show(message())
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const sheet = screen.getByRole('dialog', { name: '消息操作' })
+    expect(sheet.querySelector('.msg-sheet-preview')).toHaveTextContent('你好，世界')
+  })
+
   it('sheet: an edited message shows when it was edited at the top (no hover on a phone), tapping it opens the history', () => {
     vi.setSystemTime(new Date(2026, 11, 8, 21, 0))
     show(message({ editedAt: new Date(2026, 11, 8, 20, 25).toISOString() }))
