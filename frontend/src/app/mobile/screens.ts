@@ -21,6 +21,7 @@ export function mobileScreen(pathname: string): MobileScreen {
   // 搜索、设置（通知、免打扰）、关于都是从别处点进来的子页面：顶部是返回，没有标签栏
   if (pathname.startsWith('/search')) return { kind: 'sub', titleKey: 'search.title', back: '/chat' }
   if (pathname.startsWith('/settings/profile')) return { kind: 'sub', titleKey: 'profile.title', back: '/more' }
+  if (pathname.startsWith('/settings/appearance')) return { kind: 'sub', titleKey: 'appearance.title', back: '/more' }
   if (pathname.startsWith('/settings/notifications')) return { kind: 'sub', titleKey: 'settings.notifications', back: '/more' }
   if (pathname.startsWith('/settings/about')) return { kind: 'sub', titleKey: 'settings.about', back: '/more' }
   if (/^\/t\/[^/]+\/manage/.test(pathname)) return { kind: 'sub', titleKey: 'teams.manage', back: '/teams' }

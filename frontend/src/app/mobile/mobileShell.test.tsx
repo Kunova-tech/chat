@@ -307,7 +307,7 @@ describe('settings pages', () => {
     stubViewport(false)
     const { router } = renderAt('/settings/notifications', backend())
     const tabs = await screen.findAllByRole('tab')
-    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '通知', '关于'])
+    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '外观', '通知', '关于'])
     expect(screen.getByRole('tab', { name: '通知' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
     expect(await screen.findByRole('switch', { name: /每天定时免打扰/ })).toBeInTheDocument()

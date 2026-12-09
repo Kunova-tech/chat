@@ -56,7 +56,7 @@ describe('rail avatar', () => {
     fireEvent.click(avatar)
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
     const tabs = await screen.findAllByRole('tab')
-    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '通知', '关于'])
+    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '外观', '通知', '关于'])
     expect(screen.getByRole('tab', { name: '个人资料' })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page')
   })

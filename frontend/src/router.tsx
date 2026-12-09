@@ -62,6 +62,7 @@ export const routes: RouteObject[] = [
           // 设置：点头像进来，三个分页「个人资料｜通知｜关于」（免打扰在通知里）
           { path: '/settings', element: <Navigate to="/settings/profile" replace /> },
           { path: '/settings/profile', element: <SettingsPage part="profile" /> },
+          { path: '/settings/appearance', element: <SettingsPage part="appearance" /> },
           { path: '/settings/notifications', element: <SettingsPage part="notifications" /> },
           { path: '/settings/about', element: <SettingsPage part="about" /> },
           // 以前的地址

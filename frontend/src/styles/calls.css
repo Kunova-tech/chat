@@ -607,3 +607,32 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
     transition: none;
   }
 }
+
+/* ---- 2026-12 改版：通话界面用和应用一样的带紫光深蓝底（通话里一直是深色，不跟浅色模式），
+ * 画面是圆角卡片；来电提醒是浮起来的毛玻璃卡片 ---- */
+.call-view.is-full {
+  background:
+    radial-gradient(820px 560px at 92% -14%, rgb(115 87 220 / 0.34), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(56 84 196 / 0.24), transparent 70%),
+    #0a1222;
+}
+
+.call-tile {
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.call-control {
+  background: rgb(255 255 255 / 0.1);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+.incoming-call {
+  border-radius: 20px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-pop);
+}

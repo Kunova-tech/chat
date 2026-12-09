@@ -18,6 +18,7 @@ import {
   ChevronRightIcon,
   EyeIcon,
   GlobeIcon,
+  TextIcon,
   InfoIcon,
   LogOutIcon,
   MoonIcon,
@@ -75,6 +76,13 @@ export function MorePage() {
           <Link to="/settings/notifications" className="me-row">
             <BellIcon />
             {t('settings.notifications')}
+            <ChevronRightIcon className="more-chevron" />
+          </Link>
+        </li>
+        <li>
+          <Link to="/settings/appearance" className="me-row">
+            <TextIcon />
+            {t('appearance.title')}
             <ChevronRightIcon className="more-chevron" />
           </Link>
         </li>

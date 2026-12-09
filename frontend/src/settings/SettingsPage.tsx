@@ -5,19 +5,21 @@ import { NotificationSettings, QuietHoursSettings } from '../notifications/Notif
 import { ProfileSettings } from '../profile/ProfilePage'
 import { PageBack } from '../ui/PageBack'
 import { AboutSettings } from './AboutSettings'
+import { AppearanceSettings } from './AppearanceSettings'
 
-const SETTINGS_PARTS = ['profile', 'notifications', 'about'] as const
+const SETTINGS_PARTS = ['profile', 'appearance', 'notifications', 'about'] as const
 type SettingsPart = (typeof SETTINGS_PARTS)[number]
 
 /** 分页的名字，也是手机上顶部栏的标题 */
 const TITLE: Record<SettingsPart, string> = {
   profile: 'profile.title',
+  appearance: 'appearance.title',
   notifications: 'settings.notifications',
   about: 'settings.about',
 }
 
 /**
- * 「设置」（/settings/<哪一页>）：点左边栏的头像直接进来，三个分页「个人资料｜通知｜关于」。
+ * 「设置」（/settings/<哪一页>）：点左边栏的头像直接进来，四个分页「个人资料｜外观｜通知｜关于」。
  * 免打扰在「通知」里，深浅色、语言、退出登录在「个人资料」里。
  * 电脑上左上角返回，旁边就是分页；手机上是从「更多」点进来的子页面，顶部栏写着标题、返回回「更多」
  */
@@ -27,6 +29,8 @@ export function SettingsPage({ part }: { part: SettingsPart }) {
   const body =
     part === 'profile' ? (
       <ProfileSettings />
+    ) : part === 'appearance' ? (
+      <AppearanceSettings />
     ) : part === 'about' ? (
       <AboutSettings />
     ) : (

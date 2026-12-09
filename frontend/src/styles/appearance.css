@@ -1,0 +1,49 @@
+/* 「外观」设置（lib/appearance.ts 写在 <html> 上的标记） */
+
+/* 字号：改整套文字变量，所有地方一起变 */
+html:root[data-font='small'] {
+  --text-xs: 11px;
+  --text-sm: 12.5px;
+  --text-md: 14px;
+  --text-lg: 17px;
+}
+
+html:root[data-font='large'] {
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-md: 17px;
+  --text-lg: 20px;
+}
+
+/* 紧凑列表：会话列表一行矮一点、头像小一点，一屏放得下更多 */
+html[data-compact] .convo-item.is-chat {
+  min-height: 44px;
+  padding-block: 4px;
+}
+
+html[data-compact] .convo-item.is-chat .convo-avatar .avatar {
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 11px !important;
+}
+
+html[data-compact] .convo-item.is-chat .convo-icon {
+  width: 28px;
+}
+
+/* 关掉毛玻璃：所有半透明模糊的面换成实心的底（旧电脑上更流畅） */
+html:root[data-no-glass] {
+  --glass: var(--card-solid);
+  --glass-strong: var(--card-solid);
+  --glass-blur: none;
+}
+
+/* 减少动画：和系统的「减少动态效果」一样，过渡和动画都几乎立刻完成 */
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

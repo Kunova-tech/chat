@@ -7,9 +7,12 @@ import App from './App.tsx'
 import './i18n'
 import { onNewVersion, watchForUpdates } from './lib/appUpdate'
 import './lib/theme'
+import './lib/appearance'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/controls.css'
+// 外观设置要盖过上面的变量，放在后面
+import './styles/appearance.css'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
