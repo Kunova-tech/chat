@@ -653,8 +653,8 @@ async function startSnip(fromChat = false) {
       overlay.setWindows(first, first.then(() => askWindows(display, skip, 'parts')))
     } else overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
     // 先取一直开着的画面（约 30 毫秒），没有再现截（0.5–1 秒）
-    // 关掉窗口后屏幕上真的没有它要一两帧（约 50 毫秒）
-    const shot = (await screenFeed?.grab(display, snipClosedAt + 60)) ?? (await captureScreen(display, index, pixels))
+    // 关掉窗口后屏幕上真的没有它要一帧（约 16 毫秒）：要这以后截的画面
+    const shot = (await screenFeed?.grab(display, snipClosedAt + 20)) ?? (await captureScreen(display, index, pixels))
     snipMark('image')
     if (hideChat) win?.setOpacity(1)
     if (!shot) {
@@ -1102,32 +1102,64 @@ interface SnipOverlay {
  * 框选窗口：一按快捷键就建好、加载页面（不显示），和截屏同时进行。页面加载好 + 窗口位置 + 画面都到了 →
  * snip:init、snip:image；页面画好了回 snip:drawn 才显示，一出来就是定格的画面（不会先黑一下、先透明一下）
  */
-/** 页面已经加载好（发过 snip:ready）的框选窗口 */
+/** 页面已经加载好（发过 snip:ready）的框选窗口；每次重新加载页面前去掉 */
 const readyOverlays = new WeakSet<Electron.WebContents>()
 ipcMain.on('snip:ready', (event) => readyOverlays.add(event.sender))
 
-/** 先建好、藏着的框选窗口：按快捷键时省掉建窗口、加载页面（约 0.15 秒）。截图快捷键关掉时不留 */
-let warmOverlay: { window: BrowserWindow; key: string } | null = null
+/**
+ * 框选窗口只有一个，一直留着（截图快捷键开着时）：按 Alt+A 显示，Esc、完成后藏起来，不每次新建、关掉。
+ * 快速来回按也只是同一个窗口在显示、隐藏，不会有新建、加载、关闭挤在一起。藏起来以后重新加载页面，下一次是干净的。
+ */
+let overlayWindow: BrowserWindow | null = null
+let overlayKeyNow = ''
 const overlayKey = (d: Electron.Display) => `${d.id} ${d.bounds.x} ${d.bounds.y} ${d.bounds.width} ${d.bounds.height} ${d.scaleFactor}`
 
+/**
+ * 窗口比屏幕矮 1 像素：和屏幕一样大的不透明窗口会被 Windows 当成全屏程序（实测「免打扰」状态变成全屏、任务栏藏起来），
+ * 显示、关掉时 Windows 切换显示方式，有的屏幕会闪一下。底下那 1 像素看不出来；页面照屏幕的高度画，图不会被压扁
+ */
+const overlayBounds = (d: Electron.Display): Electron.Rectangle => ({ ...d.bounds, height: d.bounds.height - 1 })
+
+/**
+ * 显示时 99% 不透明，不是 100%：Chrome、Edge、Electron 程序只有被「完全不透明」的窗口整个盖住才当自己被挡住、停下不画，
+ * 截图关掉时要马上重画，会白一下、黑一下。盖在上面的是一模一样的定格画面，差 1% 看不出来
+ */
+const OVERLAY_OPACITY = 0.99
+const REVEAL_AFTER_PAINT_MS = 60
+
 function prepareOverlay() {
-  if (snipShortcut === 'off' || (warmOverlay && !warmOverlay.window.isDestroyed())) return
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  warmOverlay = { window: createOverlayWindow(display.bounds), key: overlayKey(display) }
+  if (snipShortcut === 'off') return
+  ensureOverlay(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
 }
 
 function dropWarmOverlay() {
-  if (warmOverlay && !warmOverlay.window.isDestroyed()) warmOverlay.window.destroy()
-  warmOverlay = null
+  if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy()
+  overlayWindow = null
 }
 
-/** 建好的那个是这块屏的（位置、缩放都没变）就用它，不然现建 */
-function takeOverlay(display: Electron.Display): BrowserWindow {
-  const warm = warmOverlay
-  warmOverlay = null
-  if (warm && !warm.window.isDestroyed() && warm.key === overlayKey(display)) return warm.window
-  if (warm && !warm.window.isDestroyed()) warm.window.destroy()
-  return createOverlayWindow(display.bounds)
+/** 这块屏用的框选窗口：没有就建；换了屏（位置、缩放变了）就挪过去、重新加载页面 */
+function ensureOverlay(display: Electron.Display): BrowserWindow {
+  const key = overlayKey(display)
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    if (overlayKeyNow !== key) {
+      overlayKeyNow = key
+      overlayWindow.setBounds(overlayBounds(display))
+      reloadOverlay(overlayWindow)
+    }
+    return overlayWindow
+  }
+  overlayKeyNow = key
+  overlayWindow = createOverlayWindow(overlayBounds(display))
+  const created = overlayWindow
+  created.on('closed', () => {
+    if (overlayWindow === created) overlayWindow = null
+  })
+  return created
+}
+
+function reloadOverlay(overlay: BrowserWindow) {
+  readyOverlays.delete(overlay.webContents)
+  void overlay.loadFile(path.join(ASSETS, 'snip.html'))
 }
 
 function createOverlayWindow(bounds: Electron.Rectangle): BrowserWindow {
@@ -1168,7 +1200,7 @@ function createOverlayWindow(bounds: Electron.Rectangle): BrowserWindow {
 function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromChat: boolean, pixels: Electron.Size): SnipOverlay {
   const bounds = display.bounds
   let lang = initialLang
-  const overlay = takeOverlay(display)
+  const overlay = ensureOverlay(display)
   let done = false
   const close = () => {
     if (done) return
@@ -1177,11 +1209,16 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     snipClosedAt = Date.now()
     ipcMain.removeListener('snip:ready', onReady)
     ipcMain.removeListener('snip:drawn', onDrawn)
+    ipcMain.removeListener('snip:painted', onPainted)
+    if (revealTimer) clearTimeout(revealTimer)
     ipcMain.removeListener('snip:finish', onFinish)
     ipcMain.removeListener('snip:cancel', onCancel)
-    if (!overlay.isDestroyed()) overlay.close()
-    // 下一次用的先建好（多半显示时已经建好了）
-    setTimeout(prepareOverlay, 300)
+    overlay.removeListener('closed', close)
+    if (overlay.isDestroyed()) return
+    // 先完全透明再藏：下次显示时不会先闪出这一次的画面。藏好以后重新加载页面，下一次是干净的
+    overlay.setOpacity(0)
+    overlay.hide()
+    reloadOverlay(overlay)
   }
   let pageReady = readyOverlays.has(overlay.webContents)
   let windows: Rect[] | null = null
@@ -1205,6 +1242,8 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
         ocr: fs.existsSync(helperExe('ocr')),
         width: pixels.width,
         height: pixels.height,
+        // 屏幕多高（CSS 像素）：窗口比屏幕矮 1 像素，页面照屏幕的高度画
+        screenHeight: bounds.height,
         // 鼠标现在在哪（这块屏上的 CSS 像素）：第一帧就把鼠标下的窗口亮出来。不给的话页面要等鼠标动了才知道，
         // 先整屏压暗、下一帧那个窗口才亮，看起来闪一下
         cursor: ((c) => ({ x: c.x - bounds.x, y: c.y - bounds.y }))(screen.getCursorScreenPoint()),
@@ -1217,15 +1256,25 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   const onDrawn = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents || done) return
     snipMark('drawn, show')
-    // 下一次用的现在就建（快速来回按 Alt+A 也是现成的）
-    setTimeout(prepareOverlay, 300)
-    overlay.setBounds(bounds)
+    overlay.setBounds(overlayBounds(display))
     overlay.show()
     overlay.focus()
-    // 录屏实测：显示后 30 毫秒内偶尔还是黑底，50 毫秒后都是画好的画面
-    setTimeout(() => {
-      if (!overlay.isDestroyed()) overlay.setOpacity(1)
-    }, 50)
+    // 现在还完全透明：页面画到屏幕上了（snip:painted）才变看得见。藏过的窗口重新显示时头几帧可能是黑的、上一次的画面
+    overlay.webContents.send('snip:shown')
+    // 页面一直不回话（卡住了）也不能一直透明着
+    revealTimer = setTimeout(reveal, 500)
+  }
+  let revealTimer: NodeJS.Timeout | null = null
+  const reveal = () => {
+    if (revealTimer) clearTimeout(revealTimer)
+    revealTimer = null
+    if (done || overlay.isDestroyed() || !overlay.isVisible()) return
+    snipMark('visible')
+    overlay.setOpacity(OVERLAY_OPACITY)
+  }
+  const onPainted = (event: IpcMainEvent) => {
+    // 页面说画好了，屏幕上未必已经换上：藏过又显示的窗口，录屏实测再等 30 毫秒 60 次里还有 13 帧全黑，50 毫秒 0 帧，留点余量
+    if (event.sender === overlay.webContents) setTimeout(reveal, REVEAL_AFTER_PAINT_MS)
   }
   const onReady = (event: IpcMainEvent) => {
     if (event.sender !== overlay.webContents) return
@@ -1259,6 +1308,7 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   }
   ipcMain.on('snip:ready', onReady)
   ipcMain.on('snip:drawn', onDrawn)
+  ipcMain.on('snip:painted', onPainted)
   ipcMain.on('snip:finish', onFinish)
   ipcMain.on('snip:cancel', onCancel)
   overlay.on('closed', close)
@@ -1286,5 +1336,6 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     cancel: close,
   }
 }
+
 
 

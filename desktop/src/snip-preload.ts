@@ -16,4 +16,7 @@ contextBridge.exposeInMainWorld('snip', {
   onWindows: (callback: (list: unknown) => void) => ipcRenderer.on('snip:windows', (_event, list: unknown) => callback(list)),
   // 画面画好了：外壳这时才显示窗口
   drawn: () => ipcRenderer.send('snip:drawn'),
+  // 窗口透明地显示了（外壳 → 页面）；页面画到屏幕上了（页面 → 外壳），外壳这时才让它看得见
+  onShown: (callback: () => void) => ipcRenderer.on('snip:shown', () => callback()),
+  painted: () => ipcRenderer.send('snip:painted'),
 })

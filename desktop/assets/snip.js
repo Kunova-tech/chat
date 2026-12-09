@@ -65,7 +65,9 @@ let queued = false
 const shotCtx = () => shot.getContext('2d', { willReadFrequently: true })
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
 const W = () => window.innerWidth
-const H = () => window.innerHeight
+// 窗口比屏幕矮 1 像素（不让 Windows 当成全屏程序），按屏幕的高度算，画面不压扁
+let screenH = 0
+const H = () => screenH || window.innerHeight
 
 function rectFrom(a, b) {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }
@@ -710,6 +712,9 @@ function validRects(list) {
     : []
 }
 
+// 窗口已经（透明地）显示了：画两帧，告诉外壳可以变不透明
+window.snip.onShown(() => requestAnimationFrame(() => requestAnimationFrame(() => window.snip.painted())))
+
 // 显示以后才问到的全部窗口的大块：换上，鼠标下现在亮着的框不动，鼠标一动按新的算
 window.snip.onWindows((list) => {
   const next = validRects(list)
@@ -724,6 +729,8 @@ window.snip.onInit((data) => {
   // 这台电脑编不出文字识别的小程序时不显示「提取文字」
   $('ocr').style.display = data.ocr === true ? '' : 'none'
   windows = validRects(data.windows)
+  screenH = Number.isFinite(data.screenHeight) && data.screenHeight > 0 ? data.screenHeight : 0
+  document.documentElement.style.setProperty('--screen-h', screenH ? `${screenH}px` : '100vh')
   const c = data.cursor
   startPoint = c && Number.isFinite(c.x) && Number.isFinite(c.y) ? { x: c.x, y: c.y } : null
   ratio = data.width / window.innerWidth
@@ -761,6 +768,6 @@ window.snip.onImage((data) => {
     showMag(startPoint)
   }
   render()
-  // 等画面真的画到屏幕上再让外壳显示窗口（两帧），不会先看到黑的
-  requestAnimationFrame(() => requestAnimationFrame(() => window.snip.drawn()))
+  // 画面放好了：外壳先把窗口完全透明地显示出来（藏着的窗口不画），等这边真的画到屏幕上（两帧）再变不透明，不会先看到黑的、旧的
+  window.snip.drawn()
 })
