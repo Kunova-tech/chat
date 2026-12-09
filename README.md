@@ -42,13 +42,13 @@ cd desktop; npm install; npm run dev
 | 网址 | 内容 |
 | --- | --- |
 | http://localhost:5173 | 聊天室（前端） |
-| http://localhost:8025 | Mailpit：批准申请后的设密码链接、重设密码的邮件都在这里收 |
+| http://localhost:8025 | Mailpit：添加员工时的临时密码、重设密码的邮件都在这里收 |
 | http://localhost:8081 | Adminer：在浏览器里看数据库。系统选 PostgreSQL，服务器 `postgres`，用户名、密码、数据库都是 `chat` |
 
 也可以用 DBeaver、pgAdmin 或 VS Code 的 PostgreSQL 插件连 `localhost:5432`（用户名、密码、数据库都是 `chat`）。
 
 开发库是空的（比如刚清空过）时，用开发用的管理员 `admin@chat.test` 登录，密码在 `backend/data/dev-admin.properties`
-（后端第一次启动时生成）。邮箱加密码登录，没有公司 ID 和用户名。新人在登录页点「申请账号」（或直接打开 `/join`）申请，管理员批准后邮件里的链接设密码；管理员也可以在后台直接添加员工。
+（后端第一次启动时生成）。邮箱加密码登录，没有公司 ID 和用户名。新人不能自己申请：管理员在后台「员工」页添加（显示名称、邮箱、电话、部门），邮件里是临时密码，第一次登录先换成自己的密码（ADR-0024）。
 
 ### 测试账号和多台设备一起测
 
@@ -59,14 +59,14 @@ node deploy/dev/seed-accounts.mjs
 ```
 
 要让同一个 Wi-Fi 下的手机或另一台电脑打开，前端用 `npm run dev:lan` 启动，
-后端启动前设置 `$env:PUBLIC_URL = "http://<本机局域网 IP>:5173"`（这样邮件里的设密码链接是能打开的地址）。
+后端启动前设置 `$env:PUBLIC_URL = "http://<本机局域网 IP>:5173"`（这样邮件里的登录地址和链接是能打开的地址）。
 另一台设备打开 `http://<本机局域网 IP>:5173`。
 
 同一台电脑上想同时登录两个账号：一个窗口开 `http://localhost:5173`，另一个开 `http://127.0.0.1:5173`
 （两个地址的 Cookie 互不影响），或者用浏览器的无痕窗口。
 
 试浏览器通知：用 `http://localhost:5173` 打开（局域网 IP 的 http 地址浏览器不给通知权限），
-「设置 → 通知」（头像菜单里的「通知」，`/settings/notifications`）里打开并点「发一条测试通知」。然后关掉这个页面，用另一个账号 @你，应该弹出系统通知。
+「设置 → 通知」（点左下角头像进设置，`/settings/notifications`）里打开并点「发一条测试通知」。然后关掉这个页面，用另一个账号 @你，应该弹出系统通知。
 
 试断线补齐：在一台设备上断网（拔网线、关 Wi-Fi，或开发者工具 Network 里选 Offline）30 秒，
 期间两边都发几条消息，再恢复网络。两边的消息应该一样多、顺序一样，断网时写的消息会自动发出。
@@ -80,7 +80,7 @@ cd frontend; npm test; npm run lint
 
 ### 端到端测试
 
-新人在登录页点「申请账号」申请、管理员批准、点邮件里的链接设密码并登录。覆盖的场景：
+新人由管理员添加，用邮件里的临时密码登录、换成自己的密码。覆盖的场景：
 
 - 两个不在任何团队的新人，一个点「新聊天」找到另一个，实时发消息并 @对方、加表情、引用回复、编辑、撤回，每一步检查另一边 **1 秒内** 看到；
 - 管理员在后台建团队、加两个人、指定一个负责人，负责人建频道，成员加入频道发消息，成员看不到「新建频道」；
@@ -93,9 +93,9 @@ cd frontend; npm run e2e
 ```
 
 Windows 上默认用系统自带的 Edge，不用下载浏览器。其他系统和 CI 用 Playwright 自带的 Chromium，先 `npx playwright install chromium`；
-在 Windows 上想用它时设 `$env:E2E_CHANNEL='chromium'`。每次跑都申请新的随机邮箱账号（邮件从 Mailpit 读设密码链接），
-不影响测试账号；每次会留下几个 e2e 的账号。注意申请和邮件共用「每个 IP 每小时 30 次」的额度，
-每跑一次 e2e 申请 12 次，一小时最多跑 2 次左右；申请返回 429 时清 Redis 里的 `chat:limit:mail:*`（和 `chat:limit:link:ip:*`）。
+在 Windows 上想用它时设 `$env:E2E_CHANNEL='chromium'`。每次跑都由 admin@chat.test 添加新的随机邮箱账号（从 Mailpit 读临时密码），
+不影响测试账号；每次会留下几个 e2e 的账号。管理员发的邮件按收件人限流（同一邮箱每小时 5 封），每个 e2e 账号只收一封，不会撞上；
+忘记密码、设密码链接按 IP 限流，返回 429 时清 Redis 里的 `chat:limit:mail:*`（和 `chat:limit:link:ip:*`）。
 
 ## 规则
 

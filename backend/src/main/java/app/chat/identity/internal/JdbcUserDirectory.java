@@ -64,6 +64,6 @@ class JdbcUserDirectory implements UserDirectory {
 
     private static UserSummary summary(UserRow row) {
         return new UserSummary(row.id(), row.displayName(), row.email(), row.locale(), row.companyId(),
-            AvatarService.url(row.id(), row.avatarKey()), row.department(), row.jobTitle(), row.phone());
+            AvatarService.url(row.id(), row.avatarKey()), row.department(), row.phone());
     }
 }

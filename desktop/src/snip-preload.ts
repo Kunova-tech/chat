@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('snip', {
   finish: (action: string, png: Uint8Array, rect?: { x: number; y: number; width: number; height: number }) =>
     ipcRenderer.send('snip:finish', action, png, rect ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
   cancel: () => ipcRenderer.send('snip:cancel'),
+  // 显示以后才到的、全部窗口的大块（浏览器网页那一块）
+  onWindows: (callback: (list: unknown) => void) => ipcRenderer.on('snip:windows', (_event, list: unknown) => callback(list)),
   // 画面画好了：外壳这时才显示窗口
   drawn: () => ipcRenderer.send('snip:drawn'),
 })

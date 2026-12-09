@@ -183,6 +183,25 @@ class InteractionFlowTests extends IntegrationTest {
     }
 
     @Test
+    void eachPersonKeepsOnlyOneReaction() throws Exception {
+        var t = team();
+        var message = send(t.admin(), t.channel(), "周五聚餐");
+        var path = "/api/messages/" + message.path("id").asString() + "/reactions";
+
+        t.admin().post(path, Map.of("emoji", "👍"));
+        t.member().post(path, Map.of("emoji", "👍"));
+        // 换一个表情：自己原来的 👍 被换掉，别人的 👍 还在
+        var swapped = t.member().post(path, Map.of("emoji", "❤️"));
+        var reactions = swapped.json().path("reactions");
+        assertThat(reactions.size()).isEqualTo(2);
+        assertThat(reactions.get(0).path("emoji").asString()).isEqualTo("👍");
+        assertThat(reactions.get(0).path("userIds").size()).isEqualTo(1);
+        assertThat(reactions.get(0).path("userIds").get(0).asString()).isNotEqualTo(t.memberId());
+        assertThat(reactions.get(1).path("emoji").asString()).isEqualTo("❤️");
+        assertThat(reactions.get(1).path("userIds").get(0).asString()).isEqualTo(t.memberId());
+    }
+
+    @Test
     void mentionsMarkTheConversationForTheMentionedPerson() throws Exception {
         var t = team();
         var outsider = signedUp(uniqueEmail("outsider"), "Outsider");

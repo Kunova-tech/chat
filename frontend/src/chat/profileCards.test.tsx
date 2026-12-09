@@ -281,13 +281,13 @@ describe('profile cards and group info', () => {
     expect(title).toHaveFocus()
   })
 
-  it('details: the card shows 职位 · 部门 and a phone you can dial or copy, all on one page', async () => {
-    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '财务部', jobTitle: '经理', phone: '+60 12-345 678' } : p))
+  it('details: the card shows the department and a phone you can dial or copy, all on one page', async () => {
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '财务部', phone: '+60 12-345 678' } : p))
     renderAt('/chat/c/c1', backend([chat({})]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
     const card = await screen.findByRole('dialog')
-    expect(await within(card).findByText('经理 · 财务部')).toBeInTheDocument()
+    expect(await within(card).findByText('财务部')).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: '+60 12-345 678' })).toHaveAttribute('href', 'tel:+6012345678')
     expect(within(card).getByRole('link', { name: 'wang@kunzz.example' })).toHaveAttribute('href', 'mailto:wang@kunzz.example')
     fireEvent.click(within(card).getByRole('button', { name: '复制电话' }))
@@ -295,7 +295,7 @@ describe('profile cards and group info', () => {
   })
 
   it('details: only what is filled in shows; nothing filled means no role line and no phone row', async () => {
-    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '销售部', jobTitle: null, phone: null } : p))
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '销售部', phone: null } : p))
     renderAt('/chat/c/c1', backend([chat({})]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams } from 'react-router'
+import { useMe } from '../api/account'
 import { useActivityUnread } from '../api/activity'
 import { useReportTimeZone } from '../api/calendar'
 import { useTeams } from '../api/teams'
@@ -13,7 +14,7 @@ import { UpdateBanner } from './UpdateBanner'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SearchIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SearchIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -23,7 +24,7 @@ import { useNativeIntegration } from '../native/useNativeIntegration'
 import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
-import { RailMe } from './RailMenu'
+import { RailMe, RailSignOut } from './RailMenu'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -128,6 +129,8 @@ function Rail({
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
+  const admin = useMe().data?.role === 'superadmin'
+  const inAdmin = useMatch('/admin/*') !== null
   const [newChat, setNewChat] = useState(false)
   // 聊天页空着时中间的「新聊天」也打开这里的框
   useEffect(() => {
@@ -139,21 +142,31 @@ function Rail({
   const apps: RailApp[] = [
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
     { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
-    {
-      key: 'teams',
-      to: '/teams',
-      label: t('teams.title'),
-      icon: <UsersIcon />,
-      current: inTeams,
-      unread: Object.values(unread.teams).reduce((sum, n) => sum + n, 0),
-    },
+    // 「团队」：管理员一直有；员工要被加进团队才有
+    ...(admin || teams.length > 0
+      ? [
+          {
+            key: 'teams',
+            to: '/teams',
+            label: t('teams.title'),
+            icon: <UsersIcon />,
+            current: inTeams,
+            unread: Object.values(unread.teams).reduce((sum, n) => sum + n, 0),
+          },
+        ]
+      : []),
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
+    // 管理后台：只有管理员有，放在日历下面
+    ...(admin
+      ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin, unread: 0 }]
+      : []),
   ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
       {/* 原来放 logo 的地方：「新聊天」，一个按钮管私聊和建群（选 1 人私聊，选 2 人起建群） */}
-      <button type="button" className="rail-new" title={t('chats.new')} aria-label={t('chats.new')} onClick={() => setNewChat(true)}>
+      <button type="button" className="rail-tile rail-new" title={t('chats.new')} onClick={() => setNewChat(true)}>
         <PencilIcon />
+        <span className="rail-tile-label">{t('chats.new')}</span>
       </button>
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
       <ul className="rail-apps">
@@ -179,6 +192,7 @@ function Rail({
             <SearchIcon />
           </Link>
         )}
+        <RailSignOut />
         <RailMe />
       </div>
     </nav>

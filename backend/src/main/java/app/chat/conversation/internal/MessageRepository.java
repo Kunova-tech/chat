@@ -327,6 +327,12 @@ class MessageRepository {
             .param("m", messageId).param("user", userId).param("emoji", emoji).update() == 1;
     }
 
+    /** 去掉这个人在这条消息上除 keep 以外的表情（每人只留一个）。去掉了任何一个就返回 true。 */
+    boolean removeOtherReactions(UUID messageId, UUID userId, String keep) {
+        return jdbc.sql("DELETE FROM message_reactions WHERE message_id = :m AND user_id = :user AND emoji <> :keep")
+            .param("m", messageId).param("user", userId).param("keep", keep).update() > 0;
+    }
+
     /** 每条消息的表情，按第一次有人用的先后排；每个表情里的人按先后排。 */
     Map<UUID, List<Reaction>> reactions(Collection<UUID> messageIds) {
         var grouped = new HashMap<UUID, LinkedHashMap<String, List<UUID>>>();

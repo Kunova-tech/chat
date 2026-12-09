@@ -604,13 +604,16 @@ describe('company chats', () => {
     renderAt('/chat', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    const links = await within(rail).findAllByRole('link')
+    await within(rail).findByRole('link', { name: '团队' })
+    const links = within(rail).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/activity',
       '/chat',
       '/teams',
       '/calendar',
       '/search',
+      // 头像：点了进设置
+      '/settings/profile',
     ])
     expect(within(rail).getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
     expect(within(rail).getByRole('link', { name: '团队' })).not.toHaveAttribute('aria-current')
@@ -669,12 +672,14 @@ describe('group names', () => {
   }
 
   it('groupTitle: a named group shows its name, clearing it goes back to the member names', async () => {
-    const { handler } = backend({ chats: [group] })
+    const { handler, state } = backend({ chats: [group] })
     const { client } = renderAt('/chat', handler)
 
     expect(await screen.findByText('项目组')).toBeInTheDocument()
     expect(screen.queryByText(/王芳/)).not.toBeInTheDocument()
 
+    // 服务器上也清掉了：之后再拉列表（比如刚打开时的补拉）不会把旧群名带回来
+    state.chats = state.chats.map((c) => (c.id === 'g1' ? { ...c, name: null } : c))
     act(() =>
       handle(client, 'u1', {
         type: 'conversation.renamed',

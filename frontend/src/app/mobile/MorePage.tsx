@@ -13,7 +13,6 @@ import { DownloadAppLink } from '../../native/DownloadAppLink'
 import { Avatar } from '../../ui/Avatar'
 import {
   BellIcon,
-  BellOffIcon,
   CheckIcon,
   ChevronRightIcon,
   EyeIcon,
@@ -47,7 +46,7 @@ export function MorePage() {
   if (!mobile) return <Navigate to="/chat" replace />
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
   const close = () => setSheet(null)
-  const roleLine = [me?.jobTitle, me?.department].filter(Boolean).join(' · ') || me?.email
+  const roleLine = me?.department || me?.email
 
   const chooseTheme = (next: Theme) => {
     applyTheme(next)
@@ -59,7 +58,7 @@ export function MorePage() {
     <div className="more-page">
       {me && (
         <div className="more-card">
-          <Link to="/profile" className="me-row more-me">
+          <Link to="/settings/profile" className="me-row more-me">
             <Avatar name={me.displayName} seed={me.id} size={48} src={me.avatarUrl} />
             <span className="more-me-text">
               <span className="more-me-name name-clip">{me.displayName}</span>
@@ -75,13 +74,6 @@ export function MorePage() {
           <Link to="/settings/notifications" className="me-row">
             <BellIcon />
             {t('settings.notifications')}
-            <ChevronRightIcon className="more-chevron" />
-          </Link>
-        </li>
-        <li>
-          <Link to="/settings/quiet" className="me-row">
-            <BellOffIcon />
-            {t('settings.quiet')}
             <ChevronRightIcon className="more-chevron" />
           </Link>
         </li>

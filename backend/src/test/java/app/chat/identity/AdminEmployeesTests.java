@@ -40,8 +40,7 @@ class AdminEmployeesTests extends IntegrationTest {
         var gone = person("Kunzz Gone");
         jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", gone.id()).update();
         var applicant = uniqueEmail("pending");
-        assertThat(client().post("/api/applications", Map.of("displayName", "Pending Person",
-            "email", applicant, "locale", "en", "policyVersion", policyVersion)).status()).isEqualTo(202);
+        accounts.pending(applicant, "Pending Person");
 
         var list = admin.client().get("/api/admin/employees");
 
@@ -80,10 +79,7 @@ class AdminEmployeesTests extends IntegrationTest {
     @Test
     void pendingRejectedAndUnknownAreNotEmployees() {
         var admin = superadmin().client();
-        var email = uniqueEmail("pending");
-        client().post("/api/applications", Map.of("displayName", "Pending Person",
-            "email", email, "locale", "en", "policyVersion", policyVersion));
-        var pending = jdbc.sql("SELECT id FROM users WHERE email = :e").param("e", email).query(UUID.class).single();
+        var pending = accounts.pending(uniqueEmail("pending"), "Pending Person");
 
         assertNotFound(admin.post("/api/admin/employees/" + pending + "/disable", null));
         assertNotFound(admin.put("/api/admin/employees/" + pending + "/superadmin", Map.of("superadmin", true)));
@@ -221,7 +217,7 @@ class AdminEmployeesTests extends IntegrationTest {
 
     /** 还没设密码的人（批准后没点链接）：员工列表里 passwordSet 为假，发的是设密码链接。 */
     @Test
-    void sendLinkToSomeoneWithoutPasswordSendsSetPasswordLink() {
+    void sendToSomeoneWithoutPasswordSendsATempPassword() {
         var admin = superadmin().client();
         var worker = person("No Password Yet");
         jdbc.sql("UPDATE users SET password_hash = NULL WHERE id = :id").param("id", worker.id()).update();
@@ -231,7 +227,10 @@ class AdminEmployeesTests extends IntegrationTest {
         var res = admin.post("/api/admin/employees/" + worker.id() + "/send-password-link", null);
 
         assertThat(res.status()).as(res.body()).isEqualTo(200);
-        assertThat(mail.setPasswordToken(worker.email())).isNotBlank();
+        var temp = mail.tempPassword(worker.email());
+        var signedIn = login(worker.email(), temp);
+        assertThat(signedIn.status()).as(signedIn.body()).isEqualTo(200);
+        assertThat(signedIn.json().path("mustChangePassword").asBoolean()).isTrue();
     }
 
     /** 以前的平台管理员（platform_admin 还是 true）现在就是普通的管理员：别的管理员能取消他的管理员、停用他。 */
@@ -342,7 +341,59 @@ class AdminEmployeesTests extends IntegrationTest {
             .isEqualTo(400);
     }
 
+    @Test
+    void deleteRemovesAccountButKeepsHistory() {
+        var admin = superadmin();
+        var worker = person("Leaving Worker");
+        var workerClient = signedIn(worker.email());
+        var mate = employee("Mate");
+        var other = employee("Other");
+        var teamId = createTeam("Deleting", null, workerClient, mate);
+        var group = workerClient.post("/api/chats", Map.of("userIds", List.of(idOf(mate), idOf(other))));
+        assertThat(group.status()).as(group.body()).isEqualTo(201);
+        var groupId = UUID.fromString(group.json().path("id").asString());
+        var dm = mate.post("/api/chats", Map.of("userIds", List.of(worker.id())));
+        var dmId = UUID.fromString(dm.json().path("id").asString());
+        assertThat(mate.post("/api/conversations/" + dmId + "/messages",
+            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "hi")).status()).isEqualTo(201);
+
+        var deleted = admin.client().delete("/api/admin/employees/" + worker.id());
+
+        assertThat(deleted.status()).as(deleted.body()).isEqualTo(204);
+        assertThat(workerClient.get("/api/me").status()).isEqualTo(401);
+        assertThat(login(worker.email(), PASSWORD).status()).isEqualTo(401);
+        assertThat(ids(admin.client().get("/api/admin/employees").json())).doesNotContain(worker.id().toString());
+        var row = jdbc.sql("SELECT status, email, display_name, password_hash IS NULL AS no_password FROM users WHERE id = :id")
+            .param("id", worker.id()).query().singleRow();
+        assertThat(row.get("status")).isEqualTo("deleted");
+        assertThat(row.get("display_name")).isEqualTo("Deleted user");
+        assertThat(row.get("no_password")).isEqualTo(true);
+        // 原来的邮箱空出来了，可以再用
+        assertThat(jdbc.sql("SELECT count(*) FROM users WHERE email = :e").param("e", worker.email())
+            .query(Integer.class).single()).isZero();
+        // 移出团队和小群（群主转给别人），私聊和里面的消息留着
+        assertThat(isMember("team_members", "team_id", UUID.fromString(teamId), worker.id())).isFalse();
+        assertThat(isMember("conversation_members", "conversation_id", groupId, worker.id())).isFalse();
+        assertThat(jdbc.sql("SELECT owner_id FROM conversations WHERE id = :id").param("id", groupId)
+            .query(UUID.class).single()).isNotEqualTo(worker.id());
+        assertThat(isMember("conversation_members", "conversation_id", dmId, worker.id())).isTrue();
+        assertThat(jdbc.sql("SELECT count(*) FROM messages WHERE conversation_id = :id").param("id", dmId)
+            .query(Integer.class).single()).isPositive();
+        assertThat(actions(worker.id())).containsExactly("delete:" + admin.id());
+
+        // 删过的再删：404；不能删自己
+        assertNotFound(admin.client().delete("/api/admin/employees/" + worker.id()));
+        var self = admin.client().delete("/api/admin/employees/" + admin.id());
+        assertThat(self.status()).isEqualTo(409);
+        assertThat(self.code()).isEqualTo("cannot_target_self");
+    }
+
     // ---- 工具 ----
+
+    private boolean isMember(String table, String column, UUID id, UUID userId) {
+        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE " + column + " = :id AND user_id = :user")
+            .param("id", id).param("user", userId).query(Integer.class).single() > 0;
+    }
 
     /** kunzz 的一个管理员：已登录的客户端和他的 id。 */
     record Admin(ApiClient client, UUID id) {

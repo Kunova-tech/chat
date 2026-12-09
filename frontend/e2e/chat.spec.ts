@@ -9,7 +9,7 @@ const messageRow = (page: Page, text: string): Locator =>
   page.locator('.msg-scroll .msg', { hasText: text }).filter({ hasNot: page.locator('.quote', { hasText: text }) })
 
 test('two people chat in real time: message, mention, reaction, quote reply, edit, recall', async ({ browser, request }) => {
-  // 两个人都是新申请的员工（都在 kunzz 里），不在任何团队，名字带时间戳，不和上次跑的撞
+  // 两个人都是管理员新加的员工（都在 kunzz 里），不在任何团队，名字带时间戳，不和上次跑的撞
   const stamp = Date.now()
   const nameA = `陈晨 ${stamp}`
   const nameB = `王芳 ${stamp}`

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -25,6 +25,8 @@ export function TeamsPage() {
   const [params] = useSearchParams()
   const focus = params.get('open') ?? undefined
 
+  // 员工不在任何团队里时没有「团队」这个应用，直接打开 /teams 也回聊天
+  if (!admin && teams.isSuccess && list.length === 0) return <Navigate to="/chat" replace />
   if (!mobile && !narrow) {
     return (
       <div className="empty-state">

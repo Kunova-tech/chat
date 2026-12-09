@@ -9,7 +9,7 @@ import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
 import { copyText } from '../lib/clipboard'
-import { roleLine, telHref } from '../profile/details'
+import { telHref } from '../profile/details'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -21,7 +21,7 @@ import { NewChatDialog } from './NewChatDialog'
 import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
 
 /**
- * 资料卡：一页放全，不滚动。头像（带在线状态点）、名字、状态、「职位 · 部门」，下面邮箱、电话（都能复制，电话在手机上点了直接拨号），
+ * 资料卡：一页放全，不滚动。头像（带在线状态点）、名字、状态、部门，下面邮箱、电话（都能复制，电话在手机上点了直接拨号），
  * 再下面「建群聊」「语音通话」「发消息」。别人的头像、名字和群成员都点得开
  */
 export function PersonCard({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
@@ -99,7 +99,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   }
 
   if (!person) return <p className="dialog-text">{t('common.loading')}</p>
-  const role = roleLine(person.jobTitle, person.department)
+  const role = person.department?.trim()
   const phone = inactive ? null : person.phone
   return (
     <>

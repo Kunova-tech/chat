@@ -27,7 +27,7 @@ class AuthEmails {
     }
 
     /**
-     * 设密码链接：批准申请、管理员点「发设置密码链接」、没设过密码的人点忘记密码时发。
+     * 设密码链接：没设过密码的人（老账号）点忘记密码、启动时建第一个管理员时发。
      * 链接 72 小时有效、只能用一次（AccountService.SETUP_TTL）。邮件里不写密码。
      */
     MailMessage setPassword(String to, String name, String locale, String token) {

@@ -14,19 +14,19 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 改名字、换头像、改资料卡（部门、职位、电话）通知全公司的在职同事；改名字、语言、深浅色、头像、资料卡都通知自己的其他设备。
+ * 改名字、换头像、改资料卡（部门、电话）通知全公司的在职同事；改名字、语言、深浅色、头像、资料卡都通知自己的其他设备。
  * 事务提交后才推。
  */
 @Component
 class ProfilePusher {
 
-    /** avatarUrl 没有照片时为 null（照片删了，页面退回名字缩写）。资料卡三项没填时为 null；停用的人不带电话。 */
-    record UserUpdated(UUID userId, String displayName, String avatarUrl, String department, String jobTitle,
+    /** avatarUrl 没有照片时为 null（照片删了，页面退回名字缩写）。资料卡两项没填时为 null；停用的人不带电话。 */
+    record UserUpdated(UUID userId, String displayName, String avatarUrl, String department,
                        String phone) {
     }
 
     record MeUpdated(String displayName, String locale, String theme, String avatarUrl, String department,
-                     String jobTitle, String phone) {
+                     String phone) {
     }
 
     private final UserDirectory users;
@@ -44,7 +44,7 @@ class ProfilePusher {
         var details = users.find(event.userId());
         pusher.push(List.of(event.userId()), RealtimeEvent.of("me.updated", null, null,
             new MeUpdated(event.displayName(), event.locale(), event.theme(), event.avatarUrl(),
-                field(details, UserSummary::department), field(details, UserSummary::jobTitle),
+                field(details, UserSummary::department),
                 field(details, UserSummary::phone))));
         if (event.nameChanged() || event.avatarChanged() || event.detailsChanged()) {
             // 只推给在线的同事：不在线的推了也收不到，人多时白白堵住推送通道
@@ -54,7 +54,7 @@ class ProfilePusher {
             var phone = active.contains(event.userId()) ? field(details, UserSummary::phone) : null;
             pusher.push(colleagues, RealtimeEvent.of("user.updated", null, null,
                 new UserUpdated(event.userId(), event.displayName(), event.avatarUrl(),
-                    field(details, UserSummary::department), field(details, UserSummary::jobTitle), phone)));
+                    field(details, UserSummary::department), phone)));
         }
     }
 

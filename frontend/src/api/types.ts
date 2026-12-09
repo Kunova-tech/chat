@@ -19,16 +19,16 @@ export interface Me {
   avatarUrl: string | null
   /** 发送已读回执（默认开，老服务器没有这个字段就当开着）：关了别人看不到我读没读，我也看不到别人的 */
   shareReadReceipts?: boolean
-  /** 资料卡：部门、职位由管理员填，电话自己填；没填是 null（老服务器没有这几个字段） */
+  /** 资料卡：部门由管理员填，电话自己填；没填是 null（老服务器没有这几个字段） */
   department?: string | null
-  jobTitle?: string | null
   phone?: string | null
+  /** 还在用管理员发的临时密码：先换成自己的密码才能用别的功能（老服务器没有这个字段就当不用） */
+  mustChangePassword?: boolean
 }
 
-/** 资料卡上的三项（部门、职位、电话），没填是 null；老服务器没有这几个字段 */
+/** 资料卡上的两项（部门、电话），没填是 null；老服务器没有这几个字段 */
 export interface ProfileDetails {
   department?: string | null
-  jobTitle?: string | null
   phone?: string | null
 }
 

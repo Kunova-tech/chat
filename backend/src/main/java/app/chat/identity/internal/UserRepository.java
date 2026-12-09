@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +19,7 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, share_read_receipts, department, job_title, phone
+        avatar_key, share_read_receipts, department, phone
         """;
 
     private final JdbcClient jdbc;
@@ -161,25 +162,9 @@ class UserRepository {
             .single();
     }
 
-    /** 新人的申请：等审核，没有密码。 */
-    UUID insertApplicant(UUID companyId, String email, String displayName, String locale) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-                INSERT INTO users (id, company_id, email, display_name, locale, status)
-                VALUES (:id, :company, :email, :name, :locale, 'pending')
-                """)
-            .param("id", id)
-            .param("company", companyId)
-            .param("email", email)
-            .param("name", displayName)
-            .param("locale", locale)
-            .update();
-        return id;
-    }
-
     /**
-     * 不用审核直接能用的账号（比如启动时建的第一个管理员、开发用的 admin@chat.test）。邮件发到这个邮箱，当作已验证。
-     * 没有用户名（用邮箱登录）；passwordHash 可以为空（发设密码链接让他自己设）。
+     * 直接能用的账号（管理员添加的员工、启动时建的第一个管理员、开发用的 admin@chat.test）。邮件发到这个邮箱，当作已验证。
+     * 没有用户名（用邮箱登录）；passwordHash 可以为空（之后发临时密码或设密码链接）。
      */
     UUID insertActive(UUID companyId, String email, String displayName, String locale, String passwordHash,
                       String companyRole) {
@@ -198,20 +183,6 @@ class UserRepository {
             .param("role", companyRole)
             .update();
         return id;
-    }
-
-    /**
-     * 公司里一条等审核的申请，锁住这一行直到事务结束（批准、拒绝、修改都先锁）。
-     * 同时来的第二个请求要等第一个提交，那时这行已经不是 pending，就拿不到了。
-     */
-    Optional<UserRow> lockPending(UUID companyId, UUID id) {
-        return jdbc.sql("SELECT " + COLUMNS + """
-                 FROM users WHERE id = :id AND company_id = :company AND status = 'pending' FOR UPDATE
-                """)
-            .param("id", id)
-            .param("company", companyId)
-            .query(UserRepository::map)
-            .optional();
     }
 
     /**
@@ -244,20 +215,6 @@ class UserRepository {
             .list();
     }
 
-    /**
-     * 批准申请：账号能用，邮件发到这个邮箱所以当作已验证。没有用户名（用邮箱登录）。
-     * 没有密码：设密码链接另外发（AdminService.approve，同一个事务里）。
-     */
-    void activate(UUID id) {
-        jdbc.sql("""
-                UPDATE users SET status = 'active', email_verified_at = coalesce(email_verified_at, now()),
-                    updated_at = now()
-                WHERE id = :id
-                """)
-            .param("id", id)
-            .update();
-    }
-
     void setStatus(UUID id, AccountStatus status) {
         jdbc.sql("UPDATE users SET status = :status, updated_at = now() WHERE id = :id")
             .param("id", id)
@@ -265,7 +222,24 @@ class UserRepository {
             .update();
     }
 
-    /** 设自己选的密码（用设密码链接、重设链接）：顺便清掉老数据里的「必须改密码」和临时密码的过期时间。 */
+    /**
+     * 管理员删除员工：状态 deleted，邮箱换成占位地址（原来的可以再用），名字换成 displayName，
+     * 清掉密码、管理员身份、头像和资料卡。那一行留着，消息里还引用这个人。
+     */
+    void markDeleted(UUID id, String displayName) {
+        jdbc.sql("""
+                UPDATE users SET status = 'deleted', email = :email, display_name = :name, password_hash = NULL,
+                    company_role = NULL, avatar_key = NULL, department = NULL, job_title = NULL, phone = NULL,
+                    updated_at = now()
+                WHERE id = :id
+                """)
+            .param("id", id)
+            .param("email", "deleted-" + id + "@deleted.invalid")
+            .param("name", displayName)
+            .update();
+    }
+
+    /** 设自己选的密码（用设密码链接、重设链接、自己改密码）：顺便清掉「必须改密码」和临时密码的过期时间。 */
     void setOwnPassword(UUID id, String passwordHash) {
         jdbc.sql("""
                 UPDATE users SET password_hash = :hash, must_change_password = false, temp_password_expires_at = NULL,
@@ -277,20 +251,39 @@ class UserRepository {
             .update();
     }
 
+    /** 发临时密码：旧密码作废，回到「必须改密码」，到 expires 过期（TempPasswords.issue）。 */
+    void setTempPassword(UUID id, String passwordHash, Instant expires) {
+        jdbc.sql("""
+                UPDATE users SET password_hash = :hash, must_change_password = true, temp_password_expires_at = :expires,
+                    updated_at = now()
+                WHERE id = :id
+                """)
+            .param("id", id)
+            .param("hash", passwordHash)
+            .param("expires", timestamp(expires))
+            .update();
+    }
+
+    /**
+     * 用临时密码登录以后换成自己的密码。只有还在「必须改密码」时才改（同时来的两个请求只有一个成功），
+     * 改了返回真。
+     */
+    boolean replaceTempPassword(UUID id, String passwordHash) {
+        return jdbc.sql("""
+                UPDATE users SET password_hash = :hash, must_change_password = false, temp_password_expires_at = NULL,
+                    updated_at = now()
+                WHERE id = :id AND must_change_password
+                """)
+            .param("id", id)
+            .param("hash", passwordHash)
+            .update() == 1;
+    }
+
     /** role 为空表示普通员工，或者 superadmin。 */
     void setCompanyRole(UUID id, String role) {
         jdbc.sql("UPDATE users SET company_role = :role, updated_at = now() WHERE id = :id")
             .param("id", id)
             .param("role", role)
-            .update();
-    }
-
-    /** 批准前改申请人的真名和邮箱。 */
-    void updateApplicant(UUID id, String displayName, String email) {
-        jdbc.sql("UPDATE users SET display_name = :name, email = :email, updated_at = now() WHERE id = :id")
-            .param("id", id)
-            .param("name", displayName)
-            .param("email", email)
             .update();
     }
 
@@ -344,13 +337,6 @@ class UserRepository {
             .single();
     }
 
-    void updatePassword(UUID id, String passwordHash) {
-        jdbc.sql("UPDATE users SET password_hash = :hash, updated_at = now() WHERE id = :id")
-            .param("id", id)
-            .param("hash", passwordHash)
-            .update();
-    }
-
     /** 自己能改的设置：语言和深浅色（名字只有管理员能改，见 rename）。 */
     void updatePreferences(UUID id, String locale, String theme) {
         jdbc.sql("UPDATE users SET locale = :locale, theme = :theme, updated_at = now() WHERE id = :id")
@@ -368,15 +354,14 @@ class UserRepository {
             .update();
     }
 
-    /** 管理员改资料卡上的部门、职位、电话（null 是清空）。 */
-    void updateProfile(UUID id, String department, String jobTitle, String phone) {
+    /** 管理员改资料卡上的部门、电话（null 是清空）。 */
+    void updateProfile(UUID id, String department, String phone) {
         jdbc.sql("""
-                UPDATE users SET department = :department, job_title = :jobTitle, phone = :phone, updated_at = now()
+                UPDATE users SET department = :department, phone = :phone, updated_at = now()
                  WHERE id = :id
                 """)
             .param("id", id)
             .param("department", department)
-            .param("jobTitle", jobTitle)
             .param("phone", phone)
             .update();
     }
@@ -398,6 +383,10 @@ class UserRepository {
             .param("ids", ids)
             .query(UUID.class)
             .list());
+    }
+
+    private static OffsetDateTime timestamp(Instant instant) {
+        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
@@ -425,7 +414,6 @@ class UserRepository {
             rs.getString("avatar_key"),
             rs.getBoolean("share_read_receipts"),
             rs.getString("department"),
-            rs.getString("job_title"),
             rs.getString("phone"));
     }
 }

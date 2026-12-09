@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SelectMenu } from '../ui/SelectMenu'
+import { BellIcon, PowerIcon, ScissorsIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { desktop, type SnipShortcutState } from './bridge'
 import { useDesktopDownload } from './download'
@@ -46,58 +47,76 @@ export function DesktopSettings() {
   }
 
   return (
-    <div className="notify-device">
-      <p className="field-label">{t('notifications.device')}</p>
-      <p className="notify-device-state is-on" role="status">
-        {t('desktop.notifications')}
-      </p>
-      {autostart !== null && (
-        <div className="quiet-block">
+    <>
+      <div className="settings-card">
+        <div className="settings-row">
+          <span className="settings-row-icon">
+            <BellIcon />
+          </span>
+          <span className="settings-row-text">
+            <span className="settings-row-label">{t('desktop.notifyTitle')}</span>
+            <span className="field-hint" role="status">
+              {t('desktop.notifications')}
+            </span>
+          </span>
+        </div>
+        {autostart !== null && (
           <Switch
+            icon={<PowerIcon />}
             checked={autostart}
             onChange={(on) => void toggle(on)}
             label={t('desktop.autostart')}
             hint={info && !info.packaged ? t('desktop.autostartDev') : t('desktop.autostartHint')}
           />
-        </div>
-      )}
-      {snip && (
-        <div className="quiet-block">
-          <p className="field-label">{t('desktop.snipShortcut')}</p>
-          <SelectMenu
-            value={snip.shortcut}
-            label={t('desktop.snipShortcut')}
-            options={[
-              ...snip.options.map((key) => ({ value: key, label: key })),
-              { value: 'off', label: t('desktop.snipShortcutOff') },
-            ]}
-            onChange={(value) => void changeSnip(value)}
-          />
-          <p className="field-hint" role={snip.shortcut !== 'off' && !snip.registered ? 'alert' : undefined}>
-            {snip.shortcut === 'off'
-              ? t('desktop.snipShortcutOffHint')
-              : snip.registered
-                ? t('desktop.snipShortcutHint', { key: snip.shortcut })
-                : t('desktop.snipShortcutTaken', { key: snip.shortcut })}
-          </p>
-        </div>
-      )}
-      {info && <p className="field-hint">{t('desktop.version', { version: info.version })}</p>}
+        )}
+        {snip && (
+          <div className="settings-row">
+            <span className="settings-row-icon">
+              <ScissorsIcon />
+            </span>
+            <span className="settings-row-text">
+              <span className="settings-row-label">{t('desktop.snipShortcut')}</span>
+              <span className="field-hint" role={snip.shortcut !== 'off' && !snip.registered ? 'alert' : undefined}>
+                {snip.shortcut === 'off'
+                  ? t('desktop.snipShortcutOffHint')
+                  : snip.registered
+                    ? t('desktop.snipShortcutHint', { key: snip.shortcut })
+                    : t('desktop.snipShortcutTaken', { key: snip.shortcut })}
+              </span>
+            </span>
+            <SelectMenu
+              value={snip.shortcut}
+              label={t('desktop.snipShortcut')}
+              options={[
+                ...snip.options.map((key) => ({ value: key, label: key })),
+                { value: 'off', label: t('desktop.snipShortcutOff') },
+              ]}
+              onChange={(value) => void changeSnip(value)}
+            />
+          </div>
+        )}
+      </div>
       <ErrorNotice error={error} />
-    </div>
+    </>
   )
 }
 
-/** 网页版的「通知」里推荐装桌面版：只在 Windows 电脑的浏览器里、服务器上有安装包时显示 */
-export function DesktopDownloadHint() {
+/**
+ * 「关于」里「下载」那一组：标题、一句说明，下面是和登录页一样的实心「下载 Windows 版」按钮和版本、大小。
+ * 只在 Windows 电脑的浏览器里、服务器上有安装包时显示；桌面版、App 里不显示
+ */
+export function DesktopDownloadHint({ title }: { title?: string }) {
   const { t } = useTranslation()
   const download = useDesktopDownload()
   if (!download) return null
   return (
-    <div className="notify-device">
-      <p className="field-label">{t('desktop.downloadTitle')}</p>
-      <p className="field-hint">{t('desktop.downloadHint')}</p>
-      <DownloadButton download={download} />
-    </div>
+    <>
+      {title && <p className="settings-group-title">{title}</p>}
+      <div className="settings-card settings-download">
+        <p className="settings-download-title">{t('desktop.downloadTitle')}</p>
+        <p className="field-hint">{t('desktop.downloadHint')}</p>
+        <DownloadButton download={download} className="settings-download-cta" />
+      </div>
+    </>
   )
 }

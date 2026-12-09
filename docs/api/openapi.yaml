@@ -11,26 +11,28 @@ info:
       打开页面时先调 GET /api/auth/csrf 拿到这个 Cookie。
     - 出错时返回 { "code": "机器可读的错误码", "message": "给人看的说明" }，前端按 code 判断。
     - 列表接口用游标分页（before / after seq），不用页码。
-    - 每个带着登录会话的请求（包括 /ws 握手）都查一次账号还能不能用：账号停用了、公司停用了、或者账号没有密码了
-      （上线时清掉了没改过的临时密码），这个会话马上作废，请求按没登录处理（要登录的接口回 401 unauthenticated，公开的接口照常）。
+    - 每个带着登录会话的请求（包括 /ws 握手）都查一次账号还能不能用：账号停用了、公司停用了、或者账号没有密码了，
+      这个会话马上作废，请求按没登录处理（要登录的接口回 401 unauthenticated，公开的接口照常）。
       不靠停用时删会话这一步。
+    - 用管理员发的临时密码登录的会话（Me.mustChangePassword 为 true），换成自己的密码之前只能调
+      GET /api/me、POST /api/me/password/initial、POST /api/me/consents、GET /api/auth/csrf、GET /api/privacy/policy 和退出，
+      其余请求（包括 /ws 握手）一律 403 password_change_required（ADR-0024）。
 servers:
   - url: /
 tags:
   - name: auth
     description: |
       登录（邮箱 + 密码）、找回密码、设密码链接。不需要登录。只有一家公司（kunzz），没有用户名，也不用填公司。
-      新人不能自己注册，要申请（applications）；批准以后邮件里是设密码链接（/set-password?token=…），
-      设好密码就直接登录。没有临时密码。
-  - name: applications
-    description: 新人申请。申请页 /join 用，不需要登录，不用填公司。
+      新人不能自己注册，也不能申请：管理员在员工页添加（POST /api/admin/employees），邮件里是邮箱和临时密码，
+      第一次登录先换成自己的密码（POST /api/me/password/initial，ADR-0024）。设密码链接只给没有密码的老账号和
+      启动时建的第一个管理员用（忘记密码时发）。
   - name: admin
     description: |
       管理后台（/admin），只有能用的超级管理员能调，别人（包括停用了的超级管理员）
       一律 404 not_found，在检查请求体之前就返回（见 components/responses/AdminNotFound）。只看、只改自己公司（kunzz）的数据：
-      不存在的申请 id 是 404 application_not_found，不存在的（或等审核、被拒的）员工 id 是 404 employee_not_found。
+      不存在的（或等审核、被拒的）员工 id 是 404 employee_not_found。新人都由管理员在这里添加（ADR-0024）。
       每个改动都记进操作记录（admin_actions），不显示。
-      管理员触发的邮件（批准、发设置密码链接等）只按收件人限流（同一邮箱每小时 5 封），不按管理员的 IP；
+      管理员触发的邮件（添加员工、重发临时密码、发重设链接等）只按收件人限流（同一邮箱每小时 5 封），不按管理员的 IP；
       邮件没发出去（发送失败或超过限流）操作照样生效，响应里 mailSent 为 false，界面提示稍后重发。
       链接里的令牌只出现在邮件里，接口从不返回。
   - name: me
@@ -105,7 +107,8 @@ paths:
         以前的「用户名@公司ID」不能再用来登录；别的公司里的账号也登录不了。不查邮箱格式，写错了和密码不对一样。
         请求体里只有 username、没有 email（旧版前端）是 400 validation_failed。
         同一个邮箱（规范化以后）连续失败 5 次、或同一个 IP 连续失败 20 次，锁 15 分钟。
-        登录成功会换新的会话 ID，记下最后登录时间。还没设密码的账号（批准后没点设密码链接）登录不了。
+        登录成功会换新的会话 ID，记下最后登录时间。没有密码的账号登录不了。
+        用临时密码登录的：返回的 Me.mustChangePassword 为 true，这个会话先换密码才能做别的事。
       security: []
       requestBody:
         required: true
@@ -124,106 +127,9 @@ paths:
             invalid_credentials：邮箱或密码不对（不区分哪个不对）。
             等审核、被拒、停用的账号、公司停用了的账号、还没设密码的账号、别的公司的账号也是这个回应，
             不透露账号状态，失败次数照样计入限流。
+            temp_password_expired：密码对，但这是管理员发的临时密码，已经过了 72 小时（密码对了才说，不算失败次数）。
+            请管理员重发。
         "429": { $ref: "#/components/responses/TooManyRequests" }
-
-  /api/applications:
-    post:
-      tags: [applications]
-      summary: 新人申请（不填密码、不填公司，等超级管理员审核）
-      description: |
-        在 kunzz 里建一个等审核的账号，不发邮件。审核通过后，设密码链接会发到这个邮箱，以后用这个邮箱登录。
-        邮箱先去掉前后空格、转小写。已经有这个邮箱的申请或账号（被拒的不算）时也返回 202，
-        但什么都不建，这样别人不能用这个接口探测谁申请过。被拒过的邮箱可以重新申请。
-        和发邮件共用同一个 IP 的限流（每小时 30 次）。
-        以前的 GET /api/companies/{code} 和 POST /api/companies/{code}/applications 已经删掉。
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ApplyRequest" }
-      responses:
-        "202": { description: 已收到申请 }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
-        "409": { description: "policy_outdated：同意的隐私说明版本不是当前版本" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
-
-  /api/admin/applications:
-    get:
-      tags: [admin]
-      summary: 本公司等审核的申请，先申请的在前
-      responses:
-        "200":
-          description: 申请列表
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Application" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404": { $ref: "#/components/responses/AdminNotFound" }
-
-  /api/admin/applications/{applicationId}:
-    parameters:
-      - $ref: "#/components/parameters/ApplicationId"
-    patch:
-      tags: [admin]
-      summary: 批准前改申请人的真名和邮箱
-      description: |
-        不填的项不改。真名和邮箱先去掉前后空格，邮箱再转小写。邮箱和本公司别的账号或申请（被拒的不算）重了：409 email_taken。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/EditApplicationRequest" }
-      responses:
-        "200":
-          description: 改好以后的这条申请
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Application" }
-        "400": { $ref: "#/components/responses/ValidationFailed" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404": { $ref: "#/components/responses/ApplicationNotFound" }
-        "409":
-          description: "email_taken：本公司已经有人用这个邮箱（账号或别的申请）"
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-
-  /api/admin/applications/{applicationId}/approve:
-    parameters:
-      - $ref: "#/components/parameters/ApplicationId"
-    post:
-      tags: [admin]
-      summary: 批准申请，发设密码链接
-      description: |
-        不要请求体（带了也不管），不用填用户名：新人以后用申请时的邮箱登录。
-        账号变成 active、还没有密码；发一个设密码链接（72 小时有效、只能用一次，数据库只存令牌的哈希），
-        这个人没用过的重设密码链接作废。事务提交以后按申请时选的语言发设密码邮件（/set-password?token=…），
-        邮件里不写密码。新人打开链接设好密码就直接登录（POST /api/auth/password/set）。
-        申请那一行先锁住再批准：连点两次只有第一次成功、只发一封邮件，第二次 404 application_not_found。
-        邮件发送失败或这个收件人这一小时已经收了 5 封：照样批准，mailSent 为 false。
-      responses:
-        "200":
-          description: 已批准
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Approved" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404": { $ref: "#/components/responses/ApplicationNotFound" }
-
-  /api/admin/applications/{applicationId}/reject:
-    parameters:
-      - $ref: "#/components/parameters/ApplicationId"
-    post:
-      tags: [admin]
-      summary: 拒绝申请（不发邮件）
-      description: 状态变成 rejected，从申请列表里消失。被拒的邮箱可以重新申请（是新的一条）。
-      responses:
-        "204": { description: 已拒绝 }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404": { $ref: "#/components/responses/ApplicationNotFound" }
 
   /api/admin/employees:
     get:
@@ -241,12 +147,14 @@ paths:
         "404": { $ref: "#/components/responses/AdminNotFound" }
     post:
       tags: [admin]
-      summary: 直接添加员工（不用申请）
+      summary: 添加员工（新人不能自己申请，都由管理员添加）
       description: |
-        账号马上能用、没有密码；事务提交以后按 locale 发设密码链接邮件（72 小时、只能用一次），他设好密码就登录，
-        第一次进来还要同意隐私政策。真名和邮箱规则同申请：先去掉前后空格，邮箱再转小写。locale 不填当 zh-CN。
-        记一条操作 add_employee。邮件发送失败或这个收件人这一小时已经收了 5 封：照样添加，mailSent 为 false，
-        之后在员工列表里点「发设置密码链接」。被拒过的邮箱可以添加。
+        账号马上能用，带上电话和部门（可以不填）。生成一个临时密码（10 位，72 小时有效，
+        数据库只存哈希，接口不返回），事务提交以后按 locale 发邮件：登录邮箱、临时密码、登录地址。
+        他用临时密码登录以后先换成自己的密码（POST /api/me/password/initial），再同意隐私政策。
+        显示名称和邮箱先去掉前后空格，邮箱再转小写。locale 不填当 zh-CN。记一条操作 add_employee。
+        邮件发送失败或这个收件人这一小时已经收了 5 封：照样添加，mailSent 为 false，之后在员工的「管理」里点「重发临时密码」。
+        被拒过的邮箱可以添加；以前留下的等审核申请（现在不能申请了）也不挡：那一行改成被拒，再建新账号。
       requestBody:
         required: true
         content:
@@ -268,9 +176,9 @@ paths:
       - $ref: "#/components/parameters/EmployeeId"
     patch:
       tags: [admin]
-      summary: 改员工的真名（名字自己不能改，只有超级管理员能改）
+      summary: 改员工的显示名称（名字自己不能改，只有超级管理员能改）
       description: |
-        真名先去掉前后空格，1–80 字，不能有换行、制表符等控制字符、Unicode 分行符和文字方向控制符（U+202A–U+202E、U+2066–U+2069）。
+        显示名称先去掉前后空格，1–80 字，不能有换行、制表符等控制字符、Unicode 分行符和文字方向控制符（U+202A–U+202E、U+2066–U+2069）。
         名字变了时推送 user.updated 给全公司的在职同事、me.updated 给本人的设备（docs/events.md）。
       requestBody:
         required: true
@@ -286,6 +194,26 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/EmployeeNotFound" }
+    delete:
+      tags: [admin]
+      summary: 删除员工（能用的、停用的都行），不能撤销
+      description: |
+        账号那一行留着（消息还引用他），状态变成 deleted，不再出现在员工列表里，以后对他的操作都是 404：
+        邮箱换成占位地址（原来的邮箱可以再用来添加员工或申请），名字换成 Deleted user，清掉密码、头像照片和资料卡，
+        没用完的设密码 / 重设密码链接作废。他退出所有团队（和管理员移人一样，频道里留「离开了」）和小群（群主自动转给别人），
+        私聊和他发过的消息都留着。所有设备马上退出、WebSocket 断开、推送订阅删掉。
+        记进操作记录（delete），推送 user.updated 给同事（新名字、avatarUrl 为 null，docs/events.md）。
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/EmployeeNotFound" }
+        "409":
+          description: |
+            cannot_target_self：不能删除自己；
+            last_superadmin：他是本公司最后一个能用的超级管理员
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/admin/employees/{employeeId}/email:
     parameters:
@@ -295,8 +223,9 @@ paths:
       summary: 改员工的登录邮箱（管理员自己的也行）
       description: |
         邮箱先去掉前后空格、转小写。改成现在的邮箱（大小写不同也算）：200，mailSent 为 false，不记操作、不发邮件。
-        - 还没设过密码：设密码链接换到新邮箱（旧链接作废），新邮箱收到新链接。
-        - 设过密码：密码和已登录的设备都不动，没用过的重设密码链接作废，给旧邮箱发一封通知（正文写新邮箱）。
+        - 还没换过自己的密码（Employee.passwordSet 为 false）：新邮箱收到新的临时密码，旧的作废，
+          拿旧临时密码登录着的设备退出。停用的不发（恢复以后再重发临时密码）。
+        - 换过：密码和已登录的设备都不动，没用过的重设密码链接作废，给旧邮箱发一封通知（正文写新邮箱）。
         记一条操作 change_email。邮件发送失败或收件人收得太多：邮箱照样已经改了，mailSent 为 false。
       requestBody:
         required: true
@@ -319,9 +248,9 @@ paths:
       - $ref: "#/components/parameters/EmployeeId"
     put:
       tags: [admin]
-      summary: 改员工资料卡上的部门、职位、电话
+      summary: 改员工资料卡上的部门、电话
       description: |
-        三项一起交，不填或空白是清空（存 null）。都先去掉前后空格。真的变了才记操作 edit_profile，
+        两项一起交，不填或空白是清空（存 null）。都先去掉前后空格。真的变了才记操作 edit_profile，
         推送 user.updated 给在线的在职同事、me.updated 给本人的设备（docs/events.md）。
       requestBody:
         required: true
@@ -343,13 +272,14 @@ paths:
       - $ref: "#/components/parameters/EmployeeId"
     post:
       tags: [admin]
-      summary: 发设置密码链接（代替以前的重发临时密码）
+      summary: 重发临时密码，或者发重设密码链接
       description: |
-        - 还没设过密码（Employee.passwordSet 为 false）：发新的设密码链接（72 小时、只能用一次），旧链接作废。
-        - 已经设过密码：发重设密码链接（1 小时，和本人点忘记密码一样），不清掉现在的密码、不让他退出登录。
-          想马上让某人进不来，用停用。
-        对自己也可以发。事务提交以后按账号语言发邮件；记一条操作 send_password_link。
-        邮件发送失败或这个收件人这一小时已经收了 5 封：照样生效（链接已经换了），mailSent 为 false。
+        - 还没换过自己的密码（Employee.passwordSet 为 false：还在用临时密码，或者老账号从没设过密码）：
+          发新的临时密码（72 小时），旧的作废，拿旧临时密码登录着的设备退出。记一条操作 send_temp_password。
+        - 已经换过：发重设密码链接（1 小时，和本人点忘记密码一样），不清掉现在的密码、不让他退出登录。
+          想马上让某人进不来，用停用。记一条操作 send_password_link。
+        对自己也可以发（管理员一定换过密码，所以是重设链接）。事务提交以后按账号语言发邮件。
+        邮件发送失败或这个收件人这一小时已经收了 5 封：照样生效（临时密码或链接已经换了），mailSent 为 false。
       responses:
         "200":
           description: 已发
@@ -486,7 +416,7 @@ paths:
       tags: [auth]
       summary: 打开设密码链接：查链接还有没有效（不会用掉它）
       description: |
-        设密码页一打开就调，有效就返回真名（页面上写「你好，某某，设一个密码」）。只读：邮箱的安全扫描先替人打开一次也没关系，
+        设密码页一打开就调，有效就返回显示名称（页面上写「你好，某某，设一个密码」）。只读：邮箱的安全扫描先替人打开一次也没关系，
         提交密码（POST /api/auth/password/set）时才真正用掉链接。
         和 /set 共用限流：同一个 IP 每小时 30 次（查和交都算），超了 429 too_many_attempts，防止拿接口乱猜令牌。
       security: []
@@ -647,6 +577,32 @@ paths:
       responses:
         "204": { description: 密码已更新 }
         "400": { description: "wrong_password 或 validation_failed" }
+
+  /api/me/password/initial:
+    post:
+      tags: [me]
+      summary: 用临时密码登录以后，换成自己的密码
+      description: |
+        只有用临时密码登录的会话能调。成功后这个会话马上恢复正常（不再 403 password_change_required），
+        别的设备（也是拿临时密码登录的）都退出，要用新密码重新登录。密码规则同设密码链接。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                newPassword:
+                  type: string
+                  minLength: 6
+                  maxLength: 128
+                  description: 至少 6 个字符，要有大写和小写英文字母
+      responses:
+        "204": { description: 已换成自己的密码 }
+        "400": { description: "validation_failed；same_as_temporary：新密码和临时密码一样" }
+        "401": { description: "unauthenticated；temp_password_expired：临时密码已经过期（会话是过期前开的），请管理员重发" }
+        "409": { description: "password_already_set：这个会话不是用临时密码登录的，或者已经换过了" }
 
   /api/me/consents:
     post:
@@ -1364,7 +1320,6 @@ paths:
                     avatarUrl: { type: [string, "null"] }
                     active: { type: boolean, description: 是不是 kunzz 的在职账号；query 的结果总是 true }
                     department: { $ref: "#/components/schemas/Department" }
-                    jobTitle: { $ref: "#/components/schemas/JobTitle" }
                     phone:
                       type: [string, "null"]
                       description: 电话（资料卡用，公司里的人都能看）；没填或账号已停用时为 null
@@ -1952,7 +1907,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
     post:
       tags: [messages]
-      summary: 加一个表情回应。已经加过同一个表情时什么都不变
+      summary: 加一个表情回应。每人在一条消息上只留一个：加新的会换掉自己原来的。已经加过同一个表情时什么都不变
       requestBody:
         required: true
         content:
@@ -2798,12 +2753,6 @@ components:
     TeamId: { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
     CallId: { name: callId, in: path, required: true, schema: { type: string, format: uuid } }
     EventId: { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
-    ApplicationId:
-      name: applicationId
-      in: path
-      required: true
-      description: 申请的 id（就是申请人账号的 id）。写错格式的 id 和不存在的一样是 404 application_not_found
-      schema: { type: string, format: uuid }
     EmployeeId:
       name: employeeId
       in: path
@@ -2827,17 +2776,9 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-    ApplicationNotFound:
-      description: |
-        not_found：不是超级管理员；application_not_found：本公司没有这条等审核的申请
-        （不存在、别家公司的、已经批准或拒绝了的都是这个）
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
     EmailConflict:
       description: |
-        email_taken：本公司已经有人用这个邮箱（员工，含停用的）；
-        application_pending：这个邮箱正在申请，等审核（被拒的申请不算）
+        email_taken：本公司已经有人用这个邮箱（员工，含停用的）
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -2889,69 +2830,26 @@ components:
         管理团队本身（建、改名、删、加人、移人、设负责人）只有公司管理员（接口角色值 superadmin）。
         团队可以没有负责人。guest 已经没有了。
 
-    ApplyRequest:
-      type: object
-      required: [displayName, email, policyVersion]
-      properties:
-        displayName: { type: string, minLength: 1, maxLength: 80, description: 真名，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符 }
-        email: { type: string, format: email, maxLength: 254, description: 能收信的邮箱，批准后设密码链接发到这里 }
-        locale: { type: string, enum: [zh-CN, en], description: 不填就是 zh-CN }
-        policyVersion: { type: string, description: 用户勾选同意的隐私说明版本 }
-
-    Application:
-      type: object
-      required: [id, displayName, email, locale, appliedAt]
-      properties:
-        id: { type: string, format: uuid }
-        displayName: { type: string, description: 申请人填的真名 }
-        email: { type: string, description: 批准后他用这个邮箱登录 }
-        locale: { type: string, enum: [zh-CN, en], description: 申请时选的语言，设密码邮件用这个语言 }
-        appliedAt: { type: string, format: date-time }
-
-    EditApplicationRequest:
-      type: object
-      properties:
-        displayName:
-          type: string
-          minLength: 1
-          maxLength: 80
-          description: 真名，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符；不填不改
-        email: { type: string, format: email, maxLength: 254, description: 不填不改 }
-
-    Approved:
-      type: object
-      required: [userId, mailSent]
-      properties:
-        userId: { type: string, format: uuid }
-        mailSent:
-          type: boolean
-          description: 设密码邮件发出去没有。false：发送失败或这个收件人发得太多（每小时 5 封），账号照样开通，稍后重发
-
     Employee:
       type: object
       required: [id, displayName, email, status, superadmin, passwordSet, lastSignInAt, createdAt, avatarUrl]
       properties:
         id: { type: string, format: uuid }
-        displayName: { type: string, description: 真名 }
+        displayName: { type: string, description: 显示名称 }
         email: { type: string, description: 也是他登录用的 }
         status: { type: string, enum: [active, disabled] }
         superadmin: { type: boolean, description: 是不是本公司的超级管理员 }
-        passwordSet: { type: boolean, description: 设过密码没有；false 表示批准后还没用设密码链接设密码（还登录不了） }
+        passwordSet: { type: boolean, description: 换成了自己的密码没有；false 表示还在用管理员发的临时密码（或者老账号从没设过密码） }
         lastSignInAt: { type: [string, "null"], format: date-time, description: 最后登录时间；null 表示还没登录过 }
         createdAt: { type: string, format: date-time }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         department: { $ref: "#/components/schemas/Department" }
-        jobTitle: { $ref: "#/components/schemas/JobTitle" }
         phone: { $ref: "#/components/schemas/Phone" }
 
     Department:
       type: [string, "null"]
       maxLength: 64
       description: 部门（管理员填），没填时为 null
-    JobTitle:
-      type: [string, "null"]
-      maxLength: 64
-      description: 职位（管理员填），没填时为 null
     Phone:
       type: [string, "null"]
       maxLength: 32
@@ -2960,10 +2858,9 @@ components:
 
     ProfileRequest:
       type: object
-      description: 管理员改资料卡。不填或空白是清空；部门、职位不能有控制字符
+      description: 管理员改资料卡。不填或空白是清空；部门不能有控制字符。职位已经去掉了，旧前端交上来的 jobTitle 不管
       properties:
         department: { type: [string, "null"], maxLength: 64 }
-        jobTitle: { type: [string, "null"], maxLength: 64 }
         phone: { type: [string, "null"], maxLength: 32, pattern: '^[0-9 +()\-]*$' }
 
     AvatarUrl:
@@ -2985,7 +2882,7 @@ components:
           type: string
           minLength: 1
           maxLength: 80
-          description: 真名，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符
+          description: 显示名称，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符
 
     SuperadminRequest:
       type: object
@@ -3000,9 +2897,15 @@ components:
         displayName:
           type: string
           maxLength: 80
-          description: 真名，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符
+          description: 显示名称，去掉前后空格后 1–80 字，不能有控制字符、分行符和文字方向控制符
         email: { type: string, format: email, maxLength: 254 }
         locale: { type: string, enum: [zh-CN, en], description: 邮件和界面语言，不填当 zh-CN }
+        phone:
+          type: string
+          maxLength: 32
+          pattern: '^[0-9 +()\-]*$'
+          description: 电话，可以不填；先去掉前后空格，规则同自己改
+        department: { type: string, maxLength: 64, description: 部门，可以不填；先去掉前后空格，不能有控制字符 }
 
     ChangeEmailRequest:
       type: object
@@ -3017,7 +2920,7 @@ components:
         employee: { $ref: "#/components/schemas/Employee" }
         mailSent:
           type: boolean
-          description: 邮件发出去没有（添加：设密码链接；改邮箱：新邮箱的设密码链接，或设过密码时给旧邮箱的通知）。false：发送失败或这个收件人发得太多（每小时 5 封），操作照样生效
+          description: 邮件发出去没有（添加：临时密码；改邮箱：给新邮箱的临时密码，或换过密码时给旧邮箱的通知）。false：发送失败或这个收件人发得太多（每小时 5 封），操作照样生效
 
     MailResult:
       type: object
@@ -3081,7 +2984,7 @@ components:
       type: object
       required: [displayName]
       properties:
-        displayName: { type: string, description: 链接主人的真名（页面上称呼他） }
+        displayName: { type: string, description: 链接主人的显示名称（页面上称呼他） }
 
     SetPasswordRequest:
       type: object
@@ -3092,7 +2995,7 @@ components:
 
     UpdateMeRequest:
       type: object
-      description: 不填的项不改。名字、部门、职位自己不能改，多给的 displayName、department、jobTitle 不管
+      description: 不填的项不改。名字、部门自己不能改，多给的 displayName、department（还有旧前端的 jobTitle）不管
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
@@ -3105,7 +3008,7 @@ components:
 
     Me:
       type: object
-      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, shareReadReceipts]
+      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, shareReadReceipts, mustChangePassword]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, description: 也是登录用的 }
@@ -3119,12 +3022,14 @@ components:
         role:
           type: string
           enum: [superadmin, employee]
-          description: superadmin 是管理员（只有这一种，能审批申请、管员工），其余是 employee
+          description: superadmin 是管理员（只有这一种，能添加和管理员工），其余是 employee
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         shareReadReceipts: { type: boolean, description: 是否发送已读回执（默认 true） }
         department: { $ref: "#/components/schemas/Department" }
-        jobTitle: { $ref: "#/components/schemas/JobTitle" }
         phone: { $ref: "#/components/schemas/Phone" }
+        mustChangePassword:
+          type: boolean
+          description: 还在用管理员发的临时密码。true 时前端先显示「设置你自己的密码」，服务器也只放行换密码这几个接口
 
     Team:
       type: object

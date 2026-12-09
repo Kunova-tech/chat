@@ -8,7 +8,6 @@ import app.chat.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -19,7 +18,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * 设密码链接（代替临时密码）：批准、管理员「发链接」、忘记密码都可能发；打开（check）不消耗，提交（set）才消耗，
+ * 设密码链接：没有密码的账号（老账号、启动时建的第一个管理员）点忘记密码时发；打开（check）不消耗，提交（set）才消耗，
  * 提交后直接登录、别的设备退出；72 小时有效，只能用一次，新发一个旧的作废；停用的账号用不了。
  * 数据库是所有测试共用的，大家都在 kunzz：每个用例用不重复的邮箱。
  */
@@ -31,14 +30,13 @@ class PasswordLinkTests extends IntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
-    /** 批准出来的新人：id、邮箱（也是登录用的）。 */
+    /** 还没有密码的人：id、邮箱（也是登录用的）。 */
     record Newcomer(UUID id, String email) {
     }
 
     @Test
-    void approvalMailsASetPasswordLink() {
-        var admin = superadmin();
-        var person = approved(admin, "Link Person");
+    void linkMailHasNoPassword() {
+        var person = withoutPassword("Link Person");
 
         assertThat(mail.to(person.email())).hasSize(1);
         var text = mail.last(person.email()).text();
@@ -50,7 +48,7 @@ class PasswordLinkTests extends IntegrationTest {
 
     @Test
     void checkDoesNotConsume() {
-        var person = approved(superadmin(), "Check Twice");
+        var person = withoutPassword("Check Twice");
         var token = mail.setPasswordToken(person.email());
 
         var first = client().post("/api/auth/password/set/check", Map.of("token", token));
@@ -64,7 +62,7 @@ class PasswordLinkTests extends IntegrationTest {
         var set = device.post("/api/auth/password/set", Map.of("token", token, "password", NEW_PASSWORD));
         assertThat(set.status()).as(set.body()).isEqualTo(200);
         assertThat(set.json().path("id").asString()).isEqualTo(person.id().toString());
-        assertThat(set.json().has("mustChangePassword")).isFalse();
+        assertThat(set.json().path("mustChangePassword").asBoolean()).isFalse();
         assertThat(device.get("/api/me").status()).isEqualTo(200);
         assertThat(login(client(), person.email(), NEW_PASSWORD).status()).isEqualTo(200);
     }
@@ -87,7 +85,7 @@ class PasswordLinkTests extends IntegrationTest {
 
     @Test
     void linkWorksOnce() {
-        var person = approved(superadmin(), "Only Once");
+        var person = withoutPassword("Only Once");
         var token = mail.setPasswordToken(person.email());
 
         var first = client().post("/api/auth/password/set", Map.of("token", token, "password", NEW_PASSWORD));
@@ -103,7 +101,7 @@ class PasswordLinkTests extends IntegrationTest {
 
     @Test
     void expiredLinkIs410() {
-        var person = approved(superadmin(), "Too Late");
+        var person = withoutPassword("Too Late");
         var token = mail.setPasswordToken(person.email());
         jdbc.sql("UPDATE user_tokens SET expires_at = now() - interval '1 minute' WHERE token_hash = :h")
             .param("h", Tokens.sha256(token)).update();
@@ -121,7 +119,7 @@ class PasswordLinkTests extends IntegrationTest {
     @Test
     void disabledAccountLinkIs410() {
         var admin = superadmin();
-        var person = approved(admin, "Stopped Early");
+        var person = withoutPassword("Stopped Early");
         var token = mail.setPasswordToken(person.email());
         assertThat(admin.post("/api/admin/employees/" + person.id() + "/disable", null).status()).isEqualTo(204);
 
@@ -159,18 +157,13 @@ class PasswordLinkTests extends IntegrationTest {
 
     @Test
     void newLinkVoidsOld() {
-        var admin = superadmin();
-        var person = approved(admin, "Two Links");
-        mail.clear();
-
-        var first = admin.post("/api/admin/employees/" + person.id() + "/send-password-link", null);
+        var person = withoutPassword("Two Links");
         var oldToken = mail.setPasswordToken(person.email());
-        var second = admin.post("/api/admin/employees/" + person.id() + "/send-password-link", null);
+
+        var second = client().post("/api/auth/password/forgot", Map.of("email", person.email()));
         var newToken = mail.setPasswordToken(person.email());
 
-        assertThat(first.status()).as(first.body()).isEqualTo(200);
-        assertThat(first.json().path("mailSent").asBoolean()).isTrue();
-        assertThat(second.json().path("mailSent").asBoolean()).isTrue();
+        assertThat(second.status()).as(second.body()).isEqualTo(202);
         assertThat(newToken).isNotEqualTo(oldToken);
         var old = client().post("/api/auth/password/set/check", Map.of("token", oldToken));
         assertThat(old.status()).isEqualTo(410);
@@ -182,7 +175,7 @@ class PasswordLinkTests extends IntegrationTest {
     /** 密码至少 6 个字符，要有大写和小写字母；不符合的 400，链接也没被用掉。 */
     @Test
     void weakPasswordIs400() {
-        var person = approved(superadmin(), "Short Password");
+        var person = withoutPassword("Short Password");
         var token = mail.setPasswordToken(person.email());
 
         var shortOne = client().post("/api/auth/password/set", Map.of("token", token, "password", "Abcde"));
@@ -200,10 +193,10 @@ class PasswordLinkTests extends IntegrationTest {
         assertThat(ok.status()).as(ok.body()).isEqualTo(200);
     }
 
-    /** 批准时的链接过期了：自己填邮箱点忘记密码，就能补一封设密码链接。 */
+    /** 没有密码的账号自己填邮箱点忘记密码，就能收到一封 72 小时的设密码链接。 */
     @Test
     void forgotPasswordForAccountWithoutPassword() {
-        var person = approved(superadmin(), "No Password Yet");
+        var person = withoutPassword("No Password Yet");
         mail.clear();
 
         var forgot = client().post("/api/auth/password/forgot", Map.of("email", person.email()));
@@ -236,7 +229,7 @@ class PasswordLinkTests extends IntegrationTest {
 
     @Test
     void tokenNotLogged(CapturedOutput output) {
-        var person = approved(superadmin(), "Quiet Logs");
+        var person = withoutPassword("Quiet Logs");
         var token = mail.setPasswordToken(person.email());
 
         client().post("/api/auth/password/set/check", Map.of("token", token));
@@ -262,8 +255,7 @@ class PasswordLinkTests extends IntegrationTest {
     /** 成功打开、成功提交不占每个 IP 每小时 30 次失败的名额：很多人从同一个出口 IP 设密码也不会互相挤掉。 */
     @Test
     void successfulChecksAndSetsDoNotUseUpTheLimit() {
-        var admin = superadmin();
-        var person = approved(admin, "Many Opens");
+        var person = withoutPassword("Many Opens");
         var token = mail.setPasswordToken(person.email());
         var device = client();
         for (int i = 0; i < 35; i++) {
@@ -275,7 +267,7 @@ class PasswordLinkTests extends IntegrationTest {
 
         // 再来几个人，同一个 IP，每人开一次、提交一次，都不受影响
         for (int i = 0; i < 12; i++) {
-            var other = approved(admin, "Same Office " + i);
+            var other = withoutPassword("Same Office " + i);
             var otherToken = mail.setPasswordToken(other.email());
             assertThat(device.post("/api/auth/password/set/check", Map.of("token", otherToken)).status()).isEqualTo(200);
             var otherSet = client().post("/api/auth/password/set", Map.of("token", otherToken, "password", NEW_PASSWORD));
@@ -309,26 +301,13 @@ class PasswordLinkTests extends IntegrationTest {
         return signedIn(email);
     }
 
-    /** 申请、批准，返回新人。批准邮件里是设密码链接。 */
-    private Newcomer approved(ApiClient admin, String displayName) {
+    /** 能用、还没有密码的账号，点了忘记密码：邮件里是设密码链接。 */
+    private Newcomer withoutPassword(String displayName) {
         var email = uniqueEmail("new");
-        var body = new HashMap<String, Object>();
-        body.put("displayName", displayName);
-        body.put("email", email);
-        body.put("locale", "zh-CN");
-        body.put("policyVersion", policyVersion);
-        var applied = client().post("/api/applications", body);
-        assertThat(applied.status()).as(applied.body()).isEqualTo(202);
-        String id = null;
-        for (var item : admin.get("/api/admin/applications").json()) {
-            if (item.path("email").asString().equals(email)) {
-                id = item.path("id").asString();
-            }
-        }
-        assertThat(id).as("application of %s", email).isNotNull();
-        var res = admin.post("/api/admin/applications/" + id + "/approve", null);
-        assertThat(res.status()).as(res.body()).isEqualTo(200);
-        return new Newcomer(UUID.fromString(id), email);
+        var id = accounts.withoutPassword(email, displayName);
+        var forgot = client().post("/api/auth/password/forgot", Map.of("email", email));
+        assertThat(forgot.status()).as(forgot.body()).isEqualTo(202);
+        return new Newcomer(id, email);
     }
 
     /** 直接在库里给这个人发一个设密码链接（和 UserTokenRepository.issue 一样只存哈希），返回明文。 */

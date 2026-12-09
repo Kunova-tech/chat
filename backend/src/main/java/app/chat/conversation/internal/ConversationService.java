@@ -11,6 +11,7 @@ import app.chat.conversation.internal.ConversationDtos.PinnedMessage;
 import app.chat.conversation.internal.ConversationDtos.SystemEvent;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.identity.UserDirectory;
+import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -452,6 +454,21 @@ class ConversationService implements ChannelPosting {
                         SystemEvent.member("group_owner_changed", next)));
                 }
                 pushGroup(conversationId);
+            }
+        }
+    }
+
+    /**
+     * 管理员删除了这个员工：和他自己退群一样移出每个小群（群主自动转给别人，群里留提示）。
+     * 频道由团队模块的 MemberRemoved 收拾；私聊留着，对方还看得到以前的消息。
+     */
+    @EventListener
+    void on(UserDeleted event) {
+        var userId = event.userId();
+        for (var conversationId : conversations.conversationIdsOf(userId)) {
+            var row = conversations.find(conversationId, userId).orElse(null);
+            if (row != null && row.member() && row.isGroup() && !row.isTopic()) {
+                leave(conversationId, userId);
             }
         }
     }

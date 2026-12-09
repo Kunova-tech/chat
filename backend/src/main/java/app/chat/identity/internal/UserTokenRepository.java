@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 邮箱验证、重设密码、设密码（批准或管理员发的链接）的一次性令牌。只存哈希。 */
+/** 邮箱验证、重设密码、设密码（老账号、第一个管理员）的一次性令牌。只存哈希。 */
 @Repository
 class UserTokenRepository {
 

@@ -554,3 +554,11 @@ export const InfoIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M12 11v5.5M12 7.6v.1" />
   </svg>
 )
+
+/** 电源：开机自动启动 */
+export const PowerIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 3.5v8" />
+    <path d="M7.2 6.6a7 7 0 1 0 9.6 0" />
+  </svg>
+)

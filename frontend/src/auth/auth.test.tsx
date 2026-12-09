@@ -65,11 +65,26 @@ describe('sign in', () => {
     expect(screen.queryByRole('link', { name: '注册' })).not.toBeInTheDocument()
   })
 
-  it('has an apply-for-an-account link to the apply page', async () => {
+  it('says the admin opens accounts, with no apply link', async () => {
     renderAt('/login', anonymous)
 
-    expect(await screen.findByText(/还没有账号？/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '申请账号' })).toHaveAttribute('href', '/join')
+    expect(await screen.findByText(/还没有账号？请管理员给你开通/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '申请账号' })).not.toBeInTheDocument()
+  })
+
+  it('says when the temporary password has expired', async () => {
+    renderAt('/login', (url, init) => {
+      if (url === '/api/auth/login' && init?.method === 'POST') {
+        return { status: 401, body: { code: 'temp_password_expired' } }
+      }
+      return anonymous(url)
+    })
+
+    fireEvent.change(await screen.findByLabelText('邮箱'), { target: { value: 'new@kunzz.example' } })
+    fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'Temp1234ab' } })
+    fireEvent.click(screen.getByRole('button', { name: '登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('临时密码已经过期了，请管理员重新发一个。')
   })
 
   it('drops the previous person’s cached data when someone else signs in', async () => {
@@ -344,92 +359,69 @@ describe('set-password link', () => {
   })
 })
 
-describe('apply for an account', () => {
+describe('temporary password', () => {
   beforeEach(() => i18n.changeLanguage('zh'))
   afterEach(() => vi.unstubAllGlobals())
 
-  async function fill() {
-    fireEvent.change(await screen.findByLabelText('真名'), { target: { value: '  Hong Ming Soon ' } })
-    fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'hms@example.com' } })
-  }
-
-  it('apply without company', async () => {
-    const { fetchMock } = renderAt('/join', (url, init) => {
-      if (url === '/api/applications' && init?.method === 'POST') return { status: 202 }
-      return anonymous(url)
-    })
-
-    await fill()
-    expect(screen.queryByLabelText('公司 ID')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('密码')).not.toBeInTheDocument()
-    const button = screen.getByRole('button', { name: '提交申请' })
-    expect(button).toBeDisabled()
-    await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled())
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(button)
-
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([url]) => url === '/api/applications')
-      expect(JSON.parse(call![1]!.body as string)).toEqual({
-        displayName: 'Hong Ming Soon',
-        email: 'hms@example.com',
-        locale: 'zh-CN',
-        policyVersion: '2026-12-01',
-      })
-    })
-    expect(await screen.findByText('已提交，审核通过后会把设置密码的链接发到 hms@example.com')).toBeInTheDocument()
-    expect(screen.queryByLabelText('邮箱')).not.toBeInTheDocument()
+  it.each(['/join', '/join/kunzz'])('the old apply link %s goes to the login page', async (path) => {
+    const { router } = renderAt(path, anonymous)
+    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
   })
 
-  it('the old company link goes to the apply page', async () => {
-    const { router } = renderAt('/join/kunzz', anonymous)
-
-    expect(await screen.findByLabelText('真名')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/join')
-  })
-
-  it('says when the person already has a pending application', async () => {
-    renderAt('/join', (url, init) => {
-      if (url === '/api/applications' && init?.method === 'POST') return { status: 409, body: { code: 'application_pending' } }
-      return anonymous(url)
-    })
-
-    await fill()
-    await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled())
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '提交申请' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('这个邮箱已经提交过申请')
-  })
-
-  it('asks to tick again when the privacy notice changed', async () => {
-    let version = '2026-12-01'
-    renderAt('/join', (url, init) => {
-      if (url === '/api/privacy/policy') return { status: 200, body: { version } }
-      if (url === '/api/applications' && init?.method === 'POST') {
-        version = '2026-12-09'
-        return { status: 409, body: { code: 'policy_outdated' } }
+  it('someone on a temporary password must choose their own first, then agrees to the privacy notice', async () => {
+    let current = me({ mustChangePassword: true, policyAccepted: false })
+    const { fetchMock, router } = renderAt('/chat', (url, init) => {
+      if (url === '/api/me') return { status: 200, body: current }
+      if (url === '/api/me/password/initial' && init?.method === 'POST') {
+        current = me({ mustChangePassword: false, policyAccepted: false })
+        return { status: 204 }
       }
       return anonymous(url)
     })
 
-    await fill()
-    await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled())
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '提交申请' }))
+    expect(await screen.findByRole('heading', { name: '设置你自己的密码' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/change-password')
+    expect(router.state.location.search).toBe('?next=%2Fchat')
+    const save = screen.getByRole('button', { name: '保存密码' })
+    fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'my-own-password' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'my-own-password' } })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('新密码'), { target: { value: 'My-own-password' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'My-own-password' } })
+    fireEvent.click(save)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('隐私说明刚更新过')
-    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked())
-    expect(screen.getByRole('button', { name: '提交申请' })).toBeDisabled()
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => url === '/api/me/password/initial')
+      expect(JSON.parse(call![1]!.body as string)).toEqual({ newPassword: 'My-own-password' })
+    })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/consent'))
   })
 
-  it('goes from the login page to the apply page', async () => {
-    const { router } = renderAt('/login', anonymous)
+  it('shows the server’s reason when the new password is the temporary one', async () => {
+    renderAt('/change-password', (url, init) => {
+      if (url === '/api/me') return { status: 200, body: me({ mustChangePassword: true }) }
+      if (url === '/api/me/password/initial' && init?.method === 'POST') {
+        return { status: 400, body: { code: 'same_as_temporary' } }
+      }
+      return anonymous(url)
+    })
 
-    fireEvent.click(await screen.findByRole('link', { name: '申请账号' }))
+    fireEvent.change(await screen.findByLabelText('新密码'), { target: { value: 'Temp1234ab' } })
+    fireEvent.change(screen.getByLabelText('再输一次新密码'), { target: { value: 'Temp1234ab' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存密码' }))
 
-    expect(await screen.findByLabelText('真名')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/join')
+    expect(await screen.findByRole('alert')).toHaveTextContent('新密码不能和临时密码一样。')
+  })
+
+  it('people who already chose their password skip the page', async () => {
+    const { router } = renderAt('/change-password', (url) => {
+      if (url === '/api/me') return { status: 200, body: me() }
+      if (url === '/api/teams' || url.startsWith('/api/conversations')) return { status: 200, body: [] }
+      return anonymous(url)
+    })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
   })
 })
 

@@ -7,6 +7,7 @@ import app.chat.identity.internal.UserTokenRepository.Purpose;
 import app.chat.shared.mail.Mailer;
 import app.chat.shared.web.ApiException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 登录、找回密码、改密码、个人资料。新人申请见 ApplicationService。
+ * 登录、找回密码、改密码（含用临时密码登录后第一次换密码）、个人资料。新人由管理员添加（AdminService）。
  * 所有人都在 kunzz，用邮箱登录（以前的「用户名@公司ID」不能用了，别的公司的人也登录不了）。
  * 对外不暴露「这个邮箱有没有账号、账号是什么状态」：找不到、停用、等审核、被拒、没设密码、公司停用，
  * 登录都只说邮箱或密码不对，忘记密码都给一样的 202。
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountService {
 
     static final Duration RESET_TTL = Duration.ofHours(1);
-    /** 设密码链接的有效期（批准、管理员发链接、没设过密码的人点忘记密码）。 */
+    /** 设密码链接的有效期（没设过密码的人点忘记密码、启动时建的第一个管理员）。 */
     static final Duration SETUP_TTL = Duration.ofHours(72);
 
     private final UserRepository users;
@@ -70,6 +71,7 @@ class AccountService {
     /**
      * 密码对、账号能用就记下登录时间、返回用户，不然一律抛 invalid_credentials。
      * 等审核、被拒、停用、公司停用的账号（还有没设密码的）也只说密码不对，不透露账号状态。
+     * 密码对、但临时密码已经过期：401 temp_password_expired（密码对了才说，所以不算猜密码失败），请管理员重发。
      */
     UserRow checkLogin(String rawEmail, String password) {
         var account = findByEmail(rawEmail);
@@ -79,13 +81,16 @@ class AccountService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Email or password is wrong");
         }
         var user = account.get().user();
+        if (tempPasswordExpired(user)) {
+            throw tempPasswordExpiredError();
+        }
         users.touchSignIn(user.id());
         return user;
     }
 
     /**
      * 按和登录一样的规则找账号，发链接：设过密码的发重设密码链接（1 小时），
-     * 没设过密码的（批准时的链接过期了、邮件没收到）发设密码链接（72 小时），不用找管理员。
+     * 没设过密码的（老账号、第一个管理员）发设密码链接（72 小时），不用找管理员。
      * 找不到、不能用的账号（等审核、被拒、停用、公司停用）什么也不做，照样 202，看不出账号状态。
      */
     @Transactional
@@ -111,7 +116,7 @@ class AccountService {
     }
 
     /**
-     * 用设密码链接设密码，返回用户（调用方接着让他登录）。链接这时才用掉；账号已经停用（批准后、设密码前被停用）
+     * 用设密码链接设密码，返回用户（调用方接着让他登录）。链接这时才用掉；账号已经停用（发链接后、设密码前被停用）
      * 也是 410 token_invalid，不会把停用的人登录进去。设好以后不再要求改密码（setOwnPassword），记下登录时间。
      * 出错时事务回滚，链接没被用掉。
      */
@@ -151,7 +156,46 @@ class AccountService {
         if (user.passwordHash() == null || !encoder.matches(currentPassword, user.passwordHash())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "wrong_password", "Current password is wrong");
         }
-        users.updatePassword(userId, encoder.encode(newPassword));
+        users.setOwnPassword(userId, encoder.encode(newPassword));
+    }
+
+    /**
+     * 用临时密码登录以后第一次设自己的密码。
+     * - 已经不在必须改密码的状态（包括同时来的另一个请求刚改完）：409 password_already_set。
+     * - 临时密码已经过期（会话是过期前开的，能开 30 天）：401 temp_password_expired，和登录一样，请管理员重发。
+     * - 新密码就是临时密码：400 same_as_temporary，不然邮件里的临时密码就一直能用了。
+     */
+    @Transactional
+    void setInitialPassword(UUID userId, String newPassword) {
+        var user = users.findById(userId).orElseThrow();
+        if (!user.mustChangePassword()) {
+            throw passwordAlreadySet();
+        }
+        if (tempPasswordExpired(user)) {
+            throw tempPasswordExpiredError();
+        }
+        if (user.passwordHash() != null && encoder.matches(newPassword, user.passwordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "same_as_temporary",
+                "New password must be different from the temporary one");
+        }
+        if (!users.replaceTempPassword(userId, encoder.encode(newPassword))) {
+            throw passwordAlreadySet();
+        }
+    }
+
+    /** 还在用临时密码，而且已经过了期限。 */
+    private static boolean tempPasswordExpired(UserRow user) {
+        return user.mustChangePassword()
+            && (user.tempPasswordExpiresAt() == null || !user.tempPasswordExpiresAt().isAfter(Instant.now()));
+    }
+
+    private static ApiException tempPasswordExpiredError() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "temp_password_expired",
+            "Temporary password has expired, ask your admin to send a new one");
+    }
+
+    static ApiException passwordAlreadySet() {
+        return new ApiException(HttpStatus.CONFLICT, "password_already_set", "Password has already been set");
     }
 
     @Transactional
@@ -164,7 +208,7 @@ class AccountService {
 
     /**
      * 改自己的语言、深浅色、已读回执开关和电话（不填的不改，电话传空字符串是清空）。
-     * 名字、部门、职位自己不能改，只有管理员能改（AdminService）。电话变了同事也收到 user.updated。
+     * 名字、部门自己不能改，只有管理员能改（AdminService）。电话变了同事也收到 user.updated。
      */
     @Transactional
     Me updatePreferences(UUID userId, String locale, String theme, Boolean shareReadReceipts, String phone) {
@@ -196,7 +240,7 @@ class AccountService {
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
-            user.shareReadReceipts(), user.department(), user.jobTitle(), user.phone());
+            user.shareReadReceipts(), user.department(), user.phone(), user.mustChangePassword());
     }
 
     /** 找到的账号和它的公司。 */

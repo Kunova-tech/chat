@@ -39,12 +39,14 @@ const KNOWN = new Set([
   'invalid_subscription',
   'aborted',
   'not_found',
-  'application_not_found',
   'employee_not_found',
   'email_taken',
   'cannot_target_self',
   'employee_disabled',
-  'application_pending',
+  'temp_password_expired',
+  'same_as_temporary',
+  'password_already_set',
+  'password_change_required',
   'last_superadmin',
   'calls_unavailable',
   'event_not_found',
@@ -70,15 +72,14 @@ export function fieldError(error: unknown, field: string, t: TFunction): string 
   if (!(error instanceof ApiError)) return undefined
   const code = error.fields[field]
   if (!code) return undefined
-  if (field === 'password' && code === 'length') return t('errors.field.password_short')
-  if (field === 'password' && code === 'invalid') return t('errors.field.password_case')
+  if ((field === 'password' || field === 'newPassword') && code === 'length') return t('errors.field.password_short')
+  if ((field === 'password' || field === 'newPassword') && code === 'invalid') return t('errors.field.password_case')
   return t(`errors.field.${code}`, { defaultValue: t('errors.unknown') })
 }
 
-/** 管理员填的邮箱和别人冲突（409）：说清楚是已经是员工，还是正在申请里。别的错误返回 undefined */
+/** 管理员填的邮箱已经是员工了（409 email_taken）：显示在邮箱框下面。别的错误返回 undefined */
 export function emailConflict(error: unknown, t: TFunction): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 409) return undefined
   if (error.code === 'email_taken') return t('admin.emailTaken')
-  if (error.code === 'application_pending') return t('admin.emailPending')
   return undefined
 }

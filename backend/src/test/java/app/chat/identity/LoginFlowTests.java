@@ -44,7 +44,7 @@ class LoginFlowTests extends IntegrationTest {
         assertThat(me.path("email").asString()).isEqualTo(email);
         assertThat(me.has("username")).isFalse();
         assertThat(me.has("companyCode")).isFalse();
-        assertThat(me.has("mustChangePassword")).isFalse();
+        assertThat(me.path("mustChangePassword").asBoolean()).isFalse();
         assertThat(me.path("companyName").asString()).isEqualTo(TestAccounts.KUNZZ_NAME);
         assertThat(me.path("role").asString()).isEqualTo("employee");
         // 登录接口直接返回的也是同一份
@@ -98,7 +98,7 @@ class LoginFlowTests extends IntegrationTest {
     void pendingRejectedDisabledAndNoPasswordAllGet401() {
         var hash = encoder.encode(PASSWORD);
         var pending = uniqueEmail("pending");
-        assertThat(apply(pending).status()).isEqualTo(202);
+        accounts.pending(pending, "Applicant");
         jdbc.sql("UPDATE users SET password_hash = :h WHERE email = :e AND status = 'pending'")
             .param("h", hash).param("e", pending).update();
         var rejected = uniqueEmail("rejected");
@@ -206,7 +206,7 @@ class LoginFlowTests extends IntegrationTest {
         var elsewhere = uniqueEmail("elsewhere");
         accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), elsewhere, "Elsewhere");
         var pending = uniqueEmail("pending");
-        assertThat(apply(pending).status()).isEqualTo(202);
+        accounts.pending(pending, "Applicant");
 
         // 停用的就算还没设过密码，也不发设密码链接，回答和找不到一样，免得看出账号状态
         assertThat(forgot(disabled).status()).isEqualTo(202);
@@ -298,11 +298,6 @@ class LoginFlowTests extends IntegrationTest {
 
     private ApiClient.Response forgot(String email) {
         return client().post("/api/auth/password/forgot", Map.of("email", email));
-    }
-
-    private ApiClient.Response apply(String email) {
-        return client().post("/api/applications", Map.of(
-            "displayName", "Applicant", "email", email, "locale", "en", "policyVersion", policyVersion));
     }
 
     /** 有没有记下最后登录时间。 */

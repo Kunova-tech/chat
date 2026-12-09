@@ -14,7 +14,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
-  - identity：账号、申请、管理后台、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
+  - identity：账号、管理后台（添加员工、临时密码）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
     calendar：日历事件、邀请回复、提醒（ADR-0023），每人的时区和工作时间、资料卡上的空闲忙碌（`AvailabilityService`，表 `calendar_settings`）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
@@ -25,7 +25,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、settings、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  设置 `/settings/notifications`、`/settings/quiet`、`/settings/about`（`settings/SettingsPage.tsx`，通知、免打扰、版本，不在个人资料里；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
+  设置 `/settings/profile`、`/settings/notifications`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点左下角头像进来，三个分页：个人资料 `profile/ProfilePage.tsx` 里有深浅色、语言（退出登录在左边栏头像上面），通知里带免打扰，关于 `settings/AboutSettings.tsx` 是版本和下载 Windows 版；管理后台在左边栏日历下面；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
@@ -67,7 +67,7 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 - localStorage 和 Cookie 按地址分开：localhost、127.0.0.1、局域网 IP 是三个互不相干的登录。
 - 页面显示「连不上服务器」，或者已登录的浏览器一直转圈、没登录的却正常：多半是 Docker Desktop 停了（Postgres、Redis 在里面）。
   `docker info` 看一下，开 Docker Desktop 后 `docker compose -f deploy/compose.dev.yml up -d`，Redis 回来后后端要几秒才重新连上。
-- 邮件限流：申请和邮件共用每个 IP 每小时 30 次。每次 e2e 申请 12 次，一小时最多约 2 次；申请返回 429 时清 Redis 里的 `chat:limit:mail:*`。设密码链接打不开的次数也按 IP 限（每小时失败 30 次，成功不算），429 时清 `chat:limit:link:ip:*`；
+- 邮件限流：忘记密码按 IP 每小时 30 次；管理员添加员工、重发临时密码的邮件只按收件人算（每小时 5 封），e2e 每个新账号一封。返回 429 时清 Redis 里的 `chat:limit:mail:*`。设密码链接打不开的次数也按 IP 限（每小时失败 30 次，成功不算），429 时清 `chat:limit:link:ip:*`；
   开发时经 Vite 代理，所有客户端在后端看来都是 `::1`，共用一个桶。
 - e2e 里建团队走 `frontend/e2e/helpers.ts` 的 `adminCreatesTeam(request, 名字, 成员 id, 负责人 id)`（管理员接口，没有邀请链接了），
   `newEmployee` 返回的 `id` 就是成员 id；找同事聊天用 `startChatThroughUi`（点「新聊天」按邮箱选人）。
@@ -88,14 +88,15 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 - 用 Python 改文件时，Windows 上 `open(p, 'w')` 会把换行写成 CRLF；有的文件本来就是 CRLF，按 `\n` 找不到原文。
   用 `newline=''` 读写，或者直接用 Edit 工具。
 - 开发库 2026-12-04 按用户要求清空过，种子账号陈晨、王芳已经不存在。用户没要求时不要跑 `deploy/dev/seed-accounts.mjs`
-  （空库上跑会重新建这两个账号）。以后他们回来了，测试时也不要用他们发消息、改设置：那是用户自己的测试数据。要发消息就让 e2e 申请新账号。
+  （空库上跑会重新建这两个账号）。以后他们回来了，测试时也不要用他们发消息、改设置：那是用户自己的测试数据。要发消息就让 e2e 新建账号（`newEmployee`）。
   清库前的备份在 `backend/data/backups/`（已被 .gitignore），清库步骤见 `docs/runbook.md`「清空开发数据」。
 - 公司和账号（ADR-0018，取代 ADR-0017 的多公司部分）：只有一家公司 kunzz，邮箱加密码登录，没有公司 ID 和用户名；
-  新人在 `/join` 申请（老的 `/join/<码>` 跳过来）、管理员批准，或管理员直接添加；两种都发设密码链接（72 小时、只能用一次，打开不算用掉，
-  提交才算），设好直接登录，没有临时密码。管理员只有一种（接口角色值还叫 `superadmin`），没有 `/platform`。开发邮件进 Mailpit，
-  e2e 从那里读设密码链接。后端第一次启动自动建 kunzz 里的管理员 `admin@chat.test`，
+  新人不能自己申请（ADR-0024，`/join` 跳登录页）：管理员在员工页添加（显示名称、邮箱、电话、部门），邮件里是临时密码（72 小时），
+  用它登录的会话被 `PasswordChangeGate` 挡着，先在 `/change-password` 换成自己的密码（`POST /api/me/password/initial`）。
+  设密码链接（72 小时、只能用一次，打开不算用掉，提交才算）只给没有密码的老账号和第一个管理员。管理员只有一种（接口角色值还叫 `superadmin`），没有 `/platform`。开发邮件进 Mailpit，
+  e2e 从那里读临时密码（`tempPasswordFromMail`）。后端第一次启动自动建 kunzz 里的管理员 `admin@chat.test`，
   密码在 `backend/data/dev-admin.properties`（删了重启会重新生成，不要写进任何地方）；e2e 和种子脚本靠它登录。
-  `companies`、`company_id`、`username`、`platform_admin`、`must_change_password`、`temp_password_expires_at` 还在库里但不用了，不要再用它们。
+  `companies`、`company_id`、`username`、`platform_admin`、`users.job_title`（职位已去掉）还在库里但不用了，不要再用它们（`must_change_password`、`temp_password_expires_at` 又用起来了，临时密码用）。
   e2e 的新人都在 kunzz 里，每次跑会留下几个 e2e 的账号。开发库里旧的 `dev` 公司账号登录不了（只认 kunzz），是测试数据，不用管。
   正式环境要设 `PLATFORM_ADMIN_EMAIL`、`PLATFORM_ADMIN_NAME`（只在没有管理员时用，也是全员被锁在外面时的恢复办法）和 `prod` 配置，发信 SMTP 见 `docs/runbook.md`。
 - 冲刺 5 之后桌面版的 `npm run dist` 第一次会从 GitHub 下载 NSIS 等打包工具（已经下载过，在 electron-builder 的缓存里）。
@@ -126,5 +127,6 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 ## 和用户合作
 
 - 用户说中文，回复用中文。
+- 出桌面版或安卓安装包时，先按 `docs/runbook.md`「安装包的版本号怎么定」看这次改动加哪一段（大版本.功能.修复），把建议的版本号和理由告诉用户再改。
 - 只在用户要求时提交；提交信息结尾加 `Co-Authored-By`。不要提交 `.vscode/settings.json`（用户自己的编辑器设置）。
 - 种子账号的密码在 `deploy/dev/seed-accounts.mjs` 顶部，dev 管理员的密码在 `backend/data/dev-admin.properties`，回复里都不要写出来，指向这些文件。

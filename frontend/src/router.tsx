@@ -10,8 +10,8 @@ import { ChatsPage } from './chat/ChatsPage'
 import { ConversationPage } from './chat/ConversationPage'
 import { ChannelInfoPage } from './chat/ChannelInfoPage'
 import { GroupInfoPage } from './chat/GroupInfoPage'
-import { ApplyPage } from './auth/ApplyPage'
 import { ConsentPage } from './auth/ConsentPage'
+import { FirstPasswordPage } from './auth/FirstPasswordPage'
 import { ForgotPasswordPage } from './auth/ForgotPasswordPage'
 import { LoginPage } from './auth/LoginPage'
 import { PrivacyPage } from './auth/PrivacyPage'
@@ -22,8 +22,7 @@ import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
 import { TeamsPage } from './teams/TeamsPage'
 import { MorePage } from './app/mobile/MorePage'
-import { SettingsPage } from './settings/SettingsPage'
-import { ProfilePage } from './profile/ProfilePage'
+import { OldProfileRedirect, SettingsPage } from './settings/SettingsPage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
 import { SharePage } from './native/SharePage'
 
@@ -33,14 +32,16 @@ export const routes: RouteObject[] = [
     element: <RootLayout />,
     children: [
       { path: '/login', element: <GuestOnly><LoginPage /></GuestOnly> },
-      { path: '/join', element: <GuestOnly><ApplyPage /></GuestOnly> },
-      { path: '/join/:code', element: <Navigate to="/join" replace /> },
+      // 以前的申请页：新人不能自己申请了（管理员添加），老链接去登录页
+      { path: '/join', element: <Navigate to="/login" replace /> },
+      { path: '/join/:code', element: <Navigate to="/login" replace /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       // 团队邀请链接已经没有了（团队由管理员管），旧链接打开时去首页
       { path: '/invite/:token', element: <Navigate to="/" replace /> },
       { path: '/consent', element: <RequireAuth><ConsentPage /></RequireAuth> },
+      { path: '/change-password', element: <RequireAuth><FirstPasswordPage /></RequireAuth> },
       { path: '/set-password', element: <SetPasswordPage /> },
       { path: '/', element: <RequireAuth><HomeRedirect /></RequireAuth> },
       {
@@ -58,12 +59,15 @@ export const routes: RouteObject[] = [
           { path: '/teams', element: <TeamsPage /> },
           { path: '/calendar', element: <CalendarPage /> },
           { path: '/more', element: <MorePage /> },
-          // 设置：通知、免打扰、关于各一页（电脑和手机都是），/settings 打开通知
-          { path: '/settings', element: <Navigate to="/settings/notifications" replace /> },
+          // 设置：点头像进来，三个分页「个人资料｜通知｜关于」（免打扰在通知里）
+          { path: '/settings', element: <Navigate to="/settings/profile" replace /> },
+          { path: '/settings/profile', element: <SettingsPage part="profile" /> },
           { path: '/settings/notifications', element: <SettingsPage part="notifications" /> },
-          { path: '/settings/quiet', element: <SettingsPage part="quiet" /> },
           { path: '/settings/about', element: <SettingsPage part="about" /> },
-          { path: '/profile', element: <ProfilePage /> },
+          // 以前的地址
+          { path: '/settings/quiet', element: <Navigate to="/settings/notifications" replace /> },
+          { path: '/about', element: <Navigate to="/settings/about" replace /> },
+          { path: '/profile', element: <OldProfileRedirect /> },
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },

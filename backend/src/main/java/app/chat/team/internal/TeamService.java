@@ -2,6 +2,7 @@ package app.chat.team.internal;
 
 import app.chat.identity.AdminAuditLog;
 import app.chat.identity.UserDirectory;
+import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
@@ -24,6 +25,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -204,6 +206,24 @@ class TeamService implements TeamRoster {
         requireActive(wanted);
         teams.lock(teamId);
         join(teamId, actorId, wanted, Role.MEMBER, false);
+    }
+
+    /** 管理员删除了这个员工：移出他所在的每个团队，和管理员移人一样记操作记录、发 MemberRemoved（频道由会话模块收拾）。 */
+    @EventListener
+    void on(UserDeleted event) {
+        for (var team : teams.findForUser(event.userId())) {
+            removeDeleted(team.id(), event.actorId(), event.userId());
+        }
+    }
+
+    private void removeDeleted(UUID teamId, UUID actorId, UUID userId) {
+        teams.lock(teamId);
+        if (teams.roleOf(teamId, userId).isEmpty()) {
+            return;
+        }
+        teams.removeMember(teamId, userId);
+        audit.recordTeamAction(actorId, teamId, userId, "team_remove_member");
+        events.publishEvent(new MemberRemoved(teamId, userId));
     }
 
     /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */

@@ -62,9 +62,7 @@ export function LoginPage() {
           {t('auth.login.submit')}
         </Button>
       </form>
-      <p className="panel-switch">
-        {t('auth.login.noAccount')} <Link to="/join">{t('auth.login.apply')}</Link>
-      </p>
+      <p className="panel-switch">{t('auth.login.noAccount')}</p>
     </AuthLayout>
   )
 }

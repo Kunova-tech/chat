@@ -91,10 +91,14 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
   const teamsUnread = Object.values(unread.teams).reduce((sum, n) => sum + n, 0)
+  // 「团队」：管理员一直有；员工要被加进团队才有
+  const admin = useMe().data?.role === 'superadmin'
   const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
     { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <BellIcon /> },
     { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
-    { tab: 'teams', to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> },
+    ...(admin || teams.length > 0
+      ? [{ tab: 'teams' as const, to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> }]
+      : []),
     { tab: 'calendar', to: '/calendar', label: t('mobile.tabs.calendar'), count: 0, icon: <CalendarIcon /> },
     { tab: 'more', to: '/more', label: t('mobile.tabs.more'), count: 0, icon: <MoreIcon /> },
   ]

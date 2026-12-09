@@ -47,6 +47,36 @@ public class TestAccounts {
         return insertActive(company(companyCode), email, displayName);
     }
 
+    /** kunzz 里能用、但还没有密码的账号（老账号那样），没同意隐私说明。点忘记密码会收到设密码链接。 */
+    public UUID withoutPassword(String email, String displayName) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO users (id, company_id, email, email_verified_at, display_name, locale, status)
+                VALUES (:id, :company, :email, now(), :name, 'zh-CN', 'active')
+                """)
+            .param("id", id)
+            .param("company", company("kunzz"))
+            .param("email", email.trim().toLowerCase(Locale.ROOT))
+            .param("name", displayName)
+            .update();
+        return id;
+    }
+
+    /** kunzz 里一条以前留下的等审核申请（现在不能申请了，老数据里可能还有）。 */
+    public UUID pending(String email, String displayName) {
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO users (id, company_id, email, display_name, locale, status)
+                VALUES (:id, :company, :email, :name, 'en', 'pending')
+                """)
+            .param("id", id)
+            .param("company", company("kunzz"))
+            .param("email", email.trim().toLowerCase(Locale.ROOT))
+            .param("name", displayName)
+            .update();
+        return id;
+    }
+
     public void makeSuperadmin(UUID userId) {
         jdbc.sql("UPDATE users SET company_role = 'superadmin' WHERE id = :id").param("id", userId).update();
     }

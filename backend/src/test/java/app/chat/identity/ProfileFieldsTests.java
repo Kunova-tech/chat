@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 资料卡上的部门、职位、电话：员工自己改电话（PATCH /api/me），管理员改三项（PUT /api/admin/employees/{id}/profile），
+ * 资料卡上的部门、电话（职位去掉了，旧前端交上来也不管）：员工自己改电话（PATCH /api/me），管理员改两项（PUT /api/admin/employees/{id}/profile），
  * 查人的接口带上它们，停用的人不给电话，改了推 user.updated。
  */
 class ProfileFieldsTests extends IntegrationTest {
@@ -53,14 +53,14 @@ class ProfileFieldsTests extends IntegrationTest {
     }
 
     @Test
-    void employeeCannotSetOwnDepartmentOrTitle() {
+    void employeeCannotSetOwnDepartment() {
         var me = person("Self Promoter");
 
         var res = me.client().patch("/api/me", Map.of("department", "Board", "jobTitle", "CEO"));
 
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         assertThat(res.json().path("department").isNull()).isTrue();
-        assertThat(res.json().path("jobTitle").isNull()).isTrue();
+        assertThat(res.json().path("jobTitle").isMissingNode()).isTrue();
     }
 
     @Test
@@ -73,21 +73,20 @@ class ProfileFieldsTests extends IntegrationTest {
 
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         assertThat(res.json().path("department").asString()).isEqualTo("Finance");
-        assertThat(res.json().path("jobTitle").asString()).isEqualTo("Accountant");
+        assertThat(res.json().path("jobTitle").isMissingNode()).isTrue();
         assertThat(res.json().path("phone").asString()).isEqualTo("012-3456789");
         var row = find(admin.client().get("/api/admin/employees").json(), worker.id());
         assertThat(row.path("department").asString()).isEqualTo("Finance");
         var me = worker.client().get("/api/me").json();
         assertThat(me.path("department").asString()).isEqualTo("Finance");
-        assertThat(me.path("jobTitle").asString()).isEqualTo("Accountant");
+        assertThat(me.path("jobTitle").isMissingNode()).isTrue();
         assertThat(actions(worker.id())).containsExactly("edit_profile:" + admin.id());
 
         // 一样的再交一次不记操作；不填的项是清空
         admin.client().put("/api/admin/employees/" + worker.id() + "/profile",
-            Map.of("department", "Finance", "jobTitle", "Accountant", "phone", "012-3456789"));
+            Map.of("department", "Finance", "jobTitle", "Other", "phone", "012-3456789"));
         assertThat(actions(worker.id())).hasSize(1);
         var cleared = admin.client().put("/api/admin/employees/" + worker.id() + "/profile", Map.of("department", "Finance"));
-        assertThat(cleared.json().path("jobTitle").isNull()).isTrue();
         assertThat(cleared.json().path("phone").isNull()).isTrue();
     }
 
@@ -98,7 +97,7 @@ class ProfileFieldsTests extends IntegrationTest {
         var path = "/api/admin/employees/" + worker.id() + "/profile";
 
         assertThat(admin.client().put(path, Map.of("department", "d".repeat(65))).status()).isEqualTo(400);
-        assertThat(admin.client().put(path, Map.of("jobTitle", "Line\nBreak")).status()).isEqualTo(400);
+        assertThat(admin.client().put(path, Map.of("department", "Line\nBreak")).status()).isEqualTo(400);
         assertThat(admin.client().put(path, Map.of("phone", "abc")).status()).isEqualTo(400);
         assertThat(admin.client().put(path, Map.of("department", "d".repeat(64))).status()).isEqualTo(200);
         assertThat(admin.client().put("/api/admin/employees/" + UUID.randomUUID() + "/profile", Map.of()).status())
@@ -122,12 +121,12 @@ class ProfileFieldsTests extends IntegrationTest {
         var a = person("Looker");
         var b = person("Looked At");
         admin.client().put("/api/admin/employees/" + b.id() + "/profile",
-            Map.of("department", "Sales", "jobTitle", "Lead", "phone", "+60 1"));
+            Map.of("department", "Sales", "phone", "+60 1"));
         assertThat(a.client().post("/api/chats", Map.of("userIds", List.of(b.id().toString()))).status()).isIn(200, 201);
 
         var found = a.client().get("/api/users?ids=" + b.id()).json().get(0);
         assertThat(found.path("department").asString()).isEqualTo("Sales");
-        assertThat(found.path("jobTitle").asString()).isEqualTo("Lead");
+        assertThat(found.path("jobTitle").isMissingNode()).isTrue();
         assertThat(found.path("phone").asString()).isEqualTo("+60 1");
         var searched = a.client().get("/api/users?query=Looked").json().get(0);
         assertThat(searched.path("department").asString()).isEqualTo("Sales");
@@ -147,12 +146,12 @@ class ProfileFieldsTests extends IntegrationTest {
 
         try (var socket = StompTestClient.connect(port, colleague.client())) {
             admin.client().put("/api/admin/employees/" + changed.id() + "/profile",
-                Map.of("department", "Ops", "jobTitle", "Manager"));
+                Map.of("department", "Ops"));
             var event = socket.withinOneSecond("user.updated");
             assertThat(event).isNotNull();
             assertThat(event.path("data").path("userId").asString()).isEqualTo(changed.id().toString());
             assertThat(event.path("data").path("department").asString()).isEqualTo("Ops");
-            assertThat(event.path("data").path("jobTitle").asString()).isEqualTo("Manager");
+            assertThat(event.path("data").path("jobTitle").isMissingNode()).isTrue();
 
             changed.client().patch("/api/me", Map.of("phone", "999"));
             var phone = socket.withinOneSecond("user.updated");
