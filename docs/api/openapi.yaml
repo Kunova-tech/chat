@@ -286,6 +286,26 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/EmployeeNotFound" }
+    delete:
+      tags: [admin]
+      summary: 删除员工（能用的、停用的都行），不能撤销
+      description: |
+        账号那一行留着（消息还引用他），状态变成 deleted，不再出现在员工列表里，以后对他的操作都是 404：
+        邮箱换成占位地址（原来的邮箱可以再用来添加员工或申请），名字换成 Deleted user，清掉密码、头像照片和资料卡，
+        没用完的设密码 / 重设密码链接作废。他退出所有团队（和管理员移人一样，频道里留「离开了」）和小群（群主自动转给别人），
+        私聊和他发过的消息都留着。所有设备马上退出、WebSocket 断开、推送订阅删掉。
+        记进操作记录（delete），推送 user.updated 给同事（新名字、avatarUrl 为 null，docs/events.md）。
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/EmployeeNotFound" }
+        "409":
+          description: |
+            cannot_target_self：不能删除自己；
+            last_superadmin：他是本公司最后一个能用的超级管理员
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/admin/employees/{employeeId}/email:
     parameters:

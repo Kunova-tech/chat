@@ -170,6 +170,11 @@ class AvatarService {
         return old;
     }
 
+    /** 账号被删除时用：照片文件等事务提交后再删（avatar_key 已经在同一个事务里清掉了）。 */
+    void discardFile(String key) {
+        deleteAfterCommit(key);
+    }
+
     private void deleteAfterCommit(String key) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

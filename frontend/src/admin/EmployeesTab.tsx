@@ -2,34 +2,36 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import {
+  deleteEmployee,
   deleteEmployeeAvatar,
   disable,
-  editEmployeeProfile,
   enable,
-  renameEmployee,
   sendPasswordLink,
   setSuperadmin,
   useAdminAction,
   useEmployees,
   type Employee,
 } from '../api/admin'
-import { fieldError } from '../lib/errors'
 import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
-import { PHONE_MAX, roleLine, validPhone } from '../profile/details'
+import { roleLine } from '../profile/details'
 import { AddEmployeeDialog } from './AddEmployeeDialog'
 import { ChangeEmailDialog } from './ChangeEmailDialog'
+import { EmployeePanel, type PanelAsk } from './EmployeePanel'
 
-/** 需要弹窗的操作：改名、编辑资料要填东西，其余的会改权限、发邮件、收回访问或删东西，先问一下（改邮箱和添加员工有自己的弹窗） */
-type Pending = {
-  kind: 'rename' | 'profile' | 'link' | 'disable' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar'
-  employee: Employee
-}
+/** 要先问一下的操作：会改权限、发邮件、收回访问或删东西（改资料在面板里直接保存，改邮箱和添加员工有自己的弹窗） */
+type Pending = { kind: PanelAsk | 'disable'; employee: Employee }
 
+type Filter = 'all' | 'active' | 'disabled'
+
+/**
+ * 管理后台的「员工」：每行只有「启用」开关和「管理」按钮，别的编辑都在管理面板（EmployeePanel）里。
+ * 上面能按名字、邮箱找人，按启用、停用筛
+ */
 export function EmployeesTab() {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
@@ -37,17 +39,20 @@ export function EmployeesTab() {
   const [pending, setPending] = useState<Pending | null>(null)
   const [adding, setAdding] = useState(false)
   const [emailOf, setEmailOf] = useState<Employee | null>(null)
-  const [text, setText] = useState('')
-  const [profile, setProfile] = useState({ department: '', jobTitle: '', phone: '' })
+  const [managingId, setManagingId] = useState<string | null>(null)
+  const [typed, setTyped] = useState('')
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   // 所有操作共用一个：同一时间只会有一个在跑，错误显示在弹窗里（没有弹窗时显示在列表上面）
   const act = useAdminAction((job: () => Promise<unknown>) => job())
+  // 面板跟着列表走：保存、改邮箱以后列表重新拉，面板里就是新的
+  const managing = employees.data?.find((e) => e.id === managingId) ?? null
 
-  function open(kind: Pending['kind'], employee: Employee) {
+  function ask(kind: Pending['kind'], employee: Employee) {
     act.reset()
     setNotice(null)
-    setText(kind === 'rename' ? employee.displayName : '')
-    setProfile({ department: employee.department ?? '', jobTitle: employee.jobTitle ?? '', phone: employee.phone ?? '' })
+    setTyped('')
     setPending({ kind, employee })
   }
 
@@ -64,16 +69,6 @@ export function EmployeesTab() {
     if (!pending) return
     const e = pending.employee
     switch (pending.kind) {
-      case 'rename':
-        return run(() => renameEmployee(e.id, text.trim()))
-      case 'profile':
-        return run(() =>
-          editEmployeeProfile(e.id, {
-            department: profile.department.trim(),
-            jobTitle: profile.jobTitle.trim(),
-            phone: profile.phone.trim(),
-          }),
-        )
       case 'link':
         return run(
           () => sendPasswordLink(e.id),
@@ -92,6 +87,14 @@ export function EmployeesTab() {
         return run(() => setSuperadmin(e.id, false))
       case 'deleteAvatar':
         return run(() => deleteEmployeeAvatar(e.id))
+      case 'delete':
+        return run(
+          () => deleteEmployee(e.id),
+          () => {
+            setManagingId(null)
+            setNotice({ text: t('admin.employees.deleted', { name: e.displayName }), tone: 'ok' })
+          },
+        )
     }
   }
 
@@ -100,26 +103,24 @@ export function EmployeesTab() {
   // 没设过密码的发设置链接（旧链接作废），设过的发重设链接（不清密码、不踢下线）
   const unset = who ? !who.passwordSet : false
   const titles: Record<Pending['kind'], string> = {
-    rename: t('admin.employees.renameTitle', { name }),
-    profile: t('admin.employees.editProfileTitle', { name }),
     link: t(unset ? 'admin.employees.resendLinkTitle' : 'admin.employees.sendLinkTitle', { name }),
     disable: t('admin.employees.disableTitle', { name }),
     makeAdmin: t('admin.employees.makeAdminTitle', { name }),
     removeAdmin: t('admin.employees.removeAdminTitle', { name }),
     deleteAvatar: t('admin.employees.deleteAvatarTitle', { name }),
+    delete: t('admin.employees.deleteTitle', { name }),
   }
   const confirmLabels: Record<Pending['kind'], string> = {
-    rename: t('admin.employees.save'),
-    profile: t('admin.employees.save'),
     link: t('admin.employees.sendLinkConfirm'),
     disable: t('admin.employees.disableConfirm'),
     makeAdmin: t('admin.employees.makeAdminConfirm'),
     removeAdmin: t('admin.employees.removeAdminConfirm'),
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
+    delete: t('admin.employees.deleteConfirm'),
   }
-  const dangerous = pending && ['disable', 'removeAdmin', 'deleteAvatar'].includes(pending.kind)
-  const phoneInvalid = !validPhone(profile.phone.trim())
-  const saveBlocked = (pending?.kind === 'rename' && !text.trim()) || (pending?.kind === 'profile' && phoneInvalid)
+  const dangerous = pending && ['disable', 'removeAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
+  // 删除要先输入他的邮箱（不分大小写）
+  const deleteBlocked = pending?.kind === 'delete' && typed.trim().toLowerCase() !== who?.email.toLowerCase()
 
   const signInState = (e: Employee) =>
     !e.passwordSet
@@ -128,9 +129,32 @@ export function EmployeesTab() {
         ? t('admin.employees.neverSignedIn')
         : t('admin.employees.lastSignIn', { time: formatDateTime(e.lastSignInAt, i18n.language) })
 
+  const q = query.trim().toLowerCase()
+  const shown = (employees.data ?? []).filter(
+    (e) =>
+      (filter === 'all' || (filter === 'active') === (e.status === 'active')) &&
+      (!q || e.displayName.toLowerCase().includes(q) || e.email.toLowerCase().includes(q)),
+  )
+  const filters: Filter[] = ['all', 'active', 'disabled']
+
   return (
     <div>
-      <div className="admin-toolbar">
+      <div className="admin-toolbar employee-toolbar">
+        <input
+          type="search"
+          className="input employee-search"
+          value={query}
+          placeholder={t('admin.employees.search')}
+          aria-label={t('admin.employees.search')}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="employee-filter" role="group" aria-label={t('admin.employees.filter')}>
+          {filters.map((f) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {t(`admin.employees.filter_${f}`)}
+            </button>
+          ))}
+        </div>
         <Button
           size="small"
           onClick={() => {
@@ -144,113 +168,110 @@ export function EmployeesTab() {
       <div role="status">
         {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}
       </div>
-      {!pending && <ErrorNotice error={act.error} />}
+      {!pending && !managing && <ErrorNotice error={act.error} />}
       <ErrorNotice error={employees.error} />
       {employees.isPending && <p className="empty">{t('common.loading')}</p>}
       {employees.data?.length === 0 && <p className="empty">{t('admin.employees.empty')}</p>}
+      {employees.data && employees.data.length > 0 && shown.length === 0 && (
+        <p className="empty">{t('admin.employees.noMatch')}</p>
+      )}
 
-      <table className="rows admin-table">
-        <thead>
-          <tr>
-            <th scope="col">{t('admin.employees.name')}</th>
-            <th scope="col">{t('admin.employees.state')}</th>
-            <th scope="col">
-              <span className="visually-hidden">{t('common.actions')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {employees.data?.map((e) => {
-            const isMe = e.id === me.id
-            const active = e.status === 'active'
-            const nameId = `employee-${e.id}`
-            // 按钮的名字只有「停用」这样几个字，靠 aria-describedby 告诉读屏软件是哪一行
-            const row = { 'aria-describedby': nameId }
-            return (
-              <tr key={e.id} className={active ? undefined : 'is-disabled'}>
-                <td data-label={t('admin.employees.name')}>
-                  <div className="admin-person">
-                    <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
-                    <div className="admin-person-text">
-                      <p className="admin-name name-wrap" id={nameId}>
-                        {e.displayName}
-                        {isMe && <span className="muted">{t('common.you')}</span>}
-                      </p>
-                      <p className="admin-meta">{e.email}</p>
-                      {roleLine(e.jobTitle, e.department) && <p className="admin-meta">{roleLine(e.jobTitle, e.department)}</p>}
-                      <p className="admin-badges">
-                        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
-                        {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
-                      </p>
+      {shown.length > 0 && (
+        <table className="rows admin-table employees-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('admin.employees.name')}</th>
+              <th scope="col">{t('admin.employees.lastSignInColumn')}</th>
+              <th scope="col">{t('admin.employees.state')}</th>
+              <th scope="col">
+                <span className="visually-hidden">{t('common.actions')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((e) => {
+              const isMe = e.id === me.id
+              const active = e.status === 'active'
+              const nameId = `employee-${e.id}`
+              return (
+                <tr key={e.id} className={active ? undefined : 'is-disabled'}>
+                  <td data-label={t('admin.employees.name')}>
+                    <div className="admin-person">
+                      <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
+                      <div className="admin-person-text">
+                        <p className="admin-name name-wrap" id={nameId}>
+                          {e.displayName}
+                          {isMe && <span className="muted">{t('common.you')}</span>}
+                        </p>
+                        <p className="admin-meta">{e.email}</p>
+                        {roleLine(e.jobTitle, e.department) && <p className="admin-meta">{roleLine(e.jobTitle, e.department)}</p>}
+                        <p className="admin-badges">
+                          {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </td>
-                <td data-label={t('admin.employees.state')} className="muted">
-                  {signInState(e)}
-                </td>
-                <td className="admin-actions">
-                  <Button variant="quiet" size="small" {...row} onClick={() => open('rename', e)}>
-                    {t('admin.employees.rename')}
-                  </Button>
-                  <Button variant="quiet" size="small" {...row} onClick={() => open('profile', e)}>
-                    {t('admin.employees.editProfile')}
-                  </Button>
-                  <Button
-                    variant="quiet"
-                    size="small"
-                    {...row}
-                    onClick={() => {
-                      setNotice(null)
-                      setEmailOf(e)
-                    }}
-                  >
-                    {t('admin.employees.changeEmail')}
-                  </Button>
-                  {active && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('link', e)}>
-                      {t(e.passwordSet ? 'admin.employees.sendLink' : 'admin.employees.resendLink')}
-                    </Button>
-                  )}
-                  {active && !e.superadmin && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('makeAdmin', e)}>
-                      {t('admin.employees.makeAdmin')}
-                    </Button>
-                  )}
-                  {e.superadmin && !isMe && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('removeAdmin', e)}>
-                      {t('admin.employees.removeAdmin')}
-                    </Button>
-                  )}
-                  {e.avatarUrl && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('deleteAvatar', e)}>
-                      {t('admin.employees.deleteAvatar')}
-                    </Button>
-                  )}
-                  {active && !isMe && (
-                    <Button variant="quiet" size="small" {...row} onClick={() => open('disable', e)}>
-                      {t('admin.employees.disable')}
-                    </Button>
-                  )}
-                  {!active && (
+                  </td>
+                  <td className="muted employee-seen">
+                    {signInState(e)}
+                  </td>
+                  <td className="employee-state">
+                    {/* 停用要先问，启用马上生效；自己不能停用自己 */}
+                    <label className="employee-switch">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="switch"
+                        checked={active}
+                        disabled={isMe}
+                        aria-describedby={nameId}
+                        aria-label={t('admin.employees.activeSwitch')}
+                        onChange={() => {
+                          if (active) return ask('disable', e)
+                          act.reset()
+                          setNotice(null)
+                          run(() => enable(e.id))
+                        }}
+                      />
+                      <span className={active ? 'employee-on' : 'muted'}>
+                        {t(active ? 'admin.employees.active' : 'admin.employees.disabled')}
+                      </span>
+                    </label>
+                  </td>
+                  <td className="employee-manage">
                     <Button
                       variant="quiet"
                       size="small"
-                      {...row}
+                      aria-describedby={nameId}
                       onClick={() => {
                         act.reset()
                         setNotice(null)
-                        run(() => enable(e.id))
+                        setManagingId(e.id)
                       }}
                     >
-                      {t('admin.employees.enable')}
+                      {t('admin.employees.manage')}
                     </Button>
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+
+      {managing && (
+        <EmployeePanel
+          key={managing.id}
+          employee={managing}
+          isMe={managing.id === me.id}
+          onClose={() => setManagingId(null)}
+          onAsk={(kind) => ask(kind, managing)}
+          onChangeEmail={() => {
+            setNotice(null)
+            setEmailOf(managing)
+          }}
+          notice={notice}
+        />
+      )}
 
       <Dialog
         open={pending !== null}
@@ -264,7 +285,7 @@ export function EmployeesTab() {
             <Button
               variant={dangerous ? 'danger' : 'primary'}
               busy={act.isPending}
-              disabled={saveBlocked}
+              disabled={deleteBlocked}
               onClick={confirm}
             >
               {pending ? confirmLabels[pending.kind] : ''}
@@ -272,43 +293,6 @@ export function EmployeesTab() {
           </>
         }
       >
-        {pending?.kind === 'rename' && (
-          <TextField
-            label={t('admin.employees.renameLabel')}
-            value={text}
-            maxLength={80}
-            error={fieldError(act.error, 'displayName', t)}
-            onChange={(e) => setText(e.target.value)}
-          />
-        )}
-        {pending?.kind === 'profile' && (
-          <>
-            <TextField
-              label={t('admin.employees.department')}
-              value={profile.department}
-              maxLength={64}
-              error={fieldError(act.error, 'department', t)}
-              onChange={(e) => setProfile({ ...profile, department: e.target.value })}
-            />
-            <TextField
-              label={t('admin.employees.jobTitle')}
-              value={profile.jobTitle}
-              maxLength={64}
-              error={fieldError(act.error, 'jobTitle', t)}
-              onChange={(e) => setProfile({ ...profile, jobTitle: e.target.value })}
-            />
-            <TextField
-              label={t('admin.employees.phone')}
-              type="tel"
-              inputMode="tel"
-              value={profile.phone}
-              maxLength={PHONE_MAX}
-              error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(act.error, 'phone', t)}
-              onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-            />
-            <p className="field-hint">{t('admin.employees.profileHint')}</p>
-          </>
-        )}
         {pending?.kind === 'link' && (
           <p className="dialog-text">
             {t(unset ? 'admin.employees.resendLinkBody' : 'admin.employees.sendLinkBody', { email: who?.email })}
@@ -318,6 +302,22 @@ export function EmployeesTab() {
         {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
         {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
         {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
+        {pending?.kind === 'delete' && (
+          <>
+            <p className="dialog-text">{t('admin.employees.deleteBody')}</p>
+            <ul className="dialog-list">
+              <li>{t('admin.employees.deleteSignIn')}</li>
+              <li>{t('admin.employees.deleteTeams')}</li>
+              <li>{t('admin.employees.deleteMessages')}</li>
+            </ul>
+            <TextField
+              label={t('admin.employees.deleteType', { email: who?.email })}
+              value={typed}
+              autoComplete="off"
+              onChange={(ev) => setTyped(ev.target.value)}
+            />
+          </>
+        )}
         <ErrorNotice error={act.error} />
       </Dialog>
 

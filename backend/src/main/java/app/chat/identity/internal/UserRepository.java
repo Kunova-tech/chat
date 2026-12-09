@@ -265,6 +265,23 @@ class UserRepository {
             .update();
     }
 
+    /**
+     * 管理员删除员工：状态 deleted，邮箱换成占位地址（原来的可以再用），名字换成 displayName，
+     * 清掉密码、管理员身份、头像和资料卡。那一行留着，消息里还引用这个人。
+     */
+    void markDeleted(UUID id, String displayName) {
+        jdbc.sql("""
+                UPDATE users SET status = 'deleted', email = :email, display_name = :name, password_hash = NULL,
+                    company_role = NULL, avatar_key = NULL, department = NULL, job_title = NULL, phone = NULL,
+                    updated_at = now()
+                WHERE id = :id
+                """)
+            .param("id", id)
+            .param("email", "deleted-" + id + "@deleted.invalid")
+            .param("name", displayName)
+            .update();
+    }
+
     /** 设自己选的密码（用设密码链接、重设链接）：顺便清掉老数据里的「必须改密码」和临时密码的过期时间。 */
     void setOwnPassword(UUID id, String passwordHash) {
         jdbc.sql("""

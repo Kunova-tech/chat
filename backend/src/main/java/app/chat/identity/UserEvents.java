@@ -23,4 +23,12 @@ public final class UserEvents {
      */
     public record AccessRevoked(UUID userId) {
     }
+
+    /**
+     * 管理员删除了这个员工（actorId 是管理员）。在删除的事务里同步发出：团队模块把他移出所有团队（频道跟着移），
+     * 会话模块把他移出小群（群主自动转给别人）。私聊留着，对方还看得到以前的消息。
+     * 之后照常发 AccessRevoked（退出登录、断开连接）。
+     */
+    public record UserDeleted(UUID userId, UUID actorId) {
+    }
 }

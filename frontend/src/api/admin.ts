@@ -87,6 +87,9 @@ export const setSuperadmin = (id: string, superadmin: boolean) => put<void>(empl
 /** 删掉员工不合适的头像照片，他的头像变回名字缩写（记进操作记录） */
 export const deleteEmployeeAvatar = (id: string) => del(employeePath(id, '/avatar'))
 
+/** 删除员工，不能撤销：退出团队、频道和小群，发过的消息留着，名字显示成 Deleted user，原来的邮箱可以再用 */
+export const deleteEmployee = (id: string) => del(employeePath(id))
+
 /** 404 或 409：这一行多半已经被别人处理过、或者状态变了，列表要重新拉，不然过时的那一行还留着 */
 export const isStale = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 409)
 

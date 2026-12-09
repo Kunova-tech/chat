@@ -1,6 +1,7 @@
 package app.chat.identity.internal;
 
 import app.chat.identity.UserEvents.ProfileChanged;
+import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.identity.internal.AdminDtos.Application;
 import app.chat.identity.internal.AdminDtos.Approved;
 import app.chat.identity.internal.AdminDtos.Employee;
@@ -30,6 +31,9 @@ class AdminService {
 
     private static final List<AccountStatus> EMPLOYEE_STATUSES = List.of(AccountStatus.active, AccountStatus.disabled);
 
+    /** 删除了的员工在消息、成员列表里显示的名字。 */
+    static final String DELETED_NAME = "Deleted user";
+
     private final AdminAccess access;
     private final UserRepository users;
     private final UserTokenRepository tokens;
@@ -38,12 +42,13 @@ class AdminService {
     private final AccountEmails accountEmails;
     private final AdminActions actions;
     private final AdminMail mail;
+    private final AvatarService avatars;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
 
     AdminService(AdminAccess access, UserRepository users, UserTokenRepository tokens, AccessRevoker revoker,
                  AuthEmails authEmails, AccountEmails accountEmails, AdminActions actions, AdminMail mail,
-                 ApplicationEventPublisher events, TransactionTemplate tx) {
+                 AvatarService avatars, ApplicationEventPublisher events, TransactionTemplate tx) {
         this.access = access;
         this.users = users;
         this.tokens = tokens;
@@ -52,6 +57,7 @@ class AdminService {
         this.accountEmails = accountEmails;
         this.actions = actions;
         this.mail = mail;
+        this.avatars = avatars;
         this.events = events;
         this.tx = tx;
     }
@@ -321,6 +327,38 @@ class AdminService {
                 actions.record(companyId, actorId, user.id(), "enable");
             }
         });
+    }
+
+    /**
+     * 删除员工（能用的、停用的都行），不能撤销。删自己：409 cannot_target_self；最后一个能用的管理员：409 last_superadmin。
+     * 那一行留着（消息还引用他），状态改成 deleted：邮箱换成占位地址、名字换成 Deleted user，清掉密码、头像、资料卡，
+     * 没用完的设密码链接作废。同一个事务里发 UserDeleted：移出所有团队、频道和小群。提交后退出他所有设备，
+     * 同事那边的名字和头像跟着变。
+     */
+    void delete(UUID actorId, UUID employeeId) {
+        var companyId = access.requireSuperadmin(actorId);
+        if (actorId.equals(employeeId)) {
+            throw cannotTargetSelf();
+        }
+        tx.executeWithoutResult(status -> {
+            var admins = lockSuperadminsIncluding(companyId, actorId);
+            var user = lockEmployee(companyId, employeeId);
+            if (user.superadmin() && user.status() == AccountStatus.active && admins.size() <= 1) {
+                throw lastSuperadmin();
+            }
+            users.markDeleted(user.id(), DELETED_NAME);
+            if (user.avatarKey() != null) {
+                avatars.discardFile(user.avatarKey());
+            }
+            tokens.revoke(user.id(), Purpose.set_password);
+            tokens.revoke(user.id(), Purpose.reset_password);
+            actions.record(companyId, actorId, user.id(), "delete");
+            events.publishEvent(new UserDeleted(user.id(), actorId));
+            revoker.revoke(user.id());
+        });
+        var gone = users.findById(employeeId).orElseThrow();
+        events.publishEvent(new ProfileChanged(gone.id(), gone.displayName(), gone.locale(), gone.theme(), true,
+            null, true, true));
     }
 
     /**

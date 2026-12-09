@@ -123,6 +123,13 @@ class AdminController {
         admin.setSuperadmin(user.id(), employeeId(id), body.superadmin());
     }
 
+    /** 删除员工，不能撤销（AdminService.delete）。 */
+    @DeleteMapping("/api/admin/employees/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        admin.delete(user.id(), employeeId(id));
+    }
+
     /** 删掉员工不合适的头像照片，员工退回名字缩写；记进操作记录 delete_avatar。 */
     @DeleteMapping("/api/admin/employees/{id}/avatar")
     @ResponseStatus(HttpStatus.NO_CONTENT)

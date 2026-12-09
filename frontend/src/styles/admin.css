@@ -129,6 +129,218 @@
   gap: 14px;
 }
 
+/* 员工页：上面一排是搜索、启用 / 停用筛选、添加员工 */
+.employee-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.employee-search.input {
+  flex: 1 1 240px;
+  width: auto;
+  height: 40px;
+}
+
+.employee-filter {
+  display: flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+
+.employee-filter button {
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.employee-filter button[aria-pressed='true'] {
+  background: var(--violet-soft);
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.employee-filter button:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+/* 员工表：每行一个启用开关和「管理」按钮，上下居中 */
+.employees-table td {
+  vertical-align: middle;
+}
+
+.employees-table .employee-seen {
+  width: 190px;
+}
+
+.employees-table .employee-state {
+  width: 140px;
+}
+
+.employees-table .employee-manage {
+  width: 1%;
+  text-align: right;
+}
+
+.admin-table tr.is-disabled td.employee-state,
+.admin-table tr.is-disabled td.employee-manage {
+  opacity: 1;
+}
+
+.employee-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.employee-switch:has(.switch:disabled) {
+  cursor: default;
+}
+
+.employee-on {
+  color: var(--ok);
+}
+
+.employee-switch .switch:checked {
+  background: var(--ok);
+}
+
+/* 管理面板：电脑上贴着右边的整高抽屉，手机上整屏 */
+.dialog.employee-panel {
+  width: min(460px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+
+.dialog.employee-panel[open] {
+  animation: panel-in 0.22s var(--ease);
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+
+.employee-panel .dialog-body {
+  position: relative;
+  padding: 24px;
+}
+
+.employee-panel .dialog-title {
+  margin: 0 72px 4px 0;
+}
+
+.employee-panel-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+}
+
+.employee-panel-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+}
+
+.employee-panel .notice {
+  margin-top: 12px;
+}
+
+.employee-section {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.employee-section h3,
+.employee-danger h3 {
+  margin-bottom: 12px;
+  font-size: var(--text-md);
+}
+
+.employee-section form {
+  display: grid;
+  gap: 12px;
+}
+
+.employee-section-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.employee-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.employee-line + .employee-line {
+  margin-top: 14px;
+}
+
+.employee-line > div {
+  min-width: 0;
+}
+
+.employee-line .admin-person {
+  align-items: center;
+}
+
+.employee-line .btn {
+  flex: none;
+}
+
+.employee-danger {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: var(--r-control);
+}
+
+.employee-danger h3 {
+  margin: 0;
+  color: var(--danger);
+}
+
+.dialog-list {
+  margin: -8px 0 16px;
+  padding-left: 20px;
+  color: var(--slate);
+  display: grid;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog.employee-panel[open] {
+    animation: none;
+  }
+}
+
 /* 窄屏：申请卡片竖着排，员工表变成卡片列表（和成员页一样的做法） */
 @media (max-width: 760px) {
   .admin-card {
@@ -175,6 +387,33 @@
 
   .admin-table td.admin-actions .btn {
     margin: 0;
+  }
+
+  /* 员工卡片：名字一行，右上角放「管理」，最后登录和启用开关在下面 */
+  .employees-table tr {
+    position: relative;
+  }
+
+  .employees-table td.employee-manage {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: auto;
+    padding: 0;
+  }
+
+  .employees-table td:first-child {
+    padding-right: 88px;
+  }
+
+  .employees-table .employee-seen,
+  .employees-table .employee-state {
+    width: auto;
+    padding-left: 44px;
+  }
+
+  .employee-filter {
+    order: 3;
   }
 }
 
