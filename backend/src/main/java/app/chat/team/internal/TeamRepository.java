@@ -65,10 +65,26 @@ class TeamRepository implements TeamMembership {
 
     /** 我所在的团队。 */
     List<TeamRow> findForUser(UUID userId) {
-        return jdbc.sql(TEAM_SELECT + " WHERE m.user_id IS NOT NULL ORDER BY m.joined_at")
+        return jdbc.sql(TEAM_SELECT + " WHERE m.user_id IS NOT NULL ORDER BY m.list_position NULLS LAST, m.joined_at")
             .param("user", userId)
             .query(TeamRepository::mapTeam)
             .list();
+    }
+
+    /** ids 里我是成员的团队有几个（用来检查拖着排的顺序里没有别人的团队）。 */
+    int countMine(UUID userId, java.util.Collection<UUID> ids) {
+        return jdbc.sql("SELECT count(*) FROM team_members WHERE user_id = :user AND team_id IN (:ids)")
+            .param("user", userId).param("ids", ids).query(Integer.class).single();
+    }
+
+    /** 我拖着排好的团队顺序：ids 按给的先后编号，没写到的团队清空、排在后面。 */
+    void setOrder(UUID userId, List<UUID> ids) {
+        jdbc.sql("UPDATE team_members SET list_position = NULL WHERE user_id = :user")
+            .param("user", userId).update();
+        for (int i = 0; i < ids.size(); i++) {
+            jdbc.sql("UPDATE team_members SET list_position = :pos WHERE user_id = :user AND team_id = :team")
+                .param("pos", i).param("user", userId).param("team", ids.get(i)).update();
+        }
     }
 
     /** 团队存在就返回，不管 userId 是不是成员（不是成员时 role 为 null）；不存在返回空。 */

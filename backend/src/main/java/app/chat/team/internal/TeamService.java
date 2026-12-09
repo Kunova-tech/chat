@@ -2,6 +2,8 @@ package app.chat.team.internal;
 
 import app.chat.identity.AdminAuditLog;
 import app.chat.identity.UserDirectory;
+import app.chat.realtime.EventPusher;
+import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
 import app.chat.team.TeamEvents.MemberJoined;
@@ -41,19 +43,37 @@ class TeamService implements TeamRoster {
     private final ApplicationEventPublisher events;
     private final AdminAuditLog audit;
     private final TeamIconStorage icons;
+    private final EventPusher pusher;
 
     TeamService(TeamRepository teams, UserDirectory users, ApplicationEventPublisher events, AdminAuditLog audit,
-                TeamIconStorage icons) {
+                TeamIconStorage icons, EventPusher pusher) {
         this.teams = teams;
         this.users = users;
         this.events = events;
         this.audit = audit;
         this.icons = icons;
+        this.pusher = pusher;
     }
 
-    /** 我所在的团队（管理员也只列自己是成员的；所有团队看 allTeams）。 */
+    /** 我所在的团队（管理员也只列自己是成员的；所有团队看 allTeams）。自己拖着排过的按排好的，其余按入队先后。 */
     List<Team> myTeams(UUID userId) {
         return teams.findForUser(userId).stream().map(this::dto).toList();
+    }
+
+    /**
+     * 我拖着排好的团队顺序（只影响自己）。ids 要全是我所在的团队、不能重复，否则 404 / 400；
+     * 存好后推 teams.order 给我自己的其他设备。
+     */
+    @Transactional
+    void setOrder(UUID userId, List<UUID> ids) {
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_team_order", "ids must not repeat");
+        }
+        if (!ids.isEmpty() && teams.countMine(userId, ids) != ids.size()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found");
+        }
+        teams.setOrder(userId, ids);
+        pusher.push(List.of(userId), RealtimeEvent.of("teams.order", null, null, new TeamDtos.TeamOrder(ids)));
     }
 
     /** 管理员看所有团队，带成员数和负责人。 */

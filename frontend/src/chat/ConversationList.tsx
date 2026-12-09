@@ -36,8 +36,9 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronRightIcon, GripIcon, HashIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, HashIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
+import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
@@ -467,18 +468,6 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   )
 }
 
-/**
- * 鼠标、手指拖完（或长按后松手）浏览器还会在这一项上补一个 click。dnd-kit 把它拦在 React 外面，
- * 链接就没人管、浏览器自己整页跳转过去。这里在最外层把这个 click 的默认动作取消，只管下一个，300ms 内没来就撤掉。
- * 键盘拿起放下不会补 click，不用管
- */
-function swallowNextClick(event: Event | null | undefined) {
-  if (event instanceof KeyboardEvent) return
-  const stop = (e: Event) => e.preventDefault()
-  window.addEventListener('click', stop, { capture: true, once: true })
-  window.setTimeout(() => window.removeEventListener('click', stop, true), 300)
-}
-
 const PINNED_ZONE = 'zone:pinned'
 const RECENT_ZONE = 'zone:recent'
 
@@ -826,7 +815,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   } else if (dragging && menu) setMenu(null)
   if (!me) return null
 
-  // 团队频道列表里的频道：下面挂着它的话题，有话题时左边一个小箭头收起、展开；收起时话题的未读加到频道上
+  // 团队频道列表里的频道：下面挂着它的话题，有话题时行的右边一个箭头收起、展开（和团队名右边的箭头一样）；收起时话题的未读加到频道上
   const topics = topicState && c.type === 'channel' && !c.parentId ? topicsOf(topicState.all, c.id) : []
   const canOpen = !!topicState && canOpenTopic(c, topicState.team, me)
   const collapsed = topics.length > 0 && !!topicState?.isCollapsed(c.id)
@@ -903,7 +892,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
           title={t(collapsed ? 'topics.expand' : 'topics.collapse', { channel: c.name ?? '' })}
           onClick={() => topicState.toggle(c.id)}
         >
-          <ChevronRightIcon width={12} height={12} />
+          <ChevronDownIcon width={14} height={14} />
         </button>
       )}
       {sortable && (
@@ -923,7 +912,8 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         onContextMenu={openMenu}
         className={rowClass(c)}
       >
-        <ConvoRowContent conversation={shown} pinMark={pinMark} topicCount={topics.length} />
+        {/* 「· 2 个话题」只在收起时写：展开时话题就在下面，不用再数 */}
+        <ConvoRowContent conversation={shown} pinMark={pinMark} topicCount={collapsed ? topics.length : 0} />
       </NavLink>
       {dnd && !mobile && (
         <button

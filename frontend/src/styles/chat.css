@@ -4319,8 +4319,9 @@ a.activity-item:hover {
 
 /*
  * 频道下面的话题（频道的分支）：一条竖线从频道的 # 下面挂下来，每个话题一个小横线接着。
- * 有话题的频道左边一个小箭头收起、展开（贴着行的左边，在左栏滚动区里面，不然被裁掉点不到），
- * 不再显示拖动把手（整行照样能拖）；⋯ 对着频道那一行，不是整块（下面还挂着话题）的中间
+ * 有话题的频道在行的右边一个箭头收起、展开（和团队名右边的箭头一样：收起朝右、展开朝下），
+ * 电脑上鼠标移上去 ⋯ 出来时箭头往左让一格。不再显示拖动把手（整行照样能拖）；
+ * ⋯ 和箭头对着频道那一行，不是整块（下面还挂着话题）的中间
  */
 .convo-list li.has-topics > .convo-more {
   top: 18px;
@@ -4334,35 +4335,59 @@ a.activity-item:hover {
   position: relative;
 }
 
+/* 名字、未读数给右边的箭头留出位置 */
+.convo-list li.has-topics > .convo-item {
+  padding-right: 36px;
+}
+
 .topic-toggle {
   position: absolute;
   top: 18px;
-  left: -6px;
+  right: 4px;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   background: transparent;
   color: var(--slate);
   cursor: pointer;
   z-index: 1;
   transform: translateY(-50%);
+  transition: right 0.12s ease;
 }
 
 .topic-toggle:hover {
   color: var(--mist);
-  background: var(--violet-soft);
+  background: var(--line-strong);
+}
+
+.topic-toggle:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .topic-toggle svg {
+  transform: rotate(-90deg);
   transition: transform 0.15s ease;
 }
 
 .topic-toggle.is-open svg {
-  transform: rotate(90deg);
+  transform: none;
+}
+
+.convo-list
+  li.has-more.has-topics:is(:hover:not(:has(.topic-branch:hover)), :has(> .convo-item:focus-visible), :has(> .convo-more:focus-visible), :has(> .convo-more[aria-expanded='true']))
+  > .topic-toggle {
+  right: 34px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topic-toggle,
+  .topic-toggle svg {
+    transition: none;
+  }
 }
 
 .convo-topic-count {

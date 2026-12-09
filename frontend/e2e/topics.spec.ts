@@ -31,6 +31,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   const userL = await newEmployee(request, nameL)
   const userM = await newEmployee(request, nameM)
   const teamId = await adminCreatesTeam(teamName, [userL.id, userM.id], [userL.id])
+  const otherTeam = `另一组 ${stamp}`
+  await adminCreatesTeam(otherTeam, [userL.id], [])
 
   // 负责人建频道 AIOS，拉上成员
   const leader = await newDevice(browser)
@@ -101,6 +103,32 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await expect(leader.page).toHaveURL(here)
   await leader.page.reload()
   await expect.poll(topicNames).toEqual(['Bug 跟进', '需求讨论'])
+
+  // 展开、收起话题的箭头在频道那一行的右边；收起时频道名后面写「· 2 个话题」，展开时不写
+  const aios = leader.page.getByRole('link', { name: /^AIOS/ })
+  await expect(aios).not.toContainText('个话题')
+  await leader.page.getByRole('button', { name: '收起 # AIOS 的话题' }).click()
+  await expect(aios).toContainText('2 个话题')
+  const arrow = (await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).boundingBox())!
+  const row = (await aios.boundingBox())!
+  expect(arrow.x).toBeGreaterThan(row.x + row.width / 2)
+  await shot(leader.page, 'topic-collapsed')
+  await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).click()
+  await aios.hover()
+  await shot(leader.page, 'topic-expanded-hover')
+
+  // 团队也能拖着排（只影响自己）：「另一组」拖到最上面，刷新还在；拖完不会收起、展开团队
+  const teamOrder = () =>
+    leader.page.locator('.sidebar-teams .team-block').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  await expect.poll(teamOrder).toEqual([teamName, otherTeam])
+  const firstTeam = leader.page.getByRole('button', { name: new RegExp(`^${teamName}`) })
+  const expandedBefore = await firstTeam.getAttribute('aria-expanded')
+  await dragAbove(leader.page, leader.page.getByRole('button', { name: new RegExp(`^${otherTeam}`) }), firstTeam)
+  await expect.poll(teamOrder).toEqual([otherTeam, teamName])
+  await expect(firstTeam).toHaveAttribute('aria-expanded', expandedBefore!)
+  await shot(leader.page, 'team-dragged')
+  await leader.page.reload()
+  await expect.poll(teamOrder).toEqual([otherTeam, teamName])
 
   // 成员：左栏 AIOS 下面有两个话题，「需求讨论」有 1 条未读
   const member = await newDevice(browser)
