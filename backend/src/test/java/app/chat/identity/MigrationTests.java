@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * V8 的表结构：公司、邮箱在公司内唯一、用户名在公司内唯一、公司 ID 格式、真名长度。
+ * V8 和 V46 的表结构：公司、邮箱全局唯一（V46）、用户名在公司内唯一、公司 ID 格式、真名长度。
  * 数据库是所有测试共用的，所以每个用例自己建新公司、用不重复的邮箱。
  */
 class MigrationTests extends IntegrationTest {
@@ -27,19 +27,38 @@ class MigrationTests extends IntegrationTest {
     void kunzzExists() {
         var name = jdbc.sql("SELECT name FROM companies WHERE code = 'kunzz'").query(String.class).single();
         assertThat(name).isEqualTo(TestAccounts.KUNZZ_NAME);
+        // V46 只停用别的公司，kunzz 照常能用
+        var disabled = jdbc.sql("SELECT disabled_at IS NOT NULL FROM companies WHERE code = 'kunzz'")
+            .query(Boolean.class).single();
+        assertThat(disabled).isFalse();
     }
 
+    /** V46：邮箱全局唯一（不管哪家公司），被拒的申请不占邮箱。 */
     @Test
-    void sameEmailInTwoCompanies() {
+    void emailUniqueAcrossCompanies() {
         var a = newCompany();
         var b = newCompany();
         var email = uniqueEmail("a");
         insertUser(a, email, "active", null);
-        insertUser(b, email, "active", null);
 
-        assertThatThrownBy(() -> insertUser(a, email, "active", null)).isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> insertUser(b, email, "active", null)).isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> insertUser(a, email, "disabled", null)).isInstanceOf(DuplicateKeyException.class);
         // 被拒的申请不占邮箱：同一个人可以重新申请
         insertUser(a, email, "rejected", null);
+        insertUser(b, email, "rejected", null);
+    }
+
+    /** V46 加的索引在。 */
+    @Test
+    void multiCompanyIndexesExist() {
+        var names = jdbc.sql("""
+                SELECT indexname FROM pg_indexes
+                 WHERE indexname IN ('users_email_global_key', 'users_company_status_idx', 'teams_company_idx',
+                                     'users_company_email_key')
+                """)
+            .query(String.class).list();
+        assertThat(names).containsExactlyInAnyOrder("users_email_global_key", "users_company_status_idx",
+            "teams_company_idx");
     }
 
     @Test

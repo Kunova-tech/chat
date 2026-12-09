@@ -16,7 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 按 id 查人（前端显示聊天成员的名字和头像用）：GET /api/users?ids=a,b,c。
- * 能查到的：kunzz 的在职同事，或者和我同在某个会话里的人（包括已经停用的，这样聊天记录里还有名字）。
+ * 能查到的：自己公司的在职同事，或者和我同在某个会话里的同公司的人（包括已经停用的，这样聊天记录里还有名字）。
+ * 别的公司的人一律查不到（ADR-0025）。
  * 别的 id（不存在、看不到的）直接不返回，不报错，也不透露存不存在。
  * 放在 conversation 模块：要看「是不是同在一个会话」，而 conversation 已经依赖 identity，放 identity 会成环。
  * 按关键字找人（query）在 identity 的 DirectoryController。
@@ -60,13 +61,16 @@ class PeopleController {
         if (wanted.size() > MAX_IDS) {
             throw ApiException.invalidField("ids", "too_many", "At most " + MAX_IDS + " ids");
         }
-        var active = directory.activeAmongColleagues(wanted);
+        var active = directory.colleaguesAmong(user.id(), wanted);
         var visible = new HashSet<UUID>(active);
         visible.add(user.id());
         var rest = wanted.stream().filter(id -> !visible.contains(id)).toList();
         visible.addAll(conversations.sharingAConversationWith(user.id(), rest));
         Set<UUID> shown = wanted.stream().filter(visible::contains).collect(java.util.stream.Collectors.toSet());
+        // 以前留下的跨公司会话里的人也不给（同在会话里的人只认同公司的）
+        var myCompany = directory.find(user.id()).map(found -> found.companyId()).orElse(null);
         return directory.findAll(shown).values().stream()
+            .filter(found -> found.companyId().equals(myCompany))
             .map(found -> {
                 var isActive = active.contains(found.id());
                 return new Person(found.id(), found.displayName(), found.email(), found.avatarUrl(), isActive,

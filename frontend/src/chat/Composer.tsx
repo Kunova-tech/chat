@@ -4,14 +4,18 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
-import { fileUrl, formatSize, thumbnailUrl, uploadFile } from '../api/files'
+import { fileUrl, formatSize, maxBytesFor, thumbnailUrl, uploadFile } from '../api/files'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon,
-  TrashIcon, UndoIcon,
+  AtIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon,
+  StickerIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
+import { Sheet } from '../ui/Sheet'
+import { native } from '../native/bridge'
+import { nativeInfo, useNativeInfo } from '../native/nativeInfo'
+import { useBackClose } from '../native/backStack'
 import { stopEdit, useEditDraft } from './editDraft'
 import { MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
@@ -144,6 +148,27 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
+  // 安卓 App（新外壳）里相机按钮弹「拍照 / 录像 / 从相册选」，用系统相机，拍的原图原视频存在相册 DCIM/Chat。
+  // 旧外壳没有系统相机：WebView 里录的视频是黑的，只给拍照
+  const shellInfo = useNativeInfo()
+  const systemCamera = !!native && shellInfo?.nativeCamera === true
+  const [cameraSheet, setCameraSheet] = useState(false)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const videoInput = useRef<HTMLInputElement>(null)
+  const galleryInput = useRef<HTMLInputElement>(null)
+  // 系统相机录的视频太大没加上：原视频还在相册里，告诉他去哪找
+  const [savedInGallery, setSavedInGallery] = useState(false)
+  const openCamera = () => {
+    if (!native) return setCameraOpen(true)
+    void nativeInfo().then((info) => (info?.nativeCamera ? setCameraSheet(true) : setCameraOpen(true)))
+  }
+  const pickFromSheet = (button: HTMLElement, input: HTMLInputElement | null) => {
+    // 先把面板（模态的 <dialog>）关掉，外面的 <input> 才不是 inert，点得动
+    const sheet = button.closest('dialog')
+    if (sheet?.open && typeof sheet.close === 'function') sheet.close()
+    setCameraSheet(false)
+    input?.click()
+  }
   // 正在编辑的图片附件（草稿的 key 和原文件）
   const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
   const editDraft = (key: string) => {
@@ -248,6 +273,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里 */
   const attach = (list: Iterable<File>, pos = caret) => {
     const picked = [...list]
+    setSavedInGallery(false)
     // 编辑消息时不能加附件（按钮都收起来了）；桌面版框好的截图这时候来了，先放进附件，编辑完排在最后
     if (editingId) {
       setFileNotice(addFiles(c.id, picked))
@@ -376,6 +402,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setEditError(null)
     focusAt(saved.length)
   }
+  // 安卓返回键：先收起 @ 的候选，再退出编辑（和 Esc 一样）
+  useBackClose(!!editingId, leaveEdit)
+  useBackClose(open && suggestions.length > 0, () => query && setDismissed(query.start))
 
   const saveEdit = async () => {
     if (!editingMsg || saving || !body || tooLong) return
@@ -409,7 +438,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   useEffect(() => {
     const onNotice = (e: Event) => {
       const detail = (e as CustomEvent<{ conversationId: string; problem: 'too_large' | 'too_many' | null }>).detail
-      if (detail.conversationId === c.id) setFileNotice(detail.problem)
+      if (detail.conversationId !== c.id) return
+      setFileNotice(detail.problem)
+      setSavedInGallery(false)
     }
     window.addEventListener('chat:file-notice', onNotice)
     return () => window.removeEventListener('chat:file-notice', onNotice)
@@ -689,7 +720,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           hidden={recording || !!editingMsg}
           aria-label={t('chat.camera')}
           title={t('chat.camera')}
-          onClick={() => setCameraOpen(true)}
+          onClick={openCamera}
         >
           <CameraIcon />
         </button>
@@ -713,7 +744,53 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           }}
           onUse={(file) => attach([file])}
           defaultFacing={mobile ? 'environment' : 'user'}
+          photoOnly={!!native}
         />
+        {systemCamera && (
+          <>
+            <Sheet open={cameraSheet} onClose={() => setCameraSheet(false)} side="bottom" label={t('chat.camera')}>
+              <div className="me-list">
+                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, photoInput.current)}>
+                  <CameraIcon />
+                  {t('chat.cameraTakePhoto')}
+                </button>
+                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, videoInput.current)}>
+                  <VideoIcon />
+                  {t('chat.cameraRecordVideo')}
+                </button>
+                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, galleryInput.current)}>
+                  <GalleryIcon />
+                  {t('chat.cameraFromGallery')}
+                </button>
+              </div>
+            </Sheet>
+            {[
+              { ref: photoInput, accept: 'image/*', capture: true, label: t('chat.cameraTakePhoto') },
+              { ref: videoInput, accept: 'video/*', capture: true, label: t('chat.cameraRecordVideo') },
+              { ref: galleryInput, accept: 'image/*,video/*', capture: false, label: t('chat.cameraFromGallery') },
+            ].map(({ ref, accept, capture, label }) => (
+              <input
+                key={accept}
+                ref={ref}
+                type="file"
+                accept={accept}
+                capture={capture ? 'environment' : undefined}
+                multiple={!capture}
+                hidden
+                tabIndex={-1}
+                aria-label={label}
+                onChange={(e) => {
+                  const picked = e.target.files ? [...e.target.files] : []
+                  e.target.value = ''
+                  if (picked.length === 0) return
+                  attach(picked)
+                  // 系统相机拍的已经存在相册里：视频太大没加上时说一声原视频在哪
+                  if (capture && picked.some((f) => f.type.startsWith('video/') && f.size > maxBytesFor(f))) setSavedInGallery(true)
+                }}
+              />
+            ))}
+          </>
+        )}
         <button
           type="button"
           className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
@@ -910,7 +987,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             </span>
           ) : fileNotice ? (
             <span className="composer-over" role="status">
-              {t(fileNotice === 'too_large' ? 'chat.tooLarge' : 'chat.tooMany')}
+              {t(fileNotice === 'too_large' ? (savedInGallery ? 'chat.tooLargeSavedVideo' : 'chat.tooLarge') : 'chat.tooMany')}
             </span>
           ) : uploading ? (
             t('chat.waitUpload')

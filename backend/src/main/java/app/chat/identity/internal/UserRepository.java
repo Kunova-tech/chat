@@ -19,7 +19,14 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, share_read_receipts, department, phone
+        avatar_key, share_read_receipts, department, phone, platform_admin
+        """;
+
+    /** 和 :viewer 同一家公司、现在能用的账号（有密码、没停用、公司没停用）。:viewer 自己能不能用不管。 */
+    private static final String COLLEAGUES = """
+        SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
+        WHERE u.status = 'active' AND c.disabled_at IS NULL AND u.password_hash IS NOT NULL
+          AND u.company_id = (SELECT v.company_id FROM users v WHERE v.id = :viewer)
         """;
 
     private final JdbcClient jdbc;
@@ -46,95 +53,140 @@ class UserRepository {
     }
 
     /**
-     * 这个账号能用、在 kunzz 里、公司也没停用（每个已登录的请求都查一次，见 ActiveAccountCheck）。
-     * 要有密码：上线脚本清掉密码的人，下一个请求就退出。别的公司的人（老数据）就算还有会话，也马上退出。
+     * 这个账号能用、公司也没停用（每个已登录的请求都查一次，见 ActiveAccountCheck）。
+     * 要有密码：上线脚本清掉密码的人，下一个请求就退出。公司被停用了，这家公司的人下一个请求就退出。
      */
     boolean isActive(UUID id) {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM users u JOIN companies c ON c.id = u.company_id
                                 WHERE u.id = :id AND u.status = 'active' AND c.disabled_at IS NULL
-                                  AND c.code = :home AND u.password_hash IS NOT NULL)
+                                  AND u.password_hash IS NOT NULL)
                 """)
             .param("id", id)
-            .param("home", CompanyRepository.KUNZZ)
             .query(Boolean.class)
             .single();
     }
 
-    /** kunzz 里现在能用的账号（有密码、没停用）。私聊和小群只能和他们开。 */
-    Set<UUID> activeColleaguesAmong(Collection<UUID> ids) {
+    /** 和 viewer 同公司、现在能用的账号（有密码、没停用）。私聊和小群只能和他们开。 */
+    Set<UUID> colleagueIds(UUID viewer) {
+        return Set.copyOf(jdbc.sql(COLLEAGUES)
+            .param("viewer", viewer)
+            .query(UUID.class)
+            .list());
+    }
+
+    /** ids 里和 viewer 同公司、现在能用的账号。 */
+    Set<UUID> colleaguesAmong(UUID viewer, Collection<UUID> ids) {
         if (ids.isEmpty()) {
             return Set.of();
         }
-        return Set.copyOf(jdbc.sql("""
-                SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
-                WHERE u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
-                  AND u.password_hash IS NOT NULL AND u.id IN (:ids)
-                """)
-            .param("home", CompanyRepository.KUNZZ)
+        return Set.copyOf(jdbc.sql(COLLEAGUES + " AND u.id IN (:ids)")
+            .param("viewer", viewer)
             .param("ids", ids)
             .query(UUID.class)
             .list());
     }
 
-    Set<UUID> activeUserIds() {
-        return Set.copyOf(jdbc.sql("""
-                SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
-                WHERE u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
-                  AND u.password_hash IS NOT NULL
-                """)
-            .param("home", CompanyRepository.KUNZZ)
-            .query(UUID.class)
-            .list());
-    }
-
-    /** 名字或邮箱包含关键字（不分大小写）的在职账号，按名字排。 */
-    List<UserRow> searchActive(String query, int limit) {
+    /** 和 viewer 同公司、名字或邮箱包含关键字（不分大小写）的在职账号，按名字排。 */
+    List<UserRow> searchColleagues(UUID viewer, String query, int limit) {
         var escaped = query.toLowerCase(java.util.Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%")
             .replace("_", "\\_");
-        return jdbc.sql("SELECT " + COLUMNS + """
-                 FROM users
-                 WHERE id IN (SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
-                              WHERE u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
-                                AND u.password_hash IS NOT NULL)
+        return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE id IN (" + COLLEAGUES + """
+                 )
                    AND (lower(display_name) LIKE :pattern OR lower(email) LIKE :pattern)
                  ORDER BY lower(display_name), id
                  LIMIT :limit
                 """)
-            .param("home", CompanyRepository.KUNZZ)
+            .param("viewer", viewer)
             .param("pattern", "%" + escaped + "%")
             .param("limit", limit)
             .query(UserRepository::map)
             .list();
     }
 
-    /** 这些人里账号能用、在 kunzz 里、公司也没停用的（发浏览器推送前筛一遍）。 */
+    /** 两个账号是不是同一家公司的（有一个不存在就不是）。 */
+    boolean sameCompany(UUID a, UUID b) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM users x JOIN users y ON y.company_id = x.company_id
+                                WHERE x.id = :a AND y.id = :b)
+                """)
+            .param("a", a)
+            .param("b", b)
+            .query(Boolean.class)
+            .single();
+    }
+
+    /** 这些人里账号能用、公司也没停用的（发浏览器推送前筛一遍）。 */
     Set<UUID> activeAmong(Collection<UUID> ids) {
         if (ids.isEmpty()) {
             return Set.of();
         }
         return Set.copyOf(jdbc.sql("""
                 SELECT u.id FROM users u JOIN companies c ON c.id = u.company_id
-                WHERE u.id IN (:ids) AND u.status = 'active' AND c.disabled_at IS NULL AND c.code = :home
+                WHERE u.id IN (:ids) AND u.status = 'active' AND c.disabled_at IS NULL
                 """)
             .param("ids", ids)
-            .param("home", CompanyRepository.KUNZZ)
             .query(UUID.class)
             .list());
     }
 
     /**
-     * 公司里用这个邮箱的账号或申请（被拒的不算，同公司最多一个），不管状态。登录、忘记密码按这个找 kunzz 里的人。
-     * 邮箱在不同公司可以重复（老数据），所以一定要带上公司。
+     * 用这个邮箱的账号或申请（被拒的不算），不管状态和公司。邮箱全局唯一（V46），所以最多一个。
+     * 登录、忘记密码、添加员工查重都按这个找。
      */
-    Optional<UserRow> findInCompanyByEmail(UUID companyId, String email) {
-        return jdbc.sql("SELECT " + COLUMNS + """
-                 FROM users WHERE company_id = :company AND email = :email AND status <> 'rejected'
-                """)
-            .param("company", companyId)
+    Optional<UserRow> findByEmail(String email) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM users WHERE email = :email AND status <> 'rejected'")
             .param("email", email)
             .query(UserRepository::map)
             .optional();
+    }
+
+    /** 有没有能用的超级管理员（账号能用、公司没停用）。启动时决定要不要按 PLATFORM_ADMIN_EMAIL 指定一个。 */
+    boolean hasActivePlatformAdmin() {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM users u JOIN companies c ON c.id = u.company_id
+                                WHERE u.platform_admin AND u.status = 'active' AND c.disabled_at IS NULL)
+                """)
+            .query(Boolean.class)
+            .single();
+    }
+
+    /** 这家公司里有没有能用的超级管理员（有的话不能停用这家公司）。 */
+    boolean hasActivePlatformAdmin(UUID companyId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM users
+                                WHERE company_id = :company AND platform_admin AND status = 'active')
+                """)
+            .param("company", companyId)
+            .query(Boolean.class)
+            .single();
+    }
+
+    void setPlatformAdmin(UUID id, boolean platformAdmin) {
+        jdbc.sql("UPDATE users SET platform_admin = :value, updated_at = now() WHERE id = :id")
+            .param("id", id)
+            .param("value", platformAdmin)
+            .update();
+    }
+
+    /** 公司里的员工（能用的和停用的）的 id。停用公司时挨个退出他们的设备。 */
+    List<UUID> employeeIds(UUID companyId) {
+        return jdbc.sql("SELECT id FROM users WHERE company_id = :company AND status IN ('active', 'disabled')")
+            .param("company", companyId)
+            .query(UUID.class)
+            .list();
+    }
+
+    /** 公司的管理员（能用的和停用的），先建的在前。超级管理员在「公司」页看。 */
+    List<UserRow> findAdmins(UUID companyId) {
+        return jdbc.sql("SELECT " + COLUMNS + """
+                 FROM users WHERE company_id = :company AND company_role = 'superadmin'
+                  AND status IN ('active', 'disabled')
+                 ORDER BY created_at, id
+                """)
+            .param("company", companyId)
+            .query(UserRepository::map)
+            .list();
     }
 
     /** 公司里这些状态的账号，先建的在前。 */
@@ -229,7 +281,7 @@ class UserRepository {
     void markDeleted(UUID id, String displayName) {
         jdbc.sql("""
                 UPDATE users SET status = 'deleted', email = :email, display_name = :name, password_hash = NULL,
-                    company_role = NULL, avatar_key = NULL, department = NULL, job_title = NULL, phone = NULL,
+                    company_role = NULL, platform_admin = false, avatar_key = NULL, department = NULL, job_title = NULL, phone = NULL,
                     updated_at = now()
                 WHERE id = :id
                 """)
@@ -414,6 +466,7 @@ class UserRepository {
             rs.getString("avatar_key"),
             rs.getBoolean("share_read_receipts"),
             rs.getString("department"),
-            rs.getString("phone"));
+            rs.getString("phone"),
+            rs.getBoolean("platform_admin"));
     }
 }

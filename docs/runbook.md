@@ -55,7 +55,7 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
   每个容器有内存上限。要求 Traefik 开着 docker provider、跑在 host 网络（能直接连到容器 IP，Hostinger 的就是这样；不是的话要让 web
   加入 Traefik 的网络，见 `compose.traefik.yml` 开头的注释）。入口和证书解析器默认叫 `websecure`、`letsencrypt`，
   名字不同就在 `.env` 里设 `TRAEFIK_ENTRYPOINT`、`TRAEFIK_CERTRESOLVER`。不改 Traefik、nginx 和别的容器的配置。
-  - 已知限制：Traefik 3 默认 60 秒内要读完一个请求，网速慢时上传接近 25 MB 的文件会失败。要放宽得改 Traefik 的启动参数
+  - 已知限制：Traefik 3 默认 60 秒内要读完一个请求，网速慢时上传接近 25 MB 的文件、几十 MB 的视频（视频上限 100 MB）会失败。要放宽得改 Traefik 的启动参数
     （`--entrypoints.websecure.transport.respondingTimeouts.readTimeout=300s`），会影响同一个 Traefik 后面的所有服务，先和服务器管理员商量。
   - 装好后检查：`docker compose config` 里 web 没有 `ports`、有 `traefik.` 标签；`https://<域名>/actuator/health` 通；
     聊天页开着几分钟不出现「重新连接中」（WebSocket 握手要返回 101）；故意登录失败一次，
@@ -64,23 +64,35 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
 
 ## 管理员
 
-只有一种管理员（接口里的角色值叫 `superadmin`）：在 `/admin` 里添加员工、改名和邮箱、重发临时密码或发重设密码链接、停用和恢复、指定或取消管理员。
-新人不能自己申请，都由管理员添加（ADR-0024）。
-没有平台后台，也没有第二家公司（ADR-0018）。
+两种管理员（ADR-0025）：
 
-- **第一个管理员（正式环境）**：
+- **公司管理员**（接口里的角色值叫 `superadmin`，界面叫「管理员」）：在 `/admin` 里管自己公司的员工和团队：添加员工、改名和邮箱、
+  重发临时密码或发重设密码链接、停用和恢复、指定或取消管理员。看不到、管不了别的公司。新人不能自己申请，都由管理员添加（ADR-0024）。
+- **超级管理员**（`users.platform_admin`）：左边栏「公司」（`/platform`）里开新公司、停用和恢复公司、给各家公司加管理员、重发临时密码。
+  看得到每家公司的名称、人数、管理员的名字和邮箱，看不到员工名单和聊天。他本人是 kunzz 的账号，在 kunzz 里照常聊天、管理。
+
+- **第一个管理员和超级管理员（正式环境）**：
   - `SPRING_PROFILES_ACTIVE=prod`（`deploy/compose.prod.yml` 里已经写好）：关掉开发用的管理员 `admin@chat.test`
     （prod 配置里 `chat.dev-admin.enabled` 是 false，就算误设成 true，代码在 prod 下也不建）。
   - 在 `deploy/.env` 里设 `PLATFORM_ADMIN_EMAIL=管理员的邮箱` 和 `PLATFORM_ADMIN_NAME=真名`（名字沿用以前的，不用改）。
-    它们**只在 kunzz 没有能用的管理员时**才起作用：这个邮箱已经有能用的账号，就把它设成管理员；没有账号，就新建一个
-    （没有密码，设密码链接发到这个邮箱，72 小时有效）。已经有管理员时启动什么都不做，也不会把取消了管理员身份的人再设回去。
+    它们管两件事，分开看，**都只在缺人时**起作用：
+    - kunzz 没有能用的管理员：这个邮箱已经有 kunzz 里能用的账号，就把它设成管理员；没有账号，就在 kunzz 新建一个
+      （没有密码，设密码链接发到这个邮箱，72 小时有效）。
+    - 哪家公司都没有能用的超级管理员：把这个邮箱的账号（任何公司的）设成超级管理员；没有账号就按上面新建，同时是超级管理员。
+    都不缺时启动什么都不做，也不会把取消了管理员身份的人再设回去。
   - 这个账号还没设密码、链接过期了或者邮件没发出去，下次启动会再发一封（所以先配好 SMTP；发不出去就修好再重启一次）。
     日志只写用户 id 和 `mailSent`，不写邮箱。
   - 改完在 `deploy/` 里 `docker compose up -d` 重启后端。`PLATFORM_ADMIN_USERNAME` 不用了，`.env` 里还有的话删掉。
 - **所有管理员都进不来了（恢复办法）**：管理员都被停用或取消了，或者唯一的管理员忘了邮箱。
   把 `PLATFORM_ADMIN_EMAIL`（和 `PLATFORM_ADMIN_NAME`）设成要当管理员的人的邮箱，重启后端：有账号的恢复成能用的管理员，没有账号的新建，
   设密码链接发到这个邮箱。恢复好以后可以留着这两个变量，库里有管理员时它们不起作用。不用手写 SQL。
-- **开发和 e2e**：后端启动时自动建 kunzz 里的管理员 `admin@chat.test`。
+- **超级管理员进不来了（恢复办法）**：超级管理员被停用、删除，或者忘了邮箱。界面上没有「取消超级管理员」的入口，
+  也只有这种情况才会没有超级管理员。把 `PLATFORM_ADMIN_EMAIL` 设成要当超级管理员的人的邮箱（任何公司里能用的账号都行），重启后端：
+  库里没有能用的超级管理员时，这个账号就成了超级管理员（日志 `No active super admin; made user … a super admin from PLATFORM_ADMIN_EMAIL`，只写用户 id）。
+  已经有能用的超级管理员时不起作用。要撤掉某个超级管理员只能改库：
+  `docker compose exec postgres psql -U chat -d chat -c "UPDATE users SET platform_admin = false WHERE id = '<用户 id>';"`
+  （改之前确认还有别的能用的超级管理员，或者设好 `PLATFORM_ADMIN_EMAIL` 马上重启）。
+- **开发和 e2e**：后端启动时自动建 kunzz 里的管理员 `admin@chat.test`，它同时是超级管理员（每次启动都设回去）。
   密码第一次启动时随机生成，写在 `backend/data/dev-admin.properties`（已被 .gitignore，不要提交、不要贴到聊天里），
   以后每次启动都把账号的密码设回这个文件里的值。删掉这个文件，下次启动换一个新密码。
   e2e 和种子脚本读这个文件登录；后端测试用的是 `backend/build/test-dev-admin.properties`。
@@ -220,7 +232,7 @@ App 里点顶部的头像 →「通知」：显示「这台设备会收到通知
 
 ## 第一个管理员（新服务器）
 
-1. 第一次启动后端时 Flyway 会建好公司 `kunzz`（V8 脚本），不用手动建；这是唯一的一家公司。
+1. 第一次启动后端时 Flyway 会建好公司 `kunzz`（V8 脚本），不用手动建。别的公司由超级管理员在「公司」页开（见下面「开一家新公司」）。
 2. `SPRING_PROFILES_ACTIVE=prod` 已经在 `deploy/compose.prod.yml` 里写好（关掉开发用的 `admin@chat.test`），不用设。
    先配好 SMTP（上一节）：第一个管理员的设密码链接靠邮件送到。
 3. 在 `deploy/.env` 里设管理员的邮箱和真名：
@@ -229,8 +241,8 @@ App 里点顶部的头像 →「通知」：显示「这台设备会收到通知
    PLATFORM_ADMIN_NAME="HONG MING SOON"
    ```
    `DOMAIN` 也要填对：邮件里（设密码链接）的网址是 `https://<DOMAIN>`（compose 里的 `PUBLIC_URL`）。
-4. 启动（或重启）后端。全新的数据库：自动建好这个账号（管理员，没有密码），设密码链接发到那个邮箱，日志里有一行
-   `First admin created from PLATFORM_ADMIN_EMAIL: user …, mailSent=true`。`mailSent=false` 就是邮件没发出去：修好 SMTP 再重启一次，会再发一封。
+4. 启动（或重启）后端。全新的数据库：自动建好这个账号（kunzz 的管理员，也是超级管理员，没有密码），设密码链接发到那个邮箱，日志里有一行
+   `First admin created from PLATFORM_ADMIN_EMAIL: user …, superAdmin=true, mailSent=true`。`mailSent=false` 就是邮件没发出去：修好 SMTP 再重启一次，会再发一封。
    从现有数据库升级上来的：kunzz 里已经有管理员时这一步什么都不做。
 5. 点邮件里的链接设自己的密码，设好就登录进去了；再进 `/admin` 添加员工。
 6. 新人由管理员在「员工」页点「添加员工」开通（显示名称、邮箱、电话、部门），新人收到登录邮箱和临时密码，
@@ -242,6 +254,34 @@ App 里点顶部的头像 →「通知」：显示「这台设备会收到通知
    只有 kunzz 有账号才上线；有别家公司的真实账号先停下来问清楚，他们升级后登录不了。
    同一次只读检查里再查管理员：`docker compose exec postgres psql -U chat -d chat -c "SELECT count(*) FROM users WHERE platform_admin AND company_role IS DISTINCT FROM 'superadmin';"`，
    结果必须是 0（以前的平台管理员都已经是 kunzz 的管理员）；不是 0 就先停下来，把这些人在库里处理好再上线。
+
+## 多家公司上线前检查（V46，ADR-0025）
+
+V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复的邮箱改成 `legacy-<id>@legacy.invalid`（kunzz 的人不动）；
+建「邮箱全局唯一」的索引；清掉所有人的超级管理员标记（启动时按 `PLATFORM_ADMIN_EMAIL` 重新指定）。上线前在服务器上**只读**查三样：
+
+1. 重复的邮箱（被拒的老申请不算）。kunzz 之外的会被改成占位地址，以后管理员要给他们改回真邮箱；结果是空的最好：
+   ```
+   docker compose exec postgres psql -U chat -d chat -c "SELECT u.email, c.code, u.status FROM users u JOIN companies c ON c.id = u.company_id WHERE u.status <> 'rejected' AND u.email IN (SELECT email FROM users WHERE status <> 'rejected' GROUP BY email HAVING count(*) > 1) ORDER BY u.email, c.code;"
+   ```
+2. 不是 kunzz 的公司和它们的账号数（上线后都是停用的，要用的话超级管理员在「公司」页恢复）：
+   ```
+   docker compose exec postgres psql -U chat -d chat -c "SELECT c.code, c.name, c.disabled_at, count(u.id) FILTER (WHERE u.status IN ('active', 'disabled')) AS people FROM companies c LEFT JOIN users u ON u.company_id = c.id WHERE c.code <> 'kunzz' GROUP BY c.id ORDER BY c.created_at;"
+   ```
+3. `deploy/.env` 里的 `PLATFORM_ADMIN_EMAIL` 是要当超级管理员的人（kunzz 里能用的账号）。不设的话上线后没有超级管理员，「公司」页谁也进不去
+   （聊天和各公司的管理后台照常用）；之后设好重启后端就行。
+
+上线后用超级管理员登录，左边栏有「公司」，能看到 kunzz（「你所在的公司」）和停用了的老公司。
+
+## 开一家新公司
+
+1. 超级管理员登录，左边栏点「公司」（手机上在「更多」→「管理」→「公司」），点「开新公司」。
+2. 填公司名称（不能和已有的公司重名，不分大小写）和第一位管理员的显示名称、邮箱（电话、部门可以不填）。
+   邮箱不能是任何一家公司已经有账号的（一个邮箱只属于一家公司）。点「开通」。
+3. 系统把登录邮箱和临时密码（72 小时）发到管理员的邮箱，邮件里写明是哪家公司。邮件没发出去：展开这家公司的「管理员」，点「重发临时密码」。
+4. 新管理员用临时密码登录，先换成自己的密码，再在「管理」里添加员工、建团队。他只看得到自己公司的人。
+5. 不用了的公司在「公司」页点「停用」：这家公司的人都不能登录、所有设备马上退出，数据留着，随时可以「恢复」。
+   公司不能删。不能停用自己所在的公司，也不能停用里面有超级管理员的公司。
 
 ## 管理员建团队、加人
 

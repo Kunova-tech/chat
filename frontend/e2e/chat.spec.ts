@@ -84,8 +84,9 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   const editedA = messageRow(a.page, '（周五前）')
   await editedA.hover()
   await editedA.getByRole('button', { name: '更多' }).click()
-  await a.page.getByRole('menuitem', { name: '撤回' }).click()
-  await a.page.getByRole('dialog').getByRole('button', { name: '撤回' }).click()
+  // 菜单里是「删除」，自己 24 小时内的消息在弹窗里选「为所有人撤回」
+  await a.page.getByRole('menuitem', { name: '删除' }).click()
+  await a.page.getByRole('dialog').getByRole('button', { name: '为所有人撤回' }).click()
   await expect(b.page.locator('.msg-scroll').getByText(`${nameA} 撤回了一条消息`)).toBeVisible(WITHIN_ONE_SECOND)
   await expect(messageRow(b.page, '收到，今晚看').locator('.quote')).toContainText('原消息已撤回')
 

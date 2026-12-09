@@ -28,7 +28,7 @@ class PresenceTrackerTests {
 
     private UserDirectory directory() {
         var users = mock(UserDirectory.class);
-        when(users.activeUserIds()).thenReturn(Set.of(ann, ben));
+        when(users.colleagueIds(org.mockito.ArgumentMatchers.any())).thenReturn(Set.of(ann, ben));
         return users;
     }
 

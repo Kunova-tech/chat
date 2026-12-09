@@ -316,7 +316,7 @@ class ConversationService implements ChannelPosting {
         everyone.add(userId);
         if (isPrivate) {
             var picked = memberIds == null ? List.<UUID>of() : memberIds;
-            requireActiveColleagues(picked);
+            requireActiveColleagues(userId, picked);
             everyone.addAll(picked);
         } else {
             everyone.addAll(teams.memberIds(teamId));
@@ -338,7 +338,7 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 打开和这些人的私聊或小群（整个公司的聊天，不属于团队）；同样的成员已经有会话就直接返回它。
-     * 对方必须是 kunzz 的在职账号，不要求在同一个团队。
+     * 对方必须是自己公司的在职账号，不要求在同一个团队。
      */
     @Transactional
     OpenResult openChat(UUID userId, Collection<UUID> userIds) {
@@ -347,7 +347,7 @@ class ConversationService implements ChannelPosting {
         if (others.isEmpty() || others.size() > MAX_GROUP_OTHERS) {
             throw ApiException.invalidField("userIds", "length", "Pick 1 to 8 other people");
         }
-        requireActiveColleagues(others);
+        requireActiveColleagues(userId, others);
         var everyone = new LinkedHashSet<UUID>();
         everyone.add(userId);
         everyone.addAll(others);
@@ -380,7 +380,7 @@ class ConversationService implements ChannelPosting {
         if (others.isEmpty()) {
             throw ApiException.invalidField("userIds", "length", "Pick at least 1 other person");
         }
-        requireActiveColleagues(others);
+        requireActiveColleagues(userId, others);
         var everyone = new LinkedHashSet<UUID>();
         everyone.add(userId);
         everyone.addAll(others);
@@ -439,7 +439,7 @@ class ConversationService implements ChannelPosting {
         if (row.isGroup()) {
             events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.groupMemberLeft()));
             if (userId.equals(row.ownerId())) {
-                var next = pickNextOwner(conversationId);
+                var next = pickNextOwner(conversationId, userId);
                 conversations.setOwner(conversationId, next);
                 if (next != null) {
                     conversations.setGroupAdmin(conversationId, next, false);
@@ -467,9 +467,9 @@ class ConversationService implements ChannelPosting {
     }
 
     /** 群主走了以后接手的人：管理员优先，再按进群早晚，在职的优先；群里没人了是 null。 */
-    private UUID pickNextOwner(UUID conversationId) {
+    private UUID pickNextOwner(UUID conversationId, UUID leaverId) {
         var candidates = conversations.ownerCandidates(conversationId);
-        var active = users.activeUserIds();
+        var active = users.colleaguesAmong(leaverId, candidates);
         return candidates.stream().filter(active::contains).findFirst()
             .orElse(candidates.isEmpty() ? null : candidates.get(0));
     }
@@ -530,7 +530,7 @@ class ConversationService implements ChannelPosting {
         if (!conversations.memberIds(conversationId).contains(targetId)) {
             throw notGroupMember();
         }
-        requireActiveColleagues(List.of(targetId));
+        requireActiveColleagues(userId, List.of(targetId));
         conversations.setOwner(conversationId, targetId);
         conversations.setGroupAdmin(conversationId, targetId, false);
         conversations.setGroupAdmin(conversationId, userId, true);
@@ -624,7 +624,7 @@ class ConversationService implements ChannelPosting {
                 "Open a group with these people instead");
         }
         var wanted = new LinkedHashSet<>(userIds);
-        requireActiveColleagues(wanted);
+        requireActiveColleagues(userId, wanted);
         if (row.isGroup()) {
             requireGroupEditor(row, userId);
             var current = conversations.memberIds(conversationId);
@@ -844,14 +844,14 @@ class ConversationService implements ChannelPosting {
             return;
         }
         var others = conversations.memberIds(row.id()).stream().filter(id -> !id.equals(userId)).toList();
-        if (!others.isEmpty() && !users.activeUserIds().containsAll(others)) {
+        if (!others.isEmpty() && !users.colleaguesAmong(userId, others).containsAll(others)) {
             throw new ApiException(HttpStatus.CONFLICT, "recipient_inactive", "The other person's account is off");
         }
     }
 
-    /** 开聊天、拉人进小群：每个人都得是 kunzz 的在职账号（不存在、停用、别的公司都不行）。 */
-    private void requireActiveColleagues(Collection<UUID> userIds) {
-        if (!users.activeUserIds().containsAll(userIds)) {
+    /** 开聊天、拉人进小群：每个人都得是和 viewer 同公司的在职账号（不存在、停用、别的公司都不行，ADR-0025）。 */
+    private void requireActiveColleagues(UUID viewer, Collection<UUID> userIds) {
+        if (!users.colleaguesAmong(viewer, userIds).containsAll(userIds)) {
             throw ApiException.invalidField("userIds", "invalid", "Everyone must be an active colleague");
         }
     }

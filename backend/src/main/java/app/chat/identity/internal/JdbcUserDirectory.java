@@ -38,18 +38,23 @@ class JdbcUserDirectory implements UserDirectory {
     }
 
     @Override
-    public Set<UUID> activeUserIds() {
-        return users.activeUserIds();
+    public Set<UUID> colleagueIds(UUID viewer) {
+        return users.colleagueIds(viewer);
     }
 
     @Override
-    public Set<UUID> activeAmongColleagues(Collection<UUID> userIds) {
-        return users.activeColleaguesAmong(userIds);
+    public Set<UUID> colleaguesAmong(UUID viewer, Collection<UUID> userIds) {
+        return users.colleaguesAmong(viewer, userIds);
     }
 
     @Override
-    public java.util.List<UserSummary> searchActive(String query, int limit) {
-        return users.searchActive(query, limit).stream().map(JdbcUserDirectory::summary).toList();
+    public java.util.List<UserSummary> searchColleagues(UUID viewer, String query, int limit) {
+        return users.searchColleagues(viewer, query, limit).stream().map(JdbcUserDirectory::summary).toList();
+    }
+
+    @Override
+    public boolean sameCompany(UUID a, UUID b) {
+        return users.sameCompany(a, b);
     }
 
     @Override

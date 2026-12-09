@@ -1,0 +1,281 @@
+package app.chat.identity.internal;
+
+import app.chat.identity.internal.AdminDtos.MailResult;
+import app.chat.identity.internal.AdminService.Outgoing;
+import app.chat.identity.internal.CompanyRepository.CompanyRow;
+import app.chat.identity.internal.CompanyRepository.CompanyStats;
+import app.chat.identity.internal.PlatformDtos.AddAdminRequest;
+import app.chat.identity.internal.PlatformDtos.Company;
+import app.chat.identity.internal.PlatformDtos.CompanyAdmin;
+import app.chat.identity.internal.PlatformDtos.CreateCompanyRequest;
+import app.chat.identity.internal.PlatformDtos.CreatedCompany;
+import app.chat.identity.internal.PlatformDtos.NewAdmin;
+import app.chat.shared.web.ApiException;
+import java.security.SecureRandom;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 「公司」页（ADR-0025）：超级管理员开公司（同时建第一个管理员）、停用和恢复公司、给公司加管理员、
+ * 给还没换过密码的管理员重发临时密码。看不到任何公司的员工和聊天，只看得到公司名字、人数、管理员的名字和邮箱。
+ * 公司不能删。每个改动都记进操作记录（admin_actions，company_id 记被操作的那家公司）。
+ * 邮件等事务提交以后才发（AdminMail），事务回滚了就不会把一个没开通的账号的临时密码发出去。
+ */
+@Service
+class PlatformService {
+
+    /** 自动生成的公司 ID：'c' + 8 位小写字母和数字（界面上不显示，只是表里要有）。 */
+    private static final String CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final AdminAccess access;
+    private final CompanyRepository companies;
+    private final UserRepository users;
+    private final TempPasswords tempPasswords;
+    private final AccessRevoker revoker;
+    private final AccountEmails emails;
+    private final AdminActions actions;
+    private final AdminMail mail;
+    private final TransactionTemplate tx;
+
+    PlatformService(AdminAccess access, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
+                    AccessRevoker revoker, AccountEmails emails, AdminActions actions, AdminMail mail,
+                    TransactionTemplate tx) {
+        this.access = access;
+        this.companies = companies;
+        this.users = users;
+        this.tempPasswords = tempPasswords;
+        this.revoker = revoker;
+        this.emails = emails;
+        this.actions = actions;
+        this.mail = mail;
+        this.tx = tx;
+    }
+
+    // ---- 公司 ----
+
+    /** 所有公司，先建的在前。 */
+    List<Company> companies(UUID actorId) {
+        var actor = access.requirePlatformAdmin(actorId);
+        return companies.findAllStats().stream().map(stats -> company(stats, actor)).toList();
+    }
+
+    /**
+     * 开公司和它的第一个管理员（直接能用，发临时密码，第一次登录要换成自己的密码），在同一个事务里。
+     * 公司名字已经有了（去掉前后空格、不分大小写）：409 company_name_taken；邮箱已经有账号（不管哪家公司）：409 email_taken。
+     * 两种情况都不会留下半个公司。
+     */
+    CreatedCompany createCompany(UUID actorId, CreateCompanyRequest request) {
+        var actor = access.requirePlatformAdmin(actorId);
+        var address = AccountService.normalizeEmail(request.adminEmail());
+        /** 事务里建好的公司、管理员和要发的登录信息邮件。toString 不带邮件内容。 */
+        record Created(UUID companyId, UserRow admin, Outgoing outgoing) {
+
+            @Override
+            public String toString() {
+                return "Created[" + companyId + "]";
+            }
+        }
+        Created created;
+        try {
+            created = tx.execute(status -> {
+                companies.lockForCreate();
+                if (companies.nameTaken(request.name())) {
+                    throw companyNameTaken();
+                }
+                AdminService.requireEmailFree(users, address, null);
+                var companyId = companies.insert(newCode(), request.name());
+                actions.record(companyId, actorId, null, "create_company");
+                var admin = insertAdmin(actorId, companyId, request.adminName(), address, request.adminPhone(),
+                    request.adminDepartment(), request.locale());
+                return new Created(companyId, admin, credentials(admin, request.name()));
+            });
+        } catch (DuplicateKeyException e) {
+            // 同时有人用了这个邮箱
+            throw AdminService.emailTaken();
+        }
+        boolean sent = mail.sendIfAllowed(created.outgoing()::message);
+        var stats = companies.findStats(created.companyId()).orElseThrow();
+        return new CreatedCompany(company(stats, actor), admin(created.admin()), sent);
+    }
+
+    /**
+     * 停用公司：这家公司所有人不能登录（登录只说 invalid_credentials）、事务提交以后所有设备马上退出、
+     * WebSocket 断开。已经停用的再停用一次也是 204（数据不变，只再收一遍会话）。
+     * 不能停用自己所在的公司：409 cannot_disable_own_company。
+     * 公司里有能用的超级管理员也不能停用：409 company_has_platform_admin（超级管理员之间不能互相关在外面）。
+     */
+    void disableCompany(UUID actorId, UUID companyId) {
+        var actor = access.requirePlatformAdmin(actorId);
+        if (actor.companyId().equals(companyId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_disable_own_company",
+                "You cannot disable the company your own account belongs to");
+        }
+        tx.executeWithoutResult(status -> {
+            var company = lockCompany(companyId);
+            if (users.hasActivePlatformAdmin(companyId)) {
+                throw new ApiException(HttpStatus.CONFLICT, "company_has_platform_admin",
+                    "This company has a super admin; it cannot be disabled");
+            }
+            if (company.disabledAt() == null) {
+                companies.setDisabled(companyId, true);
+                actions.record(companyId, actorId, null, "disable_company");
+            }
+            // 事务提交以后挨个退出（AccessRevoker 在 afterCommit 里做）
+            users.employeeIds(companyId).forEach(revoker::revoke);
+        });
+    }
+
+    /** 恢复公司：只清掉停用时间，单独停用了的员工还是停用的。本来就能用的也是 204。 */
+    void enableCompany(UUID actorId, UUID companyId) {
+        access.requirePlatformAdmin(actorId);
+        tx.executeWithoutResult(status -> {
+            var company = lockCompany(companyId);
+            if (company.disabledAt() != null) {
+                companies.setDisabled(companyId, false);
+                actions.record(companyId, actorId, null, "enable_company");
+            }
+        });
+    }
+
+    // ---- 公司的管理员 ----
+
+    /** 公司的管理员（能用的和停用的），先建的在前。 */
+    List<CompanyAdmin> admins(UUID actorId, UUID companyId) {
+        access.requirePlatformAdmin(actorId);
+        companies.findById(companyId).orElseThrow(PlatformService::companyNotFound);
+        return users.findAdmins(companyId).stream().map(PlatformService::admin).toList();
+    }
+
+    /**
+     * 给公司新建一个管理员（同开公司时的第一个）。邮箱已经有账号：409 email_taken；
+     * 公司停用了：409 company_disabled（发出去的登录信息也登录不了）。
+     */
+    NewAdmin addAdmin(UUID actorId, UUID companyId, AddAdminRequest request) {
+        access.requirePlatformAdmin(actorId);
+        var address = AccountService.normalizeEmail(request.email());
+        record Added(UserRow admin, Outgoing outgoing) {
+
+            @Override
+            public String toString() {
+                return "Added[" + admin.id() + "]";
+            }
+        }
+        Added added;
+        try {
+            added = tx.execute(status -> {
+                var company = lockCompany(companyId);
+                requireEnabled(company);
+                AdminService.requireEmailFree(users, address, null);
+                var admin = insertAdmin(actorId, companyId, request.displayName(), address, request.phone(),
+                    request.department(), request.locale());
+                return new Added(admin, credentials(admin, company.name()));
+            });
+        } catch (DuplicateKeyException e) {
+            throw AdminService.emailTaken();
+        }
+        boolean sent = mail.sendIfAllowed(added.outgoing()::message);
+        return new NewAdmin(admin(added.admin()), sent);
+    }
+
+    /**
+     * 给还没换过自己密码的管理员重发临时密码（旧的作废，拿旧临时密码登录着的设备退出），事务提交以后发邮件。
+     * 已经换过：409 password_already_set（之后忘了密码他自己点忘记密码，或者找本公司别的管理员）。
+     * 公司停用了：409 company_disabled；他被停用了：409 employee_disabled；不是这家公司的管理员：404 admin_not_found。
+     */
+    MailResult sendTempPassword(UUID actorId, UUID companyId, UUID userId) {
+        access.requirePlatformAdmin(actorId);
+        var outgoing = tx.execute(status -> {
+            var company = lockCompany(companyId);
+            requireEnabled(company);
+            var user = users.lockEmployee(companyId, userId).filter(UserRow::superadmin)
+                .orElseThrow(PlatformService::adminNotFound);
+            if (user.status() == AccountStatus.disabled) {
+                throw new ApiException(HttpStatus.CONFLICT, "employee_disabled", "Enable this employee first");
+            }
+            if (user.passwordHash() != null && !user.mustChangePassword()) {
+                throw AccountService.passwordAlreadySet();
+            }
+            var issued = tempPasswords.issue(user.id());
+            revoker.revoke(user.id());
+            actions.record(companyId, actorId, user.id(), "send_temp_password");
+            return new Outgoing(emails.credentials(users.findById(user.id()).orElseThrow(), issued.password(),
+                company.name()));
+        });
+        return new MailResult(mail.sendIfAllowed(outgoing::message));
+    }
+
+    // ---- 工具 ----
+
+    /** 在调用方的事务里建一个能用的公司管理员，发临时密码（只存哈希）。返回重新读的一行。 */
+    private UserRow insertAdmin(UUID actorId, UUID companyId, String displayName, String address, String phone,
+                                String department, String locale) {
+        var lang = locale == null || locale.isBlank() ? "zh-CN" : locale;
+        var id = users.insertActive(companyId, address, displayName, lang, null, "superadmin");
+        var newPhone = Dtos.emptyToNull(phone);
+        var newDepartment = Dtos.emptyToNull(department);
+        if (newPhone != null || newDepartment != null) {
+            users.updateProfile(id, newDepartment, newPhone);
+        }
+        actions.record(companyId, actorId, id, "add_company_admin");
+        return users.findById(id).orElseThrow();
+    }
+
+    /** 给刚建的管理员发临时密码，返回等提交以后再发的登录信息邮件（写明是哪家公司的管理员）。 */
+    private Outgoing credentials(UserRow admin, String companyName) {
+        var issued = tempPasswords.issue(admin.id());
+        return new Outgoing(emails.credentials(users.findById(admin.id()).orElseThrow(), issued.password(),
+            companyName));
+    }
+
+    /** 没有被占用的公司 ID（撞上了就再来一个）。要在 lockForCreate 之后调。 */
+    private String newCode() {
+        while (true) {
+            var chars = new char[8];
+            for (int i = 0; i < chars.length; i++) {
+                chars[i] = CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length()));
+            }
+            var code = "c" + new String(chars);
+            if (companies.findByCode(code).isEmpty()) {
+                return code;
+            }
+        }
+    }
+
+    private CompanyRow lockCompany(UUID companyId) {
+        return companies.lockById(companyId).orElseThrow(PlatformService::companyNotFound);
+    }
+
+    private static void requireEnabled(CompanyRow company) {
+        if (company.disabledAt() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, "company_disabled", "Enable the company first");
+        }
+    }
+
+    private static Company company(CompanyStats stats, UserRow actor) {
+        var c = stats.company();
+        return new Company(c.id(), c.name(), stats.employeeCount(), stats.adminCount(), c.createdAt(),
+            c.disabledAt() != null, c.id().equals(actor.companyId()));
+    }
+
+    private static CompanyAdmin admin(UserRow user) {
+        return new CompanyAdmin(user.id(), user.displayName(), user.email(), user.status().name(),
+            user.passwordHash() != null && !user.mustChangePassword(), user.lastSignInAt(), user.createdAt());
+    }
+
+    static ApiException companyNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "company_not_found", "No such company");
+    }
+
+    static ApiException adminNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "admin_not_found", "No such admin in this company");
+    }
+
+    private static ApiException companyNameTaken() {
+        return new ApiException(HttpStatus.CONFLICT, "company_name_taken", "A company with this name already exists");
+    }
+}

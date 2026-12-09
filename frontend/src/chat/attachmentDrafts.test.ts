@@ -37,6 +37,20 @@ describe('attachment drafts', () => {
     expect(drafts()).toHaveLength(10)
   })
 
+  it('lets videos be up to 100 MB', () => {
+    // 不真的分配 100 MB：只改 size
+    const sized = (name: string, type: string, size: number) => {
+      const f = new File(['x'], name, { type })
+      Object.defineProperty(f, 'size', { value: size })
+      return f
+    }
+    const MB = 1024 * 1024
+    expect(addFiles('c1', [sized('VID_1.mp4', 'video/mp4', 80 * MB)])).toBeNull()
+    expect(addFiles('c1', [sized('VID_2.mp4', 'video/mp4', 100 * MB + 1)])).toBe('too_large')
+    expect(addFiles('c1', [sized('big.zip', 'application/zip', 30 * MB)])).toBe('too_large')
+    expect(drafts().map((d) => d.name)).toEqual(['VID_1.mp4'])
+  })
+
   it('swaps in an edited image in the same place and uploads it again', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:preview')
     URL.revokeObjectURL = vi.fn()

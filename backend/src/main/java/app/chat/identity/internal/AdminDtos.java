@@ -19,10 +19,11 @@ final class AdminDtos {
      * status 是 active 或 disabled；lastSignInAt 为空表示还没登录过；
      * passwordSet 为假表示还没换成自己的密码（还在用临时密码，或者老账号从没设过密码）；avatarUrl 是头像照片的地址，没有照片时为空。
      * department、phone 是资料卡上的部门、电话，没填时为空。
+     * platformAdmin 为真是超级管理员（ADR-0025）：公司管理员不能停用、删除他，不能取消他的管理员，不能改他的邮箱。
      */
     record Employee(UUID id, String displayName, String email, String status, boolean superadmin,
                     boolean passwordSet, Instant lastSignInAt, Instant createdAt, String avatarUrl,
-                    String department, String phone) {
+                    String department, String phone, boolean platformAdmin) {
     }
 
     /**

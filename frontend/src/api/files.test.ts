@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatSize } from './files'
+import { formatSize, MAX_FILE_BYTES, MAX_VIDEO_BYTES, maxBytesFor } from './files'
 
 describe('formatSize', () => {
   it('uses the largest unit that keeps the number readable', () => {
@@ -7,6 +7,17 @@ describe('formatSize', () => {
     expect(formatSize(1536, 'en')).toBe('1.5 KB')
     expect(formatSize(25 * 1024 * 1024, 'en')).toBe('25 MB')
     expect(formatSize(150 * 1024 * 1024, 'en')).toBe('150 MB')
+  })
+})
+
+describe('maxBytesFor', () => {
+  it('只有后端认得出文件头的视频放宽到 100 MB：avi、wmv 后端当普通文件，还是 25 MB', () => {
+    for (const type of ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/3gpp', 'video/webm;codecs=vp9']) {
+      expect(maxBytesFor({ type })).toBe(MAX_VIDEO_BYTES)
+    }
+    for (const type of ['video/x-msvideo', 'video/x-ms-wmv', 'image/png', '']) {
+      expect(maxBytesFor({ type })).toBe(MAX_FILE_BYTES)
+    }
   })
 })
 

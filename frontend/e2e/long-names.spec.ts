@@ -61,18 +61,37 @@ async function expectOnTop(button: Locator, where: string) {
   expect(result.onTop, `${where}：按钮中心点上是 ${result.hit}`).toBe(true)
 }
 
-/** 这些元素里至少有一个真的被裁成了省略号（文字比框宽，而且用的是 text-overflow: ellipsis） */
+/** 这些元素里至少有一个真的被裁成了省略号（一行的 text-overflow: ellipsis，或者两行的 line-clamp） */
 async function expectSomeClipped(names: Locator, where: string) {
   await expect(names.first()).toBeVisible()
-  const clipped = await names.evaluateAll((els) =>
+  // 名字是陆续到的（小群的名字等成员资料来了才拼全）：多看几次，别量到还没拼好的那一下
+  const clipped = () => names.evaluateAll((els) =>
     // 名字可能是点得开资料的按钮（省略号在里面那一层），所以连里面的元素一起看
     els.some((root) =>
-      [root, ...Array.from(root.querySelectorAll('*'))].some(
-        (el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth,
-      ),
+      [root, ...Array.from(root.querySelectorAll('*'))].some((el) => {
+        const s = getComputedStyle(el)
+        // 一行的：text-overflow 省略号，横着放不下；聊天的名字先换到第二行，两行还放不下用 line-clamp 出省略号，竖着放不下
+        const oneLine = s.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth
+        const clamped = s.webkitLineClamp !== 'none' && s.webkitLineClamp !== '' && el.scrollHeight > el.clientHeight + 1
+        return oneLine || clamped
+      }),
     ),
   )
-  expect(clipped, `${where}：名字没有显示省略号`).toBe(true)
+  await expect.poll(clipped, { message: `${where}：名字没有显示省略号` }).toBe(true)
+}
+
+/** 聊天的名字：不横着超出框，最多两行高（再长由 line-clamp 截成省略号） */
+async function expectAtMostTwoLines(names: Locator, where: string) {
+  await expect(names.first()).toBeVisible()
+  const bad = await names.evaluateAll((els) =>
+    els
+      .filter((el) => {
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 20
+        return el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().height > lineHeight * 2 + 2
+      })
+      .map((el) => el.textContent ?? ''),
+  )
+  expect(bad, `${where}：这些名字超出了框或者超过两行`).toEqual([])
 }
 
 test('long names fit on narrow screens', async ({ browser, request }) => {
@@ -137,11 +156,12 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     // 浏览器里这两个宽度都是手机外框：成员在团队行的 ⋯ 里
     const teamActions = page.getByRole('button', { name: `「长名字团队 ${stamp}」的更多操作` })
 
-    // 聊天列表（窄窗口下 /chat 就是列表）：小群的名字是几个长名字拼起来，要显示省略号
+    // 聊天列表（窄窗口下 /chat 就是列表）：小群的名字是几个长名字拼起来。聊天的名字放不下先换到第二行，
+    // 两行还放不下才出省略号，所以宽一点的窗口里可能刚好两行放得下：只要求不超出、最多两行
     await page.goto('/chat')
     await expect(page.locator('.chat-home-mobile .convo-item')).toHaveCount(3)
     await expectNoHorizontalOverflow(page, `${size} 聊天列表`)
-    await expectSomeClipped(page.locator('.chat-home-mobile .convo-name'), `${size} 聊天列表`)
+    await expectAtMostTwoLines(page.locator('.chat-home-mobile .convo-name'), `${size} 聊天列表`)
     await expectOnTop(page.getByRole('button', { name: '新聊天' }).first(), `${size} 聊天列表的新聊天按钮`)
     await shot(page, 'list')
 
@@ -162,7 +182,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expect(page.locator('.msg-scroll .quote-author')).toContainText(nameC)
     await expectNoHorizontalOverflow(page, `${size} 频道`)
     await expectSomeClipped(authors, `${size} 频道的发送人`)
-    await expectOnTop(page.getByRole('button', { name: '发送' }), `${size} 频道的发送按钮`)
+    // 没打字时右下角是录音按钮（像 Telegram），打了字才换成发送：看的是同一个位置
+    await expectOnTop(page.locator('.composer-send'), `${size} 频道的发送（没打字时是录音）按钮`)
     await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 频道的 ⋯ 按钮`)
     await shot(page, 'channel')
 
@@ -171,7 +192,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expect(page.locator('.convo-title')).toHaveText(nameB)
     await expect(page.locator('.msg-scroll').getByText(`私聊 ${word}`)).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 私聊`)
-    await expectOnTop(page.getByRole('button', { name: '发送' }), `${size} 私聊的发送按钮`)
+    await expectOnTop(page.locator('.composer-send'), `${size} 私聊的发送（没打字时是录音）按钮`)
     await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 私聊的 ⋯ 按钮`)
     await shot(page, 'dm')
 
@@ -191,7 +212,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectNoHorizontalOverflow(page, `${size} 小群`)
     await expectSomeClipped(title, `${size} 小群的头部`)
     await expectSomeClipped(page.locator('.msg-scroll .msg-author'), `${size} 小群的发送人`)
-    await expectOnTop(page.getByRole('button', { name: '发送' }), `${size} 小群的发送按钮`)
+    await expectOnTop(page.locator('.composer-send'), `${size} 小群的发送（没打字时是录音）按钮`)
     await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 小群的 ⋯ 按钮`)
     await shot(page, 'group')
 

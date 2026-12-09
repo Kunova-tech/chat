@@ -538,7 +538,7 @@ describe('admin console', () => {
     fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
     fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
-    const message = await within(dialog).findByText('这个邮箱已经是员工了')
+    const message = await within(dialog).findByText('这个邮箱已经有账号了')
     expect(message).toHaveClass('field-error')
     expect(within(dialog).getByLabelText('邮箱')).toHaveAttribute('aria-invalid', 'true')
   })
@@ -621,6 +621,43 @@ describe('admin console', () => {
     expect(document.body.textContent).not.toContain('用户名')
     expect(document.body.textContent).not.toContain('超级管理员')
     expect(screen.getByText('管理员', { selector: '.badge' })).toBeInTheDocument()
+  })
+
+  it('a super admin is marked and cannot be disabled, deleted, demoted or have their email changed', async () => {
+    renderAt(
+      '/admin?tab=employees',
+      backend({
+        employees: [
+          employee({ id: 'u1', displayName: 'Boss', superadmin: true }),
+          employee({ id: 'u2', displayName: 'Top', superadmin: true, platformAdmin: true }),
+        ],
+      }),
+    )
+
+    await screen.findByText('Top', { selector: '.admin-name' })
+    expect(screen.getByText('超级管理员', { selector: '.badge' })).toBeInTheDocument()
+    const switches = screen.getAllByRole('switch', { name: '启用' })
+    expect(switches[1]).toBeDisabled()
+
+    const panel = await openPanel('Top')
+    expect(within(panel).getByText('超级管理员', { selector: '.badge' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '改邮箱', hidden: true })).toBeDisabled()
+    expect(within(panel).getByRole('switch', { name: /管理员/, hidden: true })).toBeDisabled()
+    expect(within(panel).queryByRole('button', { name: /^删除 Top/, hidden: true })).not.toBeInTheDocument()
+    // 名字、部门、电话照样能改
+    expect(within(panel).getByLabelText('显示名称')).not.toBeDisabled()
+  })
+
+  it('a super admin can still change their own email', async () => {
+    renderAt(
+      '/admin?tab=employees',
+      backend({
+        me: me({ platformAdmin: true }),
+        employees: [employee({ id: 'u1', displayName: 'Boss', superadmin: true, platformAdmin: true })],
+      }),
+    )
+    const panel = await openPanel('Boss')
+    expect(within(panel).getByRole('button', { name: '改邮箱', hidden: true })).not.toBeDisabled()
   })
 
   it('sends non-admins away', async () => {

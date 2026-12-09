@@ -103,6 +103,27 @@ export async function newEmployee(request: APIRequestContext, displayName: strin
   return { password: PASSWORD, email, id }
 }
 
+/**
+ * 超级管理员（admin@chat.test）开一家新公司（名字带时间，不会重）和它的第一位管理员 →
+ * 读邮件里的临时密码登录 → 密码换成 PASSWORD。返回公司 id 和管理员（用邮箱登录）。
+ * 公司不能删，每次跑会留下几家 e2e 公司
+ */
+export async function platformCreatesCompany(request: APIRequestContext, name = `e2e 公司 ${Date.now()}`) {
+  const email = uniqueEmail('e2e-boss')
+  const top = await devAdmin()
+  try {
+    const created = await top.post<{ company: { id: string } }>('/api/platform/companies', {
+      name,
+      adminName: `${name} 管理员`,
+      adminEmail: email,
+    })
+    const id = await setOwnPassword(request, email)
+    return { companyId: created.company.id, name, admin: { email, password: PASSWORD, id } }
+  } finally {
+    await top.dispose()
+  }
+}
+
 /** 管理员建一个团队，加上成员和负责人（负责人也是成员）。返回团队 id。团队只有管理员能建，所以走管理员的接口 */
 export async function adminCreatesTeam(
   name: string,

@@ -17,15 +17,18 @@ import org.springframework.stereotype.Repository;
 @Repository
 class TeamRepository implements TeamMembership {
 
-    /** role 是「查的这个人」在团队里的角色；他不是成员（比如管理员在管别人的团队）时为 null。 */
-    record TeamRow(UUID id, String name, Role role, int memberCount) {
+    /**
+     * role 是「查的这个人」在团队里的角色；他不是成员（比如管理员在管别人的团队）时为 null。
+     * companyId 是团队属于的公司（建团队的管理员的公司），别的公司的管理员看不到、管不了它。
+     */
+    record TeamRow(UUID id, String name, Role role, int memberCount, UUID companyId) {
     }
 
     record MemberRow(UUID userId, Role role, Instant joinedAt) {
     }
 
     private static final String TEAM_SELECT = """
-        SELECT t.id, t.name, m.role,
+        SELECT t.id, t.name, m.role, t.company_id,
                (SELECT count(*) FROM team_members c WHERE c.team_id = t.id) AS member_count
         FROM teams t LEFT JOIN team_members m ON m.team_id = t.id AND m.user_id = :user
         """;
@@ -96,18 +99,23 @@ class TeamRepository implements TeamMembership {
             .optional();
     }
 
-    /** 所有团队（管理员用），按名字排。role 一律为 null。 */
-    List<TeamRow> findAll() {
-        return jdbc.sql(TEAM_SELECT + " ORDER BY lower(t.name), t.created_at")
+    /** 公司的所有团队（管理员用），按名字排。role 一律为 null。 */
+    List<TeamRow> findAll(UUID companyId) {
+        return jdbc.sql(TEAM_SELECT + " WHERE t.company_id = :company ORDER BY lower(t.name), t.created_at")
             .param("user", new UUID(0, 0))
+            .param("company", companyId)
             .query(TeamRepository::mapTeam)
             .list();
     }
 
-    /** 每个团队的负责人（团队 id -> 负责人 id，按入队先后）。 */
-    Map<UUID, List<UUID>> leaders() {
+    /** 公司里每个团队的负责人（团队 id -> 负责人 id，按入队先后）。 */
+    Map<UUID, List<UUID>> leaders(UUID companyId) {
         var result = new HashMap<UUID, List<UUID>>();
-        jdbc.sql("SELECT team_id, user_id FROM team_members WHERE role = 'admin' ORDER BY joined_at")
+        jdbc.sql("""
+                SELECT m.team_id, m.user_id FROM team_members m JOIN teams t ON t.id = m.team_id
+                WHERE m.role = 'admin' AND t.company_id = :company ORDER BY m.joined_at
+                """)
+            .param("company", companyId)
             .query(rs -> {
                 result.computeIfAbsent(rs.getObject(1, UUID.class), k -> new java.util.ArrayList<>())
                     .add(rs.getObject(2, UUID.class));
@@ -123,9 +131,16 @@ class TeamRepository implements TeamMembership {
         return id;
     }
 
-    /** 有没有别的团队用这个名字（去首尾空格、不分大小写）。exceptTeamId 是正在改名的团队，可以为空。 */
-    boolean nameTaken(String name, UUID exceptTeamId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM teams WHERE lower(trim(name)) = lower(trim(:name)) AND id <> :except)")
+    /**
+     * 公司里有没有别的团队用这个名字（去首尾空格、不分大小写）。exceptTeamId 是正在改名的团队，可以为空。
+     * 不同公司的团队可以重名。
+     */
+    boolean nameTaken(UUID companyId, String name, UUID exceptTeamId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM teams
+                                WHERE company_id = :company AND lower(trim(name)) = lower(trim(:name)) AND id <> :except)
+                """)
+            .param("company", companyId)
             .param("name", name).param("except", exceptTeamId == null ? new UUID(0, 0) : exceptTeamId)
             .query(Boolean.class).single();
     }
@@ -181,6 +196,7 @@ class TeamRepository implements TeamMembership {
             rs.getObject("id", UUID.class),
             rs.getString("name"),
             role == null ? null : Role.parse(role),
-            rs.getInt("member_count"));
+            rs.getInt("member_count"),
+            rs.getObject("company_id", UUID.class));
     }
 }

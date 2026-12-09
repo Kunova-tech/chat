@@ -34,10 +34,18 @@ test('the admin adds people in the General channel, the leader makes a channel f
   // 管理团队页的「添加成员」：从全公司选两个人进团队
   await admin.page.getByRole('button', { name: '添加成员' }).click()
   const addToTeam = admin.page.getByRole('dialog', { name: `添加成员到「${teamName}」` })
-  await addToTeam.getByLabel('搜索同事（名字或邮箱）').fill(nameL)
-  await addToTeam.getByRole('button', { name: new RegExp(escape(nameL)) }).click()
-  await addToTeam.getByLabel('搜索同事（名字或邮箱）').fill(nameM)
-  await addToTeam.getByRole('button', { name: new RegExp(escape(nameM)) }).click()
+  // 选了一个人：搜索词清掉、光标留在框里，选的人变成框里的小标签，直接接着搜下一个
+  const teamSearch = addToTeam.getByLabel('搜索同事（名字或邮箱）')
+  const teamResults = addToTeam.getByRole('list', { name: '搜索名字' })
+  await teamSearch.fill(nameL)
+  await teamResults.getByRole('button', { name: new RegExp(escape(nameL)) }).click()
+  await expect(teamSearch).toHaveValue('')
+  await expect(teamSearch).toBeFocused()
+  await admin.page.keyboard.type(nameM)
+  await teamResults.getByRole('button', { name: new RegExp(escape(nameM)) }).click()
+  await expect(teamSearch).toHaveValue('')
+  await expect(addToTeam.getByRole('button', { name: `不选 ${nameL}` })).toBeVisible()
+  await expect(addToTeam.getByRole('button', { name: `不选 ${nameM}` })).toBeVisible()
   await shot(admin.page, 'add-to-team')
   await addToTeam.getByRole('button', { name: '添加 2 人' }).click()
   await expect(addToTeam).toBeHidden()
@@ -144,8 +152,10 @@ test('the admin adds people in the General channel, the leader makes a channel f
 
   // 管理员没被拉进「设计」：看不到它
   await admin.page.goto(`/t/${teamId}`)
-  await expect(admin.page.getByRole('link', { name: /综合/ })).toBeVisible()
-  await expect(admin.page.getByRole('link', { name: /设计/ })).toHaveCount(0)
+  // 管理员在好几个团队里，每个都有「综合」：只看这个团队那一块
+  const adminTeam = admin.page.getByRole('region', { name: teamName })
+  await expect(adminTeam.getByRole('link', { name: /综合/ })).toBeVisible()
+  await expect(adminTeam.getByRole('link', { name: /设计/ })).toHaveCount(0)
 
   for (const device of [admin, leader, member]) await device.context.close()
 })

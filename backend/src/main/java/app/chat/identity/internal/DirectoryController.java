@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 找同事：开私聊、拉小群的时候按名字或邮箱搜。只给 kunzz 的在职账号，不含自己。 */
+/** 找同事：开私聊、拉小群的时候按名字或邮箱搜。只给自己公司的在职账号，不含自己（别的公司的人搜不到，ADR-0025）。 */
 @RestController
 class DirectoryController {
 
@@ -34,7 +34,7 @@ class DirectoryController {
                            @RequestParam(required = false) Integer limit) {
         int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
         // 多查一个：结果里可能有自己，滤掉以后还要凑够 size 个
-        return directory.searchActive(query.strip(), size + 1).stream()
+        return directory.searchColleagues(user.id(), query.strip(), size + 1).stream()
             .filter(found -> !found.id().equals(user.id()))
             .limit(size)
             .map(found -> new Colleague(found.id(), found.displayName(), found.email(), found.avatarUrl(), true,

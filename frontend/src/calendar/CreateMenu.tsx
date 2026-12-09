@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EventKind } from '../api/calendar'
+import { useBackClose } from '../native/backStack'
 import { ChevronDownIcon, CloseIcon, PlusIcon } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
 import { MenuIcon } from './kinds'
@@ -13,6 +14,7 @@ import { CREATE_KINDS } from './kindText'
 export function CreateFab({ onCreate }: { onCreate: (kind: EventKind) => void }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  useBackClose(open, () => setOpen(false))
 
   useEffect(() => {
     if (!open) return

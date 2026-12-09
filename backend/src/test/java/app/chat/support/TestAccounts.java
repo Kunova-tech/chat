@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 /**
  * 测试里直接往数据库建公司和账号，不走申请、审批和邮件。
  * 账号都是能用的，没有用户名，密码是 {@link IntegrationTest#PASSWORD}，已经同意了当前版本的隐私说明。
- * 数据库是所有测试共用的，大家都在 kunzz 里：用不重复的邮箱，查列表时按 id 找，不要求列表里只有自己建的。
+ * 数据库是所有测试共用的，大多数人都在 kunzz 里：用不重复的邮箱（邮箱全局唯一），查列表时按 id 找，
+ * 不要求列表里只有自己建的。
  */
 @Component
 public class TestAccounts {
@@ -42,9 +43,24 @@ public class TestAccounts {
         return insertActive(company("kunzz"), email, displayName);
     }
 
-    /** 别的公司里一个有密码、能用的账号。只有 kunzz 的人能登录，所以他登录不了。 */
+    /**
+     * 别的公司里一个有密码、能用的账号（公司没有就建一个，建的时候是能用的）。他能登录，但和 kunzz 完全隔开（ADR-0025）。
+     */
     public UUID elsewhere(String companyCode, String email, String displayName) {
         return insertActive(company(companyCode), email, displayName);
+    }
+
+    /** 一家新公司里一个有密码的账号，然后把这家公司停用：他登录不了。 */
+    public UUID inDisabledCompany(String email, String displayName) {
+        var companyId = company("x" + UUID.randomUUID().toString().substring(0, 8));
+        var id = insertActive(companyId, email, displayName);
+        jdbc.sql("UPDATE companies SET disabled_at = now() WHERE id = :id").param("id", companyId).update();
+        return id;
+    }
+
+    /** 这个账号所在的公司 id。 */
+    public UUID companyOf(UUID userId) {
+        return jdbc.sql("SELECT company_id FROM users WHERE id = :id").param("id", userId).query(UUID.class).single();
     }
 
     /** kunzz 里能用、但还没有密码的账号（老账号那样），没同意隐私说明。点忘记密码会收到设密码链接。 */

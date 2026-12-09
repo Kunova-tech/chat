@@ -207,6 +207,9 @@ export function EmployeesTab() {
                         {e.department?.trim() && <p className="admin-meta">{departmentLabel(e.department, i18n.language)}</p>}
                         <p className="admin-badges">
                           {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+                          {e.platformAdmin && (
+                            <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -215,14 +218,17 @@ export function EmployeesTab() {
                     {signInState(e)}
                   </td>
                   <td className="employee-state">
-                    {/* 停用要先问，启用马上生效；自己不能停用自己 */}
-                    <label className="employee-switch">
+                    {/* 停用要先问，启用马上生效；自己不能停用自己，超级管理员也不能在这里停用 */}
+                    <label
+                      className="employee-switch"
+                      title={e.platformAdmin ? t('admin.employees.platformAdminHint') : undefined}
+                    >
                       <input
                         type="checkbox"
                         role="switch"
                         className="switch"
                         checked={active}
-                        disabled={isMe}
+                        disabled={isMe || (active && e.platformAdmin === true)}
                         aria-describedby={nameId}
                         aria-label={t('admin.employees.activeSwitch')}
                         onChange={() => {

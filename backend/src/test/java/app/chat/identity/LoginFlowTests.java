@@ -15,8 +15,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
- * 登录：所有人都在 kunzz，用邮箱登录（大小写、前后空格不算）；以前的「用户名@公司ID」不能用了；
- * 不能用的账号（等审核、被拒、停用、没设密码、别的公司的）一律只说邮箱或密码不对；
+ * 登录：用邮箱登录（大小写、前后空格不算），一个邮箱只属于一家公司，不用选公司；以前的「用户名@公司ID」不能用了；
+ * 不能用的账号（等审核、被拒、停用、没设密码、公司停用了的）一律只说邮箱或密码不对；
  * /api/me 不再有用户名和公司ID；忘记密码也按邮箱找。
  * 数据库是所有测试共用的：每个用例用不重复的邮箱。
  */
@@ -58,27 +58,26 @@ class LoginFlowTests extends IntegrationTest {
         var id = accounts.employee(email, "Boss");
         accounts.makeSuperadmin(id);
 
-        accounts.makePlatformAdmin(id);
-
         var me = signedIn(email).get("/api/me").json();
 
         assertThat(me.path("role").asString()).isEqualTo("superadmin");
         assertThat(me.path("companyName").asString()).isEqualTo(TestAccounts.KUNZZ_NAME);
-        // 只有一种管理员，不再有「平台管理员」
-        assertThat(me.has("platformAdmin")).isFalse();
+        // 公司管理员不是超级管理员
+        assertThat(me.path("platformAdmin").isBoolean()).isTrue();
+        assertThat(me.path("platformAdmin").asBoolean()).isFalse();
     }
 
-    /** 平台后台的接口全删了：以前的平台管理员调也是 404。 */
+    /** 超级管理员（platform_admin）在 /api/me 里是 platformAdmin: true，和 role 无关。 */
     @Test
-    void platformApiIsGone() {
-        var email = uniqueEmail("former");
-        var id = accounts.employee(email, "Former Platform Admin");
-        accounts.makeSuperadmin(id);
+    void platformAdminShowsInMe() {
+        var email = uniqueEmail("super");
+        var id = accounts.employee(email, "Super");
         accounts.makePlatformAdmin(id);
-        var client = signedIn(email);
 
-        assertThat(client.get("/api/platform/companies").status()).isEqualTo(404);
-        assertThat(client.post("/api/platform/companies", Map.of("code", "acme")).status()).isEqualTo(404);
+        var me = signedIn(email).get("/api/me").json();
+
+        assertThat(me.path("platformAdmin").asBoolean()).isTrue();
+        assertThat(me.path("role").asString()).isEqualTo("employee");
     }
 
     @Test
@@ -129,10 +128,27 @@ class LoginFlowTests extends IntegrationTest {
         assertThat(locked.code()).isEqualTo("too_many_attempts");
     }
 
+    /** 别的公司（能用的）的人也用邮箱和密码登录，/api/me 里是他自己公司的名字。 */
     @Test
-    void otherCompanyAccountsCannotSignIn() {
+    void otherCompanyAccountsSignIn() {
         var email = uniqueEmail("elsewhere");
-        accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), email, "Somewhere Else");
+        var code = "x" + UUID.randomUUID().toString().substring(0, 8);
+        var id = accounts.elsewhere(code, email, "Somewhere Else");
+
+        var client = client();
+        var response = login(client, email, PASSWORD);
+
+        assertThat(response.status()).as(response.body()).isEqualTo(200);
+        var me = client.get("/api/me").json();
+        assertThat(me.path("id").asString()).isEqualTo(id.toString());
+        assertThat(me.path("companyName").asString()).isEqualTo(code);
+    }
+
+    /** 公司停用了：这家公司的人登录只说邮箱或密码不对。 */
+    @Test
+    void disabledCompanyAccountsCannotSignIn() {
+        var email = uniqueEmail("closed");
+        accounts.inDisabledCompany(email, "Closed Shop");
 
         var response = login(client(), email, PASSWORD);
 
@@ -140,29 +156,15 @@ class LoginFlowTests extends IntegrationTest {
         assertThat(response.code()).isEqualTo("invalid_credentials");
     }
 
+    /** 一个邮箱只属于一家公司：别的公司再用同一个邮箱建账号，数据库不让（被拒的申请不算）。 */
     @Test
-    void sameEmailInAnotherCompanyDoesNotGetInTheWay() {
+    void emailBelongsToOneCompany() {
         var email = uniqueEmail("twice");
-        var kunzzId = accounts.employee(email, "In Kunzz");
-        var otherId = accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), email, "Other");
-        jdbc.sql("UPDATE users SET password_hash = :h WHERE id = :id")
-            .param("h", encoder.encode("password-of-other-1")).param("id", otherId).update();
+        accounts.employee(email, "In Kunzz");
 
-        var client = client();
-        assertThat(login(client, email, PASSWORD).status()).isEqualTo(200);
-        assertThat(client.get("/api/me").json().path("id").asString()).isEqualTo(kunzzId.toString());
-        assertThat(login(client(), email, "password-of-other-1").status()).isEqualTo(401);
-
-        // 忘记密码的链接是给 kunzz 的账号的
-        mail.clear();
-        assertThat(forgot(email).status()).isEqualTo(202);
-        assertThat(mail.to(email)).hasSize(1);
-        var reset = client().post("/api/auth/password/reset", Map.of("token", mail.lastToken(email),
-            "password", "Brand-new-password"));
-        assertThat(reset.status()).isEqualTo(204);
-        var after = client();
-        assertThat(login(after, email, "Brand-new-password").status()).isEqualTo(200);
-        assertThat(after.get("/api/me").json().path("id").asString()).isEqualTo(kunzzId.toString());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), email, "Other"))
+            .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
     }
 
     @Test
@@ -204,7 +206,7 @@ class LoginFlowTests extends IntegrationTest {
         jdbc.sql("UPDATE users SET status = 'disabled', password_hash = NULL WHERE id = :id")
             .param("id", disabledId).update();
         var elsewhere = uniqueEmail("elsewhere");
-        accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), elsewhere, "Elsewhere");
+        accounts.inDisabledCompany(elsewhere, "Elsewhere");
         var pending = uniqueEmail("pending");
         accounts.pending(pending, "Applicant");
 

@@ -40,8 +40,9 @@ spring:
       "[mail.smtp.writetimeout]": 10000
   servlet:
     multipart:
-      max-file-size: 25MB
-      max-request-size: 26MB
+      # 视频附件最大 100 MB，别的文件 25 MB（AttachmentService 认出类型后再查）
+      max-file-size: 100MB
+      max-request-size: 101MB
 
 server:
   shutdown: graceful

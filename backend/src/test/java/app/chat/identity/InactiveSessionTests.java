@@ -70,17 +70,16 @@ class InactiveSessionTests extends IntegrationTest {
         assertThat(client.get("/api/me").status()).isEqualTo(401);
     }
 
-    /** 只有 kunzz 的人能用：已经登录的人被挪到别的公司，下一个请求就退出（别的公司的账号进不来）。 */
+    /** 公司被停用了：这家公司已经登录的人下一个请求就退出。 */
     @Test
-    void accountInAnotherCompanyLosesItsSession() {
+    void accountInDisabledCompanyLosesItsSession() {
         var email = uniqueEmail("moved");
-        var id = accounts.employee(email, "Moved Away");
+        var id = accounts.elsewhere("x" + java.util.UUID.randomUUID().toString().substring(0, 8), email, "Closing");
         var client = signedIn(email);
         assertThat(client.get("/api/me").status()).isEqualTo(200);
 
-        jdbc.sql("UPDATE users SET company_id = :c WHERE id = :id")
-            .param("c", accounts.company("x" + java.util.UUID.randomUUID().toString().substring(0, 8)))
-            .param("id", id).update();
+        jdbc.sql("UPDATE companies SET disabled_at = now() WHERE id = :c")
+            .param("c", accounts.companyOf(id)).update();
 
         var me = client.get("/api/me");
         assertThat(me.status()).isEqualTo(401);

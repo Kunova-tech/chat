@@ -22,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * - 员工：能用的和停用的账号（不含等审核、被拒的）。改之前先锁住这一行（UserRepository.lockEmployee）；
  *   别家公司的、等审核的、被拒的 id 一律 404 employee_not_found。停用会马上退出这个人所有设备、断开 WebSocket。
  * 邮件等事务提交以后才发：事务回滚了就不会把一个没开通的账号的临时密码发出去。
+ * 超级管理员（platform_admin，ADR-0025）也是某家公司的员工，但公司管理员不能停用、删除他，
+ * 不能取消他的管理员，不能改他的邮箱：409 cannot_target_platform_admin（不然公司管理员能把超级管理员关在外面）。
  */
 @Service
 class AdminService {
@@ -147,7 +149,7 @@ class AdminService {
     /**
      * 添加员工：账号马上能用，带上电话、部门（可以不填）；发一个临时密码（72 小时），
      * 他用邮箱和临时密码登录，第一次登录先换成自己的密码，再同意隐私说明。邮箱先去空格、转小写。locale 为空当 zh-CN。
-     * 邮箱已经是本公司的员工（含停用的）：409 email_taken。以前没处理完的申请（现在不能申请了）不挡：
+     * 邮箱已经有账号（不管哪家公司，含停用的）：409 email_taken。以前没处理完的申请（现在不能申请了）不挡：
      * 那一行当作被拒，再建新账号。邮件发不出去也照样添加，mailSent 为假（之后在员工列表里点「重发临时密码」）。
      */
     EmployeeMail addEmployee(UUID actorId, String displayName, String email, String locale, String phone,
@@ -159,7 +161,7 @@ class AdminService {
         var newDepartment = Dtos.emptyToNull(department);
         try {
             var added = tx.execute(status -> {
-                requireEmailFree(companyId, address, null);
+                requireEmailFree(users, address, null);
                 var id = users.insertActive(companyId, address, displayName, lang, null, null);
                 if (newPhone != null || newDepartment != null) {
                     users.updateProfile(id, newDepartment, newPhone);
@@ -197,10 +199,13 @@ class AdminService {
         try {
             var result = tx.execute(status -> {
                 var user = lockEmployee(companyId, employeeId);
+                if (!user.id().equals(actorId)) {
+                    requireNotPlatformAdmin(user);
+                }
                 if (user.email().equals(address)) {
                     return new Changed(user, false, null);
                 }
-                requireEmailFree(companyId, address, user.id());
+                requireEmailFree(users, address, user.id());
                 users.setEmail(user.id(), address);
                 Outgoing outgoing = null;
                 if (!ownPassword(user)) {
@@ -239,11 +244,12 @@ class AdminService {
     }
 
     /**
-     * 邮箱在本公司没人用（被拒的不算），不然 409 email_taken。exceptId 是自己。
+     * 邮箱没有人用（不管哪家公司，被拒的不算，邮箱全局唯一），不然 409 email_taken。exceptId 是自己。
      * 以前留下的等审核申请（现在不能申请了，也没有地方批准）不挡：那一行改成被拒，邮箱就空出来了。
+     * 「公司」页开公司、加管理员也用这个。
      */
-    private void requireEmailFree(UUID companyId, String address, UUID exceptId) {
-        var other = users.findInCompanyByEmail(companyId, address);
+    static void requireEmailFree(UserRepository users, String address, UUID exceptId) {
+        var other = users.findByEmail(address);
         if (other.isPresent() && !other.get().id().equals(exceptId)) {
             if (other.get().status() != AccountStatus.pending) {
                 throw emailTaken();
@@ -269,7 +275,7 @@ class AdminService {
 
     /**
      * 停用：不能登录，所有设备马上退出、WebSocket 断开、浏览器推送订阅删掉。不能停用自己：409 cannot_target_self。
-     * 可以停用别的管理员（以前的平台管理员也一样）；
+     * 可以停用别的管理员，但不能停用超级管理员（409 cannot_target_platform_admin）；
      * 万一他是最后一个能用的管理员：409 last_superadmin（正常走不到，自己总还在）。
      */
     void disable(UUID actorId, UUID employeeId) {
@@ -280,6 +286,7 @@ class AdminService {
         tx.executeWithoutResult(status -> {
             var admins = lockSuperadminsIncluding(companyId, actorId);
             var user = lockEmployee(companyId, employeeId);
+            requireNotPlatformAdmin(user);
             if (user.status() == AccountStatus.active) {
                 if (user.superadmin() && admins.size() <= 1) {
                     throw lastSuperadmin();
@@ -318,6 +325,7 @@ class AdminService {
         tx.executeWithoutResult(status -> {
             var admins = lockSuperadminsIncluding(companyId, actorId);
             var user = lockEmployee(companyId, employeeId);
+            requireNotPlatformAdmin(user);
             if (user.superadmin() && user.status() == AccountStatus.active && admins.size() <= 1) {
                 throw lastSuperadmin();
             }
@@ -359,6 +367,7 @@ class AdminService {
                 return;
             }
             if (user.superadmin()) {
+                requireNotPlatformAdmin(user);
                 if (user.status() == AccountStatus.active && admins.size() <= 1) {
                     throw lastSuperadmin();
                 }
@@ -389,7 +398,15 @@ class AdminService {
     static Employee employee(UserRow user) {
         return new Employee(user.id(), user.displayName(), user.email(), user.status().name(), user.superadmin(),
             ownPassword(user), user.lastSignInAt(), user.createdAt(),
-            AvatarService.url(user.id(), user.avatarKey()), user.department(), user.phone());
+            AvatarService.url(user.id(), user.avatarKey()), user.department(), user.phone(), user.platformAdmin());
+    }
+
+    /** 超级管理员不能被公司管理员停用、删除、取消管理员、改邮箱：409 cannot_target_platform_admin。 */
+    private static void requireNotPlatformAdmin(UserRow user) {
+        if (user.platformAdmin()) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_target_platform_admin",
+                "A super admin cannot be changed here");
+        }
     }
 
     /**
@@ -408,7 +425,7 @@ class AdminService {
     }
 
     static ApiException emailTaken() {
-        return new ApiException(HttpStatus.CONFLICT, "email_taken", "Email is already used in this company");
+        return new ApiException(HttpStatus.CONFLICT, "email_taken", "This email already has an account");
     }
 
     static ApiException cannotTargetSelf() {

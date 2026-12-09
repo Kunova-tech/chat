@@ -193,7 +193,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         </div>
       )}
       <header className="convo-head">
-        <Link to={home} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
+        <Link to={home} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         {/* 头像只是给鼠标多一个点的地方，键盘和读屏用旁边标题上的按钮 */}
@@ -250,7 +250,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
-      <PinnedBanner conversationId={c.id} members={members} />
+      {/* key：换了会话从最新的置顶重新开始 */}
+      <PinnedBanner key={c.id} conversationId={c.id} members={members} />
       <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
       {inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看

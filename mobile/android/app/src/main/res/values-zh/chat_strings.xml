@@ -31,4 +31,5 @@
     <string name="update_permission_title">允许 Chat 安装更新</string>
     <string name="update_permission_hint">在接下来的设置里打开「允许来自此来源的应用」，再回来就会继续安装。</string>
     <string name="update_open_settings">去设置</string>
+    <string name="camera_no_permission">没有相机权限，拍不了照片和视频。可以在系统设置里给 Chat 打开相机权限。</string>
 </resources>

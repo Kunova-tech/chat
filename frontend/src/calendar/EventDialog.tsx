@@ -1,6 +1,7 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  useCalendarSettings,
   useSaveEvent,
   type CalendarEvent,
   type CalendarEventInput,
@@ -18,21 +19,29 @@ import { TextField } from '../ui/Field'
 import { CloseIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { fieldError } from '../lib/errors'
+import { DateField } from './DateField'
 import {
   addDays,
   DEFAULT_REMINDER,
   dateParam,
+  defaultStart,
+  endOptions,
   fromInputs,
+  parseDateParam,
   RECURRENCES,
   recurrenceLabel,
   reminderLabel,
   REMINDERS,
   timeInput,
 } from './dates'
+import { TimeField } from './TimeField'
 import { useMyConversations } from './useMyConversations'
 
 /** 和聊天里开小群一样：最多选 8 个人（不含自己） */
 const MAX_CHAT_PEOPLE = 8
+/** 新建（或关掉全天）时事件默认多长（分钟） */
+const DEFAULT_MINUTES = 30
+const DAY_MS = 24 * 60 * 60_000
 
 interface Invitee {
   id: string
@@ -72,6 +81,8 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
   const { t } = useTranslation()
   const formId = useId()
   const conversationFieldId = useId()
+  const endErrorId = useId()
+  const badTimeId = useId()
   const conversations = useMyConversations()
   const save = useSaveEvent()
   const openChat = useOpenChat()
@@ -80,13 +91,15 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
   const oneDay = ONE_DAY.includes(kind)
   const canDecline = kind === 'out_of_office' || kind === 'focus'
 
+  const workStart = useCalendarSettings().data?.workStart
+
   // 生日、工作地点、外出、任务默认全天（谷歌也是这样）；专注时间总是几点到几点
   const startsAllDay = event?.allDay ?? initialAllDay ?? (kind === 'focus' ? false : kind !== 'event')
-  const seed = (() => {
+  const [seed] = useState(() => {
     if (event) return { start: new Date(event.start), end: new Date(event.end) }
-    const start = initialStart ?? roundedNow()
-    return { start, end: initialEnd ?? new Date(start.getTime() + (startsAllDay ? 24 * 60 : 30) * 60_000) }
-  })()
+    const start = initialStart ?? defaultStart(new Date(), new Date())
+    return { start, end: initialEnd ?? new Date(start.getTime() + (startsAllDay ? 24 * 60 : DEFAULT_MINUTES) * 60_000) }
+  })
   const allDayEnd = startsAllDay ? addDays(seed.end, -1) : seed.end
 
   const defaultTitle = kind === 'out_of_office' || kind === 'focus' ? t(`calendar.kinds.${kind}`) : ''
@@ -96,6 +109,10 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
   const [startTime, setStartTime] = useState(startsAllDay ? '09:00' : timeInput(seed.start))
   const [endDate, setEndDate] = useState(dateParam(allDayEnd))
   const [endTime, setEndTime] = useState(startsAllDay ? '09:30' : timeInput(seed.end))
+  // 事件多长（毫秒）：改开始时结束跟着挪、长短不变；只有改结束时才变
+  const [durationMs, setDurationMs] = useState(startsAllDay ? DEFAULT_MINUTES * 60_000 : seed.end.getTime() - seed.start.getTime())
+  // 开始、结束时间框里打的字看不懂
+  const [badTime, setBadTime] = useState({ start: false, end: false })
   const [recurrence, setRecurrence] = useState<Recurrence>(event?.recurrence ?? (kind === 'birthday' ? 'yearly' : 'none'))
   const [reminder, setReminder] = useState<number | null>(event ? event.reminderMinutes : isEvent ? DEFAULT_REMINDER : null)
   const [autoDecline, setAutoDecline] = useState(event?.autoDecline ?? canDecline)
@@ -108,6 +125,7 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
   const [online, setOnline] = useState(event?.online ?? false)
   const [notes, setNotes] = useState(event?.notes ?? '')
   const [query, setQuery] = useState('')
+  const inviteInput = useRef<HTMLInputElement>(null)
   const [local, setLocal] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
@@ -123,22 +141,79 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
   }
 
   const hasInvitees = isEvent && (invitees.length > 0 || conversationId !== '')
-  const multiDay = !allDay && endDate !== date
   // 任务只有一个时刻（几点要做），结束是开始后 30 分钟
   const pointInTime = kind === 'task'
   const startDay = fromInputs(date, '00:00') ?? seed.start
+  const startAt = fromInputs(date, startTime)
+  const endAt = fromInputs(endDate, endTime)
+  // 一天以内的事件：结束时间从列表里挑（后面写着多长，过了半夜写「次日」）；更长的只挑结束那天的钟点
+  const longEvent = startAt !== null && endAt !== null && endAt.getTime() - startAt.getTime() > DAY_MS
+  const startMs = startAt?.getTime() ?? null
+  const endMs = endAt?.getTime() ?? null
+  const ends = useMemo(
+    () => (startMs !== null && !longEvent ? endOptions(new Date(startMs), t, endMs === null ? null : new Date(endMs)) : undefined),
+    [startMs, endMs, longEvent, t],
+  )
+
+  /** 改了时间：去掉「结束要晚于开始」，等保存时再查 */
+  const clearEndError = () => setLocal((l) => (l.end ? {} : l))
+
+  const setEnd = (end: Date) => {
+    setEndDate(dateParam(end))
+    setEndTime(timeInput(end))
+  }
 
   /** 开始日期或时间变了，结束跟着挪，事件的长短不变 */
   function moveStart(nextDate: string, nextTime: string) {
-    const before = allDay ? fromInputs(date, '00:00') : fromInputs(date, startTime)
-    const after = allDay ? fromInputs(nextDate, '00:00') : fromInputs(nextDate, nextTime)
-    const endBefore = allDay ? fromInputs(endDate, '00:00') : fromInputs(endDate, endTime)
+    clearEndError()
     setDate(nextDate)
     setStartTime(nextTime)
-    if (!before || !after || !endBefore) return
-    const end = new Date(endBefore.getTime() + (after.getTime() - before.getTime()))
-    setEndDate(dateParam(end))
-    if (!allDay) setEndTime(timeInput(end))
+    if (allDay) {
+      // 全天的按天数挪（跨夏令时一天不是 24 小时）
+      const before = parseDateParam(date)
+      const after = parseDateParam(nextDate)
+      const last = parseDateParam(endDate)
+      if (before && after && last) setEndDate(dateParam(addDays(last, Math.round((after.getTime() - before.getTime()) / DAY_MS))))
+      return
+    }
+    const start = fromInputs(nextDate, nextTime)
+    if (start) setEnd(new Date(start.getTime() + durationMs))
+  }
+
+  /** 结束时间框里的钟点换成结束时刻：一天以内的按列表算（不晚于开始就是第二天），更长的就是结束那天的这个钟点 */
+  function endFor(time: string) {
+    if (longEvent || !startAt) return fromInputs(endDate, time)
+    const listed = ends?.find((o) => o.time === time)
+    if (listed) return listed.end
+    const sameDay = fromInputs(date, time)
+    return sameDay && sameDay <= startAt ? addDays(sameDay, 1) : sameDay
+  }
+
+  function pickEndTime(time: string) {
+    clearEndError()
+    const end = endFor(time)
+    if (!end) return
+    setEnd(end)
+    if (startAt) setDurationMs(end.getTime() - startAt.getTime())
+  }
+
+  function pickEndDate(next: string) {
+    clearEndError()
+    setEndDate(next)
+    const end = allDay ? null : fromInputs(next, endTime)
+    if (end && startAt) setDurationMs(end.getTime() - startAt.getTime())
+  }
+
+  /** 关掉全天：那天的默认开始时间（今天是下一个半点，别的日子是上班时间），半小时 */
+  function toggleAllDay(next: boolean) {
+    clearEndError()
+    setAllDay(next)
+    if (next) return
+    const start = defaultStart(parseDateParam(date) ?? seed.start, new Date(), workStart)
+    setDate(dateParam(start))
+    setStartTime(timeInput(start))
+    setEnd(new Date(start.getTime() + DEFAULT_MINUTES * 60_000))
+    setDurationMs(DEFAULT_MINUTES * 60_000)
   }
 
   function build(): { start: Date; end: Date } | null {
@@ -224,6 +299,7 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
     const code = local[field]
     return code ? localMessage(code) : fieldError(failure, field, t)
   }
+  const endMessage = fieldMessage('end')
 
   return (
     <Dialog
@@ -277,51 +353,73 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
           />
         )}
 
-        {CAN_BE_ALL_DAY.includes(kind) && <Switch checked={allDay} onChange={setAllDay} label={t('calendar.allDay')} />}
+        {CAN_BE_ALL_DAY.includes(kind) && <Switch checked={allDay} onChange={toggleAllDay} label={t('calendar.allDay')} />}
 
         {oneDay || (pointInTime && allDay) ? (
-          <TextField label={t('calendar.date')} type="date" value={date} onChange={(e) => moveStart(e.target.value, startTime)} />
+          <DateField label={t('calendar.date')} value={date} onChange={(v) => moveStart(v, startTime)} />
         ) : pointInTime ? (
           <div className="cal-row">
-            <TextField label={t('calendar.date')} type="date" value={date} onChange={(e) => moveStart(e.target.value, startTime)} />
-            <TextField label={t('calendar.startTime')} type="time" step={1800} value={startTime} onChange={(e) => moveStart(date, e.target.value)} />
-          </div>
-        ) : allDay ? (
-          <div className="cal-row">
-            <TextField label={t('calendar.startDate')} type="date" value={date} onChange={(e) => moveStart(e.target.value, startTime)} />
-            <TextField
-              label={t('calendar.endDate')}
-              type="date"
-              value={endDate}
-              error={fieldMessage('end')}
-              onChange={(e) => setEndDate(e.target.value)}
+            <DateField label={t('calendar.date')} value={date} onChange={(v) => moveStart(v, startTime)} />
+            <TimeField
+              label={t('calendar.startTime')}
+              value={startTime}
+              describedBy={badTime.start ? badTimeId : undefined}
+              onChange={(v) => moveStart(date, v)}
+              onBadText={(bad) => setBadTime((b) => ({ ...b, start: bad }))}
             />
           </div>
         ) : (
-          <div className="cal-row">
-            <TextField label={t('calendar.date')} type="date" value={date} onChange={(e) => moveStart(e.target.value, startTime)} />
-            {/* 开始、结束包成一组：窄的时候日期占一行，下面两个时间并排，不会剩一个时间框单独占一行 */}
-            <div className="cal-times">
-              <TextField
-                label={t('calendar.startTime')}
-                type="time"
-                step={1800}
+          // 两行：「开始 [日期] [时间]」「结束 [日期] [时间]」，全天的只有日期
+          <div className={`cal-when${allDay ? ' is-all-day' : ''}`}>
+            <span className="cal-when-label" aria-hidden="true">
+              {t('calendar.startTime')}
+            </span>
+            <DateField hideLabel label={t('calendar.startDate')} value={date} onChange={(v) => moveStart(v, startTime)} />
+            {!allDay && (
+              <TimeField
+                hideLabel
+                label={t('calendar.startAt')}
                 value={startTime}
-                onChange={(e) => moveStart(date, e.target.value)}
+                describedBy={badTime.start ? badTimeId : undefined}
+                onChange={(v) => moveStart(date, v)}
+                onBadText={(bad) => setBadTime((b) => ({ ...b, start: bad }))}
               />
-              <TextField
-                label={t('calendar.endTime')}
-                type="time"
-                step={1800}
+            )}
+            <span className="cal-when-label" aria-hidden="true">
+              {t('calendar.endTime')}
+            </span>
+            <DateField
+              hideLabel
+              label={t('calendar.endDate')}
+              value={endDate}
+              min={date}
+              invalid={Boolean(endMessage)}
+              describedBy={endMessage ? endErrorId : undefined}
+              onChange={pickEndDate}
+            />
+            {!allDay && (
+              <TimeField
+                hideLabel
+                label={t('calendar.endAt')}
                 value={endTime}
-                error={fieldMessage('end')}
-                onChange={(e) => setEndTime(e.target.value)}
+                options={ends}
+                invalid={Boolean(endMessage)}
+                describedBy={[endMessage && endErrorId, badTime.end && badTimeId].filter(Boolean).join(' ') || undefined}
+                onChange={pickEndTime}
+                onBadText={(bad) => setBadTime((b) => ({ ...b, end: bad }))}
               />
-            </div>
-            {multiDay && (
-              <TextField label={t('calendar.endDate')} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             )}
           </div>
+        )}
+        {endMessage && (
+          <p className="field-error" id={endErrorId}>
+            {endMessage}
+          </p>
+        )}
+        {(badTime.start || badTime.end) && (
+          <p className="field-error" id={badTimeId}>
+            {t('calendar.errors.bad_time')}
+          </p>
         )}
         {fieldMessage('start') && <p className="field-error">{fieldMessage('start')}</p>}
 
@@ -386,6 +484,7 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
             <fieldset className="cal-invite">
               <legend className="visually-hidden">{t('calendar.invite')}</legend>
               <TextField
+                ref={inviteInput}
                 label={t('calendar.invitePeople')}
                 type="search"
                 value={query}
@@ -423,6 +522,8 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
                         onClick={() => {
                           setInvitees((list) => [...list, { id: p.id, displayName: p.displayName, avatarUrl: p.avatarUrl }])
                           setQuery('')
+                          // 名单收起来了，光标回到框里接着请下一个
+                          inviteInput.current?.focus()
                         }}
                       >
                         <Avatar name={p.displayName} seed={p.id} size={28} src={p.avatarUrl} />
@@ -478,12 +579,4 @@ export function EventDialog({ event, initialStart, initialEnd, initialTitle, ini
       </form>
     </Dialog>
   )
-}
-
-/** 默认的开始时间：现在往后凑到下一个半点 */
-function roundedNow() {
-  const d = new Date()
-  d.setSeconds(0, 0)
-  d.setMinutes(d.getMinutes() < 30 ? 30 : 60)
-  return d
 }

@@ -32,13 +32,18 @@ test('send a picture and a file, then find them with search', async ({ browser, 
     { name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL },
     { name: '季度计划.txt', mimeType: 'text/plain', buffer: Buffer.from('Q4 plan') },
   ])
+  // 图片插在输入框里（字从图片处断开，前后各一段），文档放在上面的文件卡片里
+  const inline = a.page.locator('.composer-inline')
   const chips = a.page.locator('.composer-file')
-  await expect(chips).toHaveCount(2)
-  await expect(a.page.locator('.composer-file.is-done')).toHaveCount(2)
-  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` })
-  await composer.fill('设计稿和计划在这里')
+  await expect(a.page.locator('.composer-inline.is-done')).toHaveCount(1)
+  await expect(a.page.locator('.composer-file.is-done')).toHaveCount(1)
+  // 在图片后面那段打字（fill 会把整个输入框连图片一起换掉）
+  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` }).last()
+  await composer.click()
+  await composer.pressSequentially('设计稿和计划在这里')
   await composer.press('Enter')
   await expect(chips).toHaveCount(0)
+  await expect(inline).toHaveCount(0)
 
   // 孙悦看到缩略图和文件卡片；点图看大图，Esc 关掉
   const row = b.page.locator('.msg-scroll .msg', { hasText: '设计稿和计划在这里' })

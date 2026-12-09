@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useBackClose } from '../native/backStack'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 export interface SelectOption<T extends string> {
@@ -42,6 +43,8 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
   const list = useRef<HTMLUListElement>(null)
   const id = useId()
   const current = options.find((o) => o.value === value) ?? options[0]
+  // 安卓返回键先收起列表
+  useBackClose(open, () => setOpen(false), list)
   const enabled = (i: number) => !options[i]?.disabledReason
 
   const place = () => {

@@ -251,8 +251,9 @@ class PresenceTracker implements Presence {
     }
 
     private void announce(UUID userId, Status status) {
-        // 只推给在线的同事：不在线的推了也收不到（重连时会重新拉在线列表），人多时白白堵住推送通道
-        var colleagues = new HashSet<>(onlineAmong(users.activeUserIds()));
+        // 只推给同公司在线的同事：不在线的推了也收不到（重连时会重新拉在线列表），人多时白白堵住推送通道；
+        // 别的公司的人看不到他（ADR-0025）
+        var colleagues = new HashSet<>(onlineAmong(users.colleagueIds(userId)));
         colleagues.remove(userId);
         var change = new Change(userId, status != Status.OFFLINE, status.value());
         pusher.push(colleagues, RealtimeEvent.of("presence.changed", null, null, change));

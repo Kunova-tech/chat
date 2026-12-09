@@ -1,6 +1,7 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CalendarEvent } from '../api/calendar'
+import { calendarKey, type CalendarEvent } from '../api/calendar'
 import type { Conversation, Me } from '../api/types'
 import { handle } from '../chat/realtime'
 import i18n from '../i18n'
@@ -107,7 +108,15 @@ interface Calls {
   body?: Record<string, unknown>
 }
 
-function backend(initial: CalendarEvent[], opts: { chats?: Conversation[]; error?: { status: number; body: unknown }; series?: Record<string, CalendarEvent> } = {}) {
+interface BackendOptions {
+  chats?: Conversation[]
+  error?: { status: number; body: unknown }
+  series?: Record<string, CalendarEvent>
+  /** 日历设置里的上班时间；不给时设置接口 404（默认 9 点） */
+  workStart?: string
+}
+
+function backend(initial: CalendarEvent[], opts: BackendOptions = {}) {
   let events = initial
   const calls: Calls[] = []
   const handler = (url: string, init?: RequestInit) => {
@@ -124,6 +133,10 @@ function backend(initial: CalendarEvent[], opts: { chats?: Conversation[]; error
     if (url === '/api/chats' && method === 'GET') return { status: 200, body: opts.chats ?? [] }
     if (url === '/api/chats' && method === 'POST') return { status: 200, body: { ...dm, id: 'new-chat', memberIds: ['u1', ...(body!.userIds as string[])] } }
     if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/calendar/settings' && opts.workStart) {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      return { status: 200, body: { timeZone, workDays: [1, 2, 3, 4, 5], workStart: opts.workStart, workEnd: '18:00' } }
+    }
     if (u.pathname === '/api/users' && u.searchParams.has('ids')) {
       const ids = u.searchParams.get('ids')!.split(',')
       return { status: 200, body: people.filter((p) => ids.includes(p.id)) }
@@ -324,9 +337,9 @@ describe('calendar week view', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '新建事件' })
     expect(within(dialog).getByLabelText('标题')).toHaveValue('写了一半')
-    expect(within(dialog).getByLabelText('日期')).toHaveValue('2026-12-09')
-    expect(within(dialog).getByLabelText('开始')).toHaveValue('14:30')
-    expect(within(dialog).getByLabelText('结束')).toHaveValue('15:00')
+    expect(within(dialog).getByLabelText('开始日期')).toHaveValue('2026-12-09')
+    expect(within(dialog).getByLabelText('开始时间')).toHaveValue('14:30')
+    expect(within(dialog).getByLabelText('结束时间')).toHaveValue('15:00')
     expect(screen.queryByRole('dialog', { name: '快速新建' })).not.toBeInTheDocument()
     expect(screen.queryByText('（无标题）')).not.toBeInTheDocument()
   })
@@ -474,7 +487,7 @@ describe('calendar organizer actions', () => {
 
     const form = await screen.findByRole('dialog', { name: '编辑事件' })
     expect(within(form).getByLabelText('标题')).toHaveValue('周会')
-    expect(within(form).getByLabelText('日期')).toHaveValue('2026-12-01')
+    expect(within(form).getByLabelText('开始日期')).toHaveValue('2026-12-01')
     expect(within(form).getByText('这是重复事件，修改会改整个系列。')).toBeInTheDocument()
     // 重复的选项按开始那天写：12-01 是周二、1 号
     expect(within(form).getByRole('option', { name: '每周二' })).toBeInTheDocument()
@@ -530,6 +543,9 @@ describe('calendar new event dialog', () => {
     expect(within(dialog).getByLabelText('重复')).toHaveValue('none')
 
     await invite(dialog, '王芳')
+    // 选了人：框清空，光标还在框里，接着请下一个
+    expect(within(dialog).getByLabelText('邀请同事')).toHaveValue('')
+    expect(within(dialog).getByLabelText('邀请同事')).toHaveFocus()
     expect(within(dialog).getByRole('button', { name: '发送邀请' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     // 取消邀请，又变回保存
@@ -542,8 +558,8 @@ describe('calendar new event dialog', () => {
     renderAt('/calendar', handler)
     const dialog = await openNew()
     fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '站会' } })
-    fireEvent.change(within(dialog).getByLabelText('日期'), { target: { value: '2026-12-09' } })
-    fireEvent.change(within(dialog).getByLabelText('开始'), { target: { value: '09:00' } })
+    fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2026-12-09' } })
+    fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '09:00' } })
     fireEvent.change(within(dialog).getByLabelText('重复'), { target: { value: 'weekdays' } })
     fireEvent.change(within(dialog).getByLabelText('提醒'), { target: { value: '5' } })
     fireEvent.change(within(dialog).getByLabelText('备注'), { target: { value: '  讲进度  ' } })
@@ -627,14 +643,18 @@ describe('calendar new event dialog', () => {
     // 没写标题
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(await within(dialog).findByText('这里不能为空')).toBeInTheDocument()
-    // 结束早于开始
+    // 结束日期早于开始日期（结束时间早于开始时间不算错，那是第二天）
     fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '会' } })
-    fireEvent.change(within(dialog).getByLabelText('开始'), { target: { value: '15:00' } })
-    fireEvent.change(within(dialog).getByLabelText('结束'), { target: { value: '14:00' } })
+    fireEvent.change(within(dialog).getByLabelText('开始时间'), { target: { value: '15:00' } })
+    fireEvent.change(within(dialog).getByLabelText('结束日期'), { target: { value: '2026-12-07' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(await within(dialog).findByText('结束要晚于开始')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('结束时间')).toHaveAttribute('aria-invalid', 'true')
+    // 改了时间，提示先收起来，保存时再查
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '16:00' } })
+    expect(within(dialog).queryByText('结束要晚于开始')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('结束日期')).toHaveValue('2026-12-08')
     // 线上会议没有人也没有会话
-    fireEvent.change(within(dialog).getByLabelText('结束'), { target: { value: '16:00' } })
     fireEvent.click(within(dialog).getByRole('switch', { name: /线上会议/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
     expect(await within(dialog).findByText(/线上会议要邀请至少一个同事/)).toBeInTheDocument()
@@ -652,6 +672,210 @@ describe('calendar new event dialog', () => {
     expect(await within(dialog).findByText('有的人找不到，或者已经离职')).toBeInTheDocument()
     expect(within(dialog).getByText('长度不对')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: '新建事件' })).toBeInTheDocument()
+  })
+})
+
+describe('calendar event times', () => {
+  async function openNew() {
+    fireEvent.click(await screen.findByRole('button', { name: '新建事件' }))
+    return screen.findByRole('dialog', { name: '新建事件' })
+  }
+  const value = (dialog: HTMLElement, label: string) => (within(dialog).getByLabelText(label) as HTMLInputElement).value
+  /** 等日历设置（上班时间）拉到 */
+  const settingsLoaded = (client: QueryClient) => waitFor(() => expect(client.getQueryData([...calendarKey, 'settings'])).toBeDefined())
+
+  it('lays out start and end in two rows with the weekday, and the end date cannot go before the start', async () => {
+    renderAt('/calendar', backend([]).handler)
+    const dialog = await openNew()
+    // 今天 10:30：默认下一个半点开始，半小时
+    expect(value(dialog, '开始日期')).toBe('2026-12-08')
+    expect(value(dialog, '开始时间')).toBe('11:00')
+    expect(value(dialog, '结束日期')).toBe('2026-12-08')
+    expect(value(dialog, '结束时间')).toBe('11:30')
+    expect(within(dialog).getAllByText('12月8日 周二')).toHaveLength(2)
+    expect(within(dialog).getByLabelText('结束日期')).toHaveAttribute('min', '2026-12-08')
+    fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2027-01-04' } })
+    // 不是今年的带上年；结束日期跟着挪
+    expect(within(dialog).getAllByText('2027年1月4日 周一')).toHaveLength(2)
+    expect(within(dialog).getByLabelText('结束日期')).toHaveAttribute('min', '2027-01-04')
+  })
+
+  it('lists end times with how long the event would be, past midnight as 次日, and saves the next-day choice', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    const dialog = await openNew()
+    fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '通宵' } })
+    fireEvent.click(within(dialog).getByLabelText('结束时间'))
+    const list = await screen.findByRole('listbox', { name: '选结束时间' })
+    const options = within(list).getAllByRole('option')
+    expect(options).toHaveLength(96)
+    expect(options[0]).toHaveTextContent('11:15（15 分钟）')
+    expect(within(list).getByRole('option', { name: '11:30（30 分钟）' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(list).getByRole('option', { name: '12:00（1 小时）' })).toBeInTheDocument()
+    expect(within(list).getByRole('option', { name: '12:30（1 小时 30 分钟）' })).toBeInTheDocument()
+    expect(options.at(-1)).toHaveTextContent('11:00（次日 · 24 小时）')
+    fireEvent.click(within(list).getByRole('option', { name: '01:00（次日 · 14 小时）' }))
+    expect(screen.queryByRole('listbox', { name: '选结束时间' })).not.toBeInTheDocument()
+    expect(value(dialog, '结束日期')).toBe('2026-12-09')
+    expect(value(dialog, '结束时间')).toBe('01:00')
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeDefined())
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ start: at(8, 11).toISOString(), end: at(9, 1).toISOString() })
+  })
+
+  it('the start list has every 15 minutes, 24-hour, with the current time picked', async () => {
+    renderAt('/calendar', backend([]).handler)
+    const dialog = await openNew()
+    fireEvent.keyDown(within(dialog).getByLabelText('开始时间'), { key: 'ArrowDown' })
+    const list = await screen.findByRole('listbox', { name: '选开始时间' })
+    const options = within(list).getAllByRole('option')
+    expect(options).toHaveLength(96)
+    expect(options[0]).toHaveTextContent('00:00')
+    expect(options[1]).toHaveTextContent('00:15')
+    expect(options.at(-1)).toHaveTextContent('23:45')
+    expect(within(list).getByRole('option', { name: '11:00' })).toHaveAttribute('aria-selected', 'true')
+    // 指着现在的值；往下一个，回车选上
+    expect(within(dialog).getByLabelText('开始时间')).toHaveAttribute('aria-activedescendant', options[44].id)
+    fireEvent.keyDown(within(dialog).getByLabelText('开始时间'), { key: 'ArrowDown' })
+    fireEvent.keyDown(within(dialog).getByLabelText('开始时间'), { key: 'Enter' })
+    expect(value(dialog, '开始时间')).toBe('11:15')
+    expect(value(dialog, '结束时间')).toBe('11:45')
+  })
+
+  it('reads typed times like 3pm on Enter and moves the end along, keeping the length', async () => {
+    renderAt('/calendar', backend([]).handler)
+    const dialog = await openNew()
+    // 先把结束改成 12:00：一个小时
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '12:00' } })
+    const start = within(dialog).getByLabelText('开始时间')
+    fireEvent.change(start, { target: { value: '3pm' } })
+    // 还没回车：没生效
+    expect(value(dialog, '结束时间')).toBe('12:00')
+    fireEvent.keyDown(start, { key: 'Enter' })
+    expect(value(dialog, '开始时间')).toBe('15:00')
+    expect(value(dialog, '结束时间')).toBe('16:00')
+    // 中文的也认，离开输入框时生效
+    fireEvent.change(start, { target: { value: '下午3点半' } })
+    fireEvent.blur(start)
+    expect(value(dialog, '开始时间')).toBe('15:30')
+    expect(value(dialog, '结束时间')).toBe('16:30')
+    // 结束打得比开始早：是第二天
+    const end = within(dialog).getByLabelText('结束时间')
+    fireEvent.change(end, { target: { value: '9' } })
+    fireEvent.keyDown(end, { key: 'Enter' })
+    expect(value(dialog, '结束时间')).toBe('09:00')
+    expect(value(dialog, '结束日期')).toBe('2026-12-09')
+  })
+
+  it('puts back the old time and says how to write it when the typing makes no sense', async () => {
+    renderAt('/calendar', backend([]).handler)
+    const dialog = await openNew()
+    const start = within(dialog).getByLabelText('开始时间')
+    fireEvent.change(start, { target: { value: 'abc' } })
+    fireEvent.blur(start)
+    expect(value(dialog, '开始时间')).toBe('11:00')
+    expect(within(dialog).getByText('没看懂这个时间，可以写 14:30 或 下午3点')).toBeInTheDocument()
+    expect(start).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.change(start, { target: { value: '14:00' } })
+    expect(within(dialog).queryByText(/没看懂这个时间/)).not.toBeInTheDocument()
+    expect(value(dialog, '开始时间')).toBe('14:00')
+  })
+
+  it('keeps the length when the start time is cleared for a moment while typing', async () => {
+    const { handler, calls } = backend([])
+    renderAt('/calendar', handler)
+    const dialog = await openNew()
+    fireEvent.change(within(dialog).getByLabelText('标题'), { target: { value: '长会' } })
+    fireEvent.change(within(dialog).getByLabelText('结束时间'), { target: { value: '13:00' } })
+    const start = within(dialog).getByLabelText('开始时间')
+    fireEvent.change(start, { target: { value: '' } })
+    fireEvent.change(start, { target: { value: '14:00' } })
+    expect(value(dialog, '结束时间')).toBe('16:00')
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeDefined())
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ start: at(8, 14).toISOString(), end: at(8, 16).toISOString() })
+  })
+
+  it('turning all-day off starts at the usual time for that day, for half an hour', async () => {
+    const { client } = renderAt('/calendar', backend([], { workStart: '08:30' }).handler)
+    await settingsLoaded(client)
+    const dialog = await openNew()
+    fireEvent.click(within(dialog).getByRole('switch', { name: '全天' }))
+    expect(within(dialog).queryByLabelText('开始时间')).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2026-12-15' } })
+    fireEvent.click(within(dialog).getByRole('switch', { name: '全天' }))
+    expect(value(dialog, '开始日期')).toBe('2026-12-15')
+    expect(value(dialog, '开始时间')).toBe('08:30')
+    expect(value(dialog, '结束时间')).toBe('09:00')
+    // 今天：下一个半点
+    fireEvent.click(within(dialog).getByRole('switch', { name: '全天' }))
+    fireEvent.change(within(dialog).getByLabelText('开始日期'), { target: { value: '2026-12-08' } })
+    fireEvent.click(within(dialog).getByRole('switch', { name: '全天' }))
+    expect(value(dialog, '开始时间')).toBe('11:00')
+    expect(value(dialog, '结束时间')).toBe('11:30')
+  })
+
+  it('新建事件 and C start on the day being looked at, at the start of work', async () => {
+    renderAt('/calendar?date=2026-12-15', backend([]).handler)
+    let dialog = await openNew()
+    expect(value(dialog, '开始日期')).toBe('2026-12-15')
+    expect(value(dialog, '开始时间')).toBe('09:00')
+    expect(value(dialog, '结束时间')).toBe('09:30')
+    expect(within(dialog).getAllByText('12月15日 周二')).toHaveLength(2)
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建事件' })).not.toBeInTheDocument())
+
+    fireEvent.keyDown(document.body, { key: 'c' })
+    dialog = await screen.findByRole('dialog', { name: '新建事件' })
+    expect(value(dialog, '开始日期')).toBe('2026-12-15')
+    expect(value(dialog, '开始时间')).toBe('09:00')
+  })
+
+  it('on the phone the + starts on the day being looked at', async () => {
+    stubViewport(true)
+    const { client } = renderAt('/calendar?view=day&date=2026-12-15', backend([], { workStart: '10:00' }).handler)
+    await settingsLoaded(client)
+    fireEvent.click(await screen.findByRole('button', { name: '新建事件' }))
+    fireEvent.click(screen.getByText('事件', { selector: '.cal-fab-label' }))
+    const dialog = await screen.findByRole('dialog', { name: '新建事件' })
+    expect(value(dialog, '开始日期')).toBe('2026-12-15')
+    expect(value(dialog, '开始时间')).toBe('10:00')
+  })
+
+  it('tapping a day in the phone month opens a timed event on that day', async () => {
+    stubViewport(true)
+    renderAt('/calendar', backend([]).handler)
+    await screen.findByRole('button', { name: '2026年12月，选日期' })
+    fireEvent.click(document.querySelector(`.cal-month-cell[data-date="${at(15).getTime()}"]`) as HTMLElement)
+    const dialog = await screen.findByRole('dialog', { name: '新建事件' })
+    expect(within(dialog).getByRole('switch', { name: '全天' })).not.toBeChecked()
+    expect(value(dialog, '开始日期')).toBe('2026-12-15')
+    expect(value(dialog, '开始时间')).toBe('09:00')
+    expect(value(dialog, '结束时间')).toBe('09:30')
+  })
+
+  it('on the phone the time boxes are read-only and open a list from the bottom', async () => {
+    stubViewport(true)
+    renderAt('/calendar?view=day', backend([]).handler)
+    fireEvent.click(await screen.findByRole('button', { name: '新建事件' }))
+    fireEvent.click(screen.getByText('事件', { selector: '.cal-fab-label' }))
+    const dialog = await screen.findByRole('dialog', { name: '新建事件' })
+    const start = within(dialog).getByLabelText('开始时间')
+    expect(start).toHaveAttribute('readonly')
+    fireEvent.click(start)
+    const sheet = await screen.findByRole('dialog', { name: '选开始时间' })
+    expect(within(sheet).getAllByRole('button')).toHaveLength(96)
+    expect(within(sheet).getByRole('button', { name: '11:00' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(sheet).getByRole('button', { name: '15:00' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '选开始时间' })).not.toBeInTheDocument())
+    expect(value(dialog, '开始时间')).toBe('15:00')
+    expect(value(dialog, '结束时间')).toBe('15:30')
+
+    // 结束时间的列表写着多长
+    fireEvent.click(within(dialog).getByLabelText('结束时间'))
+    const ends = await screen.findByRole('dialog', { name: '选结束时间' })
+    fireEvent.click(within(ends).getByRole('button', { name: '17:00（2 小时）' }))
+    await waitFor(() => expect(value(dialog, '结束时间')).toBe('17:00'))
   })
 })
 
@@ -972,8 +1196,8 @@ describe('calendar on the phone', () => {
     // 点一下：直接打开新建，时间是点的那半小时
     pressAt(col, 16 * HOUR_PX + 5)
     const dialog = await screen.findByRole('dialog', { name: '新建事件' })
-    expect(within(dialog).getByLabelText('开始')).toHaveValue('16:00')
-    expect(within(dialog).getByLabelText('结束')).toHaveValue('16:30')
+    expect(within(dialog).getByLabelText('开始时间')).toHaveValue('16:00')
+    expect(within(dialog).getByLabelText('结束时间')).toHaveValue('16:30')
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
 
     await chooseView(/^3 天$/)

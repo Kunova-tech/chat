@@ -98,12 +98,14 @@ const LOCK_PX = 70
  * 用了就交给 onUse，放进输入框的附件里（和选的文件一样上传，可以再打字一起发）。
  * 摄像头一打开就连麦克风一起开（没给麦克风也能拍照，录的视频没声音），并马上预热视频编码器，按住时就能录。
  * 弹窗放在输入框的 <form> 里，所以里面的按钮都写 type="button"，不然一点就把消息发出去了。
+ * photoOnly：只拍照（旧版安卓 App 里 WebView 录的视频是黑的、关掉就没了，录视频让人先用手机相机录好再从曲别针选），不要麦克风。
  */
-export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
+export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', photoOnly = false }: {
   open: boolean
   onClose: () => void
   onUse: (file: File) => void
   defaultFacing?: Facing
+  photoOnly?: boolean
 }) {
   const { t } = useTranslation()
   const [facing, setFacing] = useState<Facing>(defaultFacing)
@@ -141,7 +143,7 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
     const video = { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }
     const media = navigator.mediaDevices
     media
-      .getUserMedia({ video, audio: true })
+      .getUserMedia({ video, audio: !photoOnly })
       .then((s) => ({ s, mic: true }))
       // 没给麦克风或没有麦克风：只开摄像头，照样能拍照，录的视频没有声音
       .catch(() => media.getUserMedia({ video, audio: false }).then((s) => ({ s, mic: false })))
@@ -155,10 +157,10 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
           live.current.srcObject = s
           void live.current.play().catch(() => undefined)
         }
-        setNoMic(!mic)
+        setNoMic(!mic && !photoOnly)
         setReady(true)
         // 编码器第一次启动要好几秒，这期间录的什么都没有：先开一个丢掉的录制预热，按住快门时就能马上录
-        warmUp(s, () => {
+        if (!photoOnly) warmUp(s, () => {
           if (cancelled) return
           warmed.current = true
           afterWarm.current?.()
@@ -177,7 +179,7 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
       stream.current?.getTracks().forEach((track) => track.stop())
       stream.current = null
     }
-  }, [open, facing, taken, attempt])
+  }, [open, facing, taken, attempt, photoOnly])
 
   /** 关掉弹窗：录了一半的扔掉，预览地址释放 */
   const close = () => {
@@ -290,6 +292,8 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
       stopRecording(true)
       return
     }
+    // 只拍照：按下就拍
+    if (photoOnly) return shoot()
     pressY.current = y
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = undefined
@@ -351,14 +355,15 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user' }: {
   }
 
   const takenVideo = taken?.file.type.startsWith('video/') ?? false
-  const hint = recording ? (locked ? t('chat.cameraHintLocked') : t('chat.cameraHintHolding')) : t('chat.cameraHint')
-  const shutterLabel = recording ? t('chat.cameraStop') : t('chat.cameraShutter')
+  const hint = recording ? (locked ? t('chat.cameraHintLocked') : t('chat.cameraHintHolding'))
+    : t(photoOnly ? 'chat.cameraHintPhotoOnly' : 'chat.cameraHint')
+  const shutterLabel = recording ? t('chat.cameraStop') : t(photoOnly ? 'chat.cameraTakePhoto' : 'chat.cameraShutter')
   const isShutterKey = (key: string) => key === ' ' || key === 'Enter'
 
   return (
     <Dialog
       open={open}
-      title={t('chat.camera')}
+      title={t(photoOnly ? 'chat.cameraTakePhoto' : 'chat.camera')}
       onClose={close}
       className="camera-dialog"
       actions={

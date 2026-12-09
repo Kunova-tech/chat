@@ -39,6 +39,14 @@ export function RequireSuperadmin({ children }: { children: ReactNode }) {
   return children
 }
 
+/** 「公司」页：不是超级管理员就和未知地址一样处理（服务器对这些人也是 404） */
+export function RequirePlatformAdmin({ children }: { children: ReactNode }) {
+  const me = useMe()
+  if (me.isPending) return <FullPageLoading />
+  if (!me.data?.platformAdmin) return <HomeRedirect />
+  return children
+}
+
 /** 登录页：已登录就直接进应用 */
 export function GuestOnly({ children }: { children: ReactNode }) {
   const me = useMe()

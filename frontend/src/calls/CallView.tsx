@@ -4,6 +4,7 @@ import type { JoinInfo } from '../api/types'
 import { usePeople } from '../api/users'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { errorMessage } from '../lib/errors'
+import { useBackClose } from '../native/backStack'
 import { isNativeApp, native } from '../native/bridge'
 import { Avatar } from '../ui/Avatar'
 import {
@@ -96,6 +97,8 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   const photos = new Map((people ?? []).map((p) => [p.id, p.avatarUrl]))
   const setMinimized = useCallStore((s) => s.setMinimized)
   const [retryError, setRetryError] = useState<unknown>(null)
+  // 安卓返回键：整屏的通话先缩小成小条（不挂断）
+  useBackClose(!minimized, () => setMinimized(true))
 
   // 安卓 App：进通话时外壳开前台服务（通知栏「通话中」），离开时关掉。旧外壳没有这两个方法
   useEffect(() => {
@@ -345,6 +348,7 @@ function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean
   const [open, setOpen] = useState(false)
   const [lists, setLists] = useState<{ input: AudioDevice[]; output: AudioDevice[] } | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  useBackClose(open, () => setOpen(false))
   const latest = useRef(room)
   useEffect(() => {
     latest.current = room

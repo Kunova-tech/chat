@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackClose } from '../native/backStack'
 import { CheckIcon } from '../ui/icons'
 
 export interface ConvoMenuItem {
@@ -43,6 +44,8 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, o
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const [style, setStyle] = useState<CSSProperties>({ left: x, top: y, opacity: 0 })
   const enabled = (i: number) => !items[i]?.disabled
+  // 安卓返回键先关菜单
+  useBackClose(true, () => onClose(false), menu)
 
   // 先量好大小，再贴着点的位置显示；靠右、靠下放不下就往里挪。
   // 量之前用透明藏起来，不能用 visibility:hidden：浏览器不让隐藏的元素拿焦点，菜单就收不到键盘了

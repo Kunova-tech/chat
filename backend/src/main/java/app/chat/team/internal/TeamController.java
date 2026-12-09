@@ -57,10 +57,10 @@ class TeamController {
         teams.setOrder(user.id(), body.ids());
     }
 
-    /** 所有团队（只有管理员，/api/admin 的门卫先挡）。 */
+    /** 本公司的所有团队（只有管理员，/api/admin 的门卫先挡）。 */
     @GetMapping("/api/admin/teams")
-    List<AdminTeam> allTeams() {
-        return teams.allTeams();
+    List<AdminTeam> allTeams(@AuthenticationPrincipal CurrentUser user) {
+        return teams.allTeams(user.id());
     }
 
     @PostMapping("/api/teams")

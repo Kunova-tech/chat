@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useColleagues } from '../api/users'
 import type { Person } from '../api/types'
@@ -6,7 +6,8 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { CheckIcon, CloseIcon } from '../ui/icons'
+import { CheckIcon } from '../ui/icons'
+import { PeopleChipField } from './PeopleChipField'
 
 interface Props {
   open: boolean
@@ -47,7 +48,6 @@ export function PickColleaguesDialog(props: Props) {
   const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, selectAll = false, ready = true, busy, error, onSubmit, onClose } =
     props
   const { t } = useTranslation()
-  const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   // 选中的人记下整条资料：换了搜索词他不在列表里了，框里还能显示他
@@ -117,50 +117,16 @@ export function PickColleaguesDialog(props: Props) {
     >
       {shownLead && <p className="dialog-text">{shownLead}</p>}
       {header?.(picked)}
-      <label className="visually-hidden" htmlFor={inputId}>
-        {t('chat.searchColleagues')}
-      </label>
-      {/* 点框里空白的地方也是去打字 */}
-      <div className="pick-field" onClick={() => inputRef.current?.focus()}>
-        {picked.length > 0 && (
-          <ul className="pick-field-chips" aria-label={t('chat.pickedCount', { count: picked.length })}>
-            {picked.map((p) => (
-              <li key={p.id} className="pick-chip">
-                <span className="name-clip" title={p.displayName}>
-                  {p.displayName}
-                </span>
-                <button
-                  type="button"
-                  className="icon-button icon-button-small"
-                  aria-label={t('chat.unpick', { name: p.displayName })}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggle(p)
-                    inputRef.current?.focus()
-                  }}
-                >
-                  <CloseIcon width={12} height={12} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <input
-          ref={inputRef}
-          id={inputId}
-          className="pick-field-input"
-          type="search"
-          value={query}
-          autoFocus
-          maxLength={100}
-          placeholder={t('chat.searchColleaguesPlaceholder')}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            // 框里没字时按退格，去掉最后选的那个人
-            if (e.key === 'Backspace' && !query && picked.length > 0) setPicked((list) => list.slice(0, -1))
-          }}
-        />
-      </div>
+      <PeopleChipField
+        label={t('chat.searchColleagues')}
+        placeholder={t('chat.searchColleaguesPlaceholder')}
+        query={query}
+        onQuery={setQuery}
+        picked={picked.map((p) => ({ id: p.id, name: p.displayName }))}
+        onUnpick={(id) => setPicked((list) => list.filter((p) => p.id !== id))}
+        inputRef={inputRef}
+        autoFocus
+      />
       {picked.length >= max && (
         <p className="dialog-text pick-note" role="status">
           {t('chat.pickMax', { count: max })}

@@ -1,6 +1,6 @@
 # ADR-0017：公司隔离和审批注册
 
-- 状态：部分被 [ADR-0018](0018-single-company-email-login.md) 取代
+- 状态：部分被 [ADR-0018](0018-single-company-email-login.md) 取代；2026-12-09 多公司又由 [ADR-0025](0025-multi-company-platform-admin.md) 用另一种方式加回来（邮箱登录、超级管理员开公司，没有公司 ID）
   - 被换掉的：多公司的用法（公司 ID、`/join/{公司ID}`、平台管理员和 `/platform`、`PLATFORM_ADMIN_USERNAME`）、
     `用户名@公司ID` 登录、临时密码和「必须改密码」过滤器、三种角色（现在只有一种管理员）、dev 管理员 `admin@dev`（现在是 `admin@chat.test`）。
   - 还有效的：审批代替自助注册、停用马上生效、邮件发不出去不回滚、`admin_actions`。

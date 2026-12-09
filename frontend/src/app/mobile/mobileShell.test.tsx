@@ -176,6 +176,7 @@ describe('mobile shell', () => {
     expect(mobileScreen('/t/t1/members')).toEqual({ kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' })
     expect(mobileScreen('/t/t1/manage')).toEqual({ kind: 'sub', titleKey: 'teams.manage', back: '/teams' })
     expect(mobileScreen('/admin')).toEqual({ kind: 'sub', titleKey: 'admin.title', back: '/more' })
+    expect(mobileScreen('/platform')).toEqual({ kind: 'sub', titleKey: 'platform.title', back: '/more' })
   })
 })
 
@@ -561,6 +562,14 @@ describe('more tab', () => {
     expect(card).toHaveTextContent('ana@kunzz.example')
     expect(screen.queryByRole('heading', { name: '管理' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
+  })
+
+  it('moreTabShowsCompaniesOnlyToSuperAdmins', async () => {
+    stubViewport(true)
+    renderAt('/more', backend({ me: me({ role: 'superadmin', platformAdmin: true }) }))
+    expect(await screen.findByRole('link', { name: '公司' })).toHaveAttribute('href', '/platform')
+    expect(screen.getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
   })
 
   it('moreTabThemeSheetKeepsFollowSystemAndSaves', async () => {

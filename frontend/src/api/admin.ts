@@ -17,6 +17,8 @@ export interface Employee {
   /** 资料卡：部门、电话，没填是 null */
   department?: string | null
   phone?: string | null
+  /** 超级管理员：不能在这里停用、删除、取消管理员、改邮箱（服务器回 409 cannot_target_platform_admin） */
+  platformAdmin?: boolean
 }
 
 export interface MailResult {

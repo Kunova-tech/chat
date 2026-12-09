@@ -233,26 +233,38 @@ class AdminEmployeesTests extends IntegrationTest {
         assertThat(signedIn.json().path("mustChangePassword").asBoolean()).isTrue();
     }
 
-    /** 以前的平台管理员（platform_admin 还是 true）现在就是普通的管理员：别的管理员能取消他的管理员、停用他。 */
+    /**
+     * 超级管理员（platform_admin）也是公司里的员工，列表里标出来；公司管理员不能取消他的管理员、停用、删除他，
+     * 不能改他的邮箱：409 cannot_target_platform_admin，什么都不改。改名照常可以。
+     */
     @Test
-    void formerPlatformAdminIsAnOrdinaryAdmin() {
+    void platformAdminIsProtected() {
         var admin = superadmin();
-        var former = superadmin();
-        accounts.makePlatformAdmin(former.id());
-        var path = "/api/admin/employees/" + former.id();
+        var boss = superadmin();
+        accounts.makePlatformAdmin(boss.id());
+        var path = "/api/admin/employees/" + boss.id();
 
-        var revoke = admin.client().put(path + "/superadmin", Map.of("superadmin", false));
-        assertThat(revoke.status()).as(revoke.body()).isEqualTo(204);
-        assertThat(former.client().get("/api/me").json().path("role").asString()).isEqualTo("employee");
-        assertThat(former.client().get("/api/admin/employees").status()).isEqualTo(404);
+        assertThat(find(admin.client().get("/api/admin/employees").json(), boss.id()).path("platformAdmin").asBoolean())
+            .isTrue();
+        assertThat(find(admin.client().get("/api/admin/employees").json(), admin.id()).path("platformAdmin")
+            .asBoolean()).isFalse();
 
-        var grant = admin.client().put(path + "/superadmin", Map.of("superadmin", true));
-        assertThat(grant.status()).as(grant.body()).isEqualTo(204);
-        var disable = admin.client().post(path + "/disable", null);
-        assertThat(disable.status()).as(disable.body()).isEqualTo(204);
-        assertThat(former.client().get("/api/me").status()).isEqualTo(401);
-        assertThat(actions(former.id())).containsExactly("revoke_superadmin:" + admin.id(),
-            "grant_superadmin:" + admin.id(), "disable:" + admin.id());
+        for (var res : List.of(
+            admin.client().put(path + "/superadmin", Map.of("superadmin", false)),
+            admin.client().post(path + "/disable", null),
+            admin.client().put(path + "/email", Map.of("email", uniqueEmail("taken-over"))),
+            admin.client().delete(path))) {
+            assertThat(res.status()).as(res.body()).isEqualTo(409);
+            assertThat(res.code()).isEqualTo("cannot_target_platform_admin");
+        }
+        var me = boss.client().get("/api/me");
+        assertThat(me.status()).isEqualTo(200);
+        assertThat(me.json().path("role").asString()).isEqualTo("superadmin");
+        assertThat(me.json().path("platformAdmin").asBoolean()).isTrue();
+        assertThat(actions(boss.id())).isEmpty();
+
+        var rename = admin.client().patch(path, Map.of("displayName", "Renamed Boss"));
+        assertThat(rename.status()).as(rename.body()).isEqualTo(200);
     }
 
     @Test

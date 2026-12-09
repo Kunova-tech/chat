@@ -124,7 +124,7 @@ class MessageService {
                     }
                     replyToSenderId = original.senderId();
                 }
-                var sticker = stickerId == null ? null : stickers.forMessage(stickerId);
+                var sticker = stickerId == null ? null : stickers.forMessage(stickerId, senderId);
                 long seq = messages.nextSeq(conversationId);
                 var row = sticker != null
                     ? messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, "", replyToId,

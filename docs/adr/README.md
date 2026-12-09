@@ -21,10 +21,11 @@
 | [0015](0015-change-seq-sync-cursor.md) | 编辑、撤回、表情也取号，客户端按同步位置补拉 |
 | [0016](0016-web-push.md) | 页面关着时用标准 Web Push 发通知，加密签名用 JDK 自带的库 |
 | [0017](0017-companies-and-approval.md) | 同一个库按公司隔开，注册改成超级管理员审批（部分被 0018 取代） |
-| [0018](0018-single-company-email-login.md) | 只有一家公司，邮箱登录，设密码链接，取代 0017 的多公司和临时密码（新人入口部分被 0024 取代） |
+| [0018](0018-single-company-email-login.md) | 只有一家公司，邮箱登录，设密码链接，取代 0017 的多公司和临时密码（新人入口部分被 0024 取代，单公司部分被 0025 取代） |
 | [0019](0019-company-chats-admin-teams.md) | 私聊和小群不属于团队，团队由管理员管（部分取代 0010 的团队隔离） |
 | [0020](0020-android-app-shell.md) | 安卓 App 用 Capacitor 外壳加载线上网页版，内部分发、自己更新 |
 | [0021](0021-native-push.md) | 安卓 App 用谷歌 FCM 和华为推送，按家分网关、规则只算一次（补充 0016） |
 | [0022](0022-calls-livekit.md) | 通话用自托管的 LiveKit，后端只发入场券、记状态；多设备一起响，未接来电才算未读 |
 | [0023](0023-calendar.md) | 日历单独一个模块：时间存 UTC 加时区名，重复只有整个系列，每 30 秒按 next_reminder_at 找到点的提醒 |
 | [0024](0024-admin-adds-employees-temp-password.md) | 新人不能申请，由管理员添加（填好电话、部门），邮件发临时密码，第一次登录先改密码 |
+| [0025](0025-multi-company-platform-admin.md) | 多家公司按 company_id 隔开，邮箱全局唯一，超级管理员开公司、管各家管理员，看不到员工和聊天（取代 0018 的单公司） |

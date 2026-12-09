@@ -23,16 +23,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 启动时准备管理员（应用启动完成时做一次，重复启动不出错）。只有一种管理员：kunzz 里 company_role = superadmin 的人。
+ * 启动时准备管理员（应用启动完成时做一次，重复启动不出错）。两种管理员（ADR-0025）：
+ * 公司管理员（company_role = superadmin，只管自己公司）和超级管理员（platform_admin，开公司、管各家公司的管理员）。
  * <ol>
  *   <li>开发和 e2e 用的 admin@chat.test（chat.dev-admin.enabled，默认开，prod 配置里关；prod 配置激活时开着也不建）：
- *       在 kunzz 里按邮箱 admin@chat.test 建（或修正）这个账号（真名 Dev Admin，能用，管理员，同意了当前的隐私说明），
- *       用这个邮箱登录。密码第一次随机生成，写进 chat.dev-admin.file（默认 backend/data/dev-admin.properties，
+ *       在 kunzz 里按邮箱 admin@chat.test 建（或修正）这个账号（真名 Dev Admin，能用，kunzz 的管理员，也是超级管理员，
+ *       同意了当前的隐私说明），用这个邮箱登录。密码第一次随机生成，写进 chat.dev-admin.file（默认 backend/data/dev-admin.properties，
  *       已被 .gitignore），以后启动读这个文件并保证账号的密码就是它。e2e 和种子脚本读这个文件登录。
  *       密码不写日志、不出现在任何接口里。</li>
- *   <li>第一个管理员：chat.platform-admin-email / chat.platform-admin-name（环境变量 PLATFORM_ADMIN_EMAIL、
- *       PLATFORM_ADMIN_NAME，名字是以前留下的，正式环境的 .env 不用改）。只在 kunzz 里没有能用的管理员时才动手，
- *       见 configureFirstAdmin。</li>
+ *   <li>第一个管理员和超级管理员：chat.platform-admin-email / chat.platform-admin-name（环境变量 PLATFORM_ADMIN_EMAIL、
+ *       PLATFORM_ADMIN_NAME）。kunzz 里没有能用的管理员、或者哪里都没有能用的超级管理员时才动手，
+ *       见 configureFirstAdmin。超级管理员只能这样指定。</li>
  * </ol>
  * 测试要直接调这些方法，所以类和这些方法是 public（别的模块不能用，ModularityTests 检查）。
  */
@@ -136,15 +137,19 @@ public class AdminBootstrap {
     }
 
     /**
-     * 准备第一个管理员（PLATFORM_ADMIN_EMAIL、PLATFORM_ADMIN_NAME），只在 kunzz 里。邮箱先去掉前后空格、转小写；为空什么都不做。
+     * 准备第一个管理员和超级管理员（PLATFORM_ADMIN_EMAIL、PLATFORM_ADMIN_NAME）。邮箱先去掉前后空格、转小写；为空什么都不做。
+     * 两件事分开看：kunzz 里有没有能用的管理员（active 的 superadmin），哪里有没有能用的超级管理员（platform_admin）。
      * <ul>
-     *   <li>kunzz 里已经有能用的管理员（active 的 superadmin）：不建、也不把这个邮箱的账号设成管理员
-     *       （不然会推翻别的管理员取消他管理员身份的决定）。只有一件事：这个邮箱是启动时建的、还没设密码的人，
-     *       设密码链接过期了或者上次的邮件没发出去，就换一个新链接再发（不然第一次启动时邮件服务器没配好，
-     *       他就一直进不来）。</li>
-     *   <li>没有能用的管理员（全新的库，或者所有管理员都被停用、取消了，全被锁在外面）：
-     *       这个邮箱已有能用的账号就设成管理员；没有账号、而且给了真名，就建一个——能用、管理员、没有密码，
-     *       发设密码链接（只存哈希、72 小时有效、只能用一次）到这个邮箱。隐私说明留给他第一次登录时自己同意。</li>
+     *   <li>两种都有：不建、也不把这个邮箱的账号设成管理员（不然会推翻别的管理员取消他管理员身份的决定）。
+     *       只有一件事：这个邮箱是启动时建的、还没设密码的人，设密码链接过期了或者上次的邮件没发出去，
+     *       就换一个新链接再发（不然第一次启动时邮件服务器没配好，他就一直进不来）。</li>
+     *   <li>没有能用的超级管理员（全新的库、V46 刚清掉以前的平台管理员，或者唯一的超级管理员被停用了）：
+     *       这个邮箱已有能用的账号（不管哪家公司）就设成超级管理员。</li>
+     *   <li>kunzz 里没有能用的管理员（全新的库，或者所有管理员都被停用、取消了，全被锁在外面）：
+     *       这个邮箱已有的 kunzz 的能用账号就设成 kunzz 的管理员。</li>
+     *   <li>上面两种缺一种、这个邮箱又没有账号、而且给了真名：在 kunzz 里建一个——能用、kunzz 的管理员、
+     *       缺超级管理员时也是超级管理员、没有密码，发设密码链接（只存哈希、72 小时有效、只能用一次）到这个邮箱。
+     *       隐私说明留给他第一次登录时自己同意。</li>
      * </ul>
      * 日志里只写用户 id 和邮件发出去没有，不写邮箱和令牌。重复启动不出错，也不会多建账号。
      */
@@ -154,38 +159,53 @@ public class AdminBootstrap {
         }
         var company = companies.home();
         var address = AccountService.normalizeEmail(email);
-        var existing = users.findInCompanyByEmail(company.id(), address);
-        if (users.hasActiveAdmin(company.id())) {
-            existing.filter(row -> row.status() == AccountStatus.active)
-                .ifPresent(row -> remailIfStuck(company, row));
+        var existing = users.findByEmail(address);
+        boolean needPlatformAdmin = !users.hasActivePlatformAdmin();
+        boolean needAdmin = !users.hasActiveAdmin(company.id());
+        if (existing.isPresent()) {
+            promote(company, existing.get(), needAdmin, needPlatformAdmin);
             return;
         }
-        if (existing.isPresent()) {
-            promote(company, existing.get());
+        if (!needAdmin && !needPlatformAdmin) {
             return;
         }
         if (name == null || name.isBlank()) {
             log.warn("No active admin and PLATFORM_ADMIN_EMAIL matches no account; set PLATFORM_ADMIN_NAME to create it");
             return;
         }
-        create(company, address, name.trim());
+        create(company, address, name.trim(), needPlatformAdmin);
     }
 
-    /** 没有能用的管理员时，已有的账号：能用就设成管理员，再看要不要补发设密码链接。 */
-    private void promote(CompanyRepository.CompanyRow company, UserRow row) {
+    /**
+     * 这个邮箱已有的账号：缺超级管理员就设成超级管理员，kunzz 缺管理员（而且他在 kunzz）就设成 kunzz 的管理员，
+     * 再看要不要补发设密码链接。账号不能用（停用、等审核）什么都不改。
+     */
+    private void promote(CompanyRepository.CompanyRow company, UserRow row, boolean needAdmin,
+                         boolean needPlatformAdmin) {
         if (row.status() != AccountStatus.active) {
-            log.warn("No active admin; PLATFORM_ADMIN_EMAIL matches user {}, but that account is not active", row.id());
+            if (needAdmin || needPlatformAdmin) {
+                log.warn("No active admin; PLATFORM_ADMIN_EMAIL matches user {}, but that account is not active",
+                    row.id());
+            }
             return;
         }
-        if (!row.superadmin()) {
+        if (needPlatformAdmin && !row.platformAdmin()) {
+            users.setPlatformAdmin(row.id(), true);
+            log.info("No active super admin; made user {} a super admin from PLATFORM_ADMIN_EMAIL", row.id());
+        }
+        if (needAdmin && row.companyId().equals(company.id()) && !row.superadmin()) {
             users.setCompanyRole(row.id(), "superadmin");
             log.info("No active admin; made user {} an admin from PLATFORM_ADMIN_EMAIL", row.id());
+        } else if (needAdmin && !row.companyId().equals(company.id())) {
+            // 这个邮箱属于别家公司：不能拿来当 kunzz 的管理员。说一声，不然运维不知道为什么没恢复
+            log.warn("No active admin in the home company; PLATFORM_ADMIN_EMAIL matches user {} in another company, "
+                + "so no home admin was made. Set PLATFORM_ADMIN_EMAIL to an address in the home company or a new one", row.id());
         }
-        remailIfStuck(company, row);
+        remailIfStuck(row);
     }
 
-    /** 没有能用的管理员、也没有这个邮箱的账号：建第一个管理员，发设密码链接。 */
-    private void create(CompanyRepository.CompanyRow company, String address, String name) {
+    /** 缺管理员、也没有这个邮箱的账号：在 kunzz 里建第一个管理员（缺超级管理员时也是超级管理员），发设密码链接。 */
+    private void create(CompanyRepository.CompanyRow company, String address, String name, boolean platformAdmin) {
         if (name.length() > 80 || !name.matches(Dtos.NO_CONTROL_CHARS)) {
             log.warn("PLATFORM_ADMIN_NAME is not a valid name (at most 80 characters, no control characters)");
             return;
@@ -202,6 +222,9 @@ public class AdminBootstrap {
         try {
             created = tx.execute(status -> {
                 var id = users.insertActive(company.id(), address, name, "zh-CN", null, "superadmin");
+                if (platformAdmin) {
+                    users.setPlatformAdmin(id, true);
+                }
                 var token = tokens.issue(id, Purpose.set_password, AccountService.SETUP_TTL);
                 actions.record(company.id(), id, id, BOOTSTRAP_CREATED);
                 return new Created(users.findById(id).orElseThrow(), token);
@@ -212,15 +235,16 @@ public class AdminBootstrap {
             return;
         }
         var user = created.user();
-        boolean sent = sendLink(company, user, created.token());
-        log.info("First admin created from PLATFORM_ADMIN_EMAIL: user {}, mailSent={}", user.id(), sent);
+        boolean sent = sendLink(user, created.token());
+        log.info("First admin created from PLATFORM_ADMIN_EMAIL: user {}, superAdmin={}, mailSent={}", user.id(),
+            platformAdmin, sent);
     }
 
     /**
      * 启动时建的账号还没设密码、还没登录过：设密码链接过期了（没有还能用的），或者最近一次发的链接没发出去，
      * 就换一个新的链接再发（旧的作废）。不是启动时建的账号不管，那些由管理员点「发设置密码链接」，或者自己点忘记密码。
      */
-    private void remailIfStuck(CompanyRepository.CompanyRow company, UserRow row) {
+    private void remailIfStuck(UserRow row) {
         if (row.passwordHash() != null || row.lastSignInAt() != null) {
             return;
         }
@@ -235,21 +259,21 @@ public class AdminBootstrap {
         }
         var token = tx.execute(status -> {
             var fresh = tokens.issue(row.id(), Purpose.set_password, AccountService.SETUP_TTL);
-            actions.record(company.id(), row.id(), row.id(), BOOTSTRAP_REISSUE);
+            actions.record(row.companyId(), row.id(), row.id(), BOOTSTRAP_REISSUE);
             return fresh;
         });
         var user = users.findById(row.id()).orElseThrow();
-        boolean sent = sendLink(company, user, token);
+        boolean sent = sendLink(user, token);
         log.info("First admin from PLATFORM_ADMIN_EMAIL has not set a password yet; sent a new set-password link: "
             + "user {}, mailSent={}", user.id(), sent);
     }
 
     /** 事务提交以后发设密码链接；发出去了记一笔，下次启动就知道不用再发。 */
-    private boolean sendLink(CompanyRepository.CompanyRow company, UserRow user, String token) {
+    private boolean sendLink(UserRow user, String token) {
         boolean sent = mail.sendIfAllowed(() -> emails.setPassword(user.email(), user.displayName(), user.locale(),
             token));
         if (sent) {
-            actions.record(company.id(), user.id(), user.id(), BOOTSTRAP_MAILED);
+            actions.record(user.companyId(), user.id(), user.id(), BOOTSTRAP_MAILED);
         }
         return sent;
     }
@@ -289,16 +313,17 @@ public class AdminBootstrap {
     }
 
     /**
-     * 在事务里建（或修正）kunzz 里邮箱是 admin@chat.test 的账号，保证密码就是 password，返回账号 id。
-     * 以前 dev 公司里的 admin@dev 不管它（只有 kunzz 的人能登录，它登录不了）。
+     * 在事务里建（或修正）邮箱是 admin@chat.test 的账号（新建的在 kunzz 里），保证密码就是 password、
+     * 是管理员也是超级管理员，返回账号 id。以前 dev 公司里的 admin@dev 不管它（那家公司 V46 停用了）。
      */
     private UUID upsertDevAdmin(String password) {
         var companyId = companies.home().id();
-        var existing = users.findInCompanyByEmail(companyId, DEV_EMAIL);
+        var existing = users.findByEmail(DEV_EMAIL);
         UUID id;
         if (existing.isEmpty()) {
             id = users.insertActive(companyId, DEV_EMAIL, DEV_DISPLAY_NAME, "zh-CN", encoder.encode(password),
                 "superadmin");
+            users.setPlatformAdmin(id, true);
         } else {
             var row = existing.get();
             id = row.id();
@@ -310,6 +335,9 @@ public class AdminBootstrap {
             }
             if (!row.superadmin()) {
                 users.setCompanyRole(id, "superadmin");
+            }
+            if (!row.platformAdmin()) {
+                users.setPlatformAdmin(id, true);
             }
         }
         // 开发账号直接算同意了当前的隐私说明，e2e 和种子脚本登录后不用先点同意

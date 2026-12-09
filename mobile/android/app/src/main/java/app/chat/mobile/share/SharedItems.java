@@ -5,14 +5,20 @@ import java.util.List;
 
 /**
  * 别的 App 分享进来的东西该带上哪些：文字一条；文件最多 10 个（和网页一条消息的附件上限一样），
- * 单个超过 25 MB（后端 max-file-size）的不带，名字告诉网页。纯计算，方便测试。
+ * 单个超过 25 MB（视频 100 MB，和后端附件上限一样）的不带，名字告诉网页。纯计算，方便测试。
  */
 public final class SharedItems {
 
     public static final int MAX_FILES = 10;
     public static final long MAX_FILE_BYTES = 25L * 1024 * 1024;
+    public static final long MAX_VIDEO_BYTES = 100L * 1024 * 1024;
 
     private SharedItems() {}
+
+    /** 这种类型的文件最多多大：视频 100 MB，别的 25 MB */
+    public static long maxBytesFor(String type) {
+        return type != null && type.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_FILE_BYTES;
+    }
 
     /** 分享进来的一个文件。size 是 -1 表示对方没说多大，复制时再量 */
     public static final class Candidate {
@@ -64,7 +70,7 @@ public final class SharedItems {
         List<String> tooLarge = new ArrayList<>();
         int ignored = 0;
         for (Candidate c : candidates) {
-            if (c.size > MAX_FILE_BYTES) {
+            if (c.size > maxBytesFor(c.type)) {
                 tooLarge.add(c.name);
             } else if (files.size() >= MAX_FILES) {
                 ignored++;

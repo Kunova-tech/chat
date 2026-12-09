@@ -45,6 +45,17 @@ public class SharedItemsTest {
     }
 
     @Test
+    public void videosMayBeUpTo100Mb() {
+        long mb = 1024L * 1024;
+        SharedItems.Candidate ok = new SharedItems.Candidate("content://x/v1", "v1.mp4", "video/mp4", 100 * mb);
+        SharedItems.Candidate big = new SharedItems.Candidate("content://x/v2", "v2.mp4", "video/mp4", 100 * mb + 1);
+        SharedItems.Plan plan = SharedItems.plan(null, List.of(ok, big));
+        assertEquals(1, plan.files.size());
+        assertEquals(List.of("v2.mp4"), plan.tooLarge);
+        assertEquals(25 * mb, SharedItems.maxBytesFor(null));
+    }
+
+    @Test
     public void atMostTenFilesTheRestAreCounted() {
         List<SharedItems.Candidate> many = new ArrayList<>();
         for (int i = 0; i < 13; i++) {

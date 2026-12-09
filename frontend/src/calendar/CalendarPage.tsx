@@ -10,6 +10,7 @@ import {
   useCalendarEvent,
   useCalendarEvents,
   useCalendarRanges,
+  useCalendarSettings,
   useSaveEvent,
   type CalendarEvent,
   type CalendarEventInput,
@@ -27,6 +28,7 @@ import {
   addDays,
   agendaChunk,
   dateParam,
+  defaultStart,
   monthHeading,
   movedLabel,
   parseDateParam,
@@ -135,6 +137,7 @@ export function CalendarPage() {
   const [editError, setEditError] = useState<unknown>(null)
   const [toast, setToast] = useState<{ message: string; undo: () => void } | null>(null)
   const save = useSaveEvent()
+  const workStart = useCalendarSettings().data?.workStart
 
   const update = (change: Record<string, string | null>) =>
     setParams(
@@ -328,9 +331,10 @@ export function CalendarPage() {
   const gridSwipe = useSwipe((direction) =>
     go(mobileView === 'week' || mobileView === 'month' ? stepDate(mobileView, date, direction) : addDays(date, direction * span)),
   )
+  // 「新建事件」「+」和 C 键：在正在看的那天新建（今天是下一个半点，别的日子是上班时间）
   const newEvent = (eventKind: EventKind = 'event') => {
     setQuick(null)
-    setEditor({ kind: 'new', eventKind })
+    setEditor({ kind: 'new', eventKind, start: defaultStart(date, new Date(), workStart) })
   }
 
   // 键盘：T 今天，J / N 下一段，K / P 上一段，D W M A 换视图，C 新建。在输入框里、有弹窗时、按着 Ctrl / Alt / Meta 时不管
@@ -465,7 +469,8 @@ export function CalendarPage() {
                 compact
                 onOpen={open}
                 onOpenDay={openDay}
-                onCreate={(day) => setEditor({ kind: 'new', start: day, end: addDays(day, 1), allDay: true })}
+                // 手机月视图点某天：那天默认的时间开始、半小时的事件（电脑上点月格子还是全天的快速新建）
+                onCreate={(day) => setEditor({ kind: 'new', start: defaultStart(day, new Date(), workStart) })}
               />
             </div>
           ) : (

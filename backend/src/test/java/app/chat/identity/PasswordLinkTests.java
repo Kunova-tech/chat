@@ -135,11 +135,11 @@ class PasswordLinkTests extends IntegrationTest {
         assertThat(hasPassword(person.id())).isFalse();
     }
 
-    /** 别的公司的账号（老数据）拿着设密码链接也进不来：打开和提交都 410，不设密码、不登录。 */
+    /** 公司停用了的账号拿着设密码链接也进不来：打开和提交都 410，不设密码、不登录。 */
     @Test
-    void accountInAnotherCompanyLinkIs410() {
+    void accountInDisabledCompanyLinkIs410() {
         var email = uniqueEmail("outside");
-        var id = accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), email, "Outside");
+        var id = accounts.inDisabledCompany(email, "Outside");
         jdbc.sql("UPDATE users SET password_hash = NULL WHERE id = :id").param("id", id).update();
         var token = issueSetPasswordLink(id);
 

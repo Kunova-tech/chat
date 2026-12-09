@@ -40,8 +40,10 @@ class AttachmentService implements MessageAttachments {
 
     private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
 
-    /** 单个文件上限（计划：25 MB）。和 spring.servlet.multipart.max-file-size 一致 */
+    /** 单个文件上限 25 MB；视频（按文件头认出来的 video/*）放宽到 {@link #MAX_VIDEO_BYTES} */
     static final long MAX_BYTES = 25L * 1024 * 1024;
+    /** 视频上限 100 MB（手机相机录的原视频）。和 spring.servlet.multipart.max-file-size 一致 */
+    static final long MAX_VIDEO_BYTES = 100L * 1024 * 1024;
     /** 每人每小时最多上传几个文件，防止有人把硬盘塞满 */
     static final int UPLOADS_PER_HOUR = 200;
     private static final int HEAD = 128 * 1024;
@@ -104,7 +106,8 @@ class AttachmentService implements MessageAttachments {
         try {
             long size;
             try (InputStream in = file.getInputStream()) {
-                size = storage.store(key, in, MAX_BYTES);
+                // 先按最大的（视频）收下，认出类型后不是视频又超过 25 MB 的再删掉
+                size = storage.store(key, in, MAX_VIDEO_BYTES);
             }
             if (size == 0) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "file_empty", "The file is empty");
@@ -133,7 +136,7 @@ class AttachmentService implements MessageAttachments {
                 // 视频也按文件头认（不信扩展名），认不出再按扩展名猜个图标
                 var video = sniffVideo(head);
                 mime = video != null ? video : byExtension(name);
-            } else if (SIZED_TYPES.contains(mime)) {
+            } else if (SIZED_TYPES.contains(mime) && size <= MAX_BYTES) {
                 try {
                     var dims = sizeOf(key);
                     if (dims != null) {
@@ -151,6 +154,9 @@ class AttachmentService implements MessageAttachments {
                     height = null;
                 }
             }
+            if (size > maxBytesFor(mime)) {
+                throw new FileTooLargeException(maxBytesFor(mime));
+            }
             var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, key, thumbKey, name,
                 mime, size, width, height, durationMs, waveform, Instant.now());
             attachments.insert(row);
@@ -160,7 +166,8 @@ class AttachmentService implements MessageAttachments {
                 waveform);
         } catch (FileTooLargeException e) {
             deleteQuietly(key, thumbKey);
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 25 MB");
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large",
+                "Files can be at most 25 MB (videos 100 MB)");
         } catch (IOException e) {
             deleteQuietly(key, thumbKey);
             throw new UncheckedIOException(e);
@@ -248,7 +255,7 @@ class AttachmentService implements MessageAttachments {
         var key = storage.newKey();
         created.add(key);
         try (InputStream in = storage.open(sourceKey)) {
-            storage.store(key, in, MAX_BYTES);
+            storage.store(key, in, MAX_VIDEO_BYTES);
         }
         return key;
     }
@@ -361,6 +368,11 @@ class AttachmentService implements MessageAttachments {
             return "audio/mp4";
         }
         return null;
+    }
+
+    /** 这种类型的文件最大多少字节：视频 100 MB，别的 25 MB */
+    static long maxBytesFor(String mime) {
+        return mime != null && mime.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_BYTES;
     }
 
     /**

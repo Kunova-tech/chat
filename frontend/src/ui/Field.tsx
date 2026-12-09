@@ -1,4 +1,4 @@
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EyeIcon, EyeOffIcon } from './icons'
 
@@ -6,6 +6,8 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
   label: string
   hint?: ReactNode
   error?: string
+  /** 拿到里面的输入框（比如选了人以后把光标放回去） */
+  ref?: Ref<HTMLInputElement>
 }
 
 export function TextField({ label, hint, error, id, ...rest }: Props) {

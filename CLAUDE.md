@@ -14,7 +14,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
-  - identity：账号、管理后台（添加员工、临时密码）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
+  - identity：账号、公司和超级管理员的「公司」页（ADR-0025）、管理后台（添加员工、临时密码）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
     calendar：日历事件、邀请回复、提醒（ADR-0023），每人的时区和工作时间、资料卡上的空闲忙碌（`AvailabilityService`，表 `calendar_settings`）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
@@ -90,15 +90,18 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 - 开发库 2026-12-04 按用户要求清空过，种子账号陈晨、王芳已经不存在。用户没要求时不要跑 `deploy/dev/seed-accounts.mjs`
   （空库上跑会重新建这两个账号）。以后他们回来了，测试时也不要用他们发消息、改设置：那是用户自己的测试数据。要发消息就让 e2e 新建账号（`newEmployee`）。
   清库前的备份在 `backend/data/backups/`（已被 .gitignore），清库步骤见 `docs/runbook.md`「清空开发数据」。
-- 公司和账号（ADR-0018，取代 ADR-0017 的多公司部分）：只有一家公司 kunzz，邮箱加密码登录，没有公司 ID 和用户名；
+- 公司和账号（ADR-0025 多家公司，取代 ADR-0018 的「只有一家公司」）：同一个库按 `company_id` 隔开，邮箱加密码登录，一个邮箱只属于一家公司（全局唯一），没有公司 ID 和用户名。
+  别的模块找人只经过 `UserDirectory` 带「谁在看」的方法（`colleagueIds`、`colleaguesAmong`、`searchColleagues`、`sameCompany`），新代码按人查东西也要这样，别家公司的 id 一律 404。
+  两种管理员：公司管理员（接口角色值还叫 `superadmin`，界面「管理员」，`/admin` 只管自己公司）；超级管理员（`users.platform_admin`、`Me.platformAdmin`，界面「超级管理员」），
+  在「公司」页 `/platform`（`api/platform`、`frontend/src/platform/`，接口 `/api/platform/**` 由 `PlatformGate` 挡着）开公司、停用 / 恢复公司（不能删）、给各家公司加管理员，看不到员工和聊天。
   新人不能自己申请（ADR-0024，`/join` 跳登录页）：管理员在员工页添加（显示名称、邮箱、电话、部门），邮件里是临时密码（72 小时），
-  用它登录的会话被 `PasswordChangeGate` 挡着，先在 `/change-password` 换成自己的密码（`POST /api/me/password/initial`）。
-  设密码链接（72 小时、只能用一次，打开不算用掉，提交才算）只给没有密码的老账号和第一个管理员。管理员只有一种（接口角色值还叫 `superadmin`），没有 `/platform`。开发邮件进 Mailpit，
-  e2e 从那里读临时密码（`tempPasswordFromMail`）。后端第一次启动自动建 kunzz 里的管理员 `admin@chat.test`，
+  用它登录的会话被 `PasswordChangeGate` 挡着，先在 `/change-password` 换成自己的密码（`POST /api/me/password/initial`）。新公司的管理员也这样进来。
+  设密码链接（72 小时、只能用一次，打开不算用掉，提交才算）只给没有密码的老账号和第一个管理员。开发邮件进 Mailpit，
+  e2e 从那里读临时密码（`tempPasswordFromMail`）。后端第一次启动自动建 kunzz 里的管理员 `admin@chat.test`，它也是超级管理员，
   密码在 `backend/data/dev-admin.properties`（删了重启会重新生成，不要写进任何地方）；e2e 和种子脚本靠它登录。
-  `companies`、`company_id`、`username`、`platform_admin`、`users.job_title`（职位已去掉）还在库里但不用了，不要再用它们（`must_change_password`、`temp_password_expires_at` 又用起来了，临时密码用）。
-  e2e 的新人都在 kunzz 里，每次跑会留下几个 e2e 的账号。开发库里旧的 `dev` 公司账号登录不了（只认 kunzz），是测试数据，不用管。
-  正式环境要设 `PLATFORM_ADMIN_EMAIL`、`PLATFORM_ADMIN_NAME`（只在没有管理员时用，也是全员被锁在外面时的恢复办法）和 `prod` 配置，发信 SMTP 见 `docs/runbook.md`。
+  `username`、`users.job_title`（职位已去掉）还在库里但不用了，不要再用它们。
+  e2e 的新人都在 kunzz 里，每次跑会留下几个 e2e 的账号；`platformCreatesCompany` 开的 e2e 公司也留着（公司不能删）。开发库里旧的 `dev` 等公司 V46 停用了，是测试数据，不用管。
+  正式环境要设 `PLATFORM_ADMIN_EMAIL`、`PLATFORM_ADMIN_NAME`（只在 kunzz 没有管理员、或者哪里都没有超级管理员时用，也是被锁在外面时的恢复办法）和 `prod` 配置，发信 SMTP 见 `docs/runbook.md`。
 - 冲刺 5 之后桌面版的 `npm run dist` 第一次会从 GitHub 下载 NSIS 等打包工具（已经下载过，在 electron-builder 的缓存里）。
   打包输出在 `desktop/release/`，不要改回 `dist/`（TypeScript 输出在那里，会把整个 Electron 再打进安装包）。
   本机测自动更新的步骤见 `desktop/README.md`；测试用的第二个版本输出到 `release/next`，别新建 release 以外的文件夹（不在 .gitignore 里）。

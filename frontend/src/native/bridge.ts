@@ -11,6 +11,11 @@ export interface NativeInfo {
   pushProvider: PushProvider
   /** 开发版（app.chat.mobile.dev） */
   dev: boolean
+  /**
+   * 网页的 <input type=file accept="image/*|video/*" capture> 由外壳开系统相机，拍的存进相册 DCIM/Chat。
+   * 旧外壳没有这一项：那时 WebView 里录的视频是黑的，只能拍照
+   */
+  nativeCamera?: boolean
 }
 
 /** 手动检查更新的结果：已是最新、有新版本（外壳弹窗问）、必须更新（外壳挡住 App）、清单拿不到、正在下载 */
@@ -58,8 +63,8 @@ export interface ChatNativeBridge {
   /** 读完一个会话：清掉它在通知栏里的通知 */
   clearNotifications?(options: { conversationId: string }): Promise<void>
   /**
-   * 分享进来的东西：调 finishShare 之前每次取都是同一份。tooLarge 是超过 25 MB 没带上的文件名，failed 是读不出来的（分享方没给权限之类），
-   * ignored 是超过 10 个没带上的个数
+   * 分享进来的东西：调 finishShare 之前每次取都是同一份。tooLarge 是超过 25 MB（视频 100 MB，新外壳起）没带上的文件名，
+   * failed 是读不出来的（分享方没给权限之类），ignored 是超过 10 个没带上的个数
    */
   takeSharedItems?(): Promise<{ items: SharedItem[]; tooLarge: string[]; failed?: string[]; ignored: number }>
   /** 分享的东西已经放进输入框了：外壳删掉缓存。在这之前再取还是同一份（页面中途刷新也不丢） */
@@ -78,6 +83,13 @@ export interface ChatNativeBridge {
   setSpeaker?(options: { on: boolean }): Promise<void>
   /** 「更多」里的「检查更新」：有新版本外壳自己弹窗（0.2.1 起） */
   checkForUpdate?(): Promise<{ status: UpdateStatus }>
+  /**
+   * 系统返回键：网页在听时外壳交给网页（关菜单、关弹窗、回上一级），不听时外壳自己让 WebView 后退或放到后台。
+   * 旧外壳不发这个事件（按返回键直接回桌面）
+   */
+  addListener(event: 'backButton', callback: () => void): Promise<ListenerHandle> | ListenerHandle
+  /** 返回键到了最上一级：把 App 放到后台（不关掉）。和 backButton 一起有 */
+  minimize?(): Promise<void>
 }
 
 interface CapacitorGlobal {

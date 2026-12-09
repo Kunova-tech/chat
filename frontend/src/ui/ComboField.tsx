@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useBackClose } from '../native/backStack'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'role' | 'type'> {
@@ -58,6 +59,8 @@ export function ComboField({ label, hint, error, id, value, options, onChange, l
   const shown = typed && query ? options.filter(matches) : options
   // 已经打成了某个现成的选项，就不再弹列表挡着下面的东西
   const listOpen = open && shown.length > 0 && !(typed && options.some((o) => same(o, value)))
+  // 安卓返回键先收起列表
+  useBackClose(listOpen, () => setOpen(false), list)
   const current = listOpen && active < shown.length ? active : -1
 
   const place = () => {

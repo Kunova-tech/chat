@@ -102,6 +102,27 @@ describe('rail avatar', () => {
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     await within(rail).findByRole('link', { name: '设置' })
     expect(within(rail).queryByRole('link', { name: '管理' })).not.toBeInTheDocument()
+    expect(within(rail).queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
+  })
+
+  it('companiesSitUnderAdminForSuperAdminsOnly', async () => {
+    const { router } = renderAt('/chat', backend(me({ role: 'superadmin', platformAdmin: true })))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    await within(rail).findByRole('link', { name: '公司' })
+    const names = within(rail)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+    expect(names.slice(-3)).toEqual(['日历', '管理', '公司'])
+    fireEvent.click(within(rail).getByRole('link', { name: '公司' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'))
+  })
+
+  it('companyAdminsHaveNoCompaniesPage', async () => {
+    const { router } = renderAt('/platform', backend(me({ role: 'superadmin' })))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    await within(rail).findByRole('link', { name: '管理' })
+    expect(within(rail).queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
   })
 
   it('oldAddressesLandInSettings', async () => {

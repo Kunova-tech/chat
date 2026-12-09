@@ -446,7 +446,10 @@ class CalendarService {
             reminderMinutes, autoDecline, declineMessage, mute, locationKind, locationName);
     }
 
-    /** 被邀请的人必须是在职同事；组织者自己不用邀请。只有事件有参加人（别的种类在 validate 里已经挡掉）。 */
+    /**
+     * 被邀请的人必须是同公司的在职同事（别的公司的人不行，ADR-0025）；组织者自己不用邀请。
+     * 只有事件有参加人（别的种类在 validate 里已经挡掉）。
+     */
     private Set<UUID> attendeeIds(UUID me, EventRequest request, String kind) {
         if (!"event".equals(kind)) {
             return Set.of();
@@ -456,7 +459,7 @@ class CalendarService {
         if (ids.size() > MAX_ATTENDEES) {
             throw ApiException.invalidField("attendeeIds", "too_many", "at most " + MAX_ATTENDEES + " attendees");
         }
-        if (!users.activeAmongColleagues(ids).containsAll(ids)) {
+        if (!users.colleaguesAmong(me, ids).containsAll(ids)) {
             throw ApiException.invalidField("attendeeIds", "unknown_user", "Every attendee must be an active colleague");
         }
         return ids;

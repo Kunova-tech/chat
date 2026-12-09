@@ -19,7 +19,7 @@
 
 | 模块 | 负责 |
 | --- | --- |
-| identity | 账号、管理员添加员工和临时密码、管理后台、邮箱登录、设密码链接、登录会话、隐私同意（只有 kunzz 一家公司，ADR-0018、ADR-0024） |
+| identity | 账号、管理员添加员工和临时密码、管理后台、邮箱登录、设密码链接、登录会话、隐私同意；多家公司和超级管理员的「公司」页（`/api/platform/**`，ADR-0018、ADR-0024、ADR-0025） |
 | team | 团队、成员、角色（admin 即负责人 / member），团队只能管理员建、管（ADR-0019） |
 | conversation | 会话（频道属于团队；私聊和小群不属于团队）、消息、seq、引用回复、表情、未读、@提及；`/api/chats`、`/api/users?ids` |
 | calendar | 日历事件（提醒、会议邀请、重复）、回复、到点提醒的定时任务（ADR-0023） |
@@ -53,19 +53,24 @@
 只有被 @ 的人看到高亮（自己的名字或 @频道 标出来、气泡左边一条紫色）；发消息的人和其他人看到的是普通文字。
 
 改名字、语言、深浅色：identity 模块发 `UserEvents.ProfileChanged`，realtime 模块推 `me.updated` 给自己的所有设备、
-改了名字时再推 `user.updated` 给全公司在线的人。
+改了名字时再推 `user.updated` 给同公司在线的人。
 
 团队模块通过 `TeamEvents`（建团队、有人加入、有人被移出）通知会话模块，在同一个事务里同步执行：
 新团队自动建默认频道，新成员自动进默认频道，被移出团队的人退出这个团队的所有频道（私聊和小群不受影响）。
 团队只能由公司管理员建、改名、删除、加人、移人、指定负责人，团队可以没有负责人或没有成员；删团队只删它的频道和频道里的消息、文件。
 管理员不是成员就看不到频道。
 
-私聊和小群不属于团队（`conversations.team_id` 为空，频道一定有团队），整个公司的在职同事都能互相开，登录后直接到「聊天」（`/chat`），
+私聊和小群不属于团队（`conversations.team_id` 为空，频道一定有团队），同一家公司的在职同事都能互相开（不能跨公司），登录后直接到「聊天」（`/chat`），
 不用加入任何团队。聊天里的人（包括已停用的同事）用 `GET /api/users?ids=` 取名字和头像。决定和权限（404 / 403）见 [ADR-0019](adr/0019-company-chats-admin-teams.md)。
+
+多家公司（[ADR-0025](adr/0025-multi-company-platform-admin.md)）：同一个库，`users.company_id`、`teams.company_id` 把公司隔开，一个邮箱只属于一家公司。
+别的模块找人都经过 identity 的 `UserDirectory`，它的方法带着「谁在看」（`colleagueIds`、`colleaguesAmong`、`searchColleagues`、`sameCompany`），
+只返回同公司的人；会话、日历、在线、资料推送、表情包都靠它挡住别家公司的 id（404）。团队按建团队的管理员的公司算。
+超级管理员（`users.platform_admin`）在「公司」页开公司、停用公司、管各家公司的管理员，看不到员工和聊天。
 
 ## 文件和图片
 
-1. 选文件（按钮、拖进聊天、粘贴截图）后马上上传：`POST /api/conversations/{id}/attachments`，单个最大 25 MB，
+1. 选文件（按钮、拖进聊天、粘贴截图）后马上上传：`POST /api/conversations/{id}/attachments`，单个最大 25 MB（视频 100 MB，按文件头认），
    一条消息最多 10 个。这时附件还没挂到消息上，只有上传的人看得到（输入框里的预览）。
 2. 发消息时带 `attachmentIds`，在发消息的同一个事务里挂上去。只能挂自己在这个会话上传、还没挂过的。
    24 小时还没发出去的由 `FileMaintenance` 定时删掉。
@@ -91,7 +96,14 @@
 
 ### 拍照和录视频
 
-拍的照片、录的视频就是普通附件，放进输入框的附件列表，和选的文件一样上传（25 MB 上限不变）。
+拍的照片、录的视频就是普通附件，放进输入框的附件列表，和选的文件一样上传（照片 25 MB，视频 100 MB）。
+
+- 安卓 App（有 `nativeCamera` 的外壳）：相机按钮弹底部面板「拍照 / 录像 / 从相册选」，分别点一个隐藏的
+  `<input type="file" accept="image/*" capture>`、`accept="video/*" capture`、`accept="image/*,video/*"`。外壳的 `CaptureChromeClient`
+  看到带 capture 的 image/* 或 video/* 就开系统相机，文件先建在相册 `DCIM/Chat`（`IMG_年月日_时分秒.jpg`、`VID_….mp4`），相机直接写进去，
+  所以原图原视频一直在相册里；网页拿到的就是这个文件。视频超过 100 MB 加不上时提示「原视频已存在相册 Chat 文件夹」。
+  相机录到 98 MB 自己停（`EXTRA_SIZE_LIMIT`，有的相机不管）。旧外壳里网页的摄像头弹窗只给拍照（WebView 的 MediaRecorder 录出来是黑的，
+  录好的视频只在内存里，关掉就没了），提示先用手机相机录好再从曲别针选。
 
 - 拍：`chat/CameraDialog.tsx`，像 WhatsApp 只有一个快门：按下不到 300 毫秒松开是拍照（canvas 存 JPEG），按够了开始录
   （MediaRecorder，优先 VP8 webm，720p、约 1.2 Mbps、最长 2 分钟，2 分钟大约 18 MB），松手停；按着往上滑 70 像素锁定，再点一下停。

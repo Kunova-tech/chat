@@ -108,6 +108,11 @@ function backend(opts: Backend = {}) {
 const callsTo = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], method: string, path: string) =>
   fetchMock.mock.calls.filter(([url, init]) => String(url) === path && ((init as RequestInit | undefined)?.method ?? 'GET') === method)
 const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string)
+/** 像真的鼠标点：焦点先到按钮上，再点（fireEvent.click 本身不挪焦点） */
+const press = (el: HTMLElement) => {
+  el.focus()
+  fireEvent.click(el)
+}
 
 const team = (patch: Partial<Team> = {}): Team => ({ id: 't1', name: 'IT', role: 'member', memberCount: 2, ...patch })
 const general = conversation({ id: 'c1', teamId: 't1', type: 'channel', name: 'General', isDefault: true })
@@ -441,7 +446,15 @@ describe('company chats', () => {
     const pick = await screen.findByRole('dialog', { name: '选「项目」的成员' })
     // 只列团队里的人（写角色），不在团队的同事（李娜）不列；不列自己
     expect(within(pick).queryByRole('button', { name: /Ana/ })).not.toBeInTheDocument()
-    fireEvent.click(await within(pick).findByRole('button', { name: /王芳/ }))
+    // 选了人：搜索词清掉、光标还在框里，选的人变成框里的小标签
+    const search = within(pick).getByRole('searchbox', { name: '搜索名字' })
+    fireEvent.change(search, { target: { value: '王' } })
+    const results = within(pick).getByRole('list', { name: '搜索名字' })
+    press(await within(results).findByRole('button', { name: /王芳/ }))
+    expect(search).toHaveValue('')
+    expect(search).toHaveFocus()
+    expect(within(pick).getByRole('button', { name: '不选 王芳' })).toBeInTheDocument()
+    expect(within(results).getByRole('button', { name: /王芳/ })).toHaveAttribute('aria-pressed', 'true')
     expect(within(pick).queryByRole('button', { name: /李娜/ })).not.toBeInTheDocument()
     fireEvent.click(within(pick).getByRole('button', { name: '创建频道' }))
     await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/channels')).toHaveLength(1))
@@ -468,6 +481,7 @@ describe('company chats', () => {
       me: me({ role: 'superadmin' }),
       teams: [team()],
       members: [member('u1'), member('u2')],
+      people: [...people, { id: 'u4', displayName: '李明', email: 'liming@kunzz.example', avatarUrl: null, active: true }],
     })
     const { fetchMock } = renderAt('/t/t1/members', (url, init) => {
       const method = init?.method ?? 'GET'
@@ -488,10 +502,22 @@ describe('company chats', () => {
     const add = await screen.findByRole('dialog', { name: '添加成员到「IT」' })
     expect(await within(add).findByRole('button', { name: /李娜/ })).toBeInTheDocument()
     expect(within(add).queryByRole('button', { name: /王芳/ })).not.toBeInTheDocument()
-    fireEvent.click(within(add).getByRole('button', { name: /李娜/ }))
-    fireEvent.click(within(add).getByRole('button', { name: '添加 1 人' }))
+    // 搜「李」选李娜：搜索词清掉、光标留在框里，李娜变成框里的小标签；再选李明
+    const search = within(add).getByLabelText('搜索同事（名字或邮箱）')
+    const results = within(add).getByRole('list', { name: '搜索名字' })
+    fireEvent.change(search, { target: { value: '李' } })
+    press(await within(results).findByRole('button', { name: /^李娜/ }))
+    expect(search).toHaveValue('')
+    expect(search).toHaveFocus()
+    expect(within(add).getByRole('button', { name: '不选 李娜' })).toBeInTheDocument()
+    expect(within(add).getByRole('button', { name: '添加 1 人' })).toBeInTheDocument()
+    press(await within(results).findByRole('button', { name: /^李明/ }))
+    expect(within(add).getByRole('button', { name: '不选 李明' })).toBeInTheDocument()
+    // 名单里选上的人打着勾，再点一下是不选
+    expect(within(results).getByRole('button', { name: /^李娜/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(add).getByRole('button', { name: '添加 2 人' }))
     await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
-    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u3'], role: 'member' })
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/teams/t1/members')[0])).toEqual({ userIds: ['u3', 'u4'], role: 'member' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '添加成员到「IT」' })).not.toBeInTheDocument())
 
     // 移人：在这一行的 ⋯ 里

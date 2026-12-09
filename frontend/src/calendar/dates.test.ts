@@ -7,10 +7,14 @@ import {
   canDrag,
   canJoin,
   canJoinBeforeEnd,
+  dateFieldLabel,
   dateParam,
   dayHeading,
+  defaultStart,
+  endOptions,
   eventsOnDay,
   eventTone,
+  formatDuration,
   fromInputs,
   HOUR_PX,
   layoutOverlaps,
@@ -19,6 +23,7 @@ import {
   monthDays,
   monthHeading,
   parseDateParam,
+  parseTime,
   quickSummary,
   rangeTitle,
   recurrenceLabel,
@@ -27,6 +32,8 @@ import {
   startOfMonth,
   startOfWeek,
   stepDate,
+  TIME_STEP,
+  timeOptions,
   viewRange,
 } from './dates'
 
@@ -260,5 +267,102 @@ describe('calendar dates', () => {
     expect(canDrag(event({ recurrence: 'weekly' }))).toBe(false)
     expect(canDrag(event({ allDay: true }))).toBe(false)
     expect(canDrag(event({ canEdit: false }))).toBe(false)
+  })
+})
+
+describe('time fields', () => {
+  const zh = () => i18n.getFixedT('zh')
+  const en = () => i18n.getFixedT('en')
+
+  it('reads typed times in the usual ways, 24-hour out', () => {
+    const cases: [string, string][] = [
+      ['9', '09:00'],
+      ['930', '09:30'],
+      ['0930', '09:30'],
+      ['9:30', '09:30'],
+      ['9.30', '09:30'],
+      ['21', '21:00'],
+      ['2130', '21:30'],
+      ['3pm', '15:00'],
+      ['3:30 pm', '15:30'],
+      ['3:30PM', '15:30'],
+      ['3a', '03:00'],
+      ['12am', '00:00'],
+      ['12pm', '12:00'],
+      ['下午3点', '15:00'],
+      ['下午3点半', '15:30'],
+      ['上午10点15分', '10:15'],
+      ['晚上8点', '20:00'],
+      ['15点', '15:00'],
+      ['  14：30 ', '14:30'],
+      ['00:00', '00:00'],
+      ['23:59', '23:59'],
+    ]
+    for (const [text, time] of cases) expect([text, parseTime(text)]).toEqual([text, time])
+  })
+
+  it('gives null for what is not a time', () => {
+    for (const text of ['', '   ', 'abc', '24:00', '25', '9:60', '1260', '0am', '上午15点', '9:5', '12345']) {
+      expect([text, parseTime(text)]).toEqual([text, null])
+    }
+  })
+
+  it('has 96 times a day, every 15 minutes, 24-hour', () => {
+    const options = timeOptions()
+    expect(options).toHaveLength(96)
+    expect(TIME_STEP).toBe(15)
+    expect(options[0]).toEqual({ time: '00:00', label: '00:00' })
+    expect(options[1].time).toBe('00:15')
+    expect(options[54].time).toBe('13:30')
+    expect(options.at(-1)?.time).toBe('23:45')
+  })
+
+  it('writes how long something lasts', () => {
+    expect(formatDuration(15, zh())).toBe('15 分钟')
+    expect(formatDuration(60, zh())).toBe('1 小时')
+    expect(formatDuration(90, zh())).toBe('1 小时 30 分钟')
+    expect(formatDuration(600, zh())).toBe('10 小时')
+    expect(formatDuration(45, en())).toBe('45 min')
+    expect(formatDuration(60, en())).toBe('1 hr')
+    expect(formatDuration(120, en())).toBe('2 hrs')
+    expect(formatDuration(150, en())).toBe('2 hr 30 min')
+  })
+
+  it('lists end times from 15 minutes to a day after the start, with the length and 次日', () => {
+    const list = endOptions(at(8, 14, 30), zh())
+    expect(list).toHaveLength(96)
+    expect(list[0]).toMatchObject({ time: '14:45', label: '14:45（15 分钟）', end: at(8, 14, 45) })
+    expect(list[1].label).toBe('15:00（30 分钟）')
+    expect(list[5].label).toBe('16:00（1 小时 30 分钟）')
+    expect(list.find((o) => o.time === '00:30')).toMatchObject({ label: '00:30（次日 · 10 小时）', end: at(9, 0, 30) })
+    expect(list.at(-1)).toMatchObject({ time: '14:30', label: '14:30（次日 · 24 小时）', end: at(9, 14, 30) })
+    expect(endOptions(at(8, 14, 30), en())[1].label).toBe('15:00 (30 min)')
+    expect(endOptions(at(8, 23), en())[3].label).toBe('00:00 (next day · 1 hr)')
+  })
+
+  it('keeps an end that is off the 15-minute grid in the list', () => {
+    const list = endOptions(at(8, 14), zh(), at(8, 14, 50))
+    expect(list).toHaveLength(97)
+    expect(list[3]).toMatchObject({ time: '14:50', label: '14:50（50 分钟）' })
+    expect(list[4].time).toBe('15:00')
+    // 不在这 24 小时里的不插
+    expect(endOptions(at(8, 14), zh(), at(10, 14, 50))).toHaveLength(96)
+  })
+
+  it('starts new events at the next half hour today, else at the start of work', () => {
+    expect(defaultStart(at(8), at(8, 10, 5))).toEqual(at(8, 10, 30))
+    expect(defaultStart(at(8), at(8, 10, 30))).toEqual(at(8, 11))
+    expect(defaultStart(at(8), at(8, 23, 40))).toEqual(at(9, 0))
+    expect(defaultStart(at(15), at(8, 10, 5))).toEqual(at(15, 9))
+    expect(defaultStart(at(15), at(8, 10, 5).getTime(), '08:30')).toEqual(at(15, 8, 30))
+    expect(defaultStart(at(15), at(8, 10, 5), '08:30:00')).toEqual(at(15, 8, 30))
+    expect(defaultStart(at(15), at(8, 10, 5), 'x')).toEqual(at(15, 9))
+  })
+
+  it('writes the date in the form with the weekday, and the year when it is not this year', () => {
+    expect(dateFieldLabel(at(9), at(8), zh(), 'zh')).toBe('12月9日 周三')
+    expect(dateFieldLabel(new Date(2027, 0, 4), at(8), zh(), 'zh')).toBe('2027年1月4日 周一')
+    expect(dateFieldLabel(at(9), at(8), en(), 'en')).toBe('Wed, Dec 9')
+    expect(dateFieldLabel(new Date(2027, 0, 4), at(8), en(), 'en')).toBe('Mon, Jan 4, 2027')
   })
 })

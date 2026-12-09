@@ -29,7 +29,7 @@
   撤回、加表情的旧消息），响应里的 `syncSeq` 就是新的位置。号不比已同步的大的事件按已同步处理。
 - 账号被停用时，服务器先删掉这个人所有的登录会话，
   再关掉他开着的 WebSocket（关闭码 1008 policy violation）。会话已经没了，重连的握手和 HTTP 请求都是 401。他的浏览器推送订阅也一起删掉，停用了的账号不再收到任何推送。
-  就算删会话失败，每个请求（包括握手）也会查账号还能不能用（停用、没设过密码、不在 kunzz 都算不能用），不能用的会话当场作废、回 401。
+  就算删会话失败，每个请求（包括握手）也会查账号还能不能用（停用、没设过密码、所在的公司停用了都算不能用），不能用的会话当场作废、回 401。
   网页收到 401（或者断线后发现自己已经没登录）就回登录页，并记住原来的地址。
 - 新增事件类型先在这里登记再写代码。
 
@@ -59,8 +59,8 @@
 | `conversation.icon` | 小群、频道、话题的图片图标换了或删了（`PUT` / `DELETE /api/chats/{id}/icon`，频道和话题也可以 `/api/conversations/{id}/icon`；本来就没有图标时删不发）。不留系统消息 | 会话所有成员（包括换的人的其他设备） | 有 / 无 | `{ "iconUrl": "/api/chats/{id}/icon/{版本}" }`，删掉时 `iconUrl` 是 `null` |
 | `conversation.changed` | 负责人改了频道的名字、说明、公告模式或谁能开话题，或者换了频道的表情图标，或者改了话题的名字、图标、关闭 / 重新打开（`PATCH /api/conversations/{id}`，都没变不发）。之前改名、说明、公告模式、关闭先有一条 `message.created`（系统消息） | 频道（话题）所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders", "topicIcon": null, "closed": false, "topicPolicy": "everyone" }`，改完之后的全部几项；没有说明时 `topic` 是 `null`。频道改了名，客户端把它下面话题的 `parentName` 一起改 |
 | `conversation.pins` | 会话的置顶消息变了：有人置顶或取消置顶（`PUT` / `DELETE /api/messages/{id}/pin`，状态没变不发；之前先有一条 `message.created` 系统消息 `message_pinned` / `message_unpinned`），或者置顶的消息被撤回（自动取消，不写系统消息，在 `message.updated` 之后发），或者置顶的消息被编辑（开头文字变了，在 `message.updated` 之后发） | 会话所有成员（包括操作的人的其他设备） | 有 / 无 | `{ "pinnedMessages": [{ "messageId", "seq", "senderId", "excerpt", "createdAt", "pinnedBy" }] }`，现在的全部置顶（最多 3 条，最新置顶的在前），空数组就是都没了；`excerpt` 是消息开头最多 100 字（没有文字用第一个附件的文件名） |
-| `presence.changed` | 有人的状态变了（变了才发；晚约 1 秒发，这期间来回变的合并成一条、推的是那时最新的状态，变回原样就不发）：有一个连接在用是 `online`，连接全都报了离开是 `away`，一个连接都没有是 `offline` | 全公司在线的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "online": true, "status": "away" }`，`online` 就是 `status` 不是 `offline`（离开也算在线，旧页面只看 `online`） |
-| `user.updated` | 改名、换头像或改资料卡时发：管理员改了某人的名字（名字自己不能改）或部门、电话，有人换了、删了头像照片（自己删或管理员删），或者自己改了电话 | 全公司在线的在职同事（不含他自己） | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}", "department": "…", "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`；资料卡两项没填时是 `null`，账号已停用时 `phone` 是 `null` |
+| `presence.changed` | 有人的状态变了（变了才发；晚约 1 秒发，这期间来回变的合并成一条、推的是那时最新的状态，变回原样就不发）：有一个连接在用是 `online`，连接全都报了离开是 `away`，一个连接都没有是 `offline` | 同公司在线的在职同事（不含他自己；别的公司的人收不到） | 无 / 无 | `{ "userId": "…", "online": true, "status": "away" }`，`online` 就是 `status` 不是 `offline`（离开也算在线，旧页面只看 `online`） |
+| `user.updated` | 改名、换头像或改资料卡时发：管理员改了某人的名字（名字自己不能改）或部门、电话，有人换了、删了头像照片（自己删或管理员删），或者自己改了电话 | 同公司在线的在职同事（不含他自己；别的公司的人收不到） | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}", "department": "…", "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`；资料卡两项没填时是 `null`，账号已停用时 `phone` 是 `null` |
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |
 | `me.updated` | 自己在某台设备上改了语言、深浅色或电话，换了或删了头像照片，或者管理员改了自己的名字、部门、电话，删了自己的照片 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "avatarUrl": "…", "department": "…", "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`，资料卡两项没填时是 `null` |
 

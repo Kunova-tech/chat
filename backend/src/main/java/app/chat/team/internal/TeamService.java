@@ -35,6 +35,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 团队和成员。团队只有公司管理员能建、改名、删、管成员（ADR-0010、ADR-0019）：
  * 普通用户对自己所在的团队调管理接口返回 403，对别的团队或不存在的团队返回 404。
  * 管理员不是成员也能管，但看不到频道（频道那边照旧按成员算）。团队可以没有负责人、没有成员。
+ * 团队属于一家公司（ADR-0025）：管理员只看得到、管得了自己公司的团队，别的公司的团队对他一律 404；
+ * 成员也只能是同公司的在职账号，团队名只在公司里不能重名。
  */
 @Service
 class TeamService {
@@ -77,11 +79,12 @@ class TeamService {
         pusher.push(List.of(userId), RealtimeEvent.of("teams.order", null, null, new TeamDtos.TeamOrder(ids)));
     }
 
-    /** 管理员看所有团队，带成员数和负责人。 */
-    List<AdminTeam> allTeams() {
-        var leaders = teams.leaders();
+    /** 管理员看自己公司的所有团队，带成员数和负责人。 */
+    List<AdminTeam> allTeams(UUID adminId) {
+        var companyId = companyOf(adminId);
+        var leaders = teams.leaders(companyId);
         var people = users.findAll(leaders.values().stream().flatMap(List::stream).distinct().toList());
-        return teams.findAll().stream().map(row -> new AdminTeam(row.id(), row.name(), row.memberCount(),
+        return teams.findAll(companyId).stream().map(row -> new AdminTeam(row.id(), row.name(), row.memberCount(),
             leaders.getOrDefault(row.id(), List.of()).stream()
                 .filter(people::containsKey)
                 .map(id -> new Leader(id, people.get(id).displayName())).toList(), icons.url(row.id()))).toList();
@@ -90,23 +93,23 @@ class TeamService {
     /**
      * 建团队：只有管理员。建团队的管理员自动成为负责人（不想留可以在管理团队里移出自己，ADR-0019）；
      * leaderIds 当负责人，memberIds 当成员，都得是在职账号。同一个人只加一次，管理员自己出现在 memberIds 里也算负责人。
-     * 团队名不能和别的团队重名（去掉首尾空格、不分大小写比），重名返回 409 team_name_taken。
+     * 团队名不能和本公司别的团队重名（去掉首尾空格、不分大小写比），重名返回 409 team_name_taken。
      */
     @Transactional
     Team create(UUID adminId, String name, List<UUID> memberIds, List<UUID> leaderIds) {
         if (!users.isAdmin(adminId)) {
             throw ApiException.forbidden();
         }
+        var admin = users.find(adminId).orElseThrow();
         var cleanName = name.trim();
-        requireNameFree(cleanName, null);
+        requireNameFree(admin.companyId(), cleanName, null);
         var leaders = new LinkedHashSet<UUID>();
         leaders.add(adminId);
         leaders.addAll(leaderIds == null ? List.<UUID>of() : leaderIds);
         var members = new LinkedHashSet<>(memberIds == null ? List.<UUID>of() : memberIds);
         members.removeAll(leaders);
-        requireActive(concat(leaders, members));
+        requireActive(adminId, concat(leaders, members));
 
-        var admin = users.find(adminId).orElseThrow();
         var id = teams.create(cleanName, adminId, admin.companyId());
         events.publishEvent(new TeamCreated(id, adminId, admin.locale()));
         audit.recordTeamAction(adminId, id, null, "team_create");
@@ -122,8 +125,8 @@ class TeamService {
 
     @Transactional
     Team rename(UUID teamId, UUID userId, String name) {
-        requireManager(teamId, userId);
-        requireNameFree(name.trim(), teamId);
+        var team = requireManager(teamId, userId);
+        requireNameFree(team.companyId(), name.trim(), teamId);
         teams.rename(teamId, name.trim());
         audit.recordTeamAction(userId, teamId, null, "team_rename");
         // 团队里的人左栏的名字要跟着变
@@ -165,7 +168,7 @@ class TeamService {
     List<Member> addMembers(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role) {
         requireManager(teamId, actorId);
         var wanted = new LinkedHashSet<>(userIds);
-        requireActive(wanted);
+        requireActive(actorId, wanted);
         teams.lock(teamId);
         join(teamId, actorId, wanted, role, false);
         return members(teamId, actorId);
@@ -224,27 +227,39 @@ class TeamService {
         }
     }
 
-    /** 别的团队已经叫这个名字就 409（只改大小写、改成自己原来的名字不算）。库里已有的重名不管。 */
-    private void requireNameFree(String name, UUID exceptTeamId) {
-        if (teams.nameTaken(name, exceptTeamId)) {
+    /**
+     * 本公司别的团队已经叫这个名字就 409（只改大小写、改成自己原来的名字不算）。库里已有的重名不管，
+     * 别的公司的团队叫什么也不管。
+     */
+    private void requireNameFree(UUID companyId, String name, UUID exceptTeamId) {
+        if (teams.nameTaken(companyId, name, exceptTeamId)) {
             throw new ApiException(HttpStatus.CONFLICT, "team_name_taken", "A team with this name already exists");
         }
     }
 
-    /** 每个人都得是 kunzz 的在职账号。 */
-    private void requireActive(Collection<UUID> userIds) {
-        if (!users.activeUserIds().containsAll(userIds)) {
+    /** 每个人都得是和 actor 同公司的在职账号。 */
+    private void requireActive(UUID actorId, Collection<UUID> userIds) {
+        if (!users.colleaguesAmong(actorId, userIds).containsAll(userIds)) {
             throw ApiException.invalidField("userIds", "invalid", "Everyone must be an active colleague");
         }
     }
 
-    /** 团队存在，而且是成员或管理员才算看得见；不然 404。 */
+    /** 团队存在，而且是成员、或者是团队所在公司的管理员才算看得见；不然 404。 */
     TeamRow requireVisible(UUID teamId, UUID userId) {
         var team = teams.find(teamId, userId).orElseThrow(TeamService::teamNotFound);
-        if (team.role() == null && !users.isAdmin(userId)) {
+        if (team.role() == null && !companyAdmin(team, userId)) {
             throw teamNotFound();
         }
         return team;
+    }
+
+    /** 是这个团队所在公司的管理员（别的公司的管理员不算）。 */
+    private boolean companyAdmin(TeamRow team, UUID userId) {
+        return users.isAdmin(userId) && team.companyId().equals(companyOf(userId));
+    }
+
+    private UUID companyOf(UUID userId) {
+        return users.find(userId).map(app.chat.identity.UserSummary::companyId).orElseThrow();
     }
 
     TeamRow requireMember(UUID teamId, UUID userId) {
@@ -255,10 +270,10 @@ class TeamService {
         return team;
     }
 
-    /** 管理接口的门：看不见的团队 404；看得见但不是公司管理员 403。 */
+    /** 管理接口的门：看不见的团队 404；看得见但不是这家公司的管理员 403。 */
     TeamRow requireManager(UUID teamId, UUID userId) {
         var team = requireVisible(teamId, userId);
-        if (!users.isAdmin(userId)) {
+        if (!companyAdmin(team, userId)) {
             throw ApiException.forbidden();
         }
         return team;

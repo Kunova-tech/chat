@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 登录、找回密码、改密码（含用临时密码登录后第一次换密码）、个人资料。新人由管理员添加（AdminService）。
- * 所有人都在 kunzz，用邮箱登录（以前的「用户名@公司ID」不能用了，别的公司的人也登录不了）。
+ * 可以有好几家公司（ADR-0025），但一个邮箱只属于一家公司，所以登录照旧只填邮箱和密码，不用选公司。
+ * 公司被停用了，这家公司的人都登录不了。
  * 对外不暴露「这个邮箱有没有账号、账号是什么状态」：找不到、停用、等审核、被拒、没设密码、公司停用，
  * 登录都只说邮箱或密码不对，忘记密码都给一样的 202。
  */
@@ -107,7 +108,7 @@ class AccountService {
         });
     }
 
-    /** 设密码链接有效、账号能用（状态 active、在 kunzz 里、公司没停用）就返回真名，打开链接不会用掉它。不然 410 token_invalid。 */
+    /** 设密码链接有效、账号能用（状态 active、公司没停用）就返回真名，打开链接不会用掉它。不然 410 token_invalid。 */
     String setupLinkName(String token) {
         return tokens.peek(token, Purpose.set_password)
             .flatMap(this::usableUser)
@@ -130,7 +131,7 @@ class AccountService {
         return users.findById(user.id()).orElseThrow();
     }
 
-    /** 账号能用（状态 active、在 kunzz 里、公司没停用，不管有没有密码）就返回这一行。 */
+    /** 账号能用（状态 active、公司没停用，不管有没有密码）就返回这一行。 */
     private Optional<UserRow> usableUser(UUID userId) {
         return users.findById(userId).map(user -> new Account(user, company(user))).filter(Account::usable)
             .map(Account::user);
@@ -240,19 +241,19 @@ class AccountService {
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
-            user.shareReadReceipts(), user.department(), user.phone(), user.mustChangePassword());
+            user.shareReadReceipts(), user.department(), user.phone(), user.mustChangePassword(),
+            user.platformAdmin());
     }
 
     /** 找到的账号和它的公司。 */
     private record Account(UserRow user, CompanyRow company) {
 
         /**
-         * 账号能用（状态 active、在 kunzz 里、公司没停用），不管设没设密码。能收忘记密码和设密码的链接。
-         * 别的公司的人（老数据）拿着以前的设密码链接也进不来。
+         * 账号能用（状态 active、公司没停用），不管设没设密码。能收忘记密码和设密码的链接。
+         * 公司停用了，拿着以前的设密码链接也进不来。
          */
         boolean usable() {
-            return user.status() == AccountStatus.active && CompanyRepository.KUNZZ.equals(company.code())
-                && company.disabledAt() == null;
+            return user.status() == AccountStatus.active && company.disabledAt() == null;
         }
 
         /** 能用、而且设了密码：能登录。 */
@@ -262,12 +263,11 @@ class AccountService {
     }
 
     /**
-     * 按邮箱（先规范化）找 kunzz 里的账号，不管状态（被拒的申请不算）。别的公司里同一个邮箱的账号不管：
-     * 那些人登录不了。公司停用的检查（Account.usable）还留着，虽然现在没有停用公司的入口。
+     * 按邮箱（先规范化）找账号，不管状态（被拒的申请不算）和公司：邮箱全局唯一（V46），最多一个。
+     * 公司停用的检查在 Account.usable。
      */
     private Optional<Account> findByEmail(String rawEmail) {
-        var home = companies.home();
-        return users.findInCompanyByEmail(home.id(), normalizeEmail(rawEmail)).map(user -> new Account(user, home));
+        return users.findByEmail(normalizeEmail(rawEmail)).map(user -> new Account(user, company(user)));
     }
 
     private CompanyRow company(UserRow user) {

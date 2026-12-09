@@ -14,6 +14,7 @@ export function PageBack() {
     <button
       type="button"
       className="icon-button icon-button-small page-back"
+      data-app-back
       aria-label={t('common.back')}
       title={t('common.back')}
       onClick={() => (key === 'default' ? navigate('/chat') : navigate(-1))}

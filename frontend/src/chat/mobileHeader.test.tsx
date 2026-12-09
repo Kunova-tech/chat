@@ -108,6 +108,12 @@ const puts = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], path: string)
     .filter(([url, init]) => String(url) === path && (init as RequestInit | undefined)?.method === 'PUT')
     .map(([, init]) => JSON.parse((init as RequestInit).body as string))
 
+/** 像真的鼠标点：焦点先到按钮上，再点（fireEvent.click 本身不挪焦点） */
+const press = (el: HTMLElement) => {
+  el.focus()
+  fireEvent.click(el)
+}
+
 describe('conversation header on the phone', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
@@ -336,7 +342,9 @@ describe('conversation header on the phone', () => {
     // 下面「添加成员」直接列出团队里还不在频道的人（李娜），点「添加」就进了成员名单
     expect(within(members()).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     const add = screen.getByRole('region', { name: '添加成员' })
-    fireEvent.click(await within(add).findByRole('button', { name: '把 李娜 加进频道' }))
+    const search = within(add).getByRole('searchbox', { name: '搜索名字' })
+    fireEvent.change(search, { target: { value: '李' } })
+    press(await within(add).findByRole('button', { name: '把 李娜 加进频道' }))
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
@@ -346,6 +354,9 @@ describe('conversation header on the phone', () => {
     )
     expect(await screen.findByRole('region', { name: '成员（3）' })).toBeInTheDocument()
     await waitFor(() => expect(within(add).queryByRole('button', { name: '把 李娜 加进频道' })).not.toBeInTheDocument())
+    // 加好了：搜索词清掉，光标回到搜索框
+    expect(search).toHaveValue('')
+    expect(search).toHaveFocus()
     expect(within(add).getByText('没有可以添加的人了。')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: '设置' })).getByLabelText('频道名')).toHaveValue('运维')
     fireEvent.click(within(members()).getByRole('button', { name: '把 王芳 移出频道' }))
