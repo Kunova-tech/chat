@@ -18,7 +18,9 @@ export function ConvoPreview({ conversation: c, members, meId }: { conversation:
         ? t('chat.preview.file', { name: last.text })
         : last.kind === 'sticker'
           ? t('chat.preview.sticker', { emoji: last.text })
-          : t(`chat.preview.${last.kind}`)
+          : last.kind === 'meeting'
+            ? t('chat.preview.meeting', { title: last.text })
+            : t(`chat.preview.${last.kind}`)
   const who =
     last.kind === 'system' || last.kind === 'call'
       ? ''

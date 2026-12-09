@@ -357,13 +357,14 @@ describe('company chats', () => {
     expect(within(cleared).queryAllByRole('button', { pressed: true, hidden: true })).toHaveLength(0)
   })
 
-  it('newChatPicksColleagues: one button at the top of the left rail, no separate new group button', async () => {
+  it('newChatPicksColleagues: one button next to the 聊天 heading, no separate new group button', async () => {
     const { handler } = backend()
     renderAt('/chat', handler)
-    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    expect(within(rail).getByRole('button', { name: '新聊天' })).toBeInTheDocument()
+    const column = await screen.findByRole('complementary', { name: '聊天' })
+    expect(within(column).getByRole('heading', { name: '聊天' })).toBeInTheDocument()
+    expect(within(column).getByRole('button', { name: '新聊天' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '新建群组' })).not.toBeInTheDocument()
-    fireEvent.click(within(rail).getByRole('button', { name: '新聊天' }))
+    fireEvent.click(within(column).getByRole('button', { name: '新聊天' }))
     expect(await screen.findByRole('dialog', { name: '新聊天' })).toBeInTheDocument()
   })
 
@@ -600,22 +601,15 @@ describe('company chats', () => {
     expect(router.state.location.search).toBe('?q=hi')
   })
 
-  it('the rail is a column of apps: new chat button on top (no logo), then activity, chats, teams, calendar, no tile per team', async () => {
+  it('the rail is a column of apps: chats, teams, calendar, activity, settings at the bottom, no tile per team', async () => {
     const { handler } = backend({ teams: [team()] })
     renderAt('/chat', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     await within(rail).findByRole('link', { name: '团队' })
     const links = within(rail).getAllByRole('link')
-    expect(links.map((l) => l.getAttribute('href'))).toEqual([
-      '/activity',
-      '/chat',
-      '/teams',
-      '/calendar',
-      // 搜索不在竖栏里了，在最上面的顶栏（2026-12 改版）
-      // 头像：点了进设置
-      '/settings/profile',
-    ])
+    // 2026-12 改版：顺序是聊天、团队、日历、动态，最下面「设置」；搜索和头像在顶栏，「新聊天」在聊天列表标题旁边
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chat', '/teams', '/calendar', '/activity', '/settings/profile'])
     expect(within(rail).getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
     expect(within(rail).getByRole('link', { name: '团队' })).not.toHaveAttribute('aria-current')
     expect(within(rail).getByRole('link', { name: '日历' })).not.toHaveAttribute('aria-current')

@@ -171,6 +171,21 @@ class AttachmentRepository {
             .list();
     }
 
+    /** 上面那些文件一共几个（会话头部「文件 12」） */
+    long countShared(UUID conversationId, UUID userId) {
+        return jdbc.sql("""
+                SELECT count(*)
+                FROM attachments a
+                JOIN messages m ON m.id = a.message_id
+                JOIN conversation_members cm ON cm.conversation_id = a.conversation_id AND cm.user_id = :user
+                WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
+                  AND m.seq > coalesce(cm.cleared_seq, 0)
+                  AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
+                """)
+            .param("c", conversationId).param("user", userId)
+            .query(Long.class).single();
+    }
+
     private static AttachmentRow map(ResultSet rs, int i) throws SQLException {
         return new AttachmentRow(
             rs.getObject("id", UUID.class),

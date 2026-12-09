@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useMatch, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { groupRoles, nextOwnerOf, useChats } from '../api/chats'
 import {
@@ -10,10 +10,14 @@ import {
   upsertConversation,
   useConversationList,
   useLeaveConversation,
+  usePresence,
   usePresenceOf,
+  statusOf,
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
+import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
+import { tabOf, type ConvoTab } from './convoTab'
 import { setDetailsOpen, useDetailsOpen } from './detailsPanelState'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -142,6 +146,19 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const infoFor = c.type === 'dm' ? others[0] : isTopic && !manage ? undefined : c.id
   // 右边的详情面板（电脑上）：开着还是收着存在这台设备上
   const detailsOpen = useDetailsOpen() && !mobile
+  // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
+  const [params, setParams] = useSearchParams()
+  const tab = tabOf(params.get('tab'))
+  const setTab = (next: ConvoTab) =>
+    setParams((p) => {
+      const copy = new URLSearchParams(p)
+      if (next === 'messages') copy.delete('tab')
+      else copy.set('tab', next)
+      return copy
+    })
+  // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算）
+  const presence = usePresence().data
+  const onlineCount = c.memberIds.filter((id) => statusOf(presence, id) === 'online').length
   const infoPath = c.parentId ? null : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
@@ -241,9 +258,11 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               ? inactive
                 ? t('chat.inactiveShort')
                 : presenceLabel(status, t)
-              : c.topic || t('teams.memberCount', { count: c.memberIds.length })}
+              : c.topic ||
+                `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`}
           </p>}
         </div>
+        {!mobile && !isTopic && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
         <ConversationActions
           conversation={c}
           title={title}
@@ -269,9 +288,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
-      <PinnedBanner conversationId={c.id} members={members} />
-      <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
-      {inactive ? (
+      {tab !== 'messages' && !mobile ? (
+        <ConvoTabPanel conversation={c} tab={tab} members={members} />
+      ) : (
+        <>
+          <PinnedBanner conversationId={c.id} members={members} />
+          <MessageList conversation={c} title={title} members={members} canPost={!announcementOnly} />
+        </>
+      )}
+      {tab !== 'messages' && !mobile ? null : inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
         <p className="convo-inactive" role="status">
           {t('chat.inactive')}

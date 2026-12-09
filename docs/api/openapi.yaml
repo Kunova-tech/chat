@@ -1685,6 +1685,7 @@ paths:
                 required: [files, hasMore]
                 properties:
                   hasMore: { type: boolean }
+                  total: { type: integer, nullable: true, description: 一共几个文件，只有第一页（没给 before）有 }
                   files:
                     type: array
                     items:
@@ -3155,7 +3156,7 @@ components:
           properties:
             seq: { type: integer, format: int64, description: 那条消息的号 }
             senderId: { type: string, format: uuid }
-            kind: { type: string, enum: [text, file, sticker, call, system, deleted] }
+            kind: { type: string, enum: [text, file, sticker, call, system, deleted, meeting] }
             text: { type: string }
         memberIds:
           type: array
@@ -3265,13 +3266,24 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [renamed, channel_renamed, topic_renamed, topic_closed, topic_reopened, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked]
-                  description: renamed：小群改名；channel_renamed：频道改名；topic_renamed：话题改名；topic_closed / topic_reopened：关闭、重新打开话题，senderId 是操作的人；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」。客户端不认识的 type 不显示
+                  enum: [renamed, channel_renamed, topic_renamed, topic_closed, topic_reopened, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked, meeting_scheduled]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_renamed：话题改名；topic_closed / topic_reopened：关闭、重新打开话题，senderId 是操作的人；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」；meeting_scheduled：日历里建了关联这个会话的事件，senderId 是组织者，name 是标题，meeting 是卡片内容。客户端不认识的 type 不显示
                 name: { type: [string, "null"], description: renamed、channel_renamed、topic_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
                 userId: { type: string, format: uuid, description: 只有 member_joined、member_left 和 group_member_removed、group_owner_changed、group_admin_added、group_admin_removed 才有：被操作的人 }
                 messageId: { type: string, format: uuid, description: 只有 message_pinned、message_unpinned 才有：被置顶或取消置顶的消息 }
                 userIds: { type: array, items: { type: string, format: uuid }, description: 只有 group_members_added 才有：被拉进群的人 }
+                meeting:
+                  type: object
+                  description: 只有 meeting_scheduled 才有：建事件时的标题和时间（后来改了以日历为准）
+                  required: [eventId, title, startsAt, endsAt, allDay, online]
+                  properties:
+                    eventId: { type: string, format: uuid }
+                    title: { type: string }
+                    startsAt: { type: string, format: date-time }
+                    endsAt: { type: string, format: date-time }
+                    allDay: { type: boolean }
+                    online: { type: boolean }
         createdAt: { type: string, format: date-time }
         forwardedFrom:
           type: [object, "null"]

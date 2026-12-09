@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../i18n'
@@ -9,11 +10,17 @@ describe('外观设置', () => {
   afterEach(() => setAppearance({ font: 'normal', compact: false, glass: true, reduceMotion: false }))
 
   it('选字号、开关紧凑列表和毛玻璃：写在 <html> 上，存在这台设备上', () => {
-    render(<AppearanceSettings />)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AppearanceSettings />
+      </QueryClientProvider>,
+    )
     const html = document.documentElement
     expect(html.dataset.font).toBe('normal')
     expect(html.hasAttribute('data-no-glass')).toBe(false)
 
+    fireEvent.click(screen.getByLabelText('特大'))
+    expect(html.dataset.font).toBe('xlarge')
     fireEvent.click(screen.getByLabelText('大'))
     expect(html.dataset.font).toBe('large')
 

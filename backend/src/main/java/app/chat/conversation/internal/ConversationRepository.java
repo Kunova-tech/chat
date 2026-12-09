@@ -57,7 +57,7 @@ class ConversationRepository implements ConversationAccess {
      * 不是成员、一条消息都没有时整个是 null
      */
     record LastMessageRow(long seq, UUID senderId, String body, boolean deleted, boolean system, boolean call,
-                          boolean sticker, String stickerEmoji, String fileName) {
+                          boolean sticker, String stickerEmoji, String fileName, String systemType, String systemName) {
     }
 
     // 未读数和 @ 数不算自己删掉的消息（只对自己删除，V39）；清空时读到的位置已经推到清空的地方，不用另算
@@ -90,7 +90,8 @@ class ConversationRepository implements ConversationAccess {
                ARRAY(SELECT a.user_id FROM conversation_members a
                      WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids,
                pv.id AS pv_id, pv.seq AS pv_seq, pv.sender_id AS pv_sender, left(pv.body, 400) AS pv_body,
-               pv.deleted_at IS NOT NULL AS pv_deleted, pv.system_event IS NOT NULL AS pv_system,
+               pv.deleted_at IS NOT NULL AS pv_deleted, pv.system_event IS NOT NULL AS pv_system, pv.system_event->>'type' AS pv_system_type,
+               pv.system_event->>'name' AS pv_system_name,
                pv.call_info IS NOT NULL AS pv_call, pv.sticker IS NOT NULL AS pv_sticker,
                pv.sticker->>'emoji' AS pv_sticker_emoji,
                (SELECT f.file_name FROM attachments f WHERE f.message_id = pv.id
@@ -714,7 +715,9 @@ class ConversationRepository implements ConversationAccess {
                 rs.getBoolean("pv_call"),
                 rs.getBoolean("pv_sticker"),
                 rs.getString("pv_sticker_emoji"),
-                rs.getString("pv_file")));
+                rs.getString("pv_file"),
+                rs.getString("pv_system_type"),
+                rs.getString("pv_system_name")));
     }
 
     /** 清空聊天记录：清空到的位置推到 least(seq, last_seq)，只往前走。返回新的位置；没变返回空。 */

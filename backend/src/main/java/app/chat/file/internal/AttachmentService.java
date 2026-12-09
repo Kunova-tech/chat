@@ -175,7 +175,8 @@ class AttachmentService implements MessageAttachments {
                       boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt) {
     }
 
-    record SharedPage(List<SharedFile> files, boolean hasMore) {
+    /** total 是一共几个文件，只在第一页（没给 before）算，往后翻是 null */
+    record SharedPage(List<SharedFile> files, boolean hasMore, Long total) {
     }
 
     static final int SHARED_MAX = 100;
@@ -194,7 +195,8 @@ class AttachmentService implements MessageAttachments {
             return new SharedFile(a.id(), a.fileName(), a.mimeType(), a.size(), a.width(), a.height(), a.image(),
                 a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), a.createdAt());
         }).toList();
-        return new SharedPage(files, rows.size() > size);
+        Long total = beforeSeq == null ? attachments.countShared(conversationId, userId) : null;
+        return new SharedPage(files, rows.size() > size, total);
     }
 
     /** 下载原文件或缩略图。还没发出去的附件只有上传的人能看（输入框里的预览） */

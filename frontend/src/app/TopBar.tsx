@@ -4,6 +4,7 @@ import { useMatch } from 'react-router'
 import { TitleBarSearch } from '../desktop/TitleBarSearch'
 import { SearchIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
+import { TopBarRight } from './TopBarRight'
 import '../styles/titlebar.css'
 
 /**
@@ -21,7 +22,8 @@ export function TopBar() {
         <LogoMark size={22} />
         <span>{t('app.name')}</span>
       </span>
-      {!onSearchPage && <LazySearch />}
+      {onSearchPage ? <span /> : <LazySearch />}
+      <TopBarRight />
     </header>
   )
 }

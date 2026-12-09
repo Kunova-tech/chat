@@ -20,6 +20,8 @@ export interface SharedFile {
 interface SharedPage {
   files: SharedFile[]
   hasMore: boolean
+  /** 一共几个，只有第一页有 */
+  total?: number | null
 }
 
 export const sharedFilesKey = (conversationId: string) => ['conversations', conversationId, 'files'] as const
@@ -39,7 +41,9 @@ export function useSharedFiles(conversationId: string, enabled = true) {
 // ---- 面板开着还是收着：存在这台设备上，所有会话一样 ----
 const KEY = 'detailsPanel'
 const listeners = new Set<() => void>()
-let open = readStored(KEY) === '1'
+// 没选过时：窗口够宽（1200px 起）默认开着，和草图一样；窄的默认收着，免得把聊天挤窄
+const stored = readStored(KEY)
+let open = stored === null ? typeof window !== 'undefined' && window.innerWidth >= 1200 : stored === '1'
 
 export function setDetailsOpen(next: boolean) {
   open = next

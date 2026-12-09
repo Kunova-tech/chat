@@ -5,7 +5,7 @@ import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
-// 电脑版左边栏最下面的头像：点了直接进「设置」（个人资料｜通知｜关于），不弹菜单；管理后台在竖栏日历下面
+// 电脑版竖栏最下面的「设置」和顶栏的头像都进设置；设置左栏是目录（管理后台只有管理员有），退出登录在左栏最下面
 
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
@@ -48,22 +48,23 @@ const patchedMe = (fetchMock: { mock: { calls: unknown[][] } }, body: string) =>
   fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && (init as RequestInit)?.method === 'PATCH' && (init as RequestInit).body === body)
 
 describe('rail avatar', () => {
-  it('avatarGoesStraightToSettingsWithThreeTabs', async () => {
+  // 2026-12 改版：竖栏最下面是「设置」，头像在顶栏右上角；设置左栏是目录，退出登录在左栏最下面
+  it('settingsAtTheBottomOfTheRailAndTheAvatarTopRightBothOpenSettings', async () => {
     const { router } = renderAt('/chat', backend())
-    const avatar = await screen.findByRole('link', { name: '设置' })
-    // 不再是弹菜单的按钮；左边栏下面没有单独的语言、深浅色按钮
-    expect(screen.queryByRole('button', { name: '打开我的菜单' })).not.toBeInTheDocument()
-    fireEvent.click(avatar)
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    fireEvent.click(await within(rail).findByRole('link', { name: '设置' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
-    const tabs = await screen.findAllByRole('tab')
-    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '外观', '通知', '关于'])
-    expect(screen.getByRole('tab', { name: '个人资料' })).toHaveAttribute('aria-selected', 'true')
-    expect(await screen.findByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page')
+    expect(await within(rail).findByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page')
+    const nav = await screen.findByRole('navigation', { name: '设置分类' })
+    expect(within(nav).getAllByRole('link').map((x) => x.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
+    await router.navigate('/chat')
+    fireEvent.click(await screen.findByRole('link', { name: '我的资料和设置' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
   })
 
-  it('themeAndLanguageAreInTheProfileTabAndSaveToTheAccount', async () => {
-    const { fetchMock } = renderAt('/settings/profile', backend())
-    fireEvent.click(await screen.findByRole('radio', { name: '深色' }))
+  it('themeAndLanguageAreInAppearanceAndSaveToTheAccount', async () => {
+    const { fetchMock } = renderAt('/settings/appearance', backend())
+    fireEvent.click(await screen.findByRole('radio', { name: '夜间' }))
     await waitFor(() => expect(patchedMe(fetchMock, '{"theme":"dark"}')).toBe(true))
     expect(document.documentElement.dataset.theme).toBe('dark')
     fireEvent.click(screen.getByRole('radio', { name: '跟随系统' }))
@@ -73,28 +74,22 @@ describe('rail avatar', () => {
     await waitFor(() => expect(patchedMe(fetchMock, '{"locale":"en"}')).toBe(true))
   })
 
-  it('signOutSitsBetweenSearchAndTheAvatar', async () => {
-    const { fetchMock, router } = renderAt('/chat', backend())
-    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    const signOut = await within(rail).findByRole('button', { name: '退出登录' })
-    // 顺序：退出登录、头像（搜索在最上面的顶栏，2026-12 改版）
-    const bottom = signOut.parentElement!
-    expect([...bottom.children].map((el) => el.getAttribute('aria-label'))).toEqual(['退出登录', '设置'])
-    fireEvent.click(signOut)
+  it('signOutIsAtTheBottomOfTheSettingsColumn', async () => {
+    const { fetchMock, router } = renderAt('/settings/profile', backend())
+    const column = await screen.findByRole('complementary', { name: '设置' })
+    fireEvent.click(await within(column).findByRole('button', { name: '退出登录' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true))
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('adminIsOnTheRailUnderCalendarForAdminsOnly', async () => {
-    const { router } = renderAt('/chat', backend(me({ role: 'superadmin' })))
+  it('railOrderIsChatsTeamsCalendarActivity', async () => {
+    renderAt('/chat', backend(me({ role: 'superadmin' })))
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    await within(rail).findByRole('link', { name: '管理' })
+    await within(rail).findByRole('link', { name: '团队' })
     const names = within(rail)
       .getAllByRole('listitem')
       .map((li) => li.textContent)
-    expect(names.slice(-2)).toEqual(['日历', '管理'])
-    fireEvent.click(within(rail).getByRole('link', { name: '管理' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+    expect(names).toEqual(['聊天', '团队', '日历', '动态'])
   })
 
   it('noAdminOnTheRailForEmployees', async () => {
@@ -102,6 +97,7 @@ describe('rail avatar', () => {
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     await within(rail).findByRole('link', { name: '设置' })
     expect(within(rail).queryByRole('link', { name: '管理' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
   })
 
   it('oldAddressesLandInSettings', async () => {

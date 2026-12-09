@@ -577,3 +577,19 @@ export const PanelIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M14.5 4.5v15" />
   </svg>
 )
+
+/** 显示器：「跟随系统」主题 */
+export const MonitorIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="3.5" y="4.5" width="17" height="11.5" rx="2" />
+    <path d="M9 20h6M12 16v4" />
+  </svg>
+)
+
+/** 一个人：设置里的「个人资料」 */
+export const UserIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="8.5" r="3.6" />
+    <path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" />
+  </svg>
+)

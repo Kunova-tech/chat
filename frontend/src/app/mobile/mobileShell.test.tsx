@@ -261,16 +261,14 @@ describe('profile has no notification settings', () => {
     expect(screen.queryByText(/改了以后你的其他设备马上跟着变/)).not.toBeInTheDocument()
   })
 
-  it('desktopProfileBackGoesToThePreviousPageOrChat', async () => {
+  // 2026-12 改版：电脑上设置是竖栏里的一个应用（左栏是目录），没有返回按钮，点竖栏别的应用就走了
+  it('desktopSettingsHasNoBackButtonAndTheRailLeaves', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings/profile', backend())
-    // 直接打开，没有上一页：回聊天
-    fireEvent.click(await screen.findByRole('button', { name: '返回' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
-
-    await act(() => router.navigate('/calendar'))
-    await act(() => router.navigate('/settings/profile'))
-    fireEvent.click(await screen.findByRole('button', { name: '返回' }))
+    expect(await screen.findByRole('heading', { name: '个人资料', level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '返回' })).not.toBeInTheDocument()
+    const rail = screen.getByRole('navigation', { name: '聊天和团队' })
+    fireEvent.click(within(rail).getByRole('link', { name: '日历' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/calendar'))
   })
 })
@@ -303,16 +301,15 @@ describe('settings pages', () => {
     expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
   })
 
-  it('desktopSettingsHasProfileNotificationsAndAboutTabs', async () => {
+  it('desktopSettingsColumnListsProfileNotificationsAppearanceAbout', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings/notifications', backend())
-    const tabs = await screen.findAllByRole('tab')
-    expect(tabs.map((x) => x.textContent)).toEqual(['个人资料', '外观', '通知', '关于'])
-    expect(screen.getByRole('tab', { name: '通知' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
+    const nav = await screen.findByRole('navigation', { name: '设置分类' })
+    expect(within(nav).getAllByRole('link').map((x) => x.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
+    expect(within(nav).getByRole('link', { name: '通知' })).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByRole('switch', { name: /每天定时免打扰/ })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('tab', { name: '关于' }))
+    fireEvent.click(within(nav).getByRole('link', { name: '关于' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
     expect(await screen.findByText(appVersion.commit)).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()

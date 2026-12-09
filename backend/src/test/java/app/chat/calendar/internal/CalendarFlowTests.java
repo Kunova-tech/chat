@@ -303,6 +303,13 @@ class CalendarFlowTests extends IntegrationTest {
         assertThat(created.json().path("attendees").get(0).path("userId").asString()).isEqualTo(bob.id());
 
         assertThat(listedTitles(bob)).containsExactly("一起吃饭");
+        // 聊天里留了一张会议卡片（系统消息，发送人是组织者，带事件 id 和标题）
+        var messages = bob.client().get("/api/conversations/" + chat + "/messages").json().path("messages");
+        var card = messages.get(messages.size() - 1);
+        assertThat(card.path("senderId").asString()).isEqualTo(ann.id());
+        assertThat(card.path("systemEvent").path("type").asString()).isEqualTo("meeting_scheduled");
+        assertThat(card.path("systemEvent").path("meeting").path("eventId").asString()).isEqualTo(id);
+        assertThat(card.path("systemEvent").path("meeting").path("title").asString()).isEqualTo("一起吃饭");
         assertThat(get(bob, id).json().path("myResponse").asString()).isEqualTo("pending");
         assertThat(get(cy, id).status()).isEqualTo(404);
         assertThat(respond(cy, id, "accepted").status()).isEqualTo(404);

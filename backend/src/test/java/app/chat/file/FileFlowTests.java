@@ -312,6 +312,7 @@ class FileFlowTests extends IntegrationTest {
 
         var page = t.admin().get("/api/conversations/" + dm + "/files").json();
         assertThat(page.path("hasMore").asBoolean()).isFalse();
+        assertThat(page.path("total").asLong()).isEqualTo(2);
         var files = page.path("files");
         assertThat(files.size()).isEqualTo(2);
         assertThat(files.get(0).path("fileName").asString()).isEqualTo("photo.png");
@@ -326,6 +327,7 @@ class FileFlowTests extends IntegrationTest {
         var before = one.path("files").get(0).path("seq").asLong();
         var next = t.admin().get("/api/conversations/" + dm + "/files?limit=1&before=" + before).json();
         assertThat(next.path("files").get(0).path("fileName").asString()).isEqualTo("plan.pdf");
+        assertThat(next.path("total").isNull()).isTrue();
 
         // 不在私聊里：当它不存在
         assertThat(t.outsider().get("/api/conversations/" + dm + "/files").status()).isEqualTo(404);

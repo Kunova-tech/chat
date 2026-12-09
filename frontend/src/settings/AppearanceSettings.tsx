@@ -1,28 +1,96 @@
 import { useTranslation } from 'react-i18next'
+import { useUpdateMe } from '../api/account'
+import type { Theme } from '../api/types'
+import { setLanguage, toLocale, type Lang } from '../i18n'
 import { setAppearance, useAppearance, type FontSize } from '../lib/appearance'
+import { applyTheme, useChosenTheme } from '../lib/theme'
+import { ErrorNotice } from '../ui/ErrorNotice'
+import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 
-/** 设置 →「外观」：字号、紧凑列表、毛玻璃、减少动画。只影响这台设备 */
+const THEMES: { value: Theme; icon: typeof MoonIcon }[] = [
+  { value: 'dark', icon: MoonIcon },
+  { value: 'light', icon: SunIcon },
+  { value: 'system', icon: MonitorIcon },
+]
+
+/**
+ * 设置 →「外观」（2026-12 改版草图）：上面三张主题卡片（夜间 / 浅色 / 跟随系统，带小预览），
+ * 下面「显示」：语言、字号（标准 / 大 / 特大）、紧凑列表、毛玻璃、减少动画。
+ * 主题和语言存在账号里（换设备也一样）；其他只影响这台设备
+ */
 export function AppearanceSettings() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const look = useAppearance()
+  const theme = useChosenTheme()
+  const prefs = useUpdateMe()
+  const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
+
+  const chooseTheme = (next: Theme) => {
+    applyTheme(next)
+    prefs.mutate({ theme: next })
+  }
+  const chooseLang = (next: Lang) => {
+    void setLanguage(next)
+    prefs.mutate({ locale: toLocale(next) })
+  }
+
   return (
     <div className="settings-section">
-      <p className="settings-group-title">{t('appearance.text')}</p>
+      <p className="settings-lead">{t('appearance.lead')}</p>
+      <p className="settings-group-title" id="theme-label">
+        {t('appearance.theme')}
+      </p>
+      <div className="theme-cards" role="radiogroup" aria-labelledby="theme-label">
+        {THEMES.map(({ value, icon: Icon }) => (
+          <label key={value} className={`theme-card is-${value}${theme === value ? ' is-current' : ''}`}>
+            <input type="radio" name="theme" className="visually-hidden" checked={theme === value} onChange={() => chooseTheme(value)} />
+            <span className="theme-card-preview" aria-hidden="true">
+              <span className="theme-card-side" />
+              <span className="theme-card-main">
+                <span className="theme-card-line" />
+                <span className="theme-card-line is-short" />
+                <span className="theme-card-bubble" />
+              </span>
+            </span>
+            <span className="theme-card-name">
+              <Icon width={16} height={16} />
+              {t(`appearance.themeNames.${value}`)}
+              {theme === value && (
+                <span className="theme-card-check" aria-hidden="true">
+                  <CheckIcon width={12} height={12} />
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <p className="settings-group-title">{t('appearance.display')}</p>
       <div className="settings-card">
+        <div className="settings-row">
+          <span className="settings-row-label settings-row-text" id="language-label">
+            {t('appearance.language')}
+            <span className="settings-row-hint">{t('appearance.languageHint')}</span>
+          </span>
+          <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="language-label">
+            {(['zh', 'en'] as const).map((value) => (
+              <label key={value}>
+                <input type="radio" name="language" checked={lang === value} onChange={() => chooseLang(value)} />
+                {value === 'zh' ? '中文' : 'English'}
+              </label>
+            ))}
+          </div>
+        </div>
         <div className="settings-row">
           <span className="settings-row-label settings-row-text" id="font-size-label">
             {t('appearance.fontSize')}
+            <span className="settings-row-hint">{t('appearance.fontHint')}</span>
           </span>
           <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="font-size-label">
-            {(['small', 'normal', 'large'] as FontSize[]).map((value) => (
+            {(['normal', 'large', 'xlarge'] as FontSize[]).map((value) => (
               <label key={value}>
-                <input
-                  type="radio"
-                  name="font-size"
-                  checked={look.font === value}
-                  onChange={() => setAppearance({ font: value })}
-                />
+                <input type="radio" name="font-size" checked={look.font === value} onChange={() => setAppearance({ font: value })} />
                 {t(`appearance.fonts.${value}`)}
               </label>
             ))}
@@ -34,9 +102,6 @@ export function AppearanceSettings() {
           label={t('appearance.compact')}
           hint={t('appearance.compactHint')}
         />
-      </div>
-      <p className="settings-group-title">{t('appearance.effects')}</p>
-      <div className="settings-card">
         <Switch
           checked={look.glass}
           onChange={(glass) => setAppearance({ glass })}
@@ -50,7 +115,7 @@ export function AppearanceSettings() {
           hint={t('appearance.reduceMotionHint')}
         />
       </div>
-      <p className="settings-foot">{t('appearance.deviceOnly')}</p>
+      <ErrorNotice error={prefs.error} />
     </div>
   )
 }

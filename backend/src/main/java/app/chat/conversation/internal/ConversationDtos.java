@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.MeetingCards;
 import app.chat.conversation.MessageAttachments.Attachment;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
@@ -166,6 +167,10 @@ final class ConversationDtos {
             if (row.deleted()) {
                 return new LastMessage(row.seq(), row.senderId(), "deleted", "");
             }
+            if (row.system() && "meeting_scheduled".equals(row.systemType())) {
+                // 会议卡片：列表里写「[会议] 标题」，算组织者发的
+                return new LastMessage(row.seq(), row.senderId(), "meeting", row.systemName() == null ? "" : row.systemName());
+            }
             if (row.system()) {
                 return new LastMessage(row.seq(), row.senderId(), "system", "");
             }
@@ -331,6 +336,7 @@ final class ConversationDtos {
      * group_locked / group_unlocked（打开、关闭「只有群主和管理员能改群名、图标、拉人」，不带内容）。
      * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 和上面那几种 group_* 才有；
      * messageId 只有 message_pinned / message_unpinned 才有；userIds 只有 group_members_added 才有。
+     * meeting_scheduled（日历里建了关联这里的会议，发送人是组织者）带 meeting：事件 id、标题、时间。
      */
     record SystemEvent(String type, String name,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -340,26 +346,32 @@ final class ConversationDtos {
                        @JsonInclude(JsonInclude.Include.NON_NULL)
                        UUID messageId,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
-                       List<UUID> userIds) {
+                       List<UUID> userIds,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       MeetingCards.Meeting meeting) {
 
         SystemEvent(String type, String name) {
-            this(type, name, null, null, null, null);
+            this(type, name, null, null, null, null, null);
         }
 
         SystemEvent(String type, String name, String postPolicy) {
-            this(type, name, postPolicy, null, null, null);
+            this(type, name, postPolicy, null, null, null, null);
         }
 
         static SystemEvent member(String type, UUID userId) {
-            return new SystemEvent(type, null, null, userId, null, null);
+            return new SystemEvent(type, null, null, userId, null, null, null);
         }
 
         static SystemEvent pin(String type, UUID messageId) {
-            return new SystemEvent(type, null, null, null, messageId, null);
+            return new SystemEvent(type, null, null, null, messageId, null, null);
         }
 
         static SystemEvent groupMembersAdded(List<UUID> userIds) {
-            return new SystemEvent("group_members_added", null, null, null, null, List.copyOf(userIds));
+            return new SystemEvent("group_members_added", null, null, null, null, List.copyOf(userIds), null);
+        }
+
+        static SystemEvent meeting(MeetingCards.Meeting meeting) {
+            return new SystemEvent("meeting_scheduled", meeting.title(), null, null, null, null, meeting);
         }
 
         static SystemEvent groupMemberLeft() {

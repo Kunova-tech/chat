@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.MeetingCards;
 import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents;
 import app.chat.conversation.MessageEvents.MessagePosted;
@@ -48,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @EnableConfigurationProperties(MessageProperties.class)
-class MessageService {
+class MessageService implements MeetingCards {
 
     record SendResult(Message message, boolean created) {
     }
@@ -389,6 +390,19 @@ class MessageService {
             postSystemLine(teamId, channelId, memberId, SystemEvent.member(type, memberId),
                 conversationRows.memberIds(channelId));
         }));
+    }
+
+    /** 会议卡片：日历建了关联这个会话的事件（在日历的事务里同步执行）。频道的消息要带团队 id */
+    @Override
+    public void post(UUID conversationId, UUID organizerId, MeetingCards.Meeting meeting) {
+        tx.executeWithoutResult(status -> {
+            messages.lockConversation(conversationId);
+            var members = conversationRows.memberIds(conversationId);
+            if (!members.isEmpty()) {
+                postSystemLine(conversationRows.teamOf(conversationId).orElse(null), conversationId, organizerId,
+                    SystemEvent.meeting(meeting), members);
+            }
+        });
     }
 
     /**

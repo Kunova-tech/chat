@@ -29,6 +29,7 @@ import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { departmentLabel } from '../profile/details'
+import { MeetingCard } from './MeetingCard'
 
 interface BubbleProps {
   /** 有 id 的才能被引用跳转过来 */
@@ -344,6 +345,26 @@ export function MessageItem({
 
   const react = (emoji: string) => {
     void run(() => toggleReaction(m, emoji, me.id))
+  }
+
+  // 会议卡片：像一条组织者发的消息，气泡里是卡片
+  if (m.systemEvent?.type === 'meeting_scheduled') {
+    return (
+      <Bubble
+        id={m.id}
+        mine={mine}
+        grouped={false}
+        author={author}
+        authorId={m.senderId}
+        authorAvatar={members.get(m.senderId)?.avatarUrl ?? null}
+        createdAt={m.createdAt}
+        lang={i18n.language}
+        bare
+        department={departmentLabel(members.get(m.senderId)?.department, i18n.language) || undefined}
+      >
+        <MeetingCard meeting={m.systemEvent.meeting} />
+      </Bubble>
+    )
   }
 
   // 系统消息（改群名、改频道、成员进出）：和撤回一样是居中一行灰字，没有操作菜单、回复和表情

@@ -9,12 +9,13 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon,
+  AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon,
   TrashIcon, UndoIcon,
 } from '../ui/icons'
 import { stopEdit, useEditDraft } from './editDraft'
 import { MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
+import { EventDialog } from '../calendar/EventDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
 import { StickerMaker } from './StickerMaker'
@@ -144,6 +145,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
+  // 工具栏上的「安排会议」：日历新建事件，关联这个会话（建好会话里出现会议卡片）
+  const [meetingOpen, setMeetingOpen] = useState(false)
   // 正在编辑的图片附件（草稿的 key 和原文件）
   const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
   const editDraft = (key: string) => {
@@ -726,6 +729,21 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         >
           <StickerIcon />
         </button>
+        {!mobile && !c.parentId && (
+          <button
+            type="button"
+            className="composer-attach composer-meeting"
+            hidden={recording || !!editingMsg}
+            aria-label={t('details.newMeeting')}
+            title={t('details.newMeeting')}
+            onClick={() => setMeetingOpen(true)}
+          >
+            <CalendarIcon />
+          </button>
+        )}
+        {meetingOpen && (
+          <EventDialog initialConversationId={c.id} onClose={() => setMeetingOpen(false)} onSaved={() => setMeetingOpen(false)} />
+        )}
         <input
           ref={picker}
           type="file"

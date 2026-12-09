@@ -12,9 +12,10 @@ import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
+import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SettingsIcon, UsersIcon } from '../ui/icons'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -25,7 +26,6 @@ import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
 import { TopBar } from './TopBar'
-import { RailMe, RailSignOut } from './RailMenu'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -44,6 +44,10 @@ export function AppShell() {
   const onTeamsPage = useMatch('/teams') !== null
   const inTeams = !inActivity && (onTeamsPage || teamId !== undefined)
   const inCalendar = useMatch('/calendar') !== null
+  // 「设置」：设置的几页和管理后台（草图里管理后台在设置的左栏里）
+  const settingsMatch = useMatch('/settings/*')
+  const adminMatch = useMatch('/admin/*')
+  const inSettings = settingsMatch !== null || adminMatch !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -75,7 +79,7 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate, mobile])
 
-  const hasSidebar = inActivity || inChats || inTeams
+  const hasSidebar = inActivity || inChats || inTeams || inSettings
   return (
     <>
       {mobile ? (
@@ -88,6 +92,7 @@ export function AppShell() {
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
           {inTeams && <TeamsSidebar />}
+          {inSettings && <SettingsSidebar />}
           <main className="app-main" id="main">
             <UpdateBanner />
             <ConnectionBanner />
@@ -132,7 +137,6 @@ function Rail({
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
   const admin = useMe().data?.role === 'superadmin'
-  const inAdmin = useMatch('/admin/*') !== null
   const [newChat, setNewChat] = useState(false)
   // 聊天页空着时中间的「新聊天」也打开这里的框
   useEffect(() => {
@@ -141,8 +145,8 @@ function Rail({
     return () => window.removeEventListener(NEW_CHAT_EVENT, onNew)
   }, [])
   // 竖栏上的一列应用
+  // 顺序和改版草图一样：聊天、团队、日历、动态；设置在最下面
   const apps: RailApp[] = [
-    { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
     { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
     // 「团队」：管理员一直有；员工要被加进团队才有
     ...(admin || teams.length > 0
@@ -158,18 +162,11 @@ function Rail({
         ]
       : []),
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
-    // 管理后台：只有管理员有，放在日历下面
-    ...(admin
-      ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin, unread: 0 }]
-      : []),
+    { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
   ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
-      {/* 原来放 logo 的地方：「新聊天」，一个按钮管私聊和建群（选 1 人私聊，选 2 人起建群） */}
-      <button type="button" className="rail-tile rail-new" title={t('chats.new')} onClick={() => setNewChat(true)}>
-        <PencilIcon />
-        <span className="rail-tile-label">{t('chats.new')}</span>
-      </button>
+      {/* 「新聊天」按钮在聊天列表标题旁边（发 NEW_CHAT_EVENT），框放在这里，哪一页都能打开 */}
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
       <ul className="rail-apps">
         {apps.map((app) => (
@@ -189,8 +186,7 @@ function Rail({
         ))}
       </ul>
       <div className="rail-bottom">
-        <RailSignOut />
-        <RailMe />
+        <RailSettings />
       </div>
     </nav>
   )
@@ -213,11 +209,51 @@ function TeamTabs({ team }: { team: Team }) {
   )
 }
 
-/** 「聊天」的侧栏：私聊和小群（不放标题和说明，左边栏已经标着「聊天」；「新聊天」在左边栏顶上） */
+/** 左边栏最下面的「设置」（头像在顶栏右边，退出登录在设置左栏最下面） */
+function RailSettings() {
+  const { t } = useTranslation()
+  const settingsMatch = useMatch('/settings/*')
+  const adminMatch = useMatch('/admin/*')
+  const current = settingsMatch !== null || adminMatch !== null
+  return (
+    <Link
+      to="/settings/profile"
+      className={`rail-tile${current ? ' is-current' : ''}`}
+      aria-current={current ? 'page' : undefined}
+      title={t('settings.title')}
+    >
+      <SettingsIcon />
+      <span className="rail-tile-label">{t('settings.title')}</span>
+    </Link>
+  )
+}
+
+/** 中间一栏的大标题（草图：「聊天」「团队」…），右边可以放一个按钮 */
+export function SidebarHeading({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="sidebar-heading">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  )
+}
+
+/** 「聊天」的侧栏：标题「聊天」，旁边是「新聊天」（一个按钮管私聊和建群），下面是私聊和小群 */
 function ChatsSidebar() {
   const { t } = useTranslation()
   return (
     <aside className="sidebar" aria-label={t('chats.title')}>
+      <SidebarHeading title={t('chats.title')}>
+        <button
+          type="button"
+          className="icon-button icon-button-small sidebar-heading-action"
+          title={t('chats.new')}
+          aria-label={t('chats.new')}
+          onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
+        >
+          <PencilIcon />
+        </button>
+      </SidebarHeading>
       <ChatList />
     </aside>
   )

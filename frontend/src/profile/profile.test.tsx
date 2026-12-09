@@ -41,7 +41,9 @@ describe('profile page', () => {
   it('name is read-only', async () => {
     renderAt('/profile', backend(me()))
 
-    const name = await screen.findByText('HONG MING SOON')
+    // 设置左栏也有名字，这里只看右边的内容
+    await screen.findByRole('main')
+    const name = await within(screen.getByRole('main')).findByText('HONG MING SOON')
     expect(name.tagName).not.toBe('INPUT')
     for (const text of ['Kunzz Holdings Sdn.Bhd', 'hms@example.com']) {
       expect(screen.getByText(text)).toBeInTheDocument()
@@ -55,7 +57,7 @@ describe('profile page', () => {
   it('shows the department read-only, and saves the phone', async () => {
     const { fetchMock } = renderAt('/profile', backend(me({ department: '财务部', phone: null })))
 
-    expect(await screen.findByText('财务部')).toBeInTheDocument()
+    expect(await within(await screen.findByRole('main')).findByText('财务部')).toBeInTheDocument()
     expect(screen.getByText('部门由公司管理员填写')).toBeInTheDocument()
     const phone = screen.getByLabelText('电话')
     const save = screen.getByRole('button', { name: '保存电话' })
@@ -81,11 +83,12 @@ describe('profile page', () => {
     expect(screen.queryByText('用户名')).not.toBeInTheDocument()
   })
 
+  // 2026-12 改版：主题在「外观」里（夜间 / 浅色 / 跟随系统三张卡片）
   it('theme still saves', async () => {
-    const { fetchMock } = renderAt('/profile', backend(me()))
+    const { fetchMock } = renderAt('/settings/appearance', backend(me()))
 
-    const group = await screen.findByRole('radiogroup', { name: '深浅色' })
-    fireEvent.click(within(group).getByLabelText('深色'))
+    const group = await screen.findByRole('radiogroup', { name: '主题' })
+    fireEvent.click(within(group).getByLabelText('夜间'))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(true))
     const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')!

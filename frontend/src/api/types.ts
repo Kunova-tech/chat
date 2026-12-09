@@ -70,7 +70,7 @@ export type ConversationType = 'channel' | 'group' | 'dm'
 export interface LastMessage {
   seq: number
   senderId: string
-  kind: 'text' | 'file' | 'sticker' | 'call' | 'system' | 'deleted'
+  kind: 'text' | 'file' | 'sticker' | 'call' | 'system' | 'deleted' | 'meeting'
   text: string
 }
 
@@ -316,6 +316,18 @@ export type SystemEvent =
   | { type: 'group_member_removed' | 'group_owner_changed' | 'group_admin_added' | 'group_admin_removed'; name: null; userId: string }
   /** 打开、关闭「只有群主和管理员能改群名、图标、拉人」 */
   | { type: 'group_locked' | 'group_unlocked'; name: null }
+  /** 日历里建了关联这里的会议：发送人是组织者，name 是标题。聊天里显示成会议卡片 */
+  | { type: 'meeting_scheduled'; name: string | null; meeting: MeetingInfo }
+
+/** 会议卡片上的东西（建的时候记下的，后来改了时间以日历为准） */
+export interface MeetingInfo {
+  eventId: string
+  title: string
+  startsAt: string
+  endsAt: string
+  allDay: boolean
+  online: boolean
+}
 
 export interface MessagePage {
   messages: Message[]

@@ -2,11 +2,8 @@ import { departmentLabel } from './details'
 import { useTranslation } from 'react-i18next'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMe, useUpdateMe } from '../api/account'
-import type { Theme } from '../api/types'
-import { setLanguage, toLocale, type Lang } from '../i18n'
-import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { EyeIcon, GlobeIcon, MoonIcon } from '../ui/icons'
+import { EyeIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
@@ -21,23 +18,10 @@ import { WorkHoursSetting } from './WorkHoursSetting'
 export function ProfileSettings() {
   const { t, i18n } = useTranslation()
   const me = useMe().data
-  const prefs = useUpdateMe()
   const privacy = useUpdateMe()
-  const theme = useChosenTheme()
-  const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
   const mobile = useMobileShell()
   // 退出登录后账号数据马上清掉，页面还没跳走的这一下什么也不画
   if (!me) return null
-
-  const chooseLang = (next: Lang) => {
-    void setLanguage(next)
-    prefs.mutate({ locale: toLocale(next) })
-  }
-
-  const chooseTheme = (next: Theme) => {
-    applyTheme(next)
-    prefs.mutate({ theme: next })
-  }
 
   return (
     <div className="settings-section profile">
@@ -75,38 +59,6 @@ export function ProfileSettings() {
         <>
           <p className="settings-group-title">{t('profile.preferences')}</p>
           <div className="settings-card">
-            <div className="settings-row">
-              <span className="settings-row-icon">
-                <MoonIcon />
-              </span>
-              <span className="settings-row-label settings-row-text" id="theme-label">
-                {t('profile.theme')}
-              </span>
-              <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="theme-label">
-                {(['system', 'dark', 'light'] as const).map((value) => (
-                  <label key={value}>
-                    <input type="radio" name="theme" checked={theme === value} onChange={() => chooseTheme(value)} />
-                    {t(`profile.themes.${value}`)}
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="settings-row">
-              <span className="settings-row-icon">
-                <GlobeIcon />
-              </span>
-              <span className="settings-row-label settings-row-text" id="language-label">
-                {t('common.language')}
-              </span>
-              <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="language-label">
-                {(['zh', 'en'] as const).map((value) => (
-                  <label key={value}>
-                    <input type="radio" name="language" checked={lang === value} onChange={() => chooseLang(value)} />
-                    {value === 'zh' ? '中文' : 'English'}
-                  </label>
-                ))}
-              </div>
-            </div>
             <Switch
               icon={<EyeIcon />}
               checked={me.shareReadReceipts !== false}
@@ -117,7 +69,7 @@ export function ProfileSettings() {
             />
           </div>
           <p className="settings-foot">{t('profile.syncHint')}</p>
-          <ErrorNotice error={prefs.error ?? privacy.error} />
+          <ErrorNotice error={privacy.error} />
         </>
       )}
       <AppLockSetting />

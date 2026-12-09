@@ -247,15 +247,20 @@ describe('admin console', () => {
     expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1)
   })
 
-  it('rail shows admin only to admins', async () => {
+  // 2026-12 改版：管理后台在「设置」的左栏里（个人资料、通知、外观、管理后台、关于），只有管理员有
+  it('settings column shows admin only to admins', async () => {
     renderAt('/settings/profile', backend({ me: me({ role: 'employee' }) }))
-    await screen.findByRole('link', { name: '设置' })
-    expect(screen.queryByRole('link', { name: '管理' })).not.toBeInTheDocument()
+    const nav = await screen.findByRole('navigation', { name: '设置分类' })
+    await within(nav).findByRole('link', { name: '个人资料' })
+    expect(within(nav).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
   })
 
-  it('rail has admin under calendar for admins', async () => {
+  it('settings column has admin above about for admins', async () => {
     const { router } = renderAt('/settings/profile', backend())
-    fireEvent.click(await screen.findByRole('link', { name: '管理' }))
+    const nav = await screen.findByRole('navigation', { name: '设置分类' })
+    const links = await within(nav).findAllByRole('link')
+    expect(links.map((l) => l.textContent)).toEqual(['个人资料', '通知', '外观', '管理后台', '关于'])
+    fireEvent.click(within(nav).getByRole('link', { name: '管理后台' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })
 
@@ -617,7 +622,8 @@ describe('admin console', () => {
     renderAt('/admin?tab=employees', backend({ employees: [employee({ id: 'u1', displayName: 'Boss', superadmin: true })] }))
 
     await screen.findByText('Boss')
-    expect(screen.getByText('chen@example.com')).toBeInTheDocument()
+    // 设置左栏也可能先画出名字：等表格里的邮箱出来
+    expect(await screen.findByText('chen@example.com')).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('用户名')
     expect(document.body.textContent).not.toContain('超级管理员')
     expect(screen.getByText('管理员', { selector: '.badge' })).toBeInTheDocument()

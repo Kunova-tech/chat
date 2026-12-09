@@ -1,11 +1,11 @@
 /* 「外观」设置（lib/appearance.ts 写在 <html> 上的标记） */
 
 /* 字号：改整套文字变量，所有地方一起变 */
-html:root[data-font='small'] {
-  --text-xs: 11px;
-  --text-sm: 12.5px;
-  --text-md: 14px;
-  --text-lg: 17px;
+html:root[data-font='xlarge'] {
+  --text-xs: 14px;
+  --text-sm: 16.5px;
+  --text-md: 19px;
+  --text-lg: 22px;
 }
 
 html:root[data-font='large'] {

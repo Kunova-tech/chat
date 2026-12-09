@@ -11,6 +11,7 @@ import app.chat.calendar.internal.CalendarDtos.PersonRef;
 import app.chat.calendar.internal.CalendarRepository.AttendeeRow;
 import app.chat.calendar.internal.CalendarRepository.EventRow;
 import app.chat.conversation.ConversationAccess;
+import app.chat.conversation.MeetingCards;
 import app.chat.conversation.ConversationAccess.ConversationBrief;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
@@ -60,14 +61,16 @@ class CalendarService {
 
     private final CalendarRepository events;
     private final ConversationAccess conversations;
+    private final MeetingCards meetingCards;
     private final UserDirectory users;
     private final ApplicationEventPublisher publisher;
     private final Clock clock;
 
-    CalendarService(CalendarRepository events, ConversationAccess conversations, UserDirectory users,
-                    ApplicationEventPublisher publisher, Clock clock) {
+    CalendarService(CalendarRepository events, ConversationAccess conversations, MeetingCards meetingCards,
+                    UserDirectory users, ApplicationEventPublisher publisher, Clock clock) {
         this.events = events;
         this.conversations = conversations;
+        this.meetingCards = meetingCards;
         this.users = users;
         this.publisher = publisher;
         this.clock = clock;
@@ -120,6 +123,11 @@ class CalendarService {
         autoDeclineInvitees(row, attendees);
         publishChanged(row.id(), audience(row, events.attendees(row.id())));
         declineExisting(me, row);
+        // 关联了会话的事件：会话里留一张会议卡片
+        if (row.conversationId() != null) {
+            meetingCards.post(row.conversationId(), me, new MeetingCards.Meeting(row.id(), row.title(), row.startsAt(),
+                row.endsAt(), row.allDay(), row.online()));
+        }
         return get(me, row.id());
     }
 
