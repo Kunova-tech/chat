@@ -208,9 +208,15 @@ class TeamService implements TeamRoster {
         join(teamId, actorId, wanted, Role.MEMBER, false);
     }
 
-    @Override
-    @Transactional
-    public void removeFromChannel(UUID teamId, UUID actorId, UUID userId) {
+    /** 管理员删除了这个员工：移出他所在的每个团队，和管理员移人一样记操作记录、发 MemberRemoved（频道由会话模块收拾）。 */
+    @EventListener
+    void on(UserDeleted event) {
+        for (var team : teams.findForUser(event.userId())) {
+            removeDeleted(team.id(), event.actorId(), event.userId());
+        }
+    }
+
+    private void removeDeleted(UUID teamId, UUID actorId, UUID userId) {
         teams.lock(teamId);
         if (teams.roleOf(teamId, userId).isEmpty()) {
             return;
@@ -218,14 +224,6 @@ class TeamService implements TeamRoster {
         teams.removeMember(teamId, userId);
         audit.recordTeamAction(actorId, teamId, userId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, userId));
-    }
-
-    /** 管理员删除了这个员工：移出他所在的每个团队，和管理员移人一样记操作记录、发 MemberRemoved（频道由会话模块收拾）。 */
-    @EventListener
-    void on(UserDeleted event) {
-        for (var team : teams.findForUser(event.userId())) {
-            removeFromChannel(team.id(), event.actorId(), event.userId());
-        }
     }
 
     /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */

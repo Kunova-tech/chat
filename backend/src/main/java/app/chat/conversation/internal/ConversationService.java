@@ -668,8 +668,8 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 把人移出私密频道（能管这个频道的人才行）。移的是自己就等于退出。
-     * 默认频道是团队全员：在这里移人就是移出团队（和所有频道），只有负责人能做，不能移自己。
+     * 把人移出频道（能管这个频道的人才行），只移出这个频道（和它的话题），人还在团队里。私密频道里移的是自己就等于退出。
+     * 默认频道也一样只移出频道（进团队时自动进来，之后可以在频道里再加回来），负责人不能在这里移自己；移出团队在管理后台的团队页。
      * 别的标准频道不能单独移人；小群见 {@link #removeFromGroup}。本来就不在里面的什么都不做。
      */
     @Transactional
@@ -688,13 +688,12 @@ class ConversationService implements ChannelPosting {
         if (row.isDefault()) {
             requireLeader(row.teamId(), userId);
             if (targetId.equals(userId)) {
-                throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "You can't remove yourself from the team");
+                throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "You can't remove yourself from the default channel");
             }
-            roster.removeFromChannel(row.teamId(), userId, targetId);
-            return;
+        } else {
+            requireStandardUntouched(row);
+            requireChannelManager(row, userId);
         }
-        requireStandardUntouched(row);
-        requireChannelManager(row, userId);
         if (conversations.removeMember(conversationId, targetId)) {
             announceRemoved(conversationId, targetId);
             topicsLeft(conversationId, targetId);

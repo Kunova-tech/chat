@@ -9,7 +9,6 @@ import { useColleagues } from '../api/users'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { ArrowLeftIcon, UserPlusIcon } from '../ui/icons'
@@ -93,7 +92,7 @@ export function ChannelInfoPage() {
 /**
  * 「添加成员」：直接列出还没在这个频道里的人，点「添加」马上加进来（不用再开选人弹窗）。
  * 团队里还没进频道的人一直列着；负责人在上面搜，还能搜到全公司的同事（不在团队的会一起进团队）；后来不是负责人的频道建立人只能加团队里的人。
- * 默认频道是团队全员：这里列的是还不在团队里的同事，加进来就是加进团队
+ * 默认频道一样：列团队里还不在这个频道的人（被移出过的），搜的时候也列团队外的同事（加进来就一起进团队）
  */
 function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
@@ -103,8 +102,8 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
   const members = useMembers(c.teamId ?? '')
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  // 团队外的同事：搜的时候才查（默认频道不用搜也列，那里能加的本来就是团队外的人）
-  const outside = wide && (q !== '' || !!c.isDefault)
+  // 团队外的同事：搜的时候才查
+  const outside = wide && q !== ''
   const colleagues = useColleagues(query, outside, 50)
   const add = useAddChannelMembers(c.id)
   const roles = new Map((members.data ?? []).map((m) => [m.userId, m.role]))
@@ -120,8 +119,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
     : []
   // 团队里的人排前面，其余按名字
   const candidates = [...teamPeople, ...others]
-    // 默认频道只列还不在团队的人（团队里的人本来都在默认频道）
-    .filter((p) => p.id !== me?.id && !inChannel.has(p.id) && !(c.isDefault && p.role))
+    .filter((p) => p.id !== me?.id && !inChannel.has(p.id))
     .sort((a, b) => Number(!a.role) - Number(!b.role) || a.name.localeCompare(b.name))
   const loaded = members.isSuccess && (!outside || colleagues.isSuccess)
   const titleId = `channel-add-${c.id}`
@@ -129,7 +127,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
   return (
     <section className="group-card channel-add-card" aria-labelledby={titleId}>
       <h3 className="group-card-title" id={titleId}>
-        {t(c.isDefault ? 'chat.addToTeamTitle' : 'chat.addPeople')}
+        {t('chat.addPeople')}
       </h3>
       <p className="field-hint">
         {c.isDefault
@@ -166,7 +164,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
                 variant="quiet"
                 className="group-member-manage"
                 busy={add.isPending && add.variables?.[0] === p.id}
-                aria-label={t(c.isDefault || !p.role ? 'chat.addToTeam' : 'chat.addToChannel', { name: p.name })}
+                aria-label={t(p.role ? 'chat.addToChannel' : 'chat.addToTeam', { name: p.name })}
                 onClick={() => add.mutate([p.id])}
               >
                 <UserPlusIcon width={16} height={16} />
@@ -183,7 +181,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
 
 /**
  * 成员：谁在这个频道里，点人看资料卡。能管的人在私密频道和默认频道里移人（加人在下面的「添加成员」）。
- * 默认频道是团队全员：移人就是移出团队（先确认）
+ * 移人只移出这个频道，人还在团队里（默认频道也一样；移出团队在管理后台的团队页）
  */
 function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
   conversation: Conversation
@@ -193,11 +191,8 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
   const { t } = useTranslation()
   const me = useMe().data
   const people = usePeopleMap(c.teamId)
-  const teamName = useTeams().data?.find((x) => x.id === c.teamId)?.name
   const remove = useRemoveChannelMember(c.id)
   const editable = canManage && (c.isPrivate || c.isDefault)
-  // 默认频道里移人要先确认：是移出整个团队
-  const [confirming, setConfirming] = useState<string | null>(null)
   const nameOf = (id: string) => people.get(id)?.displayName ?? t('chat.formerMember')
   // 自己排第一，其余按名字
   const ids = [...c.memberIds].sort((a, b) =>
@@ -249,8 +244,8 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
                     variant="quiet"
                     className="group-member-manage"
                     busy={remove.isPending && remove.variables === id}
-                    aria-label={t(c.isDefault ? 'chat.removeFromTeam' : 'chat.removeFromChannel', { name: label })}
-                    onClick={() => (c.isDefault ? setConfirming(id) : remove.mutate(id))}
+                    aria-label={t('chat.removeFromChannel', { name: label })}
+                    onClick={() => remove.mutate(id)}
                   >
                     {t('teams.members.remove')}
                   </Button>
@@ -261,27 +256,6 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
         })}
       </ul>
       <ErrorNotice error={remove.error} />
-      <Dialog
-        open={confirming !== null}
-        title={t('teams.members.removeTitle', { name: confirming ? nameOf(confirming) : '', team: teamName ?? '' })}
-        onClose={() => setConfirming(null)}
-        actions={
-          <>
-            <Button variant="quiet" onClick={() => setConfirming(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              busy={remove.isPending}
-              onClick={() => remove.mutate(confirming!, { onSuccess: () => setConfirming(null) })}
-            >
-              {t('teams.members.removeConfirm')}
-            </Button>
-          </>
-        }
-      >
-        <p className="dialog-text">{t('teams.members.removeBody')}</p>
-      </Dialog>
     </section>
   )
 }
