@@ -1,6 +1,6 @@
 {
   "name": "chat-desktop",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "description": "Chat Windows 桌面版：Electron 外壳，加载线上网页版",
   "author": "Chat",
