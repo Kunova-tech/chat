@@ -7,10 +7,14 @@
 // 各块从两处来：子窗口（老式程序的每块是一个子窗口），和 Windows 的「界面自动化」（UI Automation，读屏软件用的那套，
 // 现在的浏览器、Electron 程序只有这里看得到）。界面自动化要问每个程序，慢（一个窗口零点几秒），卡住的程序会一直不回话，
 // 所以在另一个线程里从最上面的窗口问起，到点就把问到的输出、没问到的只有整个窗口。外壳先用不带参数的结果打开框选，这份到了再换上。
+//
+// 带参数 wheel 时一直开着，从输入一行行读「x y 滚多少 要跳过的句柄…」（屏幕真实像素），给那个点下面的窗口发一下滚轮（长截图自动往下滚）。
+// 用 PostMessage 发 WM_MOUSEWHEEL，不动真的鼠标，不影响用户正在做的事；有的程序不认这种滚轮，外壳看画面没动就提示用户自己滚。
 // 只能用 C# 5 的写法（csc 4.x）。
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -21,6 +25,9 @@ static class Program
     [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int X, Y; }
+
     delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
 
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
@@ -30,6 +37,10 @@ static class Program
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] static extern IntPtr SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref POINT point);
+    [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr parent, POINT point, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
 
@@ -57,6 +68,7 @@ static class Program
     {
         // 按每块屏真实像素算（不然缩放 150% 的屏上拿到的是被 Windows 换算过的坐标）
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
+        if (args.Length > 0 && args[0] == "wheel") return WheelLoop();
         var wins = TopWindows();
         bool parts = args.Length > 0 && args[0] == "parts";
         if (parts)
@@ -94,6 +106,80 @@ static class Program
         // 界面自动化可能还卡在某个不回话的程序上：不等它
         Environment.Exit(0);
         return 0;
+    }
+
+    const uint WM_MOUSEWHEEL = 0x020A;
+    const uint CWP_SKIPINVISIBLE = 1, CWP_SKIPDISABLED = 2, CWP_SKIPTRANSPARENT = 4;
+
+    static int WheelLoop()
+    {
+        var input = Console.In;
+        var output = Console.Out;
+        string line;
+        while ((line = input.ReadLine()) != null)
+        {
+            var parts = line.Trim().Split(' ');
+            int x, y, delta;
+            if (parts.Length < 3 || !int.TryParse(parts[0], out x) || !int.TryParse(parts[1], out y) || !int.TryParse(parts[2], out delta))
+            {
+                output.WriteLine("bad");
+                output.Flush();
+                continue;
+            }
+            var skip = new HashSet<long>();
+            for (int i = 3; i < parts.Length; i++)
+            {
+                long h;
+                if (long.TryParse(parts[i], out h)) skip.Add(h);
+            }
+            IntPtr target = IntPtr.Zero;
+            try { target = WindowAt(x, y, skip); } catch (Exception) { }
+            if (target == IntPtr.Zero)
+            {
+                output.WriteLine("none");
+                output.Flush();
+                continue;
+            }
+            // wParam 高 16 位是滚多少（负数往下），lParam 是屏幕坐标
+            long w = ((long)(short)delta) << 16;
+            long l = ((long)(ushort)(short)y << 16) | (ushort)(short)x;
+            PostMessage(target, WM_MOUSEWHEEL, new IntPtr(w), new IntPtr(l));
+            output.WriteLine("ok " + target.ToInt64());
+            output.Flush();
+        }
+        return 0;
+    }
+
+    /** 这个点下面最上层的窗口（跳过自己的），再往里找最深的子窗口：真的滚轮也是给它的 */
+    static IntPtr WindowAt(int x, int y, HashSet<long> skip)
+    {
+        IntPtr top = IntPtr.Zero;
+        foreach (var w in TopWindows())
+        {
+            if (skip.Contains(w.Handle.ToInt64())) continue;
+            if (x >= w.Rect.Left && x < w.Rect.Right && y >= w.Rect.Top && y < w.Rect.Bottom)
+            {
+                top = w.Handle;
+                break;
+            }
+        }
+        if (top == IntPtr.Zero) return top;
+        var h = top;
+        for (int depth = 0; depth < 20; depth++)
+        {
+            var pt = new POINT();
+            pt.X = x;
+            pt.Y = y;
+            if (!ScreenToClient(h, ref pt)) break;
+            var child = ChildWindowFromPointEx(h, pt, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
+            if (child == IntPtr.Zero || child == h) break;
+            // 浏览器、Electron 铺满整个窗口的绘图层不处理滚轮，给它外面那个
+            var name = new StringBuilder(64);
+            GetClassName(child, name, 64);
+            if (name.ToString().StartsWith("Intermediate D3D Window")) break;
+            h = child;
+        }
+        return h;
     }
 
     static List<Win> TopWindows()
