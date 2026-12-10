@@ -505,6 +505,27 @@ describe('message actions: phone', () => {
     expect(within(layer).getAllByRole('menuitem').every((b) => b.querySelector('svg'))).toBe(true)
   })
 
+  it('long press near the bottom of the screen moves the whole menu up so it fits', () => {
+    // jsdom 不排版：没打开的弹窗高 0（和浏览器一样），打开了整块 400 高；按住的那条在屏幕靠下（离底 60px）
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('msg-focus-stack') && this.closest('dialog[open]') ? 400 : 0
+    })
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: window.innerHeight - 60, bottom: window.innerHeight - 20, left: 10, right: 200, width: 190, height: 40, x: 10, y: 0,
+      toJSON: () => ({}),
+    })
+    try {
+      show(message())
+      fireEvent.touchStart(body(), touch(100, 100))
+      act(() => void vi.advanceTimersByTime(401))
+      const stack = document.querySelector<HTMLElement>('.msg-focus-stack')!
+      expect(parseFloat(stack.style.top) + 400).toBeLessThanOrEqual(window.innerHeight - 12)
+    } finally {
+      height.mockRestore()
+      rect.mockRestore()
+    }
+  })
+
   it('the click that follows lifting the finger does not hit whatever is now under it', () => {
     show(message())
     fireEvent.touchStart(body(), touch(100, 100))

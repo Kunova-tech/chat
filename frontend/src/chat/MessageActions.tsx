@@ -291,7 +291,9 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
   const touched = useRef(false)
   const [all, setAll] = useState(false)
 
-  useEffect(() => {
+  // 要在下面量高度、摆位置之前打开：没打开的 <dialog> 不显示，量出来高度是 0，「放不下往上挪」就不起作用，
+  // 按住靠下的消息时菜单会一路排到屏幕外面
+  useLayoutEffect(() => {
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal?.()
   }, [])
@@ -317,14 +319,19 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
     const host = copy.current
     if (!box || !host) return
     const rect = anchor.getBoundingClientRect()
-    const margin = 12
-    const room = window.innerHeight - margin * 2
+    // 上下留出刘海、状态栏和底部横条、系统导航栏（安卓 App 是全面屏，导航栏盖在网页上）：
+    // 这一层的 padding 就是这些安全区（chat.css 的 .msg-focus），只拿来量
+    const dialog = ref.current
+    const insets = dialog ? getComputedStyle(dialog) : null
+    const top = 12 + (parseFloat(insets?.paddingTop ?? '') || 0)
+    const bottom = (dialog?.clientHeight || window.innerHeight) - 12 - (parseFloat(insets?.paddingBottom ?? '') || 0)
+    const room = bottom - top
     host.style.maxHeight = ''
     const extra = box.offsetHeight - host.offsetHeight
     if (box.offsetHeight > room) host.style.maxHeight = `${Math.max(64, room - extra)}px`
     const height = box.offsetHeight
     const wanted = rect.top - host.offsetTop
-    box.style.top = `${Math.max(margin, Math.min(wanted, window.innerHeight - margin - height))}px`
+    box.style.top = `${Math.max(top, Math.min(wanted, bottom - height))}px`
     if (mine) {
       box.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`
       box.style.left = ''

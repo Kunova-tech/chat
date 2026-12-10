@@ -1751,7 +1751,8 @@
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 0;
+  /* 上下是安全区：里面那块是绝对定位，不受 padding 影响；MessageActions.tsx 读它来给刘海、导航栏让位 */
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   border: 0;
   background: transparent;
   color: var(--mist);
@@ -6397,4 +6398,14 @@ a.activity-item:hover {
 .composer-emoji.is-open {
   color: var(--violet);
   background: var(--violet-soft);
+}
+
+/* 输入框里一排小按钮（拍照、截图、表情、贴纸、会议）间距一样：以前各自的负边距是 -4、-8、-6，排出来疏密不齐 */
+.composer-box > :is(.composer-camera, .composer-snip, .composer-emoji, .composer-sticker, .composer-meeting) {
+  margin-left: -4px;
+}
+
+/* textarea 默认是行内元素，下面会留一条字的下沉空隙（7px），输入的字就比左右按钮高一截：改成块，和按钮对齐 */
+.composer-field > textarea {
+  display: block;
 }

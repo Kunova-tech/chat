@@ -156,6 +156,24 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     return () => observer.disconnect()
   }, [c.id, loaded, entry?.hasOlder])
 
+  // 列表自己变矮、变高（手机弹出、收起键盘，输入框打字长高了）：按下边对齐，紧挨输入框的那几条消息留在原处。
+  // 不管的话 scrollTop 不变、下面被截掉，一点输入框眼前就换成上面的旧消息，看起来像整页跳到了上面
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let height = el.clientHeight
+    const observer = new ResizeObserver(() => {
+      const next = el.clientHeight
+      if (next === height) return
+      const shrunk = height - next
+      height = next
+      if (nearBottom.current) el.scrollTop = el.scrollHeight
+      else el.scrollTop += shrunk
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [loaded])
+
   const onScroll = () => {
     const el = scroller.current!
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
