@@ -44,7 +44,7 @@ import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
 /**
  * 我所在的团队列表：一个团队一行，点团队展开、收起它的频道，⋯ 里是成员、新建频道、管理团队。
  * 手机「团队」标签和电脑「团队」应用的左边栏共用这一份。
- * 手机的 ⋯ 是从底部升起的列表；电脑是贴着按钮的下拉菜单，当前打开的团队（focus）一直展开
+ * 手机的 ⋯ 是从底部升起的列表；电脑是贴着按钮的下拉菜单；当前打开的团队（focus）默认展开，也能收起
  */
 export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'phone' | 'desktop'; focus?: string }) {
   const { t } = useTranslation()
@@ -52,8 +52,13 @@ export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'p
   const [saved] = useState(readOpenTeams)
   // 用户点过以后按用户的来；没点过时按默认（数据到了以后，有未读的团队会自己展开）
   const [chosen, setChosen] = useState<Set<string> | null>(null)
+  // 电脑上打开了别的团队的频道（比如从搜索、动态跳过去）：那个团队展开一次；之后照样能点 ▾ 收起来
+  const [seenFocus, setSeenFocus] = useState(focus)
+  if (focus !== seenFocus) {
+    setSeenFocus(focus)
+    if (variant === 'desktop' && focus && chosen && !chosen.has(focus)) setChosen(new Set([...chosen, focus]))
+  }
   const open = new Set(chosen ?? initialOpen(teams, unread.teams, saved, focus))
-  if (variant === 'desktop' && focus) open.add(focus)
 
   const toggle = (id: string) => {
     const next = new Set(open)
