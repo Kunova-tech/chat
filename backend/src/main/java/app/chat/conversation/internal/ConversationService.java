@@ -720,6 +720,40 @@ class ConversationService implements ChannelPosting {
         conversations.delete(conversationId);
     }
 
+    /**
+     * 转让频道主：把选人的频道交给频道里的另一个人管（改名字说明、加人移人、删频道都归他），自己变回普通成员。
+     * 只有现在能管这个频道的人能转（403）。默认频道和老的标准频道归团队负责人，没有频道主（409 standard_channel）；
+     * 话题、聊天不行（400 not_a_channel）。对方得是频道里的在职同事（400）。转给现在的频道主什么都不做。
+     * 给频道所有成员推 conversation.changed（带新的 createdBy）。
+     */
+    @Transactional
+    Conversation transferChannel(UUID conversationId, UUID userId, UUID targetId) {
+        var found = requireMember(conversationId, userId);
+        if (!found.isChannel() || found.isTopic()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only channels can be handed over");
+        }
+        if (found.isDefault()) {
+            throw new ApiException(HttpStatus.CONFLICT, "standard_channel", "Team leaders manage this channel");
+        }
+        requireStandardUntouched(found);
+        conversations.lock(conversationId);
+        var row = requireMember(conversationId, userId);
+        requireChannelManager(row, userId);
+        if (targetId.equals(row.createdBy())) {
+            return get(conversationId, userId);
+        }
+        var members = conversations.memberIds(conversationId);
+        if (!members.contains(targetId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_channel_member", "That person is not in this channel");
+        }
+        requireActiveColleagues(userId, List.of(targetId));
+        conversations.setCreatedBy(conversationId, targetId);
+        var result = get(conversationId, userId);
+        pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
+            ConversationDtos.ChannelChanged.of(result)));
+        return result;
+    }
+
     // ---- 团队事件（在团队模块的事务里同步执行） ----
 
     void createDefaultChannel(UUID teamId, UUID creatorId, String locale) {

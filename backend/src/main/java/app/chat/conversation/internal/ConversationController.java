@@ -161,6 +161,13 @@ class ConversationController {
         return messages.updateChannel(conversationId, user.id(), ChannelSettings.from(body));
     }
 
+    /** 转让频道主（现在管这个频道的人）：交给频道里的另一个人管，自己变回普通成员。 */
+    @PutMapping("/api/conversations/{conversationId}/owner")
+    Conversation transferChannel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                 @Valid @RequestBody ConversationDtos.OwnerRequest body) {
+        return conversations.transferChannel(conversationId, user.id(), body.userId());
+    }
+
     /** 在频道下面开话题（V42）：频道成员都能开，频道设成只有管理的人能开时别人 403 */
     @PostMapping("/api/conversations/{conversationId}/topics")
     @ResponseStatus(HttpStatus.CREATED)

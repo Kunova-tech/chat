@@ -1457,6 +1457,28 @@ paths:
         "403": { description: forbidden（不是群主） }
         "404": { description: conversation_not_found }
 
+  /api/conversations/{conversationId}/owner:
+    put:
+      tags: [conversations]
+      summary: 转让频道主（现在能管这个频道的人）。选人的频道交给频道里的另一个人管（createdBy 变成他），自己变回普通成员；推 conversation.changed。转给现在的频道主什么都不做
+      parameters:
+        - { $ref: "#/components/parameters/ConversationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId: { type: string, format: uuid, description: 新频道主，得是频道里的在职同事 }
+      responses:
+        "200": { description: 改好的会话, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "400": { description: "not_channel_member（对方不在频道里）；validation_failed（对方停用了）；not_a_channel（话题、聊天）" }
+        "403": { description: forbidden（管不了这个频道） }
+        "404": { description: conversation_not_found }
+        "409": { description: standard_channel（默认频道和标准频道归团队负责人，没有频道主） }
+
   /api/chats/{conversationId}/admins/{userId}:
     parameters:
       - { $ref: "#/components/parameters/ConversationId" }
@@ -3480,7 +3502,7 @@ components:
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
         isDefault: { type: boolean }
-        createdBy: { type: [string, "null"], format: uuid, description: 谁建的。私密频道只有建立人能管（改名、加人、移人、删除）；建立人不在频道里了，频道里的负责人接手 }
+        createdBy: { type: [string, "null"], format: uuid, description: 谁建的；频道主转让后（PUT /api/conversations/{id}/owner）是新的频道主。私密频道只有他能管（改名、加人、移人、删除、转让）；他不在频道里了，频道里的负责人接手 }
         ownerId: { type: [string, "null"], format: uuid, description: 小群的群主（能设管理员、转让、解散）；私聊、频道是 null }
         adminIds: { type: array, items: { type: string, format: uuid }, description: 小群的管理员（能移出普通成员、锁定），按进群先后；私聊、频道是空的 }
         managePolicy: { type: string, enum: [everyone, admins], description: 小群里谁能改群名、群图标、拉人：everyone 所有人，admins 只有群主和管理员。私聊、频道总是 everyone }

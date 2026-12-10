@@ -207,6 +207,10 @@ export function useCreateChannel(teamId: string) {
  * 把人移出频道（建立人、团队负责人、管理员）。在默认频道里移人就是移出团队，团队成员名单也重新拉。
  * 频道成员由推送 conversation.members 更新，这里先改掉缓存
  */
+/** 转让频道主（现在管这个频道的人）：交给频道里的另一个人管，自己变回普通成员 */
+export const useTransferChannel = (conversationId: string) =>
+  useConversationMutation((userId: string) => put<Conversation>(`/api/conversations/${conversationId}/owner`, { userId }))
+
 /** 往频道里加人（不在团队的一起进团队）：返回新的频道，名单里有了他们；团队成员名单重新拉 */
 export function useAddChannelMembers(conversationId: string) {
   const client = useQueryClient()

@@ -223,9 +223,14 @@ final class ConversationDtos {
     static final Set<String> POST_POLICIES = Set.of("everyone", "leaders");
     static final Set<String> TOPIC_POLICIES = Set.of("everyone", "managers");
 
-    /** 频道（或话题）设置变了，推给所有成员（conversation.changed）。 */
+    /** 频道（或话题）设置变了、频道主换人了，推给所有成员（conversation.changed）。createdBy 是现在管它的人 */
     record ChannelChanged(String name, String topic, String postPolicy, String topicIcon, boolean closed,
-                          String topicPolicy) {
+                          String topicPolicy, UUID createdBy) {
+
+        static ChannelChanged of(Conversation c) {
+            return new ChannelChanged(c.name(), c.topic(), c.postPolicy(), c.topicIcon(), c.closed(), c.topicPolicy(),
+                c.createdBy());
+        }
     }
 
     /** 在频道下面开话题：名字必填，icon 是一个表情或不带 */

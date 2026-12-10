@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
-import { useAddChannelMembers, useConversations, useRemoveChannelMember } from '../api/conversations'
+import { useAddChannelMembers, useConversations, useRemoveChannelMember, useTransferChannel } from '../api/conversations'
 import { useMembers, useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { ArrowLeftIcon, UserPlusIcon } from '../ui/icons'
@@ -170,6 +171,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
 
 /**
  * 成员：谁在这个频道里，点人看资料卡。能管的人在私密频道和默认频道里移人（加人在下面的「添加成员」）。
+ * 选人的频道里，管它的人还能把频道主「转让」给频道里的另一个人（先确认，转了自己就是普通成员）。
  * 移人只移出这个频道，人还在团队里（默认频道也一样；移出团队在管理后台的团队页）
  */
 function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
@@ -182,6 +184,9 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
   const people = usePeopleMap(c.teamId)
   const remove = useRemoveChannelMember(c.id)
   const editable = canManage && (c.isPrivate || c.isDefault)
+  // 默认频道和老的标准频道归团队负责人，没有频道主可转
+  const transferable = canManage && c.isPrivate && !c.isDefault
+  const [transferTo, setTransferTo] = useState<string | null>(null)
   const nameOf = (id: string) => people.get(id)?.displayName ?? t('chat.formerMember')
   // 自己排第一，其余按名字
   const ids = [...c.memberIds].sort((a, b) =>
@@ -226,6 +231,18 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
                     {row}
                   </button>
                 )}
+                {transferable && id !== me?.id && id !== c.createdBy && person && person.active !== false && (
+                  <Button
+                    type="button"
+                    size="small"
+                    variant="quiet"
+                    className="group-member-manage"
+                    aria-label={t('chat.channelTransferTo', { name: label })}
+                    onClick={() => setTransferTo(id)}
+                  >
+                    {t('chat.channelTransfer')}
+                  </Button>
+                )}
                 {editable && id !== me?.id && (
                   <Button
                     type="button"
@@ -245,7 +262,48 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
         })}
       </ul>
       <ErrorNotice error={remove.error} />
+      <TransferChannelDialog
+        conversation={c}
+        userId={transferTo}
+        name={transferTo ? nameOf(transferTo) : ''}
+        onClose={() => setTransferTo(null)}
+      />
     </section>
+  )
+}
+
+/** 转让频道主前确认一次：转了以后自己是普通成员，管不了这个频道了（要新频道主再转回来） */
+function TransferChannelDialog({ conversation: c, userId, name, onClose }: {
+  conversation: Conversation
+  userId: string | null
+  name: string
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const transfer = useTransferChannel(c.id)
+  const close = () => {
+    transfer.reset()
+    onClose()
+  }
+  return (
+    <Dialog
+      open={userId !== null}
+      title={t('chat.channelTransferTitle', { name })}
+      onClose={close}
+      actions={
+        <>
+          <Button variant="quiet" onClick={close}>
+            {t('common.cancel')}
+          </Button>
+          <Button busy={transfer.isPending} onClick={() => transfer.mutate(userId!, { onSuccess: close })}>
+            {t('chat.channelTransferConfirm')}
+          </Button>
+        </>
+      }
+    >
+      <p className="dialog-text">{t('chat.channelTransferBody', { name })}</p>
+      <ErrorNotice error={transfer.error} />
+    </Dialog>
   )
 }
 

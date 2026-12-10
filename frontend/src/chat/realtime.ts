@@ -267,8 +267,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       return
     case 'conversation.changed': {
       // 负责人改了频道的名字、说明或公告模式（话题：名字、图标、关闭）：标题、说明、输入框马上跟着变
-      const { name, topic, postPolicy, topicIcon, closed, topicPolicy } = event.data
-      patchConversation(queryClient, event.conversationId, (c) => ({ ...c, name, topic, postPolicy, topicIcon, closed, topicPolicy }))
+      const { name, topic, postPolicy, topicIcon, closed, topicPolicy, createdBy } = event.data
+      patchConversation(queryClient, event.conversationId, (c) => ({
+        ...c, name, topic, postPolicy, topicIcon, closed, topicPolicy,
+        // 频道主转让了：新旧频道主能不能「管理」马上跟着变（老服务器不带这一项，保持原样）
+        createdBy: createdBy === undefined ? c.createdBy : createdBy,
+      }))
       // 频道改了名：它的话题显示的「频道 › 话题」也跟着变
       for (const [key, list] of conversationLists(queryClient)) {
         if (!list?.some((c) => c.parentId === event.conversationId)) continue
