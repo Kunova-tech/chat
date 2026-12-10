@@ -104,7 +104,7 @@ export function AppShell() {
         <div
           className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}${
             railCollapsed ? ' rail-collapsed' : ''
-          }${hasDesktopTitleBar ? ' desktop-titlebar' : ''}${!hasSidebar && !inCalendar ? ' rail-no-heading' : ''}`}
+          }${hasDesktopTitleBar ? ' desktop-titlebar' : ''}`}
         >
           {webTopBar && <TopBar />}
           <Rail
