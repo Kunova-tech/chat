@@ -125,6 +125,7 @@ describe('desktop teams app', () => {
     expect(within(menu).queryByRole('menuitem', { name: '浏览频道' })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: '新建频道' })).not.toBeInTheDocument()
     expect(within(menu).queryByRole('menuitem', { name: '管理团队' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '添加成员' })).not.toBeInTheDocument()
     fireEvent.click(within(menu).getByRole('menuitem', { name: '成员' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1/members'))
   })
@@ -139,6 +140,19 @@ describe('desktop teams app', () => {
     expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName('管理团队')
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理团队' }))
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/t/t1/manage'))
+  })
+
+  it('adminAddsMembersStraightFromTheTeamMenu', async () => {
+    const { router } = renderAt('/teams', backend({ who: me({ role: 'superadmin' }), teams: [{ ...it1, role: 'admin' }] }))
+    fireEvent.click(await screen.findByRole('button', { name: '「IT」的更多操作' }))
+    const menu = await screen.findByRole('menu')
+    // 「管理团队」第一，「添加成员」紧跟着
+    expect(within(menu).getAllByRole('menuitem')[1]).toHaveAccessibleName('添加成员')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '添加成员' }))
+    // 不用进管理团队页，选人的弹窗直接打开
+    const dialog = (await screen.findByText('添加成员到「IT」')).closest('dialog')!
+    expect(within(dialog).getByText('从公司同事里选，他们会进这个团队和「综合」频道。')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/teams')
   })
 
   it('createTeamButtonIsNotShownToEmployees', async () => {

@@ -33,10 +33,11 @@ import { ConvoMenu, type ConvoMenuItem } from '../chat/ConvoMenu'
 import { TeamChannelsList } from '../chat/ConversationList'
 import { swallowNextClick } from '../chat/swallowClick'
 import { NewChannelDialog } from '../chat/dialogs'
+import { AddTeamMembersDialog } from './MembersPage'
 import { canCreateChannel, isManuallyOrdered } from '../chat/listRules'
 import { useListOrder } from '../chat/pinnedOrder'
 import { TeamTile } from './TeamTile'
-import { ChevronDownIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UsersIcon } from '../ui/icons'
+import { ChevronDownIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
 
@@ -140,6 +141,7 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
   const { t } = useTranslation()
   const [actions, setActions] = useState<{ x: number; y: number } | true | null>(null)
   const [newChannel, setNewChannel] = useState(false)
+  const [addingMembers, setAddingMembers] = useState(false)
   const more = useRef<HTMLButtonElement>(null)
   const listId = `team-${team.id}-channels`
   const desktop = variant === 'desktop'
@@ -224,6 +226,7 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
               if (restoreFocus) more.current?.focus()
             }}
             onNewChannel={() => setNewChannel(true)}
+            onAddMembers={() => setAddingMembers(true)}
           />
         )
       ) : (
@@ -235,9 +238,17 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
             setActions(null)
             setNewChannel(true)
           }}
+          onAddMembers={() => {
+            setActions(null)
+            setAddingMembers(true)
+          }}
         />
       )}
       <NewChannelDialog teamId={team.id} open={newChannel} onClose={() => setNewChannel(false)} />
+      {/* 管理员在团队 ⋯ 里直接加人：只有管理员能管团队成员（ADR-0019），菜单里也只给管理员。打开时才挂上，不然每个团队一加载就去拉成员名单 */}
+      {addingMembers && (
+        <AddTeamMembersDialog teamId={team.id} teamName={team.name} open onClose={() => setAddingMembers(false)} />
+      )}
     </section>
   )
 }
@@ -266,11 +277,13 @@ function TeamMenu({
   at,
   onClose,
   onNewChannel,
+  onAddMembers,
 }: {
   team: Team
   at: { x: number; y: number }
   onClose: (restoreFocus: boolean) => void
   onNewChannel: () => void
+  onAddMembers: () => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -280,6 +293,7 @@ function TeamMenu({
       ? { key: 'manage', label: t('mobile.teams.manage'), icon: <ShieldIcon />, onSelect: () => navigate(`/t/${team.id}/manage`) }
       : { key: 'members', label: t('teams.nav.members'), icon: <UsersIcon />, onSelect: () => navigate(`/t/${team.id}/members`) },
   ]
+  if (rules.isAdmin) items.push({ key: 'add', label: t('teams.members.add'), icon: <UserPlusIcon />, onSelect: onAddMembers })
   if (rules.canCreate) items.push({ key: 'channel', label: t('chat.newChannel'), icon: <PlusIcon />, onSelect: onNewChannel })
   if (rules.manual) items.push({ key: 'sort', label: t('mobile.teams.sortByName'), icon: <UndoIcon />, onSelect: rules.clearOrder })
   return <ConvoMenu x={at.x} y={at.y} alignRight label={t('mobile.teams.actions', { name: team.name })} items={items} onClose={onClose} />
@@ -291,11 +305,13 @@ function TeamActions({
   open,
   onClose,
   onNewChannel,
+  onAddMembers,
 }: {
   team: Team
   open: boolean
   onClose: () => void
   onNewChannel: () => void
+  onAddMembers: () => void
 }) {
   const { t } = useTranslation()
   const rules = useTeamActionRules(team)
@@ -314,6 +330,12 @@ function TeamActions({
             <UsersIcon />
             {t('teams.nav.members')}
           </Link>
+        )}
+        {rules.isAdmin && (
+          <button type="button" className="me-row" onClick={onAddMembers}>
+            <UserPlusIcon />
+            {t('teams.members.add')}
+          </button>
         )}
         {rules.canCreate && (
           <button type="button" className="me-row" onClick={onNewChannel}>

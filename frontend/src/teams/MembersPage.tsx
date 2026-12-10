@@ -52,9 +52,8 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
   const [pending, setPending] = useState<Member | null>(null)
   const [menu, setMenu] = useState<{ member: Member; x: number; y: number } | null>(null)
   const [query, setQuery] = useState('')
-  // 「添加成员」弹窗开着没有、选了谁
+  // 「添加成员」弹窗开着没有
   const [adding, setAdding] = useState(false)
-  const [picked, setPicked] = useState<string[]>([])
   const [status, setStatus] = useState('')
   const menuButtons = useRef(new Map<string, HTMLButtonElement>())
   const list = members.data ?? []
@@ -88,11 +87,7 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
         {manage && members.isSuccess && (
           <Button
             size="small"
-            onClick={() => {
-              add.reset()
-              setPicked([])
-              setAdding(true)
-            }}
+            onClick={() => setAdding(true)}
           >
             <UserPlusIcon width={16} height={16} />
             {t('teams.members.add')}
@@ -226,38 +221,13 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
         />
       )}
 
-      <Dialog
+      <AddTeamMembersDialog
+        teamId={teamId}
+        teamName={teamName}
         open={adding}
-        title={t('teams.members.addTitle', { team: teamName })}
         onClose={() => setAdding(false)}
-        actions={
-          <>
-            <Button variant="quiet" onClick={() => setAdding(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              disabled={picked.length === 0}
-              busy={add.isPending}
-              onClick={() =>
-                add.mutate(picked, {
-                  onSuccess: () => {
-                    setStatus(t('teams.members.added', { count: picked.length }))
-                    setAdding(false)
-                  },
-                })
-              }
-            >
-              {t('chat.addPeopleSubmit', { count: picked.length })}
-            </Button>
-          </>
-        }
-      >
-        <p className="dialog-text">{t('teams.members.addLead')}</p>
-        {adding && (
-          <TeamPeoplePicker teamId={teamId} wide exclude={list.map((m) => m.userId)} picked={picked} onChange={setPicked} />
-        )}
-        <ErrorNotice error={add.error} />
-      </Dialog>
+        onAdded={(count) => setStatus(t('teams.members.added', { count }))}
+      />
 
       <Dialog
         open={pending !== null}
@@ -289,5 +259,71 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
         <ErrorNotice error={remove.error} />
       </Dialog>
     </section>
+  )
+}
+
+/**
+ * 「添加成员」弹窗：从公司同事里选（已经在团队里的不列），加进团队和默认频道。
+ * 管理团队页的成员卡片和团队列表的 ⋯ 菜单（直接加人，不用先进管理团队页）都用它
+ */
+export function AddTeamMembersDialog({ teamId, teamName, open, onClose, onAdded }: {
+  teamId: string
+  teamName: string
+  open: boolean
+  onClose: () => void
+  onAdded?: (count: number) => void
+}) {
+  const { t } = useTranslation()
+  const members = useMembers(teamId)
+  const add = useAddMembers(teamId)
+  const [picked, setPicked] = useState<string[]>([])
+  const [wasOpen, setWasOpen] = useState(open)
+  // 每次打开都从空的开始
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setPicked([])
+      add.reset()
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      title={t('teams.members.addTitle', { team: teamName })}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            disabled={picked.length === 0}
+            busy={add.isPending}
+            onClick={() =>
+              add.mutate(picked, {
+                onSuccess: () => {
+                  onAdded?.(picked.length)
+                  onClose()
+                },
+              })
+            }
+          >
+            {t('chat.addPeopleSubmit', { count: picked.length })}
+          </Button>
+        </>
+      }
+    >
+      <p className="dialog-text">{t('teams.members.addLead')}</p>
+      {open && members.isSuccess && (
+        <TeamPeoplePicker
+          teamId={teamId}
+          wide
+          exclude={(members.data ?? []).map((m) => m.userId)}
+          picked={picked}
+          onChange={setPicked}
+        />
+      )}
+      <ErrorNotice error={add.error} />
+    </Dialog>
   )
 }
