@@ -942,3 +942,103 @@
   gap: 4px 6px;
   white-space: normal;
 }
+
+/* ---- 宽屏排版（2026-12-10）：内容在中间，不再挤在左边留一大片空；表格按比例分列，标记不换行，每行一样高 ---- */
+@media (min-width: 761px) {
+  .page.admin-page {
+    max-width: 1240px;
+    margin-inline: auto;
+  }
+
+  .admin-head {
+    margin-bottom: 22px;
+  }
+
+  .admin-stats {
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+
+  .admin-stat {
+    padding: 18px 20px;
+  }
+
+  .employee-toolbar {
+    margin-bottom: 16px;
+  }
+
+  .employee-search-box {
+    flex: 1;
+    max-width: 420px;
+  }
+
+  .employees-table {
+    table-layout: fixed;
+  }
+
+  /* 名字（带标记）、邮箱、部门、状态、最后登录、⋯ */
+  .employees-table th:nth-child(1) { width: 34%; }
+  .employees-table th:nth-child(2) { width: 25%; }
+  .employees-table th:nth-child(3) { width: 10%; }
+  .employees-table th:nth-child(4) { width: 12%; }
+  .employees-table th:nth-child(5) { width: 15%; }
+  .employees-table th:nth-child(6) { width: 56px; }
+
+  .employees-table thead th {
+    padding: 13px 18px;
+  }
+
+  .employees-table td {
+    height: 64px;
+    padding: 10px 18px;
+  }
+
+  .employees-table .admin-person {
+    gap: 12px;
+  }
+
+  /* 标记和名字一行：放不下的时候名字省略号，不换行 */
+  .employees-table .admin-name {
+    flex-wrap: nowrap;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .employees-table .admin-name {
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .employees-table .admin-name .badge {
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+  }
+
+  /* 窗口不宽时两个标记挤不下：标记缩小一号，还不够就各自省略 */
+  @media (max-width: 1280px) {
+    .employees-table .admin-name .badge {
+      display: inline-block;
+      flex: 0 1 auto;
+      min-width: 0;
+      height: 20px;
+      line-height: 20px;
+      white-space: nowrap;
+      padding: 0 6px;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .employees-table .employee-email {
+    max-width: none;
+    color: var(--slate);
+    font-size: var(--text-sm);
+  }
+
+  .employees-table td:last-child {
+    padding-left: 0;
+    text-align: right;
+  }
+}
