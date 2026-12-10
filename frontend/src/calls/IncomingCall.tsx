@@ -4,6 +4,7 @@ import { desktop } from '../desktop/bridge'
 import { usePeople } from '../api/users'
 import { isNativeApp } from '../native/bridge'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { PhoneIcon, PhoneOffIcon, VideoIcon } from '../ui/icons'
 import { useCallStore } from './callStore'
@@ -39,7 +40,7 @@ function placeIncoming(dialog: HTMLDialogElement, modal: { current: boolean }) {
  * 在安卓 App 里页面在后台时什么都不做：那时由外壳弹系统来电界面，网页再响就重复了
  */
 export function IncomingCall() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const incoming = useCallStore((s) => s.incoming)
   const busy = useCallStore((s) => s.current !== null)
   const accepting = useCallStore((s) => s.accepting !== null)
@@ -106,7 +107,7 @@ export function IncomingCall() {
             <Avatar name={name} seed={incoming.callerId} size={124} src={caller?.avatarUrl} />
           </span>
           <span className="incoming-call-name name-clip">{name}</span>
-          <span className="incoming-call-kind">{caller?.department ? `${caller.department} · ${invite}` : invite}</span>
+          <span className="incoming-call-kind">{departmentLabel(caller?.department, i18n.language) ? `${departmentLabel(caller?.department, i18n.language)} · ${invite}` : invite}</span>
         </div>
         <div className="incoming-call-actions">
           <button

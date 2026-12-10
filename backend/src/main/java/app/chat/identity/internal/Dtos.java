@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.Department;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -126,13 +127,13 @@ final class Dtos {
     /**
      * 当前登录的人。email 也是登录用的；companyName 是他所在公司的名字；
      * role 是 superadmin（公司管理员，只管自己公司，值的名字是以前留下的）或 employee。avatarUrl 是头像照片的地址，没有照片时为空。
-     * department 由管理员填，phone 自己填；没填时为空。
+     * department 是部门（中英文名，管理员定），phone 自己填；没填时为空。
      * mustChangePassword 为真表示还在用管理员发的临时密码，先换成自己的密码才能用别的功能。
      * platformAdmin 为真是超级管理员：能开公司、停用公司、管各家公司的管理员（ADR-0025），和 role 无关。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
               String companyName, String role, String avatarUrl, boolean shareReadReceipts,
-              String department, String phone, boolean mustChangePassword, boolean platformAdmin) {
+              Department department, String phone, boolean mustChangePassword, boolean platformAdmin) {
     }
 
     /** 换了头像以后的新地址。 */

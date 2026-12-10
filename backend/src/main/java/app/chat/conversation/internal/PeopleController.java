@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.identity.Department;
 import app.chat.identity.UserDirectory;
 import app.chat.shared.security.CurrentUser;
 import app.chat.shared.web.ApiException;
@@ -28,7 +29,7 @@ class PeopleController {
     static final int MAX_IDS = 100;
 
     /** 资料卡上的部门、电话没填时为 null；停用的人不给电话（部门照旧给）。 */
-    record Person(UUID id, String displayName, String email, String avatarUrl, boolean active, String department,
+    record Person(UUID id, String displayName, String email, String avatarUrl, boolean active, Department department,
                   String phone) {
     }
 

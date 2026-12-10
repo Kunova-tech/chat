@@ -34,6 +34,7 @@ class AdminService {
     static final String DELETED_NAME = "Deleted user";
 
     private final AdminAccess access;
+    private final DepartmentService departments;
     private final UserRepository users;
     private final UserTokenRepository tokens;
     private final AccessRevoker revoker;
@@ -46,10 +47,11 @@ class AdminService {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
 
-    AdminService(AdminAccess access, UserRepository users, UserTokenRepository tokens, AccessRevoker revoker,
+    AdminService(AdminAccess access, DepartmentService departments, UserRepository users, UserTokenRepository tokens, AccessRevoker revoker,
                  TempPasswords tempPasswords, AuthEmails authEmails, AccountEmails accountEmails, AdminActions actions, AdminMail mail,
                  AvatarService avatars, ApplicationEventPublisher events, TransactionTemplate tx) {
         this.access = access;
+        this.departments = departments;
         this.users = users;
         this.tokens = tokens;
         this.revoker = revoker;
@@ -99,11 +101,12 @@ class AdminService {
      */
     Employee editProfile(UUID actorId, UUID employeeId, String department, String phone) {
         var companyId = access.requireSuperadmin(actorId);
-        var newDepartment = Dtos.emptyToNull(department);
         var newPhone = Dtos.emptyToNull(phone);
         var changed = tx.execute(status -> {
             var user = lockEmployee(companyId, employeeId);
-            if (Objects.equals(user.department(), newDepartment) && Objects.equals(user.phone(), newPhone)) {
+            var newDepartment = departments.resolve(companyId, department);
+            var oldDepartment = user.department() == null ? null : user.department().id();
+            if (Objects.equals(oldDepartment, newDepartment) && Objects.equals(user.phone(), newPhone)) {
                 return false;
             }
             users.updateProfile(user.id(), newDepartment, newPhone);
@@ -158,11 +161,11 @@ class AdminService {
         var address = AccountService.normalizeEmail(email);
         var lang = locale == null || locale.isBlank() ? "zh-CN" : locale;
         var newPhone = Dtos.emptyToNull(phone);
-        var newDepartment = Dtos.emptyToNull(department);
         try {
             var added = tx.execute(status -> {
                 requireEmailFree(users, address, null);
                 var id = users.insertActive(companyId, address, displayName, lang, null, null);
+                var newDepartment = departments.resolve(companyId, department);
                 if (newPhone != null || newDepartment != null) {
                     users.updateProfile(id, newDepartment, newPhone);
                 }

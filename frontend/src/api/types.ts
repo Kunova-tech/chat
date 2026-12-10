@@ -19,8 +19,8 @@ export interface Me {
   avatarUrl: string | null
   /** 发送已读回执（默认开，老服务器没有这个字段就当开着）：关了别人看不到我读没读，我也看不到别人的 */
   shareReadReceipts?: boolean
-  /** 资料卡：部门由管理员填，电话自己填；没填是 null（老服务器没有这几个字段） */
-  department?: string | null
+  /** 资料卡：部门由管理员定，电话自己填；没填是 null（老服务器没有这几个字段） */
+  department?: Department | null
   phone?: string | null
   /** 还在用管理员发的临时密码：先换成自己的密码才能用别的功能（老服务器没有这个字段就当不用） */
   mustChangePassword?: boolean
@@ -29,8 +29,18 @@ export interface Me {
 }
 
 /** 资料卡上的两项（部门、电话），没填是 null；老服务器没有这几个字段 */
+/**
+ * 部门（ADR-0026）：每家公司在管理后台「部门」页自己维护，中文名、英文名至少有一个，没填的是 null。
+ * 显示时用 profile/details.ts 的 departmentLabel 按界面语言挑一个
+ */
+export interface Department {
+  id: string
+  nameZh: string | null
+  nameEn: string | null
+}
+
 export interface ProfileDetails {
-  department?: string | null
+  department?: Department | null
   phone?: string | null
 }
 
@@ -62,8 +72,8 @@ export interface Member {
   joinedAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
-  /** 资料卡上的部门（库里的英文名）；没填是 null，老服务器没有这个字段 */
-  department?: string | null
+  /** 资料卡上的部门（中英文名，ADR-0026）；没填是 null，老服务器没有这个字段 */
+  department?: Department | null
 }
 
 export type ConversationType = 'channel' | 'group' | 'dm'

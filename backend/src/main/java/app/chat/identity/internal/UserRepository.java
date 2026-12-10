@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.Department;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -19,7 +20,9 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, share_read_receipts, department, phone, platform_admin
+        avatar_key, share_read_receipts, department_id, phone, platform_admin,
+        (SELECT d.name_zh FROM departments d WHERE d.id = users.department_id) AS department_zh,
+        (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en
         """;
 
     /** 和 :viewer 同一家公司、现在能用的账号（有密码、没停用、公司没停用）。:viewer 自己能不能用不管。 */
@@ -313,7 +316,7 @@ class UserRepository {
     void markDeleted(UUID id, String displayName) {
         jdbc.sql("""
                 UPDATE users SET status = 'deleted', email = :email, display_name = :name, password_hash = NULL,
-                    company_role = NULL, platform_admin = false, avatar_key = NULL, department = NULL, job_title = NULL, phone = NULL,
+                    company_role = NULL, platform_admin = false, avatar_key = NULL, department = NULL, department_id = NULL, job_title = NULL, phone = NULL,
                     updated_at = now()
                 WHERE id = :id
                 """)
@@ -439,13 +442,13 @@ class UserRepository {
     }
 
     /** 管理员改资料卡上的部门、电话（null 是清空）。 */
-    void updateProfile(UUID id, String department, String phone) {
+    void updateProfile(UUID id, UUID departmentId, String phone) {
         jdbc.sql("""
-                UPDATE users SET department = :department, phone = :phone, updated_at = now()
+                UPDATE users SET department_id = :department, phone = :phone, updated_at = now()
                  WHERE id = :id
                 """)
             .param("id", id)
-            .param("department", department)
+            .param("department", departmentId)
             .param("phone", phone)
             .update();
     }
@@ -478,6 +481,11 @@ class UserRepository {
         return value == null ? null : value.toInstant();
     }
 
+    private static Department department(ResultSet rs) throws SQLException {
+        var id = rs.getObject("department_id", UUID.class);
+        return id == null ? null : new Department(id, rs.getString("department_zh"), rs.getString("department_en"));
+    }
+
     private static UserRow map(ResultSet rs, int row) throws SQLException {
         return new UserRow(
             rs.getObject("id", UUID.class),
@@ -497,7 +505,7 @@ class UserRepository {
             instant(rs, "created_at"),
             rs.getString("avatar_key"),
             rs.getBoolean("share_read_receipts"),
-            rs.getString("department"),
+            department(rs),
             rs.getString("phone"),
             rs.getBoolean("platform_admin"));
     }

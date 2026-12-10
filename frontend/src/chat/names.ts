@@ -5,7 +5,7 @@ import { useMe } from '../api/account'
 import { api } from '../api/client'
 import { useConversationList } from '../api/conversations'
 import { usePeople } from '../api/users'
-import type { Conversation, Member } from '../api/types'
+import type { Conversation, Department, Member } from '../api/types'
 
 /** 显示一个人要用的：名字、头像，还有是不是还在职（只有聊天里查得到；团队成员列表不带，当作在职） */
 export interface PersonInfo {
@@ -13,7 +13,7 @@ export interface PersonInfo {
   avatarUrl: string | null
   active?: boolean
   /** 部门（库里的英文名），消息上名字旁边的小标签用；不知道是 undefined */
-  department?: string | null
+  department?: Department | null
 }
 
 /** loaded：usePeopleMap 给的才有，false 是名单还在加载（这时查不到的人不一定是离开了）。自己 new 的 Map 没有，当作已加载 */

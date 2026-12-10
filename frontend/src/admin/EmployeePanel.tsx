@@ -10,6 +10,7 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
+import { departmentLabel } from '../profile/details'
 import { useDepartmentOptions } from './departments'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
@@ -46,14 +47,16 @@ export function EmployeePanel({
   /** 列表上的提示（链接已发、邮箱已改）：面板挡住了列表，在面板里也显示 */
   notice: { text: string; tone: 'ok' | 'error' } | null
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const active = e.status === 'active'
   // 超级管理员：别人不能在这里停用、删除、取消管理员、改他的邮箱（服务器也拒绝）；他自己改自己的邮箱可以
   const guarded = e.platformAdmin === true && !isMe
   const departments = useDepartmentOptions()
+  // 部门按界面语言显示名字，交给服务器的也是这个名字（服务器认中文名、英文名）
+  const currentDepartment = departmentLabel(e.department, i18n.language)
   const [form, setForm] = useState({
     displayName: e.displayName,
-    department: e.department ?? '',
+    department: currentDepartment,
     phone: e.phone ?? '',
   })
   const [saved, setSaved] = useState(false)
@@ -62,7 +65,7 @@ export function EmployeePanel({
     const name = form.displayName.trim()
     const profile = { department: form.department.trim(), phone: form.phone.trim() }
     if (name !== e.displayName) await renameEmployee(e.id, name)
-    if (profile.department !== (e.department ?? '') || profile.phone !== (e.phone ?? '')) {
+    if (profile.department !== currentDepartment || profile.phone !== (e.phone ?? '')) {
       await editEmployeeProfile(e.id, profile)
     }
   })
@@ -73,7 +76,7 @@ export function EmployeePanel({
   const phoneInvalid = !validPhone(form.phone.trim())
   const unchanged =
     form.displayName.trim() === e.displayName &&
-    form.department.trim() === (e.department ?? '') &&
+    form.department.trim() === currentDepartment &&
     form.phone.trim() === (e.phone ?? '')
 
   return (
@@ -108,9 +111,7 @@ export function EmployeePanel({
           <ComboField
             label={t('admin.employees.department')}
             value={form.department}
-            options={departments.options}
-            labelOf={departments.labelOf}
-            parse={departments.parse}
+            options={departments}
             maxLength={64}
             error={fieldError(save.error, 'department', t)}
             onChange={(department) => edit({ department })}

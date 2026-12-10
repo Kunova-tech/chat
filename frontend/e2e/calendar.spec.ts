@@ -31,7 +31,7 @@ test('calendar: a colleague is invited, accepts, and the organizer sees the answ
   await form.getByRole('button', { name: '发送邀请' }).click()
   await expect(form).toBeHidden()
   // 日历里和左边「今天」列表里各有一个
-  await expect(a.page.getByRole('button', { name: new RegExp(title) }).first()).toBeVisible()
+  await expect(a.page.locator('.cal-ev-open', { hasText: title })).toBeVisible()
 
   // 2. 乙的日历里有这个事件（没回复的邀请，虚线），打开详情点「参加」
   const b = await newDevice(browser)
@@ -48,7 +48,7 @@ test('calendar: a colleague is invited, accepts, and the organizer sees the answ
   await expect(details.getByRole('button', { name: '参加', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   // 3. 甲打开详情，乙那一行写着「参加」
-  await a.page.getByRole('button', { name: new RegExp(title) }).click()
+  await a.page.locator('.cal-ev-open', { hasText: title }).click()
   const organizerView = a.page.getByRole('dialog', { name: title })
   await expect(organizerView.locator('.cal-attendees li', { hasText: nameB })).toContainText('参加')
 })

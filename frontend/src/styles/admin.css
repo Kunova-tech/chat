@@ -124,6 +124,11 @@
   margin-bottom: 12px;
 }
 
+/* 部门页表格上面的说明：和表头隔开一点 */
+.departments-lead {
+  margin: 0 0 16px;
+}
+
 .admin-form {
   display: grid;
   gap: 14px;
@@ -1121,4 +1126,23 @@
 /* 标题下面一行「添加和管理 某公司 的员工和团队」：紧贴标题，和下面的数字卡片隔开 */
 .page-lead.admin-lead {
   margin: -8px 0 18px;
+}
+
+/* 部门表四列：中文名、英文名、人数、改名和删除（按钮靠右）；说明小字在搜索框右边 */
+@media (min-width: 761px) {
+  .departments-table.employees-table th:nth-child(1) { width: 34%; }
+  .departments-table.employees-table th:nth-child(2) { width: auto; }
+  .departments-table.employees-table th:nth-child(3) { width: 100px; }
+  .departments-table.employees-table th:nth-child(4) { width: 170px; }
+
+  .departments-table.employees-table td:last-child {
+    text-align: right;
+  }
+
+  .employee-toolbar .departments-lead {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    align-self: center;
+  }
 }

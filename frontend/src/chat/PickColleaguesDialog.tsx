@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CheckIcon } from '../ui/icons'
+import { departmentLabel } from '../profile/details'
 import { PeopleChipField } from './PeopleChipField'
 
 interface Props {
@@ -49,7 +50,7 @@ interface Props {
 export function PickColleaguesDialog(props: Props) {
   const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, footer, selectAll = false, ready = true, busy, error, onSubmit, onClose } =
     props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   // 选中的人记下整条资料：换了搜索词他不在列表里了，框里还能显示他
@@ -159,7 +160,9 @@ export function PickColleaguesDialog(props: Props) {
                 <span className="pick-lines" title={`${p.displayName} ${p.email}`}>
                   <span className="pick-line name-clip">
                     <span className="pick-name">{p.displayName}</span>
-                    {p.department && <span className="member-dept-tag">{p.department}</span>}
+                    {departmentLabel(p.department, i18n.language) && (
+                      <span className="member-dept-tag">{departmentLabel(p.department, i18n.language)}</span>
+                    )}
                   </span>
                   <span className="pick-meta name-clip">{p.email}</span>
                 </span>

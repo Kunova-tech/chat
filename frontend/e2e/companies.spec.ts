@@ -40,7 +40,7 @@ test('super admin opens a company, whose admin adds an employee and cannot find 
   await expect(boss.page.getByRole('heading', { name: '设置你自己的密码' })).toBeVisible({ timeout: 15_000 })
   await boss.page.getByLabel('新密码', { exact: true }).fill(PASSWORD)
   await boss.page.getByLabel('再输一次新密码').fill(PASSWORD)
-  await boss.page.getByRole('button', { name: '保存密码' }).click()
+  await boss.page.getByRole('button', { name: '保存并进入' }).click()
   await expect(boss.page.getByRole('heading', { name: '隐私说明更新了' })).toBeVisible({ timeout: 15_000 })
   await boss.page.getByRole('button', { name: '同意并继续' }).click()
   await expect(boss.page).toHaveURL(/\/chat/)
@@ -52,7 +52,7 @@ test('super admin opens a company, whose admin adds an employee and cannot find 
   const staffName = `新公司员工 ${Date.now()}`
   const staffEmail = uniqueEmail('e2e')
   await boss.page.getByRole('link', { name: '管理', exact: true }).click()
-  await expect(boss.page.getByText(`添加和管理 ${companyName} 的员工和团队。`)).toBeVisible()
+  await expect(boss.page.getByText(`添加和管理 ${companyName} 的员工、部门和团队。`)).toBeVisible()
   await boss.page.getByRole('button', { name: '添加员工' }).click()
   const add = boss.page.getByRole('dialog')
   await add.getByLabel('显示名称').fill(staffName)

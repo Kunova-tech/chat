@@ -1,31 +1,27 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useEmployees, type Employee } from '../api/admin'
-import { departmentFromLabel, departmentLabel } from '../profile/details'
+import { useDepartments } from '../api/admin'
+import type { Department } from '../api/types'
+import { departmentLabel } from '../profile/details'
 
 /**
- * 部门下拉里的选项：现有员工用过的部门。去掉前后空格、空的不要，大小写不同的算一个（留最先出现的写法），
- * 再按界面上显示的名字排序（中文界面按中文名）。没有单独的「部门」表，新部门在某个员工身上填了以后，下次就出现在这里
+ * 部门下拉里的选项：「部门」页里的部门，按界面语言显示一个名字（中文界面中文名、英文界面英文名，缺了用另一个），
+ * 按显示的名字排序、去掉重复的。交给服务器的也是这个名字，服务器按中文名或英文名找到部门（ADR-0026）；
+ * 打一个列表里没有的名字，服务器新建一个部门，另一种语言的名字之后在「部门」页补
  */
-export function departmentOptions(employees: Employee[] | undefined, language = 'en'): string[] {
+export function departmentOptions(departments: Department[] | undefined, language = 'en'): string[] {
   const seen = new Map<string, string>()
-  for (const e of employees ?? []) {
-    const name = e.department?.trim()
+  for (const d of departments ?? []) {
+    const name = departmentLabel(d, language)
     if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name)
   }
-  const label = (name: string) => departmentLabel(name, language)
-  return [...seen.values()].sort((a, b) => label(a).localeCompare(label(b), language))
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, language))
 }
 
-/** 员工列表（管理后台本来就在拉）里出来的部门选项，加上给下拉用的显示名和反过来的换算 */
-export function useDepartmentOptions() {
+/** 管理后台用的部门选项（跟着界面语言变） */
+export function useDepartmentOptions(): string[] {
   const { i18n } = useTranslation()
   const language = i18n.language
-  const employees = useEmployees().data
-  const options = useMemo(() => departmentOptions(employees, language), [employees, language])
-  return {
-    options,
-    labelOf: (name: string) => departmentLabel(name, language),
-    parse: (text: string) => departmentFromLabel(text, language),
-  }
+  const departments = useDepartments().data
+  return useMemo(() => departmentOptions(departments, language), [departments, language])
 }

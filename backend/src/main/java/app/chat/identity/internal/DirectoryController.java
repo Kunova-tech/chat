@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.Department;
 import app.chat.identity.UserDirectory;
 import app.chat.shared.security.CurrentUser;
 import java.util.List;
@@ -17,7 +18,7 @@ class DirectoryController {
     static final int MAX_LIMIT = 50;
 
     /** active 总是 true（这里只给在职的），和按 id 查人（conversation 模块的 PeopleController）的结果同一种样子 */
-    record Colleague(UUID id, String displayName, String email, String avatarUrl, boolean active, String department,
+    record Colleague(UUID id, String displayName, String email, String avatarUrl, boolean active, Department department,
                      String phone) {
     }
 

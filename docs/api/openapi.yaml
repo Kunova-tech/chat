@@ -385,6 +385,103 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/admin/departments:
+    get:
+      tags: [admin]
+      summary: 本公司的部门（ADR-0026），带人数（能用的和停用的员工），按中文名（没有就英文名）排
+      responses:
+        "200":
+          description: 部门列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DepartmentRow" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/AdminNotFound" }
+    post:
+      tags: [admin]
+      summary: 新建部门
+      description: 中文名、英文名先去掉前后空格，空的当没填，至少要有一个。同一家公司里中文名、英文名各自不能重复（大小写不同算一样）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DepartmentRequest" }
+      responses:
+        "201":
+          description: 建好的部门
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepartmentRow" }
+        "400":
+          description: "validation_failed（太长、有控制字符）或 department_name_required（两个名字都没填）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/AdminNotFound" }
+        "409":
+          description: department_name_taken：本公司已经有部门用了这个中文名或英文名
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/admin/departments/{departmentId}:
+    parameters:
+      - name: departmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [admin]
+      summary: 改部门的中文名、英文名
+      description: |
+        规则同新建。部门里的人的资料马上变：给每个人推 me.updated（本人的设备）和 user.updated（在线的同事），docs/events.md。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DepartmentRequest" }
+      responses:
+        "200":
+          description: 改好的部门
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepartmentRow" }
+        "400":
+          description: "validation_failed 或 department_name_required"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found：没有这个部门（或是别家公司的，或 id 格式不对）；不是公司管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: department_name_taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [admin]
+      summary: 删除部门（里面没人了才能删）
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found；不是公司管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: department_in_use：部门里还有能用或停用的员工，先把他们换到别的部门
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/auth/logout:
     post:
       tags: [auth]
@@ -3166,9 +3263,29 @@ components:
         phone: { $ref: "#/components/schemas/Phone" }
 
     Department:
-      type: [string, "null"]
-      maxLength: 64
-      description: 部门（管理员填），没填时为 null
+      type: [object, "null"]
+      description: |
+        部门（ADR-0026），没在任何部门时为 null。每家公司在管理后台「部门」页维护，中文名、英文名至少有一个，没填的是 null。
+        页面按界面语言显示：中文界面用中文名，英文界面用英文名，缺的那个用另一个顶上。
+      required: [id, nameZh, nameEn]
+      properties:
+        id: { type: string, format: uuid }
+        nameZh: { type: [string, "null"], maxLength: 64 }
+        nameEn: { type: [string, "null"], maxLength: 64 }
+    DepartmentRow:
+      description: 管理后台「部门」页的一行
+      allOf:
+        - $ref: "#/components/schemas/Department"
+        - type: object
+          required: [memberCount]
+          properties:
+            memberCount: { type: integer, description: 部门里能用的和停用的员工人数 }
+    DepartmentRequest:
+      type: object
+      description: 中文名、英文名，各自去掉前后空格、最多 64 字、不能有控制字符；空的当没填，至少要有一个
+      properties:
+        nameZh: { type: [string, "null"], maxLength: 64 }
+        nameEn: { type: [string, "null"], maxLength: 64 }
     Phone:
       type: [string, "null"]
       maxLength: 32
@@ -3177,7 +3294,10 @@ components:
 
     ProfileRequest:
       type: object
-      description: 管理员改资料卡。不填或空白是清空；部门不能有控制字符。职位已经去掉了，旧前端交上来的 jobTitle 不管
+      description: |
+        管理员改资料卡。不填或空白是清空；部门不能有控制字符。职位已经去掉了，旧前端交上来的 jobTitle 不管。
+        department 是部门的名字（中文名或英文名都行，大小写不算）：本公司有这个名字的部门就放进去，没有就新建一个部门
+        （名字里有中文字的当中文名，否则当英文名；另一个名字之后在「部门」页补）
       properties:
         department: { type: [string, "null"], maxLength: 64 }
         phone: { type: [string, "null"], maxLength: 32, pattern: '^[0-9 +()\-]*$' }
@@ -3229,7 +3349,7 @@ components:
           maxLength: 32
           pattern: '^[0-9 +()\-]*$'
           description: 电话，可以不填；先去掉前后空格，规则同自己改
-        department: { type: string, maxLength: 64, description: 部门，可以不填；先去掉前后空格，不能有控制字符 }
+        department: { type: string, maxLength: 64, description: 部门的名字（中文名或英文名），可以不填；没有这个部门就新建，规则同 ProfileRequest }
 
     ChangeEmailRequest:
       type: object
@@ -3457,7 +3577,9 @@ components:
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
-        department: { type: [string, "null"], description: 资料卡上的部门（库里的英文名），没填是 null；频道消息上名字旁边的小标签用它 }
+        department:
+          description: 部门（中英文名，ADR-0026），没填是 null；频道消息上名字旁边的小标签按界面语言挑一个显示
+          oneOf: [{ $ref: "#/components/schemas/Department" }, { type: "null" }]
 
     Conversation:
       type: object

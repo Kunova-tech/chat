@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
-import type { Employee } from '../api/admin'
+import type { DepartmentRow, Employee } from '../api/admin'
 import i18n from '../i18n'
 import { renderAt } from '../test/render'
 
@@ -34,7 +34,17 @@ const employee = (patch: Partial<Employee> = {}): Employee => ({
 interface Backend {
   me?: Me
   employees?: Employee[]
+  departments?: DepartmentRow[]
 }
+
+let deptSeq = 0
+/** 一个部门（中文名、英文名，没有的写 null） */
+const dept = (nameZh: string | null, nameEn: string | null = null, memberCount = 0): DepartmentRow => ({
+  id: `d${++deptSeq}`,
+  nameZh,
+  nameEn,
+  memberCount,
+})
 
 /** 假后端 */
 function backend(opts: Backend = {}) {
@@ -44,6 +54,7 @@ function backend(opts: Backend = {}) {
     if (url === '/api/teams') return { status: 200, body: [] }
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/admin/employees') return { status: 200, body: opts.employees ?? [] }
+    if (url === '/api/admin/departments' && method === 'GET') return { status: 200, body: opts.departments ?? [] }
     if (url.match(/^\/api\/admin\/employees\/[^/]+\/(disable|enable)$/) && method === 'POST') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -210,12 +221,13 @@ describe('admin console', () => {
   })
 
   it('edit profile: name, department and phone save together (no job title)', async () => {
-    let saved = employee({ department: '财务部', phone: null })
+    let saved = employee({ department: dept('财务部', 'Finance'), phone: null })
     const base = backend({ employees: [saved] })
     const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
       if (url === '/api/admin/employees') return { status: 200, body: [saved] }
       if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
-        saved = { ...saved, ...JSON.parse(init.body as string) }
+        const body = JSON.parse(init.body as string)
+        saved = { ...saved, phone: body.phone, department: dept(body.department) }
         return { status: 200, body: saved }
       }
       if (url.endsWith('/employees/u2') && init?.method === 'PATCH') {
@@ -365,21 +377,79 @@ describe('admin console', () => {
     expect(inputs).toEqual(order)
   })
 
+  describe('departments page', () => {
+    it('lists both names and the head count, and only empty departments can be deleted', async () => {
+      const used = dept('财务部', 'Finance', 3)
+      const empty = dept(null, 'Logistics', 0)
+      renderAt('/admin?tab=departments', backend({ departments: [used, empty] }))
+
+      expect(await screen.findByRole('tab', { name: '部门', selected: true })).toBeInTheDocument()
+      const usedRow = (await screen.findByText('财务部')).closest('tr')!
+      expect(within(usedRow).getByText('Finance')).toBeInTheDocument()
+      expect(within(usedRow).getByText('3')).toBeInTheDocument()
+      expect(within(usedRow).getByRole('button', { name: '删除' })).toBeDisabled()
+      const emptyRow = screen.getByText('Logistics').closest('tr')!
+      expect(within(emptyRow).getByText('未填')).toBeInTheDocument()
+      expect(within(emptyRow).getByRole('button', { name: '删除' })).toBeEnabled()
+    })
+
+    it('creates a department with both names', async () => {
+      const base = backend({ departments: [] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url === '/api/admin/departments' && init?.method === 'POST') return { status: 201, body: dept('采购部', 'Purchasing') }
+        return base(url, init)
+      })
+      expect(await screen.findByText('还没有部门')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: '新建部门' }))
+      const dialog = (await screen.findByRole('heading', { name: '新建部门', hidden: true })).closest('dialog')!
+      const submit = within(dialog).getByRole('button', { name: '保存', hidden: true })
+      expect(submit).toBeDisabled()
+      fireEvent.change(within(dialog).getByLabelText('中文名'), { target: { value: ' 采购部 ' } })
+      fireEvent.change(within(dialog).getByLabelText('英文名'), { target: { value: 'Purchasing' } })
+      fireEvent.click(submit)
+
+      const created = () => fetchMock.mock.calls.filter(([url, init]) => url === '/api/admin/departments' && (init as RequestInit)?.method === 'POST')
+      await waitFor(() => expect(created()).toHaveLength(1))
+      expect(bodyOf(created()[0])).toEqual({ nameZh: '采购部', nameEn: 'Purchasing' })
+    })
+
+    it('renames a department', async () => {
+      const finance = dept('财务部', null, 2)
+      const base = backend({ departments: [finance] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url === `/api/admin/departments/${finance.id}` && init?.method === 'PUT') {
+          return { status: 200, body: { ...finance, nameEn: 'Finance' } }
+        }
+        return base(url, init)
+      })
+      const row = (await screen.findByText('财务部')).closest('tr')!
+      fireEvent.click(within(row).getByRole('button', { name: '修改' }))
+      const dialog = (await screen.findByRole('heading', { name: '修改 财务部', hidden: true })).closest('dialog')!
+      expect(within(dialog).getByLabelText('中文名')).toHaveValue('财务部')
+      fireEvent.change(within(dialog).getByLabelText('英文名'), { target: { value: 'Finance' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: '保存', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}`)).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}`)[0])).toEqual({ nameZh: '财务部', nameEn: 'Finance' })
+    })
+  })
+
   describe('department picker', () => {
+    const sales = dept(null, 'Sales', 1)
+    const finance = dept(null, 'Finance', 2)
+    const engineering = dept(null, 'Engineering', 1)
     const staff = [
-      employee({ id: 'u2', displayName: 'Chen Chen', department: 'Sales' }),
-      employee({ id: 'u3', displayName: 'Wang Fang', email: 'wang@example.com', department: ' Finance ' }),
-      employee({ id: 'u4', displayName: 'Li Si', email: 'li@example.com', department: 'finance' }),
-      employee({ id: 'u5', displayName: 'Zhao Wu', email: 'zhao@example.com', department: '   ' }),
+      employee({ id: 'u2', displayName: 'Chen Chen', department: sales }),
+      employee({ id: 'u3', displayName: 'Wang Fang', email: 'wang@example.com', department: finance }),
+      employee({ id: 'u4', displayName: 'Li Si', email: 'li@example.com', department: finance }),
       employee({ id: 'u6', displayName: 'Qian Liu', email: 'qian@example.com', department: null }),
-      employee({ id: 'u7', displayName: 'Sun Qi', email: 'sun@example.com', department: 'Engineering' }),
+      employee({ id: 'u7', displayName: 'Sun Qi', email: 'sun@example.com', department: engineering }),
     ]
     const optionNames = (root: HTMLElement) =>
       within(root).queryAllByRole('option', { hidden: true }).map((o) => o.textContent)
 
-    async function openAddDialog() {
+    async function openAddDialog(departments = [sales, finance, engineering]) {
       const created = employee({ id: 'u9', displayName: 'New Hire', email: 'new@example.com', passwordSet: false })
-      const base = backend({ employees: staff })
+      const base = backend({ employees: staff, departments })
       const view = renderAt('/admin?tab=employees', (url, init) => {
         if (url === '/api/admin/employees' && init?.method === 'POST') {
           return { status: 201, body: { employee: created, mailSent: true } }
@@ -391,10 +461,15 @@ describe('admin console', () => {
       const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
       fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
       fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
+      // 等部门列表到了（点开看到选项再关上），后面的测试从关着的下拉开始
+      const department = within(dialog).getByLabelText('部门')
+      fireEvent.click(department)
+      await within(dialog).findAllByRole('option', { hidden: true })
+      fireEvent.blur(department)
       return { ...view, dialog }
     }
 
-    it('suggests the departments existing employees already use', async () => {
+    it('offers the departments from the Departments page', async () => {
       const { dialog } = await openAddDialog()
       const department = within(dialog).getByLabelText('部门')
       expect(department).toHaveAttribute('role', 'combobox')
@@ -402,8 +477,7 @@ describe('admin console', () => {
 
       fireEvent.click(department)
       expect(department).toHaveAttribute('aria-expanded', 'true')
-      // 去掉空的、去掉空格、大小写不同的算一个（留先出现的写法）、排好序
-      expect(optionNames(dialog)).toEqual(['Engineering', 'Finance', 'Sales'])
+      await waitFor(() => expect(optionNames(dialog)).toEqual(['Engineering', 'Finance', 'Sales']))
     })
 
     it('picking a suggestion fills the field and is sent', async () => {
@@ -411,7 +485,7 @@ describe('admin console', () => {
       const department = within(dialog).getByLabelText('部门')
 
       fireEvent.click(department)
-      fireEvent.click(within(dialog).getByRole('option', { name: 'Finance', hidden: true }))
+      fireEvent.click(await within(dialog).findByRole('option', { name: 'Finance', hidden: true }))
 
       expect(department).toHaveValue('Finance')
       expect(within(dialog).queryByRole('listbox', { hidden: true })).not.toBeInTheDocument()
@@ -420,47 +494,33 @@ describe('admin console', () => {
       expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'Finance' })
     })
 
-    it('in Chinese, known departments show their Chinese name but the English name is what gets saved', async () => {
-      const base = backend({
-        employees: [employee({ department: 'TECHNOLOGY DEPARTMENT' }), employee({ id: 'u3', department: 'ACCOUNT & FINANCE DEPARTMENT' })],
-      })
-      const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
-        if (url === '/api/admin/employees' && init?.method === 'POST') {
-          return { status: 201, body: { employee: employee({ id: 'u9' }), mailSent: true } }
-        }
-        return base(url, init)
-      })
-      // 员工列表里也显示中文
-      expect(await screen.findByText('技术部', { selector: '.member-dept-tag' })).toBeInTheDocument()
-      fireEvent.click(await screen.findByRole('button', { name: '添加员工' }))
-      const dialog = (await screen.findByText('添加一位员工')).closest('dialog')!
-      fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'New Hire' } })
-      fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'new@example.com' } })
+    it('in Chinese only Chinese names show; a department without one shows the name it has', async () => {
+      const tech = dept('技术部', 'TECHNOLOGY DEPARTMENT')
+      const { dialog, fetchMock } = await openAddDialog([tech, dept('财务部', 'ACCOUNT & FINANCE DEPARTMENT'), dept(null, 'Logistics')])
       const department = within(dialog).getByLabelText('部门')
 
-      // 下拉里是中文，英文小字在下面；按中文排序
       fireEvent.click(department)
-      const options = within(dialog).getAllByRole('option', { hidden: true })
-      expect(options.map((o) => o.querySelector('.select-menu-label')?.textContent)).toEqual(['财务部', '技术部'])
-      expect(options[1]).toHaveTextContent('TECHNOLOGY DEPARTMENT')
+      await waitFor(() => expect(optionNames(dialog)).toEqual(['财务部', '技术部', 'Logistics']))
+      // 中文名下面没有英文小字
+      expect(dialog.querySelector('.select-menu-hint')).toBeNull()
+      expect(within(dialog).queryByText(/DEPARTMENT/)).not.toBeInTheDocument()
 
-      // 选了以后输入框写中文，交上去的是英文
-      fireEvent.click(options[1])
+      fireEvent.click(within(dialog).getByRole('option', { name: '技术部', hidden: true }))
       expect(department).toHaveValue('技术部')
       fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
       await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
-      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'TECHNOLOGY DEPARTMENT' })
+      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: '技术部' })
     })
 
-    it('typing a Chinese department name saves the English one, and English still finds it', async () => {
-      const { dialog, fetchMock } = await openAddDialog()
-      const department = within(dialog).getByLabelText('部门')
-
-      fireEvent.change(department, { target: { value: '财务部' } })
-      expect(department).toHaveValue('财务部')
-      fireEvent.click(within(dialog).getByRole('button', { name: '添加', hidden: true }))
-      await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
-      expect(bodyOf(posts(fetchMock)[0])).toMatchObject({ department: 'ACCOUNT & FINANCE DEPARTMENT' })
+    it('in English only English names show', async () => {
+      await i18n.changeLanguage('en')
+      const base = backend({ me: me({ locale: 'en' }), employees: staff, departments: [dept('技术部', 'Technology'), dept('采购部')] })
+      renderAt('/admin?tab=employees', base)
+      fireEvent.click(await screen.findByRole('button', { name: 'Add employee' }))
+      const dialog = (await screen.findByText('Add an employee')).closest('dialog')!
+      fireEvent.click(within(dialog).getByLabelText('Department'))
+      // 没有英文名的用中文名顶上
+      await waitFor(() => expect(optionNames(dialog)).toEqual(['Technology', '采购部']))
     })
 
     it('a new department can be typed, and typing filters the suggestions', async () => {
@@ -517,11 +577,11 @@ describe('admin console', () => {
 
     it('the manage panel offers the same suggestions and saves the pick', async () => {
       let saved = staff[0]
-      const base = backend({ employees: staff })
+      const base = backend({ employees: staff, departments: [sales, finance, engineering] })
       const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
         if (url === '/api/admin/employees') return { status: 200, body: [saved, ...staff.slice(1)] }
         if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
-          saved = { ...saved, ...JSON.parse(init.body as string) }
+          saved = { ...saved, department: engineering }
           return { status: 200, body: saved }
         }
         return base(url, init)
@@ -531,7 +591,7 @@ describe('admin console', () => {
       const department = within(panel).getByLabelText('部门')
       expect(department).toHaveValue('Sales')
       fireEvent.click(department)
-      expect(optionNames(panel)).toEqual(['Engineering', 'Finance', 'Sales'])
+      await waitFor(() => expect(optionNames(panel)).toEqual(['Engineering', 'Finance', 'Sales']))
       fireEvent.click(within(panel).getByRole('option', { name: 'Engineering', hidden: true }))
       expect(department).toHaveValue('Engineering')
       fireEvent.click(within(panel).getByRole('button', { name: '保存', hidden: true }))

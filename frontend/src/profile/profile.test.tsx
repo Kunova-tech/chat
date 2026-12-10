@@ -55,7 +55,7 @@ describe('profile page', () => {
   })
 
   it('shows the department read-only, and saves the phone', async () => {
-    const { fetchMock } = renderAt('/profile', backend(me({ department: '财务部', phone: null })))
+    const { fetchMock } = renderAt('/profile', backend(me({ department: { id: 'd1', nameZh: '财务部', nameEn: 'Finance' }, phone: null })))
 
     expect(await within(await screen.findByRole('main')).findByText('财务部')).toBeInTheDocument()
     expect(screen.getByText('部门由公司管理员填写')).toBeInTheDocument()

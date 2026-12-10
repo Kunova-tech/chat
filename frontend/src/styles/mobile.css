@@ -2146,3 +2146,63 @@
 .app-mobile .platform-table > tbody > tr:not(.platform-panel-row) {
   position: relative;
 }
+
+/* 页头：员工、部门、团队三个分页加按钮一行放不下，按钮只留 +（字给读屏念） */
+.app-mobile .admin-add {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.app-mobile .admin-add-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 部门页：说明小字在搜索框下面占一整行 */
+.app-mobile .employee-toolbar .departments-lead {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* 部门卡片：中文名一行，英文名在下面；人数在左下，「改名」「删除」在右下 */
+.app-mobile .departments-table.employees-table > tbody > tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.app-mobile .departments-table.employees-table td:first-child,
+.app-mobile .departments-table.employees-table td:nth-child(2) {
+  flex: 1 1 100%;
+}
+
+.app-mobile .departments-table.employees-table td:nth-child(2) {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.app-mobile .departments-table.employees-table td:nth-child(3) {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.app-mobile .departments-table.employees-table td[data-label]:nth-child(3)::before {
+  content: attr(data-label) ' ';
+  display: inline;
+}
+
+.app-mobile .departments-table.employees-table td.admin-actions {
+  margin-left: auto;
+}
+
+/* 三个分页（员工、部门、团队）挤一点，英文也放得下 */
+.app-mobile .admin-head .admin-tabs a {
+  padding-inline: 8px;
+  gap: 4px;
+}

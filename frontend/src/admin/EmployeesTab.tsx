@@ -11,6 +11,7 @@ import {
   setPlatformAdmin,
   setSuperadmin,
   useAdminAction,
+  useDepartments,
   useEmployees,
   type Employee,
 } from '../api/admin'
@@ -40,6 +41,8 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const employees = useEmployees()
+  // 先把部门列表拉好，打开「添加员工」时下拉里马上有选项
+  useDepartments()
   const [pending, setPending] = useState<Pending | null>(null)
   const [emailOf, setEmailOf] = useState<Employee | null>(null)
   const [managingId, setManagingId] = useState<string | null>(null)

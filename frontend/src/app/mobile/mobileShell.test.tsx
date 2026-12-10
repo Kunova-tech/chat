@@ -530,7 +530,7 @@ describe('teams tab', () => {
 describe('more tab', () => {
   it('moreTabGroupsForAdmins', async () => {
     stubViewport(true)
-    renderAt('/more', backend({ me: me({ role: 'superadmin', department: '市场部' }) }))
+    renderAt('/more', backend({ me: me({ role: 'superadmin', department: { id: 'd1', nameZh: '市场部', nameEn: 'Marketing' } }) }))
     const card = await screen.findByRole('link', { name: /Ana/ })
     expect(card).toHaveAttribute('href', '/settings/profile')
     expect(card).toHaveTextContent('市场部')

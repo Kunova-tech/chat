@@ -39,6 +39,7 @@ class PlatformService {
     private static final Logger log = LoggerFactory.getLogger(PlatformService.class);
 
     private final AdminAccess access;
+    private final DepartmentService departments;
     private final CompanyRepository companies;
     private final UserRepository users;
     private final TempPasswords tempPasswords;
@@ -50,10 +51,11 @@ class PlatformService {
     private final AvatarService avatars;
     private final ApplicationEventPublisher events;
 
-    PlatformService(AdminAccess access, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
+    PlatformService(AdminAccess access, DepartmentService departments, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
                     AccessRevoker revoker, AccountEmails emails, AdminActions actions, AdminMail mail,
                     TransactionTemplate tx, AvatarService avatars, ApplicationEventPublisher events) {
         this.access = access;
+        this.departments = departments;
         this.companies = companies;
         this.users = users;
         this.tempPasswords = tempPasswords;
@@ -339,7 +341,7 @@ class PlatformService {
         var lang = locale == null || locale.isBlank() ? "zh-CN" : locale;
         var id = users.insertActive(companyId, address, displayName, lang, null, "superadmin");
         var newPhone = Dtos.emptyToNull(phone);
-        var newDepartment = Dtos.emptyToNull(department);
+        var newDepartment = departments.resolve(companyId, department);
         if (newPhone != null || newDepartment != null) {
             users.updateProfile(id, newDepartment, newPhone);
         }
