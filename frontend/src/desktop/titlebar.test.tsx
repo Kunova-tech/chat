@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const conversation = (over: Record<string, unknown>) => ({
@@ -342,6 +342,17 @@ describe('desktop title bar', () => {
 
     await searchBox()
     expect(document.documentElement).toHaveClass('has-titlebar')
+  })
+
+  it('only a shell with see-through window buttons gets the see-through title bar', async () => {
+    await renderInDesktop('/t/123/members', newBridge())
+    await searchBox()
+    expect(document.documentElement).not.toHaveClass('has-clear-titlebar')
+    cleanup()
+
+    await renderInDesktop('/t/123/members', { ...newBridge(), titleBarClear: true })
+    await searchBox()
+    expect(document.documentElement).toHaveClass('has-clear-titlebar')
   })
 
   it('closes the list and empties the box when the team changes', async () => {

@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
+  /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
+  titleBarClear: true,
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
   setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
   /** 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台 */
