@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMatch } from 'react-router'
 import { useTopSearchHere } from '../app/topSearch'
+import { useRailInShell } from '../app/railCollapse'
+import { RailToggle } from '../app/RailMenu'
 import { LogoMark } from '../ui/Logo'
 import { desktop } from './bridge'
 import { TitleBarSearch } from './TitleBarSearch'
@@ -13,7 +15,7 @@ export const hasDesktopTitleBar = typeof desktop?.setTitleBarTheme === 'function
 const currentTheme = (): 'dark' | 'light' => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
 
 /**
- * 桌面版顶部的标题栏：左边标志，中间搜索框（只在聊天、团队和搜索页里有；搜所有聊天和频道），右边空出来给 Windows 画最小化、最大化、关闭。
+ * 桌面版顶部的标题栏：左边是收起竖栏的按钮（登录页这些地方是标志），中间搜索框（只在聊天、团队和搜索页里有；搜所有聊天和频道），右边空出来给 Windows 画最小化、最大化、关闭。
  * 整条可以拖动窗口、双击最大化；搜索框不行。深浅色变了告诉外壳，系统按钮跟着换颜色。
  */
 export function DesktopTitleBar() {
@@ -40,13 +42,21 @@ export function DesktopTitleBar() {
   // 搜索页也留着：桌面版的搜索页自己不画框，搜的词就在这个框里
   const onSearchPage = useMatch('/search') !== null
   const here = useTopSearchHere() || onSearchPage
+  const inShell = useRailInShell()
 
   return (
     <header className="titlebar" aria-label={t('app.name')}>
-      <span className="titlebar-brand" aria-hidden="true">
-        <LogoMark size={18} />
-        <span>{t('app.name')}</span>
-      </span>
+      {/* 进了电脑版外框，左上角是收起 / 展开竖栏的按钮（和 Teams 一样）；登录页这些地方还是标志 */}
+      {inShell ? (
+        <span className="titlebar-start">
+          <RailToggle className="titlebar-toggle" />
+        </span>
+      ) : (
+        <span className="titlebar-brand" aria-hidden="true">
+          <LogoMark size={18} />
+          <span>{t('app.name')}</span>
+        </span>
+      )}
       {here ? (
         <>
           <TitleBarSearch />

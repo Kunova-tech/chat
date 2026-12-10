@@ -138,25 +138,18 @@
 }
 
 /*
- * 竖栏收起来（和 Teams 一样）：图标那一列不要了，左上角只剩收起按钮。
- * 多出最上面一行放这个按钮（网页版有顶栏的页和顶栏同一行，按钮压在顶栏左边），列表和内容在下面一行，从窗口最左边开始
+ * 竖栏收起来（和 Teams 一样）：图标那一列不要了，左上角只剩收起按钮，按钮的位置和展开时一模一样，点了不跳。
+ * - 网页版有顶栏的页（聊天、团队）：按钮压在顶栏左边，列表和内容在顶栏下面，只往左移
+ * - 网页版没有顶栏的页（日历、动态、设置……）：内容不往下挪，按钮浮在左上角，中间一栏的大标题往右让出按钮的位置
+ * - 桌面版：按钮在标题栏左上角（desktop/DesktopTitleBar.tsx），这里什么都不画
  */
 .app.rail-collapsed {
   /* 绝对定位的按钮按这里算位置 */
   position: relative;
   grid-template-columns: 320px minmax(0, 1fr);
-  /* 最上面一行给按钮：桌面版竖栏顶上留 6px（6 + 44），网页版 14px（14 + 44）；网页版有顶栏的页这一行就是顶栏 */
-  grid-template-rows: 50px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   /* 列表（和日历的小月历）不贴着窗口左边 */
   padding-left: 10px;
-}
-
-.app.rail-collapsed.no-topbar {
-  grid-template-rows: 58px minmax(0, 1fr);
-}
-
-.app.rail-collapsed.has-topbar {
-  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .app.rail-collapsed.app-no-team {
@@ -164,39 +157,56 @@
 }
 
 .app.rail-collapsed > * {
+  grid-row: 1;
+}
+
+.app.rail-collapsed.has-topbar {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app.rail-collapsed.has-topbar > * {
   grid-row: 2;
 }
 
+/* 顶栏铺满整行，左边让出按钮的位置；左右留一样多，搜索框还在正中间 */
+.app.rail-collapsed.has-topbar > .titlebar {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  padding-left: calc(18px + var(--rail-w));
+  padding-right: calc(18px + var(--rail-w));
+}
+
 /*
- * 按钮钉在和展开时一模一样的位置（离左边 8px，离顶上和竖栏一样），点了不跳；不占格子，不撑高第一行。
+ * 按钮钉在离左边 8px、离顶上 14px（和展开时竖栏里一样）；不占格子（放进格子的话位置从那一格算，不是从整个外框算）。
  * 顶栏是 z-index 30（搜索下拉要盖住页面），按钮压在它上面才点得到
  */
 .app.rail-collapsed > .rail {
   position: absolute;
-  /* 不放进格子：放进格子的话位置从那一格算，不是从整个外框算 */
   grid-row: auto;
   grid-column: auto;
   top: 0;
   left: 0;
   z-index: 31;
-  padding: 6px 8px 0;
-}
-
-.app.rail-collapsed.has-topbar > .rail,
-.app.rail-collapsed.no-topbar > .rail {
-  padding-top: 14px;
+  padding: 14px 8px 0;
 }
 
 .app.rail-collapsed > .rail .rail-toggle {
   margin-bottom: 0;
 }
 
-/* 顶栏铺满整行，左边让出按钮的位置；左右留一样多，搜索框还在正中间 */
-.app.rail-collapsed > .titlebar {
-  grid-row: 1;
-  grid-column: 1 / -1;
-  padding-left: calc(18px + var(--rail-w));
-  padding-right: calc(18px + var(--rail-w));
+/* 没有顶栏的页：中间一栏（日历是小月历那一栏）的大标题往右让出按钮 */
+.app.rail-collapsed.no-topbar :is(.sidebar, .cal-side) .sidebar-heading {
+  padding-left: calc(var(--rail-w) - 4px);
+}
+
+/* 没有中间一栏的页（管理、公司、搜索……）：没有标题可以让，整块内容从按钮右边开始 */
+.app.rail-collapsed.no-topbar.rail-no-heading {
+  padding-left: var(--rail-w);
+}
+
+/* 桌面版：竖栏里只剩「新聊天」的框（打开时浮在最上层），不占位置 */
+.app.rail-collapsed.desktop-titlebar > .rail {
+  display: contents;
 }
 
 .rail-tile:hover {

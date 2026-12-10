@@ -16,9 +16,9 @@ import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, SidebarToggleIcon, UsersIcon } from '../ui/icons'
-import { readStored, writeStored } from '../lib/storage'
-import { RailMe, RailSignOut } from './RailMenu'
+import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { setRailInShell, useRailCollapsed } from './railCollapse'
+import { RailMe, RailSignOut, RailToggle } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -85,11 +85,13 @@ export function AppShell() {
   }, [navigate, mobile, topSearch, onSearchPage])
 
   // 左上角的按钮收起 / 展开最左边的竖栏（和 Teams 一样）：收起后只剩这个按钮，图标那一列让出来给列表和内容，记在本机
-  const [railCollapsed, setRailCollapsed] = useState(() => readStored(RAIL_COLLAPSED_KEY) === '1')
-  const toggleRail = () => {
-    writeStored(RAIL_COLLAPSED_KEY, railCollapsed ? '0' : '1')
-    setRailCollapsed(!railCollapsed)
-  }
+  // 桌面版按钮在标题栏左上角（替换标志），告诉标题栏现在在电脑版外框里
+  const railCollapsed = useRailCollapsed()
+  useEffect(() => {
+    if (mobile) return
+    setRailInShell(true)
+    return () => setRailInShell(false)
+  }, [mobile])
   const hasSidebar = inActivity || inChats || inTeams || inSettings
   const webTopBar = !hasDesktopTitleBar && topSearch
   return (
@@ -102,7 +104,7 @@ export function AppShell() {
         <div
           className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}${
             railCollapsed ? ' rail-collapsed' : ''
-          }`}
+          }${hasDesktopTitleBar ? ' desktop-titlebar' : ''}${!hasSidebar && !inCalendar ? ' rail-no-heading' : ''}`}
         >
           {webTopBar && <TopBar />}
           <Rail
@@ -112,7 +114,6 @@ export function AppShell() {
             inTeams={inTeams}
             inCalendar={inCalendar}
             collapsed={railCollapsed}
-            onToggle={toggleRail}
           />
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
@@ -136,7 +137,6 @@ export function AppShell() {
   )
 }
 
-const RAIL_COLLAPSED_KEY = 'chat.railCollapsed'
 
 interface RailApp {
   key: string
@@ -154,7 +154,6 @@ function Rail({
   inTeams,
   inCalendar,
   collapsed,
-  onToggle,
 }: {
   teams: Team[]
   inActivity: boolean
@@ -163,7 +162,6 @@ function Rail({
   inCalendar: boolean
   /** 竖栏收起来了：只画最上面的按钮 */
   collapsed: boolean
-  onToggle: () => void
 }) {
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
@@ -210,17 +208,8 @@ function Rail({
     <nav className="rail" aria-label={t('teams.rail')}>
       {/* 「新聊天」按钮在聊天列表标题旁边（发 NEW_CHAT_EVENT），框放在这里，哪一页都能打开 */}
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
-      {/* 最上面：收起 / 展开竖栏自己。收起后只剩这个按钮，在左上角 */}
-      <button
-        type="button"
-        className="rail-tile rail-toggle"
-        title={collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')}
-        aria-label={collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')}
-        aria-expanded={!collapsed}
-        onClick={onToggle}
-      >
-        <SidebarToggleIcon />
-      </button>
+      {/* 最上面：收起 / 展开竖栏自己。收起后只剩这个按钮，在左上角。桌面版这个按钮在标题栏里，这里不画 */}
+      {!hasDesktopTitleBar && <RailToggle className="rail-tile rail-toggle" />}
       {!collapsed && (
         <>
           <RailApps apps={apps} />

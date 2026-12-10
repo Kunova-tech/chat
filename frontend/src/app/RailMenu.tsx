@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { Link, useMatch, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../api/account'
 import { Avatar } from '../ui/Avatar'
-import { LogOutIcon } from '../ui/icons'
+import { LogOutIcon, SidebarToggleIcon } from '../ui/icons'
+import { toggleRail, useRailCollapsed } from './railCollapse'
 
 /**
  * 电脑版左边栏最下面的头像：点了直接进「设置」（左边一栏目录：个人资料、通知、外观……）。
@@ -23,6 +24,20 @@ export function RailMe() {
     >
       <Avatar name={me.displayName} seed={me.id} size={36} src={me.avatarUrl} />
     </Link>
+  )
+}
+
+/**
+ * 收起 / 展开最左边竖栏的按钮（和 Teams 一样）。网页版在竖栏最上面，桌面版在标题栏左上角（替换标志）
+ */
+export function RailToggle({ className }: { className: string }) {
+  const { t } = useTranslation()
+  const collapsed = useRailCollapsed()
+  const label = collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')
+  return (
+    <button type="button" className={className} title={label} aria-label={label} aria-expanded={!collapsed} onClick={toggleRail}>
+      <SidebarToggleIcon />
+    </button>
   )
 }
 

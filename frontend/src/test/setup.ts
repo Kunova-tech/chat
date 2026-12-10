@@ -18,3 +18,10 @@ if (typeof window.matchMedia !== 'function') {
 
 // vitest 没开 globals，Testing Library 不会自动清理，这里手动清
 afterEach(() => cleanup())
+
+// 竖栏收起没有是整个模块共用的值：每个测试后回到展开，不影响下一个测试
+afterEach(async () => {
+  localStorage.removeItem('chat.railCollapsed')
+  const { resetRailForTests } = await import('../app/railCollapse')
+  resetRailForTests()
+})

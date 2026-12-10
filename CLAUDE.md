@@ -25,7 +25,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、settings、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  设置 `/settings/profile`、`/settings/notifications`、`/settings/appearance`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点竖栏最下面自己的头像进来，中间一栏是目录 `settings/SettingsSidebar.tsx`：个人资料、通知（带免打扰）、外观（主题、语言、字号，`settings/AppearanceSettings.tsx`）、关于（版本和下载 Windows 版）；退出登录只在竖栏最下面（头像上面），设置里不再放第二个；竖栏顺序 聊天、团队、日历、动态，管理员多「管理」（`/admin`，分页员工、部门、团队），超级管理员再多「公司」，两个都是单独的页、不在设置里；顶栏只有中间的搜索框（Ctrl K，网页版没有标志，桌面版标题栏保留标志）；「新聊天」是聊天列表标题旁的笔；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
+  设置 `/settings/profile`、`/settings/notifications`、`/settings/appearance`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点竖栏最下面自己的头像进来，中间一栏是目录 `settings/SettingsSidebar.tsx`：个人资料、通知（带免打扰）、外观（主题、语言、字号，`settings/AppearanceSettings.tsx`）、关于（版本和下载 Windows 版）；退出登录只在竖栏最下面（头像上面），设置里不再放第二个；竖栏顺序 聊天、团队、日历、动态，管理员多「管理」（`/admin`，分页员工、部门、团队），超级管理员再多「公司」，两个都是单独的页、不在设置里；顶栏只有中间的搜索框（Ctrl K，网页版没有标志；左上角是收起竖栏的按钮，网页版在竖栏最上面，桌面版在标题栏里替换了标志，状态在 `app/railCollapse.ts`）；「新聊天」是聊天列表标题旁的笔；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。

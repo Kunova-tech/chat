@@ -39,6 +39,37 @@
   color: var(--mist);
 }
 
+/* 收起 / 展开竖栏（app/RailMenu.tsx 的 RailToggle）：32px 的方块，图标和下面竖栏的图标对齐（中心都离左边 30px） */
+.titlebar-start {
+  display: flex;
+  align-items: center;
+}
+
+.titlebar-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--slate);
+  cursor: pointer;
+  -webkit-app-region: no-drag; /* 按钮要能点，不能拖窗口 */
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.titlebar-toggle:hover {
+  color: var(--mist);
+  background: var(--hover);
+}
+
+.titlebar-toggle:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+
 .titlebar-search {
   grid-column: 2;
   position: relative;
