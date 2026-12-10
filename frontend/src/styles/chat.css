@@ -714,6 +714,12 @@
   border-radius: var(--r-bubble);
 }
 
+/* 正文里的网址 */
+.msg-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* 紫色气泡里的链接、@ 用白字加下划线，不然紫字压在紫底上看不见（文件卡片自己有底色，不算） */
 .msg.is-mine .msg-body a:not(.attachment-file) {
   color: inherit;

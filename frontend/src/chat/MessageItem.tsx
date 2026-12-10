@@ -25,6 +25,7 @@ import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { ReactionTags } from './ReactionTags'
 import { EmojiText } from './EmojiImg'
+import { splitLinks } from './links'
 import { toggleReaction } from './sync'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
@@ -183,9 +184,25 @@ function ForwardedFrom({ senderId, members, meId }: { senderId: string; members:
   return <span className="msg-forwarded">{t('chat.forwardedFrom', { name })}</span>
 }
 
-/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens）；表情换成图片，所有设备一样 */
+/** 正文里的网址变成能点的链接，在新窗口打开（桌面版交给系统浏览器）；其余文字照常换表情图片 */
+function LinkedText({ text }: { text: string }) {
+  const parts = splitLinks(text)
+  if (parts.length === 1 && typeof parts[0] === 'string') return <EmojiText text={text} />
+  return parts.map((p, i) =>
+    typeof p === 'string' ? (
+      <EmojiText key={i} text={p} />
+    ) : (
+      // 点链接不要同时触发气泡的点按（手机上会弹出操作）
+      <a key={i} className="msg-link" href={p.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+        {p.url}
+      </a>
+    ),
+  )
+}
+
+/** 把正文里 @ 我的地方标出来（只有被 @ 的人看得到，见 mentionTokens）；网址能点；表情换成图片，所有设备一样 */
 export function MessageText({ body, tokens }: { body: string; tokens: Token[] }) {
-  if (tokens.length === 0) return <EmojiText text={body} />
+  if (tokens.length === 0) return <LinkedText text={body} />
   const sorted = [...tokens].sort((a, b) => b.text.length - a.text.length)
   const parts: ReactNode[] = []
   let i = 0
@@ -193,7 +210,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   while (i < body.length) {
     const hit = body[i] === '@' ? sorted.find((tk) => body.startsWith(tk.text, i)) : undefined
     if (hit) {
-      if (plain) parts.push(<EmojiText key={`t${i}`} text={plain} />)
+      if (plain) parts.push(<LinkedText key={`t${i}`} text={plain} />)
       plain = ''
       parts.push(
         <span key={i} className={`mention${hit.me ? ' is-me' : ''}`}>
@@ -206,7 +223,7 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
       i++
     }
   }
-  if (plain) parts.push(<EmojiText key="end" text={plain} />)
+  if (plain) parts.push(<LinkedText key="end" text={plain} />)
   return <>{parts}</>
 }
 
