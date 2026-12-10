@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import type { Conversation } from '../api/types'
@@ -51,5 +51,38 @@ describe('scheduling a meeting from the composer', () => {
 
     fireEvent.submit(eventForm)
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('the other person in the chat is already invited, so Send invites really invites them', async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      calls.push({ url, init })
+      const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+      if (url === '/api/chats') return json([{ ...conversation, name: null, pinned: false, unreadCount: 0, lastSeq: 1, lastReadSeq: 1 }])
+      if (url.startsWith('/api/users?ids=')) {
+        return json([
+          { id: 'u1', displayName: 'Ana', email: 'a@k.example', avatarUrl: null },
+          { id: 'u2', displayName: '王芳', email: 'w@k.example', avatarUrl: null },
+        ])
+      }
+      if (url === '/api/calendar/events' && init?.method === 'POST') return json({ eventId: 'e1' })
+      return json([])
+    })
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: '安排会议' }))
+    const invited = await screen.findByRole('list', { name: '已邀请的人' })
+    expect(within(invited).getByText('王芳')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '发送邀请' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('标题'), { target: { value: '对一下方案' } })
+    fireEvent.submit(document.querySelector('form.cal-form')!)
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar/events' && c.init?.method === 'POST')).toBe(true))
+    const body = JSON.parse(calls.find((c) => c.url === '/api/calendar/events' && c.init?.method === 'POST')!.init!.body as string)
+    expect(body.attendeeIds).toEqual(['u2'])
+    expect(body.conversationId).toBe('ce1')
   })
 })
