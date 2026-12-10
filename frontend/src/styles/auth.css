@@ -515,3 +515,14 @@
   background: var(--ok);
   color: #fff;
 }
+
+/* 手机登录页（2026-12 改版草图）：不要卡片框，表单直接放在背景上 */
+@media (max-width: 760px) {
+  .auth-panel {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

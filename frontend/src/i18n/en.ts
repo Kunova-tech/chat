@@ -280,6 +280,8 @@ export const en: Messages = {
     accept: 'Accept',
     decline: 'Decline',
     incoming: '{{name}} is calling',
+    invitesVideo: 'Video call for you',
+    invitesVoice: 'Voice call for you',
     incomingUnknown: 'Incoming call',
     busy: "You're on another call",
     join: 'Join',

@@ -1221,12 +1221,6 @@
   margin-top: 12px;
 }
 
-/* 资料卡四个按钮（关闭、建群聊、语音通话、发消息）时排成整齐的两行两列，「发消息」在右下角；三个以内还是一行 */
-.app-mobile .person-card-actions:has(> :nth-child(4)) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
 /* iPhone 的 Safari 一点字号小于 16px 的输入框就整页放大，打完字也不缩回去：手机宽度下输入框至少 16px。
    各处输入框的字号由很多条样式各自定（15px、13.5px），这里统一兜底，所以用 !important。
    弹窗（<dialog>）不在 .app-mobile 里面，所以按宽度判断，不挂在外框的类名上 */
@@ -1702,4 +1696,24 @@
 
 .more-me-name {
   font-size: var(--text-lg);
+}
+
+/* 手机上的资料卡从底部升起（2026-12 改版草图），按钮一行：发消息占满，后面电话、视频、建群 */
+@media (max-width: 760px) {
+  /* 弹窗不在手机外框里，加 dialog 提高优先级，盖过 chat.css 里电脑的宽度 */
+  dialog.dialog.person-dialog {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .person-dialog .person-card-actions {
+    flex-wrap: nowrap;
+  }
+
+  .person-dialog .person-card-message {
+    min-width: 0;
+  }
 }

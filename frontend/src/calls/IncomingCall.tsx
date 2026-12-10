@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { desktop } from '../desktop/bridge'
 import { usePeople } from '../api/users'
 import { isNativeApp } from '../native/bridge'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Avatar } from '../ui/Avatar'
+import { PhoneIcon, PhoneOffIcon, VideoIcon } from '../ui/icons'
 import { useCallStore } from './callStore'
 import { startRingtone, stopRingtone } from './ringtone'
 import { useIsHidden } from './useIsHidden'
@@ -44,6 +46,8 @@ export function IncomingCall() {
   const hidden = useIsHidden()
   const silent = isNativeApp && hidden
   const caller = usePeople(incoming ? [incoming.callerId] : []).data?.find((p) => p.id === incoming?.callerId)
+  // 手机上整屏（2026-12 改版草图）：大头像外面几圈光，名字，「邀请你视频通话」，下面圆形的拒绝、接听
+  const full = useMobileShell()
 
   const ringing = incoming !== null && !silent
   useEffect(() => {
@@ -92,6 +96,45 @@ export function IncomingCall() {
   }, [ringing, t])
 
   if (!incoming || silent) return null
+  if (full) {
+    const invite = busy ? t('calls.busy') : t(incoming.kind === 'video' ? 'calls.invitesVideo' : 'calls.invitesVoice')
+    return (
+      <dialog ref={ref} className="incoming-call is-full" role="alertdialog" aria-label={t('calls.incoming', { name })}
+        onCancel={(e) => e.preventDefault()}>
+        <div className="incoming-call-hero">
+          <span className="incoming-call-rings" aria-hidden="true">
+            <Avatar name={name} seed={incoming.callerId} size={124} src={caller?.avatarUrl} />
+          </span>
+          <span className="incoming-call-name name-clip">{name}</span>
+          <span className="incoming-call-kind">{caller?.department ? `${caller.department} · ${invite}` : invite}</span>
+        </div>
+        <div className="incoming-call-actions">
+          <button
+            type="button"
+            className="incoming-call-round is-decline"
+            disabled={accepting}
+            onClick={() => void useCallStore.getState().decline()}
+          >
+            <span className="incoming-call-disc" aria-hidden="true">
+              <PhoneOffIcon />
+            </span>
+            {t('calls.decline')}
+          </button>
+          <button
+            type="button"
+            className="incoming-call-round is-accept"
+            disabled={accepting}
+            onClick={() => void useCallStore.getState().accept()}
+          >
+            <span className="incoming-call-disc" aria-hidden="true">
+              {incoming.kind === 'video' ? <VideoIcon /> : <PhoneIcon />}
+            </span>
+            {t('calls.accept')}
+          </button>
+        </div>
+      </dialog>
+    )
+  }
   return (
     // Esc 不关：关了窗口铃声还在响，要拒绝就点「拒绝」
     <dialog ref={ref} className="incoming-call" role="alertdialog" aria-label={t('calls.incoming', { name })}

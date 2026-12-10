@@ -756,3 +756,107 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
     border-left: 0;
   }
 }
+
+/* ---- 手机上的来电（2026-12 改版草图 FlowPhoneCall）：整屏，中间大头像和几圈光，下面圆形的拒绝、接听 ---- */
+.incoming-call.is-full {
+  inset: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(80px, env(safe-area-inset-top)) 24px max(48px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(120% 70% at 50% 0%, var(--violet-soft), transparent 70%), var(--night);
+}
+
+.incoming-call-hero {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 14vh;
+  text-align: center;
+}
+
+.incoming-call-rings {
+  display: grid;
+  place-items: center;
+  margin: 0 0 72px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 26px rgb(124 92 255 / 0.18), 0 0 0 52px rgb(124 92 255 / 0.08);
+  animation: incoming-pulse 2s ease-in-out infinite;
+}
+
+@keyframes incoming-pulse {
+  50% {
+    box-shadow: 0 0 0 30px rgb(124 92 255 / 0.14), 0 0 0 60px rgb(124 92 255 / 0.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .incoming-call-rings {
+    animation: none;
+  }
+}
+
+.incoming-call.is-full .incoming-call-name {
+  max-width: 100%;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.incoming-call.is-full .incoming-call-actions {
+  justify-content: center;
+  gap: 96px;
+  width: 100%;
+}
+
+.incoming-call-round {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.incoming-call-disc {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.incoming-call-disc svg {
+  width: 28px;
+  height: 28px;
+}
+
+.is-decline .incoming-call-disc {
+  background: var(--danger);
+}
+
+.is-accept .incoming-call-disc {
+  background: var(--ok);
+}
+
+.incoming-call-round:disabled {
+  opacity: 0.6;
+}
+
+.incoming-call-round:focus-visible {
+  outline: none;
+}
+
+.incoming-call-round:focus-visible .incoming-call-disc {
+  outline: 3px solid var(--violet);
+  outline-offset: 3px;
+}

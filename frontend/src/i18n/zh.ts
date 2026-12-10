@@ -277,6 +277,8 @@ export const zh = {
     accept: '接听',
     decline: '拒绝',
     incoming: '{{name}} 来电',
+    invitesVideo: '邀请你视频通话',
+    invitesVoice: '邀请你语音通话',
     incomingUnknown: '来电',
     busy: '你正在通话中',
     join: '加入',
