@@ -3,6 +3,7 @@ import { ApiError } from '../api/client'
 import { MAX_FILES, maxBytesFor, uploadFile } from '../api/files'
 import type { Attachment } from '../api/types'
 import { uuid } from '../lib/uuid'
+import { clearAll, loadFor, saveConversation, type StoredDraft } from './attachmentDraftStore'
 
 /**
  * 输入框里还没发出去的附件。选好文件马上开始上传，发送时只带上传好的 id。
@@ -42,7 +43,95 @@ export const useAttachmentDrafts = create<State>()((set) => ({
 
 const files = new Map<string, File>()
 const uploads = new Map<string, AbortController>()
+/** 什么时候传好的：刷新后恢复时，太久以前传的服务器可能已经删了，要重传 */
+const uploadedAt = new Map<string, number>()
 const drafts = (conversationId: string) => useAttachmentDrafts.getState().byConversation[conversationId] ?? []
+
+/** 服务器 24 小时后删掉没发出去的上传；留点余量，超过 20 小时的恢复时重传 */
+export const REUPLOAD_AFTER_MS = 20 * 60 * 60_000
+
+/** 当前登录的人：知道是谁以后才存到本机（restoreAttachmentDrafts 设） */
+let owner: string | null = null
+let restoring: Promise<void> | null = null
+
+/** 把这个会话的草稿（连同文件）存到本机。进度变化不存，只在加、删、换、传好时存 */
+function persist(conversationId: string) {
+  if (!owner) return
+  const list = drafts(conversationId)
+    .map((d, order): StoredDraft | null => {
+      const file = files.get(d.key)
+      if (!file) return null
+      return {
+        key: d.key, owner: owner!, conversationId, order, name: d.name, type: d.type, file,
+        attachment: d.status === 'done' ? d.attachment : undefined,
+        uploadedAt: d.status === 'done' ? uploadedAt.get(d.key) : undefined,
+      }
+    })
+    .filter((d): d is StoredDraft => d !== null)
+  void saveConversation(owner, conversationId, list)
+}
+
+/**
+ * 知道是谁登录了：把这个人存在本机的草稿放回各个会话（刷新前在输入框里的位置不变），
+ * 还没传完、传失败或者传了太久的重新上传。同一个人只恢复一次
+ */
+export function restoreAttachmentDrafts(userId: string): Promise<void> {
+  if (owner === userId && restoring) return restoring
+  if (owner !== null && owner !== userId) dropAll()
+  owner = userId
+  restoring = loadFor(userId).then((saved) => {
+    if (owner !== userId) return
+    const byConversation = new Map<string, StoredDraft[]>()
+    for (const d of saved) byConversation.set(d.conversationId, [...(byConversation.get(d.conversationId) ?? []), d])
+    const fresh = Date.now() - REUPLOAD_AFTER_MS
+    for (const [conversationId, list] of byConversation) {
+      const existing = new Set(drafts(conversationId).map((d) => d.key))
+      const restored = list
+        .filter((d) => !existing.has(d.key))
+        .sort((a, b) => a.order - b.order)
+        .map((d): AttachmentDraft => {
+          const file = d.file instanceof File ? d.file : new File([d.file], d.name, { type: d.type })
+          files.set(d.key, file)
+          const ok = d.attachment !== undefined && (d.uploadedAt ?? 0) > fresh
+          if (ok) uploadedAt.set(d.key, d.uploadedAt!)
+          return {
+            key: d.key,
+            name: d.name,
+            size: file.size,
+            type: d.type,
+            previewUrl: d.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+            status: ok ? 'done' : 'uploading',
+            progress: ok ? 1 : 0,
+            attachment: ok ? d.attachment : undefined,
+          }
+        })
+      if (restored.length === 0) continue
+      useAttachmentDrafts.getState().set(conversationId, [...restored, ...drafts(conversationId)])
+      for (const d of restored) if (d.status === 'uploading') start(conversationId, d.key)
+    }
+  })
+  return restoring
+}
+
+/** 退出登录：内存里和本机存的附件草稿全清掉 */
+export function forgetAttachmentDrafts(): Promise<void> {
+  owner = null
+  restoring = null
+  dropAll()
+  return clearAll()
+}
+
+/** 只清内存里的（停掉上传、释放预览） */
+function dropAll() {
+  for (const controller of uploads.values()) controller.abort()
+  uploads.clear()
+  for (const list of Object.values(useAttachmentDrafts.getState().byConversation)) {
+    for (const d of list) if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
+  }
+  files.clear()
+  uploadedAt.clear()
+  useAttachmentDrafts.setState({ byConversation: {} })
+}
 
 /**
  * 加文件，默认加在最后；at 是插在第几个草稿前面（输入框里图片插在光标处时用）。
@@ -74,6 +163,7 @@ export function addFiles(conversationId: string, picked: Iterable<File>, at?: nu
     list.splice(insertAt++, 0, draft)
   }
   useAttachmentDrafts.getState().set(conversationId, list)
+  persist(conversationId)
   for (const d of list) if (d.status === 'uploading' && !uploads.has(d.key)) start(conversationId, d.key)
   return problem
 }
@@ -89,7 +179,9 @@ function start(conversationId: string, key: string) {
     .then((attachment) => {
       // 编辑过换了新文件：旧文件的上传结果不要了
       if (controller.signal.aborted) return
+      uploadedAt.set(key, Date.now())
       update(conversationId, key, { status: 'done', progress: 1, attachment })
+      persist(conversationId)
     })
     .catch((e: unknown) => {
       if (controller.signal.aborted) return
@@ -128,6 +220,8 @@ export function replaceDraftFile(conversationId: string, key: string, file: File
     previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
     attachment: undefined,
   })
+  uploadedAt.delete(key)
+  persist(conversationId)
   start(conversationId, key)
   return null
 }
@@ -138,7 +232,9 @@ export function removeDraft(conversationId: string, key: string) {
   const gone = list.find((d) => d.key === key)
   if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
   files.delete(key)
+  uploadedAt.delete(key)
   useAttachmentDrafts.getState().set(conversationId, list.filter((d) => d.key !== key))
+  persist(conversationId)
 }
 
 /**
@@ -151,11 +247,13 @@ export function takeDrafts(conversationId: string, first?: (d: AttachmentDraft) 
   const done = ordered.filter((d) => d.status === 'done' && d.attachment).map((d) => d.attachment!)
   for (const d of list) {
     files.delete(d.key)
+    uploadedAt.delete(d.key)
     if (d.previewUrl) {
       const url = d.previewUrl
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
     }
   }
   useAttachmentDrafts.getState().set(conversationId, [])
+  persist(conversationId)
   return done
 }
