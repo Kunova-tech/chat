@@ -4,14 +4,13 @@ import { useMatch } from 'react-router'
 import { TitleBarSearch } from '../desktop/TitleBarSearch'
 import { SearchIcon } from '../ui/icons'
 import { LogoMark } from '../ui/Logo'
-import { TopBarRight } from './TopBarRight'
 import '../styles/titlebar.css'
 
 /**
  * 网页版（电脑宽度）进了应用以后最上面的一条：左边标志，中间搜索框（Ctrl+K 把光标放进来，打字出下拉）。
  * 和桌面版的标题栏（desktop/DesktopTitleBar.tsx）长得一样，只是不能拖窗口、右边不用给 Windows 的按钮让位。
  * 桌面版自己有标题栏，就不画这一条。
- * 搜索页自己有大搜索框，在那里这条只留标志，不放第二个框
+ * 搜索页自己有大搜索框，在那里这条只留标志，不放第二个框。右边空着：动态在竖栏上，自己的头像在竖栏最下面
  */
 export function TopBar() {
   const { t } = useTranslation()
@@ -23,7 +22,7 @@ export function TopBar() {
         <span>{t('app.name')}</span>
       </span>
       {onSearchPage ? <span /> : <LazySearch />}
-      <TopBarRight />
+      <span />
     </header>
   )
 }

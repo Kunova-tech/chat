@@ -1382,7 +1382,6 @@ export const en: Messages = {
   settings: {
     title: 'Settings',
     adminRole: 'Admin',
-    meLink: 'My profile and settings',
     tabs: 'Settings sections',
     notifications: 'Notifications',
     quiet: 'Do not disturb',

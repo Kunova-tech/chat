@@ -5,7 +5,6 @@ import { LogoMark } from '../ui/Logo'
 import { desktop } from './bridge'
 import { TitleBarSearch } from './TitleBarSearch'
 import '../styles/titlebar.css'
-import { TopBarRight } from '../app/TopBarRight'
 
 /** 外壳隐藏了 Windows 标题栏（新版外壳才有 setTitleBarTheme），这时网页自己画顶部那一条 */
 export const hasDesktopTitleBar = typeof desktop?.setTitleBarTheme === 'function'
@@ -56,7 +55,7 @@ export function DesktopTitleBar() {
       {inChats || inTeam !== null || elsewhere ? (
         <>
           <TitleBarSearch />
-          <TopBarRight />
+          <span />
         </>
       ) : null}
     </header>

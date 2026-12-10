@@ -16,7 +16,8 @@ import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SettingsIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { RailMe, RailSignOut } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -189,8 +190,10 @@ function Rail({
           </li>
         ))}
       </ul>
+      {/* 最下面：退出登录、自己的头像（点了进设置），和改版前一样 */}
       <div className="rail-bottom">
-        <RailSettings />
+        <RailSignOut />
+        <RailMe />
       </div>
     </nav>
   )
@@ -210,24 +213,6 @@ function TeamTabs({ team }: { team: Team }) {
       </NavLink>
       <NavLink to={`${base}/members`}>{t('teams.nav.members')}</NavLink>
     </nav>
-  )
-}
-
-/** 左边栏最下面的「设置」（头像在顶栏右边，退出登录在设置左栏最下面） */
-function RailSettings() {
-  const { t } = useTranslation()
-  // 管理后台在竖栏上有自己的「管理」，这里只算设置的几页
-  const current = useMatch('/settings/*') !== null
-  return (
-    <Link
-      to="/settings/profile"
-      className={`rail-tile${current ? ' is-current' : ''}`}
-      aria-current={current ? 'page' : undefined}
-      title={t('settings.title')}
-    >
-      <SettingsIcon />
-      <span className="rail-tile-label">{t('settings.title')}</span>
-    </Link>
   )
 }
 

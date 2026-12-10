@@ -5,8 +5,8 @@ import { Avatar } from '../ui/Avatar'
 import { LogOutIcon } from '../ui/icons'
 
 /**
- * 电脑版左边栏最下面的头像：点了直接进「设置」（个人资料｜通知｜关于），不再弹菜单。
- * 深浅色、语言在「个人资料」里；退出登录是头像上面的小按钮；管理后台在左边栏「日历」下面
+ * 电脑版左边栏最下面的头像：点了直接进「设置」（左边一栏目录：个人资料、通知、外观……）。
+ * 退出登录是头像上面的小按钮；管理后台在左边栏上（管理员）
  */
 export function RailMe() {
   const { t } = useTranslation()

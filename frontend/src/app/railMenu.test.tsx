@@ -49,17 +49,26 @@ const patchedMe = (fetchMock: { mock: { calls: unknown[][] } }, body: string) =>
 
 describe('rail avatar', () => {
   // 2026-12 改版：竖栏最下面是「设置」，头像在顶栏右上角；设置左栏是目录，退出登录在左栏最下面
-  it('settingsAtTheBottomOfTheRailAndTheAvatarTopRightBothOpenSettings', async () => {
+  // 和改版前一样：竖栏最下面是退出登录和自己的头像，点头像进设置；顶栏右边没有头像、铃铛
+  it('avatarAtTheBottomOfTheRailOpensSettings', async () => {
     const { router } = renderAt('/chat', backend())
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    fireEvent.click(await within(rail).findByRole('link', { name: '设置' }))
+    const avatar = await within(rail).findByRole('link', { name: '设置' })
+    expect(avatar).toHaveClass('rail-me')
+    expect(screen.queryByRole('link', { name: '我的资料和设置' })).not.toBeInTheDocument()
+    fireEvent.click(avatar)
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
     expect(await within(rail).findByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page')
     const nav = await screen.findByRole('navigation', { name: '设置分类' })
     expect(within(nav).getAllByRole('link').map((x) => x.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
-    await router.navigate('/chat')
-    fireEvent.click(await screen.findByRole('link', { name: '我的资料和设置' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
+  })
+
+  it('signOutSitsAboveTheAvatarOnTheRail', async () => {
+    const { fetchMock, router } = renderAt('/chat', backend())
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    fireEvent.click(await within(rail).findByRole('button', { name: '退出登录' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
   it('themeAndLanguageAreInAppearanceAndSaveToTheAccount', async () => {

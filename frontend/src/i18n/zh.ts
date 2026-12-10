@@ -1372,7 +1372,6 @@ export const zh = {
     title: '设置',
     tabs: '设置分类',
     adminRole: '管理员',
-    meLink: '我的资料和设置',
     notifications: '通知',
     quiet: '免打扰',
     about: '关于',
