@@ -23,6 +23,18 @@ interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'o
 }
 
 const GAP = 6
+const MAX_HEIGHT = 240
+
+/** 让 fixed 定位改按它来算的那层弹窗（有 transform、filter、backdrop-filter 的 <dialog>）；没有就是整个窗口 */
+function framing(el: HTMLElement): HTMLElement | null {
+  const dialog = el.closest('dialog')
+  if (!dialog) return null
+  const s = getComputedStyle(dialog)
+  const makesFrame = [s.transform, s.filter, s.backdropFilter, s.getPropertyValue('-webkit-backdrop-filter')].some(
+    (v) => v && v !== 'none',
+  )
+  return makesFrame ? dialog : null
+}
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
@@ -54,17 +66,30 @@ export function ComboField({ label, hint, error, id, value, options, onChange, .
   const current = listOpen && active < shown.length ? active : -1
 
   const place = () => {
-    const rect = input.current?.getBoundingClientRect()
-    if (!rect) return
-    const height = list.current?.offsetHeight ?? 0
-    const below = window.innerHeight - rect.bottom
-    const up = below < height + GAP + 8 && rect.top > below
-    const left = Math.max(0, rect.left)
-    setStyle(
-      up
-        ? { left, width: rect.width, bottom: window.innerHeight - rect.top + GAP }
-        : { left, width: rect.width, top: rect.bottom + GAP },
-    )
+    const field = input.current
+    const rect = field?.getBoundingClientRect()
+    if (!field || !rect) return
+    // 在弹窗里：弹窗有毛玻璃（backdrop-filter），fixed 的列表就按弹窗定位、超出弹窗的部分被切掉。
+    // 所以位置从弹窗的左上角算，能放的地方也只到弹窗的上下边
+    const frame = framing(field)
+    const box = frame?.getBoundingClientRect()
+    const origin = frame && box
+      ? { x: box.left + frame.clientLeft - frame.scrollLeft, y: box.top + frame.clientTop - frame.scrollTop }
+      : { x: 0, y: 0 }
+    const top = frame && box ? box.top + frame.clientTop : 0
+    const bottom = frame && box ? top + frame.clientHeight : window.innerHeight
+    const full = Math.min(list.current?.scrollHeight ?? 0, MAX_HEIGHT)
+    const below = bottom - rect.bottom - GAP - 8
+    const above = rect.top - top - GAP - 8
+    // 下面放得下就往下；放不下往空间大的那边，再按能放的高度缩短（列表自己滑）
+    const up = below < full && above > below
+    const height = Math.max(Math.min(full, up ? above : below), 0)
+    setStyle({
+      left: rect.left - origin.x,
+      width: rect.width,
+      top: (up ? rect.top - GAP - height : rect.bottom + GAP) - origin.y,
+      maxHeight: height || undefined,
+    })
   }
 
   // 打开或选项变了先量好位置再显示，避免闪一下
