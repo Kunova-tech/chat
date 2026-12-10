@@ -118,7 +118,7 @@ export interface Conversation {
   pinnedMessages?: PinnedMessage[]
   /** 小群自己的图标地址（成员上传的）；没有是 null，这时用其他成员的头像拼一个。私聊和频道总是 null */
   iconUrl?: string | null
-  /** 谁建的。选人的频道只有建立人能管（改名、加人、移人、删除）；他不在频道里了，频道里的负责人接手 */
+  /** 谁建的；频道主转让后是新的频道主。选人的频道只有他能管（改名、加人、移人、删除、转让）；他不在频道里了，频道里的负责人接手 */
   createdBy?: string | null
   /** 自己清空聊天记录到的位置：号不超过它的消息自己看不到（只对自己删除）。没清空过是 0 */
   clearedSeq?: number
@@ -385,6 +385,8 @@ export type RealtimeEvent =
         topicIcon?: string | null
         closed?: boolean
         topicPolicy?: TopicPolicy
+        /** 现在的频道主（转让后变）；老服务器不带 */
+        createdBy?: string | null
       }
     }
   | { type: 'conversation.members'; conversationId: string; seq: null; occurredAt: string; data: { memberIds: string[] } }

@@ -406,6 +406,12 @@ class ConversationRepository implements ConversationAccess {
             .param("c", conversationId).param("owner", ownerId).update();
     }
 
+    /** 换频道主（频道归谁管看 created_by）。 */
+    void setCreatedBy(UUID conversationId, UUID userId) {
+        jdbc.sql("UPDATE conversations SET created_by = :user, updated_at = now() WHERE id = :c")
+            .param("c", conversationId).param("user", userId).update();
+    }
+
     /** 设、取消群管理员；不是成员时什么都不改，返回 false。 */
     boolean setGroupAdmin(UUID conversationId, UUID userId, boolean admin) {
         return jdbc.sql("""

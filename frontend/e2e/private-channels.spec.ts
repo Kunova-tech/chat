@@ -51,7 +51,7 @@ test('a leader makes a private channel for some people, removes one, then delete
   await lead.page.getByRole('button', { name: '频道成员（2）' }).click()
   await expect(lead.page.getByRole('heading', { name: `管理「${channelName}」`, level: 1 })).toBeVisible()
   const members = lead.page.getByRole('region', { name: '成员（2）' })
-  await expect(members.getByText('建立人')).toBeVisible()
+  await expect(members.getByText('频道主')).toBeVisible()
   // 下面「添加成员」直接列出团队里还没进这个频道的人（没被选的那位），不用点按钮开弹窗
   const add = lead.page.getByRole('region', { name: '添加成员' })
   await expect(add.getByRole('button', { name: `把 没被选 ${stamp} 加进频道` })).toBeVisible()

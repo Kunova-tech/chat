@@ -359,8 +359,7 @@ class MessageService implements MeetingCards {
                 }
                 var result = conversations.get(conversationId, userId);
                 pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
-                    new ChannelChanged(result.name(), result.topic(), result.postPolicy(), result.topicIcon(),
-                        result.closed(), result.topicPolicy())));
+                    ChannelChanged.of(result)));
                 return result;
             });
         } catch (DuplicateKeyException e) {

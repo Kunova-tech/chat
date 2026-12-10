@@ -257,4 +257,45 @@ class ChannelMembershipTests extends IntegrationTest {
         var dm = t.leader().post("/api/chats", Map.of("userIds", List.of(t.memberId()))).json().path("id").asString();
         assertThat(t.leader().delete("/api/conversations/" + dm).code()).isEqualTo("not_a_channel");
     }
+
+    @Test
+    void managerHandsTheChannelToAnotherMember() throws Exception {
+        var t = team();
+        var id = createId(t.leader(), t.id(), "交接", true, List.of(t.memberId()));
+        var path = "/api/conversations/" + id;
+        var owner = path + "/owner";
+
+        // 普通成员不能转；不在频道里的人当它不存在；对方得在频道里
+        assertThat(t.member().put(owner, Map.of("userId", t.memberId())).status()).isEqualTo(403);
+        assertThat(t.other().put(owner, Map.of("userId", t.otherId())).status()).isEqualTo(404);
+        assertThat(t.leader().put(owner, Map.of("userId", t.otherId())).code()).isEqualTo("not_channel_member");
+        // 转给自己（现在的频道主）什么都不做
+        assertThat(t.leader().put(owner, Map.of("userId", t.leaderId())).json().path("createdBy").asString())
+            .isEqualTo(t.leaderId());
+
+        try (var memberSocket = StompTestClient.connect(port, t.member())) {
+            var res = t.leader().put(owner, Map.of("userId", t.memberId()));
+            assertThat(res.status()).as(res.body()).isEqualTo(200);
+            assertThat(res.json().path("createdBy").asString()).isEqualTo(t.memberId());
+            assertThat(memberSocket.await("conversation.changed").path("data").path("createdBy").asString())
+                .isEqualTo(t.memberId());
+        }
+
+        // 新频道主能管了，原来的人（还是负责人）变回普通成员
+        assertThat(t.member().patch(path, Map.of("name", "我接手了")).status()).isEqualTo(200);
+        assertThat(t.member().post(path + "/members", Map.of("userIds", List.of(t.otherId()))).status()).isEqualTo(200);
+        assertThat(t.leader().patch(path, Map.of("name", "还想改")).status()).isEqualTo(403);
+        assertThat(t.leader().put(owner, Map.of("userId", t.leaderId())).status()).isEqualTo(403);
+        assertThat(t.leader().delete(path).status()).isEqualTo(403);
+
+        // 默认频道、标准频道归负责人，没有频道主；聊天不行
+        assertThat(t.leader().put("/api/conversations/" + general(t) + "/owner", Map.of("userId", t.memberId())).code())
+            .isEqualTo("standard_channel");
+        var standard = createId(t.leader(), t.id(), "全员", false, List.of());
+        assertThat(t.leader().put("/api/conversations/" + standard + "/owner", Map.of("userId", t.memberId())).code())
+            .isEqualTo("standard_channel");
+        var dm = t.leader().post("/api/chats", Map.of("userIds", List.of(t.memberId()))).json().path("id").asString();
+        assertThat(t.leader().put("/api/conversations/" + dm + "/owner", Map.of("userId", t.memberId())).code())
+            .isEqualTo("not_a_channel");
+    }
 }

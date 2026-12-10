@@ -76,6 +76,9 @@ function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'mem
     }
     if (url === '/api/chats') return { status: 200, body: [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/conversations/c1/owner' && method === 'PUT') {
+      return { status: 200, body: { ...conversation, createdBy: JSON.parse(init!.body as string).userId } }
+    }
     if (url === '/api/conversations/c1/pin' && method === 'PUT') {
       return { status: 200, body: { ...conversation, pinned: JSON.parse(init!.body as string).pinned } }
     }
@@ -319,6 +322,30 @@ describe('conversation header on the phone', () => {
     expect(seenText(screen.getByRole('button', { name: '频道图标' }))).toBe('❤️')
   })
 
+  it('channelInfo: the owner hands the channel to another member and stops managing it', async () => {
+    stubViewport(false)
+    const { fetchMock } = renderAt('/t/t1/c/c1/info', backend(channel()))
+    const members = () => screen.getByRole('region', { name: /^成员（/ })
+    expect(await screen.findByRole('heading', { level: 1, name: '管理「运维」' })).toBeInTheDocument()
+    // 自己那一行没有「转让」
+    expect(within(members()).queryByRole('button', { name: '把频道主转给 Ana' })).not.toBeInTheDocument()
+    fireEvent.click(await within(members()).findByRole('button', { name: '把频道主转给 王芳' }))
+    const dialog = await screen.findByRole('dialog', { name: '把频道主转给 王芳？' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '转让' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/conversations/c1/owner' && init?.method === 'PUT' && init.body === JSON.stringify({ userId: 'u2' }),
+        ),
+      ).toBe(true),
+    )
+    // 转完自己是普通成员：页面变成只能看，转让、移除、删除频道都没了
+    expect(await screen.findByRole('heading', { level: 1, name: '「运维」频道' })).toBeInTheDocument()
+    expect(within(members()).queryByRole('button', { name: /把频道主转给/ })).not.toBeInTheDocument()
+    expect(within(members()).queryByRole('button', { name: /移出频道/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '删除频道' })).not.toBeInTheDocument()
+  })
+
   it('channelMenu: the creator of a private channel edits, deletes and removes people', async () => {
     stubViewport(false)
     const { fetchMock, router } = renderAt('/t/t1/c/c1', backend(channel()))
@@ -338,7 +365,7 @@ describe('conversation header on the phone', () => {
     expect(await screen.findByRole('heading', { level: 1, name: '管理「运维」' })).toBeInTheDocument()
     await waitFor(() => expect(router.state.location.pathname).toBe('/t/t1/c/c1/info'))
     const members = () => screen.getByRole('region', { name: /^成员（/ })
-    expect(within(members()).getByText('建立人')).toBeInTheDocument()
+    expect(within(members()).getByText('频道主')).toBeInTheDocument()
     // 下面「添加成员」直接列出团队里还不在频道的人（李娜），点「添加」就进了成员名单
     expect(within(members()).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     const add = screen.getByRole('region', { name: '添加成员' })
