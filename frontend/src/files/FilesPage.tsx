@@ -1,0 +1,157 @@
+import { useTranslation } from 'react-i18next'
+import { Link, NavLink, useParams } from 'react-router'
+import { useFileOverview, type FileScope } from '../api/fileCenter'
+import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
+import { Avatar } from '../ui/Avatar'
+import { ChevronRightIcon } from '../ui/icons'
+import { FileBrowser } from './FileBrowser'
+import { fileTime } from './fileKind'
+import { WhereLabel } from './parts'
+import { RecentFiles } from './RecentFiles'
+import { useWhere } from './useWhere'
+import '../styles/files.css'
+
+export type FilesView = 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'media'
+
+/**
+ * 「文件」页（/files）：所有聊天和频道里发过的文件汇总在一处（设计稿「文件页（第一期）」）。
+ * 电脑上左边是 FilesSidebar（AppShell 里），这里是右边的内容：首页是「最近收到」加「全部文件」，
+ * 别的是一张按范围、按人、按聊天筛好的文件表；窄屏左栏藏起来，顶上换成一排按钮
+ */
+export function FilesPage({ view }: { view: FilesView }) {
+  const narrow = useMediaQuery(MOBILE)
+  return (
+    <div className="files-page">
+      {narrow && <MobileNav />}
+      <FilesContent view={view} />
+    </div>
+  )
+}
+
+function FilesContent({ view }: { view: FilesView }) {
+  const { t } = useTranslation()
+  const narrow = useMediaQuery(MOBILE)
+  const { userId, conversationId } = useParams()
+  const overview = useFileOverview().data
+  const where = useWhere()
+  switch (view) {
+    case 'home':
+      return (
+        <>
+          <RecentFiles count={narrow ? 6 : 4} />
+          <FileBrowser title={t('files.all')} filter={{ scope: 'all' }} />
+        </>
+      )
+    case 'received':
+    case 'mine':
+    case 'starred':
+      return <FileBrowser key={view} title={t(`files.scopes.${view}`)} filter={{ scope: view as FileScope }} heading="h1" />
+    case 'media':
+      return <FileBrowser key={view} title={t('files.media')} filter={{ scope: 'all' }} fixedType="media" heading="h1" />
+    case 'person': {
+      const name = overview?.senders.find((s) => s.userId === userId)?.displayName ?? t('files.people')
+      return <FileBrowser key={userId} title={t('files.fromPerson', { name })} filter={{ scope: 'all', sender: userId }} heading="h1" />
+    }
+    case 'chat': {
+      const label = (conversationId && where(conversationId)?.label) || t('files.someChat')
+      return (
+        <FileBrowser key={conversationId} title={t('files.inChat', { name: label })} filter={{ scope: 'all', conversation: conversationId }} heading="h1" />
+      )
+    }
+    case 'people':
+      return <PeopleList />
+    case 'chats':
+      return <ChatList />
+  }
+}
+
+/** 「按同事看」：给我发过文件的人，点进去是这个人发的文件 */
+function PeopleList() {
+  const { t, i18n } = useTranslation()
+  const overview = useFileOverview()
+  const senders = overview.data?.senders ?? []
+  return (
+    <section className="files-browser" aria-labelledby="files-people-title">
+      <h1 id="files-people-title" className="files-heading">{t('files.people')}</h1>
+      {overview.isPending ? (
+        <p className="files-status">{t('common.loading')}</p>
+      ) : senders.length === 0 ? (
+        <p className="files-status">{t('files.empty.received')}</p>
+      ) : (
+        <ul className="files-groups">
+          {senders.map((s) => (
+            <li key={s.userId}>
+              <Link to={`/files/people/${s.userId}`} className="files-group">
+                <Avatar name={s.displayName ?? '?'} seed={s.userId} size={36} />
+                <span className="files-group-text">
+                  <span className="name-clip">{s.displayName ?? t('chat.formerMember')}</span>
+                  <span className="files-meta">
+                    {t('files.groupMeta', { count: s.count, when: fileTime(s.latest, i18n.language, t) })}
+                  </span>
+                </span>
+                <ChevronRightIcon className="files-group-chevron" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** 「按聊天和频道看」：有文件的聊天和频道，点进去是那里的文件 */
+function ChatList() {
+  const { t, i18n } = useTranslation()
+  const overview = useFileOverview()
+  const where = useWhere()
+  const chats = overview.data?.conversations ?? []
+  return (
+    <section className="files-browser" aria-labelledby="files-chats-title">
+      <h1 id="files-chats-title" className="files-heading">{t('files.chats')}</h1>
+      {overview.isPending ? (
+        <p className="files-status">{t('common.loading')}</p>
+      ) : chats.length === 0 ? (
+        <p className="files-status">{t('files.empty.all')}</p>
+      ) : (
+        <ul className="files-groups">
+          {chats.map((c) => (
+            <li key={c.conversationId}>
+              <Link to={`/files/chats/${c.conversationId}`} className="files-group">
+                <span className="files-group-text">
+                  <WhereLabel where={where(c.conversationId)} />
+                  <span className="files-meta">
+                    {t('files.groupMeta', { count: c.count, when: fileTime(c.latest, i18n.language, t) })}
+                  </span>
+                </span>
+                <ChevronRightIcon className="files-group-chevron" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** 窄屏（手机）顶上一排：全部、收到的、我发的、收藏、图片、同事、聊天 */
+function MobileNav() {
+  const { t } = useTranslation()
+  const links: [string, string][] = [
+    ['/files', t('files.types.all')],
+    ['/files/received', t('files.scopes.received')],
+    ['/files/mine', t('files.scopes.mine')],
+    ['/files/starred', t('files.scopes.starred')],
+    ['/files/media', t('files.mediaShort')],
+    ['/files/people', t('files.people')],
+    ['/files/chats', t('files.chatsShort')],
+  ]
+  return (
+    <nav className="files-mobile-nav" aria-label={t('files.nav')}>
+      {links.map(([to, label]) => (
+        <NavLink key={to} to={to} end={to === '/files'} className="files-chip">
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}

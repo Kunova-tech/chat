@@ -672,7 +672,7 @@ describe('company chats', () => {
     expect(router.state.location.search).toBe('?q=hi')
   })
 
-  it('the rail is a column of apps: chats, teams, calendar, activity, settings at the bottom, no tile per team', async () => {
+  it('the rail is a column of apps: chats, teams, calendar, activity, files, settings at the bottom, no tile per team', async () => {
     const { handler } = backend({ teams: [team()] })
     renderAt('/chat', handler)
 
@@ -680,7 +680,7 @@ describe('company chats', () => {
     await within(rail).findByRole('link', { name: '团队' })
     const links = within(rail).getAllByRole('link')
     // 2026-12 改版：顺序是聊天、团队、日历、动态，最下面「设置」；搜索和头像在顶栏，「新聊天」在聊天列表标题旁边
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chat', '/teams', '/calendar', '/activity', '/settings/profile'])
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chat', '/teams', '/calendar', '/activity', '/files', '/settings/profile'])
     expect(within(rail).getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
     expect(within(rail).getByRole('link', { name: '团队' })).not.toHaveAttribute('aria-current')
     expect(within(rail).getByRole('link', { name: '日历' })).not.toHaveAttribute('aria-current')

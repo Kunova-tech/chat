@@ -301,6 +301,34 @@ export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 「我发的」：往上的箭头 */
+export const UploadIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 20V9m0 0-4 4m4-4 4 4M5 4h14" />
+  </svg>
+)
+
+/** 收藏。实心的星：给 fill="currentColor" */
+export const StarIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z" />
+  </svg>
+)
+
+/** 竖栏上的「文件」 */
+export const FolderIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+  </svg>
+)
+
+/** 筛选框前面的三道横线（一道比一道短） */
+export const FilterIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 6h16M7 12h10M10 18h4" />
+  </svg>
+)
+
 export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="11" cy="11" r="6.5" />
