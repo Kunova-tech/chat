@@ -15,6 +15,7 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon } from '../ui/icons'
 import { AttachmentList } from './Attachments'
+import { ImageGallery } from './imageGallery'
 import { IMAGE_MARK } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
@@ -54,6 +55,13 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const pending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
   const all = entry?.messages
   const messages = useMemo(() => all ?? [], [all])
+  // 看大图时能左右翻的：已加载的消息里所有的图，按时间顺序。图片没变时保持同一份，免得每来一条消息所有图片都重画
+  const galleryKey = messages.flatMap((m) => (m.attachments ?? []).filter((a) => a.image).map((a) => a.id)).join(',')
+  const gallery = useMemo(
+    () => messages.flatMap((m) => (m.attachments ?? []).filter((a) => a.image)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在图片列表变了时重算
+    [galleryKey],
+  )
   const [activeId, setActiveId] = useState<string | null>(null)
   const loaded = entry?.loaded ?? false
   const [loadError, setLoadError] = useState<unknown>(null)
@@ -155,6 +163,24 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     observer.observe(el)
     return () => observer.disconnect()
   }, [c.id, loaded, entry?.hasOlder])
+
+  // 列表自己变矮、变高（手机弹出、收起键盘，输入框打字长高了）：按下边对齐，紧挨输入框的那几条消息留在原处。
+  // 不管的话 scrollTop 不变、下面被截掉，一点输入框眼前就换成上面的旧消息，看起来像整页跳到了上面
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let height = el.clientHeight
+    const observer = new ResizeObserver(() => {
+      const next = el.clientHeight
+      if (next === height) return
+      const shrunk = height - next
+      height = next
+      if (nearBottom.current) el.scrollTop = el.scrollHeight
+      else el.scrollTop += shrunk
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [loaded])
 
   const onScroll = () => {
     const el = scroller.current!
@@ -299,43 +325,45 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   }
 
   return (
-    <div className="msg-scroll" ref={scroller} onScroll={onScroll}>
-      <div className="msg-column">
-        <div ref={topSentinel} aria-hidden="true" />
-        {loaded && !entry?.hasOlder && <Intro conversation={c} title={title} meId={me.id} members={members} />}
-        {loaded && entry?.hasOlder && <p className="msg-loading-older">{t('common.loading')}</p>}
-        {/* 自己清空过聊天记录：开头写一句，免得以为消息丢了 */}
-        {loaded && !entry?.hasOlder && (entry?.clearedSeq ?? 0) > 0 && (
-          <p className="msg-cleared">{t('chat.historyCleared')}</p>
-        )}
-        {jumpMissed && (
-          <p className="msg-jump-missed" role="status">
-            {t('search.notLoaded')}
-          </p>
-        )}
-        {!loaded && !loadError && <p className="msg-loading">{t('common.loading')}</p>}
-        {loadError ? (
-          <div className="msg-error">
-            <ErrorNotice error={loadError} />
-            <Button variant="quiet" size="small" onClick={reload}>
-              {t('chat.retryLoad')}
-            </Button>
+    <ImageGallery value={gallery}>
+      <div className="msg-scroll" ref={scroller} onScroll={onScroll}>
+        <div className="msg-column">
+          <div ref={topSentinel} aria-hidden="true" />
+          {loaded && !entry?.hasOlder && <Intro conversation={c} title={title} meId={me.id} members={members} />}
+          {loaded && entry?.hasOlder && <p className="msg-loading-older">{t('common.loading')}</p>}
+          {/* 自己清空过聊天记录：开头写一句，免得以为消息丢了 */}
+          {loaded && !entry?.hasOlder && (entry?.clearedSeq ?? 0) > 0 && (
+            <p className="msg-cleared">{t('chat.historyCleared')}</p>
+          )}
+          {jumpMissed && (
+            <p className="msg-jump-missed" role="status">
+              {t('search.notLoaded')}
+            </p>
+          )}
+          {!loaded && !loadError && <p className="msg-loading">{t('common.loading')}</p>}
+          {loadError ? (
+            <div className="msg-error">
+              <ErrorNotice error={loadError} />
+              <Button variant="quiet" size="small" onClick={reload}>
+                {t('chat.retryLoad')}
+              </Button>
+            </div>
+          ) : null}
+          <div role="log" aria-label={title} aria-live="polite" aria-relevant="additions">
+            {rows}
+            {pending.map((p) => (
+              <PendingRow key={p.clientMsgId} pending={p} members={members} />
+            ))}
           </div>
-        ) : null}
-        <div role="log" aria-label={title} aria-live="polite" aria-relevant="additions">
-          {rows}
-          {pending.map((p) => (
-            <PendingRow key={p.clientMsgId} pending={p} members={members} />
-          ))}
         </div>
+        {newBelow && (
+          <button type="button" className="jump-new" onClick={jumpToBottom}>
+            <ArrowDownIcon width={16} height={16} />
+            {t('chat.jumpToNew')}
+          </button>
+        )}
       </div>
-      {newBelow && (
-        <button type="button" className="jump-new" onClick={jumpToBottom}>
-          <ArrowDownIcon width={16} height={16} />
-          {t('chat.jumpToNew')}
-        </button>
-      )}
-    </div>
+    </ImageGallery>
   )
 }
 
