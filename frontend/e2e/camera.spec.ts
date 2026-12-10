@@ -71,6 +71,22 @@ test('take a photo and record a video in the chat, the other person sees and pla
     .toBeGreaterThan(0.8)
   if (process.env.E2E_SHOTS) await b.page.screenshot({ path: 'test-results/camera-received.png' })
 
+  // 点视频封面：整屏看（和照片一起左右翻），点开的视频直接播，有自己的进度条
+  await player.evaluate((v: HTMLVideoElement) => v.pause())
+  await b.page.getByRole('button', { name: /^播放视频：/ }).click()
+  const viewer = b.page.getByRole('dialog', { name: '图片和视频' })
+  await expect(viewer).toBeVisible()
+  await expect(viewer.getByRole('slider', { name: '播放进度' })).toBeVisible()
+  const big = viewer.locator('video.viewer-video')
+  await big.evaluate((v: HTMLVideoElement) => {
+    v.muted = true
+  })
+  await expect.poll(() => big.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3)
+  // 往前翻到照片
+  await b.page.keyboard.press('ArrowLeft')
+  await expect(viewer.getByRole('img', { name: /\.(jpg|png|webp)$/ })).toBeVisible()
+  if (process.env.E2E_SHOTS) await b.page.screenshot({ path: 'test-results/camera-viewer.png' })
+
   await a.context.close()
   await b.context.close()
 })

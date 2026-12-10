@@ -1,12 +1,14 @@
 /*
  * 进入应用后的布局（2026-12 改版）：最上面一条顶栏（网页版是 TopBar，桌面版是外壳的标题栏），
- * 下面左边一列应用 68px、会话列表 300px，右边内容是一张圆角卡片。
+ * 下面左边一列应用 60px（只有图标）、会话列表 320px（可以收起），右边内容是一张圆角卡片。
  * 底色是带紫光的深蓝（--shell，铺在 body 上，桌面版标题栏也透出来），竖栏和列表不另外上底色
  */
 
 .app {
+  /* 竖栏只放图标（不写名字）：44px 的方块两边各留 8px */
+  --rail-w: 60px;
   display: grid;
-  grid-template-columns: 68px 320px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) 320px minmax(0, 1fr);
   /* 行高固定成一屏：团队很多时左栏自己滚，不把整页撑高（不然页面会被滚上去，顶部栏看不见，⋯ 菜单一开就被滚动关掉） */
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
@@ -16,8 +18,17 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+/* 网页版顶栏只盖右边（会话列表和内容）；竖栏从最顶上一直到底，换页时竖栏里的图标不上下跳 */
 .app.has-topbar > .titlebar {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
+  grid-row: 1;
+  /* 右边多留一个竖栏宽：搜索框照旧在整个窗口的正中间 */
+  padding-right: calc(18px + var(--rail-w));
+}
+
+.app.has-topbar > .rail {
+  grid-column: 1;
+  grid-row: 1 / -1;
 }
 
 /* 网页版没有搜索框的页（日历、动态、管理、公司、设置、搜索页）整条顶栏都不要：内容卡片离顶上和底下一样留 10px */
@@ -25,12 +36,15 @@
   margin-top: 10px;
 }
 
+/* 网页版竖栏离顶上一样远，有没有顶栏都一样 */
+.app.has-topbar > .rail,
 .app.no-topbar > .rail {
   padding-top: 14px;
 }
 
+/* 没有中间一栏的页，和中间一栏被收起来的时候 */
 .app-no-team {
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
 }
 
 .full-loading {
@@ -87,7 +101,7 @@
   outline-offset: 2px;
 }
 
-/* 竖栏上的一列应用（聊天、团队……）：图标在上，字在下，当前的底色淡紫、左边一条短竖线 */
+/* 竖栏上的一列应用（聊天、团队……）：只有图标，名字在悬停提示里；当前的底色淡紫 */
 .rail-apps {
   list-style: none;
   margin: 0;
@@ -96,19 +110,93 @@
   gap: 6px;
 }
 
+/* 竖栏上所有按钮（最上面的收起侧栏、应用、下面的退出登录）一个样子：44px 圆角方块，图标居中 */
 .rail-tile {
   position: relative;
   display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 3px;
-  width: 64px;
-  min-height: 52px;
-  padding: 7px 0 5px;
-  border-radius: 14px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: var(--slate);
-  font-weight: 600;
+  font: inherit;
+  cursor: pointer;
   transition: background-color 0.2s, color 0.2s;
+}
+
+.rail-tile:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* 收起竖栏的按钮和下面的应用隔开一点 */
+.rail-toggle {
+  margin-bottom: 4px;
+}
+
+/*
+ * 竖栏收起来（和 Teams 一样）：图标那一列不要了，左上角只剩收起按钮。
+ * 多出最上面一行放这个按钮（网页版有顶栏的页和顶栏同一行，按钮压在顶栏左边），列表和内容在下面一行，从窗口最左边开始
+ */
+.app.rail-collapsed {
+  /* 绝对定位的按钮按这里算位置 */
+  position: relative;
+  grid-template-columns: 320px minmax(0, 1fr);
+  /* 最上面一行给按钮：桌面版竖栏顶上留 6px（6 + 44），网页版 14px（14 + 44）；网页版有顶栏的页这一行就是顶栏 */
+  grid-template-rows: 50px minmax(0, 1fr);
+  /* 列表（和日历的小月历）不贴着窗口左边 */
+  padding-left: 10px;
+}
+
+.app.rail-collapsed.no-topbar {
+  grid-template-rows: 58px minmax(0, 1fr);
+}
+
+.app.rail-collapsed.has-topbar {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app.rail-collapsed.app-no-team {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.rail-collapsed > * {
+  grid-row: 2;
+}
+
+/*
+ * 按钮钉在和展开时一模一样的位置（离左边 8px，离顶上和竖栏一样），点了不跳；不占格子，不撑高第一行。
+ * 顶栏是 z-index 30（搜索下拉要盖住页面），按钮压在它上面才点得到
+ */
+.app.rail-collapsed > .rail {
+  position: absolute;
+  /* 不放进格子：放进格子的话位置从那一格算，不是从整个外框算 */
+  grid-row: auto;
+  grid-column: auto;
+  top: 0;
+  left: 0;
+  z-index: 31;
+  padding: 6px 8px 0;
+}
+
+.app.rail-collapsed.has-topbar > .rail,
+.app.rail-collapsed.no-topbar > .rail {
+  padding-top: 14px;
+}
+
+.app.rail-collapsed > .rail .rail-toggle {
+  margin-bottom: 0;
+}
+
+/* 顶栏铺满整行，左边让出按钮的位置；左右留一样多，搜索框还在正中间 */
+.app.rail-collapsed > .titlebar {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  padding-left: calc(18px + var(--rail-w));
+  padding-right: calc(18px + var(--rail-w));
 }
 
 .rail-tile:hover {
@@ -124,19 +212,8 @@
 }
 
 .rail-tile .rail-badge {
-  top: 2px;
-  right: 2px;
-}
-
-/* 英文「Companies」「Calendar」也要放进底色块里：字小一点、收紧一点，再长就省略号 */
-.rail-tile-label {
-  max-width: 60px;
-  overflow: hidden;
-  font-size: 11px;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  top: -3px;
+  right: -5px;
 }
 
 .rail-tile > svg {
@@ -842,11 +919,15 @@
   }
 
   .app {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
   }
 
   .sidebar {
     display: none;
+  }
+
+  .app.rail-collapsed {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .col-email,
@@ -1758,4 +1839,15 @@ dt.settings-row-label {
 
 .channel-matches:has(.channel-match) .channel-matches-none {
   display: none;
+}
+
+/* 「关于」里 Windows 版和安卓 App 两张卡片上下隔开；安卓卡片最下面一行是完整的下载地址（能选中复制） */
+.settings-download + .settings-download {
+  margin-top: 12px;
+}
+
+.settings-download-link {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  user-select: text;
 }

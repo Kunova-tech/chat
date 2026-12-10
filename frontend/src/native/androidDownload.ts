@@ -40,12 +40,21 @@ export function resetAndroidDownloadForTests() {
   cached = undefined
 }
 
-/** 安卓手机的浏览器里（不是已经在 App 里）、服务器上确实有安装包时返回下载地址 */
-export function useAndroidDownload(): AndroidDownload | null {
+/** 电脑上（不是手机、平板）：网页版和桌面版里也给安卓安装包，下载后传到手机，或者把链接发到手机上打开 */
+export function isComputer(ua: string) {
+  return !/Android|iPhone|iPad|iPod|Mobile/.test(ua)
+}
+
+/**
+ * 服务器上确实有安装包时返回下载地址。where 是在哪里给：phone 只在安卓手机的浏览器里（不是已经在 App 里），
+ * anywhere 再加上电脑（iPhone、iPad 上装不了，不给）
+ */
+export function useAndroidDownload(where: 'phone' | 'anywhere' = 'phone'): AndroidDownload | null {
   const [download, setDownload] = useState<AndroidDownload | null>(null)
   useEffect(() => {
     const ua = navigator.userAgent
-    if (native || /ChatApp\//.test(ua) || !/Android/.test(ua)) return
+    if (native || /ChatApp\//.test(ua)) return
+    if (!/Android/.test(ua) && !(where === 'anywhere' && isComputer(ua))) return
     let alive = true
     void loadDownload().then((d) => {
       if (alive) setDownload(d)
@@ -53,6 +62,6 @@ export function useAndroidDownload(): AndroidDownload | null {
     return () => {
       alive = false
     }
-  }, [])
+  }, [where])
   return download
 }

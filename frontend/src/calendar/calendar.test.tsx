@@ -631,7 +631,7 @@ describe('calendar new event dialog', () => {
     })
   })
 
-  it('uses the chosen chat for an online meeting without opening another one', async () => {
+  it('uses the chosen chat for an online meeting without opening another one, and invites the person in it', async () => {
     const { handler, calls } = backend([], { chats: [dm] })
     renderAt('/calendar', handler)
     const dialog = await openNew()
@@ -642,7 +642,8 @@ describe('calendar new event dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '发送邀请' }))
     await waitFor(() => expect(calls.find((c) => c.url === '/api/calendar/events' && c.method === 'POST')).toBeDefined())
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/chats')).toBe(false)
-    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ online: true, conversationId: 'd1', attendeeIds: [] })
+    // 选了私聊：对方自动加进邀请名单，收得到邀请
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ online: true, conversationId: 'd1', attendeeIds: ['u2'] })
   })
 
   it('shows field errors without calling the server', async () => {

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useCalendarEvents } from '../api/calendar'
 import { conversationPath, usePinnedMessages } from '../api/conversations'
-import { formatSize } from '../api/files'
 import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
@@ -11,6 +10,7 @@ import { Avatar } from '../ui/Avatar'
 import { CalendarIcon, ChatIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { EmojiText } from './EmojiImg'
 import { useSharedFiles } from './detailsPanelState'
+import { SharedContent } from './SharedContent'
 import { displayName, type MemberMap } from './names'
 import { CONVO_TABS, type ConvoTab } from './convoTab'
 
@@ -62,7 +62,7 @@ export function ConvoTabBar({ conversation: c, tab, onChange }: {
 export function ConvoTabPanel({ conversation: c, tab, members }: { conversation: Conversation; tab: ConvoTab; members: MemberMap }) {
   return (
     <div className="convo-tab-panel" role="tabpanel">
-      {tab === 'files' && <FilesTab conversation={c} members={members} />}
+      {tab === 'files' && <SharedContent conversation={c} members={members} />}
       {tab === 'pins' && <PinsTab conversation={c} members={members} />}
       {tab === 'schedule' && <ScheduleTab conversation={c} />}
     </div>
@@ -73,46 +73,6 @@ export function ConvoTabPanel({ conversation: c, tab, members }: { conversation:
 function useJump(c: Conversation) {
   const navigate = useNavigate()
   return (messageId: string, seq: number) => navigate(`${conversationPath(c)}?m=${messageId}&seq=${seq}`)
-}
-
-function FilesTab({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
-  const { t, i18n } = useTranslation()
-  const files = useSharedFiles(c.id)
-  const jump = useJump(c)
-  const list = files.data?.pages.flatMap((p) => p.files) ?? []
-  if (files.isPending) return null
-  if (list.length === 0) return <p className="convo-tab-empty">{t('details.noFiles')}</p>
-  return (
-    <>
-      <ul className="convo-tab-list">
-        {list.map((f) => (
-          <li key={f.id}>
-            <button type="button" className="convo-tab-row" onClick={() => jump(f.messageId, f.seq)}>
-              {f.thumbnail ? (
-                <img className="convo-tab-thumb" src={`/api/files/${f.id}/thumbnail`} alt="" loading="lazy" />
-              ) : (
-                <span className="convo-tab-icon">
-                  <FileIcon />
-                </span>
-              )}
-              <span className="convo-tab-text">
-                <span className="name-clip" title={f.fileName}>{f.fileName}</span>
-                <span className="convo-tab-meta">
-                  {displayName(members, f.senderId, t)} · {new Date(f.createdAt).toLocaleDateString(i18n.language)} ·{' '}
-                  {formatSize(f.size, i18n.language)}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {files.hasNextPage && (
-        <button type="button" className="btn btn-quiet convo-tab-more" disabled={files.isFetchingNextPage} onClick={() => void files.fetchNextPage()}>
-          {t('details.moreFiles')}
-        </button>
-      )}
-    </>
-  )
 }
 
 function PinsTab({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {

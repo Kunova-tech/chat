@@ -240,16 +240,23 @@ describe('CameraDialog', () => {
 
 describe('videos in messages', () => {
   const base = { size: 10, width: null, height: null, image: false, thumbnail: false }
-  it('plays videos in place and keeps other files as download cards', () => {
+  it('shows videos as a first-frame cover that opens full screen, and keeps other files as download cards', () => {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
     const list: Attachment[] = [
       { ...base, id: 'v1', fileName: 'clip.mp4', mimeType: 'video/mp4' },
       { ...base, id: 'f1', fileName: 'plan.pdf', mimeType: 'application/pdf' },
     ]
-    render(<AttachmentList attachments={list} />)
-    const video = screen.getByLabelText('Video: clip.mp4')
-    expect(video.tagName).toBe('VIDEO')
-    expect(video).toHaveAttribute('src', '/api/files/v1#t=0.1')
-    expect(video).toHaveAttribute('controls')
+    const { container } = render(<AttachmentList attachments={list} />)
+    const cover = container.querySelector('video.attachment-video')!
+    expect(cover).toHaveAttribute('src', '/api/files/v1#t=0.1')
+    expect(cover).not.toHaveAttribute('controls')
     expect(screen.getByText('plan.pdf').closest('a')).toHaveAttribute('download', 'plan.pdf')
+    // 点封面：整屏播放，自己的进度条
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: clip.mp4' }))
+    expect(screen.getByRole('dialog', { name: 'Photos and videos' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Video: clip.mp4').tagName).toBe('VIDEO')
+    expect(screen.getByRole('slider', { name: 'Playback position' })).toBeInTheDocument()
   })
 })

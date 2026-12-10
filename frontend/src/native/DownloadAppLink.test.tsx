@@ -9,11 +9,12 @@ vi.mock('./bridge', () => ({
   },
 }))
 
-const { DownloadAppLink } = await import('./DownloadAppLink')
+const { AndroidDownloadCard, DownloadAppLink } = await import('./DownloadAppLink')
 const { resetAndroidDownloadForTests } = await import('./androidDownload')
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
 const DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 const MANIFEST = { version: '0.2.0', versionCode: 200, minVersionCode: 100, url: '/android/Chat-0.2.0.apk', sha256: 'a'.repeat(64) }
 
 function serve(status: number, body: unknown = MANIFEST) {
@@ -59,10 +60,36 @@ describe('下载安卓 App 的入口', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('电脑浏览器里不显示', async () => {
+  it('电脑浏览器里（登录页）也显示，小字说下载后传到手机', async () => {
     userAgent(DESKTOP)
+    serve(200)
+    render(<DownloadAppLink />)
+    const link = await screen.findByRole('link', { name: /Download the Android app/ })
+    expect(link).toHaveAttribute('href', '/android/Chat-0.2.0.apk')
+    expect(screen.getByText(/send it to your Android phone/)).toBeInTheDocument()
+  })
+
+  it('iPhone 上装不了，不显示', async () => {
+    userAgent(IPHONE)
     const fetchMock = serve(200)
     const { container } = render(<DownloadAppLink />)
+    await tick()
+    expect(container).toBeEmptyDOMElement()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('「关于」里的卡片写出完整的下载地址', async () => {
+    userAgent(DESKTOP)
+    serve(200)
+    render(<AndroidDownloadCard />)
+    expect(await screen.findByRole('link', { name: /Download the Android app/ })).toHaveAttribute('href', '/android/Chat-0.2.0.apk')
+    expect(screen.getByText(`${window.location.origin}/android/Chat-0.2.0.apk`)).toBeInTheDocument()
+  })
+
+  it('「更多」页（手机的一行）在电脑上不显示', async () => {
+    userAgent(DESKTOP)
+    const fetchMock = serve(200)
+    const { container } = render(<DownloadAppLink variant="row" />)
     await tick()
     expect(container).toBeEmptyDOMElement()
     expect(fetchMock).not.toHaveBeenCalled()

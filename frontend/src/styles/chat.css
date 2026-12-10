@@ -2616,6 +2616,9 @@
   bottom: 0;
   width: 100%;
   display: grid;
+  /* 格子要定死成舞台的大小：默认的 auto 行跟着图片原始高度走，图片的 max-height: 100% 就不管用了，
+     竖拍的大照片会比屏幕高、只看到一截 */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 0 56px 24px;
 }
@@ -5006,7 +5009,161 @@ button.camera-glass:disabled {
   color: var(--danger);
 }
 
-/* 消息里的视频 */
+/* 消息里的视频：第一帧当封面，中间播放键、右下角时长，点了进整屏看图 */
+.attachment-video-open {
+  position: relative;
+  display: block;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+}
+
+.attachment-video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: rgb(14 18 44 / 0.55);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  transition: background 120ms var(--ease);
+}
+
+.attachment-video-play svg {
+  width: 22px;
+  height: 22px;
+  translate: 2px 0;
+}
+
+.attachment-video-open:hover .attachment-video-play {
+  background: rgb(40 46 96 / 0.7);
+}
+
+.attachment-video-time {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 整屏看图里的视频：大播放键在画面中间，下面一条进度（播放 / 暂停、拖动、时间） */
+.viewer-video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  background: #000;
+}
+
+.viewer-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: -44px 0 0 -36px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.viewer-play svg {
+  width: 30px;
+  height: 30px;
+  translate: 2px 0;
+}
+
+.viewer-scrub {
+  position: absolute;
+  left: max(56px, 50% - 320px);
+  right: max(56px, 50% - 320px);
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  background: rgb(14 18 44 / 0.55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: rgb(255 255 255 / 0.92);
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-scrub-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.viewer-scrub-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.viewer-scrub input {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff var(--played, 0%), rgb(255 255 255 / 0.3) var(--played, 0%));
+  appearance: none;
+  cursor: pointer;
+}
+
+.viewer-scrub input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  appearance: none;
+}
+
+.viewer-scrub input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .viewer-video {
+    border-radius: 0;
+  }
+
+  .viewer-scrub {
+    left: 12px;
+    right: 12px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
 .attachment-video {
   display: block;
   width: min(360px, 70vw);
@@ -5979,6 +6136,159 @@ button.camera-glass:disabled {
 .convo-tab-more {
   display: block;
   margin: 12px auto 0;
+}
+
+/* ---- 「文件」分页里的「媒体 / 文件 / 链接」（chat/SharedContent.tsx） ---- */
+.shared {
+  max-width: 760px;
+}
+
+/* 一条分段开关：三个一样宽，选中的那个垫一块紫色 */
+.shared-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  max-width: 360px;
+  margin: 0 0 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.shared-switch-item {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shared-switch-item:hover {
+  color: var(--mist);
+}
+
+.shared-switch-item.is-current {
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+/* 媒体：方格，手机一行三个，电脑上格子 120 宽左右 */
+.shared-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sel);
+  cursor: pointer;
+}
+
+.shared-tile img,
+.shared-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 160ms var(--ease);
+}
+
+.shared-tile:hover img,
+.shared-tile:hover video {
+  transform: scale(1.04);
+}
+
+.shared-tile-video {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 3px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-tile-video svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 链接：一行一个，网址（主机名加粗）可以点开，下面谁发的、那句话，点了跳到那条消息 */
+.shared-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--mist);
+}
+
+.shared-link-url {
+  color: var(--accent-text);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.shared-link-url strong {
+  font-weight: 700;
+}
+
+.shared-link-url:hover {
+  text-decoration: underline;
+}
+
+.shared-link-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shared-link-jump:hover .convo-tab-excerpt {
+  color: var(--accent-text);
+}
+
+@media (max-width: 760px) {
+  .shared-switch {
+    max-width: none;
+  }
+
+  .shared-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+
+  .shared-tile {
+    border-radius: 0;
+  }
 }
 
 /* ---- 详情面板（草图）：「接下来」卡片、成员右边的部门、标题旁的小链接 ---- */

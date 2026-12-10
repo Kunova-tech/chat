@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { desktop } from '../desktop/bridge'
 import { DesktopDownloadHint } from '../desktop/DesktopSettings'
+import { useDesktopDownload } from '../desktop/download'
+import { useAndroidDownload } from '../native/androidDownload'
 import { appVersion } from '../lib/version'
 import { native } from '../native/bridge'
+import { AndroidDownloadCard } from '../native/DownloadAppLink'
 
 /** 打包时间按界面语言显示，比如 2026/12/9 11:55 */
 function builtAt(iso: string, lang: string) {
@@ -38,6 +41,11 @@ export function AboutSettings() {
     }
   }, [])
 
+  // 「下载」标题只在下面至少有一个安装包时显示
+  const windowsDownload = useDesktopDownload()
+  const androidDownload = useAndroidDownload('anywhere')
+  const downloads = !!windowsDownload || !!androidDownload
+
   const when = builtAt(appVersion.builtAt, i18n.language)
   return (
     <div className="settings-section">
@@ -65,8 +73,10 @@ export function AboutSettings() {
         )}
       </dl>
       <p className="settings-foot">{t('settings.versionHint')}</p>
-      {/* 网页版在 Windows 上才有；桌面版、App 里不显示 */}
-      <DesktopDownloadHint title={t('settings.downloadGroup')} />
+      {/* Windows 版只在 Windows 的网页版上有；安卓 App 在电脑（网页版、桌面版）和安卓手机的浏览器里有。App 里都不显示 */}
+      {downloads && <p className="settings-group-title">{t('settings.downloadGroup')}</p>}
+      <DesktopDownloadHint />
+      <AndroidDownloadCard />
     </div>
   )
 }

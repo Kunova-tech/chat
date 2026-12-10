@@ -1,0 +1,165 @@
+import { fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation } from '../api/types'
+import i18n from '../i18n'
+import { stubViewport } from '../test/media'
+import { renderAt } from '../test/render'
+
+// 话题补上频道有的东西（头部分页、人数、通话、置顶），和所有会话都有的「媒体 / 文件 / 链接」
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+})
+
+const channel = (id: string, name: string, patch: Partial<Conversation> = {}): Conversation => ({
+  id,
+  teamId: 't1',
+  type: 'channel',
+  name,
+  topic: null,
+  isPrivate: false,
+  isDefault: false,
+  lastSeq: 1,
+  lastReadSeq: 1,
+  unreadCount: 0,
+  lastMessageAt: null,
+  memberIds: ['u1', 'u2'],
+  mentionCount: 0,
+  pinned: false,
+  pinPosition: null,
+  recentPosition: null,
+  notifyLevel: 'all',
+  postPolicy: 'everyone',
+  ...patch,
+})
+
+const file = (id: string, fileName: string, mimeType: string, seq: number) => ({
+  id, fileName, mimeType, size: 2048, image: mimeType.startsWith('image/'), thumbnail: mimeType.startsWith('image/'),
+  messageId: `m${seq}`, seq, senderId: 'u2', createdAt: '2026-12-09T08:00:00Z',
+})
+
+function open(path: string, seed?: (server: Conversation[]) => void) {
+  const server = [
+    channel('c1', '综合', { isDefault: true }),
+    channel('tp1', '需求', { parentId: 'c1', parentName: '综合' }),
+  ]
+  seed?.(server)
+  const handler = (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const u = new URL(url, 'http://x')
+    if (url === '/api/me') {
+      return {
+        status: 200,
+        body: {
+          id: 'u1', email: 'ana@kunzz.example', displayName: 'Ana', companyName: 'K', role: 'employee', locale: 'zh-CN',
+          theme: 'system', policyAccepted: true, avatarUrl: null,
+        },
+      }
+    }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: 'member', memberCount: 2 }] }
+    if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: server }
+    if (url.startsWith('/api/teams/t1/members')) return { status: 200, body: [] }
+    if (url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (u.pathname === '/api/conversations/tp1/files') {
+      const kind = u.searchParams.get('kind')
+      const all = [file('f2', 'clip.mp4', 'video/mp4', 3), file('f1', 'photo.png', 'image/png', 2), file('f0', 'plan.pdf', 'application/pdf', 1)]
+      const files = all.filter((f) =>
+        kind === 'media' ? /^(image|video)\//.test(f.mimeType) : kind === 'files' ? !/^(image|video)\//.test(f.mimeType) : true)
+      return { status: 200, body: { files, hasMore: false, total: files.length } }
+    }
+    if (u.pathname === '/api/conversations/tp1/links') {
+      return {
+        status: 200,
+        body: {
+          links: [{ url: 'https://docs.example.com/spec', messageId: 'm4', seq: 4, senderId: 'u2', createdAt: '2026-12-09T09:00:00Z', excerpt: '规格在 https://docs.example.com/spec' }],
+          hasMore: false,
+        },
+      }
+    }
+    if (u.pathname === '/api/conversations/tp1/pin' && method === 'PUT') {
+      const topic = server.find((c) => c.id === 'tp1')!
+      Object.assign(topic, { pinned: (JSON.parse(init!.body as string) as { pinned: boolean }).pinned, pinPosition: 1 })
+      return { status: 200, body: topic }
+    }
+    const single = u.pathname.match(/^\/api\/conversations\/(\w+)$/)
+    if (single) return { status: 200, body: server.find((c) => c.id === single[1]) }
+    if (url.includes('/calls/active')) return { status: 204 }
+    if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+    if (url.startsWith('/api/calendar')) return { status: 200, body: [] }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+  return renderAt(path, handler)
+}
+
+describe('topics have what channels have', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('a topic has the header tabs, the member count and the meeting button like its channel', async () => {
+    open('/t/t1/c/tp1')
+    const tabs = await screen.findByRole('tablist', { name: '会话内容' })
+    for (const name of [/消息/, /文件/, /置顶/, /日程/]) expect(within(tabs).getByRole('tab', { name })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /# 综合.*2 人 · 0 人在线/ })).toBeInTheDocument()
+    // 频道和话题里是「开会」（大家随时加入），不是一对一的打电话
+    expect(screen.getByRole('button', { name: /开会/ })).toBeInTheDocument()
+  })
+
+  it('Files splits into media, files and links', async () => {
+    const { fetchMock } = open('/t/t1/c/tp1?tab=files')
+    const sections = await screen.findByRole('tablist', { name: '文件分类' })
+    // 媒体：图片和视频的方格
+    expect(await screen.findByRole('button', { name: '查看大图：photo.png' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '播放视频：clip.mp4' })).toBeInTheDocument()
+    expect(screen.queryByText('plan.pdf')).not.toBeInTheDocument()
+    // 点视频：整屏看，左右翻到图片
+    fireEvent.click(screen.getByRole('button', { name: '播放视频：clip.mp4' }))
+    expect(await screen.findByRole('dialog', { name: '图片和视频' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: '第 2 个，共 2 个' })).toHaveTextContent('2 / 2')
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+
+    fireEvent.click(within(sections).getByRole('tab', { name: '文件' }))
+    expect(await screen.findByText('plan.pdf')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/files?kind=files'))).toBe(true)
+
+    fireEvent.click(within(sections).getByRole('tab', { name: '链接' }))
+    const link = await screen.findByRole('link', { name: /docs\.example\.com/ })
+    expect(link).toHaveAttribute('href', 'https://docs.example.com/spec')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('a topic can be pinned, and then shows in Pinned with its channel name', async () => {
+    open('/t/t1/c/tp1')
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '置顶这个会话' }))
+    // 名字写成「频道 › 话题」，看得出是哪个频道的
+    const pinned = await screen.findByRole('list', { name: '已置顶' })
+    expect(within(pinned).getByRole('link', { name: /综合 › 需求/ })).toHaveAttribute('href', '/t/t1/c/tp1')
+  })
+})
+
+describe('media, files and links on the phone', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(true)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('opens from the ⋯ menu as a full page; back returns to the messages', async () => {
+    open('/t/t1/c/tp1')
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(await screen.findByRole('button', { name: '媒体、文件和链接' }))
+    expect(await screen.findByRole('tablist', { name: '文件分类' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    const back = document.querySelector('.convo-back')!
+    expect(back).toHaveAttribute('href', '/t/t1/c/tp1')
+  })
+})

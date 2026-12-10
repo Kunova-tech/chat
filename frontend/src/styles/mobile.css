@@ -2220,3 +2220,358 @@ html[data-keyboard] .app-mobile .m-tabs {
   padding-inline: 8px;
   gap: 4px;
 }
+
+/* ---- 输入框「+」的相册面板（chat/GalleryPanel.tsx，安卓 App）----
+   平时占屏幕下面六成，往上滑铺满；一行 3 格，第一格拍照，选上的角上是第几个 */
+.gallery-sheet {
+  height: min(62dvh, 560px);
+  transition: height 0.22s var(--ease);
+}
+
+.gallery-sheet.is-expanded {
+  height: 100dvh;
+  border-radius: 0;
+}
+
+.gallery-sheet .sheet-body {
+  padding: max(20px, env(safe-area-inset-top)) 0 0;
+}
+
+.gallery-sheet.is-expanded .sheet-handle {
+  visibility: hidden;
+}
+
+.gallery-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.gallery-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 10px 16px;
+}
+
+.gallery-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.gallery-link {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--violet-soft);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.gallery-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--slate);
+}
+
+.gallery-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.gallery-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gallery-partial,
+.gallery-none {
+  margin: 0;
+  padding: 0 16px 10px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.gallery-none {
+  padding-top: 24px;
+  text-align: center;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-cell {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--field);
+  color: var(--mist);
+  cursor: pointer;
+}
+
+.gallery-cell img,
+.gallery-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.15s var(--ease);
+}
+
+.gallery-cell.is-selected img {
+  scale: 0.86;
+  border-radius: 6px;
+}
+
+.gallery-cell:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+/* 第一格：拍照 */
+.gallery-camera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--violet-soft);
+  font-size: var(--text-sm);
+}
+
+.gallery-camera svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* 右上角的圈：选上后变紫、写着第几个 */
+.gallery-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgb(255 255 255 / 0.9);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.18);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gallery-cell.is-selected .gallery-check {
+  border-color: #fff;
+  background: var(--violet);
+}
+
+.gallery-duration {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gallery-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 28px;
+  text-align: center;
+  color: var(--slate);
+}
+
+.gallery-empty svg {
+  width: 40px;
+  height: 40px;
+  color: var(--violet);
+}
+
+.gallery-empty p {
+  margin: 0;
+}
+
+.gallery-notice {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--warn);
+  font-size: var(--text-sm);
+}
+
+/* 底下一排：没选时是「相册 / 文件」，选了是「已选几个」和发送 */
+.gallery-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.gallery-tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+.gallery-tab svg {
+  width: 22px;
+  height: 22px;
+}
+
+.gallery-tab.is-current {
+  color: var(--violet);
+}
+
+.gallery-count {
+  flex: 1;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.gallery-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 21px;
+}
+
+.gallery-send svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-sheet,
+  .gallery-cell img {
+    transition: none;
+  }
+}
+
+/* ---- 手机输入框（2026-12）：左边一个圆「+」，中间一条胶囊（打字，右侧是相机、表情、贴纸），右边一个圆的发送 / 麦克风 ----
+   不改结构，只改样式：整条框本身变透明，胶囊用 ::before 画在「+」和发送之间；按钮用 order 排到胶囊里 */
+.app-mobile .composer-box {
+  position: relative;
+  isolation: isolate;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.app-mobile .composer-box::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 46px;
+  right: 46px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.app-mobile .composer-box:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.app-mobile .composer-box:focus-within::before {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+.app-mobile .composer-box.is-invalid::before {
+  border-color: var(--danger);
+}
+
+/* 录音、编辑消息时「+」收起来了：胶囊从最左边开始 */
+.app-mobile .composer-box:is(.is-recording, .is-editing)::before {
+  left: 0;
+}
+
+.app-mobile .composer-box > .composer-plus {
+  order: 0;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.app-mobile .composer-box > .composer-editor {
+  order: 1;
+  align-self: center;
+  padding-left: 14px;
+}
+
+.app-mobile .composer-box > :is(.composer-camera, .composer-emoji, .composer-sticker) {
+  order: 2;
+  width: 32px;
+  height: 40px;
+  margin-left: -4px;
+}
+
+.app-mobile .composer-box > .composer-send {
+  order: 3;
+  /* 胶囊右边到发送之间多空 4px：最右边的图标不贴着胶囊的边 */
+  margin-left: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}

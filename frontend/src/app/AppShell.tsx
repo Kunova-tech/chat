@@ -16,7 +16,8 @@ import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, SidebarToggleIcon, UsersIcon } from '../ui/icons'
+import { readStored, writeStored } from '../lib/storage'
 import { RailMe, RailSignOut } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
@@ -83,6 +84,12 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate, mobile, topSearch, onSearchPage])
 
+  // 左上角的按钮收起 / 展开最左边的竖栏（和 Teams 一样）：收起后只剩这个按钮，图标那一列让出来给列表和内容，记在本机
+  const [railCollapsed, setRailCollapsed] = useState(() => readStored(RAIL_COLLAPSED_KEY) === '1')
+  const toggleRail = () => {
+    writeStored(RAIL_COLLAPSED_KEY, railCollapsed ? '0' : '1')
+    setRailCollapsed(!railCollapsed)
+  }
   const hasSidebar = inActivity || inChats || inTeams || inSettings
   const webTopBar = !hasDesktopTitleBar && topSearch
   return (
@@ -92,9 +99,21 @@ export function AppShell() {
         <MobileShell teams={teams.data ?? []} current={current} />
       ) : (
         // 网页版顶栏只在有搜索框的页（聊天、团队）画；别的页整条不要，内容顶上去（桌面版的标题栏是窗口的一部分，一直在）
-        <div className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}`}>
+        <div
+          className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}${
+            railCollapsed ? ' rail-collapsed' : ''
+          }`}
+        >
           {webTopBar && <TopBar />}
-          <Rail teams={teams.data ?? []} inActivity={inActivity} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
+          <Rail
+            teams={teams.data ?? []}
+            inActivity={inActivity}
+            inChats={inChats}
+            inTeams={inTeams}
+            inCalendar={inCalendar}
+            collapsed={railCollapsed}
+            onToggle={toggleRail}
+          />
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
           {inTeams && <TeamsSidebar />}
@@ -117,6 +136,8 @@ export function AppShell() {
   )
 }
 
+const RAIL_COLLAPSED_KEY = 'chat.railCollapsed'
+
 interface RailApp {
   key: string
   to: string
@@ -132,12 +153,17 @@ function Rail({
   inChats,
   inTeams,
   inCalendar,
+  collapsed,
+  onToggle,
 }: {
   teams: Team[]
   inActivity: boolean
   inChats: boolean
   inTeams: boolean
   inCalendar: boolean
+  /** 竖栏收起来了：只画最上面的按钮 */
+  collapsed: boolean
+  onToggle: () => void
 }) {
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
@@ -184,29 +210,50 @@ function Rail({
     <nav className="rail" aria-label={t('teams.rail')}>
       {/* 「新聊天」按钮在聊天列表标题旁边（发 NEW_CHAT_EVENT），框放在这里，哪一页都能打开 */}
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
-      <ul className="rail-apps">
-        {apps.map((app) => (
-          <li key={app.key}>
-            <Link
-              to={app.to}
-              className={`rail-tile${app.current ? ' is-current' : ''}`}
-              aria-current={app.current ? 'page' : undefined}
-              title={app.label}
-              aria-label={app.unread ? `${app.label}${t('chat.unreadSuffix')}` : undefined}
-            >
-              {app.icon}
-              <span className="rail-tile-label">{app.label}</span>
-              <RailBadge count={app.unread} />
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {/* 最下面：退出登录、自己的头像（点了进设置），和改版前一样 */}
-      <div className="rail-bottom">
-        <RailSignOut />
-        <RailMe />
-      </div>
+      {/* 最上面：收起 / 展开竖栏自己。收起后只剩这个按钮，在左上角 */}
+      <button
+        type="button"
+        className="rail-tile rail-toggle"
+        title={collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')}
+        aria-label={collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')}
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+      >
+        <SidebarToggleIcon />
+      </button>
+      {!collapsed && (
+        <>
+          <RailApps apps={apps} />
+          {/* 最下面：退出登录、自己的头像（点了进设置），和改版前一样 */}
+          <div className="rail-bottom">
+            <RailSignOut />
+            <RailMe />
+          </div>
+        </>
+      )}
     </nav>
+  )
+}
+
+function RailApps({ apps }: { apps: RailApp[] }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="rail-apps">
+      {apps.map((app) => (
+        <li key={app.key}>
+          <Link
+            to={app.to}
+            className={`rail-tile${app.current ? ' is-current' : ''}`}
+            aria-current={app.current ? 'page' : undefined}
+            title={app.label}
+            aria-label={app.unread ? `${app.label}${t('chat.unreadSuffix')}` : app.label}
+          >
+            {app.icon}
+            <RailBadge count={app.unread} />
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }
 

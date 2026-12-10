@@ -4,7 +4,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
-import { fileUrl, formatSize, maxBytesFor, thumbnailUrl, uploadFile } from '../api/files'
+import { fileUrl, formatSize, MAX_FILES, maxBytesFor, thumbnailUrl, uploadFile } from '../api/files'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
@@ -19,6 +19,8 @@ import { useBackClose } from '../native/backStack'
 import { stopEdit, useEditDraft } from './editDraft'
 import { MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
+import { GalleryPanel } from './GalleryPanel'
+import { hasGallery } from '../native/gallery'
 import { EventDialog } from '../calendar/EventDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
@@ -190,12 +192,24 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!native) return setCameraOpen(true)
     void nativeInfo().then((info) => (info?.nativeCamera ? setCameraSheet(true) : setCameraOpen(true)))
   }
-  const pickFromSheet = (button: HTMLElement, input: HTMLInputElement | null) => {
+  const pickFromSheet = (button: HTMLElement, input: HTMLInputElement | null | (() => void)) => {
     // 先把面板（模态的 <dialog>）关掉，外面的 <input> 才不是 inert，点得动
     const sheet = button.closest('dialog')
     if (sheet?.open && typeof sheet.close === 'function') sheet.close()
     setCameraSheet(false)
-    input?.click()
+    setAttachMenu(false)
+    if (typeof input === 'function') input()
+    else input?.click()
+  }
+  // 手机上的「+」：新安卓 App 弹自己的相册面板（像 Telegram）；浏览器和旧 App 弹「照片和视频 / 拍照 / 文件」，
+  // 「照片和视频」打开系统的选图界面（安卓的照片选择器、iPhone 的「照片」）。电脑上还是直接选文件
+  const [galleryOpen, setGalleryOpen] = useState(false)
+  const [attachMenu, setAttachMenu] = useState(false)
+  const mediaInput = useRef<HTMLInputElement>(null)
+  const onPlus = () => {
+    if (!mobile) return picker.current?.click()
+    if (!native || !hasGallery()) return setAttachMenu(true)
+    void nativeInfo().then((info) => (info?.gallery ? setGalleryOpen(true) : setAttachMenu(true)))
   }
   // 正在编辑的图片附件（草稿的 key 和原文件）
   const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
@@ -647,6 +661,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const showList = open && suggestions.length > 0
 
   return (
+    <>
     <form
       className="composer"
       onSubmit={(e) => {
@@ -795,21 +810,25 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           hidden={recording || !!editingMsg}
           aria-label={t('chat.attach')}
           title={t('chat.attach')}
-          onClick={() => picker.current?.click()}
+          aria-haspopup={mobile ? 'dialog' : undefined}
+          onClick={onPlus}
         >
           {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
           {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
-        <button
-          type="button"
-          className="composer-attach composer-camera"
-          hidden={recording || !!editingMsg}
-          aria-label={t('chat.camera')}
-          title={t('chat.camera')}
-          onClick={openCamera}
-        >
-          <CameraIcon />
-        </button>
+        {/* 手机浏览器里「+」已经有「照片和视频 / 拍照 / 文件」，不再单放相机按钮；安卓 App 里留着（录像在这里） */}
+        {(!mobile || native) && (
+          <button
+            type="button"
+            className="composer-attach composer-camera"
+            hidden={recording || !!editingMsg}
+            aria-label={t('chat.camera')}
+            title={t('chat.camera')}
+            onClick={openCamera}
+          >
+            <CameraIcon />
+          </button>
+        )}
         {canSnip && (
           <button
             type="button"
@@ -835,6 +854,52 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           defaultFacing={mobile ? 'environment' : 'user'}
           photoOnly={!!native}
         />
+        {mobile && (
+          <>
+            {galleryOpen && (
+              <GalleryPanel
+                open
+                onClose={() => setGalleryOpen(false)}
+                room={MAX_FILES - files.length}
+                // 有相册面板的外壳都有系统相机：「拍照」格直接开相机拍照（录像还在相机按钮里）
+                onCamera={() => (systemCamera ? photoInput.current?.click() : openCamera())}
+                onFiles={() => picker.current?.click()}
+                onSend={(picked) => {
+                  if (attach(picked)) sendWhenUploaded.current = c.id
+                }}
+              />
+            )}
+            <Sheet open={attachMenu} onClose={() => setAttachMenu(false)} side="bottom" label={t('chat.attach')}>
+              <div className="me-list">
+                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, mediaInput.current)}>
+                  <GalleryIcon />
+                  {t('gallery.photosAndVideos')}
+                </button>
+                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, openCamera)}>
+                  <CameraIcon />
+                  {t('chat.cameraTakePhoto')}
+                </button>
+                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, picker.current)}>
+                  <FileIcon />
+                  {t('gallery.tabFiles')}
+                </button>
+              </div>
+            </Sheet>
+            <input
+              ref={mediaInput}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              hidden
+              tabIndex={-1}
+              aria-label={t('gallery.photosAndVideos')}
+              onChange={(e) => {
+                if (e.target.files) attach(e.target.files)
+                e.target.value = ''
+              }}
+            />
+          </>
+        )}
         {systemCamera && (
           <>
             <Sheet open={cameraSheet} onClose={() => setCameraSheet(false)} side="bottom" label={t('chat.camera')}>
@@ -923,9 +988,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           >
             <CalendarIcon />
           </button>
-        )}
-        {meetingOpen && (
-          <EventDialog initialConversationId={c.id} onClose={() => setMeetingOpen(false)} onSaved={() => setMeetingOpen(false)} />
         )}
         <input
           ref={picker}
@@ -1124,6 +1186,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </p>
       )}
     </form>
+    {/* 新建会议放在 <form> 外面：它自己也有 <form>，套在输入框的表单里，点「发送邀请」整页会刷新、会议没存上 */}
+    {meetingOpen && (
+      <EventDialog initialConversationId={c.id} onClose={() => setMeetingOpen(false)} onSaved={() => setMeetingOpen(false)} />
+    )}
+    </>
   )
 }
 

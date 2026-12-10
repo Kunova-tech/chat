@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { DownloadIcon, FileIcon } from '../ui/icons'
-import { ImageGallery } from './imageGallery'
+import { ImageGallery, isVideoAttachment } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { IMAGE_MARK } from './inlineImages'
 import { VideoPlayer } from './VideoPlayer'
@@ -26,20 +26,22 @@ export function AttachmentList({ attachments, body, renderText }: {
 }) {
   const { i18n, t } = useTranslation()
   // 正在看哪张图；inGallery：在整个会话的图片里翻（消息列表里），否则只翻这条消息里的
-  const [viewing, setViewing] = useState<{ id: string; inGallery: boolean } | null>(null)
+  // opened：点开的是哪一个（是视频就直接开始播，翻到别的视频不自己播）
+  const [viewing, setViewing] = useState<{ id: string; inGallery: boolean; opened: string } | null>(null)
   const gallery = useContext(ImageGallery)
   const parts = body !== undefined && renderText && body.includes(IMAGE_MARK) ? body.split(IMAGE_MARK) : null
   if (attachments.length === 0 && !parts) return null
-  // 看大图时按消息里的顺序翻：先是夹在字中间的，再是下面格子里的
   const allImages = attachments.filter((a) => a.image)
   const inline = parts ? allImages.slice(0, parts.length - 1) : []
   const rest = attachments.filter((a) => !inline.includes(a))
   const images = rest.filter((a) => a.image)
   const voices = rest.filter((a) => !a.image && a.durationMs)
-  // 视频（后端按文件头认出来的 video/*）在消息里直接播放
-  const isVideo = (a: Attachment) => !a.image && !a.durationMs && (a.mimeType ?? '').startsWith('video/')
-  const videos = rest.filter(isVideo)
-  const files = rest.filter((a) => !a.image && !a.durationMs && !isVideo(a))
+  // 视频（后端按文件头认出来的 video/*）：封面加播放键，点开和图片一起在看图里翻
+  const videos = rest.filter(isVideoAttachment)
+  const files = rest.filter((a) => !a.image && !a.durationMs && !isVideoAttachment(a))
+  // 不在消息列表里（搜索结果、置顶卡片）时只翻这条消息里的图和视频：先是夹在字中间的，再是下面的
+  const ownMedia = [...inline, ...videos, ...images]
+  const open = (a: Attachment) => setViewing({ id: a.id, inGallery: !!gallery?.some((g) => g.id === a.id), opened: a.id })
   const imageButton = (a: Attachment, inlined: boolean) => (
     <button
       key={a.id}
@@ -48,7 +50,7 @@ export function AttachmentList({ attachments, body, renderText }: {
       aria-label={t('chat.openImage', { name: a.fileName })}
       onClick={(e) => {
         e.stopPropagation()
-        setViewing({ id: a.id, inGallery: !!gallery?.some((g) => g.id === a.id) })
+        open(a)
       }}
     >
       <img
@@ -74,12 +76,12 @@ export function AttachmentList({ attachments, body, renderText }: {
       )}
       {rest.length > 0 && (
         <AttachmentBlock voices={voices} videos={videos} files={files} images={images} lang={i18n.language}
-          imageButton={(a) => imageButton(a, false)} />
+          imageButton={(a) => imageButton(a, false)} onOpen={open} />
       )}
       {viewing !== null && (
         // 看图窗口里的点击不要冒到消息上（点消息会选中它）
         <span onClick={(e) => e.stopPropagation()}>
-          <ImageViewer images={viewing.inGallery && gallery ? gallery : allImages} currentId={viewing.id}
+          <ImageViewer images={viewing.inGallery && gallery ? gallery : ownMedia} currentId={viewing.id} openedId={viewing.opened}
             onShow={(id) => setViewing({ ...viewing, id })} onClose={() => setViewing(null)} />
         </span>
       )}
@@ -87,13 +89,14 @@ export function AttachmentList({ attachments, body, renderText }: {
   )
 }
 
-function AttachmentBlock({ voices, videos, files, images, lang, imageButton }: {
+function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onOpen }: {
   voices: Attachment[]
   videos: Attachment[]
   files: Attachment[]
   images: Attachment[]
   lang: string
   imageButton: (a: Attachment) => ReactNode
+  onOpen: (a: Attachment) => void
 }) {
   const { t } = useTranslation()
   return (
@@ -102,7 +105,7 @@ function AttachmentBlock({ voices, videos, files, images, lang, imageButton }: {
         <VoicePlayer key={a.id} attachment={a} />
       ))}
       {videos.map((a) => (
-        <VideoPlayer key={a.id} attachment={a} />
+        <VideoPlayer key={a.id} attachment={a} onOpen={() => onOpen(a)} />
       ))}
       {images.length > 0 && (
         <div

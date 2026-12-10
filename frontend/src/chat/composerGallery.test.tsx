@@ -1,0 +1,208 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { meKey } from '../api/account'
+import type { Conversation } from '../api/types'
+import i18n from '../i18n'
+import type { ChatNativeBridge, GalleryItem, NativeInfo } from '../native/bridge'
+import { resetGalleryForTests } from '../native/gallery'
+import { stubViewport } from '../test/media'
+import { useAttachmentDrafts } from './attachmentDrafts'
+import type { MemberMap } from './names'
+
+// 手机上输入框的「+」：安卓 App（新外壳）弹自己的相册面板；浏览器和旧外壳弹「照片和视频 / 拍照 / 文件」
+
+const shell = vi.hoisted(() => ({ current: undefined as Partial<ChatNativeBridge> | undefined }))
+vi.mock('../native/bridge', async (original) => ({
+  ...(await original<typeof import('../native/bridge')>()),
+  get native() {
+    return shell.current
+  },
+  get isNativeApp() {
+    return shell.current !== undefined
+  },
+}))
+
+vi.mock('../api/files', async (original) => ({
+  ...(await original<typeof import('../api/files')>()),
+  uploadFile: vi.fn(() => new Promise(() => {})),
+}))
+
+const { Composer } = await import('./Composer')
+
+const me = { id: 'u1', email: 'a@k.example', displayName: 'Ana', role: 'employee', locale: 'en', theme: 'system' }
+const members: MemberMap = new Map([
+  ['u1', { displayName: 'Ana', avatarUrl: null }],
+  ['u2', { displayName: 'Wang', avatarUrl: null }],
+])
+const conversation = { id: 'c1', teamId: null, type: 'dm', memberIds: ['u1', 'u2'], postPolicy: 'everyone' } as unknown as Conversation
+
+const photo = (n: number, size = 3): GalleryItem => ({
+  id: `i${n}`, kind: 'image', name: `IMG_${n}.jpg`, type: 'image/jpeg', size, width: 4000, height: 3000,
+})
+const video: GalleryItem = {
+  id: 'v9', kind: 'video', name: 'VID_9.mp4', type: 'video/mp4', size: 200 * 1024 * 1024, width: 1920, height: 1080, durationMs: 65_000,
+}
+
+/** 新外壳：权限一开始是 access，要的时候变成 afterAsk */
+function app(info: Partial<NativeInfo>, access: 'full' | 'denied' = 'full', afterAsk: 'full' | 'denied' = 'full') {
+  let now = access
+  const bridge = {
+    getInfo: async () => ({ version: '9.9.9', versionCode: 90909, platform: 'android' as const, pushProvider: 'none' as const, dev: false, ...info }),
+    setTheme: async () => {},
+    galleryAccess: vi.fn(async () => ({ access: now, blocked: false })),
+    requestGalleryAccess: vi.fn(async () => {
+      now = afterAsk
+      return { access: now, blocked: false }
+    }),
+    listGallery: vi.fn(async () => ({ items: [photo(1), photo(2), video], more: false })),
+    galleryThumbnail: vi.fn(async () => ({ base64: 'AAAA' })),
+    // 每个文件内容是 3 个字节 "abc"
+    readGalleryFile: vi.fn(async ({ offset }: { offset: number }) => ({ base64: offset === 0 ? btoa('abc') : '' })),
+  }
+  shell.current = bridge
+  return bridge
+}
+
+function setup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(meKey, me)
+  return render(
+    <QueryClientProvider client={client}>
+      <Composer conversation={conversation} members={members} placeholder="Message Wang" autoFocus={false} />
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en')
+  stubViewport(true)
+  resetGalleryForTests()
+  useAttachmentDrafts.setState({ byConversation: {} })
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+  URL.createObjectURL = vi.fn(() => 'blob:preview')
+  URL.revokeObjectURL = vi.fn()
+})
+
+afterEach(() => {
+  shell.current = undefined
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const plus = () => screen.getByRole('button', { name: 'Add files' })
+
+describe('plus button in a phone browser', () => {
+  it('offers photos and videos (the system picker), camera and files', async () => {
+    const clicked: HTMLInputElement[] = []
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      clicked.push(this)
+    })
+    setup()
+    fireEvent.click(plus())
+    const menu = await screen.findByRole('dialog', { name: 'Add files' })
+    expect(within(menu).getByRole('button', { name: 'Take a photo' })).toBeInTheDocument()
+
+    fireEvent.click(within(menu).getByRole('button', { name: 'Photos and videos' }))
+    expect(clicked.at(-1)).toHaveAttribute('accept', 'image/*,video/*')
+    expect(clicked.at(-1)).toHaveAttribute('multiple')
+    expect(clicked.at(-1)).not.toHaveAttribute('capture')
+    expect(screen.queryByRole('dialog', { name: 'Add files' })).not.toBeInTheDocument()
+
+    fireEvent.click(plus())
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add files' })).getByRole('button', { name: 'Files' }))
+    expect(clicked.at(-1)).not.toHaveAttribute('accept')
+  })
+
+  it('has no separate camera button: taking a photo is in the menu', async () => {
+    setup()
+    expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
+    fireEvent.click(plus())
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add files' })).getByRole('button', { name: 'Take a photo' }))
+    // 在网页里开摄像头（拍照 / 按住录视频）
+    expect(await screen.findByRole('dialog', { name: 'Take a photo or video' })).toBeInTheDocument()
+  })
+
+  it('picked photos go into the composer', async () => {
+    setup()
+    fireEvent.change(screen.getByLabelText('Photos and videos'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } })
+    expect(useAttachmentDrafts.getState().byConversation.c1?.map((d) => d.name)).toEqual(['a.jpg'])
+  })
+
+  it('an old Android shell without the gallery gets the same menu', async () => {
+    const bridge = app({ nativeCamera: true })
+    delete (bridge as Partial<typeof bridge>).listGallery
+    setup()
+    fireEvent.click(plus())
+    expect(await screen.findByRole('dialog', { name: 'Add files' })).toBeInTheDocument()
+  })
+})
+
+describe('gallery panel in the Android app', () => {
+  it('asks for photo access first, then shows the photos', async () => {
+    const bridge = app({ nativeCamera: true, gallery: true }, 'denied', 'full')
+    setup()
+    fireEvent.click(plus())
+    const panel = await screen.findByRole('dialog', { name: 'Gallery' })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Allow access to photos' }))
+    expect(bridge.requestGalleryAccess).toHaveBeenCalled()
+    expect(await within(panel).findByRole('button', { name: 'Photo IMG_1.jpg' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Video 1:05 VID_9.mp4' })).toBeInTheDocument()
+  })
+
+  it('selects in order and sends them together', async () => {
+    const bridge = app({ nativeCamera: true, gallery: true })
+    setup()
+    fireEvent.click(plus())
+    const panel = await screen.findByRole('dialog', { name: 'Gallery' })
+    const second = await within(panel).findByRole('button', { name: 'Photo IMG_2.jpg' })
+    const first = within(panel).getByRole('button', { name: 'Photo IMG_1.jpg' })
+    fireEvent.click(second)
+    fireEvent.click(first)
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveTextContent('1')
+    expect(first).toHaveTextContent('2')
+    expect(within(panel).getByText('2 selected')).toBeInTheDocument()
+
+    // 再点一下取消
+    fireEvent.click(first)
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(first)
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send 2' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument())
+    expect(bridge.readGalleryFile).toHaveBeenCalledWith({ id: 'i2', offset: 0, length: 512 * 1024 })
+    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    expect(drafts.map((d) => [d.name, d.size])).toEqual([['IMG_2.jpg', 3], ['IMG_1.jpg', 3]])
+  })
+
+  it('refuses a video over 100 MB and says why', async () => {
+    app({ nativeCamera: true, gallery: true })
+    setup()
+    fireEvent.click(plus())
+    const panel = await screen.findByRole('dialog', { name: 'Gallery' })
+    fireEvent.click(await within(panel).findByRole('button', { name: /VID_9/ }))
+    expect(within(panel).getByRole('status')).toHaveTextContent('Too large')
+    expect(within(panel).queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument()
+  })
+
+  it('Files at the bottom opens the ordinary file picker', async () => {
+    app({ nativeCamera: true, gallery: true })
+    const clicked: HTMLInputElement[] = []
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      clicked.push(this)
+    })
+    setup()
+    fireEvent.click(plus())
+    const panel = await screen.findByRole('dialog', { name: 'Gallery' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Files' }))
+    expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
+    expect(clicked.at(-1)).not.toHaveAttribute('accept')
+  })
+})
