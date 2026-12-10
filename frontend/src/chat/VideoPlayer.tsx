@@ -1,23 +1,132 @@
+import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../api/files'
 import type { Attachment } from '../api/types'
+import { PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
+import { formatClock } from './voice'
+
+const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
 
 /**
- * 消息里的视频：浏览器自带的播放器（播放、拖进度、全屏）。封面是第一帧（#t=0.1 让 iPhone 也先画出来），
- * 只先拿开头一点数据（preload=metadata），点了播放才往下载；后端支持 Range，拖进度只下要的那段。
+ * 消息里的视频：第一帧当封面（#t=0.1 让 iPhone 也先画出来），中间一个播放键，右下角时长。
+ * 点了打开整屏的看图（和图片一起左右翻，像相册）。只先拿开头一点数据（preload=metadata）
  */
-export function VideoPlayer({ attachment: a }: { attachment: Attachment }) {
+export function VideoPlayer({ attachment: a, onOpen }: { attachment: Attachment; onOpen: () => void }) {
   const { t } = useTranslation()
+  const [duration, setDuration] = useState(0)
   return (
-    <video
-      className="attachment-video"
-      src={`${fileUrl(a.id)}#t=0.1`}
-      controls
-      playsInline
-      preload="metadata"
-      aria-label={t('chat.video', { name: a.fileName })}
-      onLoadedMetadata={(e) => fixInfiniteDuration(e.currentTarget)}
-    />
+    <button type="button" className="attachment-video-open" aria-label={t('chat.openVideo', { name: a.fileName })}
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpen()
+      }}>
+      <video
+        className="attachment-video"
+        src={`${fileUrl(a.id)}#t=0.1`}
+        muted
+        playsInline
+        preload="metadata"
+        tabIndex={-1}
+        aria-hidden="true"
+        onLoadedMetadata={(e) => {
+          fixInfiniteDuration(e.currentTarget)
+          setDuration(known(e.currentTarget.duration))
+        }}
+        onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
+      />
+      <span className="attachment-video-play" aria-hidden="true">
+        <PlayIcon />
+      </span>
+      {duration > 0 && <span className="attachment-video-time" aria-hidden="true">{formatClock(duration * 1000)}</span>}
+    </button>
   )
 }
+
+/** 整屏看图里的视频能被外面控制：点画面播放 / 暂停 */
+export type ViewerVideoHandle = { toggle: () => void }
+
+/**
+ * 整屏看图里的一段视频：自己画的大播放键和进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
+ * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
+ */
+export function ViewerVideo({ attachment: a, current, autoPlay, handle }: {
+  attachment: Attachment
+  current: boolean
+  autoPlay: boolean
+  handle?: Ref<ViewerVideoHandle>
+}) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [time, setTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const toggle = () => {
+    const v = ref.current
+    if (!v) return
+    if (v.paused) void Promise.resolve(v.play()).catch(() => undefined)
+    else v.pause()
+  }
+  useImperativeHandle(handle, () => ({ toggle }), [])
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    if (!current) v.pause()
+    else if (autoPlay) void Promise.resolve(v.play()).catch(() => undefined)
+  }, [current, autoPlay])
+  return (
+    <>
+      <video
+        ref={ref}
+        className="viewer-video"
+        src={`${fileUrl(a.id)}#t=0.1`}
+        playsInline
+        preload="metadata"
+        aria-label={current ? t('chat.video', { name: a.fileName }) : undefined}
+        onLoadedMetadata={(e) => {
+          fixInfiniteDuration(e.currentTarget)
+          setDuration(known(e.currentTarget.duration))
+        }}
+        onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      {current && !playing && (
+        <button type="button" className="viewer-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={toggle}>
+          <PlayIcon />
+        </button>
+      )}
+      {current && (
+        <div className="viewer-scrub">
+          <button type="button" className="viewer-scrub-toggle" aria-label={playing ? t('chat.videoPause') : t('chat.cameraPlay')}
+            onClick={toggle}>
+            {playing ? <PauseGlyph /> : <PlayIcon />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={duration || 1}
+            step={0.01}
+            value={Math.min(time, duration || 1)}
+            aria-label={t('chat.cameraPosition')}
+            style={{ '--played': `${duration ? (Math.min(time, duration) / duration) * 100 : 0}%` } as CSSProperties}
+            onChange={(e) => {
+              const v = ref.current
+              if (v) v.currentTime = Number(e.target.value)
+            }}
+          />
+          <span>{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+        </div>
+      )}
+    </>
+  )
+}
+
+const PauseGlyph = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="5" width="4" height="14" rx="1" />
+    <rect x="14" y="5" width="4" height="14" rx="1" />
+  </svg>
+)

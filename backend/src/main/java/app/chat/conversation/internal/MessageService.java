@@ -576,6 +576,30 @@ class MessageService implements MeetingCards {
         return new MessagePage(views(page), hasMore, before == null ? upTo : null, null, cleared);
     }
 
+    static final int LINKS_DEFAULT = 30;
+    static final int LINKS_MAX = 100;
+
+    /**
+     * 会话里发过的网址（「链接」分页），新的在前。按消息翻页：limit 是消息条数，一条消息里的几个网址总在同一页。
+     * 不含撤回的、自己删掉的、清空聊天记录之前的。不是成员和读消息一样处理
+     */
+    ConversationDtos.LinkPage links(UUID conversationId, UUID userId, Long before, Integer limit) {
+        long cleared = conversations.requireMember(conversationId, userId).clearedSeq();
+        int size = limit == null ? LINKS_DEFAULT : Math.clamp(limit, 1, LINKS_MAX);
+        var rows = messages.withLinks(conversationId, userId, cleared, before, size + 1);
+        var links = new ArrayList<ConversationDtos.SharedLink>();
+        for (var row : rows.subList(0, Math.min(size, rows.size()))) {
+            var text = InlineImages.plain(row.body()).strip().replaceAll("\\s+", " ");
+            if (text.codePointCount(0, text.length()) > ConversationService.EXCERPT_MAX) {
+                text = text.substring(0, text.offsetByCodePoints(0, ConversationService.EXCERPT_MAX)) + "…";
+            }
+            for (var url : Links.find(row.body())) {
+                links.add(new ConversationDtos.SharedLink(url, row.id(), row.seq(), row.senderId(), row.createdAt(), text));
+            }
+        }
+        return new ConversationDtos.LinkPage(links, rows.size() > size);
+    }
+
     // ---- 内部 ----
 
     /** 先确认能看这个会话，再锁会话，然后读消息的最新状态。 */

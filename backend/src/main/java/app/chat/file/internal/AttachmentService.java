@@ -189,20 +189,20 @@ class AttachmentService implements MessageAttachments {
     static final int SHARED_MAX = 100;
 
     /** 这个会话里发过的文件和图片，新的在前（不含语音消息）。不是成员和下载一样：聊天 404，频道 403 */
-    SharedPage shared(UUID conversationId, UUID userId, Long beforeSeq, int limit) {
+    SharedPage shared(UUID conversationId, UUID userId, Long beforeSeq, int limit, AttachmentRepository.SharedKind kind) {
         var type = access.typeOf(conversationId).orElseThrow(() ->
             new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
         if (!access.isMember(conversationId, userId)) {
             throw notMember(conversationId, userId, type);
         }
         int size = Math.clamp(limit, 1, SHARED_MAX);
-        var rows = attachments.shared(conversationId, userId, beforeSeq, size + 1);
+        var rows = attachments.shared(conversationId, userId, beforeSeq, size + 1, kind);
         var files = rows.stream().limit(size).map(r -> {
             var a = r.attachment();
             return new SharedFile(a.id(), a.fileName(), a.mimeType(), a.size(), a.width(), a.height(), a.image(),
                 a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), a.createdAt());
         }).toList();
-        Long total = beforeSeq == null ? attachments.countShared(conversationId, userId) : null;
+        Long total = beforeSeq == null ? attachments.countShared(conversationId, userId, kind) : null;
         return new SharedPage(files, rows.size() > size, total);
     }
 

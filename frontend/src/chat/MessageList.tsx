@@ -15,7 +15,7 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon } from '../ui/icons'
 import { AttachmentList } from './Attachments'
-import { ImageGallery } from './imageGallery'
+import { ImageGallery, isMediaAttachment } from './imageGallery'
 import { IMAGE_MARK } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
@@ -55,10 +55,10 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const pending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
   const all = entry?.messages
   const messages = useMemo(() => all ?? [], [all])
-  // 看大图时能左右翻的：已加载的消息里所有的图，按时间顺序。图片没变时保持同一份，免得每来一条消息所有图片都重画
-  const galleryKey = messages.flatMap((m) => (m.attachments ?? []).filter((a) => a.image).map((a) => a.id)).join(',')
+  // 看大图时能左右翻的：已加载的消息里所有的图和视频，按时间顺序。没变时保持同一份，免得每来一条消息所有图片都重画
+  const galleryKey = messages.flatMap((m) => (m.attachments ?? []).filter(isMediaAttachment).map((a) => a.id)).join(',')
   const gallery = useMemo(
-    () => messages.flatMap((m) => (m.attachments ?? []).filter((a) => a.image)),
+    () => messages.flatMap((m) => (m.attachments ?? []).filter(isMediaAttachment)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在图片列表变了时重算
     [galleryKey],
   )

@@ -31,7 +31,7 @@ import { NavLink, useMatch } from 'react-router'
 import { useMe } from '../api/account'
 import { useChats } from '../api/chats'
 import { useQueryClient } from '@tanstack/react-query'
-import { applyTopicOrder, conversationPath, listKeyOf, saveTopicOrder, useConversations, usePresenceOf } from '../api/conversations'
+import { applyTopicOrder, conversationPath, listKeyOf, pinConversation, saveTopicOrder, upsertConversation, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
@@ -76,7 +76,8 @@ export function ConversationList({ team }: { team: Team }) {
   const conversations = useConversations(team.id)
   const [newChannel, setNewChannel] = useState(false)
   const everything = conversations.data ?? []
-  const all = everything.filter((c) => !c.parentId)
+  // 话题挂在所属频道下面；自己置顶了的话题也放进最上面的「置顶」
+  const all = everything.filter((c) => !c.parentId || c.pinned)
   const topics = useTopicsState(team, everything)
   // 置顶的单独放最上面，下面的分组里就不再出现
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
@@ -136,8 +137,8 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
   const { t } = useTranslation()
   const conversations = useConversations(team.id)
   const everything = conversations.data ?? []
-  // 话题不单独排，挂在所属频道下面
-  const all = everything.filter((c) => c.type === 'channel' && !c.parentId)
+  // 话题不单独排，挂在所属频道下面；自己置顶了的话题和置顶的频道排在一起
+  const all = everything.filter((c) => c.type === 'channel' && (!c.parentId || c.pinned))
   const topics = useTopicsState(team, everything)
   const pinned = all.filter((c) => c.pinned).sort(byPinPosition)
   const manual = isManuallyOrdered(all)
@@ -261,7 +262,22 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
   const more = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const manage = canManageTopic(topic, channel, state?.team, me ?? undefined)
-  const { items, dialogs } = useTopicActions(topic, channel, manage)
+  const client = useQueryClient()
+  const topicActions = useTopicActions(topic, channel, manage)
+  const dialogs = topicActions.dialogs
+  // 谁都能把话题置顶（只对自己）：置顶了就出现在团队栏最上面的「置顶」里
+  const items: ConvoMenuItem[] = [
+    {
+      key: 'pin',
+      label: topic.pinned ? t('chat.unpin') : t('chat.menuPin'),
+      icon: <PinIcon />,
+      onSelect: () =>
+        void pinConversation(topic.id, !topic.pinned)
+          .then((updated) => upsertConversation(client, updated))
+          .catch(() => undefined),
+    },
+    ...topicActions.items,
+  ]
   const unread = topic.unreadCount > 0
   const muted = topic.notifyLevel === 'none'
   const showMore = !mobile && items.length > 0

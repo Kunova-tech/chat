@@ -255,6 +255,21 @@ class MessageRepository {
             .query(MessageRepository::map).list();
     }
 
+    /**
+     * 正文里有网址的消息（viewer 看得到、没撤回的普通消息），按 seq 降序；before 有值时只要更早的（翻页）。
+     * 先用 ILIKE 粗筛，真正的网址由 {@link Links} 找
+     */
+    List<MessageRow> withLinks(UUID conversationId, UUID viewer, long cleared, Long before, int limit) {
+        return jdbc.sql(SELECT + """
+                 WHERE conversation_id = :c AND deleted_at IS NULL AND system_event IS NULL AND call_info IS NULL
+                   AND body ILIKE '%http%'
+                   AND (CAST(:before AS bigint) IS NULL OR seq < :before)
+                """ + VISIBLE + " ORDER BY seq DESC LIMIT :limit")
+            .param("c", conversationId).param("viewer", viewer).param("cleared", cleared)
+            .param("before", before).param("limit", limit)
+            .query(MessageRepository::map).list();
+    }
+
     /** 断线补齐：updated_seq 在 (after, upTo] 之间、viewer 看得到的消息，按 updated_seq 升序。 */
     List<MessageRow> changedAfter(UUID conversationId, UUID viewer, long cleared, long after, long upTo, int limit) {
         return jdbc.sql(SELECT + " WHERE conversation_id = :c AND updated_seq > :after AND updated_seq <= :upTo"

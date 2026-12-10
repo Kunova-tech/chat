@@ -2,10 +2,15 @@ import { createContext } from 'react'
 import type { Attachment } from '../api/types'
 
 /**
- * 当前会话里已经加载的所有图片，按消息顺序（同一条消息里按附件顺序）。
- * 消息列表提供它，看大图时就能左右翻到别的消息里的图；没有它（搜索结果、置顶卡片）时只翻同一条消息
+ * 当前会话里已经加载的所有图片和视频，按消息顺序（同一条消息里按附件顺序）。
+ * 消息列表提供它，看大图时就能左右翻到别的消息里的图和视频；没有它（搜索结果、置顶卡片）时只翻同一条消息
  */
 export const ImageGallery = createContext<Attachment[] | null>(null)
+
+/** 视频附件（后端按文件头认出来的 video/*）；语音带时长，不算 */
+export const isVideoAttachment = (a: Attachment) => !a.image && !a.durationMs && (a.mimeType ?? '').startsWith('video/')
+/** 看大图时能翻到的：图片和视频，像相册一样排在一起 */
+export const isMediaAttachment = (a: Attachment) => a.image || isVideoAttachment(a)
 
 /** 拖出多远（占宽度的比例）松手就算翻页 */
 export const SWIPE_DISTANCE = 0.25

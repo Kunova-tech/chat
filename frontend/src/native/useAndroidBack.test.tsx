@@ -130,10 +130,10 @@ describe('Android back button', () => {
     const router = renderHere(<AttachmentList attachments={[photo]} />)
     await waitFor(() => expect(app.listening()).toBe(true))
     fireEvent.click(screen.getByRole('button', { name: 'View photo.jpg' }))
-    expect(screen.getByRole('dialog', { name: 'Image' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Photos and videos' })).toBeInTheDocument()
 
     app.back()
-    expect(screen.queryByRole('dialog', { name: 'Image' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Photos and videos' })).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/chat/c/d1')
     // 没有返回按钮可点：按地址回聊天列表
     app.back()
