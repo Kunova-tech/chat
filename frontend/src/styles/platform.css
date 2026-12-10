@@ -90,11 +90,197 @@
   }
 }
 
-/* 公司名第一个字的小方块：只在手机卡片上显示（mobile.css） */
+/* 公司名第一个字的小方块（CompanyLogo）：公司页头部大的，列表里小的 */
 .platform-logo {
-  display: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--violet), color-mix(in srgb, var(--violet) 60%, #1b2350));
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
 }
 
-.platform-admin {
+.platform-logo.is-small {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+/* 列表：每行整行能点（名字的链接盖住整行），右边「管理 ›」 */
+.platform-company {
+  display: flex;
   align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.platform-table tbody tr {
+  position: relative;
+}
+
+.platform-table tbody tr:hover td {
+  background: var(--hover);
+}
+
+.platform-company-link {
+  color: inherit;
+}
+
+.platform-company-link:hover {
+  text-decoration: none;
+}
+
+.platform-company-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.platform-company-link:focus-visible {
+  outline: none;
+}
+
+.platform-company-link:focus-visible::after {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+  border-radius: var(--r-control);
+}
+
+.platform-go {
+  color: var(--slate);
+  font-size: var(--text-sm);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.platform-go svg {
+  vertical-align: -3px;
+  margin-left: 2px;
+}
+
+/* 一家公司的页面：头部（方块、名字、状态），三个数字，管理员，最下面停用 / 恢复 */
+.platform-company-head .manage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.platform-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.platform-facts > div {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.platform-facts dt {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.platform-facts dd {
+  margin: 4px 0 0;
+  color: var(--mist);
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.platform-facts dd.platform-fact-small {
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.platform-company-page .platform-panel {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.platform-company-page .platform-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-lg, 17px);
+}
+
+.platform-panel-count {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--violet-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  line-height: 20px;
+}
+
+.platform-admin-search {
+  position: relative;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.platform-admin-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--slate);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.platform-admin-search .input {
+  width: 100%;
+  height: 40px;
+  padding-left: 36px;
+}
+
+/* 管理员一行一个：头像、名字、邮箱、最后登录，行之间细线 */
+.platform-company-page .platform-admins {
+  gap: 0;
+}
+
+.platform-company-page .platform-admin {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.platform-company-page .platform-admin:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.platform-company-page .platform-admin-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.platform-company-page .platform-admin-who .admin-meta {
+  margin: 1px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platform-company-page .platform-admin-who .admin-meta + .admin-meta {
+  font-size: var(--text-xs);
 }

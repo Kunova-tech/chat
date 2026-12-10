@@ -91,7 +91,7 @@ const callsTo = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], path: stri
   fetchMock.mock.calls.filter(([url, init]) => url === path && (init as RequestInit | undefined)?.method === method)
 const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string)
 
-const rowOf = async (name: string) => (await screen.findByText(name, { selector: '.admin-name' })).closest('tr')!
+const rowOf = async (name: string) => (await screen.findByRole('link', { name })).closest('tr')!
 
 describe('companies page', () => {
   beforeEach(async () => {
@@ -117,43 +117,67 @@ describe('companies page', () => {
     const own = await rowOf('Kunzz')
     expect(within(own).getByText('你所在的公司')).toBeInTheDocument()
     expect(within(own).getByText('40')).toBeInTheDocument()
-    // 自己的公司不能停用
-    expect(within(own).queryByRole('button', { name: '停用' })).not.toBeInTheDocument()
-    expect(within(await rowOf('Acme')).getByRole('button', { name: '停用' })).toBeInTheDocument()
+    // 每家公司是一个链接，进它自己的页面；列表上没有停用、恢复按钮
+    expect(within(await rowOf('Acme')).getByRole('link', { name: 'Acme' })).toHaveAttribute('href', '/platform/c/c1')
+    expect(screen.queryByRole('button', { name: '停用' })).not.toBeInTheDocument()
     const gone = await rowOf('Gone Ltd')
     expect(within(gone).getByText('已停用')).toBeInTheDocument()
-    expect(within(gone).getByRole('button', { name: '恢复' })).toBeInTheDocument()
     // 看不到员工名单、聊天
     expect(document.body.textContent).not.toContain('员工名单')
   })
 
+  it('clicking a company opens its page', async () => {
+    const { router } = renderAt('/platform', backend({ companies: [company()] }))
+    fireEvent.click(within(await rowOf('Acme')).getByRole('link', { name: 'Acme' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform/c/c1'))
+    expect(await screen.findByRole('heading', { name: 'Acme', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '所有公司' })).toHaveAttribute('href', '/platform')
+  })
+
+  it('own company page has no disable', async () => {
+    renderAt('/platform/c/k', backend({ companies: [company({ id: 'k', name: 'Kunzz', own: true })] }))
+    expect(await screen.findByRole('heading', { name: 'Kunzz', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('你所在的公司')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '停用' })).not.toBeInTheDocument()
+  })
+
+  it('an unknown company says so', async () => {
+    renderAt('/platform/c/nope', backend({ companies: [company()] }))
+    expect(await screen.findByRole('heading', { name: '找不到这家公司' })).toBeInTheDocument()
+  })
+
   it('disable asks first, enable is instant', async () => {
     const { fetchMock } = renderAt(
-      '/platform',
+      '/platform/c/c1',
       backend({ companies: [company({ id: 'c1', name: 'Acme' }), company({ id: 'c2', name: 'Gone Ltd', disabled: true })] }),
     )
 
-    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '停用' }))
+    fireEvent.click(await screen.findByRole('button', { name: '停用' }))
     expect(callsTo(fetchMock, '/api/platform/companies/c1/disable')).toHaveLength(0)
     const dialog = (await screen.findByText('停用「Acme」？')).closest('dialog')!
     expect(within(dialog).getByText(/所有设备马上退出/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
     await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c1/disable')).toHaveLength(1))
 
-    fireEvent.click(within(await rowOf('Gone Ltd')).getByRole('button', { name: '恢复' }))
+  })
+
+  it('a disabled company can be enabled from its page', async () => {
+    const { fetchMock } = renderAt('/platform/c/c2', backend({ companies: [company({ id: 'c2', name: 'Gone Ltd', disabled: true })] }))
+    expect(await screen.findByText('这家公司已停用')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '恢复' }))
     await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c2/enable')).toHaveLength(1))
   })
 
   it('a refused disable explains why in the dialog', async () => {
     renderAt(
-      '/platform',
+      '/platform/c/c1',
       backend({
         companies: [company()],
         reply: (url) =>
           url.endsWith('/disable') ? { status: 409, body: { code: 'company_has_platform_admin' } } : undefined,
       }),
     )
-    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '停用' }))
+    fireEvent.click(await screen.findByRole('button', { name: '停用' }))
     const dialog = (await screen.findByText('停用「Acme」？')).closest('dialog')!
     fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
     expect(await within(dialog).findByText('这家公司里有超级管理员，不能停用。')).toBeInTheDocument()
@@ -206,9 +230,9 @@ describe('companies page', () => {
     expect(await within(dialog).findByText('已经有叫这个名字的公司了，换个名字。')).toBeInTheDocument()
   })
 
-  it('admins panel: list, add an admin and resend a temporary password', async () => {
+  it('admins on the company page: list, add an admin and resend a temporary password', async () => {
     const { fetchMock } = renderAt(
-      '/platform',
+      '/platform/c/c1',
       backend({
         companies: [company()],
         admins: [
@@ -218,9 +242,10 @@ describe('companies page', () => {
       }),
     )
 
-    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '管理员' }))
     const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
     expect(await within(panel).findByText('alice@acme.example')).toBeInTheDocument()
+    // 人少时没有搜索框
+    expect(within(panel).queryByRole('searchbox')).not.toBeInTheDocument()
     expect(within(panel).getByText('还没改临时密码')).toBeInTheDocument()
     // 只有还在用临时密码的能重发
     expect(within(panel).getAllByRole('button', { name: '重发临时密码' })).toHaveLength(1)
@@ -249,9 +274,20 @@ describe('companies page', () => {
     expect(await screen.findByText('已添加 Carol，临时密码发到 carol@acme.example')).toBeInTheDocument()
   })
 
+  it('many admins get a search box', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => admin({ id: `a${i}`, displayName: `Admin ${i}`, email: `a${i}@acme.example` }))
+    renderAt('/platform/c/c1', backend({ companies: [company()], admins: [...many, admin({ id: 'z', displayName: 'Zoe', email: 'zoe@acme.example' })] }))
+    const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
+    const search = await within(panel).findByRole('searchbox', { name: '按名字或邮箱找管理员' })
+    fireEvent.change(search, { target: { value: 'zoe' } })
+    expect(within(panel).getByText('zoe@acme.example')).toBeInTheDocument()
+    expect(within(panel).queryByText('a1@acme.example')).not.toBeInTheDocument()
+    fireEvent.change(search, { target: { value: 'nobody' } })
+    expect(within(panel).getByText('没有找到')).toBeInTheDocument()
+  })
+
   it('a disabled company takes no new admins', async () => {
-    renderAt('/platform', backend({ companies: [company({ disabled: true })], admins: [admin()] }))
-    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '管理员' }))
+    renderAt('/platform/c/c1', backend({ companies: [company({ disabled: true })], admins: [admin()] }))
     const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
     await within(panel).findByText('alice@acme.example')
     expect(within(panel).queryByRole('button', { name: '添加管理员' })).not.toBeInTheDocument()

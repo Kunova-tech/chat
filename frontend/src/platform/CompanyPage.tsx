@@ -1,0 +1,159 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useParams } from 'react-router'
+import { disableCompany, enableCompany, useCompanies, usePlatformAction } from '../api/platform'
+import { formatDateTime } from '../lib/format'
+import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
+import { ErrorNotice } from '../ui/ErrorNotice'
+import { ArrowLeftIcon } from '../ui/icons'
+import { CompanyAdminsPanel, type Notice } from './CompanyAdminsPanel'
+import { CompanyLogo } from './CompanyLogo'
+import '../styles/admin.css'
+import '../styles/platform.css'
+
+/**
+ * 一家公司的页面（/platform/c/:companyId，超级管理员）：上面公司名、状态和三个数字，
+ * 中间是它的管理员（人多时能搜），最下面停用或恢复这家公司。看不到员工名单和聊天
+ */
+export function CompanyPage() {
+  const { t, i18n } = useTranslation()
+  const { companyId = '' } = useParams()
+  const companies = useCompanies()
+  const company = companies.data?.find((c) => c.id === companyId)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [disabling, setDisabling] = useState(false)
+  const act = usePlatformAction((job: () => Promise<unknown>) => job())
+
+  const back = (
+    <Link to="/platform" className="manage-back" data-app-back>
+      <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
+      {t('platform.back')}
+    </Link>
+  )
+
+  if (!company) {
+    return (
+      <div className="page manage-page platform-company-page">
+        {back}
+        <ErrorNotice error={companies.error} />
+        {companies.isPending ? (
+          <p className="empty">{t('common.loading')}</p>
+        ) : (
+          <>
+            <h1 className="page-title">{t('platform.missingTitle')}</h1>
+            <p className="page-lead">{t('platform.missing')}</p>
+          </>
+        )}
+      </div>
+    )
+  }
+
+  function enable() {
+    act.reset()
+    setNotice(null)
+    act.mutate(() => enableCompany(companyId))
+  }
+
+  function confirmDisable() {
+    act.mutate(() => disableCompany(companyId), { onSuccess: () => setDisabling(false) })
+  }
+
+  return (
+    <div className="page manage-page platform-company-page">
+      {back}
+      <div className="manage-head platform-company-head">
+        <CompanyLogo name={company.name} />
+        <div className="manage-head-text">
+          <h1 className="manage-title name-wrap">{company.name}</h1>
+          <p className="manage-meta">
+            <span className={`badge${company.disabled ? '' : ' badge-active'}`}>
+              {company.disabled ? t('platform.state.disabled') : t('platform.state.active')}
+            </span>
+            {company.own && <span>{t('platform.own')}</span>}
+          </p>
+        </div>
+      </div>
+
+      <dl className="platform-facts">
+        <div>
+          <dt>{t('platform.col.employees')}</dt>
+          <dd>{company.employeeCount}</dd>
+        </div>
+        <div>
+          <dt>{t('platform.col.admins')}</dt>
+          <dd>{company.adminCount}</dd>
+        </div>
+        <div>
+          <dt>{t('platform.col.created')}</dt>
+          <dd className="platform-fact-small">{formatDateTime(company.createdAt, i18n.language)}</dd>
+        </div>
+      </dl>
+
+      <div role="status">{notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}</div>
+      {!disabling && <ErrorNotice error={act.error} />}
+
+      <CompanyAdminsPanel company={company} onNotice={setNotice} />
+
+      {/* 自己所在的公司不能停用（停了自己也进不来了），服务器也会拒绝 */}
+      {company.disabled ? (
+        <section className="manage-card" aria-labelledby="company-state-title">
+          <div className="manage-row">
+            <div className="manage-row-text">
+              <h2 id="company-state-title" className="manage-card-title">
+                {t('platform.enableTitle')}
+              </h2>
+              <p className="manage-card-hint">{t('platform.enableBody')}</p>
+            </div>
+            <Button busy={act.isPending} onClick={enable}>
+              {t('platform.enable')}
+            </Button>
+          </div>
+        </section>
+      ) : (
+        !company.own && (
+          <section className="manage-card manage-danger" aria-labelledby="company-state-title">
+            <div className="manage-row">
+              <div className="manage-row-text">
+                <h2 id="company-state-title" className="manage-card-title manage-danger-title">
+                  {t('platform.dangerTitle')}
+                </h2>
+                <p className="manage-card-hint">{t('platform.disableBody')}</p>
+              </div>
+              <Button
+                variant="quiet"
+                className="danger-outline"
+                onClick={() => {
+                  act.reset()
+                  setNotice(null)
+                  setDisabling(true)
+                }}
+              >
+                {t('platform.disable')}
+              </Button>
+            </div>
+          </section>
+        )
+      )}
+
+      <Dialog
+        open={disabling}
+        title={t('platform.disableTitle', { name: company.name })}
+        onClose={() => setDisabling(false)}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setDisabling(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" busy={act.isPending} onClick={confirmDisable}>
+              {t('platform.disableConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{t('platform.disableBody')}</p>
+        <ErrorNotice error={act.error} />
+      </Dialog>
+    </div>
+  )
+}

@@ -1995,17 +1995,25 @@
   font-size: var(--text-xs);
 }
 
-/* 公司卡片：
-   [K] Kunzz Holdings Sdn.Bhd     启用中
+/* 公司卡片（整张能点）：
+   [K] Kunzz Holdings Sdn.Bhd     启用中  ›
        你所在的公司
-   员工      管理员     开通
-   7         2          12月9日 22:44
-   [   管理员 ▾   ] [  停用  ] */
-.app-mobile .platform-table > tbody > tr:not(.platform-panel-row) {
+   员工      管理员     开通时间
+   7         2          12月9日 22:44 */
+.app-mobile .platform-table > tbody > tr {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: start;
   gap: 12px 0;
+  position: relative;
+}
+
+.app-mobile .platform-table tbody tr:hover td {
+  background: none;
+}
+
+.app-mobile .platform-table tbody tr:active {
+  background: var(--hover);
 }
 
 .app-mobile .platform-table td:first-child {
@@ -2014,24 +2022,11 @@
   min-width: 0;
 }
 
-.app-mobile .platform-company {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.app-mobile .platform-logo {
-  display: grid;
-  place-items: center;
-  flex: none;
+.app-mobile .platform-table .platform-logo.is-small {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--violet), color-mix(in srgb, var(--violet) 60%, #1b2350));
-  color: #fff;
   font-size: 18px;
-  font-weight: 700;
 }
 
 .app-mobile .platform-table .admin-name {
@@ -2050,7 +2045,7 @@
   font-weight: 500;
 }
 
-/* 状态放右上角 */
+/* 状态和 › 放右上角 */
 .app-mobile .platform-table td:nth-child(5) {
   grid-column: 3;
   grid-row: 1;
@@ -2058,13 +2053,24 @@
   align-self: center;
 }
 
-/* 三个数字：小字标签在上、数字在下，中间细线隔开 */
+.app-mobile .platform-table td.platform-go {
+  grid-column: 4;
+  grid-row: 1;
+  align-self: center;
+  padding-left: 6px;
+}
+
+.app-mobile .platform-go-text {
+  display: none;
+}
+
+/* 三个数字：小字标签在上、数字在下，上面一条细线 */
 .app-mobile .platform-table td:is(:nth-child(2), :nth-child(3), :nth-child(4)) {
   grid-row: 2;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 0 0;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
   color: var(--mist);
   font-size: var(--text-md);
@@ -2072,6 +2078,7 @@
 }
 
 .app-mobile .platform-table td:nth-child(4) {
+  grid-column: 3 / -1;
   font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
@@ -2085,103 +2092,41 @@
   font-weight: 500;
 }
 
-/* 按钮占满一行，平分 */
-.app-mobile .platform-table td.admin-actions {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  display: flex;
+/* 一家公司的页面：数字三格小一点，下面的卡片挨着排 */
+.app-mobile .platform-company-page {
+  padding-top: 14px;
+}
+
+.app-mobile .platform-company-page .manage-head {
+  margin-bottom: 14px;
+}
+
+.app-mobile .platform-facts {
   gap: 8px;
+  margin-bottom: 12px;
 }
 
-.app-mobile .platform-table td.admin-actions .btn {
-  flex: 1 1 0;
-  height: 38px;
-  margin: 0;
+.app-mobile .platform-facts > div {
+  padding: 10px 12px;
 }
 
-.app-mobile .platform-table td.admin-actions .btn[aria-expanded='true'] {
-  border-color: var(--violet);
-  background: var(--violet-soft);
-  color: var(--mist);
+.app-mobile .platform-facts dd {
+  font-size: 20px;
 }
 
-/* 展开管理员：和公司卡片连成一张，上面一条线隔开 */
-.app-mobile .platform-table tr.is-open {
-  margin-bottom: 0;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.app-mobile .platform-table tr.platform-panel-row {
-  display: block;
-  margin: 0 0 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.app-mobile .platform-table tr.platform-panel-row > td {
-  display: block;
-  padding: 0;
-}
-
-.app-mobile .platform-panel {
-  padding: 12px 14px 14px;
-  border: 1px solid var(--line);
-  border-top-style: dashed;
-  border-radius: 0 0 var(--r-card) var(--r-card);
-  background: var(--card);
-}
-
-.app-mobile .platform-panel-head {
-  flex-wrap: nowrap;
-  margin-bottom: 4px;
-}
-
-.app-mobile .platform-panel-title {
-  min-width: 0;
-  color: var(--slate);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-/* 管理员一行一个：头像、名字、邮箱、最后登录，行之间细线，不再一人一个框 */
-.app-mobile .platform-admins {
-  gap: 0;
-}
-
-.app-mobile .platform-admin {
-  flex-wrap: nowrap;
-  gap: 12px;
-  padding: 10px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-}
-
-.app-mobile .platform-admin:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.app-mobile .platform-admin-who {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.app-mobile .platform-admin-who .admin-name {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.app-mobile .platform-admin-who .admin-meta {
-  margin: 1px 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.app-mobile .platform-facts dd.platform-fact-small {
   font-size: var(--text-sm);
 }
 
-.app-mobile .platform-admin-who .admin-meta + .admin-meta {
-  font-size: var(--text-xs);
+.app-mobile .platform-company-page .platform-panel {
+  padding: 14px;
+}
+
+.app-mobile .platform-company-page .platform-panel-head {
+  flex-wrap: nowrap;
+}
+
+.app-mobile .platform-company-page .manage-row {
+  flex-direction: column;
+  align-items: stretch;
 }

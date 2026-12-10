@@ -12,6 +12,7 @@ import {
 import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
+import { SearchIcon } from '../ui/icons'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { emptyPerson, personReady, shownInFields, type PersonForm } from './person'
@@ -24,8 +25,11 @@ export interface Notice {
 
 const ADD_FIELDS = { name: 'displayName', email: 'email', phone: 'phone', department: 'department' }
 
+/** 管理员超过这么多人，上面出现搜索框 */
+const SEARCH_FROM = 7
+
 /**
- * 展开一家公司：它的管理员（名字、邮箱、登录情况），添加管理员、给还没换密码的重发临时密码。
+ * 公司页里的管理员一块：它的管理员（名字、邮箱、登录情况），添加管理员、给还没换密码的重发临时密码。
  * 看不到别的员工，也没有改邮箱、停用这些（那是这家公司自己的管理员在管理后台做的）
  */
 export function CompanyAdminsPanel({
@@ -40,6 +44,7 @@ export function CompanyAdminsPanel({
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState<PersonForm>(emptyPerson)
   const [resending, setResending] = useState<CompanyAdmin | null>(null)
+  const [query, setQuery] = useState('')
   const add = usePlatformAction(() =>
     addCompanyAdmin(company.id, {
       displayName: form.name.trim(),
@@ -83,6 +88,11 @@ export function CompanyAdminsPanel({
     })
   }
 
+  const q = query.trim().toLowerCase()
+  const shown = (admins.data ?? []).filter(
+    (a) => !q || a.displayName.toLowerCase().includes(q) || a.email.toLowerCase().includes(q),
+  )
+
   const state = (a: CompanyAdmin) =>
     !a.passwordSet
       ? t('platform.companyAdmins.noPassword')
@@ -93,7 +103,10 @@ export function CompanyAdminsPanel({
   return (
     <section className="platform-panel" aria-label={title}>
       <div className="platform-panel-head">
-        <h2 className="platform-panel-title">{title}</h2>
+        <h2 className="platform-panel-title">
+          {t('platform.companyAdmins.heading')}
+          {admins.data && <span className="platform-panel-count">{admins.data.length}</span>}
+        </h2>
         {/* 停用的公司不能加管理员（服务器回 409 company_disabled），先恢复 */}
         {!company.disabled && (
           <Button variant="quiet" size="small" onClick={openAdd}>
@@ -104,9 +117,25 @@ export function CompanyAdminsPanel({
       <ErrorNotice error={admins.error} />
       {admins.isPending && <p className="empty">{t('common.loading')}</p>}
       {admins.data?.length === 0 && <p className="empty">{t('platform.companyAdmins.empty')}</p>}
-      {admins.data && admins.data.length > 0 && (
+      {admins.data && admins.data.length >= SEARCH_FROM && (
+        <label className="platform-admin-search">
+          <SearchIcon width={16} height={16} aria-hidden="true" />
+          <input
+            type="search"
+            className="input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('platform.companyAdmins.search')}
+            aria-label={t('platform.companyAdmins.search')}
+          />
+        </label>
+      )}
+      {admins.data && admins.data.length > 0 && q && shown.length === 0 && (
+        <p className="empty">{t('platform.companyAdmins.noMatch')}</p>
+      )}
+      {shown.length > 0 && (
         <ul className="platform-admins">
-          {admins.data.map((a) => {
+          {shown.map((a) => {
             const nameId = `company-admin-${a.id}`
             const active = a.status === 'active'
             return (
