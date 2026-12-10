@@ -18,7 +18,7 @@ export function RailMe() {
     <Link
       to="/settings/profile"
       className={`rail-me${current ? ' is-current' : ''}`}
-      title={t('settings.title')}
+      data-tip={t('settings.title')}
       aria-label={t('settings.title')}
       aria-current={current ? 'page' : undefined}
     >
@@ -35,7 +35,7 @@ export function RailToggle({ className }: { className: string }) {
   const collapsed = useRailCollapsed()
   const label = collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')
   return (
-    <button type="button" className={className} title={label} aria-label={label} aria-expanded={!collapsed} onClick={toggleRail}>
+    <button type="button" className={className} data-tip={label} aria-label={label} aria-expanded={!collapsed} onClick={toggleRail}>
       <SidebarToggleIcon />
     </button>
   )
@@ -50,7 +50,7 @@ export function RailSignOut() {
     <button
       type="button"
       className="rail-tile rail-signout"
-      title={t('common.signOut')}
+      data-tip={t('common.signOut')}
       aria-label={t('common.signOut')}
       disabled={logout.isPending}
       onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}

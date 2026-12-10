@@ -51,6 +51,9 @@
     radial-gradient(700px 560px at 18% 114%, rgb(56 84 196 / 0.24), transparent 70%),
     #0a1222;
   --card: rgb(255 255 255 / 0.045);
+  /* 竖栏图标的悬浮提示 */
+  --tip-bg: #2a3247;
+  --tip-fg: #f5f7fa;
   --card-solid: #111a31;
   --glass: rgb(18 27 52 / 0.58);
   --glass-strong: rgb(20 29 56 / 0.86);
@@ -114,6 +117,8 @@
     radial-gradient(700px 560px at 18% 114%, rgb(92 120 232 / 0.2), transparent 70%),
     #e7e9f6;
   --card: rgb(255 255 255 / 0.62);
+  --tip-bg: #1f2536;
+  --tip-fg: #ffffff;
   --card-solid: #f7f7fd;
   --glass: rgb(250 250 255 / 0.62);
   --glass-strong: rgb(252 252 255 / 0.92);

@@ -234,7 +234,7 @@ function RailApps({ apps }: { apps: RailApp[] }) {
             to={app.to}
             className={`rail-tile${app.current ? ' is-current' : ''}`}
             aria-current={app.current ? 'page' : undefined}
-            title={app.label}
+            data-tip={app.label}
             aria-label={app.unread ? `${app.label}${t('chat.unreadSuffix')}` : app.label}
           >
             {app.icon}
