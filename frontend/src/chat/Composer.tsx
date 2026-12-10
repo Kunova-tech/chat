@@ -35,6 +35,7 @@ import {
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
+import { isMac } from '../lib/mac'
 import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -206,6 +207,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
   // 手机上没有截屏接口，不显示剪刀。新版桌面版由外壳盖全屏框选（不弹选择窗口），框好的图经 pendingShot 回到这里
   const snipSupport = useMemo(() => captureSupport(), [])
+  // Mac 上提示写 ⌃⌥A、系统截图的按法
+  const mac = useMemo(() => isMac(), [])
   const desktopSnip = typeof desktop?.startSnip === 'function'
   const canSnip = !mobile && (desktopSnip || snipSupport !== 'unsupported')
   const [shot, setShot] = useState<File | null>(null)
@@ -233,7 +236,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   useEffect(() => {
     if (!canSnip) return
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'a') return
+      // 按键位置认 A：Mac 上按住 Option 时 e.key 是「å」，只看 e.key 认不出 Control+Option+A
+      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || (e.code !== 'KeyA' && e.key.toLowerCase() !== 'a')) return
       // 开着别的弹窗时不截
       if (document.querySelector('dialog[open]')) return
       e.preventDefault()
@@ -302,14 +306,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
   }
 
-  /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里 */
+  /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里。加上了返回 true */
   const attach = (list: Iterable<File>, pos = caret) => {
     const picked = [...list]
     setSavedInGallery(false)
     // 编辑消息时不能加附件（按钮都收起来了）；桌面版框好的截图这时候来了，先放进附件，编辑完排在最后
     if (editingId) {
-      setFileNotice(addFiles(c.id, picked))
-      return
+      const problem = addFiles(c.id, picked)
+      setFileNotice(problem)
+      return problem === null
     }
     const at = Math.max(0, Math.min(pos, text.length))
     const k = marksBefore(text, at)
@@ -317,7 +322,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const countInline = () =>
       (useAttachmentDrafts.getState().byConversation[c.id] ?? []).filter((f) => isInlineImage(f.type)).length
     const before = countInline()
-    setFileNotice(addFiles(c.id, picked, index))
+    const problem = addFiles(c.id, picked, index)
+    setFileNotice(problem)
     const added = countInline() - before
     if (added > 0) {
       const next = text.slice(0, at) + IMAGE_MARK.repeat(added) + text.slice(at)
@@ -326,6 +332,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     } else {
       input()?.focus()
     }
+    return problem === null
   }
 
   /** 整段话里第 i 段从哪个位置开始 */
@@ -545,7 +552,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
   }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>, i: number) => {
+  // 相机里点了「发送」：拍的照片 / 视频先放进附件，传完马上发出去（输入框里已经打的字一起发）。
+  // 记着是哪个会话的，换了会话就不发；传失败了留在输入框里，能重试后自己点发送
+  const sendWhenUploaded = useRef<string | null>(null)
+  useEffect(() => {
+    const wanted = sendWhenUploaded.current
+    if (wanted === null || uploading) return
+    sendWhenUploaded.current = null
+    if (wanted === c.id && !editingId) submit()
+    // submit 每次渲染都是新的，只在上传状态变了时看一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploading, c.id])
+
+  const onKeyDown =(e: KeyboardEvent<HTMLTextAreaElement>, i: number) => {
     // 中文输入法选字时按键是给输入法的
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (!(open && suggestions.length > 0) && moveAcrossImages(e, i)) return
@@ -797,7 +816,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             className="composer-attach composer-snip"
             hidden={recording || !!editingMsg}
             aria-label={t('snip.take')}
-            title={t('snip.takeTitle')}
+            title={t(mac ? 'snip.takeTitleMac' : 'snip.takeTitle')}
             onClick={() => void takeScreenshot()}
           >
             <ScissorsIcon />
@@ -809,7 +828,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             setCameraOpen(false)
             input()?.focus()
           }}
-          onUse={(file) => attach([file])}
+          onUse={(file) => {
+            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去
+            if (attach([file])) sendWhenUploaded.current = c.id
+          }}
           defaultFacing={mobile ? 'environment' : 'user'}
           photoOnly={!!native}
         />
@@ -1083,7 +1105,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
           ) : snipNotice ? (
             <span className={snipNotice === 'insecure' || snipNotice === 'failed' ? 'composer-over voice-notice' : undefined} role="status">
-              {t(`snip.notice.${snipNotice}`)}
+              {t(`snip.notice.${snipNotice}${mac && (snipNotice === 'insecure' || snipNotice === 'failed') ? 'Mac' : ''}`)}
               {(snipNotice === 'insecure' || snipNotice === 'failed') && (
                 <button type="button" className="link-button" onClick={() => setSnipNotice(null)}>
                   {t('snip.noticeDismiss')}

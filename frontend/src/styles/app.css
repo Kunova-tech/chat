@@ -21,6 +21,15 @@
   grid-column: 1 / -1;
 }
 
+/* 网页版没有搜索框的页（日历、动态、管理、公司、设置、搜索页）整条顶栏都不要：内容卡片离顶上和底下一样留 10px */
+.app.no-topbar > .app-main {
+  margin-top: 10px;
+}
+
+.app.no-topbar > .rail {
+  padding-top: 14px;
+}
+
 .app-no-team {
   grid-template-columns: 76px minmax(0, 1fr);
 }

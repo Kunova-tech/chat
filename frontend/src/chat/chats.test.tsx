@@ -373,6 +373,51 @@ describe('company chats', () => {
     expect(await screen.findByRole('dialog', { name: '新聊天' })).toBeInTheDocument()
   })
 
+  it('the chats column has a search box that filters chats by name; Escape clears it', async () => {
+    const { handler } = backend({
+      chats: [
+        conversation({ id: 'd1' }),
+        conversation({ id: 'd2', memberIds: ['u1', 'u3'] }),
+        conversation({ id: 'g1', type: 'group', name: '项目组', memberIds: ['u1', 'u2', 'u3'] }),
+      ],
+    })
+    renderAt('/chat', handler)
+    const column = await screen.findByRole('complementary', { name: '聊天' })
+    await within(column).findByText('王芳')
+    const box = within(column).getByRole('searchbox', { name: '搜索聊天' })
+
+    // 群名对不上，但群里有李娜，也算
+    fireEvent.change(box, { target: { value: '李' } })
+    expect(within(column).queryByText('王芳')).not.toBeInTheDocument()
+    expect(within(column).getByText('李娜')).toBeInTheDocument()
+    expect(within(column).getByText('项目组')).toBeInTheDocument()
+
+    fireEvent.change(box, { target: { value: '没有这个人' } })
+    expect(within(column).getByText('没有名字对得上的聊天。')).toBeInTheDocument()
+
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).toHaveValue('')
+    expect(within(column).getByText('王芳')).toBeInTheDocument()
+  })
+
+  it('the top search box is only on chats and teams; elsewhere Ctrl+K opens the search page', async () => {
+    const { handler } = backend({ teams: [team()], channels: [general], members: [member('u1'), member('u2')] })
+    const { router } = renderAt('/chat', handler)
+    const topBox = () => screen.queryByRole('combobox', { name: '搜索同事、消息和文件名' })
+    await waitFor(() => expect(topBox()).toBeInTheDocument())
+
+    await act(() => router.navigate('/t/t1/c/c1'))
+    await waitFor(() => expect(topBox()).toBeInTheDocument())
+
+    await act(() => router.navigate('/settings/appearance'))
+    await waitFor(() => expect(topBox()).not.toBeInTheDocument())
+    // 整条顶栏都不画，不留空白
+    expect(document.querySelector('.titlebar-web')).toBeNull()
+    expect(document.querySelector('.app')).toHaveClass('no-topbar')
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
+  })
+
   it('inactiveDmShowsNotice: the composer is replaced when the other person is disabled', async () => {
     const { handler } = backend({
       chats: [conversation({ id: 'd1' })],

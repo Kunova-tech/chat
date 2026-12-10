@@ -28,6 +28,7 @@ import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
 import { TopBar } from './TopBar'
+import { useTopSearchHere } from './topSearch'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -66,9 +67,12 @@ export function AppShell() {
     return () => document.documentElement.classList.remove('app-page')
   }, [])
 
-  // Ctrl+K / ⌘K：手机上到搜索页（搜所有聊天和频道）。电脑宽度时顶部有搜索框（网页版是 TopBar，桌面版是标题栏），由它自己处理（把光标放进框里）
+  // Ctrl+K / ⌘K：到搜索页（搜所有聊天和频道）。电脑宽度时聊天、团队里顶部有搜索框（网页版是 TopBar，桌面版是标题栏），
+  // 由它自己处理（把光标放进框里）；日历、动态、设置这些页没有框，也到搜索页。搜索页自己处理
+  const topSearch = useTopSearchHere()
+  const onSearchPage = useMatch('/search') !== null
   useEffect(() => {
-    if (hasDesktopTitleBar || !mobile) return
+    if (onSearchPage || (!mobile && topSearch)) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -77,17 +81,19 @@ export function AppShell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate, mobile])
+  }, [navigate, mobile, topSearch, onSearchPage])
 
   const hasSidebar = inActivity || inChats || inTeams || inSettings
+  const webTopBar = !hasDesktopTitleBar && topSearch
   return (
     <>
       {mobile ? (
         // 手机（窄屏且不是桌面版）：换成 Teams 手机版那样的外框
         <MobileShell teams={teams.data ?? []} current={current} />
       ) : (
-        <div className={`app${hasSidebar ? '' : ' app-no-team'}${hasDesktopTitleBar ? '' : ' has-topbar'}`}>
-          {!hasDesktopTitleBar && <TopBar />}
+        // 网页版顶栏只在有搜索框的页（聊天、团队）画；别的页整条不要，内容顶上去（桌面版的标题栏是窗口的一部分，一直在）
+        <div className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}`}>
+          {webTopBar && <TopBar />}
           <Rail teams={teams.data ?? []} inActivity={inActivity} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
