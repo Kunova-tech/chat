@@ -1619,3 +1619,63 @@
 .teams-page .team-channels {
   border-top: 1px solid var(--line);
 }
+
+/* 手机日程上面的一周日期条 */
+.cal-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-week-day {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cal-week-name {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.cal-week-num {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-week-day.is-today .cal-week-num {
+  color: var(--accent-text);
+}
+
+.cal-week-day.is-picked .cal-week-num {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.cal-week-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.cal-week-dot.is-on {
+  background: var(--violet);
+}
+
+.cal-week-day:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+  border-radius: 12px;
+}

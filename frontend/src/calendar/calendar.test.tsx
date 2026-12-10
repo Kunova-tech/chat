@@ -915,10 +915,22 @@ describe('calendar on the phone', () => {
     await waitFor(() => expect(document.querySelectorAll('.cal-col')).toHaveLength(1))
   })
 
-  it('opens on the month like Google; the month name opens a row of months to jump to', async () => {
+  // 2026-12 改版：没写视图就是日程，上面一条一周日期；点一天日程跳到那天
+  it('opens on the agenda with a week strip; tapping a day picks it', async () => {
     stubViewport(true)
-    renderAt('/calendar', backend([event({ eventId: 'e9', title: '平安夜', allDay: true, start: at(24).toISOString(), end: at(25).toISOString() })]).handler)
-    // 没写视图就是月视图，没有一周日期条
+    renderAt('/calendar', backend([event()]).handler)
+    const strip = await screen.findByRole('group', { name: '这一周' })
+    expect(screen.getByRole('button', { name: /^视图/ })).toHaveTextContent('日程')
+    expect(within(strip).getAllByRole('button')).toHaveLength(7)
+    const next = within(strip).getAllByRole('button', { pressed: false })[0]
+    fireEvent.click(next)
+    await waitFor(() => expect(next).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('the month view: the month name opens a row of months to jump to', async () => {
+    stubViewport(true)
+    renderAt('/calendar?view=month', backend([event({ eventId: 'e9', title: '平安夜', allDay: true, start: at(24).toISOString(), end: at(25).toISOString() })]).handler)
+    // 月视图没有一周日期条
     expect(await screen.findByText('平安夜')).toBeInTheDocument()
     expect(document.querySelector('.cal-month')).not.toBeNull()
     expect(screen.queryByRole('group', { name: '这一周' })).not.toBeInTheDocument()
