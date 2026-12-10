@@ -439,7 +439,14 @@ export const ClockIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-export const RepeatIcon = (p: SVGProps<SVGSVGElement>) => (
+/** 播放（实心三角，录好的视频预览中间的大按钮） */
+export const PlayIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M7 4.5v15l12.5-7.5L7 4.5Z" fill="currentColor" />
+  </svg>
+)
+
+export const RepeatIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />
   </svg>

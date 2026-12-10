@@ -1215,7 +1215,7 @@
   margin-left: 0;
 }
 
-/* 手机上拍照、录视频整屏，取景框占满中间 */
+/* 手机上拍照、录视频整屏：画面铺满，上下的按钮让开刘海和 Home 条 */
 .app-mobile .dialog.camera-dialog {
   width: 100vw;
   max-width: 100vw;
@@ -1227,20 +1227,25 @@
 }
 
 .app-mobile .camera-dialog .dialog-body {
-  display: flex;
-  flex-direction: column;
   height: 100%;
-  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
 }
 
 .app-mobile .camera-stage {
-  flex: 1;
+  height: 100%;
+  max-height: none;
   aspect-ratio: auto;
-  min-height: 0;
 }
 
-.app-mobile .camera-dialog .dialog-actions {
-  margin-top: 12px;
+.app-mobile .camera-top {
+  padding: max(12px, env(safe-area-inset-top)) 14px 12px;
+}
+
+.app-mobile .camera-bottom {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+
+.app-mobile .camera-scrub {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 68px);
 }
 
 /* 手机上编辑图片整屏，画布占满中间 */

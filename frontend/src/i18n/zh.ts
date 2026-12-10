@@ -963,8 +963,9 @@ export const zh = {
     cameraRetake: '重拍',
     cameraRetry: '再试一次',
     cameraRerecord: '重录',
-    cameraUsePhoto: '用这张',
-    cameraUseVideo: '用这段',
+    cameraSend: '发送',
+    cameraPlay: '播放',
+    cameraPosition: '播放进度',
     cameraProblem: {
       insecure: '这个地址不能用摄像头：浏览器只在 https 或 localhost 下给摄像头。',
       unsupported: '这个浏览器不能拍照或录像，请换新版的 Chrome、Edge 或 Safari。',
