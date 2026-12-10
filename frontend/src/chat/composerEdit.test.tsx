@@ -168,3 +168,37 @@ describe('composer focus when a conversation opens', () => {
     expect(input()).not.toHaveFocus()
   })
 })
+
+describe('the Enter key', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    vi.clearAllMocks()
+    useEditDraft.setState({ byConversation: {} })
+    useReplyDraft.setState({ byConversation: {} })
+    textDrafts.set('c1', '')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('computer: Enter sends', () => {
+    stubViewport(false)
+    setup()
+    expect(input()).toHaveAttribute('enterkeyhint', 'send')
+    fireEvent.change(input(), { target: { value: '你好' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '你好' }))
+  })
+
+  it('phone: Enter is a new line, only the 发送 button sends', () => {
+    stubViewport(true)
+    setup()
+    expect(input()).toHaveAttribute('enterkeyhint', 'enter')
+    fireEvent.change(input(), { target: { value: '第一行' } })
+    const notPrevented = fireEvent.keyDown(input(), { key: 'Enter' })
+    // 没拦下按键，浏览器照常在框里换行
+    expect(notPrevented).toBe(true)
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.change(input(), { target: { value: '第一行\n第二行' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '第一行\n第二行' }))
+  })
+})
