@@ -28,6 +28,15 @@
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 
+/* 键盘开着（data-keyboard，见 useVisualViewportHeight.ts）：底部横条被键盘盖住，输入框贴着键盘，不再空出横条那一截 */
+html[data-keyboard] .app-mobile-conversation .composer {
+  padding-bottom: 10px;
+}
+
+html[data-keyboard] .app-mobile .m-tabs {
+  display: none;
+}
+
 .app.app-mobile-conversation {
   grid-template-rows: minmax(0, 1fr);
 }

@@ -30,6 +30,7 @@ export function useVisualViewportHeight() {
     // 所以一帧最多算一次，数没变就不写
     let frame = 0
     let last = ''
+    let open = false
     const apply = () => {
       frame = 0
       const h = Math.round(viewport.height)
@@ -39,6 +40,13 @@ export function useVisualViewportHeight() {
       // 用它就永远认不出键盘，外框留在原地，页面被推上去以后整屏空白
       const keyboard = root.clientHeight - viewport.height > 120
       const top = keyboard ? Math.max(0, Math.round(viewport.offsetTop)) : 0
+      if (keyboard !== open) {
+        open = keyboard
+        // 键盘开着时底部横条在键盘下面，输入框、标签栏不用再给它让位（不然输入框和键盘之间空一条），见 mobile.css
+        root.toggleAttribute('data-keyboard', keyboard)
+        // iPhone 收起键盘后，有时整页还停在被推上去的位置（外框上面露出一截空白）：页面本身不该滚，放回顶上
+        if (!keyboard && (window.scrollX || window.scrollY)) window.scrollTo(0, 0)
+      }
       const key = `${h},${top}`
       if (key === last) return
       last = key
@@ -57,6 +65,7 @@ export function useVisualViewportHeight() {
       viewport.removeEventListener('scroll', update)
       root.style.removeProperty('--vvh')
       root.style.removeProperty('--vvt')
+      root.removeAttribute('data-keyboard')
     }
   }, [])
 }
