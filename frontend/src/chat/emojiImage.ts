@@ -43,3 +43,8 @@ export function splitEmoji(text: string): EmojiPart[] {
   if (plain) parts.push(plain)
   return parts
 }
+
+/** 这段字里有没有要画成图片的表情 */
+export function hasEmojiImage(text: string): boolean {
+  return splitEmoji(text).some((p) => typeof p !== 'string')
+}

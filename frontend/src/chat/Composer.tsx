@@ -1,5 +1,5 @@
 import {
-  Fragment, Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
+  Fragment, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
@@ -10,7 +10,7 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
   AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SendIcon, StickerIcon, TrashIcon, UndoIcon, VideoIcon,
+  SendIcon, SmileIcon, StickerIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { native } from '../native/bridge'
@@ -25,6 +25,9 @@ import { stickerLabel } from './stickerText'
 import { StickerMaker } from './StickerMaker'
 import { StickerManager } from './StickerManager'
 import { StickerPanel } from './StickerPanel'
+import { ComposerEmojiPanel, EmojiMirror } from './ComposerEmoji'
+import { hasEmojiImage } from './emojiImage'
+import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
@@ -102,6 +105,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 图片夹在字中间（像 Teams）：输入框按图片分成几段，每段一个 textarea，图片的预览排在段和段之间。
   // text 是整段话，图片的位置是 IMAGE_MARK；caret 也按整段话算
   const segments = text.split(IMAGE_MARK)
+  // 哪几段里有要画成图片的表情（见 EmojiMirror）
+  const emojiShown = segments.map(hasEmojiImage)
   const segRefs = useRef<(HTMLTextAreaElement | null)[]>([])
   const lastFocused = useRef<HTMLTextAreaElement | null>(null)
   const textRef = useRef(text)
@@ -148,6 +153,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 贴纸：面板、做贴纸、管理，同时只开一个
   const [stickers, setStickers] = useState<'closed' | 'panel' | 'maker' | 'manager'>('closed')
   const rememberSticker = useRecentStickers((s) => s.use)
+  // 表情面板（和贴纸面板同一个位置，同时只开一个）
+  const [emojiOpen, setEmojiOpen] = useState(false)
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
   // 工具栏上的「安排会议」：日历新建事件，关联这个会话（建好会话里出现会议卡片）
@@ -471,6 +478,26 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   const closePanel = () => setStickers((s) => (s === 'panel' ? 'closed' : s))
 
+  /** 点了表情面板里的表情：插到光标处（选中了字就替换掉），光标放到表情后面 */
+  const insertEmoji = (emoji: string) => {
+    useRecentEmoji.getState().use(emoji)
+    const el = input()
+    let from = Math.max(0, Math.min(caret, text.length))
+    let to = from
+    // 选中了一段字：caret 只记了开头，从输入框里拿选区
+    const i = el ? segRefs.current.indexOf(el) : -1
+    if (el && i >= 0 && el.selectionEnd > el.selectionStart) {
+      from = segStart(i) + el.selectionStart
+      to = segStart(i) + el.selectionEnd
+    }
+    const at = from + emoji.length
+    update(text.slice(0, from) + emoji + text.slice(to), at)
+    // 手机上不抢焦点：不然键盘弹出来把面板顶走
+    if (mobile) return
+    focusAt(at)
+  }
+  const closeEmoji = useCallback(() => setEmojiOpen(false), [])
+
   const submit = () => {
     if (editingId) return void saveEdit()
     if (!canSend) return
@@ -608,6 +635,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
+      {emojiOpen && <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} />}
       {stickers === 'panel' && (
         <StickerPanel
           onPick={sendSticker}
@@ -801,13 +829,33 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         )}
         <button
           type="button"
+          className={`composer-attach composer-emoji${emojiOpen ? ' is-open' : ''}`}
+          hidden={recording}
+          aria-label={t('chat.emojiPanel')}
+          title={t('chat.emojiPanel')}
+          aria-expanded={emojiOpen}
+          aria-haspopup="dialog"
+          // 按下时不让输入框失去焦点：光标还在原处，表情插得进去
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setStickers('closed')
+            setEmojiOpen((o) => !o)
+          }}
+        >
+          <SmileIcon />
+        </button>
+        <button
+          type="button"
           className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
           hidden={recording || !!editingMsg}
           aria-label={t('stickers.open')}
           title={t('stickers.open')}
           aria-expanded={stickers === 'panel'}
           aria-haspopup="dialog"
-          onClick={() => setStickers((s) => (s === 'panel' ? 'closed' : 'panel'))}
+          onClick={() => {
+            setEmojiOpen(false)
+            setStickers((s) => (s === 'panel' ? 'closed' : 'panel'))
+          }}
         >
           <StickerIcon />
         </button>
@@ -860,44 +908,47 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                     <img src={sent.thumbnail ? thumbnailUrl(sent.id) : fileUrl(sent.id)} alt={sent.fileName} />
                   </span>
                 )}
-                <textarea
-                  id={i === 0 ? `${id}-input` : undefined}
-                  ref={(el) => {
-                    segRefs.current[i] = el
-                  }}
-                  rows={1}
-                  // 图片前面没字的一段（比如贴进空输入框的图上面）收成一条细缝，不白占一行；点进去或按方向键过来才撑开
-                  className={segment === '' && i < segments.length - 1 ? 'is-gap' : undefined}
-                  value={segment}
-                  placeholder={segments.length === 1 ? placeholder : undefined}
-                  aria-label={i === 0 ? undefined : placeholder}
-                  // 手机上一进会话就聚焦会弹出键盘、挡住半屏消息：等用户自己点输入框
-                  autoFocus={i === 0 && autoFocus && !mobile}
-                  role="combobox"
-                  aria-expanded={showList}
-                  aria-controls={showList ? listId : undefined}
-                  aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
-                  aria-autocomplete="list"
-                  aria-describedby={showHint ? `${id}-hint` : undefined}
-                  aria-invalid={tooLong || undefined}
-                  onChange={(e) => {
-                    const value = withoutMarks(e.target.value)
-                    // 一行放不下了（scrollHeight 已经是新字的高度）就展开；从空开始打字时先收回
-                    const grew = e.target.scrollHeight > 44
-                    setWrapped((w) => grew || (w && text !== ''))
-                    update([...segments.slice(0, i), value, ...segments.slice(i + 1)].join(IMAGE_MARK), start + e.target.selectionStart)
-                  }}
-                  onSelect={(e) => setCaret(start + e.currentTarget.selectionStart)}
-                  onKeyDown={(e) => onKeyDown(e, i)}
-                  onPaste={(e) => onPaste(e, i)}
-                  onBlur={() => query && setDismissed(query.start)}
-                  onFocus={(e) => {
-                    lastFocused.current = e.currentTarget
-                    fitHeights([e.currentTarget])
-                    setCaret(start + e.currentTarget.selectionStart)
-                    setDismissed(null)
-                  }}
-                />
+                <div className="composer-field">
+                  {emojiShown[i] && <EmojiMirror text={segment} />}
+                  <textarea
+                    id={i === 0 ? `${id}-input` : undefined}
+                    ref={(el) => {
+                      segRefs.current[i] = el
+                    }}
+                    rows={1}
+                    // 图片前面没字的一段（比如贴进空输入框的图上面）收成一条细缝，不白占一行；点进去或按方向键过来才撑开
+                    className={[segment === '' && i < segments.length - 1 && 'is-gap', emojiShown[i] && 'has-emoji'].filter(Boolean).join(' ') || undefined}
+                    value={segment}
+                    placeholder={segments.length === 1 ? placeholder : undefined}
+                    aria-label={i === 0 ? undefined : placeholder}
+                    // 手机上一进会话就聚焦会弹出键盘、挡住半屏消息：等用户自己点输入框
+                    autoFocus={i === 0 && autoFocus && !mobile}
+                    role="combobox"
+                    aria-expanded={showList}
+                    aria-controls={showList ? listId : undefined}
+                    aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
+                    aria-autocomplete="list"
+                    aria-describedby={showHint ? `${id}-hint` : undefined}
+                    aria-invalid={tooLong || undefined}
+                    onChange={(e) => {
+                      const value = withoutMarks(e.target.value)
+                      // 一行放不下了（scrollHeight 已经是新字的高度）就展开；从空开始打字时先收回
+                      const grew = e.target.scrollHeight > 44
+                      setWrapped((w) => grew || (w && text !== ''))
+                      update([...segments.slice(0, i), value, ...segments.slice(i + 1)].join(IMAGE_MARK), start + e.target.selectionStart)
+                    }}
+                    onSelect={(e) => setCaret(start + e.currentTarget.selectionStart)}
+                    onKeyDown={(e) => onKeyDown(e, i)}
+                    onPaste={(e) => onPaste(e, i)}
+                    onBlur={() => query && setDismissed(query.start)}
+                    onFocus={(e) => {
+                      lastFocused.current = e.currentTarget
+                      fitHeights([e.currentTarget])
+                      setCaret(start + e.currentTarget.selectionStart)
+                      setDismissed(null)
+                    }}
+                  />
+                </div>
               </Fragment>
             )
           })}

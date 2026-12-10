@@ -777,6 +777,7 @@ export const en: Messages = {
     needsYouCount: ', {{count}} mentions need you',
     messageActions: 'Message actions',
     react: 'Add reaction',
+    emojiPanel: 'Insert emoji',
     moreActions: 'More',
     moreOptions: 'More options',
     copyText: 'Copy',
