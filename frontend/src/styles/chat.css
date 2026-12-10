@@ -19,6 +19,28 @@
   margin-top: 0;
 }
 
+/* 电脑左栏顶上的搜索框（按名字筛聊天），在筛选胶囊上面 */
+.chat-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 2px -8px 4px;
+}
+
+.chat-search-box > svg {
+  position: absolute;
+  left: 11px;
+  color: var(--slate);
+  pointer-events: none;
+}
+
+.chat-search-box .chat-search {
+  height: 36px;
+  padding-left: 33px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+
 /* 电脑左栏顶上的筛选胶囊（全部、未读、群聊）：比手机的矮，和动态的一样 */
 .sidebar .chat-filters {
   gap: 4px;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMatch } from 'react-router'
+import { useTopSearchHere } from './topSearch'
 import { TitleBarSearch } from '../desktop/TitleBarSearch'
 import { SearchIcon } from '../ui/icons'
 import '../styles/titlebar.css'
@@ -9,14 +9,15 @@ import '../styles/titlebar.css'
  * 网页版（电脑宽度）进了应用以后最上面的一条：中间搜索框（左边不放标志，用户不要）（Ctrl+K 把光标放进来，打字出下拉）。
  * 和桌面版的标题栏（desktop/DesktopTitleBar.tsx）长得一样，只是不能拖窗口、右边不用给 Windows 的按钮让位。
  * 桌面版自己有标题栏，就不画这一条。
- * 搜索页自己有大搜索框，在那里不放第二个框。右边空着：动态在竖栏上，自己的头像在竖栏最下面
+ * 搜索框只在「聊天」「团队」里有（用户要求，2026-12），日历、动态、管理、设置、搜索页这些不放；这一条照样留着，页面不跳。
+ * 右边空着：动态在竖栏上，自己的头像在竖栏最下面
  */
 export function TopBar() {
-  const onSearchPage = useMatch('/search') !== null
+  const here = useTopSearchHere()
   return (
     <header className="titlebar titlebar-web">
       <span />
-      {onSearchPage ? <span /> : <LazySearch />}
+      {here ? <LazySearch /> : <span />}
       <span />
     </header>
   )
