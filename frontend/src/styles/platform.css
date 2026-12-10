@@ -284,3 +284,8 @@
 .platform-company-page .platform-admin-who .admin-meta + .admin-meta {
   font-size: var(--text-xs);
 }
+
+/* 「已开通…」「已添加…」这类提示和下面的卡片 / 表格隔开一点 */
+:is(.platform-page, .platform-company-page) [role='status'] > .notice {
+  margin-bottom: 12px;
+}
