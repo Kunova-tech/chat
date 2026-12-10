@@ -232,7 +232,9 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
                       <div className="admin-person">
                         <Avatar name={e.displayName} seed={e.id} size={30} src={e.avatarUrl} />
                         <p className="admin-name name-wrap" id={nameId}>
-                          {e.displayName}
+                          <span className="admin-name-text" title={e.displayName}>
+                            {e.displayName}
+                          </span>
                           {isMe && <span className="muted">{t('common.you')}</span>}
                           {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
                           {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
