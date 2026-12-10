@@ -260,6 +260,33 @@ class PlatformService {
         return new MailResult(mail.sendIfAllowed(outgoing::message));
     }
 
+    /**
+     * 取消一家公司的管理员：只是不再是管理员，变回这家公司的普通员工，账号、聊天都留着（超级管理员看不到员工，不在这里删人）。
+     * 不是这家公司的管理员（别家的、普通员工、不存在的）：404 admin_not_found；公司停用了：409 company_disabled；
+     * 自己：409 cannot_target_self；超级管理员受保护：409 cannot_target_platform_admin（先在管理后台取消超级管理员）；
+     * 最后一个能用的管理员：409 last_superadmin（先加一个新的）。记在那家公司下面 revoke_superadmin，执行人是超级管理员。
+     * 锁的顺序和管理后台一样：公司、那家公司能用的管理员、这个人。
+     */
+    void removeAdmin(UUID actorId, UUID companyId, UUID userId) {
+        access.requirePlatformAdmin(actorId);
+        tx.executeWithoutResult(status -> {
+            var company = lockCompany(companyId);
+            requireEnabled(company);
+            var admins = users.lockActiveSuperadmins(companyId);
+            var user = users.lockEmployee(companyId, userId).filter(UserRow::superadmin)
+                .orElseThrow(PlatformService::adminNotFound);
+            if (user.id().equals(actorId)) {
+                throw AdminService.cannotTargetSelf();
+            }
+            AdminService.requireNotPlatformAdmin(user);
+            if (user.status() == AccountStatus.active && admins.size() <= 1) {
+                throw AdminService.lastSuperadmin();
+            }
+            users.setCompanyRole(user.id(), null);
+            actions.record(companyId, actorId, user.id(), "revoke_superadmin");
+        });
+    }
+
     // ---- 超级管理员 ----
 
     /**
@@ -359,7 +386,8 @@ class PlatformService {
 
     private static CompanyAdmin admin(UserRow user) {
         return new CompanyAdmin(user.id(), user.displayName(), user.email(), user.status().name(),
-            user.passwordHash() != null && !user.mustChangePassword(), user.lastSignInAt(), user.createdAt());
+            user.passwordHash() != null && !user.mustChangePassword(), user.lastSignInAt(), user.createdAt(),
+            user.platformAdmin());
     }
 
     static ApiException companyNotFound() {

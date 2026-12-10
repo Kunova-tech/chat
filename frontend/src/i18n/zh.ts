@@ -1455,6 +1455,12 @@ export const zh = {
       resendConfirm: '确认发送',
       resent: '已发到 {{email}}',
       mailFailed: '邮件没发出去，稍后再试',
+      more: '{{name}} 的更多操作',
+      remove: '取消管理员',
+      removeTitle: '取消 {{name}} 的管理员？',
+      removeBody: '他会变回「{{company}}」的普通员工，账号、聊天都留着，只是不能再进管理后台。以后可以再把他加回来。',
+      removeConfirm: '取消管理员',
+      removed: '{{name}} 已经不是管理员了',
     },
   },
   appearance: {

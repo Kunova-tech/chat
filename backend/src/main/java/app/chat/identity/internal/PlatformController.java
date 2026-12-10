@@ -80,6 +80,13 @@ class PlatformController {
         return platform.addAdmin(user.id(), companyId(id), body);
     }
 
+    /** 取消这家公司的一个管理员（变回普通员工，账号留着）。 */
+    @DeleteMapping("/api/platform/companies/{id}/admins/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeAdmin(@AuthenticationPrincipal CurrentUser user, @PathVariable String id, @PathVariable String userId) {
+        platform.removeAdmin(user.id(), companyId(id), uuid(userId, PlatformService::adminNotFound));
+    }
+
     /** 还没换过自己密码的管理员：重发临时密码。 */
     @PostMapping("/api/platform/companies/{id}/admins/{userId}/send-temp-password")
     MailResult sendTempPassword(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,

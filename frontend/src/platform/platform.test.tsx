@@ -38,6 +38,7 @@ const admin = (patch: Partial<CompanyAdmin> = {}): CompanyAdmin => ({
   passwordSet: true,
   lastSignInAt: '2026-12-03T08:00:00Z',
   createdAt: '2026-12-01T08:00:00Z',
+  platformAdmin: false,
   ...patch,
 })
 
@@ -84,6 +85,7 @@ function backend(opts: Backend = {}) {
     }
     if (url.endsWith('/send-temp-password') && method === 'POST') return { status: 200, body: { mailSent: true } }
     if (url.match(/^\/api\/platform\/companies\/[^/]+$/) && method === 'DELETE') return { status: 204 }
+    if (url.match(/^\/api\/platform\/companies\/[^/]+\/admins\/[^/]+$/) && method === 'DELETE') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
 }
@@ -274,10 +276,12 @@ describe('companies page', () => {
     // 人少时没有搜索框
     expect(within(panel).queryByRole('searchbox')).not.toBeInTheDocument()
     expect(within(panel).getByText('还没改临时密码')).toBeInTheDocument()
-    // 只有还在用临时密码的能重发
-    expect(within(panel).getAllByRole('button', { name: '重发临时密码' })).toHaveLength(1)
-
-    fireEvent.click(within(panel).getByRole('button', { name: '重发临时密码' }))
+    // 只有还在用临时密码的能重发，收在那一行的「⋯」里：Alice 换过密码，她的菜单里没有
+    fireEvent.click(within(panel).getByRole('button', { name: 'Alice 的更多操作' }))
+    expect(screen.queryByRole('menuitem', { name: '重发临时密码' })).not.toBeInTheDocument()
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Bob 的更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '重发临时密码' }))
     const ask = (await screen.findByText('给 Bob 重发临时密码？')).closest('dialog')!
     fireEvent.click(within(ask).getByRole('button', { name: '确认发送', hidden: true }))
     await waitFor(() =>
@@ -311,6 +315,35 @@ describe('companies page', () => {
     expect(within(panel).queryByText('a1@acme.example')).not.toBeInTheDocument()
     fireEvent.change(search, { target: { value: 'nobody' } })
     expect(within(panel).getByText('没有找到')).toBeInTheDocument()
+  })
+
+  it('removes an admin after asking, but not a super admin or the last one', async () => {
+    const { fetchMock } = renderAt(
+      '/platform/c/c1',
+      backend({
+        companies: [company()],
+        admins: [admin(), admin({ id: 'a2', displayName: 'Bob', email: 'bob@acme.example' }), admin({ id: 'a3', displayName: 'Sam', email: 'sam@acme.example', platformAdmin: true })],
+      }),
+    )
+    const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
+    await within(panel).findByText('bob@acme.example')
+    // 超级管理员那一行没有「⋯」
+    expect(within(panel).queryByRole('button', { name: 'Sam 的更多操作' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Bob 的更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '取消管理员' }))
+    const ask = (await screen.findByText('取消 Bob 的管理员？')).closest('dialog')!
+    expect(within(ask).getByText(/变回「Acme」的普通员工/)).toBeInTheDocument()
+    fireEvent.click(within(ask).getByRole('button', { name: '取消管理员', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c1/admins/a2', 'DELETE')).toHaveLength(1))
+    expect(await screen.findByText('Bob 已经不是管理员了')).toBeInTheDocument()
+  })
+
+  it('the only admin has no remove', async () => {
+    renderAt('/platform/c/c1', backend({ companies: [company()], admins: [admin()] }))
+    const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
+    await within(panel).findByText('alice@acme.example')
+    expect(within(panel).queryByRole('button', { name: 'Alice 的更多操作' })).not.toBeInTheDocument()
   })
 
   it('a disabled company takes no new admins', async () => {

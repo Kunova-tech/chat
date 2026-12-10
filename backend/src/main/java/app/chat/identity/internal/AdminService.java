@@ -402,7 +402,7 @@ class AdminService {
     }
 
     /** 超级管理员不能被公司管理员停用、删除、取消管理员、改邮箱：409 cannot_target_platform_admin。 */
-    private static void requireNotPlatformAdmin(UserRow user) {
+    static void requireNotPlatformAdmin(UserRow user) {
         if (user.platformAdmin()) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_target_platform_admin",
                 "A super admin cannot be changed here");
@@ -432,7 +432,7 @@ class AdminService {
         return new ApiException(HttpStatus.CONFLICT, "cannot_target_self", "You cannot do this to yourself");
     }
 
-    private static ApiException lastSuperadmin() {
+    static ApiException lastSuperadmin() {
         return new ApiException(HttpStatus.CONFLICT, "last_superadmin", "The company needs at least one superadmin");
     }
 }

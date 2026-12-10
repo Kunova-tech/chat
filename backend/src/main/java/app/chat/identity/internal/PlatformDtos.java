@@ -71,10 +71,10 @@ final class PlatformDtos {
 
     /**
      * 公司的一个管理员：超级管理员只看得到名字、邮箱、状态（active / disabled）、换没换过自己的密码、最后登录时间。
-     * passwordSet 为假时可以重发临时密码。
+     * passwordSet 为假时可以重发临时密码。platformAdmin 为真是超级管理员，不能在「公司」页取消他的管理员。
      */
     record CompanyAdmin(UUID id, String displayName, String email, String status, boolean passwordSet,
-                        Instant lastSignInAt, Instant createdAt) {
+                        Instant lastSignInAt, Instant createdAt, boolean platformAdmin) {
     }
 
     /** 新建的管理员和登录信息邮件有没有发出去（为假就在管理员列表里点「重发临时密码」）。 */

@@ -277,6 +277,46 @@ class PlatformTests extends IntegrationTest {
 
     // ---- 工具 ----
 
+    @Test
+    void removeAnAdminButNeverTheLastOneOrASuperAdmin() {
+        var boss = platformAdmin();
+        var first = uniqueEmail("keep-admin");
+        var companyId = createdId(create(boss, companyName("Trim"), first));
+        var list = "/api/platform/companies/" + companyId + "/admins";
+        var admins = list + "/";
+        var firstId = boss.get(list).json().get(0).path("id").asString();
+
+        // 只有一个管理员：不能取消，不然这家公司就没人管了
+        var last = boss.delete(admins + firstId);
+        assertThat(last.status()).as(last.body()).isEqualTo(409);
+        assertThat(last.code()).isEqualTo("last_superadmin");
+
+        var add = boss.post(list, Map.of("displayName", "Second Admin", "email", uniqueEmail("second")));
+        var secondId = add.json().path("admin").path("id").asString();
+        var removed = boss.delete(admins + secondId);
+        assertThat(removed.status()).as(removed.body()).isEqualTo(204);
+        // 变回普通员工：账号还在，只是不在管理员名单里
+        assertThat(boss.get(list).json()).hasSize(1);
+        assertThat(count("SELECT count(*) FROM users WHERE id = CAST(:v AS uuid) AND status = 'active' AND company_role IS NULL",
+            secondId)).isEqualTo(1);
+        // 已经不是管理员了：和不存在的一样
+        assertThat(boss.delete(admins + secondId).code()).isEqualTo("admin_not_found");
+        assertThat(boss.delete(admins + UUID.randomUUID()).status()).isEqualTo(404);
+
+        // 超级管理员受保护
+        var third = boss.post(list, Map.of("displayName", "Third", "email", uniqueEmail("third")));
+        var thirdId = third.json().path("admin").path("id").asString();
+        accounts.makePlatformAdmin(UUID.fromString(thirdId));
+        var guarded = boss.delete(admins + thirdId);
+        assertThat(guarded.status()).isEqualTo(409);
+        assertThat(guarded.code()).isEqualTo("cannot_target_platform_admin");
+
+        // 公司管理员（不是超级管理员）调不到这个接口
+        assertThat(companyAdmin().delete(admins + firstId).status()).isEqualTo(404);
+        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "add_company_admin",
+            "add_company_admin", "revoke_superadmin", "add_company_admin");
+    }
+
     /** kunzz 里一个超级管理员（随机邮箱），返回已登录的客户端。 */
     private ApiClient platformAdmin() {
         var email = uniqueEmail("super");

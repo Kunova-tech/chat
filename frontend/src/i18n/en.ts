@@ -1466,6 +1466,12 @@ export const en: Messages = {
       resendConfirm: 'Send',
       resent: 'Sent to {{email}}',
       mailFailed: 'The email didn’t go out. Try again later',
+      more: 'More actions for {{name}}',
+      remove: 'Remove as admin',
+      removeTitle: 'Remove {{name}} as admin?',
+      removeBody: 'They become a regular employee of “{{company}}”. Their account and chats stay; they just can’t open Admin any more. You can add them back later.',
+      removeConfirm: 'Remove as admin',
+      removed: '{{name}} is no longer an admin',
     },
   },
   appearance: {

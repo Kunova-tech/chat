@@ -390,3 +390,8 @@
     font-size: var(--text-sm);
   }
 }
+
+/* 管理员那一行右边的「⋯」（取消管理员） */
+.platform-admin-more {
+  flex: none;
+}

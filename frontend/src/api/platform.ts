@@ -26,6 +26,8 @@ export interface CompanyAdmin {
   passwordSet: boolean
   lastSignInAt: string | null
   createdAt: string
+  /** 超级管理员：不能在「公司」页取消他的管理员 */
+  platformAdmin: boolean
 }
 
 export interface CreatedCompany {
@@ -81,6 +83,10 @@ export const addCompanyAdmin = (companyId: string, body: AddAdminBody) =>
   post<NewAdmin>(companyPath(companyId, '/admins'), body)
 
 /** 还没换过密码的管理员：重发临时密码（旧的作废） */
+/** 取消这家公司的一个管理员（变回普通员工，账号留着） */
+export const removeCompanyAdmin = (companyId: string, userId: string) =>
+  del(companyPath(companyId, `/admins/${encodeURIComponent(userId)}`))
+
 export const sendAdminTempPassword = (companyId: string, userId: string) =>
   post<MailResult>(companyPath(companyId, `/admins/${encodeURIComponent(userId)}/send-temp-password`))
 

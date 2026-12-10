@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMe } from '../api/account'
 import {
   addCompanyAdmin,
+  removeCompanyAdmin,
   sendAdminTempPassword,
   useCompanyAdmins,
   usePlatformAction,
@@ -9,10 +11,11 @@ import {
   type NewAdmin,
   type PlatformCompany,
 } from '../api/platform'
+import { ConvoMenu } from '../chat/ConvoMenu'
 import { formatDateTime } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
-import { SearchIcon } from '../ui/icons'
+import { MailIcon, MoreIcon, SearchIcon, ShieldIcon } from '../ui/icons'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { emptyPerson, personReady, shownInFields, type PersonForm } from './person'
@@ -45,6 +48,11 @@ export function CompanyAdminsPanel({
   const [form, setForm] = useState<PersonForm>(emptyPerson)
   const [resending, setResending] = useState<CompanyAdmin | null>(null)
   const [query, setQuery] = useState('')
+  // 「⋯」菜单开在谁那一行；要取消谁的管理员（确认框）
+  const [menu, setMenu] = useState<{ admin: CompanyAdmin; x: number; y: number } | null>(null)
+  const [removing, setRemoving] = useState<CompanyAdmin | null>(null)
+  const menuButtons = useRef(new Map<string, HTMLButtonElement>())
+  const meId = useMe().data?.id
   const add = usePlatformAction(() =>
     addCompanyAdmin(company.id, {
       displayName: form.name.trim(),
@@ -54,6 +62,13 @@ export function CompanyAdminsPanel({
     }),
   )
   const resend = usePlatformAction((admin: CompanyAdmin) => sendAdminTempPassword(company.id, admin.id))
+  const remove = usePlatformAction((admin: CompanyAdmin) => removeCompanyAdmin(company.id, admin.id))
+  // 能用的管理员只剩一个时不能取消他（服务器也会拒绝）：这家公司得留一个人管
+  const activeAdmins = (admins.data ?? []).filter((a) => a.status === 'active').length
+  const canRemove = (a: CompanyAdmin) =>
+    !company.disabled && !a.platformAdmin && a.id !== meId && (a.status !== 'active' || activeAdmins > 1)
+  // 只有还在用临时密码的能重发；换过自己密码的让他用「忘记密码」
+  const canResend = (a: CompanyAdmin) => a.status === 'active' && !a.passwordSet && !company.disabled
   const title = t('platform.companyAdmins.title', { name: company.name })
 
   function openAdd() {
@@ -84,6 +99,17 @@ export function CompanyAdminsPanel({
             ? { text: t('platform.companyAdmins.resent', { email: admin.email }), tone: 'ok' }
             : { text: t('platform.companyAdmins.mailFailed'), tone: 'error' },
         )
+      },
+    })
+  }
+
+  function confirmRemove() {
+    if (!removing) return
+    const admin = removing
+    remove.mutate(admin, {
+      onSuccess: () => {
+        setRemoving(null)
+        onNotice({ text: t('platform.companyAdmins.removed', { name: admin.displayName }), tone: 'ok' })
       },
     })
   }
@@ -149,20 +175,25 @@ export function CompanyAdminsPanel({
                   <p className="admin-meta">{a.email}</p>
                   <p className="admin-meta">{state(a)}</p>
                 </div>
-                {/* 只有还在用临时密码的能重发；换过自己密码的让他用「忘记密码」 */}
-                {active && !a.passwordSet && !company.disabled && (
-                  <Button
-                    variant="quiet"
-                    size="small"
-                    aria-describedby={nameId}
-                    onClick={() => {
-                      onNotice(null)
-                      resend.reset()
-                      setResending(a)
+                {/* 重发临时密码、取消管理员都收在「⋯」里（手机上一行放不下长按钮）；两样都做不了的没有「⋯」 */}
+                {(canRemove(a) || canResend(a)) && (
+                  <button
+                    type="button"
+                    className="icon-button platform-admin-more"
+                    ref={(el) => {
+                      if (el) menuButtons.current.set(a.id, el)
+                      else menuButtons.current.delete(a.id)
+                    }}
+                    aria-label={t('platform.companyAdmins.more', { name: a.displayName })}
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.admin.id === a.id}
+                    onClick={(e) => {
+                      const box = e.currentTarget.getBoundingClientRect()
+                      setMenu({ admin: a, x: box.right, y: box.bottom + 4 })
                     }}
                   >
-                    {t('platform.companyAdmins.resend')}
-                  </Button>
+                    <MoreIcon width={18} height={18} />
+                  </button>
                 )}
               </li>
             )
@@ -195,6 +226,69 @@ export function CompanyAdminsPanel({
           <p className="field-hint">{t('platform.companyAdmins.addHint')}</p>
           {!shownInFields(add.error, Object.values(ADD_FIELDS), t) && <ErrorNotice error={add.error} />}
         </div>
+      </Dialog>
+
+      {menu && (
+        <ConvoMenu
+          x={menu.x}
+          y={menu.y}
+          alignRight
+          label={t('platform.companyAdmins.more', { name: menu.admin.displayName })}
+          items={[
+            ...(canResend(menu.admin)
+              ? [
+                  {
+                    key: 'resend',
+                    label: t('platform.companyAdmins.resend'),
+                    icon: <MailIcon />,
+                    onSelect: () => {
+                      onNotice(null)
+                      resend.reset()
+                      setResending(menu.admin)
+                    },
+                  },
+                ]
+              : []),
+            ...(canRemove(menu.admin)
+              ? [
+                  {
+                    key: 'remove',
+                    label: t('platform.companyAdmins.remove'),
+                    danger: true,
+                    icon: <ShieldIcon />,
+                    onSelect: () => {
+                      onNotice(null)
+                      remove.reset()
+                      setRemoving(menu.admin)
+                    },
+                  },
+                ]
+              : []),
+          ]}
+          onClose={(restoreFocus) => {
+            if (restoreFocus) menuButtons.current.get(menu.admin.id)?.focus()
+            setMenu(null)
+          }}
+        />
+      )}
+
+      <Dialog
+        open={removing !== null}
+        title={t('platform.companyAdmins.removeTitle', { name: removing?.displayName ?? '' })}
+        onClose={() => setRemoving(null)}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setRemoving(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" busy={remove.isPending} onClick={confirmRemove}>
+              {t('platform.companyAdmins.removeConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{t('platform.companyAdmins.removeBody', { company: company.name })}</p>
+        <ErrorNotice error={remove.error} />
       </Dialog>
 
       <Dialog
