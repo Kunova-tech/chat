@@ -444,6 +444,14 @@ final class ConversationDtos {
     record ReadReceipt(UUID userId, long lastReadSeq) {
     }
 
+    /** 「正在输入」的上报：typing 不给当作 true（开始 / 还在打字），false 是停了（发出去了、清空了） */
+    record TypingRequest(Boolean typing) {
+    }
+
+    /** 推送 typing 的 data：谁、在不在打字 */
+    record Typing(UUID userId, boolean typing) {
+    }
+
     /** 私聊、小群里其他人读到哪（只列在职、开着回执的现任成员）。 */
     record ReadsResponse(List<ReadReceipt> reads) {
     }

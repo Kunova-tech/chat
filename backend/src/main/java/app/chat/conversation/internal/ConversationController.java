@@ -307,6 +307,14 @@ class ConversationController {
         return conversations.reads(conversationId, user.id());
     }
 
+    /** 「正在输入」：打字时每 3 秒左右报一次，发出去或清空时报一次 typing=false。不存库 */
+    @PostMapping("/api/conversations/{conversationId}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                @RequestBody(required = false) ConversationDtos.TypingRequest body) {
+        conversations.typing(conversationId, user.id(), body == null || body.typing() == null || body.typing());
+    }
+
     @PostMapping("/api/conversations/{conversationId}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void read(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,

@@ -47,6 +47,7 @@ import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { addFiles } from './attachmentDrafts'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
+import { TypingLine } from './TypingLine'
 import { MessageList } from './MessageList'
 import { conversationTitle, displayName, othersIn, partnerInactive, usePeopleMap } from './names'
 import { useMessageStore } from './messageStore'
@@ -324,6 +325,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           />
         </>
       )}
+      {(tab === 'messages' || mobile) && !inactive && <TypingLine conversationId={c.id} members={members} />}
       {tab !== 'messages' && !mobile ? null : inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
         <p className="convo-inactive" role="status">

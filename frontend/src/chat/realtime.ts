@@ -30,6 +30,7 @@ import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { withChangedMessage, withNewMessage } from './lastMessage'
 import { mergeRead } from './readReceipts'
+import { applyTyping, clearTyping } from './typing'
 import { bindQueryClient, receive, resyncAll } from './sync'
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline'
@@ -161,6 +162,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'message.created': {
       const message = event.data
       receive(event.seq, message)
+      // 他的消息到了，「正在输入」就收起
+      clearTyping(event.conversationId, message.senderId)
       if (!findConversation(queryClient, event.conversationId)) {
         void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'chats' || q.queryKey[2] === 'conversations' })
         return
@@ -215,6 +218,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     }
     case 'read.receipt':
       mergeRead(queryClient, event.conversationId, event.data.userId, event.data.lastReadSeq)
+      return
+    case 'typing':
+      if (event.data.userId !== meId) applyTyping(event.conversationId, event.data.userId, event.data.typing)
       return
     case 'messages.hidden': {
       // 自己在别的设备上只对自己删了几条：这里也拿掉；未读数里可能有它们，让服务器重新算

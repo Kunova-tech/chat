@@ -352,6 +352,8 @@ export type RealtimeEvent =
   /** 自己在别的设备上清空了这个聊天的记录 */
   | { type: 'conversation.cleared'; conversationId: string; seq: null; occurredAt: string; data: { clearedSeq: number } }
   | { type: 'read.receipt'; conversationId: string; seq: null; occurredAt: string; data: { userId: string; lastReadSeq: number } }
+  /** 会话里有人开始 / 停止打字（不带内容，不存库） */
+  | { type: 'typing'; conversationId: string; seq: null; occurredAt: string; data: { userId: string; typing: boolean } }
   | { type: 'conversation.added'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'conversation.updated'; conversationId: string; seq: null; occurredAt: string; data: Conversation }
   | { type: 'chats.order'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[] } }

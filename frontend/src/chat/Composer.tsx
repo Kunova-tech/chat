@@ -40,6 +40,7 @@ import { avatarOf, displayName, type MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
+import { reportTyping } from './typing'
 import {
   IMAGE_MARK, alignMarks, bodyToSend, isInlineImage, marksBefore, plainText, removeMark, withoutMarks,
 } from './inlineImages'
@@ -269,8 +270,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setText(value)
     setCaret(at ?? value.length)
     setHighlight(0)
-    // 编辑时框里是那条消息的内容，不算草稿
-    if (!editingId) drafts.set(draftKey, value)
+    // 编辑时框里是那条消息的内容，不算草稿，也不算「正在输入」
+    if (!editingId) {
+      drafts.set(draftKey, value)
+      reportTyping(c.id, value)
+    }
   }
 
   /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里 */

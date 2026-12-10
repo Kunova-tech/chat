@@ -2219,6 +2219,28 @@ paths:
         私聊和小群里，读的位置变大了、而且读的人开着已读回执，就给会话里其他开着回执的在职成员推 read.receipt
         （见 docs/events.md）。频道不推，位置没变大不推。
 
+  /api/conversations/{conversationId}/typing:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [messages]
+      summary: 「正在输入」：我在这个会话里开始 / 停止打字
+      description: |
+        不存库、不带内容，只给会话里其他在职的成员推 typing（见 docs/events.md）。打字时每 3 秒左右报一次，
+        同一个人同一个会话 2 秒内重复的「开始」服务器不再推；清空输入框、发出去以后报一次 typing=false。
+        不是成员 404。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                typing: { type: boolean, default: true, description: 不给当作 true }
+      responses:
+        "204": { description: 已转告 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: 会话不存在或我不是成员 }
+
   /api/conversations/{conversationId}/reads:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     get:

@@ -6164,3 +6164,79 @@ a.activity-item:hover {
     display: none;
   }
 }
+
+/* 「正在输入」（chat/TypingLine.tsx）：高度是 0，小胶囊浮在消息列表最下面、输入框上方，出现消失时消息不跳 */
+.typing-line {
+  position: relative;
+  z-index: 3;
+  height: 0;
+}
+
+.typing-line-pill {
+  position: absolute;
+  bottom: 6px;
+  left: clamp(16px, 3vw, 28px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 4px 12px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-solid);
+  box-shadow: 0 6px 18px -10px rgb(0 0 0 / 0.5);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: typing-in 0.16s var(--ease);
+}
+
+@keyframes typing-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.typing-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  animation: typing-dot 1.2s infinite ease-in-out;
+}
+
+.typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-line-pill,
+  .typing-dots i {
+    animation: none;
+  }
+}

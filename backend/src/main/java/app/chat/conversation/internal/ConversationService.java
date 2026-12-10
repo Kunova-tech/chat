@@ -50,6 +50,10 @@ class ConversationService implements ChannelPosting {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final MessageAttachments attachments;
+    /** 「正在输入」：每个人在每个会话上次推出去的时间（纳秒），用来限频。只在内存里，重启就没了 */
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> lastTyping = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 同一个人在同一个会话里，「正在输入」最多每 2 秒推一次（客户端每 3 秒报一次，这里再兜个底） */
+    static final long TYPING_GAP_NANOS = 2_000_000_000L;
 
     ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher,
                         UserDirectory users, ApplicationEventPublisher events, MessageAttachments attachments) {
@@ -103,6 +107,35 @@ class ConversationService implements ChannelPosting {
             events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, lastRead));
             pushReceipt(conversationId, userId, lastRead);
         });
+    }
+
+    /**
+     * 「正在输入」：不存库、不带内容，只告诉这个会话里其他在职的成员「谁开始 / 停止打字」（事件 typing）。
+     * 不是成员 404（和别的会话接口一样）。开始打字的上报同一个人同一个会话 2 秒内只推一次；停止的总是推。
+     * 客户端几秒没再收到就自己收起（见 docs/events.md），所以丢一条没关系。
+     */
+    void typing(UUID conversationId, UUID userId, boolean typing) {
+        requireMember(conversationId, userId);
+        var key = userId + ":" + conversationId;
+        var now = System.nanoTime();
+        if (typing) {
+            var last = lastTyping.get(key);
+            if (last != null && now - last < TYPING_GAP_NANOS) {
+                return;
+            }
+            if (lastTyping.size() > 50_000) {
+                lastTyping.clear(); // 只是限频用的，清掉最多多推几次
+            }
+            lastTyping.put(key, now);
+        } else {
+            lastTyping.remove(key);
+        }
+        var others = new java.util.ArrayList<>(conversations.memberIds(conversationId));
+        others.remove(userId);
+        var targets = users.activeAmong(others);
+        if (!targets.isEmpty()) {
+            pusher.push(targets, RealtimeEvent.of("typing", conversationId, null, new ConversationDtos.Typing(userId, typing)));
+        }
     }
 
     private void pushReceipt(UUID conversationId, UUID readerId, long lastRead) {
