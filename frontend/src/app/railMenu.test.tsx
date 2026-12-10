@@ -5,7 +5,7 @@ import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
-// 电脑版竖栏最下面的「设置」和顶栏的头像都进设置；设置左栏是目录（管理后台只有管理员有），退出登录在左栏最下面
+// 电脑版竖栏最下面是退出登录和自己的头像，点头像进设置；设置左栏只是目录，不再放第二个退出登录
 
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
@@ -83,12 +83,13 @@ describe('rail avatar', () => {
     await waitFor(() => expect(patchedMe(fetchMock, '{"locale":"en"}')).toBe(true))
   })
 
-  it('signOutIsAtTheBottomOfTheSettingsColumn', async () => {
-    const { fetchMock, router } = renderAt('/settings/profile', backend())
+  it('onlyOneSignOutButtonInSettings', async () => {
+    renderAt('/settings/profile', backend())
     const column = await screen.findByRole('complementary', { name: '设置' })
-    fireEvent.click(await within(column).findByRole('button', { name: '退出登录' }))
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    await within(column).findByRole('link', { name: '个人资料' })
+    expect(within(column).queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument()
+    // 竖栏上那一个还在
+    expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1)
   })
 
   // 管理员最后多一个「管理」（改版前就在竖栏上）

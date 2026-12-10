@@ -1,20 +1,18 @@
 import { useTranslation } from 'react-i18next'
-import { NavLink, useNavigate } from 'react-router'
-import { useLogout, useMe } from '../api/account'
+import { NavLink } from 'react-router'
+import { useMe } from '../api/account'
 import { SidebarHeading } from '../app/SidebarHeading'
 import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
-import { BellIcon, InfoIcon, LogOutIcon, SunIcon, UserIcon } from '../ui/icons'
+import { BellIcon, InfoIcon, SunIcon, UserIcon } from '../ui/icons'
 
 /**
  * 「设置」的中间一栏（电脑上，2026-12 改版草图）：标题、自己的头像名字和部门，
- * 下面一列：个人资料、通知、外观、管理后台（只有管理员）、关于；最下面「退出登录」
+ * 下面一列：个人资料、通知、外观、关于。退出登录只在竖栏最下面（不重复放两个）
  */
 export function SettingsSidebar() {
   const { t, i18n } = useTranslation()
   const me = useMe().data
-  const logout = useLogout()
-  const navigate = useNavigate()
   if (!me) return null
   const admin = me.role === 'superadmin'
   const sub = [departmentLabel(me.department, i18n.language), admin ? t('settings.adminRole') : ''].filter(Boolean).join(' · ')
@@ -46,15 +44,6 @@ export function SettingsSidebar() {
           ))}
         </ul>
       </nav>
-      <button
-        type="button"
-        className="settings-nav-item settings-signout"
-        disabled={logout.isPending}
-        onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
-      >
-        <LogOutIcon />
-        {t('common.signOut')}
-      </button>
     </aside>
   )
 }
