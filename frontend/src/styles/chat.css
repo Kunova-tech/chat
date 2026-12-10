@@ -5405,24 +5405,12 @@ a.activity-item:hover {
 }
 
 /* ---- 会话头部的分页（chat/ConvoTabs.tsx）：消息 / 文件 N / 置顶 N / 日程 ---- */
-/* 头部放不下（开着详情面板、窗口不宽）时分页让位：横着滑，右边的按钮永远完整，不会伸进详情面板 */
 .convo-tabs {
   display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   gap: 2px;
   margin-left: 14px;
   margin-right: auto;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.convo-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.convo-tabs .convo-tab {
-  flex: none;
 }
 
 .convo-tab {
@@ -6112,8 +6100,26 @@ a.activity-item:hover {
   font-weight: 600;
 }
 
-/* 分页被挤得滑起来时，右边淡出，不会像被一刀切断 */
-.convo-tabs {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+/* 聊天这一栏窄（开着详情面板、窗口不宽）时头部放不下一行：分页换到名字下面单独一行，
+   名字和右边的按钮留在第一行，按钮不会伸进详情面板。按聊天栏的宽度算，不按窗口 */
+.convo {
+  container: convo / inline-size;
+}
+
+@container convo (max-width: 700px) {
+  .convo-head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .convo-head .convo-tabs {
+    order: 10;
+    flex-basis: 100%;
+    margin: 0 0 -2px;
+    overflow: visible;
+  }
+
+  .convo-head .convo-head-text {
+    flex: 1;
+  }
 }
