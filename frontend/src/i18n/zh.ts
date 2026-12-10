@@ -559,6 +559,8 @@ export const zh = {
     newLead: '按名字或邮箱找同事。选 1 个人开私聊；选 2 个或更多人就是新建群组，可以起群名。',
     recent: '最近',
     sortByTime: '按时间排',
+    search: '搜索聊天',
+    searchNone: '没有名字对得上的聊天。',
     empty: '还没有聊天。点「新聊天」找同事聊天。',
     startTitle: '开始一个新聊天',
     startLead: '公司里的同事都能找到，不用在同一个团队。',

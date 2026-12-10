@@ -28,6 +28,7 @@ import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
 import { RailBadge } from './RailBadge'
 import { TopBar } from './TopBar'
+import { useTopSearchHere } from './topSearch'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
@@ -66,9 +67,12 @@ export function AppShell() {
     return () => document.documentElement.classList.remove('app-page')
   }, [])
 
-  // Ctrl+K / ⌘K：手机上到搜索页（搜所有聊天和频道）。电脑宽度时顶部有搜索框（网页版是 TopBar，桌面版是标题栏），由它自己处理（把光标放进框里）
+  // Ctrl+K / ⌘K：到搜索页（搜所有聊天和频道）。电脑宽度时聊天、团队里顶部有搜索框（网页版是 TopBar，桌面版是标题栏），
+  // 由它自己处理（把光标放进框里）；日历、动态、设置这些页没有框，也到搜索页。搜索页自己处理
+  const topSearch = useTopSearchHere()
+  const onSearchPage = useMatch('/search') !== null
   useEffect(() => {
-    if (hasDesktopTitleBar || !mobile) return
+    if (onSearchPage || (!mobile && topSearch)) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -77,7 +81,7 @@ export function AppShell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate, mobile])
+  }, [navigate, mobile, topSearch, onSearchPage])
 
   const hasSidebar = inActivity || inChats || inTeams || inSettings
   return (
