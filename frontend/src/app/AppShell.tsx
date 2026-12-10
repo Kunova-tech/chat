@@ -16,7 +16,8 @@ import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, SidebarToggleIcon, UsersIcon } from '../ui/icons'
+import { readStored, writeStored } from '../lib/storage'
 import { RailMe, RailSignOut } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
@@ -83,7 +84,14 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [navigate, mobile, topSearch, onSearchPage])
 
-  const hasSidebar = inActivity || inChats || inTeams || inSettings
+  // 竖栏最上面的按钮收起 / 展开中间一栏（聊天列表、团队列表……），记在本机，下次打开还是那样
+  const [collapsed, setCollapsed] = useState(() => readStored(SIDEBAR_COLLAPSED_KEY) === '1')
+  const toggleSidebar = () => {
+    writeStored(SIDEBAR_COLLAPSED_KEY, collapsed ? '0' : '1')
+    setCollapsed(!collapsed)
+  }
+  const pageHasSidebar = inActivity || inChats || inTeams || inSettings
+  const hasSidebar = pageHasSidebar && !collapsed
   const webTopBar = !hasDesktopTitleBar && topSearch
   return (
     <>
@@ -94,11 +102,18 @@ export function AppShell() {
         // 网页版顶栏只在有搜索框的页（聊天、团队）画；别的页整条不要，内容顶上去（桌面版的标题栏是窗口的一部分，一直在）
         <div className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}`}>
           {webTopBar && <TopBar />}
-          <Rail teams={teams.data ?? []} inActivity={inActivity} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
-          {inActivity && <ActivitySidebar />}
-          {inChats && <ChatsSidebar />}
-          {inTeams && <TeamsSidebar />}
-          {inSettings && <SettingsSidebar />}
+          <Rail
+            teams={teams.data ?? []}
+            inActivity={inActivity}
+            inChats={inChats}
+            inTeams={inTeams}
+            inCalendar={inCalendar}
+            sidebar={pageHasSidebar ? { collapsed, toggle: toggleSidebar } : undefined}
+          />
+          {hasSidebar && inActivity && <ActivitySidebar />}
+          {hasSidebar && inChats && <ChatsSidebar />}
+          {hasSidebar && inTeams && <TeamsSidebar />}
+          {hasSidebar && inSettings && <SettingsSidebar />}
           <main className="app-main" id="main">
             <UpdateBanner />
             <ConnectionBanner />
@@ -117,6 +132,8 @@ export function AppShell() {
   )
 }
 
+const SIDEBAR_COLLAPSED_KEY = 'chat.sidebarCollapsed'
+
 interface RailApp {
   key: string
   to: string
@@ -132,12 +149,15 @@ function Rail({
   inChats,
   inTeams,
   inCalendar,
+  sidebar,
 }: {
   teams: Team[]
   inActivity: boolean
   inChats: boolean
   inTeams: boolean
   inCalendar: boolean
+  /** 这一页有中间一栏时才有：竖栏最上面画收起 / 展开按钮 */
+  sidebar?: { collapsed: boolean; toggle: () => void }
 }) {
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
@@ -184,6 +204,21 @@ function Rail({
     <nav className="rail" aria-label={t('teams.rail')}>
       {/* 「新聊天」按钮在聊天列表标题旁边（发 NEW_CHAT_EVENT），框放在这里，哪一页都能打开 */}
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
+      {/* 最上面：收起 / 展开中间一栏。没有中间一栏的页（日历、管理……）留一个空位，下面的图标不上下跳 */}
+      {sidebar ? (
+        <button
+          type="button"
+          className="rail-tile rail-toggle"
+          title={sidebar.collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')}
+          aria-label={sidebar.collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')}
+          aria-expanded={!sidebar.collapsed}
+          onClick={sidebar.toggle}
+        >
+          <SidebarToggleIcon />
+        </button>
+      ) : (
+        <span className="rail-tile rail-toggle-space" aria-hidden="true" />
+      )}
       <ul className="rail-apps">
         {apps.map((app) => (
           <li key={app.key}>
@@ -192,10 +227,9 @@ function Rail({
               className={`rail-tile${app.current ? ' is-current' : ''}`}
               aria-current={app.current ? 'page' : undefined}
               title={app.label}
-              aria-label={app.unread ? `${app.label}${t('chat.unreadSuffix')}` : undefined}
+              aria-label={app.unread ? `${app.label}${t('chat.unreadSuffix')}` : app.label}
             >
               {app.icon}
-              <span className="rail-tile-label">{app.label}</span>
               <RailBadge count={app.unread} />
             </Link>
           </li>

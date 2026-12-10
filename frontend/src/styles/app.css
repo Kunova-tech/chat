@@ -1,13 +1,14 @@
 /*
  * 进入应用后的布局（2026-12 改版）：最上面一条顶栏（网页版是 TopBar，桌面版是外壳的标题栏），
- * 下面左边一列应用 76px、会话列表 320px，右边内容是一张圆角卡片。
+ * 下面左边一列应用 60px（只有图标）、会话列表 320px（可以收起），右边内容是一张圆角卡片。
  * 底色是带紫光的深蓝（--shell，铺在 body 上，桌面版标题栏也透出来），竖栏和列表不另外上底色
  */
 
 .app {
+  /* 竖栏只放图标（不写名字）：44px 的方块两边各留 8px */
+  --rail-w: 60px;
   display: grid;
-  /* 竖栏 76px：66px 宽的底色块两边各留 5px，英文「Companies」的底色不贴着右边卡片的边线 */
-  grid-template-columns: 76px 320px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) 320px minmax(0, 1fr);
   /* 行高固定成一屏：团队很多时左栏自己滚，不把整页撑高（不然页面会被滚上去，顶部栏看不见，⋯ 菜单一开就被滚动关掉） */
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
@@ -22,7 +23,7 @@
   grid-column: 2 / -1;
   grid-row: 1;
   /* 右边多留一个竖栏宽：搜索框照旧在整个窗口的正中间 */
-  padding-right: calc(18px + 76px);
+  padding-right: calc(18px + var(--rail-w));
 }
 
 .app.has-topbar > .rail {
@@ -41,8 +42,9 @@
   padding-top: 14px;
 }
 
+/* 没有中间一栏的页，和中间一栏被收起来的时候 */
 .app-no-team {
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
 }
 
 .full-loading {
@@ -99,7 +101,7 @@
   outline-offset: 2px;
 }
 
-/* 竖栏上的一列应用（聊天、团队……）：图标在上，字在下，当前的底色淡紫、左边一条短竖线 */
+/* 竖栏上的一列应用（聊天、团队……）：只有图标，名字在悬停提示里；当前的底色淡紫 */
 .rail-apps {
   list-style: none;
   margin: 0;
@@ -108,19 +110,36 @@
   gap: 6px;
 }
 
+/* 竖栏上所有按钮（最上面的收起侧栏、应用、下面的退出登录）一个样子：44px 圆角方块，图标居中 */
 .rail-tile {
   position: relative;
   display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 3px;
-  width: 66px;
-  min-height: 52px;
-  padding: 7px 3px 5px;
-  border-radius: 14px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: var(--slate);
-  font-weight: 600;
+  font: inherit;
+  cursor: pointer;
   transition: background-color 0.2s, color 0.2s;
+}
+
+.rail-tile:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+/* 收起侧栏按钮和下面的应用隔开一点 */
+.rail-toggle,
+.rail-toggle-space {
+  margin-bottom: 4px;
+}
+
+.rail-toggle-space {
+  cursor: default;
 }
 
 .rail-tile:hover {
@@ -136,19 +155,8 @@
 }
 
 .rail-tile .rail-badge {
-  top: 2px;
-  right: 2px;
-}
-
-/* 英文「Companies」「Calendar」也要放进底色块里：字小一点、收紧一点，左右离底色边留 3px，再长就省略号（悬停看全名） */
-.rail-tile-label {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 11px;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  top: -3px;
+  right: -5px;
 }
 
 .rail-tile > svg {
@@ -854,12 +862,16 @@
   }
 
   .app {
-    /* 窄窗口（桌面版）也给 66px 的底色块两边留 3px */
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
   }
 
   .sidebar {
     display: none;
+  }
+
+  /* 中间一栏本来就不显示，收起按钮没用，只留位置 */
+  .rail-toggle {
+    visibility: hidden;
   }
 
   .col-email,

@@ -2613,6 +2613,9 @@
   bottom: 0;
   width: 100%;
   display: grid;
+  /* 格子要定死成舞台的大小：默认的 auto 行跟着图片原始高度走，图片的 max-height: 100% 就不管用了，
+     竖拍的大照片会比屏幕高、只看到一截 */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 0 56px 24px;
 }

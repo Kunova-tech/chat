@@ -218,6 +218,8 @@ export const en: Messages = {
   },
   teams: {
     rail: 'Chats and teams',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
     people: '{{count}} people',
     channelCount_one: '{{count}} channel',
     channelCount_other: '{{count}} channels',

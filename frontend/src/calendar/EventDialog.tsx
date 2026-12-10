@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useCalendarSettings,
@@ -142,6 +142,25 @@ export function EventDialog(props: Props) {
     const c = event.conversation
     choices.push({ id: c.id, kind: c.kind, label: c.kind === 'channel' ? `# ${c.title ?? ''}` : (c.title ?? t('calendar.chat')) })
   }
+
+  /**
+   * 选了私聊或小群：里面的其他人直接加进「邀请同事」（不用再一个个搜），他们会收到邀请、能回复参加不参加。
+   * 已经在名单里的不重复加；换成别的会话时原来加上的人留着，不想请的点 × 去掉。频道不自动加（人多，频道里的人本来就都看得到）
+   */
+  const inviteChat = (id: string) => {
+    const others = conversations.find((c) => c.id === id)?.others ?? []
+    if (others.length === 0) return
+    setInvitees((list) => [...list, ...others.filter((p) => !list.some((x) => x.id === p.id))])
+  }
+  // 从聊天里点「安排会议」打开（新建）：聊天列表加载好以后把那个聊天的人加上一次
+  const seededChat = useRef(!!event || !initialConversationId)
+  const initialChatReady = !!initialConversationId && conversations.some((c) => c.id === initialConversationId && c.others)
+  useEffect(() => {
+    if (seededChat.current || !initialChatReady) return
+    seededChat.current = true
+    inviteChat(initialConversationId!)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在聊天列表第一次有这个聊天时加一次
+  }, [initialChatReady])
 
   const hasInvitees = isEvent && (invitees.length > 0 || conversationId !== '')
   // 任务只有一个时刻（几点要做），结束是开始后 30 分钟
@@ -544,7 +563,10 @@ export function EventDialog(props: Props) {
                 <label className="field-label" htmlFor={conversationFieldId}>
                   {t('calendar.inviteConversation')}
                 </label>
-                <select id={conversationFieldId} className="select" value={conversationId} onChange={(e) => setConversationId(e.target.value)}>
+                <select id={conversationFieldId} className="select" value={conversationId} onChange={(e) => {
+                  setConversationId(e.target.value)
+                  inviteChat(e.target.value)
+                }}>
                   <option value="">{t('calendar.noConversation')}</option>
                   {choices.map((c) => (
                     <option key={c.id} value={c.id}>
