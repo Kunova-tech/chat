@@ -6100,26 +6100,55 @@ a.activity-item:hover {
   font-weight: 600;
 }
 
-/* 聊天这一栏窄（开着详情面板、窗口不宽）时头部放不下一行：分页换到名字下面单独一行，
-   名字和右边的按钮留在第一行，按钮不会伸进详情面板。按聊天栏的宽度算，不按窗口 */
+/* 聊天这一栏窄（开着详情面板、窗口不宽）时头部放不下一行：分页只显示图标（ConvoTabs.tsx），
+   头部还是一行，按钮不会伸进详情面板。按聊天栏的宽度算，不按窗口 */
 .convo {
   container: convo / inline-size;
 }
 
-@container convo (max-width: 700px) {
-  .convo-head {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
+.convo-tab-glyph {
+  display: none;
+  width: 17px;
+  height: 17px;
+}
 
+@container convo (max-width: 700px) {
   .convo-head .convo-tabs {
-    order: 10;
-    flex-basis: 100%;
-    margin: 0 0 -2px;
+    margin-left: 4px;
     overflow: visible;
   }
 
-  .convo-head .convo-head-text {
-    flex: 1;
+  .convo-head .convo-tab {
+    position: relative;
+    justify-content: center;
+    min-width: 34px;
+    padding: 0 8px;
+  }
+
+  .convo-head .convo-tab-glyph {
+    display: block;
+  }
+
+  /* 字藏起来，读屏还念得到 */
+  .convo-head .convo-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* 数字变成图标右上角的小角标 */
+  .convo-head .convo-tab-count {
+    position: absolute;
+    top: -3px;
+    right: -2px;
+    min-width: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--hover);
+    font-size: 10px;
+    line-height: 15px;
   }
 }

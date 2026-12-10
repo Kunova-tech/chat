@@ -8,7 +8,7 @@ import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
 import { Avatar } from '../ui/Avatar'
-import { CalendarIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
+import { CalendarIcon, ChatIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { EmojiText } from './EmojiImg'
 import { useSharedFiles } from './detailsPanelState'
 import { displayName, type MemberMap } from './names'
@@ -17,8 +17,11 @@ import { CONVO_TABS, type ConvoTab } from './convoTab'
 
 /**
  * 会话头部标题右边的一排分页（2026-12 改版草图）：消息（频道叫「帖子」）、文件 N、置顶 N、日程。
- * 选中的分页记在地址的 ?tab= 里，刷新、返回都还在
+ * 选中的分页记在地址的 ?tab= 里，刷新、返回都还在。
+ * 聊天栏窄的时候（开着详情面板、窗口不宽）只显示图标，字藏起来给读屏用，鼠标停上去有提示，头部还是一行
  */
+const TAB_ICONS = { messages: ChatIcon, files: FileIcon, pins: PinIcon, schedule: CalendarIcon } as const
+
 export function ConvoTabBar({ conversation: c, tab, onChange }: {
   conversation: Conversation
   tab: ConvoTab
@@ -33,19 +36,24 @@ export function ConvoTabBar({ conversation: c, tab, onChange }: {
   const count = (key: ConvoTab) => (key === 'files' ? fileCount : key === 'pins' ? pins : null)
   return (
     <div className="convo-tabs" role="tablist" aria-label={t('chat.tabs.label')}>
-      {CONVO_TABS.map((key) => (
-        <button
-          key={key}
-          type="button"
-          role="tab"
-          aria-selected={tab === key}
-          className={`convo-tab${tab === key ? ' is-current' : ''}`}
-          onClick={() => onChange(key)}
-        >
-          {label(key)}
-          {!!count(key) && <span className="convo-tab-count">{count(key)}</span>}
-        </button>
-      ))}
+      {CONVO_TABS.map((key) => {
+        const Icon = TAB_ICONS[key]
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`convo-tab${tab === key ? ' is-current' : ''}`}
+            title={label(key)}
+            onClick={() => onChange(key)}
+          >
+            <Icon className="convo-tab-glyph" aria-hidden />
+            <span className="convo-tab-label">{label(key)}</span>
+            {!!count(key) && <span className="convo-tab-count">{count(key)}</span>}
+          </button>
+        )
+      })}
     </div>
   )
 }
