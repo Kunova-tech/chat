@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.Department;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -29,7 +30,7 @@ record UserRow(
     Instant createdAt,
     String avatarKey,
     boolean shareReadReceipts,
-    String department,
+    Department department,
     String phone,
     boolean platformAdmin) {
 

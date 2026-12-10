@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { meKey } from './account'
 import { ApiError, api, del, patch, post, put } from './client'
+import type { Department } from './types'
 
 export interface Employee {
   id: string
@@ -14,8 +15,8 @@ export interface Employee {
   createdAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
-  /** 资料卡：部门、电话，没填是 null */
-  department?: string | null
+  /** 资料卡：部门（中英文名）、电话，没填是 null */
+  department?: Department | null
   phone?: string | null
   /** 超级管理员：不能在这里停用、删除、取消管理员、改邮箱（服务器回 409 cannot_target_platform_admin） */
   platformAdmin?: boolean
@@ -95,3 +96,27 @@ export function useAdminAction<TArg, TResult>(fn: (arg: TArg) => Promise<TResult
     },
   })
 }
+
+/** 管理后台「部门」页的一行：部门和现在有几个人在里面（ADR-0026） */
+export interface DepartmentRow extends Department {
+  memberCount: number
+}
+
+export const departmentsKey = ['admin', 'departments'] as const
+
+export const useDepartments = () =>
+  useQuery({ queryKey: departmentsKey, queryFn: () => api<DepartmentRow[]>('/api/admin/departments') })
+
+/** 中文名、英文名，空的当没填；至少要有一个 */
+export interface DepartmentNames {
+  nameZh: string
+  nameEn: string
+}
+
+export const createDepartment = (names: DepartmentNames) => post<DepartmentRow>('/api/admin/departments', names)
+
+export const updateDepartment = (id: string, names: DepartmentNames) =>
+  put<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}`, names)
+
+/** 还有人的部门删不了：409 department_in_use */
+export const deleteDepartment = (id: string) => del<void>(`/api/admin/departments/${encodeURIComponent(id)}`)

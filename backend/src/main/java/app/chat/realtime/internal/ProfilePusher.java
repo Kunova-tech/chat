@@ -1,5 +1,6 @@
 package app.chat.realtime.internal;
 
+import app.chat.identity.Department;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserEvents.ProfileChanged;
 import app.chat.identity.UserSummary;
@@ -21,11 +22,11 @@ import org.springframework.stereotype.Component;
 class ProfilePusher {
 
     /** avatarUrl 没有照片时为 null（照片删了，页面退回名字缩写）。资料卡两项没填时为 null；停用的人不带电话。 */
-    record UserUpdated(UUID userId, String displayName, String avatarUrl, String department,
+    record UserUpdated(UUID userId, String displayName, String avatarUrl, Department department,
                        String phone) {
     }
 
-    record MeUpdated(String displayName, String locale, String theme, String avatarUrl, String department,
+    record MeUpdated(String displayName, String locale, String theme, String avatarUrl, Department department,
                      String phone) {
     }
 
@@ -58,7 +59,7 @@ class ProfilePusher {
         }
     }
 
-    private static String field(Optional<UserSummary> user, java.util.function.Function<UserSummary, String> get) {
+    private static <T> T field(Optional<UserSummary> user, java.util.function.Function<UserSummary, T> get) {
         return user.map(get).orElse(null);
     }
 }

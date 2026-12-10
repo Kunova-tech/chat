@@ -72,13 +72,13 @@ class ProfileFieldsTests extends IntegrationTest {
             Map.of("department", "  Finance ", "jobTitle", "Accountant", "phone", "012-3456789"));
 
         assertThat(res.status()).as(res.body()).isEqualTo(200);
-        assertThat(res.json().path("department").asString()).isEqualTo("Finance");
+        assertThat(res.json().path("department").path("nameEn").asString()).isEqualTo("Finance");
         assertThat(res.json().path("jobTitle").isMissingNode()).isTrue();
         assertThat(res.json().path("phone").asString()).isEqualTo("012-3456789");
         var row = find(admin.client().get("/api/admin/employees").json(), worker.id());
-        assertThat(row.path("department").asString()).isEqualTo("Finance");
+        assertThat(row.path("department").path("nameEn").asString()).isEqualTo("Finance");
         var me = worker.client().get("/api/me").json();
-        assertThat(me.path("department").asString()).isEqualTo("Finance");
+        assertThat(me.path("department").path("nameEn").asString()).isEqualTo("Finance");
         assertThat(me.path("jobTitle").isMissingNode()).isTrue();
         assertThat(actions(worker.id())).containsExactly("edit_profile:" + admin.id());
 
@@ -125,16 +125,16 @@ class ProfileFieldsTests extends IntegrationTest {
         assertThat(a.client().post("/api/chats", Map.of("userIds", List.of(b.id().toString()))).status()).isIn(200, 201);
 
         var found = a.client().get("/api/users?ids=" + b.id()).json().get(0);
-        assertThat(found.path("department").asString()).isEqualTo("Sales");
+        assertThat(found.path("department").path("nameEn").asString()).isEqualTo("Sales");
         assertThat(found.path("jobTitle").isMissingNode()).isTrue();
         assertThat(found.path("phone").asString()).isEqualTo("+60 1");
         var searched = a.client().get("/api/users?query=Looked").json().get(0);
-        assertThat(searched.path("department").asString()).isEqualTo("Sales");
+        assertThat(searched.path("department").path("nameEn").asString()).isEqualTo("Sales");
 
         jdbc.sql("UPDATE users SET status = 'disabled' WHERE id = :id").param("id", b.id()).update();
         var gone = a.client().get("/api/users?ids=" + b.id()).json().get(0);
         assertThat(gone.path("active").asBoolean()).isFalse();
-        assertThat(gone.path("department").asString()).isEqualTo("Sales");
+        assertThat(gone.path("department").path("nameEn").asString()).isEqualTo("Sales");
         assertThat(gone.path("phone").isNull()).isTrue();
     }
 
@@ -150,7 +150,7 @@ class ProfileFieldsTests extends IntegrationTest {
             var event = socket.withinOneSecond("user.updated");
             assertThat(event).isNotNull();
             assertThat(event.path("data").path("userId").asString()).isEqualTo(changed.id().toString());
-            assertThat(event.path("data").path("department").asString()).isEqualTo("Ops");
+            assertThat(event.path("data").path("department").path("nameEn").asString()).isEqualTo("Ops");
             assertThat(event.path("data").path("jobTitle").isMissingNode()).isTrue();
 
             changed.client().patch("/api/me", Map.of("phone", "999"));

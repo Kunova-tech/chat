@@ -124,6 +124,11 @@
   margin-bottom: 12px;
 }
 
+/* 部门页表格上面的说明：和表头隔开一点 */
+.departments-lead {
+  margin: 0 0 16px;
+}
+
 .admin-form {
   display: grid;
   gap: 14px;

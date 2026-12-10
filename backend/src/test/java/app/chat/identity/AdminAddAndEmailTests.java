@@ -45,7 +45,7 @@ class AdminAddAndEmailTests extends IntegrationTest {
         assertThat(employee.path("status").asString()).isEqualTo("active");
         assertThat(employee.path("superadmin").asBoolean()).isFalse();
         assertThat(employee.path("phone").asString()).isEqualTo("012-345 6789");
-        assertThat(employee.path("department").asString()).isEqualTo("Finance");
+        assertThat(employee.path("department").path("nameEn").asString()).isEqualTo("Finance");
         assertThat(employee.path("jobTitle").isMissingNode()).isTrue();
         var letter = mail.last(email);
         assertThat(letter.text()).contains(email).contains("/login").doesNotContain("token=");

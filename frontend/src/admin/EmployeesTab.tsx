@@ -11,6 +11,7 @@ import {
   setPlatformAdmin,
   setSuperadmin,
   useAdminAction,
+  useDepartments,
   useEmployees,
   type Employee,
 } from '../api/admin'
@@ -37,6 +38,8 @@ export function EmployeesTab() {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const employees = useEmployees()
+  // 先把部门列表拉好，打开「添加员工」时下拉里马上有选项
+  useDepartments()
   const [pending, setPending] = useState<Pending | null>(null)
   const [adding, setAdding] = useState(false)
   const [emailOf, setEmailOf] = useState<Employee | null>(null)
@@ -213,7 +216,7 @@ export function EmployeesTab() {
                           {isMe && <span className="muted">{t('common.you')}</span>}
                         </p>
                         <p className="admin-meta">{e.email}</p>
-                        {e.department?.trim() && <p className="admin-meta">{departmentLabel(e.department, i18n.language)}</p>}
+                        {departmentLabel(e.department, i18n.language) && <p className="admin-meta">{departmentLabel(e.department, i18n.language)}</p>}
                         <p className="admin-badges">
                           {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
                           {e.platformAdmin && (

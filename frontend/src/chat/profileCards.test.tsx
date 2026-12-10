@@ -282,7 +282,7 @@ describe('profile cards and group info', () => {
   })
 
   it('details: the card shows the department and a phone you can dial or copy, all on one page', async () => {
-    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '财务部', phone: '+60 12-345 678' } : p))
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: { id: 'd1', nameZh: '财务部', nameEn: 'Finance' }, phone: '+60 12-345 678' } : p))
     renderAt('/chat/c/c1', backend([chat({})]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
@@ -295,7 +295,7 @@ describe('profile cards and group info', () => {
   })
 
   it('details: only what is filled in shows; nothing filled means no role line and no phone row', async () => {
-    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: '销售部', phone: null } : p))
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: { id: 'd2', nameZh: '销售部', nameEn: null }, phone: null } : p))
     renderAt('/chat/c/c1', backend([chat({})]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
@@ -307,7 +307,7 @@ describe('profile cards and group info', () => {
   })
 
   it('details: a deactivated colleague shows no phone and no call or message buttons', async () => {
-    people = basePeople.map((p) => (p.id === 'u3' ? { ...p, department: '仓库', phone: '123' } : p))
+    people = basePeople.map((p) => (p.id === 'u3' ? { ...p, department: { id: 'd3', nameZh: '仓库', nameEn: null }, phone: '123' } : p))
     renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u3'] })]))
 
     fireEvent.click(await screen.findByRole('button', { name: /王芳.*李娜/ }))

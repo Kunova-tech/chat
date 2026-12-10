@@ -33,6 +33,7 @@ class PlatformService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final AdminAccess access;
+    private final DepartmentService departments;
     private final CompanyRepository companies;
     private final UserRepository users;
     private final TempPasswords tempPasswords;
@@ -42,10 +43,11 @@ class PlatformService {
     private final AdminMail mail;
     private final TransactionTemplate tx;
 
-    PlatformService(AdminAccess access, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
+    PlatformService(AdminAccess access, DepartmentService departments, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
                     AccessRevoker revoker, AccountEmails emails, AdminActions actions, AdminMail mail,
                     TransactionTemplate tx) {
         this.access = access;
+        this.departments = departments;
         this.companies = companies;
         this.users = users;
         this.tempPasswords = tempPasswords;
@@ -261,7 +263,7 @@ class PlatformService {
         var lang = locale == null || locale.isBlank() ? "zh-CN" : locale;
         var id = users.insertActive(companyId, address, displayName, lang, null, "superadmin");
         var newPhone = Dtos.emptyToNull(phone);
-        var newDepartment = Dtos.emptyToNull(department);
+        var newDepartment = departments.resolve(companyId, department);
         if (newPhone != null || newDepartment != null) {
             users.updateProfile(id, newDepartment, newPhone);
         }

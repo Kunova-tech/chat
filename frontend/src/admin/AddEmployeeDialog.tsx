@@ -110,9 +110,7 @@ export function AddEmployeeDialog({
         <ComboField
           label={t('admin.addEmployee.department')}
           value={department}
-          options={departments.options}
-          labelOf={departments.labelOf}
-          parse={departments.parse}
+          options={departments}
           maxLength={64}
           error={fieldError(add.error, 'department', t)}
           onChange={setDepartment}
