@@ -24,9 +24,9 @@ test('new group: pick people into the search box, leave the name empty, the grou
   const a = await newDevice(browser)
   await a.page.setViewportSize({ width: 1280, height: 800 })
   await signInThroughUi(a.page, userA.email, userA.password)
-  // 侧栏顶上没有「新建群组」了，最左边一栏顶上的「新聊天」一个按钮管私聊和建群
+  // 没有「新建群组」了，「聊天」标题旁边的「新聊天」一个按钮管私聊和建群
   await expect(a.page.getByRole('button', { name: '新建群组' })).toHaveCount(0)
-  await a.page.locator('.rail').getByRole('button', { name: '新聊天' }).click()
+  await a.page.getByRole('complementary', { name: '聊天' }).getByRole('button', { name: '新聊天', exact: true }).click()
 
   const dialog = a.page.getByRole('dialog', { name: /^(新聊天|新建群组)$/ })
   await expect(dialog).toHaveAccessibleName('新聊天')

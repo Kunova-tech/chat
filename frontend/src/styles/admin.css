@@ -1117,3 +1117,8 @@
     text-align: right;
   }
 }
+
+/* 标题下面一行「添加和管理 某公司 的员工和团队」：紧贴标题，和下面的数字卡片隔开 */
+.page-lead.admin-lead {
+  margin: -8px 0 18px;
+}

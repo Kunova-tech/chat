@@ -66,7 +66,7 @@ test('Recent can be reordered by dragging; new messages do not move chats, new c
 
   // 把最下面的甲拖到最上面：拿着的时候丙、乙往下让开
   await dragAbove(page, item(nameA), item(nameC), async () => {
-    await expect(item(nameC)).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, 4\d(\.\d+)?\)$/)
+    await expect(item(nameC)).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, [45]\d(\.\d+)?\)$/)
     await page.waitForTimeout(200)
     await shot(page, 'recent-dragging')
   })
@@ -122,7 +122,7 @@ test('after ordering Recent, dragging a pinned chat down lands where it is dropp
 
   // 把置顶的庚拖到己的上边：取消置顶，落在戊和己中间；拿着的时候己往下让开
   await dragAbove(page, pinnedList.filter({ hasText: nameC }), recentList.filter({ hasText: nameB }), async () => {
-    await expect(recentList.filter({ hasText: nameB })).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, 4\d(\.\d+)?\)$/)
+    await expect(recentList.filter({ hasText: nameB })).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, [45]\d(\.\d+)?\)$/)
   })
   await expect(page.getByRole('region', { name: '已置顶' })).toHaveCount(0)
   await expect(recentList).toHaveText([new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])

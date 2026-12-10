@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
+import { useMe } from '../api/account'
 import { useEmployees } from '../api/admin'
 import { useAdminTeams } from '../api/teams'
 import { Button } from '../ui/Button'
@@ -26,6 +27,7 @@ export function AdminPage() {
   const counts = { employees: useEmployees().data?.length, teams: useAdminTeams().data?.length }
   const [adding, setAdding] = useState(false)
   const [creating, setCreating] = useState(false)
+  const company = useMe().data?.companyName
   return (
     <div className="page admin-page">
       <header className="admin-head">
@@ -56,6 +58,8 @@ export function AdminPage() {
           {tab === 'teams' ? t('admin.teams.create') : t('admin.employees.add')}
         </Button>
       </header>
+      {/* 管的是哪家公司（线上原来就有这一行；超级管理员在几家公司之间来回时尤其要看清） */}
+      {company && <p className="page-lead admin-lead">{t('admin.lead', { company })}</p>}
       <AdminStats />
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
         {tab === 'teams' ? <TeamsTab creating={creating} onCreating={setCreating} /> : <EmployeesTab adding={adding} onAdding={setAdding} />}

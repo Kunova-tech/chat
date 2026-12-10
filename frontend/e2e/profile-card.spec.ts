@@ -41,7 +41,7 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   await b.page.setViewportSize({ width: 1280, height: 800 })
   await signInThroughUi(b.page, userB.email, userB.password)
   await b.page.goto('/profile')
-  await expect(b.page.getByText('财务部')).toBeVisible()
+  await expect(b.page.locator('#main').getByText('财务部')).toBeVisible()
   await b.page.getByLabel('电话').fill('+60 12-345 6789')
   await b.page.getByRole('button', { name: '保存电话' }).click()
   await expect(b.page.getByText('已保存')).toBeVisible()

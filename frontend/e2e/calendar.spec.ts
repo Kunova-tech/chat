@@ -30,14 +30,15 @@ test('calendar: a colleague is invited, accepts, and the organizer sees the answ
   await form.getByRole('button', { name: userB.email }).click()
   await form.getByRole('button', { name: '发送邀请' }).click()
   await expect(form).toBeHidden()
-  await expect(a.page.getByRole('button', { name: new RegExp(title) })).toBeVisible()
+  // 日历里和左边「今天」列表里各有一个
+  await expect(a.page.getByRole('button', { name: new RegExp(title) }).first()).toBeVisible()
 
   // 2. 乙的日历里有这个事件（没回复的邀请，虚线），打开详情点「参加」
   const b = await newDevice(browser)
   await b.page.setViewportSize({ width: 1280, height: 800 })
   await signInThroughUi(b.page, userB.email, userB.password)
   await b.page.goto('/calendar')
-  const block = b.page.getByRole('button', { name: new RegExp(title) })
+  const block = b.page.locator('.cal-ev-open', { hasText: title })
   await expect(block).toBeVisible()
   await expect(b.page.locator('.cal-ev.cal-tone-pending')).toHaveCount(1)
   await block.click()

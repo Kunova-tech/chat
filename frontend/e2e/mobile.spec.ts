@@ -56,7 +56,8 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   expect((await page.locator('.convo-item').boundingBox())!.height, '聊天行高').toBe(60)
   await expect(page.locator('.convo-item .convo-time')).toHaveText(/^\d{2}:\d{2}$/)
   const filterButtons = await page.getByRole('group', { name: '筛选聊天' }).getByRole('button').all()
-  expect(filterButtons).toHaveLength(3)
+  // 全部、未读、@我、群聊
+  expect(filterButtons).toHaveLength(4)
   for (const box of filterButtons) {
     expect((await box.boundingBox())!.height, '筛选按钮太矮').toBeGreaterThanOrEqual(44)
   }

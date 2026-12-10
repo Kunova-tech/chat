@@ -51,7 +51,7 @@ test('activity: a mention shows up in the rail, opens the message and clears; ph
   // B 不用刷新：竖栏的动态上出现 1
   await expect(railActivity.getByTestId('rail-badge')).toHaveText('1', { timeout: 5_000 })
   await railActivity.click()
-  const item = bDevice.page.getByRole('link', { name: /@了你/ })
+  const item = bDevice.page.getByRole('link', { name: /提到了你/ })
   await expect(item).toContainText(text)
   await expect(item).toHaveClass(/is-unread/)
   await shot(bDevice.page, 'activity-desktop-list')
@@ -87,11 +87,11 @@ test('activity: a mention shows up in the rail, opens the message and clears; ph
   }
   await expect(tabs.getByRole('link', { name: /^动态/ }).getByTestId('rail-badge')).toHaveText('1')
   await tabs.getByRole('link', { name: /^动态/ }).click()
-  await expect(p.getByRole('link', { name: /@了你/ }).first()).toContainText('手机上也看一下')
+  await expect(p.getByRole('link', { name: /提到了你/ }).first()).toContainText('手机上也看一下')
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await shot(p, 'activity-mobile-list')
   // 点一条进会话，返回回到动态
-  await p.getByRole('link', { name: /@了你/ }).first().click()
+  await p.getByRole('link', { name: /提到了你/ }).first().click()
   await expect(p.locator('.msg-scroll').getByText(`手机上也看一下 ${stamp}`)).toBeVisible()
   await p.getByRole('link', { name: '返回' }).click()
   await expect(p).toHaveURL(/\/activity$/)

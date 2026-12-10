@@ -18,6 +18,7 @@ import {
 import {
   arrayMove,
   defaultAnimateLayoutChanges,
+  rectSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -541,6 +542,8 @@ function PinnedDnd({
   const { t } = useTranslation()
   const me = useMe().data
   const members = usePeopleMap(teamId)
+  // 手机「聊天」首页的置顶是一排方块（一行四个，styles/mobile.css）：别的方块左右让开，不是上下
+  const tiles = useMobileShell() && teamId === null
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
   // 这一次手势里手指离起点最远的距离：长按没动才算「长按」，拖出去又拖回来不算
   const maxMove = useRef({ x: 0, y: 0 })
@@ -626,10 +629,17 @@ function PinnedDnd({
     })
   }
 
-  /** 拖着的这一项现在在目标项的下半边吗 */
+  /**
+   * 拖着的这一项该放在目标项后面吗：一列里看是不是在下半边；
+   * 和目标在同一行（手机置顶的方块一行四个）看是不是在右半边
+   */
   const isBelow = (active: Active, over: Over) => {
     const dragged = active.rect.current.translated
-    return dragged ? dragged.top - pushDown.current + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
+    if (!dragged) return false
+    const middleY = dragged.top - pushDown.current + dragged.height / 2
+    const sameRow = middleY > over.rect.top && middleY < over.rect.top + over.rect.height && over.rect.width < dragged.width * 1.5
+    if (tiles && sameRow) return dragged.left + dragged.width / 2 > over.rect.left + over.rect.width / 2
+    return middleY > over.rect.top + over.rect.height / 2
   }
 
   const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
@@ -705,7 +715,7 @@ function PinnedDnd({
       onDragCancel={reset}
     >
       <DndStateContext.Provider value={{ pinned, restOrder, activeId, menuRequest, move, unpin, shift, room }}>
-        <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
+        <SortableContext items={pinnedIds} strategy={tiles ? rectSortingStrategy : verticalListSortingStrategy}>
           {children}
         </SortableContext>
       </DndStateContext.Provider>

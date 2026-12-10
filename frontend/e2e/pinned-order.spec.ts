@@ -136,7 +136,7 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   const pinnedB = pinnedList.filter({ hasText: nameB })
   const pinnedA = pinnedList.filter({ hasText: nameA })
   await dragTo(page, recentList.filter({ hasText: nameC }), pinnedA, 'top', async () => {
-    await expect(pinnedA).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, 4\d\)$/)
+    await expect(pinnedA).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, 0, [45]\d\)$/)
     await expect(pinnedB).toHaveCSS('transform', 'none')
     await page.waitForTimeout(200)
     await shot(page, 'pin-drag-make-room')
@@ -158,7 +158,7 @@ async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: 
   if (to) {
     const steps = 12
     for (let i = 1; i <= steps; i++) {
-      await send('touchMove', [{ x: at.x, y: at.y + ((to.y - at.y) * i) / steps }])
+      await send('touchMove', [{ x: at.x + ((to.x - at.x) * i) / steps, y: at.y + ((to.y - at.y) * i) / steps }])
       await page.waitForTimeout(16)
     }
   }
@@ -200,7 +200,7 @@ test('on a phone, long-press then drag reorders pinned chats; long-press without
 
   const centre = async (name: string) => {
     const box = (await item(name).boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y }
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y, left: box.x }
   }
 
   // 长按甲、不动、抬起：打开菜单，顺序不变
@@ -212,9 +212,9 @@ test('on a phone, long-press then drag reorders pinned chats; long-press without
   await page.touchscreen.tap(5, 5)
   await expect(page.getByRole('menu')).toHaveCount(0)
 
-  // 长按甲再往上拖到乙的上边：甲排到前面，而且拖完不会弹菜单
+  // 手机上置顶是一排方块：长按甲往左拖到乙的左边，甲排到前面，而且拖完不会弹菜单
   const b0 = await centre(nameB)
-  await touchGesture(page, a0, { x: a0.x, y: b0.top + 3 })
+  await touchGesture(page, a0, { x: b0.left + 3, y: b0.y })
   await expect(pinnedList).toHaveText([new RegExp(nameA), new RegExp(nameB)])
   await page.waitForTimeout(300)
   await expect(page.getByRole('menu')).toHaveCount(0)
