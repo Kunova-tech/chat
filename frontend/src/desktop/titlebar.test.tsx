@@ -389,6 +389,19 @@ describe('desktop title bar', () => {
     await waitFor(() => expect(bridge.setUnreadCount).toHaveBeenLastCalledWith(5))
   })
 
+  it('has no search box on the calendar; Ctrl+K there opens the search page, which keeps the box', async () => {
+    const { router } = await renderInDesktop('/calendar', newBridge())
+
+    expect(await screen.findByRole('banner', { name: 'Chat' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '搜索同事、消息和文件名' })).not.toBeInTheDocument()
+    // 应用外框要等登录信息回来才挂上，挂上之前按的键没人接
+    await waitFor(() => {
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+      expect(router.state.location.pathname).toBe('/search')
+    })
+    expect(await searchBox()).toBeInTheDocument()
+  })
+
   it('is there on the login page too, without a search box', async () => {
     await renderInDesktop('/login', newBridge(), false)
 
