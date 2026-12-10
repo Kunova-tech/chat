@@ -416,8 +416,8 @@
   font-size: var(--text-sm);
 }
 
-/* 窄屏（小于 1100px）面板会把聊天挤得太窄：浮在右边盖住一部分 */
-@media (max-width: 1100px) {
+/* 窄屏（小于 1240px）面板会把聊天挤得太窄（剩不到 570px）：浮在右边盖住一部分 */
+@media (max-width: 1240px) {
   .app-main:has(> .details-panel) {
     position: relative;
   }
@@ -6139,6 +6139,11 @@ a.activity-item:hover {
     white-space: nowrap;
   }
 
+  /* 名字太长就省略号，不把按钮挤出去 */
+  .convo-head .convo-head-text {
+    min-width: 0;
+  }
+
   /* 数字变成图标右上角的小角标 */
   .convo-head .convo-tab-count {
     position: absolute;
@@ -6150,5 +6155,12 @@ a.activity-item:hover {
     background: var(--hover);
     font-size: 10px;
     line-height: 15px;
+  }
+}
+
+/* 更窄（不到 480px）连图标分页也放不下：先收起分页（文件、置顶、日程在详情面板里也有），按钮永远完整 */
+@container convo (max-width: 480px) {
+  .convo-head .convo-tabs {
+    display: none;
   }
 }
