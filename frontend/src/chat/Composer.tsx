@@ -816,16 +816,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
           {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
-        <button
-          type="button"
-          className="composer-attach composer-camera"
-          hidden={recording || !!editingMsg}
-          aria-label={t('chat.camera')}
-          title={t('chat.camera')}
-          onClick={openCamera}
-        >
-          <CameraIcon />
-        </button>
+        {/* 手机浏览器里「+」已经有「照片和视频 / 拍照 / 文件」，不再单放相机按钮；安卓 App 里留着（录像在这里） */}
+        {(!mobile || native) && (
+          <button
+            type="button"
+            className="composer-attach composer-camera"
+            hidden={recording || !!editingMsg}
+            aria-label={t('chat.camera')}
+            title={t('chat.camera')}
+            onClick={openCamera}
+          >
+            <CameraIcon />
+          </button>
+        )}
         {canSnip && (
           <button
             type="button"

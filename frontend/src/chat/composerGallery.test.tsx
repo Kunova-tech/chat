@@ -120,6 +120,15 @@ describe('plus button in a phone browser', () => {
     expect(clicked.at(-1)).not.toHaveAttribute('accept')
   })
 
+  it('has no separate camera button: taking a photo is in the menu', async () => {
+    setup()
+    expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
+    fireEvent.click(plus())
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add files' })).getByRole('button', { name: 'Take a photo' }))
+    // 在网页里开摄像头（拍照 / 按住录视频）
+    expect(await screen.findByRole('dialog', { name: 'Take a photo or video' })).toBeInTheDocument()
+  })
+
   it('picked photos go into the composer', async () => {
     setup()
     fireEvent.change(screen.getByLabelText('Photos and videos'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } })
