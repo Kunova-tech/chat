@@ -5,7 +5,7 @@ import { fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
-import { ComboField } from '../ui/ComboField'
+import { PickField } from '../ui/PickField'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
@@ -108,11 +108,11 @@ export function EmployeePanel({
             error={fieldError(save.error, 'displayName', t)}
             onChange={(ev) => edit({ displayName: ev.target.value })}
           />
-          <ComboField
+          <PickField
             label={t('admin.employees.department')}
             value={form.department}
             options={departments}
-            maxLength={64}
+            placeholder={t('admin.departments.none')}
             error={fieldError(save.error, 'department', t)}
             onChange={(department) => edit({ department })}
           />

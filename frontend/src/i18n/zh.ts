@@ -1355,6 +1355,7 @@ export const zh = {
       deleted: '已删除 {{name}}',
     },
     departments: {
+      none: '未选择',
       create: '新建部门',
       search: '搜索部门',
       noMatch: '没有找到这个部门。',

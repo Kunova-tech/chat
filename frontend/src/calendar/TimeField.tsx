@@ -155,7 +155,7 @@ function ComboTimeField({ label, hideLabel, value, options, onChange, invalid, d
 
   useEffect(() => {
     if (!open) return
-    // 页面滚动或窗口大小变了：列表跟着输入框挪；输入框滚出屏幕就关掉（和 ComboField 一样）
+    // 页面滚动或窗口大小变了：列表跟着输入框挪；输入框滚出屏幕就关掉（和 PickField 一样）
     const onMove = (e: Event) => {
       if (e.target instanceof Node && listRef.current?.contains(e.target)) return
       const rect = input.current?.getBoundingClientRect()

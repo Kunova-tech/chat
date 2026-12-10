@@ -783,7 +783,7 @@
   color: var(--violet);
 }
 
-/* 可选可填的输入框（ui/ComboField.tsx）：右边一个小箭头提示有现成的选项，列表用 SelectMenu 的样子 */
+/* 只能选的表单下拉（ui/PickField.tsx）：右边一个小箭头，列表用 SelectMenu 的样子 */
 .combo-chevron {
   position: absolute;
   top: 50%;
@@ -796,6 +796,33 @@
 .combo-list {
   max-height: 240px;
   overflow-y: auto;
+}
+
+/* 框本身是一个 div：和输入框一样高，文字一行放不下就省略；没选时是灰字；点它就开列表 */
+.pick-field {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pick-field:focus {
+  outline: none;
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+.pick-field.is-empty,
+.pick-field-none .select-menu-label {
+  color: var(--slate);
+}
+
+.pick-field.is-disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 /* 「下载 Windows 版」（desktop/DownloadButton.tsx）：照常见下载页，实心按钮 + 下面一行版本、大小、系统。

@@ -7,7 +7,7 @@ import { departmentLabel } from '../profile/details'
 /**
  * 部门下拉里的选项：「部门」页里的部门，按界面语言显示一个名字（中文界面中文名、英文界面英文名，缺了用另一个），
  * 按显示的名字排序、去掉重复的。交给服务器的也是这个名字，服务器按中文名或英文名找到部门（ADR-0026）；
- * 打一个列表里没有的名字，服务器新建一个部门，另一种语言的名字之后在「部门」页补
+ * 只能从列表里选、不能打字（ui/PickField.tsx）：新部门先在「部门」页建好
  */
 export function departmentOptions(departments: Department[] | undefined, language = 'en'): string[] {
   const seen = new Map<string, string>()

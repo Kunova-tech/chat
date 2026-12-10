@@ -1366,6 +1366,7 @@ export const en: Messages = {
       deleted: 'Deleted {{name}}',
     },
     departments: {
+      none: 'None',
       create: 'New department',
       search: 'Search departments',
       noMatch: 'No department found.',

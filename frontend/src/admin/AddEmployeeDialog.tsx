@@ -4,7 +4,7 @@ import { addEmployee, useAdminAction, type EmployeeMail } from '../api/admin'
 import { emailConflict, fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
 import { Button } from '../ui/Button'
-import { ComboField } from '../ui/ComboField'
+import { PickField } from '../ui/PickField'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
@@ -107,11 +107,11 @@ export function AddEmployeeDialog({
           error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(add.error, 'phone', t)}
           onChange={(e) => setPhone(e.target.value)}
         />
-        <ComboField
+        <PickField
           label={t('admin.addEmployee.department')}
           value={department}
           options={departments}
-          maxLength={64}
+          placeholder={t('admin.departments.none')}
           error={fieldError(add.error, 'department', t)}
           onChange={setDepartment}
         />
