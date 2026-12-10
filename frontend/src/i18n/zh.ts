@@ -1008,6 +1008,8 @@ export const zh = {
     openVideo: '播放视频：{{name}}',
     videoPause: '暂停',
     filesCount: '{{count}} 个文件',
+    photosCount_one: '{{count}} 张照片',
+    photosCount_other: '{{count}} 张照片',
     notifications: '通知设置',
     notify: { all: '所有消息', mentions: '只有 @我 的', none: '不提醒' },
     notifyChannel: { all: '@我 或 @频道 时', none: '不提醒' },

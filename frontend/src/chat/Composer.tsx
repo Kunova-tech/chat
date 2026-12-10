@@ -99,11 +99,17 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 正在编辑的消息：输入框里是它的内容，发送按钮变成保存；没发的草稿先放一边，编辑完回来
   const editingMsg = useEditDraft((s) => s.byConversation[c.id])
   const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
-  // 图片（常见的几种）放在输入框里的字中间预览；别的文件还是输入框上方的一张张卡片
-  const inlineDrafts = files.filter((f) => isInlineImage(f.type))
+  // 电脑上图片（常见的几种）放在输入框里的字中间预览；别的文件还是输入框上方的一张张卡片。
+  // 手机上屏幕小，图片夹在字里会把输入框撑得很高：图片缩成小方块排在输入框上面一排（像 Telegram），字框里只有字
+  const inlineOf = (list: AttachmentDraft[]) => (mobile ? [] : list.filter((f) => isInlineImage(f.type)))
+  const inlineDrafts = inlineOf(files)
+  const photoTiles = mobile ? files.filter((f) => isInlineImage(f.type)) : NO_FILES
   const fileChips = files.filter((f) => !isInlineImage(f.type))
   // 图片位置和图片张数对不上时（拖进来的图、截图加在最后）按张数补齐：少的加在最后，多的去掉。编辑消息时框里的图是那条消息的
-  const text = editingMsg ? typed : alignMarks(typed, inlineDrafts.length)
+  // 手机上不夹图：电脑上写了一半、夹着图的草稿，图的位置换成换行（最后面的直接去掉），图都到上面那排
+  const text = editingMsg ? typed
+    : mobile ? (typed.includes(IMAGE_MARK) ? typed.replace(/￼+$/, '').replaceAll(IMAGE_MARK, '\n') : typed)
+    : alignMarks(typed, inlineDrafts.length)
   const savedReply = useReplyDraft((s) => s.byConversation[c.id])
   // 记下的是点「回复」那一刻的样子（刷新后从本机读回来的也是）：那条消息后来改了就显示新的，删了就不再回复它
   const liveReply = useMessageStore((s) =>
@@ -335,8 +341,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const at = Math.max(0, Math.min(pos, text.length))
     const k = marksBefore(text, at)
     const index = k < inlineDrafts.length ? files.indexOf(inlineDrafts[k]) : files.length
-    const countInline = () =>
-      (useAttachmentDrafts.getState().byConversation[c.id] ?? []).filter((f) => isInlineImage(f.type)).length
+    const countInline = () => inlineOf(useAttachmentDrafts.getState().byConversation[c.id] ?? []).length
     const before = countInline()
     const problem = addFiles(c.id, picked, index)
     setFileNotice(problem)
@@ -752,6 +757,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <CloseIcon />
           </button>
         </div>
+      )}
+      {photoTiles.length > 0 && !editingMsg && (
+        <ul className="composer-photos" aria-label={t('chat.photosCount', { count: photoTiles.length })}>
+          {photoTiles.map((f) => (
+            <PhotoTile key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
+          ))}
+        </ul>
       )}
       {fileChips.length > 0 && !editingMsg && (
         <ul className="composer-files" aria-label={t('chat.filesCount', { count: fileChips.length })}>
@@ -1252,6 +1264,51 @@ function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft
       </button>
       {f.status === 'uploading' && (
         <span className="composer-file-progress" style={{ width: `${percent}%` }} aria-hidden="true" />
+      )}
+    </li>
+  )
+}
+
+/**
+ * 手机上输入框上面那排待发照片里的一张：小方块，右上角 × 去掉；点一下打开大图（还能裁剪、标注）。
+ * 上传中底下有进度条，传失败了盖一层，点了重试
+ */
+function PhotoTile({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft; conversationId: string; onEdit: () => void }) {
+  const { t } = useTranslation()
+  const percent = Math.round(f.progress * 100)
+  const failed = f.status === 'failed'
+  return (
+    <li className={`composer-photo is-${f.status}`}>
+      {failed ? (
+        <button type="button" className="composer-photo-open" aria-label={t('chat.retryUpload')}
+          onClick={() => retryUpload(conversationId, f.key)}>
+          {f.previewUrl && <img src={f.previewUrl} alt="" />}
+          <span className="composer-photo-failed" role="alert" aria-label={t('chat.uploadFailed', {
+            reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t),
+          })}>
+            <UndoIcon />
+          </span>
+        </button>
+      ) : isEditableImage(f.type) && f.previewUrl ? (
+        <button type="button" className="composer-photo-open" aria-label={t('snip.edit', { name: f.name })} onClick={onEdit}>
+          <img src={f.previewUrl} alt="" />
+        </button>
+      ) : (
+        <span className="composer-photo-open">{f.previewUrl && <img src={f.previewUrl} alt={f.name} />}</span>
+      )}
+      <button
+        type="button"
+        className="composer-photo-remove"
+        aria-label={t('chat.removeFile', { name: f.name })}
+        onClick={() => removeDraft(conversationId, f.key)}
+      >
+        <CloseIcon width={12} height={12} />
+      </button>
+      {f.status === 'uploading' && (
+        <span className="composer-photo-progress" role="progressbar" aria-label={t('chat.uploading', { percent })}
+          aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${percent}%` }} />
+        </span>
       )}
     </li>
   )

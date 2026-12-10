@@ -147,3 +147,54 @@ describe('a message with images between its lines', () => {
     expect(screen.getByText('doc.pdf')).toBeInTheDocument()
   })
 })
+
+describe('photos on a phone: a row of small tiles above the box', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(true)
+    vi.clearAllMocks()
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    useAttachmentDrafts.setState({ byConversation: {} })
+    useEditDraft.setState({ byConversation: {} })
+    useReplyDraft.setState({ byConversation: {} })
+    textDrafts.set('c1', '')
+  })
+
+  it('pasted photos go to the row, the box keeps only the words, and they go out together', async () => {
+    setup()
+    typeIn(boxes()[0], '看这两张')
+    paste(boxes()[0], png('a.png'))
+    paste(boxes()[0], png('b.png'))
+    // 字框还是一个，里面只有字
+    expect(boxes()).toHaveLength(1)
+    expect(boxes()[0].value).toBe('看这两张')
+    const row = screen.getByRole('list', { name: '2 张照片' })
+    expect(row.querySelectorAll('.composer-photo')).toHaveLength(2)
+
+    // × 去掉一张
+    fireEvent.click(screen.getByRole('button', { name: '移除 b.png' }))
+    expect(screen.getByRole('list', { name: '1 张照片' })).toBeInTheDocument()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({
+      body: '看这两张',
+      attachments: [expect.objectContaining({ fileName: 'a.png' })],
+    }))
+    expect(screen.queryByRole('list', { name: /张照片/ })).not.toBeInTheDocument()
+  })
+
+  it('a draft written on a computer with photos between the lines shows as words plus the row', () => {
+    textDrafts.set('c1', `第一段${M}第二段`)
+    act(() => {
+      useAttachmentDrafts.setState({ byConversation: { c1: [{
+        key: 'k1', name: 'a.png', type: 'image/png', size: 8, progress: 1, status: 'done', previewUrl: 'blob:preview',
+      } as never] } })
+    })
+    setup()
+    expect(boxes()).toHaveLength(1)
+    expect(boxes()[0].value).toBe('第一段\n第二段')
+    expect(screen.getByRole('list', { name: '1 张照片' })).toBeInTheDocument()
+  })
+})

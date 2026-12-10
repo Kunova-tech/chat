@@ -1020,6 +1020,8 @@ export const en: Messages = {
     openVideo: 'Play video: {{name}}',
     videoPause: 'Pause',
     filesCount: '{{count}} files',
+    photosCount_one: '{{count}} photo',
+    photosCount_other: '{{count}} photos',
     notifications: 'Notification settings',
     notify: { all: 'All messages', mentions: 'Only @mentions', none: 'Off' },
     notifyChannel: { all: '@mentions and @channel', none: 'Off' },
