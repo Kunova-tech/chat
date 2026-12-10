@@ -93,7 +93,7 @@
   justify-items: center;
   align-content: center;
   gap: 3px;
-  width: 54px;
+  width: 64px;
   min-height: 52px;
   padding: 7px 0 5px;
   border-radius: 14px;
@@ -119,9 +119,15 @@
   right: 2px;
 }
 
+/* 英文「Companies」「Calendar」也要放进底色块里：字小一点、收紧一点，再长就省略号 */
 .rail-tile-label {
-  font-size: var(--text-xs);
-  line-height: 1;
+  max-width: 60px;
+  overflow: hidden;
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rail-tile > svg {
