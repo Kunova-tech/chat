@@ -13,7 +13,7 @@ import {
   SendIcon, SmileIcon, StickerIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
-import { native } from '../native/bridge'
+import { isNativeApp, native } from '../native/bridge'
 import { nativeInfo, useNativeInfo } from '../native/nativeInfo'
 import { useBackClose } from '../native/backStack'
 import { stopEdit, useEditDraft } from './editDraft'
@@ -86,6 +86,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const { t } = useTranslation()
   // 手机上不显示「回车发送…」那一行（手机键盘没有回车换行的说法）；字数、上传这些提示还是要显示
   const mobile = useMobileShell()
+  // 手机（手机外框或安卓 App）上键盘的回车只换行，点发送按钮才发：手机键盘没有 Shift，回车发送就没法分行
+  const enterIsNewLine = mobile || isNativeApp
   const me = useMe().data!
   const draftKey = c.id
   const [typed, setText] = useState(() => {
@@ -304,7 +306,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     return () => window.removeEventListener('keydown', onKey)
   }, [recording, mobile, cancelVoice])
 
-  const showHint = !mobile || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
+  const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
     || voice.problem !== null || failedVoice !== null || snipNotice !== null || editError !== null
 
   const update = (value: string, at?: number) => {
@@ -610,7 +612,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       setReply(c.id, undefined)
       return
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !enterIsNewLine) {
       e.preventDefault()
       submit()
     }
@@ -1038,6 +1040,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                     aria-label={i === 0 ? undefined : placeholder}
                     // 手机上一进会话就聚焦会弹出键盘、挡住半屏消息：等用户自己点输入框
                     autoFocus={i === 0 && autoFocus && !mobile}
+                    // 手机键盘右下角显示换行键，不是「发送」
+                    enterKeyHint={enterIsNewLine ? 'enter' : 'send'}
                     role="combobox"
                     aria-expanded={showList}
                     aria-controls={showList ? listId : undefined}
