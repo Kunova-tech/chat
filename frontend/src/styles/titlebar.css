@@ -406,3 +406,11 @@ html.app-page .titlebar-web .titlebar-search {
   position: relative;
   z-index: 41;
 }
+
+/* 0.1.16 及以前的桌面版外壳：右上角三个按钮（最小化、最大化、关闭）是 Windows 画的纯色块（和 --night 一样），
+   标题栏如果透明，后面的紫光正好在右上角，按钮那块就像贴上去的，所以这一条标题栏也用同一个纯色，连成一片。
+   0.1.17 起外壳把按钮底色做成透明（has-clear-titlebar），标题栏照网页版一样透明 */
+html.app-page.has-titlebar:not(.has-clear-titlebar) .titlebar:not(.titlebar-web) {
+  background: var(--night);
+  border-bottom: 1px solid var(--line);
+}

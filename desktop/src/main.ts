@@ -61,11 +61,14 @@ import {
   titleBarColors,
   unreadLabel,
 } from './links'
+import { isNoticeKey, NoticeBook } from './notices'
 
 // 网页版地址：打包时用 `npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名` 写进 package.json；
 // 开发时加载本机 Vite。CHAT_APP_URL 环境变量可以临时覆盖（比如连 staging）。
 const pkg = require('../package.json') as { chatAppUrl?: string }
 const APP_URL = resolveAppUrl(process.env.CHAT_APP_URL, pkg.chatAppUrl, app.isPackaged)
+// 每个会话现在挂在通知中心里的那条系统通知（notices.ts）
+const notices = new NoticeBook<Notification>()
 const HIDDEN_FLAG = '--hidden' // 开机自启时带上，启动后直接待在托盘
 const ASSETS = path.join(__dirname, '..', 'assets')
 const APP_ID = 'app.chat.desktop' // 和 package.json 的 build.appId 一样
@@ -441,8 +444,9 @@ function registerIpc() {
     debug('unread', unread, badge ? 'badge' : 'no badge')
   })
 
-  // 系统通知：网页在窗口不在前台时调用。点通知打开窗口并跳到那个会话；@我 的还让任务栏闪
-  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown; icon?: unknown }) => {
+  // 系统通知：网页在窗口不在前台时调用。点通知打开窗口并跳到那个会话；@我 的还让任务栏闪。
+  // 0.1.17 起按会话记着（key 是会话 id）：同一个会话新的替换旧的，会话看过了网页叫 notify:clear 收掉（像 Teams，不在通知中心里堆）
+  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown; icon?: unknown; key?: unknown }) => {
     if (!isFromApp(event.senderFrame?.url) || !Notification.isSupported()) return
     const title = String(payload?.title ?? '').slice(0, 120)
     const body = String(payload?.body ?? '').slice(0, 300)
@@ -451,13 +455,24 @@ function registerIpc() {
     const photo = isNoticeIconDataUrl(payload?.icon) ? nativeImage.createFromDataURL(payload.icon) : null
     const icon = photo && !photo.isEmpty() ? photo : path.join(ASSETS, 'icon.png')
     const notification = new Notification({ title, body, icon })
+    const key = isNoticeKey(payload?.key) ? payload.key : null
     notification.on('click', () => {
       showWindow()
       if (target) win?.webContents.send('navigate', target)
+      if (key) notices.clear(key)
     })
+    // 不在 close 时忘掉它：Windows 上弹窗自己消失（进了通知中心）也会发 close，之后还要靠 close() 把它从通知中心里拿掉
+    if (key) notices.replace(key, notification)
     notification.on('show', () => debug('notification shown', { mention: payload?.mention === true, url: target !== null }))
     notification.show()
     if (payload?.mention === true && win && !win.isFocused()) win.flashFrame(true)
+  })
+
+  // 这个会话看过了（哪台设备上看的都算）：把它在通知中心里的通知收掉
+  ipcMain.on('notify:clear', (event, key: unknown) => {
+    if (!isFromApp(event.senderFrame?.url) || !isNoticeKey(key)) return
+    notices.clear(key)
+    debug('notification cleared')
   })
 
   // 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台。接听、拒绝、对方挂断后网页调 ringing:stop

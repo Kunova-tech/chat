@@ -214,6 +214,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         return
       }
       patchConversation(queryClient, event.conversationId, (x) => readUpTo(x, event.data.lastReadSeq, meId))
+      // 我看过了这个会话（这台或别的设备上）：Windows 版把它在通知中心里的通知收掉，像 Teams
+      desktop?.clearNotices?.(event.conversationId)
       return
     }
     case 'read.receipt':
@@ -377,7 +379,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       if (!bridge || (document.hasFocus() && document.visibilityState === 'visible')) return
       // 图标用发消息人的照片，拿不到（或没有照片）就让外壳用应用图标
       const { title, body, url, mention, senderAvatarUrl } = event.data
-      void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon }))
+      // key：同一个会话只留一条，看过了收掉（0.1.17 起的外壳）
+      void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon, key: event.conversationId }))
       return
     }
     // 通话事件不占会话的号，不补拉：断线漏了的由重连时的 resync 收拾（见上面）；来电和停响交给 callStore。

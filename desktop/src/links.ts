@@ -77,13 +77,13 @@ export function unreadLabel(count: number, zh: boolean): string {
 }
 
 /**
- * 窗口右上角系统按钮（最小化、最大化、关闭）的底色和符号颜色，和网页的 tokens.css 一样。
- * 网页只能说用深色还是浅色，不能传颜色进来；不认识的值按深色。
+ * 窗口右上角系统按钮（最小化、最大化、关闭）的颜色。0.1.17 起底色透明：按钮直接浮在网页画的背景上（新版的紫光正好在右上角），
+ * 只有鼠标移上去才有底色。符号颜色按网页的深浅色；网页只能说用深色还是浅色，不能传颜色进来，不认识的值按深色。
  */
 export function titleBarColors(theme: unknown): { color: string; symbolColor: string; height: number } {
   return theme === 'light'
-    ? { color: '#f4f5fa', symbolColor: '#141a2e', height: TITLE_BAR_HEIGHT - 1 }
-    : { color: '#0c1628', symbolColor: '#f5f7fa', height: TITLE_BAR_HEIGHT - 1 }
+    ? { color: 'rgba(0,0,0,0)', symbolColor: '#141a2e', height: TITLE_BAR_HEIGHT - 1 }
+    : { color: 'rgba(0,0,0,0)', symbolColor: '#f5f7fa', height: TITLE_BAR_HEIGHT - 1 }
 }
 
 /** 顶部标题栏的高度，网页里的 .titlebar 也是这个高度。系统按钮矮 1px，露出网页画的底线，不然线到按钮下面就断了 */

@@ -20,8 +20,10 @@ export function DesktopTitleBar() {
 
   // 告诉全局样式有标题栏：全屏的弹窗要给它让出顶上那一条
   useEffect(() => {
-    document.documentElement.classList.add('has-titlebar')
-    return () => document.documentElement.classList.remove('has-titlebar')
+    // 0.1.17 起的外壳把系统按钮的底色做成透明：标题栏也透明，按钮浮在紫光上（旧外壳的按钮是纯色块，标题栏要和它同色）
+    const classes = desktop?.titleBarClear ? ['has-titlebar', 'has-clear-titlebar'] : ['has-titlebar']
+    document.documentElement.classList.add(...classes)
+    return () => document.documentElement.classList.remove(...classes)
   }, [])
 
   useEffect(() => {

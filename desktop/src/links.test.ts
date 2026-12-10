@@ -94,8 +94,8 @@ test('unread labels', () => {
 })
 
 test('the title bar colors follow the theme and ignore anything else', () => {
-  assert.deepEqual(titleBarColors('light'), { color: '#f4f5fa', symbolColor: '#141a2e', height: 39 })
-  assert.deepEqual(titleBarColors('dark'), { color: '#0c1628', symbolColor: '#f5f7fa', height: 39 })
+  assert.deepEqual(titleBarColors('light'), { color: 'rgba(0,0,0,0)', symbolColor: '#141a2e', height: 39 })
+  assert.deepEqual(titleBarColors('dark'), { color: 'rgba(0,0,0,0)', symbolColor: '#f5f7fa', height: 39 })
   assert.deepEqual(titleBarColors('#ff0000'), titleBarColors('dark'))
   assert.deepEqual(titleBarColors(undefined), titleBarColors('dark'))
 })
