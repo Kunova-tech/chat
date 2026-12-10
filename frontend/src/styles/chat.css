@@ -6338,3 +6338,55 @@ a.activity-item:hover {
     animation: none;
   }
 }
+
+/* 输入框里的表情画成图片（ComposerEmoji.tsx 的 EmojiMirror）：textarea 的字透明，下面垫一层同样排版的字 */
+.composer-field {
+  position: relative;
+  width: 100%;
+}
+
+.composer-mirror {
+  position: absolute;
+  inset: 0;
+  padding: 7px 0;
+  color: var(--mist);
+  font: inherit;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.composer-box textarea.has-emoji {
+  position: relative;
+  color: transparent;
+  caret-color: var(--mist);
+}
+
+.composer-box textarea.has-emoji::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--violet) 30%, transparent);
+}
+
+/* 表情字本身透明（占的宽度和 textarea 里一样），图片盖在它中间 */
+.composer-mirror-emoji {
+  position: relative;
+  color: transparent;
+}
+
+.composer-mirror-emoji::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.25em;
+  height: 1.25em;
+  transform: translate(-50%, -50%);
+  background: var(--emoji) center / contain no-repeat;
+}
+
+.composer-emoji.is-open {
+  color: var(--violet);
+  background: var(--violet-soft);
+}

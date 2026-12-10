@@ -64,6 +64,12 @@ class CompanyDeletionTests extends IntegrationTest {
         assertThat(channelId).isNotNull();
         send(ann, channelId, "频道里的消息");
 
+        // 管理员建的部门，安排了 ann：部门表连着公司，要一起删掉
+        var dept = admin.post("/api/admin/departments", Map.of("nameZh", "销售部"));
+        assertThat(dept.status()).as(dept.body()).isIn(200, 201);
+        jdbc.sql("UPDATE users SET department_id = :d WHERE id = :u")
+            .param("d", UUID.fromString(dept.json().path("id").asString())).param("u", annId).update();
+
         var privateChat = chat(ann, ben);
         var upload = ann.upload("/api/conversations/" + privateChat + "/attachments", "note.txt", "text/plain",
             "secret".getBytes(StandardCharsets.UTF_8));
@@ -89,6 +95,7 @@ class CompanyDeletionTests extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM companies WHERE id = :v", companyId)).isZero();
         assertThat(count("SELECT count(*) FROM users WHERE company_id = :v", companyId)).isZero();
         assertThat(count("SELECT count(*) FROM teams WHERE company_id = :v", companyId)).isZero();
+        assertThat(count("SELECT count(*) FROM departments WHERE company_id = :v", companyId)).isZero();
         assertThat(count("SELECT count(*) FROM conversations WHERE id = :v", UUID.fromString(channelId))).isZero();
         assertThat(count("SELECT count(*) FROM conversations WHERE id = :v", UUID.fromString(privateChat))).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM messages WHERE sender_id = ANY(:u)").param("u", users)

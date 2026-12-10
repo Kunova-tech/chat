@@ -765,6 +765,7 @@ export const zh = {
     needsYouCount: '，{{count}} 条 @ 你的消息需要你处理',
     messageActions: '消息操作',
     react: '加表情',
+    emojiPanel: '插入表情',
     moreActions: '更多',
     moreOptions: '更多操作',
     copyText: '复制',
