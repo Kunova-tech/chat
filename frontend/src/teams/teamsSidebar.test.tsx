@@ -111,9 +111,11 @@ describe('desktop teams app', () => {
     expect(screen.getByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
   })
 
-  it('theTeamInTheAddressIsAlwaysExpanded', async () => {
+  it('theTeamInTheAddressStartsExpandedButCanBeCollapsed', async () => {
     renderAt('/t/t1/c/c1', backend())
     const toggle = await screen.findByRole('button', { name: /^IT/, expanded: true })
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: /^IT/, expanded: false })).toBeInTheDocument()
     fireEvent.click(toggle)
     expect(screen.getByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
   })
