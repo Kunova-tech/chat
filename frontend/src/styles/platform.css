@@ -89,3 +89,12 @@
     flex-direction: column;
   }
 }
+
+/* 公司名第一个字的小方块：只在手机卡片上显示（mobile.css） */
+.platform-logo {
+  display: none;
+}
+
+.platform-admin {
+  align-items: center;
+}

@@ -85,12 +85,18 @@ export function PlatformPage() {
               const isOpen = expanded === c.id
               return (
                 <Fragment key={c.id}>
-                  <tr className={c.disabled ? 'is-disabled' : undefined}>
+                  <tr className={[c.disabled && 'is-disabled', isOpen && 'is-open'].filter(Boolean).join(' ') || undefined}>
                     <td data-label={t('platform.col.name')}>
-                      <p className="admin-name name-wrap" id={nameId}>
-                        {c.name}
-                        {c.own && <span className="muted">{t('platform.own')}</span>}
-                      </p>
+                      <div className="platform-company">
+                        {/* 公司名的第一个字做个小方块，手机卡片上才显示 */}
+                        <span className="platform-logo" aria-hidden="true">
+                          {Array.from(c.name.trim())[0] ?? '?'}
+                        </span>
+                        <p className="admin-name name-wrap" id={nameId}>
+                          {c.name}
+                          {c.own && <span className="muted">{t('platform.own')}</span>}
+                        </p>
+                      </div>
                     </td>
                     <td data-label={t('platform.col.employees')}>{c.employeeCount}</td>
                     <td data-label={t('platform.col.admins')}>{c.adminCount}</td>

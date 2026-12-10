@@ -10,6 +10,7 @@ import {
   type PlatformCompany,
 } from '../api/platform'
 import { formatDateTime } from '../lib/format'
+import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -110,6 +111,7 @@ export function CompanyAdminsPanel({
             const active = a.status === 'active'
             return (
               <li key={a.id} className={`platform-admin${active ? '' : ' is-disabled'}`}>
+                <Avatar name={a.displayName} seed={a.id} size={36} />
                 <div className="platform-admin-who">
                   <p className="admin-name name-wrap" id={nameId}>
                     {a.displayName}
