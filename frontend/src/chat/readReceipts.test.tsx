@@ -78,30 +78,26 @@ const msg = (seq: number, senderId = 'u1', patch: Partial<Message> = {}): Messag
 const read = (userId: string, lastReadSeq: number): ReadEntry => ({ userId, lastReadSeq })
 
 describe('readReceiptsFor', () => {
-  it('dm: read under the newest message the partner has reached, sent under a newer one', () => {
+  it('dm: every message of mine gets read or sent', () => {
     const messages = [msg(1), msg(2), msg(3)]
     expect(readReceiptsFor(messages, 'u1', [read('u2', 2)], 'dm')).toEqual([
+      expect.objectContaining({ messageId: 'm1', kind: 'read' }),
       expect.objectContaining({ messageId: 'm2', kind: 'read' }),
       expect.objectContaining({ messageId: 'm3', kind: 'sent' }),
     ])
   })
 
-  it('dm: only the newest one when the partner read everything', () => {
-    const messages = [msg(1), msg(2), msg(3)]
-    expect(readReceiptsFor(messages, 'u1', [read('u2', 3)], 'dm')).toEqual([
-      expect.objectContaining({ messageId: 'm3', kind: 'read' }),
-    ])
-  })
-
-  it('dm: only sent when the partner has not reached any of mine', () => {
+  it('dm: all sent when the partner has not reached any of mine', () => {
     expect(readReceiptsFor([msg(1), msg(2)], 'u1', [read('u2', 0)], 'dm')).toEqual([
+      expect.objectContaining({ messageId: 'm1', kind: 'sent' }),
       expect.objectContaining({ messageId: 'm2', kind: 'sent' }),
     ])
   })
 
-  it('dm: partner messages after my last one do not matter', () => {
+  it('dm: partner messages get no receipt', () => {
     const messages = [msg(1), msg(2), msg(3, 'u2'), msg(4, 'u2')]
     expect(readReceiptsFor(messages, 'u1', [read('u2', 4)], 'dm')).toEqual([
+      expect.objectContaining({ messageId: 'm1', kind: 'read' }),
       expect.objectContaining({ messageId: 'm2', kind: 'read' }),
     ])
   })
@@ -123,18 +119,20 @@ describe('readReceiptsFor', () => {
     expect(readReceiptsFor([msg(1, 'u2')], 'u1', [read('u2', 1)], 'dm')).toEqual([])
   })
 
-  it('channel and topic: same as a group, read n/m on my newest message', () => {
+  it('channel and topic: same as a group, read n/m on each of my messages', () => {
     const reads = [read('u2', 2), read('u3', 1)]
     expect(readReceiptsFor([msg(1), msg(2)], 'u1', reads, 'channel')).toEqual([
+      { messageId: 'm1', kind: 'group', readers: ['u2', 'u3'], unreaders: [], total: 2 },
       { messageId: 'm2', kind: 'group', readers: ['u2'], unreaders: ['u3'], total: 2 },
     ])
   })
 
-  it('group: counts readers on my newest message only', () => {
-    const messages = [msg(1), msg(2)]
-    const reads = [read('u2', 2), read('u3', 1), read('u4', 2)]
+  it('group: counts readers on each of my messages', () => {
+    const messages = [msg(1), msg(2, 'u2'), msg(3)]
+    const reads = [read('u2', 3), read('u3', 1), read('u4', 2)]
     expect(readReceiptsFor(messages, 'u1', reads, 'group')).toEqual([
-      { messageId: 'm2', kind: 'group', readers: ['u2', 'u4'], unreaders: ['u3'], total: 3 },
+      { messageId: 'm1', kind: 'group', readers: ['u2', 'u3', 'u4'], unreaders: [], total: 3 },
+      { messageId: 'm3', kind: 'group', readers: ['u2'], unreaders: ['u3', 'u4'], total: 3 },
     ])
   })
 })
@@ -198,14 +196,14 @@ describe('read receipts in the message list', () => {
   const load = (messages: Message[]) =>
     useMessageStore.getState().merge('c1', messages, { loaded: true, hasOlder: false, syncSeq: 3 })
 
-  it('dm: shows read under the 2nd and sent under the 3rd', async () => {
+  it('dm: shows read under the 1st and 2nd, sent under the 3rd', async () => {
     load([msg(1), msg(2), msg(3)])
     show('dm', [read('u2', 2)])
-    expect(await screen.findByText('已读')).toBeInTheDocument()
-    expect(screen.getByText('已发送')).toBeInTheDocument()
-    // 已读在第 2 条下面，已发送在第 3 条下面
-    expect(document.getElementById('msg-m2')).toContainElement(screen.getByText('已读'))
-    expect(document.getElementById('msg-m3')).toContainElement(screen.getByText('已发送'))
+    expect(await screen.findAllByText('已读')).toHaveLength(2)
+    // 每条我发的消息下面都有：前两条已读，第 3 条已发送
+    expect(within(document.getElementById('msg-m1')!).getByText('已读')).toBeInTheDocument()
+    expect(within(document.getElementById('msg-m2')!).getByText('已读')).toBeInTheDocument()
+    expect(within(document.getElementById('msg-m3')!).getByText('已发送')).toBeInTheDocument()
   })
 
   it('dm: draws nothing when reads is empty', async () => {
@@ -216,17 +214,18 @@ describe('read receipts in the message list', () => {
     expect(screen.queryByText('已发送')).not.toBeInTheDocument()
   })
 
-  it('channel: read n/m on my newest message, like a group', async () => {
+  it('channel: read n/m on each of my messages, like a group', async () => {
     load([msg(1), msg(2)])
     show('channel', [read('u2', 2), read('u3', 1), read('u4', 2)])
     const button = await screen.findByRole('button', { name: '已读 2/3' })
     expect(document.getElementById('msg-m2')).toContainElement(button)
+    expect(document.getElementById('msg-m1')).toContainElement(screen.getByRole('button', { name: '全部已读' }))
     expect(screen.queryByText('已发送')).not.toBeInTheDocument()
   })
 
   it('group: read 2/3 on my newest message, dialog lists readers and unreaders, Esc returns focus', async () => {
     load([msg(1), msg(2), msg(3)])
-    show('group', [read('u2', 3), read('u3', 3), read('u4', 1)])
+    show('group', [read('u2', 3), read('u3', 3), read('u4', 2)])
     const button = await screen.findByRole('button', { name: '已读 2/3' })
     expect(document.getElementById('msg-m3')).toContainElement(button)
     button.focus()
@@ -246,7 +245,7 @@ describe('read receipts in the message list', () => {
 
   it('group: the dialog has a visible close button that closes it', async () => {
     load([msg(1), msg(2), msg(3)])
-    show('group', [read('u2', 3), read('u3', 3), read('u4', 1)])
+    show('group', [read('u2', 3), read('u3', 3), read('u4', 2)])
     fireEvent.click(await screen.findByRole('button', { name: '已读 2/3' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
@@ -256,7 +255,7 @@ describe('read receipts in the message list', () => {
   it('group: everyone read', async () => {
     load([msg(1), msg(2), msg(3)])
     show('group', [read('u2', 3), read('u3', 3), read('u4', 3)])
-    expect(await screen.findByRole('button', { name: '全部已读' })).toBeInTheDocument()
+    expect(await screen.findAllByRole('button', { name: '全部已读' })).toHaveLength(3)
   })
 
   it('a read.receipt event moves the label right away, taking the larger value', async () => {
@@ -273,7 +272,7 @@ describe('read receipts in the message list', () => {
       })
     })
     await waitFor(() => expect(screen.queryByText('已发送')).not.toBeInTheDocument())
-    expect(document.getElementById('msg-m3')).toContainElement(screen.getByText('已读'))
+    expect(within(document.getElementById('msg-m3')!).getByText('已读')).toBeInTheDocument()
     // 晚到的旧事件不会往回退
     act(() => {
       handle(client, 'u1', {
