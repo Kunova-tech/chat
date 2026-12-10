@@ -1521,6 +1521,18 @@
   left: auto;
 }
 
+/* 气泡够宽、不挡名字时（MessageActions 量了加 is-inside）：像 Teams 那样收进气泡右上角，右边和气泡对齐、
+   下沿压着气泡上沿。自己的消息反过来，和气泡左边对齐 */
+.msg-tools.is-inside {
+  left: auto;
+  right: 0;
+}
+
+.msg.is-mine .msg-tools.is-inside {
+  left: 0;
+  right: auto;
+}
+
 .msg-tool-emoji {
   font-size: 16px;
   line-height: 1;
