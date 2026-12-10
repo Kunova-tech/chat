@@ -25,6 +25,7 @@ export function AdminPage() {
   const tab: Tab = TABS.find((x) => x === asked) ?? 'employees'
   const counts = { employees: useEmployees().data?.length, teams: useAdminTeams().data?.length }
   const [adding, setAdding] = useState(false)
+  const [creating, setCreating] = useState(false)
   return (
     <div className="page admin-page">
       <header className="admin-head">
@@ -49,16 +50,15 @@ export function AdminPage() {
             </Link>
           ))}
         </div>
-        {tab === 'employees' && (
-          <Button className="admin-add" onClick={() => setAdding(true)}>
-            <PlusIcon width={16} height={16} />
-            {t('admin.employees.add')}
-          </Button>
-        )}
+        {/* 两个分页右上角都有一个同样大小的按钮，切换时标题和下面的内容不跳 */}
+        <Button className="admin-add" onClick={() => (tab === 'teams' ? setCreating(true) : setAdding(true))}>
+          <PlusIcon width={16} height={16} />
+          {tab === 'teams' ? t('admin.teams.create') : t('admin.employees.add')}
+        </Button>
       </header>
       <AdminStats />
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-        {tab === 'teams' ? <TeamsTab /> : <EmployeesTab adding={adding} onAdding={setAdding} />}
+        {tab === 'teams' ? <TeamsTab creating={creating} onCreating={setCreating} /> : <EmployeesTab adding={adding} onAdding={setAdding} />}
       </div>
     </div>
   )
