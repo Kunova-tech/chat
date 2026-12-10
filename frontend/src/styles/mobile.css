@@ -2492,3 +2492,86 @@ html[data-keyboard] .app-mobile .m-tabs {
     transition: none;
   }
 }
+
+/* ---- 手机输入框（2026-12）：左边一个圆「+」，中间一条胶囊（打字，右侧是相机、表情、贴纸），右边一个圆的发送 / 麦克风 ----
+   不改结构，只改样式：整条框本身变透明，胶囊用 ::before 画在「+」和发送之间；按钮用 order 排到胶囊里 */
+.app-mobile .composer-box {
+  position: relative;
+  isolation: isolate;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.app-mobile .composer-box::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 46px;
+  right: 46px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.app-mobile .composer-box:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.app-mobile .composer-box:focus-within::before {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+.app-mobile .composer-box.is-invalid::before {
+  border-color: var(--danger);
+}
+
+/* 录音、编辑消息时「+」收起来了：胶囊从最左边开始 */
+.app-mobile .composer-box:is(.is-recording, .is-editing)::before {
+  left: 0;
+}
+
+.app-mobile .composer-box > .composer-plus {
+  order: 0;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.app-mobile .composer-box > .composer-editor {
+  order: 1;
+  align-self: center;
+  padding-left: 14px;
+}
+
+.app-mobile .composer-box > :is(.composer-camera, .composer-emoji, .composer-sticker) {
+  order: 2;
+  width: 32px;
+  height: 40px;
+  margin-left: -4px;
+}
+
+.app-mobile .composer-box > .composer-send {
+  order: 3;
+  /* 胶囊右边到发送之间多空 4px：最右边的图标不贴着胶囊的边 */
+  margin-left: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}

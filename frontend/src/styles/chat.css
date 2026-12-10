@@ -1472,11 +1472,14 @@
   pointer-events: none;
 }
 
+/* 自己的消息：整层改成从右往左排。safe 放不下时退回的是「开头」那边，跟着文字方向走，不跟 flex-direction：
+   用 row-reverse 的话开头还是左边，窄气泡的工具栏会往右伸出聊天列被裁掉；rtl 下开头是右边，就往左伸 */
 .msg.is-mine .msg-tools-anchor {
-  flex-direction: row-reverse;
+  direction: rtl;
 }
 
 .msg-tools {
+  direction: ltr;
   flex: none;
   display: flex;
   gap: 2px;
