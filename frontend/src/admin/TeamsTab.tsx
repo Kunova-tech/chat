@@ -29,47 +29,49 @@ export function TeamsTab() {
       {teams.data?.length === 0 && <p className="empty">{t('admin.teams.empty')}</p>}
 
       {teams.data && teams.data.length > 0 && (
-        <table className="rows admin-table teams-table employees-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('admin.teams.name')}</th>
-              <th scope="col">{t('admin.teams.members')}</th>
-              <th scope="col">{t('admin.teams.leaders')}</th>
-              <th scope="col">
-                <span className="visually-hidden">{t('common.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {teams.data.map((team) => {
-              const nameId = `team-${team.id}`
-              return (
-                <tr key={team.id}>
-                  <td data-label={t('admin.teams.name')}>
-                    <div className="admin-person">
-                      <Avatar name={team.name} seed={team.id} size={30} src={team.iconUrl ?? undefined} />
-                      <span className="admin-name name-wrap" id={nameId}>
-                        {team.name}
-                      </span>
-                    </div>
-                  </td>
-                  <td data-label={t('admin.teams.members')}>{team.memberCount}</td>
-                  <td data-label={t('admin.teams.leaders')} className={team.leaders.length ? undefined : 'muted'}>
-                    {team.leaders.length
-                      ? team.leaders.map((l) => l.displayName).join(t('chat.nameSeparator'))
-                      : t('admin.teams.noLeader')}
-                  </td>
-                  <td className="admin-actions">
-                    {/* 链接上只有「管理」两个字，靠 aria-describedby 告诉读屏软件是哪个团队 */}
-                    <Link to={`/t/${team.id}/manage`} className="btn btn-quiet btn-small" aria-describedby={nameId}>
-                      {t('admin.teams.manage')}
-                    </Link>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <div className="admin-table-scroll">
+          <table className="rows admin-table teams-table employees-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('admin.teams.name')}</th>
+                <th scope="col">{t('admin.teams.members')}</th>
+                <th scope="col">{t('admin.teams.leaders')}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t('common.actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {teams.data.map((team) => {
+                const nameId = `team-${team.id}`
+                return (
+                  <tr key={team.id}>
+                    <td data-label={t('admin.teams.name')}>
+                      <div className="admin-person">
+                        <Avatar name={team.name} seed={team.id} size={30} src={team.iconUrl ?? undefined} />
+                        <span className="admin-name name-wrap" id={nameId}>
+                          {team.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td data-label={t('admin.teams.members')}>{team.memberCount}</td>
+                    <td data-label={t('admin.teams.leaders')} className={team.leaders.length ? undefined : 'muted'}>
+                      {team.leaders.length
+                        ? team.leaders.map((l) => l.displayName).join(t('chat.nameSeparator'))
+                        : t('admin.teams.noLeader')}
+                    </td>
+                    <td className="admin-actions">
+                      {/* 链接上只有「管理」两个字，靠 aria-describedby 告诉读屏软件是哪个团队 */}
+                      <Link to={`/t/${team.id}/manage`} className="btn btn-quiet btn-small" aria-describedby={nameId}>
+                        {t('admin.teams.manage')}
+                      </Link>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {creating && (

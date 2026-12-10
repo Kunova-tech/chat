@@ -204,97 +204,99 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
       )}
 
       {shown.length > 0 && (
-        <table className="rows admin-table employees-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('admin.employees.nameColumn')}</th>
-              <th scope="col">{t('admin.employees.emailColumn')}</th>
-              <th scope="col">{t('admin.employees.department')}</th>
-              <th scope="col">{t('admin.employees.state')}</th>
-              <th scope="col">{t('admin.employees.lastSignInColumn')}</th>
-              <th scope="col">
-                <span className="visually-hidden">{t('common.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((e) => {
-              const isMe = e.id === me.id
-              const active = e.status === 'active'
-              const nameId = `employee-${e.id}`
-              return (
-                <tr key={e.id} className={active ? undefined : 'is-disabled'}>
-                  <td data-label={t('admin.employees.name')}>
-                    <div className="admin-person">
-                      <Avatar name={e.displayName} seed={e.id} size={30} src={e.avatarUrl} />
-                      <p className="admin-name name-wrap" id={nameId}>
-                        {e.displayName}
-                        {isMe && <span className="muted">{t('common.you')}</span>}
-                        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
-                        {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
-                      </p>
-                    </div>
-                  </td>
-                  <td className="admin-meta employee-email" data-label={t('admin.employees.emailColumn')}>
-                    <span className="name-clip" title={e.email}>
-                      {e.email}
-                    </span>
-                  </td>
-                  <td className="employee-dept">{deptOf(e) && <span className="member-dept-tag">{deptOf(e)}</span>}</td>
-                  <td className="employee-state">
-                    {/* 状态小胶囊就是「启用」开关：停用要先问，启用马上生效；自己不能停用自己，超级管理员也不能在这里停用 */}
-                    <label
-                      className={`employee-switch employee-pill is-${stateOf(e)}`}
-                      title={
-                        e.platformAdmin
-                          ? t('admin.employees.platformAdminHint')
-                          : isMe
-                            ? undefined
-                            : t(active ? 'admin.employees.pillDisable' : 'admin.employees.pillEnable')
-                      }
-                    >
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        className="switch"
-                        checked={active}
-                        disabled={isMe || (active && e.platformAdmin === true)}
+        <div className="admin-table-scroll">
+          <table className="rows admin-table employees-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('admin.employees.nameColumn')}</th>
+                <th scope="col">{t('admin.employees.emailColumn')}</th>
+                <th scope="col">{t('admin.employees.department')}</th>
+                <th scope="col">{t('admin.employees.state')}</th>
+                <th scope="col">{t('admin.employees.lastSignInColumn')}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t('common.actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((e) => {
+                const isMe = e.id === me.id
+                const active = e.status === 'active'
+                const nameId = `employee-${e.id}`
+                return (
+                  <tr key={e.id} className={active ? undefined : 'is-disabled'}>
+                    <td data-label={t('admin.employees.name')}>
+                      <div className="admin-person">
+                        <Avatar name={e.displayName} seed={e.id} size={30} src={e.avatarUrl} />
+                        <p className="admin-name name-wrap" id={nameId}>
+                          {e.displayName}
+                          {isMe && <span className="muted">{t('common.you')}</span>}
+                          {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+                          {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
+                        </p>
+                      </div>
+                    </td>
+                    <td className="admin-meta employee-email" data-label={t('admin.employees.emailColumn')}>
+                      <span className="name-clip" title={e.email}>
+                        {e.email}
+                      </span>
+                    </td>
+                    <td className="employee-dept">{deptOf(e) && <span className="member-dept-tag">{deptOf(e)}</span>}</td>
+                    <td className="employee-state">
+                      {/* 状态小胶囊就是「启用」开关：停用要先问，启用马上生效；自己不能停用自己，超级管理员也不能在这里停用 */}
+                      <label
+                        className={`employee-switch employee-pill is-${stateOf(e)}`}
+                        title={
+                          e.platformAdmin
+                            ? t('admin.employees.platformAdminHint')
+                            : isMe
+                              ? undefined
+                              : t(active ? 'admin.employees.pillDisable' : 'admin.employees.pillEnable')
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          className="switch"
+                          checked={active}
+                          disabled={isMe || (active && e.platformAdmin === true)}
+                          aria-describedby={nameId}
+                          aria-label={t('admin.employees.activeSwitch')}
+                          onChange={() => {
+                            if (active) return ask('disable', e)
+                            act.reset()
+                            setNotice(null)
+                            run(() => enable(e.id))
+                          }}
+                        />
+                        <span className="employee-pill-text">
+                          {t(`admin.employees.pill_${stateOf(e)}`)}
+                        </span>
+                      </label>
+                    </td>
+                    <td className="muted employee-seen">{signInState(e)}</td>
+                    <td className="employee-manage">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t('admin.employees.manage')}
+                        title={t('admin.employees.manage')}
                         aria-describedby={nameId}
-                        aria-label={t('admin.employees.activeSwitch')}
-                        onChange={() => {
-                          if (active) return ask('disable', e)
+                        onClick={() => {
                           act.reset()
                           setNotice(null)
-                          run(() => enable(e.id))
+                          setManagingId(e.id)
                         }}
-                      />
-                      <span className="employee-pill-text">
-                        {t(`admin.employees.pill_${stateOf(e)}`)}
-                      </span>
-                    </label>
-                  </td>
-                  <td className="muted employee-seen">{signInState(e)}</td>
-                  <td className="employee-manage">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('admin.employees.manage')}
-                      title={t('admin.employees.manage')}
-                      aria-describedby={nameId}
-                      onClick={() => {
-                        act.reset()
-                        setNotice(null)
-                        setManagingId(e.id)
-                      }}
-                    >
-                      <MoreIcon />
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                      >
+                        <MoreIcon />
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {managing && (
