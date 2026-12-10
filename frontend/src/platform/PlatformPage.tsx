@@ -50,52 +50,54 @@ export function PlatformPage() {
       {companies.data?.length === 0 && <p className="empty">{t('platform.empty')}</p>}
 
       {companies.data && companies.data.length > 0 && (
-        <table className="rows admin-table platform-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('platform.col.name')}</th>
-              <th scope="col">{t('platform.col.employees')}</th>
-              <th scope="col">{t('platform.col.admins')}</th>
-              <th scope="col">{t('platform.col.created')}</th>
-              <th scope="col">{t('platform.col.state')}</th>
-              <th scope="col">
-                <span className="visually-hidden">{t('common.actions')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {companies.data.map((c) => (
-              // 整行都能点（名字的链接盖住整行），进这家公司的页面
-              <tr key={c.id} className={c.disabled ? 'is-disabled' : undefined}>
-                <td data-label={t('platform.col.name')}>
-                  <div className="platform-company">
-                    <CompanyLogo name={c.name} small />
-                    <p className="admin-name name-wrap">
-                      <Link to={`/platform/c/${c.id}`} className="platform-company-link">
-                        {c.name}
-                      </Link>
-                      {c.own && <span className="muted">{t('platform.own')}</span>}
-                    </p>
-                  </div>
-                </td>
-                <td data-label={t('platform.col.employees')}>{c.employeeCount}</td>
-                <td data-label={t('platform.col.admins')}>{c.adminCount}</td>
-                <td data-label={t('platform.col.created')} className="muted">
-                  {formatDateTime(c.createdAt, i18n.language)}
-                </td>
-                <td data-label={t('platform.col.state')}>
-                  <span className={`badge${c.disabled ? '' : ' badge-active'}`}>
-                    {c.disabled ? t('platform.state.disabled') : t('platform.state.active')}
-                  </span>
-                </td>
-                <td className="platform-go" aria-hidden="true">
-                  <span className="platform-go-text">{t('platform.manage')}</span>
-                  <ChevronRightIcon width={16} height={16} />
-                </td>
+        <div className="admin-table-scroll">
+          <table className="rows admin-table platform-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('platform.col.name')}</th>
+                <th scope="col">{t('platform.col.employees')}</th>
+                <th scope="col">{t('platform.col.admins')}</th>
+                <th scope="col">{t('platform.col.created')}</th>
+                <th scope="col">{t('platform.col.state')}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t('common.actions')}</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {companies.data.map((c) => (
+                // 整行都能点（名字的链接盖住整行），进这家公司的页面
+                <tr key={c.id} className={c.disabled ? 'is-disabled' : undefined}>
+                  <td data-label={t('platform.col.name')}>
+                    <div className="platform-company">
+                      <CompanyLogo name={c.name} small />
+                      <p className="admin-name name-wrap">
+                        <Link to={`/platform/c/${c.id}`} className="platform-company-link">
+                          {c.name}
+                        </Link>
+                        {c.own && <span className="muted">{t('platform.own')}</span>}
+                      </p>
+                    </div>
+                  </td>
+                  <td data-label={t('platform.col.employees')}>{c.employeeCount}</td>
+                  <td data-label={t('platform.col.admins')}>{c.adminCount}</td>
+                  <td data-label={t('platform.col.created')} className="muted">
+                    {formatDateTime(c.createdAt, i18n.language)}
+                  </td>
+                  <td data-label={t('platform.col.state')}>
+                    <span className={`badge${c.disabled ? '' : ' badge-active'}`}>
+                      {c.disabled ? t('platform.state.disabled') : t('platform.state.active')}
+                    </span>
+                  </td>
+                  <td className="platform-go" aria-hidden="true">
+                    <span className="platform-go-text">{t('platform.manage')}</span>
+                    <ChevronRightIcon width={16} height={16} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <CreateCompanyDialog

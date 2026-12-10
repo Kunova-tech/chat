@@ -289,3 +289,39 @@
 :is(.platform-page, .platform-company-page) [role='status'] > .notice {
   margin-bottom: 12px;
 }
+
+/* 电脑上和管理后台一样：公司表在自己的圆角框里滑（框撑到页面底部），标题、说明、提示停在上面，表头停住 */
+@media (min-width: 761px) {
+  .platform-page > .admin-table-scroll {
+    margin-top: 4px;
+  }
+
+  .admin-table-scroll > .platform-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .admin-table-scroll > .platform-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 13px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card-solid);
+    font-size: var(--text-xs);
+    font-weight: 650;
+  }
+
+  .admin-table-scroll > .platform-table td {
+    padding: 14px 18px;
+  }
+
+  .admin-table-scroll > .platform-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+/* 公司名那格的段落不带上下外边距，和同一行的人数、日期对齐 */
+.platform-company .admin-name {
+  margin: 0;
+}
