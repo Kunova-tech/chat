@@ -249,21 +249,18 @@ describe('admin console', () => {
     expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1)
   })
 
-  // 2026-12 改版：管理后台在「设置」的左栏里（个人资料、通知、外观、管理后台、关于），只有管理员有
-  it('settings column shows admin only to admins', async () => {
-    renderAt('/settings/profile', backend({ me: me({ role: 'employee' }) }))
-    const nav = await screen.findByRole('navigation', { name: '设置分类' })
-    await within(nav).findByRole('link', { name: '个人资料' })
-    expect(within(nav).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
-  })
-
-  it('settings column has admin above about for admins', async () => {
-    const { router } = renderAt('/settings/profile', backend())
+  // 管理后台和线上一样是单独的页：设置左栏里没有它，打开管理后台也不带设置左栏
+  it('admin is its own page, not inside settings', async () => {
+    renderAt('/settings/profile', backend())
     const nav = await screen.findByRole('navigation', { name: '设置分类' })
     const links = await within(nav).findAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['个人资料', '通知', '外观', '管理后台', '关于'])
-    fireEvent.click(within(nav).getByRole('link', { name: '管理后台' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+    expect(links.map((l) => l.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
+  })
+
+  it('admin page has no settings column', async () => {
+    renderAt('/admin', backend({ employees: [employee()] }))
+    expect(await screen.findByRole('button', { name: '添加员工' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '设置分类' })).not.toBeInTheDocument()
   })
 
   it('opens on employees, also for an unknown tab, and has no applications tab', async () => {

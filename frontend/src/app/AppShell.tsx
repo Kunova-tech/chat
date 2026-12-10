@@ -46,12 +46,8 @@ export function AppShell() {
   const onTeamsPage = useMatch('/teams') !== null
   const inTeams = !inActivity && (onTeamsPage || teamId !== undefined)
   const inCalendar = useMatch('/calendar') !== null
-  // 「设置」：设置的几页和管理后台（草图里管理后台在设置的左栏里）
-  const settingsMatch = useMatch('/settings/*')
-  const adminMatch = useMatch('/admin/*')
-  // 「公司」页（超级管理员）也在设置左栏里，和管理后台一样
-  const platformMatch = useMatch('/platform/*')
-  const inSettings = settingsMatch !== null || adminMatch !== null || platformMatch !== null
+  // 「设置」只管设置的几页；管理后台、「公司」是单独的页（竖栏上进），不带设置左栏
+  const inSettings = useMatch('/settings/*') !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
