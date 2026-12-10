@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
@@ -100,7 +100,10 @@ function AttachmentBlock({ voices, videos, files, images, lang, imageButton }: {
         <VideoPlayer key={a.id} attachment={a} />
       ))}
       {images.length > 0 && (
-        <div className={`attachment-images${images.length === 1 ? ' is-single' : ''}`}>
+        <div
+          className={`attachment-images${images.length === 1 ? ' is-single' : ''}`}
+          style={{ '--cols': Math.min(images.length, 3) } as CSSProperties}
+        >
           {images.map((a, i) => imageButton(a, i))}
         </div>
       )}

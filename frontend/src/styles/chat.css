@@ -629,8 +629,6 @@
   display: flex;
   gap: 12px;
   margin-top: 14px;
-  /* 工具栏要知道这一行有多宽，好不伸出聊天列：用 cqw 算 */
-  container-type: inline-size;
 }
 
 .msg.is-grouped {
@@ -1457,24 +1455,29 @@
   }
 }
 
-/* 工具栏在气泡右上角（像 Teams），朝外面的空地伸，不盖住名字、时间和气泡里的字，也不占消息的位置：
-   别人的消息（靠左）从气泡右边缘往右伸，自己的（靠右）从气泡左边缘往左伸。
-   气泡很宽、旁边的空地放不下时，用整行宽度（cqw）把工具栏往里收，不会伸出聊天列被裁掉。
-   上移的 28px 在聊天列顶部 24px 的内边距加名字那行里，第一条消息也不会被滚动区域裁掉 */
-.msg {
-  --tools-w: 288px; /* 6 个表情、加表情、分隔线、回复、更多 */
-  --msg-lead: 48px; /* 头像 36 + 间距 12 */
+/* 工具栏贴在气泡右上角（像 Teams）：外面一层 .msg-tools-anchor 和气泡一样宽，工具栏在里面靠右，右边和气泡右边对齐。
+   气泡比工具栏窄时（safe 对齐）改成和气泡左边对齐、往右伸，不会伸出聊天列。自己的消息（靠右）左右反过来。
+   第一条消息往上移 28px，压在名字那一行上（像 Teams，会盖住右边一截名字、时间，鼠标移开就看到了）；
+   上移的 28px 在聊天列顶部 24px 的内边距加名字那行里，第一条消息也不会被滚动区域裁掉。
+   连着发的消息（没有名字那行）和上一条只隔 3px，工具栏也上移 28px，压着上一条气泡的下边（像 Teams）：
+   往下放就会盖住这条自己的字，一行的短消息会被整条盖住 */
+.msg-tools-anchor {
+  position: absolute;
+  top: -28px;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: safe flex-end;
+  pointer-events: none;
 }
 
-.msg.is-mine {
-  --msg-lead: 0px;
+.msg.is-mine .msg-tools-anchor {
+  flex-direction: row-reverse;
 }
 
 .msg-tools {
-  position: absolute;
-  top: -28px;
-  left: max(0px, min(calc(100% - 14px), calc(100cqw - var(--msg-lead) - var(--tools-w))));
-  z-index: 4;
+  flex: none;
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -1536,23 +1539,6 @@
 .msg-tool:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 1px;
-}
-
-.msg.is-mine .msg-tools {
-  right: max(0px, min(calc(100% - 14px), calc(100cqw - var(--tools-w))));
-  left: auto;
-}
-
-/* 气泡够宽、不挡名字时（MessageActions 量了加 is-inside）：像 Teams 那样收进气泡右上角，右边和气泡对齐、
-   下沿压着气泡上沿。自己的消息反过来，和气泡左边对齐 */
-.msg-tools.is-inside {
-  left: auto;
-  right: 0;
-}
-
-.msg.is-mine .msg-tools.is-inside {
-  left: 0;
-  right: auto;
 }
 
 .msg-tool-emoji {
@@ -1850,8 +1836,6 @@
 
 /* 那条气泡（复制出来的一份）：稍微浮起来，太长时截短、下面淡出 */
 .msg-focus-bubble.msg {
-  /* .msg 平时按聊天列宽排（container-type），这一份要按气泡自己的宽度 */
-  container-type: normal;
   display: block;
   margin: 0;
   overflow: hidden;
@@ -2428,11 +2412,13 @@
   background: transparent;
 }
 
+/* 几张图排几列（最多 3 列，--cols 由 Attachments 给），格子只和图片一样宽：
+   以前固定 380px 宽排 3 列，两张图时空出一列也算进气泡，表情栏就离图片很远 */
 .attachment-images {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 4px;
-  width: min(380px, 70vw);
+  width: min(calc(var(--cols, 3) * 124px - 4px), 380px, 70vw);
 }
 
 .attachment-images.is-single {
