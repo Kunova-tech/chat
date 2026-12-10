@@ -7,6 +7,8 @@ interface Props {
   side: 'left' | 'bottom'
   /** 读屏软件念的名字 */
   label: string
+  /** 再加的 class（相册面板要自己的高度） */
+  className?: string
   children: ReactNode
 }
 
@@ -14,7 +16,7 @@ interface Props {
  * 手机上的弹出层。和 ui/Dialog.tsx 一样用原生 <dialog>：自带焦点限制、Esc 关闭，关闭后焦点回到打开它的按钮。
  * 点背景也关
  */
-export function Sheet({ open, onClose, side, label, children }: Props) {
+export function Sheet({ open, onClose, side, label, className, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export function Sheet({ open, onClose, side, label, children }: Props) {
   return (
     <dialog
       ref={ref}
-      className={`sheet sheet-${side}`}
+      className={`sheet sheet-${side}${className ? ` ${className}` : ''}`}
       aria-label={label}
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose()

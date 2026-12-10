@@ -50,6 +50,10 @@ adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
   冷启动开发版就会问要不要更新；测完删掉这个目录（不要提交）。
 - 拍照、录像（输入框的相机按钮 →「拍照 / 录像」）用系统相机，外壳先在相册 `DCIM/Chat` 建好文件再让相机写进去（`camera/CaptureChromeClient.java`）。
   模拟器的相机能用但画面是假的；录像要在真手机上试：录完看相册的 Chat 文件夹里有没有原视频，取消时不留空文件。
+- 相册面板（输入框的「+」，`gallery/MediaGallery.java`，网页 `frontend/src/chat/GalleryPanel.tsx`）：外壳从 MediaStore 读照片和视频，
+  缩略图和原文件都以 base64 交给网页（原文件按 512 KB 一段读，和分享进来的文件一样）。第一次打开要照片权限：13 起是「照片和视频」，
+  14 起可以「只允许选定的照片」（面板上有「选更多」再选），12 和以前是读存储。拒绝两次后系统不再弹窗，面板上的按钮改成去系统设置。
+  模拟器里先用相机拍几张或 `adb push` 几张图到 `/sdcard/Pictures` 再测（Git Bash 先 `export MSYS_NO_PATHCONV=1`）。
 - 返回键：外壳把它交给网页（`backButton` 事件），网页没在听时（还没加载好、连不上服务器的页面）WebView 后退，退不了放到后台。
   网页这边先关菜单、再关弹窗、再回上一级（`frontend/src/native/useAndroidBack.ts`），到「聊天」首页放到后台。
 
