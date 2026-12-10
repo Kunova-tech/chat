@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useAdminTeams } from '../api/teams'
+import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TeamDialog } from './TeamDialog'
@@ -28,7 +29,7 @@ export function TeamsTab() {
       {teams.data?.length === 0 && <p className="empty">{t('admin.teams.empty')}</p>}
 
       {teams.data && teams.data.length > 0 && (
-        <table className="rows admin-table teams-table">
+        <table className="rows admin-table teams-table employees-table">
           <thead>
             <tr>
               <th scope="col">{t('admin.teams.name')}</th>
@@ -45,9 +46,12 @@ export function TeamsTab() {
               return (
                 <tr key={team.id}>
                   <td data-label={t('admin.teams.name')}>
-                    <span className="admin-name name-wrap" id={nameId}>
-                      {team.name}
-                    </span>
+                    <div className="admin-person">
+                      <Avatar name={team.name} seed={team.id} size={30} src={team.iconUrl ?? undefined} />
+                      <span className="admin-name name-wrap" id={nameId}>
+                        {team.name}
+                      </span>
+                    </div>
                   </td>
                   <td data-label={t('admin.teams.members')}>{team.memberCount}</td>
                   <td data-label={t('admin.teams.leaders')} className={team.leaders.length ? undefined : 'muted'}>
