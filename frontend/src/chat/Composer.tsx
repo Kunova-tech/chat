@@ -40,6 +40,7 @@ import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
+import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
@@ -93,9 +94,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const fileChips = files.filter((f) => !isInlineImage(f.type))
   // 图片位置和图片张数对不上时（拖进来的图、截图加在最后）按张数补齐：少的加在最后，多的去掉。编辑消息时框里的图是那条消息的
   const text = editingMsg ? typed : alignMarks(typed, inlineDrafts.length)
-  const replyTo = useReplyDraft((s) => s.byConversation[c.id])
+  const savedReply = useReplyDraft((s) => s.byConversation[c.id])
+  // 记下的是点「回复」那一刻的样子（刷新后从本机读回来的也是）：那条消息后来改了就显示新的，删了就不再回复它
+  const liveReply = useMessageStore((s) =>
+    savedReply ? s.byConversation[c.id]?.messages.find((m) => m.id === savedReply.id) : undefined,
+  )
+  const replyDeleted = liveReply !== undefined && liveReply.deletedAt !== null
+  const replyTo = replyDeleted ? undefined : (liveReply ?? savedReply)
   const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
   const setReply = useReplyDraft((s) => s.set)
+  // 回复的那条被删了：草稿里也去掉（存在本机的那份也跟着清）
+  useEffect(() => {
+    if (replyDeleted) setReply(c.id, undefined)
+  }, [replyDeleted, c.id, setReply])
   const [caret, setCaret] = useState(() => text.length)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
