@@ -142,10 +142,21 @@
  * 多出最上面一行放这个按钮（网页版有顶栏的页和顶栏同一行，按钮压在顶栏左边），列表和内容在下面一行，从窗口最左边开始
  */
 .app.rail-collapsed {
+  /* 绝对定位的按钮按这里算位置 */
+  position: relative;
   grid-template-columns: 320px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  /* 最上面一行给按钮：桌面版竖栏顶上留 6px（6 + 44），网页版 14px（14 + 44）；网页版有顶栏的页这一行就是顶栏 */
+  grid-template-rows: 50px minmax(0, 1fr);
   /* 列表（和日历的小月历）不贴着窗口左边 */
   padding-left: 10px;
+}
+
+.app.rail-collapsed.no-topbar {
+  grid-template-rows: 58px minmax(0, 1fr);
+}
+
+.app.rail-collapsed.has-topbar {
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .app.rail-collapsed.app-no-team {
@@ -156,15 +167,24 @@
   grid-row: 2;
 }
 
+/*
+ * 按钮钉在和展开时一模一样的位置（离左边 8px，离顶上和竖栏一样），点了不跳；不占格子，不撑高第一行。
+ * 顶栏是 z-index 30（搜索下拉要盖住页面），按钮压在它上面才点得到
+ */
 .app.rail-collapsed > .rail {
-  grid-row: 1;
-  grid-column: 1;
-  /* 顶栏是 z-index 30（搜索下拉要盖住页面），按钮和它同一格，要压在它上面才点得到 */
-  position: relative;
+  position: absolute;
+  /* 不放进格子：放进格子的话位置从那一格算，不是从整个外框算 */
+  grid-row: auto;
+  grid-column: auto;
+  top: 0;
+  left: 0;
   z-index: 31;
-  justify-self: start;
-  align-self: center;
-  padding: 6px 8px;
+  padding: 6px 8px 0;
+}
+
+.app.rail-collapsed.has-topbar > .rail,
+.app.rail-collapsed.no-topbar > .rail {
+  padding-top: 14px;
 }
 
 .app.rail-collapsed > .rail .rail-toggle {
