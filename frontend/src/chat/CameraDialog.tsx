@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { SwitchCameraIcon } from '../ui/icons'
+import { CameraIcon, CloseIcon, LockIcon, PlayIcon, RepeatIcon, SendIcon, SwitchCameraIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
+import { pickVideoType } from './videoFormat'
 import { formatClock } from './voice'
 import { isIOS } from '../lib/ios'
 
@@ -26,18 +26,6 @@ function cameraSupport(): 'ok' | 'insecure' | 'unsupported' {
   if (window.isSecureContext === false) return 'insecure'
   if (!navigator.mediaDevices?.getUserMedia) return 'unsupported'
   return 'ok'
-}
-
-/**
- * 浏览器能录的视频格式：先 webm（Chrome、Edge、安卓、Firefox）。Edge 说能录 mp4，录出来却只有声音没有画面（实测），
- * 所以 mp4 排在后面，只有不会录 webm 的 Safari / iPhone 用它（Safari 录的 mp4 是好的）。
- * webm 里没有时长，播放时由 fixInfiniteDuration 补上
- */
-function pickVideoType(): string {
-  if (typeof MediaRecorder === 'undefined') return ''
-  const wanted = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/webm;codecs=vp9,opus',
-    'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4']
-  return wanted.find((type) => MediaRecorder.isTypeSupported?.(type)) ?? ''
 }
 
 /** 文件名带上拍的时间：photo-20261208-153012.jpg */
@@ -94,8 +82,9 @@ const LOCK_PX = 70
 
 /**
  * 拍照 / 录视频，像 WhatsApp 只有一个快门：点一下拍照，按住录像、松手停；按住时往上滑锁定，松手也接着录，再点一下停。
- * 键盘上空格、回车也一样（按一下拍照，按住录像）。拍好、录好先看一眼：「重拍」或「用这张 / 用这段」，
- * 用了就交给 onUse，放进输入框的附件里（和选的文件一样上传，可以再打字一起发）。
+ * 键盘上空格、回车也一样（按一下拍照，按住录像）。拍好、录好整屏看一眼：「重拍 / 重录」或「发送」，
+ * 发送就交给 onUse（输入框把它当附件传好马上发出去，框里打了的字一起发）。
+ * 样子像手机相机：画面铺满（手机上整屏，电脑上一个大的深色窗口），关闭、计时、快门、切换摄像头都浮在画面上。
  * 摄像头一打开就连麦克风一起开（没给麦克风也能拍照，录的视频没声音），并马上预热视频编码器，按住时就能录。
  * 弹窗放在输入框的 <form> 里，所以里面的按钮都写 type="button"，不然一点就把消息发出去了。
  * photoOnly：只拍照（旧版安卓 App 里 WebView 录的视频是黑的、关掉就没了，录视频让人先用手机相机录好再从曲别针选），不要麦克风。
@@ -359,6 +348,8 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
     : t(photoOnly ? 'chat.cameraHintPhotoOnly' : 'chat.cameraHint')
   const shutterLabel = recording ? t('chat.cameraStop') : t(photoOnly ? 'chat.cameraTakePhoto' : 'chat.cameraShutter')
   const isShutterKey = (key: string) => key === ' ' || key === 'Enter'
+  // 快门外圈：平时是一整圈白的，录像时是进度，2 分钟走满一圈
+  const progress = recording ? Math.min(1, elapsed / MAX_VIDEO_MS) : 1
 
   return (
     <Dialog
@@ -366,111 +357,186 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
       title={t(photoOnly ? 'chat.cameraTakePhoto' : 'chat.camera')}
       onClose={close}
       className="camera-dialog"
-      actions={
-        taken ? (
-          <>
-            <Button type="button" variant="quiet" onClick={retake}>
-              {takenVideo ? t('chat.cameraRerecord') : t('chat.cameraRetake')}
-            </Button>
-            <Button type="button" onClick={use}>{takenVideo ? t('chat.cameraUseVideo') : t('chat.cameraUsePhoto')}</Button>
-          </>
-        ) : (
-          <Button type="button" variant="quiet" onClick={close}>
-            {t('common.cancel')}
-          </Button>
-        )
-      }
+      // 打开时焦点放在弹窗本身：不然落在左上的关闭钮上，一打开就带一圈焦点框
+      initialFocus="dialog"
     >
-      <div className="camera-stage">
+      <div className={`camera-stage${taken ? ' is-review' : ''}`}>
         {taken ? (
           takenVideo ? (
-            <video
-              src={taken.url}
-              controls
-              playsInline
-              aria-label={t('chat.cameraPreview')}
-              onLoadedMetadata={(e) => fixInfiniteDuration(e.currentTarget)}
-            />
+            <ReviewVideo url={taken.url} />
           ) : (
-            <img src={taken.url} alt={t('chat.cameraPreview')} />
+            <img className="camera-media" src={taken.url} alt={t('chat.cameraPreview')} />
           )
         ) : shownProblem ? (
-          <p className="camera-problem" role="alert">
-            {t(`chat.cameraProblem.${shownProblem === 'denied' && isIOS() ? 'deniedIos' : shownProblem}`)}
+          <div className="camera-problem" role="alert">
+            <CameraIcon aria-hidden="true" />
+            <p>{t(`chat.cameraProblem.${shownProblem === 'denied' && isIOS() ? 'deniedIos' : shownProblem}`)}</p>
             {(shownProblem === 'empty' || shownProblem === 'failed') && (
-              <Button type="button" variant="quiet" onClick={retry}>{t('chat.cameraRetry')}</Button>
+              <button type="button" className="camera-glass camera-pill" onClick={retry}>{t('chat.cameraRetry')}</button>
             )}
-          </p>
+          </div>
         ) : (
           <video
             ref={live}
-            className={facing === 'user' ? 'is-mirrored' : undefined}
+            className={`camera-media${facing === 'user' ? ' is-mirrored' : ''}`}
             muted
             playsInline
             autoPlay
             aria-label={t('chat.cameraViewfinder')}
           />
         )}
-        {recording && (
-          <span className="camera-timer" role="status">
-            <span className="voice-recording-dot" aria-hidden="true" />
-            {formatClock(elapsed)} / {formatClock(MAX_VIDEO_MS)}
-            {locked && <span className="camera-locked">{t('chat.cameraLocked')}</span>}
-          </span>
-        )}
-      </div>
-      {!taken && (
-        <>
-          <div className="camera-controls">
-            <span className="camera-side">{noMic && !shownProblem && <small>{t('chat.cameraNoMic')}</small>}</span>
-            <button
-              type="button"
-              className={`camera-shutter${recording ? ' is-recording' : ''}${locked ? ' is-locked' : ''}`}
-              disabled={!ready || shownProblem !== null}
-              aria-label={shutterLabel}
-              title={shutterLabel}
-              onContextMenu={(e) => e.preventDefault()}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return
-                e.preventDefault()
-                e.currentTarget.setPointerCapture?.(e.pointerId)
-                press(e.clientY ?? 0)
-              }}
-              onPointerMove={(e) => move(e.clientY ?? 0)}
-              onPointerUp={release}
-              onPointerCancel={cancelPress}
-              onKeyDown={(e) => {
-                if (!isShutterKey(e.key)) return
-                e.preventDefault()
-                if (!e.repeat) press(0)
-              }}
-              onKeyUp={(e) => {
-                if (!isShutterKey(e.key)) return
-                e.preventDefault()
-                release()
-              }}
-            >
-              <span aria-hidden="true" />
+
+        {/* 上面一排：左上关闭；录像时正中是红点计时，没有麦克风时是一个小提示 */}
+        <div className="camera-top">
+          <button type="button" className="camera-glass camera-round" aria-label={t('common.close')} title={t('common.close')}
+            onClick={close}>
+            <CloseIcon />
+          </button>
+          {recording ? (
+            <span className="camera-timer camera-glass" role="status">
+              <span className="voice-recording-dot" aria-hidden="true" />
+              {formatClock(elapsed)} / {formatClock(MAX_VIDEO_MS)}
+              {locked && <span className="camera-locked"><LockIcon aria-hidden="true" />{t('chat.cameraLocked')}</span>}
+            </span>
+          ) : noMic && !shownProblem && !taken ? (
+            <span className="camera-glass camera-badge">{t('chat.cameraNoMic')}</span>
+          ) : null}
+          <span className="camera-round" aria-hidden="true" />
+        </div>
+
+        {taken ? (
+          // 拍好、录好：左边重拍 / 重录，右边直接发送
+          <div className="camera-bottom camera-review-bar">
+            <button type="button" className="camera-glass camera-pill" onClick={retake}>
+              <RepeatIcon aria-hidden="true" />
+              {takenVideo ? t('chat.cameraRerecord') : t('chat.cameraRetake')}
             </button>
-            {cameras > 1 ? (
+            <button type="button" className="camera-send" onClick={use}>
+              {t('chat.cameraSend')}
+              <SendIcon aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div className="camera-bottom">
+            {recording && !locked && (
+              <span className="camera-lock-cue" aria-hidden="true"><LockIcon /></span>
+            )}
+            <div className="camera-controls">
+              <span className="camera-round" aria-hidden="true" />
               <button
                 type="button"
-                className="icon-button camera-switch"
-                disabled={recording}
-                aria-label={t('chat.cameraSwitch')}
-                title={t('chat.cameraSwitch')}
-                onClick={switchCamera}
+                className={`camera-shutter${recording ? ' is-recording' : ''}${locked ? ' is-locked' : ''}`}
+                disabled={!ready || shownProblem !== null}
+                aria-label={shutterLabel}
+                title={shutterLabel}
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  e.preventDefault()
+                  e.currentTarget.setPointerCapture?.(e.pointerId)
+                  press(e.clientY ?? 0)
+                }}
+                onPointerMove={(e) => move(e.clientY ?? 0)}
+                onPointerUp={release}
+                onPointerCancel={cancelPress}
+                onKeyDown={(e) => {
+                  if (!isShutterKey(e.key)) return
+                  e.preventDefault()
+                  if (!e.repeat) press(0)
+                }}
+                onKeyUp={(e) => {
+                  if (!isShutterKey(e.key)) return
+                  e.preventDefault()
+                  release()
+                }}
               >
-                <SwitchCameraIcon />
+                <svg className="camera-ring" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle cx="50" cy="50" r="46" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} />
+                </svg>
+                <span aria-hidden="true" />
               </button>
-            ) : (
-              // 占住右边的位置，快门留在正中间
-              <span className="camera-switch" aria-hidden="true" />
-            )}
+              {cameras > 1 ? (
+                <button
+                  type="button"
+                  className="camera-glass camera-round"
+                  disabled={recording}
+                  aria-label={t('chat.cameraSwitch')}
+                  title={t('chat.cameraSwitch')}
+                  onClick={switchCamera}
+                >
+                  <SwitchCameraIcon />
+                </button>
+              ) : (
+                // 占住右边的位置，快门留在正中间
+                <span className="camera-round" aria-hidden="true" />
+              )}
+            </div>
+            {!shownProblem && <p className="camera-hint">{hint}</p>}
           </div>
-          {!shownProblem && <p className="camera-hint">{hint}</p>}
-        </>
-      )}
+        )}
+      </div>
     </Dialog>
+  )
+}
+
+/**
+ * 录好的视频：自己画的播放键和进度条（不用浏览器自带的那条，iPhone 上又小又挡画面）。
+ * 点画面播放 / 暂停；#t=0.1 让 iPhone 不点播放也先画出第一帧（不然一片黑），和消息里的视频一样
+ */
+function ReviewVideo({ url }: { url: string }) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [time, setTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const toggle = () => {
+    const v = ref.current
+    if (!v) return
+    if (v.paused) void v.play().catch(() => undefined)
+    else v.pause()
+  }
+  const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
+  return (
+    <>
+      <video
+        ref={ref}
+        className="camera-media"
+        src={`${url}#t=0.1`}
+        playsInline
+        preload="auto"
+        aria-label={t('chat.cameraPreview')}
+        onClick={toggle}
+        onLoadedMetadata={(e) => {
+          fixInfiniteDuration(e.currentTarget)
+          setDuration(known(e.currentTarget.duration))
+        }}
+        onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      {!playing && (
+        <button type="button" className="camera-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={toggle}>
+          <PlayIcon />
+        </button>
+      )}
+      <div className="camera-scrub">
+        <input
+          type="range"
+          min={0}
+          max={duration || 1}
+          step={0.01}
+          value={Math.min(time, duration || 1)}
+          aria-label={t('chat.cameraPosition')}
+          style={{ '--played': `${duration ? (Math.min(time, duration) / duration) * 100 : 0}%` } as CSSProperties}
+          onChange={(e) => {
+            const v = ref.current
+            if (v) v.currentTime = Number(e.target.value)
+          }}
+        />
+        <span>{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+      </div>
+    </>
   )
 }

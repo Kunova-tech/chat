@@ -977,8 +977,9 @@ export const en: Messages = {
     cameraRetake: 'Retake',
     cameraRetry: 'Try again',
     cameraRerecord: 'Record again',
-    cameraUsePhoto: 'Use photo',
-    cameraUseVideo: 'Use video',
+    cameraSend: 'Send',
+    cameraPlay: 'Play',
+    cameraPosition: 'Playback position',
     cameraProblem: {
       insecure: 'The camera isn’t available on this address: browsers only allow it on https or localhost.',
       unsupported: 'This browser can’t take photos or record video. Try a recent Chrome, Edge or Safari.',
@@ -1001,6 +1002,7 @@ export const en: Messages = {
     download: 'Download',
     openImage: 'View {{name}}',
     imageViewer: 'Image',
+    imageCount: 'Image {{n}} of {{total}}',
     filesCount: '{{count}} files',
     notifications: 'Notification settings',
     notify: { all: 'All messages', mentions: 'Only @mentions', none: 'Off' },
@@ -1031,6 +1033,7 @@ export const en: Messages = {
   snip: {
     take: 'Screenshot',
     takeTitle: 'Screenshot (Ctrl+Alt+A)',
+    takeTitleMac: 'Screenshot (⌃⌥A)',
     screenshotTitle: 'Screenshot',
     filePrefix: 'screenshot',
     attach: 'Add to message',
@@ -1040,6 +1043,8 @@ export const en: Messages = {
     notice: {
       insecure: "The browser doesn't allow screen capture on a local network address. Press Win+Shift+S, then Ctrl+V in the message box. Click the pencil on the image to mark it up.",
       failed: "Couldn't capture the screen. Try again, or press Win+Shift+S and paste with Ctrl+V.",
+      insecureMac: "The browser doesn't allow screen capture on a local network address. Press Control+Shift+Command+4, then Command+V in the message box. Click the pencil on the image to mark it up.",
+      failedMac: "Couldn't capture the screen. Try again, or press Control+Shift+Command+4 and paste with Command+V.",
       copied: 'Screenshot copied. You can paste it anywhere.',
       downloaded: 'Screenshot saved to your Downloads folder.',
     },

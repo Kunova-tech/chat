@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useBackClose } from '../native/backStack'
 import { CheckIcon, ChevronDownIcon } from './icons'
+import { popupFrame } from './popupFrame'
 
 export interface SelectOption<T extends string> {
   value: T
@@ -48,13 +49,17 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
   const enabled = (i: number) => !options[i]?.disabledReason
 
   const place = () => {
-    const rect = button.current?.getBoundingClientRect()
-    if (!rect) return
+    const field = button.current
+    const rect = field?.getBoundingClientRect()
+    if (!field || !rect) return
+    // 在毛玻璃弹窗里 fixed 按弹窗算：坐标从弹窗左上角算，能放的地方只到弹窗的边
+    const frame = popupFrame(field)
     const height = list.current?.offsetHeight ?? 0
-    const below = window.innerHeight - rect.bottom
-    const up = below < height + GAP + 8 && rect.top > below
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8))
-    setStyle(up ? { left, bottom: window.innerHeight - rect.top + GAP } : { left, top: rect.bottom + GAP })
+    const below = frame.bottom - rect.bottom
+    const up = below < height + GAP + 8 && rect.top - frame.top > below
+    const left = Math.max(frame.left + 8, Math.min(rect.left, frame.right - MENU_WIDTH - 8)) - frame.origin.x
+    const top = (up ? rect.top - GAP - height : rect.bottom + GAP) - frame.origin.y
+    setStyle({ left, top })
   }
 
   // 打开时先量好位置再显示，避免闪一下

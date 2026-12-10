@@ -1,0 +1,176 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { Attachment } from '../api/types'
+import i18n from '../i18n'
+import { AttachmentList } from './Attachments'
+import { ImageGallery, clampPan, dragOffset, shouldDismiss, swipeTarget } from './imageGallery'
+
+const photo = (id: string): Attachment => ({
+  id, fileName: `${id}.jpg`, mimeType: 'image/jpeg', size: 10, width: 100, height: 80, image: true, thumbnail: false,
+})
+const a = photo('a')
+const b = photo('b')
+const c = photo('c')
+
+describe('swipe rules', () => {
+  const base = { width: 400, hasPrev: true, hasNext: true }
+
+  it('turns the page when dragged far enough or flicked', () => {
+    expect(swipeTarget({ ...base, dx: -150, vx: 0 })).toBe(1)
+    expect(swipeTarget({ ...base, dx: 150, vx: 0 })).toBe(-1)
+    // 拖得不远，但甩得快
+    expect(swipeTarget({ ...base, dx: -40, vx: -0.8 })).toBe(1)
+    // 拖得不远也没甩：回到原位
+    expect(swipeTarget({ ...base, dx: -60, vx: -0.1 })).toBe(0)
+    // 往左拖了一段又往回甩：回到原位
+    expect(swipeTarget({ ...base, dx: -60, vx: 0.8 })).toBe(0)
+    // 手抖一下不算甩
+    expect(swipeTarget({ ...base, dx: -10, vx: -2 })).toBe(0)
+  })
+
+  it('bounces back at either end', () => {
+    expect(swipeTarget({ ...base, hasNext: false, dx: -300, vx: -1 })).toBe(0)
+    expect(swipeTarget({ ...base, hasPrev: false, dx: 300, vx: 1 })).toBe(0)
+    expect(swipeTarget({ width: 400, hasPrev: false, hasNext: false, dx: 300, vx: 1 })).toBe(0)
+  })
+
+  it('drags freely towards a neighbour and stiffly past the end', () => {
+    expect(dragOffset(-120, 400, true, true)).toBe(-120)
+    const stiff = dragOffset(-120, 400, true, false)
+    expect(stiff).toBeLessThan(0)
+    expect(stiff).toBeGreaterThan(-120)
+    // 再怎么拖也不超过宽度的 35%
+    expect(Math.abs(dragOffset(-5000, 400, true, false))).toBeLessThan(140)
+    expect(dragOffset(120, 400, false, true)).toBeLessThan(120)
+  })
+
+  it('closes when pulled far or flung up or down', () => {
+    expect(shouldDismiss(200, 0)).toBe(true)
+    expect(shouldDismiss(-200, 0)).toBe(true)
+    expect(shouldDismiss(50, 0.9)).toBe(true)
+    expect(shouldDismiss(50, 0.1)).toBe(false)
+    expect(shouldDismiss(50, -0.9)).toBe(false)
+  })
+
+  it('keeps a zoomed picture on screen', () => {
+    // 400 宽的图放大 2 倍是 800，在 400 宽的屏幕里左右各能拖 200
+    expect(clampPan(500, 2, 400, 400)).toBe(200)
+    expect(clampPan(-500, 2, 400, 400)).toBe(-200)
+    expect(clampPan(50, 2, 400, 400)).toBe(50)
+    // 放大了还没屏幕宽：不能左右拖
+    expect(clampPan(50, 1.2, 200, 400)).toBe(0)
+  })
+})
+
+/** 两条消息：第一条有 a、b 两张图，第二条有 c；消息列表给出整个会话的图 */
+function renderConversation() {
+  return render(
+    <ImageGallery value={[a, b, c]}>
+      <AttachmentList attachments={[a, b]} />
+      <AttachmentList attachments={[c]} />
+    </ImageGallery>,
+  )
+}
+
+const counter = () => screen.getByRole('status')
+const stage = () => screen.getByTestId('viewer-stage')
+
+function drag(from: [number, number], to: [number, number], id = 1) {
+  fireEvent.pointerDown(stage(), { pointerId: id, clientX: from[0], clientY: from[1], button: 0, pointerType: 'touch' })
+  fireEvent.pointerMove(stage(), { pointerId: id, clientX: (from[0] + to[0]) / 2, clientY: (from[1] + to[1]) / 2, pointerType: 'touch' })
+  fireEvent.pointerMove(stage(), { pointerId: id, clientX: to[0], clientY: to[1], pointerType: 'touch' })
+  fireEvent.pointerUp(stage(), { pointerId: id, clientX: to[0], clientY: to[1], pointerType: 'touch' })
+}
+
+describe('image viewer', () => {
+  beforeEach(() => {
+    i18n.changeLanguage('en')
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+  })
+
+  it('pages through every picture in the conversation, not just one message', async () => {
+    renderConversation()
+    fireEvent.click(screen.getByRole('button', { name: 'View c.jpg' }))
+    expect(counter()).toHaveTextContent('3 / 3')
+    expect(counter()).toHaveAccessibleName('Image 3 of 3')
+    expect(screen.getByRole('img', { name: 'c.jpg' })).toBeInTheDocument()
+    // 最后一张：没有「下一张」，右键也不会绕回第一张
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(counter()).toHaveTextContent('3 / 3')
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowLeft' })
+    await waitFor(() => expect(counter()).toHaveTextContent('2 / 3'))
+    expect(screen.getByRole('img', { name: 'b.jpg' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    await waitFor(() => expect(counter()).toHaveTextContent('1 / 3'))
+    expect(screen.queryByRole('button', { name: 'Previous' })).not.toBeInTheDocument()
+  })
+
+  it('swipes left for the next picture and right for the previous one', async () => {
+    renderConversation()
+    fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
+    drag([300, 200], [100, 205])
+    await waitFor(() => expect(counter()).toHaveTextContent('2 / 3'))
+    drag([100, 200], [320, 195])
+    await waitFor(() => expect(counter()).toHaveTextContent('1 / 3'))
+    // 第一张再往右拖：回弹，还是第一张
+    drag([100, 200], [320, 200])
+    await new Promise((r) => setTimeout(r, 300))
+    expect(counter()).toHaveTextContent('1 / 3')
+    // 拖动后浏览器补的 click 不会把看图关掉
+    fireEvent.click(stage())
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('a two-finger pinch zooms instead of turning the page', async () => {
+    renderConversation()
+    fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
+    const s = stage()
+    fireEvent.pointerDown(s, { pointerId: 1, clientX: 200, clientY: 200, pointerType: 'touch' })
+    fireEvent.pointerMove(s, { pointerId: 1, clientX: 180, clientY: 200, pointerType: 'touch' })
+    fireEvent.pointerDown(s, { pointerId: 2, clientX: 260, clientY: 200, pointerType: 'touch' })
+    fireEvent.pointerMove(s, { pointerId: 1, clientX: 60, clientY: 200, pointerType: 'touch' })
+    fireEvent.pointerMove(s, { pointerId: 2, clientX: 360, clientY: 200, pointerType: 'touch' })
+    expect(screen.getByRole('img', { name: 'a.jpg' }).style.transform).toContain('scale(')
+    fireEvent.pointerUp(s, { pointerId: 1, clientX: 60, clientY: 200, pointerType: 'touch' })
+    fireEvent.pointerUp(s, { pointerId: 2, clientX: 360, clientY: 200, pointerType: 'touch' })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(counter()).toHaveTextContent('1 / 3')
+    // 放大后单指拖动是看细节，不翻页
+    drag([300, 200], [100, 200])
+    await new Promise((r) => setTimeout(r, 300))
+    expect(counter()).toHaveTextContent('1 / 3')
+  })
+
+  it('pulling the picture down closes the viewer', async () => {
+    renderConversation()
+    fireEvent.click(screen.getByRole('button', { name: 'View b.jpg' }))
+    drag([200, 200], [205, 420])
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('a single picture has no counter and does not move', async () => {
+    render(<AttachmentList attachments={[a]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+    drag([300, 200], [100, 200])
+    await act(() => new Promise((r) => setTimeout(r, 300)))
+    expect(screen.getByRole('img', { name: 'a.jpg' })).toBeInTheDocument()
+  })
+
+  it('outside a message list it pages within the one message', () => {
+    render(
+      <>
+        <AttachmentList attachments={[a, b]} />
+        <AttachmentList attachments={[c]} />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'View b.jpg' }))
+    expect(counter()).toHaveTextContent('2 / 2')
+  })
+})

@@ -244,7 +244,13 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
                         {e.email}
                       </span>
                     </td>
-                    <td className="employee-dept">{deptOf(e) && <span className="member-dept-tag">{deptOf(e)}</span>}</td>
+                    <td className="employee-dept">
+                      {deptOf(e) && (
+                        <span className="member-dept-tag" title={deptOf(e)}>
+                          {deptOf(e)}
+                        </span>
+                      )}
+                    </td>
                     <td className="employee-state">
                       {/* 状态小胶囊就是「启用」开关：停用要先问，启用马上生效；自己不能停用自己，超级管理员也不能在这里停用 */}
                       <label
