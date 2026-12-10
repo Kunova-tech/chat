@@ -1777,12 +1777,20 @@
   overflow: visible;
 }
 
-.app-mobile :is(.employees-table, .teams-table, .platform-table) td,
-.app-mobile .employees-table tbody tr:hover td {
+.app-mobile :is(.employees-table, .teams-table, .platform-table) td {
   padding: 0;
   width: auto;
   border: 0;
   background: none;
+}
+
+/* 鼠标移上去只换卡片底色，别的都不动（电脑表格是一格一格涂色） */
+.app-mobile :is(.employees-table, .teams-table) tbody tr:hover td {
+  background: none;
+}
+
+.app-mobile :is(.employees-table, .teams-table) > tbody > tr:hover {
+  background: var(--hover);
 }
 
 .app-mobile :is(.employees-table, .teams-table, .platform-table) td[data-label]:not(:first-child)::before {
@@ -1878,6 +1886,8 @@
   grid-column: 1 / 5;
   grid-row: 1;
   min-width: 0;
+  /* 电脑窄屏的旧规则给名字右边留了 88px 放「管理」，卡片里 ⋯ 有自己的一格，不用留 */
+  padding: 0;
 }
 
 .app-mobile .employees-table .admin-person {
