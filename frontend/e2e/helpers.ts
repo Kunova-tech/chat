@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, request as playwrightRequest, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { expect, request as playwrightRequest, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test'
 
 const MAILPIT = process.env.MAILPIT ?? 'http://localhost:8025'
 /** 接口地址：和页面同一个地址（Vite 转发 /api 给后端） */
@@ -76,6 +76,23 @@ export async function devAdmin() {
   const admin = await apiDevice()
   await admin.login(DEV_ADMIN, devAdminPassword())
   return admin
+}
+
+/** kunzz 里要有这个中文名的部门（部门只能从「部门」页的列表里选，空库上先建一个） */
+export async function ensureDepartment(nameZh: string) {
+  const admin = await devAdmin()
+  try {
+    const list = await admin.get<{ nameZh: string | null }[]>('/api/admin/departments')
+    if (!list.some((d) => d.nameZh === nameZh)) await admin.post('/api/admin/departments', { nameZh, nameEn: null })
+  } finally {
+    await admin.dispose()
+  }
+}
+
+/** 部门框只能选不能打：点开列表，点那一项 */
+export async function pickDepartment(scope: Locator, name: string) {
+  await scope.getByLabel('部门').click()
+  await scope.page().getByRole('option', { name, exact: true }).click()
 }
 
 /** 用邮件里的临时密码登录，换成 PASSWORD；还没同意当前隐私说明的顺便同意。返回他的用户 id */

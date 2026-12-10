@@ -107,3 +107,41 @@ test('people in two companies cannot see each other', async ({ request, browser 
   await k.context.close()
   await boss.context.close()
 })
+
+test('super admin adds a second admin on the company page, then removes them; the last admin cannot be removed', async ({
+  browser,
+  request,
+}) => {
+  const company = await platformCreatesCompany(request)
+  const top = await newDevice(browser)
+  await signInThroughUi(top.page, DEV_ADMIN, devAdminPassword())
+  await top.page.getByRole('link', { name: '公司', exact: true }).click()
+  // 点公司进这家公司自己的页面
+  await top.page.getByRole('link', { name: company.name }).click()
+  await expect(top.page).toHaveURL(new RegExp(`/platform/c/${company.companyId}$`))
+
+  // 只有一个管理员：他那一行没有「⋯」，取消不了
+  const firstAdmin = `${company.name} 管理员`
+  await expect(top.page.getByRole('button', { name: `${firstAdmin} 的更多操作` })).toHaveCount(0)
+
+  // 加第二个管理员
+  const secondName = `第二管理员 ${Date.now()}`
+  const secondEmail = uniqueEmail('e2e-admin2')
+  await top.page.getByRole('button', { name: '添加管理员' }).click()
+  const add = top.page.getByRole('dialog', { name: `给「${company.name}」添加管理员` })
+  await add.getByLabel('显示名称').fill(secondName)
+  await add.getByLabel('邮箱').fill(secondEmail)
+  await add.getByRole('button', { name: '添加', exact: true }).click()
+  await expect(top.page.getByText(`已添加 ${secondName}，临时密码发到 ${secondEmail}`)).toBeVisible()
+
+  // 两个管理员了：「⋯ → 取消管理员」，先问一次，确认后他不在名单里
+  await top.page.getByRole('button', { name: `${secondName} 的更多操作` }).click()
+  await top.page.getByRole('menuitem', { name: '取消管理员' }).click()
+  const ask = top.page.getByRole('dialog', { name: `取消 ${secondName} 的管理员？` })
+  await ask.getByRole('button', { name: '取消管理员' }).click()
+  await expect(top.page.getByText(`${secondName} 已经不是管理员了`)).toBeVisible()
+  await expect(top.page.getByRole('button', { name: `${secondName} 的更多操作` })).toHaveCount(0)
+  await expect(top.page.getByText(secondEmail)).toHaveCount(0)
+
+  await top.context.close()
+})

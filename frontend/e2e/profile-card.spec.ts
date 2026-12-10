@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { DEV_ADMIN, devAdminPassword, newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+import { DEV_ADMIN, devAdminPassword, ensureDepartment, newDevice, newEmployee, pickDepartment, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 资料卡一页看全：管理员在「员工」里给乙填部门；乙在个人资料里填电话；甲打开和乙的私聊、点标题，看到部门和电话。
 
@@ -14,6 +14,7 @@ const shot = async (page: Page, name: string) => {
 
 test('profile card: admin sets the department, employee sets phone, colleague sees all', async ({ browser, request }) => {
   const stamp = Date.now()
+  await ensureDepartment('财务部')
   const nameA = `甲 ${stamp}`
   const nameB = `乙 ${stamp}`
   const userA = await newEmployee(request, nameA)
@@ -27,7 +28,7 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   const row = admin.page.locator('tr', { hasText: userB.email })
   await row.getByRole('button', { name: '管理' }).click()
   const edit = admin.page.getByRole('dialog', { name: nameB })
-  await edit.getByLabel('部门').fill('财务部')
+  await pickDepartment(edit, '财务部')
   await expect(edit.getByLabel('职位')).toHaveCount(0)
   await shot(admin.page, 'profile-admin-edit')
   await edit.getByRole('button', { name: '保存' }).click()

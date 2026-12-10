@@ -25,7 +25,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、settings、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  设置 `/settings/profile`、`/settings/notifications`、`/settings/appearance`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点竖栏最下面的「设置」或顶栏右上角头像进来，中间一栏是目录 `settings/SettingsSidebar.tsx`：个人资料、通知（带免打扰）、外观（主题、语言、字号，`settings/AppearanceSettings.tsx`）、管理后台（只有管理员）、关于（版本和下载 Windows 版），最下面退出登录；竖栏顺序 聊天、团队、日历、动态，「新聊天」是聊天列表标题旁的笔；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
+  设置 `/settings/profile`、`/settings/notifications`、`/settings/appearance`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点竖栏最下面自己的头像进来，中间一栏是目录 `settings/SettingsSidebar.tsx`：个人资料、通知（带免打扰）、外观（主题、语言、字号，`settings/AppearanceSettings.tsx`）、关于（版本和下载 Windows 版）；退出登录只在竖栏最下面（头像上面），设置里不再放第二个；竖栏顺序 聊天、团队、日历、动态，管理员多「管理」（`/admin`，分页员工、部门、团队），超级管理员再多「公司」，两个都是单独的页、不在设置里；顶栏只有中间的搜索框（Ctrl K，网页版没有标志，桌面版标题栏保留标志）；「新聊天」是聊天列表标题旁的笔；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
@@ -93,7 +93,7 @@ cd mobile; npm run android:test                                  # 安卓外壳�
 - 公司和账号（ADR-0025 多家公司，取代 ADR-0018 的「只有一家公司」）：同一个库按 `company_id` 隔开，邮箱加密码登录，一个邮箱只属于一家公司（全局唯一），没有公司 ID 和用户名。
   别的模块找人只经过 `UserDirectory` 带「谁在看」的方法（`colleagueIds`、`colleaguesAmong`、`searchColleagues`、`sameCompany`），新代码按人查东西也要这样，别家公司的 id 一律 404。
   两种管理员：公司管理员（接口角色值还叫 `superadmin`，界面「管理员」，`/admin` 只管自己公司）；超级管理员（`users.platform_admin`、`Me.platformAdmin`，界面「超级管理员」），
-  在「公司」页 `/platform`（`api/platform`、`frontend/src/platform/`，接口 `/api/platform/**` 由 `PlatformGate` 挡着）开公司、停用 / 恢复公司（停用了的能永久删除，各模块听 `UserEvents.CompanyDeleting` 删自己的数据）、给各家公司加管理员，看不到员工和聊天。
+  在「公司」页 `/platform`（每家公司一页 `/platform/c/:companyId`：管理员名单、加管理员、取消管理员、重发临时密码、停用和永久删除）（`api/platform`、`frontend/src/platform/`，接口 `/api/platform/**` 由 `PlatformGate` 挡着）开公司、停用 / 恢复公司（停用了的能永久删除，各模块听 `UserEvents.CompanyDeleting` 删自己的数据）、给各家公司加管理员，看不到员工和聊天。
   新人不能自己申请（ADR-0024，`/join` 跳登录页）：管理员在员工页添加（显示名称、邮箱、电话、部门），邮件里是临时密码（72 小时），
   用它登录的会话被 `PasswordChangeGate` 挡着，先在 `/change-password` 换成自己的密码（`POST /api/me/password/initial`）。新公司的管理员也这样进来。
   设密码链接（72 小时、只能用一次，打开不算用掉，提交才算）只给没有密码的老账号和第一个管理员。开发邮件进 Mailpit，

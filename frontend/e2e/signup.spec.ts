@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { DEV_ADMIN, PASSWORD, devAdminPassword, newDevice, signInThroughUi, tempPasswordFromMail, uniqueEmail } from './helpers'
+import { DEV_ADMIN, PASSWORD, devAdminPassword, ensureDepartment, newDevice, pickDepartment, signInThroughUi, tempPasswordFromMail, uniqueEmail } from './helpers'
 
 test('admin adds an employee, who signs in with the temporary password and chooses their own', async ({ browser, request }) => {
   const name = `新同事 ${Date.now()}`
   const email = uniqueEmail('e2e')
+  await ensureDepartment('财务部')
 
   // 管理员：点左边栏的「管理」进管理后台，一打开就是「员工」，点「添加员工」填显示名称、邮箱、电话、部门
   const admin = await newDevice(browser)
@@ -16,7 +17,7 @@ test('admin adds an employee, who signs in with the temporary password and choos
   await dialog.getByLabel('显示名称').fill(name)
   await dialog.getByLabel('邮箱').fill(email)
   await dialog.getByLabel('电话').fill('012-345 6789')
-  await dialog.getByLabel('部门').fill('财务部')
+  await pickDepartment(dialog, '财务部')
   await dialog.getByRole('button', { name: '添加', exact: true }).click()
   await expect(admin.page.getByText(`已添加 ${name}，临时密码发到 ${email}`)).toBeVisible()
 
