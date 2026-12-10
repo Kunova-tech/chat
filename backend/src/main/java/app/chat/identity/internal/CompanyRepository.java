@@ -113,6 +113,10 @@ class CompanyRepository {
         return id;
     }
 
+    void delete(UUID id) {
+        jdbc.sql("DELETE FROM companies WHERE id = :id").param("id", id).update();
+    }
+
     /** 停用时记下时间（已经停用的不改时间），恢复时清空。 */
     void setDisabled(UUID id, boolean disabled) {
         jdbc.sql("""

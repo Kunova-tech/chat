@@ -152,6 +152,38 @@ class UserRepository {
     }
 
     /** 这家公司里有没有能用的超级管理员（有的话不能停用这家公司）。 */
+    /** 公司里有没有超级管理员（不管能不能用；已删除的不算）。有的话这家公司不能永久删除。 */
+    boolean hasPlatformAdmin(UUID companyId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM users
+                                WHERE company_id = :company AND platform_admin AND status <> 'deleted')
+                """)
+            .param("company", companyId)
+            .query(Boolean.class)
+            .single();
+    }
+
+    /** 公司的所有账号（任何状态，包括已删除的），永久删除公司用。 */
+    List<UUID> allIdsOf(UUID companyId) {
+        return jdbc.sql("SELECT id FROM users WHERE company_id = :company")
+            .param("company", companyId)
+            .query(UUID.class)
+            .list();
+    }
+
+    /** 公司里所有人的头像文件 key（没有头像的不算）。 */
+    List<String> avatarKeysOf(UUID companyId) {
+        return jdbc.sql("SELECT avatar_key FROM users WHERE company_id = :company AND avatar_key IS NOT NULL")
+            .param("company", companyId)
+            .query(String.class)
+            .list();
+    }
+
+    /** 删掉公司的所有账号。登录凭证、团队成员、提醒、通知设置这些跟着级联删掉。 */
+    int deleteAllOf(UUID companyId) {
+        return jdbc.sql("DELETE FROM users WHERE company_id = :company").param("company", companyId).update();
+    }
+
     boolean hasActivePlatformAdmin(UUID companyId) {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM users

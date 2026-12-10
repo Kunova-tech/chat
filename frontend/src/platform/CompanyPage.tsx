@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
-import { disableCompany, enableCompany, useCompanies, usePlatformAction } from '../api/platform'
+import { Link, useNavigate, useParams } from 'react-router'
+import { deleteCompany, disableCompany, enableCompany, useCompanies, usePlatformAction, type PlatformCompany } from '../api/platform'
 import { formatDateTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { TextField } from '../ui/Field'
 import { ArrowLeftIcon } from '../ui/icons'
 import { CompanyAdminsPanel, type Notice } from './CompanyAdminsPanel'
 import { CompanyLogo } from './CompanyLogo'
@@ -14,7 +15,7 @@ import '../styles/platform.css'
 
 /**
  * 一家公司的页面（/platform/c/:companyId，超级管理员）：上面公司名、状态和三个数字，
- * 中间是它的管理员（人多时能搜），最下面停用或恢复这家公司。看不到员工名单和聊天
+ * 中间是它的管理员（人多时能搜），最下面停用或恢复这家公司；停用了的还能永久删除。看不到员工名单和聊天
  */
 export function CompanyPage() {
   const { t, i18n } = useTranslation()
@@ -97,19 +98,23 @@ export function CompanyPage() {
 
       {/* 自己所在的公司不能停用（停了自己也进不来了），服务器也会拒绝 */}
       {company.disabled ? (
-        <section className="manage-card" aria-labelledby="company-state-title">
-          <div className="manage-row">
-            <div className="manage-row-text">
-              <h2 id="company-state-title" className="manage-card-title">
-                {t('platform.enableTitle')}
-              </h2>
-              <p className="manage-card-hint">{t('platform.enableBody')}</p>
+        <>
+          <section className="manage-card" aria-labelledby="company-state-title">
+            <div className="manage-row">
+              <div className="manage-row-text">
+                <h2 id="company-state-title" className="manage-card-title">
+                  {t('platform.enableTitle')}
+                </h2>
+                <p className="manage-card-hint">{t('platform.enableBody')}</p>
+              </div>
+              <Button busy={act.isPending} onClick={enable}>
+                {t('platform.enable')}
+              </Button>
             </div>
-            <Button busy={act.isPending} onClick={enable}>
-              {t('platform.enable')}
-            </Button>
-          </div>
-        </section>
+          </section>
+          {/* 只有停用了的公司能永久删除（服务器也要求先停用）；自己所在的公司本来就停用不了 */}
+          {!company.own && <DeleteCompanyCard company={company} />}
+        </>
       ) : (
         !company.own && (
           <section className="manage-card manage-danger" aria-labelledby="company-state-title">
@@ -155,5 +160,81 @@ export function CompanyPage() {
         <ErrorNotice error={act.error} />
       </Dialog>
     </div>
+  )
+}
+
+/** 永久删除：红边卡片；确认框里要打一遍公司名才能删，删完回到所有公司并说一声 */
+function DeleteCompanyCard({ company }: { company: PlatformCompany }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const remove = usePlatformAction(() => deleteCompany(company.id))
+  const matches = typed.trim() === company.name.trim()
+
+  function close() {
+    setOpen(false)
+    setTyped('')
+  }
+
+  return (
+    <>
+      <section className="manage-card manage-danger" aria-labelledby="company-delete-title">
+        <div className="manage-row">
+          <div className="manage-row-text">
+            <h2 id="company-delete-title" className="manage-card-title manage-danger-title">
+              {t('platform.deleteTitle')}
+            </h2>
+            <p className="manage-card-hint">{t('platform.deleteBody')}</p>
+          </div>
+          <Button
+            variant="quiet"
+            className="danger-outline"
+            onClick={() => {
+              remove.reset()
+              setOpen(true)
+            }}
+          >
+            {t('platform.deleteOpen')}
+          </Button>
+        </div>
+      </section>
+
+      <Dialog
+        open={open}
+        title={t('platform.deleteAsk', { name: company.name })}
+        onClose={close}
+        actions={
+          <>
+            <Button variant="quiet" onClick={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!matches}
+              busy={remove.isPending}
+              onClick={() =>
+                remove.mutate(undefined, {
+                  onSuccess: () => navigate('/platform', { replace: true, state: { deleted: company.name } }),
+                })
+              }
+            >
+              {t('platform.deleteConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{t('platform.deleteWarn', { employees: company.employeeCount })}</p>
+        <TextField
+          label={t('platform.deleteType')}
+          hint={company.name}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <ErrorNotice error={remove.error} />
+      </Dialog>
+    </>
   )
 }

@@ -2,6 +2,7 @@ package app.chat.team.internal;
 
 import app.chat.identity.AdminAuditLog;
 import app.chat.identity.UserDirectory;
+import app.chat.identity.UserEvents.CompanyDeleting;
 import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
@@ -197,6 +198,20 @@ class TeamService {
         teams.removeMember(teamId, targetId);
         audit.recordTeamAction(actorId, teamId, targetId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, targetId));
+    }
+
+    /**
+     * 超级管理员永久删除一家公司：它的每个团队都像管理员删团队那样删掉（先发 TeamDeleted，会话模块收拾频道推送，
+     * 文件模块记下频道里的文件），团队图标事务提交后删。不记团队操作记录：记录跟着公司一起删了
+     */
+    @EventListener
+    void on(CompanyDeleting event) {
+        for (var team : teams.findAll(event.companyId())) {
+            teams.lock(team.id());
+            events.publishEvent(new TeamDeleted(team.id(), teams.memberIds(team.id())));
+            teams.delete(team.id());
+            deleteIconAfterCommit(team.id());
+        }
     }
 
     /** 管理员删除了这个员工：移出他所在的每个团队，和管理员移人一样记操作记录、发 MemberRemoved（频道由会话模块收拾）。 */

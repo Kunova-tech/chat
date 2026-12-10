@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useCompanies } from '../api/platform'
 import { formatDateTime } from '../lib/format'
 import { Button } from '../ui/Button'
@@ -20,7 +20,11 @@ export function PlatformPage() {
   const { t, i18n } = useTranslation()
   const companies = useCompanies()
   const [creating, setCreating] = useState(false)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  // 从公司页删掉一家公司回来：说一声删了哪家
+  const deleted = (useLocation().state as { deleted?: string } | null)?.deleted
+  const [notice, setNotice] = useState<Notice | null>(() =>
+    deleted ? { text: t('platform.deleted', { name: deleted }), tone: 'ok' } : null,
+  )
 
   return (
     <div className="page admin-page platform-page">

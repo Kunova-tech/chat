@@ -1,5 +1,6 @@
 package app.chat.identity;
 
+import java.util.List;
 import java.util.UUID;
 
 /** 账号模块发出的事件，别的模块（实时推送）监听。 */
@@ -30,5 +31,14 @@ public final class UserEvents {
      * 之后照常发 AccessRevoked（退出登录、断开连接）。
      */
     public record UserDeleted(UUID userId, UUID actorId) {
+    }
+
+    /**
+     * 超级管理员要永久删除一家（已经停用的）公司（ADR-0025）。在删除的事务里同步发出，这时账号还在库里：
+     * 团队模块删掉这家公司的团队（照常发 TeamDeleted，频道、文件跟着走），会话模块删掉这些人的私聊、小群和贴纸，
+     * 文件模块记下他们上传的文件（事务提交后从磁盘删），通话模块删掉他们的通话记录。
+     * 之后账号模块删掉这些账号和公司本身。userIds 是这家公司所有的账号（包括停用的、已删除的）。
+     */
+    public record CompanyDeleting(UUID companyId, List<UUID> userIds) {
     }
 }

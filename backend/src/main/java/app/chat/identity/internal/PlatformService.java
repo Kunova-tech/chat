@@ -9,11 +9,16 @@ import app.chat.identity.internal.PlatformDtos.Company;
 import app.chat.identity.internal.PlatformDtos.CompanyAdmin;
 import app.chat.identity.internal.PlatformDtos.CreateCompanyRequest;
 import app.chat.identity.internal.PlatformDtos.CreatedCompany;
+import app.chat.identity.UserEvents.CompanyDeleting;
 import app.chat.identity.internal.PlatformDtos.NewAdmin;
 import app.chat.shared.web.ApiException;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 「公司」页（ADR-0025）：超级管理员开公司（同时建第一个管理员）、停用和恢复公司、给公司加管理员、
  * 给还没换过密码的管理员重发临时密码。看不到任何公司的员工和聊天，只看得到公司名字、人数、管理员的名字和邮箱。
- * 公司不能删。每个改动都记进操作记录（admin_actions，company_id 记被操作的那家公司）。
+ * 公司要先停用，才能永久删除（连同里面所有的人、团队、聊天和文件，不能撤销）。每个改动都记进操作记录（admin_actions，company_id 记被操作的那家公司）。
  * 邮件等事务提交以后才发（AdminMail），事务回滚了就不会把一个没开通的账号的临时密码发出去。
  */
 @Service
@@ -31,6 +36,7 @@ class PlatformService {
     /** 自动生成的公司 ID：'c' + 8 位小写字母和数字（界面上不显示，只是表里要有）。 */
     private static final String CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Logger log = LoggerFactory.getLogger(PlatformService.class);
 
     private final AdminAccess access;
     private final CompanyRepository companies;
@@ -41,10 +47,12 @@ class PlatformService {
     private final AdminActions actions;
     private final AdminMail mail;
     private final TransactionTemplate tx;
+    private final AvatarService avatars;
+    private final ApplicationEventPublisher events;
 
     PlatformService(AdminAccess access, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
                     AccessRevoker revoker, AccountEmails emails, AdminActions actions, AdminMail mail,
-                    TransactionTemplate tx) {
+                    TransactionTemplate tx, AvatarService avatars, ApplicationEventPublisher events) {
         this.access = access;
         this.companies = companies;
         this.users = users;
@@ -54,6 +62,8 @@ class PlatformService {
         this.actions = actions;
         this.mail = mail;
         this.tx = tx;
+        this.avatars = avatars;
+        this.events = events;
     }
 
     // ---- 公司 ----
@@ -140,6 +150,47 @@ class PlatformService {
                 actions.record(companyId, actorId, null, "enable_company");
             }
         });
+    }
+
+    /**
+     * 永久删除公司：这家公司所有的账号、团队、频道、私聊、小群、消息、文件、头像、贴纸、日历、操作记录都删掉，不能撤销。
+     * 要先停用：还能用的公司 409 company_not_disabled。自己所在的公司 409 cannot_delete_own_company；
+     * 公司里有超级管理员（停用的也算）409 company_has_platform_admin。
+     * 别的模块在同一个事务里收到 CompanyDeleting 删自己的数据；还有删不掉的（别家公司的数据引用了它，正常不会有）
+     * 整个回滚，409 company_delete_blocked。磁盘上的文件事务提交后才删。
+     */
+    void deleteCompany(UUID actorId, UUID companyId) {
+        var actor = access.requirePlatformAdmin(actorId);
+        if (actor.companyId().equals(companyId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_delete_own_company",
+                "You cannot delete the company your own account belongs to");
+        }
+        int removed;
+        try {
+            removed = tx.execute(status -> {
+                var company = lockCompany(companyId);
+                if (company.disabledAt() == null) {
+                    throw new ApiException(HttpStatus.CONFLICT, "company_not_disabled", "Disable the company first");
+                }
+                if (users.hasPlatformAdmin(companyId)) {
+                    throw new ApiException(HttpStatus.CONFLICT, "company_has_platform_admin",
+                        "This company has a super admin; it cannot be deleted");
+                }
+                var userIds = users.allIdsOf(companyId);
+                users.avatarKeysOf(companyId).forEach(avatars::discardFile);
+                // 账号还在的时候通知别的模块：团队、会话、文件、通话各自删掉自己的
+                events.publishEvent(new CompanyDeleting(companyId, userIds));
+                actions.deleteForCompany(companyId, userIds);
+                var count = users.deleteAllOf(companyId);
+                companies.delete(companyId);
+                actions.record(actor.companyId(), actorId, null, "delete_company");
+                return count;
+            });
+        } catch (DataIntegrityViolationException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "company_delete_blocked",
+                "Some data still refers to this company; nothing was deleted");
+        }
+        log.info("platform.company_deleted accounts={}", removed);
     }
 
     // ---- 公司的管理员 ----

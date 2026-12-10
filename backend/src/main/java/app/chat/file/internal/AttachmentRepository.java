@@ -125,6 +125,12 @@ class AttachmentRepository {
             .param("team", teamId));
     }
 
+    /** 删公司前：这些人上传的所有附件的 key（记录会跟着账号级联删掉） */
+    List<String> keysForUploaders(java.util.Collection<UUID> uploaderIds) {
+        return keys(jdbc.sql("SELECT object_key, thumb_key FROM attachments WHERE uploader_id = ANY(:users)")
+            .param("users", uploaderIds.toArray(UUID[]::new)));
+    }
+
     /** 频道删除前：这个频道所有附件的 key（记录会跟着频道级联删掉） */
     List<String> keysForConversation(UUID conversationId) {
         return keys(jdbc.sql("SELECT object_key, thumb_key FROM attachments WHERE conversation_id = :c")

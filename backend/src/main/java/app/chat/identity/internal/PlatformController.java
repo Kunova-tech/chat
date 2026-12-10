@@ -61,6 +61,13 @@ class PlatformController {
         platform.enableCompany(user.id(), companyId(id));
     }
 
+    /** 永久删除（要先停用），不能撤销 */
+    @DeleteMapping("/api/platform/companies/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        platform.deleteCompany(user.id(), companyId(id));
+    }
+
     @GetMapping("/api/platform/companies/{id}/admins")
     List<CompanyAdmin> admins(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
         return platform.admins(user.id(), companyId(id));

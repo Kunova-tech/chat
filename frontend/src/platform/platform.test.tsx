@@ -83,6 +83,7 @@ function backend(opts: Backend = {}) {
       }
     }
     if (url.endsWith('/send-temp-password') && method === 'POST') return { status: 200, body: { mailSent: true } }
+    if (url.match(/^\/api\/platform\/companies\/[^/]+$/) && method === 'DELETE') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
 }
@@ -161,6 +162,32 @@ describe('companies page', () => {
 
   })
 
+  it('only a disabled company can be deleted, after typing its name', async () => {
+    const { fetchMock, router } = renderAt(
+      '/platform/c/c2',
+      backend({ companies: [company({ id: 'c2', name: 'Gone Ltd', disabled: true, employeeCount: 12 })] }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '永久删除' }))
+    const dialog = (await screen.findByText('永久删除「Gone Ltd」？')).closest('dialog')!
+    expect(within(dialog).getByText(/12 个账号/)).toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', { name: '永久删除', hidden: true })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('输入公司名称确认'), { target: { value: 'Gone' } })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('输入公司名称确认'), { target: { value: ' Gone Ltd ' } })
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+    await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c2', 'DELETE')).toHaveLength(1))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'))
+    expect(await screen.findByText('已删除「Gone Ltd」')).toBeInTheDocument()
+  })
+
+  it('an active company has no delete', async () => {
+    renderAt('/platform/c/c1', backend({ companies: [company()] }))
+    await screen.findByRole('button', { name: '停用' })
+    expect(screen.queryByRole('button', { name: '永久删除' })).not.toBeInTheDocument()
+  })
+
   it('a disabled company can be enabled from its page', async () => {
     const { fetchMock } = renderAt('/platform/c/c2', backend({ companies: [company({ id: 'c2', name: 'Gone Ltd', disabled: true })] }))
     expect(await screen.findByText('这家公司已停用')).toBeInTheDocument()
@@ -180,7 +207,7 @@ describe('companies page', () => {
     fireEvent.click(await screen.findByRole('button', { name: '停用' }))
     const dialog = (await screen.findByText('停用「Acme」？')).closest('dialog')!
     fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
-    expect(await within(dialog).findByText('这家公司里有超级管理员，不能停用。')).toBeInTheDocument()
+    expect(await within(dialog).findByText('这家公司里有超级管理员，不能停用也不能删除。')).toBeInTheDocument()
   })
 
   it('opens a company with its first admin', async () => {

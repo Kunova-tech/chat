@@ -12,7 +12,7 @@ import org.springframework.stereotype.Repository;
  * grant_superadmin、revoke_superadmin、delete_avatar、add_employee、change_email；以前还有 resend_password（重发临时密码）、assign_username（补用户名）
  * 和以前平台后台的 edit_email，老记录里还在；
  * 「公司」页（超级管理员，ADR-0025，company_id 记被操作的公司）：create_company、disable_company、enable_company、
- * add_company_admin、send_temp_password；
+ * add_company_admin、send_temp_password；永久删除公司时那家的记录都删了，所以 delete_company 记在超级管理员自己的公司下；
  * 启动时建第一个管理员（AdminBootstrap，操作人记他自己）：bootstrap_platform_admin（名字是以前留下的）、bootstrap_reissue、
  * bootstrap_mail_sent（设密码链接发出去了）。
  * 团队管理（JdbcAdminAuditLog 写，team_id 列记团队）：team_create、team_rename、team_delete、team_add_member、
@@ -37,6 +37,17 @@ class AdminActions {
             .param("actor", actorId)
             .param("target", targetUserId)
             .param("action", action)
+            .update();
+    }
+
+    /** 永久删除公司：这家公司的记录，和这些人做过、被做过的记录（不然账号删不掉）。 */
+    void deleteForCompany(UUID companyId, Collection<UUID> userIds) {
+        jdbc.sql("""
+                DELETE FROM admin_actions
+                WHERE company_id = :company OR actor_id = ANY(:users) OR target_user_id = ANY(:users)
+                """)
+            .param("company", companyId)
+            .param("users", userIds.toArray(UUID[]::new))
             .update();
     }
 

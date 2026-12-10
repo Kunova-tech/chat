@@ -324,6 +324,10 @@ class AttachmentService implements MessageAttachments {
         return attachments.keysForTeam(teamId);
     }
 
+    List<String> keysForUploaders(java.util.Collection<UUID> uploaderIds) {
+        return attachments.keysForUploaders(uploaderIds);
+    }
+
     List<String> keysForConversation(UUID conversationId) {
         return attachments.keysForConversation(conversationId);
     }

@@ -774,6 +774,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/platform/companies/{companyId}:
+    parameters: [{ $ref: "#/components/parameters/CompanyId" }]
+    delete:
+      tags: [platform]
+      summary: 永久删除公司（要先停用），不能撤销
+      description: |
+        这家公司所有的账号（任何状态）、团队、频道、私聊、小群、消息、文件、头像、贴纸、日历、通话记录和操作记录都删掉，
+        磁盘上的文件在事务提交后删。别家公司的数据不动。超级管理员的这次操作记在他自己的公司下（delete_company）。
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "409":
+          description: |
+            company_not_disabled：还能用的公司要先停用；
+            cannot_delete_own_company：不能删除自己所在的公司；
+            company_has_platform_admin：这家公司里有超级管理员（停用的也算）；
+            company_delete_blocked：还有别的数据引用这家公司，整个回滚，什么都没删（正常不会发生）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/platform/companies/{companyId}/disable:
     parameters: [{ $ref: "#/components/parameters/CompanyId" }]
     post:

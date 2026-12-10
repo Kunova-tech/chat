@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, post } from './client'
+import { api, del, post } from './client'
 import { isStale, type MailResult } from './admin'
 
 /** 「公司」页的一家公司：只有名字和人数，看不到员工和聊天 */
@@ -72,6 +72,9 @@ export const createCompany = (body: CreateCompanyBody) => post<CreatedCompany>('
 export const disableCompany = (id: string) => post<void>(companyPath(id, '/disable'))
 
 export const enableCompany = (id: string) => post<void>(companyPath(id, '/enable'))
+
+/** 永久删除公司（要先停用）：里面所有的人、团队、聊天、文件都删掉，不能撤销 */
+export const deleteCompany = (id: string) => del(companyPath(id))
 
 /** 给公司再加一个管理员（新账号，发临时密码） */
 export const addCompanyAdmin = (companyId: string, body: AddAdminBody) =>
