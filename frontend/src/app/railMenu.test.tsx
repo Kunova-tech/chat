@@ -145,19 +145,19 @@ describe('rail avatar', () => {
   })
 })
 
-describe('rail sidebar toggle', () => {
-  // 竖栏最上面的按钮收起 / 展开中间一栏，记在本机；竖栏上的应用只有图标，名字在悬停提示和读屏里
-  it('collapsesAndExpandsTheMiddleColumnAndRemembersIt', async () => {
+describe('rail collapse', () => {
+  // 左上角的按钮收起 / 展开最左边的竖栏（和 Teams 一样），聊天列表留着；记在本机
+  it('collapsesTheRailButKeepsTheChatList', async () => {
     renderAt('/chat', backend())
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    expect(await screen.findByRole('complementary', { name: '聊天' })).toBeInTheDocument()
-    const chats = within(rail).getByRole('link', { name: '聊天' })
-    expect(chats.textContent).toBe('')
+    expect(within(rail).getByRole('link', { name: '聊天' }).textContent).toBe('')
     fireEvent.click(within(rail).getByRole('button', { name: '收起侧栏' }))
-    expect(screen.queryByRole('complementary', { name: '聊天' })).not.toBeInTheDocument()
-    expect(localStorage.getItem('chat.sidebarCollapsed')).toBe('1')
-    fireEvent.click(within(rail).getByRole('button', { name: '展开侧栏' }))
+    expect(within(rail).queryByRole('link', { name: '聊天' })).not.toBeInTheDocument()
+    expect(within(rail).queryByRole('link', { name: '设置' })).not.toBeInTheDocument()
     expect(screen.getByRole('complementary', { name: '聊天' })).toBeInTheDocument()
-    expect(localStorage.getItem('chat.sidebarCollapsed')).toBe('0')
+    expect(localStorage.getItem('chat.railCollapsed')).toBe('1')
+    fireEvent.click(within(rail).getByRole('button', { name: '展开侧栏' }))
+    expect(within(rail).getByRole('link', { name: '聊天' })).toBeInTheDocument()
+    expect(localStorage.getItem('chat.railCollapsed')).toBe('0')
   })
 })

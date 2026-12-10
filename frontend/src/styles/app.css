@@ -132,14 +132,51 @@
   outline-offset: 2px;
 }
 
-/* 收起侧栏按钮和下面的应用隔开一点 */
-.rail-toggle,
-.rail-toggle-space {
+/* 收起竖栏的按钮和下面的应用隔开一点 */
+.rail-toggle {
   margin-bottom: 4px;
 }
 
-.rail-toggle-space {
-  cursor: default;
+/*
+ * 竖栏收起来（和 Teams 一样）：图标那一列不要了，左上角只剩收起按钮。
+ * 多出最上面一行放这个按钮（网页版有顶栏的页和顶栏同一行，按钮压在顶栏左边），列表和内容在下面一行，从窗口最左边开始
+ */
+.app.rail-collapsed {
+  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  /* 列表（和日历的小月历）不贴着窗口左边 */
+  padding-left: 10px;
+}
+
+.app.rail-collapsed.app-no-team {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.rail-collapsed > * {
+  grid-row: 2;
+}
+
+.app.rail-collapsed > .rail {
+  grid-row: 1;
+  grid-column: 1;
+  /* 顶栏是 z-index 30（搜索下拉要盖住页面），按钮和它同一格，要压在它上面才点得到 */
+  position: relative;
+  z-index: 31;
+  justify-self: start;
+  align-self: center;
+  padding: 6px 8px;
+}
+
+.app.rail-collapsed > .rail .rail-toggle {
+  margin-bottom: 0;
+}
+
+/* 顶栏铺满整行，左边让出按钮的位置；左右留一样多，搜索框还在正中间 */
+.app.rail-collapsed > .titlebar {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  padding-left: calc(18px + var(--rail-w));
+  padding-right: calc(18px + var(--rail-w));
 }
 
 .rail-tile:hover {
@@ -869,9 +906,8 @@
     display: none;
   }
 
-  /* 中间一栏本来就不显示，收起按钮没用，只留位置 */
-  .rail-toggle {
-    visibility: hidden;
+  .app.rail-collapsed {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .col-email,
