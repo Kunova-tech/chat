@@ -15,7 +15,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
   - identity：账号、公司和超级管理员的「公司」页（ADR-0025）、管理后台（添加员工、临时密码；「部门」页，表 `departments`、`users.department_id`，中英文名按界面语言显示，ADR-0026，`users.department` 文字列不用了）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
-  - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；search：只读 SQL 搜索；
+  - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；「文件」页（`/files`，所有会话里发过的文件，`FileCenterController`，收藏表 `file_stars`，前端在 `frontend/src/files/`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
     calendar：日历事件、邀请回复、提醒（ADR-0023），每人的时区和工作时间、资料卡上的空闲忙碌（`AvailabilityService`，表 `calendar_settings`）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
     activity：「动态」通知中心，只听事件记条目（`MessagePosted`、`ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined`、`ConversationRead`），
@@ -25,7 +25,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     prod 配置拒绝开发用的 `devkey` / `secret`。部署见 `docs/runbook.md`「通话（LiveKit）」，配置 `deploy/livekit.yaml`。
 - 数据库只能加新的 Flyway 脚本：`backend/src/main/resources/db/migration/V<n>__*.sql`，不改旧脚本。
 - 前端：`frontend/src/` 按功能分（auth、teams、chat、calendar、profile、settings、search、notifications、desktop、admin），接口在 `api/`，文字在 `i18n/zh.ts` 和 `en.ts`（两份都要加），
-  设置 `/settings/profile`、`/settings/notifications`、`/settings/appearance`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点竖栏最下面自己的头像进来，中间一栏是目录 `settings/SettingsSidebar.tsx`：个人资料、通知（带免打扰）、外观（主题、语言、字号，`settings/AppearanceSettings.tsx`）、关于（版本和下载 Windows 版）；退出登录只在竖栏最下面（头像上面），设置里不再放第二个；竖栏顺序 聊天、团队、日历、动态，管理员多「管理」（`/admin`，分页员工、部门、团队），超级管理员再多「公司」，两个都是单独的页、不在设置里；顶栏只有中间的搜索框（Ctrl K，网页版没有标志；左上角是收起竖栏的按钮，网页版在竖栏最上面，桌面版在标题栏里替换了标志，状态在 `app/railCollapse.ts`）；「新聊天」是聊天列表标题旁的笔；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
+  设置 `/settings/profile`、`/settings/notifications`、`/settings/appearance`、`/settings/about`（`settings/SettingsPage.tsx`，电脑上点竖栏最下面自己的头像进来，中间一栏是目录 `settings/SettingsSidebar.tsx`：个人资料、通知（带免打扰）、外观（主题、语言、字号，`settings/AppearanceSettings.tsx`）、关于（版本和下载 Windows 版）；退出登录只在竖栏最下面（头像上面），设置里不再放第二个；竖栏顺序 聊天、团队、日历、动态、文件，管理员多「管理」（`/admin`，分页员工、部门、团队），超级管理员再多「公司」，两个都是单独的页、不在设置里；顶栏只有中间的搜索框（Ctrl K，网页版没有标志；左上角是收起竖栏的按钮，网页版在竖栏最上面，桌面版在标题栏里替换了标志，状态在 `app/railCollapse.ts`）；「新聊天」是聊天列表标题旁的笔；版本号打包时由 `vite.config.ts` 写进 `lib/version.ts`，部署经构建参数 `APP_COMMIT` 传提交号），
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。

@@ -27,6 +27,8 @@ export function mobileScreen(pathname: string): MobileScreen {
   if (/^\/t\/[^/]+\/manage/.test(pathname)) return { kind: 'sub', titleKey: 'teams.manage', back: '/teams' }
   if (/^\/t\/[^/]+\/members/.test(pathname)) return { kind: 'sub', titleKey: 'teams.nav.members', back: '/teams' }
   if (pathname.startsWith('/share')) return { kind: 'sub', titleKey: 'share.title', back: '/chat' }
+  // 「文件」从「更多」进来
+  if (pathname.startsWith('/files')) return { kind: 'sub', titleKey: 'files.title', back: '/more' }
   if (pathname.startsWith('/admin')) return { kind: 'sub', titleKey: 'admin.title', back: '/more' }
   // 一家公司的页面返回所有公司
   if (pathname.startsWith('/platform/c/')) return { kind: 'sub', titleKey: 'platform.title', back: '/platform' }

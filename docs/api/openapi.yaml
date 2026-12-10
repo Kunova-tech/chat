@@ -2103,6 +2103,121 @@ paths:
                         excerpt: { type: string, description: 那条消息的开头（最多 100 个字） }
         "404": { description: conversation_not_found }
 
+  /api/files:
+    get:
+      tags: [files]
+      summary: |
+        「文件」页：我所在的所有聊天和频道里发过的文件，新的在前（按消息发出的时间）。看得到哪些和会话的「文件」分页一样：
+        不含语音消息、撤回了的、自己只对自己删掉的、清空聊天记录之前的；不在的会话里的一个也查不到。
+        翻页：cursor 填上一页的 nextCursor
+      parameters:
+        - name: scope
+          in: query
+          description: all 全部（默认）；received 别人发的；mine 我发的；starred 我收藏的
+          schema: { type: string, enum: [all, received, mine, starred] }
+        - name: type
+          in: query
+          description: |
+            按类型：documents（Word、文本）、spreadsheets（Excel、CSV）、presentations（PowerPoint）、pdf、
+            media（图片和视频）、other（别的）。不给是全部
+          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, media, other] }
+        - { name: q, in: query, description: 文件名或发送人的名字里有这几个字（不分大小写，最多 100 个字）, schema: { type: string } }
+        - { name: sender, in: query, description: 只要这个人发的, schema: { type: string, format: uuid } }
+        - { name: conversation, in: query, description: 只要这个聊天或频道里的, schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: 一页文件
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files]
+                properties:
+                  nextCursor: { type: [string, "null"], description: 下一页从哪里开始；null 是没有更多了 }
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, fileName, mimeType, size, image, thumbnail, messageId, seq, senderId, conversationId,
+                                 conversationType, starred, createdAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        fileName: { type: string }
+                        mimeType: { type: string }
+                        size: { type: integer, format: int64 }
+                        width: { type: [integer, "null"] }
+                        height: { type: [integer, "null"] }
+                        image: { type: boolean }
+                        thumbnail: { type: boolean }
+                        messageId: { type: string, format: uuid }
+                        seq: { type: integer, format: int64, description: 所在消息的号，点了跳到那条消息 }
+                        senderId: { type: string, format: uuid }
+                        senderName: { type: [string, "null"], description: 发送人现在的显示名称 }
+                        conversationId: { type: string, format: uuid }
+                        conversationType: { type: string, enum: [channel, group, dm] }
+                        teamId: { type: [string, "null"], format: uuid, description: 频道所在的团队；聊天为 null }
+                        starred: { type: boolean, description: 我收藏了没有 }
+                        createdAt: { type: string, format: date-time, description: 消息发出的时间 }
+        "400": { description: validation_failed（scope、type、cursor 不认识，或 q 太长） }
+
+  /api/files/overview:
+    get:
+      tags: [files]
+      summary: |
+        「文件」页左边栏：收到的、我发的、收藏各几个；给我发过文件的人（发得多的在前，不算自己）；
+        有文件的聊天和频道（文件多的在前）。两个列表各最多 50 个。看得到哪些和 GET /api/files 一样
+      responses:
+        "200":
+          description: 数字和分组
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received, mine, starred, senders, conversations]
+                properties:
+                  received: { type: integer, format: int64 }
+                  mine: { type: integer, format: int64 }
+                  starred: { type: integer, format: int64 }
+                  senders:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, count, latest]
+                      properties:
+                        userId: { type: string, format: uuid }
+                        displayName: { type: [string, "null"] }
+                        count: { type: integer, format: int64 }
+                        latest: { type: string, format: date-time }
+                  conversations:
+                    type: array
+                    items:
+                      type: object
+                      required: [conversationId, type, count, latest]
+                      properties:
+                        conversationId: { type: string, format: uuid }
+                        type: { type: string, enum: [channel, group, dm] }
+                        teamId: { type: [string, "null"], format: uuid }
+                        count: { type: integer, format: int64 }
+                        latest: { type: string, format: date-time }
+
+  /api/files/{attachmentId}/star:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    put:
+      tags: [files]
+      summary: 收藏一个文件（只有自己看得到）。已经收藏过也回 204
+      responses:
+        "204": { description: 收藏了 }
+        "404": { description: file_not_found（不存在，或者自己看不到这个文件） }
+    delete:
+      tags: [files]
+      summary: 取消收藏。没收藏过也回 204
+      responses:
+        "204": { description: 取消了 }
+
   /api/files/{attachmentId}:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:

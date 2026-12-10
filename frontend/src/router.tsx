@@ -17,6 +17,7 @@ import { LoginPage } from './auth/LoginPage'
 import { PrivacyPage } from './auth/PrivacyPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { SetPasswordPage } from './auth/SetPasswordPage'
+import { FilesPage } from './files/FilesPage'
 import { ManageTeamPage } from './teams/ManageTeamPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
@@ -60,6 +61,16 @@ export const routes: RouteObject[] = [
           // 「团队」应用：手机是底部「团队」标签的页面；电脑上左边栏是团队列表，这里是还没打开频道时的空白
           { path: '/teams', element: <TeamsPage /> },
           { path: '/calendar', element: <CalendarPage /> },
+          // 「文件」：所有聊天和频道里发过的文件（电脑上左栏是 FilesSidebar）
+          { path: '/files', element: <FilesPage view="home" /> },
+          { path: '/files/received', element: <FilesPage view="received" /> },
+          { path: '/files/mine', element: <FilesPage view="mine" /> },
+          { path: '/files/starred', element: <FilesPage view="starred" /> },
+          { path: '/files/media', element: <FilesPage view="media" /> },
+          { path: '/files/people', element: <FilesPage view="people" /> },
+          { path: '/files/people/:userId', element: <FilesPage view="person" /> },
+          { path: '/files/chats', element: <FilesPage view="chats" /> },
+          { path: '/files/chats/:conversationId', element: <FilesPage view="chat" /> },
           { path: '/more', element: <MorePage /> },
           // 设置：点头像进来，三个分页「个人资料｜通知｜关于」（免打扰在通知里）
           { path: '/settings', element: <Navigate to="/settings/profile" replace /> },

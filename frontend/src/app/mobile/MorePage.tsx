@@ -18,6 +18,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   EyeIcon,
+  FolderIcon,
   GlobeIcon,
   TextIcon,
   InfoIcon,
@@ -71,6 +72,15 @@ export function MorePage() {
           </Link>
         </div>
       )}
+
+      {/* 所有聊天和频道里发过的文件 */}
+      <div className="more-card">
+        <Link to="/files" className="me-row">
+          <FolderIcon />
+          {t('files.title')}
+          <ChevronRightIcon className="more-chevron" />
+        </Link>
+      </div>
 
       <Group title={t('mobile.more.settings')}>
         <li>

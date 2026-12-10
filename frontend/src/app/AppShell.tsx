@@ -13,10 +13,11 @@ import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
 import { SettingsSidebar } from '../settings/SettingsSidebar'
+import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, FolderIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
 import { RailMe, RailSignOut, RailToggle } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
@@ -50,6 +51,8 @@ export function AppShell() {
   const inCalendar = useMatch('/calendar') !== null
   // 「设置」只管设置的几页；管理后台、「公司」是单独的页（竖栏上进），不带设置左栏
   const inSettings = useMatch('/settings/*') !== null
+  // 「文件」：所有聊天和频道里发过的文件
+  const inFiles = useMatch('/files/*') !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -92,7 +95,7 @@ export function AppShell() {
     setRailInShell(true)
     return () => setRailInShell(false)
   }, [mobile])
-  const hasSidebar = inActivity || inChats || inTeams || inSettings
+  const hasSidebar = inActivity || inChats || inTeams || inSettings || inFiles
   const webTopBar = !hasDesktopTitleBar && topSearch
   return (
     <>
@@ -113,12 +116,14 @@ export function AppShell() {
             inChats={inChats}
             inTeams={inTeams}
             inCalendar={inCalendar}
+            inFiles={inFiles}
             collapsed={railCollapsed}
           />
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
           {inTeams && <TeamsSidebar />}
           {inSettings && <SettingsSidebar />}
+          {inFiles && <FilesSidebar />}
           <main className="app-main" id="main">
             <UpdateBanner />
             <ConnectionBanner />
@@ -127,7 +132,7 @@ export function AppShell() {
           </main>
           <IncomingCall />
           <span className="visually-hidden" aria-live="polite">
-            {(inActivity ? t('activity.title') : current?.name) ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : '')}
+            {(inActivity ? t('activity.title') : current?.name) ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : inFiles ? t('files.title') : '')}
           </span>
         </div>
       )}
@@ -153,6 +158,7 @@ function Rail({
   inChats,
   inTeams,
   inCalendar,
+  inFiles,
   collapsed,
 }: {
   teams: Team[]
@@ -160,6 +166,7 @@ function Rail({
   inChats: boolean
   inTeams: boolean
   inCalendar: boolean
+  inFiles: boolean
   /** 竖栏收起来了：只画最上面的按钮 */
   collapsed: boolean
 }) {
@@ -179,7 +186,7 @@ function Rail({
     return () => window.removeEventListener(NEW_CHAT_EVENT, onNew)
   }, [])
   // 竖栏上的一列应用
-  // 顺序和改版草图一样：聊天、团队、日历、动态；设置在最下面
+  // 顺序和改版草图一样：聊天、团队、日历、动态、文件；设置在最下面
   const apps: RailApp[] = [
     { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
     // 「团队」：管理员一直有；员工要被加进团队才有
@@ -197,6 +204,7 @@ function Rail({
       : []),
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
+    { key: 'files', to: '/files', label: t('files.title'), icon: <FolderIcon />, current: inFiles, unread: 0 },
     // 管理员：「管理」照旧在竖栏上（改版前就在这里），设置左栏里也能进
     ...(admin ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin, unread: 0 }] : []),
     // 「公司」：只有超级管理员有，放在管理后台下面

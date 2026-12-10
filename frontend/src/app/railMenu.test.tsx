@@ -92,15 +92,15 @@ describe('rail avatar', () => {
     expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1)
   })
 
-  // 管理员最后多一个「管理」（改版前就在竖栏上）
-  it('railOrderIsChatsTeamsCalendarActivityThenAdminForAdmins', async () => {
+  // 动态后面是「文件」；管理员最后多一个「管理」（改版前就在竖栏上）
+  it('railOrderIsChatsTeamsCalendarActivityFilesThenAdminForAdmins', async () => {
     renderAt('/chat', backend(me({ role: 'superadmin' })))
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     await within(rail).findByRole('link', { name: '团队' })
     const names = within(rail)
       .getAllByRole('listitem')
       .map((li) => li.querySelector('a')?.getAttribute('data-tip'))
-    expect(names).toEqual(['聊天', '团队', '日历', '动态', '管理'])
+    expect(names).toEqual(['聊天', '团队', '日历', '动态', '文件', '管理'])
     expect(within(rail).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/admin')
   })
 
@@ -120,7 +120,7 @@ describe('rail avatar', () => {
     const names = within(rail)
       .getAllByRole('listitem')
       .map((li) => li.querySelector('a')?.getAttribute('data-tip'))
-    expect(names.slice(-3)).toEqual(['动态', '管理', '公司'])
+    expect(names.slice(-3)).toEqual(['文件', '管理', '公司'])
     fireEvent.click(within(rail).getByRole('link', { name: '公司' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/platform'))
   })
