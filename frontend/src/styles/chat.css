@@ -1356,10 +1356,6 @@
     gap: 8px;
   }
 
-  .convo-head-icon:has(.avatar) {
-    display: none;
-  }
-
   .convo-actions {
     gap: 2px;
   }

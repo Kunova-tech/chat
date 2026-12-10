@@ -36,7 +36,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, UserPlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, UserPlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog, PeopleDialog } from './dialogs'
@@ -419,15 +419,15 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
             onClick={() => setFilter(key)}
           >
             {t(`mobile.filter.${key}`)}
+            {/* 未读、@我 后面带个数（读屏从按钮名里听不到，用 aria-hidden 免得按钮名变） */}
+            {(key === 'unread' || key === 'mention') && all.filter(CHAT_FILTERS[key]).length > 0 && (
+              <span className="chat-filter-count" aria-hidden="true">
+                {all.filter(CHAT_FILTERS[key]).length}
+              </span>
+            )}
           </button>
         ))}
       </div>
-      {/* 手机上右下角浮着「新聊天」；电脑上它在最左边一栏顶上 */}
-      {mobile && (
-        <button type="button" className="chat-fab" aria-label={t('chats.new')} title={t('chats.new')} onClick={() => setOpen(true)}>
-          <PencilIcon />
-        </button>
-      )}
       <PinnedDnd teamId={null} all={all} pinned={pinned} rest={list} restOrderable={orderable} manual={manual}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy={headingId}>

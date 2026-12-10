@@ -1484,3 +1484,101 @@
   right: 6px;
   margin: 0;
 }
+
+/* ---- 手机标签页的顶部栏（2026-12 改版草图）：左边大标题，右边圆形按钮和头像；聊天页下面一行搜索框 ---- */
+.m-top.is-tab {
+  flex-wrap: wrap;
+  row-gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 8px;
+}
+
+.m-top.is-tab .m-top-title {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.m-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-mobile .m-top-round {
+  min-width: 40px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.m-top.is-tab .m-top-me {
+  width: 40px;
+  height: 40px;
+}
+
+.m-top-search {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--slate);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.m-top-search:hover {
+  text-decoration: none;
+}
+
+.chat-filter-count {
+  margin-left: 5px;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 置顶：圆角方块卡片，一行四个 */
+.app-mobile .chat-home-mobile .convo-pinned > ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  overflow: visible;
+  padding: 2px 0 10px;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-item,
+.app-mobile .chat-home-mobile .convo-pinned .convo-item.is-chat {
+  width: auto;
+  padding: 12px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-item .convo-icon {
+  width: 46px;
+}
+
+.app-mobile .chat-home-mobile .convo-pinned .convo-name {
+  font-weight: 650;
+}
+
+/* 手机输入框左边圆形的「+」（选文件、照片） */
+.app-mobile .composer-plus {
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--mist);
+}
+
+/* 手机竖屏：头部按草图放头像、名字、电话、视频和 ⋯；成员人数按钮收起来（点名字进资料页，频道在 ⋯ 里有「频道成员」） */
+@media (max-width: 480px) {
+  .app-mobile .convo-head .convo-people:not(.convo-topics) {
+    display: none;
+  }
+}

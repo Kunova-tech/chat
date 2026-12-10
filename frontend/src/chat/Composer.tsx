@@ -9,7 +9,7 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, ScissorsIcon, SendIcon, StickerIcon,
+  AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon, SendIcon, StickerIcon,
   TrashIcon, UndoIcon,
 } from '../ui/icons'
 import { stopEdit, useEditDraft } from './editDraft'
@@ -678,13 +678,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         )}
         <button
           type="button"
-          className="composer-attach"
+          className={`composer-attach${mobile ? ' composer-plus' : ''}`}
           hidden={recording || !!editingMsg}
           aria-label={t('chat.attach')}
           title={t('chat.attach')}
           onClick={() => picker.current?.click()}
         >
-          <PaperclipIcon />
+          {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
+          {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
         <button
           type="button"

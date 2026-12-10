@@ -358,12 +358,14 @@ describe('chats tab', () => {
     expect(screen.queryByText('还没有聊天。点「新聊天」找同事聊天。')).not.toBeInTheDocument()
   })
 
-  it('fabOpensNewChat', async () => {
+  // 2026-12 改版草图：「新聊天」是顶部栏右边的笔，不再浮在右下角
+  it('thePenInTheTopBarOpensNewChat', async () => {
     stubViewport(true)
     renderAt('/chat', backend({ chats: threeChats }))
-    const buttons = await screen.findAllByRole('button', { name: '新聊天' })
+    await screen.findByRole('group', { name: '筛选聊天' })
+    const buttons = screen.getAllByRole('button', { name: '新聊天' })
     expect(buttons).toHaveLength(1)
-    expect(buttons[0]).toHaveClass('chat-fab')
+    expect(buttons[0].closest('.m-top')).not.toBeNull()
     fireEvent.click(buttons[0])
     expect(screen.getByLabelText('搜索同事（名字或邮箱）')).toBeInTheDocument()
   })
@@ -372,11 +374,10 @@ describe('chats tab', () => {
     stubViewport(true)
     renderAt('/chat', backend())
     expect(await screen.findByText('还没有聊天，找同事说句话吧。')).toBeInTheDocument()
-    // 没有聊天时没有筛选和浮动按钮，只有页面中间这一个「新聊天」
+    // 没有聊天时没有筛选，页面中间有一个「新聊天」（顶部栏的笔也还在）
     expect(screen.queryByRole('group', { name: '筛选聊天' })).not.toBeInTheDocument()
-    const buttons = screen.getAllByRole('button', { name: '新聊天' })
+    const buttons = screen.getAllByRole('button', { name: '新聊天' }).filter((b) => !b.closest('.m-top'))
     expect(buttons).toHaveLength(1)
-    expect(buttons[0]).not.toHaveClass('chat-fab')
     fireEvent.click(buttons[0])
     expect(screen.getByLabelText('搜索同事（名字或邮箱）')).toBeInTheDocument()
   })

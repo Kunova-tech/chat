@@ -7,7 +7,8 @@ import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
 import { Avatar } from '../../ui/Avatar'
-import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, UsersIcon } from '../../ui/icons'
+import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
+import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, PencilIcon, SearchIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { useRailUnread } from '../useRailUnread'
@@ -17,7 +18,8 @@ import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
 import '../../styles/mobile.css'
 
 /**
- * 手机外框（照 Teams 手机版）：顶部栏（头像、标题、搜索）、中间内容、底部「动态 / 聊天 / 团队 / 日历 / 更多」。
+ * 手机外框：顶部栏（2026-12 改版草图：左边大标题，右边「新聊天」的笔（聊天页）或搜索、我的头像；聊天页标题下面一个搜索框），
+ * 中间内容、底部「动态 / 聊天 / 团队 / 日历 / 更多」。
  * 打开会话时整屏，顶部栏和标签栏都不要；个人资料、成员这些子页面顶部是返回
  */
 export function MobileShell({ teams, current }: { teams: Team[]; current?: Team }) {
@@ -48,9 +50,15 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
   const navigate = useNavigate()
   const { key } = useLocation()
   const ownHeading = screen.kind === 'sub'
+  const chats = screen.kind === 'tab' && screen.tab === 'chats'
+  const meButton = (
+    <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
+      {me && <Avatar name={me.displayName} seed={me.id} size={34} src={me.avatarUrl} />}
+    </button>
+  )
   return (
-    <header className="m-top">
-      {screen.kind === 'sub' ? (
+    <header className={`m-top${screen.kind === 'tab' ? ' is-tab' : ''}`}>
+      {screen.kind === 'sub' && (
         <Link
           to={screen.back}
           className="icon-button m-top-back"
@@ -64,10 +72,6 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
         >
           <ArrowLeftIcon />
         </Link>
-      ) : (
-        <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
-          {me && <Avatar name={me.displayName} seed={me.id} size={32} src={me.avatarUrl} />}
-        </button>
       )}
       {/* 子页面和搜索页自己有 h1（手机上画面里藏起来，标题显示在这里），别的标签页由顶部栏当 h1 */}
       {ownHeading ? (
@@ -78,8 +82,30 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
         <h1 className="m-top-title name-clip">{t(screen.titleKey)}</h1>
       )}
       {screen.kind === 'tab' && (
-        <Link to="/search" className="icon-button" aria-label={t('search.title')}>
-          <SearchIcon />
+        <div className="m-top-actions">
+          {chats ? (
+            // 聊天页：「新聊天」（聊天列表接住这个事件打开选人框）
+            <button
+              type="button"
+              className="icon-button m-top-round"
+              aria-label={t('chats.new')}
+              title={t('chats.new')}
+              onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
+            >
+              <PencilIcon />
+            </button>
+          ) : (
+            <Link to="/search" className="icon-button m-top-round" aria-label={t('search.title')}>
+              <SearchIcon />
+            </Link>
+          )}
+          {meButton}
+        </div>
+      )}
+      {chats && (
+        <Link to="/search" className="m-top-search">
+          <SearchIcon width={16} height={16} aria-hidden="true" />
+          {t('search.placeholder')}
         </Link>
       )}
     </header>
