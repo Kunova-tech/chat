@@ -1679,3 +1679,27 @@
   outline-offset: -2px;
   border-radius: 12px;
 }
+
+/* 「更多」页（2026-12 改版草图）：每行左边的图标放在圆角小方块里，资料卡大一点 */
+.more-card .me-row:not(.more-me) > svg:first-child,
+.more-card .more-switch > svg:first-child {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--violet-soft);
+  color: var(--accent-text);
+}
+
+.more-card .more-logout > svg:first-child {
+  padding: 0;
+  background: none;
+  color: var(--danger);
+}
+
+.more-card .more-me {
+  min-height: 84px;
+}
+
+.more-me-name {
+  font-size: var(--text-lg);
+}

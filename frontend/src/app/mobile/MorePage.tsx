@@ -61,7 +61,7 @@ export function MorePage() {
       {me && (
         <div className="more-card">
           <Link to="/settings/profile" className="me-row more-me">
-            <Avatar name={me.displayName} seed={me.id} size={48} src={me.avatarUrl} />
+            <Avatar name={me.displayName} seed={me.id} size={56} src={me.avatarUrl} />
             <span className="more-me-text">
               <span className="more-me-name name-clip">{me.displayName}</span>
               <span className="more-me-line name-clip">{roleLine}</span>
