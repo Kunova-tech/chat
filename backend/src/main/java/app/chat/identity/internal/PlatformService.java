@@ -184,6 +184,7 @@ class PlatformService {
                 events.publishEvent(new CompanyDeleting(companyId, userIds));
                 actions.deleteForCompany(companyId, userIds);
                 var count = users.deleteAllOf(companyId);
+                departments.deleteAllOf(companyId);
                 companies.delete(companyId);
                 actions.record(actor.companyId(), actorId, null, "delete_company");
                 return count;

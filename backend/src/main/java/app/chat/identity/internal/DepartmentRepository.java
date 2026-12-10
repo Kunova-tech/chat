@@ -80,6 +80,11 @@ class DepartmentRepository {
             .update();
     }
 
+    /** 永久删除公司时（账号已经删掉以后）删掉这家公司的所有部门。 */
+    void deleteAllOf(UUID companyId) {
+        jdbc.sql("DELETE FROM departments WHERE company_id = :company").param("company", companyId).update();
+    }
+
     void delete(UUID id) {
         jdbc.sql("DELETE FROM departments WHERE id = :id").param("id", id).update();
     }
