@@ -84,14 +84,16 @@ export function AppShell() {
   }, [navigate, mobile, topSearch, onSearchPage])
 
   const hasSidebar = inActivity || inChats || inTeams || inSettings
+  const webTopBar = !hasDesktopTitleBar && topSearch
   return (
     <>
       {mobile ? (
         // 手机（窄屏且不是桌面版）：换成 Teams 手机版那样的外框
         <MobileShell teams={teams.data ?? []} current={current} />
       ) : (
-        <div className={`app${hasSidebar ? '' : ' app-no-team'}${hasDesktopTitleBar ? '' : ' has-topbar'}`}>
-          {!hasDesktopTitleBar && <TopBar />}
+        // 网页版顶栏只在有搜索框的页（聊天、团队）画；别的页整条不要，内容顶上去（桌面版的标题栏是窗口的一部分，一直在）
+        <div className={`app${hasSidebar ? '' : ' app-no-team'}${webTopBar ? ' has-topbar' : hasDesktopTitleBar ? '' : ' no-topbar'}`}>
+          {webTopBar && <TopBar />}
           <Rail teams={teams.data ?? []} inActivity={inActivity} inChats={inChats} inTeams={inTeams} inCalendar={inCalendar} />
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}

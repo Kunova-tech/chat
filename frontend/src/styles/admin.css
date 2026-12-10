@@ -982,11 +982,11 @@
   }
 
   /* 名字（带标记）、邮箱、部门、状态、最后登录、⋯ */
-  .employees-table th:nth-child(1) { width: 30%; }
-  .employees-table th:nth-child(2) { width: 22%; }
-  .employees-table th:nth-child(3) { width: 18%; }
-  .employees-table th:nth-child(4) { width: 12%; }
-  .employees-table th:nth-child(5) { width: 15%; }
+  .employees-table th:nth-child(1) { width: 37%; }
+  .employees-table th:nth-child(2) { width: 21%; }
+  .employees-table th:nth-child(3) { width: 15%; }
+  .employees-table th:nth-child(4) { width: 11%; }
+  .employees-table th:nth-child(5) { width: 13%; }
   .employees-table th:nth-child(6) { width: 56px; }
 
   /* 部门名长（TECHNOLOGY DEPARTMENT）时不伸进「状态」那一列：放不下就省略号，鼠标停上去看全名 */
@@ -1015,37 +1015,38 @@
     gap: 12px;
   }
 
-  /* 标记和名字一行：放不下的时候名字省略号，不换行 */
+  /* 名字和标记一行：标记（你、管理员、超级管理员）总是完整显示，放不下时只把名字省略，鼠标停上去看全名 */
   .employees-table .admin-name {
     flex-wrap: nowrap;
+    gap: 6px;
     min-width: 0;
+    overflow: hidden;
     white-space: nowrap;
   }
 
-  .employees-table .admin-name {
-    gap: 6px;
+  .employees-table .admin-name-text {
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .employees-table .admin-name > .muted,
+  .employees-table .admin-name .badge {
+    flex: none;
   }
 
   .employees-table .admin-name .badge {
-    flex: none;
     height: 22px;
     padding: 0 8px;
   }
 
-  /* 窗口不宽时两个标记挤不下：标记缩小一号，还不够就各自省略 */
+  /* 窗口不宽时标记小一号，给名字多留点地方 */
   @media (max-width: 1280px) {
     .employees-table .admin-name .badge {
-      display: inline-block;
-      flex: 0 1 auto;
-      min-width: 0;
       height: 20px;
-      line-height: 20px;
-      white-space: nowrap;
       padding: 0 6px;
       font-size: 11px;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
   }
 

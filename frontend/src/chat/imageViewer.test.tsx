@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachment } from '../api/types'
 import i18n from '../i18n'
 import { AttachmentList } from './Attachments'
@@ -11,6 +11,7 @@ const photo = (id: string): Attachment => ({
 const a = photo('a')
 const b = photo('b')
 const c = photo('c')
+const clip: Attachment = { id: 'v', fileName: 'v.mp4', mimeType: 'video/mp4', size: 10, width: null, height: null, image: false, thumbnail: false }
 
 describe('swipe rules', () => {
   const base = { width: 400, hasPrev: true, hasNext: true }
@@ -94,7 +95,7 @@ describe('image viewer', () => {
     renderConversation()
     fireEvent.click(screen.getByRole('button', { name: 'View c.jpg' }))
     expect(counter()).toHaveTextContent('3 / 3')
-    expect(counter()).toHaveAccessibleName('Image 3 of 3')
+    expect(counter()).toHaveAccessibleName('3 of 3')
     expect(screen.getByRole('img', { name: 'c.jpg' })).toBeInTheDocument()
     // 最后一张：没有「下一张」，右键也不会绕回第一张
     expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
@@ -171,6 +172,63 @@ describe('image viewer', () => {
       </>,
     )
     fireEvent.click(screen.getByRole('button', { name: 'View b.jpg' }))
+    expect(counter()).toHaveTextContent('2 / 2')
+  })
+})
+
+describe('videos in the viewer', () => {
+  let play: ReturnType<typeof vi.fn>
+  let pause: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    i18n.changeLanguage('en')
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    play = vi.fn(() => Promise.resolve())
+    pause = vi.fn()
+    Object.defineProperty(HTMLMediaElement.prototype, 'play', { configurable: true, value: play })
+    Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, value: pause })
+  })
+
+  /** 一条消息一张图 a，下一条一段视频，再下一条一张图 c */
+  const renderAlbum = () =>
+    render(
+      <ImageGallery value={[a, clip, c]}>
+        <AttachmentList attachments={[a]} />
+        <AttachmentList attachments={[clip]} />
+        <AttachmentList attachments={[c]} />
+      </ImageGallery>,
+    )
+
+  it('swiping from a picture lands on the video like in a photo album, without starting it', async () => {
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
+    drag([300, 200], [100, 205])
+    await waitFor(() => expect(counter()).toHaveTextContent('2 / 3'))
+    expect(screen.getByLabelText('Video: v.mp4')).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Playback position' })).toBeInTheDocument()
+    expect(play).not.toHaveBeenCalled()
+    // 视频再往左翻到下一张图
+    drag([300, 200], [100, 205])
+    await waitFor(() => expect(counter()).toHaveTextContent('3 / 3'))
+    expect(screen.getByRole('img', { name: 'c.jpg' })).toBeInTheDocument()
+  })
+
+  it('tapping the video in a message opens it full screen and plays it; paging away stops it', async () => {
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+    expect(counter()).toHaveTextContent('2 / 3')
+    await waitFor(() => expect(play).toHaveBeenCalled())
+    pause.mockClear()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowLeft' })
+    await waitFor(() => expect(counter()).toHaveTextContent('1 / 3'))
+    expect(pause).toHaveBeenCalled()
+  })
+
+  it('outside a message list the video pages with the pictures of its own message', () => {
+    render(<AttachmentList attachments={[a, clip]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
+    // 消息里视频排在图片上面，翻的顺序和看到的一样
     expect(counter()).toHaveTextContent('2 / 2')
   })
 })

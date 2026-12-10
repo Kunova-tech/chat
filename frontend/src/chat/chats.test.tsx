@@ -411,6 +411,9 @@ describe('company chats', () => {
 
     await act(() => router.navigate('/settings/appearance'))
     await waitFor(() => expect(topBox()).not.toBeInTheDocument())
+    // 整条顶栏都不画，不留空白
+    expect(document.querySelector('.titlebar-web')).toBeNull()
+    expect(document.querySelector('.app')).toHaveClass('no-topbar')
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
     await waitFor(() => expect(router.state.location.pathname).toBe('/search'))
   })

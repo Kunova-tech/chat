@@ -345,7 +345,50 @@ class FileFlowTests extends IntegrationTest {
         assertThat(next.path("files").get(0).path("fileName").asString()).isEqualTo("plan.pdf");
         assertThat(next.path("total").isNull()).isTrue();
 
+        // 分类：媒体（图片和视频）、文件（别的）
+        var media = t.admin().get("/api/conversations/" + dm + "/files?kind=media").json();
+        assertThat(media.path("total").asLong()).isEqualTo(1);
+        assertThat(media.path("files").get(0).path("fileName").asString()).isEqualTo("photo.png");
+        var docs = t.admin().get("/api/conversations/" + dm + "/files?kind=files").json();
+        assertThat(docs.path("total").asLong()).isEqualTo(1);
+        assertThat(docs.path("files").get(0).path("fileName").asString()).isEqualTo("plan.pdf");
+        assertThat(t.admin().get("/api/conversations/" + dm + "/files?kind=nope").status()).isEqualTo(400);
+
         // 不在私聊里：当它不存在
         assertThat(t.outsider().get("/api/conversations/" + dm + "/files").status()).isEqualTo(404);
+    }
+
+    @Test
+    void linksListsEveryWebAddressSentInTheConversationNewestFirst() {
+        var t = team();
+        var dm = dm(t);
+        var older = sendWith(t.admin(), dm, "看这个 https://example.com/a?x=1。还有 http://example.org/b) 和 https://example.com/a?x=1");
+        sendWith(t.member(), dm, "没有链接的一句");
+        var newer = sendWith(t.member(), dm, "文档在 https://docs.example.com/wiki/Foo_(bar), 看完说");
+        var gone = sendWith(t.admin(), dm, "https://deleted.example.com");
+        assertThat(t.admin().delete("/api/messages/" + gone.path("id").asString()).status()).isIn(200, 204);
+
+        var page = t.admin().get("/api/conversations/" + dm + "/links").json();
+        assertThat(page.path("hasMore").asBoolean()).isFalse();
+        var links = page.path("links");
+        assertThat(links.size()).isEqualTo(3);
+        assertThat(links.get(0).path("url").asString()).isEqualTo("https://docs.example.com/wiki/Foo_(bar)");
+        assertThat(links.get(0).path("messageId").asString()).isEqualTo(newer.path("id").asString());
+        assertThat(links.get(0).path("senderId").asString()).isEqualTo(t.memberId());
+        assertThat(links.get(0).path("excerpt").asString()).startsWith("文档在");
+        // 同一条消息里重复的只留一个，句号和右括号不算网址
+        assertThat(links.get(1).path("url").asString()).isEqualTo("https://example.com/a?x=1");
+        assertThat(links.get(2).path("url").asString()).isEqualTo("http://example.org/b");
+        assertThat(links.get(2).path("seq").asLong()).isEqualTo(older.path("seq").asLong());
+
+        // 按消息翻页：一条消息的几个网址在同一页
+        var one = t.admin().get("/api/conversations/" + dm + "/links?limit=1").json();
+        assertThat(one.path("hasMore").asBoolean()).isTrue();
+        assertThat(one.path("links").size()).isEqualTo(1);
+        var next = t.admin().get("/api/conversations/" + dm + "/links?limit=1&before="
+            + one.path("links").get(0).path("seq").asLong()).json();
+        assertThat(next.path("links").size()).isEqualTo(2);
+
+        assertThat(t.outsider().get("/api/conversations/" + dm + "/links").status()).isEqualTo(404);
     }
 }

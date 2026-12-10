@@ -62,7 +62,7 @@ function backend(opts: Backend = {}) {
 
 /** 点某人那一行的「管理」，返回打开的管理面板 */
 async function openPanel(name: string) {
-  const row = (await screen.findByText(name, { selector: '.admin-name' })).closest('tr')!
+  const row = (await screen.findByText(name, { selector: '.admin-name-text' })).closest('tr')!
   fireEvent.click(within(row).getByRole('button', { name: '管理' }))
   await waitFor(() => expect(document.querySelector('dialog.employee-panel')).not.toBeNull())
   return document.querySelector('dialog.employee-panel') as HTMLElement
@@ -721,7 +721,7 @@ describe('admin console', () => {
       }),
     )
 
-    await screen.findByText('Top', { selector: '.admin-name' })
+    await screen.findByText('Top', { selector: '.admin-name-text' })
     expect(screen.getByText('超级管理员', { selector: '.badge' })).toBeInTheDocument()
     const switches = screen.getAllByRole('switch', { name: '启用' })
     expect(switches[1]).toBeDisabled()

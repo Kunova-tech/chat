@@ -32,6 +32,7 @@ import {
   BellOffIcon,
   CheckIcon,
   DoorIcon,
+  FileIcon,
   MoreIcon,
   PanelIcon,
   PaperclipIcon,
@@ -155,6 +156,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
   const [params, setParams] = useSearchParams()
   const tab = activityView ? 'messages' : tabOf(params.get('tab'))
+  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」；手机上只有「媒体、文件和链接」（从 ⋯ 菜单进来，整页）
+  const showPanel = tab !== 'messages' && (!mobile || tab === 'files')
   // 动态点开的是哪条（?m= 跳过去以后会从地址里去掉，这里记住）
   const linked = params.get('m')
   const [activityTarget, setActivityTarget] = useState<string | null>(linked)
@@ -176,7 +179,10 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算）
   const presence = usePresence().data
   const onlineCount = c.memberIds.filter((id) => statusOf(presence, id) === 'online').length
-  const infoPath = c.parentId ? null : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
+  // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页
+  const infoPath = c.parentId
+    ? `/t/${c.teamId}/c/${c.parentId}/info`
+    : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
 
@@ -234,7 +240,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         </div>
       )}
       <header className="convo-head">
-        <Link to={home} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
+        {/* 手机上开着「媒体、文件和链接」时，返回回到这个会话的消息 */}
+        <Link to={mobile && showPanel ? realPath : home} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         {/* 头像只是给鼠标多一个点的地方，键盘和读屏用旁边标题上的按钮 */}
@@ -255,6 +262,10 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             <Link to={channelPath} className="topic-crumb">
               <span className="topic-crumb-channel"># {c.parentName}</span>
               <span>{t('topics.crumbSuffix')}</span>
+              <span className="topic-crumb-count">
+                {' · '}
+                {t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}
+              </span>
             </Link>
           )}
           <h1 className="convo-title name-clip" title={isTopic ? (c.name ?? '') : title}>
@@ -279,7 +290,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
                 `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`}
           </p>}
         </div>
-        {!mobile && !isTopic && !activityView && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
+        {!mobile && !activityView && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
         {activityView && (
           <Link to={realPath} className="btn btn-primary btn-small convo-open-full">
             {t('activity.openConversation')}
@@ -289,10 +300,11 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           conversation={c}
           title={title}
           home={home}
-          canCall={!inactive && !isTopic}
+          canCall={!inactive}
           canStartMeeting={!announcementOnly}
           canManage={manage}
           onManage={openChannelPage}
+          onFiles={() => setTab('files')}
         />
         {!mobile && !activityView && (
           <button
@@ -310,7 +322,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
-      {tab !== 'messages' && !mobile ? (
+      {showPanel ? (
         <ConvoTabPanel conversation={c} tab={tab} members={members} />
       ) : (
         <>
@@ -325,8 +337,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           />
         </>
       )}
-      {(tab === 'messages' || mobile) && !inactive && <TypingLine conversationId={c.id} members={members} />}
-      {tab !== 'messages' && !mobile ? null : inactive ? (
+      {!showPanel && !inactive && <TypingLine conversationId={c.id} members={members} />}
+      {showPanel ? null : inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
         <p className="convo-inactive" role="status">
           {t('chat.inactive')}
@@ -353,7 +365,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   )
 }
 
-function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting, canManage, onManage }: {
+function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting, canManage, onManage, onFiles }: {
   conversation: Conversation
   title: string
   home: string
@@ -366,6 +378,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   /** 打开「管理频道」的某一页 */
   /** 打开管理频道页 */
   onManage: () => void
+  /** 打开「媒体、文件和链接」（手机上从菜单进；电脑上头部有「文件」分页） */
+  onFiles: () => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -439,18 +453,17 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
     },
   }))
   const otherItems: ConvoMenuItem[] = [
+    ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: true, onSelect: onFiles }] : []),
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
-    // 话题挂在频道下面，不单独置顶
-    ...(isTopic
-      ? []
-      : [{
-          key: 'pin',
-          label: c.pinned ? t('chat.unpin') : t('chat.pin'),
-          icon: <PinIcon />,
-          disabled: pinning,
-          separated: true,
-          onSelect: () => void togglePin().catch(() => undefined),
-        }]),
+    // 话题也能置顶：置顶了就出现在团队栏最上面的「置顶」里（没置顶的话题还是挂在频道下面）
+    {
+      key: 'pin',
+      label: c.pinned ? t('chat.unpin') : t('chat.pin'),
+      icon: <PinIcon />,
+      disabled: pinning,
+      separated: true,
+      onSelect: () => void togglePin().catch(() => undefined),
+    },
     // 频道成员、修改频道、添加成员合成一项：能管的人叫「管理频道」，别人叫「频道成员」
     ...(channel
       ? [{
