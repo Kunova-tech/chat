@@ -987,6 +987,7 @@ export const zh = {
     download: '下载',
     openImage: '查看大图：{{name}}',
     imageViewer: '图片',
+    imageCount: '第 {{n}} 张，共 {{total}} 张',
     filesCount: '{{count}} 个文件',
     notifications: '通知设置',
     notify: { all: '所有消息', mentions: '只有 @我 的', none: '不提醒' },

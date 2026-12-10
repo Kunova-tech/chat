@@ -2522,8 +2522,10 @@
   margin: 0;
   padding: 0;
   border: 0;
-  background: rgb(4 8 16 / 0.94);
+  /* 上下拖着要关闭时背景跟着变淡（--viewer-fade 由 ImageViewer 设） */
+  background: rgb(4 8 16 / calc(0.94 * var(--viewer-fade, 1)));
   color: #f2f4f8;
+  overflow: hidden;
 }
 
 .viewer::backdrop {
@@ -2536,10 +2538,16 @@
 }
 
 .viewer-bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
+}
+
+.viewer.is-lifting .viewer-bar {
+  opacity: var(--viewer-fade, 1);
 }
 
 .viewer-bar .icon-button {
@@ -2563,20 +2571,44 @@
   opacity: 0.7;
 }
 
+/* 舞台上一条横轨：上一张、这一张、下一张并排，拖动时整条轨跟着手指走 */
 .viewer-stage {
   position: relative;
   flex: 1;
   min-height: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.viewer-track {
+  position: absolute;
+  inset: 0;
+}
+
+.viewer-slide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
   display: grid;
   place-items: center;
   padding: 0 56px 24px;
 }
 
-.viewer-stage img {
+.viewer-slide img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: 6px;
+  -webkit-user-drag: none;
+}
+
+/* 松手后翻页、回弹、缩放还原：滑到位；手指按着时不加动画，图片紧跟手指 */
+.viewer.is-animating .viewer-track,
+.viewer.is-animating .viewer-slide,
+.viewer.is-animating .viewer-slide img {
+  transition: transform 220ms var(--ease);
 }
 
 .viewer-nav {
@@ -2605,6 +2637,21 @@
 .viewer-nav.is-next {
   right: 10px;
   transform: scaleX(-1);
+}
+
+/* 手机等只能点按的设备：用手指滑动翻页，不要两边的按钮，图片铺满宽度 */
+@media (hover: none) and (pointer: coarse) {
+  .viewer-nav {
+    display: none;
+  }
+
+  .viewer-slide {
+    padding: 0 0 16px;
+  }
+
+  .viewer-slide img {
+    border-radius: 0;
+  }
 }
 
 /* 输入框上方待发的附件 */

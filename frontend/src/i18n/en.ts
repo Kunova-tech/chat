@@ -999,6 +999,7 @@ export const en: Messages = {
     download: 'Download',
     openImage: 'View {{name}}',
     imageViewer: 'Image',
+    imageCount: 'Image {{n}} of {{total}}',
     filesCount: '{{count}} files',
     notifications: 'Notification settings',
     notify: { all: 'All messages', mentions: 'Only @mentions', none: 'Off' },
