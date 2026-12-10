@@ -34,13 +34,14 @@ contextBridge.exposeInMainWorld('chatDesktop', {
     ipcRenderer.send('unread:set', { count: n, badge: n > 0 ? drawBadge(n) : null })
   },
   /** icon 是发消息人的头像照片（data:image/jpeg），主进程会再检查一遍，不合格就用应用图标 */
-  notify: (notice: { title: string; body: string; url?: string; mention?: boolean; icon?: string }) =>
+  notify: (notice: { title: string; body: string; url?: string; mention?: boolean; icon?: string; key?: string }) =>
     ipcRenderer.send('notify', {
       title: notice.title,
       body: notice.body,
       url: notice.url,
       mention: notice.mention === true,
       icon: typeof notice.icon === 'string' ? notice.icon : undefined,
+      key: typeof notice.key === 'string' ? notice.key : undefined,
     }),
   /** 点了系统通知：外壳让网页跳到对应的会话。返回取消监听的函数 */
   onNavigate: (callback: (url: string) => void) => {
@@ -55,6 +56,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
+  /** 0.1.17 起：这个会话看过了，收掉它在通知中心里的通知（key 和 notify 时给的一样，是会话 id） */
+  clearNotices: (key: string) => ipcRenderer.send('notify:clear', String(key)),
   /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
   titleBarClear: true,
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */

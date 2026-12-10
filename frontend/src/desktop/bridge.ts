@@ -9,12 +9,16 @@ export interface DesktopNotice {
   mention?: boolean
   /** 通知图标：发消息的人的头像照片，data:image/jpeg;base64,…（notifyIcon.ts）。没有就用应用图标；旧外壳不认这个字段 */
   icon?: string
+  /** 0.1.17 起：会话 id。同一个会话新的通知替换旧的，看过了用 clearNotices 收掉；旧外壳不认这个字段，照旧一条条弹 */
+  key?: string
 }
 
 export interface ChatDesktopBridge {
   /** 任务栏角标和托盘提示里的未读数 */
   setUnreadCount(count: number): void
   notify(notice: DesktopNotice): void
+  /** 0.1.17 起的外壳才有：这个会话看过了，收掉它在 Windows 通知中心里的通知（key 是会话 id，和 notify 时的 key 一样） */
+  clearNotices?(key: string): void
   /** 点了系统通知时外壳让网页跳转。返回取消监听的函数 */
   onNavigate(callback: (url: string) => void): () => void
   getAutostart(): Promise<boolean>
