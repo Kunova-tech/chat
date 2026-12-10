@@ -9,6 +9,8 @@ export interface SharedFile {
   fileName: string
   mimeType: string
   size: number
+  width?: number | null
+  height?: number | null
   image: boolean
   thumbnail: boolean
   messageId: string
@@ -24,16 +26,50 @@ interface SharedPage {
   total?: number | null
 }
 
-export const sharedFilesKey = (conversationId: string) => ['conversations', conversationId, 'files'] as const
+/** 「文件」分页里的分类：全部（头部的数字、详情面板）、媒体（图片和视频）、文件（别的） */
+export type SharedKind = 'all' | 'media' | 'files'
+
+export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all') =>
+  ['conversations', conversationId, 'files', kind] as const
 
 /** 会话里的文件，一页 30 个，往前翻 */
-export function useSharedFiles(conversationId: string, enabled = true) {
+export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all') {
   return useInfiniteQuery({
-    queryKey: sharedFilesKey(conversationId),
-    queryFn: ({ pageParam }) =>
-      api<SharedPage>(`/api/conversations/${conversationId}/files${pageParam ? `?before=${pageParam}` : ''}`),
+    queryKey: sharedFilesKey(conversationId, kind),
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams()
+      if (pageParam) query.set('before', String(pageParam))
+      if (kind !== 'all') query.set('kind', kind)
+      const qs = query.toString()
+      return api<SharedPage>(`/api/conversations/${conversationId}/files${qs ? `?${qs}` : ''}`)
+    },
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.hasMore ? (last.files.at(-1)?.seq ?? null) : null),
+    enabled,
+  })
+}
+
+/** 会话里发过的一个网址（GET /api/conversations/{id}/links） */
+export interface SharedLink {
+  url: string
+  messageId: string
+  seq: number
+  senderId: string
+  createdAt: string
+  /** 那条消息的开头 */
+  excerpt: string
+}
+
+/** 会话里发过的网址，新的在前，按消息一页 30 条往前翻 */
+export function useSharedLinks(conversationId: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ['conversations', conversationId, 'links'] as const,
+    queryFn: ({ pageParam }) =>
+      api<{ links: SharedLink[]; hasMore: boolean }>(
+        `/api/conversations/${conversationId}/links${pageParam ? `?before=${pageParam}` : ''}`,
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (last) => (last.hasMore ? (last.links.at(-1)?.seq ?? null) : null),
     enabled,
   })
 }

@@ -2019,7 +2019,8 @@ paths:
       tags: [files]
       summary: |
         会话里发过的文件和图片（会话头部的「文件」、右边详情面板用），新的在前。不含语音消息、撤回了的、
-        自己只对自己删掉的、清空聊天记录之前的。翻页：before 填上一页最后一个的 seq
+        自己只对自己删掉的、清空聊天记录之前的。翻页：before 填上一页最后一个的 seq。
+        kind 分类（「文件」分页里的「媒体 / 文件」）：media 只要图片和视频，files 只要别的文件，不给是全部；total 也按分类算
       parameters:
         - name: before
           in: query
@@ -2027,6 +2028,9 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [media, files] }
       responses:
         "200":
           description: 一页文件
@@ -2056,8 +2060,48 @@ paths:
                         seq: { type: integer, format: int64, description: 所在消息的号，点了跳到那条消息 }
                         senderId: { type: string, format: uuid }
                         createdAt: { type: string, format: date-time }
+        "400": { description: validation_failed（kind 不认识） }
         "403": { description: not_member（频道） }
         "404": { description: conversation_not_found（不存在，或不是成员的聊天） }
+
+  /api/conversations/{conversationId}/links:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    get:
+      tags: [messages]
+      summary: |
+        会话里发过的网址（「文件」分页里的「链接」），新的在前。只认 http:// 和 https:// 开头的，同一条消息里重复的只算一个；
+        不含撤回了的、自己只对自己删掉的、清空聊天记录之前的。按消息翻页：limit 是消息条数，一条消息里的几个网址总在同一页，
+        before 填上一页最后一个的 seq。不是成员和读消息一样
+      parameters:
+        - name: before
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: 一页链接
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      required: [url, messageId, seq, senderId, createdAt, excerpt]
+                      properties:
+                        url: { type: string }
+                        messageId: { type: string, format: uuid }
+                        seq: { type: integer, format: int64, description: 所在消息的号，点了跳到那条消息 }
+                        senderId: { type: string, format: uuid }
+                        createdAt: { type: string, format: date-time }
+                        excerpt: { type: string, description: 那条消息的开头（最多 100 个字） }
+        "404": { description: conversation_not_found }
 
   /api/files/{attachmentId}:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]

@@ -629,8 +629,6 @@
   display: flex;
   gap: 12px;
   margin-top: 14px;
-  /* 工具栏要知道这一行有多宽，好不伸出聊天列：用 cqw 算 */
-  container-type: inline-size;
 }
 
 .msg.is-grouped {
@@ -1457,24 +1455,29 @@
   }
 }
 
-/* 工具栏在气泡右上角（像 Teams），朝外面的空地伸，不盖住名字、时间和气泡里的字，也不占消息的位置：
-   别人的消息（靠左）从气泡右边缘往右伸，自己的（靠右）从气泡左边缘往左伸。
-   气泡很宽、旁边的空地放不下时，用整行宽度（cqw）把工具栏往里收，不会伸出聊天列被裁掉。
-   上移的 28px 在聊天列顶部 24px 的内边距加名字那行里，第一条消息也不会被滚动区域裁掉 */
-.msg {
-  --tools-w: 288px; /* 6 个表情、加表情、分隔线、回复、更多 */
-  --msg-lead: 48px; /* 头像 36 + 间距 12 */
+/* 工具栏贴在气泡右上角（像 Teams）：外面一层 .msg-tools-anchor 和气泡一样宽，工具栏在里面靠右，右边和气泡右边对齐。
+   气泡比工具栏窄时（safe 对齐）改成和气泡左边对齐、往右伸，不会伸出聊天列。自己的消息（靠右）左右反过来。
+   第一条消息往上移 28px，压在名字那一行上（像 Teams，会盖住右边一截名字、时间，鼠标移开就看到了）；
+   上移的 28px 在聊天列顶部 24px 的内边距加名字那行里，第一条消息也不会被滚动区域裁掉。
+   连着发的消息（没有名字那行）和上一条只隔 3px，工具栏也上移 28px，压着上一条气泡的下边（像 Teams）：
+   往下放就会盖住这条自己的字，一行的短消息会被整条盖住 */
+.msg-tools-anchor {
+  position: absolute;
+  top: -28px;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: safe flex-end;
+  pointer-events: none;
 }
 
-.msg.is-mine {
-  --msg-lead: 0px;
+.msg.is-mine .msg-tools-anchor {
+  flex-direction: row-reverse;
 }
 
 .msg-tools {
-  position: absolute;
-  top: -28px;
-  left: max(0px, min(calc(100% - 14px), calc(100cqw - var(--msg-lead) - var(--tools-w))));
-  z-index: 4;
+  flex: none;
   display: flex;
   gap: 2px;
   padding: 2px;
@@ -1536,23 +1539,6 @@
 .msg-tool:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 1px;
-}
-
-.msg.is-mine .msg-tools {
-  right: max(0px, min(calc(100% - 14px), calc(100cqw - var(--tools-w))));
-  left: auto;
-}
-
-/* 气泡够宽、不挡名字时（MessageActions 量了加 is-inside）：像 Teams 那样收进气泡右上角，右边和气泡对齐、
-   下沿压着气泡上沿。自己的消息反过来，和气泡左边对齐 */
-.msg-tools.is-inside {
-  left: auto;
-  right: 0;
-}
-
-.msg.is-mine .msg-tools.is-inside {
-  left: 0;
-  right: auto;
 }
 
 .msg-tool-emoji {
@@ -1851,8 +1837,6 @@
 
 /* 那条气泡（复制出来的一份）：稍微浮起来，太长时截短、下面淡出 */
 .msg-focus-bubble.msg {
-  /* .msg 平时按聊天列宽排（container-type），这一份要按气泡自己的宽度 */
-  container-type: normal;
   display: block;
   margin: 0;
   overflow: hidden;
@@ -2429,11 +2413,13 @@
   background: transparent;
 }
 
+/* 几张图排几列（最多 3 列，--cols 由 Attachments 给），格子只和图片一样宽：
+   以前固定 380px 宽排 3 列，两张图时空出一列也算进气泡，表情栏就离图片很远 */
 .attachment-images {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 4px;
-  width: min(380px, 70vw);
+  width: min(calc(var(--cols, 3) * 124px - 4px), 380px, 70vw);
 }
 
 .attachment-images.is-single {
@@ -5017,7 +5003,161 @@ button.camera-glass:disabled {
   color: var(--danger);
 }
 
-/* 消息里的视频 */
+/* 消息里的视频：第一帧当封面，中间播放键、右下角时长，点了进整屏看图 */
+.attachment-video-open {
+  position: relative;
+  display: block;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+}
+
+.attachment-video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: rgb(14 18 44 / 0.55);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  transition: background 120ms var(--ease);
+}
+
+.attachment-video-play svg {
+  width: 22px;
+  height: 22px;
+  translate: 2px 0;
+}
+
+.attachment-video-open:hover .attachment-video-play {
+  background: rgb(40 46 96 / 0.7);
+}
+
+.attachment-video-time {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 整屏看图里的视频：大播放键在画面中间，下面一条进度（播放 / 暂停、拖动、时间） */
+.viewer-video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  background: #000;
+}
+
+.viewer-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: -44px 0 0 -36px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.viewer-play svg {
+  width: 30px;
+  height: 30px;
+  translate: 2px 0;
+}
+
+.viewer-scrub {
+  position: absolute;
+  left: max(56px, 50% - 320px);
+  right: max(56px, 50% - 320px);
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  background: rgb(14 18 44 / 0.55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: rgb(255 255 255 / 0.92);
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-scrub-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.viewer-scrub-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.viewer-scrub input {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff var(--played, 0%), rgb(255 255 255 / 0.3) var(--played, 0%));
+  appearance: none;
+  cursor: pointer;
+}
+
+.viewer-scrub input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  appearance: none;
+}
+
+.viewer-scrub input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .viewer-video {
+    border-radius: 0;
+  }
+
+  .viewer-scrub {
+    left: 12px;
+    right: 12px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+}
+
 .attachment-video {
   display: block;
   width: min(360px, 70vw);
@@ -5990,6 +6130,159 @@ button.camera-glass:disabled {
 .convo-tab-more {
   display: block;
   margin: 12px auto 0;
+}
+
+/* ---- 「文件」分页里的「媒体 / 文件 / 链接」（chat/SharedContent.tsx） ---- */
+.shared {
+  max-width: 760px;
+}
+
+/* 一条分段开关：三个一样宽，选中的那个垫一块紫色 */
+.shared-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  max-width: 360px;
+  margin: 0 0 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.shared-switch-item {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shared-switch-item:hover {
+  color: var(--mist);
+}
+
+.shared-switch-item.is-current {
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+/* 媒体：方格，手机一行三个，电脑上格子 120 宽左右 */
+.shared-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sel);
+  cursor: pointer;
+}
+
+.shared-tile img,
+.shared-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 160ms var(--ease);
+}
+
+.shared-tile:hover img,
+.shared-tile:hover video {
+  transform: scale(1.04);
+}
+
+.shared-tile-video {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 3px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-tile-video svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 链接：一行一个，网址（主机名加粗）可以点开，下面谁发的、那句话，点了跳到那条消息 */
+.shared-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--mist);
+}
+
+.shared-link-url {
+  color: var(--accent-text);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.shared-link-url strong {
+  font-weight: 700;
+}
+
+.shared-link-url:hover {
+  text-decoration: underline;
+}
+
+.shared-link-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shared-link-jump:hover .convo-tab-excerpt {
+  color: var(--accent-text);
+}
+
+@media (max-width: 760px) {
+  .shared-switch {
+    max-width: none;
+  }
+
+  .shared-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+
+  .shared-tile {
+    border-radius: 0;
+  }
 }
 
 /* ---- 详情面板（草图）：「接下来」卡片、成员右边的部门、标题旁的小链接 ---- */

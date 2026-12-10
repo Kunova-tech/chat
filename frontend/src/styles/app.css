@@ -1,12 +1,13 @@
 /*
  * 进入应用后的布局（2026-12 改版）：最上面一条顶栏（网页版是 TopBar，桌面版是外壳的标题栏），
- * 下面左边一列应用 68px、会话列表 300px，右边内容是一张圆角卡片。
+ * 下面左边一列应用 76px、会话列表 320px，右边内容是一张圆角卡片。
  * 底色是带紫光的深蓝（--shell，铺在 body 上，桌面版标题栏也透出来），竖栏和列表不另外上底色
  */
 
 .app {
   display: grid;
-  grid-template-columns: 68px 320px minmax(0, 1fr);
+  /* 竖栏 76px：66px 宽的底色块两边各留 5px，英文「Companies」的底色不贴着右边卡片的边线 */
+  grid-template-columns: 76px 320px minmax(0, 1fr);
   /* 行高固定成一屏：团队很多时左栏自己滚，不把整页撑高（不然页面会被滚上去，顶部栏看不见，⋯ 菜单一开就被滚动关掉） */
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
@@ -21,7 +22,7 @@
   grid-column: 2 / -1;
   grid-row: 1;
   /* 右边多留一个竖栏宽：搜索框照旧在整个窗口的正中间 */
-  padding-right: calc(18px + 68px);
+  padding-right: calc(18px + 76px);
 }
 
 .app.has-topbar > .rail {
@@ -41,7 +42,7 @@
 }
 
 .app-no-team {
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
 }
 
 .full-loading {
@@ -113,9 +114,9 @@
   justify-items: center;
   align-content: center;
   gap: 3px;
-  width: 64px;
+  width: 66px;
   min-height: 52px;
-  padding: 7px 0 5px;
+  padding: 7px 3px 5px;
   border-radius: 14px;
   color: var(--slate);
   font-weight: 600;
@@ -139,9 +140,9 @@
   right: 2px;
 }
 
-/* 英文「Companies」「Calendar」也要放进底色块里：字小一点、收紧一点，再长就省略号 */
+/* 英文「Companies」「Calendar」也要放进底色块里：字小一点、收紧一点，左右离底色边留 3px，再长就省略号（悬停看全名） */
 .rail-tile-label {
-  max-width: 60px;
+  max-width: 100%;
   overflow: hidden;
   font-size: 11px;
   letter-spacing: -0.02em;
@@ -853,7 +854,8 @@
   }
 
   .app {
-    grid-template-columns: 64px minmax(0, 1fr);
+    /* 窄窗口（桌面版）也给 66px 的底色块两边留 3px */
+    grid-template-columns: 72px minmax(0, 1fr);
   }
 
   .sidebar {

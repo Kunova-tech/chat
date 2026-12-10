@@ -647,6 +647,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const showList = open && suggestions.length > 0
 
   return (
+    <>
     <form
       className="composer"
       onSubmit={(e) => {
@@ -924,9 +925,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <CalendarIcon />
           </button>
         )}
-        {meetingOpen && (
-          <EventDialog initialConversationId={c.id} onClose={() => setMeetingOpen(false)} onSaved={() => setMeetingOpen(false)} />
-        )}
         <input
           ref={picker}
           type="file"
@@ -1124,6 +1122,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </p>
       )}
     </form>
+    {/* 新建会议放在 <form> 外面：它自己也有 <form>，套在输入框的表单里，点「发送邀请」整页会刷新、会议没存上 */}
+    {meetingOpen && (
+      <EventDialog initialConversationId={c.id} onClose={() => setMeetingOpen(false)} onSaved={() => setMeetingOpen(false)} />
+    )}
+    </>
   )
 }
 

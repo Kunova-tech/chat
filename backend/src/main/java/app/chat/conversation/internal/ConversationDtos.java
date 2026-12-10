@@ -415,6 +415,17 @@ final class ConversationDtos {
                        @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> hiddenIds, long clearedSeq) {
     }
 
+    /**
+     * 会话的「链接」分页里的一行：消息里发过的一个网址。excerpt 是那条消息的开头一段（和置顶横幅一样截断）。
+     * 一条消息里有几个网址就有几行，同一页里挨着
+     */
+    record SharedLink(String url, UUID messageId, long seq, UUID senderId, Instant createdAt, String excerpt) {
+    }
+
+    /** 一页链接，新的在前。翻页：before 填这一页最后一个的 seq */
+    record LinkPage(List<SharedLink> links, boolean hasMore) {
+    }
+
     /** 只对自己删除几条消息（可以是别人的、撤回了的、系统消息）：最多 100 条，要在同一个会话里 */
     record HideRequest(@NotEmpty @Size(max = 100) List<@NotNull UUID> messageIds) {
     }

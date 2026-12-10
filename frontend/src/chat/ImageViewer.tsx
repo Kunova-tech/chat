@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
-import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, shouldDismiss, swipeTarget } from './imageGallery'
+import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
+import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
 const GAP = 20
@@ -27,13 +28,16 @@ const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * 看大图。原生 <dialog>：Esc 关闭、焦点不跑出去。
+ * 看大图（像相册：图片和视频排在一起）。原生 <dialog>：Esc 关闭、焦点不跑出去。
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大，放大后单指拖动看细节。
+ * 视频：点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
  * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了
  */
-export function ImageViewer({ images, currentId, onShow, onClose }: {
+export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
   images: Attachment[]
   currentId: string
+  /** 点开看图时点的是哪一个：是视频就直接开始播 */
+  openedId?: string
   onShow: (id: string) => void
   onClose: () => void
 }) {
@@ -45,6 +49,8 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
   const image = images[index]
   const hasPrev = index > 0
   const hasNext = index < images.length - 1
+  const isVideo = !!image && isVideoAttachment(image)
+  const video = useRef<ViewerVideoHandle>(null)
 
   const [offset, setOffset] = useState(0)
   const [lift, setLift] = useState(0)
@@ -82,7 +88,7 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
   useEffect(() => {
     for (const k of [-2, 2]) {
       const a = images[index + k]
-      if (a) new Image().src = fileUrl(a.id)
+      if (a?.image) new Image().src = fileUrl(a.id)
     }
   }, [images, index])
 
@@ -148,8 +154,8 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (turning.current) return
-    // 点在左右按钮上：交给按钮
-    if ((e.target as HTMLElement).closest('button')) return
+    // 点在左右按钮、视频的播放键和进度条上：交给它们
+    if ((e.target as HTMLElement).closest('button, input, .viewer-scrub')) return
     const p = { x: e.clientX, y: e.clientY }
     pointers.current.set(e.pointerId, p)
     try {
@@ -163,6 +169,12 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
       moved.current = false
       const mode = zoomRef.current.s > 1 ? 'pan' : 'pending'
       gesture.current = { mode, start: p, last: p, lastT: e.timeStamp, v: { x: 0, y: 0 }, zoom0: zoomRef.current }
+    } else if (pointers.current.size === 2 && isVideo) {
+      // 视频不缩放：两根手指当作没在拖，放回原位
+      moved.current = true
+      setOffset(0)
+      setLift(0)
+      gesture.current = { mode: 'none' }
     } else if (pointers.current.size === 2) {
       // 双指：刚才在左右拖、上下拖的都放回原位，改成缩放，不会翻页
       moved.current = true
@@ -240,6 +252,14 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
 
   /** 双击（双点）：没放大时以点的地方为中心放大，放大了就还原 */
   const tap = (p: Point) => {
+    // 视频：点画面播放 / 暂停（不放大）；点外面的黑色区域照常关闭
+    if (isVideo) {
+      if (document.elementFromPoint?.(p.x, p.y)?.closest('video')) {
+        moved.current = true
+        video.current?.toggle()
+      }
+      return
+    }
     const before = lastTap.current
     const now = performance.now()
     if (before && now - before.t < 300 && distance(before.p, p) < 30) {
@@ -268,6 +288,8 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
         onClose()
       }}
       onKeyDown={(e) => {
+        // 进度条上的左右键是快进快退
+        if ((e.target as HTMLElement).tagName === 'INPUT') return
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
       }}
@@ -318,12 +340,17 @@ export function ImageViewer({ images, currentId, onShow, onClose }: {
               }}
               aria-hidden={k !== 0 || undefined}
             >
-              <img
-                src={fileUrl(a.id)}
-                alt={k === 0 ? a.fileName : ''}
-                draggable={false}
-                style={k === 0 && zoomed ? { transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})` } : undefined}
-              />
+              {isVideoAttachment(a) ? (
+                <ViewerVideo attachment={a} current={k === 0} autoPlay={k === 0 && a.id === openedId}
+                  handle={k === 0 ? video : undefined} />
+              ) : (
+                <img
+                  src={fileUrl(a.id)}
+                  alt={k === 0 ? a.fileName : ''}
+                  draggable={false}
+                  style={k === 0 && zoomed ? { transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})` } : undefined}
+                />
+              )}
             </div>
           ))}
         </div>

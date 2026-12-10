@@ -156,7 +156,7 @@ class AttachmentRepository {
      * 这个会话里这个人看得到的文件（不算语音消息、撤回了的、自己删掉的、清空之前的），新的在前。
      * beforeSeq 有值时只要比它早的消息里的（翻下一页）
      */
-    List<SharedRow> shared(UUID conversationId, UUID userId, Long beforeSeq, int limit) {
+    List<SharedRow> shared(UUID conversationId, UUID userId, Long beforeSeq, int limit, SharedKind kind) {
         return jdbc.sql("""
                 SELECT a.id, a.team_id, a.conversation_id, a.message_id, a.uploader_id, a.object_key, a.thumb_key,
                        a.file_name, a.mime_type, a.size_bytes, a.width, a.height, a.duration_ms, a.waveform,
@@ -168,6 +168,7 @@ class AttachmentRepository {
                   AND m.seq > coalesce(cm.cleared_seq, 0)
                   AND (CAST(:before AS bigint) IS NULL OR m.seq < :before)
                   AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
+                """ + kind.sql + """
                 ORDER BY m.seq DESC, a.position
                 LIMIT :limit
                 """)
@@ -178,7 +179,7 @@ class AttachmentRepository {
     }
 
     /** 上面那些文件一共几个（会话头部「文件 12」） */
-    long countShared(UUID conversationId, UUID userId) {
+    long countShared(UUID conversationId, UUID userId, SharedKind kind) {
         return jdbc.sql("""
                 SELECT count(*)
                 FROM attachments a
@@ -187,9 +188,35 @@ class AttachmentRepository {
                 WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
                   AND m.seq > coalesce(cm.cleared_seq, 0)
                   AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
-                """)
+                """ + kind.sql)
             .param("c", conversationId).param("user", userId)
             .query(Long.class).single();
+    }
+
+    /** 会话「文件」分页里的分类：全部、媒体（图片和视频）、文件（别的） */
+    enum SharedKind {
+        ALL(""),
+        MEDIA(" AND (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')\n"),
+        FILES(" AND a.mime_type NOT LIKE 'image/%' AND a.mime_type NOT LIKE 'video/%'\n");
+
+        final String sql;
+
+        SharedKind(String sql) {
+            this.sql = sql;
+        }
+
+        /** 地址里的 kind：不给是全部；media、files；别的 400 */
+        static SharedKind parse(String value) {
+            if (value == null || value.isEmpty()) {
+                return ALL;
+            }
+            return switch (value) {
+                case "media" -> MEDIA;
+                case "files" -> FILES;
+                default -> throw new app.chat.shared.web.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "validation_failed", "kind must be media or files");
+            };
+        }
     }
 
     private static AttachmentRow map(ResultSet rs, int i) throws SQLException {
