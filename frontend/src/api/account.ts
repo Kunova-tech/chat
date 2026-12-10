@@ -3,6 +3,7 @@ import { ApiError, api, del, patch, post } from './client'
 import type { Me, Theme } from './types'
 import { disablePush } from '../notifications/push'
 import { unregisterNativePush } from '../native/nativePush'
+import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
 
 export const meKey = ['me'] as const
 
@@ -16,7 +17,10 @@ export function useMe() {
     queryFn: async () => {
       try {
         const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ME_TIMEOUT_MS) : undefined
-        return await api<Me>('/api/me', { signal })
+        const me = await api<Me>('/api/me', { signal })
+        // 本机存的草稿只给存它的那个人
+        keepTextDraftsFor(me.id)
+        return me
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
         throw e
@@ -50,6 +54,7 @@ export const checkSetupLink = (token: string) => post<{ displayName: string }>('
 export function rememberSignedIn(client: QueryClient, me: Me) {
   const before = client.getQueryData<Me | null>(meKey)
   if (before?.id !== me.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+  keepTextDraftsFor(me.id)
   client.setQueryData(meKey, me)
   void client.invalidateQueries({ queryKey: ['teams'] })
 }
@@ -93,6 +98,7 @@ export function useLogout() {
       await post<void>('/api/auth/logout')
     },
     onSettled: () => {
+      forgetTextDrafts()
       client.clear()
       client.setQueryData(meKey, null)
     },
