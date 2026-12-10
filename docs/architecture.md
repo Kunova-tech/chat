@@ -127,7 +127,7 @@
 ## 动态
 
 「动态」是和我有关的事的列表（被 @、被回复、消息被点表情、被邀请参加日历事件、被加进团队），activity 模块只听事件、不被别的模块依赖：
-`MessageEvents.MessagePosted`（带 `replyToSenderId`）、`MessageEvents.ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined` 记条目，
+`MessageEvents.MessagePosted`（带 `replyToSenderId`）、`MessageEvents.ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined` 记条目，`MessageEvents.ReactionRemoved` 删掉取消了的表情那条，
 `MessageEvents.ConversationRead` 把读到位置之前的 @ 和回复算已读。都在原事务提交之后另开事务处理，动态出问题只记日志，不影响发消息。
 表 `activity_items` 不存正文：列表按 id 经 `MessageLookup`（会话）、`EventLookup`（日历，只返回这个人看得到的）、`TeamMembership.names`（团队）现查，
 已经不在那个会话 / 团队里、事件看不到或已删除的条目不返回。保留 30 天，每人最多 500 条，每天清一次。WebSocket 事件见 [events.md](events.md) 的 `activity.*`。

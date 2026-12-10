@@ -37,11 +37,18 @@ public final class MessageEvents {
     }
 
     /**
-     * 有人给一条消息加了表情（事务提交后才处理；取消表情不发）。动态模块靠它告诉消息的作者。
+     * 有人给一条消息加了表情（事务提交后才处理；取消表情发 ReactionRemoved）。动态模块靠它告诉消息的作者。
      * teamId 是频道所在的团队，聊天为 null；seq 是那条消息的号，用来跳过去。
      */
     public record ReactionAdded(UUID messageId, UUID conversationId, UUID teamId, long seq, UUID authorId,
                                 UUID reactorId, String emoji) {
+    }
+
+    /**
+     * 有人取消了自己在一条消息上的表情（事务提交后才处理；换成别的表情不发，那是 ReactionAdded）。
+     * 动态模块靠它把作者那里「某某回应了你」的条目删掉。
+     */
+    public record ReactionRemoved(UUID messageId, UUID authorId, UUID reactorId, String emoji) {
     }
 
     /**

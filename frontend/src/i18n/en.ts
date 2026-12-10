@@ -656,6 +656,7 @@ export const en: Messages = {
       title: 'Read by',
       readList: 'Read',
       unreadList: 'Unread',
+      off: 'Read receipts off',
     },
     justYou: 'Just you',
     nameSeparator: ', ',

@@ -542,6 +542,8 @@ class MessageService implements MeetingCards {
             if (added) {
                 events.publishEvent(new MessageEvents.ReactionAdded(messageId, current.conversationId(),
                     current.teamId(), current.seq(), current.senderId(), userId, emoji));
+            } else if (!add) {
+                events.publishEvent(new MessageEvents.ReactionRemoved(messageId, current.senderId(), userId, emoji));
             }
             return pushUpdated(conversationRows.memberIds(current.conversationId()), messageId, seq);
         });

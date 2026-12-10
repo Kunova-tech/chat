@@ -457,8 +457,14 @@ final class ConversationDtos {
     record Typing(UUID userId, boolean typing) {
     }
 
-    /** 私聊、小群里其他人读到哪（只列在职、开着回执的现任成员）。 */
-    record ReadsResponse(List<ReadReceipt> reads) {
+    /**
+     * 其他人读到哪：所有在职的现任成员（「已读 n/m」的 m 算上每个人）。
+     * hidden 是这个人关了已读回执：看不到他读到哪，lastReadSeq 一律 0。
+     */
+    record ReadsResponse(List<ReadEntry> reads) {
+    }
+
+    record ReadEntry(UUID userId, long lastReadSeq, boolean hidden) {
     }
 
     record MembersChanged(List<UUID> memberIds) {

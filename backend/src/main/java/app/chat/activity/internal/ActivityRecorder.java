@@ -7,6 +7,7 @@ import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.MessageEvents.MessagesHidden;
 import app.chat.conversation.MessageEvents.ReactionAdded;
+import app.chat.conversation.MessageEvents.ReactionRemoved;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.team.TeamEvents.MemberJoined;
@@ -89,6 +90,20 @@ class ActivityRecorder {
         record("reaction on " + event.messageId(), List.of(new NewItem(event.authorId(), ActivityRepository.REACTION,
             event.reactorId(), event.conversationId(), event.teamId(), event.messageId(), event.seq(), event.emoji(),
             null)));
+    }
+
+    /** 取消了表情：作者那里这个人对这条消息的「回应」删掉（还是别的表情的话不动，换表情时已经更新过了） */
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(ReactionRemoved event) {
+        if (event.authorId() == null || event.authorId().equals(event.reactorId())) {
+            return;
+        }
+        try {
+            transaction.executeWithoutResult(status ->
+                service.reactionRemoved(event.authorId(), event.messageId(), event.reactorId(), event.emoji()));
+        } catch (RuntimeException e) {
+            log.error("Removing activity for reaction on {} failed", event.messageId(), e);
+        }
     }
 
     @TransactionalEventListener(fallbackExecution = true)

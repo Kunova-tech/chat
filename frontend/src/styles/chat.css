@@ -3441,6 +3441,14 @@ button.group-member:hover {
   min-width: 0;
 }
 
+/* 关了已读回执的人名字后面的小字 */
+.readby-note {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+
 /* 「最近」手动排过时标题右边的「按时间排」：小号文字按钮，点了回到按时间自动排 */
 .convo-sort-reset {
   padding: 2px 6px;

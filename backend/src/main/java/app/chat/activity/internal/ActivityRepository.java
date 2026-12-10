@@ -138,6 +138,18 @@ class ActivityRepository {
             .param("user", userId).param("ids", messageIds).query(UUID.class).list();
     }
 
+    /** reactor 取消了在这条消息上的 emoji：给 userId 记的那条回应删掉（表情已经换成别的就不删），返回删了的 id */
+    List<UUID> removeReaction(UUID userId, UUID messageId, UUID reactorId, String emoji) {
+        return jdbc.sql("""
+                DELETE FROM activity_items
+                WHERE user_id = :user AND kind = 'reaction' AND message_id = :message AND actor_id = :actor
+                  AND emoji = :emoji
+                RETURNING id
+                """)
+            .param("user", userId).param("message", messageId).param("actor", reactorId).param("emoji", emoji)
+            .query(UUID.class).list();
+    }
+
     /** 清空了这个会话的聊天记录到 seq：号不超过它的消息上的动态删掉，返回删了的 id */
     List<UUID> removeInConversationUpTo(UUID userId, UUID conversationId, long seq) {
         return jdbc.sql("""

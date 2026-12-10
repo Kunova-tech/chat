@@ -122,8 +122,8 @@ describe('readReceiptsFor', () => {
   it('channel and topic: same as a group, read n/m on each of my messages', () => {
     const reads = [read('u2', 2), read('u3', 1)]
     expect(readReceiptsFor([msg(1), msg(2)], 'u1', reads, 'channel')).toEqual([
-      { messageId: 'm1', kind: 'group', readers: ['u2', 'u3'], unreaders: [], total: 2 },
-      { messageId: 'm2', kind: 'group', readers: ['u2'], unreaders: ['u3'], total: 2 },
+      { messageId: 'm1', kind: 'group', readers: ['u2', 'u3'], unreaders: [], hidden: [], total: 2 },
+      { messageId: 'm2', kind: 'group', readers: ['u2'], unreaders: ['u3'], hidden: [], total: 2 },
     ])
   })
 
@@ -131,9 +131,20 @@ describe('readReceiptsFor', () => {
     const messages = [msg(1), msg(2, 'u2'), msg(3)]
     const reads = [read('u2', 3), read('u3', 1), read('u4', 2)]
     expect(readReceiptsFor(messages, 'u1', reads, 'group')).toEqual([
-      { messageId: 'm1', kind: 'group', readers: ['u2', 'u3', 'u4'], unreaders: [], total: 3 },
-      { messageId: 'm3', kind: 'group', readers: ['u2'], unreaders: ['u3', 'u4'], total: 3 },
+      { messageId: 'm1', kind: 'group', readers: ['u2', 'u3', 'u4'], unreaders: [], hidden: [], total: 3 },
+      { messageId: 'm3', kind: 'group', readers: ['u2'], unreaders: ['u3', 'u4'], hidden: [], total: 3 },
     ])
+  })
+
+  it('channel: someone with receipts off counts in m but never as read', () => {
+    const reads = [read('u2', 2), { userId: 'u3', lastReadSeq: 0, hidden: true }]
+    expect(readReceiptsFor([msg(1)], 'u1', reads, 'channel')).toEqual([
+      { messageId: 'm1', kind: 'group', readers: ['u2'], unreaders: ['u3'], hidden: ['u3'], total: 2 },
+    ])
+  })
+
+  it('dm: draws nothing when the partner turned receipts off', () => {
+    expect(readReceiptsFor([msg(1)], 'u1', [{ userId: 'u2', lastReadSeq: 0, hidden: true }], 'dm')).toEqual([])
   })
 })
 
@@ -250,6 +261,15 @@ describe('read receipts in the message list', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('channel: the dialog marks who turned read receipts off', async () => {
+    load([msg(1)])
+    show('channel', [read('u2', 1), { userId: 'u3', lastReadSeq: 0, hidden: true }])
+    fireEvent.click(await screen.findByRole('button', { name: '已读 1/2' }))
+    const dialog = await screen.findByRole('dialog')
+    const unreadCol = within(dialog).getByRole('list', { name: '未读' })
+    expect(within(unreadCol).getByText('关了已读回执')).toBeInTheDocument()
   })
 
   it('group: everyone read', async () => {

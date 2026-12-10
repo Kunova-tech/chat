@@ -267,10 +267,11 @@ export function useLeaveConversation(onGone: () => void) {
   })
 }
 
-/** 一个别人读到哪：只有在职、开着已读回执的其他成员 */
+/** 一个别人读到哪：在职的其他成员都有；hidden 是他关了已读回执，看不到读到哪（lastReadSeq 是 0） */
 export interface ReadEntry {
   userId: string
   lastReadSeq: number
+  hidden?: boolean
 }
 
 export const readsKey = (conversationId: string) => ['reads', conversationId] as const

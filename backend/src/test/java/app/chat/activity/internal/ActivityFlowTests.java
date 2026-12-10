@@ -184,6 +184,21 @@ class ActivityFlowTests extends IntegrationTest {
         assertThat(again.getFirst().path("emoji").asString()).isEqualTo("❤️");
         assertThat(again.getFirst().path("read").asBoolean()).isFalse();
         assertThat(unread(t.ann())).isEqualTo(2);
+
+        // 取消表情：那条回应跟着消失（取消的不是现在这个表情就不动）
+        assertThat(t.cat().client().delete("/api/messages/" + message + "/reactions?emoji=" + enc("🎉")).status())
+            .isEqualTo(200);
+        assertThat(list(t.ann())).hasSize(2);
+        assertThat(t.cat().client().delete("/api/messages/" + message + "/reactions?emoji=" + enc("❤️")).status())
+            .isEqualTo(200);
+        var left = list(t.ann());
+        assertThat(left).hasSize(1);
+        assertThat(left.getFirst().path("emoji").asString()).isEqualTo("👍");
+        assertThat(unread(t.ann())).isEqualTo(1);
+    }
+
+    private static String enc(String text) {
+        return java.net.URLEncoder.encode(text, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static String iso(Instant at) {

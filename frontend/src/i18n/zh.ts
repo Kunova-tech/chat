@@ -644,6 +644,7 @@ export const zh = {
       title: '谁读了',
       readList: '已读',
       unreadList: '未读',
+      off: '关了已读回执',
     },
     justYou: '只有你',
     nameSeparator: '、',

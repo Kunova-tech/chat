@@ -124,6 +124,16 @@ class ActivityService {
         if (clearedUpTo > 0) {
             ids.addAll(repository.removeInConversationUpTo(userId, conversationId, clearedUpTo));
         }
+        pushRemoved(userId, ids);
+    }
+
+    /** 别人取消了给我这条消息点的表情（ReactionRemoved）：那条「回应」删掉，推 activity.removed。 */
+    @Transactional
+    void reactionRemoved(UUID userId, UUID messageId, UUID reactorId, String emoji) {
+        pushRemoved(userId, repository.removeReaction(userId, messageId, reactorId, emoji));
+    }
+
+    private void pushRemoved(UUID userId, List<UUID> ids) {
         if (!ids.isEmpty()) {
             pusher.push(List.of(userId), RealtimeEvent.of("activity.removed", null, null,
                 new ActivityDtos.Removed(ids, unreadCount(userId))));
