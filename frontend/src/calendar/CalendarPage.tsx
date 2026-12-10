@@ -82,7 +82,7 @@ const VIEWS: CalendarView[] = ['day', 'week', 'month', 'agenda']
 const MAX_CHUNKS = 6
 
 type MobileView = 'agenda' | 'day' | '3day' | 'week' | 'month'
-const MOBILE_VIEWS: MobileView[] = ['month', 'day', '3day', 'week']
+const MOBILE_VIEWS: MobileView[] = ['agenda', 'day', '3day', 'week']
 
 /** 列表里眼前最上面的那一行（日子或空的一周）：往上加载更早的时候记住它，加载完把它放回原处 */
 function rowAtTop(body: HTMLElement) {
@@ -152,8 +152,8 @@ export function CalendarPage() {
       { replace: true },
     )
 
-  // 手机上没写视图就是日程，上面一条一周日期（2026-12 改版草图；以前默认月视图）
-  const mobileView: MobileView = MOBILE_VIEWS.find((v) => v === viewParam) ?? 'agenda'
+  // 手机上没写视图就是月视图（像谷歌日历的手机版）；日程上面有一条一周日期
+  const mobileView: MobileView = MOBILE_VIEWS.find((v) => v === viewParam) ?? 'month'
   const span = mobileView === '3day' ? 3 : mobileView === 'week' ? 7 : 1
 
   // 电脑：当前这一段；手机的日 / 3 天：从选中那天起一天或三天；周、月和电脑一样
@@ -326,7 +326,7 @@ export function CalendarPage() {
   const go = (next: Date) => update({ date: dateParam(next) })
   const setView = (next: CalendarView) => update({ view: next === 'week' ? null : next })
   const openDay = (day: Date) => update({ date: dateParam(day), view: 'day' })
-  const setMobileView = (next: MobileView) => update({ view: next === 'agenda' ? null : next })
+  const setMobileView = (next: MobileView) => update({ view: next === 'month' ? null : next })
   // 手机的格子左右滑：日、3 天按天走，周、月走一周、一个月
   const gridSwipe = useSwipe((direction) =>
     go(mobileView === 'week' || mobileView === 'month' ? stepDate(mobileView, date, direction) : addDays(date, direction * span)),

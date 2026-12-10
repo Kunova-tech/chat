@@ -16,7 +16,7 @@ import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SettingsIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, SettingsIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
@@ -138,6 +138,7 @@ function Rail({
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
   const admin = useMe().data?.role === 'superadmin'
+  const inAdmin = useMatch('/admin/*') !== null
   const [newChat, setNewChat] = useState(false)
   // 聊天页空着时中间的「新聊天」也打开这里的框
   useEffect(() => {
@@ -164,6 +165,8 @@ function Rail({
       : []),
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
+    // 管理员：「管理」照旧在竖栏上（改版前就在这里），设置左栏里也能进
+    ...(admin ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin, unread: 0 }] : []),
   ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
@@ -213,9 +216,8 @@ function TeamTabs({ team }: { team: Team }) {
 /** 左边栏最下面的「设置」（头像在顶栏右边，退出登录在设置左栏最下面） */
 function RailSettings() {
   const { t } = useTranslation()
-  const settingsMatch = useMatch('/settings/*')
-  const adminMatch = useMatch('/admin/*')
-  const current = settingsMatch !== null || adminMatch !== null
+  // 管理后台在竖栏上有自己的「管理」，这里只算设置的几页
+  const current = useMatch('/settings/*') !== null
   return (
     <Link
       to="/settings/profile"

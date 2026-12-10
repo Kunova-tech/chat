@@ -1570,13 +1570,6 @@
   color: var(--mist);
 }
 
-/* 手机竖屏：头部按草图放头像、名字、电话、视频和 ⋯；成员人数按钮收起来（点名字进资料页，频道在 ⋯ 里有「频道成员」） */
-@media (max-width: 480px) {
-  .app-mobile .convo-head .convo-people:not(.convo-topics) {
-    display: none;
-  }
-}
-
 /* 手机团队页（2026-12 改版草图）：每个团队一张圆角卡片，名字下面「12 人 · 4 个频道」，展开的频道在卡片里 */
 .teams-page {
   display: grid;

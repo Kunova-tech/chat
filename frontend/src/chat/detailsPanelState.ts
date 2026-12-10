@@ -41,9 +41,8 @@ export function useSharedFiles(conversationId: string, enabled = true) {
 // ---- 面板开着还是收着：存在这台设备上，所有会话一样 ----
 const KEY = 'detailsPanel'
 const listeners = new Set<() => void>()
-// 没选过时：窗口够宽（1200px 起）默认开着，和草图一样；窄的默认收着，免得把聊天挤窄
-const stored = readStored(KEY)
-let open = stored === null ? typeof window !== 'undefined' && window.innerWidth >= 1200 : stored === '1'
+// 没选过时默认收着（和改版前一样），点了头部的按钮才打开，之后记住
+let open = readStored(KEY) === '1'
 
 export function setDetailsOpen(next: boolean) {
   open = next

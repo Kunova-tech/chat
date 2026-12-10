@@ -212,9 +212,12 @@ describe('activity', () => {
     renderAt('/activity', handler)
     await screen.findByRole('list', { name: '动态列表' })
     const filters = screen.getByRole('group', { name: '筛选动态' })
-    expect(within(filters).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['全部', '@我', '回应', '日程邀请', '团队'])
+    expect(within(filters).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['全部', '未读', '@我', '回应', '日程邀请', '团队'])
     // @我 后面是没看的 @ 数
     expect(within(filters).getByRole('button', { name: '@我' })).toHaveTextContent('@我 1')
+
+    fireEvent.click(screen.getByRole('button', { name: '未读' }))
+    await waitFor(() => expect(state.urls.some((u) => u.includes('filter=unread'))).toBe(true))
 
     fireEvent.click(screen.getByRole('button', { name: '日程邀请' }))
     await waitFor(() => expect(state.urls.some((u) => u.includes('filter=invites'))).toBe(true))

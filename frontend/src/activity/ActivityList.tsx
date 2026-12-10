@@ -19,7 +19,8 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ActivityRow } from './ActivityRow'
 
-const FILTERS: ActivityFilter[] = ['all', 'mentions', 'reactions', 'invites', 'teams']
+// 「未读」是改版前就有的，改版后照样保留
+const FILTERS: ActivityFilter[] = ['all', 'unread', 'mentions', 'reactions', 'invites', 'teams']
 
 /**
  * 动态列表（2026-12 改版草图）：标题「动态」和「全部标为已读」，筛选「全部 / @我 N / 回应 / 日程邀请 / 团队」，
@@ -60,7 +61,14 @@ export function ActivityList() {
     void markAllActivityRead().catch(() => client.invalidateQueries({ queryKey: activityKey }))
   }
 
-  const empty = filter === 'mentions' ? t('activity.emptyMentions') : filter === 'all' ? t('activity.empty') : t('activity.emptyKind')
+  const empty =
+    filter === 'unread'
+      ? t('activity.emptyUnread')
+      : filter === 'mentions'
+        ? t('activity.emptyMentions')
+        : filter === 'all'
+          ? t('activity.empty')
+          : t('activity.emptyKind')
   // 一个列表，「今天」「更早」两个小标题夹在里面
   const group = (title: string, rows: Merged[]) =>
     rows.length > 0 && [

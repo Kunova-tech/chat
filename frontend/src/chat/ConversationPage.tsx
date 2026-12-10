@@ -146,7 +146,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           : `/t/${c.teamId}`
   // 点标题能打开什么：私聊对方的资料，小群群信息，频道「管理频道」；话题只有能管它的人能点（改名、图标）
   const infoFor = c.type === 'dm' ? others[0] : isTopic && !manage ? undefined : c.id
-  // 电脑上从「动态」点开（草图）：头部只有「打开会话」，那条消息一直标着，输入框直接回复它
+  // 电脑上从「动态」点开（草图）：头部多一个「打开会话」（通话、⋯ 这些按钮照旧在），那条消息一直标着，输入框直接回复它
   const activityView = fromActivity && !mobile
   const realPath = c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
   // 右边的详情面板（电脑上）：开着还是收着存在这台设备上
@@ -279,11 +279,11 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           </p>}
         </div>
         {!mobile && !isTopic && !activityView && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
-        {activityView ? (
+        {activityView && (
           <Link to={realPath} className="btn btn-primary btn-small convo-open-full">
             {t('activity.openConversation')}
           </Link>
-        ) : (
+        )}
         <ConversationActions
           conversation={c}
           title={title}
@@ -293,7 +293,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canManage={manage}
           onManage={openChannelPage}
         />
-        )}
         {!mobile && !activityView && (
           <button
             type="button"

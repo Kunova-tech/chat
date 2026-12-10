@@ -82,14 +82,16 @@ describe('rail avatar', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('railOrderIsChatsTeamsCalendarActivity', async () => {
+  // 管理员最后多一个「管理」（改版前就在竖栏上）
+  it('railOrderIsChatsTeamsCalendarActivityThenAdminForAdmins', async () => {
     renderAt('/chat', backend(me({ role: 'superadmin' })))
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     await within(rail).findByRole('link', { name: '团队' })
     const names = within(rail)
       .getAllByRole('listitem')
       .map((li) => li.textContent)
-    expect(names).toEqual(['聊天', '团队', '日历', '动态'])
+    expect(names).toEqual(['聊天', '团队', '日历', '动态', '管理'])
+    expect(within(rail).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/admin')
   })
 
   it('noAdminOnTheRailForEmployees', async () => {
