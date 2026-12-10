@@ -19,27 +19,24 @@ const isMyPlain = (m: Message, myId: string) => m.senderId === myId && m.deleted
 
 /**
  * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（我或对方关了回执）不画。
- * 私聊最多两条：对方读到的我最新那条画「已读」，我更新的那条画「已发送」。
- * 小群、频道、话题只画我最新一条的「已读 n/m」
+ * 我发的每一条都画：私聊对方读到了画「已读」，还没读到画「已发送」；小群、频道、话题每条各自的「已读 n/m」
  */
 export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEntry[], type: ConversationType): Receipt[] {
   if (reads.length === 0) return []
   const mine = messages.filter((m) => isMyPlain(m, myId))
-  const newest = mine.at(-1)
-  if (!newest) return []
 
   if (type !== 'dm') {
-    const readers = reads.filter((r) => r.lastReadSeq >= newest.seq).map((r) => r.userId)
-    const unreaders = reads.filter((r) => r.lastReadSeq < newest.seq).map((r) => r.userId)
-    return [{ messageId: newest.id, kind: 'group', readers, unreaders, total: reads.length }]
+    return mine.map((m) => ({
+      messageId: m.id,
+      kind: 'group',
+      readers: reads.filter((r) => r.lastReadSeq >= m.seq).map((r) => r.userId),
+      unreaders: reads.filter((r) => r.lastReadSeq < m.seq).map((r) => r.userId),
+      total: reads.length,
+    }))
   }
 
   const reached = Math.max(...reads.map((r) => r.lastReadSeq))
-  const readMessage = mine.findLast((m) => m.seq <= reached)
-  const out: Receipt[] = []
-  if (readMessage) out.push({ messageId: readMessage.id, kind: 'read', readers: [], unreaders: [], total: 1 })
-  if (newest.seq > reached) out.push({ messageId: newest.id, kind: 'sent', readers: [], unreaders: [], total: 1 })
-  return out
+  return mine.map((m) => ({ messageId: m.id, kind: m.seq <= reached ? 'read' : 'sent', readers: [], unreaders: [], total: 1 }))
 }
 
 /** 收到 read.receipt：把这个人读到的位置合进缓存，只取大的（晚到的旧事件不会往回退）。没拉过的会话不写，打开时会去拉 */

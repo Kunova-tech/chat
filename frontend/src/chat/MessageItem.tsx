@@ -7,7 +7,7 @@ import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { IMAGE_MARK, plainText } from './inlineImages'
-import { flashMessage } from './flash'
+import { centerInList, flashMessage } from './flash'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { PencilIcon, ReplyIcon } from '../ui/icons'
 import { EditHistoryDialog } from './EditHistoryDialog'
@@ -149,7 +149,7 @@ export function Quote({ conversationId, replyToId, preview, members }: {
     e.stopPropagation()
     const target = document.getElementById(`msg-${replyToId}`)
     if (!target) return
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    centerInList(target, true)
     flashMessage(target)
   }
   const quoteOf = t('chat.quoteOf', { name: senderId ? displayName(members, senderId, t) : '' })

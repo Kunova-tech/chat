@@ -16,7 +16,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { ArrowDownIcon, HashIcon } from '../ui/icons'
 import { AttachmentList } from './Attachments'
 import { IMAGE_MARK } from './inlineImages'
-import { flashMessage } from './flash'
+import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
 import { displayName, type MemberMap } from './names'
@@ -121,7 +121,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     if (!positioned.current) {
       positioned.current = true
       if (divider.current) {
-        divider.current.scrollIntoView({ block: 'center' })
+        centerInList(divider.current)
         return
       }
     }
@@ -205,7 +205,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     if (el) {
       positioned.current = true
       nearBottom.current = false
-      el.scrollIntoView({ block: 'center' })
+      centerInList(el)
       flashMessage(el)
       done()
       return
