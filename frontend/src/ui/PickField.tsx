@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { CheckIcon, ChevronDownIcon } from './icons'
+import { popupFrame } from './popupFrame'
 
 interface Props {
   label: string
@@ -18,17 +19,6 @@ interface Props {
 
 const GAP = 6
 const MAX_HEIGHT = 240
-
-/** 让 fixed 定位改按它来算的那层弹窗（有 transform、filter、backdrop-filter 的 <dialog>）；没有就是整个窗口 */
-function framing(el: HTMLElement): HTMLElement | null {
-  const dialog = el.closest('dialog')
-  if (!dialog) return null
-  const s = getComputedStyle(dialog)
-  const makesFrame = [s.transform, s.filter, s.backdropFilter, s.getPropertyValue('-webkit-backdrop-filter')].some(
-    (v) => v && v !== 'none',
-  )
-  return makesFrame ? dialog : null
-}
 
 /**
  * 「只能选、不能打字」的表单下拉（比如部门）：长得和输入框一样，有标签、提示、错误，点一下弹出选项列表，
@@ -56,13 +46,7 @@ export function PickField({ label, hint, error, value, options, onChange, placeh
     if (!field || !rect) return
     // 在弹窗里：弹窗有毛玻璃（backdrop-filter），fixed 的列表就按弹窗定位、超出弹窗的部分被切掉。
     // 所以位置从弹窗的左上角算，能放的地方也只到弹窗的上下边
-    const frame = framing(field)
-    const frameBox = frame?.getBoundingClientRect()
-    const origin = frame && frameBox
-      ? { x: frameBox.left + frame.clientLeft - frame.scrollLeft, y: frameBox.top + frame.clientTop - frame.scrollTop }
-      : { x: 0, y: 0 }
-    const top = frame && frameBox ? frameBox.top + frame.clientTop : 0
-    const bottom = frame && frameBox ? top + frame.clientHeight : window.innerHeight
+    const { origin, top, bottom } = popupFrame(field)
     const full = Math.min(list.current?.scrollHeight ?? 0, MAX_HEIGHT)
     const below = bottom - rect.bottom - GAP - 8
     const above = rect.top - top - GAP - 8

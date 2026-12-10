@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { useTranslation } from 'react-i18next'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { CheckIcon, ChevronDownIcon } from '../ui/icons'
+import { popupFrame } from '../ui/popupFrame'
 import { Sheet } from '../ui/Sheet'
 import { minutesOfTime, parseTime, timeOptions, type TimeOption } from './dates'
 
@@ -23,6 +24,8 @@ interface Props {
 }
 
 const GAP = 6
+/** 和 .combo-list 的 max-height 一样 */
+const MAX_HEIGHT = 240
 const DAY_MINUTES = 24 * 60
 /** 正好是 09:30 这样写全了的钟点：打完马上生效，不用等回车 */
 const EXACT = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -131,16 +134,27 @@ function ComboTimeField({ label, hideLabel, value, options, onChange, invalid, d
   }
 
   const place = () => {
-    const rect = input.current?.getBoundingClientRect()
-    if (!rect) return
-    const height = listRef.current?.offsetHeight ?? 0
+    const field = input.current
+    const rect = field?.getBoundingClientRect()
+    if (!field || !rect) return
+    // 在弹窗里：弹窗有毛玻璃（backdrop-filter），fixed 的列表就按弹窗定位、超出弹窗的部分被切掉。
+    // 所以位置从弹窗的左上角算，能放的地方也只到弹窗的边（不然列表跑到弹窗外面看不见，点了像没反应）
+    const frame = popupFrame(field)
+    const full = Math.min(listRef.current?.scrollHeight ?? 0, MAX_HEIGHT)
     const width = Math.max(listRef.current?.offsetWidth ?? 0, rect.width)
-    const below = window.innerHeight - rect.bottom
-    const up = below < height + GAP + 8 && rect.top > below
+    const below = frame.bottom - rect.bottom - GAP - 8
+    const above = rect.top - frame.top - GAP - 8
+    // 下面放得下就往下；放不下往空间大的那边，再按能放的高度缩短（列表自己滑）
+    const up = below < full && above > below
+    const height = Math.max(Math.min(full, up ? above : below), 0)
     // 列表比输入框宽（结束时间后面写着多长）：右边放不下就往左挪
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
-    const base = { left, minWidth: rect.width }
-    setStyle(up ? { ...base, bottom: window.innerHeight - rect.top + GAP } : { ...base, top: rect.bottom + GAP })
+    const left = Math.max(frame.left + 8, Math.min(rect.left, frame.right - width - 8))
+    setStyle({
+      left: left - frame.origin.x,
+      top: (up ? rect.top - GAP - height : rect.bottom + GAP) - frame.origin.y,
+      minWidth: rect.width,
+      maxHeight: height || undefined,
+    })
   }
 
   useLayoutEffect(() => {
