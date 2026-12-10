@@ -428,9 +428,8 @@
     right: 0;
     bottom: 0;
     z-index: 6;
-    background: var(--glass-strong);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
+    /* 实心底：半透明时下面的分页图标会透出来，压在标题上 */
+    background: var(--card-solid);
     box-shadow: var(--shadow-pop);
   }
 }
@@ -489,10 +488,12 @@
   white-space: nowrap;
 }
 
+/* 总是靠右：手机上头部没有分页，名字一短按钮就停在中间 */
 .convo-actions {
   display: flex;
   flex: none;
   gap: 8px;
+  margin-left: auto;
 }
 
 /* 消息区 */

@@ -670,7 +670,13 @@
   list-style: none;
 }
 
+/* 三张一样高：哪张的小字换了行，别的跟着高 */
+.admin-stats > li {
+  display: flex;
+}
+
 .admin-stat {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
