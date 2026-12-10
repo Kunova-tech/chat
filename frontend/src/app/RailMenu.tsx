@@ -34,7 +34,7 @@ export function RailSignOut() {
   return (
     <button
       type="button"
-      className="icon-button rail-signout"
+      className="rail-tile rail-signout"
       title={t('common.signOut')}
       aria-label={t('common.signOut')}
       disabled={logout.isPending}

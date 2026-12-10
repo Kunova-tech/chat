@@ -215,6 +215,8 @@ export const zh = {
   },
   teams: {
     rail: '聊天和团队',
+    collapseSidebar: '收起侧栏',
+    expandSidebar: '展开侧栏',
     people: '{{count}} 人',
     channelCount_one: '{{count}} 个频道',
     channelCount_other: '{{count}} 个频道',

@@ -101,7 +101,15 @@ export const LogOutIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-export const MailIcon = (p: SVGProps<SVGSVGElement>) => (
+/** 收起 / 展开中间一栏：一个窗口，左边一格是侧栏，里面两条短线 */
+export const SidebarToggleIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M10 4v16M5.8 8.5h1.6M5.8 11.5h1.6" />
+  </svg>
+)
+
+export const MailIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <rect x="3" y="5" width="18" height="14" rx="2.5" />
     <path d="m4 7 8 6 8-6" />
