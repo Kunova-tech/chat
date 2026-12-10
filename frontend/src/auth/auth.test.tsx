@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey, useLogin, useSetPasswordWithLink } from '../api/account'
 import type { Me } from '../api/types'
 import i18n from '../i18n'
+import { serverDownRetry } from '../app/serverDownRetry'
 import { renderAt } from '../test/render'
 
 const anonymous = (url: string) => {
@@ -465,5 +466,35 @@ describe('server down', () => {
     down = false
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
+  })
+
+  it('a moment of 502 (the server restarting for an update) is retried quietly, no error page', async () => {
+    let failures = 2
+    const { fetchMock } = renderAt('/t/123', (url) => {
+      if (url === '/api/me' && failures > 0) {
+        failures--
+        return { status: 502 }
+      }
+      return anonymous(url)
+    })
+
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
+    expect(screen.queryByText('连不上服务器')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([u]) => u === '/api/me')).toHaveLength(3)
+  })
+
+  it('the error page keeps trying by itself and comes back when the server does', async () => {
+    serverDownRetry.everyMs = 50
+    let down = true
+    renderAt('/t/123', (url) => {
+      if (url === '/api/me' && down) return { status: 503 }
+      return anonymous(url)
+    })
+
+    expect(await screen.findByRole('heading', { name: '连不上服务器' })).toBeInTheDocument()
+    down = false
+    // 不点「重试」
+    expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
+    serverDownRetry.everyMs = 5000
   })
 })
