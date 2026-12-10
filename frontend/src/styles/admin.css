@@ -1080,9 +1080,9 @@
     min-height: 0;
   }
 
-  /* 圆角卡片从表格挪到这一层，滑动时表格的边角不会露出来；行少的时候不撑满，只在放不下时变短、自己滑 */
+  /* 圆角卡片从表格挪到这一层，滑动时表格的边角不会露出来；总是撑到页面底部（员工、团队一样高），放不下时自己滑 */
   .admin-table-scroll {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-height: 180px;
     overflow: auto;
     overscroll-behavior: contain;
@@ -1103,5 +1103,17 @@
     top: 0;
     z-index: 1;
     background: var(--card-solid);
+  }
+}
+
+/* 团队表只有四列（团队名、成员、负责人、管理），不用员工表的六列宽度，负责人一行放得下 */
+@media (min-width: 761px) {
+  .teams-table.employees-table th:nth-child(1) { width: 36%; }
+  .teams-table.employees-table th:nth-child(2) { width: 14%; }
+  .teams-table.employees-table th:nth-child(3) { width: auto; }
+  .teams-table.employees-table th:nth-child(4) { width: 120px; }
+
+  .teams-table.employees-table td:last-child {
+    text-align: right;
   }
 }
