@@ -5405,12 +5405,24 @@ a.activity-item:hover {
 }
 
 /* ---- 会话头部的分页（chat/ConvoTabs.tsx）：消息 / 文件 N / 置顶 N / 日程 ---- */
+/* 头部放不下（开着详情面板、窗口不宽）时分页让位：横着滑，右边的按钮永远完整，不会伸进详情面板 */
 .convo-tabs {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   gap: 2px;
   margin-left: 14px;
   margin-right: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.convo-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.convo-tabs .convo-tab {
+  flex: none;
 }
 
 .convo-tab {
@@ -6098,4 +6110,10 @@ a.activity-item:hover {
   color: var(--slate);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* 分页被挤得滑起来时，右边淡出，不会像被一刀切断 */
+.convo-tabs {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
 }
