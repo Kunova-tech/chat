@@ -669,13 +669,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 
   return (
     <>
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-    >
+    {/* 不用 <form>：iPhone 的 Safari 看到表单里的输入框，会在键盘上面多出一条自动填充（密码、银行卡、地址），聊天用不着 */}
+    <div className="composer">
       {showList && (
         <ul className="mention-list" id={listId} role="listbox" aria-label={t('chat.mentionSomeone')}>
           {suggestions.map((s, i) => (
@@ -1054,6 +1049,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                     autoFocus={i === 0 && autoFocus && !mobile}
                     // 手机键盘右下角显示换行键，不是「发送」
                     enterKeyHint={enterIsNewLine ? 'enter' : 'send'}
+                    // 不要浏览器的自动填充（以前填过的字、通讯录）
+                    autoComplete="off"
                     role="combobox"
                     aria-expanded={showList}
                     aria-controls={showList ? listId : undefined}
@@ -1087,7 +1084,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         {editingMsg ? (
           // 编辑时右边是「保存」
           <button
-            type="submit"
+            type="button"
+            onClick={submit}
             className="composer-send is-save"
             disabled={!body || tooLong || saving}
             aria-label={t('chat.save')}
@@ -1150,7 +1148,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           </button>
         ) : (
           <button
-            type="submit"
+            type="button"
+            onClick={submit}
             className="composer-send"
             disabled={!canSend}
             aria-label={t('chat.send')}
@@ -1201,8 +1200,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           )}
         </p>
       )}
-    </form>
-    {/* 新建会议放在 <form> 外面：它自己也有 <form>，套在输入框的表单里，点「发送邀请」整页会刷新、会议没存上 */}
+    </div>
+    {/* 新建会议放在输入框外面：它自己也有 <form>，套在输入框的表单里，点「发送邀请」整页会刷新、会议没存上 */}
     {meetingOpen && (
       <EventDialog initialConversationId={c.id} onClose={() => setMeetingOpen(false)} onSaved={() => setMeetingOpen(false)} />
     )}
