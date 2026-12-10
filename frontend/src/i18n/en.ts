@@ -205,6 +205,8 @@ export const en: Messages = {
   teams: {
     rail: 'Chats and teams',
     people: '{{count}} people',
+    channelCount_one: '{{count}} channel',
+    channelCount_other: '{{count}} channels',
     findChannel: 'Find a channel',
     noChannelMatch: 'No channel by that name',
     myTeams: 'My teams',

@@ -143,6 +143,8 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
   const more = useRef<HTMLButtonElement>(null)
   const listId = `team-${team.id}-channels`
   const desktop = variant === 'desktop'
+  // 手机上团队名下面一行「12 人 · 4 个频道」（2026-12 改版草图）；频道列表和展开时用的是同一份缓存
+  const channelCount = (useConversations(team.id).data ?? []).filter((c) => !c.parentId).length
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: team.id,
     transition: { duration: 150, easing: 'ease' },
@@ -177,9 +179,20 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
           onClick={onToggle}
         >
           <TeamTile team={team} className="team-tile" />
-          <span className="team-name name-clip" title={team.name}>
-            {team.name}
-          </span>
+          {desktop ? (
+            <span className="team-name name-clip" title={team.name}>
+              {team.name}
+            </span>
+          ) : (
+            <span className="team-name-lines">
+              <span className="team-name name-clip" title={team.name}>
+                {team.name}
+              </span>
+              <span className="team-meta">
+                {t('teams.people', { count: team.memberCount })} · {t('teams.channelCount', { count: channelCount })}
+              </span>
+            </span>
+          )}
           {unread > 0 && <span className="visually-hidden">{t('chat.unreadSuffix')}</span>}
           {/* 电脑上团队名后面写人数（草图）；收起时有未读才显示未读数 */}
           {desktop && <span className="team-count">{t('teams.people', { count: team.memberCount })}</span>}

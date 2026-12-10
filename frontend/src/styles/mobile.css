@@ -1582,3 +1582,40 @@
     display: none;
   }
 }
+
+/* 手机团队页（2026-12 改版草图）：每个团队一张圆角卡片，名字下面「12 人 · 4 个频道」，展开的频道在卡片里 */
+.teams-page {
+  display: grid;
+  gap: 10px;
+  padding: 4px 12px 24px;
+}
+
+.teams-page .team-block {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.teams-page .team-block + .team-block {
+  border-top: 1px solid var(--line);
+}
+
+.team-name-lines {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.team-name-lines .team-name {
+  font-weight: 700;
+}
+
+.team-meta {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.teams-page .team-channels {
+  border-top: 1px solid var(--line);
+}
