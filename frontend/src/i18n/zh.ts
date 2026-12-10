@@ -1017,6 +1017,7 @@ export const zh = {
   snip: {
     take: '截图',
     takeTitle: '截图（Ctrl+Alt+A）',
+    takeTitleMac: '截图（⌃⌥A）',
     screenshotTitle: '截图',
     filePrefix: '截图',
     attach: '放进输入框',
@@ -1026,6 +1027,8 @@ export const zh = {
     notice: {
       insecure: '用局域网地址打开时浏览器不让网页截屏：按 Win+Shift+S 截图，再在输入框按 Ctrl+V 粘贴，点图片上的铅笔就能标注。',
       failed: '没截到屏幕，再试一次；也可以按 Win+Shift+S 截图后 Ctrl+V 粘贴。',
+      insecureMac: '用局域网地址打开时浏览器不让网页截屏：按 Control+Shift+Command+4 截图，再在输入框按 Command+V 粘贴，点图片上的铅笔就能标注。',
+      failedMac: '没截到屏幕，再试一次；也可以按 Control+Shift+Command+4 截图后 Command+V 粘贴。',
       copied: '截图已复制，可以粘贴到别的地方。',
       downloaded: '截图已存到下载文件夹。',
     },

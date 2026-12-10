@@ -1029,6 +1029,7 @@ export const en: Messages = {
   snip: {
     take: 'Screenshot',
     takeTitle: 'Screenshot (Ctrl+Alt+A)',
+    takeTitleMac: 'Screenshot (⌃⌥A)',
     screenshotTitle: 'Screenshot',
     filePrefix: 'screenshot',
     attach: 'Add to message',
@@ -1038,6 +1039,8 @@ export const en: Messages = {
     notice: {
       insecure: "The browser doesn't allow screen capture on a local network address. Press Win+Shift+S, then Ctrl+V in the message box. Click the pencil on the image to mark it up.",
       failed: "Couldn't capture the screen. Try again, or press Win+Shift+S and paste with Ctrl+V.",
+      insecureMac: "The browser doesn't allow screen capture on a local network address. Press Control+Shift+Command+4, then Command+V in the message box. Click the pencil on the image to mark it up.",
+      failedMac: "Couldn't capture the screen. Try again, or press Control+Shift+Command+4 and paste with Command+V.",
       copied: 'Screenshot copied. You can paste it anywhere.',
       downloaded: 'Screenshot saved to your Downloads folder.',
     },

@@ -99,6 +99,28 @@ describe('screenshot from the composer', () => {
     expect(await screen.findByRole('dialog', { name: '截图' })).toBeInTheDocument()
   })
 
+  it('on a Mac, Control+Option+A (key "å") takes a screenshot and the hints use Mac keys', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    )
+    stubViewport(false)
+    renderAt('/chat/c/g1', backend)
+    const button = await screen.findByRole('button', { name: '截图' })
+    expect(button).toHaveAttribute('title', '截图（⌃⌥A）')
+    fireEvent.keyDown(window, { key: 'å', code: 'KeyA', ctrlKey: true, altKey: true })
+    expect(await screen.findByRole('dialog', { name: '截图' })).toBeInTheDocument()
+  })
+
+  it('on a Mac LAN address it explains the Mac screenshot keys', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15')
+    capture.support = 'insecure'
+    stubViewport(false)
+    renderAt('/chat/c/g1', backend)
+    fireEvent.click(await screen.findByRole('button', { name: '截图' }))
+    expect(await screen.findByText(/Control\+Shift\+Command\+4/)).toBeInTheDocument()
+    expect(screen.queryByText(/Win\+Shift\+S/)).toBeNull()
+  })
+
   it('on a LAN address it explains Win+Shift+S and Ctrl+V instead', async () => {
     capture.support = 'insecure'
     stubViewport(false)

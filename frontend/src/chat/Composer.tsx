@@ -35,6 +35,7 @@ import {
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
+import { isMac } from '../lib/mac'
 import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -206,6 +207,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
   // 手机上没有截屏接口，不显示剪刀。新版桌面版由外壳盖全屏框选（不弹选择窗口），框好的图经 pendingShot 回到这里
   const snipSupport = useMemo(() => captureSupport(), [])
+  // Mac 上提示写 ⌃⌥A、系统截图的按法
+  const mac = useMemo(() => isMac(), [])
   const desktopSnip = typeof desktop?.startSnip === 'function'
   const canSnip = !mobile && (desktopSnip || snipSupport !== 'unsupported')
   const [shot, setShot] = useState<File | null>(null)
@@ -233,7 +236,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   useEffect(() => {
     if (!canSnip) return
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== 'a') return
+      // 按键位置认 A：Mac 上按住 Option 时 e.key 是「å」，只看 e.key 认不出 Control+Option+A
+      if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || (e.code !== 'KeyA' && e.key.toLowerCase() !== 'a')) return
       // 开着别的弹窗时不截
       if (document.querySelector('dialog[open]')) return
       e.preventDefault()
@@ -797,7 +801,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             className="composer-attach composer-snip"
             hidden={recording || !!editingMsg}
             aria-label={t('snip.take')}
-            title={t('snip.takeTitle')}
+            title={t(mac ? 'snip.takeTitleMac' : 'snip.takeTitle')}
             onClick={() => void takeScreenshot()}
           >
             <ScissorsIcon />
@@ -1083,7 +1087,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className={tooLong ? 'composer-over' : undefined}>{t('chat.charCount', { count: text.length, max: MAX })}</span>
           ) : snipNotice ? (
             <span className={snipNotice === 'insecure' || snipNotice === 'failed' ? 'composer-over voice-notice' : undefined} role="status">
-              {t(`snip.notice.${snipNotice}`)}
+              {t(`snip.notice.${snipNotice}${mac && (snipNotice === 'insecure' || snipNotice === 'failed') ? 'Mac' : ''}`)}
               {(snipNotice === 'insecure' || snipNotice === 'failed') && (
                 <button type="button" className="link-button" onClick={() => setSnipNotice(null)}>
                   {t('snip.noticeDismiss')}
