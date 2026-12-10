@@ -8,7 +8,7 @@ import { QUICK_EMOJI, type Message } from '../api/types'
 import { copyText } from '../lib/clipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { MoreIcon, PlusIcon, QuoteIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -27,9 +27,9 @@ interface Props {
   mine: boolean
   /** 公告模式下的成员不能发消息，也就不给「回复」 */
   canReply: boolean
-  /** 手机：不显示悬停工具栏，长按后（sheetOpen）弹底部面板 */
+  /** 手机：不显示悬停工具栏，长按后（sheetAnchor 是按住的那块气泡）弹出操作层 */
   phone: boolean
-  sheetOpen: boolean
+  sheetAnchor: HTMLElement | null
   onSheetClose: () => void
   onReact: (emoji: string) => void
   onEdit: () => void
@@ -44,7 +44,7 @@ interface Props {
  * 手机上是长按弹出的底部面板（同样的表情和菜单）。菜单项在 useActionItems 里按情况排好，两处共用。
  */
 export function MessageActions(props: Props) {
-  const { message: m, meId, phone, sheetOpen, onSheetClose } = props
+  const { message: m, meId, phone, sheetAnchor, onSheetClose } = props
   const { t, i18n } = useTranslation()
   const [picker, setPicker] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
@@ -162,8 +162,10 @@ export function MessageActions(props: Props) {
           }}
         />
       )}
-      {phone && sheetOpen && (
+      {phone && sheetAnchor && (
         <ActionSheet
+          anchor={sheetAnchor}
+          mine={props.mine}
           title={t('chat.messageActions')}
           preview={m.sticker ? stickerLabel(m.sticker, t) : m.body || m.attachments.map((a) => a.fileName).join('、')}
           edited={m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : null}
@@ -228,42 +230,50 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
   }
 
   const items: ConvoMenuItem[] = []
-  if (canReply) items.push({ key: 'reply', label: t('chat.reply'), onSelect: () => startReply(m) })
+  if (canReply) items.push({ key: 'reply', label: t('chat.reply'), icon: <ReplyIcon />, onSelect: () => startReply(m) })
   if (m.body !== '') {
     items.push({
       key: 'copy',
       label: t('chat.copyText'),
+      icon: <CopyIcon />,
       onSelect: () => {
         void copyText(plainText(m.body, '\n')).then((ok) => setNote(ok ? t('chat.copied') : t('chat.copyFailed')))
       },
     })
   }
-  items.push({ key: 'forward', label: t('chat.forward'), onSelect: openForward })
+  items.push({ key: 'forward', label: t('chat.forward'), icon: <ArrowUpRightIcon />, onSelect: openForward })
   // 公告模式下的成员不能置顶（服务器也会拒绝）
   if (canReply) {
     items.push({
       key: 'pin',
       label: pinned ? t('chat.unpinMessage') : t('chat.pinMessage'),
+      icon: <PinIcon />,
       onSelect: () => void togglePin(),
     })
   }
   // 自己的消息不算未读（服务器的未读数跳过自己发的），标了也没有变化，所以不给
-  if (!mine) items.push({ key: 'unread', label: t('chat.markUnread'), onSelect: () => void markAsUnread() })
+  if (!mine) items.push({ key: 'unread', label: t('chat.markUnread'), icon: <EyeOffIcon />, onSelect: () => void markAsUnread() })
   // 只有附件、没有文字的消息没什么可编辑的
   // 发出超过时限（默认 24 小时，按服务器时间）就不能再编辑、撤回；卡在边上时服务器回 409，由调用的地方提示
-  if (mine && m.body !== '' && !passed(m.editableUntil)) items.push({ key: 'edit', label: t('chat.edit'), onSelect: onEdit })
+  if (mine && m.body !== '' && !passed(m.editableUntil)) items.push({ key: 'edit', label: t('chat.edit'), icon: <PencilIcon />, onSelect: onEdit })
   // 删除：谁的消息都能只对自己删；自己的、还能撤回的，弹窗里还能选为所有人撤回（DeleteMessageDialog）
-  items.push({ key: 'delete', label: t('chat.delete'), danger: true, onSelect: onDelete })
+  items.push({ key: 'delete', label: t('chat.delete'), danger: true, icon: <TrashIcon />, onSelect: onDelete })
   return items
 }
 
 /**
- * 手机上长按弹出的底部面板：编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录），
- * 然后一排常用表情，下面是文字菜单。用原生 <dialog>，自带焦点限制和 Esc
+ * 手机上长按消息弹出的操作层（像 WhatsApp）：后面的聊天变暗虚化，按住的那条气泡亮出来、原地浮起；
+ * 上面一排常用表情（最右「+」展开全部表情），下面贴着一个带图标的菜单。自己的消息靠右，别人的靠左。
+ * 气泡在屏幕很下面时整块往上挪，太长的气泡只露出一部分，表情和菜单总是看得到。
+ * 编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录）。
+ * 用原生 <dialog>，自带焦点限制和 Esc；点暗处关掉
  */
-function ActionSheet({ title, preview, edited, onHistory, items, isPressed, onReact, onClose }: {
+function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, isPressed, onReact, onClose }: {
+  /** 按住的那块气泡：照它的位置摆，并在上面放一份一样的 */
+  anchor: HTMLElement
+  mine: boolean
   title: string
-  /** 长按的是哪条：面板常常盖住那条消息，顶部写出它的前两行（贴纸写「贴纸 😂」，只有附件写文件名） */
+  /** 读屏念的：长按的是哪条（贴纸写「贴纸 😂」，只有附件写文件名）；看得见的是上面那份气泡 */
   preview: string
   /** 「编辑于 今天 20:25」；没编辑过是 null */
   edited: string | null
@@ -275,12 +285,54 @@ function ActionSheet({ title, preview, edited, onHistory, items, isPressed, onRe
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
+  const stack = useRef<HTMLDivElement>(null)
+  const copy = useRef<HTMLDivElement>(null)
+  const downOnBackdrop = useRef(false)
+  const touched = useRef(false)
   const [all, setAll] = useState(false)
 
   useEffect(() => {
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal?.()
   }, [])
+
+  // 放一份和按住的那块一样的气泡（不能点、读屏不念、不带 id）
+  useLayoutEffect(() => {
+    const host = copy.current
+    if (!host) return
+    const clone = anchor.cloneNode(true) as HTMLElement
+    clone.removeAttribute('style')
+    for (const el of [clone, ...clone.querySelectorAll('[id]')]) el.removeAttribute('id')
+    clone.style.width = `${anchor.getBoundingClientRect().width}px`
+    host.replaceChildren(clone)
+    // 气泡的颜色、圆角挂在 .msg 那一行的类上（自己的是紫色）：外层带上同样的类
+    const row = anchor.closest('.msg')
+    const kept = ['msg', 'is-mine', 'is-grouped', 'is-bare', 'is-sticker', 'is-mentioned']
+    host.className = ['msg-focus-bubble', ...kept.filter((c) => row?.classList.contains(c))].join(' ')
+  }, [anchor])
+
+  // 摆位置：气泡尽量盖在原来那条上；整块放不下就往上挪，还放不下就把气泡截短
+  useLayoutEffect(() => {
+    const box = stack.current
+    const host = copy.current
+    if (!box || !host) return
+    const rect = anchor.getBoundingClientRect()
+    const margin = 12
+    const room = window.innerHeight - margin * 2
+    host.style.maxHeight = ''
+    const extra = box.offsetHeight - host.offsetHeight
+    if (box.offsetHeight > room) host.style.maxHeight = `${Math.max(64, room - extra)}px`
+    const height = box.offsetHeight
+    const wanted = rect.top - host.offsetTop
+    box.style.top = `${Math.max(margin, Math.min(wanted, window.innerHeight - margin - height))}px`
+    if (mine) {
+      box.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`
+      box.style.left = ''
+    } else {
+      box.style.left = `${Math.max(8, rect.left)}px`
+      box.style.right = ''
+    }
+  }, [anchor, mine, all])
 
   // 先关掉再做事：关的时候焦点才会回到原来的地方
   const done = (action: () => void) => {
@@ -291,13 +343,27 @@ function ActionSheet({ title, preview, edited, onHistory, items, isPressed, onRe
   return (
     <dialog
       ref={ref}
-      className="msg-sheet"
+      className="msg-focus"
       aria-label={title}
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
+      // 长按松手时跟来的那个 click 会落在刚打开的这一层上（可能正好是某个菜单项或暗处）：
+      // 手指重新按下之前的点击一律不算，免得一打开就点中了什么
+      onPointerDown={(e) => {
+        touched.current = true
+        downOnBackdrop.current = e.target === ref.current
+      }}
+      onClickCapture={(e) => {
+        // 键盘（回车、空格）的点击不带指针（detail 是 0），照常算
+        if (touched.current || e.detail === 0) return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+      // 点暗处关掉（在暗处按下又在暗处松开的才算）
       onClick={(e) => {
-        if (e.target === ref.current) done(() => {})
+        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        downOnBackdrop.current = false
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -306,49 +372,58 @@ function ActionSheet({ title, preview, edited, onHistory, items, isPressed, onRe
         }
       }}
     >
-      {preview && (
-        <p className="msg-sheet-preview">
-          <EmojiText text={preview} />
-        </p>
-      )}
-      {edited && (
-        <button type="button" className="msg-sheet-edited" onClick={() => done(onHistory)}>
-          {edited} · {t('chat.editHistoryLink')}
-        </button>
-      )}
-      <div className="msg-sheet-emoji">
-        {QUICK_EMOJI.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            aria-label={emoji}
-            aria-pressed={isPressed(emoji)}
-            onClick={() => done(() => onReact(emoji))}
-          >
-            <Emoji emoji={emoji} />
+      <div ref={stack} className={`msg-focus-stack${mine ? ' is-mine' : ''}`}>
+        {preview && (
+          <p className="msg-sheet-preview visually-hidden">
+            <EmojiText text={preview} />
+          </p>
+        )}
+        {edited && (
+          <button type="button" className="msg-focus-edited" onClick={() => done(onHistory)}>
+            {edited} · {t('chat.editHistoryLink')}
           </button>
-        ))}
-        <button type="button" aria-label={t('chat.react')} aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          <PlusIcon width={20} height={20} />
-        </button>
-      </div>
-      {all && (
-        <div className="msg-sheet-picker" role="group" aria-label={t('chat.react')}>
-          <EmojiPanel isPressed={isPressed} onPick={(emoji) => done(() => onReact(emoji))} />
+        )}
+        <div className="msg-focus-emoji">
+          {QUICK_EMOJI.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={emoji}
+              aria-pressed={isPressed(emoji)}
+              onClick={() => done(() => onReact(emoji))}
+            >
+              <Emoji emoji={emoji} />
+            </button>
+          ))}
+          <button type="button" aria-label={t('chat.react')} aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            <PlusIcon width={20} height={20} />
+          </button>
         </div>
-      )}
-      <div className="msg-sheet-menu" role="menu" aria-label={title}>
-        {items.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="menuitem"
-            className={item.danger ? 'is-danger' : undefined}
-            onClick={() => done(item.onSelect)}
-          >
-            {item.label}
-          </button>
-        ))}
+        <div ref={copy} className="msg-focus-bubble" aria-hidden="true" inert />
+        {all ? (
+          <div className="msg-focus-picker" role="group" aria-label={t('chat.react')}>
+            <EmojiPanel isPressed={isPressed} onPick={(emoji) => done(() => onReact(emoji))} />
+          </div>
+        ) : (
+          <div className="msg-focus-menu" role="menu" aria-label={title}>
+            {items.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="menuitem"
+                className={item.danger ? 'is-danger' : undefined}
+                onClick={() => done(item.onSelect)}
+              >
+                <span className="msg-focus-menu-label">{item.label}</span>
+                {item.icon && (
+                  <span className="msg-focus-menu-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </dialog>
   )

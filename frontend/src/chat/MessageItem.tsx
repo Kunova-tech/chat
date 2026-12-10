@@ -12,6 +12,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { PencilIcon, ReplyIcon } from '../ui/icons'
 import { EditHistoryDialog } from './EditHistoryDialog'
 import { startEdit, useEditDraft } from './editDraft'
+import { startReply } from './replyDraft'
 import { editedTime, fullTime, mentionTokens, time, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -112,6 +113,12 @@ export function Bubble(props: BubbleProps) {
         )}
         <div className="msg-bubble-wrap">
           {/* 手机上没有鼠标悬停：点一下气泡显示操作 */}
+          {/* 手机上往右滑回复：气泡左边慢慢出现的回复箭头（进度在 .msg 的 --swipe-p 上） */}
+          {bodyProps && (
+            <span className="msg-swipe-hint" aria-hidden="true">
+              <ReplyIcon width={18} height={18} />
+            </span>
+          )}
           <div className="msg-body" onClick={onTap} {...bodyProps}>
             {mine ? <span className="visually-hidden">{author}: </span> : null}
             {quote}
@@ -323,7 +330,8 @@ export function MessageItem({
   // 正在底部输入框里编辑这条：气泡加个框，下面写「正在编辑」
   const editing = useEditDraft((s) => s.byConversation[m.conversationId]?.id === m.id)
   const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
-  const [sheet, setSheet] = useState(false)
+  // 长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没长按是 null
+  const [sheet, setSheet] = useState<HTMLElement | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
@@ -332,7 +340,7 @@ export function MessageItem({
   const author = displayName(members, m.senderId, t)
   // 手机宽度：没有鼠标悬停，长按消息弹底部面板
   const phone = useMediaQuery(MOBILE)
-  const press = useLongPress(() => setSheet(true), phone && !deleted)
+  const press = useLongPress(setSheet, phone && !deleted, canReply ? () => startReply(m) : undefined)
 
   const run = async (action: () => Promise<void>) => {
     setError(null)
@@ -406,8 +414,8 @@ export function MessageItem({
       mine={mine}
       canReply={canReply}
       phone={phone}
-      sheetOpen={sheet}
-      onSheetClose={() => setSheet(false)}
+      sheetAnchor={sheet}
+      onSheetClose={() => setSheet(null)}
       onReact={react}
       onEdit={() => startEdit(m)}
       onDelete={() => setConfirmDelete(true)}

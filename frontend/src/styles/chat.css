@@ -1740,128 +1740,219 @@
   opacity: 0.3;
 }
 
-/* 手机长按面板里点「+」展开的表情面板 */
-.msg-sheet-picker {
-  display: flex;
-  height: min(52vh, 420px);
-  margin: 4px -4px 8px;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.msg-sheet-picker .emoji-tabs {
-  padding: 6px 0;
-}
-
-/* 手机上长按消息弹出的底部面板：一排常用表情，下面是文字菜单 */
-.msg-sheet {
+/* 手机上长按消息的操作层（像 WhatsApp，chat/MessageActions.tsx 的 ActionSheet）：
+   后面变暗虚化；按住的气泡亮出来浮起，上面一排表情，下面贴着带图标的菜单 */
+.msg-focus {
   position: fixed;
-  inset: auto 0 0;
+  inset: 0;
   width: 100%;
+  height: 100%;
   max-width: none;
+  max-height: none;
   margin: 0;
-  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--line-strong);
-  border-radius: 18px 18px 0 0;
-  background: var(--deep);
+  background: transparent;
   color: var(--mist);
+  overflow: hidden;
 }
 
-.msg-sheet[open] {
-  animation: sheet-in 0.2s var(--ease);
+.msg-focus::backdrop {
+  background: rgb(4 8 20 / 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
-.msg-sheet::backdrop {
-  background: rgb(4 8 20 / 0.6);
+.msg-focus-stack {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  animation: focus-in 0.18s var(--ease);
 }
 
-@keyframes sheet-in {
+.msg-focus-stack.is-mine {
+  align-items: flex-end;
+}
+
+@keyframes focus-in {
   from {
-    transform: translateY(24px);
     opacity: 0;
+    transform: scale(0.97);
   }
 }
 
-/* 长按的是哪条：面板常常盖住那条消息，最上面用小字写出它的前两行 */
-.msg-sheet-preview {
-  display: -webkit-box;
-  margin: 2px 4px 10px;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  color: var(--slate);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-/* 编辑过的消息：面板最上面一行「编辑于 … · 查看编辑记录」，点了打开编辑记录 */
-.msg-sheet-edited {
-  display: block;
-  width: 100%;
-  margin: 0 0 8px;
-  padding: 4px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--text-xs);
-  color: var(--violet);
-  text-align: center;
-}
-
-.msg-sheet-emoji {
+/* 一排常用表情：圆角胶囊 */
+.msg-focus-emoji {
   display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
 }
 
-.msg-sheet-emoji button {
+.msg-focus-emoji button {
   display: grid;
-  flex: 1;
   place-items: center;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 50%;
   background: transparent;
   color: var(--slate);
-  font-size: 24px;
+  font-size: 26px;
   line-height: 1;
 }
 
-.msg-sheet-emoji button[aria-pressed='true'] {
+.msg-focus-emoji button[aria-pressed='true'],
+.msg-focus-emoji button[aria-expanded='true'] {
   background: var(--violet-soft);
 }
 
-.msg-sheet-menu {
-  display: flex;
-  flex-direction: column;
+/* 那条气泡（复制出来的一份）：稍微浮起来，太长时截短、下面淡出 */
+.msg-focus-bubble.msg {
+  /* .msg 平时按聊天列宽排（container-type），这一份要按气泡自己的宽度 */
+  container-type: normal;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  filter: drop-shadow(0 10px 24px rgb(4 8 20 / 0.35));
+  pointer-events: none;
 }
 
-.msg-sheet-menu button {
-  min-height: 44px;
-  padding: 0 12px;
+.msg-focus-bubble.msg[style*='max-height'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+}
+
+.msg-focus-bubble > .msg-body {
+  max-width: none;
+}
+
+/* 编辑过的消息：最上面一行「编辑于 … · 查看编辑记录」 */
+.msg-focus-edited {
+  padding: 4px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 999px;
+  background: var(--card-solid);
+  color: var(--violet);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+/* 菜单：一张圆角卡片，字在左、图标在右，中间细线隔开 */
+.msg-focus-menu {
+  display: flex;
+  flex-direction: column;
+  width: 236px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
+}
+
+.msg-focus-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
   background: none;
   color: var(--mist);
   font: inherit;
   text-align: left;
 }
 
-.msg-sheet-menu button:active,
-.msg-sheet-menu button:focus-visible {
+.msg-focus-menu button:last-child {
+  border-bottom: 0;
+}
+
+.msg-focus-menu button:active,
+.msg-focus-menu button:focus-visible {
   background: var(--violet-soft);
   outline: none;
 }
 
-.msg-sheet-menu button.is-danger {
+.msg-focus-menu button.is-danger {
   color: var(--danger);
+}
+
+.msg-focus-menu-icon {
+  display: grid;
+  place-items: center;
+  color: var(--slate);
+}
+
+.msg-focus-menu button.is-danger .msg-focus-menu-icon {
+  color: var(--danger);
+}
+
+.msg-focus-menu-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 「+」展开的全部表情：一张卡片 */
+.msg-focus-picker {
+  display: flex;
+  width: min(360px, calc(100vw - 16px));
+  height: min(48vh, 400px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
+}
+
+.msg-focus-picker .emoji-tabs {
+  padding: 6px 0;
+}
+
+/* 往右滑回复：气泡跟着手指往右挪（--swipe-x），左边的回复箭头跟着出现（--swipe-p 0–1），
+   过了门槛箭头变实心；松手弹回去 */
+.msg.is-swiping .msg-bubble-wrap,
+.msg.is-swipe-back .msg-bubble-wrap {
+  transform: translateX(var(--swipe-x, 0px));
+}
+
+.msg.is-swipe-back .msg-bubble-wrap {
+  transition: transform 0.2s var(--ease);
+}
+
+.msg-swipe-hint {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 10px);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
+  border-radius: 50%;
+  background: var(--card-solid);
+  color: var(--slate);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+}
+
+.msg.is-swiping .msg-swipe-hint {
+  opacity: var(--swipe-p, 0);
+  transform: scale(calc(0.6 + 0.4 * var(--swipe-p, 0)));
+}
+
+.msg.is-swipe-armed .msg-swipe-hint {
+  background: var(--violet);
+  color: #fff;
 }
 
 .reactor-list {

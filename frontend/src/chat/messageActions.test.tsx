@@ -489,4 +489,77 @@ describe('message actions: phone', () => {
     expect(box).toHaveTextContent('王芳')
     expect(box).toHaveTextContent('同事3')
   })
+
+  it('long press lifts a copy of the bubble with the emoji bar above it and an icon menu below', () => {
+    show(message())
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const layer = screen.getByRole('dialog', { name: '消息操作' })
+    const copy = layer.querySelector('.msg-focus-bubble')!
+    // 一份一样的气泡（不能点、读屏不念），外层带着这一行的类，颜色和圆角一样
+    expect(copy).toHaveAttribute('aria-hidden', 'true')
+    expect(copy).toHaveClass('msg', 'is-mine')
+    expect(copy.querySelector('.msg-body')).toHaveTextContent('你好，世界')
+    expect(copy.querySelector('[id]')).toBeNull()
+    // 菜单每项右边一个图标
+    expect(within(layer).getAllByRole('menuitem').every((b) => b.querySelector('svg'))).toBe(true)
+  })
+
+  it('the click that follows lifting the finger does not hit whatever is now under it', () => {
+    show(message())
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const layer = screen.getByRole('dialog', { name: '消息操作' })
+    // 松手跟来的点击（带指针，detail 1）落在菜单项上：不算
+    fireEvent.click(within(layer).getByRole('menuitem', { name: '编辑' }), { detail: 1 })
+    expect(useEditDraft.getState().byConversation.c1).toBeUndefined()
+    expect(screen.getByRole('dialog', { name: '消息操作' })).toBeInTheDocument()
+    // 手指重新按下以后才算
+    fireEvent.pointerDown(within(layer).getByRole('menuitem', { name: '编辑' }))
+    fireEvent.click(within(layer).getByRole('menuitem', { name: '编辑' }), { detail: 1 })
+    expect(useEditDraft.getState().byConversation.c1).toBeDefined()
+    act(() => useEditDraft.getState().set('c1', undefined))
+  })
+
+  it('swiping right past 60px replies; the bubble follows the finger and springs back', () => {
+    const m = message({ senderId: 'u2' })
+    show(m)
+    act(() => useReplyDraft.getState().set('c1', undefined))
+    const row = document.querySelector<HTMLElement>('.msg')!
+    fireEvent.touchStart(body(), touch(100, 100))
+    fireEvent.touchMove(body(), touch(130, 102))
+    expect(row).toHaveClass('is-swiping')
+    expect(row).not.toHaveClass('is-swipe-armed')
+    expect(row.style.getPropertyValue('--swipe-x')).toBe('30px')
+    fireEvent.touchMove(body(), touch(170, 104))
+    expect(row).toHaveClass('is-swipe-armed')
+    // 过了 400ms 也不算长按
+    act(() => void vi.advanceTimersByTime(500))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.touchEnd(body())
+    expect(useReplyDraft.getState().byConversation.c1).toEqual(m)
+    expect(row).not.toHaveClass('is-swiping')
+    expect(row.style.getPropertyValue('--swipe-x')).toBe('0px')
+  })
+
+  it('a short swipe, a swipe to the left or a mostly vertical move does not reply', () => {
+    show(message({ senderId: 'u2' }))
+    act(() => useReplyDraft.getState().set('c1', undefined))
+    for (const to of [touch(140, 100), touch(30, 100), touch(120, 160)]) {
+      fireEvent.touchStart(body(), touch(100, 100))
+      fireEvent.touchMove(body(), to)
+      fireEvent.touchEnd(body())
+    }
+    expect(useReplyDraft.getState().byConversation.c1).toBeUndefined()
+  })
+
+  it('cannot swipe to reply where replying is not allowed (announcement channels)', () => {
+    show(message({ senderId: 'u2' }), false)
+    fireEvent.touchStart(body(), touch(100, 100))
+    fireEvent.touchMove(body(), touch(180, 100))
+    expect(document.querySelector('.msg')).not.toHaveClass('is-swiping')
+    fireEvent.touchEnd(body())
+    expect(useReplyDraft.getState().byConversation.c1).toBeUndefined()
+  })
+
 })

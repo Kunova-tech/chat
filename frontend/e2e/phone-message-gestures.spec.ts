@@ -1,0 +1,95 @@
+import { expect, test, type Page } from '@playwright/test'
+import { newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+
+// 手机上的消息手势：往右滑一条消息就回复它；长按弹出 WhatsApp 式的操作层（表情在上、菜单在下，点暗处关掉）
+
+const finger = async (page: Page) => {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  return {
+    /** 往右拖 dx 像素再松手 */
+    async swipe(at: { x: number; y: number }, dx: number) {
+      await send('touchStart', [at])
+      const steps = 10
+      for (let i = 1; i <= steps; i++) {
+        await send('touchMove', [{ x: at.x + (dx * i) / steps, y: at.y + 1 }])
+        await page.waitForTimeout(16)
+      }
+      await send('touchEnd', [])
+    },
+    /** 按住不动 600 毫秒再松手 */
+    async press(at: { x: number; y: number }) {
+      await send('touchStart', [at])
+      await page.waitForTimeout(600)
+      await send('touchEnd', [])
+    },
+  }
+}
+
+test('on a phone, swiping a message right replies to it; long-press opens the emoji bar and menu', async ({
+  browser,
+  request,
+}) => {
+  const stamp = Date.now()
+  const me = await newEmployee(request, `滑手 ${stamp}`)
+  const friendName = `滑友 ${stamp}`
+  const friend = await newEmployee(request, friendName)
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await signInThroughUi(page, me.email, me.password)
+  await page.goto('/chat')
+  await startChatThroughUi(page, [friend.email])
+  await expect(page.getByRole('heading', { name: friendName, level: 1 })).toBeVisible()
+
+  const text = `滑一下回复我 ${stamp}`
+  await page.getByPlaceholder(`发消息给 ${friendName}`).fill(text)
+  await page.keyboard.press('Enter')
+  // 等它发出去（发送中的那一份会被换掉）
+  const body = page.locator('.msg:not(.is-pending):not(.msg-focus-bubble)', { hasText: text }).locator('.msg-body')
+  await expect(body).toBeVisible()
+  await page.waitForTimeout(300)
+
+  // 每次现量气泡的位置（发出去以后会多出「已读」等，气泡会挪一点）
+  const point = async () => {
+    const box = (await body.boundingBox())!
+    return { x: box.x + 24, y: box.y + box.height / 2 }
+  }
+  const f = await finger(page)
+
+  // 拖得不够远：什么都不发生
+  await f.swipe(await point(), 30)
+  await expect(page.locator('.reply-bar')).toHaveCount(0)
+
+  // 拖过门槛：输入框上方出现「回复 …」，气泡弹回原位
+  await f.swipe(await point(), 90)
+  await expect(page.locator('.reply-bar')).toContainText(text)
+  await expect(page.locator('.msg', { hasText: text }).first()).not.toHaveClass(/is-swiping/)
+  await page.locator('.reply-bar').getByRole('button').last().click()
+  await expect(page.locator('.reply-bar')).toHaveCount(0)
+  // 回复条收起后聊天会往下挪一点：等它停住
+  await page.waitForTimeout(400)
+
+  // 长按：操作层里一排表情、带图标的菜单
+  await f.press(await point())
+  await page.waitForTimeout(300)
+  const layer = page.getByRole('dialog', { name: '消息操作' })
+  await expect(layer).toBeVisible()
+  await expect(layer.locator('.msg-focus-bubble')).toContainText(text)
+  await expect(layer.getByRole('menuitem', { name: '回复' })).toBeVisible()
+  await expect(layer.getByRole('menuitem', { name: '删除' })).toBeVisible()
+
+  // 点暗处关掉，什么都没做
+  await page.touchscreen.tap(195, 8)
+  await expect(layer).toBeHidden()
+
+  // 再长按，点表情：气泡下面出现这个表情
+  await f.press(await point())
+  await expect(layer).toBeVisible()
+  await layer.getByRole('button', { name: '👍' }).click()
+  await expect(layer).toBeHidden()
+  await expect(page.locator('.msg', { hasText: text }).locator('.reaction').first()).toBeVisible()
+
+  await context.close()
+})
