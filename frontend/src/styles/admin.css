@@ -1042,3 +1042,23 @@
     text-align: right;
   }
 }
+
+/* 「部门」「状态」筛选（ui/SelectMenu）：和旁边的搜索框一样高、一样的框，不是表格里那种小胶囊 */
+.select-menu.employee-filter {
+  height: 38px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+  font-weight: 500;
+}
+
+.select-menu.employee-filter:hover,
+.select-menu.employee-filter[aria-expanded='true'] {
+  border-color: var(--violet);
+}
+
+.select-menu.employee-filter .select-menu-value {
+  min-width: 72px;
+  text-align: left;
+}

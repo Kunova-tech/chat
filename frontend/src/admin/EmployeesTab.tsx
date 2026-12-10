@@ -21,6 +21,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
+import { SelectMenu } from '../ui/SelectMenu'
 import { AddEmployeeDialog } from './AddEmployeeDialog'
 import { ChangeEmailDialog } from './ChangeEmailDialog'
 import { EmployeePanel, type PanelAsk } from './EmployeePanel'
@@ -172,22 +173,24 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
             onChange={(e) => setQuery(e.target.value)}
           />
         </span>
-        {/* 「部门：全部」「状态：全部」两个下拉 */}
-        <select className="select employee-select" aria-label={t('admin.employees.department')} value={dept} onChange={(e) => setDept(e.target.value)}>
-          <option value="">{t('admin.employees.deptAll')}</option>
-          {depts.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
-        <select className="select employee-select" aria-label={t('admin.employees.state')} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-          {filters.map((f) => (
-            <option key={f} value={f}>
-              {f === 'all' ? t('admin.employees.stateAll') : t(`admin.employees.filter_${f}`)}
-            </option>
-          ))}
-        </select>
+        {/* 「部门：全部」「状态：全部」两个下拉：用自己的下拉菜单，跟着深色、浅色主题（原生的在深色下是灰底） */}
+        <SelectMenu
+          className="employee-filter"
+          label={t('admin.employees.department')}
+          value={dept}
+          onChange={setDept}
+          options={[{ value: '', label: t('admin.employees.deptAll') }, ...depts.map((d) => ({ value: d, label: d }))]}
+        />
+        <SelectMenu
+          className="employee-filter"
+          label={t('admin.employees.state')}
+          value={filter}
+          onChange={setFilter}
+          options={filters.map((f) => ({
+            value: f,
+            label: f === 'all' ? t('admin.employees.stateAll') : t(`admin.employees.filter_${f}`),
+          }))}
+        />
       </div>
       <div role="status">
         {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}

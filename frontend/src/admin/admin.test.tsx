@@ -127,10 +127,12 @@ describe('admin console', () => {
 
     await screen.findByText('Chen Chen')
     // 「状态：全部」下拉选「已停用」
-    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'disabled' } })
+    fireEvent.click(screen.getByRole('button', { name: /^状态/ }))
+    fireEvent.click(screen.getByRole('option', { name: /已停用/ }))
     expect(screen.queryByText('Chen Chen')).not.toBeInTheDocument()
     expect(screen.getByText('Gone')).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), { target: { value: 'all' } })
+    fireEvent.click(screen.getByRole('button', { name: /^状态/ }))
+    fireEvent.click(screen.getAllByRole('option')[0])
     fireEvent.change(screen.getByRole('searchbox', { name: '按名字或邮箱找' }), { target: { value: 'GONE@' } })
     expect(screen.queryByText('Chen Chen')).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox', { name: '按名字或邮箱找' }), { target: { value: 'nobody' } })
