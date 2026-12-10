@@ -1015,20 +1015,19 @@
     gap: 12px;
   }
 
-  /* 名字和标记一行：标记（你、管理员、超级管理员）总是完整显示，放不下时只把名字省略，鼠标停上去看全名 */
+  /* 名字总是完整显示，不省略：名字和标记（你、管理员、超级管理员）放得下就一行，放不下标记换到名字下面，
+     名字本身太长就按空格折行（这一行会高一点） */
   .employees-table .admin-name {
-    flex-wrap: nowrap;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 4px 6px;
     min-width: 0;
-    overflow: hidden;
     white-space: nowrap;
   }
 
   .employees-table .admin-name-text {
     flex: 0 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 
   .employees-table .admin-name > .muted,
