@@ -16,6 +16,23 @@ export interface NativeInfo {
    * 旧外壳没有这一项：那时 WebView 里录的视频是黑的，只能拍照
    */
   nativeCamera?: boolean
+  /** 输入框「+」弹 App 自己的相册面板（listGallery 等）。旧外壳没有这一项：「+」弹选择菜单 */
+  gallery?: boolean
+}
+
+/** 相册权限：全部、部分（安卓 14 起「只允许选定的照片」）、没给 */
+export type GalleryAccess = 'full' | 'partial' | 'denied'
+
+/** 手机相册里的一张照片或一段视频。id 只在外壳里有意义 */
+export interface GalleryItem {
+  id: string
+  kind: 'image' | 'video'
+  name: string
+  type: string
+  size: number
+  width: number
+  height: number
+  durationMs?: number
 }
 
 /** 手动检查更新的结果：已是最新、有新版本（外壳弹窗问）、必须更新（外壳挡住 App）、清单拿不到、正在下载 */
@@ -90,6 +107,18 @@ export interface ChatNativeBridge {
   addListener(event: 'backButton', callback: () => void): Promise<ListenerHandle> | ListenerHandle
   /** 返回键到了最上一级：把 App 放到后台（不关掉）。和 backButton 一起有 */
   minimize?(): Promise<void>
+  /** 相册权限现在是哪一档（不弹窗）。下面这几个和 getInfo 的 gallery 一起有 */
+  galleryAccess?(): Promise<{ access: GalleryAccess; blocked: boolean }>
+  /** 弹系统的权限窗要相册权限；blocked 是系统不再弹了，只能去设置里开（openAppSettings） */
+  requestGalleryAccess?(): Promise<{ access: GalleryAccess; blocked: boolean }>
+  /** 打开这个 App 的系统设置页 */
+  openAppSettings?(): Promise<void>
+  /** 相册的一页：照片和视频混在一起，新的在前 */
+  listGallery?(options: { offset: number; limit: number }): Promise<{ items: GalleryItem[]; more: boolean }>
+  /** 一项的缩略图（JPEG 的 base64），边长 size 像素左右 */
+  galleryThumbnail?(options: { id: string; size: number }): Promise<{ base64: string }>
+  /** 读一项原文件的一段（最多 512 KB），读到头 base64 是空串 */
+  readGalleryFile?(options: { id: string; offset: number; length: number }): Promise<{ base64: string }>
 }
 
 interface CapacitorGlobal {

@@ -1772,3 +1772,14 @@ dt.settings-row-label {
 .channel-matches:has(.channel-match) .channel-matches-none {
   display: none;
 }
+
+/* 「关于」里 Windows 版和安卓 App 两张卡片上下隔开；安卓卡片最下面一行是完整的下载地址（能选中复制） */
+.settings-download + .settings-download {
+  margin-top: 12px;
+}
+
+.settings-download-link {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

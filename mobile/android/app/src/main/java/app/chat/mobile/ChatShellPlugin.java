@@ -1,7 +1,11 @@
 package app.chat.mobile;
 
 import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.net.Uri;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
@@ -13,6 +17,8 @@ import app.chat.mobile.call.CallAudio;
 import app.chat.mobile.call.CallPayload;
 import app.chat.mobile.call.IncomingCall;
 import app.chat.mobile.call.OngoingCallService;
+import app.chat.mobile.gallery.GalleryRules;
+import app.chat.mobile.gallery.MediaGallery;
 import app.chat.mobile.lock.AppLock;
 import app.chat.mobile.push.MessageNotifications;
 import app.chat.mobile.push.PushData;
@@ -36,11 +42,26 @@ import java.lang.ref.WeakReference;
  */
 @CapacitorPlugin(
     name = "ChatShell",
-    permissions = { @Permission(alias = ChatShellPlugin.NOTIFICATIONS, strings = { Manifest.permission.POST_NOTIFICATIONS }) }
+    permissions = {
+        @Permission(alias = ChatShellPlugin.NOTIFICATIONS, strings = { Manifest.permission.POST_NOTIFICATIONS }),
+        // 相册面板：13 起分照片、视频两项；14 起再加「只允许选定的照片」，系统弹窗里才有这个选项；12 和以前是读存储
+        @Permission(alias = ChatShellPlugin.PHOTOS, strings = { ChatShellPlugin.READ_IMAGES, ChatShellPlugin.READ_VIDEO }),
+        @Permission(
+            alias = ChatShellPlugin.PHOTOS_PICKED,
+            strings = { ChatShellPlugin.READ_IMAGES, ChatShellPlugin.READ_VIDEO, ChatShellPlugin.READ_USER_SELECTED }
+        ),
+        @Permission(alias = ChatShellPlugin.STORAGE, strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+    }
 )
 public class ChatShellPlugin extends Plugin {
 
     static final String NOTIFICATIONS = "notifications";
+    static final String PHOTOS = "photos";
+    static final String PHOTOS_PICKED = "photosPicked";
+    static final String STORAGE = "storage";
+    static final String READ_IMAGES = "android.permission.READ_MEDIA_IMAGES";
+    static final String READ_VIDEO = "android.permission.READ_MEDIA_VIDEO";
+    static final String READ_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED";
 
     /** 和网页 lib/theme.ts 的 THEME_COLOR 一样：页面底色 */
     static final int DARK_BACKGROUND = Color.parseColor("#0c1628");
@@ -67,7 +88,104 @@ public class ChatShellPlugin extends Plugin {
         result.put("dev", BuildConfig.DEV_CHANNEL);
         // 拍照、录像走系统相机，存进相册 DCIM/Chat（camera/CaptureChromeClient）
         result.put("nativeCamera", true);
+        // 输入框「+」弹自己的相册面板（gallery/MediaGallery）
+        result.put("gallery", true);
         call.resolve(result);
+    }
+
+    /** 相册权限现在是哪一档：full / partial / denied（不弹窗） */
+    @PluginMethod
+    public void galleryAccess(PluginCall call) {
+        call.resolve(accessResult(false));
+    }
+
+    /**
+     * 要相册权限（弹系统的权限窗）。安卓 14 起部分允许时再要一次，系统让用户多选几张。
+     * 返回 { access, blocked }：blocked 是系统不再弹窗了（拒绝过两次），只能去设置里开
+     */
+    @PluginMethod
+    public void requestGalleryAccess(PluginCall call) {
+        String alias = Build.VERSION.SDK_INT >= 34 ? PHOTOS_PICKED : Build.VERSION.SDK_INT >= 33 ? PHOTOS : STORAGE;
+        requestPermissionForAlias(alias, call, "afterGalleryPermission");
+    }
+
+    @PermissionCallback
+    private void afterGalleryPermission(PluginCall call) {
+        call.resolve(accessResult(true));
+    }
+
+    private JSObject accessResult(boolean asked) {
+        String access = galleryAccessLevel();
+        JSObject result = new JSObject();
+        result.put("access", access);
+        String first = Build.VERSION.SDK_INT >= 33 ? READ_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        result.put("blocked", asked && GalleryRules.DENIED.equals(access)
+            && !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), first));
+        return result;
+    }
+
+    private String galleryAccessLevel() {
+        return GalleryRules.access(
+            Build.VERSION.SDK_INT,
+            granted(READ_IMAGES),
+            granted(READ_VIDEO),
+            granted(READ_USER_SELECTED),
+            granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+        );
+    }
+
+    private boolean granted(String permission) {
+        return androidx.core.content.ContextCompat.checkSelfPermission(getContext(), permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 拒绝过两次以后系统不再弹窗：打开这个 App 的系统设置页，让用户自己开 */
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
+    }
+
+    /** 相册的一页：{ offset, limit } → { items, more } */
+    @PluginMethod
+    public void listGallery(PluginCall call) {
+        int offset = Math.max(0, call.getInt("offset", 0));
+        int limit = call.getInt("limit", 60);
+        new Thread(() -> call.resolve(MediaGallery.list(getContext(), offset, limit))).start();
+    }
+
+    /** 相册一项的缩略图：{ id, size } → { base64 }（JPEG） */
+    @PluginMethod
+    public void galleryThumbnail(PluginCall call) {
+        String id = call.getString("id");
+        int size = call.getInt("size", 256);
+        new Thread(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("base64", MediaGallery.thumbnail(getContext(), id, size));
+                call.resolve(result);
+            } catch (java.io.IOException | RuntimeException e) {
+                call.reject("no thumbnail");
+            }
+        }).start();
+    }
+
+    /** 读相册一项原文件的一段：{ id, offset, length } → { base64 }，读到头是空串 */
+    @PluginMethod
+    public void readGalleryFile(PluginCall call) {
+        String id = call.getString("id");
+        long offset = call.getLong("offset", 0L);
+        int length = call.getInt("length", GalleryRules.MAX_CHUNK);
+        new Thread(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("base64", MediaGallery.read(getContext(), id, offset, length));
+                call.resolve(result);
+            } catch (java.io.IOException e) {
+                call.reject("not found");
+            }
+        }).start();
     }
 
     /** 系统返回键：网页在听 backButton 就交给网页，返回 true；没在听返回 false，由外壳自己处理（见 BackPolicy） */

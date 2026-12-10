@@ -1,0 +1,145 @@
+package app.chat.mobile.gallery;
+
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.Context;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.util.Size;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+
+/**
+ * 输入框「+」的相册面板：从 MediaStore 读手机里的照片和视频（新的在前）、缩略图、原文件。
+ * 原文件按段读回网页（一次读完几十 MB 会撑爆 WebView），和分享进来的文件一样。都要在后台线程调。
+ */
+public final class MediaGallery {
+
+    private static final Uri FILES = MediaStore.Files.getContentUri("external");
+    /** 视频时长的列：安卓 10 起才有常量，老系统上列名也是它 */
+    private static final String DURATION = "duration";
+
+    private MediaGallery() {}
+
+    /** 第 offset 个起的 limit 个（照片和视频混在一起，按加进相册的时间新的在前） */
+    public static JSObject list(Context context, int offset, int limit) {
+        int size = GalleryRules.pageSize(limit);
+        String[] projection = {
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.WIDTH,
+            MediaStore.MediaColumns.HEIGHT,
+            DURATION,
+            MediaStore.MediaColumns.DATE_ADDED,
+        };
+        String selection = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN ("
+            + MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE + "," + MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO + ")"
+            + " AND " + MediaStore.MediaColumns.SIZE + " > 0";
+        String order = MediaStore.MediaColumns.DATE_ADDED + " DESC, " + MediaStore.Files.FileColumns._ID + " DESC";
+        JSArray items = new JSArray();
+        boolean more = false;
+        try (Cursor cursor = context.getContentResolver().query(FILES, projection, selection, null, order)) {
+            if (cursor != null && cursor.moveToPosition(Math.max(0, offset))) {
+                do {
+                    if (items.length() >= size) {
+                        more = true;
+                        break;
+                    }
+                    boolean video = cursor.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO;
+                    String name = cursor.getString(3);
+                    JSObject item = new JSObject();
+                    item.put("id", GalleryRules.id(video, cursor.getLong(0)));
+                    item.put("kind", video ? "video" : "image");
+                    item.put("type", GalleryRules.mimeType(cursor.getString(2), name, video));
+                    item.put("name", name == null || name.isEmpty() ? (video ? "video.mp4" : "photo.jpg") : name);
+                    item.put("size", cursor.getLong(4));
+                    item.put("width", cursor.getInt(5));
+                    item.put("height", cursor.getInt(6));
+                    if (video && !cursor.isNull(7)) {
+                        item.put("durationMs", cursor.getLong(7));
+                    }
+                    items.put(item);
+                } while (cursor.moveToNext());
+            }
+        } catch (RuntimeException e) {
+            // 没权限、存储没挂上：当作没有
+        }
+        JSObject result = new JSObject();
+        result.put("items", items);
+        result.put("more", more);
+        return result;
+    }
+
+    /** 缩略图：边长 size 左右的 JPEG，base64 */
+    public static String thumbnail(Context context, String id, int size) throws IOException {
+        GalleryRules.Parsed parsed = parse(id);
+        int edge = GalleryRules.thumbSize(size);
+        ContentResolver resolver = context.getContentResolver();
+        Bitmap bitmap;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            bitmap = resolver.loadThumbnail(uri(parsed), new Size(edge, edge), null);
+        } else if (parsed.video) {
+            bitmap = MediaStore.Video.Thumbnails.getThumbnail(resolver, parsed.mediaId, MediaStore.Video.Thumbnails.MINI_KIND, null);
+        } else {
+            bitmap = MediaStore.Images.Thumbnails.getThumbnail(resolver, parsed.mediaId, MediaStore.Images.Thumbnails.MINI_KIND, null);
+        }
+        if (bitmap == null) {
+            throw new IOException("no thumbnail");
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out);
+        bitmap.recycle();
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    }
+
+    /** 读原文件的一段，返回 base64；读到头是空串 */
+    public static String read(Context context, String id, long offset, int length) throws IOException {
+        GalleryRules.Parsed parsed = parse(id);
+        int size = GalleryRules.chunkSize(length);
+        try (
+            ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(uri(parsed), "r");
+            FileInputStream in = new FileInputStream(pfd == null ? null : pfd.getFileDescriptor())
+        ) {
+            FileChannel channel = in.getChannel();
+            channel.position(Math.max(0, offset));
+            ByteBuffer buffer = ByteBuffer.allocate(size);
+            while (buffer.hasRemaining()) {
+                if (channel.read(buffer) < 0) {
+                    break;
+                }
+            }
+            if (buffer.position() == 0) {
+                return "";
+            }
+            return Base64.encodeToString(buffer.array(), 0, buffer.position(), Base64.NO_WRAP);
+        } catch (NullPointerException | SecurityException | IllegalArgumentException e) {
+            throw new IOException("cannot open");
+        }
+    }
+
+    private static GalleryRules.Parsed parse(String id) throws IOException {
+        GalleryRules.Parsed parsed = GalleryRules.parse(id);
+        if (parsed == null) {
+            throw new IOException("bad id");
+        }
+        return parsed;
+    }
+
+    private static Uri uri(GalleryRules.Parsed parsed) {
+        Uri base = parsed.video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        return ContentUris.withAppendedId(base, parsed.mediaId);
+    }
+}

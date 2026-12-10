@@ -1,5 +1,6 @@
 // 从外壳取分享进来的东西，文件按段读回来拼成 File（一次读完几十 MB 会撑爆 WebView）
 import { native } from './bridge'
+import { CHUNK, readInChunks } from './gallery'
 
 export interface Shared {
   text: string
@@ -8,8 +9,6 @@ export interface Shared {
   failed: string[]
   ignored: number
 }
-
-const CHUNK = 512 * 1024
 
 /** 页面挂两次（开发时）或者重新渲染时都用这一份，不用每次都把文件从外壳读一遍 */
 let loading: Promise<Shared> | null = null
@@ -38,16 +37,8 @@ async function takeFromShell(): Promise<Shared> {
       texts.push(item.text)
       continue
     }
-    const parts: BlobPart[] = []
-    for (let offset = 0; ; ) {
-      const { base64 } = await read({ id: item.id, offset, length: CHUNK })
-      if (!base64) break
-      const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0))
-      parts.push(bytes)
-      offset += bytes.length
-      if (offset >= item.size) break
-    }
-    files.push(new File(parts, item.name, { type: item.type }))
+    const parts = await readInChunks((offset) => read({ id: item.id, offset, length: CHUNK }), item.size)
+    files.push(new File(parts as BlobPart[], item.name, { type: item.type }))
   }
   return { text: texts.join('\n'), files, tooLarge, failed, ignored }
 }
