@@ -37,7 +37,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, UserPlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, UserPlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog, PeopleDialog } from './dialogs'
@@ -369,11 +369,20 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   const chats = useChats()
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState<ChatFilter>('all')
+  // 电脑左栏顶上的搜索框：按名字筛（聊天名、群里的人名），只在本地筛，不去服务器
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const me = useMe().data
+  const people = usePeopleMap(null)
+  const matches = (c: Conversation) =>
+    !q ||
+    (!!me && conversationTitle(c, people, me.id, t).toLowerCase().includes(q)) ||
+    c.memberIds.some((id) => id !== me?.id && (people.get(id)?.displayName.toLowerCase().includes(q) ?? false))
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
   const openId = useMatch('/chat/c/:id/*')?.params.id
   const all = (chats.data ?? []).filter((c) => c.id === openId || !clearedAway(c))
-  const shown = all.filter(CHAT_FILTERS[filter])
+  const shown = all.filter(CHAT_FILTERS[filter]).filter(matches)
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)
   // 手动排过「最近」（随便哪个聊天有位置）就按排的顺序，没排过按时间
   const manual = isManuallyOrdered(all)
@@ -382,7 +391,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
     manual,
   )
   // 筛选时只显示一部分，拖了顺序说不清：只有「全部」能拖着排「最近」
-  const orderable = filter === 'all'
+  const orderable = filter === 'all' && !q
   const recentOrder = useListOrder(null)
 
   useEffect(() => {
@@ -409,6 +418,27 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
 
   return (
     <div className="convo-list">
+      {!mobile && (
+        <span className="chat-search-box">
+          <SearchIcon width={15} height={15} aria-hidden="true" />
+          <input
+            type="search"
+            className="input chat-search"
+            value={query}
+            maxLength={100}
+            placeholder={t('chats.search')}
+            aria-label={t('chats.search')}
+            autoComplete="off"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.preventDefault()
+                setQuery('')
+              }
+            }}
+          />
+        </span>
+      )}
       {/* 筛选：全部、未读、群聊。电脑和手机都有（2026-12 改版前只有手机有） */}
       <div className="chat-filters" role="group" aria-label={t('mobile.filter.label')}>
         {(Object.keys(CHAT_FILTERS) as ChatFilter[]).map((key) => (
@@ -445,7 +475,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
               {t('chats.empty')}
             </button>
           ) : shown.length === 0 && chats.isSuccess ? (
-            <p className="convo-empty">{t('mobile.filter.none')}</p>
+            <p className="convo-empty">{t(q ? 'chats.searchNone' : 'mobile.filter.none')}</p>
           ) : (
             <SortableContext items={orderable ? list.map((c) => c.id) : []} strategy={verticalListSortingStrategy}>
               <RestList list={list} />

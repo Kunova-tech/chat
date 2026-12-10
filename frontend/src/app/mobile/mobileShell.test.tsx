@@ -178,6 +178,46 @@ describe('mobile shell', () => {
     expect(mobileScreen('/admin')).toEqual({ kind: 'sub', titleKey: 'admin.title', back: '/more' })
     expect(mobileScreen('/platform')).toEqual({ kind: 'sub', titleKey: 'platform.title', back: '/more' })
   })
+
+  it('backAndTabSwitchKeepEachListsScroll', async () => {
+    stubViewport(true)
+    const { router } = renderAt('/chat', backend({ chats: [conversation({ id: 'd1' })] }))
+    await screen.findByRole('link', { name: /王芳/ })
+    // jsdom 不排版：滚动区换成一个记得住值的 scrollTop（真浏览器里换页时会被压回 0，下面手动模拟）
+    const main = document.getElementById('main')!
+    let top = 0
+    Object.defineProperty(main, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => {
+        top = v
+      },
+    })
+    const scrollTo = (v: number) => {
+      top = v
+      fireEvent.scroll(main)
+    }
+    scrollTo(400)
+
+    // 点进会话：列表卸掉，滚动区被压回 0
+    await act(() => router.navigate('/chat/c/d1'))
+    scrollTo(0)
+    // 返回：回到原来的位置
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/chat')
+    expect(main.scrollTop).toBe(400)
+
+    // 切到没来过的标签从最上面开始，切回来还是原来的位置
+    await act(() => router.navigate('/more'))
+    expect(main.scrollTop).toBe(0)
+    // 滑完马上点底部标签：滚动事件还没来就换页了，也要记住
+    top = 120
+    fireEvent.click(within(await tabBar()).getByRole('link', { name: '聊天' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    expect(main.scrollTop).toBe(400)
+    await act(() => router.navigate('/more'))
+    expect(main.scrollTop).toBe(120)
+  })
 })
 
 describe('me drawer', () => {

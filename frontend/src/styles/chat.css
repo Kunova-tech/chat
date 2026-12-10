@@ -19,6 +19,28 @@
   margin-top: 0;
 }
 
+/* 电脑左栏顶上的搜索框（按名字筛聊天），在筛选胶囊上面 */
+.chat-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 2px -8px 4px;
+}
+
+.chat-search-box > svg {
+  position: absolute;
+  left: 11px;
+  color: var(--slate);
+  pointer-events: none;
+}
+
+.chat-search-box .chat-search {
+  height: 36px;
+  padding-left: 33px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+
 /* 电脑左栏顶上的筛选胶囊（全部、未读、群聊）：比手机的矮，和动态的一样 */
 .sidebar .chat-filters {
   gap: 4px;
@@ -1521,6 +1543,18 @@
   left: auto;
 }
 
+/* 气泡够宽、不挡名字时（MessageActions 量了加 is-inside）：像 Teams 那样收进气泡右上角，右边和气泡对齐、
+   下沿压着气泡上沿。自己的消息反过来，和气泡左边对齐 */
+.msg-tools.is-inside {
+  left: auto;
+  right: 0;
+}
+
+.msg.is-mine .msg-tools.is-inside {
+  left: 0;
+  right: auto;
+}
+
 .msg-tool-emoji {
   font-size: 16px;
   line-height: 1;
@@ -2523,8 +2557,10 @@
   margin: 0;
   padding: 0;
   border: 0;
-  background: rgb(4 8 16 / 0.94);
+  /* 上下拖着要关闭时背景跟着变淡（--viewer-fade 由 ImageViewer 设） */
+  background: rgb(4 8 16 / calc(0.94 * var(--viewer-fade, 1)));
   color: #f2f4f8;
+  overflow: hidden;
 }
 
 .viewer::backdrop {
@@ -2537,10 +2573,16 @@
 }
 
 .viewer-bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
+}
+
+.viewer.is-lifting .viewer-bar {
+  opacity: var(--viewer-fade, 1);
 }
 
 .viewer-bar .icon-button {
@@ -2564,20 +2606,44 @@
   opacity: 0.7;
 }
 
+/* 舞台上一条横轨：上一张、这一张、下一张并排，拖动时整条轨跟着手指走 */
 .viewer-stage {
   position: relative;
   flex: 1;
   min-height: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.viewer-track {
+  position: absolute;
+  inset: 0;
+}
+
+.viewer-slide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
   display: grid;
   place-items: center;
   padding: 0 56px 24px;
 }
 
-.viewer-stage img {
+.viewer-slide img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: 6px;
+  -webkit-user-drag: none;
+}
+
+/* 松手后翻页、回弹、缩放还原：滑到位；手指按着时不加动画，图片紧跟手指 */
+.viewer.is-animating .viewer-track,
+.viewer.is-animating .viewer-slide,
+.viewer.is-animating .viewer-slide img {
+  transition: transform 220ms var(--ease);
 }
 
 .viewer-nav {
@@ -2606,6 +2672,21 @@
 .viewer-nav.is-next {
   right: 10px;
   transform: scaleX(-1);
+}
+
+/* 手机等只能点按的设备：用手指滑动翻页，不要两边的按钮，图片铺满宽度 */
+@media (hover: none) and (pointer: coarse) {
+  .viewer-nav {
+    display: none;
+  }
+
+  .viewer-slide {
+    padding: 0 0 16px;
+  }
+
+  .viewer-slide img {
+    border-radius: 0;
+  }
 }
 
 /* 输入框上方待发的附件 */

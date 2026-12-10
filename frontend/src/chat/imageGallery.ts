@@ -1,0 +1,56 @@
+import { createContext } from 'react'
+import type { Attachment } from '../api/types'
+
+/**
+ * 当前会话里已经加载的所有图片，按消息顺序（同一条消息里按附件顺序）。
+ * 消息列表提供它，看大图时就能左右翻到别的消息里的图；没有它（搜索结果、置顶卡片）时只翻同一条消息
+ */
+export const ImageGallery = createContext<Attachment[] | null>(null)
+
+/** 拖出多远（占宽度的比例）松手就算翻页 */
+export const SWIPE_DISTANCE = 0.25
+/** 快速一甩（像素 / 毫秒）也算翻页，哪怕距离不够 */
+export const SWIPE_SPEED = 0.45
+/** 甩的距离至少这么多像素，免得手抖算成翻页 */
+const MIN_FLICK = 24
+
+/**
+ * 左右拖动松手后去哪：1 下一张，-1 上一张，0 回到原位。
+ * dx 往左拖是负数；vx 是松手前的速度（像素 / 毫秒）。没有上一张 / 下一张时回到原位
+ */
+export function swipeTarget({ dx, vx, width, hasPrev, hasNext }: {
+  dx: number
+  vx: number
+  width: number
+  hasPrev: boolean
+  hasNext: boolean
+}): -1 | 0 | 1 {
+  const far = Math.abs(dx) > width * SWIPE_DISTANCE
+  // 甩的方向要和拖的方向一致：拖到一半又往回甩，算回到原位
+  const flick = Math.abs(dx) > MIN_FLICK && Math.abs(vx) > SWIPE_SPEED && Math.sign(vx) === Math.sign(dx)
+  if (!far && !flick) return 0
+  if (dx < 0) return hasNext ? 1 : 0
+  return hasPrev ? -1 : 0
+}
+
+/** 拖动时图片跟手走多远：往没有图的那边拖时有阻力，越拖越拉不动（到头了的感觉） */
+export function dragOffset(dx: number, width: number, hasPrev: boolean, hasNext: boolean) {
+  const blocked = (dx > 0 && !hasPrev) || (dx < 0 && !hasNext)
+  if (!blocked) return dx
+  const limit = width * 0.35
+  return Math.sign(dx) * limit * (1 - 1 / (Math.abs(dx) / limit + 1))
+}
+
+/** 上下拖动松手后是否关闭看图 */
+export function shouldDismiss(dy: number, vy: number) {
+  return Math.abs(dy) > 100 || (Math.abs(dy) > MIN_FLICK && Math.abs(vy) > SWIPE_SPEED && Math.sign(vy) === Math.sign(dy))
+}
+
+export const MIN_ZOOM = 1
+export const MAX_ZOOM = 4
+
+/** 放大后能拖多远：图片边缘不离开屏幕。size 是没放大时图片的宽或高 */
+export function clampPan(t: number, scale: number, size: number, view: number) {
+  const max = Math.max(0, (size * scale - view) / 2)
+  return Math.min(max, Math.max(-max, t))
+}

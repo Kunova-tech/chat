@@ -52,6 +52,14 @@ export function MessageActions(props: Props) {
   const [forwarding, setForwarding] = useState(false)
   const plus = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+
+  // 气泡够宽时工具栏收进气泡右上角（像 Teams），不够宽时往外伸
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    return watchToolsFit(el)
+  }, [phone])
 
   // 「已复制」几秒后自己消失
   useEffect(() => {
@@ -76,7 +84,7 @@ export function MessageActions(props: Props) {
   return (
     <>
       {!phone && (
-        <div className="msg-tools" role="toolbar" aria-label={t('chat.messageActions')}>
+        <div ref={bar} className="msg-tools" role="toolbar" aria-label={t('chat.messageActions')}>
           {QUICK_EMOJI.map((emoji) => (
             <button
               key={emoji}
@@ -506,4 +514,39 @@ function EmojiPicker({ anchor, mine, isPressed, onPick, onClose }: {
     </div>,
     document.body,
   )
+}
+
+/**
+ * 工具栏能不能整条放在气泡上面（右边和气泡右边对齐，自己的消息是左边对齐）：
+ * 气泡要比工具栏宽，名字那一行（名字、部门、时间）也不能被它挡住。放不下就加不上 is-inside，照旧往气泡外面伸。
+ * 所有消息共用一个 ResizeObserver，盯着气泡那一块的宽度。
+ */
+const toolsOf = new Map<Element, HTMLElement>()
+let fitObserver: ResizeObserver | null = null
+
+function updateToolsFit(tools: HTMLElement) {
+  const wrap = tools.parentElement
+  if (!wrap) return
+  const meta = wrap.previousElementSibling?.classList.contains('msg-meta') ? wrap.previousElementSibling : null
+  // 名字那一行里字实际占多宽（msg-meta 本身可能撑满整行）
+  let metaWidth = 0
+  if (meta) for (const child of meta.children) metaWidth += (child as HTMLElement).offsetWidth + 8
+  tools.classList.toggle('is-inside', wrap.offsetWidth >= tools.offsetWidth + metaWidth)
+}
+
+function watchToolsFit(tools: HTMLElement) {
+  const wrap = tools.parentElement
+  if (!wrap || typeof ResizeObserver === 'undefined') return
+  fitObserver ??= new ResizeObserver((entries) => {
+    for (const e of entries) {
+      const el = toolsOf.get(e.target)
+      if (el) updateToolsFit(el)
+    }
+  })
+  toolsOf.set(wrap, tools)
+  fitObserver.observe(wrap)
+  return () => {
+    toolsOf.delete(wrap)
+    fitObserver?.unobserve(wrap)
+  }
 }
