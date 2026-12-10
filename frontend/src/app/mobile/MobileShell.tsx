@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
@@ -15,6 +15,7 @@ import { useRailUnread } from '../useRailUnread'
 import { MeDrawer } from './MeDrawer'
 import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
 import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
+import { useScrollMemory } from './useScrollMemory'
 import '../../styles/mobile.css'
 
 /**
@@ -26,13 +27,16 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
   const { pathname } = useLocation()
   const screen = mobileScreen(pathname)
   const [menuOpen, setMenuOpen] = useState(false)
+  const main = useRef<HTMLElement>(null)
+  // 返回、切回标签时回到原来滚到的地方（会话整屏时消息列表自己滚，不管）
+  useScrollMemory(main, screen.kind === 'conversation' ? null : pathname)
   useVisualViewportHeight()
   useViewportFitCover()
 
   return (
     <div className={`app app-mobile app-mobile-${screen.kind}${screen.kind === 'tab' ? ` app-mobile-${screen.tab}` : ''}`}>
       {screen.kind !== 'conversation' && <TopBar screen={screen} onOpenMenu={() => setMenuOpen(true)} />}
-      <main className="app-main" id="main">
+      <main className="app-main" id="main" ref={main}>
         <UpdateBanner />
         <ConnectionBanner />
         <Outlet context={current} />
