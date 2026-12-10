@@ -57,7 +57,7 @@ class AdminBootstrapTests extends IntegrationTest {
             var me = device.get("/api/me").json();
             assertThat(me.path("role").asString()).isEqualTo("superadmin");
             assertThat(me.path("policyAccepted").asBoolean()).isTrue();
-            assertThat(me.has("platformAdmin")).isFalse();
+            assertThat(me.path("platformAdmin").asBoolean()).isTrue();
             assertThat(me.path("displayName").asString()).isEqualTo("Dev Admin");
             assertThat(me.path("email").asString()).isEqualTo(AdminBootstrap.DEV_EMAIL);
             assertThat(me.path("companyName").asString()).isEqualTo(TestAccounts.KUNZZ_NAME);
@@ -135,7 +135,7 @@ class AdminBootstrapTests extends IntegrationTest {
         var me = device.get("/api/me").json();
         assertThat(me.path("role").asString()).isEqualTo("superadmin");
         assertThat(me.path("displayName").asString()).isEqualTo("Ivy");
-        assertThat(me.has("platformAdmin")).isFalse();
+        assertThat(me.path("platformAdmin").asBoolean()).isFalse();
         // 隐私说明留给他自己同意
         assertThat(me.path("policyAccepted").asBoolean()).isFalse();
 
@@ -202,27 +202,75 @@ class AdminBootstrapTests extends IntegrationTest {
             .single()).isZero();
     }
 
-    /** 所有管理员都被停用了（全被锁在外面）：这个邮箱已有的员工账号设成管理员；别的公司里同一个邮箱的账号不管。 */
+    /**
+     * 所有管理员都被停用了（全被锁在外面，开发管理员这个超级管理员也停用了）：这个邮箱已有的员工账号设成管理员，
+     * 也设成超级管理员。
+     */
     @Test
     void existingAccountPromotedOnlyWhenLockedOut() {
         var email = uniqueEmail("rescuer");
         var id = accounts.employee(email, "Rescuer");
-        var elsewhere = accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), email, "Somebody Else");
 
         // 还有管理员的时候不动
         bootstrap.configureFirstAdmin(email, null);
         assertThat(role(id)).isEqualTo("none");
+        assertThat(platformAdmin(id)).isFalse();
 
-        withoutActiveAdmins(true, () -> {
-            bootstrap.configureFirstAdmin("  " + email.toUpperCase(Locale.ROOT) + " ", null);
-            assertThat(role(id)).isEqualTo("superadmin");
-        });
+        try {
+            withoutActiveAdmins(true, () -> {
+                bootstrap.configureFirstAdmin("  " + email.toUpperCase(Locale.ROOT) + " ", null);
+                assertThat(role(id)).isEqualTo("superadmin");
+                assertThat(platformAdmin(id)).isTrue();
+            });
 
-        assertThat(role(elsewhere)).isEqualTo("none");
-        // 他有密码，不发设密码链接
-        assertThat(mail.to(email)).isEmpty();
-        var me = signedIn(email).get("/api/me").json();
-        assertThat(me.path("role").asString()).isEqualTo("superadmin");
+            // 他有密码，不发设密码链接
+            assertThat(mail.to(email)).isEmpty();
+            var me = signedIn(email).get("/api/me").json();
+            assertThat(me.path("role").asString()).isEqualTo("superadmin");
+            assertThat(me.path("platformAdmin").asBoolean()).isTrue();
+        } finally {
+            // 共用的库：不留第二个超级管理员
+            jdbc.sql("UPDATE users SET platform_admin = false WHERE id = :id").param("id", id).update();
+        }
+    }
+
+    /**
+     * 哪里都没有能用的超级管理员（kunzz 里还有管理员）：这个邮箱已有的账号（不管哪家公司）设成超级管理员，
+     * 不动他的公司管理员身份；邮箱没有账号、给了真名，就在 kunzz 里建一个（kunzz 管理员 + 超级管理员）。
+     */
+    @Test
+    void superAdminGrantedWhenNoneExists() {
+        var email = uniqueEmail("chief");
+        var id = accounts.elsewhere("x" + UUID.randomUUID().toString().substring(0, 8), email, "Chief Elsewhere");
+        var newcomer = uniqueEmail("chief-new-it");
+        List<UUID> created = new java.util.ArrayList<>();
+        try {
+            withoutPlatformAdmins(() -> {
+                bootstrap.configureFirstAdmin(email, null);
+                assertThat(platformAdmin(id)).isTrue();
+                assertThat(role(id)).isEqualTo("none");
+            });
+            jdbc.sql("UPDATE users SET platform_admin = false WHERE id = :id").param("id", id).update();
+
+            withoutPlatformAdmins(() -> {
+                bootstrap.configureFirstAdmin(newcomer, "Chief Newcomer");
+                var newId = kunzzUser(newcomer);
+                created.add(newId);
+                assertThat(platformAdmin(newId)).isTrue();
+                assertThat(role(newId)).isEqualTo("superadmin");
+            });
+            assertThat(mail.to(newcomer)).hasSize(1);
+
+            // 已经有超级管理员了：再启动不动别人
+            var other = uniqueEmail("not-chief");
+            var otherId = accounts.employee(other, "Not Chief");
+            bootstrap.configureFirstAdmin(other, null);
+            assertThat(platformAdmin(otherId)).isFalse();
+        } finally {
+            jdbc.sql("UPDATE users SET platform_admin = false WHERE id = :id").param("id", id).update();
+            created.forEach(newId -> jdbc.sql("UPDATE users SET platform_admin = false WHERE id = :id")
+                .param("id", newId).update());
+        }
     }
 
     /** 没有管理员、邮箱也没有账号，但没给真名：不建，只记一条警告（日志里没有邮箱）。没设邮箱什么都不做。 */
@@ -286,6 +334,26 @@ class AdminBootstrapTests extends IntegrationTest {
                 jdbc.sql(restore).param("ids", admins).update();
             }
         }
+    }
+
+    /** 现在所有的超级管理员先临时取消，跑完 body 在 finally 里恢复。 */
+    private void withoutPlatformAdmins(Runnable body) {
+        List<UUID> admins = jdbc.sql("SELECT id FROM users WHERE platform_admin").query(UUID.class).list();
+        if (!admins.isEmpty()) {
+            jdbc.sql("UPDATE users SET platform_admin = false WHERE id IN (:ids)").param("ids", admins).update();
+        }
+        try {
+            body.run();
+        } finally {
+            if (!admins.isEmpty()) {
+                jdbc.sql("UPDATE users SET platform_admin = true WHERE id IN (:ids)").param("ids", admins).update();
+            }
+        }
+    }
+
+    private boolean platformAdmin(UUID userId) {
+        return jdbc.sql("SELECT platform_admin FROM users WHERE id = :id").param("id", userId)
+            .query(Boolean.class).single();
     }
 
     private UUID devAdminId() {

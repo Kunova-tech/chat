@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMyPacks, type StickerPack } from '../api/stickers'
 import type { StickerInfo } from '../api/types'
+import { useBackClose } from '../native/backStack'
 import { ClockIcon, PlusIcon, SettingsIcon } from '../ui/icons'
 import { useRecentStickers } from './recentStickers'
 
@@ -22,6 +23,8 @@ export function StickerPanel({ onPick, onClose, onMake, onManage }: {
   const recent = useRecentStickers((s) => s.list)
   const [tab, setTab] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  // 安卓返回键先关面板
+  useBackClose(true, onClose, ref)
   const list = packs.data ?? []
   // 没选过：有最近用过的就看最近，不然看第一个包；选的包被删了也退回来
   const current = tab && (tab === RECENT || list.some((p) => p.id === tab)) ? tab : recent.length > 0 ? RECENT : (list[0]?.id ?? RECENT)

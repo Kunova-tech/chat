@@ -8,6 +8,7 @@ import {
   disable,
   enable,
   sendPasswordLink,
+  setPlatformAdmin,
   setSuperadmin,
   useAdminAction,
   useEmployees,
@@ -93,6 +94,10 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
         return run(() => setSuperadmin(e.id, true))
       case 'removeAdmin':
         return run(() => setSuperadmin(e.id, false))
+      case 'makePlatformAdmin':
+        return run(() => setPlatformAdmin(e.id, true))
+      case 'removePlatformAdmin':
+        return run(() => setPlatformAdmin(e.id, false))
       case 'deleteAvatar':
         return run(() => deleteEmployeeAvatar(e.id))
       case 'delete':
@@ -115,6 +120,8 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
     disable: t('admin.employees.disableTitle', { name }),
     makeAdmin: t('admin.employees.makeAdminTitle', { name }),
     removeAdmin: t('admin.employees.removeAdminTitle', { name }),
+    makePlatformAdmin: t('admin.employees.makePlatformAdminTitle', { name }),
+    removePlatformAdmin: t('admin.employees.removePlatformAdminTitle', { name }),
     deleteAvatar: t('admin.employees.deleteAvatarTitle', { name }),
     delete: t('admin.employees.deleteTitle', { name }),
   }
@@ -123,10 +130,12 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
     disable: t('admin.employees.disableConfirm'),
     makeAdmin: t('admin.employees.makeAdminConfirm'),
     removeAdmin: t('admin.employees.removeAdminConfirm'),
+    makePlatformAdmin: t('admin.employees.makePlatformAdminConfirm'),
+    removePlatformAdmin: t('admin.employees.removePlatformAdminConfirm'),
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
     delete: t('admin.employees.deleteConfirm'),
   }
-  const dangerous = pending && ['disable', 'removeAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
+  const dangerous = pending && ['disable', 'removeAdmin', 'removePlatformAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
   // 删除要先输入他的邮箱（不分大小写）
   const deleteBlocked = pending?.kind === 'delete' && typed.trim().toLowerCase() !== who?.email.toLowerCase()
 
@@ -219,6 +228,7 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
                         {e.displayName}
                         {isMe && <span className="muted">{t('common.you')}</span>}
                         {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+                        {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
                       </p>
                     </div>
                   </td>
@@ -229,14 +239,23 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
                   </td>
                   <td className="employee-dept">{deptOf(e) && <span className="member-dept-tag">{deptOf(e)}</span>}</td>
                   <td className="employee-state">
-                    {/* 状态小胶囊就是「启用」开关：停用要先问，启用马上生效；自己不能停用自己 */}
-                    <label className={`employee-switch employee-pill is-${stateOf(e)}`} title={isMe ? undefined : t(active ? 'admin.employees.pillDisable' : 'admin.employees.pillEnable')}>
+                    {/* 状态小胶囊就是「启用」开关：停用要先问，启用马上生效；自己不能停用自己，超级管理员也不能在这里停用 */}
+                    <label
+                      className={`employee-switch employee-pill is-${stateOf(e)}`}
+                      title={
+                        e.platformAdmin
+                          ? t('admin.employees.platformAdminHint')
+                          : isMe
+                            ? undefined
+                            : t(active ? 'admin.employees.pillDisable' : 'admin.employees.pillEnable')
+                      }
+                    >
                       <input
                         type="checkbox"
                         role="switch"
                         className="switch"
                         checked={active}
-                        disabled={isMe}
+                        disabled={isMe || (active && e.platformAdmin === true)}
                         aria-describedby={nameId}
                         aria-label={t('admin.employees.activeSwitch')}
                         onChange={() => {
@@ -280,6 +299,7 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
           key={managing.id}
           employee={managing}
           isMe={managing.id === me.id}
+          canGrantPlatformAdmin={me.platformAdmin === true}
           onClose={() => setManagingId(null)}
           onAsk={(kind) => ask(kind, managing)}
           onChangeEmail={() => {
@@ -318,6 +338,12 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
         {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
         {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
         {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
+        {pending?.kind === 'makePlatformAdmin' && (
+          <p className="dialog-text">{t('admin.employees.makePlatformAdminBody')}</p>
+        )}
+        {pending?.kind === 'removePlatformAdmin' && (
+          <p className="dialog-text">{t('admin.employees.removePlatformAdminBody')}</p>
+        )}
         {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
         {pending?.kind === 'delete' && (
           <>

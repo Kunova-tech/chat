@@ -493,4 +493,94 @@ describe('pinned banner', () => {
     )
     await waitFor(() => expect(screen.queryByRole('region', { name: '置顶消息' })).not.toBeInTheDocument())
   })
+
+  // 横幅上那一条（不是展开列表里的）
+  const region = () => screen.getByRole('region', { name: '置顶消息' })
+  const shown = () => region().querySelector('.pinned-banner-row .pinned-banner-main') as HTMLElement
+  const bar = () => region().querySelector('.pinned-banner-bar')
+
+  it('clicking the banner jumps to the pin it shows and keeps showing it; the next click moves to the next older pin, wrapping', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(3), pin(2), pin(1)] }) })
+    setup(banner())
+    await screen.findByRole('button', { name: /第 3 条置顶/ })
+    const where = screen.getByTestId('where')
+    // 还没点：显示最新的一条
+    expect(seenText(shown())).toContain('第 3 条置顶')
+    expect(shown()).toHaveTextContent('置顶 1/3')
+    // 每点一下：跳到哪条，横幅就显示哪条（和高亮的消息对得上）
+    const steps = [
+      { text: '第 3 条置顶', position: '置顶 1/3', jumped: 'm=p3&seq=30' },
+      { text: '第 2 条置顶', position: '置顶 2/3', jumped: 'm=p2&seq=20' },
+      { text: '第 1 条置顶', position: '置顶 3/3', jumped: 'm=p1&seq=10' },
+      { text: '第 3 条置顶', position: '置顶 1/3', jumped: 'm=p3&seq=30' },
+      { text: '第 2 条置顶', position: '置顶 2/3', jumped: 'm=p2&seq=20' },
+    ]
+    for (const step of steps) {
+      fireEvent.click(shown())
+      expect(where).toHaveTextContent(step.jumped)
+      expect(seenText(shown())).toContain(step.text)
+      expect(shown()).toHaveTextContent(step.position)
+    }
+    // 竖条三段，亮的是现在横幅上这条（第 2 条）
+    const segments = bar()!.children
+    expect(bar()).toHaveAttribute('aria-hidden', 'true')
+    expect(segments).toHaveLength(3)
+    expect([...segments].map((s) => s.classList.contains('is-current'))).toEqual([false, true, false])
+  })
+
+  it('picking one from the list shows it on the banner; the next banner click goes to the one after it', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(3), pin(2), pin(1)] }) })
+    setup(banner())
+    fireEvent.click(await screen.findByRole('button', { name: '共 3 条' }))
+    const list = region().querySelector('.pinned-banner-list') as HTMLElement
+    fireEvent.click(within(list).getByRole('button', { name: /第 2 条置顶/ }))
+    expect(screen.getByTestId('where')).toHaveTextContent('m=p2&seq=20')
+    expect(seenText(shown())).toContain('第 2 条置顶')
+    expect(shown()).toHaveTextContent('置顶 2/3')
+    fireEvent.click(shown())
+    expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
+    expect(seenText(shown())).toContain('第 1 条置顶')
+    // 列表里点最后一条，再点横幅：回到最新的
+    fireEvent.click(screen.getByRole('button', { name: '共 3 条' }))
+    const again = region().querySelector('.pinned-banner-list') as HTMLElement
+    fireEvent.click(within(again).getByRole('button', { name: /第 1 条置顶/ }))
+    expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
+    expect(shown()).toHaveTextContent('置顶 3/3')
+    fireEvent.click(shown())
+    expect(screen.getByTestId('where')).toHaveTextContent('m=p3&seq=30')
+    expect(shown()).toHaveTextContent('置顶 1/3')
+  })
+
+  it('a new pin from conversation.pins starts again at the newest', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(2), pin(1)] }) })
+    const { client } = setup(banner())
+    await screen.findByRole('button', { name: /第 2 条置顶/ })
+    fireEvent.click(shown())
+    fireEvent.click(shown())
+    expect(seenText(shown())).toContain('第 1 条置顶')
+    expect(shown()).toHaveTextContent('置顶 2/2')
+    act(() =>
+      handle(client, 'u1', {
+        type: 'conversation.pins',
+        conversationId: 'c1',
+        seq: null,
+        occurredAt: '2026-12-07T10:00:00Z',
+        data: { pinnedMessages: [pin(3), pin(2), pin(1)] },
+      }),
+    )
+    await waitFor(() => expect(seenText(shown())).toContain('第 3 条置顶'))
+    expect(shown()).toHaveTextContent('置顶 1/3')
+  })
+
+  it('a single pin shows no position and no bar, and keeps jumping to the same message', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(1)] }) })
+    setup(banner())
+    await screen.findByRole('button', { name: /第 1 条置顶/ })
+    expect(screen.queryByText(/置顶 1\/1/)).not.toBeInTheDocument()
+    expect(bar()).toBeNull()
+    fireEvent.click(shown())
+    fireEvent.click(shown())
+    expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
+    expect(seenText(shown())).toContain('第 1 条置顶')
+  })
 })

@@ -2,9 +2,12 @@ package app.chat.mobile;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import app.chat.mobile.call.IncomingCall;
+import app.chat.mobile.camera.CaptureChromeClient;
 import app.chat.mobile.lock.LockScreen;
 import app.chat.mobile.share.ShareInbox;
 import app.chat.mobile.update.UpdateCheck;
@@ -32,6 +35,15 @@ public class MainActivity extends BridgeActivity {
         var controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(false);
         controller.setAppearanceLightNavigationBars(false);
+        // 网页里的拍照、录像用系统相机，原图原视频留在相册（Capacitor 自带的做法在新安卓上开不了相机）
+        getBridge().getWebView().setWebChromeClient(new CaptureChromeClient(getBridge()));
+        // 返回键：要在锁屏、必须更新之前登记（后登记的先处理，它们盖着时由它们处理）
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                onBack();
+            }
+        });
         lockScreen = new LockScreen(this, getBridge().getWebView());
         updateCheck = new UpdateCheck(this, getBridge().getServerUrl());
         handleIntent(getIntent());
@@ -120,6 +132,23 @@ public class MainActivity extends BridgeActivity {
         ChatShellPlugin plugin = shell();
         if (plugin != null && url != null) {
             plugin.navigate(url);
+        }
+    }
+
+    /** 系统返回键：交给网页（关弹窗、回上一级），网页没在听时 WebView 后退，退不了放到后台 */
+    private void onBack() {
+        ChatShellPlugin plugin = shell();
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        boolean canGoBack = webView != null && webView.canGoBack();
+        switch (BackPolicy.decide(plugin != null && plugin.onBack(), canGoBack)) {
+            case WEB:
+                break;
+            case HISTORY:
+                webView.goBack();
+                break;
+            case MINIMIZE:
+                moveTaskToBack(true);
+                break;
         }
     }
 

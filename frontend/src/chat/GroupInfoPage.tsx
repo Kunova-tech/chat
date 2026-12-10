@@ -58,7 +58,7 @@ export function GroupInfoPage() {
   return (
     <div className="group-info-page">
       <header className="convo-head">
-        <Link to={back} className="icon-button icon-button-small group-info-back" aria-label={t('common.back')}>
+        <Link to={back} className="icon-button icon-button-small group-info-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         {/* 群名在下面的大图标旁边，这里只写「群信息」 */}

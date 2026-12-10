@@ -233,7 +233,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         </div>
       )}
       <header className="convo-head">
-        <Link to={home} className="icon-button icon-button-small convo-back" aria-label={t('common.back')}>
+        <Link to={home} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         {/* 头像只是给鼠标多一个点的地方，键盘和读屏用旁边标题上的按钮 */}
@@ -313,7 +313,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <ConvoTabPanel conversation={c} tab={tab} members={members} />
       ) : (
         <>
-          <PinnedBanner conversationId={c.id} members={members} />
+          {/* key：换了会话从最新的置顶重新开始 */}
+          <PinnedBanner key={c.id} conversationId={c.id} members={members} />
           <MessageList
             conversation={c}
             title={title}

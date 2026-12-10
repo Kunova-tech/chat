@@ -31,4 +31,5 @@
     <string name="update_permission_title">Allow Chat to install updates</string>
     <string name="update_permission_hint">On the next screen, turn on “Allow from this source”, then come back and the update continues.</string>
     <string name="update_open_settings">Open settings</string>
+    <string name="camera_no_permission">Chat can’t use the camera. Allow camera access for Chat in system settings.</string>
 </resources>

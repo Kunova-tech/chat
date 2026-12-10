@@ -11,6 +11,10 @@ const shot = async (page: Page, name: string) => {
 
 /** 用鼠标分步拖：先动超过 5px 才会启动拖动，再一路移到目标，最后松手。holding：松手前（还拿着的时候）做点什么 */
 async function dragTo(page: Page, from: Locator, to: Locator, where: 'top' | 'middle' = 'middle', holding?: () => Promise<void>) {
+  // 上一次放下后列表还在重画：等两头都在屏幕上再量（不然 boundingBox 是 null）
+  await expect(from).toBeVisible()
+  await expect(to).toBeVisible()
+  await from.scrollIntoViewIfNeeded()
   const a = (await from.boundingBox())!
   const b = (await to.boundingBox())!
   const x = a.x + a.width / 2

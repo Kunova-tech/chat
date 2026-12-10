@@ -1,7 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { AppShell } from './app/AppShell'
 import { RootLayout } from './app/RootLayout'
-import { GuestOnly, HomeRedirect, RequireAuth, RequireSuperadmin } from './app/guards'
+import { GuestOnly, HomeRedirect, RequireAuth, RequirePlatformAdmin, RequireSuperadmin } from './app/guards'
 import { ActivityPage } from './activity/ActivityPage'
 import { AdminPage } from './admin/AdminPage'
 import { CalendarPage } from './calendar/CalendarPage'
@@ -25,6 +25,7 @@ import { MorePage } from './app/mobile/MorePage'
 import { OldProfileRedirect, SettingsPage } from './settings/SettingsPage'
 import { OldTeamSearch, SearchPage } from './search/SearchPage'
 import { SharePage } from './native/SharePage'
+import { PlatformPage } from './platform/PlatformPage'
 
 // 所有页面都包在 RootLayout 里：桌面版在顶部加标题栏
 export const routes: RouteObject[] = [
@@ -72,6 +73,8 @@ export const routes: RouteObject[] = [
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },
           { path: '/admin', element: <RequireSuperadmin><AdminPage /></RequireSuperadmin> },
+          // 超级管理员的「公司」页：开公司、停用公司、管各家公司的管理员（看不到员工和聊天）
+          { path: '/platform', element: <RequirePlatformAdmin><PlatformPage /></RequirePlatformAdmin> },
           // 管理团队：管理员不一定是成员，所以不走 TeamGate，自己按管理员的团队列表找
           { path: '/t/:teamId/manage', element: <RequireSuperadmin><ManageTeamPage /></RequireSuperadmin> },
           {

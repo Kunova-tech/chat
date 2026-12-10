@@ -321,6 +321,14 @@ export const ShieldIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 一栋楼：超级管理员的「公司」页 */
+export const BuildingIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 20.5V5.5L12 3l8 2.5v15M2.5 20.5h19" />
+    <path d="M8.5 9h2M13.5 9h2M8.5 13h2M13.5 13h2M10.5 20.5v-3.5h3v3.5" />
+  </svg>
+)
+
 /** 三个点：「更多」标签、团队的更多操作 */
 export const MoreIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
@@ -456,6 +464,15 @@ export const CameraIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-8Z" />
     <circle cx="12" cy="12.5" r="3.5" />
+  </svg>
+)
+
+/** 相册（一张风景照） */
+export const GalleryIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <circle cx="9" cy="9.5" r="1.8" />
+    <path d="m21 16-5-5-9 9" />
   </svg>
 )
 

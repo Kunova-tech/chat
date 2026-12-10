@@ -1,0 +1,272 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CompanyAdmin, PlatformCompany } from '../api/platform'
+import type { Me } from '../api/types'
+import i18n from '../i18n'
+import { renderAt } from '../test/render'
+
+const me = (patch: Partial<Me> = {}): Me => ({
+  id: 'u1',
+  email: 'top@kunzz.example',
+  displayName: 'Top',
+  companyName: 'Kunzz',
+  role: 'superadmin',
+  platformAdmin: true,
+  locale: 'zh-CN',
+  theme: 'system',
+  policyAccepted: true,
+  avatarUrl: null,
+  ...patch,
+})
+
+const company = (patch: Partial<PlatformCompany> = {}): PlatformCompany => ({
+  id: 'c1',
+  name: 'Acme',
+  employeeCount: 12,
+  adminCount: 1,
+  createdAt: '2026-12-01T08:00:00Z',
+  disabled: false,
+  own: false,
+  ...patch,
+})
+
+const admin = (patch: Partial<CompanyAdmin> = {}): CompanyAdmin => ({
+  id: 'a1',
+  displayName: 'Alice',
+  email: 'alice@acme.example',
+  status: 'active',
+  passwordSet: true,
+  lastSignInAt: '2026-12-03T08:00:00Z',
+  createdAt: '2026-12-01T08:00:00Z',
+  ...patch,
+})
+
+type Reply = { status: number; body?: unknown }
+
+interface Backend {
+  me?: Me
+  companies?: PlatformCompany[]
+  admins?: CompanyAdmin[]
+  /** 改写某个请求的回答（先看这里） */
+  reply?: (url: string, method: string, body: unknown) => Reply | undefined
+}
+
+/** 假后端 */
+function backend(opts: Backend = {}) {
+  return (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    const custom = opts.reply?.(url, method, body)
+    if (custom) return custom
+    if (url === '/api/me') return { status: 200, body: opts.me ?? me() }
+    if (url === '/api/teams' || url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/platform/companies' && method === 'GET') return { status: 200, body: opts.companies ?? [] }
+    if (url === '/api/platform/companies' && method === 'POST') {
+      return {
+        status: 201,
+        body: {
+          company: company({ id: 'c9', name: body.name }),
+          admin: admin({ id: 'a9', displayName: body.adminName, email: body.adminEmail, passwordSet: false }),
+          mailSent: true,
+        },
+      }
+    }
+    if (url.match(/^\/api\/platform\/companies\/[^/]+\/(disable|enable)$/) && method === 'POST') return { status: 204 }
+    if (url.match(/^\/api\/platform\/companies\/[^/]+\/admins$/) && method === 'GET') {
+      return { status: 200, body: opts.admins ?? [] }
+    }
+    if (url.match(/^\/api\/platform\/companies\/[^/]+\/admins$/) && method === 'POST') {
+      return {
+        status: 201,
+        body: { admin: admin({ id: 'a8', displayName: body.displayName, email: body.email, passwordSet: false }), mailSent: true },
+      }
+    }
+    if (url.endsWith('/send-temp-password') && method === 'POST') return { status: 200, body: { mailSent: true } }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+}
+
+const callsTo = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], path: string, method = 'POST') =>
+  fetchMock.mock.calls.filter(([url, init]) => url === path && (init as RequestInit | undefined)?.method === method)
+const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string)
+
+const rowOf = async (name: string) => (await screen.findByText(name, { selector: '.admin-name' })).closest('tr')!
+
+describe('companies page', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists companies with head counts and says what a super admin can see', async () => {
+    renderAt(
+      '/platform',
+      backend({
+        companies: [
+          company({ id: 'k', name: 'Kunzz', employeeCount: 40, adminCount: 2, own: true }),
+          company({ id: 'c1', name: 'Acme' }),
+          company({ id: 'c2', name: 'Gone Ltd', disabled: true, adminCount: 0 }),
+        ],
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: '公司' })).toBeInTheDocument()
+    expect(screen.getByText('超级管理员能看到每家公司的名称、人数、管理员的名字和邮箱，看不到聊天。')).toBeInTheDocument()
+    const own = await rowOf('Kunzz')
+    expect(within(own).getByText('你所在的公司')).toBeInTheDocument()
+    expect(within(own).getByText('40')).toBeInTheDocument()
+    // 自己的公司不能停用
+    expect(within(own).queryByRole('button', { name: '停用' })).not.toBeInTheDocument()
+    expect(within(await rowOf('Acme')).getByRole('button', { name: '停用' })).toBeInTheDocument()
+    const gone = await rowOf('Gone Ltd')
+    expect(within(gone).getByText('已停用')).toBeInTheDocument()
+    expect(within(gone).getByRole('button', { name: '恢复' })).toBeInTheDocument()
+    // 看不到员工名单、聊天
+    expect(document.body.textContent).not.toContain('员工名单')
+  })
+
+  it('disable asks first, enable is instant', async () => {
+    const { fetchMock } = renderAt(
+      '/platform',
+      backend({ companies: [company({ id: 'c1', name: 'Acme' }), company({ id: 'c2', name: 'Gone Ltd', disabled: true })] }),
+    )
+
+    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '停用' }))
+    expect(callsTo(fetchMock, '/api/platform/companies/c1/disable')).toHaveLength(0)
+    const dialog = (await screen.findByText('停用「Acme」？')).closest('dialog')!
+    expect(within(dialog).getByText(/所有设备马上退出/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c1/disable')).toHaveLength(1))
+
+    fireEvent.click(within(await rowOf('Gone Ltd')).getByRole('button', { name: '恢复' }))
+    await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c2/enable')).toHaveLength(1))
+  })
+
+  it('a refused disable explains why in the dialog', async () => {
+    renderAt(
+      '/platform',
+      backend({
+        companies: [company()],
+        reply: (url) =>
+          url.endsWith('/disable') ? { status: 409, body: { code: 'company_has_platform_admin' } } : undefined,
+      }),
+    )
+    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '停用' }))
+    const dialog = (await screen.findByText('停用「Acme」？')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
+    expect(await within(dialog).findByText('这家公司里有超级管理员，不能停用。')).toBeInTheDocument()
+  })
+
+  it('opens a company with its first admin', async () => {
+    const { fetchMock } = renderAt('/platform', backend({ companies: [] }))
+
+    expect(await screen.findByText('还没有公司')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '开新公司' }))
+    const dialog = (await screen.findByText('开一家新公司')).closest('dialog')!
+    const confirm = within(dialog).getByRole('button', { name: '开通', hidden: true })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('公司名称'), { target: { value: '  Acme  ' } })
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Alice' } })
+    fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'alice@acme.example' } })
+    fireEvent.change(within(dialog).getByLabelText('部门'), { target: { value: 'HR' } })
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, '/api/platform/companies')[0])).toEqual({
+      name: 'Acme',
+      adminName: 'Alice',
+      adminEmail: 'alice@acme.example',
+      adminPhone: '',
+      adminDepartment: 'HR',
+    })
+    expect(await screen.findByText('已开通「Acme」，临时密码发到 alice@acme.example')).toBeInTheDocument()
+  })
+
+  it('a taken email shows under the email box, a taken name as a notice', async () => {
+    let code = 'email_taken'
+    renderAt(
+      '/platform',
+      backend({
+        reply: (url, method) =>
+          url === '/api/platform/companies' && method === 'POST' ? { status: 409, body: { code } } : undefined,
+      }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '开新公司' }))
+    const dialog = (await screen.findByText('开一家新公司')).closest('dialog')!
+    fireEvent.change(within(dialog).getByLabelText('公司名称'), { target: { value: 'Acme' } })
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Alice' } })
+    fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'alice@acme.example' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '开通', hidden: true }))
+    expect(await within(dialog).findByText('这个邮箱已经有账号了')).toHaveClass('field-error')
+
+    code = 'company_name_taken'
+    fireEvent.click(within(dialog).getByRole('button', { name: '开通', hidden: true }))
+    expect(await within(dialog).findByText('已经有叫这个名字的公司了，换个名字。')).toBeInTheDocument()
+  })
+
+  it('admins panel: list, add an admin and resend a temporary password', async () => {
+    const { fetchMock } = renderAt(
+      '/platform',
+      backend({
+        companies: [company()],
+        admins: [
+          admin(),
+          admin({ id: 'a2', displayName: 'Bob', email: 'bob@acme.example', passwordSet: false, lastSignInAt: null }),
+        ],
+      }),
+    )
+
+    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '管理员' }))
+    const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
+    expect(await within(panel).findByText('alice@acme.example')).toBeInTheDocument()
+    expect(within(panel).getByText('还没改临时密码')).toBeInTheDocument()
+    // 只有还在用临时密码的能重发
+    expect(within(panel).getAllByRole('button', { name: '重发临时密码' })).toHaveLength(1)
+
+    fireEvent.click(within(panel).getByRole('button', { name: '重发临时密码' }))
+    const ask = (await screen.findByText('给 Bob 重发临时密码？')).closest('dialog')!
+    fireEvent.click(within(ask).getByRole('button', { name: '确认发送', hidden: true }))
+    await waitFor(() =>
+      expect(callsTo(fetchMock, '/api/platform/companies/c1/admins/a2/send-temp-password')).toHaveLength(1),
+    )
+    expect(await screen.findByText('已发到 bob@acme.example')).toBeInTheDocument()
+
+    fireEvent.click(within(panel).getByRole('button', { name: '添加管理员' }))
+    const add = (await screen.findByText('给「Acme」添加管理员')).closest('dialog')!
+    fireEvent.change(within(add).getByLabelText('显示名称'), { target: { value: 'Carol' } })
+    fireEvent.change(within(add).getByLabelText('邮箱'), { target: { value: 'carol@acme.example' } })
+    fireEvent.change(within(add).getByLabelText('电话'), { target: { value: '+60 12' } })
+    fireEvent.click(within(add).getByRole('button', { name: '添加', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c1/admins')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, '/api/platform/companies/c1/admins')[0])).toEqual({
+      displayName: 'Carol',
+      email: 'carol@acme.example',
+      phone: '+60 12',
+      department: '',
+    })
+    expect(await screen.findByText('已添加 Carol，临时密码发到 carol@acme.example')).toBeInTheDocument()
+  })
+
+  it('a disabled company takes no new admins', async () => {
+    renderAt('/platform', backend({ companies: [company({ disabled: true })], admins: [admin()] }))
+    fireEvent.click(within(await rowOf('Acme')).getByRole('button', { name: '管理员' }))
+    const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
+    await within(panel).findByText('alice@acme.example')
+    expect(within(panel).queryByRole('button', { name: '添加管理员' })).not.toBeInTheDocument()
+  })
+
+  it('sends everyone else away', async () => {
+    const { router, fetchMock } = renderAt('/platform', backend({ me: me({ platformAdmin: false }) }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+    expect(callsTo(fetchMock, '/api/platform/companies', 'GET')).toHaveLength(0)
+  })
+
+  it('an old server without the flag counts as not a super admin', async () => {
+    const old = me()
+    delete old.platformAdmin
+    const { router } = renderAt('/platform', backend({ me: old }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
+  })
+})

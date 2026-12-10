@@ -16,7 +16,7 @@ import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { RailMe, RailSignOut } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
@@ -49,7 +49,9 @@ export function AppShell() {
   // 「设置」：设置的几页和管理后台（草图里管理后台在设置的左栏里）
   const settingsMatch = useMatch('/settings/*')
   const adminMatch = useMatch('/admin/*')
-  const inSettings = settingsMatch !== null || adminMatch !== null
+  // 「公司」页（超级管理员）也在设置左栏里，和管理后台一样
+  const platformMatch = useMatch('/platform/*')
+  const inSettings = settingsMatch !== null || adminMatch !== null || platformMatch !== null
   const teams = useTeams()
   const current = teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -138,8 +140,11 @@ function Rail({
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
-  const admin = useMe().data?.role === 'superadmin'
+  const me = useMe().data
+  const admin = me?.role === 'superadmin'
+  const platformAdmin = me?.platformAdmin === true
   const inAdmin = useMatch('/admin/*') !== null
+  const inPlatform = useMatch('/platform/*') !== null
   const [newChat, setNewChat] = useState(false)
   // 聊天页空着时中间的「新聊天」也打开这里的框
   useEffect(() => {
@@ -168,6 +173,10 @@ function Rail({
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
     // 管理员：「管理」照旧在竖栏上（改版前就在这里），设置左栏里也能进
     ...(admin ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin, unread: 0 }] : []),
+    // 「公司」：只有超级管理员有，放在管理后台下面
+    ...(platformAdmin
+      ? [{ key: 'platform', to: '/platform', label: t('platform.rail'), icon: <BuildingIcon />, current: inPlatform, unread: 0 }]
+      : []),
   ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>

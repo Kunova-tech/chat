@@ -48,6 +48,10 @@ adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
 - 来电的系统界面只在 App 在后台或锁屏时弹（前台时网页自己响铃）。冷启动 App 点「接听」：外壳先让网页跳到那个聊天，再发 `call` 事件，网页只 join 一次。
 - 测自己更新：在 `frontend/public/android/` 放一个版本号更高的开发版安装包和 `latest.json`（格式见 `scripts/release.mjs`），
   冷启动开发版就会问要不要更新；测完删掉这个目录（不要提交）。
+- 拍照、录像（输入框的相机按钮 →「拍照 / 录像」）用系统相机，外壳先在相册 `DCIM/Chat` 建好文件再让相机写进去（`camera/CaptureChromeClient.java`）。
+  模拟器的相机能用但画面是假的；录像要在真手机上试：录完看相册的 Chat 文件夹里有没有原视频，取消时不留空文件。
+- 返回键：外壳把它交给网页（`backButton` 事件），网页没在听时（还没加载好、连不上服务器的页面）WebView 后退，退不了放到后台。
+  网页这边先关菜单、再关弹窗、再回上一级（`frontend/src/native/useAndroidBack.ts`），到「聊天」首页放到后台。
 
 ## 测试
 

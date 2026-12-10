@@ -6,7 +6,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * 管理后台（/api/admin/**）的门卫：只有 kunzz 里能用的管理员（superadmin，只有这一种）能进，只管 kunzz。
+ * 后台的门卫：
+ * - 管理后台（/api/admin/**）：公司里能用的管理员（company_role = superadmin）能进，只管自己公司。
+ * - 「公司」页（/api/platform/**）：超级管理员（platform_admin）能进，只管公司和各家公司的管理员（ADR-0025）。
  * 别人一律 404 not_found，不让人知道有这些接口（ADR-0010）。
  */
 @Component
@@ -20,14 +22,25 @@ class AdminAccess {
         this.companies = companies;
     }
 
-    /** 是 kunzz 里能用的管理员（公司也没停用）就返回公司 id，不然 404 not_found。 */
+    /** 是能用的公司管理员（公司也没停用）就返回他的公司 id，不然 404 not_found。 */
     UUID requireSuperadmin(UUID userId) {
         return users.findById(userId)
             .filter(user -> user.status() == AccountStatus.active && user.superadmin())
-            .filter(user -> companies.findById(user.companyId())
-                .map(c -> CompanyRepository.KUNZZ.equals(c.code()) && c.disabledAt() == null).orElse(false))
+            .filter(this::companyEnabled)
             .map(UserRow::companyId)
             .orElseThrow(AdminAccess::notFound);
+    }
+
+    /** 是能用的超级管理员（他的公司也没停用）就返回这一行，不然 404 not_found。 */
+    UserRow requirePlatformAdmin(UUID userId) {
+        return users.findById(userId)
+            .filter(user -> user.status() == AccountStatus.active && user.platformAdmin())
+            .filter(this::companyEnabled)
+            .orElseThrow(AdminAccess::notFound);
+    }
+
+    private boolean companyEnabled(UserRow user) {
+        return companies.findById(user.companyId()).map(c -> c.disabledAt() == null).orElse(false);
     }
 
     static ApiException notFound() {

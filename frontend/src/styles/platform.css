@@ -1,0 +1,91 @@
+/* 超级管理员的「公司」页：公司表和展开的管理员列表（表格、卡片、徽章的样式沿用 admin.css 和 controls.css） */
+.platform-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.platform-head > .btn {
+  flex: none;
+}
+
+.platform-privacy {
+  margin: 0 0 14px;
+}
+
+.platform-table .admin-name .muted {
+  margin-left: 8px;
+  font-weight: 400;
+}
+
+.platform-table tr.platform-panel-row td {
+  padding: 0 0 16px;
+  border-bottom: 0;
+}
+
+.platform-panel {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+
+.platform-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.platform-panel-title {
+  margin: 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.platform-admins {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.platform-admin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+
+.platform-admin.is-disabled {
+  opacity: 0.7;
+}
+
+.platform-admin-who {
+  min-width: 0;
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+
+.platform-admin-who .badge {
+  margin-left: 8px;
+}
+
+/* 开公司弹窗里「第一位管理员」的小标题 */
+.platform-form-title {
+  margin: 18px 0 10px;
+  font-size: var(--text-md);
+}
+
+@media (max-width: 760px) {
+  .platform-head {
+    flex-direction: column;
+  }
+}

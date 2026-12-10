@@ -37,7 +37,7 @@ export function ManageTeamPage() {
         <h1 className="page-title">{t('teams.manageTeam.missingTitle')}</h1>
         <ErrorNotice error={admin.error} />
         <p className="page-lead">{t('teams.manageTeam.missing')}</p>
-        <Link to="/admin?tab=teams" className="manage-back">
+        <Link to="/admin?tab=teams" className="manage-back" data-app-back>
           <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
           {t('teams.manageTeam.backAdmin')}
         </Link>
@@ -49,7 +49,7 @@ export function ManageTeamPage() {
 
   return (
     <div className="page manage-page">
-      <Link to={isMember ? `/t/${team.id}` : '/admin?tab=teams'} className="manage-back">
+      <Link to={isMember ? `/t/${team.id}` : '/admin?tab=teams'} className="manage-back" data-app-back>
         <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
         {isMember ? t('teams.manageTeam.back') : t('teams.manageTeam.backAdmin')}
       </Link>

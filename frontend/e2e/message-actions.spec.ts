@@ -93,7 +93,7 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await a.locator('.convo-item', { hasText: nameB }).click()
   const menu = await openMore(a, bText)
   await shot(a, '3-more-menu')
-  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '删除'])
   await menu.getByRole('menuitem', { name: '转发' }).click()
   const forward = a.getByRole('dialog', { name: '转发到…' })
   await forward.getByLabel('搜索聊天或频道').fill(nameC)
@@ -116,16 +116,31 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   // 📌 是表情图片（所有设备一样），文字里看不到，单独看图片
   await expect(banner).toContainText(`${nameB}：${bText}`, { timeout: 15_000 })
   await expect(banner.getByRole('img', { name: '📌' }).first()).toBeVisible()
-  // 跳过去后地址里的 ?m= 会马上被清掉、闪一下的样式 1.6 秒后也没了，所以先装个观察器记下「闪过」，免得断言赶不上
+  // 甲再置顶自己的那条：横幅先显示最新的（第 1/2 条）
+  const menuPin2 = await openMore(a, mineText)
+  await menuPin2.getByRole('menuitem', { name: '置顶到聊天顶部' }).click()
+  await expect(banner).toContainText('置顶 1/2', { timeout: 15_000 })
+  await expect(banner).toContainText(mineText)
+  // 跳过去后地址里的 ?m= 会马上被清掉、闪一下的样式 1.6 秒后也没了，所以先装个观察器记下闪过的消息，免得断言赶不上
   await b.evaluate(() => {
-    const w = window as unknown as { __flashed?: boolean }
-    w.__flashed = false
+    const w = window as unknown as { __flashed?: string[] }
+    w.__flashed = []
     new MutationObserver(() => {
-      if (document.querySelector('.msg.is-flash')) w.__flashed = true
+      const el = document.querySelector('.msg.is-flash')
+      if (el) w.__flashed!.push(el.textContent ?? '')
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] })
   })
+  const flashed = () => b.evaluate(() => ((window as unknown as { __flashed?: string[] }).__flashed ?? []).join('\n'))
+  // 像 Telegram：点一下跳到最新的那条，横幅换成下一条（第 2/2 条），再点跳到它
+  // 跳到哪条，横幅就显示哪条；再点一下换到下一条
   await banner.getByRole('button').first().click()
-  await expect.poll(() => b.evaluate(() => (window as unknown as { __flashed?: boolean }).__flashed)).toBe(true)
+  await expect.poll(flashed).toContain(mineText)
+  await expect(banner).toContainText('置顶 1/2')
+  await expect(banner).toContainText(mineText)
+  await banner.getByRole('button').first().click()
+  await expect.poll(flashed).toContain(bText)
+  await expect(banner).toContainText('置顶 2/2')
+  await expect(banner).toContainText(bText)
   // 置顶了的消息，菜单里变成「取消置顶」
   const menu3 = await openMore(a, bText)
   await expect(menu3.getByRole('menuitem', { name: '取消置顶' })).toBeVisible()

@@ -4,7 +4,7 @@ import { useLogout, useMe } from '../api/account'
 import { SidebarHeading } from '../app/SidebarHeading'
 import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
-import { BellIcon, InfoIcon, LogOutIcon, ShieldIcon, SunIcon, UserIcon } from '../ui/icons'
+import { BellIcon, BuildingIcon, InfoIcon, LogOutIcon, ShieldIcon, SunIcon, UserIcon } from '../ui/icons'
 
 /**
  * 「设置」的中间一栏（电脑上，2026-12 改版草图）：标题、自己的头像名字和部门，
@@ -23,6 +23,8 @@ export function SettingsSidebar() {
     { to: '/settings/notifications', label: t('settings.notifications'), icon: <BellIcon /> },
     { to: '/settings/appearance', label: t('appearance.title'), icon: <SunIcon /> },
     ...(admin ? [{ to: '/admin', label: t('admin.title'), icon: <ShieldIcon /> }] : []),
+    // 超级管理员：「公司」（开新公司、停用公司），和竖栏上的一样
+    ...(me.platformAdmin ? [{ to: '/platform', label: t('platform.title'), icon: <BuildingIcon /> }] : []),
     { to: '/settings/about', label: t('settings.about'), icon: <InfoIcon /> },
   ]
   return (

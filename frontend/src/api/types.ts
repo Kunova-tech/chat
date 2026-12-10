@@ -24,6 +24,8 @@ export interface Me {
   phone?: string | null
   /** 还在用管理员发的临时密码：先换成自己的密码才能用别的功能（老服务器没有这个字段就当不用） */
   mustChangePassword?: boolean
+  /** 超级管理员：能开公司、停用公司、管各家公司的管理员（和 role 无关；老服务器没有这个字段就当不是） */
+  platformAdmin?: boolean
 }
 
 /** 资料卡上的两项（部门、电话），没填是 null；老服务器没有这几个字段 */

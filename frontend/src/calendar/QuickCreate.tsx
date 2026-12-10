@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSaveEvent, type CalendarEventInput } from '../api/calendar'
+import { useBackClose } from '../native/backStack'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
@@ -27,6 +28,7 @@ export function QuickCreate({ start, end, allDay, anchor, onClose, onMore }: Pro
   const { t, i18n } = useTranslation()
   const save = useSaveEvent()
   const box = useRef<HTMLDivElement>(null)
+  useBackClose(true, onClose)
   const [title, setTitle] = useState('')
   const [missing, setMissing] = useState(false)
   const pos = placeBeside(anchor, WIDTH, HEIGHT)

@@ -13,7 +13,14 @@ import { Switch } from '../ui/Switch'
 import { useDepartmentOptions } from './departments'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
-export type PanelAsk = 'link' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar' | 'delete'
+export type PanelAsk =
+  | 'link'
+  | 'makeAdmin'
+  | 'removeAdmin'
+  | 'makePlatformAdmin'
+  | 'removePlatformAdmin'
+  | 'deleteAvatar'
+  | 'delete'
 
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
@@ -23,6 +30,7 @@ export type PanelAsk = 'link' | 'makeAdmin' | 'removeAdmin' | 'deleteAvatar' | '
 export function EmployeePanel({
   employee: e,
   isMe,
+  canGrantPlatformAdmin,
   onClose,
   onAsk,
   onChangeEmail,
@@ -30,6 +38,8 @@ export function EmployeePanel({
 }: {
   employee: Employee
   isMe: boolean
+  /** 看的人是超级管理员：能把员工设为（或取消）超级管理员 */
+  canGrantPlatformAdmin: boolean
   onClose: () => void
   onAsk: (kind: PanelAsk) => void
   onChangeEmail: () => void
@@ -38,6 +48,8 @@ export function EmployeePanel({
 }) {
   const { t } = useTranslation()
   const active = e.status === 'active'
+  // 超级管理员：别人不能在这里停用、删除、取消管理员、改他的邮箱（服务器也拒绝）；他自己改自己的邮箱可以
+  const guarded = e.platformAdmin === true && !isMe
   const departments = useDepartmentOptions()
   const [form, setForm] = useState({
     displayName: e.displayName,
@@ -69,6 +81,7 @@ export function EmployeePanel({
       <p className="employee-panel-sub">
         {e.email}
         {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+        {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
         {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
       </p>
       <Button variant="quiet" size="small" className="employee-panel-close" onClick={onClose}>
@@ -134,9 +147,11 @@ export function EmployeePanel({
         <div className="employee-line">
           <div>
             <p className="name-wrap">{e.email}</p>
-            <p className="field-hint">{t('admin.employees.signInEmail')}</p>
+            <p className="field-hint">
+              {t(guarded ? 'admin.employees.platformAdminHint' : 'admin.employees.signInEmail')}
+            </p>
           </div>
-          <Button variant="quiet" size="small" onClick={onChangeEmail}>
+          <Button variant="quiet" size="small" disabled={guarded} onClick={onChangeEmail}>
             {t('admin.employees.changeEmail')}
           </Button>
         </div>
@@ -161,11 +176,26 @@ export function EmployeePanel({
         <h3 id="ep-access">{t('admin.employees.accessSection')}</h3>
         <Switch
           label={t('admin.employees.admin')}
-          hint={t(isMe ? 'admin.employees.adminSelfHint' : 'admin.employees.adminHint')}
+          hint={t(
+            isMe
+              ? 'admin.employees.adminSelfHint'
+              : guarded && e.superadmin
+                ? 'admin.employees.platformAdminHint'
+                : 'admin.employees.adminHint',
+          )}
           checked={e.superadmin}
-          disabled={isMe || (!active && !e.superadmin)}
+          disabled={isMe || (!active && !e.superadmin) || (guarded && e.superadmin)}
           onChange={(on) => onAsk(on ? 'makeAdmin' : 'removeAdmin')}
         />
+        {canGrantPlatformAdmin && (
+          <Switch
+            label={t('admin.employees.platformAdmin')}
+            hint={t(isMe ? 'admin.employees.platformAdminSelfHint' : 'admin.employees.platformAdminSwitchHint')}
+            checked={e.platformAdmin === true}
+            disabled={isMe || (!active && e.platformAdmin !== true)}
+            onChange={(on) => onAsk(on ? 'makePlatformAdmin' : 'removePlatformAdmin')}
+          />
+        )}
       </section>
 
       <section className="employee-section" aria-labelledby="ep-photo">
@@ -181,7 +211,7 @@ export function EmployeePanel({
         </div>
       </section>
 
-      {!isMe && (
+      {!isMe && !guarded && (
         <section className="employee-danger" aria-labelledby="ep-delete">
           <h3 id="ep-delete">{t('admin.employees.delete')}</h3>
           <p className="field-hint">{t('admin.employees.deleteHint')}</p>

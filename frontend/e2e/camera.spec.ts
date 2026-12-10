@@ -26,9 +26,12 @@ test('take a photo and record a video in the chat, the other person sees and pla
   await shutter.click()
   await dialog.getByRole('button', { name: '用这张' }).click()
   await expect(dialog).toBeHidden()
-  await expect(a.page.locator('.composer-file.is-done')).toHaveCount(1)
-  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` })
-  await composer.fill('刚拍的')
+  // 拍的照片插在输入框里（和别的图片一样），不是上面的文件卡片
+  await expect(a.page.locator('.composer-inline.is-done')).toHaveCount(1)
+  // 在照片后面那段打字（fill 会把整个输入框连照片一起换掉）
+  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` }).last()
+  await composer.click()
+  await composer.pressSequentially('刚拍的')
   await composer.press('Enter')
   await expect(a.page.locator('.attachment-image img')).toHaveCount(1)
 

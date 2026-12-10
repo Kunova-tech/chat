@@ -40,6 +40,7 @@ export function DesktopTitleBar() {
     useMatch('/search'),
     useMatch('/profile'),
     useMatch('/admin/*'),
+    useMatch('/platform/*'),
     useMatch('/activity/*'),
     useMatch('/teams'),
     useMatch('/calendar'),

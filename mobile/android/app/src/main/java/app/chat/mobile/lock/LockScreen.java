@@ -1,5 +1,9 @@
 package app.chat.mobile.lock;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.SystemClock;
@@ -45,6 +49,12 @@ public final class LockScreen {
     private static long backgroundedAt = 0;
     /** 锁着还没解开 */
     private static boolean locked = false;
+    /** 网页里点了拍照、选文件，外壳正要打开系统相机 / 选文件界面的时间（开机以来的毫秒数），0 是没有 */
+    private static long ownScreenLaunchedAt = 0;
+    /** 要打开的是录像（多给些时间）还是拍照、选文件 */
+    private static long ownScreenGraceMs = LockPolicy.OWN_SCREEN_GRACE_MS;
+    /** 这次去后台是去了自己打开的相机、选文件界面；离开期间关过屏幕就作废（照常算后台） */
+    private static boolean awayInOwnScreen = false;
 
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override
@@ -60,6 +70,7 @@ public final class LockScreen {
         this.settings = new AppLock(activity);
         this.content = content;
         activity.getOnBackPressedDispatcher().addCallback(activity, back);
+        listenForScreenOff(activity);
         applySecureFlag();
     }
 
@@ -76,7 +87,13 @@ public final class LockScreen {
             return;
         }
         long now = SystemClock.elapsedRealtime();
-        if (locked || LockPolicy.shouldLock(settings.enabled(), backgroundedAt, now, settings.afterSeconds(), cold)) {
+        boolean ownScreen = awayInOwnScreen && !cold;
+        awayInOwnScreen = false;
+        ownScreenLaunchedAt = 0;
+        boolean due = ownScreen
+            ? LockPolicy.shouldLockAfterOwnScreen(settings.enabled(), backgroundedAt, now, settings.afterSeconds(), ownScreenGraceMs)
+            : LockPolicy.shouldLock(settings.enabled(), backgroundedAt, now, settings.afterSeconds(), cold);
+        if (locked || due) {
             lock();
         }
         backgroundedAt = 0;
@@ -86,7 +103,43 @@ public final class LockScreen {
     public void onStop() {
         if (!authenticating && !locked) {
             backgroundedAt = SystemClock.elapsedRealtime();
+            awayInOwnScreen = LockPolicy.leftForOwnScreen(ownScreenLaunchedAt, backgroundedAt);
         }
+        ownScreenLaunchedAt = 0;
+    }
+
+    /**
+     * 外壳马上要打开系统相机或选文件界面（网页里点了拍照、曲别针）：拍完、选完很快回来不算去了后台，
+     * 设成「立即」也不用再验证一次。离开超过 3 分钟、或者中间关过屏幕，照常锁
+     */
+    public static void openingOwnScreen() {
+        openingOwnScreen(false);
+    }
+
+    /** @param video 要录像：录像能录 10 分钟，给 11 分钟 */
+    public static void openingOwnScreen(boolean video) {
+        ownScreenLaunchedAt = SystemClock.elapsedRealtime();
+        ownScreenGraceMs = video ? LockPolicy.OWN_VIDEO_GRACE_MS : LockPolicy.OWN_SCREEN_GRACE_MS;
+    }
+
+    /** 关屏幕的广播：整个进程只登记一次 */
+    private static boolean listeningForScreenOff = false;
+
+    /** 在相机、选文件界面里关了屏幕（多半是人走开了）：回来时照常按设置锁 */
+    private static void listenForScreenOff(Context context) {
+        if (listeningForScreenOff) {
+            return;
+        }
+        listeningForScreenOff = true;
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent intent) {
+                awayInOwnScreen = false;
+                ownScreenLaunchedAt = 0;
+            }
+        };
+        ContextCompat.registerReceiver(
+            context.getApplicationContext(), receiver, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     /** 改设置以后：开着锁就挡住最近任务里的预览 */

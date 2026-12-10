@@ -69,8 +69,8 @@ class AvatarTests extends IntegrationTest {
     }
 
     /**
-     * 别的公司的人看不到。现在只有 kunzz 的人能用：先让他在 kunzz 登录，再把他挪到别的公司，
-     * 他的会话下一个请求就作废（401），照片自然也拿不到。
+     * 别的公司的人看不到（ADR-0025）：先让他在 kunzz 登录，再把他挪到别的公司，他还能用，
+     * 但看同事照片的地址对他是 404，和照片不存在一样。
      */
     @Test
     void otherCompanyCannotSeePhotos() throws Exception {
@@ -79,7 +79,7 @@ class AvatarTests extends IntegrationTest {
         moveToAnotherCompany(outsider);
         var url = uploaded(me, png(300, 300));
 
-        assertThat(outsider.client().download(url).statusCode()).isEqualTo(401);
+        assertThat(outsider.client().download(url).statusCode()).isEqualTo(404);
         assertThat(client().download(url).statusCode()).isEqualTo(401);
         assertThat(me.client().download(url).statusCode()).isEqualTo(200);
     }
@@ -187,9 +187,10 @@ class AvatarTests extends IntegrationTest {
         moveToAnotherCompany(otherAdmin);
         uploaded(worker, png(200, 200));
 
-        // 挪到别的公司的管理员：会话作废，删不了
+        // 挪到别的公司的管理员：在他那里没有这个员工，404
         var foreign = otherAdmin.client().delete("/api/admin/employees/" + worker.id() + "/avatar");
-        assertThat(foreign.status()).as(foreign.body()).isEqualTo(401);
+        assertThat(foreign.status()).as(foreign.body()).isEqualTo(404);
+        assertThat(foreign.code()).isEqualTo("employee_not_found");
         assertThat(avatarKey(worker.id())).isNotNull();
 
         var res = admin.client().delete("/api/admin/employees/" + worker.id() + "/avatar");

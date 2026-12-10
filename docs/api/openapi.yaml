@@ -22,19 +22,26 @@ servers:
 tags:
   - name: auth
     description: |
-      登录（邮箱 + 密码）、找回密码、设密码链接。不需要登录。只有一家公司（kunzz），没有用户名，也不用填公司。
+      登录（邮箱 + 密码）、找回密码、设密码链接。不需要登录。可以有多家公司（ADR-0025），但一个邮箱只属于一家公司，所以登录不用填公司，也没有用户名。
       新人不能自己注册，也不能申请：管理员在员工页添加（POST /api/admin/employees），邮件里是邮箱和临时密码，
       第一次登录先换成自己的密码（POST /api/me/password/initial，ADR-0024）。设密码链接只给没有密码的老账号和
       启动时建的第一个管理员用（忘记密码时发）。
   - name: admin
     description: |
       管理后台（/admin），只有能用的超级管理员能调，别人（包括停用了的超级管理员）
-      一律 404 not_found，在检查请求体之前就返回（见 components/responses/AdminNotFound）。只看、只改自己公司（kunzz）的数据：
+      一律 404 not_found，在检查请求体之前就返回（见 components/responses/AdminNotFound）。只看、只改自己公司的数据（别家公司的 id 一律 404）：
       不存在的（或等审核、被拒的）员工 id 是 404 employee_not_found。新人都由管理员在这里添加（ADR-0024）。
       每个改动都记进操作记录（admin_actions），不显示。
       管理员触发的邮件（添加员工、重发临时密码、发重设链接等）只按收件人限流（同一邮箱每小时 5 封），不按管理员的 IP；
       邮件没发出去（发送失败或超过限流）操作照样生效，响应里 mailSent 为 false，界面提示稍后重发。
       链接里的令牌只出现在邮件里，接口从不返回。
+  - name: platform
+    description: |
+      「公司」页（/platform，ADR-0025），只有能用的超级管理员（Me.platformAdmin）能调，别人一律 404 not_found，
+      在检查请求体之前就返回（PlatformGate）。超级管理员只管公司和各家公司的管理员：看得到公司名称、人数、
+      管理员的名字和邮箱，看不到员工名单和聊天。公司不能删，只能停用。
+      每个改动记进那家公司的操作记录（create_company、disable_company、enable_company、add_company_admin、send_temp_password）。
+      新管理员和添加员工一样：邮件里是邮箱和临时密码（同一邮箱每小时 5 封），没发出去 mailSent 为 false，可以重发。
   - name: me
     description: 当前用户
   - name: teams
@@ -43,7 +50,7 @@ tags:
     description: |
       频道、小群、私聊都是会话（ADR-0006）。能不能读只看是不是会话成员，
       团队负责人和公司管理员没有额外权限（ADR-0010、ADR-0019）。不是成员：频道在团队里的人返回 403 not_member，不在团队里的人（包括不是成员的公司管理员）和私聊、小群（聊天）一样返回 404 conversation_not_found。
-      私聊和小群不属于团队，只要是 kunzz 的在职同事就能开（/api/chats）；频道属于团队。
+      私聊和小群不属于团队，只要是同公司的在职同事就能开（/api/chats）；不能跨公司聊天（别家公司的人 400 validation_failed，和不存在一样）。频道属于团队。
   - name: messages
     description: |
       发消息走 HTTP（ADR-0003）。每条消息有会话内递增的 seq（ADR-0004），
@@ -103,8 +110,8 @@ paths:
       tags: [auth]
       summary: 用邮箱和密码登录
       description: |
-        邮箱先去掉前后空格、转小写（Ann@Example.test 等于 ann@example.test），只在 kunzz 里找。
-        以前的「用户名@公司ID」不能再用来登录；别的公司里的账号也登录不了。不查邮箱格式，写错了和密码不对一样。
+        邮箱先去掉前后空格、转小写（Ann@Example.test 等于 ann@example.test），在所有公司里找（一个邮箱只属于一家公司）。
+        以前的「用户名@公司ID」不能再用来登录；所在的公司停用了的账号登录不了（和密码不对一样）。不查邮箱格式，写错了和密码不对一样。
         请求体里只有 username、没有 email（旧版前端）是 400 validation_failed。
         同一个邮箱（规范化以后）连续失败 5 次、或同一个 IP 连续失败 20 次，锁 15 分钟。
         登录成功会换新的会话 ID，记下最后登录时间。没有密码的账号登录不了。
@@ -211,6 +218,7 @@ paths:
         "409":
           description: |
             cannot_target_self：不能删除自己；
+            cannot_target_platform_admin：他是超级管理员（ADR-0025）；
             last_superadmin：他是本公司最后一个能用的超级管理员
           content:
             application/json:
@@ -228,6 +236,7 @@ paths:
           拿旧临时密码登录着的设备退出。停用的不发（恢复以后再重发临时密码）。
         - 换过：密码和已登录的设备都不动，没用过的重设密码链接作废，给旧邮箱发一封通知（正文写新邮箱）。
         记一条操作 change_email。邮件发送失败或收件人收得太多：邮箱照样已经改了，mailSent 为 false。
+        超级管理员的邮箱别人不能改（409 cannot_target_platform_admin），他自己改自己的可以。
       requestBody:
         required: true
         content:
@@ -242,7 +251,13 @@ paths:
         "400": { $ref: "#/components/responses/ValidationFailed" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/EmployeeNotFound" }
-        "409": { $ref: "#/components/responses/EmailConflict" }
+        "409":
+          description: |
+            email_taken：这个邮箱已经有账号了（任何一家公司的）；
+            cannot_target_platform_admin：他是超级管理员（ADR-0025）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/admin/employees/{employeeId}/profile:
     parameters:
@@ -312,6 +327,7 @@ paths:
         "409":
           description: |
             cannot_target_self：不能停用自己；
+            cannot_target_platform_admin：他是超级管理员（ADR-0025）；
             last_superadmin：他是本公司最后一个能用的超级管理员
           content:
             application/json:
@@ -363,6 +379,7 @@ paths:
         "409":
           description: |
             cannot_target_self：不能取消自己；
+            cannot_target_platform_admin：不能取消超级管理员的管理员身份（ADR-0025）；
             last_superadmin：不能取消本公司最后一个能用的超级管理员
           content:
             application/json:
@@ -380,7 +397,7 @@ paths:
       tags: [auth]
       summary: 发送重设密码或设密码的邮件（找不到账号也返回 202）
       description: |
-        填登录用的邮箱，找账号的规则和登录一样（去掉前后空格、转小写，只在 kunzz 里找），链接发到这个邮箱：
+        填登录用的邮箱，找账号的规则和登录一样（去掉前后空格、转小写，在所有公司里找），链接发到这个邮箱：
         设过密码的发重设密码链接（/reset-password?token=…，1 小时）；
         还没设过密码的（批准时的链接过期了、邮件没收到）发设密码链接（/set-password?token=…，72 小时），不用找管理员。
         找不到、等审核、被拒、停用、公司停用、别的公司的账号：什么也不发，照样 202，不透露账号状态。
@@ -698,14 +715,14 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Team" }
-        "400": { description: "validation_failed，fields.userIds = invalid：有人不存在或不是 kunzz 的在职账号" }
+        "400": { description: "validation_failed，fields.userIds = invalid：有人不存在或不是本公司的在职账号" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "409": { description: "team_name_taken：已经有同名的团队（去首尾空格、不分大小写）" }
+        "409": { description: "team_name_taken：本公司已经有同名的团队（去首尾空格、不分大小写；别的公司可以同名）" }
 
   /api/admin/teams:
     get:
       tags: [teams]
-      summary: 所有团队（只有公司管理员），按名字排。管理员不是成员也看得到，但看不到频道
+      summary: 本公司所有团队（只有公司管理员），按名字排。管理员不是成员也看得到，但看不到频道；别家公司的团队不在里面，也管不了（404 team_not_found）
       responses:
         "200":
           description: OK
@@ -715,6 +732,182 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/AdminTeam" }
         "404": { $ref: "#/components/responses/AdminNotFound" }
+
+  /api/platform/companies:
+    get:
+      tags: [platform]
+      summary: 所有公司（按开通时间排），每家只有名称、人数和状态
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PlatformCompany" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+    post:
+      tags: [platform]
+      summary: 开一家公司，同时建它的第一个管理员
+      description: |
+        公司名称去掉前后空格，不分大小写不能和已有的公司（包括停用的）重名。内部代码自动生成，界面上不出现。
+        管理员是能用的账号（角色 superadmin），邮件里是登录邮箱和临时密码（72 小时），第一次登录先换密码（ADR-0024）。
+        邮箱在任何一家公司已经有账号：409 email_taken。邮件没发出去公司和账号照样建好，mailSent 为 false。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCompanyRequest" }
+      responses:
+        "201":
+          description: 已开通
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedCompany" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+        "409":
+          description: "company_name_taken：已经有这个名字的公司；email_taken：这个邮箱已经有账号了"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/platform/companies/{companyId}/disable:
+    parameters: [{ $ref: "#/components/parameters/CompanyId" }]
+    post:
+      tags: [platform]
+      summary: 停用公司
+      description: |
+        这家公司的人都不能再登录（和密码不对一样），所有设备马上退出、WebSocket 断开。数据都留着，可以恢复。
+        已经停用的再停用一次也是 204。
+      responses:
+        "204": { description: 已停用 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "409":
+          description: |
+            cannot_disable_own_company：不能停用自己所在的公司；
+            company_has_platform_admin：这家公司里有能用的超级管理员（停了可能就没人能进「公司」页了）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/platform/companies/{companyId}/enable:
+    parameters: [{ $ref: "#/components/parameters/CompanyId" }]
+    post:
+      tags: [platform]
+      summary: 恢复停用的公司（没停用也是 204）。员工照原来的状态，能用的马上能登录
+      responses:
+        "204": { description: 已恢复 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+
+  /api/platform/companies/{companyId}/admins:
+    parameters: [{ $ref: "#/components/parameters/CompanyId" }]
+    get:
+      tags: [platform]
+      summary: 这家公司的管理员（能用的和停用的），看不到别的员工
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CompanyAdmin" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+    post:
+      tags: [platform]
+      summary: 给公司再加一个管理员（新账号，发临时密码），规则和开公司时的第一个管理员一样
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddCompanyAdminRequest" }
+      responses:
+        "201":
+          description: 已添加
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NewCompanyAdmin" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "409":
+          description: "company_disabled：公司停用了，先恢复；email_taken：这个邮箱已经有账号了"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/platform/companies/{companyId}/admins/{userId}/send-temp-password:
+    parameters:
+      - $ref: "#/components/parameters/CompanyId"
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [platform]
+      summary: 给还没换过自己密码的管理员重发临时密码
+      description: |
+        新的临时密码作废旧的，拿旧临时密码登录着的设备退出，记 send_temp_password。换过自己密码的不能重发（让他用「忘记密码」）。
+      responses:
+        "200":
+          description: 已重发
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MailResult" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "not_found：不是超级管理员；company_not_found；admin_not_found：这家公司没有这个管理员（写错格式的 id 也是）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "company_disabled：公司停用了；employee_disabled：他停用了；password_already_set：他已经换成自己的密码了"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/platform/super-admins/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [platform]
+      summary: 把自己公司的一个员工设为超级管理员
+      description: |
+        只能是超级管理员自己公司的人；已经是（包括给自己设）什么都不做。记 grant_platform_admin。
+        对方下次拉 /api/me 时 platformAdmin 变成 true（刷新页面后看到「公司」页）。
+      responses:
+        "204": { description: 已设好 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "not_found：不是超级管理员；employee_not_found：没有这个人，或者是别家公司的（写错格式的 id 也是）"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "employee_disabled：他停用了，先恢复"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [platform]
+      summary: 取消一个超级管理员
+      description: 只能是自己公司的人，不能取消自己（总留着做这件事的人）。已经不是什么都不做。记 revoke_platform_admin。
+      responses:
+        "204": { description: 已取消 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "not_found：不是超级管理员；employee_not_found：没有这个人，或者是别家公司的"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "cannot_target_self：不能取消自己"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/teams/{teamId}:
     parameters: [{ $ref: "#/components/parameters/TeamId" }]
@@ -748,7 +941,7 @@ paths:
               schema: { $ref: "#/components/schemas/Team" }
         "403": { description: "forbidden：自己所在的团队，但不是公司管理员（负责人也不行）" }
         "404": { description: "team_not_found：团队不存在，或你不是成员也不是管理员" }
-        "409": { description: "team_name_taken：别的团队已经叫这个名字（只改自己名字的大小写不算）" }
+        "409": { description: "team_name_taken：本公司别的团队已经叫这个名字（只改自己名字的大小写不算；别的公司可以同名）" }
     delete:
       tags: [teams]
       summary: |
@@ -871,7 +1064,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Member" }
-        "400": { description: "validation_failed：role 不是 admin / member（guest 已经没有了），或有人不是 kunzz 的在职账号" }
+        "400": { description: "validation_failed：role 不是 admin / member（guest 已经没有了），或有人不是本公司的在职账号" }
         "403": { description: forbidden }
         "404": { description: team_not_found }
 
@@ -994,7 +1187,7 @@ paths:
                   minItems: 1
                   maxItems: 8
                   items: { type: string, format: uuid }
-                  description: 不含自己；都必须是 kunzz 的在职账号（不要求在同一个团队）
+                  description: 不含自己；都必须是同公司的在职账号（不要求在同一个团队）
       responses:
         "200":
           description: 同样的成员已经有会话，返回它
@@ -1006,7 +1199,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不在 kunzz）" }
+        "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不是同公司的）" }
 
   /api/chats/groups:
     post:
@@ -1029,7 +1222,7 @@ paths:
                   minItems: 1
                   maxItems: 50
                   items: { type: string, format: uuid }
-                  description: 不含自己（带了自己会被忽略）；都必须是 kunzz 的在职账号
+                  description: 不含自己（带了自己会被忽略）；都必须是同公司的在职账号
       responses:
         "201":
           description: 新建的群
@@ -1297,8 +1490,8 @@ paths:
       tags: [conversations]
       summary: |
         两种用法，ids 和 query 只能给一个（都给 400）。
-        query：找同事（开私聊、拉小群时用）：名字或邮箱包含关键字，不分大小写，按名字排。只有 kunzz 的在职账号，不含自己。
-        ids：按 id 查人（显示聊天成员的名字和头像用），最多 100 个。返回其中 kunzz 的在职同事、自己，
+        query：找同事（开私聊、拉小群时用）：名字或邮箱包含关键字，不分大小写，按名字排。只有同公司的在职账号，不含自己。
+        ids：按 id 查人（显示聊天成员的名字和头像用），最多 100 个。返回其中同公司的在职同事、自己，
         以及和我同在某个会话里的人（包括已停用的，active = false）；不存在或看不到的 id 直接不返回，不报错
       parameters:
         - { name: query, in: query, required: false, schema: { type: string, default: "" } }
@@ -1319,7 +1512,7 @@ paths:
                     displayName: { type: string }
                     email: { type: string }
                     avatarUrl: { type: [string, "null"] }
-                    active: { type: boolean, description: 是不是 kunzz 的在职账号；query 的结果总是 true }
+                    active: { type: boolean, description: 是不是同公司的在职账号；query 的结果总是 true }
                     department: { $ref: "#/components/schemas/Department" }
                     phone:
                       type: [string, "null"]
@@ -1627,7 +1820,7 @@ paths:
     post:
       tags: [files]
       summary: |
-        上传一个文件（multipart，字段名 file），最大 25 MB，每人每小时 200 个。传完先不属于任何消息，
+        上传一个文件（multipart，字段名 file），最大 25 MB（视频按文件头认出是 video/* 的最大 100 MB），每人每小时 200 个。传完先不属于任何消息，
         只有自己看得到；发消息时放进 attachmentIds。24 小时内没发出去的自动删除。
         类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型。
         语音消息：带上 durationMs（和可选的 waveform），文件开头必须是 webm / ogg / mp4，类型记成 audio/webm、audio/ogg、audio/mp4
@@ -1658,7 +1851,7 @@ paths:
         "400": { description: file_empty；invalid_voice（语音不是音频，或时长不在 1–125000 毫秒） }
         "403": { description: not_member }
         "404": { description: conversation_not_found }
-        "413": { description: file_too_large }
+        "413": { description: file_too_large（超过 25 MB；视频超过 100 MB） }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
   /api/conversations/{conversationId}/files:
@@ -2806,8 +2999,24 @@ components:
       required: true
       description: 员工账号的 id。写错格式的 id 和不存在的一样是 404 employee_not_found
       schema: { type: string, format: uuid }
+    CompanyId:
+      name: companyId
+      in: path
+      required: true
+      description: 公司的 id。写错格式的 id 和不存在的一样是 404 company_not_found
+      schema: { type: string, format: uuid }
 
   responses:
+    PlatformNotFound:
+      description: "not_found：不是能用的超级管理员（「公司」页的接口对别人来说不存在）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CompanyNotFound:
+      description: "not_found：不是超级管理员；company_not_found：没有这家公司"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     Unauthenticated:
       description: "unauthenticated：没有登录或会话已过期"
       content:
@@ -2819,13 +3028,13 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     AdminNotFound:
-      description: "not_found：不是本公司能用的超级管理员（管理后台的接口对别人来说不存在）"
+      description: "not_found：不是能用的公司管理员（管理后台的接口对别人来说不存在）"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     EmailConflict:
       description: |
-        email_taken：本公司已经有人用这个邮箱（员工，含停用的）
+        email_taken：这个邮箱已经有账号了（任何一家公司的，含停用的；一个邮箱只属于一家公司）
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -2885,7 +3094,8 @@ components:
         displayName: { type: string, description: 显示名称 }
         email: { type: string, description: 也是他登录用的 }
         status: { type: string, enum: [active, disabled] }
-        superadmin: { type: boolean, description: 是不是本公司的超级管理员 }
+        superadmin: { type: boolean, description: 是不是本公司的管理员（角色值叫 superadmin，界面叫「管理员」） }
+        platformAdmin: { type: boolean, description: "是不是超级管理员（ADR-0025）。是的话不能在这里停用、删除、取消管理员、改邮箱（409 cannot_target_platform_admin），他自己改自己的邮箱可以" }
         passwordSet: { type: boolean, description: 换成了自己的密码没有；false 表示还在用管理员发的临时密码（或者老账号从没设过密码） }
         lastSignInAt: { type: [string, "null"], format: date-time, description: 最后登录时间；null 表示还没登录过 }
         createdAt: { type: string, format: date-time }
@@ -3060,7 +3270,7 @@ components:
 
     Me:
       type: object
-      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, shareReadReceipts, mustChangePassword]
+      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, shareReadReceipts, mustChangePassword, platformAdmin]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, description: 也是登录用的 }
@@ -3074,7 +3284,7 @@ components:
         role:
           type: string
           enum: [superadmin, employee]
-          description: superadmin 是管理员（只有这一种，能添加和管理员工），其余是 employee
+          description: superadmin 是本公司的管理员（界面叫「管理员」，能添加和管理本公司的员工、团队），其余是 employee。和超级管理员（platformAdmin）无关
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         shareReadReceipts: { type: boolean, description: 是否发送已读回执（默认 true） }
         department: { $ref: "#/components/schemas/Department" }
@@ -3082,6 +3292,69 @@ components:
         mustChangePassword:
           type: boolean
           description: 还在用管理员发的临时密码。true 时前端先显示「设置你自己的密码」，服务器也只放行换密码这几个接口
+        platformAdmin:
+          type: boolean
+          description: 是不是超级管理员（ADR-0025）：能进「公司」页（/platform、/api/platform/**）开公司、停用公司、管各家公司的管理员
+
+    PlatformCompany:
+      type: object
+      required: [id, name, employeeCount, adminCount, createdAt, disabled, own]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        employeeCount: { type: integer, description: 员工数（能用的和停用的，不含删除的、等审核的） }
+        adminCount: { type: integer, description: 能用的管理员数 }
+        createdAt: { type: string, format: date-time }
+        disabled: { type: boolean, description: 停用了 }
+        own: { type: boolean, description: 是超级管理员自己所在的公司（不能停用） }
+
+    CompanyAdmin:
+      type: object
+      required: [id, displayName, email, status, passwordSet, lastSignInAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string }
+        status: { type: string, enum: [active, disabled] }
+        passwordSet: { type: boolean, description: 换成了自己的密码没有；false 时可以重发临时密码 }
+        lastSignInAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    CreateCompanyRequest:
+      type: object
+      required: [name, adminName, adminEmail]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, description: 公司名称，去掉前后空格 }
+        adminName: { type: string, minLength: 1, maxLength: 80, description: 第一位管理员的显示名称 }
+        adminEmail: { type: string, format: email, maxLength: 254 }
+        adminPhone: { type: string, maxLength: 32, pattern: '^[0-9 +()\-]*$', description: 可以不填 }
+        adminDepartment: { type: string, maxLength: 64, description: 可以不填 }
+        locale: { type: string, enum: [zh-CN, en], description: 新账号的界面语言，不填是 zh-CN }
+
+    AddCompanyAdminRequest:
+      type: object
+      required: [displayName, email]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: string, maxLength: 32, pattern: '^[0-9 +()\-]*$', description: 可以不填 }
+        department: { type: string, maxLength: 64, description: 可以不填 }
+        locale: { type: string, enum: [zh-CN, en], description: 不填是 zh-CN }
+
+    CreatedCompany:
+      type: object
+      required: [company, admin, mailSent]
+      properties:
+        company: { $ref: "#/components/schemas/PlatformCompany" }
+        admin: { $ref: "#/components/schemas/CompanyAdmin" }
+        mailSent: { type: boolean, description: 登录信息邮件发出去没有；false 时在管理员列表里重发临时密码 }
+
+    NewCompanyAdmin:
+      type: object
+      required: [admin, mailSent]
+      properties:
+        admin: { $ref: "#/components/schemas/CompanyAdmin" }
+        mailSent: { type: boolean }
 
     Team:
       type: object

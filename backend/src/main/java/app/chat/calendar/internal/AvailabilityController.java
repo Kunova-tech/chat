@@ -95,10 +95,10 @@ class AvailabilityController {
         return view(availability.settingsOf(user.id()));
     }
 
-    /** 同事的空闲忙碌、工作时间、时区。只查得到在职同事（含自己），别的一律 404。 */
+    /** 同事的空闲忙碌、工作时间、时区。只查得到同公司的在职同事（含自己），别的一律 404。 */
     @GetMapping("/api/calendar/availability/{userId}")
-    AvailabilityView of(@PathVariable UUID userId) {
-        if (!users.activeAmongColleagues(Set.of(userId)).contains(userId)) {
+    AvailabilityView of(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID userId) {
+        if (!users.colleaguesAmong(user.id(), Set.of(userId)).contains(userId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "not_found", "Not found");
         }
         Availability a = availability.of(userId);

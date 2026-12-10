@@ -62,6 +62,7 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
         <Link
           to={screen.back}
           className="icon-button m-top-back"
+          data-app-back
           aria-label={t('common.back')}
           onClick={(e) => {
             // 有上一页（从应用里点进来的）就后退，直接打开的才去默认地址

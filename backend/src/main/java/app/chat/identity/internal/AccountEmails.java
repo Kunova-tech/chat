@@ -33,11 +33,24 @@ class AccountEmails {
      * 临时密码 72 小时内有效（TempPasswords.TTL），第一次登录要换成自己的密码。
      */
     MailMessage credentials(UserRow user, String tempPassword) {
+        return credentials(user, tempPassword, null);
+    }
+
+    /**
+     * 同上；companyName 不为空时是超级管理员在「公司」页给某家公司开的管理员（ADR-0025），开头写明是哪家公司的管理员。
+     */
+    MailMessage credentials(UserRow user, String tempPassword, String companyName) {
         var login = loginUrl();
+        var zhIntro = companyName == null ? "你的 Chat 账号已经开通，请用下面的邮箱和临时密码登录。"
+            : "你已被设为「" + companyName + "」在 Chat 上的管理员，请用下面的邮箱和临时密码登录。";
+        var enIntro = companyName == null
+            ? "Your Chat account is ready. Sign in with your email and the temporary password below."
+            : "You're now an admin of " + companyName
+                + " on Chat. Sign in with your email and the temporary password below.";
         // 不看账号的语言：同一封信，中文在上、英文在下。临时密码在两段里写得一模一样，
         // 测试和 e2e 按「临时密码：」或「Temporary password: 」取，取到哪一段都是它
         var lines = """
-            你的 Chat 账号已经开通，请用下面的邮箱和临时密码登录。
+            %4$s
 
             邮箱：%1$s
             临时密码：%2$s
@@ -46,14 +59,14 @@ class AccountEmails {
 
             ----------
 
-            Your Chat account is ready. Sign in with your email and the temporary password below.
+            %5$s
 
             Email: %1$s
             Temporary password: %2$s
             Sign-in page: %3$s
             The temporary password works for 72 hours.
             You'll choose your own password the first time you sign in.""".formatted(user.email(), tempPassword,
-            login);
+            login, zhIntro, enIntro);
         return message(user.email(), "你的 Chat 登录信息 / Your Chat sign-in details",
             user.displayName() + "，你好 / Hi " + user.displayName() + ",", lines, "去登录 / Sign in", login,
             "临时密码过期了？请管理员重新发一个。\nTemporary password expired? Ask your admin to send a new one.");

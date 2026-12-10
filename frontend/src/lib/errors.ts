@@ -48,6 +48,13 @@ const KNOWN = new Set([
   'password_already_set',
   'password_change_required',
   'last_superadmin',
+  'company_name_taken',
+  'company_not_found',
+  'company_disabled',
+  'company_has_platform_admin',
+  'cannot_disable_own_company',
+  'cannot_target_platform_admin',
+  'admin_not_found',
   'calls_unavailable',
   'event_not_found',
   'not_organizer',
@@ -77,7 +84,7 @@ export function fieldError(error: unknown, field: string, t: TFunction): string 
   return t(`errors.field.${code}`, { defaultValue: t('errors.unknown') })
 }
 
-/** 管理员填的邮箱已经是员工了（409 email_taken）：显示在邮箱框下面。别的错误返回 undefined */
+/** 填的邮箱已经有账号了（409 email_taken，不管哪家公司）：显示在邮箱框下面。别的错误返回 undefined */
 export function emailConflict(error: unknown, t: TFunction): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 409) return undefined
   if (error.code === 'email_taken') return t('admin.emailTaken')

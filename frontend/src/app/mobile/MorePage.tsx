@@ -14,6 +14,7 @@ import { DownloadAppLink } from '../../native/DownloadAppLink'
 import { Avatar } from '../../ui/Avatar'
 import {
   BellIcon,
+  BuildingIcon,
   CheckIcon,
   ChevronRightIcon,
   EyeIcon,
@@ -118,15 +119,27 @@ export function MorePage() {
         </li>
       </Group>
 
-      {me?.role === 'superadmin' && (
+      {(me?.role === 'superadmin' || me?.platformAdmin) && (
         <Group title={t('mobile.more.manage')}>
-          <li>
-            <Link to="/admin" className="me-row">
-              <ShieldIcon />
-              {t('mobile.me.admin')}
-              <ChevronRightIcon className="more-chevron" />
-            </Link>
-          </li>
+          {me.role === 'superadmin' && (
+            <li>
+              <Link to="/admin" className="me-row">
+                <ShieldIcon />
+                {t('mobile.me.admin')}
+                <ChevronRightIcon className="more-chevron" />
+              </Link>
+            </li>
+          )}
+          {/* 超级管理员的「公司」页 */}
+          {me.platformAdmin && (
+            <li>
+              <Link to="/platform" className="me-row">
+                <BuildingIcon />
+                {t('mobile.me.platform')}
+                <ChevronRightIcon className="more-chevron" />
+              </Link>
+            </li>
+          )}
         </Group>
       )}
 

@@ -1135,6 +1135,55 @@
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
 }
 
+/* 开始、结束两行：手机上时间列窄一点，日期「12月9日 周三」放得下 */
+.app-mobile .cal-when {
+  grid-template-columns: auto minmax(0, 1fr) 6.25rem;
+  gap: 10px 8px;
+}
+
+.app-mobile .cal-when.is-all-day {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.app-mobile .cal-date-text {
+  padding: 0 12px;
+}
+
+/* 手机上选钟点（calendar/TimeField.tsx）：底部升起的列表，最多占大半屏，自己滚；每行 48px 好点 */
+.cal-time-sheet {
+  position: relative;
+  max-height: min(60dvh, 480px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.cal-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mist);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cal-time-row[aria-pressed='true'] {
+  background: var(--violet-soft);
+  color: var(--violet);
+  font-weight: 650;
+}
+
 .app-mobile .cal-dialog .dialog-actions {
   position: sticky;
   bottom: 0;

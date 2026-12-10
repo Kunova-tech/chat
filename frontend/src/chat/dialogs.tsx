@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,6 +15,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { CheckIcon } from '../ui/icons'
 import { savePicture, useIconChooser } from './iconChooser'
+import { PeopleChipField } from './PeopleChipField'
 
 interface DialogProps {
   teamId: string
@@ -152,8 +153,9 @@ interface Candidate {
 }
 
 /**
- * 给频道选人（按名字搜），自己和 exclude 里的人不在名单上。wide 时（负责人）从全公司的在职同事里选，
- * 不在团队的人选了会一起进团队；不然只能选团队成员。建频道、往频道里加人都用它
+ * 给频道、团队选人（按名字或邮箱搜），自己和 exclude 里的人不在名单上。wide 时（管理员往团队里加人）从全公司的在职同事里选；
+ * 不然只能选团队成员（建频道、往频道里加人）。
+ * 和新聊天一样：选上的人变成搜索框里的小标签，选了一个就清掉搜索词、光标留在框里，接着搜下一个
  */
 export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChange }: {
   teamId: string
@@ -167,6 +169,9 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
   const me = useMe().data
   const members = useMembers(teamId)
   const [query, setQuery] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  // 选上的人记下名字：换了搜索词他不在名单上了，框里的小标签还能显示
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map())
   const colleagues = useColleagues(query, wide, MAX_PICK)
   const skip = new Set(exclude)
   const q = query.trim().toLowerCase()
@@ -181,22 +186,46 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
           meta: roles.has(p.id) ? t(`teams.role.${roles.get(p.id)}`) : t('chat.notInTeam'),
         }))
     : (members.data ?? [])
-        .filter((m) => m.displayName.toLowerCase().includes(q))
+        .filter((m) => m.displayName.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q))
         .map((m) => ({ id: m.userId, name: m.displayName, avatarUrl: m.avatarUrl, meta: t(`teams.role.${m.role}`) }))
   const candidates = all.filter((p) => p.id !== me?.id && !skip.has(p.id))
   const loaded = wide ? colleagues.isSuccess : members.isSuccess
-  const toggle = (id: string) =>
-    onChange(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length >= MAX_PICK ? picked : [...picked, id])
+  // 小标签：先用选的时候记下的名字，没记下的（一打开就选好的）从团队成员里找
+  const memberNames = new Map((members.data ?? []).map((m) => [m.userId, m.displayName]))
+  const chips = picked.flatMap((id) => {
+    const name = names.get(id) ?? memberNames.get(id)
+    return name ? [{ id, name }] : []
+  })
+  const unpick = (id: string) => onChange(picked.filter((x) => x !== id))
+
+  // 点了名单里的人：选上（再点一下是不选），清掉搜索词，光标回到框里接着搜
+  const pick = (p: Candidate) => {
+    if (picked.includes(p.id)) unpick(p.id)
+    else if (picked.length < MAX_PICK) {
+      setNames((m) => new Map(m).set(p.id, p.name))
+      onChange([...picked, p.id])
+    }
+    if (query) setQuery('')
+    inputRef.current?.focus()
+  }
 
   return (
     <>
-      <TextField
+      <PeopleChipField
         label={wide ? t('chat.searchColleagues') : t('chat.searchPeople')}
-        type="search"
-        value={query}
+        showLabel
+        query={query}
+        onQuery={setQuery}
+        picked={chips}
+        onUnpick={unpick}
+        inputRef={inputRef}
         autoFocus
-        onChange={(e) => setQuery(e.target.value)}
       />
+      {picked.length >= MAX_PICK && (
+        <p className="dialog-text pick-note" role="status">
+          {t('chat.pickMax', { count: MAX_PICK })}
+        </p>
+      )}
       {candidates.length === 0 && loaded && <p className="dialog-text">{t('chat.noPeople')}</p>}
       <ul className="pick-list" aria-label={t('chat.searchPeople')}>
         {candidates.map((p) => {
@@ -207,7 +236,7 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
                 type="button"
                 className={`pick-row pick-person${selected ? ' is-picked' : ''}`}
                 aria-pressed={selected}
-                onClick={() => toggle(p.id)}
+                onClick={() => pick(p)}
               >
                 <Avatar name={p.name} seed={p.id} size={32} src={p.avatarUrl} />
                 <span className="pick-text">

@@ -139,7 +139,7 @@ public final class ShareInbox {
             String id = UUID.randomUUID().toString();
             File target = new File(dir, id);
             try {
-                long copied = copy(resolver, Uri.parse(c.uri), target);
+                long copied = copy(resolver, Uri.parse(c.uri), target, SharedItems.maxBytesFor(c.type));
                 if (copied < 0) {
                     tooLarge.add(c.name);
                     continue;
@@ -187,8 +187,8 @@ public final class ShareInbox {
         return result;
     }
 
-    /** 复制，超过 25 MB 就停下删掉，返回 -1 */
-    private static long copy(ContentResolver resolver, Uri uri, File target) throws IOException {
+    /** 复制，超过 limit（25 MB，视频 100 MB）就停下删掉，返回 -1 */
+    private static long copy(ContentResolver resolver, Uri uri, File target, long limit) throws IOException {
         long total = 0;
         try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(target)) {
             if (in == null) {
@@ -198,7 +198,7 @@ public final class ShareInbox {
             int n;
             while ((n = in.read(buffer)) > 0) {
                 total += n;
-                if (total > SharedItems.MAX_FILE_BYTES) {
+                if (total > limit) {
                     out.close();
                     target.delete();
                     return -1;

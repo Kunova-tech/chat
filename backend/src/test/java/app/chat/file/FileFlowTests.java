@@ -213,6 +213,22 @@ class FileFlowTests extends IntegrationTest {
         assertThat(tooBig.code()).isEqualTo("file_too_large");
     }
 
+    /** 视频（按文件头认）放宽到 100 MB；只是名字叫 .mp4 的不算视频，还是 25 MB */
+    @Test
+    void videosCanBeLargerThanTwentyFiveMegabytes() {
+        var t = team();
+        var video = new byte[40 * MB];
+        System.arraycopy("\0\0\0\u0018ftypmp42".getBytes(StandardCharsets.ISO_8859_1), 0, video, 0, 12);
+        var uploaded = upload(t.admin(), t.general(), "VID_20261209_101500.mp4", "video/mp4", video);
+        assertThat(uploaded.path("mimeType").asString()).isEqualTo("video/mp4");
+        assertThat(uploaded.path("size").asLong()).isEqualTo(40L * MB);
+
+        var fake = t.admin().upload("/api/conversations/" + t.general() + "/attachments", "fake.mp4", "video/mp4",
+            new byte[25 * MB + 1]);
+        assertThat(fake.status()).isEqualTo(413);
+        assertThat(fake.code()).isEqualTo("file_too_large");
+    }
+
     @Test
     void peopleOutsideTheConversationGet404() throws Exception {
         var t = team();

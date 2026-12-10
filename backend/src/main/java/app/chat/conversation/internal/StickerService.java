@@ -5,6 +5,7 @@ import app.chat.conversation.internal.StickerDtos.Pack;
 import app.chat.conversation.internal.StickerDtos.Sticker;
 import app.chat.conversation.internal.StickerDtos.StickersChanged;
 import app.chat.conversation.internal.StickerRepository.PackRow;
+import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.image.Images;
@@ -31,7 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 自创贴纸：贴纸包谁建的谁管（改名、加删贴纸、排序、删包，别人 403 not_pack_owner），
- * 全公司的人都能看任何一个包、加到自己的面板（只有一家公司，不用分享链接）。
+ * 同公司的人都能看任何一个包、加到自己的面板（不用分享链接）；别的公司建的包一律 404（公司之间隔开，ADR-0025）。
  * 图片只收 PNG、JPEG、GIF（看文件头；前端做贴纸时已经裁好转成 PNG），重新编码成最长边 512 的 PNG，保留透明、不带元数据。
  * 包变了推 stickers.changed 给面板里有这个包的人，前端重新拉。
  * 日志只记 id 和大小，不记文件名、包名和图片内容。
@@ -60,14 +61,16 @@ class StickerService {
     private final RateLimiter limiter;
     private final EventPusher pusher;
     private final TransactionTemplate tx;
+    private final UserDirectory users;
 
     StickerService(StickerRepository rows, StickerStorage storage, RateLimiter limiter, EventPusher pusher,
-                   TransactionTemplate tx) {
+                   TransactionTemplate tx, UserDirectory users) {
         this.rows = rows;
         this.storage = storage;
         this.limiter = limiter;
         this.pusher = pusher;
         this.tx = tx;
+        this.users = users;
     }
 
     /** 我面板里的包，按我排的顺序，每个包带全部贴纸。 */
@@ -77,9 +80,9 @@ class StickerService {
         return packs.stream().map(p -> view(p, userId, true, stickers.get(p.id()))).toList();
     }
 
-    /** 任何一个包（看别人发的贴纸是哪个包的）。没有这个包 404 sticker_pack_not_found。 */
+    /** 同公司的任何一个包（看别人发的贴纸是哪个包的）。没有这个包、别的公司的包 404 sticker_pack_not_found。 */
     Pack get(UUID packId, UUID userId) {
-        var pack = rows.findPack(packId).orElseThrow(StickerService::packNotFound);
+        var pack = visiblePack(packId, userId);
         return view(pack, userId, rows.isAdded(userId, packId),
             rows.stickers(List.of(packId)).get(packId));
     }
@@ -196,7 +199,7 @@ class StickerService {
     /** 加到我的面板（已经有了也算成功）。面板满了 409 too_many_packs。 */
     Pack add(UUID packId, UUID userId) {
         tx.executeWithoutResult(status -> {
-            rows.findPack(packId).orElseThrow(StickerService::packNotFound);
+            visiblePack(packId, userId);
             if (!rows.isAdded(userId, packId)) {
                 requireRoomInPanel(userId);
                 rows.addToUser(userId, packId);
@@ -240,10 +243,13 @@ class StickerService {
         }
     }
 
-    /** 发贴纸消息时用：贴纸现在的样子。没有这张贴纸（删了）400 invalid_sticker。 */
-    StickerInfo forMessage(UUID stickerId) {
-        var row = rows.findSticker(stickerId).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
-            "invalid_sticker", "This sticker no longer exists"));
+    /** 发贴纸消息时用：贴纸现在的样子。没有这张贴纸（删了）、别的公司的贴纸 400 invalid_sticker。 */
+    StickerInfo forMessage(UUID stickerId, UUID senderId) {
+        var row = rows.findSticker(stickerId)
+            .filter(found -> rows.findPack(found.packId())
+                .map(pack -> users.sameCompany(pack.ownerId(), senderId)).orElse(false))
+            .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "invalid_sticker",
+                "This sticker no longer exists"));
         return new StickerInfo(row.id(), row.packId(), StickerStorage.url(row.fileKey()), row.width(), row.height(),
             row.emoji());
     }
@@ -253,6 +259,13 @@ class StickerService {
     private Pack view(PackRow pack, UUID userId, boolean added, List<StickerRepository.StickerRow> stickers) {
         return new Pack(pack.id(), pack.name(), pack.ownerId(), pack.ownerId().equals(userId), added,
             stickers == null ? List.of() : stickers.stream().map(Sticker::of).toList());
+    }
+
+    /** 包存在、而且是同公司的人建的；不然 404 sticker_pack_not_found（不透露别的公司有没有这个包）。 */
+    private PackRow visiblePack(UUID packId, UUID userId) {
+        return rows.findPack(packId)
+            .filter(pack -> users.sameCompany(pack.ownerId(), userId))
+            .orElseThrow(StickerService::packNotFound);
     }
 
     /** 包不存在 404；不是主人 403 not_pack_owner（包是全公司都能看的，所以不藏成 404）。 */

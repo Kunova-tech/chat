@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
@@ -52,7 +52,7 @@ export function ChannelInfoPage() {
   return (
     <div className="group-info-page channel-info-page">
       <header className="convo-head">
-        <Link to={back} className="icon-button icon-button-small group-info-back" aria-label={t('common.back')}>
+        <Link to={back} className="icon-button icon-button-small group-info-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         <h1 className="convo-title name-clip">{heading}</h1>
@@ -89,15 +89,16 @@ export function ChannelInfoPage() {
 }
 
 /**
- * 「添加成员」：直接列出还没在这个频道里的人，点「添加」马上加进来（不用再开选人弹窗）。
- * 团队里还没进频道的人一直列着；负责人在上面搜，还能搜到全公司的同事（不在团队的会一起进团队）；后来不是负责人的频道建立人只能加团队里的人。
- * 默认频道一样：列团队里还不在这个频道的人（被移出过的），搜的时候也列团队外的同事（加进来就一起进团队）
+ * 「添加成员」：直接列出团队里还没在这个频道的人，点「添加」马上加进来（不用再开选人弹窗），上面的框按名字筛。
+ * 只能加团队里的人，团队外的同事搜不到（进团队在管理后台的团队页）。默认频道一样：列团队里被移出过这个频道的人。
+ * 加好一个就清掉搜索词、光标回到框里，接着加下一个
  */
 function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data
   const members = useMembers(c.teamId ?? '')
   const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
   const q = query.trim().toLowerCase()
   const add = useAddChannelMembers(c.id)
   const inChannel = new Set(c.memberIds)
@@ -116,6 +117,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
       </h3>
       <p className="field-hint">{t('chat.addPeopleTeamLead')}</p>
       <TextField
+        ref={search}
         label={t('chat.searchPeople')}
         type="search"
         value={query}
@@ -144,7 +146,15 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
                 className="group-member-manage"
                 busy={add.isPending && add.variables?.[0] === p.id}
                 aria-label={t('chat.addToChannel', { name: p.name })}
-                onClick={() => add.mutate([p.id])}
+                onClick={() =>
+                  add.mutate([p.id], {
+                    // 加好了这一行就没了：光标回到搜索框，搜过的词清掉，接着找下一个
+                    onSuccess: () => {
+                      if (query) setQuery('')
+                      search.current?.focus()
+                    },
+                  })
+                }
               >
                 <UserPlusIcon width={16} height={16} />
                 {t('chat.addOne')}

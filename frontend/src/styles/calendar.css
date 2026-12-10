@@ -492,6 +492,100 @@
   min-width: 0;
 }
 
+/* 开始、结束两行（EventDialog）：「开始 [日期] [时间]」「结束 [日期] [时间]」，全天的没有时间那一列 */
+.cal-when {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 7.5rem);
+  align-items: center;
+  gap: 10px 10px;
+}
+
+.cal-when.is-all-day {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.cal-when-label {
+  min-width: 2.5em;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* 日期框：看得见的是「12月9日 周三」，上面盖一个透明的原生日期框（点了弹系统 / 浏览器的日历） */
+.cal-date-control {
+  min-width: 0;
+}
+
+.cal-date-text {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cal-date-input {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* 电脑上原生框的日历小图标铺满整个框：点哪儿都能打开 */
+.cal-date-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  cursor: pointer;
+}
+
+.cal-date-control:focus-within .cal-date-text {
+  border-color: var(--violet);
+  box-shadow: 0 0 0 3px var(--violet-soft);
+}
+
+.cal-date-control:has(.cal-date-input[aria-invalid='true']) .cal-date-text {
+  border-color: var(--danger);
+}
+
+/* 时间框（TimeField）：窄，右边的小箭头靠近一点，留出写 09:30 的地方 */
+.time-input {
+  padding-right: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-field .combo-chevron {
+  right: 10px;
+}
+
+/* 时间列表：比输入框宽（结束时间后面写着多长），一行一个，不换行 */
+.time-list {
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
+.time-list li {
+  padding: 7px 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-list .select-menu-label {
+  flex: 1;
+  font-weight: 500;
+}
+
 .cal-invite {
   display: grid;
   gap: 10px;

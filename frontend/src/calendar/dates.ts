@@ -322,3 +322,132 @@ export function isoWeek(date: Date) {
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
   return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
 }
+
+/** 表单里的日期：今年的写「12月9日 周三」，别的年份带上年「2027年1月4日 周一」（英文 Mon, Jan 4, 2027） */
+export function dateFieldLabel(d: Date, now: Date, t: TFunction, lang: string) {
+  if (d.getFullYear() === now.getFullYear()) return dayLabel(d, t, lang)
+  const weekday = t(`calendar.weekdays.${d.getDay()}`)
+  if (lang === 'en') return `${weekday}, ${new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' }).format(d)}`
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`
+}
+
+/** 表单里选钟点：每 15 分钟一个 */
+export const TIME_STEP = 15
+
+/** 列表里的一个钟点：time 是 09:30 这样的值，label 是显示的字 */
+export interface TimeOption {
+  time: string
+  label: string
+}
+
+/** 结束时间的一个选项：多带一个算好的结束时刻（可能是第二天） */
+export interface EndOption extends TimeOption {
+  end: Date
+}
+
+/** 09:30 是一天里的第几分钟；不是这个格式返回 -1 */
+export function minutesOfTime(time: string) {
+  const m = /^(\d{2}):(\d{2})$/.exec(time)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1
+}
+
+const timeText = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
+
+/** 一天里所有能选的钟点：00:00、00:15 … 23:45，共 96 个（一律 24 小时制） */
+export function timeOptions(): TimeOption[] {
+  return Array.from({ length: (24 * 60) / TIME_STEP }, (_, i) => {
+    const time = timeText(i * TIME_STEP)
+    return { time, label: time }
+  })
+}
+
+const AM_WORDS = ['上午', '早上', '早晨', '凌晨']
+const PM_WORDS = ['中午', '下午', '晚上', '傍晚']
+
+/**
+ * 读手打的钟点，换成 09:30 这样的；看不懂返回 null。认这些写法：
+ * 9、930、0930、9:30、9.30、21、3pm、3:30 pm、12am、下午3点、下午3点半、3点15分、15点
+ */
+export function parseTime(text: string): string | null {
+  let s = text.trim().toLowerCase().replace(/\s+/g, '').replace(/：/g, ':')
+  if (!s) return null
+  let half: 'am' | 'pm' | null = null
+  const word = [...AM_WORDS, ...PM_WORDS].find((w) => s.startsWith(w))
+  if (word) {
+    half = AM_WORDS.includes(word) ? 'am' : 'pm'
+    s = s.slice(word.length)
+  }
+  const suffix = /(a\.?m\.?|p\.?m\.?|a|p)$/.exec(s)
+  if (suffix && !half) {
+    half = suffix[1].startsWith('a') ? 'am' : 'pm'
+    s = s.slice(0, -suffix[1].length)
+  }
+  let hour: number
+  let minute = 0
+  const clock = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(s)
+  const zh = /^(\d{1,2})[点时](?:(半)|(\d{1,2})分?)?$/.exec(s)
+  const digits = /^(\d{3,4})$/.exec(s)
+  if (clock) {
+    hour = Number(clock[1])
+    minute = clock[2] ? Number(clock[2]) : 0
+  } else if (zh) {
+    hour = Number(zh[1])
+    minute = zh[2] ? 30 : zh[3] ? Number(zh[3]) : 0
+  } else if (digits) {
+    hour = Number(digits[1].slice(0, -2))
+    minute = Number(digits[1].slice(-2))
+  } else {
+    return null
+  }
+  if (half) {
+    // 「下午15点」这种本来就是 24 小时制的也认；「上午15点」「0pm」不认
+    if (hour > 12 ? half === 'am' : hour === 0) return null
+    if (hour <= 12) hour = (hour % 12) + (half === 'pm' ? 12 : 0)
+  }
+  if (hour > 23 || minute > 59) return null
+  return timeText(hour * 60 + minute)
+}
+
+/** 一段时间多长：30 分钟、1 小时、1 小时 30 分钟（英文 30 min、1 hr、2 hrs、1 hr 30 min） */
+export function formatDuration(minutes: number, t: TFunction) {
+  if (minutes < 60) return t('calendar.duration.min', { count: minutes })
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m === 0 ? t('calendar.duration.hours', { count: h }) : t('calendar.duration.hoursMin', { h, m })
+}
+
+/**
+ * 结束时间的选项（像谷歌日历）：从开始后 15 分钟到 24 小时，每 15 分钟一个，后面写多长：「15:00（30 分钟）」，
+ * 过了半夜的写「00:30（次日 · 10 小时）」。都按真实的时刻往后加（跨夏令时也是真的过了这么久）。
+ * current 是现在的结束时刻：不在格子上（比如 14:50）但在这 24 小时里，也插进去，免得列表里找不到它
+ */
+export function endOptions(start: Date, t: TFunction, current?: Date | null): EndOption[] {
+  const option = (end: Date): EndOption => {
+    const duration = formatDuration(Math.round((end.getTime() - start.getTime()) / 60_000), t)
+    const time = timeInput(end)
+    const label = sameDay(end, start) ? t('calendar.endChoice', { time, duration }) : t('calendar.endChoiceNextDay', { time, duration })
+    return { time, label, end }
+  }
+  const list = Array.from({ length: (24 * 60) / TIME_STEP }, (_, i) => option(new Date(start.getTime() + (i + 1) * TIME_STEP * 60_000)))
+  if (current) {
+    const diff = current.getTime() - start.getTime()
+    if (diff > 0 && diff <= 24 * 60 * 60_000 && !list.some((o) => o.end.getTime() === current.getTime())) {
+      const at = list.findIndex((o) => o.end > current)
+      list.splice(at < 0 ? list.length : at, 0, option(current))
+    }
+  }
+  return list
+}
+
+/** 新建时默认的开始时间：今天是现在往后凑到下一个半点；别的日子是上班时间（日历设置里的，没有就是 9 点） */
+export function defaultStart(day: Date, now: Date | number, workStart?: string | null): Date {
+  const current = new Date(now)
+  if (sameDay(day, current)) {
+    const d = new Date(current)
+    d.setSeconds(0, 0)
+    d.setMinutes(d.getMinutes() < 30 ? 30 : 60)
+    return d
+  }
+  const minutes = workStart ? minutesOfTime(workStart.slice(0, 5)) : -1
+  return atMinutes(day, minutes >= 0 ? minutes : 9 * 60)
+}

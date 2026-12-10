@@ -65,7 +65,27 @@ public class ChatShellPlugin extends Plugin {
         result.put("platform", "android");
         result.put("pushProvider", PushProviders.pick(getContext()));
         result.put("dev", BuildConfig.DEV_CHANNEL);
+        // 拍照、录像走系统相机，存进相册 DCIM/Chat（camera/CaptureChromeClient）
+        result.put("nativeCamera", true);
         call.resolve(result);
+    }
+
+    /** 系统返回键：网页在听 backButton 就交给网页，返回 true；没在听返回 false，由外壳自己处理（见 BackPolicy） */
+    boolean onBack() {
+        if (!hasListeners("backButton")) {
+            return false;
+        }
+        notifyListeners("backButton", new JSObject());
+        return true;
+    }
+
+    /** 网页处理返回键到了最上一级（聊天首页）：把 App 放到后台，不关掉 */
+    @PluginMethod
+    public void minimize(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            getActivity().moveTaskToBack(true);
+            call.resolve();
+        });
     }
 
     /** 网页「更多」里的「检查更新」：有新版本外壳自己弹窗，结果告诉网页（latest / available / required / failed / busy） */
