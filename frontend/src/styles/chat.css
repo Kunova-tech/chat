@@ -514,7 +514,8 @@
   min-height: 100%;
   max-width: 880px;
   margin: 0 auto;
-  padding: 24px clamp(16px, 3vw, 28px) 12px;
+  /* 下面留出「正在输入」的位置（.typing-line），它出现时不盖住最后一条消息 */
+  padding: 24px clamp(16px, 3vw, 28px) 38px;
 }
 
 .msg-loading,
@@ -6256,11 +6257,17 @@ a.activity-item:hover {
   }
 }
 
-/* 「正在输入」（chat/TypingLine.tsx）：高度是 0，小胶囊浮在消息列表最下面、输入框上方，出现消失时消息不跳 */
+/*
+ * 「正在输入」（chat/TypingLine.tsx）：高度是 0，小胶囊浮在消息列表最下面、输入框上方，出现消失时消息不跳。
+ * 和消息、输入框同一栏（880px 居中），左边和输入框对齐；消息列表下面留了它的位置，不会盖住最后一条
+ */
 .typing-line {
   position: relative;
   z-index: 3;
+  width: 100%;
+  max-width: 880px;
   height: 0;
+  margin: 0 auto;
 }
 
 .typing-line-pill {
