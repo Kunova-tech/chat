@@ -927,3 +927,12 @@
 .page.admin-page .employees-table {
   margin: 0;
 }
+
+/* 名字后面的「管理员」「超级管理员」小标签放不下时换到下一行，别把最右边的「管理」挤出表格 */
+.employees-table .admin-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  white-space: normal;
+}
