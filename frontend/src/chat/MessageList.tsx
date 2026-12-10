@@ -18,7 +18,6 @@ import { AttachmentList } from './Attachments'
 import { IMAGE_MARK } from './inlineImages'
 import { flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
-import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { useMessageStore, type PendingMessage } from './messageStore'
 import { displayName, type MemberMap } from './names'
 import { ChannelIcon } from './ChannelIcon'
@@ -251,68 +250,25 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     return byMessage
   }, [messages, me.id, reads, c.type])
 
-  // 频道在电脑上是帖子卡片（2026-12 改版草图）：回复了本频道里已加载的一条消息的，收进那条帖子里，
-  // 帖子下面「3 条回复」点开看。有没看过的回复、要跳到的那条、自己刚回复的，所在的帖子自动展开
-  const phone = useMediaQuery(MOBILE)
-  const posts = c.type === 'channel' && !phone
-  const [mountedAt] = useState(() => Date.now())
-  const [toggled, setToggled] = useState<Record<string, boolean>>({})
-  const threads = useMemo(() => {
-    const byParent = new Map<string, Message[]>()
-    if (!posts) return byParent
-    const ids = new Set(messages.map((m) => m.id))
-    for (const m of messages) {
-      if (!m.replyToId || !ids.has(m.replyToId)) continue
-      const list = byParent.get(m.replyToId) ?? []
-      list.push(m)
-      byParent.set(m.replyToId, list)
-    }
-    return byParent
-  }, [messages, posts])
-  const threadOpen = (parentId: string, replies: Message[]) =>
-    toggled[parentId] ??
-    replies.some(
-      (r) =>
-        r.id === target ||
-        (firstUnread !== null && r.seq >= firstUnread && r.senderId !== me.id) ||
-        (r.senderId === me.id && new Date(r.createdAt).getTime() >= mountedAt),
-    )
-  const itemFor = (m: Message, grouped: boolean, nested = false): ReactNode => {
-    const replies = threads.get(m.id)
-    const open = replies ? threadOpen(m.id, replies) : false
-    return (
-      <MessageItem
-        key={m.id}
-        message={m}
-        grouped={grouped}
-        members={members}
-        active={activeId === m.id}
-        onActivate={setActiveId}
-        conversationType={c.type}
-        canReply={canPost}
-        receipt={receipts.get(m.id)}
-        nested={nested}
-        highlighted={m.id === highlightId}
-        thread={
-          replies && !nested
-            ? {
-                replies,
-                open,
-                onToggle: () => setToggled((s) => ({ ...s, [m.id]: !open })),
-                body: open ? replies.map((r) => itemFor(r, false, true)) : null,
-              }
-            : undefined
-        }
-      />
-    )
-  }
+  const itemFor = (m: Message, grouped: boolean): ReactNode => (
+    <MessageItem
+      key={m.id}
+      message={m}
+      grouped={grouped}
+      members={members}
+      active={activeId === m.id}
+      onActivate={setActiveId}
+      conversationType={c.type}
+      canReply={canPost}
+      receipt={receipts.get(m.id)}
+      highlighted={m.id === highlightId}
+    />
+  )
 
   const rows: ReactNode[] = []
   let previous: Message | undefined
   let dividerShown = false
   for (const m of messages) {
-    // 收在帖子里的回复不单独占一行
-    if (posts && m.replyToId && threads.get(m.replyToId)?.includes(m)) continue
     const day = new Date(m.createdAt).toDateString()
     const newDay = !previous || new Date(previous.createdAt).toDateString() !== day
     const unreadStart = !dividerShown && firstUnread !== null && m.seq >= firstUnread && m.senderId !== me.id

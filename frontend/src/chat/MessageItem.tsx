@@ -30,7 +30,6 @@ import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { departmentLabel } from '../profile/details'
 import { MeetingCard } from './MeetingCard'
-import { ReplySummary } from './ReplySummary'
 
 interface BubbleProps {
   /** 有 id 的才能被引用跳转过来 */
@@ -66,25 +65,19 @@ interface BubbleProps {
   department?: string
   /** 挂在气泡正文上的事件（手机上的长按） */
   bodyProps?: HTMLAttributes<HTMLDivElement>
-  /** 频道里电脑上：画成帖子卡片（自己的也靠左、带头像和名字，不分左右气泡） */
-  post?: boolean
-  /** 帖子里展开的回复：不画卡片框 */
-  nested?: boolean
   highlighted?: boolean
 }
 
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department, post, nested, highlighted } = props
-  // 帖子：头像、名字都画出来，自己的也一样
-  const side = !mine || post
-  const classes = ['msg', mine && !post && 'is-mine', post && 'is-post', nested && 'is-nested', highlighted && 'is-highlighted', grouped && 'is-grouped',
+  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
+  const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
     mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
-      {side && (
+      {!mine && (
         <div className="msg-avatar">
           {!grouped &&
             (onProfile ? (
@@ -100,7 +93,7 @@ export function Bubble(props: BubbleProps) {
       <div className="msg-main">
         {!grouped && (
           <div className="msg-meta">
-            {side && (
+            {!mine && (
               <span className="msg-author name-clip" title={author}>
                 {onProfile ? (
                   <button type="button" className="profile-link" onClick={onProfile}>
@@ -111,7 +104,7 @@ export function Bubble(props: BubbleProps) {
                 )}
               </span>
             )}
-            {side && department && <span className="msg-dept">{department}</span>}
+            {!mine && department && <span className="msg-dept">{department}</span>}
             <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
               {time(createdAt, lang)}
             </time>
@@ -120,7 +113,7 @@ export function Bubble(props: BubbleProps) {
         <div className="msg-bubble-wrap">
           {/* 手机上没有鼠标悬停：点一下气泡显示操作 */}
           <div className="msg-body" onClick={onTap} {...bodyProps}>
-            {mine && !post ? <span className="visually-hidden">{author}: </span> : null}
+            {mine ? <span className="visually-hidden">{author}: </span> : null}
             {quote}
             {children}
           </div>
@@ -306,10 +299,6 @@ interface ItemProps {
   conversationType?: Conversation['type']
   /** 公告模式下的成员不能发消息，也就不给「回复」（回复了也发不出去） */
   canReply?: boolean
-  /** 频道帖子：收在这条下面的回复（MessageList 算好），展开了没有，展开时画出来的回复 */
-  thread?: { replies: Message[]; open: boolean; onToggle: () => void; body: ReactNode }
-  /** 画在帖子里面的回复：不再显示引用（就在原帖下面） */
-  nested?: boolean
   /** 一直标着（从「动态」点开的那条） */
   highlighted?: boolean
   /** 这条消息下面要画的已读回执（MessageList 算好的） */
@@ -325,8 +314,6 @@ export function MessageItem({
   conversationType = 'dm',
   canReply = true,
   receipt,
-  thread,
-  nested = false,
   highlighted = false,
 }: ItemProps) {
   const { t, i18n } = useTranslation()
@@ -428,14 +415,10 @@ export function MessageItem({
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
-  // 频道在电脑上是一张张帖子卡片（草图），下面有回复的汇总
-  const post = conversationType === 'channel' && !phone
 
   const below = (
     <>
       {editing && <p className="msg-editing-note">{t('chat.editingThis')}</p>}
-      {thread && <ReplySummary replies={thread.replies} members={members} open={thread.open} onToggle={thread.onToggle} />}
-      {thread?.open && <div className="post-thread">{thread.body}</div>}
       {m.reactions.length > 0 && (
         <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
       )}
@@ -473,15 +456,13 @@ export function MessageItem({
         quote={
           <>
             {m.forwardedFrom && <ForwardedFrom senderId={m.forwardedFrom.senderId} members={members} meId={me.id} />}
-            {m.replyToId && !nested && (
+            {m.replyToId && (
               <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
             )}
           </>
         }
         mine={mine}
-        grouped={grouped && !post}
-        post={post}
-        nested={nested}
+        grouped={grouped}
         highlighted={highlighted}
         author={author}
         authorId={m.senderId}
@@ -498,7 +479,7 @@ export function MessageItem({
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? press : undefined}
-        onProfile={mine && !post ? undefined : () => setCard('open')}
+        onProfile={mine ? undefined : () => setCard('open')}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
         {m.body !== '' && !m.body.includes(IMAGE_MARK) && <MessageText body={m.body} tokens={tokens} />}

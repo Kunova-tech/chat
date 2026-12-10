@@ -29,7 +29,7 @@ export function ConvoTabBar({ conversation: c, tab, onChange }: {
   const fileCount = files.data?.pages[0]?.total ?? null
   const pins = usePinnedMessages(c.id, true).length
   const label = (key: ConvoTab) =>
-    key === 'messages' ? t(c.type === 'channel' ? 'chat.tabs.posts' : 'chat.tabs.messages') : t(`chat.tabs.${key}`)
+    t(`chat.tabs.${key}`)
   const count = (key: ConvoTab) => (key === 'files' ? fileCount : key === 'pins' ? pins : null)
   return (
     <div className="convo-tabs" role="tablist" aria-label={t('chat.tabs.label')}>

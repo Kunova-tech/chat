@@ -581,9 +581,8 @@ export const en: Messages = {
   },
   chat: {
     meeting: { online: 'Video meeting', join: 'Add to calendar', joined: 'Going', view: 'View', gone: 'Cancelled' },
-    tabs: { label: 'Conversation content', messages: 'Messages', posts: 'Posts', files: 'Files', pins: 'Pinned', schedule: 'Schedule' },
+    tabs: { label: 'Conversation content', messages: 'Messages', files: 'Files', pins: 'Pinned', schedule: 'Schedule' },
     onlineCount: '{{total}} people · {{online}} online',
-    replies: { count_one: '{{count}} reply', count_other: '{{count}} replies', last: 'Last reply {{time}}', hide: 'Hide' },
     preview: {
       meeting: '[Meeting] {{title}}',
       me: 'You',
