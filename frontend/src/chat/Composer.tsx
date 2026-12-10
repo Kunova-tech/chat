@@ -40,6 +40,7 @@ import { isEditableImage } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
+import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
@@ -84,7 +85,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const mobile = useMobileShell()
   const me = useMe().data!
   const draftKey = c.id
-  const [typed, setText] = useState(() => useEditDraft.getState().byConversation[c.id]?.body ?? drafts.get(draftKey) ?? '')
+  const [typed, setText] = useState(() => {
+    // 正在编辑（切回来、刷新后也是）：框里是改到一半的字，没改过就是原文
+    const editing = useEditDraft.getState()
+    const m = editing.byConversation[c.id]
+    return m ? (editing.texts[c.id] ?? m.body) : (drafts.get(draftKey) ?? '')
+  })
   // 正在编辑的消息：输入框里是它的内容，发送按钮变成保存；没发的草稿先放一边，编辑完回来
   const editingMsg = useEditDraft((s) => s.byConversation[c.id])
   const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
@@ -93,9 +99,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const fileChips = files.filter((f) => !isInlineImage(f.type))
   // 图片位置和图片张数对不上时（拖进来的图、截图加在最后）按张数补齐：少的加在最后，多的去掉。编辑消息时框里的图是那条消息的
   const text = editingMsg ? typed : alignMarks(typed, inlineDrafts.length)
-  const replyTo = useReplyDraft((s) => s.byConversation[c.id])
+  const savedReply = useReplyDraft((s) => s.byConversation[c.id])
+  // 记下的是点「回复」那一刻的样子（刷新后从本机读回来的也是）：那条消息后来改了就显示新的，删了就不再回复它
+  const liveReply = useMessageStore((s) =>
+    savedReply ? s.byConversation[c.id]?.messages.find((m) => m.id === savedReply.id) : undefined,
+  )
+  const replyDeleted = liveReply !== undefined && liveReply.deletedAt !== null
+  const replyTo = replyDeleted ? undefined : (liveReply ?? savedReply)
   const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
   const setReply = useReplyDraft((s) => s.set)
+  // 回复的那条被删了：草稿里也去掉（存在本机的那份也跟着清）
+  useEffect(() => {
+    if (replyDeleted) setReply(c.id, undefined)
+  }, [replyDeleted, c.id, setReply])
   const [caret, setCaret] = useState(() => text.length)
   const [highlight, setHighlight] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
@@ -281,6 +297,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!editingId) {
       drafts.set(draftKey, value)
       reportTyping(c.id, value)
+    } else {
+      useEditDraft.getState().setText(c.id, value)
     }
   }
 
@@ -416,6 +434,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setEditError(null)
     focusAt(saved.length)
   }
+  // 正在编辑的那条被删了（别的设备上删的、刷新前就删了）：不能再改，退出编辑
+  const editDeleted = useMessageStore((s) => {
+    if (!editingId) return false
+    const live = s.byConversation[c.id]?.messages.find((m) => m.id === editingId)
+    return live !== undefined && live.deletedAt !== null
+  })
+  const leaveEditRef = useRef(leaveEdit)
+  useEffect(() => {
+    leaveEditRef.current = leaveEdit
+  })
+  useEffect(() => {
+    if (editDeleted) leaveEditRef.current()
+  }, [editDeleted])
   // 安卓返回键：先收起 @ 的候选，再退出编辑（和 Esc 一样）
   useBackClose(!!editingId, leaveEdit)
   useBackClose(open && suggestions.length > 0, () => query && setDismissed(query.start))

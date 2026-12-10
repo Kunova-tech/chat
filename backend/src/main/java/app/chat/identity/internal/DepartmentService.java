@@ -77,6 +77,11 @@ class DepartmentService {
         return row(companyId, id);
     }
 
+    /** 永久删除公司时用（在删公司的事务里，账号已经删掉）：不查权限，调用方已经查过。 */
+    void deleteAllOf(UUID companyId) {
+        departments.deleteAllOf(companyId);
+    }
+
     void delete(UUID actorId, UUID id) {
         var companyId = access.requireSuperadmin(actorId);
         tx.executeWithoutResult(status -> {

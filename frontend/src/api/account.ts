@@ -5,6 +5,8 @@ import { disablePush } from '../notifications/push'
 import { unregisterNativePush } from '../native/nativePush'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
+import { forgetReplyDrafts, keepReplyDraftsFor } from '../chat/replyDraft'
+import { forgetEditDrafts, keepEditDraftsFor } from '../chat/editDraft'
 
 export const meKey = ['me'] as const
 
@@ -21,6 +23,8 @@ export function useMe() {
         const me = await api<Me>('/api/me', { signal })
         // 本机存的草稿只给存它的那个人
         keepTextDraftsFor(me.id)
+        keepReplyDraftsFor(me.id)
+        keepEditDraftsFor(me.id)
         void restoreAttachmentDrafts(me.id)
         return me
       } catch (e) {
@@ -57,6 +61,8 @@ export function rememberSignedIn(client: QueryClient, me: Me) {
   const before = client.getQueryData<Me | null>(meKey)
   if (before?.id !== me.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
   keepTextDraftsFor(me.id)
+  keepReplyDraftsFor(me.id)
+  keepEditDraftsFor(me.id)
   void restoreAttachmentDrafts(me.id)
   client.setQueryData(meKey, me)
   void client.invalidateQueries({ queryKey: ['teams'] })
@@ -102,6 +108,8 @@ export function useLogout() {
     },
     onSettled: () => {
       forgetTextDrafts()
+      forgetReplyDrafts()
+      forgetEditDrafts()
       void forgetAttachmentDrafts()
       client.clear()
       client.setQueryData(meKey, null)
