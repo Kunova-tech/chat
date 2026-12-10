@@ -977,8 +977,9 @@ export const en: Messages = {
     cameraRetake: 'Retake',
     cameraRetry: 'Try again',
     cameraRerecord: 'Record again',
-    cameraUsePhoto: 'Use photo',
-    cameraUseVideo: 'Use video',
+    cameraSend: 'Send',
+    cameraPlay: 'Play',
+    cameraPosition: 'Playback position',
     cameraProblem: {
       insecure: 'The camera isn’t available on this address: browsers only allow it on https or localhost.',
       unsupported: 'This browser can’t take photos or record video. Try a recent Chrome, Edge or Safari.',

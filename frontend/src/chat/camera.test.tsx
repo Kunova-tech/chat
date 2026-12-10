@@ -83,9 +83,9 @@ describe('CameraDialog', () => {
 
     fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
     fireEvent.pointerUp(shutter(), { clientY: 500 })
-    expect(await screen.findByRole('button', { name: 'Use photo' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retake' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Use photo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     const file = onUse.mock.calls[0][0] as File
     expect(file.type).toBe('image/jpeg')
     expect(file.name).toMatch(/^photo-\d{8}-\d{6}\.jpg$/)
@@ -105,9 +105,11 @@ describe('CameraDialog', () => {
     expect(screen.getByText('Slide up to lock, let go to stop')).toBeInTheDocument()
     fireEvent.pointerUp(shutter(), { clientY: 500 })
 
-    expect(await screen.findByRole('button', { name: 'Use video' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Record again' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Use video' }))
+    // 预览从 0.1 秒开始：iPhone 不点播放也先画出第一帧，不是一片黑
+    expect(screen.getByLabelText('Preview').getAttribute('src')).toMatch(/^blob:.*#t=0\.1$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     const file = onUse.mock.calls[0][0] as File
     expect(file.type).toBe('video/mp4')
     expect(file.name).toMatch(/^video-\d{8}-\d{6}\.mp4$/)
@@ -127,10 +129,10 @@ describe('CameraDialog', () => {
     // 松手了还在录
     expect(screen.getByRole('status')).toHaveTextContent('Locked')
     expect(screen.getByText('Locked, tap to stop')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Use video' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
 
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop' }), { button: 0, clientY: 500 })
-    expect(await screen.findByRole('button', { name: 'Use video' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 
   it('works from the keyboard: press for a photo, hold for a video', async () => {
@@ -142,7 +144,7 @@ describe('CameraDialog', () => {
     await wait(20)
     fireEvent.keyDown(shutter(), { key: ' ' })
     fireEvent.keyUp(shutter(), { key: ' ' })
-    expect(await screen.findByRole('button', { name: 'Use photo' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Retake' }))
     await waitFor(() => expect(shutter()).toBeEnabled())
@@ -150,7 +152,7 @@ describe('CameraDialog', () => {
     fireEvent.keyDown(shutter(), { key: 'Enter' })
     await wait(350)
     fireEvent.keyUp(shutter(), { key: 'Enter' })
-    expect(await screen.findByRole('button', { name: 'Use video' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 
   it('still takes photos without the microphone, and says videos have no sound', async () => {
@@ -199,6 +201,32 @@ describe('CameraDialog', () => {
     fakeCamera().getUserMedia.mockRejectedValue(new DOMException('no', 'NotAllowedError'))
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Camera access was blocked')
+  })
+
+  it('closes from the round button on the picture', async () => {
+    fakeCamera()
+    const onClose = vi.fn()
+    render(<CameraDialog open onClose={onClose} onUse={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('a recorded video previews with its own play button and position bar', async () => {
+    fakeCamera()
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    await wait(20)
+    fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
+    await wait(350)
+    fireEvent.pointerUp(shutter(), { clientY: 500 })
+    const play = await screen.findByRole('button', { name: 'Play' })
+    expect(screen.getByRole('slider', { name: 'Playback position' })).toBeInTheDocument()
+    fireEvent.click(play)
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled()
+    // 播起来以后大播放键收起
+    fireEvent.play(screen.getByLabelText('Preview'))
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
   })
 
   it('turns the camera off when closed', async () => {
