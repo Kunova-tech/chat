@@ -1137,8 +1137,18 @@ function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft
 function fitHeights(list: (HTMLTextAreaElement | null)[]) {
   for (const el of list) {
     if (!el?.isConnected) continue
+    // 先设 auto 量高度时输入区会瞬间变矮，外面能滚的那一层（字多时出滚动条）会被拉回上面：量完把滚动位置放回去
+    const box = el.closest<HTMLElement>('.composer-editor')
+    const top = box?.scrollTop ?? 0
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
+    if (!box) continue
+    if (box.scrollTop !== top) box.scrollTop = top
+    // 在最后打字（光标在这一段末尾）：新长出来的一行要露出来，不被下边挡住
+    if (document.activeElement === el && el.selectionEnd === el.value.length) {
+      const below = el.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom
+      if (below > 0) box.scrollTop += below
+    }
   }
 }
 
