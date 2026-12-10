@@ -16,8 +16,17 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+/* 网页版顶栏只盖右边（会话列表和内容）；竖栏从最顶上一直到底，换页时竖栏里的图标不上下跳 */
 .app.has-topbar > .titlebar {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
+  grid-row: 1;
+  /* 右边多留一个竖栏宽：搜索框照旧在整个窗口的正中间 */
+  padding-right: calc(18px + 68px);
+}
+
+.app.has-topbar > .rail {
+  grid-column: 1;
+  grid-row: 1 / -1;
 }
 
 /* 网页版没有搜索框的页（日历、动态、管理、公司、设置、搜索页）整条顶栏都不要：内容卡片离顶上和底下一样留 10px */
@@ -25,6 +34,8 @@
   margin-top: 10px;
 }
 
+/* 网页版竖栏离顶上一样远，有没有顶栏都一样 */
+.app.has-topbar > .rail,
 .app.no-topbar > .rail {
   padding-top: 14px;
 }
