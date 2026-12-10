@@ -1264,6 +1264,7 @@ export const en: Messages = {
       deleted: 'Deleted {{name}}',
     },
     departments: {
+      none: 'None',
       create: 'New department',
       lead: 'The Chinese interface shows the Chinese name and the English interface the English name. If only one is filled in, both show it.',
       empty: 'No departments yet',

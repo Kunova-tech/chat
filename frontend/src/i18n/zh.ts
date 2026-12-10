@@ -1253,6 +1253,7 @@ export const zh = {
       deleted: '已删除 {{name}}',
     },
     departments: {
+      none: '未选择',
       create: '新建部门',
       lead: '中文界面显示中文名，英文界面显示英文名。只填了一个的，两种界面都显示它。',
       empty: '还没有部门',
