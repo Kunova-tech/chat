@@ -85,7 +85,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const mobile = useMobileShell()
   const me = useMe().data!
   const draftKey = c.id
-  const [typed, setText] = useState(() => useEditDraft.getState().byConversation[c.id]?.body ?? drafts.get(draftKey) ?? '')
+  const [typed, setText] = useState(() => {
+    // 正在编辑（切回来、刷新后也是）：框里是改到一半的字，没改过就是原文
+    const editing = useEditDraft.getState()
+    const m = editing.byConversation[c.id]
+    return m ? (editing.texts[c.id] ?? m.body) : (drafts.get(draftKey) ?? '')
+  })
   // 正在编辑的消息：输入框里是它的内容，发送按钮变成保存；没发的草稿先放一边，编辑完回来
   const editingMsg = useEditDraft((s) => s.byConversation[c.id])
   const files = useAttachmentDrafts((s) => s.byConversation[c.id]) ?? NO_FILES
@@ -292,6 +297,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!editingId) {
       drafts.set(draftKey, value)
       reportTyping(c.id, value)
+    } else {
+      useEditDraft.getState().setText(c.id, value)
     }
   }
 
@@ -427,6 +434,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setEditError(null)
     focusAt(saved.length)
   }
+  // 正在编辑的那条被删了（别的设备上删的、刷新前就删了）：不能再改，退出编辑
+  const editDeleted = useMessageStore((s) => {
+    if (!editingId) return false
+    const live = s.byConversation[c.id]?.messages.find((m) => m.id === editingId)
+    return live !== undefined && live.deletedAt !== null
+  })
+  const leaveEditRef = useRef(leaveEdit)
+  useEffect(() => {
+    leaveEditRef.current = leaveEdit
+  })
+  useEffect(() => {
+    if (editDeleted) leaveEditRef.current()
+  }, [editDeleted])
   // 安卓返回键：先收起 @ 的候选，再退出编辑（和 Esc 一样）
   useBackClose(!!editingId, leaveEdit)
   useBackClose(open && suggestions.length > 0, () => query && setDismissed(query.start))
