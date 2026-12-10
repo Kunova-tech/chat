@@ -325,3 +325,68 @@
 .platform-company .admin-name {
   margin: 0;
 }
+
+/* ---- 公司页（电脑上，2026-12-10）：和管理后台一样居中、最宽 1240px；管理员那块撑到页面底部，只有名单自己滑 ---- */
+@media (min-width: 761px) {
+  .page.platform-company-page {
+    display: flex;
+    flex-direction: column;
+    max-width: 1240px;
+    height: 100%;
+    margin-inline: auto;
+    padding-bottom: 24px;
+  }
+
+  .platform-company-page .platform-panel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 220px;
+    padding: 18px 20px 8px;
+    border: 1px solid var(--line);
+  }
+
+  /* 停用 / 删除那几块在管理员下面，不跟着拉长 */
+  .platform-company-page > .manage-card {
+    flex: none;
+  }
+
+  .platform-company-page .platform-panel-head {
+    margin-bottom: 6px;
+  }
+
+  .platform-company-page .platform-admins {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0 -20px;
+    padding: 0 20px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    /* 名单是 grid：框比名单高时行不要被拉开，排在上面 */
+    align-content: start;
+  }
+
+  /* 一个人一行：头像、名字和邮箱，最后登录靠右 */
+  .platform-company-page .platform-admin {
+    padding: 14px 0;
+  }
+
+  .platform-company-page .platform-admin:last-child {
+    padding-bottom: 14px;
+  }
+
+  .platform-company-page .platform-admin-who {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+  }
+
+  .platform-company-page .platform-admin-who > .admin-meta:last-child {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    margin: 0;
+    color: var(--slate);
+    font-size: var(--text-sm);
+  }
+}
