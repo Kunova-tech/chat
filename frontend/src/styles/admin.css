@@ -982,12 +982,25 @@
   }
 
   /* 名字（带标记）、邮箱、部门、状态、最后登录、⋯ */
-  .employees-table th:nth-child(1) { width: 34%; }
-  .employees-table th:nth-child(2) { width: 25%; }
-  .employees-table th:nth-child(3) { width: 10%; }
+  .employees-table th:nth-child(1) { width: 30%; }
+  .employees-table th:nth-child(2) { width: 22%; }
+  .employees-table th:nth-child(3) { width: 18%; }
   .employees-table th:nth-child(4) { width: 12%; }
   .employees-table th:nth-child(5) { width: 15%; }
   .employees-table th:nth-child(6) { width: 56px; }
+
+  /* 部门名长（TECHNOLOGY DEPARTMENT）时不伸进「状态」那一列：放不下就省略号，鼠标停上去看全名 */
+  .employees-table td.employee-dept {
+    overflow: hidden;
+  }
+
+  .employees-table .employee-dept .member-dept-tag {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
 
   .employees-table thead th {
     padding: 13px 18px;
