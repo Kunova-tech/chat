@@ -2140,3 +2140,9 @@
   flex-direction: column;
   align-items: stretch;
 }
+
+/* 公司卡片整张能点：名字链接的 ::after 盖住卡片，卡片得是它的定位框。
+   上面通用的卡片规则把 position 设成了 static，链接就盖住了整页（连「开新公司」都点不到） */
+.app-mobile .platform-table > tbody > tr:not(.platform-panel-row) {
+  position: relative;
+}
