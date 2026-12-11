@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
   /** 0.1.17 起：这个会话看过了，收掉它在通知中心里的通知（key 和 notify 时给的一样，是会话 id） */
   clearNotices: (key: string) => ipcRenderer.send('notify:clear', String(key)),
+  /** 0.2.0 起：打开 Windows 的「设置 → 系统 → 通知」（横幅、勿扰都在那里） */
+  openNotificationSettings: () => ipcRenderer.send('notify:settings'),
   /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
   titleBarClear: true,
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */

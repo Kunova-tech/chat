@@ -19,6 +19,8 @@ export interface ChatDesktopBridge {
   notify(notice: DesktopNotice): void
   /** 0.1.17 起的外壳才有：这个会话看过了，收掉它在 Windows 通知中心里的通知（key 是会话 id，和 notify 时的 key 一样） */
   clearNotices?(key: string): void
+  /** 0.2.0 起的外壳才有：打开 Windows 的通知设置（横幅、勿扰）。旧外壳没有，网页就只写出去哪里改 */
+  openNotificationSettings?(): void
   /** 点了系统通知时外壳让网页跳转。返回取消监听的函数 */
   onNavigate(callback: (url: string) => void): () => void
   getAutostart(): Promise<boolean>

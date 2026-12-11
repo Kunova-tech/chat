@@ -30,6 +30,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('checking why Windows notifications do not pop up', () => {
+  it('the test button pops a notification straight from the shell and says what to look for', async () => {
+    const bridge = { ...fakeShell(true), openNotificationSettings: vi.fn() }
+    await renderWith(bridge)
+
+    fireEvent.click(await screen.findByRole('button', { name: '发一条测试通知' }))
+
+    expect(bridge.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Chat 测试通知', key: 'test' }))
+    expect(screen.getByText(/只在通知中心里/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Windows 通知设置' }))
+    expect(bridge.openNotificationSettings).toHaveBeenCalled()
+  })
+
+  it('an older shell cannot open Windows settings, so it says where to go', async () => {
+    await renderWith(fakeShell(false))
+
+    expect(await screen.findByText(/设置 → 系统 → 通知/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Windows 通知设置' })).toBeNull()
+    expect(screen.getByRole('button', { name: '发一条测试通知' })).toBeInTheDocument()
+  })
+})
+
 describe('starting with Windows, like Teams', () => {
   it('opens the window by default; can switch to starting in the tray only', async () => {
     const bridge = fakeShell(true)

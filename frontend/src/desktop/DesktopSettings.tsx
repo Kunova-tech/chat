@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SelectMenu } from '../ui/SelectMenu'
-import { BellIcon, MinimizeIcon, PowerIcon, ScissorsIcon } from '../ui/icons'
+import { Button } from '../ui/Button'
+import { BellIcon, MinimizeIcon, PowerIcon, ScissorsIcon, SendIcon, SettingsIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { desktop, type SnipShortcutState } from './bridge'
 import { useDesktopDownload } from './download'
@@ -18,6 +19,14 @@ export function DesktopSettings() {
   // 0.2.0 起的外壳：开机打开窗口（像 Teams），这里可以改成只在托盘里。旧外壳开机都只在托盘，没有这一项
   const [background, setBackground] = useState<boolean | null>(null)
   const opensWindow = desktop?.setStartInBackground !== undefined
+  // 点了「发一条测试通知」：说明换成「弹出来了吗？没弹出来是 Windows 挡住了」
+  const [tested, setTested] = useState(false)
+
+  // 直接让外壳弹一条（不经过服务器）：Chat 在前台时 Windows 照样会弹横幅，弹不出来就是 Windows 的设置挡住了
+  const sendTest = () => {
+    desktop?.notify({ title: t('desktop.testTitle'), body: t('desktop.testBody'), url: '/settings/notifications', key: 'test' })
+    setTested(true)
+  }
 
   useEffect(() => {
     if (!desktop) return
@@ -75,6 +84,41 @@ export function DesktopSettings() {
               {t('desktop.notifications')}
             </span>
           </span>
+        </div>
+        <div className="settings-row">
+          <span className="settings-row-icon">
+            <SendIcon />
+          </span>
+          <span className="settings-row-text">
+            <span className="settings-row-label">{t('desktop.test')}</span>
+            <span className="field-hint" role="status">
+              {tested ? t('desktop.testSent') : t('desktop.testHint')}
+            </span>
+          </span>
+          <Button variant="quiet" size="small" aria-label={t('desktop.test')} onClick={sendTest}>
+            {t('desktop.testSend')}
+          </Button>
+        </div>
+        <div className="settings-row">
+          <span className="settings-row-icon">
+            <SettingsIcon />
+          </span>
+          <span className="settings-row-text">
+            <span className="settings-row-label">{t('desktop.windowsSettings')}</span>
+            <span className="field-hint">
+              {desktop?.openNotificationSettings ? t('desktop.windowsSettingsHint') : t('desktop.windowsSettingsPath')}
+            </span>
+          </span>
+          {desktop?.openNotificationSettings && (
+            <Button
+              variant="quiet"
+              size="small"
+              aria-label={t('desktop.windowsSettings')}
+              onClick={() => desktop?.openNotificationSettings?.()}
+            >
+              {t('desktop.windowsSettingsOpen')}
+            </Button>
+          )}
         </div>
         {autostart !== null && (
           <Switch
