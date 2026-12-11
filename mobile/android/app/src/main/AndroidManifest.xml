@@ -82,6 +82,18 @@
 
         <receiver android:name=".call.CallActionReceiver" android:exported="false" />
 
+        <!-- 原生通话画面（ADR-0030）：自己一个任务，缩小成画中画小窗时聊天照常能用；不进最近任务（从通知栏、聊天顶上的「通话中」回来） -->
+        <activity
+            android:name=".call.live.NativeCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.chat.mobile.call"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
+            android:theme="@style/AppTheme.NoActionBar" />
+
         <!-- 通话中：通知栏常驻「通话中」，切到后台、锁屏时麦克风和声音不断；划掉 App 时跟着停 -->
         <service
             android:name=".call.OngoingCallService"

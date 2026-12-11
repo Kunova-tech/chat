@@ -32,4 +32,46 @@
     <string name="update_permission_hint">On the next screen, turn on “Allow from this source”, then come back and the update continues.</string>
     <string name="update_open_settings">Open settings</string>
     <string name="camera_no_permission">Chat can’t use the camera. Allow camera access for Chat in system settings.</string>
+    <!-- 原生相册面板（gallery/GallerySheet），文字和网页 i18n 的 gallery 一样 -->
+    <string name="gallery_title">Gallery</string>
+    <string name="gallery_tab_gallery">Gallery</string>
+    <string name="gallery_tab_files">Files</string>
+    <string name="gallery_take_photo">Take a photo</string>
+    <string name="gallery_photo">Photo</string>
+    <string name="gallery_video">Video %1$s</string>
+    <string name="gallery_selected">%1$d selected</string>
+    <string name="gallery_send">Send %1$d</string>
+    <string name="gallery_preparing">Preparing %1$d%%</string>
+    <string name="gallery_need_access">Let Chat see the photos and videos on your phone to pick them right here.</string>
+    <string name="gallery_allow">Allow access to photos</string>
+    <string name="gallery_blocked">Photo access is off. Turn on “Photos and videos” for Chat in system settings.</string>
+    <string name="gallery_open_settings">Open settings</string>
+    <string name="gallery_partial">Only the photos you allowed are shown.</string>
+    <string name="gallery_pick_more">Pick more</string>
+    <string name="gallery_empty">No photos or videos yet.</string>
+    <string name="gallery_too_large">Too large: photos and files can be up to %1$s, videos up to %2$s.</string>
+    <string name="gallery_too_many">Up to 10 attachments per message; you can pick %1$d more.</string>
+    <string name="gallery_read_failed">Couldn’t read that photo. Try another one.</string>
+    <string name="gallery_close">Close</string>
+    <!-- 原生通话画面（call/live/NativeCallActivity），文字和网页 i18n 的 calls 一样 -->
+    <string name="ncall_in_call">In call</string>
+    <string name="ncall_people_in">%1$d people in the call</string>
+    <string name="ncall_muted">Muted</string>
+    <string name="ncall_mute">Mute</string>
+    <string name="ncall_unmute">Unmute</string>
+    <string name="ncall_camera_on">Turn camera on</string>
+    <string name="ncall_camera_off">Turn camera off</string>
+    <string name="ncall_switch_camera">Switch camera</string>
+    <string name="ncall_hang_up">Hang up</string>
+    <string name="ncall_minimize">Minimize</string>
+    <string name="ncall_connecting">Connecting…</string>
+    <string name="ncall_reconnecting">Reconnecting</string>
+    <string name="ncall_failed">Couldn’t connect</string>
+    <string name="ncall_retry">Retry</string>
+    <string name="ncall_speaker">Speaker</string>
+    <string name="ncall_earpiece">Earpiece</string>
+    <string name="ncall_you">You</string>
+    <string name="ncall_waiting">Waiting for others to join…</string>
+    <string name="ncall_screen_of">%1$s’s screen</string>
+    <string name="ncall_no_permission">Chat has no microphone or camera permission. Open your phone Settings → Apps → Chat → Permissions and allow both.</string>
 </resources>

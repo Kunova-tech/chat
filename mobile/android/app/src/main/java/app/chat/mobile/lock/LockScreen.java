@@ -99,6 +99,11 @@ public final class LockScreen {
         backgroundedAt = 0;
     }
 
+    /** 锁屏正盖着 */
+    public boolean isLocked() {
+        return locked;
+    }
+
     /** Activity.onStop */
     public void onStop() {
         if (!authenticating && !locked) {

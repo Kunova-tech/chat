@@ -1,11 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { JoinInfo } from '../api/types'
-import type { Conversation } from '../api/types'
 import { usePeople } from '../api/users'
-import { useMe } from '../api/account'
-import { conversationTitle, usePeopleMap } from '../chat/names'
 import { departmentLabel } from '../profile/details'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { errorMessage } from '../lib/errors'
@@ -27,6 +23,10 @@ import {
   VideoOffIcon,
 } from '../ui/icons'
 import { tokenExpired, useCallStore } from './callStore'
+import { clock, useCallTitle } from './callTitle'
+import { NativeCall } from './NativeCall'
+import { hasNativeCall } from './nativeCallSupport'
+import { useNativeInfo } from '../native/nativeInfo'
 import { currentPlatform, isSecureAddress, mediaErrorMessage } from './mediaErrors'
 import {
   useLiveKitRoom,
@@ -52,7 +52,11 @@ export const MAX_VIDEO_TILES = 9
  */
 export function CallView() {
   const current = useCallStore((s) => s.current)
+  const shell = useNativeInfo()
   if (!current) return null
+  // 安卓 App：先问清外壳有没有原生通话画面，问到之前网页不连（免得两边各连一次）
+  if (isNativeApp && shell === undefined) return null
+  if (shell?.nativeCall && hasNativeCall()) return <NativeCall key={current.joinInfo.callId} joinInfo={current.joinInfo} />
   return <ActiveCall key={current.joinInfo.callId} joinInfo={current.joinInfo} minimized={current.minimized} />
 }
 
@@ -71,32 +75,9 @@ function arrange(people: CallParticipant[]) {
   return { screen: undefined, main: undefined, pip: undefined, grid: people }
 }
 
-/** 通话所在会话的名字（顶上那行）：从已经拉过的会话列表里找，找不到就不写 */
-function useCallTitle(conversationId: string) {
-  const { t } = useTranslation()
-  const client = useQueryClient()
-  const me = useMe().data
-  const lists = [
-    ...client.getQueriesData<Conversation[]>({ queryKey: ['chats'] }),
-    ...client.getQueriesData<Conversation[]>({ queryKey: ['teams'] }),
-  ]
-  const conversation = lists.flatMap(([, data]) => (Array.isArray(data) ? data : [])).find((c) => c?.id === conversationId)
-  const members = usePeopleMap(conversation?.teamId ?? null)
-  if (!conversation || !me) return ''
-  return conversationTitle(conversation, members, me.id, t)
-}
-
 /** 哪些人的视频能显示：按顺序最多 9 个 */
 function videoAllowed(people: CallParticipant[]): Set<string> {
   return new Set(people.filter((p) => p.videoTrack).slice(0, MAX_VIDEO_TILES).map((p) => p.userId))
-}
-
-function clock(seconds: number): string {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = seconds % 60
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
 }
 
 /** 第一次连上以后过了多久（秒） */

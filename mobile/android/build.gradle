@@ -23,6 +23,11 @@ allprojects {
         mavenCentral()
         // 华为推送（Push Kit）的库只在华为自己的仓库里
         maven { url = 'https://developer.huawei.com/repo/' }
+        // LiveKit 安卓 SDK 用的 audioswitch 只在 JitPack 上（只从那里拿这一个）
+        maven {
+            url = "https://jitpack.io"
+            content { includeGroup "com.github.davidliu" }
+        }
     }
 }
 

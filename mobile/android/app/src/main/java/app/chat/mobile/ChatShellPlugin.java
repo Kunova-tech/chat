@@ -17,8 +17,14 @@ import app.chat.mobile.call.CallAudio;
 import app.chat.mobile.call.CallPayload;
 import app.chat.mobile.call.IncomingCall;
 import app.chat.mobile.call.OngoingCallService;
+import app.chat.mobile.call.live.CallLayout;
+import app.chat.mobile.call.live.CallSession;
+import app.chat.mobile.call.live.NativeCallActivity;
 import app.chat.mobile.gallery.GalleryRules;
+import app.chat.mobile.gallery.GallerySheet;
 import app.chat.mobile.gallery.MediaGallery;
+import app.chat.mobile.gallery.SheetRules;
+import com.getcapacitor.JSArray;
 import app.chat.mobile.lock.AppLock;
 import app.chat.mobile.push.MessageNotifications;
 import app.chat.mobile.push.PushData;
@@ -90,6 +96,10 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCamera", true);
         // 输入框「+」弹自己的相册面板（gallery/MediaGallery）
         result.put("gallery", true);
+        // 相册面板是原生画的（gallery/GallerySheet，0.5.0 起）：openGallerySheet
+        result.put("gallerySheet", true);
+        // 通话画面是原生画的（call/live，0.5.0 起）：openNativeCall
+        result.put("nativeCall", true);
         call.resolve(result);
     }
 
@@ -125,26 +135,121 @@ public class ChatShellPlugin extends Plugin {
     }
 
     private String galleryAccessLevel() {
-        return GalleryRules.access(
-            Build.VERSION.SDK_INT,
-            granted(READ_IMAGES),
-            granted(READ_VIDEO),
-            granted(READ_USER_SELECTED),
-            granted(Manifest.permission.READ_EXTERNAL_STORAGE)
-        );
+        return MediaGallery.access(getContext());
     }
 
-    private boolean granted(String permission) {
-        return androidx.core.content.ContextCompat.checkSelfPermission(getContext(), permission) == PackageManager.PERMISSION_GRANTED;
+    /** 正在显示的原生相册面板 */
+    private GallerySheet gallerySheet;
+
+    /**
+     * 输入框「+」：弹原生的相册面板。{ room, maxFileBytes, maxVideoBytes, bigVideoTypes, lang }。
+     * 面板上选好、拍好、选了文件发 gallerySheet 事件 { action: 'send', items }，关掉发 { action: 'closed' }
+     */
+    @PluginMethod
+    public void openGallerySheet(PluginCall call) {
+        if (!(getActivity() instanceof MainActivity activity)) {
+            call.reject("no activity");
+            return;
+        }
+        SheetRules.Limits limits = new SheetRules.Limits(
+            call.getInt("room", 10),
+            call.getLong("maxFileBytes", 25L * 1024 * 1024),
+            call.getLong("maxVideoBytes", 100L * 1024 * 1024),
+            GallerySheet.typeSet(call.getArray("bigVideoTypes"))
+        );
+        String lang = call.getString("lang", "zh");
+        activity.runOnUiThread(() -> {
+            if (gallerySheet != null) {
+                gallerySheet.dismissNow();
+            }
+            GallerySheet[] self = new GallerySheet[1];
+            self[0] = new GallerySheet(activity, light, lang, limits, new GallerySheet.Host() {
+                @Override
+                public void onSend(JSArray items) {
+                    JSObject event = new JSObject();
+                    event.put("action", "send");
+                    event.put("items", items);
+                    notifyListeners("gallerySheet", event);
+                }
+
+                @Override
+                public void onClosed() {
+                    if (gallerySheet == self[0]) {
+                        gallerySheet = null;
+                    }
+                    JSObject event = new JSObject();
+                    event.put("action", "closed");
+                    notifyListeners("gallerySheet", event);
+                }
+
+                @Override
+                public void takePhoto(android.webkit.ValueCallback<Uri[]> callback) {
+                    activity.capture.takePhoto(callback);
+                }
+
+                @Override
+                public void pickFiles(android.webkit.ValueCallback<Uri[]> callback) {
+                    activity.capture.pickFiles(callback);
+                }
+
+                @Override
+                public void openAppSettings() {
+                    openSettingsPage();
+                }
+
+                @Override
+                public boolean secure() {
+                    return new AppLock(getContext()).enabled();
+                }
+            });
+            gallerySheet = self[0];
+            gallerySheet.show();
+            call.resolve();
+        });
+    }
+
+    /** 网页读选好的原文件读到哪了：{ fraction }（0–1） */
+    @PluginMethod
+    public void gallerySheetProgress(PluginCall call) {
+        double fraction = call.getDouble("fraction", 0.0);
+        getActivity().runOnUiThread(() -> {
+            if (gallerySheet != null) {
+                gallerySheet.setProgress(fraction);
+            }
+            call.resolve();
+        });
+    }
+
+    /** 网页读完了就关掉面板；{ error: 'read_failed' } 是读不出来，面板回到挑选 */
+    @PluginMethod
+    public void gallerySheetDone(PluginCall call) {
+        String error = call.getString("error");
+        getActivity().runOnUiThread(() -> {
+            if (gallerySheet != null) {
+                gallerySheet.done(error);
+            }
+            call.resolve();
+        });
+    }
+
+    /** 锁屏盖上来时马上收起相册面板（面板是单独的窗口，会盖在锁屏上面） */
+    void closeGallerySheet() {
+        if (gallerySheet != null) {
+            gallerySheet.dismissNow();
+        }
     }
 
     /** 拒绝过两次以后系统不再弹窗：打开这个 App 的系统设置页，让用户自己开 */
     @PluginMethod
     public void openAppSettings(PluginCall call) {
+        openSettingsPage();
+        call.resolve();
+    }
+
+    private void openSettingsPage() {
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(intent);
-        call.resolve();
     }
 
     /** 相册的一页：{ offset, limit } → { items, more } */
@@ -350,6 +455,144 @@ public class ChatShellPlugin extends Plugin {
         CallPayload payload = new CallPayload(IncomingCall.DEBUG_PREFIX + System.currentTimeMillis(), "debug", name == null ? "" : name, null);
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> IncomingCall.showNow(getContext(), payload), delay * 1000L);
         call.resolve();
+    }
+
+    /**
+     * 原生通话画面（ADR-0030，0.5.0 起）：网页拿到入场券后交过来，外壳自己连 LiveKit、画画面。
+     * { callId, conversationId, kind, url, token, title, lang, people: [{ id, name, avatarUrl, dept }] }。
+     * 之后的事经 nativeCall 事件告诉网页：hangUp（自己挂断）、needToken（要新入场券）、participants（房间里有谁）、connected
+     */
+    @PluginMethod
+    public void openNativeCall(PluginCall call) {
+        String callId = call.getString("callId");
+        String conversationId = call.getString("conversationId");
+        String url = call.getString("url");
+        String token = call.getString("token");
+        if (callId == null || conversationId == null || url == null || token == null) {
+            call.reject("missing call info");
+            return;
+        }
+        String origin = getBridge().getServerUrl();
+        String host = Uri.parse(origin).getHost();
+        CallSession.Info info = new CallSession.Info(
+            callId,
+            conversationId,
+            "video".equals(call.getString("kind")),
+            CallLayout.livekitUrlFor(url, host),
+            token,
+            call.getString("title", ""),
+            call.getString("lang", "zh"),
+            origin
+        );
+        java.util.Map<String, CallSession.PersonInfo> people = peopleFrom(call.getArray("people"));
+        listenToNativeCall();
+        getActivity().runOnUiThread(() -> {
+            CallSession.start(getContext(), info, people);
+            NativeCallActivity.open(getContext());
+            call.resolve();
+        });
+    }
+
+    /** 网页查到了更多人（名字、头像、部门）或者会话名：{ callId, people, title } */
+    @PluginMethod
+    public void updateNativeCall(PluginCall call) {
+        String callId = call.getString("callId");
+        java.util.Map<String, CallSession.PersonInfo> people = peopleFrom(call.getArray("people"));
+        String title = call.getString("title");
+        getActivity().runOnUiThread(() -> {
+            if (callId != null) {
+                CallSession.updatePeople(callId, people, title);
+            }
+            call.resolve();
+        });
+    }
+
+    /** 网页重新 join 拿到的新入场券：{ callId, url, token } */
+    @PluginMethod
+    public void nativeCallToken(PluginCall call) {
+        String callId = call.getString("callId");
+        String url = call.getString("url");
+        String token = call.getString("token");
+        String host = Uri.parse(getBridge().getServerUrl()).getHost();
+        getActivity().runOnUiThread(() -> {
+            if (callId != null && url != null && token != null) {
+                CallSession.newToken(callId, CallLayout.livekitUrlFor(url, host), token);
+            }
+            call.resolve();
+        });
+    }
+
+    /** 回到原生通话画面（聊天顶上的「通话中」） */
+    @PluginMethod
+    public void showNativeCall(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (CallSession.active()) {
+                NativeCallActivity.open(getContext());
+            }
+            call.resolve();
+        });
+    }
+
+    /** 网页说这个通话没了（对方挂断、通话结束、在别的设备上接了）：{ callId } */
+    @PluginMethod
+    public void closeNativeCall(PluginCall call) {
+        String callId = call.getString("callId");
+        getActivity().runOnUiThread(() -> {
+            CallSession.end(callId);
+            call.resolve();
+        });
+    }
+
+    private static java.util.Map<String, CallSession.PersonInfo> peopleFrom(JSArray list) {
+        java.util.Map<String, CallSession.PersonInfo> people = new java.util.HashMap<>();
+        if (list == null) {
+            return people;
+        }
+        for (int i = 0; i < list.length(); i++) {
+            org.json.JSONObject p = list.optJSONObject(i);
+            if (p == null || p.optString("id", "").isEmpty()) {
+                continue;
+            }
+            String avatar = p.isNull("avatarUrl") ? null : p.optString("avatarUrl", null);
+            String dept = p.isNull("dept") ? null : p.optString("dept", null);
+            people.put(p.optString("id"), new CallSession.PersonInfo(p.optString("name", ""), avatar, dept));
+        }
+        return people;
+    }
+
+    /** 原生通话的事告诉网页（nativeCall 事件）。网页没在听时 Capacitor 先存着 */
+    private void listenToNativeCall() {
+        CallSession.setListener(new CallSession.Listener() {
+            @Override
+            public void onHangUp(String callId) {
+                nativeCallEvent("hangUp", callId, null);
+            }
+
+            @Override
+            public void onNeedToken(String callId) {
+                nativeCallEvent("needToken", callId, null);
+            }
+
+            @Override
+            public void onParticipants(String callId, java.util.List<String> userIds) {
+                nativeCallEvent("participants", callId, new JSArray(userIds));
+            }
+
+            @Override
+            public void onConnected(String callId) {
+                nativeCallEvent("connected", callId, null);
+            }
+        });
+    }
+
+    private void nativeCallEvent(String action, String callId, JSArray userIds) {
+        JSObject event = new JSObject();
+        event.put("action", action);
+        event.put("callId", callId);
+        if (userIds != null) {
+            event.put("userIds", userIds);
+        }
+        notifyListeners("nativeCall", event, "hangUp".equals(action));
     }
 
     /** 网页进了通话：开前台服务（通知栏「通话中」），切到后台、锁屏时通话不断 */

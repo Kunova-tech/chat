@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import type { Conversation } from '../api/types'
 import i18n from '../i18n'
-import type { ChatNativeBridge, GalleryItem, NativeInfo } from '../native/bridge'
+import type { ChatNativeBridge, GalleryItem, GallerySheetEvent, NativeInfo } from '../native/bridge'
 import { resetGalleryForTests } from '../native/gallery'
+import { resetGallerySheetForTests } from '../native/gallerySheet'
 import { stubViewport } from '../test/media'
 import { useAttachmentDrafts } from './attachmentDrafts'
 import type { MemberMap } from './names'
@@ -78,6 +79,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en')
   stubViewport(true)
   resetGalleryForTests()
+  await resetGallerySheetForTests()
   useAttachmentDrafts.setState({ byConversation: {} })
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
@@ -204,5 +206,89 @@ describe('gallery panel in the Android app', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Files' }))
     expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
     expect(clicked.at(-1)).not.toHaveAttribute('accept')
+  })
+})
+
+describe('native gallery sheet in the Android app (0.5.0+)', () => {
+  /** 新外壳：面板是原生的。sheet() 给面板发事件（像外壳那样） */
+  function nativeSheet() {
+    const bridge = app({ nativeCamera: true, gallery: true, gallerySheet: true }) as ReturnType<typeof app> & Partial<ChatNativeBridge>
+    let listener: ((event: GallerySheetEvent) => void) | undefined
+    const removed = vi.fn()
+    Object.assign(bridge, {
+      openGallerySheet: vi.fn(async () => {}),
+      gallerySheetProgress: vi.fn(async () => {}),
+      gallerySheetDone: vi.fn(async () => {}),
+      addListener: vi.fn((event: string, cb: (event: GallerySheetEvent) => void) => {
+        if (event === 'gallerySheet') listener = cb
+        return { remove: removed }
+      }),
+    })
+    return { bridge, emit: (event: GallerySheetEvent) => listener?.(event), removed }
+  }
+
+  it('opens the native sheet with the limits instead of the web panel', async () => {
+    const { bridge } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({
+      room: 10, maxFileBytes: 25 * 1024 * 1024, maxVideoBytes: 100 * 1024 * 1024, lang: 'en',
+    }))
+    expect(vi.mocked(bridge.openGallerySheet!).mock.calls[0][0].bigVideoTypes).toContain('video/mp4')
+    expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
+  })
+
+  it('reads what was picked in the sheet, closes it and puts the files in the composer', async () => {
+    const { bridge, emit } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'send', items: [photo(2), photo(1)] })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    expect(bridge.gallerySheetProgress).toHaveBeenCalledWith({ fraction: 1 })
+    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    expect(drafts.map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
+  })
+
+  it('a file that cannot be read keeps the sheet open with a notice', async () => {
+    const { bridge, emit } = nativeSheet()
+    bridge.readGalleryFile.mockRejectedValueOnce(new Error('gone'))
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'send', items: [photo(1)] })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({ error: 'read_failed' }))
+    expect(useAttachmentDrafts.getState().byConversation.c1 ?? []).toEqual([])
+  })
+
+  it('a too large file from Files is left out and the composer says why', async () => {
+    const { bridge, emit } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    const big = { id: 'p1', kind: 'file' as const, name: 'big.zip', type: 'application/zip', size: 30 * 1024 * 1024, width: 0, height: 0 }
+    emit({ action: 'send', items: [big, { ...photo(3), id: 'p2' }] })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }))
+    expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_3.jpg'])
+    expect(await screen.findByText(/over 25 MB/)).toBeInTheDocument()
+  })
+
+  it('stops listening once the sheet is closed', async () => {
+    const { bridge, emit, removed } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'closed' })
+    await waitFor(() => expect(removed).toHaveBeenCalled())
+  })
+
+  it('falls back to the web panel when the sheet cannot open', async () => {
+    const { bridge } = nativeSheet()
+    vi.mocked(bridge.openGallerySheet!).mockRejectedValueOnce(new Error('no activity'))
+    setup()
+    fireEvent.click(plus())
+    expect(await screen.findByRole('dialog', { name: 'Gallery' })).toBeInTheDocument()
   })
 })

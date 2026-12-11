@@ -18,15 +18,37 @@ export interface NativeInfo {
   nativeCamera?: boolean
   /** 输入框「+」弹 App 自己的相册面板（listGallery 等）。旧外壳没有这一项：「+」弹选择菜单 */
   gallery?: boolean
+  /** 相册面板由外壳原生画（openGallerySheet，0.5.0 起）。没有这一项时用网页画的面板（chat/GalleryPanel） */
+  gallerySheet?: boolean
+  /** 通话画面由外壳原生画（openNativeCall，0.5.0 起）。没有这一项时网页自己连 LiveKit（calls/CallView） */
+  nativeCall?: boolean
 }
+
+/** 原生通话画面里的一个人（网页查好的名字、头像、部门） */
+export interface NativeCallPerson {
+  id: string
+  name: string
+  avatarUrl: string | null
+  dept: string | null
+}
+
+/**
+ * 原生通话的事：自己点了挂断（网页告诉服务器）、要新的入场券（网页重新 join）、房间里现在有谁（网页查人）、第一次连上
+ */
+export type NativeCallEvent =
+  | { action: 'hangUp' | 'needToken' | 'connected'; callId: string }
+  | { action: 'participants'; callId: string; userIds: string[] }
+
+/** 原生相册面板的事件：选好了（拍好了、选了文件）交给网页读，或者面板关了 */
+export type GallerySheetEvent = { action: 'send'; items: GalleryItem[] } | { action: 'closed' }
 
 /** 相册权限：全部、部分（安卓 14 起「只允许选定的照片」）、没给 */
 export type GalleryAccess = 'full' | 'partial' | 'denied'
 
-/** 手机相册里的一张照片或一段视频。id 只在外壳里有意义 */
+/** 手机相册里的一张照片或一段视频（原生面板里「文件」选的是 file）。id 只在外壳里有意义 */
 export interface GalleryItem {
   id: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'file'
   name: string
   type: string
   size: number
@@ -98,6 +120,26 @@ export interface ChatNativeBridge {
   callEnded?(): Promise<void>
   /** 通话的声音走扬声器（on）还是听筒 */
   setSpeaker?(options: { on: boolean }): Promise<void>
+  /** 把通话交给外壳的原生画面（getInfo 的 nativeCall）：外壳自己连 LiveKit，事情经 nativeCall 事件回来 */
+  openNativeCall?(options: {
+    callId: string
+    conversationId: string
+    kind: 'voice' | 'video'
+    url: string
+    token: string
+    title: string
+    lang: 'zh' | 'en'
+    people: NativeCallPerson[]
+  }): Promise<void>
+  /** 查到了更多人、会话名有了 */
+  updateNativeCall?(options: { callId: string; title: string; people: NativeCallPerson[] }): Promise<void>
+  /** 重新 join 拿到的新入场券 */
+  nativeCallToken?(options: { callId: string; url: string; token: string }): Promise<void>
+  /** 回到原生通话画面（聊天顶上的「通话中」） */
+  showNativeCall?(): Promise<void>
+  /** 通话没了（结束、在别的设备上接了、网页这边挂了）：外壳断开、关画面 */
+  closeNativeCall?(options: { callId: string }): Promise<void>
+  addListener(event: 'nativeCall', callback: (event: NativeCallEvent) => void): Promise<ListenerHandle> | ListenerHandle
   /** 「更多」里的「检查更新」：有新版本外壳自己弹窗（0.2.1 起） */
   checkForUpdate?(): Promise<{ status: UpdateStatus }>
   /**
@@ -119,6 +161,22 @@ export interface ChatNativeBridge {
   galleryThumbnail?(options: { id: string; size: number }): Promise<{ base64: string }>
   /** 读一项原文件的一段（最多 512 KB），读到头 base64 是空串 */
   readGalleryFile?(options: { id: string; offset: number; length: number }): Promise<{ base64: string }>
+  /**
+   * 弹原生相册面板（getInfo 的 gallerySheet）。面板上「发送」、拍好照片、选了文件时发 gallerySheet 事件（action send），
+   * 网页按 id 用 readGalleryFile 读，期间用 gallerySheetProgress 报进度，读完 gallerySheetDone 关面板
+   */
+  openGallerySheet?(options: {
+    room: number
+    maxFileBytes: number
+    maxVideoBytes: number
+    bigVideoTypes: string[]
+    lang: 'zh' | 'en'
+  }): Promise<void>
+  addListener(event: 'gallerySheet', callback: (event: GallerySheetEvent) => void): Promise<ListenerHandle> | ListenerHandle
+  /** 读选好的原文件读到哪了（0–1）：面板上显示「正在准备 37%」 */
+  gallerySheetProgress?(options: { fraction: number }): Promise<void>
+  /** 读完了关面板；error 是读不出来，面板回到挑选、提示换一张 */
+  gallerySheetDone?(options: { error?: 'read_failed' }): Promise<void>
 }
 
 interface CapacitorGlobal {

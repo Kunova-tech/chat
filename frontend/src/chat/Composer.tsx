@@ -21,6 +21,7 @@ import { MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
 import { GalleryPanel } from './GalleryPanel'
 import { hasGallery } from '../native/gallery'
+import { hasGallerySheet, openGallerySheet } from '../native/gallerySheet'
 import { EventDialog } from '../calendar/EventDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
@@ -83,7 +84,7 @@ function mentionQuery(text: string, caret: number) {
 }
 
 export function Composer({ conversation: c, members, placeholder, autoFocus = true }: Props) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // 手机上不显示「回车发送…」那一行（手机键盘没有回车换行的说法）；字数、上传这些提示还是要显示
   const mobile = useMobileShell()
   // 手机（手机外框或安卓 App）上键盘的回车只换行，点发送按钮才发：手机键盘没有 Shift，回车发送就没法分行
@@ -217,7 +218,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const onPlus = () => {
     if (!mobile) return picker.current?.click()
     if (!native || !hasGallery()) return setAttachMenu(true)
-    void nativeInfo().then((info) => (info?.gallery ? setGalleryOpen(true) : setAttachMenu(true)))
+    void nativeInfo().then((info) => {
+      if (info?.gallerySheet && hasGallerySheet()) return openNativeSheet()
+      if (info?.gallery) setGalleryOpen(true)
+      else setAttachMenu(true)
+    })
   }
   // 正在编辑的图片附件（草稿的 key 和原文件）
   const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
@@ -584,6 +589,20 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     // submit 每次渲染都是新的，只在上传状态变了时看一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploading, c.id])
+
+  // 0.5.0 起的 App：相册面板由外壳原生画，选好的读回来照样放进附件马上发；弹不出来退回网页面板
+  const openNativeSheet = () => {
+    void openGallerySheet({
+      room: MAX_FILES - files.length,
+      lang: i18n.language,
+      onPicked: (picked, tooLarge) => {
+        if (picked.length > 0 && attachRef.current(picked)) sendWhenUploaded.current = c.id
+        if (tooLarge) setFileNotice('too_large')
+      },
+    }).then((shown) => {
+      if (!shown) setGalleryOpen(true)
+    })
+  }
 
   const onKeyDown =(e: KeyboardEvent<HTMLTextAreaElement>, i: number) => {
     // 中文输入法选字时按键是给输入法的
