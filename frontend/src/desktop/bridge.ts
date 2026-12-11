@@ -19,10 +19,15 @@ export interface ChatDesktopBridge {
   notify(notice: DesktopNotice): void
   /** 0.1.17 起的外壳才有：这个会话看过了，收掉它在 Windows 通知中心里的通知（key 是会话 id，和 notify 时的 key 一样） */
   clearNotices?(key: string): void
+  /** 0.2.0 起的外壳才有：打开 Windows 的通知设置（横幅、勿扰）。旧外壳没有，网页就只写出去哪里改 */
+  openNotificationSettings?(): void
   /** 点了系统通知时外壳让网页跳转。返回取消监听的函数 */
   onNavigate(callback: (url: string) => void): () => void
   getAutostart(): Promise<boolean>
   setAutostart(enabled: boolean): Promise<boolean>
+  /** 0.2.0 起的外壳才有：开机时在后台运行（只在托盘）。默认 false，开机打开窗口，像 Teams；旧外壳开机都只在托盘 */
+  getStartInBackground?(): Promise<boolean>
+  setStartInBackground?(background: boolean): Promise<boolean>
   getInfo(): Promise<{ version: string; packaged: boolean } | null>
   /**
    * 新版外壳才有：窗口没有 Windows 标题栏，网页自己画顶部一条，这里告诉外壳深浅色，给右上角的系统按钮配色。

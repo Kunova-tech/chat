@@ -27,17 +27,17 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, useMatch } from 'react-router'
+import { NavLink, useMatch, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
-import { useChats } from '../api/chats'
+import { useChats, useOpenSelf } from '../api/chats'
 import { useQueryClient } from '@tanstack/react-query'
 import { applyTopicOrder, conversationPath, listKeyOf, pinConversation, saveTopicOrder, upsertConversation, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
-import { ConversationAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, UserPlusIcon } from '../ui/icons'
+import { ConversationAvatar, NotesAvatar } from './ConversationAvatar'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog, PeopleDialog } from './dialogs'
@@ -49,7 +49,6 @@ import {
   canManageTopic,
   canOpenTopic,
   CHAT_FILTERS,
-  clearedAway,
   isManuallyOrdered,
   sortChannels,
   sortRecent,
@@ -60,6 +59,7 @@ import { useCollapsedTopics, useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
 import { NewChatDialog } from './NewChatDialog'
+import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { ConvoPreview } from './ConvoPreview'
 import { landingOn } from './dropPlacement'
@@ -396,8 +396,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
     c.memberIds.some((id) => id !== me?.id && (people.get(id)?.displayName.toLowerCase().includes(q) ?? false))
   // 手机上这个列表会出现两份（隐藏的侧栏和页面），id 不能写死
   const headingId = useId()
-  const openId = useMatch('/chat/c/:id/*')?.params.id
-  const all = (chats.data ?? []).filter((c) => c.id === openId || !clearedAway(c))
+  const all = chats.data ?? []
   const shown = all.filter(CHAT_FILTERS[filter]).filter(matches)
   const pinned = shown.filter((c) => c.pinned).sort(byPinPosition)
   // 手动排过「最近」（随便哪个聊天有位置）就按排的顺序，没排过按时间
@@ -409,6 +408,8 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   // 筛选时只显示一部分，拖了顺序说不清：只有「全部」能拖着排「最近」
   const orderable = filter === 'all' && !q
   const recentOrder = useListOrder(null)
+  // 还没有「我的笔记」（没打开过，或者删除了）：「最近」最上面放一行占位的，点了才建
+  const notesMissing = chats.isSuccess && !all.some((c) => c.type === 'self')
 
   useEffect(() => {
     if (!listenForNew) return
@@ -422,6 +423,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   if (mobile && chats.isSuccess && all.length === 0) {
     return (
       <div className="convo-list">
+        <NotesRow />
         <div className="empty-state">
           <ChatIcon className="empty-state-icon" width={40} height={40} aria-hidden="true" />
           <p className="empty-state-text">{t('mobile.chatsEmpty')}</p>
@@ -486,6 +488,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
               </button>
             )}
           </div>
+          {notesMissing && filter === 'all' && (!q || t('chats.notes').toLowerCase().includes(q)) && <NotesRow />}
           {all.length === 0 && chats.isSuccess ? (
             <button type="button" className="convo-empty" onClick={() => setOpen(true)}>
               {t('chats.empty')}
@@ -501,6 +504,38 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
       </PinnedDnd>
       <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
     </div>
+  )
+}
+
+/**
+ * 还没建的「我的笔记」：样子和聊天那一行一样（书签头像、名字、下面一句说明），点了才去服务器建，建好打开。
+ * 建好以后它就是列表里普通的一个聊天（能置顶、拖动、删除），这一行就不再出现
+ */
+function NotesRow() {
+  const { t } = useTranslation()
+  const mobile = useMobileShell()
+  const navigate = useNavigate()
+  const open = useOpenSelf()
+  const go = () => {
+    if (open.isPending) return
+    open.mutate(undefined, { onSuccess: (c) => navigate(conversationPath(c)) })
+  }
+  return (
+    <ul className="convo-notes">
+      <li>
+        <button type="button" className="convo-item is-chat convo-notes-row" aria-busy={open.isPending || undefined} onClick={go}>
+          <span className="convo-icon">
+            <span className="convo-avatar">
+              <NotesAvatar size={mobile ? 40 : 36} />
+            </span>
+          </span>
+          <span className="convo-main">
+            <span className="convo-name name-clip">{t('chats.notes')}</span>
+            <span className="convo-preview">{open.isError ? t('chats.notesFailed') : t('chats.notesHint')}</span>
+          </span>
+        </button>
+      </li>
+    </ul>
   )
 }
 
@@ -601,6 +636,8 @@ function PinnedDnd({
   // 置顶是空的时候，拿起别的项那一刻才冒出「置顶」的空框，把整个列表往下推了一截。dnd-kit 是推完以后才量的位置，
   // 拖着的项和它的碰撞框都会比手低这么多：记下这一截，两边都减掉
   const lifted = useRef<{ node: HTMLElement; top: number } | null>(null)
+  // 拿起的项左右最多挪多远：不超出列表的左右边（手机上列表不裁切，超出去整页会多出横向滚动）
+  const sideways = useRef<{ min: number; max: number } | null>(null)
   const pushDown = useRef(0)
   // 拿起后量完「推下去多少」之前，先不找落点：那一帧的位置还没校正，会让别的项白白让开又弹回来
   const measured = useRef(true)
@@ -620,6 +657,7 @@ function PinnedDnd({
     shift.set(null)
     setRoom(null)
     lifted.current = null
+    sideways.current = null
     pushDown.current = 0
   }
   const onError = () => {
@@ -692,6 +730,14 @@ function PinnedDnd({
     maxMove.current = { x: 0, y: 0 }
     const node = activatorEvent.target instanceof Element ? activatorEvent.target.closest('li') : null
     lifted.current = node ? { node, top: node.getBoundingClientRect().top } : null
+    const list = node?.closest('.convo-list')
+    if (node && list) {
+      const box = node.getBoundingClientRect()
+      const bounds = list.getBoundingClientRect()
+      // 放大 2% 后左右各多出 1%，也算进去
+      const grow = box.width * 0.01
+      sideways.current = { min: Math.min(0, bounds.left - box.left + grow), max: Math.max(0, bounds.right - box.right - grow) }
+    } else sideways.current = null
     measured.current = false
     // 拿去另一组的项：那一组落点往下的项让开一格（加上列表的 1px 间隔）
     const fromPinned = pinnedIds.includes(String(active.id))
@@ -744,7 +790,10 @@ function PinnedDnd({
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
       onDragStart={onDragStart}
       onDragMove={({ active, over, delta }) => {
-        shift.set({ id: String(active.id), x: delta.x, y: delta.y - pushDown.current })
+        // 只限制画出来的位置；找落点还是按手指的真实位置（手机置顶方块靠左右分前后）
+        const side = sideways.current
+        const x = side ? Math.min(side.max, Math.max(side.min, delta.x)) : delta.x
+        shift.set({ id: String(active.id), x, y: delta.y - pushDown.current })
         if (room) {
           // 和松手时同一个规则：落在目标项的上面还是下面
           const ids = room.list === 'pinned' ? pinnedIds : (restOrder ?? [])
@@ -848,6 +897,9 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const topicState = useContext(TopicsContext)
   const [newTopic, setNewTopic] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const navigate = useNavigate()
+  const openId = useMatch('/chat/c/:id/*')?.params.id
   // 别的项让开时 150ms 平滑滑过去。刚放下的那一项不做位置动画：它是自己跟着手走的，dnd-kit 记的起点不对，
   // 会先跳到别处再滑回来；放下时它已经在落点附近，直接落位就好
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -920,10 +972,15 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   // 团队里的频道，能管的人在菜单里直接「添加成员」（和管理频道页一样：默认频道加人就是加进团队）
   const canAdd =
     !!topicState && c.type === 'channel' && !c.parentId && (c.isPrivate || c.isDefault) && canManageChannel(c, topicState.team, me)
+  // 「聊天」列表里的私聊和小群能「删除聊天」（只对自己：清空记录、从列表拿掉，有人再发消息时回来）
+  const canRemove = !!dnd && !topicState && c.type !== 'channel'
   const items: ConvoMenuItem[] = [
     ...pinItems,
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }] : []),
     ...(canAdd ? [{ key: 'add-people', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setAdding(true) }] : []),
+    ...(canRemove
+      ? [{ key: 'remove', label: t('chat.removeChat'), icon: <TrashIcon />, danger: true, onSelect: () => setRemoving(true) }]
+      : []),
   ]
 
   return (
@@ -995,6 +1052,16 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
       )}
       {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
       {canAdd && c.teamId && <PeopleDialog teamId={c.teamId} conversation={c} open={adding} onClose={() => setAdding(false)} />}
+      {canRemove && (
+        <ClearHistoryDialog
+          conversationId={c.id}
+          mode="remove"
+          open={removing}
+          onClose={() => setRemoving(false)}
+          // 删的正是开着的那个聊天：回到聊天首页
+          onCleared={() => openId === c.id && navigate('/chat', { replace: true })}
+        />
+      )}
     </li>
   )
 }

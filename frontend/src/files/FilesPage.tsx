@@ -18,7 +18,7 @@ import { useWhere } from './useWhere'
 import '../styles/files.css'
 
 export type FilesView =
-  | 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'media' | 'drive' | 'shared' | 'trash' | 'team' | 'channel'
+  | 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'images' | 'videos' | 'drive' | 'shared' | 'trash' | 'team' | 'channel'
 
 /**
  * 「文件」页（/files）：所有聊天和频道里发过的文件汇总在一处（设计稿「文件页（第一期）」）。
@@ -86,8 +86,9 @@ function FilesContent({ view }: { view: FilesView }) {
     case 'received':
     case 'mine':
       return <FileBrowser key={view} title={t(`files.scopes.${view}`)} filter={{ scope: view as FileScope }} heading="h1" />
-    case 'media':
-      return <FileBrowser key={view} title={t('files.media')} filter={{ scope: 'all' }} fixedType="media" heading="h1" />
+    case 'images':
+    case 'videos':
+      return <FileBrowser key={view} title={t(`files.${view}`)} filter={{ scope: 'all' }} fixedType={view} heading="h1" />
     case 'person': {
       const name = overview?.senders.find((s) => s.userId === userId)?.displayName ?? t('files.people')
       return <FileBrowser key={userId} title={t('files.fromPerson', { name })} filter={{ scope: 'all', sender: userId }} heading="h1" />
@@ -183,7 +184,7 @@ function ChatList() {
   )
 }
 
-/** 窄屏（手机）顶上一排：全部、收到的、我发的、收藏、图片、同事、聊天 */
+/** 窄屏（手机）顶上一排：全部、收到的、我发的、收藏、图片、视频、同事、聊天 */
 function MobileNav() {
   const { t } = useTranslation()
   const links: [string, string][] = [
@@ -193,7 +194,8 @@ function MobileNav() {
     ['/files/received', t('files.scopes.received')],
     ['/files/mine', t('files.scopes.mine')],
     ['/files/starred', t('files.scopes.starred')],
-    ['/files/media', t('files.mediaShort')],
+    ['/files/images', t('files.images')],
+    ['/files/videos', t('files.videos')],
     ['/files/people', t('files.people')],
     ['/files/chats', t('files.chatsShort')],
     ['/files/trash', t('drive.trash')],

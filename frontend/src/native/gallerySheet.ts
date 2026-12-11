@@ -1,8 +1,10 @@
 // 安卓 App 的原生相册面板（外壳 gallery/GallerySheet.java，0.5.0 起）：打开面板、收「发送」事件、把选好的原文件按段读回来交给输入框。
 // 面板在读的时候显示「正在准备 37%」，读完让它关掉。旧外壳没有这个面板，输入框用网页画的 chat/GalleryPanel
-import { BIG_VIDEO_TYPES, MAX_FILE_BYTES, MAX_VIDEO_BYTES, maxBytesFor } from '../api/files'
+import { MAX_FILE_BYTES, MAX_GALLERY_BYTES } from '../api/files'
+import { SINGLE_REQUEST_MAX } from '../api/uploads'
 import { native, type GalleryItem, type ListenerHandle } from './bridge'
 import { readGalleryItem } from './gallery'
+import { shellCanUpload, type ShellFile } from './shellUpload'
 
 /** 外壳有没有原生面板要的接口（还要看 getInfo 的 gallerySheet） */
 export function hasGallerySheet() {
@@ -13,8 +15,11 @@ interface Options {
   /** 还能加几个附件 */
   room: number
   lang: string
-  /** 读好了：放进输入框。tooLarge 是有的太大没带上（拍的、「文件」里选的，面板不知道上限前就交过来了） */
-  onPicked: (files: File[], tooLarge: boolean) => void
+  /**
+   * 读好了：放进输入框。大文件（0.6.0 起的外壳）不读，交 ShellFile 由外壳自己上传。
+   * tooLarge 是有的太大没带上时的上限（拍的、「文件」里选的，面板不知道上限前就交过来了），都带上了是 null
+   */
+  onPicked: (files: (File | ShellFile)[], tooLarge: number | null) => void
 }
 
 /** 上一次打开面板时登记的事件：再打开前先拿掉，不收两份 */
@@ -36,6 +41,9 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
   const shell = native
   if (!shell?.openGallerySheet || !hasGallerySheet()) return false
   await stopListening()
+  // 0.6.0 起外壳自己上传大文件：上限 2 GB；旧外壳要把文件读进网页内存，100 MB
+  const byShell = await shellCanUpload()
+  const limit = byShell ? MAX_FILE_BYTES : MAX_GALLERY_BYTES
   let reading = false
   let closed = false
   const handle = await shell.addListener('gallerySheet', (event) => {
@@ -47,7 +55,7 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
     }
     if (reading || event.action !== 'send') return
     reading = true
-    void readAll(event.items, room, onPicked).finally(() => {
+    void readAll(event.items, room, limit, byShell, onPicked).finally(() => {
       reading = false
       if (closed && listening === handle) void stopListening()
     })
@@ -56,9 +64,9 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
   try {
     await shell.openGallerySheet({
       room: Math.max(0, room),
-      maxFileBytes: MAX_FILE_BYTES,
-      maxVideoBytes: MAX_VIDEO_BYTES,
-      bigVideoTypes: [...BIG_VIDEO_TYPES],
+      maxFileBytes: limit,
+      maxVideoBytes: limit,
+      bigVideoTypes: [],
       lang: lang.startsWith('en') ? 'en' : 'zh',
     })
     return true
@@ -68,12 +76,13 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
   }
 }
 
-/** 把选好的一项项读成 File，进度报给面板；读完关面板再交给输入框 */
-async function readAll(items: GalleryItem[], room: number, onPicked: Options['onPicked']) {
-  const fits = items.filter((item) => item.size <= maxBytesFor(item))
-  const tooLarge = fits.length < items.length
+/** 把选好的一项项读成 File（大的交给外壳上传，不读），进度报给面板；读完关面板再交给输入框 */
+async function readAll(items: GalleryItem[], room: number, limit: number, byShell: boolean, onPicked: Options['onPicked']) {
+  const fits = items.filter((item) => item.size <= limit)
+  const tooLarge = fits.length < items.length ? limit : null
   const picked = fits.slice(0, Math.max(0, room))
-  const total = picked.reduce((n, item) => n + item.size, 0) || 1
+  const byShellItem = (item: GalleryItem) => byShell && item.size > SINGLE_REQUEST_MAX
+  const total = picked.filter((item) => !byShellItem(item)).reduce((n, item) => n + item.size, 0) || 1
   let before = 0
   let shown = -1
   const report = (done: number) => {
@@ -84,8 +93,12 @@ async function readAll(items: GalleryItem[], room: number, onPicked: Options['on
     quietly(native?.gallerySheetProgress?.({ fraction: percent / 100 }))
   }
   try {
-    const files: File[] = []
+    const files: (File | ShellFile)[] = []
     for (const item of picked) {
+      if (byShellItem(item)) {
+        files.push({ shell: 'gallery', id: item.id, name: item.name, size: item.size, type: item.type })
+        continue
+      }
       files.push(await readGalleryItem(item, report))
       before += item.size
     }

@@ -44,11 +44,11 @@ class ApiExceptionHandler {
             .body(new ApiError("malformed_request", "Request body is not valid JSON"));
     }
 
-    /** 上传的文件超过 spring.servlet.multipart 的上限（100 MB，视频附件的上限；别的文件由各自的接口再按类型查） */
+    /** 一个请求传的文件超过 spring.servlet.multipart 的上限（100 MB）；更大的文件要走分片上传（/api/uploads） */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     ResponseEntity<ApiError> handle(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-            .body(new ApiError("file_too_large", "Files can be at most 25 MB (videos 100 MB)"));
+            .body(new ApiError("file_too_large", "Send files over 100 MB in parts (/api/uploads)"));
     }
 
     /** multipart 请求里没有 file 这一项 */

@@ -71,14 +71,16 @@ class DriveController {
     private final DriveVersions versions;
     private final DriveComments comments;
     private final DriveAdmin admin;
+    private final UploadSessions uploads;
 
     DriveController(DriveService drive, DriveDownloads downloads, DriveVersions versions, DriveComments comments,
-                    DriveAdmin admin) {
+                    DriveAdmin admin, UploadSessions uploads) {
         this.drive = drive;
         this.downloads = downloads;
         this.versions = versions;
         this.comments = comments;
         this.admin = admin;
+        this.uploads = uploads;
     }
 
     /** 打开文件夹；不带 folder 是我的最上层 */
@@ -180,7 +182,17 @@ class DriveController {
                                  @RequestParam(required = false) UUID parentId,
                                  @RequestParam(required = false) UUID channelId,
                                  @RequestParam(required = false) String path) {
-        return drive.upload(user.id(), parentId, channelId, path, file);
+        return drive.upload(user.id(), parentId, channelId, path, Incoming.of(file));
+    }
+
+    /** 分片上传传完的文件放进网盘（大文件，见 UploadController）；参数和上面一样 */
+    @PostMapping(path = "/api/drive/files", params = "uploadId")
+    @ResponseStatus(HttpStatus.CREATED)
+    DriveService.ItemView uploaded(@AuthenticationPrincipal CurrentUser user, @RequestParam UUID uploadId,
+                                   @RequestParam(required = false) UUID parentId,
+                                   @RequestParam(required = false) UUID channelId,
+                                   @RequestParam(required = false) String path) {
+        return drive.upload(user.id(), parentId, channelId, path, uploads.completed(uploadId, user.id()));
     }
 
     /** 聊天里的附件存一份到网盘 */
@@ -280,7 +292,16 @@ class DriveController {
     DriveService.ItemView newVersion(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
                                      @RequestParam("file") MultipartFile file,
                                      @RequestParam(required = false) String note) {
-        return versions.upload(user.id(), id, file, note);
+        return versions.upload(user.id(), id, Incoming.of(file), note);
+    }
+
+    /** 分片上传传完的文件当新的一版 */
+    @PostMapping(path = "/api/drive/items/{id}/versions", params = "uploadId")
+    @ResponseStatus(HttpStatus.CREATED)
+    DriveService.ItemView uploadedVersion(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
+                                          @RequestParam UUID uploadId,
+                                          @RequestParam(required = false) String note) {
+        return versions.upload(user.id(), id, uploads.completed(uploadId, user.id()), note);
     }
 
     @PostMapping("/api/drive/items/{id}/versions/{versionId}/restore")

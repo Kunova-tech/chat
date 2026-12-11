@@ -147,7 +147,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           ? `/teams?open=${c.teamId}`
           : `/t/${c.teamId}`
   // 点标题能打开什么：私聊对方的资料，小群群信息，频道「管理频道」；话题只有能管它的人能点（改名、图标）
-  const infoFor = c.type === 'dm' ? others[0] : isTopic && !manage ? undefined : c.id
+  const infoFor = c.type === 'dm' ? others[0] : c.type === 'self' || (isTopic && !manage) ? undefined : c.id
   // 电脑上从「动态」点开（草图）：头部多一个「打开会话」（通话、⋯ 这些按钮照旧在），那条消息一直标着，输入框直接回复它
   const activityView = fromActivity && !mobile
   const realPath = c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
@@ -284,12 +284,14 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           </h1>
           {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题上面已经有频道那一行，不再写 */}
           {!isTopic && <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
-            {c.type === 'dm'
-              ? inactive
-                ? t('chat.inactiveShort')
-                : presenceLabel(status, t)
-              : c.topic ||
-                `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`}
+            {c.type === 'self'
+              ? t('chats.notesSub')
+              : c.type === 'dm'
+                ? inactive
+                  ? t('chat.inactiveShort')
+                  : presenceLabel(status, t)
+                : c.topic ||
+                  `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`}
           </p>}
         </div>
         {!mobile && !activityView && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
@@ -302,7 +304,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           conversation={c}
           title={title}
           home={home}
-          canCall={!inactive}
+          canCall={!inactive && c.type !== 'self'}
           canStartMeeting={!announcementOnly}
           canManage={manage}
           onManage={openChannelPage}
@@ -360,7 +362,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           placeholder={
             replyTo
               ? t('activity.replyTo', { name: displayName(members, replyTo.senderId, t) })
-              : t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })
+              : c.type === 'self'
+                ? t('chats.notesPlaceholder')
+                : t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })
           }
         />
       )}
@@ -390,7 +394,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const navigate = useNavigate()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | 'clear' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | 'clear' | 'remove' | null>(null)
   const meId = useMe().data?.id ?? ''
   const people = usePeopleMap(c.teamId)
   const roles = groupRoles(c, meId)
@@ -430,17 +434,20 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   }
 
   // 通知选项（频道只有两项）；频道里 mentions 和 all 效果一样（都只在 @ 时提醒），菜单里只给两项
+  // 「我的笔记」里都是自己发的，本来就不提醒：不给通知选项
   const notifyOptions: { value: NotifyLevel; label: string }[] =
-    c.type === 'channel'
-      ? [
-          { value: 'all', label: t('chat.notifyChannel.all') },
-          { value: 'none', label: t('chat.notifyChannel.none') },
-        ]
-      : [
-          { value: 'all', label: t('chat.notify.all') },
-          { value: 'mentions', label: t('chat.notify.mentions') },
-          { value: 'none', label: t('chat.notify.none') },
-        ]
+    c.type === 'self'
+      ? []
+      : c.type === 'channel'
+        ? [
+            { value: 'all', label: t('chat.notifyChannel.all') },
+            { value: 'none', label: t('chat.notifyChannel.none') },
+          ]
+        : [
+            { value: 'all', label: t('chat.notify.all') },
+            { value: 'mentions', label: t('chat.notify.mentions') },
+            { value: 'none', label: t('chat.notify.none') },
+          ]
   const notifyValue: NotifyLevel = c.type === 'channel' && c.notifyLevel === 'mentions' ? 'all' : c.notifyLevel
   const changeNotify = (level: NotifyLevel) =>
     void setNotifyLevel(c.id, level)
@@ -466,7 +473,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       label: c.pinned ? t('chat.unpin') : t('chat.pin'),
       icon: <PinIcon />,
       disabled: pinning,
-      separated: true,
+      // 和上面的通知选项隔开；「我的笔记」没有通知选项，它就是第一项，不画线
+      separated: notifyOptions.length > 0,
       onSelect: () => void togglePin().catch(() => undefined),
     },
     // 频道成员、修改频道、添加成员合成一项：能管的人叫「管理频道」，别人叫「频道成员」
@@ -479,9 +487,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         }]
       : []),
     ...(c.type === 'group' && roles.canEdit ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
-    // 清空聊天记录（只对自己）：只有私聊和小群，频道和频道里的话题是团队共用的地方不给（服务器也不让清）
+    // 清空聊天记录、删除聊天（只对自己）：只有私聊和小群，频道和频道里的话题是团队共用的地方不给（服务器也不让）
     ...(c.type !== 'channel'
-      ? [{ key: 'clear', label: t('chat.clearHistory'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('clear') }]
+      ? [
+          { key: 'clear', label: t('chat.clearHistory'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('clear') },
+          { key: 'remove', label: t('chat.removeChat'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('remove') },
+        ]
       : []),
     ...(canLeave
       ? [{ key: 'leave', label: t('chat.leave'), icon: <DoorIcon />, danger: true, onSelect: () => setDialog('leave') }]
@@ -585,11 +596,13 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         // 手机从底部升起
         <Sheet open={sheet} onClose={() => setSheet(false)} side="bottom" label={t('chat.moreOptions')}>
           <p className="sheet-title name-clip">{title}</p>
-          <div className="me-list" role="group" aria-label={t('chat.notifications')}>
-            {notifyItems.map((item) => (
-              <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
-            ))}
-          </div>
+          {notifyItems.length > 0 && (
+            <div className="me-list" role="group" aria-label={t('chat.notifications')}>
+              {notifyItems.map((item) => (
+                <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
+              ))}
+            </div>
+          )}
           <div className="me-list">
             {otherItems.map((item) => (
               <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
@@ -616,12 +629,16 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}
       {c.type === 'group' && <DissolveGroupDialog conversation={c} open={dialog === 'dissolve'} onClose={() => setDialog(null)} />}
       {!channel && (
-        <ClearHistoryDialog
-          conversationId={c.id}
-          open={dialog === 'clear'}
-          onClose={() => setDialog(null)}
-          onCleared={() => navigate(home, { replace: true })}
-        />
+        <>
+          <ClearHistoryDialog conversationId={c.id} open={dialog === 'clear'} onClose={() => setDialog(null)} />
+          <ClearHistoryDialog
+            conversationId={c.id}
+            mode="remove"
+            open={dialog === 'remove'}
+            onClose={() => setDialog(null)}
+            onCleared={() => navigate(home, { replace: true })}
+          />
+        </>
       )}
       <Dialog
         open={dialog === 'leave'}

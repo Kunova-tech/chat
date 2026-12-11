@@ -2,7 +2,7 @@
 // 点一下选上（角上是第几个），底下「发送」一起发出去；往上滑铺满整个屏幕。照片经外壳读（native/gallery.ts）
 import { useCallback, useEffect, useRef, useState, type TouchEvent, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatSize, MAX_FILE_BYTES, MAX_VIDEO_BYTES, maxBytesFor } from '../api/files'
+import { formatSize, MAX_GALLERY_BYTES } from '../api/files'
 import { native, type GalleryAccess, type GalleryItem } from '../native/bridge'
 import { formatDuration, galleryThumbnail, readGalleryItem } from '../native/gallery'
 import { CameraIcon, CloseIcon, FileIcon, GalleryIcon, SendIcon } from '../ui/icons'
@@ -110,7 +110,7 @@ export function GalleryPanel({ open, onClose, room, onCamera, onFiles, onSend }:
       setSelected(selected.filter((id) => id !== item.id))
       return
     }
-    if (item.size > maxBytesFor(item)) return setNotice('too_large')
+    if (item.size > MAX_GALLERY_BYTES) return setNotice('too_large')
     if (selected.length >= room) return setNotice('too_many')
     setSelected([...selected, item.id])
   }
@@ -159,7 +159,7 @@ export function GalleryPanel({ open, onClose, room, onCamera, onFiles, onSend }:
   }
 
   const noticeText = notice === 'too_large'
-    ? t('gallery.tooLarge', { image: formatSize(MAX_FILE_BYTES, i18n.language), video: formatSize(MAX_VIDEO_BYTES, i18n.language) })
+    ? t('gallery.tooLarge', { max: formatSize(MAX_GALLERY_BYTES, i18n.language) })
     : notice === 'too_many'
       ? t('gallery.tooMany', { count: Math.max(room, 0) })
       : notice === 'read_failed'

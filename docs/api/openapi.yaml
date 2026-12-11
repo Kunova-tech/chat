@@ -1338,6 +1338,26 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不是同公司的）" }
 
+  /api/chats/self:
+    post:
+      tags: [conversations]
+      summary: 打开「我的笔记」（跟自己聊天，type 是 self）。每人一个，没有就新建；以前「删除聊天」过的放回自己的列表
+      description: >
+        只有自己一个成员，不属于团队，name 永远是 null（界面上显示「我的笔记」）。
+        发的消息不算未读、不推送、没有已读和正在输入；不能拉人（409 cannot_add_to_dm）、退出（409 cannot_leave）、
+        打电话（409 cannot_call_self）。别人访问一律 404。
+      responses:
+        "200":
+          description: 已经有了，返回它
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "201":
+          description: 新建的
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+
   /api/chats/groups:
     post:
       tags: [conversations]
@@ -1785,7 +1805,7 @@ paths:
       summary: 退出私密频道或小群。标准频道（团队全员，含默认频道）和私聊不能退出
       responses:
         "204": { description: 已退出 }
-        "409": { description: cannot_leave }
+        "409": { description: "cannot_leave（标准频道、私聊和「我的笔记」退不了）" }
 
   /api/conversations/{conversationId}/members:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -1812,7 +1832,7 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "not_team_member（有人不在团队里）；invalid（有人不是在职同事）" }
         "403": { description: forbidden（不能管这个频道的人；群锁定了而自己不是群主或管理员） }
-        "409": { description: "cannot_add_to_dm（私聊不能加人，改为新建小群）；standard_channel；group_full（小群最多 200 人）" }
+        "409": { description: "cannot_add_to_dm（私聊和「我的笔记」不能加人，改为新建小群）；standard_channel；group_full（小群最多 200 人）" }
 
   /api/conversations/{conversationId}/members/{userId}:
     parameters:
@@ -1979,11 +1999,16 @@ paths:
     post:
       tags: [files]
       summary: |
-        上传一个文件（multipart，字段名 file），最大 25 MB（视频按文件头认出是 video/* 的最大 100 MB），每人每小时 200 个。传完先不属于任何消息，
+        上传一个文件（multipart，字段名 file），每人每小时 200 个。一个请求最多 100 MB；更大的（最多 2 GB，什么类型都一样）先分片上传（/api/uploads），
+        再带 uploadId、不带请求体调这里，返回一样。传完先不属于任何消息，
         只有自己看得到；发消息时放进 attachmentIds。24 小时内没发出去的自动删除。
         类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型。
         语音消息：带上 durationMs（和可选的 waveform），文件开头必须是 webm / ogg / mp4，类型记成 audio/webm、audio/ogg、audio/mp4
       parameters:
+        - name: uploadId
+          in: query
+          schema: { type: string, format: uuid }
+          description: 大文件：分片上传（/api/uploads）传完的 id，这时不带请求体（不能和 durationMs 一起用）
         - name: durationMs
           in: query
           schema: { type: integer, minimum: 1, maximum: 125000 }
@@ -2010,8 +2035,62 @@ paths:
         "400": { description: file_empty；invalid_voice（语音不是音频，或时长不在 1–125000 毫秒） }
         "403": { description: not_member }
         "404": { description: conversation_not_found }
-        "413": { description: file_too_large（超过 25 MB；视频超过 100 MB） }
+        "409": { description: upload_incomplete（分片上传还没传完） }
+        "413": { description: file_too_large（一个请求超过 100 MB；分片上传超过 2 GB） }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/uploads:
+    post:
+      tags: [files]
+      summary: |
+        开始一个分片上传（大文件：正式环境的代理要求 60 秒内收完一个请求，所以切成小块一块一个请求传）。
+        说文件名和大小（1 字节到 2 GB），返回 id。之后按顺序 PUT 每一块，传完带 uploadId 调「发到会话」「传到网盘」「传新版本」。
+        只有开始的人能继续传、查进度、拿走；24 小时没动静的连同内容一起删。每人每小时最多开始 200 个，同时最多 20 个没传完
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, size]
+              properties:
+                fileName: { type: string }
+                size: { type: integer, format: int64, minimum: 1, maximum: 2147483648 }
+      responses:
+        "201": { description: 开始了, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
+        "400": { description: file_empty }
+        "413": { description: file_too_large（超过 2 GB） }
+        "429": { description: too_many_attempts（每小时太多）、too_many_uploads（没传完的太多） }
+
+  /api/uploads/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [files]
+      summary: 传到哪了（断了以后从 received 接着传）
+      responses:
+        "200": { description: 进度, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
+        "404": { description: upload_not_found（不存在、已经拿走了、不是自己的） }
+    put:
+      tags: [files]
+      summary: |
+        传一块：请求体是原始字节（application/octet-stream），最多 16 MB，不能超过开始时说的大小。
+        offset 必须等于已经收到的字节数；没收完（断了）的这一块当没收到
+      parameters:
+        - { name: offset, in: query, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content: { application/octet-stream: { schema: { type: string, format: binary } } }
+      responses:
+        "200": { description: 收下了, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
+        "404": { description: upload_not_found }
+        "409": { description: upload_offset（offset 不对，查一下进度再接着传） }
+        "413": { description: chunk_too_large }
+    delete:
+      tags: [files]
+      summary: 不传了，删掉收到的内容
+      responses:
+        "204": { description: 删了 }
+        "404": { description: upload_not_found }
 
   /api/conversations/{conversationId}/files:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -2119,8 +2198,8 @@ paths:
           in: query
           description: |
             按类型：documents（Word、文本）、spreadsheets（Excel、CSV）、presentations（PowerPoint）、pdf、
-            media（图片和视频）、other（别的）。不给是全部
-          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, media, other] }
+            images（图片）、videos（视频）、other（别的）；media 是图片和视频一起（旧版本还在用）。不给是全部
+          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, images, videos, media, other] }
         - { name: q, in: query, description: 文件名或发送人的名字里有这几个字（不分大小写，最多 100 个字）, schema: { type: string } }
         - { name: sender, in: query, description: 只要这个人发的, schema: { type: string, format: uuid } }
         - { name: conversation, in: query, description: 只要这个聊天或频道里的, schema: { type: string, format: uuid } }
@@ -2158,7 +2237,7 @@ paths:
                         senderId: { type: string, format: uuid }
                         senderName: { type: [string, "null"], description: 发送人现在的显示名称 }
                         conversationId: { type: string, format: uuid }
-                        conversationType: { type: string, enum: [channel, group, dm] }
+                        conversationType: { type: string, enum: [channel, group, dm, self] }
                         teamId: { type: [string, "null"], format: uuid, description: 频道所在的团队；聊天为 null }
                         starred: { type: boolean, description: 我收藏了没有 }
                         createdAt: { type: string, format: date-time, description: 消息发出的时间 }
@@ -2199,7 +2278,7 @@ paths:
                       required: [conversationId, type, count, latest]
                       properties:
                         conversationId: { type: string, format: uuid }
-                        type: { type: string, enum: [channel, group, dm] }
+                        type: { type: string, enum: [channel, group, dm, self] }
                         teamId: { type: [string, "null"], format: uuid }
                         count: { type: integer, format: int64 }
                         latest: { type: string, format: date-time }
@@ -2284,12 +2363,13 @@ paths:
     post:
       tags: [drive]
       summary: |
-        上传一个文件（multipart，字段 file，最大 100 MB，什么类型都行）。path 是上传整个文件夹时的相对路径（含文件名，「设计稿/图标/a.png」），
+        上传一个文件（multipart，字段 file，什么类型都行）。一个请求最多 100 MB；更大的（最多 2 GB）先分片上传（/api/uploads），再带 uploadId、不带请求体调这里。path 是上传整个文件夹时的相对路径（含文件名，「设计稿/图标/a.png」），
         里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间算这棵树的主人的；不够 409 drive_full。每人每小时最多 1000 个
       parameters:
         - { name: parentId, in: query, schema: { type: string, format: uuid } }
         - { name: channelId, in: query, description: parentId 为空时传到这个频道文件库的最上层（占团队空间，不够 409 drive_team_full）, schema: { type: string, format: uuid } }
         - { name: path, in: query, schema: { type: string } }
+        - { name: uploadId, in: query, description: 大文件：分片上传（/api/uploads）传完的 id，这时不带请求体, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
@@ -2623,6 +2703,7 @@ paths:
         在频道文件库里且频道开着「文件更新提醒」时，频道里留一条 file_updated 系统消息（同一人一小时内改同一个文件合成一条）
       parameters:
         - { name: note, in: query, schema: { type: string, maxLength: 200 }, description: 这一版改了什么 }
+        - { name: uploadId, in: query, schema: { type: string, format: uuid }, description: 大文件：分片上传（/api/uploads）传完的 id，这时不带请求体 }
       requestBody:
         required: true
         content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } }
@@ -3197,7 +3278,8 @@ paths:
       tags: [messages]
       summary: 清空聊天记录（只对自己，只有私聊和小群）
       description: |
-        号不超过 least(upToSeq, 会话的 lastSeq) 的消息我都看不到了（只往前走），别人不受影响；聊天还在，之后的新消息照常显示。
+        号不超过 least(upToSeq, 会话的 lastSeq) 的消息我都看不到了（只往前走），别人不受影响；聊天还在（也还在我的列表里），之后的新消息照常显示。
+        以前「删除聊天」过的，清空以后不再藏着。
         upToSeq 传客户端已经同步到的位置，点清空的同一瞬间刚到的新消息不会被一起清掉。同时读到那里（未读数清零，照常推 read.updated）。
         清空的位置变了就给我的所有设备推 conversation.cleared；和那些消息有关的动态删掉（推 activity.removed）。
       requestBody:
@@ -3221,6 +3303,30 @@ paths:
                   clearedSeq: { type: integer, format: int64 }
         "404": { description: 不是会话成员 }
         "409": { description: "cannot_clear：频道不能清空" }
+
+  /api/conversations/{conversationId}/remove:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [messages]
+      summary: 删除聊天（只对自己，只有私聊和小群）：清空聊天记录，并从我的列表里拿掉
+      description: |
+        和清空一样清到 least(upToSeq, 会话的 lastSeq)、读到那里，再取消置顶、从我的 GET /api/chats 里拿掉（V52 list_hidden）。
+        小群里我还是成员，只是看不到它。之后有人发新消息（lastSeq 超过 clearedSeq），或者我再 POST /api/chats 找同样的人，聊天回到列表里，
+        以前的记录还是清空的。upToSeq 传客户端看到过的位置（没打开过就用列表里的 lastSeq），刚到的新消息不清，那样聊天会留在列表里。
+        给我的所有设备推 conversation.removed（清空的位置变了还有 conversation.cleared、read.updated）。别人不受影响。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upToSeq]
+              properties:
+                upToSeq: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "204": { description: 已删除（只对我） }
+        "404": { description: 不是会话成员 }
+        "409": { description: "cannot_remove：频道不能删除聊天" }
 
   /api/messages/{messageId}/forward:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
@@ -3360,7 +3466,7 @@ paths:
         "400": { description: "validation_failed：私聊、小群的 kind 不是 voice / video" }
         "403": { description: "not_member；announcement_only：公告模式的频道里不是负责人，又没有开着的会议可加入" }
         "404": { description: conversation_not_found }
-        "409": { description: "call_full：已有的通话里已经有 20 人" }
+        "409": { description: "call_full：已有的通话里已经有 20 人；cannot_call_self：「我的笔记」里不能打电话" }
         "503": { description: "calls_unavailable：服务器还没配 LiveKit（LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET 有空的）" }
 
   /api/conversations/{conversationId}/calls/active:
@@ -4347,7 +4453,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         teamId: { type: [string, "null"], format: uuid, description: 只有频道有团队；私聊和小群为 null }
-        type: { type: string, enum: [channel, group, dm] }
+        type: { type: string, enum: [channel, group, dm, self], description: "self 是「我的笔记」（跟自己聊天，只有自己一个成员，POST /api/chats/self）" }
         name: { type: [string, "null"], description: 频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null }
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
@@ -4810,7 +4916,7 @@ components:
           required: [id, type, name, teamId]
           properties:
             id: { type: string, format: uuid }
-            type: { type: string, enum: [channel, group, dm] }
+            type: { type: string, enum: [channel, group, dm, self] }
             name: { type: [string, "null"], description: 私聊没有；小群可能没有（客户端用成员名字拼） }
             teamId: { type: [string, "null"], format: uuid, description: 只有频道有 }
         message:
@@ -4876,7 +4982,7 @@ components:
           required: [id, kind]
           properties:
             id: { type: string, format: uuid }
-            kind: { type: string, enum: [channel, group, dm] }
+            kind: { type: string, enum: [channel, group, dm, self] }
             title: { type: string, nullable: true, description: 频道和小群的名字，私聊没有 }
             teamId: { type: string, format: uuid, nullable: true, description: 只有频道有 }
         organizer:
@@ -4930,6 +5036,15 @@ components:
           type: array
           description: 现在在通话里的人（主叫发起后就算在里面）
           items: { type: string, format: uuid }
+
+    UploadStatus:
+      type: object
+      description: 一个分片上传：一共多大、收到多少
+      required: [id, size, received]
+      properties:
+        id: { type: string, format: uuid }
+        size: { type: integer, format: int64 }
+        received: { type: integer, format: int64 }
 
     Attachment:
       type: object

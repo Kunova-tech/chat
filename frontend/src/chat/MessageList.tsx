@@ -130,7 +130,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       positioned.current = true
       if (divider.current) {
         centerInList(divider.current)
-        // 停在「新消息」分隔线上，不算在底部：后面图片、视频撑高时不要把人拽到最下面
+        // 停在「新消息」分隔线，不算在底部：下面的图片加载完不要把人拉过去（scroll 事件要等下一帧才来）
         nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
         return
       }
@@ -168,28 +168,35 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
 
   // 列表自己变矮、变高（手机弹出、收起键盘，输入框打字长高了）：按下边对齐，紧挨输入框的那几条消息留在原处。
   // 不管的话 scrollTop 不变、下面被截掉，一点输入框眼前就换成上面的旧消息，看起来像整页跳到了上面
-  // 里面的消息后来变高（视频、图片加载完才知道多高）：在底部就跟着留在底部，不然打开会话停在最后一个视频的半截
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let height = el.clientHeight
+    const observer = new ResizeObserver(() => {
+      const next = el.clientHeight
+      if (next === height) return
+      const shrunk = height - next
+      height = next
+      if (nearBottom.current) el.scrollTop = el.scrollHeight
+      else el.scrollTop += shrunk
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [loaded])
+
+  // 内容自己变高（图片、视频封面、表情图片加载完）：滚到底以后才撑高的，原来贴着底就接着贴着底，
+  // 不然打开会话时最后一张图只露出上半截、被输入框挡住。往上翻着看历史的不拉回来，那时内容变高由浏览器的滚动锚定保持眼前不动
   useEffect(() => {
     const el = scroller.current
     const column = el?.firstElementChild
     if (!el || !column || typeof ResizeObserver === 'undefined') return
-    let height = el.clientHeight
-    let content = column.getBoundingClientRect().height
+    let contentHeight = el.scrollHeight
     const observer = new ResizeObserver(() => {
-      const next = el.clientHeight
-      const nextContent = column.getBoundingClientRect().height
-      const grew = nextContent !== content
-      content = nextContent
-      if (next !== height) {
-        const shrunk = height - next
-        height = next
-        if (nearBottom.current) el.scrollTop = el.scrollHeight
-        else el.scrollTop += shrunk
-      } else if (grew && nearBottom.current && !anchor.current) {
-        el.scrollTop = el.scrollHeight
-      }
+      const next = el.scrollHeight
+      const grew = next > contentHeight
+      contentHeight = next
+      if (grew && nearBottom.current) el.scrollTop = next
     })
-    observer.observe(el)
     observer.observe(column)
     return () => observer.disconnect()
   }, [loaded])
@@ -458,9 +465,11 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
             : c.isPrivate
               ? t('chat.introPrivate', { name: title })
               : t('chat.introChannel', { name: title })
-          : c.type === 'dm'
-            ? t('chat.introDirect', { name: title })
-            : t('chat.introGroup', { count: c.memberIds.length })}
+          : c.type === 'self'
+            ? t('chats.notesIntro')
+            : c.type === 'dm'
+              ? t('chat.introDirect', { name: title })
+              : t('chat.introGroup', { count: c.memberIds.length })}
       </p>
     </div>
   )

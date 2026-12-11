@@ -936,3 +936,9 @@
 .input.input-with-icon {
   padding-left: 40px;
 }
+
+/* 「我的笔记」的头像：紫底白色书签（ConversationAvatar.tsx 的 NotesAvatar） */
+.avatar.avatar-notes {
+  background: var(--accent);
+  color: #fff;
+}

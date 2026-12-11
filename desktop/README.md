@@ -40,6 +40,8 @@ npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=
 - 开机自启：安装版第一次运行时默认打开。用户的选择记在 `%APPDATA%\chat-desktop\.autostart-initialized`（`on`/`off`），
   每次启动对一下：想开着但启动项没指向现在这个 exe（重装到别处、旧启动项指向不存在的文件），就重新写一次。
   Electron 只认路径一样的启动项，旧的读不出来，所以要靠这个文件。
+  0.2.0 起开机默认打开窗口（像 Teams），启动项不带参数；选了「开机时在后台运行」的记在 `.autostart-background`（`on`），
+  启动项带 `--hidden`，只在托盘。旧版的启动项都带 `--hidden`，升级后第一次运行按新的默认改写（同一个名字 `app.chat.desktop`）。
 - 卸载（`installer/uninstall.nsh`）会删掉启动项和 `chatapp://` 协议；用户数据（`%APPDATA%\chat-desktop`）留着。
   自动更新时也会先跑旧版的卸载程序，那时不删（`${isUpdated}`），不然一更新开机自启就没了。
 
@@ -140,7 +142,7 @@ Electron 程序标题栏下面的内容，从子窗口和界面自动化（UI Au
 
 - `CHAT_DESKTOP_DEBUG=1 npm run dev`：终端里打印外壳收到的未读数、通知和自动更新的状态（只有类型和数字，不打印消息内容）。
 - 加 `--remote-debugging-port=9223` 启动后可以用 Chrome DevTools 协议连进页面（`http://127.0.0.1:9223/json`）。
-- 装好的 Chat.exe 也能加 `--inspect=9229` 连主进程（`--hidden` 是开机自启的启动方式，只在托盘）。
+- 装好的 Chat.exe 也能加 `--inspect=9229` 连主进程（`--hidden` 是「开机时在后台运行」的启动方式，只在托盘）。
 - 开发版的 Cookie 和浏览器分开，第一次要在窗口里登录；开发版不写开机启动项，也不注册 `chatapp://`。
 - 开发版的数据在 `%APPDATA%\chat-desktop-dev`，和安装版分开，所以装好的 Chat 开着时也能 `npm run dev`
   （共用一个文件夹时开发版拿不到「只开一个」的锁，一启动就退出）。

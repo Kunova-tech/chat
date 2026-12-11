@@ -8,6 +8,7 @@ import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -75,6 +76,29 @@ class HiddenMessageService {
         if (row.isChannel()) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_clear", "Only chats can be cleared, not channels");
         }
+        // 只是清空：以前「删除聊天」过的也不再藏着（不然清空以后它又从列表里消失了）
+        conversationRows.setListHidden(conversationId, userId, false);
+        return clearUpTo(row, conversationId, userId, upToSeq);
+    }
+
+    /**
+     * 删除聊天（只对我，私聊和小群；频道 409 cannot_remove）：清空聊天记录到 upToSeq，并从我的列表里拿掉（也取消置顶）。
+     * 小群里我还是成员，只是看不到它。有人之后再发消息、我再找他聊天，聊天回到列表里（以前的记录还是清空的）。
+     * 给我的所有设备推 conversation.removed。
+     */
+    @Transactional
+    void removeFromList(UUID conversationId, UUID userId, long upToSeq) {
+        var row = conversations.requireMember(conversationId, userId);
+        if (row.isChannel()) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_remove", "Only chats can be deleted, not channels");
+        }
+        clearUpTo(row, conversationId, userId, upToSeq);
+        conversationRows.unpin(conversationId, userId);
+        conversationRows.setListHidden(conversationId, userId, true);
+        pusher.push(List.of(userId), RealtimeEvent.of("conversation.removed", conversationId, null, Map.of()));
+    }
+
+    private Cleared clearUpTo(ConversationRepository.ConversationRow row, UUID conversationId, UUID userId, long upToSeq) {
         conversations.markRead(conversationId, userId, upToSeq);
         var cleared = conversationRows.clear(conversationId, userId, upToSeq);
         if (cleared.isEmpty()) {

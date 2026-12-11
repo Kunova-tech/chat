@@ -60,9 +60,6 @@ export const canManageChannel = (c: Conversation, team: Team | undefined, me: { 
   return creatorGone && leader
 }
 
-/** 清空过聊天记录、之后还没有新消息：这个聊天先不在「聊天」列表里，有新消息再出现（正开着的那个照常显示） */
-export const clearedAway = (c: Conversation) => (c.clearedSeq ?? 0) > 0 && c.lastSeq <= (c.clearedSeq ?? 0)
-
 /** 能不能管这个话题（改名、换图标、关闭、删除）：开它的人，或者能管所属频道的人。和服务器一样 */
 export const canManageTopic = (
   topic: Conversation,

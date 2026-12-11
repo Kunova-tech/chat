@@ -28,8 +28,11 @@ class FileCenterTests extends IntegrationTest {
 
     /** 上传一个文件并发出去，返回附件 id */
     private static String send(ApiClient client, String conversationId, String name, String type) {
-        var up = client.upload("/api/conversations/" + conversationId + "/attachments", name, type,
-            ("x " + name).getBytes(StandardCharsets.UTF_8));
+        return send(client, conversationId, name, type, ("x " + name).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String send(ApiClient client, String conversationId, String name, String type, byte[] bytes) {
+        var up = client.upload("/api/conversations/" + conversationId + "/attachments", name, type, bytes);
         assertThat(up.status()).as(up.body()).isEqualTo(201);
         var id = up.json().path("id").asString();
         var res = client.post("/api/conversations/" + conversationId + "/messages", Map.of(
@@ -42,6 +45,28 @@ class FileCenterTests extends IntegrationTest {
         var names = new ArrayList<String>();
         page.path("files").forEach(f -> names.add(f.path("fileName").asString()));
         return names;
+    }
+
+    @Test
+    void imagesAndVideosAreSeparateTypes() throws Exception {
+        var me = signedUp(uniqueEmail("files-media"), "Me");
+        var amy = signedUp(uniqueEmail("files-media-amy"), "Amy");
+        var chat = chatWith(me, me(amy));
+        var image = new java.awt.image.BufferedImage(40, 30, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", png);
+        // mp4 的文件头：前 4 字节是长度，接着 ftyp 和品牌
+        var mp4 = new byte[2048];
+        System.arraycopy("\0\0\0\u0018ftypisom".getBytes(StandardCharsets.ISO_8859_1), 0, mp4, 0, 12);
+        send(amy, chat, "photo.png", "image/png", png.toByteArray());
+        send(amy, chat, "clip.mp4", "video/mp4", mp4);
+        send(amy, chat, "plan.pdf", "application/pdf");
+
+        assertThat(names(me.get("/api/files?type=images").json())).containsExactly("photo.png");
+        assertThat(names(me.get("/api/files?type=videos").json())).containsExactly("clip.mp4");
+        // 旧版本传的 media：图片和视频一起
+        assertThat(names(me.get("/api/files?type=media").json())).containsExactly("clip.mp4", "photo.png");
+        assertThat(names(me.get("/api/files?type=other").json())).isEmpty();
     }
 
     @Test

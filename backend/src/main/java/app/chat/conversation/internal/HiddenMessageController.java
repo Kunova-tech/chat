@@ -35,4 +35,12 @@ class HiddenMessageController {
                   @Valid @RequestBody ClearRequest body) {
         return hidden.clear(conversationId, user.id(), body.upToSeq());
     }
+
+    /** 删除聊天：清空记录并从自己的列表里拿掉（只有 1 对 1 私聊） */
+    @PostMapping("/api/conversations/{conversationId}/remove")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void remove(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                @Valid @RequestBody ClearRequest body) {
+        hidden.removeFromList(conversationId, user.id(), body.upToSeq());
+    }
 }

@@ -29,26 +29,26 @@ describe('attachment drafts', () => {
     expect(drafts()).toEqual([])
   })
 
-  it('skips files over 25 MB and stops at 10 files', () => {
-    expect(addFiles('c1', [file('big.bin', 25 * 1024 * 1024 + 1), file('ok.txt')])).toBe('too_large')
+  // 不真的分配几 GB：只改 size
+  const sized = (name: string, type: string, size: number) => {
+    const f = new File(['x'], name, { type })
+    Object.defineProperty(f, 'size', { value: size })
+    return f
+  }
+  const GB = 1024 * 1024 * 1024
+
+  it('skips files over 2 GB and stops at 10 files', () => {
+    expect(addFiles('c1', [sized('big.bin', '', 2 * GB + 1), file('ok.txt')])).toBe('too_large')
     expect(drafts().map((d) => d.name)).toEqual(['ok.txt'])
     const many = Array.from({ length: 12 }, (_, i) => file(`${i}.txt`))
     expect(addFiles('c1', many)).toBe('too_many')
     expect(drafts()).toHaveLength(10)
   })
 
-  it('lets videos be up to 100 MB', () => {
-    // 不真的分配 100 MB：只改 size
-    const sized = (name: string, type: string, size: number) => {
-      const f = new File(['x'], name, { type })
-      Object.defineProperty(f, 'size', { value: size })
-      return f
-    }
-    const MB = 1024 * 1024
-    expect(addFiles('c1', [sized('VID_1.mp4', 'video/mp4', 80 * MB)])).toBeNull()
-    expect(addFiles('c1', [sized('VID_2.mp4', 'video/mp4', 100 * MB + 1)])).toBe('too_large')
-    expect(addFiles('c1', [sized('big.zip', 'application/zip', 30 * MB)])).toBe('too_large')
-    expect(drafts().map((d) => d.name)).toEqual(['VID_1.mp4'])
+  it('any kind of file can be up to 2 GB', () => {
+    expect(addFiles('c1', [sized('KH总结1.0.mp4', 'video/mp4', 2 * GB)])).toBeNull()
+    expect(addFiles('c1', [sized('big.zip', 'application/zip', GB)])).toBeNull()
+    expect(drafts().map((d) => d.name)).toEqual(['KH总结1.0.mp4', 'big.zip'])
   })
 
   it('swaps in an edited image in the same place and uploads it again', async () => {
@@ -69,7 +69,7 @@ describe('attachment drafts', () => {
   it('keeps the old image when the edited one is too big', () => {
     addFiles('c1', [file('a.png')])
     const key = drafts()[0].key
-    expect(replaceDraftFile('c1', key, file('big.png', 25 * 1024 * 1024 + 1))).toBe('too_large')
+    expect(replaceDraftFile('c1', key, sized('big.png', 'image/png', 2 * GB + 1))).toBe('too_large')
     expect(drafts()[0].name).toBe('a.png')
   })
 

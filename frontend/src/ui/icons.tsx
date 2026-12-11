@@ -692,3 +692,10 @@ export const CommentIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M8 9h8M8 12h5" />
   </svg>
 )
+
+// 书签：「我的笔记」（跟自己聊天）的角标和图标
+export const BookmarkIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z" />
+  </svg>
+)

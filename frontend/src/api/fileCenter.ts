@@ -5,8 +5,8 @@ import { api } from './client'
 /** 范围：全部、收到的（别人发的）、我发的、收藏 */
 export type FileScope = 'all' | 'received' | 'mine' | 'starred'
 /** 类型按钮：文档、表格、演示、PDF、图片和视频、其他 */
-export type FileType = 'documents' | 'spreadsheets' | 'presentations' | 'pdf' | 'media' | 'other'
-export const FILE_TYPES: FileType[] = ['documents', 'spreadsheets', 'presentations', 'pdf', 'media', 'other']
+export type FileType = 'documents' | 'spreadsheets' | 'presentations' | 'pdf' | 'images' | 'videos' | 'other'
+export const FILE_TYPES: FileType[] = ['documents', 'spreadsheets', 'presentations', 'pdf', 'images', 'videos', 'other']
 
 /** 列表里的一个文件（GET /api/files） */
 export interface CenterFile {
@@ -23,7 +23,7 @@ export interface CenterFile {
   senderId: string
   senderName?: string | null
   conversationId: string
-  conversationType: 'channel' | 'group' | 'dm'
+  conversationType: 'channel' | 'group' | 'dm' | 'self'
   teamId?: string | null
   starred: boolean
   /** 消息发出的时间 */
@@ -48,7 +48,7 @@ export interface FileOverview {
   mine: number
   starred: number
   senders: { userId: string; displayName?: string | null; count: number; latest: string }[]
-  conversations: { conversationId: string; type: 'channel' | 'group' | 'dm'; teamId?: string | null; count: number; latest: string }[]
+  conversations: { conversationId: string; type: 'channel' | 'group' | 'dm' | 'self'; teamId?: string | null; count: number; latest: string }[]
 }
 
 export const fileCenterKey = ['files', 'center'] as const

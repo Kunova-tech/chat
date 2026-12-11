@@ -20,6 +20,11 @@
   网页拿到入场券后经 `openNativeCall` 交给外壳，外壳的事（自己挂断、要新入场券、房间里有谁、连上了）经 `nativeCall` 事件回来，
   网页查好名字、头像、部门用 `updateNativeCall` 告诉外壳。对方挂断、通话结束由网页听到 `call.ended` 后 `closeNativeCall`。
   网页那边只在顶上显示一条「通话中 · 03:12」，点它 `showNativeCall` 回到原生画面。网页那边是 `frontend/src/calls/NativeCall.tsx`。
+- **大文件由外壳自己上传**（0.6.0 起，`upload/ShellUpload.java`，`getInfo` 的 `nativeUpload`）：相册面板里选的、分享进来的文件超过 8 MB 时网页不读，
+  先 `POST /api/uploads` 开一个分片上传（ADR-0008），把 uploadId 交给外壳的 `uploadFile`；外壳从手机存储一边读一边 PUT，块大小、重试和续传规则和网页 `api/uploads.ts` 一样，
+  用 WebView 的 Cookie 和防伪令牌，只往外壳打开的网站传（地址不由网页给，uploadId 必须是 uuid）。进度经 `upload` 事件回来，传完网页拿 uploadId 发到会话。
+  这样 2 GB 的视频也不用整个经过桥、放进 WebView 内存（以前读进网页，100 MB 以上就容易撑爆）。网页那边是 `frontend/src/native/shellUpload.ts`；
+  这种附件刷新页面后不保留（文件不在网页里）。分享进来的文件缓存在 `finishShare` 后也先留着，下次分享时再清，传失败可以重传。
 - **旧外壳和浏览器照旧**：网页先看 `getInfo` 里有没有 `gallerySheet`、`nativeCall`，没有就用网页画的面板和通话界面。
 
 ## 原因

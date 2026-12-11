@@ -640,6 +640,28 @@
   flex: none;
 }
 
+/* 头像和右下角的在线小圆点（圆点样式在 .presence-dot），圆点的边框颜色跟消息区底色 */
+.msg-avatar-box {
+  position: relative;
+  display: grid;
+}
+
+/*
+ * 头像不按文字行排：按行排时按钮比头像高出 7px（行高 24px），圆点跟着按钮底边，掉到头像下面去
+ */
+.msg-avatar-box .avatar {
+  display: grid;
+}
+
+/* 圆点的中心落在头像圆边上（右下 45° 那一点），像 Teams 一样压着头像 */
+.msg-avatar-box .presence-dot {
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-color: var(--deep);
+}
+
 .msg-main {
   min-width: 0;
   max-width: min(640px, 82%);
@@ -1352,6 +1374,8 @@
 /* 手机：会话列表是一页，打开会话占满屏幕 */
 .chat-home-mobile {
   padding: 8px 14px 24px;
+  /* 拖着的项不会把整页撑出横向滚动（拖动本身也限制在列表左右边以内，这里兜底） */
+  overflow-x: clip;
 }
 
 .chat-home-mobile .convo-list {
@@ -3519,14 +3543,6 @@ button.group-member:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-/* 关了已读回执的人名字后面的小字 */
-.readby-note {
-  flex-shrink: 0;
-  margin-left: auto;
-  font-size: var(--text-xs);
-  color: var(--slate);
 }
 
 /* 「最近」手动排过时标题右边的「按时间排」：小号文字按钮，点了回到按时间自动排 */
@@ -7121,4 +7137,18 @@ button.camera-glass:disabled {
 .file-notice-open svg {
   width: 14px;
   height: 14px;
+}
+
+/* 还没建的「我的笔记」那一行（ConversationList.tsx 的 NotesRow）：是个按钮，样子和聊天那一行一样 */
+.convo-notes-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.convo-notes-row[aria-busy] {
+  cursor: progress;
 }

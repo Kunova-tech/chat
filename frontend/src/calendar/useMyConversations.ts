@@ -9,7 +9,7 @@ import { conversationTitle, displayName, othersIn, usePeopleMap } from '../chat/
 
 export interface ConversationChoice {
   id: string
-  kind: 'channel' | 'group' | 'dm'
+  kind: 'channel' | 'group' | 'dm' | 'self'
   /** 下拉里显示的名字：频道是「# 名字 · 团队」，话题是「# 频道 › 话题 · 团队」，聊天是对方的名字或群名 */
   label: string
   /** 私聊、小群里除了我的其他人（从聊天里约会议时直接请他们）；频道没有（人多，频道里的人本来就都看得到） */
@@ -46,7 +46,7 @@ export function useMyConversations() {
     const ids = othersIn(c, me?.id ?? '')
     result.push({
       id: c.id,
-      kind: c.type === 'dm' ? 'dm' : 'group',
+      kind: c.type,
       label: conversationTitle(c, people, me?.id ?? '', t),
       // 这些人的名字还没拿到时先不给（不然会显示成「已离开」）
       others: !ids.every((id) => people.has(id)) ? undefined : ids.map((id) => ({

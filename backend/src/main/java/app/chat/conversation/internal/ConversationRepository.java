@@ -46,6 +46,11 @@ class ConversationRepository implements ConversationAccess {
             return "group".equals(type);
         }
 
+        /** 「我的笔记」：跟自己聊天，只有自己一个成员（V53） */
+        boolean isSelf() {
+            return "self".equals(type);
+        }
+
         /** 小群里能管人的：群主和群管理员 */
         boolean isGroupManager(UUID userId) {
             return userId.equals(ownerId) || adminIds.contains(userId);
@@ -161,10 +166,11 @@ class ConversationRepository implements ConversationAccess {
             .query(ConversationRepository::map).list();
     }
 
-    /** 我所在的私聊和小群（不属于任何团队），最近有消息的排前面。 */
+    /** 我所在的私聊和小群（不属于任何团队），最近有消息的排前面。自己删掉、之后还没新消息的私聊不在里面（V52）。 */
     List<ConversationRow> listChats(UUID userId) {
         return jdbc.sql(SELECT + """
                  WHERE c.team_id IS NULL AND m.user_id IS NOT NULL
+                   AND NOT (m.list_hidden AND c.last_seq <= m.cleared_seq)
                  ORDER BY coalesce(c.last_message_at, c.created_at) DESC
                 """)
             .param("user", userId)
@@ -724,6 +730,15 @@ class ConversationRepository implements ConversationAccess {
                 rs.getString("pv_file"),
                 rs.getString("pv_system_type"),
                 rs.getString("pv_system_name")));
+    }
+
+    /** 从我的列表里拿掉（hidden）或放回来。变了返回 true。 */
+    boolean setListHidden(UUID conversationId, UUID userId, boolean hidden) {
+        return jdbc.sql("""
+                UPDATE conversation_members SET list_hidden = :hidden
+                WHERE conversation_id = :c AND user_id = :user AND list_hidden <> :hidden
+                """)
+            .param("c", conversationId).param("user", userId).param("hidden", hidden).update() == 1;
     }
 
     /** 清空聊天记录：清空到的位置推到 least(seq, last_seq)，只往前走。返回新的位置；没变返回空。 */

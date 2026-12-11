@@ -34,7 +34,6 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
   members: MemberMap
 }) {
   const { t } = useTranslation()
-  const hidden = new Set(receipt.hidden)
   const column = (title: string, ids: string[]) => (
     <section className="readby-col">
       <h3 className="readby-title">
@@ -44,9 +43,7 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
         {ids.map((id) => (
           <li key={id} className="readby-person">
             <Avatar name={displayName(members, id, t)} seed={id} size={24} src={avatarOf(members, id)} />
-            <span className="name-clip">{displayName(members, id, t)}</span>
-            {hidden.has(id) && <span className="readby-note">{t('chat.receipt.off')}</span>}
-          </li>
+            <span className="name-clip">{displayName(members, id, t)}</span>          </li>
         ))}
       </ul>
     </section>

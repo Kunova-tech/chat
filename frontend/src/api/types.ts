@@ -76,7 +76,8 @@ export interface Member {
   department?: Department | null
 }
 
-export type ConversationType = 'channel' | 'group' | 'dm'
+/** self：「我的笔记」，跟自己聊天，只有自己一个成员 */
+export type ConversationType = 'channel' | 'group' | 'dm' | 'self'
 
 /** 会话列表的预览（Conversation.lastMessage）。kind 见 openapi；text 是文字开头、文件名或贴纸的 emoji */
 export interface LastMessage {
@@ -434,7 +435,8 @@ export type RealtimeEvent =
   | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }
   /** 只对自己删了消息、清空了聊天：和那些消息有关的动态没了 */
   | { type: 'activity.removed'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[]; unreadCount: number } }
-  | { type: 'notification'; conversationId: string; seq: null; occurredAt: string; data: NotificationNotice }
+  /** 日历提醒也走这个事件，那时 conversationId 是 null */
+  | { type: 'notification'; conversationId: string | null; seq: null; occurredAt: string; data: NotificationNotice }
   | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }
   | { type: 'call.stopRinging'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; reason: string } }

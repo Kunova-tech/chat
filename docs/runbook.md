@@ -55,7 +55,8 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
   每个容器有内存上限。要求 Traefik 开着 docker provider、跑在 host 网络（能直接连到容器 IP，Hostinger 的就是这样；不是的话要让 web
   加入 Traefik 的网络，见 `compose.traefik.yml` 开头的注释）。入口和证书解析器默认叫 `websecure`、`letsencrypt`，
   名字不同就在 `.env` 里设 `TRAEFIK_ENTRYPOINT`、`TRAEFIK_CERTRESOLVER`。不改 Traefik、nginx 和别的容器的配置。
-  - 已知限制：Traefik 3 默认 60 秒内要读完一个请求，网速慢时上传接近 25 MB 的文件、几十 MB 的视频（视频上限 100 MB）会失败。要放宽得改 Traefik 的启动参数
+  - Traefik 3 默认 60 秒内要读完一个请求。网页超过 8 MB 的文件分片传（一块 1–16 MB，按网速调），每块都在 60 秒内，所以大文件（最多 2 GB）不受影响；
+    只有老版本网页、安卓外壳分享进来的文件还是一个请求传（最多 100 MB），网很慢时可能失败。真要放宽得改 Traefik 的启动参数
     （`--entrypoints.websecure.transport.respondingTimeouts.readTimeout=300s`），会影响同一个 Traefik 后面的所有服务，先和服务器管理员商量。
   - 装好后检查：`docker compose config` 里 web 没有 `ports`、有 `traefik.` 标签；`https://<域名>/actuator/health` 通；
     聊天页开着几分钟不出现「重新连接中」（WebSocket 握手要返回 101）；故意登录失败一次，

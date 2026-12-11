@@ -15,7 +15,7 @@ export type ReminderMinutes = number | null
 
 export interface CalendarConversation {
   id: string
-  kind: 'channel' | 'group' | 'dm'
+  kind: 'channel' | 'group' | 'dm' | 'self'
   /** 频道和小群的名字，私聊没有 */
   title: string | null
   /** 只有频道有 */

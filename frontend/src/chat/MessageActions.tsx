@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
 import { QUICK_EMOJI, type Message } from '../api/types'
+import { fileUrl } from '../api/files'
 import { copyText } from '../lib/clipboard'
+import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
 import { ArrowUpRightIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, TrashIcon } from '../ui/icons'
@@ -241,6 +243,19 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       icon: <CopyIcon />,
       onSelect: () => {
         void copyText(plainText(m.body, '\n')).then((ok) => setNote(ok ? t('chat.copied') : t('chat.copyFailed')))
+      },
+    })
+  }
+  // 图片消息：复制图片（剪贴板一次只能放一张，几张图时复制第一张）。局域网 IP 这类不是 https 的地址浏览器不让写图片，点了给提示
+  const picture = m.attachments.find((a) => a.image && !a.durationMs)
+  if (picture) {
+    items.push({
+      key: 'copyImage',
+      label: t('chat.copyImage'),
+      icon: <CopyIcon />,
+      onSelect: () => {
+        if (!canCopyImage()) return setNote(t('chat.copyImageInsecure'))
+        void copyImageFrom(fileUrl(picture.id)).then((ok) => setNote(ok ? t('chat.copiedImage') : t('chat.copyImageFailed')))
       },
     })
   }

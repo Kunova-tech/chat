@@ -110,7 +110,7 @@ describe('camera button in the Android app', () => {
     expect(screen.queryByRole('button', { name: /Take photo \(hold/ })).not.toBeInTheDocument()
   })
 
-  it('a recorded video goes into the attachments; one over 100 MB says the original is in the gallery', async () => {
+  it('a recorded video goes into the attachments; one over 2 GB says the original is in the gallery', async () => {
     app({ nativeCamera: true })
     setup()
     await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
@@ -119,7 +119,7 @@ describe('camera button in the Android app', () => {
     fireEvent.change(video, { target: { files: [sized('VID_20261209_101500.mp4', 'video/mp4', 60 * 1024 * 1024)] } })
     expect(useAttachmentDrafts.getState().byConversation.c1?.map((d) => d.name)).toEqual(['VID_20261209_101500.mp4'])
 
-    fireEvent.change(video, { target: { files: [sized('VID_20261209_102000.mp4', 'video/mp4', 120 * 1024 * 1024)] } })
+    fireEvent.change(video, { target: { files: [sized('VID_20261209_102000.mp4', 'video/mp4', 2 * 1024 * 1024 * 1024 + 1)] } })
     expect(await screen.findByText(/The original is saved in the Chat folder of your gallery/)).toBeInTheDocument()
     expect(useAttachmentDrafts.getState().byConversation.c1).toHaveLength(1)
   })

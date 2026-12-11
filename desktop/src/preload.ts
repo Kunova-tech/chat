@@ -53,11 +53,16 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   },
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke('autostart:get'),
   setAutostart: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:set', enabled),
+  /** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）。默认关，开机打开窗口，像 Teams */
+  getStartInBackground: (): Promise<boolean> => ipcRenderer.invoke('autostart:background:get'),
+  setStartInBackground: (background: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:background:set', background),
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
   /** 0.1.17 起：这个会话看过了，收掉它在通知中心里的通知（key 和 notify 时给的一样，是会话 id） */
   clearNotices: (key: string) => ipcRenderer.send('notify:clear', String(key)),
+  /** 0.2.0 起：打开 Windows 的「设置 → 系统 → 通知」（横幅、勿扰都在那里） */
+  openNotificationSettings: () => ipcRenderer.send('notify:settings'),
   /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
   titleBarClear: true,
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
