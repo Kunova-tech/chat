@@ -45,7 +45,7 @@
 | `conversation.cleared` | 自己清空了私聊或小群的聊天记录（`POST /api/conversations/{id}/clear`，位置没变不发）。读到的位置跟着推上去，另有一条 `read.updated` | 自己的所有设备 | 有 / 无 | `{ "clearedSeq": 42 }`：号不超过它的消息都拿掉，之后推来的也不收；补拉、拉消息的结果里也带 `clearedSeq` |
 | `read.receipt` | 私聊、小群、频道或话题里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发）。读的人关了已读回执也不发 | 会话里其他在职、开着已读回执的成员（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
 | `typing` | 会话里有人开始或停止打字（`POST /api/conversations/{id}/typing`）：打字时客户端每 3 秒左右报一次，服务器同一个人同一个会话 2 秒内只推一次；清空输入框、发出去以后报一次停了。不存库，不带打的内容，不记日志 | 会话里其他在职的成员（打字的人自己的设备不收） | 无 / 无 | `{ "userId": "…", "typing": true }`；`conversationId` 在事件外层。客户端 6 秒没再收到就收起，收到这个人的 `message.created` 也收起 |
-| `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道）；频道里开了新话题（频道所有成员），被拉进频道时频道下面的每个话题也各发一条 | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
+| `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道，第一次打开「我的笔记」 `POST /api/chats/self` 时自己的各个设备也收到）；频道里开了新话题（频道所有成员），被拉进频道时频道下面的每个话题也各发一条 | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `chats.order` | 自己在某台设备上给「最近」排了顺序（`PUT /api/chats/recent-order`），或者回到按时间排（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：「最近」现在从上到下的手动顺序，照这个把 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到按时间排。`conversationId` 为 null |
 | `channels.order` | 自己在某台设备上给一个团队的「频道」排了顺序（`PUT /api/teams/{teamId}/channel-order`），或者回到默认顺序（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "teamId": "…", "ids": [...] }`：这个团队的「频道」现在从上到下的手动顺序，照这个把这个团队列表里的 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到默认顺序。`conversationId` 为 null |

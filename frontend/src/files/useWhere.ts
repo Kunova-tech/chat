@@ -3,7 +3,7 @@ import { useMyConversations, type ConversationChoice } from '../calendar/useMyCo
 
 /** 文件发在哪里：频道去掉开头的「# 」（图标已经画了 #），私聊是对方，小群是群名 */
 export interface Where {
-  kind: 'channel' | 'group' | 'dm'
+  kind: 'channel' | 'group' | 'dm' | 'self'
   label: string
   /** 私聊的对方（画头像用） */
   peer?: { id: string; displayName: string; avatarUrl: string | null }

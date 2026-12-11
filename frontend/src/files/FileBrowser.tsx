@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FILE_TYPES, useFileCenter, useStarFile, type CenterFile, type FileFilter, type FileType } from '../api/fileCenter'
-import { fileUrl, formatSize } from '../api/files'
+import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -9,14 +9,15 @@ import { ChatIcon, DownloadIcon, FilterIcon, StarIcon } from '../ui/icons'
 import { fileTime } from './fileKind'
 import { useFileOpener, useJumpToMessage } from './opening'
 import { SaveToDrive } from './drive/SaveToDrive'
-import { FileBadgeIcon, WhereLabel } from './parts'
+import { FileArt, WhereLabel } from './parts'
 import { useWhere } from './useWhere'
 
 /**
  * 一张文件表（「文件」页的「全部文件」、收到的、我发的、收藏、某个人的、某个聊天的）：
  * 上面是类型按钮和「按名称或人筛选」，下面电脑上是四列的表（名称、发在、发送人、时间），
  * 鼠标移到一行上时间那里换成「到聊天里看 / 下载 / 收藏」；手机上一行一个文件。
- * 点文件名：图片和视频整屏看，别的下载
+ * 点文件名：图片和视频整屏看，别的下载。
+ * 「图片」「视频」两页是一格一格的相册，不是表
  */
 export function FileBrowser({
   title,
@@ -26,7 +27,7 @@ export function FileBrowser({
 }: {
   title: string
   filter: Omit<FileFilter, 'type' | 'q'>
-  /** 「图片和视频」页：类型固定，不显示类型按钮 */
+  /** 「图片」「视频」页：类型固定，不显示类型按钮，排成相册 */
   fixedType?: FileType
   /** 这张表是页面的主标题（h1）还是首页里的一段（h2） */
   heading?: 'h1' | 'h2'
@@ -48,6 +49,8 @@ export function FileBrowser({
   const star = useStarFile()
   const { opener, viewer } = useFileOpener(files)
   const Heading = heading
+  const album = fixedType === 'images' || fixedType === 'videos'
+  const art = (f: CenterFile, cover = false) => <FileArt file={f} content={fileUrl(f.id)} thumb={thumbnailUrl(f.id)} cover={cover} />
 
   const toggleStar = (f: CenterFile) => star.mutate({ id: f.id, starred: !f.starred })
   const empty = q || type ? t('files.noMatch') : t(`files.empty.${base.scope}`)
@@ -76,7 +79,7 @@ export function FileBrowser({
 
   const name = (f: CenterFile) => (
     <span className="files-name">
-      <FileBadgeIcon file={f} />
+      {art(f)}
       <span className="files-name-text">
         <span className="files-name-line">
           <span className="name-clip" title={f.fileName}>{f.fileName}</span>
@@ -130,6 +133,21 @@ export function FileBrowser({
         <p className="files-status">{t('common.loading')}</p>
       ) : files.length === 0 ? (
         <p className="files-status">{empty}</p>
+      ) : album ? (
+        <ul className="files-album">
+          {files.map((f) => (
+            <li key={f.id} className="files-album-item">
+              {opener(f, 'files-album-open', t('files.open', { name: f.fileName }), art(f, true))}
+              <span className="files-album-text">
+                <span className="name-clip" title={f.fileName}>{f.fileName}</span>
+                <span className="files-meta name-clip">
+                  {`${f.senderName ?? t('chat.formerMember')} · ${fileTime(f.createdAt, i18n.language, t)}`}
+                </span>
+              </span>
+              {actions(f)}
+            </li>
+          ))}
+        </ul>
       ) : narrow ? (
         <ul className="files-rows">
           {files.map((f) => (

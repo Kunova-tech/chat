@@ -13,7 +13,7 @@ export interface ActivityItem {
   /** 做这件事的人；管理员把我加进团队时没有 */
   actor: { id: string; displayName: string; avatarUrl: string | null } | null
   /** @、回复、表情：那条消息所在的会话（name 私聊没有，小群可能没有） */
-  conversation: { id: string; type: 'channel' | 'group' | 'dm'; name: string | null; teamId: string | null } | null
+  conversation: { id: string; type: 'channel' | 'group' | 'dm' | 'self'; name: string | null; teamId: string | null } | null
   /** preview 是消息开头，撤回了是空；表情那条是我被点的消息。贴纸消息 sticker 为 true，preview 是它配的 emoji */
   message: {
     id: string

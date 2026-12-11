@@ -72,12 +72,13 @@ export function conversationTitle(c: Conversation, members: MemberMap, meId: str
   // 频道下面的话题带上频道名「AIOS › 需求讨论」：转发、搜索、标签页标题里都知道是哪个频道的分支
   if (c.type === 'channel') return c.parentName ? `${c.parentName} › ${c.name ?? ''}` : (c.name ?? '')
   if (c.type === 'group' && c.name) return c.name
+  if (c.type === 'self') return t('chats.notes')
   const others = othersIn(c, meId)
   if (others.length === 0) return t('chat.justYou')
   return others.map((id) => displayName(members, id, t)).join(t('chat.nameSeparator'))
 }
 
-/** 会话头像的照片：私聊用对方的照片；小群和频道不用照片（照旧画缩写或图标） */
+/** 会话头像的照片：私聊用对方的照片；小群、频道和「我的笔记」不用照片（照旧画缩写或图标） */
 export function conversationAvatar(c: Conversation, members: MemberMap, meId: string): string | null {
   return c.type === 'dm' ? avatarOf(members, othersIn(c, meId)[0]) : null
 }

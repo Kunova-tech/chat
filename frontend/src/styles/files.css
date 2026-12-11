@@ -97,10 +97,16 @@ h1.files-heading {
   cursor: pointer;
 }
 
-.files-card-preview img {
-  width: 100%;
+/* 卡片上面那块：图片、视频铺满 */
+.files-card-preview .file-art-cover {
   height: 100%;
-  object-fit: cover;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.files-card-preview .file-art-badge {
+  background: none;
 }
 
 .files-card-body {
@@ -178,6 +184,153 @@ h1.files-heading {
 .file-badge-pdf { background: #c93a52; }
 .file-badge-img,
 .file-badge-vid { background: #6650cb; }
+
+/* ---- 图片、视频：直接显示画面（大小和小方块一样），视频中间一个播放标记 ---- */
+.file-art {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.file-art-lg {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.files-row .file-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.file-art img,
+.file-art video,
+.file-art-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.file-art-video {
+  background: #0b1020;
+}
+
+.file-art-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  pointer-events: none;
+}
+
+.file-art-play svg {
+  width: 40%;
+  height: 40%;
+  max-width: 34px;
+  max-height: 34px;
+  padding: 6%;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4));
+}
+
+/* 相册里的一格：填满，正方形 */
+.file-art-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--r-tile);
+}
+
+.file-art-badge {
+  display: grid;
+  place-items: center;
+}
+
+/* ---- 「图片」「视频」页：一格一格的相册 ---- */
+.files-album {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 18px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files-album-item {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.files-album-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: none;
+  cursor: zoom-in;
+}
+
+.files-album-open:hover .file-art,
+.files-album-open:focus-visible .file-art {
+  box-shadow: inset 0 0 0 2px var(--violet);
+}
+
+.files-album-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.files-album-text .files-meta {
+  font-weight: 400;
+}
+
+/* 鼠标移上来，右上角出「到聊天里看 / 下载 / 存到网盘 / 收藏」 */
+.files-album-item > .files-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px;
+  border-radius: 11px;
+  background: var(--glass-strong);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.files-album-item:hover > .files-actions,
+.files-album-item:focus-within > .files-actions {
+  opacity: 1;
+}
+
+@media (max-width: 760px) {
+  .files-album {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+
+  .files-album-text,
+  .files-album-item > .files-actions {
+    display: none;
+  }
+
+  .files-album .file-art-cover {
+    border-radius: 4px;
+  }
+}
 
 /* ---- 工具条：标题、类型按钮、筛选框 ---- */
 .files-toolbar {

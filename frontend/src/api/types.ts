@@ -76,7 +76,8 @@ export interface Member {
   department?: Department | null
 }
 
-export type ConversationType = 'channel' | 'group' | 'dm'
+/** self：「我的笔记」，跟自己聊天，只有自己一个成员 */
+export type ConversationType = 'channel' | 'group' | 'dm' | 'self'
 
 /** 会话列表的预览（Conversation.lastMessage）。kind 见 openapi；text 是文字开头、文件名或贴纸的 emoji */
 export interface LastMessage {

@@ -7146,3 +7146,17 @@ button.camera-glass:disabled {
   width: 14px;
   height: 14px;
 }
+
+/* 还没建的「我的笔记」那一行（ConversationList.tsx 的 NotesRow）：是个按钮，样子和聊天那一行一样 */
+.convo-notes-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.convo-notes-row[aria-busy] {
+  cursor: progress;
+}

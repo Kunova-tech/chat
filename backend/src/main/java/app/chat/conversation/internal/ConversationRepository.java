@@ -46,6 +46,11 @@ class ConversationRepository implements ConversationAccess {
             return "group".equals(type);
         }
 
+        /** 「我的笔记」：跟自己聊天，只有自己一个成员（V53） */
+        boolean isSelf() {
+            return "self".equals(type);
+        }
+
         /** 小群里能管人的：群主和群管理员 */
         boolean isGroupManager(UUID userId) {
             return userId.equals(ownerId) || adminIds.contains(userId);

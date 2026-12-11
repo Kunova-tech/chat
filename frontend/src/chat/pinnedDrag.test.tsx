@@ -105,7 +105,8 @@ const pinCalls = (fetchMock: ReturnType<typeof renderAt>['fetchMock']) =>
     .map(([url, init]) => ({ id: String(url).split('/')[3], body: JSON.parse((init as RequestInit).body as string) }))
 
 const names = () =>
-  Array.from(document.querySelectorAll('.convo-list .convo-name')).map((n) => n.firstChild?.textContent ?? '')
+  // 「我的笔记」还没建时的占位行不算（它不在拖动排序里）
+  Array.from(document.querySelectorAll('.convo-list li:not(.convo-notes li) .convo-name')).map((n) => n.firstChild?.textContent ?? '')
 
 /** 页面会自动打开第一个聊天并把焦点放进输入框；等它放完，免得把刚到菜单的焦点抢走 */
 async function settled() {

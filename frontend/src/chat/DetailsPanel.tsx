@@ -93,7 +93,8 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
         )}
       </section>
 
-      <section className="details-section">
+      {/* 「我的笔记」只有自己，不列成员 */}
+      {c.type !== 'self' && <section className="details-section">
         <div className="details-section-head">
           <h3 className="details-section-title">{t('details.members', { count: c.memberIds.length })}</h3>
           {infoPath && (
@@ -118,7 +119,7 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
             {t('details.allMembers')}
           </Link>
         )}
-      </section>
+      </section>}
 
       <section className="details-section">
         <div className="details-section-head">

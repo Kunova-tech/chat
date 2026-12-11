@@ -103,6 +103,9 @@ public class CallService {
         requireConfigured();
         var type = access.typeOf(conversationId).orElseThrow(CallService::conversationNotFound);
         requireMember(conversationId, userId, type);
+        if ("self".equals(type)) {
+            throw new ApiException(HttpStatus.CONFLICT, "cannot_call_self", "There's no one else to call here");
+        }
         boolean channel = "channel".equals(type);
         if (!channel && !"voice".equals(requestedKind) && !"video".equals(requestedKind)) {
             throw ApiException.invalidField("kind", "invalid", "kind must be voice or video");

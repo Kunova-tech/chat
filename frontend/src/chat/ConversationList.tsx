@@ -29,14 +29,14 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
-import { useChats } from '../api/chats'
+import { useChats, useOpenSelf } from '../api/chats'
 import { useQueryClient } from '@tanstack/react-query'
 import { applyTopicOrder, conversationPath, listKeyOf, pinConversation, saveTopicOrder, upsertConversation, useConversations, usePresenceOf } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
-import { ConversationAvatar } from './ConversationAvatar'
+import { ConversationAvatar, NotesAvatar } from './ConversationAvatar'
 import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
@@ -408,6 +408,8 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   // 筛选时只显示一部分，拖了顺序说不清：只有「全部」能拖着排「最近」
   const orderable = filter === 'all' && !q
   const recentOrder = useListOrder(null)
+  // 还没有「我的笔记」（没打开过，或者删除了）：「最近」最上面放一行占位的，点了才建
+  const notesMissing = chats.isSuccess && !all.some((c) => c.type === 'self')
 
   useEffect(() => {
     if (!listenForNew) return
@@ -421,6 +423,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
   if (mobile && chats.isSuccess && all.length === 0) {
     return (
       <div className="convo-list">
+        <NotesRow />
         <div className="empty-state">
           <ChatIcon className="empty-state-icon" width={40} height={40} aria-hidden="true" />
           <p className="empty-state-text">{t('mobile.chatsEmpty')}</p>
@@ -485,6 +488,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
               </button>
             )}
           </div>
+          {notesMissing && filter === 'all' && (!q || t('chats.notes').toLowerCase().includes(q)) && <NotesRow />}
           {all.length === 0 && chats.isSuccess ? (
             <button type="button" className="convo-empty" onClick={() => setOpen(true)}>
               {t('chats.empty')}
@@ -500,6 +504,38 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
       </PinnedDnd>
       <NewChatDialog key="new-chat" open={open} onClose={() => setOpen(false)} />
     </div>
+  )
+}
+
+/**
+ * 还没建的「我的笔记」：样子和聊天那一行一样（书签头像、名字、下面一句说明），点了才去服务器建，建好打开。
+ * 建好以后它就是列表里普通的一个聊天（能置顶、拖动、删除），这一行就不再出现
+ */
+function NotesRow() {
+  const { t } = useTranslation()
+  const mobile = useMobileShell()
+  const navigate = useNavigate()
+  const open = useOpenSelf()
+  const go = () => {
+    if (open.isPending) return
+    open.mutate(undefined, { onSuccess: (c) => navigate(conversationPath(c)) })
+  }
+  return (
+    <ul className="convo-notes">
+      <li>
+        <button type="button" className="convo-item is-chat convo-notes-row" aria-busy={open.isPending || undefined} onClick={go}>
+          <span className="convo-icon">
+            <span className="convo-avatar">
+              <NotesAvatar size={mobile ? 40 : 36} />
+            </span>
+          </span>
+          <span className="convo-main">
+            <span className="convo-name name-clip">{t('chats.notes')}</span>
+            <span className="convo-preview">{open.isError ? t('chats.notesFailed') : t('chats.notesHint')}</span>
+          </span>
+        </button>
+      </li>
+    </ul>
   )
 }
 
