@@ -1374,6 +1374,8 @@
 /* 手机：会话列表是一页，打开会话占满屏幕 */
 .chat-home-mobile {
   padding: 8px 14px 24px;
+  /* 拖着的项不会把整页撑出横向滚动（拖动本身也限制在列表左右边以内，这里兜底） */
+  overflow-x: clip;
 }
 
 .chat-home-mobile .convo-list {

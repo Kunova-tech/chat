@@ -202,23 +202,21 @@ describe('company chats', () => {
     expect(screen.queryByTestId('rail-badge')).not.toBeInTheDocument()
   })
 
-  it('a cleared chat leaves the list until a new message; /chat does not open it', async () => {
+  it('a deleted chat comes back to the list with a new message', async () => {
     const at = new Date(2020, 2, 4, 10, 30).toISOString()
-    const { handler } = backend({
-      chats: [
-        conversation({ id: 'd1', lastSeq: 5, clearedSeq: 5, lastMessageAt: at }),
-        conversation({ id: 'd2', memberIds: ['u1', 'u3'], lastSeq: 1, lastMessageAt: new Date(2020, 2, 3).toISOString() }),
-      ],
+    // 删除了的聊天服务器不在 /api/chats 里返回
+    const { state, handler } = backend({
+      chats: [conversation({ id: 'd2', memberIds: ['u1', 'u3'], lastSeq: 1, lastMessageAt: new Date(2020, 2, 3).toISOString() })],
     })
     const { router, client } = renderAt('/chat', handler)
 
-    // 王芳那个清空过，最近的是它也不打开，打开李娜
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d2'))
     const list = await screen.findByRole('complementary', { name: '聊天' })
     expect(await within(list).findByText('李娜')).toBeInTheDocument()
     expect(within(list).queryByText('王芳')).not.toBeInTheDocument()
 
-    // 王芳又发了一条：回到列表里
+    // 王芳又发了一条：服务器又返回它，回到列表里
+    state.chats = [...state.chats, conversation({ id: 'd1', lastSeq: 6, clearedSeq: 5, lastMessageAt: at })]
     act(() =>
       handle(client, 'u1', {
         type: 'message.created',
@@ -234,7 +232,7 @@ describe('company chats', () => {
     expect(await within(list).findByText('王芳')).toBeInTheDocument()
   })
 
-  it('clearing a chat goes back to /chat and drops it from the list', async () => {
+  const stubDialogs = () => {
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
       this.setAttribute('open', '')
     }
@@ -242,17 +240,20 @@ describe('company chats', () => {
       this.removeAttribute('open')
       this.dispatchEvent(new Event('close'))
     }
-    const { state, handler } = backend({
+  }
+  const twoChats = () =>
+    backend({
       chats: [
         conversation({ id: 'd1', lastSeq: 2, lastReadSeq: 2, lastMessageAt: new Date(2020, 2, 4).toISOString() }),
         conversation({ id: 'd2', memberIds: ['u1', 'u3'], lastSeq: 1, lastReadSeq: 1, lastMessageAt: new Date(2020, 2, 3).toISOString() }),
       ],
     })
+
+  it('clearing a chat keeps it open and in the list', async () => {
+    stubDialogs()
+    const { handler } = twoChats()
     const { router } = renderAt('/chat/c/d1', (url, init) => {
-      if (url === '/api/conversations/d1/clear') {
-        state.chats = state.chats.map((c) => (c.id === 'd1' ? { ...c, clearedSeq: 2 } : c))
-        return { status: 200, body: { clearedSeq: 2 } }
-      }
+      if (url === '/api/conversations/d1/clear') return { status: 200, body: { clearedSeq: 2 } }
       if (url === '/api/conversations/d1/read') return { status: 204 }
       return handler(url, init)
     })
@@ -264,8 +265,53 @@ describe('company chats', () => {
     const box = await screen.findByRole('dialog', { name: '清空聊天记录？' })
     fireEvent.click(within(box).getByRole('button', { name: '清空' }))
 
+    await waitFor(() => expect(box).not.toHaveAttribute('open'))
+    expect(router.state.location.pathname).toBe('/chat/c/d1')
+    expect(within(list).getByText('王芳')).toBeInTheDocument()
+  })
+
+  it('deleting a chat goes back to /chat and drops it from the list', async () => {
+    stubDialogs()
+    const { state, handler } = twoChats()
+    const { router, fetchMock } = renderAt('/chat/c/d1', (url, init) => {
+      if (url === '/api/conversations/d1/remove') {
+        state.chats = state.chats.filter((c) => c.id !== 'd1')
+        return { status: 204 }
+      }
+      return handler(url, init)
+    })
+    const list = await screen.findByRole('complementary', { name: '聊天' })
+    expect(await within(list).findByText('王芳')).toBeInTheDocument()
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '删除聊天' }))
+    const box = await screen.findByRole('dialog', { name: '删除这个聊天？' })
+    fireEvent.click(within(box).getByRole('button', { name: '删除' }))
+
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/c/d2'))
     await waitFor(() => expect(within(list).queryByText('王芳')).not.toBeInTheDocument())
+    // 没打开过消息也清到列表里看到的最后一条
+    expect(bodyOf(callsTo(fetchMock, 'POST', '/api/conversations/d1/remove')[0])).toEqual({ upToSeq: 2 })
+  })
+
+  it('a chat can be deleted from the list menu without opening it', async () => {
+    stubDialogs()
+    const { state, handler } = twoChats()
+    const { router } = renderAt('/chat/c/d2', (url, init) => {
+      if (url === '/api/conversations/d1/remove') {
+        state.chats = state.chats.filter((c) => c.id !== 'd1')
+        return { status: 204 }
+      }
+      return handler(url, init)
+    })
+    const list = await screen.findByRole('complementary', { name: '聊天' })
+    fireEvent.contextMenu(await within(list).findByRole('link', { name: /王芳/ }), { clientX: 20, clientY: 20 })
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '删除聊天' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '删除这个聊天？' })).getByRole('button', { name: '删除' }))
+
+    await waitFor(() => expect(within(list).queryByText('王芳')).not.toBeInTheDocument())
+    // 开着的是别的聊天：留在那里
+    expect(router.state.location.pathname).toBe('/chat/c/d2')
   })
 
   it('newChatPicksColleagues: one colleague opens a dm', async () => {

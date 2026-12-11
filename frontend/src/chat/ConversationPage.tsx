@@ -388,7 +388,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const navigate = useNavigate()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | 'clear' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'leave' | 'delete' | 'dissolve' | 'clear' | 'remove' | null>(null)
   const meId = useMe().data?.id ?? ''
   const people = usePeopleMap(c.teamId)
   const roles = groupRoles(c, meId)
@@ -477,9 +477,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         }]
       : []),
     ...(c.type === 'group' && roles.canEdit ? [{ key: 'add', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setDialog('add') }] : []),
-    // 清空聊天记录（只对自己）：只有私聊和小群，频道和频道里的话题是团队共用的地方不给（服务器也不让清）
+    // 清空聊天记录、删除聊天（只对自己）：只有私聊和小群，频道和频道里的话题是团队共用的地方不给（服务器也不让）
     ...(c.type !== 'channel'
-      ? [{ key: 'clear', label: t('chat.clearHistory'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('clear') }]
+      ? [
+          { key: 'clear', label: t('chat.clearHistory'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('clear') },
+          { key: 'remove', label: t('chat.removeChat'), icon: <TrashIcon />, danger: true, onSelect: () => setDialog('remove') },
+        ]
       : []),
     ...(canLeave
       ? [{ key: 'leave', label: t('chat.leave'), icon: <DoorIcon />, danger: true, onSelect: () => setDialog('leave') }]
@@ -614,12 +617,16 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}
       {c.type === 'group' && <DissolveGroupDialog conversation={c} open={dialog === 'dissolve'} onClose={() => setDialog(null)} />}
       {!channel && (
-        <ClearHistoryDialog
-          conversationId={c.id}
-          open={dialog === 'clear'}
-          onClose={() => setDialog(null)}
-          onCleared={() => navigate(home, { replace: true })}
-        />
+        <>
+          <ClearHistoryDialog conversationId={c.id} open={dialog === 'clear'} onClose={() => setDialog(null)} />
+          <ClearHistoryDialog
+            conversationId={c.id}
+            mode="remove"
+            open={dialog === 'remove'}
+            onClose={() => setDialog(null)}
+            onCleared={() => navigate(home, { replace: true })}
+          />
+        </>
       )}
       <Dialog
         open={dialog === 'leave'}
