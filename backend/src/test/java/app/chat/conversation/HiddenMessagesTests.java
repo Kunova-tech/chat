@@ -142,7 +142,8 @@ class HiddenMessagesTests extends IntegrationTest {
         // 对方不受影响
         assertThat(bodies(w.a(), w.dm(), "")).containsExactly("旧的 clearneedle", "旧的二");
 
-        // 聊天还在，新消息照常出现
+        // 只是清空：聊天还在列表里，新消息照常出现
+        assertThat(chatIds(w.b())).contains(w.dm());
         send(w.a(), w.dm(), "新的");
         assertThat(bodies(w.b(), w.dm(), "")).containsExactly("新的");
         assertThat(w.b().get("/api/conversations/" + w.dm()).json().path("unreadCount").asLong()).isEqualTo(1);
@@ -168,5 +169,60 @@ class HiddenMessagesTests extends IntegrationTest {
         assertThat(res.json().path("code").asString()).isEqualTo("cannot_clear");
         assertThat(w.c().post("/api/conversations/" + w.dm() + "/clear", Map.of("upToSeq", 1)).status())
             .isEqualTo(404);
+    }
+
+    private static List<String> chatIds(ApiClient client) {
+        var res = client.get("/api/chats");
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        return res.json().valueStream().map(c -> c.path("id").asString()).toList();
+    }
+
+    @Test
+    void deletingAChatTakesItOffMyListUntilSomethingNewArrives() throws Exception {
+        var w = world();
+        var last = send(w.a(), w.dm(), "旧的");
+        w.b().put("/api/conversations/" + w.dm() + "/pin", Map.of("pinned", true));
+
+        try (var socket = StompTestClient.connect(port, w.b())) {
+            var res = w.b().post("/api/conversations/" + w.dm() + "/remove", Map.of("upToSeq", last.path("seq").asLong()));
+            assertThat(res.status()).as(res.body()).isEqualTo(204);
+            assertThat(socket.withinOneSecond("conversation.removed")).isNotNull();
+        }
+        assertThat(chatIds(w.b())).doesNotContain(w.dm());
+        assertThat(bodies(w.b(), w.dm(), "")).isEmpty();
+        // 对方那边不受影响
+        assertThat(chatIds(w.a())).contains(w.dm());
+
+        // 对方再发消息：回到列表，以前的记录还是清空的，也不再置顶
+        send(w.a(), w.dm(), "新的");
+        assertThat(chatIds(w.b())).contains(w.dm());
+        assertThat(bodies(w.b(), w.dm(), "")).containsExactly("新的");
+        assertThat(w.b().get("/api/conversations/" + w.dm()).json().path("pinned").asBoolean()).isFalse();
+
+        // 之后只是清空记录：聊天留在列表里
+        var newest = send(w.a(), w.dm(), "再一条");
+        w.b().post("/api/conversations/" + w.dm() + "/clear", Map.of("upToSeq", newest.path("seq").asLong()));
+        assertThat(chatIds(w.b())).contains(w.dm());
+    }
+
+    @Test
+    void openingTheChatAgainBringsItBack() {
+        var w = world();
+        var last = send(w.a(), w.dm(), "旧的");
+        w.b().post("/api/conversations/" + w.dm() + "/remove", Map.of("upToSeq", last.path("seq").asLong()));
+        assertThat(chatIds(w.b())).doesNotContain(w.dm());
+
+        var opened = w.b().post("/api/chats", Map.of("userIds", List.of(idOf(w.a()))));
+        assertThat(opened.json().path("id").asString()).isEqualTo(w.dm());
+        assertThat(chatIds(w.b())).contains(w.dm());
+    }
+
+    @Test
+    void channelsCannotBeDeleted() {
+        var w = world();
+        var res = w.b().post("/api/conversations/" + w.channel() + "/remove", Map.of("upToSeq", 0));
+        assertThat(res.status()).isEqualTo(409);
+        assertThat(res.json().path("code").asString()).isEqualTo("cannot_remove");
+        assertThat(w.c().post("/api/conversations/" + w.dm() + "/remove", Map.of("upToSeq", 0)).status()).isEqualTo(404);
     }
 }

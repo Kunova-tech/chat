@@ -11,7 +11,7 @@ export const MAX_FILES = 10
  * 后端认得出文件头的视频（AttachmentService.sniffVideo）：mp4、mov、3gp（都是 ftyp 开头），webm、mkv（都是 EBML 开头）。
  * 只有这些放宽到 100 MB；avi、wmv 这类后端当普通文件，还是 25 MB，免得传完了才说太大
  */
-const BIG_VIDEO_TYPES = new Set([
+export const BIG_VIDEO_TYPES = new Set([
   'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/3gpp', 'video/3gpp2', 'video/x-m4v',
 ])
 

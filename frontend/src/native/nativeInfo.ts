@@ -13,7 +13,7 @@ export function nativeInfo(): Promise<NativeInfo | null> {
     askedOf = native
     known = undefined
     const asking = native
-    answer = native.getInfo().catch(() => null)
+    answer = typeof native.getInfo === 'function' ? native.getInfo().catch(() => null) : Promise.resolve(null)
     void answer.then((info) => {
       if (askedOf === asking) known = info
     })

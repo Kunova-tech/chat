@@ -4,11 +4,14 @@ import { ApiError } from '../api/client'
 import {
   addReaction,
   clearConversation,
+  dropConversation,
   editMessage,
   fetchMessages,
+  findConversation,
   hideMessages,
   patchConversation,
   recallMessage,
+  removeConversation,
   removeReaction,
   sendMessage,
   type Outgoing,
@@ -160,6 +163,20 @@ export async function clearHistory(conversationId: string) {
       mentionCount: c.lastSeq <= clearedSeq ? 0 : c.mentionCount,
     }))
   }
+}
+
+/**
+ * 删除聊天（只对自己）：清空记录并从列表里拿掉。清到看到过的位置：没打开过的聊天按列表里的最后一条算，
+ * 之后刚到的新消息不清（那样它会留在列表里）
+ */
+export async function removeChat(conversationId: string, onGone?: () => void) {
+  const seen = queryClient ? (findConversation(queryClient, conversationId)?.lastSeq ?? 0) : 0
+  const upTo = Math.max(store().byConversation[conversationId]?.syncSeq ?? 0, seen)
+  await removeConversation(conversationId, upTo)
+  // 先离开这个聊天（开着的话），再从列表里拿掉：不然页面会先闪一下「找不到」
+  onGone?.()
+  if (queryClient) dropConversation(queryClient, conversationId)
+  store().forget(conversationId)
 }
 
 export async function toggleReaction(message: Message, emoji: string, meId: string) {

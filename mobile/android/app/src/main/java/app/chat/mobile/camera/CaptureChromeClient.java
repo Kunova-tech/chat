@@ -74,6 +74,9 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
     private final ActivityResultLauncher<Intent> cameraLauncher;
     private final ActivityResultLauncher<PickVisualMediaRequest> pickOne;
     private final ActivityResultLauncher<PickVisualMediaRequest> pickMany;
+    /** 原生相册面板的「文件」：系统的选文件界面，可以多选 */
+    private final ActivityResultLauncher<String[]> pickDocuments;
+    private ValueCallback<Uri[]> pickingDocuments;
     private Waiting waiting;
     private Pending pending;
     /** 等照片选择器回来的那一次 */
@@ -89,6 +92,13 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
         pickMany = bridge.registerForActivityResult(
             new ActivityResultContracts.PickMultipleVisualMedia(CaptureRequest.GALLERY_MAX_ITEMS),
             uris -> afterPick(uris == null || uris.isEmpty() ? null : uris.toArray(new Uri[0])));
+        pickDocuments = bridge.registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), uris -> {
+            ValueCallback<Uri[]> callback = pickingDocuments;
+            pickingDocuments = null;
+            if (callback != null) {
+                callback.onReceiveValue(uris == null || uris.isEmpty() ? null : uris.toArray(new Uri[0]));
+            }
+        });
         Context context = bridge.getContext().getApplicationContext();
         new Thread(() -> cleanUpOrphan(context)).start();
     }
@@ -114,6 +124,34 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
             permissionLauncher.launch(Manifest.permission.CAMERA);
         }
         return true;
+    }
+
+    /** 原生相册面板的「拍照」格：和网页里点拍照一样开系统相机，存进相册 DCIM/Chat。没拍、开不了时给 null */
+    public void takePhoto(ValueCallback<Uri[]> callback) {
+        if (Build.VERSION.SDK_INT < CaptureRequest.MIN_SDK) {
+            callback.onReceiveValue(null);
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(bridge.getContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launch(CaptureRequest.Kind.PHOTO, callback, null, null);
+        } else {
+            cancel(waiting == null ? null : waiting.callback);
+            waiting = new Waiting(CaptureRequest.Kind.PHOTO, callback, null, null);
+            permissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    /** 原生相册面板的「文件」：系统的选文件界面（可以多选）。没选时给 null */
+    public void pickFiles(ValueCallback<Uri[]> callback) {
+        cancel(pickingDocuments);
+        pickingDocuments = callback;
+        LockScreen.openingOwnScreen();
+        try {
+            pickDocuments.launch(new String[] { "*/*" });
+        } catch (ActivityNotFoundException | SecurityException e) {
+            pickingDocuments = null;
+            callback.onReceiveValue(null);
+        }
     }
 
     /** 开照片选择器（安卓 11 以下 androidx 自己退回系统的选文件界面）。开不了返回 false，交给 Capacitor */
@@ -167,8 +205,7 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
         Uri uri = createEntry(context, kind);
         if (uri == null) {
             // 相册写不进去（存储满了之类）：退回原来的做法
-            LockScreen.openingOwnScreen();
-            super.onShowFileChooser(webView, callback, params);
+            fallback(webView, callback, params);
             return;
         }
         Intent intent = new Intent(kind == CaptureRequest.Kind.VIDEO ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE);
@@ -189,8 +226,18 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
             pending = null;
             delete(context, uri);
             forget(context);
-            super.onShowFileChooser(webView, callback, params);
+            fallback(webView, callback, params);
         }
+    }
+
+    /** 系统相机开不了：网页里点的交给 Capacitor 选文件；原生面板里点的（没有 webView）告诉它没拍成 */
+    private void fallback(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
+        if (webView == null || params == null) {
+            callback.onReceiveValue(null);
+            return;
+        }
+        LockScreen.openingOwnScreen();
+        super.onShowFileChooser(webView, callback, params);
     }
 
     private void afterCamera(ActivityResult result) {

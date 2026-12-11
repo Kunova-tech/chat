@@ -3,18 +3,19 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { clearHistory } from './sync'
+import { clearHistory, removeChat } from './sync'
 
 /**
- * 清空聊天记录（只有私聊和小群）：只是自己这边清空，别人不受影响。清空后这个聊天从「聊天」列表里拿掉，
- * 有人再发消息时重新出现。
- * 我在别的设备上也跟着清空。不能恢复。
+ * 只对自己（私聊和小群），别人不受影响，我的其他设备跟着变，不能恢复：
+ * - clear 清空聊天记录：聊天留在列表里，之后的新消息照常显示；
+ * - remove 删除聊天：记录一起清空，聊天从列表里拿掉，有人再发消息、自己再找他聊天时回来。
  */
-export function ClearHistoryDialog({ conversationId, open, onClose, onCleared }: {
+export function ClearHistoryDialog({ conversationId, mode = 'clear', open, onClose, onCleared }: {
   conversationId: string
+  mode?: 'clear' | 'remove'
   open: boolean
   onClose: () => void
-  /** 清空成功以后（会话页用它回到聊天首页） */
+  /** 成功以后（会话页用它回到聊天首页） */
   onCleared?: () => void
 }) {
   const { t } = useTranslation()
@@ -26,13 +27,20 @@ export function ClearHistoryDialog({ conversationId, open, onClose, onCleared }:
     onClose()
   }
 
-  const clear = async () => {
+  const run = async () => {
     setError(null)
     setBusy(true)
     try {
-      await clearHistory(conversationId)
-      onClose()
-      onCleared?.()
+      if (mode === 'remove') {
+        await removeChat(conversationId, () => {
+          onClose()
+          onCleared?.()
+        })
+      } else {
+        await clearHistory(conversationId)
+        onClose()
+        onCleared?.()
+      }
     } catch (e) {
       setError(e)
     } finally {
@@ -40,23 +48,24 @@ export function ClearHistoryDialog({ conversationId, open, onClose, onCleared }:
     }
   }
 
+  const remove = mode === 'remove'
   return (
     <Dialog
       open={open}
-      title={t('chat.clearHistoryTitle')}
+      title={t(remove ? 'chat.removeChatTitle' : 'chat.clearHistoryTitle')}
       onClose={close}
       actions={
         <>
           <Button variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button variant="danger" busy={busy} onClick={() => void clear()}>
-            {t('chat.clearHistoryConfirm')}
+          <Button variant="danger" busy={busy} onClick={() => void run()}>
+            {t(remove ? 'chat.removeChatConfirm' : 'chat.clearHistoryConfirm')}
           </Button>
         </>
       }
     >
-      <p className="dialog-text">{t('chat.clearHistoryBody')}</p>
+      <p className="dialog-text">{t(remove ? 'chat.removeChatBody' : 'chat.clearHistoryBody')}</p>
       <ErrorNotice error={error} />
     </Dialog>
   )

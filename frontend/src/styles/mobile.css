@@ -563,6 +563,46 @@ html[data-keyboard] .app-mobile .m-tabs {
   inset: 6px 0;
 }
 
+/* 筛选在一行里左右滑，不折成两行；「全部标为已读」固定在右边、不折字 */
+.app-mobile .activity-bar {
+  align-items: center;
+  gap: 8px;
+}
+
+.app-mobile .activity-filters {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* 右边淡出：看得出后面还有，可以往左滑 */
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.app-mobile .activity-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.app-mobile .activity-filters .chat-filter {
+  flex: none;
+}
+
+.app-mobile .activity-bar > .sidebar-heading-link {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 手机上回复按钮一直显示：右边给它留出位置，不压住时间；和头像一样上下居中 */
+.app-mobile .activity-entry.can-reply .activity-item {
+  padding-right: 46px;
+}
+
+.app-mobile .activity-reply-button {
+  top: 17px;
+  right: 6px;
+  opacity: 1;
+}
+
 /* 浮动按钮不要盖住列表最后一条 */
 .app-mobile .chat-home-mobile {
   padding-bottom: 88px;
@@ -2691,4 +2731,12 @@ html[data-keyboard] .app-mobile .m-tabs {
   height: 100%;
   background: var(--violet);
   transition: width 0.2s;
+}
+
+/* 手机上删除自己的消息有三个按钮，一行放不下（「取消」被挤出弹窗）：竖着排、占满宽，撤回在最上面、取消在最下面 */
+@media (max-width: 760px) {
+  .delete-message-dialog .dialog-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 }

@@ -38,12 +38,19 @@ public class OngoingCallService extends Service {
     private static final int MAX_WAIT_SECONDS = 60;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    static final String EXTRA_NATIVE = "native";
     private boolean video;
+    /** 原生通话（call/live）：点通知回到原生通话画面，不是聊天 */
+    private boolean nativeCall;
     private int waited;
     private int promotedTypes = -1;
 
     public static void start(Context context, boolean video) {
-        Intent intent = new Intent(context, OngoingCallService.class).putExtra(EXTRA_VIDEO, video);
+        start(context, video, false);
+    }
+
+    public static void start(Context context, boolean video, boolean nativeCall) {
+        Intent intent = new Intent(context, OngoingCallService.class).putExtra(EXTRA_VIDEO, video).putExtra(EXTRA_NATIVE, nativeCall);
         try {
             context.startService(intent);
         } catch (IllegalStateException e) {
@@ -59,6 +66,12 @@ public class OngoingCallService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         video = intent != null && intent.getBooleanExtra(EXTRA_VIDEO, false);
+        boolean wasNative = nativeCall;
+        nativeCall = intent != null && intent.getBooleanExtra(EXTRA_NATIVE, false);
+        if (wasNative != nativeCall) {
+            // 点通知去的地方变了：下面重新升前台服务时换上新的通知
+            promotedTypes = -1;
+        }
         waited = 0;
         handler.removeCallbacksAndMessages(null);
         promote();
@@ -118,7 +131,8 @@ public class OngoingCallService extends Service {
 
     private Notification notification() {
         ensureChannel();
-        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(this, nativeCall ? app.chat.mobile.call.live.NativeCallActivity.class : MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent back = PendingIntent.getActivity(this, 4, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_chat)

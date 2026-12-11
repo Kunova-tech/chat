@@ -39,7 +39,8 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
 - 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`
-  （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`），
+  （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`；
+  0.5.0 起相册面板 `gallery/GallerySheet.java` 和通话画面 `call/live/`（Kotlin，LiveKit 安卓 SDK）是原生画的，ADR-0030，网页那边 `native/gallerySheet.ts`、`calls/NativeCall.tsx`），
   不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。
   原生推送后端在 notification 模块（`NativePushSender` → 每家一个 `NativePushGateway`，ADR-0021），表 `native_push_devices`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。

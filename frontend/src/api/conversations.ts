@@ -341,6 +341,10 @@ export const hideMessages = (messageIds: string[]) => post<void>('/api/messages/
 export const clearConversation = (conversationId: string, upToSeq: number) =>
   post<{ clearedSeq: number }>(`/api/conversations/${conversationId}/clear`, { upToSeq })
 
+/** 删除聊天（只对自己，私聊和小群）：清空到 upToSeq，并从自己的列表里拿掉，有人再发消息时回来 */
+export const removeConversation = (conversationId: string, upToSeq: number) =>
+  post<void>(`/api/conversations/${conversationId}/remove`, { upToSeq })
+
 export const addReaction = (messageId: string, emoji: string) =>
   post<Message>(`/api/messages/${messageId}/reactions`, { emoji })
 

@@ -130,6 +130,8 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       positioned.current = true
       if (divider.current) {
         centerInList(divider.current)
+        // 停在「新消息」分隔线，不算在底部：下面的图片加载完不要把人拉过去（scroll 事件要等下一帧才来）
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
         return
       }
     }
@@ -179,6 +181,23 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       else el.scrollTop += shrunk
     })
     observer.observe(el)
+    return () => observer.disconnect()
+  }, [loaded])
+
+  // 内容自己变高（图片、视频封面、表情图片加载完）：滚到底以后才撑高的，原来贴着底就接着贴着底，
+  // 不然打开会话时最后一张图只露出上半截、被输入框挡住。往上翻着看历史的不拉回来，那时内容变高由浏览器的滚动锚定保持眼前不动
+  useEffect(() => {
+    const el = scroller.current
+    const column = el?.firstElementChild
+    if (!el || !column || typeof ResizeObserver === 'undefined') return
+    let contentHeight = el.scrollHeight
+    const observer = new ResizeObserver(() => {
+      const next = el.scrollHeight
+      const grew = next > contentHeight
+      contentHeight = next
+      if (grew && nearBottom.current) el.scrollTop = next
+    })
+    observer.observe(column)
     return () => observer.disconnect()
   }, [loaded])
 

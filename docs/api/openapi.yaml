@@ -3197,7 +3197,8 @@ paths:
       tags: [messages]
       summary: 清空聊天记录（只对自己，只有私聊和小群）
       description: |
-        号不超过 least(upToSeq, 会话的 lastSeq) 的消息我都看不到了（只往前走），别人不受影响；聊天还在，之后的新消息照常显示。
+        号不超过 least(upToSeq, 会话的 lastSeq) 的消息我都看不到了（只往前走），别人不受影响；聊天还在（也还在我的列表里），之后的新消息照常显示。
+        以前「删除聊天」过的，清空以后不再藏着。
         upToSeq 传客户端已经同步到的位置，点清空的同一瞬间刚到的新消息不会被一起清掉。同时读到那里（未读数清零，照常推 read.updated）。
         清空的位置变了就给我的所有设备推 conversation.cleared；和那些消息有关的动态删掉（推 activity.removed）。
       requestBody:
@@ -3221,6 +3222,30 @@ paths:
                   clearedSeq: { type: integer, format: int64 }
         "404": { description: 不是会话成员 }
         "409": { description: "cannot_clear：频道不能清空" }
+
+  /api/conversations/{conversationId}/remove:
+    parameters: [{ $ref: "#/components/parameters/ConversationId" }]
+    post:
+      tags: [messages]
+      summary: 删除聊天（只对自己，只有私聊和小群）：清空聊天记录，并从我的列表里拿掉
+      description: |
+        和清空一样清到 least(upToSeq, 会话的 lastSeq)、读到那里，再取消置顶、从我的 GET /api/chats 里拿掉（V52 list_hidden）。
+        小群里我还是成员，只是看不到它。之后有人发新消息（lastSeq 超过 clearedSeq），或者我再 POST /api/chats 找同样的人，聊天回到列表里，
+        以前的记录还是清空的。upToSeq 传客户端看到过的位置（没打开过就用列表里的 lastSeq），刚到的新消息不清，那样聊天会留在列表里。
+        给我的所有设备推 conversation.removed（清空的位置变了还有 conversation.cleared、read.updated）。别人不受影响。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upToSeq]
+              properties:
+                upToSeq: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "204": { description: 已删除（只对我） }
+        "404": { description: 不是会话成员 }
+        "409": { description: "cannot_remove：频道不能删除聊天" }
 
   /api/messages/{messageId}/forward:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]

@@ -78,6 +78,8 @@ android {
                 signingConfig signingConfigs.release
             }
             minifyEnabled true
+            // 通话的 WebRTC 原生库每种 CPU 十几 MB（ADR-0030）：正式版只带手机用的两种，模拟器用的 x86 只在开发版里
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -95,6 +97,8 @@ dependencies {
     implementation "com.google.firebase:firebase-messaging:26.0.2"
     implementation "com.google.android.gms:play-services-base:18.11.1"
     implementation "com.huawei.hms:push:6.12.0.300"
+    // 原生通话画面（ADR-0030）：LiveKit 的安卓 SDK，音视频走自己搭的 LiveKit（ADR-0022）。它是 Kotlin 写的，通话这块也用 Kotlin（AGP 9 自带 Kotlin 编译）
+    implementation "io.livekit:livekit-android:2.32.0"
     testImplementation "junit:junit:$junitVersion"
     // 单元测试在电脑上跑，安卓自带的 org.json 只是空壳
     testImplementation "org.json:json:20250517"

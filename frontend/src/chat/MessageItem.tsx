@@ -1,6 +1,7 @@
 import { useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
+import { usePresenceOf } from '../api/conversations'
 import { type Conversation, type Message, type ReplyPreview, type SystemEvent } from '../api/types'
 import { usePeople } from '../api/users'
 import { CallRecordCard } from '../calls/CallRecordCard'
@@ -23,6 +24,7 @@ import { StickerMessage } from './StickerMessage'
 import { stickerLabel } from './stickerText'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
+import { presenceDotClass } from './presence'
 import { ReactionTags } from './ReactionTags'
 import { EmojiText } from './EmojiImg'
 import { splitLinks } from './links'
@@ -71,6 +73,12 @@ interface BubbleProps {
   highlighted?: boolean
 }
 
+/** 别人头像右下角的在线小圆点（像 Teams）：绿是在线，黄是离开，灰是离线，跟着 presence.changed 实时变 */
+function PresenceDot({ userId }: { userId: string }) {
+  const status = usePresenceOf(userId)
+  return <span className={presenceDotClass(status)} aria-hidden="true" />
+}
+
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
@@ -82,15 +90,19 @@ export function Bubble(props: BubbleProps) {
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
       {!mine && (
         <div className="msg-avatar">
-          {!grouped &&
-            (onProfile ? (
-              // 键盘和读屏用旁边名字上的按钮，头像这个只给鼠标多一个点的地方
-              <button type="button" className="profile-link" tabIndex={-1} aria-hidden="true" onClick={onProfile}>
+          {!grouped && (
+            <span className="msg-avatar-box">
+              {onProfile ? (
+                // 键盘和读屏用旁边名字上的按钮，头像这个只给鼠标多一个点的地方
+                <button type="button" className="profile-link" tabIndex={-1} aria-hidden="true" onClick={onProfile}>
+                  <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />
+                </button>
+              ) : (
                 <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />
-              </button>
-            ) : (
-              <Avatar name={author} seed={authorId} size={36} src={authorAvatar} />
-            ))}
+              )}
+              <PresenceDot userId={authorId} />
+            </span>
+          )}
         </div>
       )}
       <div className="msg-main">

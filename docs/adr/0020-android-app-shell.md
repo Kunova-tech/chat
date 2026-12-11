@@ -12,6 +12,7 @@ mobile/ 是一个 Capacitor 外壳（先做安卓，iPhone 以后加），像桌
   照 `desktop/src/preload.ts` 的做法只暴露几件事：版本信息、深浅色、推送 token、清通知、打开时验证身份的设置、取分享进来的东西、来电事件。
   网页在浏览器和桌面版里拿到的 `native` 是 undefined，调用前先判断；旧外壳没有的方法都标成可选。
 - **原生画面只有几个**：打开时的锁屏、连不上服务器、必须更新、来电。其他界面都是网页，外壳不另起一套 UI。
+  （2026-12-11 起相册面板和通话画面也是原生画的，见 [ADR-0030](0030-android-native-gallery-and-call.md)。）
 - **两个版本**：正式版 `app.chat.mobile`（只开 https 的正式网站），开发版 `app.chat.mobile.dev`（能开局域网的 http Vite，两个能同时装）。
 - **只在自己的网站里跳**：`allowNavigation` 只有自己的域名，别的链接交给系统浏览器；聊天室的链接用 App Links（`/.well-known/assetlinks.json`）
   直接进 App，只认 `https://` 的自己域名，换成站内路径交给网页跳。

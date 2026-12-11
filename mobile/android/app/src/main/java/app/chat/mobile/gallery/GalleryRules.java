@@ -52,6 +52,15 @@ public final class GalleryRules {
         return (video ? "v" : "i") + mediaId;
     }
 
+    /** 原生面板里拍的、选的文件的 id：p 加序号（见 PickedFiles） */
+    public static String pickedId(int n) {
+        return "p" + n;
+    }
+
+    public static boolean isPickedId(String id) {
+        return id != null && id.matches("p[0-9]{1,9}");
+    }
+
     public static int pageSize(int asked) {
         return Math.max(1, Math.min(asked, MAX_PAGE));
     }

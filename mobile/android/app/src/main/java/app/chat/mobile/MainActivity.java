@@ -19,6 +19,9 @@ public class MainActivity extends BridgeActivity {
     /** 打开 App 时验证身份（网页「个人资料」里开关） */
     LockScreen lockScreen;
 
+    /** 系统相机、照片选择器、选文件（网页的 &lt;input type=file&gt; 和原生相册面板都用） */
+    CaptureChromeClient capture;
+
     /** 打开时、后台回来超过 4 小时时检查新版本 */
     private UpdateCheck updateCheck;
 
@@ -36,7 +39,8 @@ public class MainActivity extends BridgeActivity {
         controller.setAppearanceLightStatusBars(false);
         controller.setAppearanceLightNavigationBars(false);
         // 网页里的拍照、录像用系统相机，原图原视频留在相册（Capacitor 自带的做法在新安卓上开不了相机）
-        getBridge().getWebView().setWebChromeClient(new CaptureChromeClient(getBridge()));
+        capture = new CaptureChromeClient(getBridge());
+        getBridge().getWebView().setWebChromeClient(capture);
         // 返回键：要在锁屏、必须更新之前登记（后登记的先处理，它们盖着时由它们处理）
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -53,6 +57,13 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         lockScreen.onStart();
+        if (lockScreen.isLocked()) {
+            // 相册面板是单独的窗口，会盖在锁屏上面：先收起来
+            ChatShellPlugin plugin = shell();
+            if (plugin != null) {
+                plugin.closeGallerySheet();
+            }
+        }
         updateCheck.onStart();
     }
 
