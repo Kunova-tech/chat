@@ -85,6 +85,7 @@ public class CaptureRequestTest {
 
     @Test
     public void videosStopBeforeTheUploadLimit() {
-        assertTrue(CaptureRequest.VIDEO_SIZE_LIMIT < 100L * 1024 * 1024);
+        assertTrue(CaptureRequest.VIDEO_SIZE_LIMIT < 2L * 1024 * 1024 * 1024);
+        assertTrue(CaptureRequest.VIDEO_SIZE_LIMIT > 1024L * 1024 * 1024);
     }
 }

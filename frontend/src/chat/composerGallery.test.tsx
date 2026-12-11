@@ -239,6 +239,36 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
   })
 
+  it('0.6.0 shell: big items go up from the shell instead of being read into the page (up to 2 GB)', async () => {
+    const { bridge, emit } = nativeSheet()
+    const uploadFile = vi.fn(() => new Promise(() => {}))
+    Object.assign(bridge, {
+      getInfo: async () => ({ version: '0.6.0', versionCode: 600, platform: 'android' as const, pushProvider: 'none' as const,
+        dev: false, nativeCamera: true, gallery: true, gallerySheet: true, nativeUpload: true }),
+      uploadFile,
+      cancelUpload: vi.fn(async () => {}),
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: '0b6f3f5e-8f0a-4c1e-9d55-2f3c1a7b9e10', size: 1, received: 0 }), { status: 201 })))
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({
+      maxFileBytes: 2 * 1024 * 1024 * 1024, maxVideoBytes: 2 * 1024 * 1024 * 1024,
+    }))
+    const big = { ...video, size: 1500 * 1024 * 1024 }
+    emit({ action: 'send', items: [big, photo(1)] })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    // 大视频不读进网页，只读了小照片
+    expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'v9' }))
+    expect(bridge.readGalleryFile).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
+    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    expect(drafts.map((d) => [d.name, d.size])).toEqual([['VID_9.mp4', 1500 * 1024 * 1024], ['IMG_1.jpg', 3]])
+    await waitFor(() => expect(uploadFile).toHaveBeenCalledWith({
+      source: 'gallery', id: 'v9', uploadId: '0b6f3f5e-8f0a-4c1e-9d55-2f3c1a7b9e10', size: 1500 * 1024 * 1024,
+    }))
+    vi.unstubAllGlobals()
+  })
+
   it('reads what was picked in the sheet, closes it and puts the files in the composer', async () => {
     const { bridge, emit } = nativeSheet()
     setup()

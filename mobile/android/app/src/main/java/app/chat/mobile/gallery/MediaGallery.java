@@ -148,16 +148,7 @@ public final class MediaGallery {
 
     /** 读原文件的一段，返回 base64；读到头是空串 */
     public static String read(Context context, String id, long offset, int length) throws IOException {
-        Uri source;
-        if (GalleryRules.isPickedId(id)) {
-            // 原生面板里拍的、选的文件（PickedFiles）
-            source = PickedFiles.get(id);
-            if (source == null) {
-                throw new IOException("unknown id");
-            }
-        } else {
-            source = uri(parse(id));
-        }
+        Uri source = sourceOf(id);
         int size = GalleryRules.chunkSize(length);
         try (
             ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(source, "r");
@@ -178,6 +169,52 @@ public final class MediaGallery {
         } catch (NullPointerException | SecurityException | IllegalArgumentException e) {
             throw new IOException("cannot open");
         }
+    }
+
+    /** 相册一项（或原生面板里拍的、选的文件）的地址；id 不认识抛 IOException */
+    public static Uri sourceOf(String id) throws IOException {
+        if (GalleryRules.isPickedId(id)) {
+            // 原生面板里拍的、选的文件（PickedFiles）
+            Uri source = PickedFiles.get(id);
+            if (source == null) {
+                throw new IOException("unknown id");
+            }
+            return source;
+        }
+        return uri(parse(id));
+    }
+
+    /**
+     * 从 offset 开始读相册一项（外壳自己上传时用，见 upload/ShellUpload）。
+     * 关掉返回的流时文件描述符一起关
+     */
+    public static java.io.InputStream open(Context context, String id, long offset) throws IOException {
+        Uri source = sourceOf(id);
+        ParcelFileDescriptor pfd;
+        try {
+            pfd = context.getContentResolver().openFileDescriptor(source, "r");
+        } catch (SecurityException | IllegalArgumentException e) {
+            throw new IOException("cannot open");
+        }
+        if (pfd == null) {
+            throw new IOException("cannot open");
+        }
+        FileInputStream in = new ParcelFileDescriptor.AutoCloseInputStream(pfd);
+        try {
+            in.getChannel().position(Math.max(0, offset));
+        } catch (IOException e) {
+            // 有的提供方给的是管道（云盘里的文件），跳不过去：从头读掉前面的
+            byte[] skip = new byte[64 * 1024];
+            long left = offset;
+            while (left > 0) {
+                int n = in.read(skip, 0, (int) Math.min(skip.length, left));
+                if (n < 0) {
+                    break;
+                }
+                left -= n;
+            }
+        }
+        return in;
     }
 
     private static GalleryRules.Parsed parse(String id) throws IOException {

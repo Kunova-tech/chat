@@ -22,6 +22,7 @@ import { CameraDialog } from './CameraDialog'
 import { GalleryPanel } from './GalleryPanel'
 import { hasGallery } from '../native/gallery'
 import { hasGallerySheet, openGallerySheet } from '../native/gallerySheet'
+import type { ShellFile } from '../native/shellUpload'
 import { EventDialog } from '../calendar/EventDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
@@ -334,7 +335,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
 
   /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里。加上了返回 true */
-  const attach = (list: Iterable<File>, pos = caret) => {
+  const attach = (list: Iterable<File | ShellFile>, pos = caret) => {
     const picked = [...list]
     setSavedInGallery(false)
     // 编辑消息时不能加附件（按钮都收起来了）；桌面版框好的截图这时候来了，先放进附件，编辑完排在最后
@@ -597,7 +598,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       lang: i18n.language,
       onPicked: (picked, tooLarge) => {
         if (picked.length > 0 && attachRef.current(picked)) sendWhenUploaded.current = c.id
-        if (tooLarge) setFileNotice('too_large_gallery')
+        if (tooLarge !== null) setFileNotice(tooLarge >= MAX_FILE_BYTES ? 'too_large' : 'too_large_gallery')
       },
     }).then((shown) => {
       if (!shown) setGalleryOpen(true)

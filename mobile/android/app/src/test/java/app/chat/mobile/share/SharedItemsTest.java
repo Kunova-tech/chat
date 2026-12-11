@@ -55,6 +55,20 @@ public class SharedItemsTest {
         assertEquals(25 * mb, SharedItems.maxBytesFor(null));
     }
 
+    /** 新网页让外壳自己上传：给 2 GB，什么类型都一样；网页给得再大也只到 2 GB */
+    @Test
+    public void theNewPageRaisesTheLimitToTwoGigabytes() {
+        long gb = 1024L * 1024 * 1024;
+        SharedItems.Candidate video = new SharedItems.Candidate("content://x/v", "KH总结1.0.mp4", "video/mp4", 2 * gb);
+        SharedItems.Candidate zip = new SharedItems.Candidate("content://x/z", "big.zip", "application/zip", gb);
+        SharedItems.Candidate huge = new SharedItems.Candidate("content://x/h", "huge.bin", null, 2 * gb + 1);
+        SharedItems.Plan plan = SharedItems.plan(null, List.of(video, zip, huge), 2 * gb);
+        assertEquals(2, plan.files.size());
+        assertEquals(List.of("huge.bin"), plan.tooLarge);
+        assertEquals(2 * gb, SharedItems.limitFor(null, 10 * gb));
+        assertEquals(25L * 1024 * 1024, SharedItems.limitFor(null, 0));
+    }
+
     @Test
     public void atMostTenFilesTheRestAreCounted() {
         List<SharedItems.Candidate> many = new ArrayList<>();

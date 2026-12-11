@@ -1216,8 +1216,8 @@ export const zh = {
     search: '搜索聊天和频道',
     noMatch: '没有名字对得上的聊天或频道。',
     // 英文要分单复数，中文两个一样
-    tooLarge_one: '有 {{count}} 个文件超过 25 MB（视频超过 100 MB），没有带上。',
-    tooLarge_other: '有 {{count}} 个文件超过 25 MB（视频超过 100 MB），没有带上。',
+    tooLarge_one: '有 {{count}} 个文件太大，没有带上（最大 2 GB；旧版 App 是 25 MB，视频 100 MB）。',
+    tooLarge_other: '有 {{count}} 个文件太大，没有带上（最大 2 GB；旧版 App 是 25 MB，视频 100 MB）。',
     failed_one: '有 {{count}} 个文件读不出来，没有带上：{{names}}。从原来的 App 再分享一次试试。',
     failed_other: '有 {{count}} 个文件读不出来，没有带上：{{names}}。从原来的 App 再分享一次试试。',
     ignored_one: '一条消息最多带 10 个文件，多出来的 {{count}} 个没有带上。',

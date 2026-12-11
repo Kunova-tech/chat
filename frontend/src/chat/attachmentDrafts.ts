@@ -3,6 +3,7 @@ import { ApiError } from '../api/client'
 import { MAX_FILE_BYTES, MAX_FILES, uploadFile } from '../api/files'
 import type { Attachment } from '../api/types'
 import { uuid } from '../lib/uuid'
+import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
 import { clearAll, loadFor, saveConversation, type StoredDraft } from './attachmentDraftStore'
 
 /**
@@ -41,7 +42,8 @@ export const useAttachmentDrafts = create<State>()((set) => ({
   set: (conversationId, list) => set((s) => ({ byConversation: { ...s.byConversation, [conversationId]: list } })),
 }))
 
-const files = new Map<string, File>()
+/** 草稿的文件：网页里的 File，或者还在安卓外壳那边、由外壳自己上传的大文件（ShellFile） */
+const files = new Map<string, File | ShellFile>()
 const uploads = new Map<string, AbortController>()
 /** 什么时候传好的：刷新后恢复时，太久以前传的服务器可能已经删了，要重传 */
 const uploadedAt = new Map<string, number>()
@@ -49,6 +51,8 @@ const drafts = (conversationId: string) => useAttachmentDrafts.getState().byConv
 
 /** 服务器 24 小时后删掉没发出去的上传；留点余量，超过 20 小时的恢复时重传 */
 export const REUPLOAD_AFTER_MS = 20 * 60 * 60_000
+/** 比这大的文件不存到本机（浏览器要把整个文件再复制一份进 IndexedDB）：刷新后要重新选 */
+export const PERSIST_MAX_BYTES = 100 * 1024 * 1024
 
 /** 当前登录的人：知道是谁以后才存到本机（restoreAttachmentDrafts 设） */
 let owner: string | null = null
@@ -60,7 +64,8 @@ function persist(conversationId: string) {
   const list = drafts(conversationId)
     .map((d, order): StoredDraft | null => {
       const file = files.get(d.key)
-      if (!file) return null
+      // 外壳那边的文件、太大的文件不存到本机（存进浏览器要再复制一份）：刷新后就没了，和以前一样
+      if (!(file instanceof File) || file.size > PERSIST_MAX_BYTES) return null
       return {
         key: d.key, owner: owner!, conversationId, order, name: d.name, type: d.type, file,
         attachment: d.status === 'done' ? d.attachment : undefined,
@@ -137,7 +142,7 @@ function dropAll() {
  * 加文件，默认加在最后；at 是插在第几个草稿前面（输入框里图片插在光标处时用）。
  * 返回没加进去的原因（太大、太多），全都加进去了返回 null
  */
-export function addFiles(conversationId: string, picked: Iterable<File>, at?: number): 'too_large' | 'too_many' | null {
+export function addFiles(conversationId: string, picked: Iterable<File | ShellFile>, at?: number): 'too_large' | 'too_many' | null {
   let problem: 'too_large' | 'too_many' | null = null
   const list = [...drafts(conversationId)]
   let insertAt = at === undefined ? list.length : Math.max(0, Math.min(at, list.length))
@@ -155,7 +160,7 @@ export function addFiles(conversationId: string, picked: Iterable<File>, at?: nu
       name: file.name || 'file',
       size: file.size,
       type: file.type,
-      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+      previewUrl: file instanceof File && file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
       status: 'uploading',
       progress: 0,
     }
@@ -175,7 +180,11 @@ function start(conversationId: string, key: string) {
   uploads.set(key, controller)
   const { update } = useAttachmentDrafts.getState()
   update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined })
-  uploadFile(conversationId, file, (progress) => update(conversationId, key, { progress }), controller.signal)
+  const onProgress = (progress: number) => update(conversationId, key, { progress })
+  const sending = isShellFile(file)
+    ? uploadShellFile(conversationId, file, onProgress, controller.signal)
+    : uploadFile(conversationId, file, onProgress, controller.signal)
+  sending
     .then((attachment) => {
       // 编辑过换了新文件：旧文件的上传结果不要了
       if (controller.signal.aborted) return
@@ -198,7 +207,8 @@ export function retryUpload(conversationId: string, key: string) {
 
 /** 草稿对应的本地文件（编辑图片时要用原文件）。已经发出去或移除了返回 undefined */
 export function draftFile(key: string): File | undefined {
-  return files.get(key)
+  const file = files.get(key)
+  return file instanceof File ? file : undefined
 }
 
 /**
