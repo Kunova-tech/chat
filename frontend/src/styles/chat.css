@@ -646,9 +646,19 @@
   display: grid;
 }
 
+/*
+ * 头像不按文字行排：按行排时按钮比头像高出 7px（行高 24px），圆点跟着按钮底边，掉到头像下面去
+ */
+.msg-avatar-box .avatar {
+  display: grid;
+}
+
+/* 圆点的中心落在头像圆边上（右下 45° 那一点），像 Teams 一样压着头像 */
 .msg-avatar-box .presence-dot {
-  right: -2px;
-  bottom: -2px;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
   border-color: var(--deep);
 }
 
