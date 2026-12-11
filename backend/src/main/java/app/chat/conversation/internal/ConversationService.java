@@ -152,8 +152,8 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 其他人读到哪（私聊、小群、频道、话题）：列出现在的成员里账号在职、开着已读回执的人，「已读 n/m」的 m 只算这些人。
-     * 关了已读回执的人不列出来（不显示他们）。我自己关了回执也看不到别人的：返回空列表。
+     * 其他人读到哪（私聊、小群、频道、话题）：列出现在的成员里账号在职的每个人，「已读 n/m」的 m 算上所有人。
+     * 关了已读回执的人也列出来（hidden，不给读到哪，客户端当没读）。我自己关了回执也看不到别人的：返回空列表。
      */
     ConversationDtos.ReadsResponse reads(UUID conversationId, UUID userId) {
         requireMember(conversationId, userId);
@@ -162,10 +162,13 @@ class ConversationService implements ChannelPosting {
         }
         var reads = conversations.memberReads(conversationId);
         reads.remove(userId);
-        var sharing = users.sharingReadReceipts(users.activeAmong(reads.keySet()));
+        var active = users.activeAmong(reads.keySet());
+        var sharing = users.sharingReadReceipts(active);
         return new ConversationDtos.ReadsResponse(reads.entrySet().stream()
-            .filter(e -> sharing.contains(e.getKey()))
-            .map(e -> new ConversationDtos.ReadEntry(e.getKey(), e.getValue()))
+            .filter(e -> active.contains(e.getKey()))
+            .map(e -> sharing.contains(e.getKey())
+                ? new ConversationDtos.ReadEntry(e.getKey(), e.getValue(), false)
+                : new ConversationDtos.ReadEntry(e.getKey(), 0, true))
             .toList());
     }
 

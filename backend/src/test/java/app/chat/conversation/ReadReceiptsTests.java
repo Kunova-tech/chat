@@ -37,12 +37,28 @@ class ReadReceiptsTests extends IntegrationTest {
         assertThat(res.status()).as(res.body()).isEqualTo(200);
     }
 
-    /** 名单里的人（关了回执的不在里面） */
+    /** 看得到读到哪的人（关了回执的不算） */
     private static List<String> readers(ApiClient client, String conversation) {
+        return reads(client, conversation, false);
+    }
+
+    /** 关了回执、只算进人数的人 */
+    private static List<String> hidden(ApiClient client, String conversation) {
+        return reads(client, conversation, true);
+    }
+
+    private static List<String> reads(ApiClient client, String conversation, boolean hidden) {
         var res = client.get("/api/conversations/" + conversation + "/reads");
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         var ids = new ArrayList<String>();
-        res.json().path("reads").forEach(r -> ids.add(r.path("userId").asString()));
+        res.json().path("reads").forEach(r -> {
+            if (r.path("hidden").asBoolean() == hidden) {
+                ids.add(r.path("userId").asString());
+                if (hidden) {
+                    assertThat(r.path("lastReadSeq").asLong()).isZero();
+                }
+            }
+        });
         return ids;
     }
 
@@ -159,10 +175,12 @@ class ReadReceiptsTests extends IntegrationTest {
         }
         assertThat(readers(a, topic)).contains(idOf(b), idOf(c));
 
-        // 关了回执的人在频道里一样看不到、也不被看到读到哪，也不出现在名单和人数里
+        // 关了回执的人在频道里一样看不到、也不被看到读到哪，但还算在人数里（「已读 n/m」的 m）
         share(c, false);
         assertThat(readers(a, channel)).contains(idOf(b)).doesNotContain(idOf(c));
+        assertThat(hidden(a, channel)).containsExactly(idOf(c));
         assertThat(readers(c, channel)).isEmpty();
+        assertThat(hidden(c, channel)).isEmpty();
     }
 
     @Test

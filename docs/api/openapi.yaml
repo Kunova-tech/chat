@@ -3201,8 +3201,8 @@ paths:
       tags: [messages]
       summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
-        列出除我以外、现在的成员里账号在职、开着「发送已读回执」的人（「已读 n/m」的 m 就是条数）。
-        关了回执的人不列出来，也不算进人数（私聊里对方关了就是空列表，不画回执）。
+        列出除我以外、现在的成员里账号在职的每个人（「已读 n/m」的 m 就是条数）。
+        关了「发送已读回执」的人也列出来，但 hidden 为 true、lastReadSeq 一律 0（看不到他读到哪，客户端当没读；私聊里不画回执）。
         我自己关了回执也看不到别人的：返回空列表。不是成员 404。
       responses:
         "200":
@@ -3217,10 +3217,11 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [userId, lastReadSeq]
+                      required: [userId, lastReadSeq, hidden]
                       properties:
                         userId: { type: string, format: uuid }
                         lastReadSeq: { type: integer, format: int64 }
+                        hidden: { type: boolean, description: 这个人关了已读回执，只算进人数 }
         "404": { description: 不是会话成员 }
 
   /api/conversations/{conversationId}/unread:
