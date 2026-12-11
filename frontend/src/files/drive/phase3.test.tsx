@@ -118,6 +118,8 @@ describe('team files', () => {
     expect(await within(nav).findByRole('link', { name: /官网改版/ })).toHaveAttribute('href', '/files/team/t1')
     expect(await screen.findByRole('link', { name: /设计/ })).toHaveAttribute('href', '/files/channel/c1')
     expect(screen.getByRole('img', { name: '团队空间用了 1 GB，一共 20 GB' })).toBeInTheDocument()
+    // 地址里的 teamId 不能让外框当成在「团队」里：不出团队列表（线上出过，团队列表和文件左栏挤在一起）
+    expect(screen.queryByRole('complementary', { name: '团队' })).not.toBeInTheDocument()
   })
 
   it('showsWhoAddedEachChannelFile', async () => {
