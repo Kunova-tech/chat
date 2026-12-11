@@ -640,6 +640,18 @@
   flex: none;
 }
 
+/* 头像和右下角的在线小圆点（圆点样式在 .presence-dot），圆点的边框颜色跟消息区底色 */
+.msg-avatar-box {
+  position: relative;
+  display: grid;
+}
+
+.msg-avatar-box .presence-dot {
+  right: -2px;
+  bottom: -2px;
+  border-color: var(--deep);
+}
+
 .msg-main {
   min-width: 0;
   max-width: min(640px, 82%);
