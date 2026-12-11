@@ -82,5 +82,6 @@ jobs:
           trap 'rm -rf "\$DOCKER_CONFIG"' EXIT
           printf '%s' '$GHCR_TOKEN' | docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null
           docker compose pull
-          docker compose up -d
+          # 不停机换版本：新的后端、网页服务起来并通过检查了再停旧的（docs/runbook.md「部署怎么做到不停机」）
+          bash rollout.sh
           EOF

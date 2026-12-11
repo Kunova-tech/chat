@@ -20,8 +20,20 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		# ? 表示后端没给时才加：文件下载接口自己带了更严的 sandbox CSP，不能被这里覆盖。
 		# media-src 的 blob:：语音消息下载下来包成 blob 再放（下载接口一律回 octet-stream，有的浏览器不肯直接放）
-		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		# worker-src 的 blob:：实时连接的心跳在后台线程里发（stompjs 用 blob: 地址开 Worker），后台标签页的定时器不会被浏览器放慢
+		?Content-Security-Policy "default-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 		-Server
+	}
+
+	# 给前面的 Traefik 看这个网页服务还要不要送请求（compose.traefik.yml 的健康检查）。
+	# 部署时（deploy/rollout.sh）停旧容器之前在里面建 /tmp/draining，这里就回 503，Traefik 不再往它送请求，再停就不会卡住
+	handle /healthz {
+		@draining file {
+			root /tmp
+			try_files /draining
+		}
+		respond @draining 503
+		respond 200
 	}
 
 	@backend path /api/* /ws /ws/* /actuator/health
@@ -30,6 +42,10 @@
 			# 用户那边一定是 HTTPS（Caddy 自己终止 TLS，或者 Traefik 只在 443 上转过来）。
 			# Traefik 给 WebSocket 请求写的是 wss，Tomcat 只认 https，不固定的话 /ws 会被同源检查拒绝（403）。
 			header_up X-Forwarded-Proto https
+			# 部署时新旧两个后端同时在（deploy/rollout.sh）：连不上其中一个（还没起来、正在停）就再试，最多 15 秒，不直接回 502。
+			# 只有连接没建立时才重试，请求已经送到后端的不会重发
+			lb_try_duration 15s
+			lb_try_interval 250ms
 		}
 	}
 

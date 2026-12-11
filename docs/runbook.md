@@ -314,11 +314,36 @@ V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复
 - 合并到 main → GitHub Actions 自动部署 staging。
 - 在 staging 验收后打标签：`git tag v0.2.0 && git push origin v0.2.0` → 自动部署正式环境。
 
+## 部署怎么做到不停机
+
+部署流程拉好镜像后跑 `deploy/rollout.sh`（以前是 `docker compose up -d`，后端和网页服务同时停掉重建，后端要七八秒才起来，这期间网站打不开、所有人的实时连接都断）。
+脚本对后端和网页服务各做一遍：
+
+1. 旧容器照常服务，旁边再起一个新版本的（`docker compose up -d --no-recreate --scale <服务>=2`）。
+2. 等新的准备好：后端问它自己的 `/actuator/health`（从网页服务的容器里用 wget 问，后端镜像里没有 wget、curl），网页服务看它能不能回 HTTP。最多等 3 分钟。
+3. 准备好了再停旧的（后端优雅关闭，先把手上的请求处理完，最多 40 秒）。网页服务停旧的之前：先等 5 秒让 Traefik 发现新容器，
+   再在旧容器里建 `/tmp/draining`，它的 `/healthz` 就回 503，Traefik 的健康检查（每 2 秒，`compose.traefik.yml` 的标签）不再往它送请求，6 秒后再停。
+   不这样做的话，刚停下那一两秒里 Traefik 还会把请求送到停掉的容器，用户那边卡 10 秒。
+4. 新的起不来：删掉新的，旧的接着服务，脚本失败退出（Actions 里的 Deploy 变红，网站不受影响）。看脚本打出来的新容器日志找原因。
+
+新旧同时跑的时候，Caddy 转给后端的请求连不上其中一个就换一个再试（Caddyfile 的 `lb_try_duration`），不回 502。
+旧后端停下时连在它上面的实时连接会断一次，网页两秒左右自己连到新后端、补拉漏掉的消息；新旧同时跑的那几十秒里有的实时推送会晚到（推送在各自的后端里发），补拉后就齐了。
+
+要遵守的：
+
+- **数据库改动要和上一个版本兼容**：新后端先跑 Flyway 迁移，旧后端还要在新表结构上跑几十秒。加表、加列（带默认值或可空）没问题；
+  删列、改列名、改类型要分两次上线：先上一版不再用它的代码，下一次再改表。
+- 定时任务新旧同时跑不出事：日历提醒按 `FOR UPDATE SKIP LOCKED` 领，不会重复发；别的任务重复跑一次结果一样。
+- 改 `compose.traefik.yml` 里网页服务的标签要小心：新旧容器标签不一样时 Traefik 认为配置冲突，整个网站回 404。
+  脚本看到标签变了会在新容器好了后马上停旧的，那一次网站会有一两秒打不开。
+- 单独一台机器、Caddy 自己占 80/443 时，网页服务不能两个同时跑（端口冲突），脚本会直接换掉它，网页那几秒打不开；后端照样不停机。
+- 手动换版本（回滚、改了 `.env`）也可以在 `deploy/` 里跑 `bash rollout.sh`。只改了数据库、Redis、LiveKit 的配置照旧 `docker compose up -d`。
+
 ## 回滚
 
 重新部署上一个版本：在 Actions 里重跑那个版本的 Deploy；或在 VPS 上
 `cd /opt/chat && git fetch -q origin <提交号或 tag 标签名> && git checkout -q --detach FETCH_HEAD`，把 `deploy/.env` 的 `APP_TAG` 改成对应的
-`main-<提交号>` 或 `vX.Y.Z`，再在 `deploy/` 里 `docker compose up -d`（compose 文件和镜像要是同一个版本）。
+`main-<提交号>` 或 `vX.Y.Z`，再在 `deploy/` 里 `docker compose pull && bash rollout.sh`（compose 文件和镜像要是同一个版本；不停机，见上一节）。
 只能回到有 `deploy/compose.traefik.yml` 的版本（2026-12-04 这次改动之后的）：更早的版本的部署脚本写死了 `-f compose.prod.yml`，
 和 Traefik 共用一台时网站会起不来。
 注意：Flyway 只往前走，回滚代码前确认新版本没有不兼容的表结构改动。

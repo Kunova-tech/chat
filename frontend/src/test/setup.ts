@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { afterEach, beforeAll } from 'vitest'
 import '../i18n'
 
 // findBy / waitFor 默认只等 1 秒：电脑忙（同时跑别的、CI 机器慢）时页面来不及画完就算失败。
@@ -24,4 +24,10 @@ afterEach(async () => {
   localStorage.removeItem('chat.railCollapsed')
   const { resetRailForTests } = await import('../app/railCollapse')
   resetRailForTests()
+})
+
+// 问「你是谁」连不上时会隔几秒再试几次（上线时后端重启那几秒）：测试里不等，马上再试
+beforeAll(async () => {
+  const { meRetry } = await import('../api/account')
+  meRetry.delays = [0, 0, 0, 0]
 })

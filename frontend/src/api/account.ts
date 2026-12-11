@@ -13,13 +13,24 @@ export const meKey = ['me'] as const
 /** 等服务器回答「你是谁」最多等这么久；服务器卡住时不要让页面一直转圈 */
 const ME_TIMEOUT_MS = 15_000
 
-/** 当前用户。没登录时 data 是 null，不算错误；服务器出错或没回答时是 error，页面显示「连不上服务器」 */
+/**
+ * 问「你是谁」连不上（网络断了、502 之类）时隔多久再试，一共再试几次。上线时后端要重启几秒，
+ * 新网页正好在这时候刷新的话，第一次会失败；多试几次（加起来十来秒）就等到后端起来了，不用看「连不上服务器」。
+ * 测试里改短
+ */
+export const meRetry = { delays: [1000, 2000, 4000, 4000] }
+
+/** 值得再试的错误：连不上、服务器 5xx。401、403、429 这些是服务器好好回答了的，再试也一样 */
+const transient = (e: unknown) =>
+  !(e instanceof ApiError) || (e.status === 0 && e.code !== 'timeout') || e.status >= 500
+
+/** 当前用户。没登录时 data 是 null，不算错误；服务器出错或没回答时（再试几次还不行）是 error，页面显示「连不上服务器」 */
 export function useMe() {
   return useQuery({
     queryKey: meKey,
     queryFn: async () => {
+      const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ME_TIMEOUT_MS) : undefined
       try {
-        const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ME_TIMEOUT_MS) : undefined
         const me = await api<Me>('/api/me', { signal })
         // 本机存的草稿只给存它的那个人
         keepTextDraftsFor(me.id)
@@ -29,11 +40,14 @@ export function useMe() {
         return me
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
+        // 等了 15 秒都没回答：服务器卡住了，再等几轮只会让人对着转圈更久，直接显示「连不上服务器」（那一页自己会接着试）
+        if (signal?.aborted) throw new ApiError(0, 'timeout')
         throw e
       }
     },
     staleTime: 60_000,
-    retry: false,
+    retry: (count, e) => count < meRetry.delays.length && transient(e),
+    retryDelay: (count) => meRetry.delays[Math.min(count, meRetry.delays.length - 1)],
   })
 }
 

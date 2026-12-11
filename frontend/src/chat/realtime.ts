@@ -1,5 +1,5 @@
 // WebSocket 连接（STOMP）。只收推送，写操作都走 HTTP。见 docs/events.md
-import { Client } from '@stomp/stompjs'
+import { Client, TickerStrategy } from '@stomp/stompjs'
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { meKey } from '../api/account'
@@ -57,6 +57,61 @@ function sendAway() {
   reported = away
 }
 
+/** 服务器每隔这么久发一次心跳（两边约好的），连着的话最多隔这么久总能收到点东西 */
+const HEARTBEAT_MS = 10_000
+/** 切到后台超过这么久再回来才检查连接（短暂切走不折腾） */
+export const RESUME_CHECK_AFTER_MS = 15_000
+/** 回到前台后等这么一会儿：连接还活着的话，后台期间攒下的心跳这时候会到 */
+export const RESUME_GRACE_MS = 1_000
+
+/** 最后一次收到服务器的东西（心跳、事件）是什么时候 */
+let lastHeard = 0
+let hiddenAt: number | null = null
+let resumeTimer = 0
+/** 这次断开是我们自己为了重连断的：不显示「连接断开」，显示连接中 */
+let quietClose = false
+
+/**
+ * 能不能在后台线程发心跳：stompjs 用 blob: 地址开 Worker，网站的安全设置（CSP 的 worker-src）要允许，老浏览器可能没有 Worker。
+ * 安全设置不让时 Chrome 不报错、只是 Worker 悄悄起不来，所以要等它真的回一句话才算能用；
+ * 没确认之前用普通定时器，免得心跳整个发不出去。页面一加载就开始试（几十毫秒），通常连接建立前就有结果
+ */
+let workerOk = false
+let workerProbe: Promise<void> | null = null
+function probeWorker(): Promise<void> {
+  workerProbe ??= new Promise<boolean>((resolve) => {
+    if (typeof Worker === 'undefined' || typeof URL.createObjectURL !== 'function') return resolve(false)
+    try {
+      const url = URL.createObjectURL(new Blob(['self.postMessage(1)'], { type: 'text/javascript' }))
+      const worker = new Worker(url)
+      const done = (ok: boolean) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        URL.revokeObjectURL(url)
+        resolve(ok)
+      }
+      const timer = window.setTimeout(() => done(false), 3000)
+      worker.onmessage = () => done(true)
+      worker.onerror = () => done(false)
+    } catch {
+      resolve(false)
+    }
+  }).then((ok) => {
+    workerOk = ok
+    // 连接已经开了：下次重连起用后台线程
+    if (ok && client) client.heartbeatStrategy = TickerStrategy.Worker
+  })
+  return workerProbe
+}
+void probeWorker()
+
+/** 测试用：重新试一次能不能开 Worker */
+export function probeWorkerAgainForTests() {
+  workerOk = false
+  workerProbe = null
+  return probeWorker()
+}
+
 export function startRealtime(queryClient: QueryClient, meId: string) {
   stopRealtime()
   bindQueryClient(queryClient)
@@ -67,11 +122,22 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
   const stomp = new Client({
     brokerURL: `${scheme}://${location.host}/ws`,
     reconnectDelay: 2000,
-    heartbeatIncoming: 10_000,
-    heartbeatOutgoing: 10_000,
+    heartbeatIncoming: HEARTBEAT_MS,
+    heartbeatOutgoing: HEARTBEAT_MS,
+    // 标签页在后台放久了，浏览器会把页面里的定时器放慢到一分钟一次，心跳发不出去，服务器以为人走了就把连接关掉。
+    // 后台线程（Worker）里的定时器不会被这样放慢；开不了 Worker 时（老浏览器、安全设置不让）照旧用普通定时器
+    heartbeatStrategy: workerOk ? TickerStrategy.Worker : TickerStrategy.Interval,
+    // 发现连接死了（心跳没了、我们自己断开）时直接丢掉，不等关闭握手：手机上死掉的连接关不干净，会拖好久才开始重连
+    discardWebsocketOnCommFailure: true,
+    onHeartbeatReceived: () => {
+      lastHeard = Date.now()
+    },
     onConnect: () => {
+      lastHeard = Date.now()
+      quietClose = false
       checkedSinceConnect = false
       stomp.subscribe('/user/queue/events', (frame) => {
+        lastHeard = Date.now()
         handle(queryClient, meId, JSON.parse(frame.body) as RealtimeEvent)
       })
       useConnection.setState({ status: 'online' })
@@ -83,6 +149,12 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
       everConnected = true
     },
     onWebSocketClose: () => {
+      if (quietClose) {
+        // 我们自己断的，马上就重连：不报「连接断开」。连不上的话下一次断开就照常显示了
+        quietClose = false
+        useConnection.setState({ status: 'connecting' })
+        return
+      }
       useConnection.setState({ status: everConnected ? 'offline' : 'connecting' })
       // 连上过又断了：可能是被踢下线（停用、重设密码）。问一次还登录着没有，没有就回登录页。
       // 只在每次断开后问一次；网络断了、服务器停了就什么都不做，照旧显示「重新连接中」
@@ -96,14 +168,49 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
   stomp.activate()
   window.addEventListener('offline', onOffline)
   window.addEventListener('online', onOnline)
+  document.addEventListener('visibilitychange', onVisibility)
 }
 
 export function stopRealtime() {
   window.removeEventListener('offline', onOffline)
   window.removeEventListener('online', onOnline)
+  document.removeEventListener('visibilitychange', onVisibility)
+  window.clearTimeout(resumeTimer)
+  hiddenAt = null
+  quietClose = false
   void client?.deactivate()
   client = null
   bindQueryClient(null)
+}
+
+/**
+ * 手机锁屏、切到别的 App（或电脑上标签页放在后台很久）时，系统常常把连接掐掉，页面却要等心跳超时（十几二十秒）才发现，
+ * 这期间一直显示「连接断开」、收不到新消息。回到前台时自己检查：一会儿内没收到服务器的任何东西，就当连接死了，马上重连
+ */
+function onVisibility() {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now()
+    return
+  }
+  const awayFor = hiddenAt === null ? 0 : Date.now() - hiddenAt
+  hiddenAt = null
+  if (awayFor < RESUME_CHECK_AFTER_MS || !client) return
+  window.clearTimeout(resumeTimer)
+  resumeTimer = window.setTimeout(() => {
+    const c = client
+    if (!c) return
+    // 连着、而且最近一个心跳周期里听到过服务器：活着，不用管
+    if (c.connected && Date.now() - lastHeard <= HEARTBEAT_MS + RESUME_GRACE_MS) return
+    void reconnectNow(c)
+  }, RESUME_GRACE_MS)
+}
+
+/** 丢掉现在的连接马上重连（不等库里的重连间隔）；连上后照常补拉漏掉的消息 */
+async function reconnectNow(c: Client) {
+  quietClose = c.connected
+  useConnection.setState({ status: 'connecting' })
+  await c.deactivate({ force: true })
+  if (client === c) c.activate()
 }
 
 /**

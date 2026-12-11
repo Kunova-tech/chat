@@ -29,7 +29,7 @@ const fake = vi.hoisted(() => {
   }
   return { state, Client }
 })
-vi.mock('@stomp/stompjs', () => ({ Client: fake.Client }))
+vi.mock('@stomp/stompjs', () => ({ Client: fake.Client, TickerStrategy: { Interval: 'interval', Worker: 'worker' } }))
 
 const { handle, reportAway, startRealtime, stopRealtime } = await import('./realtime')
 
