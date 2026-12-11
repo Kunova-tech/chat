@@ -1,23 +1,18 @@
 // 上传和打开附件。上传用 XMLHttpRequest：fetch 拿不到上传进度
-import { ApiError, csrfToken, ensureCsrf } from './client'
+import { ApiError, csrfToken, ensureCsrf, post } from './client'
 import type { Attachment } from './types'
+import { finishUpload, sendInParts, SINGLE_REQUEST_MAX } from './uploads'
 
-/** 和后端一样：单个文件最大 25 MB，视频放宽到 100 MB（手机录的原视频）；一条消息最多 10 个 */
-export const MAX_FILE_BYTES = 25 * 1024 * 1024
-export const MAX_VIDEO_BYTES = 100 * 1024 * 1024
-export const MAX_FILES = 10
-
+/** 和后端一样：单个文件最大 2 GB，什么类型都一样（大文件分片传，见 uploads.ts）；一条消息最多 10 个 */
+export const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
+/** 不超过这么大的图片后端才做缩略图、在聊天里当图片显示（截图编辑后压到这以下） */
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024
 /**
- * 后端认得出文件头的视频（AttachmentService.sniffVideo）：mp4、mov、3gp（都是 ftyp 开头），webm、mkv（都是 EBML 开头）。
- * 只有这些放宽到 100 MB；avi、wmv 这类后端当普通文件，还是 25 MB，免得传完了才说太大
+ * 安卓 App 相册面板里选的最大多大：那边是经过桥一段段读进网页内存的，太大手机会撑不住。
+ * 更大的文件用曲别针选（系统的文件选择器，不经过内存）
  */
-export const BIG_VIDEO_TYPES = new Set([
-  'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/3gpp', 'video/3gpp2', 'video/x-m4v',
-])
-
-/** 这个文件最大能传多大：上面那几种视频 100 MB，别的 25 MB */
-export const maxBytesFor = (file: { type: string }) =>
-  BIG_VIDEO_TYPES.has(file.type.split(';')[0].trim().toLowerCase()) ? MAX_VIDEO_BYTES : MAX_FILE_BYTES
+export const MAX_GALLERY_BYTES = 100 * 1024 * 1024
+export const MAX_FILES = 10
 
 export const fileUrl = (id: string, download = false) => `/api/files/${id}${download ? '?download=true' : ''}`
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
@@ -36,8 +31,12 @@ export async function uploadFile(
   signal?: AbortSignal,
   voice?: VoiceMeta,
 ): Promise<Attachment> {
+  if (!voice && file.size > SINGLE_REQUEST_MAX) {
+    const id = await sendInParts(file, onProgress, signal)
+    return finishUpload(id, () => post<Attachment>(`/api/conversations/${conversationId}/attachments?uploadId=${id}`))
+  }
   await ensureCsrf()
-  const query = voice ? `?durationMs=${Math.round(voice.durationMs)}&waveform=${voice.waveform}` : ''
+  const query = voice ?`?durationMs=${Math.round(voice.durationMs)}&waveform=${voice.waveform}` : ''
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/conversations/${conversationId}/attachments${query}`)

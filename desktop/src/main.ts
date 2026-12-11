@@ -20,6 +20,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { autostartArgs, HIDDEN_FLAG, wantsAutostart, wantsBackground } from './autostart'
 import { createLockTracker } from './idle'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
@@ -69,7 +70,6 @@ const pkg = require('../package.json') as { chatAppUrl?: string }
 const APP_URL = resolveAppUrl(process.env.CHAT_APP_URL, pkg.chatAppUrl, app.isPackaged)
 // 每个会话现在挂在通知中心里的那条系统通知（notices.ts）
 const notices = new NoticeBook<Notification>()
-const HIDDEN_FLAG = '--hidden' // 开机自启时带上，启动后直接待在托盘
 const ASSETS = path.join(__dirname, '..', 'assets')
 const APP_ID = 'app.chat.desktop' // 和 package.json 的 build.appId 一样
 const UPDATE_EVERY_MS = 4 * 60 * 60 * 1000
@@ -90,6 +90,7 @@ const zh = () => app.getLocale().toLowerCase().startsWith('zh')
 const text = {
   open: () => (zh() ? '打开 Chat' : 'Open Chat'),
   autostart: () => (zh() ? '开机自动启动' : 'Start when Windows starts'),
+  background: () => (zh() ? '开机时在后台运行' : 'Start in the background'),
   restart: () => (zh() ? '重启并更新' : 'Restart to update'),
   quit: () => (zh() ? '退出' : 'Quit'),
   updated: () => (zh() ? '新版本已下载' : 'Update downloaded'),
@@ -340,6 +341,16 @@ function refreshTrayMenu() {
         refreshTrayMenu()
       },
     },
+    {
+      label: text.background(),
+      type: 'checkbox',
+      checked: startInBackground(),
+      enabled: app.isPackaged && autostartEnabled(),
+      click: (item) => {
+        setStartInBackground(item.checked)
+        refreshTrayMenu()
+      },
+    },
   ]
   if (updateReady) items.push({ label: text.restart(), click: () => autoUpdater.quitAndInstall(true, true) }) // 静默安装，装完自动打开
   items.push({ type: 'separator' }, { label: text.quit(), click: () => { quitting = true; app.quit() } })
@@ -359,25 +370,34 @@ function handleDeepLink(link: string | undefined) {
   if (target) void win.loadURL(target)
 }
 
-/** 用户想不想开机自启记在这里：写着 off 是用户关掉了，没有这个文件或者别的内容都算开着 */
+/** 用户想不想开机自启记在这里：写着 off 是用户关掉了，没有这个文件或者别的内容都算开着（autostart.ts） */
 const autostartFile = () => path.join(app.getPath('userData'), '.autostart-initialized')
+/** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）记在这里，写着 on 才是；默认打开窗口，像 Teams */
+const backgroundFile = () => path.join(app.getPath('userData'), '.autostart-background')
+
+function readSaved(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8')
+  } catch {
+    return null // 还没有这个文件
+  }
+}
+
+function startInBackground(): boolean {
+  return wantsBackground(readSaved(backgroundFile()))
+}
 
 /**
  * 只在安装版里（开发时不往系统里写启动项）：第一次运行默认开启开机自启。之后每次启动都对一下，用户想开着、
- * 但启动项没有指向现在这个 exe（换了安装位置、重装过，旧的启动项指向已经不存在的文件），就重新写一次。
- * Electron 只认路径一样的启动项，旧的看不见，所以不能靠读启动项来判断，要靠上面这个文件记住用户的选择。
+ * 但启动项没有指向现在这个 exe（换了安装位置、重装过，旧的启动项指向已经不存在的文件），或者参数不对，就重新写一次。
+ * Electron 只认路径和参数都一样的启动项，旧的看不见，所以不能靠读启动项来判断，要靠上面这个文件记住用户的选择。
+ * 0.2.0 以前的启动项都带 --hidden：升级后第一次运行这里会按新的默认（打开窗口）改写，同一个名字，不会多出一个
  */
 function syncAutostart() {
   if (!app.isPackaged) return
-  let wanted = true
-  try {
-    wanted = fs.readFileSync(autostartFile(), 'utf8').trim() !== 'off'
-  } catch {
-    // 第一次运行，还没有这个文件
-  }
-  if (wanted && !autostartEnabled()) {
+  if (wantsAutostart(readSaved(autostartFile())) && !autostartEnabled()) {
     setAutostart(true)
-    debug('autostart registered')
+    debug('autostart registered', startInBackground() ? 'background' : 'window')
   }
 }
 
@@ -395,18 +415,29 @@ function showTrayHintOnce() {
 }
 
 function autostartEnabled(): boolean {
-  return app.isPackaged && app.getLoginItemSettings({ args: [HIDDEN_FLAG] }).openAtLogin
+  return app.isPackaged && app.getLoginItemSettings({ args: autostartArgs(startInBackground()) }).openAtLogin
 }
 
 function setAutostart(enabled: boolean) {
   if (!app.isPackaged) return
   // 名字固定是 APP_ID：重新写的时候覆盖同一个启动项，不会多出一个
-  app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_FLAG], name: APP_ID })
+  app.setLoginItemSettings({ openAtLogin: enabled, args: autostartArgs(startInBackground()), name: APP_ID })
   try {
     fs.writeFileSync(autostartFile(), enabled ? 'on' : 'off')
   } catch {
     // 写不了就算了，下次启动按默认（开着）处理
   }
+}
+
+/** 换「开机时在后台运行」：记下来；开机自启开着的话，马上按新的参数重写启动项 */
+function setStartInBackground(background: boolean) {
+  if (!app.isPackaged) return
+  try {
+    fs.writeFileSync(backgroundFile(), background ? 'on' : 'off')
+  } catch {
+    return // 记不住就不改启动项，免得和下次启动时读到的不一样
+  }
+  if (wantsAutostart(readSaved(autostartFile()))) setAutostart(true)
 }
 
 /** 后台下载新版本，下次启动生效；下载好了托盘菜单多一项「重启并更新」 */
@@ -468,6 +499,12 @@ function registerIpc() {
     if (payload?.mention === true && win && !win.isFocused()) win.flashFrame(true)
   })
 
+  // 0.2.0 起：设置里「打开 Windows 通知设置」。地址写死，网页传不进别的地址
+  ipcMain.on('notify:settings', (event) => {
+    if (!isFromApp(event.senderFrame?.url)) return
+    void shell.openExternal('ms-settings:notifications').catch(() => undefined)
+  })
+
   // 这个会话看过了（哪台设备上看的都算）：把它在通知中心里的通知收掉
   ipcMain.on('notify:clear', (event, key: unknown) => {
     if (!isFromApp(event.senderFrame?.url) || !isNoticeKey(key)) return
@@ -506,6 +543,13 @@ function registerIpc() {
     setAutostart(enabled)
     refreshTrayMenu()
     return autostartEnabled()
+  })
+  ipcMain.handle('autostart:background:get', (event) => (isFromApp(event.senderFrame?.url) ? startInBackground() : false))
+  ipcMain.handle('autostart:background:set', (event, background: unknown) => {
+    if (!isFromApp(event.senderFrame?.url) || typeof background !== 'boolean') return startInBackground()
+    setStartInBackground(background)
+    refreshTrayMenu()
+    return startInBackground()
   })
   ipcMain.handle('app:info', (event) =>
     isFromApp(event.senderFrame?.url) ? { version: app.getVersion(), packaged: app.isPackaged } : null,

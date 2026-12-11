@@ -17,6 +17,34 @@ export async function copyImage(png: Blob): Promise<boolean> {
   }
 }
 
+/**
+ * 复制聊天里的一张图片（url 是原图地址）。剪贴板只认 PNG，jpeg、webp、gif 先画到画布上转成 PNG（动图只取第一帧）。
+ * 下载要时间，先把「还没拿到的图」交给 ClipboardItem：这样写剪贴板还算在这次点击里，浏览器不会因为等太久拒绝。
+ */
+export async function copyImageFrom(url: string): Promise<boolean> {
+  if (!canCopyImage()) return false
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': loadAsPng(url) })])
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function loadAsPng(url: string): Promise<Blob> {
+  const res = await fetch(url, { credentials: 'same-origin' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const blob = await res.blob()
+  if (blob.type === 'image/png') return blob
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'))
+}
+
 /** 让浏览器把文件存到下载文件夹 */
 export function downloadFile(file: File) {
   const url = URL.createObjectURL(file)

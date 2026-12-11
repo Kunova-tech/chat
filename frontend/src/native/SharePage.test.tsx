@@ -165,10 +165,10 @@ describe('分享进来', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
   })
 
-  it('有文件超过 25 MB：提示没带上', async () => {
+  it('有文件太大：提示没带上', async () => {
     fakeShell({ items: [{ kind: 'text', text: 'hi' }], tooLarge: ['big.mp4', 'huge.mov'] })
     renderAt('/share', handler)
-    expect(await screen.findByText(/2 files are over 25 MB/)).toBeInTheDocument()
+    expect(await screen.findByText(/2 files are too large/)).toBeInTheDocument()
   })
 
   it('文件读不出来（分享方没给权限）：说出来，不悄悄回到聊天', async () => {

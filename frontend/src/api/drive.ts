@@ -2,10 +2,12 @@
 // 版本历史、评论、收藏、频道更新提醒、管理员看空间（ADR-0029）
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, csrfToken, del, ensureCsrf, post, put } from './client'
+import { MAX_FILE_BYTES } from './files'
 import type { Attachment } from './types'
+import { finishUpload, sendInParts, SINGLE_REQUEST_MAX } from './uploads'
 
-/** 网盘里单个文件最大 100 MB（和后端一样） */
-export const DRIVE_MAX_FILE_BYTES = 100 * 1024 * 1024
+/** 网盘里单个文件最大 2 GB（和后端、聊天附件一样；大文件分片传） */
+export const DRIVE_MAX_FILE_BYTES = MAX_FILE_BYTES
 
 export type DriveRole = 'owner' | 'editor' | 'viewer'
 export type ShareRole = 'viewer' | 'editor'
@@ -357,6 +359,11 @@ export async function uploadToDrive(
     if (path) query.set('path', path)
   }
   const url = versionOf ? `/api/drive/items/${versionOf.id}/versions?${query}` : `/api/drive/files?${query}`
+  if (file.size > SINGLE_REQUEST_MAX) {
+    // 大文件分片传，传完带着 uploadId 调同一个接口
+    const id = await sendInParts(file, onProgress, signal)
+    return finishUpload(id, () => post<DriveItem>(`${url}${url.endsWith('?') ? '' : '&'}uploadId=${id}`))
+  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)

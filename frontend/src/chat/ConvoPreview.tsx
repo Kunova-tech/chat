@@ -22,7 +22,8 @@ export function ConvoPreview({ conversation: c, members, meId }: { conversation:
             ? t('chat.preview.meeting', { title: last.text })
             : t(`chat.preview.${last.kind}`)
   const who =
-    last.kind === 'system' || last.kind === 'call'
+    // 「我的笔记」里都是自己发的，不用每条都写「你：」
+    last.kind === 'system' || last.kind === 'call' || c.type === 'self'
       ? ''
       : last.senderId === meId
         ? t('chat.preview.me')

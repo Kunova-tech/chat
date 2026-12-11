@@ -22,6 +22,8 @@ export interface NativeInfo {
   gallerySheet?: boolean
   /** 通话画面由外壳原生画（openNativeCall，0.5.0 起）。没有这一项时网页自己连 LiveKit（calls/CallView） */
   nativeCall?: boolean
+  /** 外壳自己把相册、分享进来的大文件分片传到后端（uploadFile，0.6.0 起）。没有这一项时网页把文件读进内存再传，最多 100 MB */
+  nativeUpload?: boolean
 }
 
 /** 原生通话画面里的一个人（网页查好的名字、头像、部门） */
@@ -102,10 +104,11 @@ export interface ChatNativeBridge {
   /** 读完一个会话：清掉它在通知栏里的通知 */
   clearNotifications?(options: { conversationId: string }): Promise<void>
   /**
-   * 分享进来的东西：调 finishShare 之前每次取都是同一份。tooLarge 是超过 25 MB（视频 100 MB，新外壳起）没带上的文件名，
+   * 分享进来的东西：调 finishShare 之前每次取都是同一份。tooLarge 是超过上限没带上的文件名（maxBytes 是网页给的上限，
+   * 0.6.0 起的外壳才认；不给是 25 MB、视频 100 MB），
    * failed 是读不出来的（分享方没给权限之类），ignored 是超过 10 个没带上的个数
    */
-  takeSharedItems?(): Promise<{ items: SharedItem[]; tooLarge: string[]; failed?: string[]; ignored: number }>
+  takeSharedItems?(options?: { maxBytes?: number }): Promise<{ items: SharedItem[]; tooLarge: string[]; failed?: string[]; ignored: number }>
   /** 分享的东西已经放进输入框了：外壳删掉缓存。在这之前再取还是同一份（页面中途刷新也不丢） */
   finishShare?(): Promise<void>
   /** 读分享进来的文件的一段（最多 512 KB），读到头 base64 是空串 */
@@ -177,6 +180,14 @@ export interface ChatNativeBridge {
   gallerySheetProgress?(options: { fraction: number }): Promise<void>
   /** 读完了关面板；error 是读不出来，面板回到挑选、提示换一张 */
   gallerySheetDone?(options: { error?: 'read_failed' }): Promise<void>
+  /**
+   * 外壳自己把相册面板里选的（gallery）或分享进来的（share）一个文件分片传到 /api/uploads/{uploadId}（getInfo 的 nativeUpload）。
+   * 网页先开始上传拿到 uploadId，传完再拿它发到会话。进度经 upload 事件来；失败 reject，code 是后端的错误码或 aborted / network / read_failed
+   */
+  uploadFile?(options: { source: 'gallery' | 'share'; id: string; uploadId: string; size: number }): Promise<{ received: number }>
+  /** 不传了：正在传的那一块马上断开，uploadFile 以 aborted 结束 */
+  cancelUpload?(options: { uploadId: string }): Promise<void>
+  addListener(event: 'upload', callback: (event: { uploadId: string; received: number }) => void): Promise<ListenerHandle> | ListenerHandle
 }
 
 interface CapacitorGlobal {

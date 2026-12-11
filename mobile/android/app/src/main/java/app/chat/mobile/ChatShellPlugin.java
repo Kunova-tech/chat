@@ -30,6 +30,8 @@ import app.chat.mobile.push.MessageNotifications;
 import app.chat.mobile.push.PushData;
 import app.chat.mobile.push.PushProviders;
 import app.chat.mobile.share.ShareInbox;
+import app.chat.mobile.upload.ShellUpload;
+import app.chat.mobile.call.CallDecline;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -100,6 +102,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("gallerySheet", true);
         // 通话画面是原生画的（call/live，0.5.0 起）：openNativeCall
         result.put("nativeCall", true);
+        // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
+        result.put("nativeUpload", true);
         call.resolve(result);
     }
 
@@ -627,10 +631,70 @@ public class ChatShellPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * 外壳自己把一个文件分片传到后端：{ source: 'gallery' | 'share', id, uploadId, size } → { received }。
+     * 网页先 POST /api/uploads 拿到 uploadId，这里一边从手机存储读一边 PUT，不经过网页内存；传完网页再拿 uploadId 发到会话。
+     * 进度发 upload 事件 { uploadId, received }。失败 reject，code 是后端的错误码或 aborted / network / read_failed
+     */
+    @PluginMethod
+    public void uploadFile(PluginCall call) {
+        String source = call.getString("source", "");
+        String id = call.getString("id");
+        String uploadId = call.getString("uploadId");
+        long size = call.getLong("size", 0L);
+        // 只往外壳打开的网站传，地址不由网页给
+        String baseUrl = getBridge().getServerUrl();
+        android.content.Context context = getContext();
+        ShellUpload.Source from;
+        if ("gallery".equals(source)) {
+            from = offset -> MediaGallery.open(context, id, offset);
+        } else if ("share".equals(source)) {
+            from = offset -> ShareInbox.open(context, id, offset);
+        } else {
+            call.reject("bad source", "bad_upload");
+            return;
+        }
+        ShellUpload.Auth auth = new ShellUpload.Auth() {
+            @Override
+            public String cookies() {
+                return android.webkit.CookieManager.getInstance().getCookie(baseUrl);
+            }
+
+            @Override
+            public String csrfToken() {
+                return CallDecline.csrfFromCookies(cookies());
+            }
+        };
+        new Thread(() -> {
+            try {
+                long received = ShellUpload.run(baseUrl, uploadId, size, from, auth, bytes -> {
+                    JSObject event = new JSObject();
+                    event.put("uploadId", uploadId);
+                    event.put("received", bytes);
+                    notifyListeners("upload", event);
+                }, Thread::sleep);
+                JSObject result = new JSObject();
+                result.put("received", received);
+                call.resolve(result);
+            } catch (ShellUpload.Failure e) {
+                call.reject(e.code, e.code);
+            }
+        }, "shell-upload").start();
+    }
+
+    /** 不传了（网页那边删了这个附件）：{ uploadId } */
+    @PluginMethod
+    public void cancelUpload(PluginCall call) {
+        ShellUpload.cancel(call.getString("uploadId"));
+        call.resolve();
+    }
+
     /** 别的 App 分享进来的东西：取一次就清空。文件已经复制到缓存，用 readSharedFile 一段一段读 */
     @PluginMethod
     public void takeSharedItems(PluginCall call) {
-        new Thread(() -> call.resolve(ShareInbox.take(getContext()))).start();
+        // maxBytes：新网页让外壳自己上传大文件，给 2 GB；旧网页不给，用以前的上限
+        long given = call.getLong("maxBytes", 0L);
+        new Thread(() -> call.resolve(ShareInbox.take(getContext(), given))).start();
     }
 
     /** 网页把分享的东西放进输入框了：外壳删缓存 */

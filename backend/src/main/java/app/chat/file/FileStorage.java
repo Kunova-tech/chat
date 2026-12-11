@@ -2,6 +2,8 @@ package app.chat.file;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * 存放文件内容的地方（ADR-0008）。第一版实现是 VPS 硬盘上的一个目录；
@@ -17,6 +19,22 @@ public interface FileStorage {
 
     /** 把内容写到 key 下，返回写入的字节数。超过 maxBytes 时抛出 {@link FileTooLargeException}，不留下半个文件。 */
     long store(String key, InputStream content, long maxBytes) throws IOException;
+
+    /**
+     * 把本机上一个已经写好的文件放到 key 下（分片上传传完的文件），返回字节数；之后 source 不再存在。
+     * 超过 maxBytes 时抛出 {@link FileTooLargeException}，source 留着。默认是复制再删，存在本机硬盘的实现直接改名
+     */
+    default long storeFile(String key, Path source, long maxBytes) throws IOException {
+        if (Files.size(source) > maxBytes) {
+            throw new FileTooLargeException(maxBytes);
+        }
+        long written;
+        try (InputStream in = Files.newInputStream(source)) {
+            written = store(key, in, maxBytes);
+        }
+        Files.deleteIfExists(source);
+        return written;
+    }
 
     /** 打开 key 对应的内容；调用方负责关闭。 */
     InputStream open(String key) throws IOException;

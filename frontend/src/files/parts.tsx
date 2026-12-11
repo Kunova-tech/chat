@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { driveContentUrl, driveThumbnailUrl, type DriveItem } from '../api/drive'
 import type { CenterFile } from '../api/fileCenter'
+import { NotesAvatar } from '../chat/ConversationAvatar'
 import { Avatar } from '../ui/Avatar'
 import { HashIcon, PlayIcon } from '../ui/icons'
 import { BADGE_TEXT, fileBadge } from './fileKind'
@@ -102,6 +103,8 @@ export function WhereLabel({ where }: { where: Where | null }) {
         <span className="files-where-hash" aria-hidden="true">
           <HashIcon />
         </span>
+      ) : where.kind === 'self' ? (
+        <NotesAvatar size={22} />
       ) : (
         <Avatar name={where.peer?.displayName ?? where.label} seed={where.peer?.id} size={22} src={where.peer?.avatarUrl} />
       )}

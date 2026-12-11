@@ -877,8 +877,12 @@ public final class GallerySheet {
         return shape;
     }
 
-    /** 25 MB、100 MB（和网页 formatSize 一样按 1024 算） */
+    /** 25 MB、100 MB、2 GB（和网页 formatSize 一样按 1024 算） */
     private static String mb(long bytes) {
+        if (bytes >= 1024L * 1024 * 1024) {
+            double gb = bytes / (1024.0 * 1024.0 * 1024.0);
+            return gb == Math.rint(gb) ? String.format(Locale.ROOT, "%d GB", (long) gb) : String.format(Locale.ROOT, "%.1f GB", gb);
+        }
         double value = bytes / (1024.0 * 1024.0);
         return value == Math.rint(value) ? String.format(Locale.ROOT, "%d MB", (long) value) : String.format(Locale.ROOT, "%.1f MB", value);
     }

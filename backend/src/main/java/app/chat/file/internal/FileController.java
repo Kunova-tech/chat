@@ -32,9 +32,11 @@ import org.springframework.web.multipart.MultipartFile;
 class FileController {
 
     private final AttachmentService attachments;
+    private final UploadSessions uploads;
 
-    FileController(AttachmentService attachments) {
+    FileController(AttachmentService attachments, UploadSessions uploads) {
         this.attachments = attachments;
+        this.uploads = uploads;
     }
 
     @PostMapping(path = "/api/conversations/{conversationId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -45,7 +47,15 @@ class FileController {
         // 带了 durationMs 就是语音消息
         var voice = durationMs == null ? null : new AttachmentService.Voice(durationMs, waveform);
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(attachments.upload(conversationId, user.id(), file, voice));
+            .body(attachments.upload(conversationId, user.id(), Incoming.of(file), voice));
+    }
+
+    /** 分片上传传完的文件变成这个会话里的附件（大文件，见 UploadController）；返回和上面一样 */
+    @PostMapping(path = "/api/conversations/{conversationId}/attachments", params = "uploadId")
+    ResponseEntity<Upload> uploaded(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                    @RequestParam UUID uploadId) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(attachments.upload(conversationId, user.id(), uploads.completed(uploadId, user.id()), null));
     }
 
     /** 会话里发过的文件，新的在前；before 是上一页最后一个的 seq；kind=media 只要图片和视频，kind=files 只要别的文件 */

@@ -42,8 +42,8 @@ public final class CaptureRequest {
     /** 相册里的文件夹 */
     public static final String RELATIVE_PATH = "DCIM/Chat";
 
-    /** 视频附件上限 100 MB（后端 AttachmentService.MAX_VIDEO_BYTES）；让相机提前 2 MB 停，有的相机会超一点 */
-    public static final long VIDEO_SIZE_LIMIT = 98L * 1024 * 1024;
+    /** 附件上限 2 GB（后端 AttachmentService.MAX_BYTES，网页分片传）；让相机提前 2 MB 停，有的相机会超一点 */
+    public static final long VIDEO_SIZE_LIMIT = 2L * 1024 * 1024 * 1024 - 2L * 1024 * 1024;
 
     /** 录像最长 10 分钟（一般先到大小上限） */
     public static final int VIDEO_DURATION_LIMIT_SECONDS = 600;

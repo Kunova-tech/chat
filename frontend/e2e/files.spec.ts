@@ -71,3 +71,49 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   await expect(b.page).not.toHaveURL(/m=/)
   await expect(row).toBeInViewport()
 })
+
+test('a big video goes up in parts and the other person gets all of it', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameA = `钱明 ${stamp}`
+  const nameB = `周婷 ${stamp}`
+  const userA = await newEmployee(request, nameA)
+  const userB = await newEmployee(request, nameB)
+  const a = await newDevice(browser)
+  await signInThroughUi(a.page, userA.email, userA.password)
+  const b = await newDevice(browser)
+  await signInThroughUi(b.page, userB.email, userB.password)
+  await startChatThroughUi(a.page, [userB.email])
+  await expect(a.page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
+
+  // 30 MB 的 mp4（以前视频最多 100 MB、文件 25 MB；超过 8 MB 的分片传）
+  const video = Buffer.alloc(30 * 1024 * 1024)
+  Buffer.from('\0\0\0\u0018ftypmp42', 'latin1').copy(video)
+  video[video.length - 1] = 7
+  const parts: string[] = []
+  a.page.on('request', (r) => {
+    if (r.method() === 'PUT' && r.url().includes('/api/uploads/')) parts.push(r.url())
+  })
+  const chooser = a.page.waitForEvent('filechooser')
+  await a.page.getByRole('button', { name: '添加文件' }).click()
+  await (await chooser).setFiles([{ name: 'KH总结1.0.mp4', mimeType: 'video/mp4', buffer: video }])
+  await expect(a.page.locator('.composer-file.is-done, .composer-inline.is-done')).toHaveCount(1, { timeout: 30_000 })
+  expect(parts.length).toBeGreaterThan(1)
+
+  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` }).last()
+  await composer.click()
+  await composer.pressSequentially('总结视频')
+  await composer.press('Enter')
+
+  // 周婷那边收到能播的视频，下载下来一个字节不少
+  await b.page.locator('.convo-item', { hasText: nameA }).click()
+  const row = b.page.locator('.msg-scroll .msg', { hasText: '总结视频' })
+  const player = row.locator('video.attachment-video')
+  await expect(player).toBeVisible()
+  const src = await player.getAttribute('src')
+  expect(src).toMatch(/\/api\/files\//)
+  const download = await b.page.request.get(new URL(src!.replace(/[?#].*$/, ''), b.page.url()).toString())
+  expect(download.status()).toBe(200)
+  const body = await download.body()
+  expect(body.length).toBe(video.length)
+  expect(body[body.length - 1]).toBe(7)
+})
