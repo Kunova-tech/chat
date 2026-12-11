@@ -41,7 +41,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
-import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 个人网盘（ADR-0027）。每人一棵自己的文件夹树，空间算在树的主人头上；可以分享给同事、部门、团队，
@@ -58,8 +57,8 @@ class DriveService implements DriveLookup {
     private static final Logger log = LoggerFactory.getLogger(DriveService.class);
 
     static final Duration TRASH_KEEP = Duration.ofDays(30);
-    /** 网盘里单个文件最大 100 MB（和上传请求的上限一样） */
-    static final long MAX_FILE_BYTES = AttachmentService.MAX_VIDEO_BYTES;
+    /** 网盘里单个文件最大 2 GB（和聊天附件一样；大文件走分片上传） */
+    static final long MAX_FILE_BYTES = AttachmentService.MAX_BYTES;
     /** 每人每小时最多往网盘传几个文件（上传整个文件夹时一个文件算一次） */
     static final int UPLOADS_PER_HOUR = 1000;
     static final int MAX_NAME = 200;
@@ -363,21 +362,21 @@ class DriveService implements DriveLookup {
      * 里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间不够 409 drive_full
      */
     @Transactional
-    ItemView upload(UUID userId, UUID parentId, UUID channelId, String path, MultipartFile file) {
+    ItemView upload(UUID userId, UUID parentId, UUID channelId, String path, Incoming file) {
         var owner = writableSpace(parentId, channelId, userId);
         long wait = limiter.acquire("drive-upload:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
         }
-        if (file.getSize() > MAX_FILE_BYTES) {
+        if (file.size() > MAX_FILE_BYTES) {
             throw tooLarge();
         }
-        checkRoom(owner, file.getSize());
+        checkRoom(owner, file.size());
         var folders = folderSegments(path);
         checkDepth(parentId, folders.size());
         AttachmentService.Stored stored;
         try {
-            stored = attachments.store(file, null, mime -> MAX_FILE_BYTES);
+            stored = attachments.store(file, null);
         } catch (FileTooLargeException e) {
             throw tooLarge();
         } catch (IOException e) {
@@ -1124,7 +1123,7 @@ class DriveService implements DriveLookup {
     }
 
     private static ApiException tooLarge() {
-        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 100 MB");
+        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 2 GB");
     }
 
     private static ApiException invalidShare() {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MAX_FILE_BYTES } from '../api/files'
+import { MAX_IMAGE_BYTES } from '../api/files'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import {
@@ -249,11 +249,11 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     let type = canJpeg ? outputType(file.type) : 'image/png'
     let blob = await exportDoc(image.source, image.width, image.height, final, type)
     // 太大的截图（PNG）换成 JPEG 再试一次
-    if (canJpeg && blob && blob.size > MAX_FILE_BYTES && type === 'image/png') {
+    if (canJpeg && blob && blob.size > MAX_IMAGE_BYTES && type === 'image/png') {
       type = 'image/jpeg'
       blob = await exportDoc(image.source, image.width, image.height, final, type)
     }
-    if (!blob || (canJpeg && blob.size > MAX_FILE_BYTES)) return null
+    if (!blob || (canJpeg && blob.size > MAX_IMAGE_BYTES)) return null
     return new File([blob], editedName(file.name, type), { type })
   }
 

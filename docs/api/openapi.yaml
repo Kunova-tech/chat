@@ -1999,11 +1999,16 @@ paths:
     post:
       tags: [files]
       summary: |
-        上传一个文件（multipart，字段名 file），最大 25 MB（视频按文件头认出是 video/* 的最大 100 MB），每人每小时 200 个。传完先不属于任何消息，
+        上传一个文件（multipart，字段名 file），每人每小时 200 个。一个请求最多 100 MB；更大的（最多 2 GB，什么类型都一样）先分片上传（/api/uploads），
+        再带 uploadId、不带请求体调这里，返回一样。传完先不属于任何消息，
         只有自己看得到；发消息时放进 attachmentIds。24 小时内没发出去的自动删除。
         类型按文件内容判断（png、jpeg、gif、webp 算图片，生成最长边 480 的缩略图），不信扩展名和浏览器给的类型。
         语音消息：带上 durationMs（和可选的 waveform），文件开头必须是 webm / ogg / mp4，类型记成 audio/webm、audio/ogg、audio/mp4
       parameters:
+        - name: uploadId
+          in: query
+          schema: { type: string, format: uuid }
+          description: 大文件：分片上传（/api/uploads）传完的 id，这时不带请求体（不能和 durationMs 一起用）
         - name: durationMs
           in: query
           schema: { type: integer, minimum: 1, maximum: 125000 }
@@ -2030,8 +2035,62 @@ paths:
         "400": { description: file_empty；invalid_voice（语音不是音频，或时长不在 1–125000 毫秒） }
         "403": { description: not_member }
         "404": { description: conversation_not_found }
-        "413": { description: file_too_large（超过 25 MB；视频超过 100 MB） }
+        "409": { description: upload_incomplete（分片上传还没传完） }
+        "413": { description: file_too_large（一个请求超过 100 MB；分片上传超过 2 GB） }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/uploads:
+    post:
+      tags: [files]
+      summary: |
+        开始一个分片上传（大文件：正式环境的代理要求 60 秒内收完一个请求，所以切成小块一块一个请求传）。
+        说文件名和大小（1 字节到 2 GB），返回 id。之后按顺序 PUT 每一块，传完带 uploadId 调「发到会话」「传到网盘」「传新版本」。
+        只有开始的人能继续传、查进度、拿走；24 小时没动静的连同内容一起删。每人每小时最多开始 200 个，同时最多 20 个没传完
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName, size]
+              properties:
+                fileName: { type: string }
+                size: { type: integer, format: int64, minimum: 1, maximum: 2147483648 }
+      responses:
+        "201": { description: 开始了, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
+        "400": { description: file_empty }
+        "413": { description: file_too_large（超过 2 GB） }
+        "429": { description: too_many_attempts（每小时太多）、too_many_uploads（没传完的太多） }
+
+  /api/uploads/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [files]
+      summary: 传到哪了（断了以后从 received 接着传）
+      responses:
+        "200": { description: 进度, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
+        "404": { description: upload_not_found（不存在、已经拿走了、不是自己的） }
+    put:
+      tags: [files]
+      summary: |
+        传一块：请求体是原始字节（application/octet-stream），最多 16 MB，不能超过开始时说的大小。
+        offset 必须等于已经收到的字节数；没收完（断了）的这一块当没收到
+      parameters:
+        - { name: offset, in: query, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content: { application/octet-stream: { schema: { type: string, format: binary } } }
+      responses:
+        "200": { description: 收下了, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
+        "404": { description: upload_not_found }
+        "409": { description: upload_offset（offset 不对，查一下进度再接着传） }
+        "413": { description: chunk_too_large }
+    delete:
+      tags: [files]
+      summary: 不传了，删掉收到的内容
+      responses:
+        "204": { description: 删了 }
+        "404": { description: upload_not_found }
 
   /api/conversations/{conversationId}/files:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -2304,12 +2363,13 @@ paths:
     post:
       tags: [drive]
       summary: |
-        上传一个文件（multipart，字段 file，最大 100 MB，什么类型都行）。path 是上传整个文件夹时的相对路径（含文件名，「设计稿/图标/a.png」），
+        上传一个文件（multipart，字段 file，什么类型都行）。一个请求最多 100 MB；更大的（最多 2 GB）先分片上传（/api/uploads），再带 uploadId、不带请求体调这里。path 是上传整个文件夹时的相对路径（含文件名，「设计稿/图标/a.png」），
         里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间算这棵树的主人的；不够 409 drive_full。每人每小时最多 1000 个
       parameters:
         - { name: parentId, in: query, schema: { type: string, format: uuid } }
         - { name: channelId, in: query, description: parentId 为空时传到这个频道文件库的最上层（占团队空间，不够 409 drive_team_full）, schema: { type: string, format: uuid } }
         - { name: path, in: query, schema: { type: string } }
+        - { name: uploadId, in: query, description: 大文件：分片上传（/api/uploads）传完的 id，这时不带请求体, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
@@ -2643,6 +2703,7 @@ paths:
         在频道文件库里且频道开着「文件更新提醒」时，频道里留一条 file_updated 系统消息（同一人一小时内改同一个文件合成一条）
       parameters:
         - { name: note, in: query, schema: { type: string, maxLength: 200 }, description: 这一版改了什么 }
+        - { name: uploadId, in: query, schema: { type: string, format: uuid }, description: 大文件：分片上传（/api/uploads）传完的 id，这时不带请求体 }
       requestBody:
         required: true
         content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } }
@@ -4974,6 +5035,15 @@ components:
           type: array
           description: 现在在通话里的人（主叫发起后就算在里面）
           items: { type: string, format: uuid }
+
+    UploadStatus:
+      type: object
+      description: 一个分片上传：一共多大、收到多少
+      required: [id, size, received]
+      properties:
+        id: { type: string, format: uuid }
+        size: { type: integer, format: int64 }
+        received: { type: integer, format: int64 }
 
     Attachment:
       type: object

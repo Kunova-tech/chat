@@ -109,7 +109,7 @@ public final class ShareInbox {
      * 网页来取：复制文件到缓存，返回 { items, tooLarge, failed, ignored }。finish 之前再取还是这一份。
      * 要在后台线程调（复制可能要几秒）。
      */
-    public static JSObject take(Context context) {
+    public static JSObject take(Context context, long given) {
         String text;
         List<SharedItems.Candidate> candidates;
         synchronized (ShareInbox.class) {
@@ -124,7 +124,7 @@ public final class ShareInbox {
         }
         File dir = folder(context);
         clear(dir);
-        SharedItems.Plan plan = SharedItems.plan(text, candidates);
+        SharedItems.Plan plan = SharedItems.plan(text, candidates, given);
         JSArray items = new JSArray();
         if (plan.text != null) {
             JSObject item = new JSObject();
@@ -139,7 +139,7 @@ public final class ShareInbox {
             String id = UUID.randomUUID().toString();
             File target = new File(dir, id);
             try {
-                long copied = copy(resolver, Uri.parse(c.uri), target, SharedItems.maxBytesFor(c.type));
+                long copied = copy(resolver, Uri.parse(c.uri), target, SharedItems.limitFor(c.type, given));
                 if (copied < 0) {
                     tooLarge.add(c.name);
                     continue;
@@ -167,7 +167,10 @@ public final class ShareInbox {
         return done;
     }
 
-    /** 网页把分享的东西放进输入框了：删缓存，以后再取是空的 */
+    /**
+     * 网页把分享的东西放进输入框了：以后再取是空的。缓存里的文件先留着：大文件由外壳自己上传（{@link #open}），
+     * 这时可能还在传、传失败了还要重传；下一次分享进来时（take）再删
+     */
     public static void finish(Context context) {
         synchronized (ShareInbox.class) {
             if (pending) {
@@ -175,7 +178,16 @@ public final class ShareInbox {
             }
             taken = null;
         }
-        clear(folder(context));
+    }
+
+    /** 从 offset 开始读缓存里的一个文件（外壳自己上传时用，见 upload/ShellUpload） */
+    public static InputStream open(Context context, String id, long offset) throws IOException {
+        if (id == null || !id.matches("[0-9a-f-]{36}")) {
+            throw new IOException("bad id");
+        }
+        java.io.FileInputStream in = new java.io.FileInputStream(new File(folder(context), id));
+        in.getChannel().position(Math.max(0, offset));
+        return in;
     }
 
     private static JSObject result(JSArray items, List<String> tooLarge, List<String> failed, int ignored) {
@@ -187,7 +199,7 @@ public final class ShareInbox {
         return result;
     }
 
-    /** 复制，超过 limit（25 MB，视频 100 MB）就停下删掉，返回 -1 */
+    /** 复制，超过 limit 就停下删掉，返回 -1 */
     private static long copy(ContentResolver resolver, Uri uri, File target, long limit) throws IOException {
         long total = 0;
         try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(target)) {

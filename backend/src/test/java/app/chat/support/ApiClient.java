@@ -90,6 +90,24 @@ public class ApiClient {
         }
     }
 
+    /** 发原始字节（分片上传的一块，application/octet-stream） */
+    public Response putBytes(String path, byte[] content) {
+        try {
+            if (cookie("XSRF-TOKEN") == null) {
+                get("/api/auth/csrf");
+            }
+            var request = HttpRequest.newBuilder(URI.create(base + path))
+                .header("Content-Type", "application/octet-stream")
+                .header("X-XSRF-TOKEN", cookie("XSRF-TOKEN"))
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(content))
+                .build();
+            var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            return new Response(response.statusCode(), response.body(), response);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     /** 下载文件，拿到原始字节和响应头 */
     public HttpResponse<byte[]> download(String path) {
         return download(path, null);

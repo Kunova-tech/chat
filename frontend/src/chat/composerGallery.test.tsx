@@ -184,7 +184,7 @@ describe('gallery panel in the Android app', () => {
     expect(drafts.map((d) => [d.name, d.size])).toEqual([['IMG_2.jpg', 3], ['IMG_1.jpg', 3]])
   })
 
-  it('refuses a video over 100 MB and says why', async () => {
+  it('refuses a video over 100 MB (read through the bridge) and says to use the paperclip', async () => {
     app({ nativeCamera: true, gallery: true })
     setup()
     fireEvent.click(plus())
@@ -233,10 +233,40 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     fireEvent.click(plus())
     await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
     expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({
-      room: 10, maxFileBytes: 25 * 1024 * 1024, maxVideoBytes: 100 * 1024 * 1024, lang: 'en',
+      room: 10, maxFileBytes: 100 * 1024 * 1024, maxVideoBytes: 100 * 1024 * 1024, lang: 'en',
     }))
-    expect(vi.mocked(bridge.openGallerySheet!).mock.calls[0][0].bigVideoTypes).toContain('video/mp4')
+    expect(vi.mocked(bridge.openGallerySheet!).mock.calls[0][0].bigVideoTypes).toEqual([])
     expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
+  })
+
+  it('0.6.0 shell: big items go up from the shell instead of being read into the page (up to 2 GB)', async () => {
+    const { bridge, emit } = nativeSheet()
+    const uploadFile = vi.fn(() => new Promise(() => {}))
+    Object.assign(bridge, {
+      getInfo: async () => ({ version: '0.6.0', versionCode: 600, platform: 'android' as const, pushProvider: 'none' as const,
+        dev: false, nativeCamera: true, gallery: true, gallerySheet: true, nativeUpload: true }),
+      uploadFile,
+      cancelUpload: vi.fn(async () => {}),
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: '0b6f3f5e-8f0a-4c1e-9d55-2f3c1a7b9e10', size: 1, received: 0 }), { status: 201 })))
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({
+      maxFileBytes: 2 * 1024 * 1024 * 1024, maxVideoBytes: 2 * 1024 * 1024 * 1024,
+    }))
+    const big = { ...video, size: 1500 * 1024 * 1024 }
+    emit({ action: 'send', items: [big, photo(1)] })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    // 大视频不读进网页，只读了小照片
+    expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'v9' }))
+    expect(bridge.readGalleryFile).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
+    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    expect(drafts.map((d) => [d.name, d.size])).toEqual([['VID_9.mp4', 1500 * 1024 * 1024], ['IMG_1.jpg', 3]])
+    await waitFor(() => expect(uploadFile).toHaveBeenCalledWith({
+      source: 'gallery', id: 'v9', uploadId: '0b6f3f5e-8f0a-4c1e-9d55-2f3c1a7b9e10', size: 1500 * 1024 * 1024,
+    }))
+    vi.unstubAllGlobals()
   })
 
   it('reads what was picked in the sheet, closes it and puts the files in the composer', async () => {
@@ -267,12 +297,12 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     setup()
     fireEvent.click(plus())
     await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
-    const big = { id: 'p1', kind: 'file' as const, name: 'big.zip', type: 'application/zip', size: 30 * 1024 * 1024, width: 0, height: 0 }
+    const big = { id: 'p1', kind: 'file' as const, name: 'big.zip', type: 'application/zip', size: 101 * 1024 * 1024, width: 0, height: 0 }
     emit({ action: 'send', items: [big, { ...photo(3), id: 'p2' }] })
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }))
     expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_3.jpg'])
-    expect(await screen.findByText(/over 25 MB/)).toBeInTheDocument()
+    expect(await screen.findByText(/Use the paperclip for bigger files/)).toBeInTheDocument()
   })
 
   it('stops listening once the sheet is closed', async () => {

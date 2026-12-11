@@ -24,7 +24,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 版本历史（ADR-0029）。同一个文件再传一次就是新的一版：原来那一版搬进 drive_versions，文件的 id、名字、分享、评论都不变。
@@ -98,7 +97,7 @@ class DriveVersions {
      * 空间不够 409 drive_full / drive_team_full（旧的那一版还留着，所以要放得下整个新文件）
      */
     @Transactional
-    ItemView upload(UUID userId, UUID itemId, MultipartFile file, String note) {
+    ItemView upload(UUID userId, UUID itemId, Incoming file, String note) {
         var row = fileRow(itemId, userId);
         service.requireRole(itemId, userId, Role.EDITOR);
         var clean = note(note);
@@ -106,18 +105,18 @@ class DriveVersions {
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
         }
-        if (file.getSize() > DriveService.MAX_FILE_BYTES) {
+        if (file.size() > DriveService.MAX_FILE_BYTES) {
             throw tooLarge();
         }
-        if (!DocumentPreviews.extension(row.name()).equals(DocumentPreviews.extension(file.getOriginalFilename()))) {
+        if (!DocumentPreviews.extension(row.name()).equals(DocumentPreviews.extension(file.originalName()))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "drive_version_type",
                 "A new version has to be the same kind of file");
         }
         var space = Space.of(row);
-        service.checkRoom(space, file.getSize());
+        service.checkRoom(space, file.size());
         AttachmentService.Stored stored;
         try {
-            stored = attachments.store(file, null, mime -> DriveService.MAX_FILE_BYTES);
+            stored = attachments.store(file, null);
         } catch (FileTooLargeException e) {
             throw tooLarge();
         } catch (IOException e) {
@@ -250,6 +249,6 @@ class DriveVersions {
     }
 
     private static ApiException tooLarge() {
-        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 100 MB");
+        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "Files can be at most 2 GB");
     }
 }
