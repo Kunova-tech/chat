@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.FileNotices;
 import app.chat.conversation.MeetingCards;
 import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents;
@@ -20,6 +21,7 @@ import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -49,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @EnableConfigurationProperties(MessageProperties.class)
-class MessageService implements MeetingCards {
+class MessageService implements MeetingCards, FileNotices {
 
     record SendResult(Message message, boolean created) {
     }
@@ -401,6 +403,52 @@ class MessageService implements MeetingCards {
                 postSystemLine(conversationRows.teamOf(conversationId).orElse(null), conversationId, organizerId,
                     SystemEvent.meeting(meeting), members);
             }
+        });
+    }
+
+    /** 文件更新提醒（ADR-0029）：在文件模块传文件的事务里同步执行。能合进前一条的就改那一条 */
+    @Override
+    public void post(UUID channelId, UUID actorId, FileNotices.FileUpdate update) {
+        tx.executeWithoutResult(status -> {
+            messages.lockConversation(channelId);
+            var members = conversationRows.memberIds(channelId);
+            if (members.isEmpty()) {
+                return;
+            }
+            var now = Instant.now();
+            MessageRow merge = null;
+            ConversationDtos.FileNotice merged = null;
+            if (update.added()) {
+                // 接着传了好几个新文件：最新一条就是他刚留的新文件提醒（10 分钟内），合成「传了 N 个文件」
+                var last = messages.latest(channelId).orElse(null);
+                var file = last == null || last.systemEvent() == null ? null : last.systemEvent().file();
+                if (file != null && file.added() && actorId.equals(last.senderId())
+                    && last.createdAt().isAfter(now.minus(Duration.ofMinutes(10)))) {
+                    merge = last;
+                    merged = new ConversationDtos.FileNotice(file.itemId(), file.name(), file.mimeType(), file.version(),
+                        file.note(), true, file.changes(), file.files() + 1);
+                }
+            } else {
+                // 一小时内又给同一个文件传了新版本：改原来那条，记改了几次
+                var last = messages.latestFileNotice(channelId, actorId, update.itemId(), now.minus(Duration.ofHours(1)))
+                    .orElse(null);
+                var file = last == null ? null : last.systemEvent().file();
+                if (file != null && file.files() == 1) {
+                    merge = last;
+                    merged = new ConversationDtos.FileNotice(file.itemId(), update.name(), update.mimeType(),
+                        update.version(), update.note(), false, file.added() ? file.changes() : file.changes() + 1, 1);
+                }
+            }
+            if (merge != null) {
+                long seq = messages.nextChangeSeq(channelId);
+                messages.updateSystemEvent(merge.id(), SystemEvent.file(merged), seq);
+                pushUpdated(members, merge.id(), seq);
+                return;
+            }
+            var notice = new ConversationDtos.FileNotice(update.itemId(), update.name(), update.mimeType(),
+                update.version(), update.note(), update.added(), 1, 1);
+            postSystemLine(conversationRows.teamOf(channelId).orElse(null), channelId, actorId, SystemEvent.file(notice),
+                members);
         });
     }
 

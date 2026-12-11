@@ -11,6 +11,7 @@ export function activityPath(item: ActivityItem, mobile: boolean): string | null
     return `${base}?m=${item.message.id}&seq=${item.message.seq}`
   }
   if (item.event) return `/calendar?event=${item.event.id}`
+  if (item.kind === 'file_comment' && item.file) return `/files?open=${item.file.id}&panel=comments`
   if (item.file) return item.file.folder ? `/files/drive/${item.file.id}` : '/files/shared'
   if (item.team) return mobile ? `/teams?open=${item.team.id}` : `/t/${item.team.id}`
   return null
@@ -37,6 +38,8 @@ export function activityAction(item: ActivityItem, where: string | null, t: TFun
       return t('activity.teamAdded')
     case 'file_shared':
       return t(item.file?.folder ? 'activity.folderShared' : 'activity.fileShared')
+    case 'file_comment':
+      return t('activity.fileComment')
   }
 }
 

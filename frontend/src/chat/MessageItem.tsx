@@ -31,6 +31,7 @@ import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { departmentLabel } from '../profile/details'
+import { FileNoticeCard } from './FileNoticeCard'
 import { MeetingCard } from './MeetingCard'
 
 interface BubbleProps {
@@ -395,6 +396,11 @@ export function MessageItem({
         <MeetingCard meeting={m.systemEvent.meeting} />
       </Bubble>
     )
+  }
+
+  // 频道文件库的更新提醒：虚线框的小卡片，点了直接打开（ADR-0029）
+  if (m.systemEvent?.type === 'file_updated') {
+    return <FileNoticeCard id={m.id} notice={m.systemEvent.file} author={author} createdAt={m.createdAt} />
   }
 
   // 系统消息（改群名、改频道、成员进出）：和撤回一样是居中一行灰字，没有操作菜单、回复和表情

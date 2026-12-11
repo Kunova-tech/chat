@@ -1584,3 +1584,528 @@ h1.files-heading {
     opacity: 0.3;
   }
 }
+
+/* ---- 第四期：版本历史、评论、收藏、文件更新提醒（ADR-0029） ---- */
+
+.drive-preview-action[aria-pressed='true'] {
+  background: rgb(124 140 255 / 28%);
+}
+
+.drive-preview-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.drive-preview-main > .drive-preview-body {
+  min-width: 0;
+}
+
+.drive-preview-note.is-old {
+  background: rgb(124 140 255 / 16%);
+  color: #c9d0ff;
+}
+
+.drive-side {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 360px;
+  min-height: 0;
+  border-left: 1px solid rgb(255 255 255 / 8%);
+  background: #0f1426;
+  color: #e6e9f2;
+}
+
+.drive-side .files-meta {
+  color: rgb(230 233 242 / 58%);
+}
+
+.drive-side .files-act,
+.drive-side .btn-quiet {
+  color: inherit;
+}
+
+.drive-side .btn-quiet {
+  background: rgb(255 255 255 / 7%);
+}
+
+.drive-side .btn-quiet:hover,
+.drive-side .files-act:hover {
+  background: rgb(255 255 255 / 14%);
+}
+
+.drive-side-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 12px 10px 16px;
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+}
+
+.drive-side-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.drive-side-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.drive-side-head p {
+  margin: 2px 0 0;
+}
+
+.drive-side-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a9b4ff;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.drive-side-link:hover {
+  text-decoration: underline;
+}
+
+.drive-side-upload {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+}
+
+.drive-side-upload > .btn {
+  justify-self: start;
+}
+
+.drive-version-form {
+  display: grid;
+  gap: 8px;
+}
+
+.drive-version-form p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.drive-side .input,
+.drive-composer-input {
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 9px;
+  background: rgb(255 255 255 / 5%);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.drive-side .input {
+  height: 34px;
+  padding: 0 10px;
+}
+
+.drive-versions,
+.drive-comment-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.drive-version,
+.drive-comment {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  padding: 10px 16px;
+}
+
+.drive-version.is-viewing {
+  background: rgb(124 140 255 / 12%);
+  box-shadow: inset 3px 0 #7c8cff;
+}
+
+.drive-version-main,
+.drive-comment > div {
+  min-width: 0;
+}
+
+.drive-version-main p,
+.drive-comment p {
+  margin: 0;
+}
+
+.drive-version-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+
+.drive-version-size {
+  margin-left: auto;
+}
+
+.drive-version-note {
+  margin-top: 4px !important;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 6%);
+  font-size: var(--text-xs);
+}
+
+.drive-version-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.drive-version-main .drive-version-actions {
+  justify-content: flex-start;
+}
+
+.drive-version-actions svg {
+  width: 14px;
+  height: 14px;
+}
+
+.drive-side-foot {
+  margin: 0;
+  padding: 10px 16px 14px;
+  border-top: 1px solid rgb(255 255 255 / 8%);
+  font-size: var(--text-xs);
+}
+
+.drive-comment.is-resolved {
+  opacity: 0.6;
+}
+
+.drive-comment-empty {
+  padding: 24px 20px;
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.drive-comment-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+
+.drive-comment-head .files-meta {
+  font-size: var(--text-xs);
+}
+
+.drive-page-tag {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(124 140 255 / 22%);
+  color: #c9d0ff;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.drive-comment-body {
+  margin-top: 3px !important;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.drive-comment-body .mention {
+  color: #a9b4ff;
+  font-weight: 600;
+}
+
+.drive-reply-row {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: start;
+  gap: 8px;
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid rgb(255 255 255 / 10%);
+}
+
+.drive-reply {
+  min-width: 0;
+}
+
+.drive-comment-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px !important;
+  font-size: var(--text-xs);
+}
+
+.drive-comment-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(230 233 242 / 70%);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.drive-comment-link:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+.drive-composer {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgb(255 255 255 / 8%);
+}
+
+.drive-composer-input {
+  min-height: 56px;
+  max-height: 160px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.drive-composer-reply {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  color: rgb(230 233 242 / 70%);
+  font-size: var(--text-xs);
+}
+
+.drive-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drive-composer-gap {
+  flex: 1;
+}
+
+.drive-page-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 4px 0 9px;
+  border-radius: 12px;
+  background: rgb(124 140 255 / 20%);
+  color: #c9d0ff;
+  font-size: 11px;
+}
+
+.drive-page-chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.drive-page-chip svg {
+  width: 12px;
+  height: 12px;
+}
+
+.drive-send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: #5b6cff;
+  color: #fff;
+  cursor: pointer;
+}
+
+.drive-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.drive-send svg {
+  width: 16px;
+  height: 16px;
+}
+
+.drive-composer-hint {
+  margin: 0;
+  font-size: 11px;
+}
+
+.drive-mention-menu {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% - 4px);
+  margin: 0;
+  padding: 4px;
+  border-radius: 10px;
+  background: #1a2140;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+  list-style: none;
+}
+
+.drive-mention-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.drive-mention-menu button:hover {
+  background: rgb(255 255 255 / 8%);
+}
+
+/* PDF 页旁边：这一页有几条评论，点了打开评论 */
+.pdf-page-wrap {
+  position: relative;
+}
+
+.pdf-mark {
+  position: absolute;
+  top: 10px;
+  right: -14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 13px 13px 13px 3px;
+  background: #ffc457;
+  color: #1a1300;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
+  cursor: pointer;
+}
+
+.pdf-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 列表里名字后面：收藏、第几版、评论数 */
+.drive-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--tag, var(--hover));
+  color: var(--slate);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.drive-side .drive-tag {
+  background: rgb(124 140 255 / 22%);
+  color: #c9d0ff;
+}
+
+.drive-tag svg {
+  width: 11px;
+  height: 11px;
+}
+
+.drive-star {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: #f5b400;
+  fill: currentColor;
+}
+
+/* 频道文件库标题下面那行：右边是「文件更新提醒」开关 */
+.drive-lead-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drive-notices {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.drive-notices svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 760px) {
+  .drive-preview-main {
+    position: relative;
+  }
+
+  /* 手机上：版本历史、评论从下面升起来，盖住大半屏 */
+  .drive-side {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    width: auto;
+    height: 78%;
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 50%);
+  }
+
+  .drive-preview-tabs > button[aria-pressed='true'] {
+    color: #a9b4ff;
+  }
+
+  .pdf-mark {
+    right: 6px;
+  }
+
+  .drive-lead-row {
+    flex-wrap: wrap;
+  }
+}

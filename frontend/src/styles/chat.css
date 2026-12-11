@@ -7058,3 +7058,67 @@ button.camera-glass:disabled {
 .composer-field > textarea {
   display: block;
 }
+
+/* 频道里的文件更新提醒（file_updated，ADR-0029）：居中一张虚线框的小卡片，右边「打开」 */
+.msg-system.file-notice-row {
+  display: block;
+  width: auto;
+  padding: 0;
+  border-radius: 0;
+}
+
+.file-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(460px, 100%);
+  margin: 0 auto;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink, inherit);
+  text-align: left;
+}
+
+.file-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-notice-text p {
+  margin: 0;
+}
+
+.file-notice-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.file-notice-meta {
+  margin-top: 2px !important;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.file-notice-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text, var(--accent));
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-notice-link:hover {
+  text-decoration: underline;
+}
+
+.file-notice-open {
+  flex: none;
+}
+
+.file-notice-open svg {
+  width: 14px;
+  height: 14px;
+}

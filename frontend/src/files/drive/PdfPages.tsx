@@ -92,7 +92,18 @@ function Page({ pdf, number, width, onVisible, thumb = false }: {
  * PDF 一页一页往下排（Word、Excel、PPT 是服务器转成的 PDF）。电脑上左边一列小图，点了跳到那一页；
  * 下面是第几页和缩放
  */
-export function PdfPages({ url, narrow }: { url: string; narrow: boolean }) {
+/**
+ * PDF 一页页画。onPage：正在看第几页（写评论时用）；marks：每页有几条评论，页旁边标出来，点了是 onMark；
+ * jump：外面要跳到哪一页（at 变了就跳一次）
+ */
+export function PdfPages({ url, narrow, onPage, marks, onMark, jump }: {
+  url: string
+  narrow: boolean
+  onPage?: (n: number) => void
+  marks?: Record<number, number>
+  onMark?: (n: number) => void
+  jump?: { page: number; at: number } | null
+}) {
   const { t } = useTranslation()
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -128,6 +139,14 @@ export function PdfPages({ url, narrow }: { url: string; narrow: boolean }) {
     watch.observe(el)
     return () => watch.disconnect()
   }, [pdf])
+
+  useEffect(() => {
+    onPage?.(current)
+  }, [current, onPage])
+
+  useEffect(() => {
+    if (jump && pdf) scroller.current?.querySelector(`[data-page="${jump.page}"]`)?.scrollIntoView({ block: 'start' })
+  }, [jump, pdf])
 
   if (error) {
     return (
@@ -166,6 +185,17 @@ export function PdfPages({ url, narrow }: { url: string; narrow: boolean }) {
         {pages.map((n) => (
           <div key={n} data-page={n} className="pdf-page-wrap">
             <Page pdf={pdf} number={n} width={width} onVisible={setCurrent} />
+            {marks?.[n] ? (
+              <button
+                type="button"
+                className="pdf-mark"
+                style={{ left: `calc(50% + ${width / 2}px - 12px)` }}
+                aria-label={t('drive.comments.onPageCount', { n, count: marks[n] })}
+                onClick={() => onMark?.(n)}
+              >
+                {marks[n]}
+              </button>
+            ) : null}
           </div>
         ))}
       </div>

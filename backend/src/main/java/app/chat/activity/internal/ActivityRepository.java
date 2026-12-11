@@ -22,6 +22,7 @@ class ActivityRepository {
     static final String CALENDAR_INVITE = "calendar_invite";
     static final String TEAM_ADDED = "team_added";
     static final String FILE_SHARED = "file_shared";
+    static final String FILE_COMMENT = "file_comment";
 
     record Row(UUID id, UUID userId, String kind, UUID actorId, UUID conversationId, UUID teamId, UUID messageId,
                Long messageSeq, String emoji, UUID eventId, Instant createdAt, Instant readAt, UUID driveItemId) {

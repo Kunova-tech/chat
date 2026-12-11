@@ -24,7 +24,18 @@ class DriveRepository {
 
     record ItemRow(UUID id, UUID ownerId, UUID parentId, boolean folder, String name, String objectKey, String thumbKey,
                    String mimeType, long size, Integer width, Integer height, UUID createdBy, UUID updatedBy,
-                   Instant createdAt, Instant updatedAt, Instant deletedAt, UUID channelId, String previewKey) {
+                   Instant createdAt, Instant updatedAt, Instant deletedAt, UUID channelId, String previewKey,
+                   int version, String versionNote, UUID versionBy, Instant versionAt, Integer restoredFrom,
+                   long versionsSize) {
+
+        /** 新建的一项（第 1 版，没有旧版本） */
+        static ItemRow created(UUID id, UUID ownerId, UUID parentId, boolean folder, String name, String objectKey,
+                               String thumbKey, String mimeType, long size, Integer width, Integer height, UUID by,
+                               UUID channelId) {
+            var now = Instant.now();
+            return new ItemRow(id, ownerId, parentId, folder, name, objectKey, thumbKey, mimeType, size, width, height,
+                by, by, now, now, null, channelId, null, 1, null, folder ? null : by, folder ? null : now, null, 0);
+        }
 
         /** 这一项在谁的空间里：个人网盘是主人，频道文件库是频道 */
         UUID space() {
@@ -64,7 +75,8 @@ class DriveRepository {
 
     private static final String COLUMNS = """
         i.id, i.owner_id, i.parent_id, i.folder, i.name, i.object_key, i.thumb_key, i.mime_type, i.size, i.width,
-        i.height, i.created_by, i.updated_by, i.created_at, i.updated_at, i.deleted_at, i.channel_id, i.preview_key""";
+        i.height, i.created_by, i.updated_by, i.created_at, i.updated_at, i.deleted_at, i.channel_id, i.preview_key,
+        i.version, i.version_note, i.version_by, i.version_at, i.restored_from, i.versions_size""";
 
     /** 分享对象里有没有这个人：他自己、他的部门、他在的团队 */
     static final String MATCHES_USER = """
@@ -166,15 +178,18 @@ class DriveRepository {
     void insert(ItemRow row) {
         jdbc.sql("""
                 INSERT INTO drive_items (id, owner_id, channel_id, parent_id, folder, name, object_key, thumb_key, mime_type,
-                                         size, width, height, created_by, updated_by, created_at, updated_at)
+                                         size, width, height, created_by, updated_by, created_at, updated_at, version_by,
+                                         version_at)
                 VALUES (:id, :owner, :channel, :parent, :folder, :name, :key, :thumb, :mime, :size, :width, :height,
-                        :by, :by, :at, :at)
+                        :by, :by, :at, :at, :vby, :vat)
                 """)
             .param("id", row.id()).param("owner", row.ownerId()).param("channel", row.channelId()).param("parent", row.parentId())
             .param("folder", row.folder()).param("name", row.name()).param("key", row.objectKey())
             .param("thumb", row.thumbKey()).param("mime", row.mimeType()).param("size", row.size())
             .param("width", row.width()).param("height", row.height()).param("by", row.createdBy())
             .param("at", OffsetDateTime.ofInstant(row.createdAt(), java.time.ZoneOffset.UTC))
+            .param("vby", row.versionBy())
+            .param("vat", row.versionAt() == null ? null : OffsetDateTime.ofInstant(row.versionAt(), java.time.ZoneOffset.UTC))
             .update();
     }
 
@@ -206,9 +221,9 @@ class DriveRepository {
     List<Trashed> trash(UUID ownerId) {
         return jdbc.sql("SELECT " + COLUMNS + """
                 , (SELECT p.id FROM drive_items p WHERE p.id = i.parent_id AND p.deleted_at IS NULL) AS live_parent,
-                  (WITH RECURSIVE t AS (SELECT id, size FROM drive_items WHERE id = i.id
+                  (WITH RECURSIVE t AS (SELECT id, size + versions_size AS size FROM drive_items WHERE id = i.id
                                         UNION ALL
-                                        SELECT c.id, c.size FROM drive_items c JOIN t ON c.parent_id = t.id)
+                                        SELECT c.id, c.size + c.versions_size FROM drive_items c JOIN t ON c.parent_id = t.id)
                    SELECT coalesce(sum(size), 0) FROM t) AS bytes,
                   (WITH RECURSIVE t AS (SELECT id FROM drive_items WHERE id = i.id
                                         UNION ALL
@@ -237,7 +252,11 @@ class DriveRepository {
                                      SELECT c.id, c.object_key, c.thumb_key, c.preview_key
                                      FROM drive_items c JOIN t ON c.parent_id = t.id)
                 SELECT k FROM (SELECT object_key AS k FROM t UNION ALL SELECT thumb_key FROM t
-                               UNION ALL SELECT preview_key FROM t) keys WHERE k IS NOT NULL
+                               UNION ALL SELECT preview_key FROM t
+                               UNION ALL SELECT v.object_key FROM drive_versions v JOIN t ON v.item_id = t.id
+                               UNION ALL SELECT v.thumb_key FROM drive_versions v JOIN t ON v.item_id = t.id
+                               UNION ALL SELECT v.preview_key FROM drive_versions v JOIN t ON v.item_id = t.id) keys
+                WHERE k IS NOT NULL
                 """)
             .param("ids", ids).query(String.class).list();
     }
@@ -267,11 +286,11 @@ class DriveRepository {
     long[] usage(UUID ownerId) {
         return jdbc.sql("""
                 WITH RECURSIVE bin AS (
-                    SELECT id, size FROM drive_items WHERE owner_id = :owner AND deleted_at IS NOT NULL
+                    SELECT id, size + versions_size AS size FROM drive_items WHERE owner_id = :owner AND deleted_at IS NOT NULL
                     UNION
-                    SELECT c.id, c.size FROM drive_items c JOIN bin ON c.parent_id = bin.id
+                    SELECT c.id, c.size + c.versions_size FROM drive_items c JOIN bin ON c.parent_id = bin.id
                 )
-                SELECT (SELECT coalesce(sum(size), 0) FROM drive_items WHERE owner_id = :owner) AS used,
+                SELECT (SELECT coalesce(sum(size + versions_size), 0) FROM drive_items WHERE owner_id = :owner) AS used,
                        (SELECT coalesce(sum(size), 0) FROM bin) AS trash
                 """)
             .param("owner", ownerId).query((rs, i) -> new long[] {rs.getLong("used"), rs.getLong("trash")}).single();
@@ -409,7 +428,10 @@ class DriveRepository {
         return jdbc.sql("""
                 SELECT k FROM (SELECT object_key AS k FROM drive_items WHERE owner_id IN (:ids)
                                UNION ALL SELECT thumb_key FROM drive_items WHERE owner_id IN (:ids)
-                               UNION ALL SELECT preview_key FROM drive_items WHERE owner_id IN (:ids)) keys
+                               UNION ALL SELECT preview_key FROM drive_items WHERE owner_id IN (:ids)
+                               UNION ALL SELECT unnest(ARRAY[v.object_key, v.thumb_key, v.preview_key])
+                               FROM drive_versions v JOIN drive_items i ON i.id = v.item_id
+                               WHERE i.owner_id IN (:ids)) keys
                 WHERE k IS NOT NULL
                 """)
             .param("ids", ownerIds).query(String.class).list();
@@ -421,12 +443,12 @@ class DriveRepository {
     long[] teamUsage(UUID teamId) {
         return jdbc.sql("""
                 WITH RECURSIVE mine AS (
-                    SELECT id, size, deleted_at FROM drive_items
+                    SELECT id, size + versions_size AS size, deleted_at FROM drive_items
                     WHERE channel_id IN (SELECT id FROM conversations WHERE team_id = :team)
                 ), bin AS (
                     SELECT id, size FROM mine WHERE deleted_at IS NOT NULL
                     UNION
-                    SELECT c.id, c.size FROM drive_items c JOIN bin ON c.parent_id = bin.id
+                    SELECT c.id, c.size + c.versions_size FROM drive_items c JOIN bin ON c.parent_id = bin.id
                 )
                 SELECT (SELECT coalesce(sum(size), 0) FROM mine) AS used, (SELECT coalesce(sum(size), 0) FROM bin) AS trash
                 """)
@@ -470,7 +492,9 @@ class DriveRepository {
         return jdbc.sql("""
                 SELECT k FROM (SELECT object_key AS k, channel_id FROM drive_items
                                UNION ALL SELECT thumb_key, channel_id FROM drive_items
-                               UNION ALL SELECT preview_key, channel_id FROM drive_items) keys
+                               UNION ALL SELECT preview_key, channel_id FROM drive_items
+                               UNION ALL SELECT unnest(ARRAY[v.object_key, v.thumb_key, v.preview_key]), i.channel_id
+                               FROM drive_versions v JOIN drive_items i ON i.id = v.item_id) keys
                 WHERE k IS NOT NULL AND channel_id IN (%s)
                 """.formatted(where))
             .param("id", id).query(String.class).list();
@@ -490,9 +514,13 @@ class DriveRepository {
             .param("id", id).query(UUID.class).optional();
     }
 
-    boolean setPreview(UUID id, String key) {
-        return jdbc.sql("UPDATE drive_items SET preview_key = :key WHERE id = :id AND preview_key IS NULL")
-            .param("id", id).param("key", key).update() == 1;
+    /** 转好的 PDF 存上。source 是转的那份原文件：转的时候有人传了新版本，就不存（不对了） */
+    boolean setPreview(UUID id, String source, String key) {
+        return jdbc.sql("""
+                UPDATE drive_items SET preview_key = :key
+                WHERE id = :id AND preview_key IS NULL AND object_key = :source
+                """)
+            .param("id", id).param("source", source).param("key", key).update() == 1;
     }
 
     // ---- 最近打开 ----
@@ -559,7 +587,14 @@ class DriveRepository {
             (Integer) rs.getObject("width"), (Integer) rs.getObject("height"), rs.getObject("created_by", UUID.class),
             rs.getObject("updated_by", UUID.class), rs.getObject("created_at", OffsetDateTime.class).toInstant(),
             rs.getObject("updated_at", OffsetDateTime.class).toInstant(), deleted == null ? null : deleted.toInstant(),
-            rs.getObject("channel_id", UUID.class), rs.getString("preview_key"));
+            rs.getObject("channel_id", UUID.class), rs.getString("preview_key"), rs.getInt("version"),
+            rs.getString("version_note"), rs.getObject("version_by", UUID.class), instant(rs, "version_at"),
+            (Integer) rs.getObject("restored_from"), rs.getLong("versions_size"));
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        var at = rs.getObject(column, OffsetDateTime.class);
+        return at == null ? null : at.toInstant();
     }
 
     /** 这些会话里哪些是频道下面的话题 */

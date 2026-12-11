@@ -129,6 +129,17 @@ class ActivityRecorder {
         record("drive share " + event.itemId(), items);
     }
 
+    /** 文件评论里 @ 了你、回复了你的评论（ADR-0029）：记一条 file_comment，点了打开那个文件的评论 */
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(DriveEvents.Commented event) {
+        var items = event.recipientIds().stream()
+            .filter(userId -> !userId.equals(event.authorId()))
+            .map(userId -> new NewItem(userId, ActivityRepository.FILE_COMMENT, event.authorId(), null, null, null,
+                null, null, null, event.itemId()))
+            .toList();
+        record("drive comment " + event.commentId(), items);
+    }
+
     @TransactionalEventListener(fallbackExecution = true)
     void on(TeamCreated event) {
         creators.put(event.teamId(), event.creatorId());

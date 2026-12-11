@@ -1159,3 +1159,109 @@
     align-self: center;
   }
 }
+
+/* 「空间」页（ADR-0029）：三张卡片、筛选、每人每团队一行带进度条 */
+.admin-storage {
+  display: grid;
+  gap: 14px;
+}
+
+.admin-storage-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-storage-cards .admin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.admin-storage-cards strong {
+  font-size: var(--text-lg);
+}
+
+.admin-storage-label {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.admin-storage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-storage-chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--hover);
+  color: var(--slate);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.admin-storage-chip[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--accent-text, var(--accent));
+}
+
+.admin-storage-table th {
+  text-align: left;
+}
+
+.admin-storage-table td {
+  vertical-align: middle;
+}
+
+.admin-storage-table td:first-child > span {
+  display: block;
+}
+
+.admin-storage-used {
+  min-width: 200px;
+}
+
+.admin-storage-bar {
+  display: block;
+  height: 6px;
+  margin-bottom: 4px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+
+.admin-storage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.admin-storage-bar.is-high > span {
+  background: var(--warn);
+}
+
+.admin-storage-bar.is-full > span {
+  background: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .admin-storage-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-storage-used {
+    min-width: 120px;
+  }
+}

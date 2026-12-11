@@ -96,16 +96,27 @@ class DriveService implements DriveLookup {
     record ItemView(UUID id, String name, boolean folder, UUID parentId, String mimeType, long size, Integer width,
                     Integer height, boolean image, boolean thumbnail, int childCount, UUID ownerId, UUID createdBy,
                     UUID updatedBy, Instant createdAt, Instant updatedAt, List<ShareView> shares, UUID channelId,
-                    boolean preview) {
+                    boolean preview, int version, int comments, boolean starred) {
+
+        /** 带上我看到的评论数、我收藏没有（列表里一起查好） */
+        ItemView with(int comments, boolean starred) {
+            return new ItemView(id, name, folder, parentId, mimeType, size, width, height, image, thumbnail, childCount,
+                ownerId, createdBy, updatedBy, createdAt, updatedAt, shares, channelId, preview, version, comments,
+                starred);
+        }
     }
 
     /**
      * 打开的文件夹：path 从我能看到的最上层到它自己（我的最上层是空的）；role 是我对它的权限。
      * 频道文件库里的带 channel（频道库的 role：成员 editor，团队负责人 owner）
      */
-    /** people：频道文件库里谁传的（id → 名字），个人网盘的为空 */
+    /**
+     * people：频道文件库里谁传的（id → 名字），个人网盘的为空。
+     * notices：频道文件库的「文件更新提醒」开着没有（ADR-0029，个人网盘的为空），团队负责人（role owner）能改
+     */
     record FolderView(UUID id, String name, UUID ownerId, String role, List<Named> path, List<ShareView> shares,
-                      boolean sharedAbove, List<ItemView> items, ChannelRef channel, Map<UUID, String> people) {
+                      boolean sharedAbove, List<ItemView> items, ChannelRef channel, Map<UUID, String> people,
+                      Boolean notices) {
     }
 
     /** 一项在哪：mine 我的网盘、shared 别人分享给我的（ownerName 是谁的）、channel 频道文件库。path 是上面的文件夹（我能看到的） */
@@ -145,11 +156,15 @@ class DriveService implements DriveLookup {
     private final ConversationAccess conversations;
     private final RateLimiter limiter;
     private final ApplicationEventPublisher events;
+    private final DriveNotices notices;
+    private final DriveCommentRepository extras;
+    private final DriveVersionRepository versionRows;
     private final long defaultQuota;
     private final long defaultTeamQuota;
 
     DriveService(DriveRepository drive, AttachmentService attachments, UserDirectory directory, TeamMembership teams,
                  ConversationAccess conversations, RateLimiter limiter, ApplicationEventPublisher events,
+                 DriveNotices notices, DriveCommentRepository extras, DriveVersionRepository versionRows,
                  @Value("${chat.drive.default-quota:5GB}") DataSize defaultQuota,
                  @Value("${chat.drive.default-team-quota:20GB}") DataSize defaultTeamQuota) {
         this.drive = drive;
@@ -159,6 +174,9 @@ class DriveService implements DriveLookup {
         this.conversations = conversations;
         this.limiter = limiter;
         this.events = events;
+        this.notices = notices;
+        this.extras = extras;
+        this.versionRows = versionRows;
         this.defaultQuota = defaultQuota.toBytes();
         this.defaultTeamQuota = defaultTeamQuota.toBytes();
     }
@@ -171,7 +189,7 @@ class DriveService implements DriveLookup {
         if (folderId == null) {
             var items = drive.children(userId, null);
             return new FolderView(null, null, userId, Role.OWNER.json(), List.of(), List.of(), false,
-                views(userId, true, items), null, null);
+                views(userId, true, items), null, null, null);
         }
         var row = visibleRow(folderId, userId);
         if (!row.folder()) {
@@ -181,7 +199,7 @@ class DriveService implements DriveLookup {
         if (row.channelId() != null) {
             var items = views(userId, false, drive.children(row.channelId(), folderId));
             return new FolderView(row.id(), row.name(), null, role.json(), drive.path(folderId), List.of(), false,
-                items, channelRef(row.channelId()), uploaders(items));
+                items, channelRef(row.channelId()), uploaders(items), versionRows.noticesOn(row.channelId()));
         }
         boolean owner = role == Role.OWNER;
         var path = drive.path(folderId);
@@ -197,7 +215,7 @@ class DriveService implements DriveLookup {
         boolean sharedAbove = owner && !drive.shares(path.stream().map(Named::id)
             .filter(id -> !id.equals(folderId)).toList()).isEmpty();
         return new FolderView(row.id(), row.name(), row.ownerId(), role.json(), path, shares, sharedAbove,
-            views(userId, owner, drive.children(row.ownerId(), folderId)), null, null);
+            views(userId, owner, drive.children(row.ownerId(), folderId)), null, null, null);
     }
 
     /** 频道文件库的最上层。不是频道成员：在团队里 403，不在 404 */
@@ -206,7 +224,7 @@ class DriveService implements DriveLookup {
         var role = channelAccess(channelId, userId);
         var items = views(userId, false, drive.children(channelId, null));
         return new FolderView(null, null, null, role.json(), List.of(), List.of(), false, items,
-            channelRef(channelId), uploaders(items));
+            channelRef(channelId), uploaders(items), versionRows.noticesOn(channelId));
     }
 
     /** 频道文件库里的东西是谁传的：id → 名字（离开公司的人不在里面，界面写「已不在」） */
@@ -265,7 +283,13 @@ class DriveService implements DriveLookup {
             result.add(new SharedView(view(s.item(), s.childCount(), List.of()), access.role() >= 2 ? "editor" : "viewer",
                 s.sharedBy(), sharer == null ? null : sharer.displayName(), s.sharedAt()));
         }
-        return result;
+        var items = decorate(userId, result.stream().map(SharedView::item).toList());
+        var decorated = new ArrayList<SharedView>();
+        for (int i = 0; i < result.size(); i++) {
+            var v = result.get(i);
+            decorated.add(new SharedView(items.get(i), v.role(), v.sharedBy(), v.sharedByName(), v.sharedAt()));
+        }
+        return decorated;
     }
 
     @Transactional(readOnly = true)
@@ -287,7 +311,11 @@ class DriveService implements DriveLookup {
         return new Usage(used[0], used[1], quotaOf(userId));
     }
 
-    record Content(ItemRow row, String key, String mimeType) {
+    /** 要给出去的内容：存储里的 key，或者（刚转好、没存下的预览）直接是 bytes */
+    record Content(ItemRow row, String key, String mimeType, byte[] bytes) {
+        Content(ItemRow row, String key, String mimeType) {
+            this(row, key, mimeType, null);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -310,6 +338,10 @@ class DriveService implements DriveLookup {
 
     InputStream open(String key) throws IOException {
         return attachments.open(key);
+    }
+
+    InputStream open(Content content) throws IOException {
+        return content.bytes() != null ? new java.io.ByteArrayInputStream(content.bytes()) : attachments.open(content.key());
     }
 
     // ---- 改 ----
@@ -358,11 +390,11 @@ class DriveService implements DriveLookup {
             for (var segment : folders) {
                 parent = ensureFolder(owner, parent, segment, userId);
             }
-            var row = new ItemRow(UUID.randomUUID(), owner.ownerId(), parent, false,
+            var row = ItemRow.created(UUID.randomUUID(), owner.ownerId(), parent, false,
                 uniqueName(owner.id(), parent, stored.name()), stored.key(), stored.thumbKey(), stored.mimeType(),
-                stored.size(), stored.width(), stored.height(), userId, userId, Instant.now(), Instant.now(), null,
-                owner.channelId(), null);
+                stored.size(), stored.width(), stored.height(), userId, owner.channelId());
             drive.insert(row);
+            notices.added(row, userId);
             log.info("drive.uploaded id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());
         } catch (RuntimeException e) {
@@ -381,11 +413,11 @@ class DriveService implements DriveLookup {
         try {
             var key = attachments.copyFile(source.objectKey(), created);
             var thumbKey = source.thumbKey() == null ? null : attachments.copyFile(source.thumbKey(), created);
-            var row = new ItemRow(UUID.randomUUID(), owner.ownerId(), parentId, false,
+            var row = ItemRow.created(UUID.randomUUID(), owner.ownerId(), parentId, false,
                 uniqueName(owner.id(), parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
-                source.width(), source.height(), userId, userId, Instant.now(), Instant.now(), null, owner.channelId(),
-                null);
+                source.width(), source.height(), userId, owner.channelId());
             drive.insert(row);
+            notices.added(row, userId);
             log.info("drive.saved_attachment id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());
         } catch (IOException e) {
@@ -683,7 +715,7 @@ class DriveService implements DriveLookup {
                 break;
             }
         }
-        return result;
+        return decorateLocated(userId, result);
     }
 
     /** 按名字找我能打开的：我的网盘、我在的频道文件库、分享给我的 */
@@ -702,7 +734,49 @@ class DriveService implements DriveLookup {
                 result.add(new Located(view(row, 0, List.of()), placeOf(row, userId), null));
             }
         }
-        return result;
+        return decorateLocated(userId, result);
+    }
+
+    /** 一项（聊天里的更新提醒、「动态」里点开用）：带它在哪；看不到 404 */
+    @Transactional(readOnly = true)
+    Located item(UUID userId, UUID itemId) {
+        var row = visibleRow(itemId, userId);
+        return decorateLocated(userId, List.of(new Located(view(row, 0, List.of()), placeOf(row, userId), null))).getFirst();
+    }
+
+    // ---- 收藏（ADR-0029） ----
+
+    /** 收藏或取消收藏我能打开的一项 */
+    @Transactional
+    void star(UUID userId, UUID itemId, boolean on) {
+        visibleRow(itemId, userId);
+        extras.star(userId, itemId, on);
+    }
+
+    /** 我收藏的（还能打开的），新收藏的在前 */
+    @Transactional(readOnly = true)
+    List<Located> starred(UUID userId) {
+        var result = new ArrayList<Located>();
+        for (var id : extras.starred(userId, 500)) {
+            var row = drive.find(id).orElse(null);
+            if (row != null && roleOrNull(id, userId) != null) {
+                result.add(new Located(view(row, 0, List.of()), placeOf(row, userId), null));
+            }
+        }
+        return decorateLocated(userId, result);
+    }
+
+    // ---- 频道的「文件更新提醒」 ----
+
+    /** 开关频道里的文件更新提醒：团队负责人才能改（成员 403，不在频道按 channelAccess） */
+    @Transactional
+    boolean setNotices(UUID userId, UUID channelId, boolean on) {
+        if (channelAccess(channelId, userId) != Role.OWNER) {
+            throw ApiException.forbidden();
+        }
+        versionRows.setNotices(channelId, on);
+        log.info("drive.channel_notices channel={} on={}", channelId, on);
+        return on;
     }
 
     // ---- DriveLookup ----
@@ -761,7 +835,7 @@ class DriveService implements DriveLookup {
         return row;
     }
 
-    private Role roleOf(UUID itemId, UUID userId) {
+    Role roleOf(UUID itemId, UUID userId) {
         var role = roleOrNull(itemId, userId);
         if (role == null) {
             throw notFound();
@@ -769,7 +843,7 @@ class DriveService implements DriveLookup {
         return role;
     }
 
-    private Role roleOrNull(UUID itemId, UUID userId) {
+    Role roleOrNull(UUID itemId, UUID userId) {
         var access = drive.access(itemId, userId).orElse(null);
         if (access == null || access.hidden()) {
             return null;
@@ -788,7 +862,7 @@ class DriveService implements DriveLookup {
     }
 
     /** 频道文件库：频道成员是 EDITOR（看、传、改、移动），团队负责人是 OWNER（还能删别人传的）；不是成员 null */
-    private Role channelRole(UUID channelId, UUID userId) {
+    Role channelRole(UUID channelId, UUID userId) {
         if (!conversations.isMember(channelId, userId)) {
             return null;
         }
@@ -798,7 +872,7 @@ class DriveService implements DriveLookup {
     }
 
     /** 打开频道文件库：不是频道（或者不存在）404；在团队里但不在这个频道 403 */
-    private Role channelAccess(UUID channelId, UUID userId) {
+    Role channelAccess(UUID channelId, UUID userId) {
         if (!"channel".equals(conversations.typeOf(channelId).orElse(null)) || drive.isTopic(channelId)) {
             throw notFound();
         }
@@ -822,7 +896,7 @@ class DriveService implements DriveLookup {
     }
 
     /** 一项在哪（「最近打开」和搜索结果下面那一行小字用） */
-    private Place placeOf(ItemRow row, UUID userId) {
+    Place placeOf(ItemRow row, UUID userId) {
         var path = new ArrayList<>(drive.path(row.id()));
         path.removeLast();
         if (row.channelId() != null) {
@@ -840,7 +914,7 @@ class DriveService implements DriveLookup {
         return new Place("shared", path.subList(start, path.size()), null, owner);
     }
 
-    private void requireRole(UUID itemId, UUID userId, Role needed) {
+    void requireRole(UUID itemId, UUID userId, Role needed) {
         if (roleOf(itemId, userId).compareTo(needed) < 0) {
             throw new ApiException(HttpStatus.FORBIDDEN, "drive_forbidden", "You can't change this");
         }
@@ -866,7 +940,7 @@ class DriveService implements DriveLookup {
         return Space.of(row);
     }
 
-    private void checkRoom(Space space, long bytes) {
+    void checkRoom(Space space, long bytes) {
         if (space.channelId() != null) {
             var team = conversations.teamOf(space.channelId()).orElse(null);
             var usage = team == null ? null : teamUsage(team);
@@ -904,8 +978,8 @@ class DriveService implements DriveLookup {
     }
 
     private ItemRow newFolder(Space space, UUID parentId, String name, UUID by) {
-        var row = new ItemRow(UUID.randomUUID(), space.ownerId(), parentId, true, name, null, null, null, 0, null, null,
-            by, by, Instant.now(), Instant.now(), null, space.channelId(), null);
+        var row = ItemRow.created(UUID.randomUUID(), space.ownerId(), parentId, true, name, null, null, null, 0, null, null,
+            by, space.channelId());
         drive.insert(row);
         return row;
     }
@@ -961,15 +1035,32 @@ class DriveService implements DriveLookup {
     private List<ItemView> views(UUID viewer, boolean owner, List<DriveRepository.Listed> rows) {
         var shares = owner ? shareViewsByItem(viewer, drive.shares(rows.stream().map(r -> r.item().id()).toList()))
             : Map.<UUID, List<ShareView>>of();
-        return rows.stream().map(r -> view(r.item(), r.childCount(), shares.getOrDefault(r.item().id(), List.of())))
-            .toList();
+        return decorate(viewer, rows.stream()
+            .map(r -> view(r.item(), r.childCount(), shares.getOrDefault(r.item().id(), List.of()))).toList());
     }
 
-    private static ItemView view(ItemRow row, int childCount, List<ShareView> shares) {
+    /** 给一批要显示的项填上没解决的评论数、我收藏没有 */
+    List<ItemView> decorate(UUID viewer, List<ItemView> items) {
+        var ids = items.stream().map(ItemView::id).toList();
+        var counts = extras.openCounts(items.stream().filter(i -> !i.folder()).map(ItemView::id).toList());
+        var stars = extras.starredAmong(viewer, ids);
+        return items.stream().map(i -> i.with(counts.getOrDefault(i.id(), 0), stars.contains(i.id()))).toList();
+    }
+
+    private List<Located> decorateLocated(UUID viewer, List<Located> list) {
+        var items = decorate(viewer, list.stream().map(Located::item).toList());
+        var result = new ArrayList<Located>();
+        for (int i = 0; i < list.size(); i++) {
+            result.add(new Located(items.get(i), list.get(i).place(), list.get(i).openedAt()));
+        }
+        return result;
+    }
+
+    static ItemView view(ItemRow row, int childCount, List<ShareView> shares) {
         return new ItemView(row.id(), row.name(), row.folder(), row.parentId(), row.mimeType(), row.size(), row.width(),
             row.height(), row.image(), row.thumbKey() != null || row.image(), childCount, row.ownerId(),
             row.createdBy(), row.updatedBy(), row.createdAt(), row.updatedAt(), shares, row.channelId(),
-            !row.folder() && DocumentPreviews.previewable(row));
+            !row.folder() && DocumentPreviews.previewable(row), row.version(), 0, false);
     }
 
     private List<ShareView> shareViews(UUID viewer, List<ShareRow> rows) {

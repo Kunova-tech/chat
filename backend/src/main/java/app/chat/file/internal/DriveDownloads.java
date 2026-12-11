@@ -47,9 +47,12 @@ class DriveDownloads {
     private final DriveRepository drive;
     private final FileStorage storage;
     private final DocumentPreviews previews;
+    private final DriveVersionRepository versions;
 
-    DriveDownloads(DriveService service, DriveRepository drive, FileStorage storage, DocumentPreviews previews) {
+    DriveDownloads(DriveService service, DriveRepository drive, FileStorage storage, DocumentPreviews previews,
+                   DriveVersionRepository versions) {
         this.service = service;
+        this.versions = versions;
         this.drive = drive;
         this.storage = storage;
         this.previews = previews;
@@ -64,33 +67,53 @@ class DriveDownloads {
         if (row.folder()) {
             throw DriveService.notFound();
         }
+        return pdfOf(row, row.objectKey(), row.previewKey(), key -> drive.setPreview(itemId, row.objectKey(), key),
+            () -> drive.find(itemId).map(ItemRow::previewKey).orElse(null));
+    }
+
+    /** 旧版本的预览：和现在这一版一样，转好的 PDF 存在那个版本上 */
+    DriveService.Content versionPreview(UUID itemId, UUID versionId, UUID userId) throws IOException {
+        var row = service.visibleRow(itemId, userId);
+        var version = versions.find(itemId, versionId).orElseThrow(DriveVersions::versionNotFound);
+        var asRow = DriveVersions.asRow(row, version);
+        return pdfOf(asRow, version.objectKey(), version.previewKey(), key -> versions.setPreview(versionId, key),
+            () -> versions.find(itemId, versionId).map(DriveVersionRepository.VersionRow::previewKey).orElse(null));
+    }
+
+    /**
+     * row 的名字和类型决定怎么预览：PDF 直接给 source；Office 用转好的 cached，没有就转了存上（save 返回 false
+     * 是同时有人先存上了，或者文件已经换了：用 current 查到的）
+     */
+    private DriveService.Content pdfOf(ItemRow row, String source, String cached,
+                                       java.util.function.Predicate<String> save,
+                                       java.util.function.Supplier<String> current) throws IOException {
         if (DocumentPreviews.pdf(row)) {
-            return new DriveService.Content(row, row.objectKey(), "application/pdf");
+            return new DriveService.Content(row, source, "application/pdf");
         }
         if (!DocumentPreviews.office(row)) {
             throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "drive_no_preview", "This file can't be previewed");
         }
-        if (row.previewKey() != null) {
-            return new DriveService.Content(row, row.previewKey(), "application/pdf");
+        if (cached != null) {
+            return new DriveService.Content(row, cached, "application/pdf");
         }
         if (row.size() > DocumentPreviews.MAX_SOURCE_BYTES) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "drive_preview_too_large",
                 "Files over 50 MB can't be previewed; download it instead");
         }
         byte[] pdf;
-        try (var in = storage.open(row.objectKey())) {
+        try (var in = storage.open(source)) {
             pdf = previews.toPdf(in, DocumentPreviews.extension(row.name()));
         }
         var key = storage.newKey();
         storage.store(key, new ByteArrayInputStream(pdf), DocumentPreviews.MAX_PDF_BYTES);
-        if (!drive.setPreview(itemId, key)) {
-            // 同时有人也在转，他的先存上了：用他的，自己这份删掉
+        if (!save.test(key)) {
+            // 同时有人也在转，他的先存上了：用他的，自己这份删掉。文件刚换了新版本：这份也不留，这次照样给
             storage.delete(key);
-            var current = drive.find(itemId).map(ItemRow::previewKey).orElse(null);
-            if (current == null) {
-                throw DriveService.notFound();
+            var existing = current.get();
+            if (existing == null) {
+                return new DriveService.Content(row, null, "application/pdf", pdf);
             }
-            key = current;
+            key = existing;
         }
         return new DriveService.Content(row, key, "application/pdf");
     }

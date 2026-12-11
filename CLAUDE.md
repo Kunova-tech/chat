@@ -17,7 +17,9 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   - identity：账号、公司和超级管理员的「公司」页（ADR-0025）、管理后台（添加员工、临时密码；「部门」页，表 `departments`、`users.department_id`，中英文名按界面语言显示，ADR-0026，`users.department` 文字列不用了）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；「文件」页（`/files`，所有会话里发过的文件，`FileCenterController`，收藏表 `file_stars`，前端在 `frontend/src/files/`）；个人网盘（ADR-0027，`/files/drive`、`/files/shared`、`/files/trash`，`DriveService` / `DriveRepository`，表 `drive_items`、`drive_shares`、`drive_quotas`，前端 `frontend/src/files/drive/`；分享经 `DriveEvents.Shared` 进「动态」的 `file_shared`，activity 经 `DriveLookup` 现查；默认空间 `CHAT_DRIVE_DEFAULT_QUOTA`）；
     频道文件库、预览、打包下载、最近打开、按名字搜索（ADR-0028，`drive_items.channel_id`，团队空间表 `drive_team_quotas`，`/files/team/:teamId`、`/files/channel/:channelId`，
-    Office 文件经 `docs` 容器（Gotenberg）转 PDF，`DocumentPreviews` / `DriveDownloads`，前端预览 `files/drive/DrivePreview.tsx` 用 pdf.js；开发时 `docker compose -f deploy/compose.dev.yml up -d docs`）；search：只读 SQL 搜索；
+    Office 文件经 `docs` 容器（Gotenberg）转 PDF，`DocumentPreviews` / `DriveDownloads`，前端预览 `files/drive/DrivePreview.tsx` 用 pdf.js；开发时 `docker compose -f deploy/compose.dev.yml up -d docs`）；
+    版本历史、文件评论、频道里的文件更新提醒、收藏、管理后台「空间」页（ADR-0029，表 `drive_versions`、`drive_comments`、`drive_stars`、`drive_channel_settings`，`DriveVersions` / `DriveComments` / `DriveAdmin`；
+    提醒是系统消息 `file_updated`，file 经 conversation 的 `FileNotices` 写；评论 @ 经 `DriveEvents.Commented` 进「动态」的 `file_comment`；前端 `files/drive/VersionsPanel.tsx`、`CommentsPanel.tsx`、`SameNameDialog.tsx`、`chat/FileNoticeCard.tsx`、`admin/StorageTab.tsx`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
     calendar：日历事件、邀请回复、提醒（ADR-0023），每人的时区和工作时间、资料卡上的空闲忙碌（`AvailabilityService`，表 `calendar_settings`）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
     activity：「动态」通知中心，只听事件记条目（`MessagePosted`、`ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined`、`ConversationRead`、`DriveEvents.Shared`），

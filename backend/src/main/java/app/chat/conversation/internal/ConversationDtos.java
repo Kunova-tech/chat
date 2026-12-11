@@ -171,6 +171,9 @@ final class ConversationDtos {
                 // 会议卡片：列表里写「[会议] 标题」，算组织者发的
                 return new LastMessage(row.seq(), row.senderId(), "meeting", row.systemName() == null ? "" : row.systemName());
             }
+            if (row.system() && "file_updated".equals(row.systemType())) {
+                return new LastMessage(row.seq(), row.senderId(), "file", row.systemName() == null ? "" : row.systemName());
+            }
             if (row.system()) {
                 return new LastMessage(row.seq(), row.senderId(), "system", "");
             }
@@ -342,6 +345,8 @@ final class ConversationDtos {
      * name 总是有这个字段（可能是 null）；postPolicy 只有 post_policy_changed 才有；userId 只有 member_* 和上面那几种 group_* 才有；
      * messageId 只有 message_pinned / message_unpinned 才有；userIds 只有 group_members_added 才有。
      * meeting_scheduled（日历里建了关联这里的会议，发送人是组织者）带 meeting：事件 id、标题、时间。
+     * file_updated（有人往频道文件库传了新文件或新版本，发送人是传的人，ADR-0029）带 file：文件 id、名字、第几版、
+     * 说明；changes 是合进这一条的新版本次数，files 是合进这一条的新文件个数。
      */
     record SystemEvent(String type, String name,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -353,35 +358,49 @@ final class ConversationDtos {
                        @JsonInclude(JsonInclude.Include.NON_NULL)
                        List<UUID> userIds,
                        @JsonInclude(JsonInclude.Include.NON_NULL)
-                       MeetingCards.Meeting meeting) {
+                       MeetingCards.Meeting meeting,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       FileNotice file) {
 
         SystemEvent(String type, String name) {
-            this(type, name, null, null, null, null, null);
+            this(type, name, null, null, null, null, null, null);
         }
 
         SystemEvent(String type, String name, String postPolicy) {
-            this(type, name, postPolicy, null, null, null, null);
+            this(type, name, postPolicy, null, null, null, null, null);
         }
 
         static SystemEvent member(String type, UUID userId) {
-            return new SystemEvent(type, null, null, userId, null, null, null);
+            return new SystemEvent(type, null, null, userId, null, null, null, null);
         }
 
         static SystemEvent pin(String type, UUID messageId) {
-            return new SystemEvent(type, null, null, null, messageId, null, null);
+            return new SystemEvent(type, null, null, null, messageId, null, null, null);
         }
 
         static SystemEvent groupMembersAdded(List<UUID> userIds) {
-            return new SystemEvent("group_members_added", null, null, null, null, List.copyOf(userIds), null);
+            return new SystemEvent("group_members_added", null, null, null, null, List.copyOf(userIds), null, null);
         }
 
         static SystemEvent meeting(MeetingCards.Meeting meeting) {
-            return new SystemEvent("meeting_scheduled", meeting.title(), null, null, null, null, meeting);
+            return new SystemEvent("meeting_scheduled", meeting.title(), null, null, null, null, meeting, null);
+        }
+
+        static SystemEvent file(FileNotice file) {
+            return new SystemEvent("file_updated", file.name(), null, null, null, null, null, file);
         }
 
         static SystemEvent groupMemberLeft() {
             return new SystemEvent("group_member_left", null);
         }
+    }
+
+    /**
+     * 频道里的文件更新提醒（file_updated）：itemId 点了打开的文件（合了好几个新文件时是第一个），version 是现在第几版，
+     * added 是新传的文件；changes 是合进这一条的新版本次数（没合过是 1），files 是新文件个数（没合过是 1）
+     */
+    record FileNotice(UUID itemId, String name, String mimeType, int version, String note, boolean added, int changes,
+                      int files) {
     }
 
     /** 设群主：PUT /api/chats/{id}/owner */

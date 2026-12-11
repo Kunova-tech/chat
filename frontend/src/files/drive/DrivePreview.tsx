@@ -1,24 +1,50 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { driveContentUrl, drivePreviewUrl, markOpened, type DriveItem } from '../../api/drive'
+import {
+  driveContentUrl,
+  drivePreviewUrl,
+  markOpened,
+  useComments,
+  versionContentUrl,
+  versionPreviewUrl,
+  type DriveItem,
+  type DriveVersion,
+} from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { MOBILE, useMediaQuery } from '../../chat/useMediaQuery'
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, InfoIcon, SendIcon, UsersIcon } from '../../ui/icons'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  CommentIcon,
+  DownloadIcon,
+  HistoryIcon,
+  InfoIcon,
+  SendIcon,
+  UsersIcon,
+} from '../../ui/icons'
 import { FileBadgeIcon } from '../parts'
+import { CommentsPanel } from './CommentsPanel'
 import { PdfPages } from './PdfPages'
+import { VersionsPanel } from './VersionsPanel'
 
 const OFFICE = /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i
 const isPdf = (i: DriveItem) => i.mimeType === 'application/pdf' || /\.pdf$/i.test(i.name)
 const isVideo = (i: DriveItem) => !!i.mimeType?.startsWith('video/')
 
+/** 预览右边那一栏：评论或者版本历史 */
+export type PreviewPanel = 'comments' | 'versions' | null
+
 /**
  * 在页面里看一个文件（ADR-0028）：图片、视频直接放；PDF 一页页画；Word、Excel、PPT 用服务器转成的 PDF，只能看。
- * ← → 换同一处的上一个、下一个文件，Esc 关掉。打开的文件记进「最近打开」
+ * ← → 换同一处的上一个、下一个文件，Esc 关掉。打开的文件记进「最近打开」。
+ * 右边一栏是评论或版本历史（ADR-0029），可以看旧版本
  */
 export function DrivePreview({
   items,
   index,
   where,
+  panel: initialPanel = null,
   onIndex,
   onClose,
   onSend,
@@ -29,6 +55,8 @@ export function DrivePreview({
   index: number
   /** 标题下面那一行：在哪 */
   where?: string | null
+  /** 打开时右边先显示什么 */
+  panel?: PreviewPanel
   onIndex: (i: number) => void
   onClose: () => void
   onSend?: (item: DriveItem) => void
@@ -38,6 +66,13 @@ export function DrivePreview({
   const narrow = useMediaQuery(MOBILE)
   const dialog = useRef<HTMLDialogElement>(null)
   const item = items[index]
+  const [panel, setPanel] = useState<PreviewPanel>(initialPanel)
+  // 正在看的旧版本（换了文件就不算了）
+  const [viewing, setViewing] = useState<{ itemId: string; version: DriveVersion } | null>(null)
+  const [page, setPage] = useState<number | null>(null)
+  const [jump, setJump] = useState<{ page: number; at: number } | null>(null)
+  const comments = useComments(item?.id ?? null)
+  const old = viewing && viewing.itemId === item?.id ? viewing.version : null
 
   useEffect(() => {
     const d = dialog.current
@@ -50,7 +85,7 @@ export function DrivePreview({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1)
       if (e.key === 'ArrowRight' && index < items.length - 1) onIndex(index + 1)
     }
@@ -58,13 +93,32 @@ export function DrivePreview({
     return () => window.removeEventListener('keydown', onKey)
   }, [index, items.length, onIndex])
 
+  // 每页有几条没解决的评论，页旁边标出来
+  const marks = useMemo(() => {
+    const result: Record<number, number> = {}
+    for (const c of comments.data?.comments ?? []) {
+      if (!c.resolved && c.page) result[c.page] = (result[c.page] ?? 0) + 1
+    }
+    return result
+  }, [comments.data])
+  const onPage = useCallback((n: number) => setPage(n), [])
+  const goTo = useCallback((n: number) => setJump({ page: n, at: Date.now() }), [])
+
   if (!item) return null
   const office = OFFICE.test(item.name)
+  const pdfLike = isPdf(item) || office
+  const open = comments.data?.open ?? item.comments ?? 0
+  const contentUrl = old ? versionContentUrl(item.id, old.id!) : driveContentUrl(item.id)
+  const downloadUrl = old ? versionContentUrl(item.id, old.id!, true) : driveContentUrl(item.id, true)
+  const toggle = (p: Exclude<PreviewPanel, null>) => setPanel(panel === p ? null : p)
+  const version = old?.number ?? item.version ?? 1
+  const sub = [where, version > 1 ? t('drive.versions.number', { n: version }) : null, formatSize(old?.size ?? item.size, i18n.language)]
+  const image = old ? !!old.mimeType?.startsWith('image/') : item.image
 
   return (
     <dialog
       ref={dialog}
-      className="drive-preview"
+      className={`drive-preview${panel ? ' has-side' : ''}`}
       aria-label={t('drive.preview.title', { name: item.name })}
       onCancel={(e) => {
         e.preventDefault()
@@ -81,12 +135,28 @@ export function DrivePreview({
         )}
         <div className="drive-preview-title">
           <p className="name-clip">{item.name}</p>
-          <p className="drive-preview-where name-clip">
-            {[where, formatSize(item.size, i18n.language)].filter(Boolean).join(' · ')}
-          </p>
+          <p className="drive-preview-where name-clip">{sub.filter(Boolean).join(' · ')}</p>
         </div>
-        {!narrow && (
+        {narrow ? (
+          <button
+            type="button"
+            className="drive-preview-btn"
+            aria-label={t('drive.versions.title')}
+            aria-pressed={panel === 'versions'}
+            onClick={() => toggle('versions')}
+          >
+            <HistoryIcon />
+          </button>
+        ) : (
           <>
+            <button type="button" className="drive-preview-action" aria-pressed={panel === 'versions'} onClick={() => toggle('versions')}>
+              <HistoryIcon />
+              {t('drive.versions.title')}
+            </button>
+            <button type="button" className="drive-preview-action" aria-pressed={panel === 'comments'} onClick={() => toggle('comments')}>
+              <CommentIcon />
+              {open > 0 ? t('drive.comments.button', { count: open }) : t('drive.comments.title')}
+            </button>
             {onSend && (
               <button type="button" className="drive-preview-action" onClick={() => onSend(item)}>
                 <SendIcon />
@@ -99,7 +169,7 @@ export function DrivePreview({
                 {t('drive.share')}
               </button>
             )}
-            <a className="drive-preview-action" href={driveContentUrl(item.id, true)} download={item.name}>
+            <a className="drive-preview-action" href={downloadUrl} download={item.name}>
               <DownloadIcon />
               {t('files.download')}
             </a>
@@ -110,45 +180,83 @@ export function DrivePreview({
         )}
       </header>
 
-      <div className="drive-preview-body">
-        {office && (
-          <p className="drive-preview-note" role="status">
-            <InfoIcon />
-            {t('drive.preview.officeNote')}
-          </p>
+      <div className="drive-preview-main">
+        <div className="drive-preview-body">
+          {old && (
+            <p className="drive-preview-note is-old" role="status">
+              <HistoryIcon />
+              {t('drive.versions.viewing', { n: old.number })}
+              <button type="button" className="drive-side-link" onClick={() => setViewing(null)}>
+                {t('drive.versions.backToLatest')}
+              </button>
+            </p>
+          )}
+          {office && !old && (
+            <p className="drive-preview-note" role="status">
+              <InfoIcon />
+              {t('drive.preview.officeNote')}
+            </p>
+          )}
+          {image ? (
+            <img key={contentUrl} className="drive-preview-media" src={contentUrl} alt={item.name} />
+          ) : isVideo(item) ? (
+            <video key={contentUrl} className="drive-preview-media" src={contentUrl} controls playsInline />
+          ) : pdfLike && (old || item.preview !== false) ? (
+            <PdfPages
+              key={old ? `v-${old.id}` : `${item.id}-${item.version ?? 1}`}
+              url={old ? versionPreviewUrl(item.id, old.id!) : drivePreviewUrl(item.id)}
+              narrow={narrow}
+              onPage={onPage}
+              marks={old ? undefined : marks}
+              onMark={(n) => {
+                setPanel('comments')
+                goTo(n)
+              }}
+              jump={jump}
+            />
+          ) : (
+            <div className="pdf-status">
+              <p>{t('drive.preview.cannot')}</p>
+              <a className="btn btn-primary" href={downloadUrl} download={item.name}>
+                <DownloadIcon />
+                {t('files.download')}
+              </a>
+            </div>
+          )}
+          {!narrow && index > 0 && (
+            <button type="button" className="drive-preview-nav is-prev" aria-label={t('drive.preview.prev')} onClick={() => onIndex(index - 1)}>
+              <ChevronLeftIcon />
+            </button>
+          )}
+          {!narrow && index < items.length - 1 && (
+            <button type="button" className="drive-preview-nav is-next" aria-label={t('drive.preview.next')} onClick={() => onIndex(index + 1)}>
+              <ChevronRightIcon />
+            </button>
+          )}
+        </div>
+        {panel === 'comments' && (
+          <CommentsPanel key={item.id} item={item} page={pdfLike && !old ? page : null} onJump={goTo} onClose={() => setPanel(null)} />
         )}
-        {item.image ? (
-          <img key={item.id} className="drive-preview-media" src={driveContentUrl(item.id)} alt={item.name} />
-        ) : isVideo(item) ? (
-          <video key={item.id} className="drive-preview-media" src={driveContentUrl(item.id)} controls playsInline />
-        ) : isPdf(item) || office ? (
-          <PdfPages key={item.id} url={drivePreviewUrl(item.id)} narrow={narrow} />
-        ) : (
-          <div className="pdf-status">
-            <p>{t('drive.preview.cannot')}</p>
-            <a className="btn btn-primary" href={driveContentUrl(item.id, true)} download={item.name}>
-              <DownloadIcon />
-              {t('files.download')}
-            </a>
-          </div>
-        )}
-        {!narrow && index > 0 && (
-          <button type="button" className="drive-preview-nav is-prev" aria-label={t('drive.preview.prev')} onClick={() => onIndex(index - 1)}>
-            <ChevronLeftIcon />
-          </button>
-        )}
-        {!narrow && index < items.length - 1 && (
-          <button type="button" className="drive-preview-nav is-next" aria-label={t('drive.preview.next')} onClick={() => onIndex(index + 1)}>
-            <ChevronRightIcon />
-          </button>
+        {panel === 'versions' && (
+          <VersionsPanel
+            key={item.id}
+            item={item}
+            viewing={old}
+            onView={(v) => setViewing(v ? { itemId: item.id, version: v } : null)}
+            onClose={() => setPanel(null)}
+          />
         )}
       </div>
 
-      {items.length > 1 && !narrow && (
+      {items.length > 1 && !narrow && !panel && (
         <p className="drive-preview-count">{t('drive.preview.fileOf', { n: index + 1, total: items.length })}</p>
       )}
       {narrow && (
         <nav className="drive-preview-tabs">
+          <button type="button" aria-pressed={panel === 'comments'} onClick={() => toggle('comments')}>
+            <CommentIcon />
+            {open > 0 ? t('drive.comments.button', { count: open }) : t('drive.comments.title')}
+          </button>
           {onShare && (
             <button type="button" onClick={() => onShare(item)}>
               <UsersIcon />
@@ -161,7 +269,7 @@ export function DrivePreview({
               {t('drive.sendToChat')}
             </button>
           )}
-          <a href={driveContentUrl(item.id, true)} download={item.name}>
+          <a href={downloadUrl} download={item.name}>
             <DownloadIcon />
             {t('files.download')}
           </a>

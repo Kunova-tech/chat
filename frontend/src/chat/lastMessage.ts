@@ -8,6 +8,7 @@ export function previewOf(message: Message): LastMessage {
   const base = { seq: message.seq, senderId: message.senderId }
   if (message.deletedAt) return { ...base, kind: 'deleted', text: '' }
   if (message.systemEvent?.type === 'meeting_scheduled') return { ...base, kind: 'meeting', text: message.systemEvent.meeting.title }
+  if (message.systemEvent?.type === 'file_updated') return { ...base, kind: 'file', text: message.systemEvent.file.name }
   if (message.systemEvent) return { ...base, kind: 'system', text: '' }
   if (message.call) return { ...base, kind: 'call', text: '' }
   if (message.sticker) return { ...base, kind: 'sticker', text: message.sticker.emoji ?? '' }

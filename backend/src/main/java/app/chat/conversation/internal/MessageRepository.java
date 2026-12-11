@@ -184,6 +184,30 @@ class MessageRepository {
         return json == null ? null : JSON.readValue(json, ConversationDtos.CallInfo.class);
     }
 
+    /** 会话里最新的一条消息（不算已经撤回的） */
+    Optional<MessageRow> latest(UUID conversationId) {
+        return jdbc.sql(SELECT + " WHERE conversation_id = :c AND deleted_at IS NULL ORDER BY seq DESC LIMIT 1")
+            .param("c", conversationId).query(MessageRepository::map).optional();
+    }
+
+    /** 这个人 since 之后在这个会话里给这个文件留的最新一条文件更新提醒（ADR-0029，合并用） */
+    Optional<MessageRow> latestFileNotice(UUID conversationId, UUID senderId, UUID itemId, Instant since) {
+        return jdbc.sql(SELECT + """
+                 WHERE conversation_id = :c AND sender_id = :sender AND deleted_at IS NULL
+                   AND system_event->>'type' = 'file_updated' AND system_event->'file'->>'itemId' = :item
+                   AND created_at > :since
+                 ORDER BY seq DESC LIMIT 1
+                """)
+            .param("c", conversationId).param("sender", senderId).param("item", itemId.toString())
+            .param("since", since.atOffset(ZoneOffset.UTC)).query(MessageRepository::map).optional();
+    }
+
+    /** 改系统消息的内容（文件更新提醒合并时），占一个改动号 */
+    void updateSystemEvent(UUID id, SystemEvent event, long seq) {
+        jdbc.sql("UPDATE messages SET system_event = CAST(:event AS jsonb), updated_seq = :seq WHERE id = :id")
+            .param("id", id).param("event", JSON.writeValueAsString(event)).param("seq", seq).update();
+    }
+
     void updateBody(UUID id, String body, boolean mentionsAll, long seq) {
         jdbc.sql("""
                 UPDATE messages SET body = :body, mentions_all = :all, edited_at = now(), updated_seq = :seq

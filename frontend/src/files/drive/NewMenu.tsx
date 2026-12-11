@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useNavigate } from 'react-router'
 import { useNow } from '../../calendar/useNow'
-import { driveKey, useDriveActions, useDriveFolder } from '../../api/drive'
+import { channelLibraryKey, type DriveFolder, driveFolderKey, driveKey, useDriveActions, useDriveFolder } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { ConvoMenu } from '../../chat/ConvoMenu'
 import { CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, PlusIcon, UndoIcon, UploadIcon } from '../../ui/icons'
@@ -42,7 +42,10 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
   const start = (list: FileList | null) => {
     const picked = fromInput(list)
     if (picked.length === 0) return
-    enqueueUploads(picked, target.parentId, () => void client.invalidateQueries({ queryKey: driveKey }), target.channelId)
+    // 那个文件夹里现在有的（看过的话在缓存里），同名的要问传成新版本还是另存一份
+    const key = target.parentId || !target.channelId ? driveFolderKey(target.parentId) : channelLibraryKey(target.channelId)
+    const existing = client.getQueryData<DriveFolder>(key)?.items
+    enqueueUploads(picked, target.parentId, () => void client.invalidateQueries({ queryKey: driveKey }), target.channelId, existing)
     if (!inDrive) navigate('/files/drive')
   }
 

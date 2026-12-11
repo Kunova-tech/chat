@@ -675,3 +675,20 @@ export const UserIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" />
   </svg>
 )
+
+/** 版本历史：逆时针的钟 */
+export const HistoryIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+)
+
+/** 评论：方形的对话框 */
+export const CommentIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 5h16v11H9l-5 4Z" />
+    <path d="M8 9h8M8 12h5" />
+  </svg>
+)

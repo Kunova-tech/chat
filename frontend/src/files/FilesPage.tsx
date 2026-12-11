@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, useParams } from 'react-router'
+import { Link, NavLink, useParams, useSearchParams } from 'react-router'
 import { useFileOverview, type FileScope } from '../api/fileCenter'
 import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
 import { Avatar } from '../ui/Avatar'
@@ -8,9 +8,12 @@ import { FileBrowser } from './FileBrowser'
 import { fileTime } from './fileKind'
 import { WhereLabel } from './parts'
 import { DriveFolderView, SharedWithMeView, SpaceBar, TrashView } from './drive/DriveViews'
+import { DriveItemPreview } from './drive/DriveItemPreview'
+import type { PreviewPanel } from './drive/DrivePreview'
 import { NewMenu, UploadPanel } from './drive/NewMenu'
+import { SameNameDialog } from './drive/SameNameDialog'
 import { RecentFiles } from './RecentFiles'
-import { ChannelLibraryRoute, RecentOpened, TeamLibraryView } from './drive/TeamFiles'
+import { ChannelLibraryRoute, RecentOpened, StarredDrive, TeamLibraryView } from './drive/TeamFiles'
 import { useWhere } from './useWhere'
 import '../styles/files.css'
 
@@ -31,7 +34,30 @@ export function FilesPage({ view }: { view: FilesView }) {
       {narrow && view === 'drive' && <SpaceBar />}
       {narrow && <NewMenu floating />}
       <UploadPanel />
+      <SameNameDialog />
+      <OpenFromLink />
     </div>
+  )
+}
+
+/** 地址里带 ?open=文件&panel=comments（「动态」里点评论）：直接打开这个文件，关了去掉 */
+function OpenFromLink() {
+  const [params, setParams] = useSearchParams()
+  const open = params.get('open')
+  if (!open) return null
+  const panel = params.get('panel')
+  return (
+    <DriveItemPreview
+      key={open}
+      itemId={open}
+      panel={panel === 'comments' || panel === 'versions' ? (panel as PreviewPanel) : null}
+      onClose={() => {
+        const next = new URLSearchParams(params)
+        next.delete('open')
+        next.delete('panel')
+        setParams(next, { replace: true })
+      }}
+    />
   )
 }
 
@@ -50,9 +76,15 @@ function FilesContent({ view }: { view: FilesView }) {
           <FileBrowser title={t('files.all')} filter={{ scope: 'all' }} />
         </>
       )
+    case 'starred':
+      return (
+        <>
+          <StarredDrive />
+          <FileBrowser key={view} title={t('files.scopes.starred')} filter={{ scope: 'starred' }} heading="h1" />
+        </>
+      )
     case 'received':
     case 'mine':
-    case 'starred':
       return <FileBrowser key={view} title={t(`files.scopes.${view}`)} filter={{ scope: view as FileScope }} heading="h1" />
     case 'media':
       return <FileBrowser key={view} title={t('files.media')} filter={{ scope: 'all' }} fixedType="media" heading="h1" />

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useParams } from 'react-router'
-import { driveThumbnailUrl, useDriveRecent, useTeamLibraries, type DriveUsage } from '../../api/drive'
+import { driveThumbnailUrl, useDriveRecent, useDriveStarred, useTeamLibraries, type DriveUsage, type LocatedItem } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { ChevronRightIcon, FolderIcon, HashIcon } from '../../ui/icons'
@@ -103,17 +103,30 @@ export function ChannelLibraryRoute() {
 
 /** 「文件」首页上面一排「最近打开」：网盘和频道文件库里我最近打开看过的文件。没有时整段不出现 */
 export function RecentOpened({ count }: { count: number }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const recent = useDriveRecent()
   const list = (recent.data ?? []).filter((x) => !x.item.folder).slice(0, count)
+  return <DriveCards id="drive-recent-title" title={t('drive.recentOpened')} lead={t('drive.recentOpenedLead')} list={list} />
+}
+
+/** 「收藏」页上面：网盘和频道文件库里收藏的（ADR-0029；下面是聊天里收藏的附件）。没有时整段不出现 */
+export function StarredDrive() {
+  const { t } = useTranslation()
+  const starred = useDriveStarred()
+  return <DriveCards id="drive-starred-title" title={t('drive.starredTitle')} lead={t('drive.starredLead')} list={starred.data ?? []} />
+}
+
+/** 一排文件卡片：点了预览（不能预览的去它在的文件夹），下面写在哪 */
+function DriveCards({ id, title, lead, list }: { id: string; title: string; lead: string; list: LocatedItem[] }) {
+  const { t, i18n } = useTranslation()
   const [at, setAt] = useState<number | null>(null)
   const previewable = list.filter((x) => x.item.preview)
   if (list.length === 0) return null
   return (
-    <section className="files-recent" aria-labelledby="drive-recent-title">
+    <section className="files-recent" aria-labelledby={id}>
       <div className="files-recent-head">
-        <h2 id="drive-recent-title" className="files-heading">{t('drive.recentOpened')}</h2>
-        <p className="files-recent-lead">{t('drive.recentOpenedLead')}</p>
+        <h2 id={id} className="files-heading">{title}</h2>
+        <p className="files-recent-lead">{lead}</p>
       </div>
       <ul className="files-cards">
         {list.map((x) => {

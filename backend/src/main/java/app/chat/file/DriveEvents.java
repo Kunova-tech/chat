@@ -15,4 +15,11 @@ public final class DriveEvents {
      */
     public record Shared(UUID itemId, UUID sharerId, List<UUID> recipientIds) {
     }
+
+    /**
+     * 有人在文件评论里 @ 了别人，或者回复了别人的评论（ADR-0029）。recipientIds 是要收到「动态」的人：
+     * 被 @ 的、被回复的那条评论的作者（都能看到这个文件，不含写评论的人自己）。在写评论的事务里发出。
+     */
+    public record Commented(UUID itemId, UUID commentId, UUID authorId, List<UUID> recipientIds) {
+    }
 }

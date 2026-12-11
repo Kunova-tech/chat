@@ -57,12 +57,28 @@ class DriveController {
     record Quota(Long bytes) {
     }
 
+    record NewComment(String body, UUID parentId, Integer page, List<UUID> mentionIds) {
+    }
+
+    record Resolved(boolean resolved) {
+    }
+
+    record Notices(boolean notices) {
+    }
+
     private final DriveService drive;
     private final DriveDownloads downloads;
+    private final DriveVersions versions;
+    private final DriveComments comments;
+    private final DriveAdmin admin;
 
-    DriveController(DriveService drive, DriveDownloads downloads) {
+    DriveController(DriveService drive, DriveDownloads downloads, DriveVersions versions, DriveComments comments,
+                    DriveAdmin admin) {
         this.drive = drive;
         this.downloads = downloads;
+        this.versions = versions;
+        this.comments = comments;
+        this.admin = admin;
     }
 
     /** 打开文件夹；不带 folder 是我的最上层 */
@@ -70,6 +86,12 @@ class DriveController {
     DriveService.FolderView folder(@AuthenticationPrincipal CurrentUser user,
                                    @RequestParam(required = false) UUID folder) {
         return drive.folder(user.id(), folder);
+    }
+
+    /** 一项和它在哪（点聊天里的文件更新提醒、「动态」里的评论时打开） */
+    @GetMapping("/api/drive/items/{id}")
+    DriveService.Located item(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
+        return drive.item(user.id(), id);
     }
 
     /** 频道文件库的最上层 */
@@ -106,7 +128,10 @@ class DriveController {
     /** 预览用的 PDF（PDF 原文件，或者 Word、Excel、PPT 转成的）。页面里用 pdf.js 取来画，所以按下载给 */
     @GetMapping("/api/drive/items/{id}/preview")
     ResponseEntity<Resource> preview(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) throws IOException {
-        var file = downloads.preview(id, user.id());
+        return pdf(downloads.preview(id, user.id()));
+    }
+
+    private ResponseEntity<Resource> pdf(DriveService.Content file) throws IOException {
         var name = file.row().name().replaceAll("\\.[^.]*$", "") + ".pdf";
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
@@ -115,7 +140,7 @@ class DriveController {
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "sandbox; default-src 'none'")
             .cacheControl(CacheControl.noCache().cachePrivate())
-            .body(new InputStreamResource(drive.open(file.key())));
+            .body(new InputStreamResource(drive.open(file)));
     }
 
     /** 选中的文件和文件夹打成一个 zip 下载（边打边下，最多 2 GB） */
@@ -242,6 +267,98 @@ class DriveController {
         return serve(drive.content(id, user.id(), true), false);
     }
 
+    // ---- 版本历史（ADR-0029） ----
+
+    @GetMapping("/api/drive/items/{id}/versions")
+    DriveVersions.History versions(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
+        return versions.history(user.id(), id);
+    }
+
+    /** 传新的一版（同一种文件），note 是这次改了什么（可以不写） */
+    @PostMapping(path = "/api/drive/items/{id}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    DriveService.ItemView newVersion(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
+                                     @RequestParam("file") MultipartFile file,
+                                     @RequestParam(required = false) String note) {
+        return versions.upload(user.id(), id, file, note);
+    }
+
+    @PostMapping("/api/drive/items/{id}/versions/{versionId}/restore")
+    DriveService.ItemView restoreVersion(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
+                                         @PathVariable UUID versionId) {
+        return versions.restore(user.id(), id, versionId);
+    }
+
+    @GetMapping("/api/drive/items/{id}/versions/{versionId}/content")
+    ResponseEntity<Resource> versionContent(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
+                                            @PathVariable UUID versionId,
+                                            @RequestParam(defaultValue = "false") boolean download) throws IOException {
+        return serve(versions.content(user.id(), id, versionId), download);
+    }
+
+    @GetMapping("/api/drive/items/{id}/versions/{versionId}/preview")
+    ResponseEntity<Resource> versionPreview(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
+                                            @PathVariable UUID versionId) throws IOException {
+        return pdf(downloads.versionPreview(id, versionId, user.id()));
+    }
+
+    // ---- 评论 ----
+
+    @GetMapping("/api/drive/items/{id}/comments")
+    DriveComments.Comments comments(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
+        return comments.list(user.id(), id);
+    }
+
+    @PostMapping("/api/drive/items/{id}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    DriveComments.CommentView comment(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
+                                      @RequestBody NewComment body) {
+        return comments.add(user.id(), id, body.body(), body.parentId(), body.page(), body.mentionIds());
+    }
+
+    @PutMapping("/api/drive/items/{id}/comments/{commentId}/resolved")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resolve(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id, @PathVariable UUID commentId,
+                 @RequestBody Resolved body) {
+        comments.resolve(user.id(), id, commentId, body.resolved());
+    }
+
+    @DeleteMapping("/api/drive/items/{id}/comments/{commentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteComment(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id, @PathVariable UUID commentId) {
+        comments.delete(user.id(), id, commentId);
+    }
+
+    // ---- 收藏、频道提醒、管理员看空间 ----
+
+    @PutMapping("/api/drive/items/{id}/star")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void star(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
+        drive.star(user.id(), id, true);
+    }
+
+    @DeleteMapping("/api/drive/items/{id}/star")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unstar(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
+        drive.star(user.id(), id, false);
+    }
+
+    @GetMapping("/api/drive/starred")
+    List<DriveService.Located> starred(@AuthenticationPrincipal CurrentUser user) {
+        return drive.starred(user.id());
+    }
+
+    @PutMapping("/api/drive/channels/{channelId}/notices")
+    Notices setNotices(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID channelId,
+                       @RequestBody Notices body) {
+        return new Notices(drive.setNotices(user.id(), channelId, body.notices()));
+    }
+
+    @GetMapping("/api/admin/drive-usage")
+    DriveAdmin.AdminUsage adminUsage(@AuthenticationPrincipal CurrentUser user) {
+        return admin.usage(user.id());
+    }
+
     @GetMapping("/api/admin/drive-quotas/{userId}")
     DriveService.Usage quota(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID userId) {
         return drive.quotaFor(user.id(), userId);
@@ -278,7 +395,7 @@ class DriveController {
             .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
-            // 文件内容不会变（id 对应的内容固定），但能不能看会变：只缓存在自己的设备上，每次问一下
+            // 传了新版本内容会变，能不能看也会变：只缓存在自己的设备上，每次问一下
             .cacheControl(CacheControl.noCache().cachePrivate());
         if (file.key().equals(row.objectKey())) {
             return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes").body(new Stored(drive, file.key(), row.size()));

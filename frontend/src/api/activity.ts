@@ -2,7 +2,7 @@
 import { useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { api, post } from './client'
 
-export type ActivityKind = 'mention' | 'reply' | 'reaction' | 'calendar_invite' | 'team_added' | 'file_shared'
+export type ActivityKind = 'mention' | 'reply' | 'reaction' | 'calendar_invite' | 'team_added' | 'file_shared' | 'file_comment'
 export type ActivityFilter = 'all' | 'unread' | 'mentions' | 'reactions' | 'invites' | 'teams'
 
 export interface ActivityItem {
@@ -27,7 +27,7 @@ export interface ActivityItem {
   emoji: string | null
   event: { id: string; title: string; startsAt: string; allDay: boolean } | null
   team: { id: string; name: string } | null
-  /** 网盘里分享给我的文件或文件夹（file_shared） */
+  /** 网盘里分享给我的文件或文件夹（file_shared）；评论里提到我的文件（file_comment） */
   file?: { id: string; name: string; folder: boolean } | null
 }
 

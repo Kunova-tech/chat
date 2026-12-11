@@ -2354,6 +2354,12 @@ paths:
 
   /api/drive/items/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: 一项和它在哪（点聊天里的文件更新提醒、「动态」里的评论时打开）
+      responses:
+        "200": { description: 这一项, content: { application/json: { schema: { $ref: "#/components/schemas/DriveLocated" } } } }
+        "404": { description: drive_item_not_found（看不到、在回收站） }
     delete:
       tags: [drive]
       summary: 删掉：进主人的回收站，放 30 天（能编辑的人删的也进主人的）。文件夹里的跟着藏起来
@@ -2602,6 +2608,164 @@ paths:
         "422": { description: preview_failed（转不了：损坏、加了密码） }
         "503": { description: preview_unavailable（转换服务连不上） }
 
+  /api/drive/items/{id}/versions:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: 版本历史（ADR-0029）：现在的版本在最前，旧版本最多留 20 个，替换下来 90 天后删掉，算在主人（或团队）的空间里
+      responses:
+        "200": { description: 版本历史, content: { application/json: { schema: { $ref: "#/components/schemas/DriveVersionHistory" } } } }
+        "404": { description: drive_item_not_found }
+    post:
+      tags: [drive]
+      summary: |
+        传新版本：文件 id 不变，原来的成为旧版本；要能编辑。扩展名要和原来的一样。
+        在频道文件库里且频道开着「文件更新提醒」时，频道里留一条 file_updated 系统消息（同一人一小时内改同一个文件合成一条）
+      parameters:
+        - { name: note, in: query, schema: { type: string, maxLength: 200 }, description: 这一版改了什么 }
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } }
+      responses:
+        "201": { description: 传好了（新的这一项）, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "400": { description: drive_version_type（扩展名不一样）、drive_folder（是文件夹） }
+        "403": { description: drive_forbidden（只能看） }
+        "404": { description: drive_item_not_found }
+        "413": { description: drive_full、drive_team_full }
+
+  /api/drive/items/{id}/versions/{versionId}/restore:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [drive]
+      summary: 恢复成这个旧版本：复制一份成为新的现在版本（记下 restoredFrom），现在的变成旧版本；要能编辑
+      responses:
+        "200": { description: 恢复好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found、drive_version_not_found }
+        "413": { description: drive_full、drive_team_full }
+
+  /api/drive/items/{id}/versions/{versionId}/content:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [drive]
+      summary: 旧版本的文件（download=true 时作为附件下载）
+      parameters:
+        - { name: download, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200": { description: 文件, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "404": { description: drive_item_not_found、drive_version_not_found }
+
+  /api/drive/items/{id}/versions/{versionId}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [drive]
+      summary: 旧版本在页面里看用的 PDF（规则和 /api/drive/items/{id}/preview 一样）
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        "404": { description: drive_item_not_found、drive_version_not_found }
+        "413": { description: drive_preview_too_large }
+        "415": { description: drive_no_preview }
+        "422": { description: preview_failed }
+        "503": { description: preview_unavailable }
+
+  /api/drive/items/{id}/comments:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: 文件的评论（ADR-0029），能打开文件的人都能看、能写。最早的在前，回复在 replies 里
+      responses:
+        "200": { description: 评论, content: { application/json: { schema: { $ref: "#/components/schemas/DriveComments" } } } }
+        "404": { description: drive_item_not_found }
+    post:
+      tags: [drive]
+      summary: |
+        写一条评论或回复。page 是贴在 PDF（或转成 PDF 的 Office 文件）的第几页，回复不带。
+        mentionIds 里能打开这个文件的人、以及被回复的那条评论的作者，在「动态」里收到一条 file_comment（不给自己）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 2000 }
+                parentId: { type: [string, "null"], format: uuid }
+                page: { type: [integer, "null"], minimum: 1 }
+                mentionIds: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "201": { description: 写好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveComment" } } } }
+        "400": { description: validation_failed（空的、太长、page 小于 1）、drive_comment_reply（回复的是回复） }
+        "404": { description: drive_item_not_found、drive_comment_not_found }
+
+  /api/drive/items/{id}/comments/{commentId}/resolved:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [drive]
+      summary: 标成已解决 / 重新打开：写评论的人或能编辑这个文件的人
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [resolved], properties: { resolved: { type: boolean } } } } }
+      responses:
+        "204": { description: 改好了 }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found、drive_comment_not_found }
+
+  /api/drive/items/{id}/comments/{commentId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [drive]
+      summary: 删一条评论（连同回复）：写的人或文件主人（频道文件库是团队负责人）
+      responses:
+        "204": { description: 删了 }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found、drive_comment_not_found }
+
+  /api/drive/items/{id}/star:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      tags: [drive]
+      summary: 收藏（只有自己看得到）
+      responses:
+        "204": { description: 收藏了 }
+        "404": { description: drive_item_not_found }
+    delete:
+      tags: [drive]
+      summary: 取消收藏
+      responses:
+        "204": { description: 取消了 }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/starred:
+    get:
+      tags: [drive]
+      summary: 我收藏的网盘和频道文件库里的项（现在还看得到的，新收藏的在前）
+      responses:
+        "200": { description: 收藏的, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DriveLocated" } } } } }
+
+  /api/drive/channels/{channelId}/notices:
+    parameters: [{ name: channelId, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      tags: [drive]
+      summary: 开关这个频道的「文件更新提醒」（默认开），只有团队负责人能改
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [notices], properties: { notices: { type: boolean } } } } }
+      responses:
+        "200": { description: 现在的值, content: { application/json: { schema: { type: object, properties: { notices: { type: boolean } } } } } }
+        "403": { description: drive_forbidden（不是团队负责人） }
+        "404": { description: 不是频道成员 }
+
   /api/drive/zip:
     get:
       tags: [drive]
@@ -2630,6 +2794,14 @@ paths:
         content: { application/json: { schema: { type: object, properties: { bytes: { type: [integer, "null"], format: int64 } } } } }
       responses:
         "200": { description: 改好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
+
+  /api/admin/drive-usage:
+    get:
+      tags: [admin]
+      summary: 「空间」页（ADR-0029）：本公司个人网盘、频道文件库、回收站和旧版本一共用了多少，每人、每个团队一行（按用了几成排，满的在前）
+      responses:
+        "200": { description: 用量, content: { application/json: { schema: { $ref: "#/components/schemas/AdminDriveUsage" } } } }
+        "404": { description: 不是管理员（AdminGate） }
 
   /api/admin/drive-quotas/{userId}:
     parameters: [{ name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -4312,13 +4484,26 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [renamed, channel_renamed, topic_renamed, topic_closed, topic_reopened, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked, meeting_scheduled]
-                  description: renamed：小群改名；channel_renamed：频道改名；topic_renamed：话题改名；topic_closed / topic_reopened：关闭、重新打开话题，senderId 是操作的人；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」；meeting_scheduled：日历里建了关联这个会话的事件，senderId 是组织者，name 是标题，meeting 是卡片内容。客户端不认识的 type 不显示
+                  enum: [renamed, channel_renamed, topic_renamed, topic_closed, topic_reopened, topic_changed, post_policy_changed, member_joined, member_left, message_pinned, message_unpinned, group_members_added, group_member_left, group_member_removed, group_owner_changed, group_admin_added, group_admin_removed, group_locked, group_unlocked, meeting_scheduled, file_updated]
+                  description: renamed：小群改名；channel_renamed：频道改名；topic_renamed：话题改名；topic_closed / topic_reopened：关闭、重新打开话题，senderId 是操作的人；topic_changed：改了频道说明（不带内容，看会话的 topic）；post_policy_changed：开关公告模式；member_joined / member_left：有人加入 / 离开团队，写在团队的默认频道里，senderId 就是那个人（建团队时一起加的人不写）；message_pinned / message_unpinned：有人置顶 / 取消置顶一条消息，senderId 是操作的人，messageId 是那条消息；group_members_added：小群里有人拉人进来，senderId 是拉人的人，userIds 是被拉进来的人（建群时一起选的人不写）；group_member_left：有人退出小群，senderId 就是那个人；group_member_removed / group_owner_changed / group_admin_added / group_admin_removed：被移出群、成了群主（群主退群自动转让时 senderId 是退群的人）、设为 / 取消管理员，senderId 是操作的人，userId 是被操作的人；group_locked / group_unlocked：打开、关闭「只有群主和管理员能改群名、群图标、拉人」；meeting_scheduled：日历里建了关联这个会话的事件，senderId 是组织者，name 是标题，meeting 是卡片内容；file_updated：有人往频道文件库传了新文件或新版本（ADR-0029，频道关了「文件更新提醒」就不写），senderId 是传的人，name 是文件名，file 是卡片内容，同一人接着传的合成一条（改 systemEvent 后推 message.updated）。客户端不认识的 type 不显示
                 name: { type: [string, "null"], description: renamed、channel_renamed、topic_renamed 的新名字（小群 null 表示名字被清除）；其他类型是 null }
                 postPolicy: { type: string, enum: [everyone, leaders], description: 只有 post_policy_changed 才有：新的值 }
                 userId: { type: string, format: uuid, description: 只有 member_joined、member_left 和 group_member_removed、group_owner_changed、group_admin_added、group_admin_removed 才有：被操作的人 }
                 messageId: { type: string, format: uuid, description: 只有 message_pinned、message_unpinned 才有：被置顶或取消置顶的消息 }
                 userIds: { type: array, items: { type: string, format: uuid }, description: 只有 group_members_added 才有：被拉进群的人 }
+                file:
+                  type: object
+                  description: 只有 file_updated 才有。itemId 点了打开的文件；added 是新传的文件；changes 是一小时内这个人又传了几次新版本合成了这一条；files 是十分钟内接着传了几个新文件合成了这一条
+                  required: [itemId, name, version, added, changes, files]
+                  properties:
+                    itemId: { type: string, format: uuid }
+                    name: { type: string }
+                    mimeType: { type: [string, "null"] }
+                    version: { type: integer }
+                    note: { type: [string, "null"] }
+                    added: { type: boolean }
+                    changes: { type: integer }
+                    files: { type: integer }
                 meeting:
                   type: object
                   description: 只有 meeting_scheduled 才有：建事件时的标题和时间（后来改了以日历为准）
@@ -4445,6 +4630,9 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         shares: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
+        version: { type: integer, description: 现在是第几版（ADR-0029），新文件是 1 }
+        comments: { type: integer, description: 没解决的评论有几条 }
+        starred: { type: boolean, description: 我收藏了 }
 
     DriveShare:
       type: object
@@ -4473,6 +4661,99 @@ components:
         shares: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
         sharedAbove: { type: boolean, description: 上面的文件夹分享过 }
         items: { type: array, items: { $ref: "#/components/schemas/DriveItem" } }
+        notices: { type: [boolean, "null"], description: 频道文件库里才有：这个频道开着「文件更新提醒」 }
+
+    DriveVersionHistory:
+      type: object
+      required: [itemId, name, current, versions, bytes, canEdit, keep, keepDays]
+      properties:
+        itemId: { type: string, format: uuid }
+        name: { type: string }
+        current: { type: integer, description: 现在是第几版 }
+        versions:
+          type: array
+          description: 现在的在最前（id 为 null），然后是旧版本，新的在前
+          items:
+            type: object
+            required: [number, current, at, size]
+            properties:
+              id: { type: [string, "null"], format: uuid }
+              number: { type: integer }
+              current: { type: boolean }
+              by: { type: [string, "null"], format: uuid }
+              byName: { type: [string, "null"] }
+              at: { type: string, format: date-time }
+              note: { type: [string, "null"] }
+              restoredFrom: { type: [integer, "null"], description: 从第几版恢复的 }
+              size: { type: integer, format: int64 }
+              mimeType: { type: [string, "null"] }
+              expiresAt: { type: [string, "null"], format: date-time, description: 旧版本哪天删掉 }
+        bytes: { type: integer, format: int64, description: 所有版本加起来多大 }
+        canEdit: { type: boolean }
+        keep: { type: integer, description: 最多留几个版本（20） }
+        keepDays: { type: integer, description: 替换下来几天后删掉（90） }
+
+    DriveCommentPerson:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, "null"] }
+        avatarUrl: { type: [string, "null"] }
+
+    DriveComment:
+      type: object
+      required: [id, body, mentions, createdAt, resolved, canResolve, canDelete, replies]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: [string, "null"], format: uuid }
+        author: { oneOf: [{ $ref: "#/components/schemas/DriveCommentPerson" }, { type: "null" }], description: 账号删了是 null }
+        body: { type: string }
+        mentions: { type: array, items: { $ref: "#/components/schemas/DriveCommentPerson" } }
+        page: { type: [integer, "null"], description: 贴在第几页 }
+        version: { type: [integer, "null"], description: 写的时候是第几版 }
+        createdAt: { type: string, format: date-time }
+        resolved: { type: boolean }
+        resolvedBy: { oneOf: [{ $ref: "#/components/schemas/DriveCommentPerson" }, { type: "null" }] }
+        resolvedAt: { type: [string, "null"], format: date-time }
+        canResolve: { type: boolean }
+        canDelete: { type: boolean }
+        replies: { type: array, items: { $ref: "#/components/schemas/DriveComment" } }
+
+    DriveComments:
+      type: object
+      required: [itemId, open, comments]
+      properties:
+        itemId: { type: string, format: uuid }
+        open: { type: integer, description: 没解决的有几条 }
+        comments: { type: array, items: { $ref: "#/components/schemas/DriveComment" } }
+
+    AdminDriveUsage:
+      type: object
+      required: [personal, people, peopleNearlyFull, channel, teams, teamsNearlyFull, trashAndVersions, nearlyFull, rows]
+      properties:
+        personal: { type: integer, format: int64, description: 个人网盘一共用了多少（含回收站和旧版本） }
+        people: { type: integer }
+        peopleNearlyFull: { type: integer }
+        channel: { type: integer, format: int64, description: 频道文件库一共用了多少 }
+        teams: { type: integer }
+        teamsNearlyFull: { type: integer }
+        trashAndVersions: { type: integer, format: int64 }
+        nearlyFull: { type: number, description: 用到几成算快满了（0.9） }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [type, id, name, channels, used, quota, custom]
+            properties:
+              type: { type: string, enum: [user, team] }
+              id: { type: string, format: uuid }
+              name: { type: string }
+              detail: { type: [string, "null"], description: 人的部门（按界面语言） }
+              channels: { type: integer, description: 团队有几个频道 }
+              used: { type: integer, format: int64 }
+              quota: { type: integer, format: int64 }
+              custom: { type: boolean, description: 管理员单独调过 }
 
     DriveChannelRef:
       type: object
@@ -4511,10 +4792,10 @@ components:
       required: [id, kind, createdAt, read, actor, conversation, message, emoji, event, team]
       description: |
         一条动态。不适用的字段是 null：mention / reply / reaction 有 conversation 和 message，reaction 还有 emoji；
-        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）
+        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）；file_comment 有 file（文件评论里提到我、回复了我的评论，actor 是写评论的人）
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared] }
+        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared, file_comment] }
         createdAt: { type: string, format: date-time }
         read: { type: boolean }
         actor:

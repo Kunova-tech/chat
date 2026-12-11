@@ -6,7 +6,7 @@ import { markActivityRead, readLocally, activityKey, type ActivityItem, type Act
 import { Emoji, EmojiText } from '../chat/EmojiImg'
 import { Avatar } from '../ui/Avatar'
 import { send } from '../chat/sync'
-import { AtIcon, CalendarIcon, FolderIcon, ReplyIcon, SendIcon, UsersIcon } from '../ui/icons'
+import { AtIcon, CalendarIcon, CommentIcon, FolderIcon, ReplyIcon, SendIcon, UsersIcon } from '../ui/icons'
 import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
 import { activityAction, activityDetail, activityPath, activityWho } from './activityText'
 
@@ -20,6 +20,7 @@ function KindMark({ kind, emoji }: { kind: ActivityKind; emoji: string | null })
       {kind === 'calendar_invite' && <CalendarIcon width={11} height={11} />}
       {kind === 'team_added' && <UsersIcon width={11} height={11} />}
       {kind === 'file_shared' && <FolderIcon width={11} height={11} />}
+      {kind === 'file_comment' && <CommentIcon width={11} height={11} />}
     </span>
   )
 }

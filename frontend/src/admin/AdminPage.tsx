@@ -9,15 +9,16 @@ import { PlusIcon } from '../ui/icons'
 import { AdminStats } from './AdminStats'
 import { DepartmentsTab } from './DepartmentsTab'
 import { EmployeesTab } from './EmployeesTab'
+import { StorageTab } from './StorageTab'
 import { TeamsTab } from './TeamsTab'
 import '../styles/admin.css'
 
-const TABS = ['employees', 'departments', 'teams'] as const
+const TABS = ['employees', 'departments', 'teams', 'storage'] as const
 type Tab = (typeof TABS)[number]
 
 /**
  * 管理后台（2026-12 改版草图）：一行「管理后台 [员工 46 | 部门 8 | 团队 6]」，右边一个按钮（添加员工 / 新建部门 / 新建团队）；下面三张数字卡片，再下面是分页内容。
- * 分页记在地址里。/admin 是员工（老链接 ?tab=employees 也是），?tab=departments 是部门，?tab=teams 是团队；别的 tab 值当作员工。
+ * 分页记在地址里。/admin 是员工（老链接 ?tab=employees 也是），?tab=departments 是部门，?tab=teams 是团队，?tab=storage 是空间（ADR-0029）；别的 tab 值当作员工。
  * 新人不能自己申请，都在员工页由管理员添加（以前的「申请」页去掉了）
  */
 export function AdminPage() {
@@ -25,7 +26,12 @@ export function AdminPage() {
   const [params] = useSearchParams()
   const asked = params.get('tab')
   const tab: Tab = TABS.find((x) => x === asked) ?? 'employees'
-  const counts = { employees: useEmployees().data?.length, departments: useDepartments().data?.length, teams: useAdminTeams().data?.length }
+  const counts: Record<Tab, number | undefined> = {
+    employees: useEmployees().data?.length,
+    departments: useDepartments().data?.length,
+    teams: useAdminTeams().data?.length,
+    storage: undefined,
+  }
   const [adding, setAdding] = useState(false)
   const [creating, setCreating] = useState(false)
   const company = useMe().data?.companyName
@@ -54,7 +60,7 @@ export function AdminPage() {
           ))}
         </div>
         {/* 每个分页右上角都有一个同样大小的按钮，切换时标题和下面的内容不跳 */}
-        <Button className="admin-add" onClick={() => (tab === 'employees' ? setAdding(true) : setCreating(true))}>
+        <Button className="admin-add" style={tab === 'storage' ? { visibility: 'hidden' } : undefined} onClick={() => (tab === 'employees' ? setAdding(true) : setCreating(true))}>
           <PlusIcon width={16} height={16} />
           {/* 手机上三个分页加按钮一行放不下：只留 +，字给读屏念 */}
           <span className="admin-add-label">
@@ -66,7 +72,9 @@ export function AdminPage() {
       {company && <p className="page-lead admin-lead">{t('admin.lead', { company })}</p>}
       <AdminStats />
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-        {tab === 'teams' ? (
+        {tab === 'storage' ? (
+          <StorageTab />
+        ) : tab === 'teams' ? (
           <TeamsTab creating={creating} onCreating={setCreating} />
         ) : tab === 'departments' ? (
           <DepartmentsTab creating={creating} onCreating={setCreating} />

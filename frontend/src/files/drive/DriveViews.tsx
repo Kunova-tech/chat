@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
@@ -9,6 +9,7 @@ import {
   driveZipUrl,
   useChannelLibrary,
   useDriveActions,
+  useDriveExtras,
   useDriveFolder,
   useDriveTrash,
   useDriveUsage,
@@ -25,6 +26,10 @@ import { Button } from '../../ui/Button'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import {
   ArrowUpRightIcon,
+  BellIcon,
+  CommentIcon,
+  HistoryIcon,
+  StarIcon,
   CheckIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -46,8 +51,9 @@ import { fileTime } from '../fileKind'
 import { FileBadgeIcon } from '../parts'
 import { ConfirmDialog, MoveDialog, NameDialog, SendToChatDialog, ShareDialog } from './DriveDialogs'
 import { DrivePreview } from './DrivePreview'
-import { permissions, useItemActions, type Pending } from './itemActions'
+import { permissions, useItemActions, usePreviewer, type Pending } from './itemActions'
 import { shareSummary } from './shareText'
+import { SameNameDialog } from './SameNameDialog'
 import { enqueueUploads, fromDrop } from './uploads'
 
 function ItemBadge({ item }: { item: DriveItem }) {
@@ -151,6 +157,48 @@ function ItemLink({ item, className, children, label, folderHref, onFolder, onPr
   )
 }
 
+/** 频道里的「文件更新提醒」：有人传了新文件、新版本时在频道里说一声。团队负责人能开关，别人只看得到 */
+function NoticesSwitch({ channelId, on, canChange }: { channelId: string; on: boolean; canChange: boolean }) {
+  const { t } = useTranslation()
+  const { notices } = useDriveExtras()
+  return (
+    <label className="drive-notices" title={t(canChange ? 'drive.notices.hint' : 'drive.notices.ownersOnly')}>
+      <BellIcon />
+      <span>{t('drive.notices.label')}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={on}
+        disabled={!canChange || notices.isPending}
+        onChange={(e) => notices.mutate({ channelId, on: e.target.checked })}
+      />
+    </label>
+  )
+}
+
+/** 名字后面的小标：收藏了、第几版、有几条没解决的评论（ADR-0029） */
+export function ItemTags({ item }: { item: DriveItem }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {item.starred && <StarIcon className="drive-star" role="img" aria-hidden={false} aria-label={t('drive.starred')} />}
+      {!item.folder && (item.version ?? 1) > 1 && (
+        <span className="drive-tag" title={t('drive.versions.title')}>
+          <HistoryIcon />
+          {t('drive.versions.number', { n: item.version })}
+        </span>
+      )}
+      {!item.folder && (item.comments ?? 0) > 0 && (
+        <span className="drive-tag" aria-label={t('drive.comments.button', { count: item.comments })}>
+          <CommentIcon />
+          {item.comments}
+        </span>
+      )}
+    </>
+  )
+}
+
 function ItemName({ item, meta }: { item: DriveItem; meta: ReactNode }) {
   return (
     <span className="files-name">
@@ -160,6 +208,7 @@ function ItemName({ item, meta }: { item: DriveItem; meta: ReactNode }) {
           <span className="name-clip" title={item.name}>
             {item.name}
           </span>
+          <ItemTags item={item} />
         </span>
         {meta && <span className="files-meta">{meta}</span>}
       </span>
@@ -225,7 +274,6 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
   const [dragging, setDragging] = useState(false)
   const [dropOn, setDropOn] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [previewAt, setPreviewAt] = useState<number | null>(null)
   const data = folder.data
   const role: DriveRole = data?.role ?? 'viewer'
   const owner = role === 'owner'
@@ -234,7 +282,8 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
   const space = channel?.id ?? channelId
   const items = useMemo(() => data?.items ?? [], [data])
   const previewable = useMemo(() => items.filter((i) => !i.folder && i.preview), [items])
-  const openPreview = useCallback((item: DriveItem) => setPreviewAt(previewable.findIndex((i) => i.id === item.id)), [previewable])
+  const previewer = usePreviewer(previewable, items)
+  const openPreview = previewer.open
   const actionsFor = useItemActions(role, meId, setPending, openPreview)
   // 这个文件夹（或上面的）分享过：里面没单独分享的东西也跟着分享了，不能写「只有你」
   const inherited = !!data && (data.shares.length > 0 || data.sharedAbove)
@@ -310,7 +359,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
     setDragging(false)
     if (!writable || !e.dataTransfer.types.includes('Files')) return
     const files = await fromDrop(e.dataTransfer)
-    if (files.length) enqueueUploads(files, openId, refresh, openId ? null : space)
+    if (files.length) enqueueUploads(files, openId, refresh, openId ? null : space, items)
   }
 
   const crumbs = (
@@ -434,7 +483,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
               hidden
               onChange={(e) => {
                 const list = Array.from(e.target.files ?? []).map((file) => ({ file, path: null }))
-                if (list.length) enqueueUploads(list, openId, refresh, openId ? null : space)
+                if (list.length) enqueueUploads(list, openId, refresh, openId ? null : space, items)
                 e.target.value = ''
               }}
             />
@@ -448,11 +497,14 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
         )}
       </div>
       {data && (
-        <p className="files-meta drive-lead">
-          {counts}
-          {lead && ` · ${lead}`}
-          {data.sharedAbove && ` · ${t('drive.sharedAbove')}`}
-        </p>
+        <div className="drive-lead-row">
+          <p className="files-meta drive-lead">
+            {counts}
+            {lead && ` · ${lead}`}
+            {data.sharedAbove && ` · ${t('drive.sharedAbove')}`}
+          </p>
+          {channel && data.notices != null && !data.id && <NoticesSwitch channelId={channel.id} on={data.notices} canChange={owner} />}
+        </div>
       )}
       {picked.length > 0 && !narrow
         ? selectionBar
@@ -584,13 +636,11 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
         <ConvoMenu x={menu.x} y={menu.y} alignRight label={t('drive.moreFor', { name: menu.item.name })} items={actionsFor(menu.item)} onClose={() => setMenu(null)} />
       )}
       {narrow && <ActionSheet item={menu?.item ?? null} items={menu ? actionsFor(menu.item) : []} onClose={() => setMenu(null)} />}
-      {previewAt !== null && previewAt >= 0 && (
+      {previewer.view && (
         <DrivePreview
-          items={previewable}
-          index={previewAt}
+          {...previewer.view}
           where={channel ? [channel.teamName, channel.name, ...(data?.path ?? []).map((c) => c.name)].filter(Boolean).join(' › ') : (data?.path ?? []).map((c) => c.name).join(' › ') || t('drive.mine')}
-          onIndex={setPreviewAt}
-          onClose={() => setPreviewAt(null)}
+          onClose={previewer.close}
           onSend={(item) => setPending({ kind: 'send', items: [item] })}
           onShare={owner && !channel ? (item) => setPending({ kind: 'share', item }) : undefined}
         />
@@ -604,6 +654,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
         parentId={openId}
         channelId={space}
       />
+      {embedded && <SameNameDialog />}
     </section>
   )
 }
@@ -662,10 +713,11 @@ export function SharedWithMeView() {
   const narrow = useMediaQuery(MOBILE)
   const shared = useSharedWithMe()
   const [pending, setPending] = useState<Pending>(null)
-  const [previewAt, setPreviewAt] = useState<number | null>(null)
   const list = useMemo(() => shared.data ?? [], [shared.data])
-  const previewable = useMemo(() => list.map((s) => s.item).filter((i) => !i.folder && i.preview), [list])
-  const openPreview = (item: DriveItem) => setPreviewAt(previewable.findIndex((i) => i.id === item.id))
+  const all = useMemo(() => list.map((s) => s.item), [list])
+  const previewable = useMemo(() => all.filter((i) => !i.folder && i.preview), [all])
+  const previewer = usePreviewer(previewable, all)
+  const openPreview = previewer.open
   const folderHref = (id: string) => `/files/drive/${id}`
   const by = (name?: string | null) => name ?? t('chat.formerMember')
   return (
@@ -737,13 +789,11 @@ export function SharedWithMeView() {
           </tbody>
         </table>
       )}
-      {previewAt !== null && previewAt >= 0 && (
+      {previewer.view && (
         <DrivePreview
-          items={previewable}
-          index={previewAt}
+          {...previewer.view}
           where={t('drive.sharedWithMe')}
-          onIndex={setPreviewAt}
-          onClose={() => setPreviewAt(null)}
+          onClose={previewer.close}
           onSend={(item) => setPending({ kind: 'send', items: [item] })}
         />
       )}

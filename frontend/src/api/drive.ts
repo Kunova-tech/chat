@@ -1,4 +1,5 @@
-// 个人网盘（ADR-0027）：我的文件、共享给我、回收站、空间、分享；频道文件库、预览、打包下载、最近打开、按名字找（ADR-0028）
+// 个人网盘（ADR-0027）：我的文件、共享给我、回收站、空间、分享；频道文件库、预览、打包下载、最近打开、按名字找（ADR-0028）；
+// 版本历史、评论、收藏、频道更新提醒、管理员看空间（ADR-0029）
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, csrfToken, del, ensureCsrf, post, put } from './client'
 import type { Attachment } from './types'
@@ -44,6 +45,12 @@ export interface DriveItem {
   updatedAt: string
   /** 只有主人看得到分享给了谁 */
   shares: ShareTarget[]
+  /** 现在是第几版（文件夹是 1） */
+  version?: number
+  /** 没解决的评论有几条 */
+  comments?: number
+  /** 我收藏了没有 */
+  starred?: boolean
 }
 
 export interface Crumb {
@@ -74,6 +81,8 @@ export interface DriveFolder {
   channel?: ChannelRef | null
   /** 频道文件库里谁传的：id → 名字 */
   people?: Record<string, string> | null
+  /** 频道文件库的「文件更新提醒」开着没有（团队负责人能改） */
+  notices?: boolean | null
 }
 
 /** 一项在哪：我的网盘、别人分享给我的、频道文件库；path 是上面的文件夹 */
@@ -123,6 +132,87 @@ export interface DriveUsage {
   quota: number
 }
 
+/** 一版：current 是现在这一版（id 为空）；restoredFrom 是从第几版恢复来的；expiresAt 是旧版本什么时候自动删 */
+export interface DriveVersion {
+  id?: string | null
+  number: number
+  current: boolean
+  by?: string | null
+  byName?: string | null
+  at: string
+  note?: string | null
+  restoredFrom?: number | null
+  size: number
+  mimeType?: string | null
+  expiresAt?: string | null
+}
+
+export interface VersionHistory {
+  itemId: string
+  name: string
+  current: number
+  versions: DriveVersion[]
+  /** 所有版本加起来多大 */
+  bytes: number
+  canEdit: boolean
+  keep: number
+  keepDays: number
+}
+
+export interface CommentPerson {
+  id: string
+  name?: string | null
+  avatarUrl?: string | null
+}
+
+export interface DriveComment {
+  id: string
+  parentId?: string | null
+  author?: CommentPerson | null
+  body: string
+  mentions: CommentPerson[]
+  page?: number | null
+  version?: number | null
+  createdAt: string
+  resolved: boolean
+  resolvedBy?: CommentPerson | null
+  resolvedAt?: string | null
+  canResolve: boolean
+  canDelete: boolean
+  replies: DriveComment[]
+}
+
+export interface DriveComments {
+  itemId: string
+  open: number
+  comments: DriveComment[]
+}
+
+/** 管理员「空间」页的一行：个人（detail 是部门）或团队（channels 是频道数）；custom 是单独调过 */
+export interface UsageEntry {
+  type: 'user' | 'team'
+  id: string
+  name: string
+  detail?: string | null
+  channels: number
+  used: number
+  quota: number
+  custom: boolean
+}
+
+export interface AdminDriveUsage {
+  personal: number
+  people: number
+  peopleNearlyFull: number
+  channel: number
+  teams: number
+  teamsNearlyFull: number
+  trashAndVersions: number
+  /** 到这么满（0.9）算快满了 */
+  nearlyFull: number
+  rows: UsageEntry[]
+}
+
 export interface ShareTargets {
   people: ShareTarget[]
   departments: ShareTarget[]
@@ -137,6 +227,9 @@ export const driveTrashKey = ['drive', 'trash'] as const
 export const channelLibraryKey = (channelId: string) => ['drive', 'channel', channelId] as const
 
 export const driveContentUrl = (id: string, download = false) => `/api/drive/items/${id}/content${download ? '?download=true' : ''}`
+export const versionContentUrl = (id: string, versionId: string, download = false) =>
+  `/api/drive/items/${id}/versions/${versionId}/content${download ? '?download=true' : ''}`
+export const versionPreviewUrl = (id: string, versionId: string) => `/api/drive/items/${id}/versions/${versionId}/preview`
 export const driveThumbnailUrl = (id: string) => `/api/drive/items/${id}/thumbnail`
 export const drivePreviewUrl = (id: string) => `/api/drive/items/${id}/preview`
 export const driveZipUrl = (ids: string[]) => `/api/drive/zip?${ids.map((id) => `ids=${id}`).join('&')}`
@@ -241,7 +334,10 @@ export function useDriveActions() {
 export const driveToConversation = (itemId: string, conversationId: string) =>
   post<Attachment>(`/api/drive/items/${itemId}/attachment`, { conversationId })
 
-/** 传一个文件到网盘；path 是上传整个文件夹时的相对路径（「设计稿/图标/a.png」）。onProgress 是 0–1 */
+/**
+ * 传一个文件到网盘；path 是上传整个文件夹时的相对路径（「设计稿/图标/a.png」）。onProgress 是 0–1。
+ * 带 versionOf 是传成那个文件的新版本（note 是这次改了什么）
+ */
 export async function uploadToDrive(
   file: File,
   parentId: string | null,
@@ -249,15 +345,21 @@ export async function uploadToDrive(
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
   channelId?: string | null,
+  versionOf?: { id: string; note?: string | null } | null,
 ): Promise<DriveItem> {
   await ensureCsrf()
   const query = new URLSearchParams()
-  if (parentId) query.set('parentId', parentId)
-  else if (channelId) query.set('channelId', channelId)
-  if (path) query.set('path', path)
+  if (versionOf) {
+    if (versionOf.note) query.set('note', versionOf.note)
+  } else {
+    if (parentId) query.set('parentId', parentId)
+    else if (channelId) query.set('channelId', channelId)
+    if (path) query.set('path', path)
+  }
+  const url = versionOf ? `/api/drive/items/${versionOf.id}/versions?${query}` : `/api/drive/files?${query}`
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `/api/drive/files?${query}`)
+    xhr.open('POST', url)
     xhr.withCredentials = true
     const token = csrfToken()
     if (token) xhr.setRequestHeader('X-XSRF-TOKEN', token)
@@ -283,6 +385,73 @@ export async function uploadToDrive(
   })
 }
 
+export const versionsKey = (id: string) => ['drive', 'versions', id] as const
+export const commentsKey = (id: string) => ['drive', 'comments', id] as const
+
+export function useVersions(itemId: string | null) {
+  return useQuery({
+    queryKey: versionsKey(itemId ?? ''),
+    queryFn: () => api<VersionHistory>(`/api/drive/items/${itemId}/versions`),
+    enabled: !!itemId,
+  })
+}
+
+/** 评论：开着的时候每 30 秒看一次有没有新的 */
+export function useComments(itemId: string | null) {
+  return useQuery({
+    queryKey: commentsKey(itemId ?? ''),
+    queryFn: () => api<DriveComments>(`/api/drive/items/${itemId}/comments`),
+    enabled: !!itemId,
+    refetchInterval: 30_000,
+  })
+}
+
+/** 一项和它在哪（点聊天里的更新提醒、「动态」里的评论时打开） */
+export function useDriveItem(id: string | null) {
+  return useQuery({ queryKey: ['drive', 'item', id], queryFn: () => api<LocatedItem>(`/api/drive/items/${id}`), enabled: !!id })
+}
+
+export const useDriveStarred = () => useQuery({ queryKey: ['drive', 'starred'], queryFn: () => api<LocatedItem[]>('/api/drive/starred') })
+
+/** 版本、评论、收藏、频道提醒的改动 */
+export function useDriveExtras() {
+  const refresh = useRefresh()
+  const options = { onSettled: refresh }
+  return {
+    restoreVersion: useMutation({
+      mutationFn: ({ id, versionId }: { id: string; versionId: string }) =>
+        post<DriveItem>(`/api/drive/items/${id}/versions/${versionId}/restore`),
+      ...options,
+    }),
+    comment: useMutation({
+      mutationFn: ({ id, body, parentId, page, mentionIds }: { id: string; body: string; parentId?: string | null; page?: number | null; mentionIds: string[] }) =>
+        post<DriveComment>(`/api/drive/items/${id}/comments`, { body, parentId: parentId ?? null, page: page ?? null, mentionIds }),
+      ...options,
+    }),
+    resolve: useMutation({
+      mutationFn: ({ id, commentId, resolved }: { id: string; commentId: string; resolved: boolean }) =>
+        put(`/api/drive/items/${id}/comments/${commentId}/resolved`, { resolved }),
+      ...options,
+    }),
+    removeComment: useMutation({
+      mutationFn: ({ id, commentId }: { id: string; commentId: string }) => del(`/api/drive/items/${id}/comments/${commentId}`),
+      ...options,
+    }),
+    star: useMutation({
+      mutationFn: ({ id, on }: { id: string; on: boolean }) => (on ? put(`/api/drive/items/${id}/star`, {}) : del(`/api/drive/items/${id}/star`)),
+      ...options,
+    }),
+    notices: useMutation({
+      mutationFn: ({ channelId, on }: { channelId: string; on: boolean }) =>
+        put<{ notices: boolean }>(`/api/drive/channels/${channelId}/notices`, { notices: on }),
+      ...options,
+    }),
+  }
+}
+
+export const useAdminDriveUsage = () =>
+  useQuery({ queryKey: ['drive', 'admin-usage'], queryFn: () => api<AdminDriveUsage>('/api/admin/drive-usage') })
+
 /** 管理员看、调某个员工的网盘空间；bytes 为 null 是改回默认 */
 export function useDriveQuota(userId: string) {
   return useQuery({ queryKey: ['drive', 'quota', userId], queryFn: () => api<DriveUsage>(`/api/admin/drive-quotas/${userId}`) })
@@ -292,7 +461,10 @@ export function useSetDriveQuota(userId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (bytes: number | null) => put<DriveUsage>(`/api/admin/drive-quotas/${userId}`, { bytes }),
-    onSuccess: (usage) => client.setQueryData(['drive', 'quota', userId], usage),
+    onSuccess: (usage) => {
+      client.setQueryData(['drive', 'quota', userId], usage)
+      void client.invalidateQueries({ queryKey: ['drive', 'admin-usage'] })
+    },
   })
 }
 
@@ -305,6 +477,9 @@ export function useSetTeamDriveQuota(teamId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (bytes: number | null) => put<DriveUsage>(`/api/admin/drive-team-quotas/${teamId}`, { bytes }),
-    onSuccess: (usage) => client.setQueryData(['drive', 'team-quota', teamId], usage),
+    onSuccess: (usage) => {
+      client.setQueryData(['drive', 'team-quota', teamId], usage)
+      void client.invalidateQueries({ queryKey: ['drive', 'admin-usage'] })
+    },
   })
 }

@@ -330,6 +330,23 @@ export type SystemEvent =
   | { type: 'group_locked' | 'group_unlocked'; name: null }
   /** 日历里建了关联这里的会议：发送人是组织者，name 是标题。聊天里显示成会议卡片 */
   | { type: 'meeting_scheduled'; name: string | null; meeting: MeetingInfo }
+  /** 有人往频道文件库传了新文件或新版本（ADR-0029）：发送人是传的人，name 是文件名 */
+  | { type: 'file_updated'; name: string | null; file: FileNotice }
+
+/**
+ * 频道里的文件更新提醒：itemId 点了打开的文件（合了好几个新文件时是第一个），version 第几版，added 是新传的文件；
+ * changes 是一小时内又传了几次新版本合成了这一条，files 是接着传了几个新文件合成了这一条
+ */
+export interface FileNotice {
+  itemId: string
+  name: string
+  mimeType?: string | null
+  version: number
+  note?: string | null
+  added: boolean
+  changes: number
+  files: number
+}
 
 /** 会议卡片上的东西（建的时候记下的，后来改了时间以日历为准） */
 export interface MeetingInfo {
