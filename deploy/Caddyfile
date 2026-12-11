@@ -20,7 +20,8 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		# ? 表示后端没给时才加：文件下载接口自己带了更严的 sandbox CSP，不能被这里覆盖。
 		# media-src 的 blob:：语音消息下载下来包成 blob 再放（下载接口一律回 octet-stream，有的浏览器不肯直接放）
-		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		# worker-src 的 blob:：实时连接的心跳在后台线程里发（stompjs 用 blob: 地址开 Worker），后台标签页的定时器不会被浏览器放慢
+		?Content-Security-Policy "default-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 		-Server
 	}
 

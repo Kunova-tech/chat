@@ -38,9 +38,9 @@ const fake = vi.hoisted(() => {
   }
   return { state, Client }
 })
-vi.mock('@stomp/stompjs', () => ({ Client: fake.Client }))
+vi.mock('@stomp/stompjs', () => ({ Client: fake.Client, TickerStrategy: { Interval: 'interval', Worker: 'worker' } }))
 
-const { startRealtime, stopRealtime, useConnection } = await import('./realtime')
+const { probeWorkerAgainForTests, startRealtime, stopRealtime, useConnection } = await import('./realtime')
 
 const connect = () => {
   fake.state.connected = true
@@ -121,5 +121,59 @@ describe('coming back to the app checks the connection', () => {
     // 还是连不上：照常显示「连接断开」
     fake.state.config!.onWebSocketClose()
     expect(useConnection.getState().status).toBe('offline')
+  })
+})
+
+describe('heartbeats in a background thread', () => {
+  const strategy = () => (fake.state.config as unknown as { heartbeatStrategy: string }).heartbeatStrategy
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+  })
+  afterEach(() => {
+    stopRealtime()
+    vi.unstubAllGlobals()
+  })
+
+  it('uses a Worker for heartbeats once one has answered, so a background tab keeps its connection', async () => {
+    class AnsweringWorker {
+      onmessage: (() => void) | null = null
+      constructor() {
+        setTimeout(() => this.onmessage?.(), 0)
+      }
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', AnsweringWorker)
+    await probeWorkerAgainForTests()
+    startRealtime(new QueryClient(), 'u1')
+    expect(strategy()).toBe('worker')
+  })
+
+  it('keeps plain timers when the Worker never answers (the site does not allow it; Chrome does not even throw)', async () => {
+    vi.useFakeTimers()
+    class SilentWorker {
+      onmessage: (() => void) | null = null
+      onerror: (() => void) | null = null
+      terminate() {}
+    }
+    vi.stubGlobal('Worker', SilentWorker)
+    const probe = probeWorkerAgainForTests()
+    await vi.advanceTimersByTimeAsync(3_000)
+    await probe
+    startRealtime(new QueryClient(), 'u1')
+    expect(strategy()).toBe('interval')
+    vi.useRealTimers()
+  })
+
+  it('a Worker that refuses outright also means plain timers', async () => {
+    class BlockedWorker {
+      constructor() {
+        throw new DOMException('blocked', 'SecurityError')
+      }
+    }
+    vi.stubGlobal('Worker', BlockedWorker)
+    await probeWorkerAgainForTests()
+    startRealtime(new QueryClient(), 'u1')
+    expect(strategy()).toBe('interval')
   })
 })

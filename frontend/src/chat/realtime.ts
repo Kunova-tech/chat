@@ -1,5 +1,5 @@
 // WebSocket 连接（STOMP）。只收推送，写操作都走 HTTP。见 docs/events.md
-import { Client } from '@stomp/stompjs'
+import { Client, TickerStrategy } from '@stomp/stompjs'
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { meKey } from '../api/account'
@@ -71,6 +71,47 @@ let resumeTimer = 0
 /** 这次断开是我们自己为了重连断的：不显示「连接断开」，显示连接中 */
 let quietClose = false
 
+/**
+ * 能不能在后台线程发心跳：stompjs 用 blob: 地址开 Worker，网站的安全设置（CSP 的 worker-src）要允许，老浏览器可能没有 Worker。
+ * 安全设置不让时 Chrome 不报错、只是 Worker 悄悄起不来，所以要等它真的回一句话才算能用；
+ * 没确认之前用普通定时器，免得心跳整个发不出去。页面一加载就开始试（几十毫秒），通常连接建立前就有结果
+ */
+let workerOk = false
+let workerProbe: Promise<void> | null = null
+function probeWorker(): Promise<void> {
+  workerProbe ??= new Promise<boolean>((resolve) => {
+    if (typeof Worker === 'undefined' || typeof URL.createObjectURL !== 'function') return resolve(false)
+    try {
+      const url = URL.createObjectURL(new Blob(['self.postMessage(1)'], { type: 'text/javascript' }))
+      const worker = new Worker(url)
+      const done = (ok: boolean) => {
+        window.clearTimeout(timer)
+        worker.terminate()
+        URL.revokeObjectURL(url)
+        resolve(ok)
+      }
+      const timer = window.setTimeout(() => done(false), 3000)
+      worker.onmessage = () => done(true)
+      worker.onerror = () => done(false)
+    } catch {
+      resolve(false)
+    }
+  }).then((ok) => {
+    workerOk = ok
+    // 连接已经开了：下次重连起用后台线程
+    if (ok && client) client.heartbeatStrategy = TickerStrategy.Worker
+  })
+  return workerProbe
+}
+void probeWorker()
+
+/** 测试用：重新试一次能不能开 Worker */
+export function probeWorkerAgainForTests() {
+  workerOk = false
+  workerProbe = null
+  return probeWorker()
+}
+
 export function startRealtime(queryClient: QueryClient, meId: string) {
   stopRealtime()
   bindQueryClient(queryClient)
@@ -83,6 +124,9 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
     reconnectDelay: 2000,
     heartbeatIncoming: HEARTBEAT_MS,
     heartbeatOutgoing: HEARTBEAT_MS,
+    // 标签页在后台放久了，浏览器会把页面里的定时器放慢到一分钟一次，心跳发不出去，服务器以为人走了就把连接关掉。
+    // 后台线程（Worker）里的定时器不会被这样放慢；开不了 Worker 时（老浏览器、安全设置不让）照旧用普通定时器
+    heartbeatStrategy: workerOk ? TickerStrategy.Worker : TickerStrategy.Interval,
     // 发现连接死了（心跳没了、我们自己断开）时直接丢掉，不等关闭握手：手机上死掉的连接关不干净，会拖好久才开始重连
     discardWebsocketOnCommFailure: true,
     onHeartbeatReceived: () => {
