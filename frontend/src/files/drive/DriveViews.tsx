@@ -48,7 +48,7 @@ import {
 } from '../../ui/icons'
 import { Sheet } from '../../ui/Sheet'
 import { fileTime } from '../fileKind'
-import { FileBadgeIcon } from '../parts'
+import { DriveArt } from '../parts'
 import { ConfirmDialog, MoveDialog, NameDialog, SendToChatDialog, ShareDialog } from './DriveDialogs'
 import { DrivePreview } from './DrivePreview'
 import { permissions, useItemActions, usePreviewer, type Pending } from './itemActions'
@@ -64,7 +64,7 @@ function ItemBadge({ item }: { item: DriveItem }) {
       </span>
     )
   }
-  return <FileBadgeIcon file={{ mimeType: item.mimeType ?? '', fileName: item.name }} />
+  return <DriveArt item={item} />
 }
 
 /** 打开的弹窗 */

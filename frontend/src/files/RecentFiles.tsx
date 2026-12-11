@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next'
 import { useFileCenter } from '../api/fileCenter'
-import { thumbnailUrl } from '../api/files'
+import { fileUrl, thumbnailUrl } from '../api/files'
 import { fileTime } from './fileKind'
 import { useFileOpener } from './opening'
-import { FileBadgeIcon } from './parts'
+import { FileArt } from './parts'
 import { useWhere } from './useWhere'
 
 /**
  * 「文件」首页上面一排「最近收到」：同事最近发给我的几个文件，一个一张卡片。
- * 图片显示缩略图，别的文件显示大的类型图标（PDF 第一页的预览以后再做）。没有收到过文件时整段不出现
+ * 图片显示缩略图，视频显示第一帧，别的文件显示大的类型图标（PDF 第一页的预览以后再做）。没有收到过文件时整段不出现
  */
 export function RecentFiles({ count }: { count: number }) {
   const { t, i18n } = useTranslation()
@@ -31,7 +31,7 @@ export function RecentFiles({ count }: { count: number }) {
               f,
               'files-card-preview',
               t('files.open', { name: f.fileName }),
-              f.thumbnail ? <img src={thumbnailUrl(f.id)} alt="" loading="lazy" /> : <FileBadgeIcon file={f} size="lg" />,
+              <FileArt file={f} content={fileUrl(f.id)} thumb={thumbnailUrl(f.id)} cover />,
             )}
             <span className="files-card-body">
               <span className="files-card-name name-clip" title={f.fileName}>{f.fileName}</span>
