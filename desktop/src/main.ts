@@ -499,6 +499,12 @@ function registerIpc() {
     if (payload?.mention === true && win && !win.isFocused()) win.flashFrame(true)
   })
 
+  // 0.2.0 起：设置里「打开 Windows 通知设置」。地址写死，网页传不进别的地址
+  ipcMain.on('notify:settings', (event) => {
+    if (!isFromApp(event.senderFrame?.url)) return
+    void shell.openExternal('ms-settings:notifications').catch(() => undefined)
+  })
+
   // 这个会话看过了（哪台设备上看的都算）：把它在通知中心里的通知收掉
   ipcMain.on('notify:clear', (event, key: unknown) => {
     if (!isFromApp(event.senderFrame?.url) || !isNoticeKey(key)) return
