@@ -871,6 +871,8 @@
 
 .dialog-actions {
   display: flex;
+  /* 按钮多、屏幕窄时换行，不挤出弹窗 */
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 24px;

@@ -52,6 +52,7 @@ export function DeleteMessageDialog({ message, mine, open, onClose }: {
       open={open}
       title={t('chat.deleteTitle')}
       onClose={close}
+      className={recallable ? 'delete-message-dialog' : undefined}
       actions={
         <>
           <Button variant="quiet" onClick={close}>
