@@ -185,6 +185,57 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(await screen.findByText('已复制')).toBeInTheDocument()
   })
 
+  const picture = (patch: Partial<Message> = {}) =>
+    message({
+      senderId: 'u2',
+      body: '',
+      attachments: [
+        { id: 'p1', fileName: 'a.png', mimeType: 'image/png', size: 3, width: 10, height: 10, image: true, thumbnail: true },
+        { id: 'p2', fileName: 'b.png', mimeType: 'image/png', size: 3, width: 10, height: 10, image: true, thumbnail: true },
+      ],
+      ...patch,
+    })
+
+  it('picture message: has 复制图片 instead of 复制', () => {
+    show(picture())
+    openMenu()
+    expect(menuNames()).toEqual(['回复', '复制图片', '转发', '置顶到聊天顶部', '标为未读', '删除'])
+  })
+
+  it('copy image: writes the first picture to the clipboard as PNG and says 图片已复制', async () => {
+    const png = new Blob(['x'], { type: 'image/png' })
+    const write = vi.fn(async (items: { types: string[]; data: Record<string, Promise<Blob>> }[]) => {
+      expect(items[0].types).toEqual(['image/png'])
+      expect(await items[0].data['image/png']).toBe(png)
+    })
+    vi.stubGlobal('ClipboardItem', class {
+      types: string[]
+      data: Record<string, Promise<Blob>>
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data
+        this.types = Object.keys(data)
+      }
+    })
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { write } })
+    const fetchMock = vi.fn(async () => new Response(png))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(Response.prototype, 'blob').mockResolvedValue(png)
+    show(picture())
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制图片' }))
+    expect(await screen.findByText('图片已复制')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/files/p1', { credentials: 'same-origin' })
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('copy image: where the browser can’t write images (not https), says why', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+    show(picture())
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制图片' }))
+    expect(await screen.findByText('这个地址不是 https，浏览器不让复制图片')).toBeInTheDocument()
+  })
+
   it('delete my own message: asks first, can recall for everyone', async () => {
     const m = message()
     show(m)
