@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   },
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke('autostart:get'),
   setAutostart: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:set', enabled),
+  /** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）。默认关，开机打开窗口，像 Teams */
+  getStartInBackground: (): Promise<boolean> => ipcRenderer.invoke('autostart:background:get'),
+  setStartInBackground: (background: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:background:set', background),
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),

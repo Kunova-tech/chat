@@ -76,6 +76,9 @@ class FileCenterRepository {
         SPREADSHEETS("a.mime_type = 'application/vnd.ms-excel'"),
         PRESENTATIONS("a.mime_type = 'application/vnd.ms-powerpoint'"),
         PDF("a.mime_type = 'application/pdf'"),
+        IMAGES("a.mime_type LIKE 'image/%'"),
+        VIDEOS("a.mime_type LIKE 'video/%'"),
+        // 旧的「图片和视频」：已经装好的桌面版、App 还会传
         MEDIA("(a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')"),
         OTHER(null);
 
@@ -107,9 +110,11 @@ class FileCenterRepository {
                 case "spreadsheets" -> SPREADSHEETS;
                 case "presentations" -> PRESENTATIONS;
                 case "pdf" -> PDF;
+                case "images" -> IMAGES;
+                case "videos" -> VIDEOS;
                 case "media" -> MEDIA;
                 case "other" -> OTHER;
-                default -> throw invalid("type must be documents, spreadsheets, presentations, pdf, media or other");
+                default -> throw invalid("type must be documents, spreadsheets, presentations, pdf, images, videos, media or other");
             };
         }
     }

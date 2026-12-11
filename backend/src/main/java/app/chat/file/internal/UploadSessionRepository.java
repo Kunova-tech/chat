@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 分片上传的记录（表 upload_sessions，V53） */
+/** 分片上传的记录（表 upload_sessions，V54） */
 @Repository
 class UploadSessionRepository {
 

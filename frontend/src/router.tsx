@@ -66,7 +66,10 @@ export const routes: RouteObject[] = [
           { path: '/files/received', element: <FilesPage view="received" /> },
           { path: '/files/mine', element: <FilesPage view="mine" /> },
           { path: '/files/starred', element: <FilesPage view="starred" /> },
-          { path: '/files/media', element: <FilesPage view="media" /> },
+          { path: '/files/images', element: <FilesPage view="images" /> },
+          { path: '/files/videos', element: <FilesPage view="videos" /> },
+          // 以前的「图片和视频」
+          { path: '/files/media', element: <Navigate to="/files/images" replace /> },
           // 个人网盘（第二期，ADR-0027）：我的文件、某个文件夹、共享给我、回收站
           { path: '/files/drive', element: <FilesPage view="drive" /> },
           { path: '/files/drive/:folderId', element: <FilesPage view="drive" /> },

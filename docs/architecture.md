@@ -153,7 +153,7 @@ message_reactions · mentions · attachments · push_subscriptions · notificati
 
 `desktop/` 是 Electron 外壳，加载线上网页版（ADR-0013），和网页、手机用同一套 React 代码。外壳只管：
 
-- 托盘常驻（点关闭只是隐藏）、开机自动启动（安装版第一次运行时默认打开，登录 Windows 后直接待在托盘）、只开一个窗口；
+- 托盘常驻（点关闭只是隐藏）、开机自动启动（安装版第一次运行时默认打开，登录 Windows 后打开窗口；0.2.0 起可以选「开机时在后台运行」，只待在托盘）、只开一个窗口；
 - Windows 通知：网页收到 `notification` 事件、窗口不在前台时调外壳弹出，点通知跳到会话，被 @ 时任务栏闪；
 - 任务栏角标：网页把聊天和所有团队的频道（不算设成「不通知」的会话）的未读数加起来，外壳画成叠加图标；
 - `chatapp://invite/…` 邀请链接（邀请页已经去掉，旧链接打开时回首页）、断网时的离线页、自动更新（electron-updater，

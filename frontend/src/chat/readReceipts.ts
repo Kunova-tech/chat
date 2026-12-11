@@ -24,7 +24,8 @@ const isMyPlain = (m: Message, myId: string) => m.senderId === myId && m.deleted
  * 我发的每一条都画：私聊对方读到了画「已读」，还没读到画「已发送」；小群、频道、话题每条各自的「已读 n/m」
  */
 export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEntry[], type: ConversationType): Receipt[] {
-  if (reads.length === 0) return []
+  // 「我的笔记」只有自己，没有谁读不读
+  if (reads.length === 0 || type === 'self') return []
   const mine = messages.filter((m) => isMyPlain(m, myId))
 
   if (type !== 'dm') {

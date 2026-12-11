@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CenterFile, FileOverview } from '../api/fileCenter'
 import type { Conversation, Me } from '../api/types'
@@ -70,6 +70,8 @@ const budget = file({
   teamId: 't1',
   seq: 12,
 })
+const photo = file({ id: 'p1', fileName: '现场照片.jpg', mimeType: 'image/jpeg', image: true, thumbnail: true })
+const clip = file({ id: 'v1', fileName: '发布会.mp4', mimeType: 'video/mp4' })
 const mine = file({ id: 'f3', fileName: '年度计划汇报.pptx', mimeType: 'application/vnd.ms-powerpoint', senderId: 'u1', senderName: 'Ana' })
 
 const overview: FileOverview = {
@@ -104,6 +106,8 @@ function backend() {
     if (u.pathname === '/api/files') {
       state.lists.push(u)
       const p = u.searchParams
+      if (p.get('type') === 'images') return { status: 200, body: { files: [photo], nextCursor: null } }
+      if (p.get('type') === 'videos') return { status: 200, body: { files: [clip], nextCursor: null } }
       let shown = [budget, plan, mine]
       if (p.get('scope') === 'received') shown = shown.filter((f) => f.senderId !== 'u1')
       if (p.get('type') === 'pdf') shown = shown.filter((f) => f.mimeType === 'application/pdf')
@@ -176,6 +180,40 @@ describe('files page', () => {
     await waitFor(() => expect(state.lists.some((u) => u.searchParams.get('q') === '年度')).toBe(true))
     await waitFor(() => expect(within(all).getAllByRole('row')).toHaveLength(2))
     expect(within(all).getByRole('table')).toHaveTextContent('年度计划汇报.pptx')
+  })
+
+  it('showsPhotosAndVideosOnTheirOwnPagesAsAnAlbum', async () => {
+    const { state, handler } = backend()
+    const { router } = renderAt('/files/images', handler)
+    const nav = await screen.findByRole('navigation', { name: '文件分类' })
+    expect(within(nav).getByRole('link', { name: '图片' })).toHaveAttribute('href', '/files/images')
+    expect(within(nav).getByRole('link', { name: '视频' })).toHaveAttribute('href', '/files/videos')
+
+    // 图片页：相册，不是表；格子里是缩略图
+    await screen.findByRole('button', { name: '打开 现场照片.jpg' })
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(document.querySelector('.files-album img')).toHaveAttribute('src', '/api/files/p1/thumbnail')
+    expect(state.lists.at(-1)?.searchParams.get('type')).toBe('images')
+
+    fireEvent.click(within(nav).getByRole('link', { name: '视频' }))
+    await screen.findByRole('button', { name: '打开 发布会.mp4' })
+    expect(state.lists.at(-1)?.searchParams.get('type')).toBe('videos')
+    expect(document.querySelector('.files-album .file-art-video')).not.toBeNull()
+
+    // 以前的「图片和视频」地址跳到图片
+    await act(() => router.navigate('/files/media'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/files/images'))
+  })
+
+  it('showsPhotoThumbnailsInTheTable', async () => {
+    const { handler } = backend()
+    renderAt('/files', handler)
+    const all = await screen.findByRole('region', { name: '全部文件' })
+    // 类型按钮：图片和视频分开
+    fireEvent.click(within(all).getByRole('button', { name: '图片' }))
+    await waitFor(() => expect(within(all).getAllByRole('row')).toHaveLength(2))
+    expect(within(all).getByRole('button', { name: '视频' })).toBeInTheDocument()
+    expect(document.querySelector('.files-table .file-art img')).toHaveAttribute('src', '/api/files/p1/thumbnail')
   })
 
   it('starsAFileAndJumpsToItsMessage', async () => {

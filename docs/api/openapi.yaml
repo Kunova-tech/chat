@@ -1338,6 +1338,26 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "validation_failed，fields 里有 userIds（人数不对，或有人不存在、已停用、不是同公司的）" }
 
+  /api/chats/self:
+    post:
+      tags: [conversations]
+      summary: 打开「我的笔记」（跟自己聊天，type 是 self）。每人一个，没有就新建；以前「删除聊天」过的放回自己的列表
+      description: >
+        只有自己一个成员，不属于团队，name 永远是 null（界面上显示「我的笔记」）。
+        发的消息不算未读、不推送、没有已读和正在输入；不能拉人（409 cannot_add_to_dm）、退出（409 cannot_leave）、
+        打电话（409 cannot_call_self）。别人访问一律 404。
+      responses:
+        "200":
+          description: 已经有了，返回它
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+        "201":
+          description: 新建的
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Conversation" }
+
   /api/chats/groups:
     post:
       tags: [conversations]
@@ -1785,7 +1805,7 @@ paths:
       summary: 退出私密频道或小群。标准频道（团队全员，含默认频道）和私聊不能退出
       responses:
         "204": { description: 已退出 }
-        "409": { description: cannot_leave }
+        "409": { description: "cannot_leave（标准频道、私聊和「我的笔记」退不了）" }
 
   /api/conversations/{conversationId}/members:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -1812,7 +1832,7 @@ paths:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { description: "not_team_member（有人不在团队里）；invalid（有人不是在职同事）" }
         "403": { description: forbidden（不能管这个频道的人；群锁定了而自己不是群主或管理员） }
-        "409": { description: "cannot_add_to_dm（私聊不能加人，改为新建小群）；standard_channel；group_full（小群最多 200 人）" }
+        "409": { description: "cannot_add_to_dm（私聊和「我的笔记」不能加人，改为新建小群）；standard_channel；group_full（小群最多 200 人）" }
 
   /api/conversations/{conversationId}/members/{userId}:
     parameters:
@@ -2178,8 +2198,8 @@ paths:
           in: query
           description: |
             按类型：documents（Word、文本）、spreadsheets（Excel、CSV）、presentations（PowerPoint）、pdf、
-            media（图片和视频）、other（别的）。不给是全部
-          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, media, other] }
+            images（图片）、videos（视频）、other（别的）；media 是图片和视频一起（旧版本还在用）。不给是全部
+          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, images, videos, media, other] }
         - { name: q, in: query, description: 文件名或发送人的名字里有这几个字（不分大小写，最多 100 个字）, schema: { type: string } }
         - { name: sender, in: query, description: 只要这个人发的, schema: { type: string, format: uuid } }
         - { name: conversation, in: query, description: 只要这个聊天或频道里的, schema: { type: string, format: uuid } }
@@ -2217,7 +2237,7 @@ paths:
                         senderId: { type: string, format: uuid }
                         senderName: { type: [string, "null"], description: 发送人现在的显示名称 }
                         conversationId: { type: string, format: uuid }
-                        conversationType: { type: string, enum: [channel, group, dm] }
+                        conversationType: { type: string, enum: [channel, group, dm, self] }
                         teamId: { type: [string, "null"], format: uuid, description: 频道所在的团队；聊天为 null }
                         starred: { type: boolean, description: 我收藏了没有 }
                         createdAt: { type: string, format: date-time, description: 消息发出的时间 }
@@ -2258,7 +2278,7 @@ paths:
                       required: [conversationId, type, count, latest]
                       properties:
                         conversationId: { type: string, format: uuid }
-                        type: { type: string, enum: [channel, group, dm] }
+                        type: { type: string, enum: [channel, group, dm, self] }
                         teamId: { type: [string, "null"], format: uuid }
                         count: { type: integer, format: int64 }
                         latest: { type: string, format: date-time }
@@ -3446,7 +3466,7 @@ paths:
         "400": { description: "validation_failed：私聊、小群的 kind 不是 voice / video" }
         "403": { description: "not_member；announcement_only：公告模式的频道里不是负责人，又没有开着的会议可加入" }
         "404": { description: conversation_not_found }
-        "409": { description: "call_full：已有的通话里已经有 20 人" }
+        "409": { description: "call_full：已有的通话里已经有 20 人；cannot_call_self：「我的笔记」里不能打电话" }
         "503": { description: "calls_unavailable：服务器还没配 LiveKit（LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET 有空的）" }
 
   /api/conversations/{conversationId}/calls/active:
@@ -4433,7 +4453,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         teamId: { type: [string, "null"], format: uuid, description: 只有频道有团队；私聊和小群为 null }
-        type: { type: string, enum: [channel, group, dm] }
+        type: { type: string, enum: [channel, group, dm, self], description: "self 是「我的笔记」（跟自己聊天，只有自己一个成员，POST /api/chats/self）" }
         name: { type: [string, "null"], description: 频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null }
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
@@ -4896,7 +4916,7 @@ components:
           required: [id, type, name, teamId]
           properties:
             id: { type: string, format: uuid }
-            type: { type: string, enum: [channel, group, dm] }
+            type: { type: string, enum: [channel, group, dm, self] }
             name: { type: [string, "null"], description: 私聊没有；小群可能没有（客户端用成员名字拼） }
             teamId: { type: [string, "null"], format: uuid, description: 只有频道有 }
         message:
@@ -4962,7 +4982,7 @@ components:
           required: [id, kind]
           properties:
             id: { type: string, format: uuid }
-            kind: { type: string, enum: [channel, group, dm] }
+            kind: { type: string, enum: [channel, group, dm, self] }
             title: { type: string, nullable: true, description: 频道和小群的名字，私聊没有 }
             teamId: { type: string, format: uuid, nullable: true, description: 只有频道有 }
         organizer:

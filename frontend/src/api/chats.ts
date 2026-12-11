@@ -15,6 +15,9 @@ export const useOpenChat = () =>
 export const useCreateGroup = () =>
   useConversationMutation((input: { name: string; userIds: string[] }) => post<Conversation>('/api/chats/groups', input))
 
+/** 打开「我的笔记」（跟自己聊天，每人一个）：没有就建，以前删除过就放回列表 */
+export const useOpenSelf = () => useConversationMutation(() => post<Conversation>('/api/chats/self', undefined))
+
 /** 改小群的名字；null 或空白是清除，回到用成员名字 */
 export const renameChat = (id: string, name: string | null) =>
   put<Conversation>(`/api/chats/${id}/name`, { name })

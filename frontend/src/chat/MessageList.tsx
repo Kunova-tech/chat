@@ -465,9 +465,11 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
             : c.isPrivate
               ? t('chat.introPrivate', { name: title })
               : t('chat.introChannel', { name: title })
-          : c.type === 'dm'
-            ? t('chat.introDirect', { name: title })
-            : t('chat.introGroup', { count: c.memberIds.length })}
+          : c.type === 'self'
+            ? t('chats.notesIntro')
+            : c.type === 'dm'
+              ? t('chat.introDirect', { name: title })
+              : t('chat.introGroup', { count: c.memberIds.length })}
       </p>
     </div>
   )
