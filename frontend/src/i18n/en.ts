@@ -608,6 +608,12 @@ export const en: Messages = {
     groupNameJoin: ', ',
     newGroupSummary: '{{count}} picked, {{total}} with you',
     newGroupSubmit: 'Create group',
+    notes: 'Notes to self',
+    notesHint: 'Text, photos and files you send yourself',
+    notesSub: 'Only you can see this',
+    notesPlaceholder: 'Jot something down, or send yourself a photo or file',
+    notesIntro: 'Just you here. Send yourself text, photos and files, and find them on your phone and computer.',
+    notesFailed: "Couldn't open your notes. Try again in a moment.",
   },
   shared: {
     label: 'File categories',

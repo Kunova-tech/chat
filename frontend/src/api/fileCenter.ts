@@ -23,7 +23,7 @@ export interface CenterFile {
   senderId: string
   senderName?: string | null
   conversationId: string
-  conversationType: 'channel' | 'group' | 'dm'
+  conversationType: 'channel' | 'group' | 'dm' | 'self'
   teamId?: string | null
   starred: boolean
   /** 消息发出的时间 */
@@ -48,7 +48,7 @@ export interface FileOverview {
   mine: number
   starred: number
   senders: { userId: string; displayName?: string | null; count: number; latest: string }[]
-  conversations: { conversationId: string; type: 'channel' | 'group' | 'dm'; teamId?: string | null; count: number; latest: string }[]
+  conversations: { conversationId: string; type: 'channel' | 'group' | 'dm' | 'self'; teamId?: string | null; count: number; latest: string }[]
 }
 
 export const fileCenterKey = ['files', 'center'] as const

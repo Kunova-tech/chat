@@ -96,6 +96,14 @@ class ConversationController {
             .body(result.conversation());
     }
 
+    /** 打开「我的笔记」（跟自己聊天，每人一个）：新建返回 201，已经有就返回 200。 */
+    @PostMapping("/api/chats/self")
+    ResponseEntity<Conversation> openSelf(@AuthenticationPrincipal CurrentUser user) {
+        var result = conversations.openSelf(user.id());
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+            .body(result.conversation());
+    }
+
     /** 新建有名字的群组：总是新建（同样的人也能建多个），201。 */
     @PostMapping("/api/chats/groups")
     @ResponseStatus(HttpStatus.CREATED)

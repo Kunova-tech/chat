@@ -596,6 +596,13 @@ export const zh = {
     groupNameJoin: '、',
     newGroupSummary: '已选 {{count}} 人，加上你共 {{total}} 人',
     newGroupSubmit: '建群',
+    // 「我的笔记」：跟自己聊天，把文字、图片、文件发给自己（手机电脑之间传东西）
+    notes: '我的笔记',
+    notesHint: '发给自己的文字、图片和文件',
+    notesSub: '只有你看得到',
+    notesPlaceholder: '记点什么，或者把图片、文件发给自己',
+    notesIntro: '这里只有你自己。把文字、图片、文件发到这里，手机和电脑上都看得到。',
+    notesFailed: '打不开我的笔记，请稍后再试。',
   },
   shared: {
     label: '文件分类',

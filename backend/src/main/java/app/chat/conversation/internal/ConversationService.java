@@ -405,6 +405,25 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
+     * 打开「我的笔记」（跟自己聊天）：每人一个，没有就建。只有自己一个成员，所以没有未读、推送、已读、正在输入
+     * （这些都只算别人）；不能拉人、退出、打电话。以前「删除聊天」过，打开时回到自己的列表里。
+     */
+    @Transactional
+    OpenResult openSelf(UUID userId) {
+        var key = userId.toString();
+        var created = conversations.createChat("self", key, userId);
+        if (created.isEmpty()) {
+            var existing = conversations.findChatByMemberKey(key).orElseThrow();
+            conversations.setListHidden(existing, userId, false);
+            return new OpenResult(get(existing, userId), false);
+        }
+        var id = created.get();
+        conversations.addMember(id, null, userId);
+        announceAdded(id, List.of(userId));
+        return new OpenResult(get(id, userId), true);
+    }
+
+    /**
      * 新建群组：有群名，总是新建（同样的人也可以有好几个群，各聊各的事）。
      * 群名去掉首尾空格后不能是空的；其他人同样必须是在职同事。
      */
@@ -462,7 +481,7 @@ class ConversationService implements ChannelPosting {
     @Transactional
     void leave(UUID conversationId, UUID userId) {
         var row = requireMember(conversationId, userId);
-        if ((row.isChannel() && !row.isPrivate()) || "dm".equals(row.type())) {
+        if ((row.isChannel() && !row.isPrivate()) || "dm".equals(row.type()) || row.isSelf()) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_leave", "Standard channels and DMs can't be left");
         }
         if (row.isTopic()) {
@@ -658,7 +677,7 @@ class ConversationService implements ChannelPosting {
     @Transactional
     Conversation addMembers(UUID conversationId, UUID userId, Collection<UUID> userIds) {
         var row = requireMember(conversationId, userId);
-        if ("dm".equals(row.type())) {
+        if ("dm".equals(row.type()) || row.isSelf()) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_add_to_dm",
                 "Open a group with these people instead");
         }
