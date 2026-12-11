@@ -19,6 +19,10 @@ services:
       - traefik.http.routers.kunzz-chat.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
       - traefik.http.routers.kunzz-chat.service=kunzz-chat
       - traefik.http.services.kunzz-chat.loadbalancer.server.port=80
+      # 每 2 秒看一次 /healthz，回 503 的容器不再送请求。部署时旧容器先报「要下线了」再停（deploy/rollout.sh），用户的请求不会落到停掉的容器上
+      - traefik.http.services.kunzz-chat.loadbalancer.healthcheck.path=/healthz
+      - traefik.http.services.kunzz-chat.loadbalancer.healthcheck.interval=2s
+      - traefik.http.services.kunzz-chat.loadbalancer.healthcheck.timeout=1s
 
   # 通话的信令（WebSocket）走 rtc.<域名>，转到 livekit 的 7880；音视频不经过 Traefik（主机端口，见 compose.prod.yml）。
   # 证书照样由 Traefik 申请：rtc 的 DNS 记录还没加时只是这个域名的证书申请失败，不影响聊天。

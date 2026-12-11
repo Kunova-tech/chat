@@ -25,6 +25,17 @@
 		-Server
 	}
 
+	# 给前面的 Traefik 看这个网页服务还要不要送请求（compose.traefik.yml 的健康检查）。
+	# 部署时（deploy/rollout.sh）停旧容器之前在里面建 /tmp/draining，这里就回 503，Traefik 不再往它送请求，再停就不会卡住
+	handle /healthz {
+		@draining file {
+			root /tmp
+			try_files /draining
+		}
+		respond @draining 503
+		respond 200
+	}
+
 	@backend path /api/* /ws /ws/* /actuator/health
 	handle @backend {
 		reverse_proxy app:8080 {

@@ -24,12 +24,22 @@ app_ready() {
   ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$id" | awk '{print $1}')
   web=$(containers web | head -n 1)
   [ -n "$ip" ] && [ -n "$web" ] || return 1
-  docker exec "$web" wget -q -T 3 -O - "http://$ip:8080/actuator/health" 2>/dev/null | grep -q '"status":"UP"'
+  # 先存下来再找：直接接 grep -q 的话，grep 找到就退出，前面的命令写不进去报错，set -o pipefail 下整条算失败
+  local out
+  out=$(docker exec "$web" wget -q -T 3 -O - "http://$ip:8080/actuator/health" 2>/dev/null) || return 1
+  [[ $out == *'"status":"UP"'* ]]
 }
 
 # 网页服务是不是起来了：它自己能回 HTTP（单独一台机器时 80 端口会跳转到 https，跳转也算起来了）
 web_ready() {
-  docker exec "$1" wget -q -S -T 3 -O /dev/null http://localhost:80/ 2>&1 | grep -q 'HTTP/'
+  local out
+  out=$(docker exec "$1" wget -q -S -T 3 -O /dev/null http://localhost:80/ 2>&1 || true)
+  [[ $out == *'HTTP/'* ]]
+}
+
+# 容器上给 Traefik 看的标签，排好序（比较新旧容器用）
+traefik_labels() {
+  docker inspect -f '{{json .Config.Labels}}' "$1" | tr ',' '\n' | grep '"traefik\.' | sort || true
 }
 
 roll() {
@@ -69,8 +79,17 @@ roll() {
   done
   log "$svc: 新容器准备好了（${waited} 秒）"
 
-  # 网页服务：给前面的 Traefik 几秒发现新容器，再停旧的
-  [ "$svc" = web ] && sleep 5
+  if [ "$(traefik_labels "$new")" != "$(traefik_labels "$(printf '%s\n' "$old" | head -n 1)")" ]; then
+    # 这次改了 Traefik 的标签（compose.traefik.yml）：新旧两个容器的标签对不上时，Traefik 认为这个服务配置冲突，
+    # 整个网站回 404，所以不能一起跑，新的好了马上停旧的（会有一两秒 Traefik 还没切过来）
+    log "$svc: Traefik 标签变了，新旧不能一起跑，马上停旧容器"
+  elif [ "$svc" = web ]; then
+    # 先给 Traefik 几秒发现新容器；再让旧容器的 /healthz 回 503（Caddyfile），
+    # Traefik 下一次检查（每 2 秒）就不再往旧的送请求，这时再停，不会有请求落到停掉的容器上卡住
+    sleep 5
+    for id in $old; do docker exec "$id" touch /tmp/draining || true; done
+    sleep 6
+  fi
 
   log "$svc: 停旧容器"
   # 一个个停：后端先把手上的请求处理完；连在旧后端上的实时连接断开后会自己连到新的
