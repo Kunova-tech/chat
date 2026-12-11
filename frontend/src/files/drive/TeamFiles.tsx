@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, useParams } from 'react-router'
+import { Link, NavLink, useMatch, useParams } from 'react-router'
 import { useDriveRecent, useDriveStarred, useTeamLibraries, type DriveUsage, type LocatedItem } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { ErrorNotice } from '../../ui/ErrorNotice'
@@ -28,10 +28,12 @@ function TeamSpace({ usage }: { usage: DriveUsage }) {
   )
 }
 
-/** 「文件」左栏里的「团队文件」：我在的团队，点开是团队里我能看的频道 */
+/** 「文件」左栏里的「团队文件」：我在的、频道里放了文件的团队，点开是团队里我能看的频道 */
 export function TeamFilesNav() {
   const { t } = useTranslation()
-  const teams = useTeamLibraries().data ?? []
+  const open = useMatch('/files/team/:teamId/*')?.params.teamId
+  // 只列有文件的团队（文件库都空着的不占地方）；正在看的那个团队照样列出来，好知道自己在哪
+  const teams = (useTeamLibraries().data ?? []).filter((team) => team.id === open || team.channels.some((c) => c.count > 0))
   if (teams.length === 0) return null
   return (
     <>

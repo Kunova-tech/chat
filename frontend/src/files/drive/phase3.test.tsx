@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DriveFolder, DriveItem, LocatedItem, TeamLibrary } from '../../api/drive'
 import type { Me } from '../../api/types'
@@ -120,6 +120,20 @@ describe('team files', () => {
     expect(screen.getByRole('img', { name: '团队空间用了 1 GB，一共 20 GB' })).toBeInTheDocument()
     // 地址里的 teamId 不能让外框当成在「团队」里：不出团队列表（线上出过，团队列表和文件左栏挤在一起）
     expect(screen.queryByRole('complementary', { name: '团队' })).not.toBeInTheDocument()
+  })
+
+  it('leavesTeamsWithEmptyLibrariesOutOfTheSidebar', async () => {
+    const { handler } = backend()
+    const empty: TeamLibrary = { id: 't2', name: '市场部', channels: [{ id: 'c9', name: '通用', count: 0 }], usage: { used: 0, trash: 0, quota: 1 } }
+    const withEmpty = (url: string, init?: RequestInit) =>
+      new URL(url, 'http://x').pathname === '/api/drive/teams' ? { status: 200, body: [...teams, empty] } : handler(url, init)
+    const { router } = renderAt('/files', withEmpty)
+    const nav = await screen.findByRole('navigation', { name: '文件分类' })
+    await within(nav).findByRole('link', { name: /官网改版/ })
+    expect(within(nav).queryByRole('link', { name: /市场部/ })).not.toBeInTheDocument()
+    // 从频道的「文件」标签进来、正在看这个团队：照样列出来
+    await act(() => router.navigate('/files/team/t2'))
+    expect(await within(nav).findByRole('link', { name: /市场部/ })).toHaveAttribute('aria-current', 'page')
   })
 
   it('showsWhoAddedEachChannelFile', async () => {
