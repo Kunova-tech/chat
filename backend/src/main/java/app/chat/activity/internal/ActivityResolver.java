@@ -3,6 +3,7 @@ package app.chat.activity.internal;
 import app.chat.activity.internal.ActivityDtos.ActivityView;
 import app.chat.activity.internal.ActivityDtos.ConversationRef;
 import app.chat.activity.internal.ActivityDtos.EventRef;
+import app.chat.activity.internal.ActivityDtos.FileRef;
 import app.chat.activity.internal.ActivityDtos.MessageRef;
 import app.chat.activity.internal.ActivityDtos.Person;
 import app.chat.activity.internal.ActivityDtos.TeamRef;
@@ -13,6 +14,7 @@ import app.chat.conversation.ConversationAccess;
 import app.chat.conversation.ConversationAccess.ConversationBrief;
 import app.chat.conversation.MessageLookup;
 import app.chat.conversation.MessageLookup.MessageBrief;
+import app.chat.file.DriveLookup;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import app.chat.team.TeamMembership;
@@ -40,14 +42,16 @@ class ActivityResolver {
     private final TeamMembership teams;
     private final ConversationAccess conversations;
     private final UserDirectory users;
+    private final DriveLookup drive;
 
     ActivityResolver(MessageLookup messages, EventLookup events, TeamMembership teams,
-                     ConversationAccess conversations, UserDirectory users) {
+                     ConversationAccess conversations, UserDirectory users, DriveLookup drive) {
         this.messages = messages;
         this.events = events;
         this.teams = teams;
         this.conversations = conversations;
         this.users = users;
+        this.drive = drive;
     }
 
     /** userId 的这些条目里他现在还看得到的（顺序不变）。 */
@@ -89,7 +93,8 @@ class ActivityResolver {
     }
 
     private record Context(Map<UUID, MessageBrief> messages, Map<UUID, ConversationBrief> conversations,
-                           Map<UUID, EventBrief> events, Map<UUID, String> teamNames, Map<UUID, UserSummary> people) {
+                           Map<UUID, EventBrief> events, Map<UUID, String> teamNames, Map<UUID, UserSummary> people,
+                           Map<UUID, DriveLookup.Item> files) {
     }
 
     private Context load(List<Row> rows, Function<Row, UUID> eventViewer) {
@@ -105,8 +110,17 @@ class ActivityResolver {
         }
         var briefs = new HashMap<UUID, EventBrief>();
         eventsByViewer.forEach((viewer, ids) -> briefs.putAll(events.visibleBriefs(viewer, ids)));
+        // 网盘里分享的文件按收到的人查：他现在还能不能打开
+        var filesByViewer = new HashMap<UUID, Set<UUID>>();
+        for (var row : rows) {
+            if (row.driveItemId() != null) {
+                filesByViewer.computeIfAbsent(row.userId(), k -> new HashSet<>()).add(row.driveItemId());
+            }
+        }
+        var files = new HashMap<UUID, DriveLookup.Item>();
+        filesByViewer.forEach((viewer, ids) -> files.putAll(drive.visible(viewer, ids)));
         return new Context(messages.briefs(messageIds), conversations.briefs(conversationIds), briefs,
-            teams.names(teamIds), users.findAll(actorIds));
+            teams.names(teamIds), users.findAll(actorIds), files);
     }
 
     private static Set<UUID> ids(List<Row> rows, Function<Row, UUID> pick) {
@@ -121,6 +135,9 @@ class ActivityResolver {
         if (row.eventId() != null) {
             return context.events().containsKey(row.eventId());
         }
+        if (row.driveItemId() != null) {
+            return context.files().containsKey(row.driveItemId());
+        }
         return row.teamId() != null && context.teamNames().containsKey(row.teamId());
     }
 
@@ -131,7 +148,7 @@ class ActivityResolver {
         if (row.aboutMessage()) {
             return myConversations.contains(row.conversationId());
         }
-        if (row.eventId() != null) {
+        if (row.eventId() != null || row.driveItemId() != null) {
             return true;
         }
         return teams.roleOf(row.teamId(), userId).isPresent();
@@ -162,7 +179,12 @@ class ActivityResolver {
         if (row.teamId() != null && !row.aboutMessage()) {
             team = new TeamRef(row.teamId(), context.teamNames().get(row.teamId()));
         }
+        FileRef file = null;
+        if (row.driveItemId() != null) {
+            var f = context.files().get(row.driveItemId());
+            file = new FileRef(f.id(), f.name(), f.folder());
+        }
         return new ActivityView(row.id(), row.kind(), row.createdAt(), row.read(), actor, conversation, message,
-            row.emoji(), event, team);
+            row.emoji(), event, team, file);
     }
 }

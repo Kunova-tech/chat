@@ -84,6 +84,9 @@ chat:
   files:
     # 上传文件存放的目录。正式环境挂载 VPS 上的 /var/lib/chat/files（ADR-0008）
     root: ${CHAT_FILES_ROOT:./data/files}
+  drive:
+    # 个人网盘每人默认多少空间（ADR-0027）；管理员可以给某个人单独调
+    default-quota: ${CHAT_DRIVE_DEFAULT_QUOTA:5GB}
   avatars:
     # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
     root: ${CHAT_AVATARS_ROOT:./data/avatars}

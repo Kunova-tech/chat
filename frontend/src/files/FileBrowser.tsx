@@ -8,6 +8,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { ChatIcon, DownloadIcon, FilterIcon, StarIcon } from '../ui/icons'
 import { fileTime } from './fileKind'
 import { useFileOpener, useJumpToMessage } from './opening'
+import { SaveToDrive } from './drive/SaveToDrive'
 import { FileBadgeIcon, WhereLabel } from './parts'
 import { useWhere } from './useWhere'
 
@@ -59,6 +60,7 @@ export function FileBrowser({
       <a className="files-act" href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('files.download')} title={t('files.download')}>
         <DownloadIcon />
       </a>
+      <SaveToDrive attachmentId={f.id} name={f.fileName} />
       <button
         type="button"
         className={`files-act${f.starred ? ' is-starred' : ''}`}

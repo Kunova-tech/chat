@@ -583,3 +583,502 @@ h1.files-heading {
     display: none;
   }
 }
+
+/* ---- 个人网盘（第二期，设计稿「网盘」） ---- */
+.drive-new-wrap {
+  padding: 0 12px 10px;
+}
+
+.drive-new {
+  gap: 8px;
+}
+
+.files-nav-trash {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.files-sidebar .files-nav {
+  flex: 1;
+}
+
+.drive-space {
+  display: grid;
+  gap: 8px;
+  padding: 12px 20px 10px;
+}
+
+.drive-space.is-big {
+  padding: 0;
+}
+
+.drive-space-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.drive-space-title {
+  font-weight: 600;
+}
+
+.is-big .drive-space-line {
+  justify-content: flex-start;
+}
+
+.is-big .drive-space-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.drive-bar {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--field);
+}
+
+.is-big .drive-bar {
+  height: 8px;
+  border-radius: 4px;
+}
+
+.drive-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s var(--ease);
+}
+
+.drive-bar i.is-trash,
+.drive-dot.is-trash {
+  background: var(--slate);
+  opacity: 0.55;
+}
+
+.drive-space-note,
+.drive-space-legend {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.drive-space-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.drive-space-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drive-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.drive-space-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.drive-space-aside {
+  max-width: 220px;
+  margin: 0;
+  text-align: right;
+}
+
+.drive-toolbar {
+  gap: 8px;
+}
+
+.drive-toolbar .drive-crumbs {
+  flex: 1;
+  min-width: 0;
+}
+
+.drive-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.drive-crumb-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.drive-crumb-step svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--slate);
+}
+
+.drive-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.drive-crumb:hover {
+  color: var(--mist);
+  text-decoration: underline;
+}
+
+.dialog .drive-crumbs {
+  margin-bottom: 8px;
+  font-size: var(--text-sm);
+}
+
+.dialog .drive-crumb svg {
+  width: 16px;
+  height: 16px;
+}
+
+.drive-lead {
+  margin: -6px 0 14px;
+}
+
+.drive-empty-trash {
+  margin-left: auto;
+}
+
+.drive-drop-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  margin: 0 0 14px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.drive-drop-hint svg {
+  width: 17px;
+  height: 17px;
+}
+
+.drive-view {
+  position: relative;
+}
+
+.drive-view.is-dragging::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+
+.drive-table .files-col-name { width: 42%; }
+.drive-col-share { width: 24%; }
+.drive-col-time { width: 16%; }
+.drive-col-size,
+.drive-col-left { width: 18%; }
+
+.drive-share-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.drive-share-cell svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.file-badge-folder {
+  background: color-mix(in srgb, var(--accent) 22%, var(--field));
+  color: var(--accent-text);
+}
+
+.file-badge-folder svg {
+  width: 18px;
+  height: 18px;
+}
+
+.drive-expiring {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.drive-trash-actions {
+  gap: 6px;
+}
+
+.drive-danger-text {
+  color: var(--danger);
+}
+
+.drive-trash-row {
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+
+.drive-trash-row .files-name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 分享弹窗 */
+.drive-share-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.drive-share-add .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.drive-share-add .drive-role {
+  height: 42px;
+  margin-bottom: 2px;
+}
+
+.drive-share-results {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.drive-share-cap {
+  margin: 14px 0 4px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.drive-share-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive-share-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+}
+
+.drive-share-row .pick-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.drive-group-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.drive-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: var(--text-sm);
+}
+
+.drive-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.drive-link-note {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* 上传面板：右下角 */
+.drive-uploads {
+  position: fixed;
+  right: 32px;
+  bottom: 26px;
+  z-index: 30;
+  width: 330px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
+}
+
+.drive-uploads-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.drive-uploads-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.drive-uploads-list {
+  display: grid;
+  gap: 10px;
+  max-height: 260px;
+  margin: 0;
+  padding: 12px 16px 14px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.drive-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.drive-upload .file-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 8px;
+}
+
+.drive-upload-text {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.drive-upload-text .files-meta {
+  font-weight: 400;
+}
+
+.drive-upload-error {
+  color: var(--danger);
+}
+
+.drive-upload-pct {
+  width: 36px;
+  text-align: right;
+}
+
+.drive-upload-done {
+  width: 18px;
+  height: 18px;
+  color: var(--ok);
+}
+
+/* 手机：右下角的 +，⋯ 打开的底部菜单 */
+.drive-fab {
+  position: fixed;
+  right: 20px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+}
+
+.drive-fab svg {
+  width: 26px;
+  height: 26px;
+}
+
+.drive-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 6px 10px;
+}
+
+.drive-sheet-head .sheet-title {
+  margin: 0;
+}
+
+.me-row.is-danger {
+  color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .drive-uploads {
+    right: 12px;
+    bottom: calc(160px + env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+  }
+
+  .drive-lead {
+    margin: 0 0 8px;
+  }
+
+  .drive-space-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .drive-space-aside {
+    max-width: none;
+    text-align: left;
+  }
+
+  .files-page > .drive-space {
+    padding: 0;
+  }
+}
+
+.drive-time {
+  font-size: var(--text-sm);
+}

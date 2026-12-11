@@ -32,9 +32,14 @@ final class ActivityDtos {
     record TeamRef(UUID id, String name) {
     }
 
-    /** kind：mention / reply / reaction / calendar_invite / team_added；不适用的字段为 null。 */
+    /** 网盘里分享给我的一项：名字、是不是文件夹 */
+    record FileRef(UUID id, String name, boolean folder) {
+    }
+
+    /** kind：mention / reply / reaction / calendar_invite / team_added / file_shared；不适用的字段为 null。 */
     record ActivityView(UUID id, String kind, Instant createdAt, boolean read, Person actor,
-                        ConversationRef conversation, MessageRef message, String emoji, EventRef event, TeamRef team) {
+                        ConversationRef conversation, MessageRef message, String emoji, EventRef event, TeamRef team,
+                        FileRef file) {
     }
 
     record ActivityPage(List<ActivityView> items, String nextCursor) {

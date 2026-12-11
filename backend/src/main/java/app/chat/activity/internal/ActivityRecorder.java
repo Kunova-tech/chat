@@ -8,6 +8,7 @@ import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.MessageEvents.MessagesHidden;
 import app.chat.conversation.MessageEvents.ReactionAdded;
 import app.chat.conversation.MessageEvents.ReactionRemoved;
+import app.chat.file.DriveEvents;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.team.TeamEvents.MemberJoined;
@@ -116,6 +117,16 @@ class ActivityRecorder {
             }
         }
         record("invite to event " + event.eventId(), items);
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(DriveEvents.Shared event) {
+        var items = event.recipientIds().stream()
+            .filter(userId -> !userId.equals(event.sharerId()))
+            .map(userId -> new NewItem(userId, ActivityRepository.FILE_SHARED, event.sharerId(), null, null, null,
+                null, null, null, event.itemId()))
+            .toList();
+        record("drive share " + event.itemId(), items);
     }
 
     @TransactionalEventListener(fallbackExecution = true)

@@ -68,6 +68,14 @@ const KNOWN = new Set([
   'organizer_cannot_respond',
   'online_needs_conversation',
   'invalid_range',
+  'drive_full',
+  'drive_name_taken',
+  'drive_forbidden',
+  'drive_item_not_found',
+  'drive_bad_target',
+  'drive_too_deep',
+  'drive_invalid_share',
+  'drive_folder',
 ])
 
 /** 把接口错误码翻成用户能看懂的一句话 */

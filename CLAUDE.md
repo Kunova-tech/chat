@@ -15,10 +15,10 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
   - identity：账号、公司和超级管理员的「公司」页（ADR-0025）、管理后台（添加员工、临时密码；「部门」页，表 `departments`、`users.department_id`，中英文名按界面语言显示，ADR-0026，`users.department` 文字列不用了）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@；realtime：推送、在线。
-  - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；「文件」页（`/files`，所有会话里发过的文件，`FileCenterController`，收藏表 `file_stars`，前端在 `frontend/src/files/`）；search：只读 SQL 搜索；
+  - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；「文件」页（`/files`，所有会话里发过的文件，`FileCenterController`，收藏表 `file_stars`，前端在 `frontend/src/files/`）；个人网盘（ADR-0027，`/files/drive`、`/files/shared`、`/files/trash`，`DriveService` / `DriveRepository`，表 `drive_items`、`drive_shares`、`drive_quotas`，前端 `frontend/src/files/drive/`；分享经 `DriveEvents.Shared` 进「动态」的 `file_shared`，activity 经 `DriveLookup` 现查；默认空间 `CHAT_DRIVE_DEFAULT_QUOTA`）；search：只读 SQL 搜索；
     notification：浏览器推送和免打扰（听 `MessageEvents.MessagePosted`，ADR-0016）；
     calendar：日历事件、邀请回复、提醒（ADR-0023），每人的时区和工作时间、资料卡上的空闲忙碌（`AvailabilityService`，表 `calendar_settings`）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
-    activity：「动态」通知中心，只听事件记条目（`MessagePosted`、`ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined`、`ConversationRead`），
+    activity：「动态」通知中心，只听事件记条目（`MessagePosted`、`ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined`、`ConversationRead`、`DriveEvents.Shared`），
     不存正文，列表按 id 经 `MessageLookup` / `EventLookup` / `TeamMembership.names` 现查，前端在 `frontend/src/activity/`，路由 `/activity`（点开的会话是 `/activity/c/:id`、`/activity/t/:teamId/c/:id`）；
     call：音视频通话（ADR-0022）：`CallService` 管状态，`LiveKitTokens` 发入场券、验 webhook，音视频走自己搭的 LiveKit，前端在 `frontend/src/calls/`。
     LiveKit 三项配置（`LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`）没填时发起、加入通话回 503 `calls_unavailable`，别的功能不受影响；

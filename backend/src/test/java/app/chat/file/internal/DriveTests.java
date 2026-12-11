@@ -1,0 +1,274 @@
+package app.chat.file.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.chat.support.ApiClient;
+import app.chat.support.IntegrationTest;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+
+/** 个人网盘（ADR-0027）：文件夹、上传、改名移动、回收站、空间、分享、发到聊天、存到网盘 */
+class DriveTests extends IntegrationTest {
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    DriveService service;
+
+    private static String upload(ApiClient client, String parentId, String path, String name, int bytes) {
+        var query = new StringBuilder("/api/drive/files?x=1");
+        if (parentId != null) {
+            query.append("&parentId=").append(parentId);
+        }
+        if (path != null) {
+            query.append("&path=").append(URLEncoder.encode(path, StandardCharsets.UTF_8));
+        }
+        var res = client.upload(query.toString(), name, "application/octet-stream", new byte[bytes]);
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        return res.json().path("id").asString();
+    }
+
+    private static String folder(ApiClient client, String parentId, String name) {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("name", name);
+        body.put("parentId", parentId);
+        var res = client.post("/api/drive/folders", body);
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        return res.json().path("id").asString();
+    }
+
+    private static List<String> names(JsonNode folder) {
+        var names = new ArrayList<String>();
+        folder.path("items").forEach(i -> names.add(i.path("name").asString()));
+        return names;
+    }
+
+    private static JsonNode open(ApiClient client, String folderId) {
+        var res = client.get("/api/drive/items" + (folderId == null ? "" : "?folder=" + folderId));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        return res.json();
+    }
+
+    @Test
+    void foldersUploadsRenameAndMove() {
+        var me = employee("Drive Me");
+        var design = folder(me, null, "Design");
+        var a = upload(me, design, null, "plan.pdf", 10);
+        // 重名的文件自动加 (1)
+        upload(me, design, null, "plan.pdf", 20);
+        // 上传整个文件夹：里面的文件夹没有就建，有就用
+        upload(me, design, "icons/small/a.png", "a.png", 5);
+        upload(me, design, "icons/b.png", "b.png", 5);
+
+        var root = open(me, null);
+        assertThat(root.path("role").asString()).isEqualTo("owner");
+        assertThat(names(root)).containsExactly("Design");
+        assertThat(root.path("items").get(0).path("childCount").asInt()).isEqualTo(3);
+
+        var inside = open(me, design);
+        assertThat(names(inside)).containsExactly("icons", "plan (1).pdf", "plan.pdf");
+        assertThat(inside.path("path").get(0).path("name").asString()).isEqualTo("Design");
+        var icons = inside.path("items").get(0).path("id").asString();
+        assertThat(names(open(me, icons))).containsExactly("small", "b.png");
+
+        // 同一个文件夹里名字不能重（不分大小写）
+        assertThat(me.post("/api/drive/folders", Map.of("name", "design")).status()).isEqualTo(409);
+        assertThat(me.post("/api/drive/folders", Map.of("name", "a/b")).status()).isEqualTo(400);
+        assertThat(me.put("/api/drive/items/" + a + "/name", Map.of("name", "plan (1).pdf")).status()).isEqualTo(409);
+        var renamed = me.put("/api/drive/items/" + a + "/name", Map.of("name", "final.pdf"));
+        assertThat(renamed.json().path("name").asString()).isEqualTo("final.pdf");
+
+        // 移到最上层；文件夹不能移进自己里面
+        var moved = me.put("/api/drive/items/" + a + "/parent", java.util.Collections.singletonMap("parentId", null));
+        assertThat(moved.status()).as(moved.body()).isEqualTo(200);
+        assertThat(names(open(me, null))).containsExactly("Design", "final.pdf");
+        assertThat(me.put("/api/drive/items/" + design + "/parent", Map.of("parentId", icons)).status()).isEqualTo(400);
+
+        var file = me.download("/api/drive/items/" + a + "/content?download=true");
+        assertThat(file.statusCode()).isEqualTo(200);
+        assertThat(file.body()).hasSize(10);
+
+        // 别人看不到，也猜不到
+        var stranger = employee("Stranger");
+        assertThat(stranger.get("/api/drive/items?folder=" + design).status()).isEqualTo(404);
+        assertThat(stranger.download("/api/drive/items/" + a + "/content").statusCode()).isEqualTo(404);
+        assertThat(stranger.post("/api/drive/folders", Map.of("name", "x", "parentId", design)).status()).isEqualTo(404);
+    }
+
+    @Test
+    void sharingWithPeopleDepartmentsAndTeams() {
+        var owner = employee("Owner");
+        var amy = employee("Amy");
+        var bob = employee("Bob");
+        var carol = employee("Carol");
+        var stranger = employee("Stranger");
+        var amyId = idOf(amy);
+        var carolId = idOf(carol);
+        var project = folder(owner, null, "Project");
+        var doc = upload(owner, project, null, "doc.txt", 4);
+
+        // 只有给 Amy 看
+        var shared = owner.put("/api/drive/items/" + project + "/shares", Map.of(
+            "entries", List.of(Map.of("type", "user", "id", amyId, "role", "viewer")), "notifyPeople", true));
+        assertThat(shared.status()).as(shared.body()).isEqualTo(200);
+        assertThat(shared.json().get(0).path("name").asString()).isEqualTo("Amy");
+
+        var mine = amy.get("/api/drive/shared").json();
+        assertThat(mine.size()).isEqualTo(1);
+        assertThat(mine.get(0).path("item").path("name").asString()).isEqualTo("Project");
+        assertThat(mine.get(0).path("role").asString()).isEqualTo("viewer");
+        var view = open(amy, project);
+        assertThat(view.path("role").asString()).isEqualTo("viewer");
+        assertThat(names(view)).containsExactly("doc.txt");
+        // 分享的列表只有主人看得到
+        assertThat(view.path("items").get(0).path("shares").size()).isZero();
+        assertThat(amy.download("/api/drive/items/" + doc + "/content").statusCode()).isEqualTo(200);
+        // 查看的人不能传、不能改、不能删、不能再分享
+        assertThat(amy.upload("/api/drive/files?parentId=" + project, "x.txt", "text/plain", new byte[1]).status())
+            .isEqualTo(403);
+        assertThat(amy.put("/api/drive/items/" + doc + "/name", Map.of("name", "y.txt")).status()).isEqualTo(403);
+        assertThat(amy.delete("/api/drive/items/" + doc).status()).isEqualTo(403);
+        assertThat(amy.get("/api/drive/items/" + project + "/shares").status()).isEqualTo(403);
+        assertThat(stranger.get("/api/drive/items?folder=" + project).status()).isEqualTo(404);
+
+        // 「动态」里有一条：Owner 分享了 Project
+        var activity = amy.get("/api/activity").json().path("items");
+        assertThat(activity.get(0).path("kind").asString()).isEqualTo("file_shared");
+        assertThat(activity.get(0).path("file").path("name").asString()).isEqualTo("Project");
+        assertThat(activity.get(0).path("actor").path("displayName").asString()).isEqualTo("Owner");
+
+        // 团队可以编辑：Bob 能往里传，空间算主人的
+        var teamId = createTeam("Drive team", owner, bob);
+        var department = UUID.randomUUID();
+        jdbc.sql("INSERT INTO departments (id, company_id, name_zh) VALUES (:id, :company, :name)")
+            .param("id", department).param("company", accounts.companyOf(UUID.fromString(carolId)))
+            .param("name", "网盘测试部 " + department.toString().substring(0, 6)).update();
+        jdbc.sql("UPDATE users SET department_id = :d WHERE id = :id").param("d", department)
+            .param("id", UUID.fromString(carolId)).update();
+        var again = owner.put("/api/drive/items/" + project + "/shares", Map.of("entries", List.of(
+            Map.of("type", "user", "id", amyId, "role", "viewer"),
+            Map.of("type", "team", "id", teamId, "role", "editor"),
+            Map.of("type", "department", "id", department.toString(), "role", "viewer"))));
+        assertThat(again.status()).as(again.body()).isEqualTo(200);
+        assertThat(again.json().size()).isEqualTo(3);
+        var before = owner.get("/api/drive/usage").json().path("used").asLong();
+        var fromBob = upload(bob, project, null, "bob.txt", 7);
+        assertThat(owner.get("/api/drive/usage").json().path("used").asLong()).isEqualTo(before + 7);
+        assertThat(names(open(owner, project))).containsExactly("bob.txt", "doc.txt");
+        assertThat(bob.put("/api/drive/items/" + fromBob + "/name", Map.of("name", "bob2.txt")).status()).isEqualTo(200);
+        // 编辑的人也不能移动、不能分享
+        assertThat(bob.put("/api/drive/items/" + fromBob + "/parent", Map.of()).status()).isEqualTo(403);
+        assertThat(open(carol, project).path("role").asString()).isEqualTo("viewer");
+
+        // 别的公司的人、我不在的团队不能分享
+        var outsider = accounts.elsewhere("drive-other", uniqueEmail("out"), "Outsider");
+        assertThat(owner.put("/api/drive/items/" + project + "/shares", Map.of("entries", List.of(
+            Map.of("type", "user", "id", outsider.toString(), "role", "viewer")))).status()).isEqualTo(400);
+        var otherTeam = createTeam("Not mine", null, stranger);
+        assertThat(owner.put("/api/drive/items/" + project + "/shares", Map.of("entries", List.of(
+            Map.of("type", "team", "id", otherTeam, "role", "viewer")))).status()).isEqualTo(400);
+
+        // 找分享对象：同事、部门、我在的团队
+        var targets = owner.get("/api/drive/share-targets?query=" + URLEncoder.encode("网盘测试部", StandardCharsets.UTF_8));
+        assertThat(targets.json().path("departments").size()).isEqualTo(1);
+
+        // 取消分享以后就看不到了
+        owner.put("/api/drive/items/" + project + "/shares", Map.of("entries", List.of()));
+        assertThat(amy.get("/api/drive/items?folder=" + project).status()).isEqualTo(404);
+        assertThat(amy.get("/api/drive/shared").json().size()).isZero();
+        assertThat(amy.get("/api/activity").json().path("items").size()).isZero();
+    }
+
+    @Test
+    void trashRestorePurgeAndQuota() {
+        var me = employee("Trash Me");
+        var box = folder(me, null, "Box");
+        var inside = upload(me, box, null, "inside.bin", 100);
+        upload(me, null, null, "top.bin", 50);
+        assertThat(me.get("/api/drive/usage").json().path("used").asLong()).isEqualTo(150);
+
+        assertThat(me.delete("/api/drive/items/" + box).status()).isEqualTo(204);
+        assertThat(names(open(me, null))).containsExactly("top.bin");
+        // 里面的跟着藏起来，但空间还占着
+        assertThat(me.download("/api/drive/items/" + inside + "/content").statusCode()).isEqualTo(404);
+        var usage = me.get("/api/drive/usage").json();
+        assertThat(usage.path("used").asLong()).isEqualTo(150);
+        assertThat(usage.path("trash").asLong()).isEqualTo(100);
+        var trash = me.get("/api/drive/trash").json();
+        assertThat(trash.size()).isEqualTo(1);
+        assertThat(trash.get(0).path("bytes").asLong()).isEqualTo(100);
+        assertThat(trash.get(0).path("descendants").asInt()).isEqualTo(1);
+
+        // 恢复时原来的名字被占了就改名
+        folder(me, null, "Box");
+        var restored = me.post("/api/drive/trash/" + box + "/restore", Map.of());
+        assertThat(restored.json().path("name").asString()).isEqualTo("Box (1)");
+        assertThat(me.download("/api/drive/items/" + inside + "/content").statusCode()).isEqualTo(200);
+
+        me.delete("/api/drive/items/" + box);
+        assertThat(me.delete("/api/drive/trash/" + box).status()).isEqualTo(204);
+        assertThat(me.get("/api/drive/usage").json().path("used").asLong()).isEqualTo(50);
+        assertThat(me.get("/api/drive/trash").json().size()).isZero();
+
+        // 放满 30 天的自动删掉
+        var old = upload(me, null, null, "old.bin", 10);
+        me.delete("/api/drive/items/" + old);
+        jdbc.sql("UPDATE drive_items SET deleted_at = now() - interval '31 days' WHERE id = :id")
+            .param("id", UUID.fromString(old)).update();
+        service.purgeExpired();
+        assertThat(me.get("/api/drive/trash").json().size()).isZero();
+
+        // 管理员调空间：不够了传不上去
+        var admin = companyAdmin();
+        var meId = idOf(me);
+        assertThat(me.put("/api/admin/drive-quotas/" + meId, Map.of("bytes", 1)).status()).isEqualTo(404);
+        var set = admin.put("/api/admin/drive-quotas/" + meId, Map.of("bytes", 60));
+        assertThat(set.status()).as(set.body()).isEqualTo(200);
+        assertThat(set.json().path("quota").asLong()).isEqualTo(60);
+        var full = me.upload("/api/drive/files", "big.bin", "application/octet-stream", new byte[20]);
+        assertThat(full.status()).isEqualTo(409);
+        assertThat(full.code()).isEqualTo("drive_full");
+        var outsider = accounts.elsewhere("drive-other", uniqueEmail("out"), "Outsider");
+        assertThat(admin.get("/api/admin/drive-quotas/" + outsider).status()).isEqualTo(404);
+        var back = admin.put("/api/admin/drive-quotas/" + meId, java.util.Collections.singletonMap("bytes", null));
+        assertThat(back.json().path("quota").asLong()).isEqualTo(service.defaultQuota());
+    }
+
+    @Test
+    void sendToChatAndSaveFromChat() {
+        var me = employee("Sender");
+        var amy = employee("Receiver");
+        var outsider = employee("Outsider");
+        var chat = me.post("/api/chats", Map.of("userIds", List.of(idOf(amy)))).json().path("id").asString();
+        var file = upload(me, null, null, "report.pdf", 30);
+
+        var attached = me.post("/api/drive/items/" + file + "/attachment", Map.of("conversationId", chat));
+        assertThat(attached.status()).as(attached.body()).isEqualTo(201);
+        var attachmentId = attached.json().path("id").asString();
+        var sent = me.post("/api/conversations/" + chat + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "", "attachmentIds", List.of(attachmentId)));
+        assertThat(sent.status()).as(sent.body()).isEqualTo(201);
+        assertThat(outsider.post("/api/drive/items/" + file + "/attachment", Map.of("conversationId", chat)).status())
+            .isEqualTo(404);
+        // 不在的会话发不进去
+        var other = outsider.post("/api/chats", Map.of("userIds", List.of(idOf(amy)))).json().path("id").asString();
+        assertThat(me.post("/api/drive/items/" + file + "/attachment", Map.of("conversationId", other)).status())
+            .isEqualTo(404);
+
+        // 收到的人存一份到自己的网盘
+        var saved = amy.post("/api/drive/saved", Map.of("attachmentId", attachmentId));
+        assertThat(saved.status()).as(saved.body()).isEqualTo(201);
+        assertThat(names(open(amy, null))).containsExactly("report.pdf");
+        assertThat(amy.get("/api/drive/usage").json().path("used").asLong()).isEqualTo(30);
+        assertThat(outsider.post("/api/drive/saved", Map.of("attachmentId", attachmentId)).status()).isEqualTo(404);
+    }
+}

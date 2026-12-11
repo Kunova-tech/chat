@@ -101,12 +101,89 @@ class AttachmentService implements MessageAttachments {
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
         }
+        Stored stored;
+        try {
+            stored = store(file, voice, AttachmentService::maxBytesFor);
+        } catch (FileTooLargeException e) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large",
+                "Files can be at most 25 MB (videos 100 MB)");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        try {
+            var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, stored.key(),
+                stored.thumbKey(), stored.name(), stored.mimeType(), stored.size(), stored.width(), stored.height(),
+                stored.durationMs(), stored.waveform(), Instant.now());
+            attachments.insert(row);
+            log.info("attachment.uploaded id={} size={} image={} thumbnail={} voice={}", row.id(), stored.size(),
+                row.image(), stored.thumbKey() != null, row.voice());
+            return new Upload(row.id(), stored.name(), stored.mimeType(), stored.size(), stored.width(),
+                stored.height(), row.image(), stored.thumbKey() != null, stored.durationMs(), stored.waveform());
+        } catch (RuntimeException e) {
+            deleteQuietly(stored.key(), stored.thumbKey());
+            throw e;
+        }
+    }
+
+    /**
+     * 把网盘里的一个文件复制成这个会话里还没发出去的附件（「发到聊天」），之后照常带着 id 发消息。
+     * 权限和上传一样：不是成员聊天 404、频道 403；也算进每小时上传的次数
+     */
+    Upload copyIn(UUID conversationId, UUID userId, DriveRepository.ItemRow file) {
+        var type = access.typeOf(conversationId).orElseThrow(() ->
+            new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
+        if (!access.isMember(conversationId, userId)) {
+            throw notMember(conversationId, userId, type);
+        }
+        if (file.size() > maxBytesFor(file.mimeType())) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large",
+                "Files can be at most 25 MB (videos 100 MB)");
+        }
+        long wait = limiter.acquire("upload:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
+        if (wait > 0) {
+            throw ApiException.tooManyAttempts(wait);
+        }
+        var created = new ArrayList<String>();
+        try {
+            var key = copyFile(file.objectKey(), created);
+            var thumbKey = file.thumbKey() == null ? null : copyFile(file.thumbKey(), created);
+            var row = new AttachmentRow(UUID.randomUUID(), access.teamOf(conversationId).orElse(null), conversationId,
+                null, userId, key, thumbKey, file.name(), file.mimeType(), file.size(), file.width(), file.height(),
+                null, null, Instant.now());
+            attachments.insert(row);
+            log.info("attachment.from_drive id={} size={}", row.id(), row.size());
+            return new Upload(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
+                row.image(), thumbKey != null || row.image(), null, null);
+        } catch (IOException e) {
+            created.forEach(k -> deleteQuietly(k, null));
+            throw new UncheckedIOException(e);
+        } catch (RuntimeException e) {
+            created.forEach(k -> deleteQuietly(k, null));
+            throw e;
+        }
+    }
+
+    /** 能看的一个附件（「存到我的文件」用）：权限和下载一样，看不到的 404 / 403 */
+    AttachmentRow readable(UUID attachmentId, UUID userId) {
+        return download(attachmentId, userId, false).row();
+    }
+
+    /** 存好的一个文件：硬盘上的 key、缩略图的 key（没有是 null）、文件名、认出来的类型和尺寸。附件和网盘（DriveService）共用 */
+    record Stored(String key, String thumbKey, String name, String mimeType, long size, Integer width, Integer height,
+                  Integer durationMs, String waveform) {
+    }
+
+    /**
+     * 把上传的文件存进存储：按文件头认类型（不信扩展名），图片量尺寸、做缩略图。
+     * maxFor 按认出来的类型给上限，超了抛 {@link FileTooLargeException}。出错时已经存下的都删掉再抛
+     */
+    Stored store(MultipartFile file, Voice voice, java.util.function.ToLongFunction<String> maxFor) throws IOException {
         var key = storage.newKey();
         String thumbKey = null;
         try {
             long size;
             try (InputStream in = file.getInputStream()) {
-                // 先按最大的（视频）收下，认出类型后不是视频又超过 25 MB 的再删掉
+                // 先按最大的（视频）收下，认出类型后超过这种类型上限的再删掉
                 size = storage.store(key, in, MAX_VIDEO_BYTES);
             }
             if (size == 0) {
@@ -154,24 +231,11 @@ class AttachmentService implements MessageAttachments {
                     height = null;
                 }
             }
-            if (size > maxBytesFor(mime)) {
-                throw new FileTooLargeException(maxBytesFor(mime));
+            if (size > maxFor.applyAsLong(mime)) {
+                throw new FileTooLargeException(maxFor.applyAsLong(mime));
             }
-            var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, key, thumbKey, name,
-                mime, size, width, height, durationMs, waveform, Instant.now());
-            attachments.insert(row);
-            log.info("attachment.uploaded id={} size={} image={} thumbnail={} voice={}", row.id(), size, row.image(),
-                thumbKey != null, row.voice());
-            return new Upload(row.id(), name, mime, size, width, height, row.image(), thumbKey != null, durationMs,
-                waveform);
-        } catch (FileTooLargeException e) {
-            deleteQuietly(key, thumbKey);
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large",
-                "Files can be at most 25 MB (videos 100 MB)");
-        } catch (IOException e) {
-            deleteQuietly(key, thumbKey);
-            throw new UncheckedIOException(e);
-        } catch (RuntimeException e) {
+            return new Stored(key, thumbKey, name, mime, size, width, height, durationMs, waveform);
+        } catch (IOException | RuntimeException e) {
             deleteQuietly(key, thumbKey);
             throw e;
         }
@@ -280,7 +344,7 @@ class AttachmentService implements MessageAttachments {
         }
     }
 
-    private String copyFile(String sourceKey, List<String> created) throws IOException {
+    String copyFile(String sourceKey, List<String> created) throws IOException {
         var key = storage.newKey();
         created.add(key);
         try (InputStream in = storage.open(sourceKey)) {
@@ -370,7 +434,7 @@ class AttachmentService implements MessageAttachments {
         }
     }
 
-    private void deleteQuietly(String key, String thumbKey) {
+    void deleteQuietly(String key, String thumbKey) {
         for (var k : new String[] {key, thumbKey}) {
             if (k == null) {
                 continue;

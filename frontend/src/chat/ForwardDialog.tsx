@@ -1,30 +1,19 @@
-import { useMutation, useQueries } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMe } from '../api/account'
-import { useChats } from '../api/chats'
-import { api } from '../api/client'
-import { conversationsKey, forwardMessage } from '../api/conversations'
-import { useTeams } from '../api/teams'
-import type { Conversation, Message } from '../api/types'
+import { forwardMessage } from '../api/conversations'
+import type { Message } from '../api/types'
 import { ConversationAvatar } from './ConversationAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { CheckIcon, HashIcon } from '../ui/icons'
-import { byChannelOrder, byRecent, canCreateChannel } from './listRules'
-import { conversationTitle, partnerInactive, usePeopleMap } from './names'
+import { useSendTargets } from './sendTargets'
 
 /** 一次最多转发到几个会话，和服务器一样 */
 const MAX_TARGETS = 10
 
-interface Target {
-  conversation: Conversation
-  title: string
-  /** 频道所在的团队名 */
-  place: string | null
-}
 
 /**
  * 转发一条消息：从我所在的聊天和频道里选（可搜索，最多 10 个）。公告模式下我不是负责人的频道、
@@ -33,40 +22,15 @@ interface Target {
  */
 export function ForwardDialog({ message, onClose }: { message: Message; onClose: (forwarded: number) => void }) {
   const { t } = useTranslation()
-  const me = useMe().data!
-  const chats = useChats()
-  const teams = useTeams()
-  const chatPeople = usePeopleMap(null)
-  const channelLists = useQueries({
-    queries: (teams.data ?? []).map((team) => ({
-      queryKey: conversationsKey(team.id),
-      queryFn: () => api<Conversation[]>(`/api/teams/${team.id}/conversations`),
-    })),
-  })
+  const { me, chatPeople, targets, loading } = useSendTargets()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const send = useMutation({
     mutationFn: (ids: string[]) => forwardMessage(message.id, ids),
     onSuccess: (_, ids) => onClose(ids.length),
   })
-
-  const targets: Target[] = [
-    ...[...(chats.data ?? [])]
-      .sort(byRecent)
-      .filter((c) => !partnerInactive(c, chatPeople, me.id))
-      .map((c) => ({ conversation: c, title: conversationTitle(c, chatPeople, me.id, t), place: null })),
-    ...(teams.data ?? []).flatMap((team, i) =>
-      [...(channelLists[i]?.data ?? [])]
-        .sort(byChannelOrder)
-        // 公告模式：只有负责人能发
-        .filter((c) => c.postPolicy !== 'leaders' || canCreateChannel(team, me.role))
-        .map((c) => ({ conversation: c, title: c.name ?? '', place: team.name })),
-    ),
-  ]
   const needle = query.trim().toLowerCase()
   const shown = needle ? targets.filter((x) => `${x.title} ${x.place ?? ''}`.toLowerCase().includes(needle)) : targets
-  const loading = chats.isPending || teams.isPending || channelLists.some((q) => q.isPending)
-
   const toggle = (id: string) =>
     setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : list.length >= MAX_TARGETS ? list : [...list, id]))
 

@@ -21,9 +21,10 @@ class ActivityRepository {
     static final String REACTION = "reaction";
     static final String CALENDAR_INVITE = "calendar_invite";
     static final String TEAM_ADDED = "team_added";
+    static final String FILE_SHARED = "file_shared";
 
     record Row(UUID id, UUID userId, String kind, UUID actorId, UUID conversationId, UUID teamId, UUID messageId,
-               Long messageSeq, String emoji, UUID eventId, Instant createdAt, Instant readAt) {
+               Long messageSeq, String emoji, UUID eventId, Instant createdAt, Instant readAt, UUID driveItemId) {
 
         boolean read() {
             return readAt != null;
@@ -36,12 +37,17 @@ class ActivityRepository {
 
     /** 要新记的一条（id 和时间由仓库补）。 */
     record NewItem(UUID userId, String kind, UUID actorId, UUID conversationId, UUID teamId, UUID messageId,
-                   Long messageSeq, String emoji, UUID eventId) {
+                   Long messageSeq, String emoji, UUID eventId, UUID driveItemId) {
+
+        NewItem(UUID userId, String kind, UUID actorId, UUID conversationId, UUID teamId, UUID messageId,
+                Long messageSeq, String emoji, UUID eventId) {
+            this(userId, kind, actorId, conversationId, teamId, messageId, messageSeq, emoji, eventId, null);
+        }
     }
 
     private static final String COLUMNS = """
         id, user_id, kind, actor_id, conversation_id, team_id, message_id, message_seq, emoji, event_id, created_at,
-        read_at
+        read_at, drive_item_id
         """;
 
     private final JdbcClient jdbc;
@@ -60,14 +66,15 @@ class ActivityRepository {
             """ : "";
         return jdbc.sql("""
                 INSERT INTO activity_items (id, user_id, kind, actor_id, conversation_id, team_id, message_id,
-                    message_seq, emoji, event_id, created_at)
-                VALUES (:id, :user, :kind, :actor, :conversation, :team, :message, :seq, :emoji, :event, clock_timestamp())
+                    message_seq, emoji, event_id, drive_item_id, created_at)
+                VALUES (:id, :user, :kind, :actor, :conversation, :team, :message, :seq, :emoji, :event, :drive,
+                        clock_timestamp())
                 """ + conflict + " RETURNING " + COLUMNS)
             .param("id", UUID.randomUUID()).param("user", item.userId()).param("kind", item.kind())
             .param("actor", item.actorId(), Types.OTHER).param("conversation", item.conversationId(), Types.OTHER)
             .param("team", item.teamId(), Types.OTHER).param("message", item.messageId(), Types.OTHER)
             .param("seq", item.messageSeq(), Types.BIGINT).param("emoji", item.emoji(), Types.VARCHAR)
-            .param("event", item.eventId(), Types.OTHER)
+            .param("event", item.eventId(), Types.OTHER).param("drive", item.driveItemId(), Types.OTHER)
             .query(ActivityRepository::map).single();
     }
 
@@ -216,6 +223,6 @@ class ActivityRepository {
             rs.getObject("actor_id", UUID.class), rs.getObject("conversation_id", UUID.class),
             rs.getObject("team_id", UUID.class), rs.getObject("message_id", UUID.class), messageSeq,
             rs.getString("emoji"), rs.getObject("event_id", UUID.class), instant(rs, "created_at"),
-            instant(rs, "read_at"));
+            instant(rs, "read_at"), rs.getObject("drive_item_id", UUID.class));
     }
 }

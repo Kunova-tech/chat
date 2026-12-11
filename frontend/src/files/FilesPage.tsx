@@ -7,11 +7,13 @@ import { ChevronRightIcon } from '../ui/icons'
 import { FileBrowser } from './FileBrowser'
 import { fileTime } from './fileKind'
 import { WhereLabel } from './parts'
+import { DriveFolderView, SharedWithMeView, SpaceBar, TrashView } from './drive/DriveViews'
+import { NewMenu, UploadPanel } from './drive/NewMenu'
 import { RecentFiles } from './RecentFiles'
 import { useWhere } from './useWhere'
 import '../styles/files.css'
 
-export type FilesView = 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'media'
+export type FilesView = 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'media' | 'drive' | 'shared' | 'trash'
 
 /**
  * 「文件」页（/files）：所有聊天和频道里发过的文件汇总在一处（设计稿「文件页（第一期）」）。
@@ -24,6 +26,9 @@ export function FilesPage({ view }: { view: FilesView }) {
     <div className="files-page">
       {narrow && <MobileNav />}
       <FilesContent view={view} />
+      {narrow && view === 'drive' && <SpaceBar />}
+      {narrow && <NewMenu floating />}
+      <UploadPanel />
     </div>
   )
 }
@@ -31,7 +36,7 @@ export function FilesPage({ view }: { view: FilesView }) {
 function FilesContent({ view }: { view: FilesView }) {
   const { t } = useTranslation()
   const narrow = useMediaQuery(MOBILE)
-  const { userId, conversationId } = useParams()
+  const { userId, conversationId, folderId } = useParams()
   const overview = useFileOverview().data
   const where = useWhere()
   switch (view) {
@@ -58,6 +63,12 @@ function FilesContent({ view }: { view: FilesView }) {
         <FileBrowser key={conversationId} title={t('files.inChat', { name: label })} filter={{ scope: 'all', conversation: conversationId }} heading="h1" />
       )
     }
+    case 'drive':
+      return <DriveFolderView key={folderId ?? 'root'} />
+    case 'shared':
+      return <SharedWithMeView />
+    case 'trash':
+      return <TrashView />
     case 'people':
       return <PeopleList />
     case 'chats':
@@ -137,6 +148,8 @@ function ChatList() {
 function MobileNav() {
   const { t } = useTranslation()
   const links: [string, string][] = [
+    ['/files/drive', t('drive.mine')],
+    ['/files/shared', t('drive.sharedWithMe')],
     ['/files', t('files.types.all')],
     ['/files/received', t('files.scopes.received')],
     ['/files/mine', t('files.scopes.mine')],
@@ -144,6 +157,7 @@ function MobileNav() {
     ['/files/media', t('files.mediaShort')],
     ['/files/people', t('files.people')],
     ['/files/chats', t('files.chatsShort')],
+    ['/files/trash', t('drive.trash')],
   ]
   return (
     <nav className="files-mobile-nav" aria-label={t('files.nav')}>

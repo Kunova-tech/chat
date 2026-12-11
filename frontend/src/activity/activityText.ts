@@ -11,6 +11,7 @@ export function activityPath(item: ActivityItem, mobile: boolean): string | null
     return `${base}?m=${item.message.id}&seq=${item.message.seq}`
   }
   if (item.event) return `/calendar?event=${item.event.id}`
+  if (item.file) return item.file.folder ? `/files/drive/${item.file.id}` : '/files/shared'
   if (item.team) return mobile ? `/teams?open=${item.team.id}` : `/t/${item.team.id}`
   return null
 }
@@ -34,6 +35,8 @@ export function activityAction(item: ActivityItem, where: string | null, t: TFun
       return t('activity.invite', { title: item.event?.title ?? '' })
     case 'team_added':
       return t('activity.teamAdded')
+    case 'file_shared':
+      return t(item.file?.folder ? 'activity.folderShared' : 'activity.fileShared')
   }
 }
 
@@ -47,5 +50,6 @@ export function activityDetail(item: ActivityItem, when: (iso: string, allDay: b
     return item.message.attachmentCount > 0 ? t('activity.attachment') : ''
   }
   if (item.event) return when(item.event.startsAt, item.event.allDay)
+  if (item.file) return item.file.name
   return ''
 }

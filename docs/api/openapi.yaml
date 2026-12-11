@@ -2244,6 +2244,303 @@ paths:
         "403": { description: not_member }
         "404": { description: file_not_found }
 
+  /api/drive/items:
+    get:
+      tags: [drive]
+      summary: |
+        个人网盘（ADR-0027）：打开一个文件夹。不带 folder 是我的最上层。别人分享给我的文件夹也能打开（path 从分享给我的那一层开始）。
+        看不到（不是我的、没分享给我、在回收站里）一律 404
+      parameters:
+        - { name: folder, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 文件夹
+          content: { application/json: { schema: { $ref: "#/components/schemas/DriveFolder" } } }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/folders:
+    post:
+      tags: [drive]
+      summary: 新建文件夹（parentId 为空放我的最上层；放在别人分享给我、我能编辑的文件夹里也行）。同一个文件夹里重名（不分大小写）409
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                parentId: { type: [string, "null"], format: uuid }
+                name: { type: string, maxLength: 200, description: 不能有 / 和 \ }
+      responses:
+        "201": { description: 建好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "400": { description: validation_failed（名字）、drive_too_deep（最多 20 层）、drive_bad_target（不是文件夹） }
+        "403": { description: drive_forbidden（只能查看） }
+        "404": { description: drive_item_not_found }
+        "409": { description: drive_name_taken }
+
+  /api/drive/files:
+    post:
+      tags: [drive]
+      summary: |
+        上传一个文件（multipart，字段 file，最大 100 MB，什么类型都行）。path 是上传整个文件夹时的相对路径（含文件名，「设计稿/图标/a.png」），
+        里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间算这棵树的主人的；不够 409 drive_full。每人每小时最多 1000 个
+      parameters:
+        - { name: parentId, in: query, schema: { type: string, format: uuid } }
+        - { name: path, in: query, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        "201": { description: 传好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found }
+        "409": { description: drive_full }
+        "413": { description: file_too_large }
+        "429": { description: too_many_attempts }
+
+  /api/drive/saved:
+    post:
+      tags: [drive]
+      summary: 聊天里的一个附件存一份到我的网盘（能下载那个附件才行）。占我的空间
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attachmentId]
+              properties:
+                attachmentId: { type: string, format: uuid }
+                parentId: { type: [string, "null"], format: uuid }
+      responses:
+        "201": { description: 存好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "404": { description: file_not_found（附件看不到） }
+        "409": { description: drive_full }
+
+  /api/drive/items/{id}/name:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      tags: [drive]
+      summary: 改名（主人或能编辑的人）
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } }
+      responses:
+        "200": { description: 改好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found }
+        "409": { description: drive_name_taken }
+
+  /api/drive/items/{id}/parent:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      tags: [drive]
+      summary: 移动到我自己的另一个文件夹（parentId 为 null 是最上层）。只有主人能移动；不能移进自己里面
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { parentId: { type: [string, "null"], format: uuid } } } } }
+      responses:
+        "200": { description: 移好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "400": { description: drive_bad_target }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found }
+        "409": { description: drive_name_taken }
+
+  /api/drive/items/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      tags: [drive]
+      summary: 删掉：进主人的回收站，放 30 天（能编辑的人删的也进主人的）。文件夹里的跟着藏起来
+      responses:
+        "204": { description: 进回收站了 }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/items/{id}/content:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: |
+        下载。图片和视频直接显示，其他一律 application/octet-stream；带 nosniff 和 sandbox CSP，支持 Range。
+        能不能看会变（分享可以取消），所以只缓存在自己设备上、每次问一下（no-cache）
+      parameters:
+        - { name: download, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200": { description: 文件内容 }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/items/{id}/thumbnail:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: 图片、视频的缩略图（图片没有缩略图的给原图）
+      responses:
+        "200": { description: 图片 }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/items/{id}/shares:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: 分享给了谁（只有主人能看）
+      responses:
+        "200": { description: 列表, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DriveShare" } } } } }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found }
+    put:
+      tags: [drive]
+      summary: |
+        换成这些分享（只有主人）。只能分享给同一家公司的同事、公司里的部门、自己在的团队，否则 400 drive_invalid_share；最多 50 个。
+        分享文件夹等于里面的都分享了。notifyPeople 为 true 时，这次新加的人（部门、团队展开成人）在「动态」里收到一条 file_shared
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entries]
+              properties:
+                entries:
+                  type: array
+                  items:
+                    type: object
+                    required: [type, id, role]
+                    properties:
+                      type: { type: string, enum: [user, department, team] }
+                      id: { type: string, format: uuid }
+                      role: { type: string, enum: [viewer, editor] }
+                notifyPeople: { type: boolean, default: false }
+      responses:
+        "200": { description: 现在的分享, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DriveShare" } } } } }
+        "400": { description: drive_invalid_share }
+        "403": { description: drive_forbidden }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/items/{id}/attachment:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [drive]
+      summary: 发到聊天：网盘里的文件复制成这个会话里还没发出去的附件（和上传附件一样的检查和大小限制），再带着返回的 id 发消息
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [conversationId], properties: { conversationId: { type: string, format: uuid } } } } }
+      responses:
+        "201": { description: 附件（和上传聊天附件返回的一样） }
+        "400": { description: drive_folder（文件夹不能发） }
+        "404": { description: drive_item_not_found，或者不在那个会话里 }
+
+  /api/drive/shared:
+    get:
+      tags: [drive]
+      summary: 共享给我：分享给我、我的部门、我在的团队的文件和文件夹（上面的文件夹在回收站里的不列）
+      responses:
+        "200":
+          description: 新分享的在前
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [item, role, sharedAt]
+                  properties:
+                    item: { $ref: "#/components/schemas/DriveItem" }
+                    role: { type: string, enum: [viewer, editor] }
+                    sharedBy: { type: [string, "null"], format: uuid }
+                    sharedByName: { type: [string, "null"] }
+                    sharedAt: { type: string, format: date-time }
+
+  /api/drive/share-targets:
+    get:
+      tags: [drive]
+      summary: 分享弹窗里找人：同事、公司里的部门、我在的团队，各最多 8 个
+      parameters:
+        - { name: query, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: 三组
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  people: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
+                  departments: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
+                  teams: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
+
+  /api/drive/usage:
+    get:
+      tags: [drive]
+      summary: 我的空间：used 包括回收站里的，trash 是回收站占的，quota 是总共能放多少（默认 5 GB）
+      responses:
+        "200": { description: 空间, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
+
+  /api/drive/trash:
+    get:
+      tags: [drive]
+      summary: 回收站：删掉的那一项（文件夹里的不单独列），原来在哪、占多少、什么时候到期（删掉后 30 天自动永久删除）
+      responses:
+        "200":
+          description: 新删的在前
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [item, bytes, descendants, deletedAt, expiresAt]
+                  properties:
+                    item: { $ref: "#/components/schemas/DriveItem" }
+                    location: { type: [string, "null"], description: 原来的文件夹（「官网改版 › 设计稿」），最上层为 null }
+                    bytes: { type: integer, format: int64 }
+                    descendants: { type: integer }
+                    deletedAt: { type: string, format: date-time }
+                    expiresAt: { type: string, format: date-time }
+    delete:
+      tags: [drive]
+      summary: 清空回收站（永久删除，找不回来）
+      responses:
+        "200": { description: 删了几项, content: { application/json: { schema: { type: object, properties: { deleted: { type: integer } } } } } }
+
+  /api/drive/trash/{id}/restore:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [drive]
+      summary: 恢复到原来的文件夹（原来的不在了就放最上层），名字被占了自动加「 (1)」
+      responses:
+        "200": { description: 恢复了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
+        "404": { description: drive_item_not_found（不在我的回收站里） }
+
+  /api/drive/trash/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      tags: [drive]
+      summary: 永久删除回收站里的一项（找不回来）
+      responses:
+        "204": { description: 删了 }
+        "404": { description: drive_item_not_found }
+
+  /api/admin/drive-quotas/{userId}:
+    parameters: [{ name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [admin]
+      summary: 公司管理员看本公司一个员工的网盘空间（别家公司的 404）
+      responses:
+        "200": { description: 空间, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
+        "404": { description: 不是管理员（AdminGate）、user_not_found }
+    put:
+      tags: [admin]
+      summary: 单独调这个员工的空间（字节）；bytes 为 null 是改回默认
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { bytes: { type: [integer, "null"], format: int64, minimum: 0 } } } } }
+      responses:
+        "200": { description: 改好后的空间, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
+        "404": { description: 不是管理员（AdminGate）、user_not_found }
+
   /api/search:
     get:
       tags: [search]
@@ -4016,15 +4313,72 @@ components:
         locationKind: { type: string, enum: [office, home, other], description: 工作地点必填；工作地点和生日必须是全天 }
         locationName: { type: string, description: 工作地点是 other 时必填，最多 100 个字 }
 
+    DriveItem:
+      type: object
+      required: [id, name, folder, size, image, thumbnail, childCount, ownerId, createdAt, updatedAt, shares]
+      description: 网盘里的一项（文件或文件夹）。shares 只有主人看得到（别人看是空的）
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        folder: { type: boolean }
+        parentId: { type: [string, "null"], format: uuid }
+        mimeType: { type: [string, "null"] }
+        size: { type: integer, format: int64 }
+        width: { type: [integer, "null"] }
+        height: { type: [integer, "null"] }
+        image: { type: boolean }
+        thumbnail: { type: boolean }
+        childCount: { type: integer, description: 文件夹里有几项 }
+        ownerId: { type: string, format: uuid }
+        createdBy: { type: [string, "null"], format: uuid }
+        updatedBy: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        shares: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
+
+    DriveShare:
+      type: object
+      required: [type, id, name]
+      properties:
+        type: { type: string, enum: [user, department, team] }
+        id: { type: string, format: uuid }
+        name: { type: string, description: 人名、部门名（按界面语言）、团队名 }
+        role: { type: [string, "null"], enum: [viewer, editor, null], description: 找人的结果里为 null }
+        avatarUrl: { type: [string, "null"] }
+
+    DriveFolder:
+      type: object
+      required: [ownerId, role, path, shares, sharedAbove, items]
+      properties:
+        id: { type: [string, "null"], format: uuid, description: 我的最上层为 null }
+        name: { type: [string, "null"] }
+        ownerId: { type: string, format: uuid }
+        role: { type: string, enum: [owner, editor, viewer] }
+        path:
+          type: array
+          description: 从我能看到的最上层到它自己
+          items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        shares: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
+        sharedAbove: { type: boolean, description: 上面的文件夹分享过 }
+        items: { type: array, items: { $ref: "#/components/schemas/DriveItem" } }
+
+    DriveUsage:
+      type: object
+      required: [used, trash, quota]
+      properties:
+        used: { type: integer, format: int64, description: 包括回收站 }
+        trash: { type: integer, format: int64 }
+        quota: { type: integer, format: int64 }
+
     ActivityItem:
       type: object
       required: [id, kind, createdAt, read, actor, conversation, message, emoji, event, team]
       description: |
         一条动态。不适用的字段是 null：mention / reply / reaction 有 conversation 和 message，reaction 还有 emoji；
-        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）
+        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added] }
+        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared] }
         createdAt: { type: string, format: date-time }
         read: { type: boolean }
         actor:
@@ -4069,6 +4423,14 @@ components:
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
+        file:
+          type: [object, "null"]
+          required: [id, name, folder]
+          description: file_shared：分享给我的网盘文件或文件夹（不再分享给我、进了回收站的，这条动态就不显示了）
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            folder: { type: boolean }
 
     ActivityPage:
       type: object

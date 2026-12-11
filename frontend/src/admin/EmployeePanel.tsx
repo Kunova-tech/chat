@@ -12,6 +12,7 @@ import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
 import { departmentLabel } from '../profile/details'
 import { useDepartmentOptions } from './departments'
+import { DriveQuotaSection } from './DriveQuotaSection'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
 export type PanelAsk =
@@ -198,6 +199,8 @@ export function EmployeePanel({
           />
         )}
       </section>
+
+      <DriveQuotaSection userId={e.id} />
 
       <section className="employee-section" aria-labelledby="ep-photo">
         <h3 id="ep-photo">{t('admin.employees.photoSection')}</h3>
