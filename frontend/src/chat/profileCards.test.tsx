@@ -179,6 +179,15 @@ describe('profile cards and group info', () => {
     expect(await within(card).findByText('离开')).toBeInTheDocument()
   })
 
+  it('messageDot: the avatar next to a colleague message has the same presence dot as the list, mine has none', async () => {
+    const msgs = [message('u2', { seq: 1 }), message('u4', { seq: 2 }), message('u1', { seq: 3 })]
+    renderAt('/chat/c/c1', backend([chat({ type: 'group', memberIds: ['u1', 'u2', 'u4'] })], msgs, { u2: 'online', u4: 'away' }))
+
+    await waitFor(() => expect(document.querySelector('#msg-m-u2 .msg-avatar .presence-dot')).toHaveClass('is-online'))
+    expect(document.querySelector('#msg-m-u4 .msg-avatar .presence-dot')).toHaveClass('is-away')
+    expect(document.querySelector('#msg-m-u1 .presence-dot')).toBeNull()
+  })
+
   it('lastSeen: an offline colleague card says when they were last online', async () => {
     renderAt('/chat/c/c1', backend([chat({})]))
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
