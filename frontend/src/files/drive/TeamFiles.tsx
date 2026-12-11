@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useParams } from 'react-router'
-import { driveThumbnailUrl, useDriveRecent, useDriveStarred, useTeamLibraries, type DriveUsage, type LocatedItem } from '../../api/drive'
+import { useDriveRecent, useDriveStarred, useTeamLibraries, type DriveUsage, type LocatedItem } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { ChevronRightIcon, FolderIcon, HashIcon } from '../../ui/icons'
 import { fileTime } from '../fileKind'
-import { FileBadgeIcon } from '../parts'
+import { DriveArt } from '../parts'
 import { DrivePreview } from './DrivePreview'
 import { placeHref, placeText } from './place'
 import { ChannelLibraryView } from './DriveViews'
@@ -131,11 +131,7 @@ function DriveCards({ id, title, lead, list }: { id: string; title: string; lead
       <ul className="files-cards">
         {list.map((x) => {
           const open = () => setAt(previewable.findIndex((p) => p.item.id === x.item.id))
-          const art = x.item.thumbnail ? (
-            <img src={driveThumbnailUrl(x.item.id)} alt="" loading="lazy" />
-          ) : (
-            <FileBadgeIcon file={{ mimeType: x.item.mimeType ?? '', fileName: x.item.name }} size="lg" />
-          )
+          const art = <DriveArt item={x.item} cover />
           return (
             <li key={x.item.id} className="files-card">
               {x.item.preview ? (

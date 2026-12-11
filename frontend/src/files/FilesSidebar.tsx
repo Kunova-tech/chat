@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useFileOverview } from '../api/fileCenter'
 import { SidebarHeading } from '../app/SidebarHeading'
-import { ChatIcon, DownloadIcon, FolderIcon, GalleryIcon, HomeIcon, StarIcon, TrashIcon, UploadIcon, UserIcon, UsersIcon } from '../ui/icons'
+import { ChatIcon, DownloadIcon, FolderIcon, GalleryIcon, HomeIcon, StarIcon, TrashIcon, UploadIcon, UserIcon, UsersIcon, VideoIcon } from '../ui/icons'
 import { SpaceBar } from './drive/DriveViews'
 import { NewMenu } from './drive/NewMenu'
 import { TeamFilesNav } from './drive/TeamFiles'
@@ -51,7 +51,8 @@ export function FilesSidebar() {
         <ul className="settings-nav">
           {item('/files/people', t('files.people'), <UserIcon />)}
           {item('/files/chats', t('files.chats'), <ChatIcon />)}
-          {item('/files/media', t('files.media'), <GalleryIcon />)}
+          {item('/files/images', t('files.images'), <GalleryIcon />)}
+          {item('/files/videos', t('files.videos'), <VideoIcon />)}
         </ul>
         {frequent.length > 0 && (
           <>

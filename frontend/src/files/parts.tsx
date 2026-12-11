@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { driveContentUrl, driveThumbnailUrl, type DriveItem } from '../api/drive'
 import type { CenterFile } from '../api/fileCenter'
 import { NotesAvatar } from '../chat/ConversationAvatar'
 import { Avatar } from '../ui/Avatar'
-import { HashIcon } from '../ui/icons'
+import { HashIcon, PlayIcon } from '../ui/icons'
 import { BADGE_TEXT, fileBadge } from './fileKind'
 import type { Where } from './useWhere'
 
@@ -12,6 +14,81 @@ export function FileBadgeIcon({ file, size }: { file: Pick<CenterFile, 'mimeType
   return (
     <span className={`file-badge file-badge-${badge}${size ? ` file-badge-${size}` : ''}`} aria-hidden="true">
       {BADGE_TEXT[badge]}
+    </span>
+  )
+}
+
+/**
+ * 文件前面的图：图片是缩略图，视频是第一帧加播放标记，别的文件是彩色小方块。
+ * 图片、视频打不开（格式浏览器不认、文件坏了）也退回小方块
+ */
+export function FileArt({ file, content, thumb, size, cover = false }: {
+  file: { fileName: string; mimeType: string; image: boolean; thumbnail: boolean }
+  /** 原文件地址 */
+  content: string
+  /** 缩略图地址（file.thumbnail 为 true 时才用） */
+  thumb: string
+  size?: 'lg'
+  /** 填满外面的格子（相册），不是固定大小的小方块 */
+  cover?: boolean
+}) {
+  const [broken, setBroken] = useState(false)
+  const video = file.mimeType.startsWith('video/')
+  if (broken || (!file.image && !video)) {
+    return cover ? (
+      <span className="file-art file-art-cover file-art-badge">
+        <FileBadgeIcon file={file} size="lg" />
+      </span>
+    ) : (
+      <FileBadgeIcon file={file} size={size} />
+    )
+  }
+  const cls = `file-art${cover ? ' file-art-cover' : size ? ` file-art-${size}` : ''}${video ? ' file-art-video' : ''}`
+  return (
+    <span className={cls} aria-hidden="true">
+      {video ? (
+        <LazyVideo src={content} onError={() => setBroken(true)} />
+      ) : (
+        <img src={file.thumbnail ? thumb : content} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      )}
+      {video && (
+        <span className="file-art-play">
+          <PlayIcon />
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** 网盘、频道文件里的一项（不是文件夹） */
+export function DriveArt({ item, size, cover }: { item: DriveItem; size?: 'lg'; cover?: boolean }) {
+  return (
+    <FileArt
+      file={{ fileName: item.name, mimeType: item.mimeType ?? '', image: item.image, thumbnail: item.thumbnail }}
+      content={driveContentUrl(item.id)}
+      thumb={driveThumbnailUrl(item.id)}
+      size={size}
+      cover={cover}
+    />
+  )
+}
+
+/** 视频的第一帧：滚到看得见才去拿（每个视频要发一次请求），只拿开头一点 */
+function LazyVideo({ src, onError }: { src: string; onError: () => void }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const el = box.current
+    if (seen || !el) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setSeen(true)
+    }, { rootMargin: '200px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [seen])
+  return (
+    <span ref={box} className="file-art-frame">
+      {seen && <video src={`${src}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} onError={onError} />}
     </span>
   )
 }

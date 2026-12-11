@@ -2139,8 +2139,8 @@ paths:
           in: query
           description: |
             按类型：documents（Word、文本）、spreadsheets（Excel、CSV）、presentations（PowerPoint）、pdf、
-            media（图片和视频）、other（别的）。不给是全部
-          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, media, other] }
+            images（图片）、videos（视频）、other（别的）；media 是图片和视频一起（旧版本还在用）。不给是全部
+          schema: { type: string, enum: [documents, spreadsheets, presentations, pdf, images, videos, media, other] }
         - { name: q, in: query, description: 文件名或发送人的名字里有这几个字（不分大小写，最多 100 个字）, schema: { type: string } }
         - { name: sender, in: query, description: 只要这个人发的, schema: { type: string, format: uuid } }
         - { name: conversation, in: query, description: 只要这个聊天或频道里的, schema: { type: string, format: uuid } }
