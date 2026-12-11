@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SelectMenu } from '../ui/SelectMenu'
-import { BellIcon, PowerIcon, ScissorsIcon } from '../ui/icons'
+import { BellIcon, MinimizeIcon, PowerIcon, ScissorsIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { desktop, type SnipShortcutState } from './bridge'
 import { useDesktopDownload } from './download'
@@ -15,10 +15,14 @@ export function DesktopSettings() {
   const [info, setInfo] = useState<{ version: string; packaged: boolean } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [snip, setSnip] = useState<SnipShortcutState | null>(null)
+  // 0.2.0 起的外壳：开机打开窗口（像 Teams），这里可以改成只在托盘里。旧外壳开机都只在托盘，没有这一项
+  const [background, setBackground] = useState<boolean | null>(null)
+  const opensWindow = desktop?.setStartInBackground !== undefined
 
   useEffect(() => {
     if (!desktop) return
     void desktop.getAutostart().then(setAutostart)
+    void desktop.getStartInBackground?.().then(setBackground)
     void desktop.getInfo().then(setInfo)
     // 旧外壳没有截图快捷键，这一项就不显示
     void desktop.getSnipShortcut?.().then(setSnip)
@@ -46,6 +50,18 @@ export function DesktopSettings() {
     }
   }
 
+  const toggleBackground = async (on: boolean) => {
+    if (!desktop?.setStartInBackground) return
+    setError(null)
+    setBackground(on)
+    try {
+      setBackground(await desktop.setStartInBackground(on))
+    } catch (e) {
+      setError(e)
+      setBackground(!on)
+    }
+  }
+
   return (
     <>
       <div className="settings-card">
@@ -66,7 +82,18 @@ export function DesktopSettings() {
             checked={autostart}
             onChange={(on) => void toggle(on)}
             label={t('desktop.autostart')}
-            hint={info && !info.packaged ? t('desktop.autostartDev') : t('desktop.autostartHint')}
+            hint={
+              info && !info.packaged ? t('desktop.autostartDev') : opensWindow ? t('desktop.autostartWindowHint') : t('desktop.autostartHint')
+            }
+          />
+        )}
+        {autostart && background !== null && (
+          <Switch
+            icon={<MinimizeIcon />}
+            checked={background}
+            onChange={(on) => void toggleBackground(on)}
+            label={t('desktop.startInBackground')}
+            hint={t('desktop.startInBackgroundHint')}
           />
         )}
         {snip && (
