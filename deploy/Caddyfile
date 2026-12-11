@@ -31,6 +31,10 @@
 			# 用户那边一定是 HTTPS（Caddy 自己终止 TLS，或者 Traefik 只在 443 上转过来）。
 			# Traefik 给 WebSocket 请求写的是 wss，Tomcat 只认 https，不固定的话 /ws 会被同源检查拒绝（403）。
 			header_up X-Forwarded-Proto https
+			# 部署时新旧两个后端同时在（deploy/rollout.sh）：连不上其中一个（还没起来、正在停）就再试，最多 15 秒，不直接回 502。
+			# 只有连接没建立时才重试，请求已经送到后端的不会重发
+			lb_try_duration 15s
+			lb_try_interval 250ms
 		}
 	}
 
