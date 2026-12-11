@@ -10,8 +10,6 @@ export interface Receipt {
   /** 小群：读到这条的人和还没读到的人（点开名单用） */
   readers: string[]
   unreaders: string[]
-  /** 小群：关了已读回执的人（也在 unreaders 里，名单上注明） */
-  hidden: string[]
   /** 小群：m，其他在职成员数（关了回执的也算） */
   total: number
 }
@@ -29,14 +27,12 @@ export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEn
   const mine = messages.filter((m) => isMyPlain(m, myId))
 
   if (type !== 'dm') {
-    // 关了回执的人算进 m，但永远算没读
-    const hidden = reads.filter((r) => r.hidden).map((r) => r.userId)
+    // 关了回执的人算进 m，但永远算没读（名单上不再注明）
     return mine.map((m) => ({
       messageId: m.id,
       kind: 'group',
       readers: reads.filter((r) => !r.hidden && r.lastReadSeq >= m.seq).map((r) => r.userId),
       unreaders: reads.filter((r) => r.hidden || r.lastReadSeq < m.seq).map((r) => r.userId),
-      hidden,
       total: reads.length,
     }))
   }
@@ -46,7 +42,7 @@ export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEn
   if (visible.length === 0) return []
   const reached = Math.max(...visible.map((r) => r.lastReadSeq))
   return mine.map((m) => ({
-    messageId: m.id, kind: m.seq <= reached ? 'read' : 'sent', readers: [], unreaders: [], hidden: [], total: 1,
+    messageId: m.id, kind: m.seq <= reached ? 'read' : 'sent', readers: [], unreaders: [], total: 1,
   }))
 }
 
