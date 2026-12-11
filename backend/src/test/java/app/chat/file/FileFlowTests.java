@@ -16,7 +16,7 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
-/** 冲刺 4 的文件验收：25 MB 能传、超过不行、非成员打不开（私聊 404）、没发出去的附件只有自己看得到、撤回删文件。 */
+/** 冲刺 4 的文件验收：25 MB 一个请求能传、大文件分片传（最多 2 GB）、非成员打不开（私聊 404）、没发出去的附件只有自己看得到、撤回删文件。 */
 class FileFlowTests extends IntegrationTest {
 
     private static final int MB = 1024 * 1024;
@@ -190,8 +190,9 @@ class FileFlowTests extends IntegrationTest {
             .isEqualTo("audio/mp4");
     }
 
+
     @Test
-    void aTwentyFiveMegabyteFileUploadsAndOneByteMoreIsRejected() {
+    void aTwentyFiveMegabyteFileUploadsInOneRequest() {
         var t = team();
         var big = new byte[25 * MB];
         big[0] = 'P';
@@ -206,27 +207,81 @@ class FileFlowTests extends IntegrationTest {
         assertThat(download.statusCode()).isEqualTo(200);
         assertThat(download.body()).hasSize(25 * MB);
         assertThat(download.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("attachment");
-
-        var tooBig = t.admin().upload("/api/conversations/" + t.general() + "/attachments", "big.bin",
-            "application/octet-stream", new byte[25 * MB + 1]);
-        assertThat(tooBig.status()).isEqualTo(413);
-        assertThat(tooBig.code()).isEqualTo("file_too_large");
     }
 
-    /** 视频（按文件头认）放宽到 100 MB；只是名字叫 .mp4 的不算视频，还是 25 MB */
+    /** 大文件分片传：一块一块按顺序传，传完变成附件；只是名字叫 .mp4 的不算视频，但也能传 */
     @Test
-    void videosCanBeLargerThanTwentyFiveMegabytes() {
+    void bigFilesGoUpInPartsAndBecomeAttachments() {
         var t = team();
-        var video = new byte[40 * MB];
-        System.arraycopy("\0\0\0\u0018ftypmp42".getBytes(StandardCharsets.ISO_8859_1), 0, video, 0, 12);
-        var uploaded = upload(t.admin(), t.general(), "VID_20261209_101500.mp4", "video/mp4", video);
-        assertThat(uploaded.path("mimeType").asString()).isEqualTo("video/mp4");
-        assertThat(uploaded.path("size").asLong()).isEqualTo(40L * MB);
+        long size = 20L * MB + 5;
+        var content = new byte[(int) size];
+        System.arraycopy("\0\0\0\u0018ftypmp42".getBytes(StandardCharsets.ISO_8859_1), 0, content, 0, 12);
+        content[content.length - 1] = 42;
+        var start = t.admin().post("/api/uploads", Map.of("fileName", "KH总结1.0.mp4", "size", size));
+        assertThat(start.status()).as(start.body()).isEqualTo(201);
+        var uploadId = start.json().path("id").asString();
+        assertThat(start.json().path("received").asLong()).isZero();
+        var path = "/api/uploads/" + uploadId;
 
-        var fake = t.admin().upload("/api/conversations/" + t.general() + "/attachments", "fake.mp4", "video/mp4",
-            new byte[25 * MB + 1]);
-        assertThat(fake.status()).isEqualTo(413);
-        assertThat(fake.code()).isEqualTo("file_too_large");
+        assertThat(t.admin().putBytes(path + "?offset=0", slice(content, 0, 8 * MB)).json().path("received").asLong())
+            .isEqualTo(8L * MB);
+        // 重发同一块（以为没传上）：位置不对，查一下进度再接着传
+        var again = t.admin().putBytes(path + "?offset=0", slice(content, 0, 8 * MB));
+        assertThat(again.status()).isEqualTo(409);
+        assertThat(again.code()).isEqualTo("upload_offset");
+        assertThat(t.admin().get(path).json().path("received").asLong()).isEqualTo(8L * MB);
+
+        // 还没传完不能用
+        var early = t.admin().post("/api/conversations/" + t.general() + "/attachments?uploadId=" + uploadId, null);
+        assertThat(early.status()).isEqualTo(409);
+        assertThat(early.code()).isEqualTo("upload_incomplete");
+
+        t.admin().putBytes(path + "?offset=" + 8 * MB, slice(content, 8 * MB, 16 * MB));
+        var last = t.admin().putBytes(path + "?offset=" + 16 * MB, slice(content, 16 * MB, content.length));
+        assertThat(last.status()).as(last.body()).isEqualTo(200);
+        assertThat(last.json().path("received").asLong()).isEqualTo(size);
+
+        // 别人看不到、拿不走
+        assertThat(t.member().get(path).status()).isEqualTo(404);
+        var stolen = t.member().post("/api/conversations/" + t.general() + "/attachments?uploadId=" + uploadId, null);
+        assertThat(stolen.status()).isEqualTo(404);
+        assertThat(stolen.code()).isEqualTo("upload_not_found");
+
+        var done = t.admin().post("/api/conversations/" + t.general() + "/attachments?uploadId=" + uploadId, null);
+        assertThat(done.status()).as(done.body()).isEqualTo(201);
+        assertThat(done.json().path("fileName").asString()).isEqualTo("KH总结1.0.mp4");
+        assertThat(done.json().path("mimeType").asString()).isEqualTo("video/mp4");
+        assertThat(done.json().path("size").asLong()).isEqualTo(size);
+        // 拿走以后就没了
+        assertThat(t.admin().get(path).status()).isEqualTo(404);
+
+        sendWith(t.admin(), t.general(), "视频", done.json().path("id").asString());
+        var download = t.member().download("/api/files/" + done.json().path("id").asString());
+        assertThat(download.statusCode()).isEqualTo(200);
+        assertThat(download.body()).isEqualTo(content);
+    }
+
+    @Test
+    void partsUploadsCheckTheSizeAndCanBeCancelled() {
+        var t = team();
+        var tooBig = t.admin().post("/api/uploads", Map.of("fileName", "huge.bin", "size", 2L * 1024 * MB + 1));
+        assertThat(tooBig.status()).isEqualTo(413);
+        assertThat(tooBig.code()).isEqualTo("file_too_large");
+        assertThat(t.admin().post("/api/uploads", Map.of("fileName", "empty", "size", 0)).code()).isEqualTo("file_empty");
+        assertThat(t.admin().post("/api/uploads", Map.of("fileName", "max.bin", "size", 2L * 1024 * MB)).status())
+            .isEqualTo(201);
+
+        var id = t.admin().post("/api/uploads", Map.of("fileName", "a.txt", "size", 10)).json().path("id").asString();
+        // 比开始时说的多
+        assertThat(t.admin().putBytes("/api/uploads/" + id + "?offset=0", new byte[11]).code())
+            .isEqualTo("chunk_too_large");
+        assertThat(t.member().delete("/api/uploads/" + id).status()).isEqualTo(404);
+        assertThat(t.admin().delete("/api/uploads/" + id).status()).isEqualTo(204);
+        assertThat(t.admin().get("/api/uploads/" + id).status()).isEqualTo(404);
+    }
+
+    private static byte[] slice(byte[] content, int from, int to) {
+        return java.util.Arrays.copyOfRange(content, from, to);
     }
 
     @Test

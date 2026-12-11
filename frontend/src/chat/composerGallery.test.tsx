@@ -184,7 +184,7 @@ describe('gallery panel in the Android app', () => {
     expect(drafts.map((d) => [d.name, d.size])).toEqual([['IMG_2.jpg', 3], ['IMG_1.jpg', 3]])
   })
 
-  it('refuses a video over 100 MB and says why', async () => {
+  it('refuses a video over 100 MB (read through the bridge) and says to use the paperclip', async () => {
     app({ nativeCamera: true, gallery: true })
     setup()
     fireEvent.click(plus())
@@ -233,9 +233,9 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     fireEvent.click(plus())
     await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
     expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({
-      room: 10, maxFileBytes: 25 * 1024 * 1024, maxVideoBytes: 100 * 1024 * 1024, lang: 'en',
+      room: 10, maxFileBytes: 100 * 1024 * 1024, maxVideoBytes: 100 * 1024 * 1024, lang: 'en',
     }))
-    expect(vi.mocked(bridge.openGallerySheet!).mock.calls[0][0].bigVideoTypes).toContain('video/mp4')
+    expect(vi.mocked(bridge.openGallerySheet!).mock.calls[0][0].bigVideoTypes).toEqual([])
     expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
   })
 
@@ -267,12 +267,12 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     setup()
     fireEvent.click(plus())
     await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
-    const big = { id: 'p1', kind: 'file' as const, name: 'big.zip', type: 'application/zip', size: 30 * 1024 * 1024, width: 0, height: 0 }
+    const big = { id: 'p1', kind: 'file' as const, name: 'big.zip', type: 'application/zip', size: 101 * 1024 * 1024, width: 0, height: 0 }
     emit({ action: 'send', items: [big, { ...photo(3), id: 'p2' }] })
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }))
     expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_3.jpg'])
-    expect(await screen.findByText(/over 25 MB/)).toBeInTheDocument()
+    expect(await screen.findByText(/Use the paperclip for bigger files/)).toBeInTheDocument()
   })
 
   it('stops listening once the sheet is closed', async () => {

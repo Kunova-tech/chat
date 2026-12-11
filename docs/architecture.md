@@ -70,7 +70,7 @@
 
 ## 文件和图片
 
-1. 选文件（按钮、拖进聊天、粘贴截图）后马上上传：`POST /api/conversations/{id}/attachments`，单个最大 25 MB（视频 100 MB，按文件头认），
+1. 选文件（按钮、拖进聊天、粘贴截图）后马上上传：`POST /api/conversations/{id}/attachments`，单个最大 2 GB（超过 8 MB 的先分片传：`/api/uploads`，传完带 `uploadId` 调这个接口，见 ADR-0008），
    一条消息最多 10 个。这时附件还没挂到消息上，只有上传的人看得到（输入框里的预览）。
 2. 发消息时带 `attachmentIds`，在发消息的同一个事务里挂上去。只能挂自己在这个会话上传、还没挂过的。
    24 小时还没发出去的由 `FileMaintenance` 定时删掉。
@@ -96,12 +96,12 @@
 
 ### 拍照和录视频
 
-拍的照片、录的视频就是普通附件，放进输入框的附件列表，和选的文件一样上传（照片 25 MB，视频 100 MB）。
+拍的照片、录的视频就是普通附件，放进输入框的附件列表，和选的文件一样上传（最大 2 GB；安卓 App 相册面板里选的最大 100 MB，因为要经过桥读进网页内存）。
 
 - 安卓 App（有 `nativeCamera` 的外壳）：相机按钮弹底部面板「拍照 / 录像 / 从相册选」，分别点一个隐藏的
   `<input type="file" accept="image/*" capture>`、`accept="video/*" capture`、`accept="image/*,video/*"`。外壳的 `CaptureChromeClient`
   看到带 capture 的 image/* 或 video/* 就开系统相机，文件先建在相册 `DCIM/Chat`（`IMG_年月日_时分秒.jpg`、`VID_….mp4`），相机直接写进去，
-  所以原图原视频一直在相册里；网页拿到的就是这个文件。视频超过 100 MB 加不上时提示「原视频已存在相册 Chat 文件夹」。
+  所以原图原视频一直在相册里；网页拿到的就是这个文件。视频超过 2 GB 加不上时提示「原视频已存在相册 Chat 文件夹」。
   相机录到 98 MB 自己停（`EXTRA_SIZE_LIMIT`，有的相机不管）。旧外壳里网页的摄像头弹窗只给拍照（WebView 的 MediaRecorder 录出来是黑的，
   录好的视频只在内存里，关掉就没了），提示先用手机相机录好再从曲别针选。
 

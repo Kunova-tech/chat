@@ -13,7 +13,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
-/** 删掉没人要的文件：上传了 24 小时还没发出去的附件；团队、频道删除时里面的所有文件。 */
+/** 删掉没人要的文件：上传了 24 小时还没发出去的附件、没传完的分片上传；团队、频道删除时里面的所有文件。 */
 @Configuration
 @EnableScheduling
 class FileMaintenance {
@@ -22,9 +22,20 @@ class FileMaintenance {
     static final Duration UNCLAIMED_FOR = Duration.ofHours(24);
 
     private final AttachmentService attachments;
+    private final UploadSessions uploads;
 
-    FileMaintenance(AttachmentService attachments) {
+    FileMaintenance(AttachmentService attachments, UploadSessions uploads) {
         this.attachments = attachments;
+        this.uploads = uploads;
+    }
+
+    /** 分片上传 24 小时没动静的，连同传了一半的内容删掉 */
+    @Scheduled(initialDelayString = "PT12M", fixedDelayString = "PT1H")
+    void deleteAbandonedUploads() {
+        int removed = uploads.cleanup();
+        if (removed > 0) {
+            log.info("upload.cleanup files={}", removed);
+        }
     }
 
     /** 团队删除前（同一个事务里）记下文件，事务提交后删 */

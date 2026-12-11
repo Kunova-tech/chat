@@ -53,6 +53,24 @@ class LocalDiskFileStorage implements FileStorage {
         }
     }
 
+    /** 分片上传的文件就在同一块硬盘上（根目录的 .uploads 里）：直接改名，2 GB 也不用再复制一遍 */
+    @Override
+    public long storeFile(String key, Path source, long maxBytes) throws IOException {
+        long size = Files.size(source);
+        if (size > maxBytes) {
+            throw new FileTooLargeException(maxBytes);
+        }
+        Path target = resolve(key);
+        Files.createDirectories(target.getParent());
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            // 不在同一块盘上（配置成别的目录了）：退回复制
+            return FileStorage.super.storeFile(key, source, maxBytes);
+        }
+        return size;
+    }
+
     @Override
     public InputStream open(String key) throws IOException {
         return Files.newInputStream(resolve(key));

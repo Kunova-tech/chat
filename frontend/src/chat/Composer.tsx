@@ -4,7 +4,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
-import { fileUrl, formatSize, MAX_FILES, maxBytesFor, thumbnailUrl, uploadFile } from '../api/files'
+import { fileUrl, formatSize, MAX_FILE_BYTES, MAX_FILES, MAX_GALLERY_BYTES, thumbnailUrl, uploadFile } from '../api/files'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
@@ -176,7 +176,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const brokenFile = files.some((f) => f.status === 'failed')
   const ready = files.filter((f) => f.status === 'done').length
   const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
-  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_many' | null>(null)
+  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 贴纸：面板、做贴纸、管理，同时只开一个
   const [stickers, setStickers] = useState<'closed' | 'panel' | 'maker' | 'manager'>('closed')
@@ -597,7 +597,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       lang: i18n.language,
       onPicked: (picked, tooLarge) => {
         if (picked.length > 0 && attachRef.current(picked)) sendWhenUploaded.current = c.id
-        if (tooLarge) setFileNotice('too_large')
+        if (tooLarge) setFileNotice('too_large_gallery')
       },
     }).then((shown) => {
       if (!shown) setGalleryOpen(true)
@@ -967,7 +967,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   if (picked.length === 0) return
                   attach(picked)
                   // 系统相机拍的已经存在相册里：视频太大没加上时说一声原视频在哪
-                  if (capture && picked.some((f) => f.type.startsWith('video/') && f.size > maxBytesFor(f))) setSavedInGallery(true)
+                  if (capture && picked.some((f) => f.type.startsWith('video/') && f.size > MAX_FILE_BYTES)) setSavedInGallery(true)
                 }}
               />
             ))}
@@ -1210,7 +1210,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             </span>
           ) : fileNotice ? (
             <span className="composer-over" role="status">
-              {t(fileNotice === 'too_large' ? (savedInGallery ? 'chat.tooLargeSavedVideo' : 'chat.tooLarge') : 'chat.tooMany')}
+              {fileNotice === 'too_large_gallery'
+                ? t('gallery.tooLarge', { max: formatSize(MAX_GALLERY_BYTES, i18n.language) })
+                : t(fileNotice === 'too_large' ? (savedInGallery ? 'chat.tooLargeSavedVideo' : 'chat.tooLarge') : 'chat.tooMany')}
             </span>
           ) : uploading ? (
             t('chat.waitUpload')

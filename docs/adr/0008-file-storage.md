@@ -9,7 +9,9 @@
   存在 VPS 的 `/opt/chat/data/files`（容器里是 `/var/lib/chat/files`），本地开发存在 `backend/data/files`。
 - 上传和下载都经过后端。下载前由后端检查请求的人是不是这个会话的成员，不是就返回 403。没有公开链接。
 - 存储 key 由服务器生成（UUID），不用用户给的文件名；原文件名只存在 attachments 表里。
-- 单个文件上限 25 MB；视频（按文件头认出的 video/*）100 MB（2026-12 为手机原视频放宽，`spring.servlet.multipart.max-file-size` 设成 100MB，别的类型由 `AttachmentService` 再查）。
+- 单个文件上限 2 GB，什么类型都一样（2026-12-11 从 25 MB / 视频 100 MB 放宽）。一个请求最多 100 MB（`spring.servlet.multipart.max-file-size`）；
+  更大的网页走分片上传（`UploadSessions`，表 `upload_sessions`）：切成 1–16 MB 的块一块一个请求传，因为正式环境前面的 Traefik 要求 60 秒内收完一个请求。
+  传到一半的内容在文件目录的 `.uploads/` 里（同一块盘，传完直接改名），24 小时没动静的删掉。
 - 每天的备份同时包含数据库和这个文件目录（`deploy/backup/backup.sh`）。
 
 ## 原因

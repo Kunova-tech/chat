@@ -1,6 +1,6 @@
 // 安卓 App 的原生相册面板（外壳 gallery/GallerySheet.java，0.5.0 起）：打开面板、收「发送」事件、把选好的原文件按段读回来交给输入框。
 // 面板在读的时候显示「正在准备 37%」，读完让它关掉。旧外壳没有这个面板，输入框用网页画的 chat/GalleryPanel
-import { BIG_VIDEO_TYPES, MAX_FILE_BYTES, MAX_VIDEO_BYTES, maxBytesFor } from '../api/files'
+import { MAX_GALLERY_BYTES } from '../api/files'
 import { native, type GalleryItem, type ListenerHandle } from './bridge'
 import { readGalleryItem } from './gallery'
 
@@ -56,9 +56,9 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
   try {
     await shell.openGallerySheet({
       room: Math.max(0, room),
-      maxFileBytes: MAX_FILE_BYTES,
-      maxVideoBytes: MAX_VIDEO_BYTES,
-      bigVideoTypes: [...BIG_VIDEO_TYPES],
+      maxFileBytes: MAX_GALLERY_BYTES,
+      maxVideoBytes: MAX_GALLERY_BYTES,
+      bigVideoTypes: [],
       lang: lang.startsWith('en') ? 'en' : 'zh',
     })
     return true
@@ -70,7 +70,7 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
 
 /** 把选好的一项项读成 File，进度报给面板；读完关面板再交给输入框 */
 async function readAll(items: GalleryItem[], room: number, onPicked: Options['onPicked']) {
-  const fits = items.filter((item) => item.size <= maxBytesFor(item))
+  const fits = items.filter((item) => item.size <= MAX_GALLERY_BYTES)
   const tooLarge = fits.length < items.length
   const picked = fits.slice(0, Math.max(0, room))
   const total = picked.reduce((n, item) => n + item.size, 0) || 1

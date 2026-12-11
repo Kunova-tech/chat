@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { ApiError } from '../api/client'
-import { MAX_FILES, maxBytesFor, uploadFile } from '../api/files'
+import { MAX_FILE_BYTES, MAX_FILES, uploadFile } from '../api/files'
 import type { Attachment } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { clearAll, loadFor, saveConversation, type StoredDraft } from './attachmentDraftStore'
@@ -146,7 +146,7 @@ export function addFiles(conversationId: string, picked: Iterable<File>, at?: nu
       problem = 'too_many'
       break
     }
-    if (file.size > maxBytesFor(file)) {
+    if (file.size > MAX_FILE_BYTES) {
       problem = 'too_large'
       continue
     }
@@ -208,7 +208,7 @@ export function draftFile(key: string): File | undefined {
 export function replaceDraftFile(conversationId: string, key: string, file: File): 'too_large' | null {
   const old = drafts(conversationId).find((d) => d.key === key)
   if (!old) return null
-  if (file.size > maxBytesFor(file)) return 'too_large'
+  if (file.size > MAX_FILE_BYTES) return 'too_large'
   uploads.get(key)?.abort()
   uploads.delete(key)
   if (old.previewUrl) URL.revokeObjectURL(old.previewUrl)

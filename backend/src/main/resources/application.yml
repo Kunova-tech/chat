@@ -40,7 +40,7 @@ spring:
       "[mail.smtp.writetimeout]": 10000
   servlet:
     multipart:
-      # 视频附件最大 100 MB，别的文件 25 MB（AttachmentService 认出类型后再查）
+      # 一个请求最多传 100 MB（老版本网页、安卓外壳传视频用）。更大的文件（最多 2 GB）网页走分片上传（UploadSessions）
       max-file-size: 100MB
       max-request-size: 101MB
 
