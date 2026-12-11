@@ -260,6 +260,10 @@ export function resync(queryClient: QueryClient) {
 
 export const mentionsMe = (m: Message, meId: string) => m.senderId !== meId && (m.mentionsAll || m.mentionIds.includes(meId))
 
+/** 正在等头像、还没交给外壳的桌面通知：key（会话 id）→ 第几条。会话读过了、或者同一个会话又来了更新的，旧的就作废 */
+const pendingNotices = new Map<string, number>()
+let noticeTicket = 0
+
 /** 通话记录可能算我未读：没接通的私聊、小群来电（会议和接通了的谁都不算） */
 const maybeMissed = (m: Message) => !!m.call && !m.call.answered && m.call.kind !== 'meeting'
 
@@ -322,6 +326,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       }
       patchConversation(queryClient, event.conversationId, (x) => readUpTo(x, event.data.lastReadSeq, meId))
       // 我看过了这个会话（这台或别的设备上）：Windows 版把它在通知中心里的通知收掉，像 Teams
+      pendingNotices.delete(event.conversationId)
       desktop?.clearNotices?.(event.conversationId)
       return
     }
@@ -485,9 +490,18 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       const bridge = desktop
       if (!bridge || (document.hasFocus() && document.visibilityState === 'visible')) return
       // 图标用发消息人的照片，拿不到（或没有照片）就让外壳用应用图标
-      const { title, body, url, mention, senderAvatarUrl } = event.data
-      // key：同一个会话只留一条，看过了收掉（0.1.17 起的外壳）
-      void iconFor(senderAvatarUrl ?? null).then((icon) => bridge.notify({ title, body, url, mention, icon, key: event.conversationId }))
+      const { title, body, url, mention, senderAvatarUrl, tag } = event.data
+      // key：同一个会话只留一条，看过了收掉（0.1.17 起的外壳）。日历提醒不属于会话，用它的 tag（calendar-事件 id）：
+      // 没有 key 的通知外壳不记着，被回收以后再点就没反应了
+      const key = event.conversationId ?? tag
+      const ticket = ++noticeTicket
+      pendingNotices.set(key, ticket)
+      void iconFor(senderAvatarUrl ?? null).then((icon) => {
+        // 等头像的这一会儿里会话被读过了（比如在手机上），或者又来了一条更新的：这条不弹，不然它会一直留在通知中心里
+        if (pendingNotices.get(key) !== ticket) return
+        pendingNotices.delete(key)
+        bridge.notify({ title, body, url, mention, icon, key })
+      })
       return
     }
     // 通话事件不占会话的号，不补拉：断线漏了的由重连时的 resync 收拾（见上面）；来电和停响交给 callStore。
