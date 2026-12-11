@@ -331,7 +331,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         <>
           {/* key：换了会话从最新的置顶重新开始 */}
           <PinnedBanner key={c.id} conversationId={c.id} members={members} />
+          {/* key：换了会话重新开始（滚到最新、重新算「新消息」分隔线），不带上一个会话滚到哪里 */}
           <MessageList
+            key={c.id}
             conversation={c}
             title={title}
             members={members}

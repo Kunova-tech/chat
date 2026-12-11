@@ -130,6 +130,8 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       positioned.current = true
       if (divider.current) {
         centerInList(divider.current)
+        // 停在「新消息」分隔线上，不算在底部：后面图片、视频撑高时不要把人拽到最下面
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
         return
       }
     }
@@ -166,19 +168,29 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
 
   // 列表自己变矮、变高（手机弹出、收起键盘，输入框打字长高了）：按下边对齐，紧挨输入框的那几条消息留在原处。
   // 不管的话 scrollTop 不变、下面被截掉，一点输入框眼前就换成上面的旧消息，看起来像整页跳到了上面
+  // 里面的消息后来变高（视频、图片加载完才知道多高）：在底部就跟着留在底部，不然打开会话停在最后一个视频的半截
   useEffect(() => {
     const el = scroller.current
-    if (!el || typeof ResizeObserver === 'undefined') return
+    const column = el?.firstElementChild
+    if (!el || !column || typeof ResizeObserver === 'undefined') return
     let height = el.clientHeight
+    let content = column.getBoundingClientRect().height
     const observer = new ResizeObserver(() => {
       const next = el.clientHeight
-      if (next === height) return
-      const shrunk = height - next
-      height = next
-      if (nearBottom.current) el.scrollTop = el.scrollHeight
-      else el.scrollTop += shrunk
+      const nextContent = column.getBoundingClientRect().height
+      const grew = nextContent !== content
+      content = nextContent
+      if (next !== height) {
+        const shrunk = height - next
+        height = next
+        if (nearBottom.current) el.scrollTop = el.scrollHeight
+        else el.scrollTop += shrunk
+      } else if (grew && nearBottom.current && !anchor.current) {
+        el.scrollTop = el.scrollHeight
+      }
     })
     observer.observe(el)
+    observer.observe(column)
     return () => observer.disconnect()
   }, [loaded])
 
