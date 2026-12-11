@@ -76,6 +76,14 @@ const KNOWN = new Set([
   'drive_too_deep',
   'drive_invalid_share',
   'drive_folder',
+  'drive_team_full',
+  'drive_channel_no_share',
+  'drive_no_preview',
+  'drive_preview_too_large',
+  'drive_zip_too_large',
+  'not_channel_member',
+  'preview_unavailable',
+  'preview_failed',
 ])
 
 /** 把接口错误码翻成用户能看懂的一句话 */

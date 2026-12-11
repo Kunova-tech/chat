@@ -16,7 +16,7 @@ import {
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
-import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
+import { ConvoSegments, ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
 import { tabOf, type ConvoTab } from './convoTab'
 import { setDetailsOpen, useDetailsOpen } from './detailsPanelState'
 import { FullPageLoading } from '../app/FullPageLoading'
@@ -157,7 +157,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const [params, setParams] = useSearchParams()
   const tab = activityView ? 'messages' : tabOf(params.get('tab'))
   // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」；手机上只有「媒体、文件和链接」（从 ⋯ 菜单进来，整页）
-  const showPanel = tab !== 'messages' && (!mobile || tab === 'files')
+  // 手机上的频道头部下面多一排「聊天 / 文件 / 置顶」（ADR-0028），置顶也能整页看
+  const segmented = mobile && !activityView && c.type === 'channel' && !c.parentId
+  const showPanel = tab !== 'messages' && (!mobile || tab === 'files' || (segmented && tab === 'pins'))
   // 动态点开的是哪条（?m= 跳过去以后会从地址里去掉，这里记住）
   const linked = params.get('m')
   const [activityTarget, setActivityTarget] = useState<string | null>(linked)
@@ -319,6 +321,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           </button>
         )}
       </header>
+      {segmented && <ConvoSegments tab={tab} onChange={setTab} />}
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}

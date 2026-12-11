@@ -12,6 +12,7 @@ import { ArrowLeftIcon, PencilIcon } from '../ui/icons'
 import { TeamMembers } from './MembersPage'
 import { TeamIconPicker } from './TeamIconPicker'
 import '../styles/admin.css'
+import { TeamDriveQuotaSection } from '../admin/DriveQuotaSection'
 
 /**
  * 管理团队（/t/:teamId/manage，只有管理员，路由上由 RequireSuperadmin 挡住）：
@@ -76,6 +77,9 @@ export function ManageTeamPage() {
       </div>
 
       <TeamMembers teamId={team.id} teamName={team.name} manage title={t('teams.manageTeam.membersTitle')} />
+      <div className="manage-card">
+        <TeamDriveQuotaSection teamId={team.id} />
+      </div>
       <DeleteTeamCard team={team} onRemoving={() => setRemoving(team)} onDeleted={() => navigate('/teams', { replace: true })} />
     </div>
   )

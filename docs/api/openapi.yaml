@@ -2271,6 +2271,7 @@ paths:
               required: [name]
               properties:
                 parentId: { type: [string, "null"], format: uuid }
+                channelId: { type: [string, "null"], format: uuid, description: parentId 为空时放到这个频道文件库的最上层 }
                 name: { type: string, maxLength: 200, description: 不能有 / 和 \ }
       responses:
         "201": { description: 建好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
@@ -2287,6 +2288,7 @@ paths:
         里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间算这棵树的主人的；不够 409 drive_full。每人每小时最多 1000 个
       parameters:
         - { name: parentId, in: query, schema: { type: string, format: uuid } }
+        - { name: channelId, in: query, description: parentId 为空时传到这个频道文件库的最上层（占团队空间，不够 409 drive_team_full）, schema: { type: string, format: uuid } }
         - { name: path, in: query, schema: { type: string } }
       requestBody:
         required: true
@@ -2297,14 +2299,14 @@ paths:
         "201": { description: 传好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
         "403": { description: drive_forbidden }
         "404": { description: drive_item_not_found }
-        "409": { description: drive_full }
+        "409": { description: drive_full、drive_team_full }
         "413": { description: file_too_large }
         "429": { description: too_many_attempts }
 
   /api/drive/saved:
     post:
       tags: [drive]
-      summary: 聊天里的一个附件存一份到我的网盘（能下载那个附件才行）。占我的空间
+      summary: 聊天里的一个附件存一份到我的网盘（能下载那个附件才行）。占我的空间；给了 channelId 是「存到频道文件」，占团队空间
       requestBody:
         required: true
         content:
@@ -2315,6 +2317,7 @@ paths:
               properties:
                 attachmentId: { type: string, format: uuid }
                 parentId: { type: [string, "null"], format: uuid }
+                channelId: { type: [string, "null"], format: uuid }
       responses:
         "201": { description: 存好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveItem" } } } }
         "404": { description: file_not_found（附件看不到） }
@@ -2499,6 +2502,7 @@ paths:
                     descendants: { type: integer }
                     deletedAt: { type: string, format: date-time }
                     expiresAt: { type: string, format: date-time }
+                    channel: { oneOf: [{ $ref: "#/components/schemas/DriveChannelRef" }, { type: "null" }], description: 在频道文件库里删的 }
     delete:
       tags: [drive]
       summary: 清空回收站（永久删除，找不回来）
@@ -2522,6 +2526,110 @@ paths:
       responses:
         "204": { description: 删了 }
         "404": { description: drive_item_not_found }
+
+  /api/drive/channels/{channelId}/items:
+    parameters: [{ name: channelId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: |
+        频道文件库（ADR-0028）的最上层。频道成员 role 是 editor，团队负责人（也在频道里）是 owner。里面的文件夹用 /api/drive/items?folder= 打开。
+        话题没有自己的文件库
+      responses:
+        "200": { description: 文件库, content: { application/json: { schema: { $ref: "#/components/schemas/DriveFolder" } } } }
+        "403": { description: not_channel_member（在团队里但不在这个频道） }
+        "404": { description: 不是频道、不在团队里 }
+
+  /api/drive/teams:
+    get:
+      tags: [drive]
+      summary: 「文件」页左栏的「团队文件」：我在的团队，每个团队列出我在的频道（各有几项，不算回收站里的）和团队空间
+      responses:
+        "200":
+          description: 团队
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, channels, usage]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                    channels:
+                      type: array
+                      items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: [string, "null"] }, count: { type: integer } } }
+                    usage: { $ref: "#/components/schemas/DriveUsage" }
+
+  /api/drive/recent:
+    get:
+      tags: [drive]
+      summary: 「最近打开」：我最近在页面里打开看过的 8 项（现在还看得到的）
+      responses:
+        "200": { description: 新打开的在前, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DriveLocated" } } } } }
+
+  /api/drive/search:
+    get:
+      tags: [drive]
+      summary: 按名字找网盘、共享给我、频道文件库里我能打开的项（不看文件内容，不含回收站）。名字开头对上的排前面
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200": { description: 找到的, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DriveLocated" } } } } }
+
+  /api/drive/items/{id}/opened:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [drive]
+      summary: 我在页面里打开了这个文件：记进「最近打开」
+      responses:
+        "204": { description: 记下了 }
+        "404": { description: drive_item_not_found }
+
+  /api/drive/items/{id}/preview:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: |
+        在页面里看用的 PDF。PDF 原样给；Word、Excel、PPT（doc docx odt rtf xls xlsx ods csv ppt pptx odp）由服务器转成 PDF（Gotenberg），
+        转好的存起来下次直接用。原文件超过 50 MB 不转
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        "404": { description: drive_item_not_found }
+        "413": { description: drive_preview_too_large }
+        "415": { description: drive_no_preview（不是 PDF 或 Office 文件） }
+        "422": { description: preview_failed（转不了：损坏、加了密码） }
+        "503": { description: preview_unavailable（转换服务连不上） }
+
+  /api/drive/zip:
+    get:
+      tags: [drive]
+      summary: 选中的几项打包成 zip 下载（文件夹连里面的一起），最多 500 项、2 GB、一万个文件。名字重了自动加「 (n)」
+      parameters:
+        - { name: ids, in: query, required: true, style: form, explode: true, schema: { type: array, items: { type: string, format: uuid } } }
+      responses:
+        "200": { description: zip, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "400": { description: validation_failed（没选或超过 500 项） }
+        "404": { description: drive_item_not_found }
+        "413": { description: drive_zip_too_large }
+
+  /api/admin/drive-team-quotas/{teamId}:
+    parameters: [{ name: teamId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [admin]
+      summary: 公司管理员看一个团队的空间（所有频道文件库一起，默认 20 GB，不算个人空间）
+      responses:
+        "200": { description: 空间, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
+        "404": { description: 别家公司的团队 }
+    put:
+      tags: [admin]
+      summary: 调团队空间（bytes 为 null 改回默认）
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { bytes: { type: [integer, "null"], format: int64 } } } } }
+      responses:
+        "200": { description: 改好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
 
   /api/admin/drive-quotas/{userId}:
     parameters: [{ name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -4329,7 +4437,9 @@ components:
         image: { type: boolean }
         thumbnail: { type: boolean }
         childCount: { type: integer, description: 文件夹里有几项 }
-        ownerId: { type: string, format: uuid }
+        ownerId: { type: [string, "null"], format: uuid, description: 频道文件库里的为 null }
+        channelId: { type: [string, "null"], format: uuid, description: 在哪个频道文件库里（ADR-0028） }
+        preview: { type: boolean, description: 能在页面里看（图片、视频、PDF、Office 文件） }
         createdBy: { type: [string, "null"], format: uuid }
         updatedBy: { type: [string, "null"], format: uuid }
         createdAt: { type: string, format: date-time }
@@ -4348,11 +4458,13 @@ components:
 
     DriveFolder:
       type: object
-      required: [ownerId, role, path, shares, sharedAbove, items]
+      required: [role, path, shares, sharedAbove, items]
       properties:
-        id: { type: [string, "null"], format: uuid, description: 我的最上层为 null }
+        id: { type: [string, "null"], format: uuid, description: 我的（或频道文件库的）最上层为 null }
         name: { type: [string, "null"] }
-        ownerId: { type: string, format: uuid }
+        ownerId: { type: [string, "null"], format: uuid }
+        channel: { oneOf: [{ $ref: "#/components/schemas/DriveChannelRef" }, { type: "null" }], description: 频道文件库里的才有 }
+        people: { type: [object, "null"], additionalProperties: { type: string }, description: 频道文件库里谁传的（用户 id → 名字） }
         role: { type: string, enum: [owner, editor, viewer] }
         path:
           type: array
@@ -4361,6 +4473,30 @@ components:
         shares: { type: array, items: { $ref: "#/components/schemas/DriveShare" } }
         sharedAbove: { type: boolean, description: 上面的文件夹分享过 }
         items: { type: array, items: { $ref: "#/components/schemas/DriveItem" } }
+
+    DriveChannelRef:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, "null"] }
+        teamId: { type: [string, "null"], format: uuid }
+        teamName: { type: [string, "null"] }
+
+    DriveLocated:
+      type: object
+      required: [item, place]
+      properties:
+        item: { $ref: "#/components/schemas/DriveItem" }
+        place:
+          type: object
+          required: [kind, path]
+          properties:
+            kind: { type: string, enum: [mine, shared, channel] }
+            path: { type: array, description: 上面的文件夹（我能看到的）, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
+            channel: { oneOf: [{ $ref: "#/components/schemas/DriveChannelRef" }, { type: "null" }] }
+            ownerName: { type: [string, "null"], description: shared 时是谁的 }
+        openedAt: { type: [string, "null"], format: date-time, description: 「最近打开」里才有 }
 
     DriveUsage:
       type: object

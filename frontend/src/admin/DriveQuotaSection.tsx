@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDriveQuota, useSetDriveQuota } from '../api/drive'
+import { useDriveQuota, useSetDriveQuota, useSetTeamDriveQuota, useTeamDriveQuota, type DriveUsage } from '../api/drive'
 import { formatSize } from '../api/files'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -10,9 +10,23 @@ const GB = 1024 ** 3
 
 /** 员工面板里的「网盘空间」：看他用了多少，单独调他的空间（GB），或者改回默认 */
 export function DriveQuotaSection({ userId }: { userId: string }) {
+  const { t } = useTranslation()
+  return <QuotaForm id="ep-drive" title={t('drive.quota')} usage={useDriveQuota(userId)} save={useSetDriveQuota(userId)} />
+}
+
+/** 管理团队页里的「团队空间」：这个团队所有频道文件库一起用多少（默认 20 GB，不算个人空间） */
+export function TeamDriveQuotaSection({ teamId }: { teamId: string }) {
+  const { t } = useTranslation()
+  return <QuotaForm id="team-drive" title={t('drive.teamSpace')} usage={useTeamDriveQuota(teamId)} save={useSetTeamDriveQuota(teamId)} />
+}
+
+function QuotaForm({ id, title, usage, save }: {
+  id: string
+  title: string
+  usage: { data?: DriveUsage; error: unknown }
+  save: { mutate: (bytes: number | null, o?: { onSuccess?: () => void }) => void; isPending: boolean; error: unknown }
+}) {
   const { t, i18n } = useTranslation()
-  const usage = useDriveQuota(userId)
-  const save = useSetDriveQuota(userId)
   const [typed, setTyped] = useState<string | null>(null)
   const current = usage.data ? String(Math.round((usage.data.quota / GB) * 10) / 10) : ''
   const value = typed ?? current
@@ -23,8 +37,8 @@ export function DriveQuotaSection({ userId }: { userId: string }) {
     if (valid) save.mutate(Math.round(gb * GB), { onSuccess: () => setTyped(null) })
   }
   return (
-    <section className="employee-section" aria-labelledby="ep-drive">
-      <h3 id="ep-drive">{t('drive.quota')}</h3>
+    <section className="employee-section" aria-labelledby={id}>
+      <h3 id={id}>{title}</h3>
       {usage.data && (
         <p className="field-hint">
           {t('drive.quotaUsed', { used: formatSize(usage.data.used, i18n.language), quota: formatSize(usage.data.quota, i18n.language) })}

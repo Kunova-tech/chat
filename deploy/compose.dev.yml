@@ -42,5 +42,11 @@ services:
     volumes: [./livekit.dev.yaml:/etc/livekit.yaml:ro]
     extra_hosts: ["host.docker.internal:host-gateway"]
 
+  # 文件预览把 Word、Excel、PPT 转成 PDF（ADR-0028），后端默认连 http://localhost:3100。不开它只是这些文件不能预览
+  docs:
+    image: gotenberg/gotenberg:8
+    command: ["gotenberg", "--api-timeout=90s", "--chromium-auto-start=false"]
+    ports: ["127.0.0.1:3100:3000"]
+
 volumes:
   pgdata:

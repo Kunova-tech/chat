@@ -10,6 +10,7 @@ import { SearchIcon } from '../ui/icons'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import '../styles/search.css'
 import { PeopleResults } from './PeopleResults'
+import { DriveResults } from './DriveResults'
 import { SearchHitContent } from './SearchHitContent'
 import { searchHitPath } from './searchHitPath'
 
@@ -90,6 +91,7 @@ export function SearchPage() {
       )}
 
       {q && <PeopleResults q={q} />}
+      {q && <DriveResults q={q} />}
       {q && <h2 className="search-group-title">{t('search.messages')}</h2>}
       {results.error ? <ErrorNotice error={results.error} /> : null}
       {q && results.isPending && <p className="search-status">{t('common.loading')}</p>}

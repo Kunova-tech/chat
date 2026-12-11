@@ -27,12 +27,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-/** 个人网盘的接口（ADR-0027），都在 /api/drive 下；管理员调空间在 /api/admin/drive-quotas。 */
+/**
+ * 个人网盘（ADR-0027）和频道文件库（ADR-0028）的接口，都在 /api/drive 下；
+ * 管理员调空间在 /api/admin/drive-quotas（个人）和 /api/admin/drive-team-quotas（团队）。
+ */
 @RestController
 class DriveController {
 
-    record NewFolder(UUID parentId, String name) {
+    record NewFolder(UUID parentId, UUID channelId, String name) {
     }
 
     record Rename(String name) {
@@ -47,16 +51,18 @@ class DriveController {
     record ToChat(UUID conversationId) {
     }
 
-    record Save(UUID attachmentId, UUID parentId) {
+    record Save(UUID attachmentId, UUID parentId, UUID channelId) {
     }
 
     record Quota(Long bytes) {
     }
 
     private final DriveService drive;
+    private final DriveDownloads downloads;
 
-    DriveController(DriveService drive) {
+    DriveController(DriveService drive, DriveDownloads downloads) {
         this.drive = drive;
+        this.downloads = downloads;
     }
 
     /** 打开文件夹；不带 folder 是我的最上层 */
@@ -64,6 +70,66 @@ class DriveController {
     DriveService.FolderView folder(@AuthenticationPrincipal CurrentUser user,
                                    @RequestParam(required = false) UUID folder) {
         return drive.folder(user.id(), folder);
+    }
+
+    /** 频道文件库的最上层 */
+    @GetMapping("/api/drive/channels/{channelId}/items")
+    DriveService.FolderView channel(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID channelId) {
+        return drive.channelFolder(user.id(), channelId);
+    }
+
+    /** 我在的团队和频道（「文件」页左栏的「团队文件」） */
+    @GetMapping("/api/drive/teams")
+    List<DriveService.TeamLibrary> teams(@AuthenticationPrincipal CurrentUser user) {
+        return drive.teamLibraries(user.id());
+    }
+
+    @GetMapping("/api/drive/recent")
+    List<DriveService.Located> recent(@AuthenticationPrincipal CurrentUser user) {
+        return drive.recent(user.id(), 8);
+    }
+
+    /** 按名字找我能打开的网盘、频道文件库、分享给我的文件 */
+    @GetMapping("/api/drive/search")
+    List<DriveService.Located> search(@AuthenticationPrincipal CurrentUser user, @RequestParam String q,
+                                      @RequestParam(required = false) Integer limit) {
+        return drive.search(user.id(), q, limit == null ? 20 : Math.clamp(limit, 1, 50));
+    }
+
+    /** 打开（预览）了一个文件，记进「最近打开」 */
+    @PostMapping("/api/drive/items/{id}/opened")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void opened(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
+        drive.opened(user.id(), id);
+    }
+
+    /** 预览用的 PDF（PDF 原文件，或者 Word、Excel、PPT 转成的）。页面里用 pdf.js 取来画，所以按下载给 */
+    @GetMapping("/api/drive/items/{id}/preview")
+    ResponseEntity<Resource> preview(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) throws IOException {
+        var file = downloads.preview(id, user.id());
+        var name = file.row().name().replaceAll("\\.[^.]*$", "") + ".pdf";
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox; default-src 'none'")
+            .cacheControl(CacheControl.noCache().cachePrivate())
+            .body(new InputStreamResource(drive.open(file.key())));
+    }
+
+    /** 选中的文件和文件夹打成一个 zip 下载（边打边下，最多 2 GB） */
+    @GetMapping("/api/drive/zip")
+    ResponseEntity<StreamingResponseBody> zip(@AuthenticationPrincipal CurrentUser user,
+                                              @RequestParam List<UUID> ids) {
+        var plan = downloads.planZip(user.id(), ids);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("application/zip"))
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(plan.fileName(), StandardCharsets.UTF_8).build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .cacheControl(CacheControl.noStore())
+            .body(out -> downloads.writeZip(plan, out));
     }
 
     @GetMapping("/api/drive/shared")
@@ -79,7 +145,7 @@ class DriveController {
     @PostMapping("/api/drive/folders")
     @ResponseStatus(HttpStatus.CREATED)
     DriveService.ItemView createFolder(@AuthenticationPrincipal CurrentUser user, @RequestBody NewFolder body) {
-        return drive.createFolder(user.id(), body.parentId(), body.name());
+        return drive.createFolder(user.id(), body.parentId(), body.channelId(), body.name());
     }
 
     /** 上传一个文件；path 是上传整个文件夹时的相对路径（含文件名），里面的文件夹没有就建 */
@@ -87,15 +153,16 @@ class DriveController {
     @ResponseStatus(HttpStatus.CREATED)
     DriveService.ItemView upload(@AuthenticationPrincipal CurrentUser user, @RequestParam("file") MultipartFile file,
                                  @RequestParam(required = false) UUID parentId,
+                                 @RequestParam(required = false) UUID channelId,
                                  @RequestParam(required = false) String path) {
-        return drive.upload(user.id(), parentId, path, file);
+        return drive.upload(user.id(), parentId, channelId, path, file);
     }
 
     /** 聊天里的附件存一份到网盘 */
     @PostMapping("/api/drive/saved")
     @ResponseStatus(HttpStatus.CREATED)
     DriveService.ItemView save(@AuthenticationPrincipal CurrentUser user, @RequestBody Save body) {
-        return drive.saveAttachment(user.id(), body.attachmentId(), body.parentId());
+        return drive.saveAttachment(user.id(), body.attachmentId(), body.parentId(), body.channelId());
     }
 
     @PutMapping("/api/drive/items/{id}/name")
@@ -185,6 +252,18 @@ class DriveController {
     DriveService.Usage setQuota(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID userId,
                                 @RequestBody Quota body) {
         return drive.setQuota(user.id(), userId, body.bytes());
+    }
+
+    @GetMapping("/api/admin/drive-team-quotas/{teamId}")
+    DriveService.Usage teamQuota(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId) {
+        return drive.teamQuotaFor(user.id(), teamId);
+    }
+
+    /** bytes 为 null 是改回默认 */
+    @PutMapping("/api/admin/drive-team-quotas/{teamId}")
+    DriveService.Usage setTeamQuota(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,
+                                    @RequestBody Quota body) {
+        return drive.setTeamQuota(user.id(), teamId, body.bytes());
     }
 
     /** 和聊天附件的下载一样：图片、视频在页面里直接显示，别的一律当附件下载；不让浏览器猜类型 */

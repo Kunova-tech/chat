@@ -1,5 +1,7 @@
 package app.chat.file.internal;
 
+import app.chat.conversation.ChannelEvents.ChannelDeleted;
+import app.chat.conversation.ConversationAccess;
 import app.chat.file.DriveEvents;
 import app.chat.file.DriveLookup;
 import app.chat.file.FileTooLargeException;
@@ -10,6 +12,7 @@ import app.chat.identity.UserDirectory;
 import app.chat.identity.UserEvents.CompanyDeleting;
 import app.chat.shared.ratelimit.RateLimiter;
 import app.chat.shared.web.ApiException;
+import app.chat.team.TeamEvents.TeamDeleted;
 import app.chat.team.TeamMembership;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,6 +48,9 @@ import org.springframework.web.multipart.MultipartFile;
  * 分享文件夹等于里面的都分享了。权限：主人什么都能做；「可以编辑」能往里传、新建文件夹、改名、删（进主人的回收站）；
  * 「可以查看」只能看和下载。只有主人能分享、移动、恢复、永久删除。
  * 看不到的一律 404（不让人猜 id），看得到但权限不够 403（ADR-0010）。日志只记 id 和大小，不记文件名（ADR-0011）。
+ *
+ * <p>频道文件库（ADR-0028）放在同一张表里，channel_id 是频道、没有主人：频道成员都能看、传、改、在库里移动，
+ * 删别人传的要团队负责人；空间算团队的；不能分享出去（要给别人就发到聊天）。删掉的进删的人的回收站。
  */
 @Service
 class DriveService implements DriveLookup {
@@ -72,18 +78,52 @@ class DriveService implements DriveLookup {
     record ShareView(String type, UUID id, String name, String role, String avatarUrl) {
     }
 
-    record ItemView(UUID id, String name, boolean folder, UUID parentId, String mimeType, long size, Integer width,
-                    Integer height, boolean image, boolean thumbnail, int childCount, UUID ownerId, UUID createdBy,
-                    UUID updatedBy, Instant createdAt, Instant updatedAt, List<ShareView> shares) {
+    /** 一项所在的空间：个人网盘（ownerId）或频道文件库（channelId） */
+    record Space(UUID ownerId, UUID channelId) {
+        UUID id() {
+            return ownerId != null ? ownerId : channelId;
+        }
+
+        static Space of(ItemRow row) {
+            return new Space(row.ownerId(), row.channelId());
+        }
     }
 
-    /** 打开的文件夹：path 从我能看到的最上层到它自己（我的最上层是空的）；role 是我对它的权限 */
+    /** 频道文件库属于哪个频道、哪个团队 */
+    record ChannelRef(UUID id, String name, UUID teamId, String teamName) {
+    }
+
+    record ItemView(UUID id, String name, boolean folder, UUID parentId, String mimeType, long size, Integer width,
+                    Integer height, boolean image, boolean thumbnail, int childCount, UUID ownerId, UUID createdBy,
+                    UUID updatedBy, Instant createdAt, Instant updatedAt, List<ShareView> shares, UUID channelId,
+                    boolean preview) {
+    }
+
+    /**
+     * 打开的文件夹：path 从我能看到的最上层到它自己（我的最上层是空的）；role 是我对它的权限。
+     * 频道文件库里的带 channel（频道库的 role：成员 editor，团队负责人 owner）
+     */
+    /** people：频道文件库里谁传的（id → 名字），个人网盘的为空 */
     record FolderView(UUID id, String name, UUID ownerId, String role, List<Named> path, List<ShareView> shares,
-                      boolean sharedAbove, List<ItemView> items) {
+                      boolean sharedAbove, List<ItemView> items, ChannelRef channel, Map<UUID, String> people) {
+    }
+
+    /** 一项在哪：mine 我的网盘、shared 别人分享给我的（ownerName 是谁的）、channel 频道文件库。path 是上面的文件夹（我能看到的） */
+    record Place(String kind, List<Named> path, ChannelRef channel, String ownerName) {
+    }
+
+    record Located(ItemView item, Place place, Instant openedAt) {
+    }
+
+    /** 「文件」页左栏的一个团队：我在的频道（各有几项）和团队空间 */
+    record TeamLibrary(UUID id, String name, List<ChannelLibrary> channels, Usage usage) {
+    }
+
+    record ChannelLibrary(UUID id, String name, int count) {
     }
 
     record TrashView(ItemView item, String location, List<Named> path, long bytes, int descendants, Instant deletedAt,
-                     Instant expiresAt) {
+                     Instant expiresAt, ChannelRef channel) {
     }
 
     record SharedView(ItemView item, String role, UUID sharedBy, String sharedByName, Instant sharedAt) {
@@ -102,20 +142,25 @@ class DriveService implements DriveLookup {
     private final AttachmentService attachments;
     private final UserDirectory directory;
     private final TeamMembership teams;
+    private final ConversationAccess conversations;
     private final RateLimiter limiter;
     private final ApplicationEventPublisher events;
     private final long defaultQuota;
+    private final long defaultTeamQuota;
 
     DriveService(DriveRepository drive, AttachmentService attachments, UserDirectory directory, TeamMembership teams,
-                 RateLimiter limiter, ApplicationEventPublisher events,
-                 @Value("${chat.drive.default-quota:5GB}") DataSize defaultQuota) {
+                 ConversationAccess conversations, RateLimiter limiter, ApplicationEventPublisher events,
+                 @Value("${chat.drive.default-quota:5GB}") DataSize defaultQuota,
+                 @Value("${chat.drive.default-team-quota:20GB}") DataSize defaultTeamQuota) {
         this.drive = drive;
         this.attachments = attachments;
         this.directory = directory;
         this.teams = teams;
+        this.conversations = conversations;
         this.limiter = limiter;
         this.events = events;
         this.defaultQuota = defaultQuota.toBytes();
+        this.defaultTeamQuota = defaultTeamQuota.toBytes();
     }
 
     // ---- 看 ----
@@ -126,13 +171,18 @@ class DriveService implements DriveLookup {
         if (folderId == null) {
             var items = drive.children(userId, null);
             return new FolderView(null, null, userId, Role.OWNER.json(), List.of(), List.of(), false,
-                views(userId, true, items));
+                views(userId, true, items), null, null);
         }
         var row = visibleRow(folderId, userId);
         if (!row.folder()) {
             throw notFound();
         }
         var role = roleOf(folderId, userId);
+        if (row.channelId() != null) {
+            var items = views(userId, false, drive.children(row.channelId(), folderId));
+            return new FolderView(row.id(), row.name(), null, role.json(), drive.path(folderId), List.of(), false,
+                items, channelRef(row.channelId()), uploaders(items));
+        }
         boolean owner = role == Role.OWNER;
         var path = drive.path(folderId);
         if (!owner) {
@@ -147,7 +197,56 @@ class DriveService implements DriveLookup {
         boolean sharedAbove = owner && !drive.shares(path.stream().map(Named::id)
             .filter(id -> !id.equals(folderId)).toList()).isEmpty();
         return new FolderView(row.id(), row.name(), row.ownerId(), role.json(), path, shares, sharedAbove,
-            views(userId, owner, drive.children(row.ownerId(), folderId)));
+            views(userId, owner, drive.children(row.ownerId(), folderId)), null, null);
+    }
+
+    /** 频道文件库的最上层。不是频道成员：在团队里 403，不在 404 */
+    @Transactional(readOnly = true)
+    FolderView channelFolder(UUID userId, UUID channelId) {
+        var role = channelAccess(channelId, userId);
+        var items = views(userId, false, drive.children(channelId, null));
+        return new FolderView(null, null, null, role.json(), List.of(), List.of(), false, items,
+            channelRef(channelId), uploaders(items));
+    }
+
+    /** 频道文件库里的东西是谁传的：id → 名字（离开公司的人不在里面，界面写「已不在」） */
+    private Map<UUID, String> uploaders(List<ItemView> items) {
+        var ids = items.stream().map(ItemView::createdBy).filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var names = new java.util.HashMap<UUID, String>();
+        directory.findAll(ids).forEach((id, u) -> names.put(id, u.displayName()));
+        return names;
+    }
+
+    /** 我在的团队，每个团队列出我在的频道（各有几项）和团队空间 */
+    @Transactional(readOnly = true)
+    List<TeamLibrary> teamLibraries(UUID userId) {
+        var all = conversations.briefs(conversations.conversationIdsOf(userId)).values().stream()
+            .filter(b -> "channel".equals(b.type()) && b.teamId() != null).toList();
+        // 话题没有自己的文件库
+        var topics = drive.topicsAmong(all.stream().map(ConversationAccess.ConversationBrief::id).toList());
+        var briefs = all.stream().filter(b -> !topics.contains(b.id())).toList();
+        var counts = drive.channelCounts(briefs.stream().map(ConversationAccess.ConversationBrief::id).toList());
+        var byTeam = new LinkedHashMap<UUID, List<ChannelLibrary>>();
+        for (var b : briefs) {
+            byTeam.computeIfAbsent(b.teamId(), k -> new ArrayList<>())
+                .add(new ChannelLibrary(b.id(), b.name(), counts.getOrDefault(b.id(), 0)));
+        }
+        var names = byTeam.isEmpty() ? Map.<UUID, String>of() : teams.names(byTeam.keySet());
+        var result = new ArrayList<TeamLibrary>();
+        for (var e : byTeam.entrySet()) {
+            var name = names.get(e.getKey());
+            if (name == null) {
+                continue;
+            }
+            var channels = new ArrayList<>(e.getValue());
+            channels.sort(java.util.Comparator.comparing(c -> c.name() == null ? "" : c.name().toLowerCase(java.util.Locale.ROOT)));
+            result.add(new TeamLibrary(e.getKey(), name, channels, teamUsage(e.getKey())));
+        }
+        result.sort(java.util.Comparator.comparing(t -> t.name().toLowerCase(java.util.Locale.ROOT)));
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -175,8 +274,9 @@ class DriveService implements DriveLookup {
         for (var t : drive.trash(userId)) {
             var path = t.originalParentId() == null ? List.<Named>of() : drive.path(t.originalParentId());
             var location = path.isEmpty() ? null : String.join(" › ", path.stream().map(Named::name).toList());
+            var channel = t.item().channelId() == null ? null : channelRef(t.item().channelId());
             result.add(new TrashView(view(t.item(), 0, List.of()), location, path, t.bytes(), t.descendants(),
-                t.item().deletedAt(), t.item().deletedAt().plus(TRASH_KEEP)));
+                t.item().deletedAt(), t.item().deletedAt().plus(TRASH_KEEP), channel));
         }
         return result;
     }
@@ -215,14 +315,14 @@ class DriveService implements DriveLookup {
     // ---- 改 ----
 
     @Transactional
-    ItemView createFolder(UUID userId, UUID parentId, String name) {
-        var owner = writableFolderOwner(parentId, userId);
+    ItemView createFolder(UUID userId, UUID parentId, UUID channelId, String name) {
+        var space = writableSpace(parentId, channelId, userId);
         var clean = folderName(name);
-        if (drive.nameTaken(owner, parentId, clean, null)) {
+        if (drive.nameTaken(space.id(), parentId, clean, null)) {
             throw nameTaken();
         }
         checkDepth(parentId, 1);
-        var row = newFolder(owner, parentId, clean, userId);
+        var row = newFolder(space, parentId, clean, userId);
         return view(row, 0, List.of());
     }
 
@@ -231,8 +331,8 @@ class DriveService implements DriveLookup {
      * 里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间不够 409 drive_full
      */
     @Transactional
-    ItemView upload(UUID userId, UUID parentId, String path, MultipartFile file) {
-        var owner = writableFolderOwner(parentId, userId);
+    ItemView upload(UUID userId, UUID parentId, UUID channelId, String path, MultipartFile file) {
+        var owner = writableSpace(parentId, channelId, userId);
         long wait = limiter.acquire("drive-upload:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
@@ -258,9 +358,10 @@ class DriveService implements DriveLookup {
             for (var segment : folders) {
                 parent = ensureFolder(owner, parent, segment, userId);
             }
-            var row = new ItemRow(UUID.randomUUID(), owner, parent, false, uniqueName(owner, parent, stored.name()),
-                stored.key(), stored.thumbKey(), stored.mimeType(), stored.size(), stored.width(), stored.height(),
-                userId, userId, Instant.now(), Instant.now(), null);
+            var row = new ItemRow(UUID.randomUUID(), owner.ownerId(), parent, false,
+                uniqueName(owner.id(), parent, stored.name()), stored.key(), stored.thumbKey(), stored.mimeType(),
+                stored.size(), stored.width(), stored.height(), userId, userId, Instant.now(), Instant.now(), null,
+                owner.channelId(), null);
             drive.insert(row);
             log.info("drive.uploaded id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());
@@ -270,19 +371,20 @@ class DriveService implements DriveLookup {
         }
     }
 
-    /** 聊天里的一个附件存一份到我的网盘（parentId 为空放最上层） */
+    /** 聊天里的一个附件存一份到我的网盘，或者某个频道的文件库（parentId 为空放最上层） */
     @Transactional
-    ItemView saveAttachment(UUID userId, UUID attachmentId, UUID parentId) {
+    ItemView saveAttachment(UUID userId, UUID attachmentId, UUID parentId, UUID channelId) {
         var source = attachments.readable(attachmentId, userId);
-        var owner = writableFolderOwner(parentId, userId);
+        var owner = writableSpace(parentId, channelId, userId);
         checkRoom(owner, source.size());
         var created = new ArrayList<String>();
         try {
             var key = attachments.copyFile(source.objectKey(), created);
             var thumbKey = source.thumbKey() == null ? null : attachments.copyFile(source.thumbKey(), created);
-            var row = new ItemRow(UUID.randomUUID(), owner, parentId, false,
-                uniqueName(owner, parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
-                source.width(), source.height(), userId, userId, Instant.now(), Instant.now(), null);
+            var row = new ItemRow(UUID.randomUUID(), owner.ownerId(), parentId, false,
+                uniqueName(owner.id(), parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
+                source.width(), source.height(), userId, userId, Instant.now(), Instant.now(), null, owner.channelId(),
+                null);
             drive.insert(row);
             log.info("drive.saved_attachment id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());
@@ -310,21 +412,24 @@ class DriveService implements DriveLookup {
         var row = visibleRow(itemId, userId);
         requireRole(itemId, userId, Role.EDITOR);
         var clean = row.folder() ? folderName(name) : fileName(name);
-        if (drive.nameTaken(row.ownerId(), row.parentId(), clean, row.id())) {
+        if (drive.nameTaken(row.space(), row.parentId(), clean, row.id())) {
             throw nameTaken();
         }
         drive.rename(itemId, clean, userId);
         return view(drive.find(itemId).orElseThrow(), 0, List.of());
     }
 
-    /** 移动到我自己的另一个文件夹（parentId 为空是最上层）。只有主人能移动 */
+    /**
+     * 移动到同一个空间里的另一个文件夹（parentId 为空是这个空间的最上层）。个人网盘只有主人能移动；
+     * 频道文件库里频道成员都能移动，但不能移出这个频道的库
+     */
     @Transactional
     ItemView move(UUID userId, UUID itemId, UUID parentId) {
         var row = visibleRow(itemId, userId);
-        requireRole(itemId, userId, Role.OWNER);
+        requireRole(itemId, userId, row.channelId() != null ? Role.EDITOR : Role.OWNER);
         if (parentId != null) {
             var target = visibleRow(parentId, userId);
-            if (!target.folder() || !target.ownerId().equals(userId)) {
+            if (!target.folder() || !target.space().equals(row.space())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "drive_bad_target", "Move into one of your own folders");
             }
             if (drive.isWithin(parentId, itemId)) {
@@ -334,26 +439,30 @@ class DriveService implements DriveLookup {
         if (java.util.Objects.equals(row.parentId(), parentId)) {
             return view(row, 0, List.of());
         }
-        if (drive.nameTaken(userId, parentId, row.name(), row.id())) {
+        if (drive.nameTaken(row.space(), parentId, row.name(), row.id())) {
             throw nameTaken();
         }
         drive.move(itemId, parentId, row.name(), userId);
         return view(drive.find(itemId).orElseThrow(), 0, List.of());
     }
 
-    /** 删掉：进主人的回收站（编辑者删的也进主人的） */
+    /** 删掉：个人网盘的进主人的回收站（编辑者删的也进主人的）；频道文件库的进删的人的，删别人传的要团队负责人 */
     @Transactional
     void delete(UUID userId, UUID itemId) {
-        visibleRow(itemId, userId);
+        var row = visibleRow(itemId, userId);
         requireRole(itemId, userId, Role.EDITOR);
-        drive.moveToTrash(itemId);
+        if (row.channelId() != null && !userId.equals(row.createdBy())
+            && roleOf(itemId, userId) != Role.OWNER) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "drive_forbidden", "Only team owners can delete files others added");
+        }
+        drive.moveToTrash(itemId, userId);
         log.info("drive.trashed id={}", itemId);
     }
 
     @Transactional
     ItemView restore(UUID userId, UUID itemId) {
         var row = trashedRow(itemId, userId);
-        // 原来的文件夹不在了（或者也在回收站里）就放回最上层
+        // 原来的文件夹不在了（或者也在回收站里）就放回这个空间的最上层
         UUID parent = row.parentId();
         if (parent != null) {
             var access = drive.access(parent, userId).orElse(null);
@@ -361,7 +470,7 @@ class DriveService implements DriveLookup {
                 parent = null;
             }
         }
-        drive.restore(itemId, parent, uniqueName(userId, parent, row.name()));
+        drive.restore(itemId, parent, uniqueName(row.space(), parent, row.name()));
         log.info("drive.restored id={}", itemId);
         return view(drive.find(itemId).orElseThrow(), 0, List.of());
     }
@@ -396,6 +505,19 @@ class DriveService implements DriveLookup {
         attachments.deleteAfterCommit(drive.keysForOwners(event.userIds()));
     }
 
+    /** 删频道前（同一个事务里）记下它文件库里的文件；行跟着频道级联删掉 */
+    @EventListener
+    void on(ChannelDeleted event) {
+        attachments.deleteAfterCommit(drive.keysForChannels(":id", event.conversationId()));
+    }
+
+    /** 删团队前记下所有频道文件库里的文件（删公司时各团队也会先发这个） */
+    @EventListener
+    void on(TeamDeleted event) {
+        attachments.deleteAfterCommit(drive.keysForChannels("SELECT id FROM conversations WHERE team_id = :id",
+            event.teamId()));
+    }
+
     // ---- 分享 ----
 
     @Transactional(readOnly = true)
@@ -411,8 +533,12 @@ class DriveService implements DriveLookup {
      */
     @Transactional
     List<ShareView> share(UUID userId, UUID itemId, List<ShareEntry> entries, boolean notify) {
-        visibleRow(itemId, userId);
+        var row = visibleRow(itemId, userId);
         requireRole(itemId, userId, Role.OWNER);
+        if (row.channelId() != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "drive_channel_no_share",
+                "Files in a channel can't be shared; send them to a chat instead");
+        }
         if (entries.size() > MAX_SHARES) {
             throw ApiException.invalidField("entries", "too_many", "At most " + MAX_SHARES + " people or groups");
         }
@@ -506,6 +632,79 @@ class DriveService implements DriveLookup {
         return usage(userId);
     }
 
+    /** 团队空间：管理员看、调（只能是自己公司的团队）。bytes 为空是改回默认 */
+    @Transactional
+    Usage setTeamQuota(UUID adminId, UUID teamId, Long bytes) {
+        requireAdminOfTeam(adminId, teamId);
+        if (bytes != null && bytes < 0) {
+            throw ApiException.invalidField("bytes", "negative", "Quota can't be negative");
+        }
+        drive.setTeamQuota(teamId, bytes);
+        log.info("drive.team_quota_set team={} bytes={}", teamId, bytes);
+        return teamUsage(teamId);
+    }
+
+    @Transactional(readOnly = true)
+    Usage teamQuotaFor(UUID adminId, UUID teamId) {
+        requireAdminOfTeam(adminId, teamId);
+        return teamUsage(teamId);
+    }
+
+    long defaultTeamQuota() {
+        return defaultTeamQuota;
+    }
+
+    Usage teamUsage(UUID teamId) {
+        var used = drive.teamUsage(teamId);
+        return new Usage(used[0], used[1], drive.teamQuota(teamId).orElse(defaultTeamQuota));
+    }
+
+    // ---- 最近打开、搜索 ----
+
+    /** 打开（预览）了一个文件，记下来给「最近打开」用 */
+    @Transactional
+    void opened(UUID userId, UUID itemId) {
+        var row = visibleRow(itemId, userId);
+        if (!row.folder()) {
+            drive.opened(userId, itemId);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    List<Located> recent(UUID userId, int limit) {
+        var result = new ArrayList<Located>();
+        for (var o : drive.recentOpens(userId, limit * 4)) {
+            var row = drive.find(o.itemId()).orElse(null);
+            if (row == null || roleOrNull(o.itemId(), userId) == null) {
+                continue;
+            }
+            result.add(new Located(view(row, 0, List.of()), placeOf(row, userId), o.openedAt()));
+            if (result.size() == limit) {
+                break;
+            }
+        }
+        return result;
+    }
+
+    /** 按名字找我能打开的：我的网盘、我在的频道文件库、分享给我的 */
+    @Transactional(readOnly = true)
+    List<Located> search(UUID userId, String query, int limit) {
+        var q = query == null ? "" : query.strip();
+        if (q.isEmpty() || q.length() > 100) {
+            throw ApiException.invalidField("q", "invalid", "Search for 1 to 100 characters");
+        }
+        var channels = conversations.briefs(conversations.conversationIdsOf(userId)).values().stream()
+            .filter(b -> "channel".equals(b.type())).map(ConversationAccess.ConversationBrief::id).toList();
+        var result = new ArrayList<Located>();
+        for (var row : drive.search(userId, channels, q, limit)) {
+            // 分享过来又被分享的人和我不在一家公司了之类的情况：再按权限看一次
+            if (roleOrNull(row.id(), userId) != null) {
+                result.add(new Located(view(row, 0, List.of()), placeOf(row, userId), null));
+            }
+        }
+        return result;
+    }
+
     // ---- DriveLookup ----
 
     @Override
@@ -513,8 +712,7 @@ class DriveService implements DriveLookup {
     public Map<UUID, Item> visible(UUID viewer, Collection<UUID> itemIds) {
         var result = new HashMap<UUID, Item>();
         for (var id : new LinkedHashSet<>(itemIds)) {
-            var access = drive.access(id, viewer).orElse(null);
-            if (access == null || access.hidden() || (!access.ownerId().equals(viewer) && access.role() == 0)) {
+            if (roleOrNull(id, viewer) == null) {
                 continue;
             }
             drive.find(id).ifPresent(row -> result.put(id, new Item(id, row.name(), row.folder())));
@@ -533,19 +731,31 @@ class DriveService implements DriveLookup {
         attachments.deleteAfterCommit(keys);
     }
 
-    /** 我能看到的一项（没进回收站、是我的或者分享给我了）；看不到 404 */
-    private ItemRow visibleRow(UUID itemId, UUID userId) {
-        var access = drive.access(itemId, userId).orElseThrow(DriveService::notFound);
-        if (access.hidden() || (!access.ownerId().equals(userId) && access.role() == 0)) {
+    /** 我能看到的一项（没进回收站、是我的、分享给我了、或者在我在的频道的文件库里）；看不到 404 */
+    ItemRow visibleRow(UUID itemId, UUID userId) {
+        if (roleOrNull(itemId, userId) == null) {
             throw notFound();
         }
         return drive.find(itemId).orElseThrow(DriveService::notFound);
     }
 
-    /** 我回收站里的一项（删掉的那一项本身，不是它里面的） */
+    /**
+     * 我回收站里的一项（删掉的那一项本身，不是它里面的）：我网盘里的，或者我在频道文件库里删的
+     * （团队负责人也能恢复、永久删除频道里任何人删的）
+     */
     private ItemRow trashedRow(UUID itemId, UUID userId) {
         var row = drive.find(itemId).orElseThrow(DriveService::notFound);
-        if (!row.ownerId().equals(userId) || row.deletedAt() == null) {
+        if (row.deletedAt() == null) {
+            throw notFound();
+        }
+        if (row.channelId() != null) {
+            var role = channelRole(row.channelId(), userId);
+            if (role == null || (role != Role.OWNER && !drive.deletedBy(itemId).map(userId::equals).orElse(false))) {
+                throw notFound();
+            }
+            return row;
+        }
+        if (!userId.equals(row.ownerId())) {
             throw notFound();
         }
         return row;
@@ -564,6 +774,9 @@ class DriveService implements DriveLookup {
         if (access == null || access.hidden()) {
             return null;
         }
+        if (access.channelId() != null) {
+            return channelRole(access.channelId(), userId);
+        }
         if (access.ownerId().equals(userId)) {
             return Role.OWNER;
         }
@@ -574,27 +787,95 @@ class DriveService implements DriveLookup {
         };
     }
 
+    /** 频道文件库：频道成员是 EDITOR（看、传、改、移动），团队负责人是 OWNER（还能删别人传的）；不是成员 null */
+    private Role channelRole(UUID channelId, UUID userId) {
+        if (!conversations.isMember(channelId, userId)) {
+            return null;
+        }
+        var team = conversations.teamOf(channelId).orElse(null);
+        boolean admin = team != null && teams.roleOf(team, userId).map(r -> r == app.chat.team.Role.ADMIN).orElse(false);
+        return admin ? Role.OWNER : Role.EDITOR;
+    }
+
+    /** 打开频道文件库：不是频道（或者不存在）404；在团队里但不在这个频道 403 */
+    private Role channelAccess(UUID channelId, UUID userId) {
+        if (!"channel".equals(conversations.typeOf(channelId).orElse(null)) || drive.isTopic(channelId)) {
+            throw notFound();
+        }
+        var role = channelRole(channelId, userId);
+        if (role == null) {
+            if (conversations.isTeamMember(channelId, userId)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "not_channel_member", "You are not in this channel");
+            }
+            throw notFound();
+        }
+        return role;
+    }
+
+    private ChannelRef channelRef(UUID channelId) {
+        var brief = conversations.briefs(List.of(channelId)).get(channelId);
+        if (brief == null) {
+            return new ChannelRef(channelId, null, null, null);
+        }
+        var teamName = brief.teamId() == null ? null : teams.names(List.of(brief.teamId())).get(brief.teamId());
+        return new ChannelRef(channelId, brief.name(), brief.teamId(), teamName);
+    }
+
+    /** 一项在哪（「最近打开」和搜索结果下面那一行小字用） */
+    private Place placeOf(ItemRow row, UUID userId) {
+        var path = new ArrayList<>(drive.path(row.id()));
+        path.removeLast();
+        if (row.channelId() != null) {
+            return new Place("channel", path, channelRef(row.channelId()), null);
+        }
+        if (userId.equals(row.ownerId())) {
+            return new Place("mine", path, null, null);
+        }
+        // 别人分享给我的：路径从分享给我的那一层开始
+        int start = 0;
+        while (start < path.size() && roleOrNull(path.get(start).id(), userId) == null) {
+            start++;
+        }
+        var owner = directory.find(row.ownerId()).map(app.chat.identity.UserSummary::displayName).orElse(null);
+        return new Place("shared", path.subList(start, path.size()), null, owner);
+    }
+
     private void requireRole(UUID itemId, UUID userId, Role needed) {
         if (roleOf(itemId, userId).compareTo(needed) < 0) {
             throw new ApiException(HttpStatus.FORBIDDEN, "drive_forbidden", "You can't change this");
         }
     }
 
-    /** 往这个文件夹里放东西：要能编辑；返回这棵树的主人（空间算他的）。parentId 为空是我自己的最上层 */
-    private UUID writableFolderOwner(UUID parentId, UUID userId) {
+    /**
+     * 往这个文件夹里放东西：要能编辑；返回放进哪个空间（空间算它的）。
+     * parentId 为空：channelId 也为空是我自己的最上层，有 channelId 是那个频道文件库的最上层
+     */
+    private Space writableSpace(UUID parentId, UUID channelId, UUID userId) {
         if (parentId == null) {
-            return userId;
+            if (channelId == null) {
+                return new Space(userId, null);
+            }
+            channelAccess(channelId, userId);
+            return new Space(null, channelId);
         }
         var row = visibleRow(parentId, userId);
         if (!row.folder()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "drive_bad_target", "That is not a folder");
         }
         requireRole(parentId, userId, Role.EDITOR);
-        return row.ownerId();
+        return Space.of(row);
     }
 
-    private void checkRoom(UUID ownerId, long bytes) {
-        if (drive.usage(ownerId)[0] + bytes > quotaOf(ownerId)) {
+    private void checkRoom(Space space, long bytes) {
+        if (space.channelId() != null) {
+            var team = conversations.teamOf(space.channelId()).orElse(null);
+            var usage = team == null ? null : teamUsage(team);
+            if (usage == null || usage.used() + bytes > usage.quota()) {
+                throw new ApiException(HttpStatus.CONFLICT, "drive_team_full", "Not enough space left in this team");
+            }
+            return;
+        }
+        if (drive.usage(space.ownerId())[0] + bytes > quotaOf(space.ownerId())) {
             throw new ApiException(HttpStatus.CONFLICT, "drive_full", "Not enough space left");
         }
     }
@@ -606,25 +887,25 @@ class DriveService implements DriveLookup {
         }
     }
 
-    private UUID ensureFolder(UUID owner, UUID parentId, String name, UUID by) {
-        var existing = drive.childFolder(owner, parentId, name);
+    private UUID ensureFolder(Space space, UUID parentId, String name, UUID by) {
+        var existing = drive.childFolder(space.id(), parentId, name);
         if (existing.isPresent()) {
             return existing.get().id();
         }
-        if (drive.nameTaken(owner, parentId, name, null)) {
+        if (drive.nameTaken(space.id(), parentId, name, null)) {
             // 同名的是个文件：文件夹改个名字放
-            return newFolder(owner, parentId, uniqueName(owner, parentId, name), by).id();
+            return newFolder(space, parentId, uniqueName(space.id(), parentId, name), by).id();
         }
         try {
-            return newFolder(owner, parentId, name, by).id();
+            return newFolder(space, parentId, name, by).id();
         } catch (DuplicateKeyException e) {
-            return drive.childFolder(owner, parentId, name).orElseThrow(() -> e).id();
+            return drive.childFolder(space.id(), parentId, name).orElseThrow(() -> e).id();
         }
     }
 
-    private ItemRow newFolder(UUID owner, UUID parentId, String name, UUID by) {
-        var row = new ItemRow(UUID.randomUUID(), owner, parentId, true, name, null, null, null, 0, null, null, by, by,
-            Instant.now(), Instant.now(), null);
+    private ItemRow newFolder(Space space, UUID parentId, String name, UUID by) {
+        var row = new ItemRow(UUID.randomUUID(), space.ownerId(), parentId, true, name, null, null, null, 0, null, null,
+            by, by, Instant.now(), Instant.now(), null, space.channelId(), null);
         drive.insert(row);
         return row;
     }
@@ -687,7 +968,8 @@ class DriveService implements DriveLookup {
     private static ItemView view(ItemRow row, int childCount, List<ShareView> shares) {
         return new ItemView(row.id(), row.name(), row.folder(), row.parentId(), row.mimeType(), row.size(), row.width(),
             row.height(), row.image(), row.thumbKey() != null || row.image(), childCount, row.ownerId(),
-            row.createdBy(), row.updatedBy(), row.createdAt(), row.updatedAt(), shares);
+            row.createdBy(), row.updatedBy(), row.createdAt(), row.updatedAt(), shares, row.channelId(),
+            !row.folder() && DocumentPreviews.previewable(row));
     }
 
     private List<ShareView> shareViews(UUID viewer, List<ShareRow> rows) {
@@ -733,7 +1015,16 @@ class DriveService implements DriveLookup {
         }
     }
 
-    private static ApiException notFound() {
+    private void requireAdminOfTeam(UUID adminId, UUID teamId) {
+        if (!directory.isAdmin(adminId)) {
+            throw ApiException.forbidden();
+        }
+        if (!drive.teamInCompanyOf(teamId, adminId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found");
+        }
+    }
+
+    static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "drive_item_not_found", "File or folder not found");
     }
 

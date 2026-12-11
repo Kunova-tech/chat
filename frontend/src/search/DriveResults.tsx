@@ -1,0 +1,76 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { useDriveSearch, type DriveItem } from '../api/drive'
+import { FileBadgeIcon } from '../files/parts'
+import { DrivePreview } from '../files/drive/DrivePreview'
+import { placeHref, placeText } from '../files/drive/place'
+import { FolderIcon } from '../ui/icons'
+
+/** 搜索页最多列几个文件 */
+const LIMIT = 8
+
+function Badge({ item }: { item: DriveItem }) {
+  return item.folder ? (
+    <span className="file-badge file-badge-folder" aria-hidden="true">
+      <FolderIcon />
+    </span>
+  ) : (
+    <FileBadgeIcon file={{ mimeType: item.mimeType ?? '', fileName: item.name }} />
+  )
+}
+
+/**
+ * 搜索页上「文件」那一组（ADR-0028）：网盘、共享给我、频道文件库里名字对得上的，只有我能打开的。
+ * 只按名字找，不看文件里面的字。能预览的点了直接打开看，文件夹点了进去。没有对得上的就不显示
+ */
+export function DriveResults({ q }: { q: string }) {
+  const { t } = useTranslation()
+  const found = useDriveSearch(q, LIMIT)
+  const [at, setAt] = useState<number | null>(null)
+  const list = found.data && !found.isPlaceholderData ? found.data : []
+  const previewable = list.filter((x) => !x.item.folder && x.item.preview)
+  if (list.length === 0) return null
+  return (
+    <section className="search-people search-drive" aria-labelledby="search-drive-title">
+      <h2 id="search-drive-title" className="search-group-title">
+        {t('search.files')}
+      </h2>
+      <ul className="search-results">
+        {list.map((x) => {
+          const body = (
+            <>
+              <Badge item={x.item} />
+              <span className="search-result-main">
+                <span className="search-result-sender name-clip">{x.item.name}</span>
+                <span className="search-result-meta name-clip">{placeText(x, t)}</span>
+              </span>
+            </>
+          )
+          return (
+            <li key={x.item.id}>
+              {!x.item.folder && x.item.preview ? (
+                <button type="button" className="search-result search-person" onClick={() => setAt(previewable.findIndex((p) => p.item.id === x.item.id))}>
+                  {body}
+                </button>
+              ) : (
+                <Link className="search-result search-person" to={x.item.folder ? `/files/drive/${x.item.id}` : placeHref(x)}>
+                  {body}
+                </Link>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {at !== null && at >= 0 && (
+        <DrivePreview
+          items={previewable.map((p) => p.item)}
+          index={at}
+          where={previewable[at] ? placeText(previewable[at], t) : null}
+          onIndex={setAt}
+          onClose={() => setAt(null)}
+        />
+      )}
+    </section>
+  )
+}

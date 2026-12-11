@@ -62,6 +62,19 @@ export const PlusIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+export const MinusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M5 12h14" />
+  </svg>
+)
+
+/** 打包下载（zip） */
+export const ZipIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M6 3h9l4 4v14H6zM12 6v2M12 10v2M12 14v2" />
+  </svg>
+)
+
 export const HomeIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z" />

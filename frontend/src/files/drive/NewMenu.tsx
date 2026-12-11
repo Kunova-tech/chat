@@ -12,15 +12,16 @@ import { NameDialog } from './DriveDialogs'
 import { clearFinishedUploads, enqueueUploads, fromInput, retryUpload, useUploads } from './uploads'
 
 /**
- * 新的东西放哪：正在看的文件夹（我能编辑的话），不然放我的最上层。
- * 放到最上层时如果不在「我的文件」里，传完跳过去看
+ * 新的东西放哪：正在看的文件夹（我能编辑的话）、正在看的频道文件库，不然放我的最上层。
+ * 放到我的最上层时如果不在「我的文件」里，传完跳过去看
  */
-function useTarget() {
+function useTarget(): { parentId: string | null; channelId: string | null } {
   const match = useMatch('/files/drive/:folderId')
+  const channel = useMatch('/files/channel/:channelId')
   const folderId = match?.params.folderId ?? null
-  const folder = useDriveFolder(folderId)
+  const folder = useDriveFolder(folderId, folderId !== null)
   const writable = folderId !== null && folder.data !== undefined && folder.data.role !== 'viewer'
-  return writable ? folderId : null
+  return { parentId: writable ? folderId : null, channelId: channel?.params.channelId ?? null }
 }
 
 /** 「新建或上传」：电脑上是左栏最上面的按钮，手机上是右下角的 + */
@@ -28,7 +29,9 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const navigate = useNavigate()
-  const inDrive = useMatch('/files/drive/*') !== null
+  const driveMatch = useMatch('/files/drive/*')
+  const channelMatch = useMatch('/files/channel/*')
+  const inDrive = driveMatch !== null || channelMatch !== null
   const target = useTarget()
   const { createFolder } = useDriveActions()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
@@ -39,7 +42,7 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
   const start = (list: FileList | null) => {
     const picked = fromInput(list)
     if (picked.length === 0) return
-    enqueueUploads(picked, target, () => void client.invalidateQueries({ queryKey: driveKey }))
+    enqueueUploads(picked, target.parentId, () => void client.invalidateQueries({ queryKey: driveKey }), target.channelId)
     if (!inDrive) navigate('/files/drive')
   }
 
@@ -101,7 +104,7 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
           title={t('drive.newFolder')}
           submitLabel={t('drive.create')}
           onSubmit={async (name) => {
-            const created = await createFolder.mutateAsync({ parentId: target, name })
+            const created = await createFolder.mutateAsync({ parentId: target.parentId, channelId: target.channelId, name })
             if (!inDrive) navigate(`/files/drive${created.parentId ? `/${created.parentId}` : ''}`)
           }}
           onClose={() => setNaming(false)}

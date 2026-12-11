@@ -6,6 +6,7 @@ import { SidebarHeading } from '../app/SidebarHeading'
 import { ChatIcon, DownloadIcon, FolderIcon, GalleryIcon, HomeIcon, StarIcon, TrashIcon, UploadIcon, UserIcon, UsersIcon } from '../ui/icons'
 import { SpaceBar } from './drive/DriveViews'
 import { NewMenu } from './drive/NewMenu'
+import { TeamFilesNav } from './drive/TeamFiles'
 import { WhereLabel } from './parts'
 import { useWhere } from './useWhere'
 
@@ -45,6 +46,7 @@ export function FilesSidebar() {
           {item('/files/mine', t('files.scopes.mine'), <UploadIcon />, overview?.mine)}
           {item('/files/starred', t('files.scopes.starred'), <StarIcon />, overview?.starred)}
         </ul>
+        <TeamFilesNav />
         <h3 className="files-nav-cap">{t('files.browseBy')}</h3>
         <ul className="settings-nav">
           {item('/files/people', t('files.people'), <UserIcon />)}

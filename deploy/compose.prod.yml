@@ -66,6 +66,8 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       # 后端在容器网络里直接问 livekit 房间里还有没有人（漏了 webhook 的通话靠它结束），不绕公网
       LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
+      # 文件预览时把 Word、Excel、PPT 转成 PDF 的服务（下面的 docs，ADR-0028）。它不在时只是这些文件不能预览
+      CHAT_PREVIEW_URL: ${CHAT_PREVIEW_URL:-http://docs:3000}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files
@@ -93,6 +95,14 @@ services:
       # TURN 转发媒体的端口段（livekit.yaml 的 relay_range）。TURN over TLS 的 5349 不发布，只在容器网络里给 Traefik 连
       - "50000-50019:50000-50019/udp"
     volumes: [./livekit.yaml:/etc/livekit.yaml:ro]
+
+  # 把 Word、Excel、PPT 转成 PDF 给预览用（Gotenberg，里面是 LibreOffice，ADR-0028）。只在容器网络里，不对外；
+  # app 不依赖它：它起不来时只是这些文件不能预览。内存设了上限，转很大的文件时不拖累同一台机器上的别的服务
+  docs:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=90s", "--libreoffice-restart-after=50", "--chromium-auto-start=false"]
+    mem_limit: 1536m
 
   postgres:
     image: postgres:18-alpine

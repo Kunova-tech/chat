@@ -10,10 +10,12 @@ import { WhereLabel } from './parts'
 import { DriveFolderView, SharedWithMeView, SpaceBar, TrashView } from './drive/DriveViews'
 import { NewMenu, UploadPanel } from './drive/NewMenu'
 import { RecentFiles } from './RecentFiles'
+import { ChannelLibraryRoute, RecentOpened, TeamLibraryView } from './drive/TeamFiles'
 import { useWhere } from './useWhere'
 import '../styles/files.css'
 
-export type FilesView = 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'media' | 'drive' | 'shared' | 'trash'
+export type FilesView =
+  | 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'media' | 'drive' | 'shared' | 'trash' | 'team' | 'channel'
 
 /**
  * 「文件」页（/files）：所有聊天和频道里发过的文件汇总在一处（设计稿「文件页（第一期）」）。
@@ -43,6 +45,7 @@ function FilesContent({ view }: { view: FilesView }) {
     case 'home':
       return (
         <>
+          <RecentOpened count={4} />
           <RecentFiles count={narrow ? 6 : 4} />
           <FileBrowser title={t('files.all')} filter={{ scope: 'all' }} />
         </>
@@ -64,7 +67,11 @@ function FilesContent({ view }: { view: FilesView }) {
       )
     }
     case 'drive':
-      return <DriveFolderView key={folderId ?? 'root'} />
+      return <DriveFolderView key={folderId ?? 'root'} folderId={folderId ?? null} />
+    case 'team':
+      return <TeamLibraryView />
+    case 'channel':
+      return <ChannelLibraryRoute />
     case 'shared':
       return <SharedWithMeView />
     case 'trash':

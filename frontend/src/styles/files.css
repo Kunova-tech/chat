@@ -1082,3 +1082,505 @@ h1.files-heading {
 .drive-time {
   font-size: var(--text-sm);
 }
+
+/* ---- 第三期（ADR-0028）：多选、拖到文件夹、频道文件库、团队文件、在页面里预览 ---- */
+
+.drive-table .drive-col-check { width: 44px; padding: 0 0 0 12px; }
+.drive-table .files-col-name { width: 40%; }
+
+.drive-check {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.drive-check svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.drive-table th .drive-check,
+.files-tr:hover .drive-check,
+.files-tr:focus-within .drive-check,
+.drive-check.is-on,
+.drive-check:focus-visible {
+  opacity: 1;
+}
+
+.drive-check.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.files-tr.is-picked td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.files-tr.is-drop td {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent);
+}
+
+.drive-drop-label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.files-tr[draggable='true'] {
+  cursor: grab;
+}
+
+.drive-selection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: 0 0 14px;
+  padding: 0 8px 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+
+.drive-selection-count {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.drive-selection .btn svg,
+.drive-upload-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.drive-upload-btn {
+  cursor: pointer;
+}
+
+.drive-view.is-embedded .drive-toolbar .files-heading {
+  font-size: var(--text-md, 15px);
+}
+
+.channel-files {
+  padding: 4px 0;
+}
+
+.channel-files-switch {
+  grid-template-columns: repeat(2, 1fr);
+  max-width: 300px;
+}
+
+.convo-tab-saveable {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 4px;
+}
+
+.convo-tab-saveable .convo-tab-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.files-team-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.drive-space.is-team {
+  padding: 0;
+}
+
+/* 手机上频道头部下面的「聊天 / 文件 / 置顶」 */
+.convo-segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0 12px 8px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+}
+
+.convo-segment {
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.convo-segment.is-current {
+  background: var(--sel);
+  color: var(--mist);
+}
+
+/* ---- 预览：整屏、深色底，标题栏、页面、上一个下一个 ---- */
+.drive-preview {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #080c1a;
+  color: #e6e9f2;
+  display: none;
+}
+
+.drive-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.drive-preview::backdrop {
+  background: #080c1a;
+}
+
+.drive-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 60px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+}
+
+.drive-preview-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.drive-preview-title p {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.drive-preview-title .drive-preview-where {
+  color: rgb(230 233 242 / 60%);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.drive-preview-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 7%);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.drive-preview-action:hover,
+.drive-preview-btn:hover {
+  background: rgb(255 255 255 / 14%);
+}
+
+.drive-preview-action svg,
+.drive-preview-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.drive-preview-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.drive-preview-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.drive-preview-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 10px auto 0;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: rgb(255 196 87 / 12%);
+  color: #ffd68a;
+  font-size: var(--text-xs);
+}
+
+.drive-preview-note svg {
+  width: 15px;
+  height: 15px;
+}
+
+.drive-preview-media {
+  max-width: calc(100% - 140px);
+  max-height: calc(100% - 40px);
+  object-fit: contain;
+}
+
+.drive-preview-nav {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 10%);
+  color: inherit;
+  cursor: pointer;
+}
+
+.drive-preview-nav:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+.drive-preview-nav.is-prev { left: 18px; }
+.drive-preview-nav.is-next { right: 18px; }
+
+.drive-preview-count {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+  margin: 0;
+  color: rgb(230 233 242 / 55%);
+  font-size: var(--text-xs);
+}
+
+.pdf-view {
+  display: flex;
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.pdf-thumbs {
+  flex: none;
+  width: 120px;
+  overflow-y: auto;
+  padding: 14px 0;
+  border-right: 1px solid rgb(255 255 255 / 8%);
+}
+
+.pdf-thumb {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: rgb(230 233 242 / 55%);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pdf-thumb-page {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.pdf-thumb.is-current .pdf-thumb-page {
+  border-color: var(--accent);
+}
+
+.pdf-thumb.is-current {
+  color: #fff;
+}
+
+.pdf-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 24px 32px 80px;
+}
+
+.pdf-page-wrap {
+  margin: 0 auto 16px;
+  width: fit-content;
+}
+
+.pdf-page {
+  background: #fff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+}
+
+.pdf-bar {
+  position: absolute;
+  left: calc(50% + 60px);
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 16px;
+  border-radius: 12px;
+  background: rgb(20 26 48 / 92%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+  font-size: var(--text-xs);
+}
+
+.pdf-bar-sep {
+  width: 1px;
+  height: 18px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.pdf-zoom {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pdf-zoom:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pdf-zoom svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pdf-zoom-value {
+  min-width: 38px;
+  text-align: center;
+}
+
+.pdf-status {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin: auto;
+  padding: 24px;
+  color: rgb(230 233 242 / 70%);
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .drive-preview-head {
+    padding: 0 8px;
+  }
+
+  .drive-preview-media {
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .pdf-scroll {
+    padding: 12px 12px 72px;
+  }
+
+  .pdf-bar {
+    left: 50%;
+    bottom: 76px;
+  }
+
+  .drive-preview-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    flex: none;
+    height: 64px;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid rgb(255 255 255 / 8%);
+  }
+
+  .drive-preview-tabs > button,
+  .drive-preview-tabs > a {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    text-decoration: none;
+  }
+
+  .drive-preview-tabs svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .drive-preview-swipe {
+    display: flex;
+    gap: 4px;
+  }
+
+  .drive-preview-swipe button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 8%);
+    color: inherit;
+  }
+
+  .drive-preview-swipe button:disabled {
+    opacity: 0.3;
+  }
+}

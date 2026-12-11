@@ -1,0 +1,204 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DriveFolder, DriveItem, LocatedItem, TeamLibrary } from '../../api/drive'
+import type { Me } from '../../api/types'
+import i18n from '../../i18n'
+import { stubViewport } from '../../test/media'
+import { renderAt } from '../../test/render'
+import { resetUploads } from './uploads'
+
+// 第三期（ADR-0028）：团队文件、频道文件库（上传的人、存进来的标记）、多选（打包下载、移动、删除）、最近打开、搜索里的文件
+
+const me: Me = {
+  id: 'u1',
+  email: 'ana@kunzz.example',
+  displayName: 'Ana',
+  companyName: 'Kunzz',
+  role: 'employee',
+  locale: 'zh-CN',
+  theme: 'system',
+  policyAccepted: true,
+  avatarUrl: null,
+}
+
+const now = new Date().toISOString()
+const item = (patch: Partial<DriveItem> & { id: string; name: string }): DriveItem => ({
+  folder: false,
+  parentId: null,
+  mimeType: 'application/pdf',
+  size: 1_000_000,
+  image: false,
+  thumbnail: false,
+  childCount: 0,
+  ownerId: null,
+  channelId: 'c1',
+  createdBy: 'u1',
+  createdAt: now,
+  updatedAt: now,
+  shares: [],
+  preview: true,
+  ...patch,
+})
+
+const designs = item({ id: 'd1', name: '设计稿', folder: true, mimeType: null, size: 0, childCount: 3 })
+const brief = item({ id: 'f1', name: '需求说明.docx', mimeType: 'application/msword', createdBy: 'u2' })
+const sheet = item({ id: 'f2', name: '排期.xlsx', mimeType: 'application/vnd.ms-excel' })
+const channel = { id: 'c1', name: '设计', teamId: 't1', teamName: '官网改版' }
+const library: DriveFolder = {
+  id: null,
+  name: null,
+  ownerId: null,
+  role: 'editor',
+  path: [],
+  shares: [],
+  sharedAbove: false,
+  items: [designs, brief, sheet],
+  channel,
+  people: { u1: 'Ana', u2: '林晓' },
+}
+const teams: TeamLibrary[] = [
+  { id: 't1', name: '官网改版', channels: [{ id: 'c1', name: '设计', count: 3 }], usage: { used: 1_073_741_824, trash: 0, quota: 21_474_836_480 } },
+]
+const located = (i: DriveItem): LocatedItem => ({ item: i, place: { kind: 'channel', path: [], channel }, openedAt: now })
+
+function backend() {
+  const state = { calls: [] as string[] }
+  const handler = (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const u = new URL(url, 'http://x')
+    if (method !== 'GET') state.calls.push(`${method} ${u.pathname}`)
+    if (url === '/api/me') return { status: 200, body: me }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: 'x' } }
+    if (url === '/api/teams') return { status: 200, body: [] }
+    if (url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (u.pathname === '/api/activity/unread-count') return { status: 200, body: { count: 0 } }
+    if (u.pathname === '/api/files/overview') return { status: 200, body: { received: 0, mine: 0, starred: 0, senders: [], conversations: [] } }
+    if (u.pathname.startsWith('/api/files')) return { status: 200, body: { files: [], total: 0, nextCursor: null } }
+    if (u.pathname === '/api/drive/usage') return { status: 200, body: { used: 0, trash: 0, quota: 5_368_709_120 } }
+    if (u.pathname === '/api/drive/teams') return { status: 200, body: teams }
+    if (u.pathname === '/api/drive/recent') return { status: 200, body: [located(brief)] }
+    if (u.pathname === '/api/drive/channels/c1/items') return { status: 200, body: library }
+    if (u.pathname === '/api/drive/search') return { status: 200, body: u.searchParams.get('q') === '排期' ? [located(sheet)] : [] }
+    if (u.pathname === '/api/drive/items' && method === 'GET') return { status: 200, body: library }
+    if (/^\/api\/drive\/items\/[^/]+$/.test(u.pathname) && method === 'DELETE') return { status: 204 }
+    if (/^\/api\/drive\/items\/[^/]+\/opened$/.test(u.pathname)) return { status: 204 }
+    if (u.pathname === '/api/drive/shared') return { status: 200, body: [] }
+    if (u.pathname === '/api/search') return { status: 200, body: { hits: [], nextCursor: null } }
+    if (u.pathname.startsWith('/api/users')) return { status: 200, body: [] }
+    return { status: 404, body: { code: 'unknown' } }
+  }
+  return { state, handler }
+}
+
+/** jsdom 里 <dialog> 算隐藏的：按标题找到弹窗 */
+const dialogTitled = async (title: string) => (await screen.findByText(title, { selector: 'h2' })).closest('dialog') as HTMLElement
+const h = { hidden: true }
+
+beforeEach(async () => {
+  await i18n.changeLanguage('zh')
+  localStorage.clear()
+  stubViewport(false)
+  resetUploads()
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('team files', () => {
+  it('listsTeamsInTheSidebarAndChannelsWithTeamSpace', async () => {
+    const { handler } = backend()
+    renderAt('/files/team/t1', handler)
+    const nav = await screen.findByRole('navigation', { name: '文件分类' })
+    expect(await within(nav).findByRole('link', { name: /官网改版/ })).toHaveAttribute('href', '/files/team/t1')
+    expect(await screen.findByRole('link', { name: /设计/ })).toHaveAttribute('href', '/files/channel/c1')
+    expect(screen.getByRole('img', { name: '团队空间用了 1 GB，一共 20 GB' })).toBeInTheDocument()
+  })
+
+  it('showsWhoAddedEachChannelFile', async () => {
+    const { handler } = backend()
+    renderAt('/files/channel/c1', handler)
+    const table = await screen.findByRole('table')
+    expect(within(table).getByRole('columnheader', { name: '上传的人' })).toBeInTheDocument()
+    const rows = within(table).getAllByRole('row')
+    expect(rows[2]).toHaveTextContent('林晓')
+    expect(rows[3]).toHaveTextContent('Ana')
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(within(heading).getByRole('link', { name: '官网改版' })).toHaveAttribute('href', '/files/team/t1')
+    // 频道里的文件不单独分享
+    expect(within(table).queryByRole('button', { name: /^分享 / })).not.toBeInTheDocument()
+  })
+})
+
+describe('multi-select', () => {
+  it('selectsSeveralAndOffersZipMoveAndDelete', async () => {
+    const { handler, state } = backend()
+    renderAt('/files/channel/c1', handler)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('checkbox', { name: '选择 排期.xlsx' }))
+    // 删别人传的要团队负责人：只选自己的才有「删除」
+    const bar = screen.getByRole('toolbar', { name: '已选 1 项' })
+    expect(within(bar).getByRole('link', { name: /打包下载/ })).toHaveAttribute('href', '/api/drive/zip?ids=f2')
+    expect(within(bar).getByRole('button', { name: /删除/ })).toBeInTheDocument()
+
+    fireEvent.click(within(table).getByRole('checkbox', { name: '选择 需求说明.docx' }))
+    const two = screen.getByRole('toolbar', { name: '已选 2 项' })
+    expect(within(two).getByRole('link', { name: /打包下载/ })).toHaveAttribute('href', '/api/drive/zip?ids=f1&ids=f2')
+    expect(within(two).queryByRole('button', { name: /删除/ })).not.toBeInTheDocument()
+    expect(within(two).getByRole('button', { name: /移动到/ })).toBeInTheDocument()
+
+    fireEvent.click(within(table).getByRole('checkbox', { name: '选择 需求说明.docx' }))
+    fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: /删除/ }))
+    const dialog = await dialogTitled('删除「排期.xlsx」？')
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除', ...h }))
+    await waitFor(() => expect(state.calls).toContain('DELETE /api/drive/items/f2'))
+    await waitFor(() => expect(screen.queryByRole('toolbar')).not.toBeInTheDocument())
+  })
+
+  it('selectAllPicksEveryRow', async () => {
+    const { handler } = backend()
+    renderAt('/files/channel/c1', handler)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('checkbox', { name: '全选' }))
+    expect(screen.getByRole('toolbar', { name: '已选 3 项' })).toBeInTheDocument()
+    expect(within(table).getByRole('checkbox', { name: '全选' })).toHaveAttribute('aria-checked', 'true')
+  })
+})
+
+describe('preview, recent and search', () => {
+  it('opensAnOfficeFileInThePreviewWithTheReadOnlyNote', async () => {
+    const { handler, state } = backend()
+    renderAt('/files/channel/c1', handler)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: '打开 需求说明.docx' }))
+    const viewer = document.querySelector('dialog.drive-preview') as HTMLElement
+    expect(viewer).toHaveAttribute('open')
+    expect(within(viewer).getByText(/只能看不能改/)).toBeInTheDocument()
+    expect(within(viewer).getByText('第 1 / 2 个文件')).toBeInTheDocument()
+    await waitFor(() => expect(state.calls).toContain('POST /api/drive/items/f1/opened'))
+    // → 下一个文件
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(await within(viewer).findByText('第 2 / 2 个文件')).toBeInTheDocument()
+    expect(within(viewer).getByText('排期.xlsx')).toBeInTheDocument()
+  })
+
+  it('showsRecentlyOpenedOnTheFilesHome', async () => {
+    const { handler } = backend()
+    renderAt('/files', handler)
+    const recent = await screen.findByRole('region', { name: '最近打开' })
+    expect(within(recent).getByText('需求说明.docx')).toBeInTheDocument()
+    expect(within(recent).getByText('官网改版 › #设计')).toBeInTheDocument()
+  })
+
+  it('findsDriveFilesByNameOnTheSearchPage', async () => {
+    const { handler } = backend()
+    renderAt('/search?q=排期', handler)
+    const group = await screen.findByRole('region', { name: '文件' })
+    expect(within(group).getByRole('button', { name: /排期\.xlsx/ })).toHaveTextContent('官网改版 › #设计')
+  })
+})

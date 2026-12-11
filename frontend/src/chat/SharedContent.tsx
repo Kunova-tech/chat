@@ -5,6 +5,7 @@ import { conversationPath } from '../api/conversations'
 import { fileUrl, formatSize } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
 import { FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
+import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
 import { isVideoAttachment } from './imageGallery'
@@ -158,7 +159,8 @@ export function FileRows({ conversation: c, members, kind }: { conversation: Con
     <>
       <ul className="convo-tab-list">
         {list.map((f) => (
-          <li key={f.id}>
+          <li key={f.id} className={c.type === 'channel' && !c.parentId ? 'convo-tab-saveable' : undefined}>
+            {c.type === 'channel' && !c.parentId && <SaveToDrive attachmentId={f.id} name={f.fileName} channelId={c.id} />}
             <button type="button" className="convo-tab-row" onClick={() => jump(f.messageId, f.seq)}>
               {f.thumbnail ? (
                 <img className="convo-tab-thumb" src={`/api/files/${f.id}/thumbnail`} alt="" loading="lazy" />

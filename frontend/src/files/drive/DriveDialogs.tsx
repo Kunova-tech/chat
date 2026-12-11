@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { sendMessage } from '../../api/conversations'
 import {
   driveToConversation,
+  useChannelLibrary,
   useDriveActions,
   useDriveFolder,
   useShares,
@@ -72,25 +73,41 @@ export function NameDialog({
   )
 }
 
-/** 移动到：从我的最上层一层层点进去选文件夹（不能选它自己和它里面的） */
-export function MoveDialog({ item, onClose }: { item: DriveItem; onClose: () => void }) {
+/**
+ * 移动到：从最上层一层层点进去选文件夹（不能选要移动的文件夹和它们里面的）。
+ * 个人网盘的从「我的文件」开始；频道文件库的从这个频道的库开始（不能移出频道）
+ */
+export function MoveDialog({ items, onClose }: { items: DriveItem[]; onClose: () => void }) {
   const { t } = useTranslation()
+  const channelId = items[0]?.channelId ?? null
   const [at, setAt] = useState<string | null>(null)
-  const folder = useDriveFolder(at)
+  const personal = useDriveFolder(at, !channelId || at !== null)
+  const channel = useChannelLibrary(channelId && at === null ? channelId : null)
+  const folder = channelId && at === null ? channel : personal
   const { move } = useDriveActions()
-  const folders = (folder.data?.items ?? []).filter((i) => i.folder && i.id !== item.id)
-  const here = at === (item.parentId ?? null)
+  const moving = new Set(items.map((i) => i.id))
+  const folders = (folder.data?.items ?? []).filter((i) => i.folder && !moving.has(i.id))
+  const here = items.every((i) => at === (i.parentId ?? null))
+  const run = useMutation({
+    mutationFn: async () => {
+      for (const i of items) {
+        if ((i.parentId ?? null) !== at) await move.mutateAsync({ id: i.id, parentId: at })
+      }
+    },
+    onSuccess: onClose,
+  })
+  const title = items.length === 1 ? t('drive.moveTitle', { name: items[0].name }) : t('drive.moveMany', { count: items.length })
   return (
     <Dialog
       open
-      title={t('drive.moveTitle', { name: item.name })}
+      title={title}
       onClose={onClose}
       actions={
         <>
           <Button variant="quiet" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button disabled={here} busy={move.isPending} onClick={() => move.mutate({ id: item.id, parentId: at }, { onSuccess: onClose })}>
+          <Button disabled={here} busy={run.isPending} onClick={() => run.mutate()}>
             {t('drive.moveHere')}
           </Button>
         </>
@@ -98,8 +115,8 @@ export function MoveDialog({ item, onClose }: { item: DriveItem; onClose: () => 
     >
       <nav className="drive-crumbs" aria-label={t('drive.path')}>
         <button type="button" className="drive-crumb" onClick={() => setAt(null)}>
-          <HomeIcon />
-          {t('drive.mine')}
+          {channelId ? <HashIcon /> : <HomeIcon />}
+          {channelId ? (folder.data?.channel?.name ?? t('drive.channelFiles')) : t('drive.mine')}
         </button>
         {(folder.data?.path ?? []).map((c) => (
           <span key={c.id} className="drive-crumb-step">
@@ -126,7 +143,7 @@ export function MoveDialog({ item, onClose }: { item: DriveItem; onClose: () => 
           </li>
         ))}
       </ul>
-      <ErrorNotice error={move.error} />
+      <ErrorNotice error={run.error} />
     </Dialog>
   )
 }
@@ -263,27 +280,36 @@ export function ShareDialog({ item, onClose, onSendToChat }: { item: DriveItem; 
 }
 
 /** 发到聊天：选几个聊天或频道（最多 10 个），每个发一条带这个文件的消息 */
-export function SendToChatDialog({ item, onClose }: { item: DriveItem; onClose: (sent: number) => void }) {
+/** 一条消息最多带几个附件（和聊天里一样） */
+const PER_MESSAGE = 10
+
+/** 发到聊天：选几个聊天或频道，每处发一条带这些文件的消息（多于 10 个分几条发） */
+export function SendToChatDialog({ items, onClose }: { items: DriveItem[]; onClose: (sent: number) => void }) {
   const { t } = useTranslation()
   const { me, chatPeople, targets, loading } = useSendTargets()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string[]>([])
+  const files = items.filter((i) => !i.folder)
   const send = useMutation({
     mutationFn: async (ids: string[]) => {
       for (const id of ids) {
-        const attachment = await driveToConversation(item.id, id)
-        await sendMessage(id, uuid(), { body: '', attachmentIds: [attachment.id] })
+        for (let i = 0; i < files.length; i += PER_MESSAGE) {
+          const attachmentIds: string[] = []
+          for (const f of files.slice(i, i + PER_MESSAGE)) attachmentIds.push((await driveToConversation(f.id, id)).id)
+          await sendMessage(id, uuid(), { body: '', attachmentIds })
+        }
       }
     },
     onSuccess: (_, ids) => onClose(ids.length),
   })
+  const title = files.length === 1 ? t('drive.sendTitle', { name: files[0].name }) : t('drive.sendMany', { count: files.length })
   const needle = query.trim().toLowerCase()
   const shown = needle ? targets.filter((x) => `${x.title} ${x.place ?? ''}`.toLowerCase().includes(needle)) : targets
   const toggle = (id: string) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : l.length >= 10 ? l : [...l, id]))
   return (
     <Dialog
       open
-      title={t('drive.sendTitle', { name: item.name })}
+      title={title}
       onClose={() => onClose(0)}
       actions={
         <>
@@ -298,7 +324,7 @@ export function SendToChatDialog({ item, onClose }: { item: DriveItem; onClose: 
     >
       <TextField label={t('chat.forwardSearch')} type="search" value={query} autoFocus maxLength={100} onChange={(e) => setQuery(e.target.value)} />
       {!loading && shown.length === 0 && <p className="dialog-text">{t('chat.forwardNone')}</p>}
-      <ul className="pick-list" aria-label={t('drive.sendTitle', { name: item.name })}>
+      <ul className="pick-list" aria-label={title}>
         {shown.map(({ conversation: c, title, place }) => {
           const selected = picked.includes(c.id)
           return (

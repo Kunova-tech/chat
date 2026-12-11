@@ -87,6 +87,11 @@ chat:
   drive:
     # 个人网盘每人默认多少空间（ADR-0027）；管理员可以给某个人单独调
     default-quota: ${CHAT_DRIVE_DEFAULT_QUOTA:5GB}
+    # 每个团队的频道文件库一共多少空间（ADR-0028），不占个人空间；管理员可以给某个团队单独调
+    default-team-quota: ${CHAT_DRIVE_DEFAULT_TEAM_QUOTA:20GB}
+  preview:
+    # 把 Word、Excel、PPT 转成 PDF 的服务（Gotenberg）。空的话这些文件不能预览（PDF、图片、视频照常）
+    url: ${CHAT_PREVIEW_URL:http://localhost:3100}
   avatars:
     # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
     root: ${CHAT_AVATARS_ROOT:./data/avatars}

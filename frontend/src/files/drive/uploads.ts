@@ -19,6 +19,8 @@ export interface Upload {
   file: File
   parentId: string | null
   path: string | null
+  /** 传到频道文件库的最上层（parentId 为空时） */
+  channelId?: string | null
 }
 
 const PARALLEL = 2
@@ -41,7 +43,7 @@ function pump() {
     const next = uploads.find((u) => u.state === 'queued')
     if (!next) return
     update(next.id, { state: 'uploading', startedAt: Date.now() })
-    uploadToDrive(next.file, next.parentId, next.path, (progress) => update(next.id, { progress }))
+    uploadToDrive(next.file, next.parentId, next.path, (progress) => update(next.id, { progress }), undefined, next.channelId)
       .then(() => {
         update(next.id, { state: 'done', progress: 1 })
         onFinished?.()
@@ -57,8 +59,8 @@ export interface PickedFile {
   path: string | null
 }
 
-/** 排进队列；太大的直接标成失败，不白传。refresh：每传完一个刷新列表和空间 */
-export function enqueueUploads(files: PickedFile[], parentId: string | null, refresh: () => void) {
+/** 排进队列；太大的直接标成失败，不白传。refresh：每传完一个刷新列表和空间。channelId：传到这个频道文件库的最上层 */
+export function enqueueUploads(files: PickedFile[], parentId: string | null, refresh: () => void, channelId?: string | null) {
   onFinished = refresh
   for (const { file, path } of files) {
     const tooBig = file.size > DRIVE_MAX_FILE_BYTES
@@ -72,6 +74,7 @@ export function enqueueUploads(files: PickedFile[], parentId: string | null, ref
       file,
       parentId,
       path,
+      channelId: parentId ? null : (channelId ?? null),
     })
   }
   emit()

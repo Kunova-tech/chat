@@ -190,6 +190,16 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 
 内存：`livekit` 限 1 GB（`compose.traefik.yml`），20 人的会议够用。
 
+## Office 文件预览（Gotenberg）
+
+「文件」页在页面里看 Word、Excel、PPT 时，后端把文件交给 `docs` 容器（`gotenberg/gotenberg:8`，里面是 LibreOffice）转成 PDF（ADR-0028）。
+
+- 正式环境：`deploy/compose.prod.yml` 里的 `docs` 服务，只在内部网络，后端经 `CHAT_PREVIEW_URL`（默认 `http://docs:3000`）连它。
+  内存上限 1.5 GB，转 50 次重启一次 LibreOffice。部署脚本照常把它起起来，不用另外操作。服务器上已有别的服务的 Gotenberg 容器，不要动它。
+- 开发：`docker compose -f deploy/compose.dev.yml up -d docs`（本机 3100 端口）。没起时 Office 文件的预览显示「预览服务暂时不能用」，别的不受影响。
+- 转好的 PDF 存在文件目录里，跟着文件一起备份；原文件删了它也删。
+- 看它在不在：服务器上 `docker compose ps docs`；日志 `docker compose logs --tail 50 docs`（日志里没有文件内容，只有请求）。
+
 ## 安卓 App 的推送（Firebase 和华为）
 
 App 关着时新消息靠推送：有谷歌服务的手机走 Firebase（FCM），华为、荣耀手机走华为推送（Push Kit）。
