@@ -126,11 +126,11 @@ describe('pinned chats: order and menu', () => {
     expect(names()).toEqual(['王芳', '李娜', '赵六', '钱七', '孙八'])
   })
 
-  it('context menu on a pinned item only has Unpin (no Move up / Move down: order by dragging)', async () => {
+  it('context menu on a pinned item has Unpin and Delete chat (no Move up / Move down: order by dragging)', async () => {
     open()
     fireEvent.contextMenu(await screen.findByRole('link', { name: /李娜/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶'])
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶', '删除聊天'])
   })
 
   it('the ⋯ on a row (shown on hover) opens the same menu, Esc puts focus back on the ⋯', async () => {
@@ -141,7 +141,7 @@ describe('pinned chats: order and menu', () => {
     fireEvent.click(more)
     const menu = await screen.findByRole('menu')
     expect(more).toHaveAttribute('aria-expanded', 'true')
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶'])
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['取消置顶', '删除聊天'])
     fireEvent.keyDown(menu, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     expect(more).toHaveFocus()
@@ -162,11 +162,11 @@ describe('pinned chats: order and menu', () => {
     await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'p2', body: { pinned: false } }]))
   })
 
-  it('context menu on a recent item only offers Pin', async () => {
+  it('context menu on a recent item offers Pin and Delete chat', async () => {
     const { fetchMock } = open()
     fireEvent.contextMenu(await screen.findByRole('link', { name: /钱七/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['置顶'])
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['置顶', '删除聊天'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: '置顶' }))
 
     await waitFor(() => expect(pinCalls(fetchMock)).toEqual([{ id: 'r2', body: { pinned: true } }]))

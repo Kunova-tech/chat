@@ -394,6 +394,8 @@ class ConversationService implements ChannelPosting {
         var created = conversations.createChat(type, key, userId);
         if (created.isEmpty()) {
             var existing = conversations.findChatByMemberKey(key).orElseThrow();
+            // 以前「删除聊天」过：再找他聊天，聊天回到自己的列表里
+            conversations.setListHidden(existing, userId, false);
             return new OpenResult(get(existing, userId), false);
         }
         var id = created.get();
