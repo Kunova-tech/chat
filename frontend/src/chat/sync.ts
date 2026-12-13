@@ -188,13 +188,17 @@ const delivering = new Set<string>()
 /** 每个会话一条发送队列：断网时攒下的几条，恢复后按写的顺序一条一条发，顺序不会乱 */
 const queues = new Map<string, Promise<void>>()
 
-/** 发消息：先显示在列表里，再发给服务器。断网时留在「发送中」，网络恢复后用同一个 clientMsgId 重发，不会重复 */
+/**
+ * 发消息：先显示在列表里，再发给服务器。断网时留在「发送中」，网络恢复后用同一个 clientMsgId 重发，不会重复。
+ * 文件传完才发的（attachmentDrafts）带上点发送时就定好的 clientMsgId 和时间：列表里「上传中」的那条直接变成「发送中」
+ */
 export function send(
   conversationId: string,
   message: Omit<Outgoing, 'attachmentIds' | 'stickerId'> & { attachments?: Attachment[]; sticker?: StickerInfo },
-) {
+  options: { clientMsgId?: string; createdAt?: string } = {},
+): string {
   const pending: PendingMessage = {
-    clientMsgId: uuid(),
+    clientMsgId: options.clientMsgId ?? uuid(),
     conversationId,
     body: message.body,
     replyToId: message.replyToId ?? null,
@@ -202,11 +206,12 @@ export function send(
     mentionsAll: message.mentionsAll ?? false,
     attachments: message.attachments ?? [],
     sticker: message.sticker ?? null,
-    createdAt: new Date().toISOString(),
+    createdAt: options.createdAt ?? new Date().toISOString(),
     status: 'sending',
   }
   store().addPending(pending)
   void deliver(pending)
+  return pending.clientMsgId
 }
 
 export function retry(conversationId: string, clientMsgId: string) {

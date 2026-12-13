@@ -2475,6 +2475,7 @@
 }
 
 .attachment-image {
+  position: relative;
   display: block;
   padding: 0;
   border: 1px solid var(--line);
@@ -2962,42 +2963,99 @@ button.composer-file-thumb:focus-visible {
   pointer-events: none;
 }
 
-/* 点了发送、还在等文件传完：输入框上方一条小字，底边是总进度，右边 × 不发了、放回输入框 */
-.composer-queued {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 0 6px;
-  padding: 2px 2px 2px 12px;
-  border-radius: 999px;
-  background: var(--deep);
+/* 点了发送、文件还在传的那条消息（MessageList 的 PendingRow）：图片、视频上面盖一层半透明，中间一圈进度和百分比；
+   没传上是红底的「!」。文件卡片右边写百分比。这时点不开 */
+.upload-ring {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: rgb(8 12 28 / 0.36);
+  color: #fff;
+  pointer-events: none;
+}
+
+.upload-ring svg,
+.upload-ring-text {
+  grid-area: 1 / 1;
+}
+
+.upload-ring svg {
+  width: 48px;
+  height: 48px;
+  transform: rotate(-90deg);
+}
+
+.upload-ring-track {
+  fill: rgb(0 0 0 / 0.4);
+  stroke: rgb(255 255 255 / 0.28);
+  stroke-width: 3;
+}
+
+.upload-ring-bar {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.2s;
+}
+
+.upload-ring-text {
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-ring.is-failed .upload-ring-track {
+  fill: var(--danger);
+  stroke: none;
+}
+
+.upload-ring.is-failed .upload-ring-text {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.attachment-image[aria-disabled='true'],
+.attachment-video-open[aria-disabled='true'],
+.attachment-file.is-uploading {
+  cursor: default;
+}
+
+.attachment-file.is-uploading:hover {
+  border-color: var(--line-strong);
+}
+
+.attachment-file-progress {
+  flex: none;
   color: var(--slate);
   font-size: var(--text-xs);
-  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
 
-.composer-queued-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.attachment-file-progress.is-failed {
+  color: var(--danger);
+  font-weight: 800;
 }
 
-.composer-queued-progress {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--violet);
-  transition: width 0.2s;
+/* 自己刚发的图：服务器的缩略图下载完以前，底下垫着本机的预览（同一张图），不空着、不闪 */
+.attachment-image img.has-local {
+  background-size: cover;
+  background-position: center;
+}
+
+/* 「上传中 n%」和「取消」：马上就显示（「发送中」网络正常时一闪而过，才等一下再出来） */
+.msg-status.is-uploading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .composer-file-progress,
-  .composer-queued-progress {
+  .upload-ring-bar {
     transition: none;
   }
 }

@@ -103,13 +103,14 @@ describe('Send in the camera', () => {
     expect(sent.map((s) => [s.body, s.attachments.map((a) => a.id)])).toEqual([['look', ['a1']]])
   })
 
-  it('does not send when the upload fails: the card stays for a retry', async () => {
+  it('does not send when the upload fails: the message stays (in the message list) for a retry', async () => {
     setup()
     shootAndSend(new File(['v'], 'video.mp4', { type: 'video/mp4' }))
     await act(async () => upload.fail!(new Error('network')))
     expect(sent).toHaveLength(0)
-    expect(useAttachmentDrafts.getState().byConversation.c1?.[0].status).toBe('failed')
-    expect(screen.getByText(/Not sent: a file didn’t upload/)).toBeInTheDocument()
+    const [q] = useAttachmentDrafts.getState().queued.c1
+    expect([q.state, q.drafts.map((d) => d.status)]).toEqual(['failed', ['failed']])
+    expect(useAttachmentDrafts.getState().byConversation.c1).toEqual([])
   })
 
   it('does not send the typed words alone when the video is too big to attach', async () => {

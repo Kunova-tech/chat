@@ -8,12 +8,14 @@ import {
   clearAll, clearQueuedSends, loadFor, loadQueuedSends, saveConversation, saveQueuedSends, type StoredDraft, type StoredQueuedSend,
 } from './attachmentDraftStore'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
+import { dropAllPreviews, holdPreviews } from './localPreviews'
 import { send } from './sync'
 
 /**
  * 输入框里还没发出去的附件。选好文件马上开始上传，发送时只带上传好的 id。
  * 放在全局：切到别的会话再回来，上传不中断，草稿也还在。
- * 还在传时也能点发送（sendDrafts）：整条消息先收起来，传完自动发出去
+ * 还在传时也能点发送（sendDrafts）：整条消息先收起来，传完自动发出去。收起来的这条马上出现在消息列表最下面
+ * （MessageList 的 PendingRow：本地预览加上传进度），传完用同一个 clientMsgId 交给 sync 的 send，就地变成「发送中」
  */
 export interface AttachmentDraft {
   key: string
@@ -42,15 +44,21 @@ export interface OutgoingDraft {
 
 /**
  * 点了发送、文件还没传完的一条消息：输入框里的附件挪到这里接着传，传完自动发出去。
- * waiting：等着传完；failed：有文件没传上，没发；cancelled：点了「取消」；restored：刷新前还在等的（不自动发）。
- * 后三种等这个会话的输入框拿回去（字、回复、附件放回输入框）
+ * waiting：等着传完（列表里是「上传中」的气泡）；failed：有文件没传上，没发（列表里是没发出去的气泡，能重试、放回输入框、删除）；
+ * cancelled：点了「取消」或「放回输入框」；restored：刷新前还在等的（不自动发）。后两种等这个会话的输入框拿回去（字、回复、附件放回输入框）
  */
 export interface QueuedSend extends OutgoingDraft {
+  /** 也是发出去时的 clientMsgId：「上传中」的气泡和之后「发送中」的是同一条 */
   id: string
   conversationId: string
   drafts: AttachmentDraft[]
   state: 'waiting' | 'failed' | 'cancelled' | 'restored'
+  /** 点发送的时间，气泡上显示的就是它 */
+  createdAt: string
 }
+
+/** 在消息列表里画成气泡的（还在传的、没传上的）；另外两种在等输入框拿回去 */
+export const isShownQueued = (q: QueuedSend) => q.state === 'waiting' || q.state === 'failed'
 
 /** 有本地预览、发之前能先看一遍的视频（安卓外壳那边的大文件没有本地地址，还是普通文件卡片），chat/DraftVideo.tsx 画 */
 export const isVideoDraft = (d: Pick<AttachmentDraft, 'type' | 'previewUrl'>) => d.type.startsWith('video/') && !!d.previewUrl
@@ -68,15 +76,17 @@ interface State {
 export const useAttachmentDrafts = create<State>()((set) => ({
   byConversation: {},
   queued: {},
-  // 草稿在输入框里，或者已经点了发送、在等上传的消息里：两边都找
+  // 草稿在输入框里，或者已经点了发送、在等上传的消息里：两边都找。只换有这个草稿的那一份（上传进度一直在变，别的不跟着重画）
   update: (conversationId, key, change) =>
     set((s) => {
+      const has = (list: AttachmentDraft[]) => list.some((d) => d.key === key)
       const patch = (d: AttachmentDraft) => (d.key === key ? { ...d, ...change } : d)
-      const held = s.queued[conversationId]
+      const mine = s.byConversation[conversationId] ?? []
+      const held = s.queued[conversationId] ?? []
       return {
-        byConversation: { ...s.byConversation, [conversationId]: (s.byConversation[conversationId] ?? []).map(patch) },
-        ...(held?.some((q) => q.drafts.some((d) => d.key === key)) ? {
-          queued: { ...s.queued, [conversationId]: held.map((q) => ({ ...q, drafts: q.drafts.map(patch) })) },
+        ...(has(mine) ? { byConversation: { ...s.byConversation, [conversationId]: mine.map(patch) } } : {}),
+        ...(held.some((q) => has(q.drafts)) ? {
+          queued: { ...s.queued, [conversationId]: held.map((q) => (has(q.drafts) ? { ...q, drafts: q.drafts.map(patch) } : q)) },
         } : {}),
       }
     }),
@@ -185,7 +195,9 @@ export function restoreAttachmentDrafts(userId: string): Promise<void> {
       const plain = restored.filter(([, queueId]) => queueId === undefined).map(([d]) => d)
       const back = meta
         .filter((m) => m.conversationId === conversationId)
-        .map((m): QueuedSend => ({ ...m, state: 'restored', drafts: restored.filter(([, id]) => id === m.id).map(([d]) => d) }))
+        .map((m): QueuedSend => ({
+          ...m, state: 'restored', createdAt: new Date().toISOString(), drafts: restored.filter(([, id]) => id === m.id).map(([d]) => d),
+        }))
       if (plain.length === 0 && back.length === 0) continue
       useAttachmentDrafts.setState((s) => ({
         byConversation: { ...s.byConversation, [conversationId]: [...plain, ...(s.byConversation[conversationId] ?? [])] },
@@ -218,6 +230,7 @@ function dropAll() {
   }
   files.clear()
   uploadedAt.clear()
+  dropAllPreviews()
   useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
 }
 
@@ -344,11 +357,14 @@ function release(list: AttachmentDraft[]) {
   }
 }
 
-/** 正文里记了图片位置时，这些图排在附件最前面，第 n 个位置对应第 n 张图 */
-function attachmentsFor(body: string, list: AttachmentDraft[], first?: (d: AttachmentDraft) => boolean): Attachment[] {
+/** 发出去时附件的顺序：正文里记了图片位置时，这些图排在附件最前面，第 n 个位置对应第 n 张图 */
+export function orderForBody(body: string, list: AttachmentDraft[], first?: (d: AttachmentDraft) => boolean): AttachmentDraft[] {
   const pick = first ?? (body.includes(IMAGE_MARK) ? (d: AttachmentDraft) => isInlineImage(d.type) : undefined)
-  const ordered = pick ? [...list.filter(pick), ...list.filter((d) => !pick(d))] : list
-  return ordered.filter((d) => d.status === 'done' && d.attachment).map((d) => d.attachment!)
+  return pick ? [...list.filter(pick), ...list.filter((d) => !pick(d))] : list
+}
+
+function attachmentsFor(body: string, list: AttachmentDraft[], first?: (d: AttachmentDraft) => boolean): Attachment[] {
+  return orderForBody(body, list, first).filter((d) => d.status === 'done' && d.attachment).map((d) => d.attachment!)
 }
 
 /**
@@ -364,26 +380,38 @@ export function takeDrafts(conversationId: string, first?: (d: AttachmentDraft) 
   return done
 }
 
-/** 交给 sync 的 send 发出去（和以前点发送一样：先出现在列表里「发送中」） */
-function post(conversationId: string, message: OutgoingDraft, list: AttachmentDraft[]) {
+/**
+ * 交给 sync 的 send 发出去：列表里出现「发送中」（是从「上传中」变过来的就用它的 clientMsgId，同一个气泡接着显示）。
+ * 图片、视频的本地预览不马上释放，交给 localPreviews：消息里先拿它垫着，服务器的图下载完不闪
+ */
+function post(conversationId: string, message: OutgoingDraft, list: AttachmentDraft[], queued?: Pick<QueuedSend, 'id' | 'createdAt'>) {
   const body = bodyToSend(message.text)
+  const ordered = orderForBody(body, list)
   const attachments = attachmentsFor(body, list)
-  release(list)
+  for (const d of list) {
+    files.delete(d.key)
+    uploadedAt.delete(d.key)
+  }
+  const previews = ordered.filter((d) => d.previewUrl && d.status === 'done' && d.attachment)
+  for (const d of list) if (d.previewUrl && !previews.includes(d)) URL.revokeObjectURL(d.previewUrl)
   if (body === '' && attachments.length === 0) return
-  send(conversationId, {
+  const outgoing = {
     body,
     replyToId: message.replyTo?.id ?? null,
     mentionIds: message.picked.map(([userId]) => userId),
     mentionsAll: message.pickedAll !== null,
     attachments,
-  })
-  window.dispatchEvent(new CustomEvent('chat:sent', { detail: conversationId }))
+  }
+  const clientMsgId = queued
+    ? (send(conversationId, outgoing, { clientMsgId: queued.id, createdAt: queued.createdAt }), queued.id)
+    : send(conversationId, outgoing)
+  holdPreviews(conversationId, clientMsgId, previews.map((d) => [d.attachment!.id, { key: d.key, url: d.previewUrl! }]))
 }
 
 /**
  * 点了发送：附件都传好了、前面也没有在等的消息，马上发；不然整条（字、回复、@、附件）先收起来，
- * 附件接着传，传完自动发出去（切到别的会话、别的页也照样发）。同一个会话里按点发送的顺序发：
- * 后点的（哪怕只有字）等前面的发出去再发。输入框由调用方清空
+ * 附件接着传，传完自动发出去（切到别的会话、别的页也照样发）。收起来的马上出现在消息列表最下面（「上传中」的气泡）。
+ * 同一个会话里按点发送的顺序发：后点的（哪怕只有字）等前面的发出去再发。输入框由调用方清空
  */
 export function sendDrafts(conversationId: string, message: OutgoingDraft) {
   const list = drafts(conversationId)
@@ -392,17 +420,19 @@ export function sendDrafts(conversationId: string, message: OutgoingDraft) {
     useAttachmentDrafts.getState().set(conversationId, [])
     persist(conversationId)
     post(conversationId, message, list)
-    return
+  } else {
+    const item: QueuedSend = { ...message, id: uuid(), conversationId, drafts: list, state: 'waiting', createdAt: new Date().toISOString() }
+    useAttachmentDrafts.setState((s) => ({ byConversation: { ...s.byConversation, [conversationId]: [] } }))
+    setQueued(conversationId, [...queuedIn(conversationId), item])
+    persist(conversationId)
+    advance(conversationId)
   }
-  const item: QueuedSend = { ...message, id: uuid(), conversationId, drafts: list, state: 'waiting' }
-  useAttachmentDrafts.setState((s) => ({ byConversation: { ...s.byConversation, [conversationId]: [] } }))
-  setQueued(conversationId, [...queuedIn(conversationId), item])
-  persist(conversationId)
-  advance(conversationId)
+  // 消息列表滚到底（新气泡在最下面）。只在点发送时滚：传完自动发出去的那一下，人可能正往上翻着看
+  window.dispatchEvent(new CustomEvent('chat:sent', { detail: conversationId }))
 }
 
 /**
- * 上传有了结果：从前往后看在等的消息，附件都传好的发出去，有没传上的不发（等输入框拿回去），
+ * 上传有了结果：从前往后看在等的消息，附件都传好的发出去，有没传上的不发（气泡变成「没发出去」），
  * 碰到还在传的就停下（后面的等它，顺序不乱）
  */
 function advance(conversationId: string) {
@@ -426,28 +456,59 @@ function advance(conversationId: string) {
   if (!changed) return
   setQueued(conversationId, next)
   persist(conversationId)
-  for (const q of posted) post(conversationId, q, q.drafts)
-}
-
-/** 点了等上传那一条上的 ×：这个会话里在等的都不自动发了，等输入框拿回去（上传不停，放回去还接着传） */
-export function cancelQueued(conversationId: string) {
-  const list = queuedIn(conversationId)
-  if (!list.some((q) => q.state === 'waiting')) return
-  setQueued(conversationId, list.map((q) => (q.state === 'waiting' ? { ...q, state: 'cancelled' } : q)))
+  for (const q of posted) post(conversationId, q, q.drafts, q)
 }
 
 /**
- * 输入框拿回没发出去的（传失败的、取消的、刷新前在等的）：附件放回输入框最前面（失败的照样能重试），
- * 字、回复、@ 交给输入框放回去。还在等的不动
+ * 气泡上点了「取消」（还在传的）或「放回输入框」（没传上的）：这条不发了，从列表里拿掉，等输入框拿回去：
+ * 字、回复、@ 放回输入框，文件也放回去（还在传的接着传，不用重新传；不要的在输入框里点 × 去掉，上传就停了）。
+ * 后面在等它的消息，文件传好了的现在就发
+ */
+export function cancelQueued(conversationId: string, id: string) {
+  const list = queuedIn(conversationId)
+  if (!list.some((q) => q.id === id && isShownQueued(q))) return
+  setQueued(conversationId, list.map((q) => (q.id === id ? { ...q, state: 'cancelled' } : q)))
+  advance(conversationId)
+}
+
+/** 没传上的那条点了「重试」：没传上的文件重新传，传完照常发出去（排在后面点的、还在等的消息前面） */
+export function retryQueued(conversationId: string, id: string) {
+  const item = queuedIn(conversationId).find((q) => q.id === id)
+  if (!item || item.state !== 'failed') return
+  for (const d of item.drafts) if (d.status === 'failed') start(conversationId, d.key)
+  setQueued(conversationId, queuedIn(conversationId).map((q) => (q.id === id ? { ...q, state: 'waiting' } : q)))
+  advance(conversationId)
+}
+
+/** 没传上的那条点了「删除」：字和文件都不要了（是用户自己点的；想留着字用「放回输入框」） */
+export function deleteQueued(conversationId: string, id: string) {
+  const list = queuedIn(conversationId)
+  const gone = list.find((q) => q.id === id)
+  if (!gone) return
+  for (const d of gone.drafts) {
+    uploads.get(d.key)?.abort()
+    uploads.delete(d.key)
+    if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
+    files.delete(d.key)
+    uploadedAt.delete(d.key)
+  }
+  setQueued(conversationId, list.filter((q) => q.id !== id))
+  persist(conversationId)
+  advance(conversationId)
+}
+
+/**
+ * 输入框拿回没发出去的（点了取消、放回输入框的，刷新前在等的）：附件放回输入框最前面（没传上的照样能重试），
+ * 字、回复、@ 交给输入框放回去。还在等的、没传上的（列表里的气泡）不动
  */
 export function takeBackQueued(conversationId: string): QueuedSend[] {
   const list = queuedIn(conversationId)
-  const back = list.filter((q) => q.state !== 'waiting')
+  const back = list.filter((q) => !isShownQueued(q))
   if (back.length === 0) return []
   useAttachmentDrafts.setState((s) => ({
     byConversation: { ...s.byConversation, [conversationId]: [...back.flatMap((q) => q.drafts), ...(s.byConversation[conversationId] ?? [])] },
   }))
-  setQueued(conversationId, list.filter((q) => q.state === 'waiting'))
+  setQueued(conversationId, list.filter(isShownQueued))
   persist(conversationId)
   return back
 }

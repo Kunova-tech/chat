@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../api/files'
 import type { Attachment } from '../api/types'
@@ -10,20 +10,29 @@ const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
 
 /**
  * 消息里的视频：第一帧当封面（#t=0.1 让 iPhone 也先画出来），中间一个播放键，右下角时长。
- * 点了打开整屏的看图（和图片一起左右翻，像相册）。只先拿开头一点数据（preload=metadata）
+ * 点了打开整屏的看图（和图片一起左右翻，像相册）。只先拿开头一点数据（preload=metadata）。
+ * src：自己刚发的视频在本机的地址（blob:），有就用它画第一帧；第一次画的时候定下来，之后本机地址释放了也不换（换了会重新加载、黑一下）。
+ * uploading：还在上传时盖在上面的进度（这时没有播放键，点不开）
  */
-export function VideoPlayer({ attachment: a, onOpen }: { attachment: Attachment; onOpen: () => void }) {
+export function VideoPlayer({ attachment: a, src, onOpen, uploading }: {
+  attachment: Attachment
+  src?: string
+  onOpen: () => void
+  uploading?: ReactNode
+}) {
   const { t } = useTranslation()
   const [duration, setDuration] = useState(0)
+  const [shown] = useState(() => src ?? fileUrl(a.id))
   return (
     <button type="button" className="attachment-video-open" aria-label={t('chat.openVideo', { name: a.fileName })}
+      aria-disabled={uploading ? true : undefined}
       onClick={(e) => {
         e.stopPropagation()
         onOpen()
       }}>
       <video
         className="attachment-video"
-        src={`${fileUrl(a.id)}#t=0.1`}
+        src={`${src ?? shown}#t=0.1`}
         muted
         playsInline
         preload="metadata"
@@ -35,9 +44,11 @@ export function VideoPlayer({ attachment: a, onOpen }: { attachment: Attachment;
         }}
         onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
       />
-      <span className="attachment-video-play" aria-hidden="true">
-        <PlayIcon />
-      </span>
+      {uploading ?? (
+        <span className="attachment-video-play" aria-hidden="true">
+          <PlayIcon />
+        </span>
+      )}
       {duration > 0 && <span className="attachment-video-time" aria-hidden="true">{formatClock(duration * 1000)}</span>}
     </button>
   )

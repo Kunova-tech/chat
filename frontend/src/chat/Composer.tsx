@@ -35,7 +35,7 @@ import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
-  addFiles, cancelQueued, draftFile, isPhotoDraft, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
+  addFiles, draftFile, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
   useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
@@ -188,15 +188,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const tooManyFiles = files.length > MAX_FILES
   // 还在传也能点发送：整条先收起来，传完自动发出去（sendDrafts）。有没传上的要先重试或去掉
   const canSend = (body !== '' || files.length > 0) && !tooLong && !brokenFile && !tooManyFiles
-  // 点了发送、在等上传的消息（这个会话的），输入框上面显示一条「正在上传，传完自动发送」
+  // 点了发送、在等上传的消息（这个会话的）：还在传的、没传上的是消息列表里的气泡；点了取消、放回输入框的，刷新前在等的，由这里拿回输入框
   const queued = useAttachmentDrafts((s) => s.queued[c.id]) ?? NO_QUEUE
-  const waiting = queued.filter((q) => q.state === 'waiting')
-  const waitingFiles = waiting.flatMap((q) => q.drafts)
-  const waitingSize = waitingFiles.reduce((n, d) => n + Math.max(d.size, 1), 0)
-  const waitingPercent = waitingSize === 0 ? 100
-    : Math.round((100 * waitingFiles.reduce((n, d) => n + d.progress * Math.max(d.size, 1), 0)) / waitingSize)
-  // 没发出去、放回输入框的：为什么（传失败了 / 刷新前还没传完）
-  const [queueNotice, setQueueNotice] = useState<'failed' | 'restored' | null>(null)
+  // 刷新前还在等上传的消息放回输入框时说一声（不会自己发）
+  const [queueNotice, setQueueNotice] = useState<'restored' | null>(null)
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 贴纸：面板、做贴纸、管理，同时只开一个
@@ -608,7 +603,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setReply(c.id, undefined)
   }
 
-  // 没发出去的（传失败了、点了取消、刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
+  // 没发出去的（气泡上点了取消、放回输入框，刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
   // 附件放回最前面（失败的能重试），回复、@ 也放回来。正在编辑消息时先不放，编辑完再放
   const putBack = () => {
     const back = takeBackQueued(c.id)
@@ -623,8 +618,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
     const reply = back.find((q) => q.replyTo)?.replyTo
     if (reply && !useReplyDraft.getState().byConversation[c.id]) setReply(c.id, reply)
-    if (back.some((q) => q.state === 'failed')) setQueueNotice('failed')
-    else if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
+    if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
   }
   const putBackRef = useRef(putBack)
   const submitRef = useRef(submit)
@@ -632,7 +626,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     putBackRef.current = putBack
     submitRef.current = submit
   })
-  const hasReturned = queued.some((q) => q.state !== 'waiting')
+  const hasReturned = queued.some((q) => !isShownQueued(q))
   useEffect(() => {
     if (hasReturned && !editingId) putBackRef.current()
   }, [hasReturned, editingId, c.id])
@@ -842,23 +836,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               onView={() => setViewingPhoto(f.key)} />
           ))}
         </ul>
-      )}
-      {waiting.length > 0 && (
-        <div className="composer-queued" role="status">
-          <span className="composer-queued-text">
-            {t(waiting.length > 1 ? 'chat.queuedSendMany' : 'chat.queuedSend', { count: waiting.length, percent: waitingPercent })}
-          </span>
-          <button
-            type="button"
-            className="icon-button icon-button-small"
-            aria-label={t('chat.queuedCancel')}
-            title={t('chat.queuedCancel')}
-            onClick={() => cancelQueued(c.id)}
-          >
-            <CloseIcon />
-          </button>
-          <span className="composer-queued-progress" style={{ width: `${waitingPercent}%` }} aria-hidden="true" />
-        </div>
       )}
       {viewingPhoto && (
         <DraftPhotoViewer
@@ -1297,7 +1274,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             </span>
           ) : queueNotice ? (
             <span className="composer-over voice-notice" role="alert">
-              {t(queueNotice === 'failed' ? 'chat.queuedFailed' : 'chat.queuedRestored')}
+              {t('chat.queuedRestored')}
               <button type="button" className="link-button" onClick={() => setQueueNotice(null)}>
                 {t('chat.voiceDismiss')}
               </button>
