@@ -147,6 +147,22 @@ describe('image viewer', () => {
     expect(counter()).toHaveTextContent('1 / 3')
   })
 
+  it('the mouse wheel zooms in and back out; zoomed in, dragging looks around instead of turning the page', async () => {
+    renderConversation()
+    fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
+    const img = () => screen.getByRole('img', { name: 'a.jpg' })
+    // 滚轮归看图用：浏览器不滚页面，按着 Ctrl 时也不缩放整页
+    expect(fireEvent.wheel(stage(), { deltaY: -200, clientX: 200, clientY: 200 })).toBe(false)
+    expect(img().style.transform).toContain('scale(')
+    expect(screen.getByRole('dialog')).toHaveClass('is-zoomed')
+    drag([300, 200], [100, 200])
+    await new Promise((r) => setTimeout(r, 300))
+    expect(counter()).toHaveTextContent('1 / 3')
+    fireEvent.wheel(stage(), { deltaY: 5000, clientX: 200, clientY: 200 })
+    expect(img().style.transform).toBe('')
+    expect(screen.getByRole('dialog')).not.toHaveClass('is-zoomed')
+  })
+
   it('pulling the picture down closes the viewer', async () => {
     renderConversation()
     fireEvent.click(screen.getByRole('button', { name: 'View b.jpg' }))
@@ -208,6 +224,8 @@ describe('videos in the viewer', () => {
     expect(screen.getByLabelText('Video: v.mp4')).toBeInTheDocument()
     expect(screen.getByRole('slider', { name: 'Playback position' })).toBeInTheDocument()
     expect(play).not.toHaveBeenCalled()
+    // 视频不缩放：滚轮照常
+    expect(fireEvent.wheel(stage(), { deltaY: -200 })).toBe(true)
     // 视频再往左翻到下一张图
     drag([300, 200], [100, 205])
     await waitFor(() => expect(counter()).toHaveTextContent('3 / 3'))

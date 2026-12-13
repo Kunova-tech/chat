@@ -2675,8 +2675,20 @@ html[data-keyboard] .app-mobile .m-tabs {
   object-fit: cover;
 }
 
-.composer-photo.is-uploading img {
+.composer-photo.is-uploading img,
+.composer-photo.is-uploading video {
   opacity: 0.6;
+}
+
+/* 待发的视频（chat/DraftVideo.tsx）：播放键大一点；传失败时只留「重试」那个图标 */
+.composer-photo .draft-video-play {
+  width: 24px;
+  height: 24px;
+}
+
+.composer-photo.is-failed .draft-video-play,
+.composer-photo.is-failed .draft-video-time {
+  display: none;
 }
 
 .composer-photo.is-failed .composer-photo-open {

@@ -1067,6 +1067,7 @@ export const en: Messages = {
     imageViewer: 'Photos and videos',
     imageCount: '{{n}} of {{total}}',
     openVideo: 'Play video: {{name}}',
+    previewVideo: 'Preview video: {{name}}',
     videoPause: 'Pause',
     filesCount: '{{count}} files',
     photosCount_one: '{{count}} photo',

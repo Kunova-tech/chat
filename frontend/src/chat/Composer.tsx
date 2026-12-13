@@ -35,7 +35,7 @@ import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
-  addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
+  addFiles, draftFile, isPhotoDraft, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
@@ -50,6 +50,8 @@ import { useReplyDraft } from './replyDraft'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
+import { DraftPhotoViewer } from './DraftPhotoViewer'
+import { DraftVideoPreview, DraftVideoThumb } from './DraftVideo'
 import {
   IMAGE_MARK, alignMarks, bodyToSend, isInlineImage, marksBefore, plainText, removeMark, withoutMarks,
 } from './inlineImages'
@@ -105,8 +107,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 手机上屏幕小，图片夹在字里会把输入框撑得很高：图片缩成小方块排在输入框上面一排（像 Telegram），字框里只有字
   const inlineOf = (list: AttachmentDraft[]) => (mobile ? [] : list.filter((f) => isInlineImage(f.type)))
   const inlineDrafts = inlineOf(files)
-  const photoTiles = mobile ? files.filter((f) => isInlineImage(f.type)) : NO_FILES
-  const fileChips = files.filter((f) => !isInlineImage(f.type))
+  // 手机上有本地预览的视频也排进这一排（第一帧当封面，点了先看一遍）；电脑上视频是一张卡片，缩略图点了也能先看
+  const inPhotoRow = (f: AttachmentDraft) => mobile && (isInlineImage(f.type) || isVideoDraft(f))
+  const photoTiles = mobile ? files.filter(inPhotoRow) : NO_FILES
+  const fileChips = files.filter((f) => !isInlineImage(f.type) && !inPhotoRow(f))
+  // 发之前能整屏放大看的照片，按屏幕上的顺序（手机那排、卡片、字中间的图）：点开一张能左右翻到别的
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 上面三排都是从 files 和 mobile 算出来的
+  const photos = useMemo(() => [...photoTiles, ...fileChips, ...inlineDrafts].filter(isPhotoDraft), [files, mobile])
   // 图片位置和图片张数对不上时（拖进来的图、截图加在最后）按张数补齐：少的加在最后，多的去掉。编辑消息时框里的图是那条消息的
   // 手机上不夹图：电脑上写了一半、夹着图的草稿，图的位置换成换行（最后面的直接去掉），图都到上面那排
   const text = editingMsg ? typed
@@ -231,6 +238,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const file = draftFile(key)
     if (file) setEditing({ key, file })
   }
+  // 正在整屏看的待发照片（草稿的 key）
+  const [viewingPhoto, setViewingPhoto] = useState<string | null>(null)
+  const closePhoto = useCallback(() => {
+    setViewingPhoto(null)
+    // 手机上不把焦点放回输入框：键盘会弹出来
+    if (!mobile) input()?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
+  }, [mobile])
 
   // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
   // 手机上没有截屏接口，不显示剪刀。新版桌面版由外壳盖全屏框选（不弹选择窗口），框好的图经 pendingShot 回到这里
@@ -776,16 +791,29 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       {photoTiles.length > 0 && !editingMsg && (
         <ul className="composer-photos" aria-label={t('chat.photosCount', { count: photoTiles.length })}>
           {photoTiles.map((f) => (
-            <PhotoTile key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
+            <PhotoTile key={f.key} draft={f} conversationId={c.id} onView={() => setViewingPhoto(f.key)} />
           ))}
         </ul>
       )}
       {fileChips.length > 0 && !editingMsg && (
         <ul className="composer-files" aria-label={t('chat.filesCount', { count: fileChips.length })}>
           {fileChips.map((f) => (
-            <FileChip key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)} />
+            <FileChip key={f.key} draft={f} conversationId={c.id} onEdit={() => editDraft(f.key)}
+              onView={() => setViewingPhoto(f.key)} />
           ))}
         </ul>
+      )}
+      {viewingPhoto && (
+        <DraftPhotoViewer
+          drafts={photos}
+          currentKey={viewingPhoto}
+          onShow={setViewingPhoto}
+          onEdit={(key) => {
+            setViewingPhoto(null)
+            editDraft(key)
+          }}
+          onClose={closePhoto}
+        />
       )}
       {editing && (
         <Suspense fallback={null}>
@@ -1044,6 +1072,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                     draft={draft}
                     onRemove={() => removeInline(i - 1)}
                     onEdit={() => editDraft(draft.key)}
+                    onView={() => setViewingPhoto(draft.key)}
                     onRetry={() => retryUpload(c.id, draft.key)}
                   />
                 )}
@@ -1231,21 +1260,44 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   )
 }
 
-/** 输入框上方一个待发的附件：图片显示本地预览，其他显示文件图标；上传中有进度条 */
-function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft; conversationId: string; onEdit: () => void }) {
+/**
+ * 输入框上方一个待发的附件：图片显示本地预览（点了整屏放大看，笔是编辑），视频显示第一帧（点了先看一遍），其他显示文件图标；
+ * 上传中有进度条
+ */
+function FileChip({ draft: f, conversationId, onEdit, onView }: {
+  draft: AttachmentDraft
+  conversationId: string
+  onEdit: () => void
+  onView: () => void
+}) {
   const { t, i18n } = useTranslation()
+  const [watching, setWatching] = useState(false)
+  const [seconds, setSeconds] = useState(0)
   const percent = Math.round(f.progress * 100)
   const meta =
     f.status === 'uploading'
       ? t('chat.uploading', { percent })
       : f.status === 'failed'
         ? t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })
-        : formatSize(f.size, i18n.language)
+        : seconds > 0 ? `${formatSize(f.size, i18n.language)} · ${formatClock(seconds * 1000)}` : formatSize(f.size, i18n.language)
   return (
     <li className={`composer-file is-${f.status}`}>
-      <span className="composer-file-thumb" aria-hidden="true">
-        {f.previewUrl ? <img src={f.previewUrl} alt="" /> : <FileIcon width={20} height={20} />}
-      </span>
+      {isVideoDraft(f) ? (
+        <button type="button" className="composer-file-thumb is-video" aria-label={t('chat.previewVideo', { name: f.name })}
+          title={t('chat.previewVideo', { name: f.name })} onClick={() => setWatching(true)}>
+          <DraftVideoThumb url={f.previewUrl!} onDuration={setSeconds} />
+        </button>
+      ) : isPhotoDraft(f) ? (
+        <button type="button" className="composer-file-thumb" aria-label={t('chat.openImage', { name: f.name })}
+          title={t('chat.openImage', { name: f.name })} onClick={onView}>
+          <img src={f.previewUrl!} alt="" />
+        </button>
+      ) : (
+        <span className="composer-file-thumb" aria-hidden="true">
+          {f.previewUrl ? <img src={f.previewUrl} alt="" /> : <FileIcon width={20} height={20} />}
+        </span>
+      )}
+      {watching && f.previewUrl && <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} />}
       <span className="composer-file-text">
         <span className="composer-file-name">{f.name}</span>
         <span className="composer-file-meta" role={f.status === 'failed' ? 'alert' : undefined}>
@@ -1291,28 +1343,35 @@ function FileChip({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft
 }
 
 /**
- * 手机上输入框上面那排待发照片里的一张：小方块，右上角 × 去掉；点一下打开大图（还能裁剪、标注）。
+ * 手机上输入框上面那排待发照片里的一张：小方块，右上角 × 去掉；照片点一下整屏看（能放大看细节，顶栏有「编辑」），视频点了先看一遍。
  * 上传中底下有进度条，传失败了盖一层，点了重试
  */
-function PhotoTile({ draft: f, conversationId, onEdit }: { draft: AttachmentDraft; conversationId: string; onEdit: () => void }) {
+function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraft; conversationId: string; onView: () => void }) {
   const { t } = useTranslation()
+  const [watching, setWatching] = useState(false)
   const percent = Math.round(f.progress * 100)
   const failed = f.status === 'failed'
+  const video = isVideoDraft(f)
   return (
     <li className={`composer-photo is-${f.status}`}>
       {failed ? (
         <button type="button" className="composer-photo-open" aria-label={t('chat.retryUpload')}
           onClick={() => retryUpload(conversationId, f.key)}>
-          {f.previewUrl && <img src={f.previewUrl} alt="" />}
+          {f.previewUrl && (video ? <DraftVideoThumb url={f.previewUrl} /> : <img src={f.previewUrl} alt="" />)}
           <span className="composer-photo-failed" role="alert" aria-label={t('chat.uploadFailed', {
             reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t),
           })}>
             <UndoIcon />
           </span>
         </button>
-      ) : isEditableImage(f.type) && f.previewUrl ? (
-        <button type="button" className="composer-photo-open" aria-label={t('snip.edit', { name: f.name })} onClick={onEdit}>
-          <img src={f.previewUrl} alt="" />
+      ) : video ? (
+        <button type="button" className="composer-photo-open" aria-label={t('chat.previewVideo', { name: f.name })}
+          onClick={() => setWatching(true)}>
+          <DraftVideoThumb url={f.previewUrl!} showTime />
+        </button>
+      ) : isPhotoDraft(f) ? (
+        <button type="button" className="composer-photo-open" aria-label={t('chat.openImage', { name: f.name })} onClick={onView}>
+          <img src={f.previewUrl!} alt="" />
         </button>
       ) : (
         <span className="composer-photo-open">{f.previewUrl && <img src={f.previewUrl} alt={f.name} />}</span>
@@ -1325,6 +1384,7 @@ function PhotoTile({ draft: f, conversationId, onEdit }: { draft: AttachmentDraf
       >
         <CloseIcon width={12} height={12} />
       </button>
+      {watching && f.previewUrl && <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} />}
       {f.status === 'uploading' && (
         <span className="composer-photo-progress" role="progressbar" aria-label={t('chat.uploading', { percent })}
           aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -1354,18 +1414,24 @@ function fitHeights(list: (HTMLTextAreaElement | null)[]) {
   }
 }
 
-/** 输入框里夹在字中间的一张待发图片：直接显示本地预览；鼠标移上去（手机上一直）有编辑、删除；上传中有进度条 */
-function InlineDraft({ draft: f, onRemove, onEdit, onRetry }: {
+/** 输入框里夹在字中间的一张待发图片：直接显示本地预览，点了整屏放大看；鼠标移上去（手机上一直）有编辑、删除；上传中有进度条 */
+function InlineDraft({ draft: f, onRemove, onEdit, onView, onRetry }: {
   draft: AttachmentDraft
   onRemove: () => void
   onEdit: () => void
+  onView: () => void
   onRetry: () => void
 }) {
   const { t } = useTranslation()
   const percent = Math.round(f.progress * 100)
   return (
     <span className={`composer-inline is-${f.status}`}>
-      {f.previewUrl && <img src={f.previewUrl} alt={f.name} />}
+      {f.previewUrl && (
+        <button type="button" className="composer-inline-open" aria-label={t('chat.openImage', { name: f.name })}
+          title={t('chat.openImage', { name: f.name })} onClick={onView}>
+          <img src={f.previewUrl} alt={f.name} />
+        </button>
+      )}
       <span className="composer-inline-tools">
         {isEditableImage(f.type) && f.previewUrl && (
           <button

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize } from '../api/files'
 import type { Attachment } from '../api/types'
@@ -27,19 +27,52 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** 服务器上的文件（默认） */
+const serverSrc = (a: Attachment) => fileUrl(a.id)
+
+/** 舞台上正在看的那张图 */
+const currentImg = (view: HTMLElement | null) => view?.querySelector<HTMLImageElement>('.viewer-slide.is-current img') ?? null
+
+/** 放大后拖动不让图片边缘离开屏幕 */
+function clampIn(view: HTMLElement | null, z: Zoom): Zoom {
+  const img = currentImg(view)
+  if (!img || !view) return z
+  return { s: z.s, x: clampPan(z.x, z.s, img.offsetWidth, view.clientWidth), y: clampPan(z.y, z.s, img.offsetHeight, view.clientHeight) }
+}
+
+/** 图片没拖动时的中心（屏幕坐标）：看到的中心里含着当前的平移，减掉才是 */
+function centerIn(view: HTMLElement | null, z: Zoom): Point {
+  const img = currentImg(view)
+  if (!img) return { x: 0, y: 0 }
+  const r = img.getBoundingClientRect()
+  return { x: r.left + r.width / 2 - z.x, y: r.top + r.height / 2 - z.y }
+}
+
+/** 缩放到 s 倍，让原来在 m0（屏幕坐标）的那一点落到 m：双指缩放时它一直在两指中间，滚轮缩放时一直在鼠标下面 */
+function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, m: Point, center: Point): Zoom {
+  const px = (m0.x - center.x - z0.x) / z0.s
+  const py = (m0.y - center.y - z0.y) / z0.s
+  return clampIn(view, { s, x: m.x - center.x - s * px, y: m.y - center.y - s * py })
+}
+
 /**
  * 看大图（像相册：图片和视频排在一起）。原生 <dialog>：Esc 关闭、焦点不跑出去。
- * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大，放大后单指拖动看细节。
+ * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
  * 视频：点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
- * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了
+ * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了。
+ * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的
  */
-export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
+export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools }: {
   images: Attachment[]
   currentId: string
   /** 点开看图时点的是哪一个：是视频就直接开始播 */
   openedId?: string
   onShow: (id: string) => void
   onClose: () => void
+  /** 图片、视频的地址；默认是服务器上的文件 */
+  srcOf?: (a: Attachment) => string
+  /** 顶栏 × 左边的按钮；默认是「下载」 */
+  tools?: (a: Attachment) => ReactNode
 }) {
   const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -88,9 +121,32 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
   useEffect(() => {
     for (const k of [-2, 2]) {
       const a = images[index + k]
-      if (a?.image) new Image().src = fileUrl(a.id)
+      if (a?.image) new Image().src = srcOf(a)
     }
-  }, [images, index])
+  }, [images, index, srcOf])
+
+  // 电脑上的滚轮（触控板双指捏合在浏览器里是按着 Ctrl 的滚轮）：以鼠标所在的地方为中心放大、缩小，缩回原样为止。
+  // React 的 onWheel 是被动的，拦不住浏览器自己按 Ctrl+滚轮缩放整页，所以自己挂。视频不缩放
+  const shown = !!image
+  useEffect(() => {
+    const view = stage.current
+    if (!view || !shown || isVideo) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      if (turning.current) return
+      // 按行滚的鼠标（Firefox）一行算 16 像素；触控板捏合每次只动几像素，放大得快一点
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      const z0 = zoomRef.current
+      const s = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z0.s * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002))))
+      const p = { x: e.clientX, y: e.clientY }
+      const z = s < 1.02 ? NO_ZOOM : zoomAroundIn(view, z0, s, p, p, centerIn(view, z0))
+      zoomRef.current = z
+      setZoomState(z)
+      setAnimating(false)
+    }
+    view.addEventListener('wheel', onWheel, { passive: false })
+    return () => view.removeEventListener('wheel', onWheel)
+  }, [shown, isVideo])
 
   if (!image) return null
 
@@ -128,28 +184,9 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
     if ((dir === 1 && hasNext) || (dir === -1 && hasPrev)) settle(dir)
   }
 
-  /** 双指中间那点（屏幕坐标）对应图上的哪里：缩放时让这一点一直在两指中间 */
-  const zoomAround = (z0: Zoom, s: number, m0: Point, m: Point, center: Point): Zoom => {
-    const px = (m0.x - center.x - z0.x) / z0.s
-    const py = (m0.y - center.y - z0.y) / z0.s
-    return clamp({ s, x: m.x - center.x - s * px, y: m.y - center.y - s * py })
-  }
-
-  /** 放大后拖动不让图片边缘离开屏幕 */
-  const clamp = (z: Zoom): Zoom => {
-    const img = stage.current?.querySelector<HTMLImageElement>('.viewer-slide.is-current img')
-    const view = stage.current
-    if (!img || !view) return z
-    return { s: z.s, x: clampPan(z.x, z.s, img.offsetWidth, view.clientWidth), y: clampPan(z.y, z.s, img.offsetHeight, view.clientHeight) }
-  }
-
-  const imageCenter = (): Point => {
-    const img = stage.current?.querySelector<HTMLImageElement>('.viewer-slide.is-current img')
-    if (!img) return { x: 0, y: 0 }
-    const r = img.getBoundingClientRect()
-    // 看到的中心里含着当前的平移，减掉才是没拖动时的中心
-    return { x: r.left + r.width / 2 - zoomRef.current.x, y: r.top + r.height / 2 - zoomRef.current.y }
-  }
+  const zoomAround = (z0: Zoom, s: number, m0: Point, m: Point, center: Point) => zoomAroundIn(stage.current, z0, s, m0, m, center)
+  const clamp = (z: Zoom) => clampIn(stage.current, z)
+  const imageCenter = () => centerIn(stage.current, zoomRef.current)
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -279,7 +316,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
   return (
     <dialog
       ref={ref}
-      className={`viewer${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}`}
+      className={`viewer${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}`}
       style={{ '--viewer-fade': fade } as CSSProperties}
       aria-label={t('chat.imageViewer')}
       onClose={onClose}
@@ -313,9 +350,12 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
             {index + 1} / {images.length}
           </span>
         )}
-        <a className="icon-button" href={fileUrl(image.id, true)} download={image.fileName} aria-label={t('chat.download')} title={t('chat.download')}>
-          <DownloadIcon />
-        </a>
+        {tools ? tools(image) : (
+          <a className="icon-button" href={fileUrl(image.id, true)} download={image.fileName} aria-label={t('chat.download')}
+            title={t('chat.download')}>
+            <DownloadIcon />
+          </a>
+        )}
         <button type="button" className="icon-button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')} autoFocus>
           <CloseIcon />
         </button>
@@ -341,11 +381,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose }: {
               aria-hidden={k !== 0 || undefined}
             >
               {isVideoAttachment(a) ? (
-                <ViewerVideo attachment={a} current={k === 0} autoPlay={k === 0 && a.id === openedId}
+                <ViewerVideo attachment={a} src={srcOf(a)} current={k === 0} autoPlay={k === 0 && a.id === openedId}
                   handle={k === 0 ? video : undefined} />
               ) : (
                 <img
-                  src={fileUrl(a.id)}
+                  src={srcOf(a)}
                   alt={k === 0 ? a.fileName : ''}
                   draggable={false}
                   style={k === 0 && zoomed ? { transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})` } : undefined}

@@ -78,6 +78,24 @@ describe('attachment drafts after a reload', () => {
     vi.restoreAllMocks()
   })
 
+  it('a video comes back with its local preview (first frame, watch before sending); other files without', async () => {
+    const before = await reload()
+    await before.restoreAttachmentDrafts('u1')
+    before.addFiles('c1', [new File([new Uint8Array(8)], 'clip.mp4', { type: 'video/mp4' }), new File(['x'], 'plan.pdf', {
+      type: 'application/pdf',
+    })])
+    await vi.waitFor(() => expect(before.useAttachmentDrafts.getState().byConversation.c1.every((d) => d.status === 'done')).toBe(true))
+    await settle()
+
+    const after = await reload()
+    await after.restoreAttachmentDrafts('u1')
+    const list = after.useAttachmentDrafts.getState().byConversation.c1
+    expect(list.map((d) => [d.name, d.type, d.previewUrl])).toEqual([
+      ['clip.mp4', 'video/mp4', 'blob:preview'],
+      ['plan.pdf', 'application/pdf', null],
+    ])
+  })
+
   it('sent or removed drafts do not come back', async () => {
     const before = await reload()
     await before.restoreAttachmentDrafts('u1')

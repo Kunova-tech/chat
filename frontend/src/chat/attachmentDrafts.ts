@@ -16,13 +16,18 @@ export interface AttachmentDraft {
   size: number
   /** 文件类型（image/png 之类），决定能不能点「编辑」 */
   type: string
-  /** 图片在本地先显示一个预览（blob: 地址），不用等上传完 */
+  /** 图片、视频在本地先有一个预览（blob: 地址），不用等上传完：图片直接显示，视频拿第一帧当封面、点开能先看一遍 */
   previewUrl: string | null
   status: 'uploading' | 'done' | 'failed'
   progress: number
   attachment?: Attachment
   errorCode?: string
 }
+
+/** 有本地预览、发之前能先看一遍的视频（安卓外壳那边的大文件没有本地地址，还是普通文件卡片），chat/DraftVideo.tsx 画 */
+export const isVideoDraft = (d: Pick<AttachmentDraft, 'type' | 'previewUrl'>) => d.type.startsWith('video/') && !!d.previewUrl
+/** 有本地预览、发之前能整屏放大看的照片，chat/DraftPhotoViewer.tsx 画 */
+export const isPhotoDraft = (d: Pick<AttachmentDraft, 'type' | 'previewUrl'>) => d.type.startsWith('image/') && !!d.previewUrl
 
 interface State {
   byConversation: Record<string, AttachmentDraft[]>
@@ -47,6 +52,9 @@ const files = new Map<string, File | ShellFile>()
 const uploads = new Map<string, AbortController>()
 /** 什么时候传好的：刷新后恢复时，太久以前传的服务器可能已经删了，要重传 */
 const uploadedAt = new Map<string, number>()
+/** 图片和视频要本地预览地址；安卓外壳那边的文件（ShellFile）网页里拿不到内容，没有 */
+const localPreview = (file: File | ShellFile) =>
+  file instanceof File && /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : null
 const drafts = (conversationId: string) => useAttachmentDrafts.getState().byConversation[conversationId] ?? []
 
 /** 服务器 24 小时后删掉没发出去的上传；留点余量，超过 20 小时的恢复时重传 */
@@ -104,7 +112,7 @@ export function restoreAttachmentDrafts(userId: string): Promise<void> {
             name: d.name,
             size: file.size,
             type: d.type,
-            previewUrl: d.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+            previewUrl: localPreview(file),
             status: ok ? 'done' : 'uploading',
             progress: ok ? 1 : 0,
             attachment: ok ? d.attachment : undefined,
@@ -160,7 +168,7 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
       name: file.name || 'file',
       size: file.size,
       type: file.type,
-      previewUrl: file instanceof File && file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+      previewUrl: localPreview(file),
       status: 'uploading',
       progress: 0,
     }
@@ -227,7 +235,7 @@ export function replaceDraftFile(conversationId: string, key: string, file: File
     name: file.name || old.name,
     size: file.size,
     type: file.type,
-    previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+    previewUrl: localPreview(file),
     attachment: undefined,
   })
   uploadedAt.delete(key)

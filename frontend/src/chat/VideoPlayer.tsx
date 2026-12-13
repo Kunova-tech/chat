@@ -50,8 +50,10 @@ export type ViewerVideoHandle = { toggle: () => void }
  * 整屏看图里的一段视频：自己画的大播放键和进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
  * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
  */
-export function ViewerVideo({ attachment: a, current, autoPlay, handle }: {
+export function ViewerVideo({ attachment: a, src = fileUrl(a.id), current, autoPlay, handle }: {
   attachment: Attachment
+  /** 视频的地址；默认是服务器上的文件（还没发的视频用本地预览） */
+  src?: string
   current: boolean
   autoPlay: boolean
   handle?: Ref<ViewerVideoHandle>
@@ -79,7 +81,7 @@ export function ViewerVideo({ attachment: a, current, autoPlay, handle }: {
       <video
         ref={ref}
         className="viewer-video"
-        src={`${fileUrl(a.id)}#t=0.1`}
+        src={`${src}#t=0.1`}
         playsInline
         preload="metadata"
         aria-label={current ? t('chat.video', { name: a.fileName }) : undefined}

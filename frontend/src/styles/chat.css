@@ -965,6 +965,20 @@
   object-fit: contain;
 }
 
+/* 点图片整屏放大看（chat/DraftPhotoViewer.tsx） */
+.composer-inline-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.composer-inline-open:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
 .composer-inline.is-uploading img {
   opacity: 0.6;
 }
@@ -2600,6 +2614,20 @@
   padding: 10px 14px;
 }
 
+/* 放大了：鼠标拖着看别处 */
+.viewer.is-zoomed .viewer-stage {
+  cursor: grab;
+}
+
+.viewer.is-zoomed .viewer-stage:active {
+  cursor: grabbing;
+}
+
+/* 待发照片的看图画在输入框里面，外面包的这层不占位置 */
+.draft-photo-viewer {
+  display: contents;
+}
+
 .viewer.is-lifting .viewer-bar {
   opacity: var(--viewer-fade, 1);
 }
@@ -2754,6 +2782,95 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* 待发的照片、视频：缩略图是个按钮，照片点了整屏放大看（chat/DraftPhotoViewer.tsx），视频点了先看一遍（chat/DraftVideo.tsx） */
+button.composer-file-thumb {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+button.composer-file-thumb:not(.is-video) {
+  cursor: zoom-in;
+}
+
+button.composer-file-thumb:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+}
+
+/* 视频草稿的封面：第一帧铺满小方块，中间一个小播放键，（手机那排）右下角时长 */
+.draft-video {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.draft-video video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.draft-video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: rgb(14 18 44 / 0.6);
+  color: #fff;
+  pointer-events: none;
+}
+
+.draft-video-play svg {
+  width: 11px;
+  height: 11px;
+  translate: 1px 0;
+}
+
+.draft-video-time {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* 发之前看一遍视频：整屏黑底，视频按比例放到最大，浏览器自带的播放条 */
+.draft-video-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: 0 24px 24px;
+}
+
+.draft-video-full {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@media (max-width: 760px) {
+  .draft-video-stage {
+    padding: 0 0 calc(12px + env(safe-area-inset-bottom));
+  }
 }
 
 .composer-file-text {
@@ -5083,11 +5200,14 @@ button.camera-glass:disabled {
 }
 
 /* 整屏看图里的视频：大播放键在画面中间，下面一条进度（播放 / 暂停、拖动、时间） */
+/* 铺满舞台、按比例缩放（contain）：只写 max-width 时视频只会缩小不会放大，
+   分辨率低的横拍视频在手机上就停在原始大小，看起来很小 */
 .viewer-video {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 6px;
-  background: #000;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* 元素比画面大（上下或左右留边）：不画黑底，留边透出看图的背景，拖着关闭时一起变淡 */
+  background: transparent;
 }
 
 .viewer-play {
