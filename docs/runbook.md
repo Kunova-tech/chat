@@ -212,7 +212,7 @@ App 有两个包名，两家控制台里都要登记：正式版 `app.chat.mobil
 
 1. Firebase 控制台建一个项目（或用已有的），「添加应用 → Android」，包名填上面两个（建两次）。
 2. 下载 `google-services.json`（一个文件里有两个包名），放到 `mobile/android/app/google-services.json`。已经在 .gitignore 里，不要提交。
-   放好后重新打包，App 才会用 FCM。
+   放好后重新打包，App 才会用 FCM。正式版打包（`npm run dist`）缺了这个文件会直接停下。
 3. 「项目设置 → 服务账号 → 生成新的私钥」，下载服务账号 JSON。这是后端发推送用的钥匙，等于密码：不要提交、不要贴到聊天里。
    - 开发电脑：放到 `backend/data/fcm-service-account.json`（`FCM_CREDENTIALS_FILE` 的默认位置），重启后端。
    - 服务器：放到 `/opt/chat/data/secrets/fcm-service-account.json`，目录和文件归容器里的 app 用户（uid 10001）：
@@ -445,6 +445,8 @@ docker compose start app
    $env:CHAT_KEYSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($p))
    npm run dist
    ```
+   打包前先确认 `mobile/android/app/google-services.json` 在（不提交，每个新的工作区都要自己放一份，见「安卓 App 的推送」）：
+   缺了或者里面没有 `app.chat.mobile` 时 `npm run dist` 直接停下（0.3.0–0.6.0 就是缺了它，悄悄打成了没有谷歌推送的包）。
    生成 `mobile/release/Chat-<版本>.apk` 和 `latest.json`（约 2 MB，网页不打进安装包，每次从服务器拿）。
    这个版本有重要的修复、旧版不能再用时加 `-- --min 0.2.0`：低于 0.2.0 的 App 打开后被挡住，只能更新。不写就沿用上次的最低版本。
    打包时会用正式网站重新 `cap sync`；之后要连本机 Vite 测开发版，再用 `CHAT_APP_URL=http://10.0.2.2:5173` 同步一次（见 `mobile/README.md`）。
