@@ -21,6 +21,7 @@ const image = (name: string) => new File([new Uint8Array(8)], name, { type: 'ima
 describe('attachment drafts after a reload', () => {
   beforeEach(() => {
     vi.stubGlobal('indexedDB', new IDBFactory())
+    localStorage.clear()
     URL.createObjectURL = vi.fn(() => 'blob:preview')
     URL.revokeObjectURL = vi.fn()
     vi.mocked(uploadFile).mockClear()
@@ -139,5 +140,55 @@ describe('attachment drafts after a reload', () => {
     await m.restoreAttachmentDrafts('u1')
     m.addFiles('c1', [image('a.png')])
     await vi.waitFor(() => expect(m.useAttachmentDrafts.getState().byConversation.c1[0].status).toBe('done'))
+  })
+  it('a message that was waiting for its upload comes back with its words and @, and is not sent by itself', async () => {
+    const before = await reload()
+    await before.restoreAttachmentDrafts('u1')
+    vi.mocked(uploadFile).mockImplementationOnce(() => new Promise(() => {}))
+    before.addFiles('c1', [image('slow.png')])
+    before.sendDrafts('c1', { text: 'see this', replyTo: null, picked: [['u2', '@Wang']], pickedAll: null })
+    expect(before.useAttachmentDrafts.getState().queued.c1.map((q) => q.state)).toEqual(['waiting'])
+    expect(before.useAttachmentDrafts.getState().byConversation.c1).toEqual([])
+    await settle()
+
+    const after = await reload()
+    await after.restoreAttachmentDrafts('u1')
+    const [q] = after.useAttachmentDrafts.getState().queued.c1
+    expect(q).toMatchObject({ state: 'restored', text: 'see this', picked: [['u2', '@Wang']], pickedAll: null })
+    expect(q.drafts.map((d) => d.name)).toEqual(['slow.png'])
+    expect(after.useAttachmentDrafts.getState().byConversation.c1 ?? []).toEqual([])
+    // 重新传完也不自动发，等输入框拿回去
+    await vi.waitFor(() => expect(after.useAttachmentDrafts.getState().queued.c1[0].drafts[0].status).toBe('done'))
+    expect(after.useAttachmentDrafts.getState().queued.c1[0].state).toBe('restored')
+    expect(after.takeBackQueued('c1').map((back) => back.text)).toEqual(['see this'])
+    expect(after.useAttachmentDrafts.getState().byConversation.c1.map((d) => [d.name, d.status])).toEqual([['slow.png', 'done']])
+    expect(after.useAttachmentDrafts.getState().queued.c1).toEqual([])
+    await settle()
+
+    // 放回输入框以后就是普通草稿：再刷新一次还在输入框里，不再是等着发的消息
+    const again = await reload()
+    await again.restoreAttachmentDrafts('u1')
+    expect(again.useAttachmentDrafts.getState().queued.c1 ?? []).toEqual([])
+    expect(again.useAttachmentDrafts.getState().byConversation.c1.map((d) => d.name)).toEqual(['slow.png'])
+  })
+
+  it('the words come back even when the file was too big to keep on this device; signing out forgets them', async () => {
+    const before = await reload()
+    await before.restoreAttachmentDrafts('u1')
+    vi.mocked(uploadFile).mockImplementationOnce(() => new Promise(() => {}))
+    const big = image('big.png')
+    Object.defineProperty(big, 'size', { value: before.PERSIST_MAX_BYTES + 1 })
+    before.addFiles('c1', [big])
+    before.sendDrafts('c1', { text: 'huge one', replyTo: null, picked: [], pickedAll: null })
+    await settle()
+
+    const after = await reload()
+    await after.restoreAttachmentDrafts('u1')
+    expect(after.useAttachmentDrafts.getState().queued.c1.map((q) => [q.state, q.text, q.drafts.length])).toEqual([['restored', 'huge one', 0]])
+
+    await after.forgetAttachmentDrafts()
+    const last = await reload()
+    await last.restoreAttachmentDrafts('u1')
+    expect(last.useAttachmentDrafts.getState().queued).toEqual({})
   })
 })

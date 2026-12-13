@@ -2675,8 +2675,8 @@ html[data-keyboard] .app-mobile .m-tabs {
   object-fit: cover;
 }
 
-.composer-photo.is-uploading img,
-.composer-photo.is-uploading video {
+.composer-photo.is-uploading .composer-photo-open img,
+.composer-photo.is-uploading .composer-photo-open video {
   opacity: 0.6;
 }
 

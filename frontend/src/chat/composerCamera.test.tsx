@@ -63,7 +63,7 @@ const sized = (name: string, type: string, size: number) => {
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   stubViewport(true)
-  useAttachmentDrafts.setState({ byConversation: {} })
+  useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
   }

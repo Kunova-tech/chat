@@ -25,7 +25,7 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   await b.page.locator('.convo-item', { hasText: nameA }).click()
   await expect(b.page.getByRole('heading', { name: nameA, level: 1 })).toBeVisible()
 
-  // 赵磊选两个文件：一张图、一份文档。先传，传完才能发
+  // 赵磊选两个文件：一张图、一份文档。选好马上开始传（传完前也能点发送，传完自动发；这里等传完再发）
   const chooser = a.page.waitForEvent('filechooser')
   await a.page.getByRole('button', { name: '添加文件' }).click()
   await (await chooser).setFiles([

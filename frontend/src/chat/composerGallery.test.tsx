@@ -80,7 +80,7 @@ beforeEach(async () => {
   stubViewport(true)
   resetGalleryForTests()
   await resetGallerySheetForTests()
-  useAttachmentDrafts.setState({ byConversation: {} })
+  useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
   }
@@ -99,6 +99,8 @@ afterEach(() => {
 })
 
 const plus = () => screen.getByRole('button', { name: 'Add files' })
+/** 选好就发：文件还在传，整条在「等上传的消息」里（传完自动发） */
+const queuedDrafts = () => (useAttachmentDrafts.getState().queued.c1 ?? []).flatMap((q) => q.drafts)
 
 describe('plus button in a phone browser', () => {
   it('offers photos and videos (the system picker), camera and files', async () => {
@@ -180,7 +182,7 @@ describe('gallery panel in the Android app', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Send 2' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument())
     expect(bridge.readGalleryFile).toHaveBeenCalledWith({ id: 'i2', offset: 0, length: 512 * 1024 })
-    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    const drafts = queuedDrafts()
     expect(drafts.map((d) => [d.name, d.size])).toEqual([['IMG_2.jpg', 3], ['IMG_1.jpg', 3]])
   })
 
@@ -261,7 +263,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     // 大视频不读进网页，只读了小照片
     expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'v9' }))
     expect(bridge.readGalleryFile).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
-    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    const drafts = queuedDrafts()
     expect(drafts.map((d) => [d.name, d.size])).toEqual([['VID_9.mp4', 1500 * 1024 * 1024], ['IMG_1.jpg', 3]])
     await waitFor(() => expect(uploadFile).toHaveBeenCalledWith({
       source: 'gallery', id: 'v9', uploadId: '0b6f3f5e-8f0a-4c1e-9d55-2f3c1a7b9e10', size: 1500 * 1024 * 1024,
@@ -277,7 +279,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     emit({ action: 'send', items: [photo(2), photo(1)] })
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.gallerySheetProgress).toHaveBeenCalledWith({ fraction: 1 })
-    const drafts = useAttachmentDrafts.getState().byConversation.c1 ?? []
+    const drafts = queuedDrafts()
     expect(drafts.map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
   })
 
@@ -301,7 +303,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     emit({ action: 'send', items: [big, { ...photo(3), id: 'p2' }] })
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }))
-    expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_3.jpg'])
+    expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_3.jpg'])
     expect(await screen.findByText(/Use the paperclip for bigger files/)).toBeInTheDocument()
   })
 

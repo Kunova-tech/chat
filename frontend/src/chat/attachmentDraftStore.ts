@@ -1,7 +1,7 @@
 // 输入框里还没发的图片和文件，连同文件本身存在这台设备上（IndexedDB），刷新页面后放回原来的位置。
 // 记着是谁的：只恢复当前登录的人的，别人的顺手删掉；退出登录全清。
 // 浏览器不让用 IndexedDB（无痕模式、禁用网站数据）时什么都不存，和以前一样刷新就没了。
-import type { Attachment } from '../api/types'
+import type { Attachment, Message } from '../api/types'
 
 const DB = 'chat-drafts'
 const STORE = 'attachments'
@@ -18,6 +18,60 @@ export interface StoredDraft {
   /** 已经传好的：服务器上的文件。没发出去的上传服务器 24 小时后会删 */
   attachment?: Attachment
   uploadedAt?: number
+  /** 已经点了发送、在等上传的那条消息（StoredQueuedSend.id）；刷新后和那条的字一起放回输入框 */
+  queueId?: string
+}
+
+/** 点了发送、还在等文件传完的消息（字、回复、@）。字不大，存 localStorage；文件跟着草稿存在 IndexedDB 里 */
+export interface StoredQueuedSend {
+  id: string
+  conversationId: string
+  text: string
+  replyTo: Message | null
+  picked: [string, string][]
+  pickedAll: string | null
+}
+
+const QUEUE_KEY = 'chat:queued-sends'
+
+/** 读出这个人存着的；不是他的（换了人登录）删掉 */
+export function loadQueuedSends(owner: string): StoredQueuedSend[] {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY)
+    if (!raw) return []
+    const saved = JSON.parse(raw) as { user?: unknown; items?: unknown }
+    if (saved.user !== owner || !Array.isArray(saved.items)) {
+      localStorage.removeItem(QUEUE_KEY)
+      return []
+    }
+    return (saved.items as StoredQueuedSend[]).filter(
+      (q) => q && typeof q.id === 'string' && typeof q.conversationId === 'string' && typeof q.text === 'string',
+    ).map((q) => ({
+      ...q,
+      replyTo: q.replyTo && typeof q.replyTo === 'object' ? q.replyTo : null,
+      picked: Array.isArray(q.picked) ? q.picked : [],
+      pickedAll: typeof q.pickedAll === 'string' ? q.pickedAll : null,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export function saveQueuedSends(owner: string, items: StoredQueuedSend[]) {
+  try {
+    if (items.length === 0) localStorage.removeItem(QUEUE_KEY)
+    else localStorage.setItem(QUEUE_KEY, JSON.stringify({ user: owner, items }))
+  } catch {
+    // 存不下就只在内存里
+  }
+}
+
+export function clearQueuedSends() {
+  try {
+    localStorage.removeItem(QUEUE_KEY)
+  } catch {
+    // 不让用 localStorage：本来也没存
+  }
 }
 
 let opening: Promise<IDBDatabase | null> | null = null
