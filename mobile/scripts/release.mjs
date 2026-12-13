@@ -43,6 +43,26 @@ function minVersionCode(args, latest) {
   return 0
 }
 
+/**
+ * 没有 google-services.json 时 gradle 不报错、悄悄打出没有谷歌推送的包（0.3.0–0.6.0 就是这样发出去的）。
+ * 它不提交，每个新的工作区都要自己放一份：正式版缺了就不打
+ */
+function checkFirebaseConfig() {
+  const file = join(root, 'android/app/google-services.json')
+  const how = '见 docs/runbook.md「安卓 App 的推送」，从 Firebase 控制台下载（要带 app.chat.mobile 的那份）'
+  if (!existsSync(file)) fail(`没有 android/app/google-services.json，打出来的包收不到谷歌推送。${how}`)
+  let packages
+  try {
+    const clients = JSON.parse(readFileSync(file, 'utf8')).client ?? []
+    packages = clients.map((c) => c.client_info?.android_client_info?.package_name)
+  } catch {
+    fail(`android/app/google-services.json 读不出来。${how}`)
+  }
+  if (!packages.includes('app.chat.mobile')) {
+    fail(`android/app/google-services.json 里没有正式版的包名 app.chat.mobile。${how}`)
+  }
+}
+
 function main() {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const code = versionCode(version)
@@ -53,6 +73,7 @@ function main() {
     fail('先设环境变量 CHAT_KEYSTORE（keystore 文件的路径）和 CHAT_KEYSTORE_PASSWORD（密码），见 docs/runbook.md「安卓签名密钥」')
   }
   if (!existsSync(keystore)) fail(`找不到 keystore：${keystore}`)
+  checkFirebaseConfig()
   const min = minVersionCode(process.argv.slice(2), code)
 
   // 正式版一定打开正式网站：开发时 cap sync 可能写进了局域网地址
