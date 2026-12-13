@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { CloseIcon, PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
@@ -58,7 +59,8 @@ export function DraftVideoPreview({ name, url, onClose }: { name: string; url: s
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal?.()
   }, [])
-  return (
+  // 挂到 <body> 下面：画在输入框里会吃到输入框的样式（上传中的小方块把里面的 video 调成半透明，后面的聊天室就透出来了）
+  return createPortal(
     <dialog
       ref={ref}
       className="viewer draft-video-viewer"
@@ -86,6 +88,7 @@ export function DraftVideoPreview({ name, url, onClose }: { name: string; url: s
         <video className="draft-video-full" src={url} controls autoPlay playsInline preload="metadata"
           aria-label={t('chat.video', { name })} onLoadedMetadata={(e) => fixInfiniteDuration(e.currentTarget)} />
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }

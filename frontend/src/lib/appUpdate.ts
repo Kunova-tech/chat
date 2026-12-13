@@ -13,10 +13,11 @@ export const CHECK_ON_RETURN_AFTER_MS = 5 * 60_000
 /** ready：新版本已经接管了页面，等刷新 */
 export const useAppUpdate = create<{ ready: boolean }>(() => ({ ready: false }))
 
-/** 刷新会丢掉的东西：打了一半的字、还没发出去的消息、正在传或还没发的文件 */
+/** 刷新会丢掉的东西：打了一半的字、还没发出去的消息、正在传或还没发的文件、点了发送在等上传的消息 */
 export function hasUnsavedWork(): boolean {
   const pending = Object.values(useMessageStore.getState().pending).some((list) => list.length > 0)
-  const files = Object.values(useAttachmentDrafts.getState().byConversation).some((list) => list.length > 0)
+  const { byConversation, queued } = useAttachmentDrafts.getState()
+  const files = [...Object.values(byConversation), ...Object.values(queued)].some((list) => list.length > 0)
   return pending || files || hasTextDrafts()
 }
 

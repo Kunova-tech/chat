@@ -1,4 +1,5 @@
 import { useMemo, type SyntheticEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
 import { isEditableImage } from '../snip/shapes'
@@ -30,8 +31,8 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, onClose }
     return (a: Attachment) => urls.get(a.id) ?? ''
   }, [drafts])
   const stop = (e: SyntheticEvent) => e.stopPropagation()
-  return (
-    // 看图画在输入框里面：按键、点击不往外传，免得输入框那边当成自己的
+  // 挂到 <body> 下面，不吃输入框的样式；React 的事件仍会顺着组件树冒泡到输入框，所以按键、点击在这里拦住
+  return createPortal(
     <div className="draft-photo-viewer" onKeyDown={stop} onClick={stop}>
       <ImageViewer
         images={images}
@@ -48,6 +49,7 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, onClose }
           )
         }
       />
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -8,7 +8,8 @@ import { stubViewport } from '../test/media'
 import { useAttachmentDrafts } from './attachmentDrafts'
 import type { MemberMap } from './names'
 
-// 相机里点「发送」：录好的视频放进附件，传完马上发出去，框里打的字一起发；传失败、文件太大都不发
+// 相机里点「发送」：和点了发送一样，输入框马上清空，录好的视频传完自动发出去（框里打的字一起发，换了会话也照发）；
+// 传失败放回输入框能重试，文件太大不发
 
 const upload = vi.hoisted(() => ({ finish: null as null | ((a: Attachment) => void), fail: null as null | ((e: unknown) => void) }))
 vi.mock('../api/files', async (original) => ({
@@ -68,7 +69,7 @@ function shootAndSend(file: File) {
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   stubViewport(false)
-  useAttachmentDrafts.setState({ byConversation: {} })
+  useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
   sent.length = 0
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()
@@ -91,12 +92,24 @@ describe('Send in the camera', () => {
     expect(sent[0].attachments.map((a) => a.id)).toEqual(['a1'])
   })
 
+  it('clears the composer at once and still sends after switching to another conversation', async () => {
+    const view = setup()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Message Wang' }), { target: { value: 'look' } })
+    shootAndSend(new File(['v'], 'video.mp4', { type: 'video/mp4' }))
+    expect(screen.getByRole('combobox', { name: 'Message Wang' })).toHaveValue('')
+    expect(useAttachmentDrafts.getState().byConversation.c1).toEqual([])
+    view.unmount()
+    await act(async () => upload.finish!(video))
+    expect(sent.map((s) => [s.body, s.attachments.map((a) => a.id)])).toEqual([['look', ['a1']]])
+  })
+
   it('does not send when the upload fails: the card stays for a retry', async () => {
     setup()
     shootAndSend(new File(['v'], 'video.mp4', { type: 'video/mp4' }))
     await act(async () => upload.fail!(new Error('network')))
     expect(sent).toHaveLength(0)
     expect(useAttachmentDrafts.getState().byConversation.c1?.[0].status).toBe('failed')
+    expect(screen.getByText(/Not sent: a file didn’t upload/)).toBeInTheDocument()
   })
 
   it('does not send the typed words alone when the video is too big to attach', async () => {

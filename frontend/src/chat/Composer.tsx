@@ -35,7 +35,8 @@ import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
-  addFiles, draftFile, isPhotoDraft, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, takeDrafts, useAttachmentDrafts, type AttachmentDraft,
+  addFiles, cancelQueued, draftFile, isPhotoDraft, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
+  useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
@@ -62,6 +63,7 @@ const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ defa
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
 const NO_FILES: AttachmentDraft[] = []
+const NO_QUEUE: QueuedSend[] = []
 
 interface Props {
   conversation: Conversation
@@ -182,8 +184,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const draftPicked = useRef<{ picked: Map<string, string>; all: string | null } | null>(null)
   const uploading = files.some((f) => f.status === 'uploading')
   const brokenFile = files.some((f) => f.status === 'failed')
-  const ready = files.filter((f) => f.status === 'done').length
-  const canSend = (body !== '' || ready > 0) && !tooLong && !uploading && !brokenFile
+  // 没发出去的放回来时，加上输入框里后来加的，可能超过一条消息的上限：要先去掉几个
+  const tooManyFiles = files.length > MAX_FILES
+  // 还在传也能点发送：整条先收起来，传完自动发出去（sendDrafts）。有没传上的要先重试或去掉
+  const canSend = (body !== '' || files.length > 0) && !tooLong && !brokenFile && !tooManyFiles
+  // 点了发送、在等上传的消息（这个会话的），输入框上面显示一条「正在上传，传完自动发送」
+  const queued = useAttachmentDrafts((s) => s.queued[c.id]) ?? NO_QUEUE
+  const waiting = queued.filter((q) => q.state === 'waiting')
+  const waitingFiles = waiting.flatMap((q) => q.drafts)
+  const waitingSize = waitingFiles.reduce((n, d) => n + Math.max(d.size, 1), 0)
+  const waitingPercent = waitingSize === 0 ? 100
+    : Math.round((100 * waitingFiles.reduce((n, d) => n + d.progress * Math.max(d.size, 1), 0)) / waitingSize)
+  // 没发出去、放回输入框的：为什么（传失败了 / 刷新前还没传完）
+  const [queueNotice, setQueueNotice] = useState<'failed' | 'restored' | null>(null)
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 贴纸：面板、做贴纸、管理，同时只开一个
@@ -334,7 +347,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }, [recording, mobile, cancelVoice])
 
   const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
-    || voice.problem !== null || failedVoice !== null || snipNotice !== null || editError !== null
+    || voice.problem !== null || failedVoice !== null || snipNotice !== null || editError !== null || queueNotice !== null
+    || tooManyFiles
 
   const update = (value: string, at?: number) => {
     setText(value)
@@ -578,33 +592,59 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   const closeEmoji = useCallback(() => setEmojiOpen(false), [])
 
-  const submit = () => {
+  /** auto：相机、相册里点「发送」替用户点的：刚出的「太大没加上」提示留着 */
+  const submit = (auto = false) => {
     if (editingId) return void saveEdit()
     if (!canSend) return
-    const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
-    const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
-    // 正文里记了图片位置时，这些图排在附件最前面，第 n 个位置对应第 n 张图
-    const attachments = body.includes(IMAGE_MARK) ? takeDrafts(c.id, (d) => isInlineImage(d.type)) : takeDrafts(c.id)
-    send(c.id, { body, replyToId: replyTo?.id ?? null, mentionIds, mentionsAll, attachments })
-    setFileNotice(null)
+    // 只记正文里还留着名字的 @。附件传好了马上发；还在传就整条收起来，传完自动发（正文里记了图片位置时，这些图排在附件最前面）
+    const keep = [...picked.current].filter(([, label]) => body.includes(label))
+    const all = pickedAll.current !== null && body.includes(pickedAll.current) ? pickedAll.current : null
+    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: all })
+    if (!auto) setFileNotice(null)
+    setQueueNotice(null)
     picked.current.clear()
     pickedAll.current = null
     update('')
     setReply(c.id, undefined)
-    window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
   }
 
-  // 相机里点了「发送」：拍的照片 / 视频先放进附件，传完马上发出去（输入框里已经打的字一起发）。
-  // 记着是哪个会话的，换了会话就不发；传失败了留在输入框里，能重试后自己点发送
-  const sendWhenUploaded = useRef<string | null>(null)
+  // 没发出去的（传失败了、点了取消、刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
+  // 附件放回最前面（失败的能重试），回复、@ 也放回来。正在编辑消息时先不放，编辑完再放
+  const putBack = () => {
+    const back = takeBackQueued(c.id)
+    if (back.length === 0) return
+    const merged = [...back.map((q) => q.text), text].filter((s) => s !== '').join('\n')
+    setText(merged)
+    setCaret(merged.length)
+    drafts.set(draftKey, merged)
+    for (const q of back) {
+      for (const [userId, label] of q.picked) picked.current.set(userId, label)
+      if (q.pickedAll) pickedAll.current ??= q.pickedAll
+    }
+    const reply = back.find((q) => q.replyTo)?.replyTo
+    if (reply && !useReplyDraft.getState().byConversation[c.id]) setReply(c.id, reply)
+    if (back.some((q) => q.state === 'failed')) setQueueNotice('failed')
+    else if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
+  }
+  const putBackRef = useRef(putBack)
+  const submitRef = useRef(submit)
   useEffect(() => {
-    const wanted = sendWhenUploaded.current
-    if (wanted === null || uploading) return
-    sendWhenUploaded.current = null
-    if (wanted === c.id && !editingId) submit()
-    // submit 每次渲染都是新的，只在上传状态变了时看一次
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uploading, c.id])
+    putBackRef.current = putBack
+    submitRef.current = submit
+  })
+  const hasReturned = queued.some((q) => q.state !== 'waiting')
+  useEffect(() => {
+    if (hasReturned && !editingId) putBackRef.current()
+  }, [hasReturned, editingId, c.id])
+
+  // 相机里点了「发送」、相册面板里选好就发：拍的照片 / 视频先放进附件，等它画进输入框（图片的位置也记上了）
+  // 就像点了发送一样（输入框里已经打的字一起发）：还在传就收起来，传完自动发，换了会话也照发；传失败放回输入框能重试
+  const sendAfterAttach = useRef(false)
+  useEffect(() => {
+    if (!sendAfterAttach.current) return
+    sendAfterAttach.current = false
+    if (!editingId) submitRef.current(true)
+  })
 
   // 0.5.0 起的 App：相册面板由外壳原生画，选好的读回来照样放进附件马上发；弹不出来退回网页面板
   const openNativeSheet = () => {
@@ -612,7 +652,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       room: MAX_FILES - files.length,
       lang: i18n.language,
       onPicked: (picked, tooLarge) => {
-        if (picked.length > 0 && attachRef.current(picked)) sendWhenUploaded.current = c.id
+        if (picked.length > 0 && attachRef.current(picked)) sendAfterAttach.current = true
         if (tooLarge !== null) setFileNotice(tooLarge >= MAX_FILE_BYTES ? 'too_large' : 'too_large_gallery')
       },
     }).then((shown) => {
@@ -803,6 +843,23 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
+      {waiting.length > 0 && (
+        <div className="composer-queued" role="status">
+          <span className="composer-queued-text">
+            {t(waiting.length > 1 ? 'chat.queuedSendMany' : 'chat.queuedSend', { count: waiting.length, percent: waitingPercent })}
+          </span>
+          <button
+            type="button"
+            className="icon-button icon-button-small"
+            aria-label={t('chat.queuedCancel')}
+            title={t('chat.queuedCancel')}
+            onClick={() => cancelQueued(c.id)}
+          >
+            <CloseIcon />
+          </button>
+          <span className="composer-queued-progress" style={{ width: `${waitingPercent}%` }} aria-hidden="true" />
+        </div>
+      )}
       {viewingPhoto && (
         <DraftPhotoViewer
           drafts={photos}
@@ -906,7 +963,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           }}
           onUse={(file) => {
             // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去
-            if (attach([file])) sendWhenUploaded.current = c.id
+            if (attach([file])) sendAfterAttach.current = true
           }}
           defaultFacing={mobile ? 'environment' : 'user'}
           photoOnly={!!native}
@@ -922,7 +979,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 onCamera={() => (systemCamera ? photoInput.current?.click() : openCamera())}
                 onFiles={() => picker.current?.click()}
                 onSend={(picked) => {
-                  if (attach(picked)) sendWhenUploaded.current = c.id
+                  if (attach(picked)) sendAfterAttach.current = true
                 }}
               />
             )}
@@ -1134,7 +1191,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           // 编辑时右边是「保存」
           <button
             type="button"
-            onClick={submit}
+            onClick={() => submit()}
             className="composer-send is-save"
             disabled={!body || tooLong || saving}
             aria-label={t('chat.save')}
@@ -1198,11 +1255,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         ) : (
           <button
             type="button"
-            onClick={submit}
+            onClick={() => submit()}
             className="composer-send"
             disabled={!canSend}
             aria-label={t('chat.send')}
-            title={uploading ? t('chat.waitUpload') : t('chat.send')}
+            title={uploading ? t('chat.sendWhenUploaded') : t('chat.send')}
           >
             <SendIcon />
           </button>
@@ -1238,14 +1295,21 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 </button>
               )}
             </span>
-          ) : fileNotice ? (
+          ) : queueNotice ? (
+            <span className="composer-over voice-notice" role="alert">
+              {t(queueNotice === 'failed' ? 'chat.queuedFailed' : 'chat.queuedRestored')}
+              <button type="button" className="link-button" onClick={() => setQueueNotice(null)}>
+                {t('chat.voiceDismiss')}
+              </button>
+            </span>
+          ) : fileNotice || tooManyFiles ? (
             <span className="composer-over" role="status">
               {fileNotice === 'too_large_gallery'
                 ? t('gallery.tooLarge', { max: formatSize(MAX_GALLERY_BYTES, i18n.language) })
                 : t(fileNotice === 'too_large' ? (savedInGallery ? 'chat.tooLargeSavedVideo' : 'chat.tooLarge') : 'chat.tooMany')}
             </span>
           ) : uploading ? (
-            t('chat.waitUpload')
+            t('chat.sendWhenUploaded')
           ) : (
             t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')
           )}

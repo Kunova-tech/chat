@@ -2851,7 +2851,12 @@ button.composer-file-thumb:focus-visible {
   pointer-events: none;
 }
 
-/* 发之前看一遍视频：整屏黑底，视频按比例放到最大，浏览器自带的播放条 */
+/* 发之前看一遍视频：整屏黑底，视频按比例放到最大，浏览器自带的播放条。
+   底色不透明：看大图的底留了一点透明是为了下拉关闭时变淡，这里没有下拉，透出来只会看到后面的聊天室 */
+.draft-video-viewer {
+  background: rgb(4 8 16);
+}
+
 .draft-video-stage {
   flex: 1;
   min-height: 0;
@@ -2957,8 +2962,42 @@ button.composer-file-thumb:focus-visible {
   pointer-events: none;
 }
 
+/* 点了发送、还在等文件传完：输入框上方一条小字，底边是总进度，右边 × 不发了、放回输入框 */
+.composer-queued {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 6px;
+  padding: 2px 2px 2px 12px;
+  border-radius: 999px;
+  background: var(--deep);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  overflow: hidden;
+}
+
+.composer-queued-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-queued-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--violet);
+  transition: width 0.2s;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .composer-file-progress {
+  .composer-file-progress,
+  .composer-queued-progress {
     transition: none;
   }
 }
