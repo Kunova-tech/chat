@@ -108,6 +108,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCall", true);
         // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
         result.put("nativeUpload", true);
+        // readGalleryFile 在文件结尾之后读给空串、不会卡住（0.8.1 起）：网页读到空串为止，不按相册记的大小停
+        result.put("readToEnd", true);
         // 关了提示音、免打扰里的来电用不响的渠道；openNotificationSettings（0.8.0 起）
         result.put("quietSounds", true);
         // 外壳传的大视频先在手机上压成 720p（compress/VideoCompressor，0.7.0 起）：compressVideo
