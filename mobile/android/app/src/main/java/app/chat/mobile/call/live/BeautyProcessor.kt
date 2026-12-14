@@ -154,7 +154,9 @@ class BeautyProcessor(private val onSlow: () -> Unit) : VideoProcessor {
             GLES20.glUseProgram(id)
             GLES20.glUniform1i(GLES20.glGetUniformLocation(id, "u_tex"), 0)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(id, "u_smooth"), SMOOTH)
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(id, "u_bright"), BRIGHT)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(id, "u_white"), WHITE)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(id, "u_rosy"), ROSY)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(id, "u_sharp"), SHARP)
         }
 
         fun draw(texture: Int, texMatrix: FloatArray, width: Int, height: Int) {
@@ -188,9 +190,11 @@ class BeautyProcessor(private val onSlow: () -> Unit) : VideoProcessor {
     companion object {
         private const val TAG = "ChatBeauty"
 
-        /** 中档的强度，和网页一样 */
-        private const val SMOOTH = 0.85f
-        private const val BRIGHT = 0.16f
+        /** 美颜的四个强度（0–1），和网页 beauty.ts 的 beautyTuning 一样 */
+        private const val SMOOTH = 0.7f
+        private const val WHITE = 0.35f
+        private const val ROSY = 0.3f
+        private const val SHARP = 0.35f
 
         private val QUAD: FloatBuffer = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
             put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
@@ -207,7 +211,7 @@ void main() {
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }"""
 
-        // 和网页的着色器一样（导向滤波磨皮 + 肤色范围 + 提亮 + 红润），只是取样的一步分成 x、y 两个方向（纹理可能是转过的）
+        // 和网页的着色器一样（导向滤波磨皮 + 肤色范围 + 美白 + 红润 + 清晰），只是取样的一步分成 x、y 两个方向（纹理可能是转过的）
         private const val FRAGMENT = """
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -218,7 +222,9 @@ uniform SAMPLER u_tex;
 uniform vec2 u_dx;
 uniform vec2 u_dy;
 uniform float u_smooth;
-uniform float u_bright;
+uniform float u_white;
+uniform float u_rosy;
+uniform float u_sharp;
 varying vec2 v_uv;
 
 float skin(vec3 c) {
@@ -230,8 +236,22 @@ float skin(vec3 c) {
   return m * smoothstep(0.06, 0.18, y);
 }
 
+vec3 at(vec2 d) {
+  return texture2D(u_tex, v_uv + d.x * u_dx + d.y * u_dy).rgb;
+}
+
 void main() {
-  vec3 c = texture2D(u_tex, v_uv).rgb;
+  vec3 c = at(vec2(0.0));
+  // 最近一圈（1.5 像素）的平均：c 减去它就是最细的纹理（毛孔、睫毛、发丝）
+  vec3 near = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398;
+    near += at(vec2(cos(a), sin(a)) * 1.5);
+  }
+  near /= 8.0;
+  vec3 fine = c - near;
+
+  // 大一圈（到 12 像素）的平均和起伏
   vec3 sum = c;
   vec3 sq = c * c;
   float total = 1.0;
@@ -240,7 +260,7 @@ void main() {
     float w = exp(-float(ring * ring) / 10.0);
     for (int i = 0; i < 12; i++) {
       float a = float(i) * 0.523599 + float(ring) * 0.26;
-      vec3 s = texture2D(u_tex, v_uv + (cos(a) * u_dx + sin(a) * u_dy) * r).rgb;
+      vec3 s = at(vec2(cos(a), sin(a)) * r);
       sum += s * w;
       sq += s * s * w;
       total += w;
@@ -248,12 +268,24 @@ void main() {
   }
   vec3 mean = sum / total;
   vec3 variance = max(sq / total - mean * mean, 0.0);
-  vec3 keep = variance / (variance + 0.018);
-  vec3 smoothed = mean + keep * (c - mean);
+  // 起伏比 0.008（大约 9% 的亮度差）小的抹平，大的当作轮廓留着
+  vec3 keep = variance / (variance + 0.008);
+  vec3 smoothed = mean + keep * (c - mean) + fine * 0.35;
+  // 斑点的颜色可能不像皮肤，按周围的平均色判断是不是皮肤
   float mask = skin(mean);
   vec3 o = mix(c, smoothed, u_smooth * mask);
-  o = 1.0 - pow(1.0 - clamp(o, 0.0, 1.0), vec3(1.0 + u_bright));
-  o.r += 0.018 * mask * u_smooth;
+
+  // 美白：对数曲线，主要在皮肤上，别的地方只带一点（不然整个画面发灰）
+  vec3 white = log(1.0 + 3.0 * clamp(o, 0.0, 1.0)) / log(4.0);
+  o = mix(o, white, u_white * (0.1 + 0.9 * mask));
+
+  // 红润：皮肤上饱和一点、稍微偏粉
+  float luma = dot(o, vec3(0.299, 0.587, 0.114));
+  vec3 rosy = mix(vec3(luma), o, 1.18) * vec3(1.02, 0.995, 1.0);
+  o = mix(o, rosy, u_rosy * mask);
+
+  // 清晰：皮肤以外锐化（皮肤上少锐化，不然毛孔又出来了）
+  o += fine * u_sharp * 1.6 * (1.0 - 0.85 * mask);
   gl_FragColor = vec4(clamp(o, 0.0, 1.0), 1.0);
 }"""
     }
