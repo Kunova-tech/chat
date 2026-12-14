@@ -943,7 +943,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </button>
         {/* 手机上「+」里已经能拍照（浏览器）、拍照录像（0.8.1 起的 App，相册面板前两格），不再单放相机按钮；
             旧 App 录视频只有这个按钮，还留着（外壳信息没读到时先不画，免得闪一下） */}
-        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && hasGallerySheet()))) && (
+        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && shellInfo.readOffsets && hasGallerySheet()))) && (
           <button
             type="button"
             className="composer-attach composer-camera"

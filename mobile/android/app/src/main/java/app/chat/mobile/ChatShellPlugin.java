@@ -117,8 +117,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCall", true);
         // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
         result.put("nativeUpload", true);
-        // readGalleryFile、readSharedFile 真的按 offset 读（以前 offset 总被当成 0），在文件结尾之后读给空串（0.8.0 起）：
-        // 网页有这一项才用相册面板、读到空串为止（不按相册记的大小停）。名字不叫 readToEnd：先打出来的那个 0.8.0 也报 readToEnd，但 offset 还是坏的
+        // readGalleryFile、readSharedFile 真的按 offset 读（以前 offset 总被当成 0），在文件结尾之后读给空串（0.8.2 起）：
+        // 网页有这一项才用相册面板、读到空串为止（不按相册记的大小停）。名字不叫 readToEnd：0.8.0、0.8.1 也报 readToEnd，但 offset 还是坏的
         result.put("readOffsets", true);
         // 关了提示音、免打扰里的来电用不响的渠道；openNotificationSettings（0.8.0 起）
         result.put("quietSounds", true);
