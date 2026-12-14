@@ -600,7 +600,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       setStickers(next === 'stickers' ? 'panel' : 'closed')
     }
     return (
-      <div className="panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
+      <div className="composer-panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
         <button type="button" role="tab" aria-selected={current === 'emoji'} className={current === 'emoji' ? 'is-selected' : ''}
           onClick={() => show('emoji')}>
           <SmileIcon width={18} height={18} aria-hidden="true" />

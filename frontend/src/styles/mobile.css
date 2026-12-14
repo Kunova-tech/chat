@@ -29,13 +29,29 @@
   left: 8px;
 }
 
-.app-mobile-conversation .sticker-panel {
-  left: 8px;
-  width: calc(100% - 16px);
+/* 表情、贴纸面板（像 Telegram）：不浮在输入框上面，而是排在输入框下面、键盘的位置，
+   左右顶到屏幕边，高度和键盘差不多；开面板时键盘收起（Composer.tsx），两样轮流出现 */
+.app-mobile-conversation .composer {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-mobile-conversation .composer > .sticker-panel {
+  position: static;
+  order: 10;
+  width: auto;
+  height: clamp(260px, 40vh, 340px);
+  margin: 8px -8px calc(-1 * max(10px, env(safe-area-inset-bottom)));
+  padding-bottom: env(safe-area-inset-bottom);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--card-solid);
 }
 
 /* 表情、贴纸面板最下面的切换（手机上两个合成一个按钮，像 Telegram） */
-.panel-switch {
+.composer-panel-switch {
   display: flex;
   justify-content: center;
   gap: 6px;
@@ -44,7 +60,7 @@
   flex: none;
 }
 
-.panel-switch > button {
+.composer-panel-switch > button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -59,7 +75,7 @@
   cursor: pointer;
 }
 
-.panel-switch > button.is-selected {
+.composer-panel-switch > button.is-selected {
   color: var(--violet);
   background: var(--violet-soft);
   font-weight: 600;
