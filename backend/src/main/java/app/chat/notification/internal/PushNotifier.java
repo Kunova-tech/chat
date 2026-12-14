@@ -53,12 +53,14 @@ class PushNotifier {
     private final UserDirectory users;
     private final EventPusher pusher;
     private final CalendarStatus calendar;
+    private final RecentNotices recent;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
-                 EventPusher pusher, CalendarStatus calendar) {
+                 EventPusher pusher, CalendarStatus calendar, RecentNotices recent) {
         this.calendar = calendar;
+        this.recent = recent;
         this.repository = repository;
         this.gateway = gateway;
         this.nativeSender = nativeSender;
@@ -80,6 +82,8 @@ class PushNotifier {
 
     @TransactionalEventListener(fallbackExecution = true)
     void on(ConversationRead event) {
+        // 读过了：桌面版重新连上时不再补弹这个会话的通知
+        recent.read(event.userId(), event.conversationId());
         executor.execute(() -> {
             try {
                 var devices = repository.devices(List.of(event.userId()));
@@ -150,8 +154,9 @@ class PushNotifier {
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
             var payload = payload(event, senderName, senderAvatarUrl, english, mentioned(event, userId));
             payloads.put(userId, payload);
-            // 桌面版：在线的设备经 WebSocket 收到，窗口不在前台时弹系统通知
-            pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, payload));
+            // 桌面版：在线的设备经 WebSocket 收到，窗口不在前台时弹系统通知。也记一份，断线（节能模式、睡眠）的设备重连后补弹
+            var desktop = recent.record(userId, event.conversationId(), payload);
+            pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, desktop));
         }
         for (var subscription : repository.subscriptions(wanted)) {
             var userId = subscription.userId();

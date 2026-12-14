@@ -3039,6 +3039,42 @@ paths:
                   sent: { type: integer }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /api/notifications/recent:
+    get:
+      tags: [notifications]
+      summary: 桌面版断线期间漏掉的通知（重连后补弹）
+      description: |
+        WebSocket 的 notification 事件只发给当时连着的设备。服务器在内存里记着每人最近 30 分钟、最多 20 条（重启就没了），
+        读过的会话的不算。每条有越来越大的号 noticeId（和事件里的一样）。不带 after 只回 latest，桌面版第一次连上时拿它当起点；
+        重连后带上收到过的最大号，拿这之后的。见 docs/events.md「桌面版用 notification 事件」。
+      parameters:
+        - { name: after, in: query, required: false, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [latest, items]
+                properties:
+                  latest: { type: integer, format: int64, description: 服务器现在最大的号（所有人共用一个序列） }
+                  items:
+                    type: array
+                    description: 号比 after 大的，从旧到新；内容同 notification 事件的 data（空值的字段不带）
+                    items:
+                      type: object
+                      required: [noticeId, title, body, url]
+                      properties:
+                        noticeId: { type: integer, format: int64 }
+                        title: { type: string }
+                        body: { type: string }
+                        url: { type: string }
+                        tag: { type: string }
+                        conversationId: { type: string, format: uuid }
+                        mention: { type: boolean }
+                        senderAvatarUrl: { type: string }
+
   /api/notifications/settings:
     get:
       tags: [notifications]
