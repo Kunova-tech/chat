@@ -375,13 +375,16 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* 手机「+」菜单：一排圆形图标（像 WhatsApp），一层就到 */
 .attach-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  /* 有几个就分几等份，排一行（旧 App 没有「录像」时三个） */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 8px;
   padding: 4px 0 8px;
 }
 
 .attach-tile {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   gap: 8px;
