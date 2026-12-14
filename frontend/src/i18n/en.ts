@@ -1689,7 +1689,10 @@ export const en: Messages = {
     desktopVersion: 'Desktop app',
     androidVersion: 'Android app',
     versionShort: 'Version {{version}}',
-    versionHint: 'The web version is the commit that is live now. When a new version comes out the page picks it up by itself and asks you to refresh.',
+    versionHint:
+      "The web version is the commit that is live now. When a new version comes out the page picks it up by itself and asks you to refresh. If it doesn't, tap Check for updates.",
+    checkUpdate: 'Check for updates',
+    update: { latest: "You're on the latest version", updating: 'New version found, updating…', failed: "Can't reach the server. Try again later." },
   },
   profile: {
     title: 'Profile',
