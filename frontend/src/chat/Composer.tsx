@@ -199,6 +199,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 表情面板（和贴纸面板同一个位置，同时只开一个）
   const [emojiOpen, setEmojiOpen] = useState(false)
+  // 手机上表情和贴纸合成一个按钮（像 Telegram），面板最下面切换；再点按钮打开上次看的那个
+  const lastPanel = useRef<'emoji' | 'stickers'>('emoji')
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
   // 工具栏上的「安排会议」：日历新建事件，关联这个会话（建好会话里出现会议卡片）
@@ -587,6 +589,30 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   const closeEmoji = useCallback(() => setEmojiOpen(false), [])
 
+  /** 手机上面板最下面的「表情 | 贴纸」（像 Telegram）：在两个面板之间换，不用关了再开。编辑消息时没有贴纸，不画 */
+  const panelSwitch = (current: 'emoji' | 'stickers') => {
+    if (!mobile || editingMsg) return undefined
+    const show = (next: 'emoji' | 'stickers') => {
+      lastPanel.current = next
+      setEmojiOpen(next === 'emoji')
+      setStickers(next === 'stickers' ? 'panel' : 'closed')
+    }
+    return (
+      <div className="panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
+        <button type="button" role="tab" aria-selected={current === 'emoji'} className={current === 'emoji' ? 'is-selected' : ''}
+          onClick={() => show('emoji')}>
+          <SmileIcon width={18} height={18} aria-hidden="true" />
+          {t('chat.emojiTab')}
+        </button>
+        <button type="button" role="tab" aria-selected={current === 'stickers'} className={current === 'stickers' ? 'is-selected' : ''}
+          onClick={() => show('stickers')}>
+          <StickerIcon width={18} height={18} aria-hidden="true" />
+          {t('stickers.panel')}
+        </button>
+      </div>
+    )
+  }
+
   /** auto：相机、相册里点「发送」替用户点的：刚出的「太大没加上」提示留着 */
   const submit = (auto = false) => {
     if (editingId) return void saveEdit()
@@ -771,13 +797,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
-      {emojiOpen && <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} />}
+      {emojiOpen && (
+        <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} footer={panelSwitch('emoji')} />
+      )}
       {stickers === 'panel' && (
         <StickerPanel
           onPick={sendSticker}
           onClose={closePanel}
           onMake={() => setStickers('maker')}
           onManage={() => setStickers('manager')}
+          footer={panelSwitch('stickers')}
         />
       )}
       {stickers === 'maker' && <StickerMaker open onClose={() => setStickers('closed')} onSend={sendSticker} />}
@@ -1038,22 +1067,34 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         )}
         <button
           type="button"
-          className={`composer-attach composer-emoji${emojiOpen ? ' is-open' : ''}`}
+          className={`composer-attach composer-emoji${emojiOpen || (mobile && stickers === 'panel') ? ' is-open' : ''}`}
           hidden={recording}
-          aria-label={t('chat.emojiPanel')}
-          title={t('chat.emojiPanel')}
-          aria-expanded={emojiOpen}
+          aria-label={t(mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
+          title={t(mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
+          aria-expanded={emojiOpen || (mobile && stickers === 'panel')}
           aria-haspopup="dialog"
           // 按下时不让输入框失去焦点：光标还在原处，表情插得进去
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            if (mobile) {
+              // 手机上这一个按钮管两个面板：开着哪个都关掉，都没开就开上次看的（编辑消息时只有表情）
+              if (emojiOpen || stickers === 'panel') {
+                setEmojiOpen(false)
+                closePanel()
+              } else if (lastPanel.current === 'stickers' && !editingMsg) {
+                setStickers('panel')
+              } else {
+                setEmojiOpen(true)
+              }
+              return
+            }
             setStickers('closed')
             setEmojiOpen((o) => !o)
           }}
         >
           <SmileIcon />
         </button>
-        <button
+        {!mobile && <button
           type="button"
           className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
           hidden={recording || !!editingMsg}
@@ -1067,7 +1108,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           }}
         >
           <StickerIcon />
-        </button>
+        </button>}
         {!mobile && !c.parentId && (
           <button
             type="button"

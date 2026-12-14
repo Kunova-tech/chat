@@ -186,6 +186,29 @@ describe('stickers', () => {
     expect(screen.queryByRole('dialog', { name: '贴纸' })).toBeNull()
   })
 
+  it('on a phone one button opens emoji and stickers, switched at the bottom of the panel (like Telegram)', async () => {
+    stubViewport(true)
+    fakeServer({ 'GET /api/stickers/packs': { packs: [{ ...pack, added: true }] } })
+    setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
+    expect(screen.queryByRole('button', { name: '贴纸' })).toBeNull()
+    const button = screen.getByRole('button', { name: '表情和贴纸' })
+
+    fireEvent.click(button)
+    const emoji = screen.getByRole('dialog', { name: '插入表情' })
+    fireEvent.click(within(emoji).getByRole('tab', { name: '贴纸' }))
+    expect(screen.queryByRole('dialog', { name: '插入表情' })).toBeNull()
+    const stickers = await screen.findByRole('dialog', { name: '贴纸' })
+    expect(within(stickers).getByRole('tab', { name: '贴纸' }).getAttribute('aria-selected')).toBe('true')
+
+    // 按钮再点一下关掉；再开是上次看的贴纸
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+    expect(screen.queryByRole('dialog', { name: '贴纸' })).toBeNull()
+    fireEvent.click(button)
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '贴纸' })).getByRole('tab', { name: '表情' }))
+    expect(screen.getByRole('dialog', { name: '插入表情' })).toBeTruthy()
+  })
+
   it('activity and layout helpers', () => {
     const t = i18n.t.bind(i18n)
     const item = { message: { id: 'm', seq: 1, preview: '😺', deleted: false, attachmentCount: 0, sticker: true } } as never

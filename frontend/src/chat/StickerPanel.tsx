@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMyPacks, type StickerPack } from '../api/stickers'
 import type { StickerInfo } from '../api/types'
@@ -12,11 +12,13 @@ const RECENT = 'recent'
  * 输入框上方的贴纸面板：上面一排是「最近用过」和我面板里的每个包（图标是包里第一张），点一下贴纸就发出去。
  * 最后是「做贴纸」和「管理」。Esc 或点面板外面关掉。
  */
-export function StickerPanel({ onPick, onClose, onMake, onManage }: {
+export function StickerPanel({ onPick, onClose, onMake, onManage, footer }: {
   onPick: (sticker: StickerInfo) => void
   onClose: () => void
   onMake: () => void
   onManage: () => void
+  /** 手机上面板最下面的「表情 | 贴纸」切换 */
+  footer?: ReactNode
 }) {
   const { t } = useTranslation()
   const packs = useMyPacks()
@@ -40,8 +42,8 @@ export function StickerPanel({ onPick, onClose, onMake, onManage }: {
     }
     const down = (e: PointerEvent) => {
       const target = e.target as Element | null
-      // 点贴纸按钮自己（开 / 关）交给按钮处理
-      if (ref.current?.contains(target) || target?.closest?.('.composer-sticker')) return
+      // 点贴纸按钮、表情按钮自己（开 / 关、换面板）交给按钮处理；手机上只有表情按钮，它也管贴纸面板
+      if (ref.current?.contains(target) || target?.closest?.('.composer-sticker, .composer-emoji')) return
       onClose()
     }
     document.addEventListener('keydown', key)
@@ -91,6 +93,7 @@ export function StickerPanel({ onPick, onClose, onMake, onManage }: {
           ))
         )}
       </div>
+      {footer}
     </div>
   )
 }

@@ -836,6 +836,8 @@ export const en: Messages = {
     messageActions: 'Message actions',
     react: 'Add reaction',
     emojiPanel: 'Insert emoji',
+    emojiAndStickers: 'Emoji and stickers',
+    emojiTab: 'Emoji',
     moreActions: 'More',
     moreOptions: 'More options',
     copyText: 'Copy',

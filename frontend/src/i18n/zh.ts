@@ -825,6 +825,8 @@ export const zh = {
     messageActions: '消息操作',
     react: '加表情',
     emojiPanel: '插入表情',
+    emojiAndStickers: '表情和贴纸',
+    emojiTab: '表情',
     moreActions: '更多',
     moreOptions: '更多操作',
     copyText: '复制',
