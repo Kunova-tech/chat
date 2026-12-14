@@ -599,7 +599,7 @@ class NativeCallActivity : ComponentActivity() {
         fun showPerson(p: CallSession.Person, allowVideo: Boolean, big: Boolean, roundedCorners: Boolean) {
             setCorners(if (roundedCorners) activity.dp(14) else 0)
             val shown = if (allowVideo) p.video else null
-            attach(shown, mirror = p.isLocal && CallSession.frontCamera(), fit = false)
+            attach(shown, mirror = p.isLocal && CallSession.frontCamera(), fit = if (big) Fit.AUTO else Fit.FILL)
             avatar.visibility = if (shown == null) View.VISIBLE else View.GONE
             val size = activity.dp(if (big) 96 else 56)
             (avatar.layoutParams as FrameLayout.LayoutParams).let {
@@ -624,7 +624,7 @@ class NativeCallActivity : ComponentActivity() {
 
         fun showScreen(p: CallSession.Person, strings: Context) {
             setCorners(activity.dp(14))
-            attach(p.screen, mirror = false, fit = true)
+            attach(p.screen, mirror = false, fit = Fit.WHOLE)
             avatar.visibility = View.GONE
             micOff.visibility = View.GONE
             dept.visibility = View.GONE
@@ -644,7 +644,11 @@ class NativeCallActivity : ComponentActivity() {
             view.invalidateOutline()
         }
 
-        private fun attach(next: VideoTrack?, mirror: Boolean, fit: Boolean) {
+        /**
+         * fit：FILL 铺满（裁掉多的）；WHOLE 完整显示（共享的屏幕）；AUTO 画面和框方向一样时铺满，不一样时完整显示
+         * （电脑横着拍的放进手机竖屏的大画面，和网页 videoFit.ts 一样）
+         */
+        private fun attach(next: VideoTrack?, mirror: Boolean, fit: Fit) {
             if (next != null && renderer == null) {
                 val r = TextureViewRenderer(activity)
                 if (!CallSession.initRenderer(r)) return
@@ -653,7 +657,23 @@ class NativeCallActivity : ComponentActivity() {
             }
             val r = renderer ?: return
             r.setMirror(mirror)
-            r.setScalingType(if (fit) RendererCommon.ScalingType.SCALE_ASPECT_FIT else RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+            val fill = RendererCommon.ScalingType.SCALE_ASPECT_FILL
+            val whole = RendererCommon.ScalingType.SCALE_ASPECT_FIT
+            when (fit) {
+                Fit.FILL -> r.setScalingType(fill)
+                Fit.WHOLE -> r.setScalingType(whole)
+                // 前一个是画面和框方向一样时用的，后一个是方向不一样时用的
+                Fit.AUTO -> r.setScalingType(fill, whole)
+            }
+            // 控件撑满框时画面总是被裁成框的比例（完整显示不起作用）：要完整显示时控件包住画面、居中，按画面比例量大小
+            val size = if (fit == Fit.FILL) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            val lp = r.layoutParams as FrameLayout.LayoutParams
+            if (lp.width != size) {
+                lp.width = size
+                lp.height = size
+                lp.gravity = Gravity.CENTER
+                r.layoutParams = lp
+            }
             if (next !== track) {
                 track?.removeRenderer(r)
                 track = next
@@ -688,6 +708,9 @@ class NativeCallActivity : ComponentActivity() {
             renderer = null
         }
     }
+
+    /** 画面怎么放进格子（见 Tile.attach） */
+    private enum class Fit { FILL, WHOLE, AUTO }
 
     companion object {
         private val NIGHT = Color.parseColor("#0c1628")
