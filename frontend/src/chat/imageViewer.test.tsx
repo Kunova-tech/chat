@@ -300,6 +300,24 @@ describe('photo and video album in a message', () => {
     expect(render(<AttachmentList attachments={[clip]} />).container.querySelector('video.attachment-video')).not.toBeNull()
   })
 
+  it('a single video without a poster takes the shape of its picture once the start is read', () => {
+    const { container } = render(<AttachmentList attachments={[clip]} />)
+    const video = container.querySelector('video.attachment-video') as HTMLVideoElement
+    // 读到开头以前：还不知道比例，照原来的框
+    expect(video.classList.contains('is-sized')).toBe(false)
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 720 })
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1280 })
+    fireEvent.loadedMetadata(video)
+    expect(video.classList.contains('is-sized')).toBe(true)
+    expect(video.style.getPropertyValue('--ar')).toBe('0.5625')
+    // 相册格子里的不用（格子本来就裁成方的）
+    const grid = render(<AttachmentList attachments={[clip, a]} />).container.querySelector('.album-tile video') as HTMLVideoElement
+    Object.defineProperty(grid, 'videoWidth', { configurable: true, value: 720 })
+    Object.defineProperty(grid, 'videoHeight', { configurable: true, value: 1280 })
+    fireEvent.loadedMetadata(grid)
+    expect(grid.classList.contains('is-sized')).toBe(false)
+  })
+
   it('more than four shows four tiles, +N on the last, and the viewer still pages through all of them', async () => {
     const many = [a, b, c, ...['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'].map(clipOf)]
     const { container } = render(<AttachmentList attachments={many} />)

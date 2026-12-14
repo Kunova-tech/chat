@@ -5669,6 +5669,16 @@ button.camera-glass:disabled {
   background: #000;
 }
 
+/* 单个视频、知道画面比例了（--ar = 宽 / 高，VideoPlayer 给）：框和画面一样大，缩到 360 以内，竖拍的不再左右一大块黑。
+   高是「360」和「按最大宽算出来的高」里小的那个，宽按比例跟着走 */
+.attachment-video.is-sized {
+  width: auto;
+  height: min(360px, calc(min(360px, 70vw) / var(--ar)));
+  max-width: min(360px, 70vw);
+  aspect-ratio: var(--ar);
+  object-fit: cover;
+}
+
 /* 服务器截的封面（单个视频）：按画面比例缩到 360 以内，竖拍的不再左右一大块黑。相册格子里的照旧铺满（.album-tile） */
 .attachment-video-open:not(.is-tile) .attachment-video.is-poster {
   width: auto;

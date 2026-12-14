@@ -29,6 +29,10 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
   const [shown] = useState(() => src ?? fileUrl(a.id))
   const poster = a.thumbnail && src === undefined && shown === fileUrl(a.id)
   const seconds = poster ? (a.videoMs ?? 0) / 1000 : duration
+  // 画面的宽高比：服务器量过就先用它，没量过（老视频、自己刚发的）等读到开头再定。
+  // 定下来以后单个视频的框和画面一样大，竖拍的不再左右一大块黑；读到之前先按原来的 360 宽占位
+  const [ratio, setRatio] = useState(() => (a.width && a.height ? a.width / a.height : 0))
+  const sized = !tile && !poster && ratio > 0
   return (
     <button type="button" className={`attachment-video-open${tile ? ' is-tile' : ''}`}
       aria-label={t('chat.openVideo', { name: a.fileName })}
@@ -43,7 +47,8 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
           width={a.width ?? undefined} height={a.height ?? undefined} />
       ) : (
         <video
-          className="attachment-video"
+          className={`attachment-video${sized ? ' is-sized' : ''}`}
+          style={sized ? ({ '--ar': ratio } as CSSProperties) : undefined}
           src={`${src ?? shown}#t=0.1`}
           muted
           playsInline
@@ -51,8 +56,11 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
           tabIndex={-1}
           aria-hidden="true"
           onLoadedMetadata={(e) => {
-            fixInfiniteDuration(e.currentTarget)
-            setDuration(known(e.currentTarget.duration))
+            const v = e.currentTarget
+            fixInfiniteDuration(v)
+            setDuration(known(v.duration))
+            // videoWidth / videoHeight 已经按手机拍的方向转过
+            if (v.videoWidth > 0 && v.videoHeight > 0) setRatio(v.videoWidth / v.videoHeight)
           }}
           onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
         />
