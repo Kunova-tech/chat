@@ -151,7 +151,7 @@ function SoundRow({ kind, icon, value, options, playing, onPreview, onChange }: 
   )
 }
 
-/** 安卓 App：声音由系统的通知渠道决定，这里只能开关；换铃声、调震动去系统设置（0.7.0 起的外壳） */
+/** 安卓 App：声音由系统的通知渠道决定，这里只能开关；换铃声、调震动去系统设置（0.8.0 起的外壳） */
 function NativeSounds({ messageSound, callSound, save }: { messageSound: MessageSound; callSound: CallSound; save: (p: Patch) => void }) {
   const { t } = useTranslation()
   const info = useNativeInfo()

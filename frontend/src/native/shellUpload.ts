@@ -4,12 +4,15 @@
 import { ApiError, del, ensureCsrf, post } from '../api/client'
 import type { Attachment } from '../api/types'
 import { finishUpload } from '../api/uploads'
-import { native, type ListenerHandle } from './bridge'
+import { native, type ListenerHandle, type ShellSource } from './bridge'
 import { nativeInfo } from './nativeInfo'
 
-/** 还在外壳那边的一个文件（不在网页里）。source 说是相册面板里的还是分享进来的，id 只在外壳里有意义 */
+/**
+ * 还在外壳那边的一个文件（不在网页里）。shell 说是相册面板里的、分享进来的，还是外壳压好的视频（native/shellCompress.ts），
+ * id 只在外壳里有意义
+ */
 export interface ShellFile {
-  shell: 'gallery' | 'share'
+  shell: ShellSource
   id: string
   name: string
   size: number

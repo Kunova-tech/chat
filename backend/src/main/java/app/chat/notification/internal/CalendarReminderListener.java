@@ -37,11 +37,13 @@ class CalendarReminderListener {
     private final NativePushSender nativeSender;
     private final UserDirectory users;
     private final EventPusher pusher;
+    private final RecentNotices recent;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     CalendarReminderListener(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender,
-                             UserDirectory users, EventPusher pusher, Clock clock) {
+                             UserDirectory users, EventPusher pusher, RecentNotices recent, Clock clock) {
+        this.recent = recent;
         this.repository = repository;
         this.gateway = gateway;
         this.nativeSender = nativeSender;
@@ -87,7 +89,8 @@ class CalendarReminderListener {
             // 和新消息一样带上这个人选的提示音（off 时静音通知）
             payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
             payloads.put(userId, payload);
-            pusher.push(List.of(userId), RealtimeEvent.of("notification", null, null, payload));
+            // 记一份给断线后重连的桌面版补弹（RecentNotices）
+            pusher.push(List.of(userId), RealtimeEvent.of("notification", null, null, recent.record(userId, null, payload)));
         }
         for (var subscription : repository.subscriptions(wanted)) {
             var bytes = JSON.writeValueAsString(payloads.get(subscription.userId())).getBytes(StandardCharsets.UTF_8);

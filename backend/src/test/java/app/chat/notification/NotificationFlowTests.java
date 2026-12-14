@@ -153,6 +153,51 @@ class NotificationFlowTests extends IntegrationTest {
         }
     }
 
+    /** 桌面版断线（节能模式、睡眠）期间的通知：重新连上后用 /api/notifications/recent 补拉，读过的会话不再补 */
+    @Test
+    void aDesktopThatWasOfflineCatchesUpOnMissedNotifications() throws Exception {
+        var t = team();
+        long start = t.member().get("/api/notifications/recent").json().path("latest").asLong();
+        assertThat(t.member().get("/api/notifications/recent").json().path("items").size()).isZero();
+
+        // 成员没连着 WebSocket（断线了），这时来了一条私聊
+        var chat = dm(t);
+        var posted = t.admin().post("/api/conversations/" + chat + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "节能模式下发的", "mentionIds", List.of()));
+        assertThat(posted.status()).isEqualTo(201);
+
+        var items = awaitRecent(t.member(), start, 1);
+        var item = items.get(0);
+        assertThat(item.path("body").asString()).isEqualTo("节能模式下发的");
+        assertThat(item.path("url").asString()).isEqualTo("/chat/c/" + chat);
+        assertThat(item.path("noticeId").asLong()).isGreaterThan(start);
+        // 发消息的人自己没有
+        assertThat(t.admin().get("/api/notifications/recent?after=" + start).json().path("items").size()).isZero();
+        // 已经拿到过的号之后就没有了
+        var seen = item.path("noticeId").asLong();
+        assertThat(t.member().get("/api/notifications/recent?after=" + seen).json().path("items").size()).isZero();
+
+        // 在别的设备上读过了：不再补弹
+        long seq = posted.json().path("seq").asLong();
+        assertThat(t.member().post("/api/conversations/" + chat + "/read", Map.of("seq", seq)).status()).isEqualTo(204);
+        assertThat(t.member().get("/api/notifications/recent?after=" + start).json().path("items").size()).isZero();
+    }
+
+    /** 推送在单独的线程里发：等到补拉的列表里有 expected 条 */
+    private static List<tools.jackson.databind.JsonNode> awaitRecent(ApiClient client, long after, int expected)
+        throws InterruptedException {
+        for (int i = 0; i < 50; i++) {
+            var items = client.get("/api/notifications/recent?after=" + after).json().path("items");
+            if (items.size() >= expected) {
+                var list = new java.util.ArrayList<tools.jackson.databind.JsonNode>();
+                items.forEach(list::add);
+                return list;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("no missed notifications");
+    }
+
     @Test
     void directMessagesNotifyButNotTheSenderAndNotWhenMuted() throws Exception {
         var t = team();

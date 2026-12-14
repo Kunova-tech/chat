@@ -32,6 +32,7 @@ describe('about page', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '检查更新' })).toBeInTheDocument()
     // 下载 Windows 版在「关于」里，不在通知设置里
     expect(await screen.findByText('Windows 桌面版')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /下载 Windows 版/ })).toHaveAttribute('href', '/desktop/Chat-Setup-0.1.10.exe')

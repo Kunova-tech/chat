@@ -1,6 +1,7 @@
-// 把截图用的两个小程序编进 dist/：
+// 把外壳用的几个小程序编进 dist/：
 // - native/windows.cs → windows.exe：列出屏幕上窗口的位置（鼠标停在窗口上自动框住）
 // - native/ocr.cs → ocr.exe：Windows 自带的文字识别（「提取文字」）
+// - native/power.cs → power.exe：节能模式下不让 Windows 给 Chat 降速（收不到消息通知）
 // 用 Windows 自带的 .NET Framework 4 编译器，不用装别的。不是 Windows、找不到编译器、编译失败时跳过那一个：
 // 截图照常能用，只是少了那个功能（外壳找不到程序就不显示 / 不用）。
 const { execFileSync } = require('node:child_process')
@@ -41,3 +42,5 @@ compile('ocr', [
   ...['Foundation', 'Media', 'Graphics', 'Storage', 'Globalization'].map((n) => path.join(winmd, `Windows.${n}.winmd`)),
   path.join(framework, 'System.Runtime.dll'),
 ])
+// 节能模式下让 Windows 别给 Chat 的进程降速（power.ts）：只用 kernel32，不用引用别的
+compile('power', [])

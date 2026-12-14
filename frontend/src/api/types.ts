@@ -465,4 +465,6 @@ export interface NotificationNotice {
   senderAvatarUrl: string | null
   /** 这个人选的提示音（off 是不响）。旧的服务器不带 */
   sound?: MessageSound
+  /** 通知的号（越来越大）：桌面版断线重连后从这之后补弹（GET /api/notifications/recent）。老服务器没有 */
+  noticeId?: number
 }

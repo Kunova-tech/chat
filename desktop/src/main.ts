@@ -63,6 +63,7 @@ import {
   unreadLabel,
 } from './links'
 import { isNoticeKey, NoticeBook } from './notices'
+import { CHROMIUM_SWITCHES, newPids, parseUnthrottled } from './power'
 
 // 网页版地址：打包时用 `npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名` 写进 package.json；
 // 开发时加载本机 Vite。CHAT_APP_URL 环境变量可以临时覆盖（比如连 staging）。
@@ -119,6 +120,9 @@ const text = {
 // 两边的登录、开机启动记录也会互相串
 if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'chat-desktop-dev'))
 
+// 节能模式下也要收得到消息通知：Chromium 自己的后台降速关掉（要在 app ready 之前加），Windows 的降速在 start() 里关（power.ts）
+for (const [name, value] of CHROMIUM_SWITCHES) app.commandLine.appendSwitch(name, value)
+
 // 只允许开一个：再次打开时唤出已有窗口
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -145,6 +149,38 @@ function start() {
   registerSnip()
   handleDeepLink(process.argv.find((a) => a.startsWith('chatapp://')))
   startAutoUpdate()
+  keepUnthrottled()
+}
+
+/**
+ * 告诉 Windows 别给 Chat 的进程降速（native/power.cs）：开着节能模式、窗口关到托盘时，Windows 会把后台程序放进效率模式，
+ * 收消息的连接慢下来、断掉，消息通知就弹不出来。网页、网络服务这些进程可能重开，每分钟看一次有没有新的进程号。
+ * 没有 power.exe（不是 Windows、编译失败）就什么都不做
+ */
+function keepUnthrottled() {
+  if (process.platform !== 'win32') return
+  const exe = helperExe('power')
+  if (!fs.existsSync(exe)) return
+  const done = new Set<number>()
+  let running = false
+  const run = () => {
+    if (running) return
+    const pids = newPids(app.getAppMetrics().map((m) => m.pid), done)
+    if (pids.length === 0) return
+    running = true
+    execFile(exe, pids.map(String), { timeout: 5000, windowsHide: true }, (error, stdout) => {
+      running = false
+      // 设不成的（进程已经没了、老版本 Windows）也记着，不用一直重试
+      for (const pid of pids) done.add(pid)
+      debug('unthrottled', error ? 'error' : parseUnthrottled(String(stdout)).length, 'of', pids.length)
+    })
+  }
+  // 网页刚开始加载时网络、GPU 进程可能还没起来，过一会儿再看一次
+  run()
+  setTimeout(run, 10_000)
+  setInterval(run, 60_000)
+  app.on('child-process-gone', () => setTimeout(run, 5_000))
+  win?.webContents.on('render-process-gone', () => setTimeout(run, 5_000))
 }
 
 /**
