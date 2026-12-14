@@ -26,6 +26,7 @@ import type { ShellFile } from '../native/shellUpload'
 import { EventDialog } from '../calendar/EventDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
+import { attachmentLabel, quoteThumbUrl } from './quoteMedia'
 import { StickerMaker } from './StickerMaker'
 import { StickerManager } from './StickerManager'
 import { StickerPanel } from './StickerPanel'
@@ -968,8 +969,17 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className="reply-bar-title name-clip" title={replyingTo}>
               {replyingTo}
             </span>
-            <span className="reply-bar-body">{replyTo.sticker ? stickerLabel(replyTo.sticker, t) : plainText(replyTo.body)}</span>
+            <span className="reply-bar-body">
+              {replyTo.sticker
+                ? stickerLabel(replyTo.sticker, t)
+                : plainText(replyTo.body).trim() === '' && replyTo.attachments?.[0]
+                  ? attachmentLabel(replyTo.attachments[0], t)
+                  : plainText(replyTo.body)}
+            </span>
           </div>
+          {!replyTo.sticker && quoteThumbUrl(replyTo.attachments?.[0]) && (
+            <img className="reply-bar-thumb" src={quoteThumbUrl(replyTo.attachments?.[0]) ?? undefined} alt="" decoding="async" />
+          )}
           <button
             type="button"
             className="icon-button icon-button-small"

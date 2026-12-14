@@ -284,24 +284,27 @@ final class ConversationDtos {
     /**
      * 回复里引用的原消息：谁发的、开头一段。撤回了的话 body 为空、deleted 为 true，不再露出内容。
      * 引用的是贴纸时 sticker 是那张贴纸（显示一个小图），body 为空；别的时候没有这个字段。
+     * 原消息带附件时 attachment 是它的第一个附件（引用里显示图片、视频封面的小图或文件名）；没有附件、撤回了没有这个字段。
      */
     record ReplyPreview(UUID id, UUID senderId, String body, boolean deleted,
-                        @JsonInclude(JsonInclude.Include.NON_NULL) StickerInfo sticker) {
+                        @JsonInclude(JsonInclude.Include.NON_NULL) StickerInfo sticker,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) Attachment attachment) {
 
         static final int MAX = 200;
 
-        static ReplyPreview of(MessageRow row) {
+        static ReplyPreview of(MessageRow row, List<Attachment> files) {
             if (row.deleted()) {
-                return new ReplyPreview(row.id(), row.senderId(), "", true, null);
+                return new ReplyPreview(row.id(), row.senderId(), "", true, null, null);
             }
             if (row.sticker() != null) {
-                return new ReplyPreview(row.id(), row.senderId(), "", false, row.sticker());
+                return new ReplyPreview(row.id(), row.senderId(), "", false, row.sticker(), null);
             }
+            var first = files == null || files.isEmpty() ? null : files.getFirst();
             var text = InlineImages.plain(row.body()).strip();
             // 按码点切，不把表情（两个 char）从中间劈开
             var body = text.codePointCount(0, text.length()) > MAX
                 ? text.substring(0, text.offsetByCodePoints(0, MAX)) : text;
-            return new ReplyPreview(row.id(), row.senderId(), body, false, null);
+            return new ReplyPreview(row.id(), row.senderId(), body, false, null, first);
         }
     }
 

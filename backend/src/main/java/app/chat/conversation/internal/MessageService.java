@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
@@ -701,10 +702,13 @@ class MessageService implements MeetingCards, FileNotices {
         var reactions = messages.reactions(ids);
         var originals = messages.findByIds(rows.stream().map(MessageRow::replyToId).filter(Objects::nonNull)
             .collect(Collectors.toSet()));
-        var files = attachments.forMessages(ids);
+        // 被回复的消息的附件也一起查：引用里显示第一张图片的小图
+        var files = attachments.forMessages(Stream.concat(ids.stream(), originals.keySet().stream())
+            .collect(Collectors.toSet()));
         return rows.stream().map(r -> {
             var original = r.replyToId() == null ? null : originals.get(r.replyToId());
-            return Message.of(r, original == null ? null : ReplyPreview.of(original), mentions.get(r.id()),
+            return Message.of(r, original == null ? null : ReplyPreview.of(original, files.get(original.id())),
+                mentions.get(r.id()),
                 reactions.get(r.id()), files.get(r.id()), deadlines(r));
         }).toList();
     }

@@ -22,6 +22,7 @@ import { PersonCard } from './PersonCard'
 import { ReceiptLine } from './ReadByDialog'
 import { StickerMessage } from './StickerMessage'
 import { stickerLabel } from './stickerText'
+import { attachmentLabel, quoteThumbUrl } from './quoteMedia'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { presenceDotClass } from './presence'
@@ -179,7 +180,10 @@ export function Quote({ conversationId, replyToId, preview, members }: {
   const senderId = local?.senderId ?? preview?.senderId
   const deleted = local ? local.deletedAt !== null : (preview?.deleted ?? true)
   const sticker = local ? local.sticker : preview?.sticker
-  const body = sticker ? stickerLabel(sticker, t) : plainText(local?.body ?? preview?.body ?? '')
+  const attachment = local ? local.attachments?.[0] : preview?.attachment
+  const text = sticker ? stickerLabel(sticker, t) : plainText(local?.body ?? preview?.body ?? '')
+  const body = text.trim() === '' && attachment ? attachmentLabel(attachment, t) : text
+  const thumb = sticker ? null : quoteThumbUrl(attachment)
   const jump = (e: MouseEvent) => {
     e.stopPropagation()
     const target = document.getElementById(`msg-${replyToId}`)
@@ -190,16 +194,19 @@ export function Quote({ conversationId, replyToId, preview, members }: {
   const quoteOf = t('chat.quoteOf', { name: senderId ? displayName(members, senderId, t) : '' })
   return (
     <button type="button" className="quote" onClick={jump} title={t('chat.jumpToOriginal')}>
-      <span className="quote-author">
-        <ReplyIcon width={13} height={13} aria-hidden="true" />
-        <span className="name-clip" title={quoteOf}>
-          {quoteOf}
+      <span className="quote-text">
+        <span className="quote-author">
+          <ReplyIcon width={13} height={13} aria-hidden="true" />
+          <span className="name-clip" title={quoteOf}>
+            {quoteOf}
+          </span>
+        </span>
+        <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
+          {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
+          {deleted ? t('chat.quoteDeleted') : <EmojiText text={body} />}
         </span>
       </span>
-      <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
-        {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
-        {deleted ? t('chat.quoteDeleted') : <EmojiText text={body} />}
-      </span>
+      {!deleted && thumb && <img className="quote-thumb" src={thumb} alt="" loading="lazy" decoding="async" />}
     </button>
   )
 }

@@ -108,6 +108,31 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
+    void aReplyToAPhotoCarriesThePhotoInItsQuote() throws Exception {
+        var t = team();
+        var id = upload(t.admin(), t.general(), "photo.png", "image/png", png(200, 100)).path("id").asString();
+        var photo = sendWith(t.admin(), t.general(), "", id);
+
+        var res = t.member().post("/api/conversations/" + t.general() + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "好看", "replyToId", photo.path("id").asString()));
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        var quoted = res.json().path("replyTo").path("attachment");
+        assertThat(quoted.path("id").asString()).isEqualTo(id);
+        assertThat(quoted.path("image").asBoolean()).isTrue();
+
+        // 拉消息列表时也带着
+        var page = t.member().get("/api/conversations/" + t.general() + "/messages").json().path("messages");
+        var reply = page.get(page.size() - 1);
+        assertThat(reply.path("replyTo").path("attachment").path("id").asString()).isEqualTo(id);
+
+        // 回复文字消息时没有这个字段
+        var text = sendWith(t.admin(), t.general(), "文字");
+        var plain = t.member().post("/api/conversations/" + t.general() + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "嗯", "replyToId", text.path("id").asString()));
+        assertThat(plain.json().path("replyTo").has("attachment")).isFalse();
+    }
+
+    @Test
     void voiceMessagesKeepTheirLengthAndWaveformAndMustBeAudio() {
         var t = team();
         // webm 的文件头（EBML），后面随便填
