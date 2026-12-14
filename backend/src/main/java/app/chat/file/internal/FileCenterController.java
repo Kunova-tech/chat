@@ -4,7 +4,7 @@ import app.chat.file.internal.FileCenterRepository.ConversationCount;
 import app.chat.file.internal.FileCenterRepository.FileType;
 import app.chat.file.internal.FileCenterRepository.Filter;
 import app.chat.file.internal.FileCenterRepository.Scope;
-import app.chat.file.internal.FileCenterRepository.SenderCount;
+import app.chat.identity.UserDirectory;
 import app.chat.shared.security.CurrentUser;
 import app.chat.shared.web.ApiException;
 import java.time.Instant;
@@ -43,14 +43,20 @@ class FileCenterController {
     record FilePage(List<FileItem> files, String nextCursor) {
     }
 
-    record Overview(long received, long mine, long starred, List<SenderCount> senders,
+    record Overview(long received, long mine, long starred, List<Sender> senders,
                     List<ConversationCount> conversations) {
     }
 
-    private final FileCenterRepository files;
+    /** 「按同事看」的一个人：带上头像地址，前端才画得出照片（没有照片就是空，画首字母） */
+    record Sender(UUID userId, String displayName, String avatarUrl, long count, Instant latest) {
+    }
 
-    FileCenterController(FileCenterRepository files) {
+    private final FileCenterRepository files;
+    private final UserDirectory directory;
+
+    FileCenterController(FileCenterRepository files, UserDirectory directory) {
         this.files = files;
+        this.directory = directory;
     }
 
     @GetMapping("/api/files")
@@ -96,7 +102,13 @@ class FileCenterController {
     @Transactional(readOnly = true)
     Overview overview(@AuthenticationPrincipal CurrentUser user) {
         var counts = files.counts(user.id());
-        return new Overview(counts.received(), counts.mine(), counts.starred(), files.senders(user.id(), GROUPS),
+        var counted = files.senders(user.id(), GROUPS);
+        var people = directory.findAll(counted.stream().map(s -> s.userId()).toList());
+        var senders = counted.stream().map(s -> {
+            var person = people.get(s.userId());
+            return new Sender(s.userId(), s.displayName(), person == null ? null : person.avatarUrl(), s.count(), s.latest());
+        }).toList();
+        return new Overview(counts.received(), counts.mine(), counts.starred(), senders,
             files.conversations(user.id(), GROUPS));
     }
 
