@@ -1044,6 +1044,9 @@ export const zh = {
     video: '视频：{{name}}',
     dropHere: '松开鼠标，把文件加到消息里',
     uploading: '上传中 {{percent}}%',
+    // 大视频上传前先在本机压缩（videoCompress.ts）
+    compressing: '压缩中 {{percent}}%',
+    compressingTag: '压缩中',
     uploadFailed: '上传失败：{{reason}}',
     removeFile: '移除 {{name}}',
     retryUpload: '重新上传',

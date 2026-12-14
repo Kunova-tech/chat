@@ -1055,6 +1055,8 @@ export const en: Messages = {
     video: 'Video: {{name}}',
     dropHere: 'Drop to add files to your message',
     uploading: 'Uploading {{percent}}%',
+    compressing: 'Compressing {{percent}}%',
+    compressingTag: 'Compressing',
     uploadFailed: 'Upload failed: {{reason}}',
     removeFile: 'Remove {{name}}',
     retryUpload: 'Upload again',
