@@ -1,6 +1,10 @@
 // 由 service worker 引入（vite.config.ts 里的 workbox.importScripts）。
 // 服务器发来的推送已经解密成 JSON：{ title, body, url, tag }，来电多 type=call、callId，见 docs/events.md「浏览器推送」。
 
+// 苹果的推送（iPhone、iPad 上所有浏览器都是 WebKit；Mac 上的 Safari）：每条推送都必须弹通知
+const ua = (self.navigator && self.navigator.userAgent) || ''
+const applePush = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua))
+
 self.addEventListener('push', (event) => {
   let data = {}
   try {
@@ -13,7 +17,16 @@ self.addEventListener('push', (event) => {
       // 页面开着并且正在看的时候不弹：未读数和提醒在页面里已经有了（测试通知照样弹）
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const watching = windows.some((w) => w.focused && w.visibilityState === 'visible')
-      if (watching && data.tag !== 'test') return
+      if (watching && data.tag !== 'test') {
+        // iPhone、iPad（还有 Mac 的 Safari）规定每条推送都要弹通知，不弹的话几次以后悄悄取消订阅，以后什么都收不到。
+        // 那里弹一条不出声的再马上收起来
+        if (applePush) {
+          await self.registration.showNotification(data.title || 'Chat', { body: data.body || '', tag: 'seen', silent: true })
+          const shown = await self.registration.getNotifications({ tag: 'seen' })
+          shown.forEach((n) => n.close())
+        }
+        return
+      }
       // 来电（type=call）：页面里已经在弹来电界面时也不用再弹。通知一直留着、直到点掉，点开后页面自己找到还在响的电话
       const call = data.type === 'call'
       await self.registration.showNotification(data.title || 'Chat', {
