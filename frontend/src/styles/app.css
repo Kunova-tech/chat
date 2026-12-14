@@ -1461,6 +1461,20 @@
   color: var(--slate);
 }
 
+/* 关于页的「检查更新」按钮和结果 */
+.settings-update {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 12px 4px 0;
+}
+
+.settings-update-result {
+  font-size: var(--text-sm);
+  color: var(--slate);
+}
+
 /* 免打扰下面几句小字一行一句：说明、按哪个时区算、保存状态 */
 .settings-foot.quiet-footer {
   flex-direction: column;
