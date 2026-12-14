@@ -158,6 +158,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const emojiShown = segments.map(hasEmojiImage)
   const segRefs = useRef<(HTMLTextAreaElement | null)[]>([])
   const lastFocused = useRef<HTMLTextAreaElement | null>(null)
+  // 按下发送键那一刻是不是在打字（键盘开着）：发完要把焦点留在输入框
+  const typingAtPress = useRef(false)
   const textRef = useRef(text)
   useLayoutEffect(() => {
     textRef.current = text
@@ -1445,7 +1447,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         ) : (
           <button
             type="button"
-            onClick={() => submit()}
+            // 按下时不让输入框失去焦点：手机上键盘不收起，发完接着打字（像 Telegram、微信）
+            onPointerDown={() => {
+              typingAtPress.current = !!document.activeElement?.closest('.composer-editor')
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const typing = typingAtPress.current || !!document.activeElement?.closest('.composer-editor')
+              typingAtPress.current = false
+              submit()
+              // 有的浏览器还是把焦点挪走了：键盘本来开着就放回输入框（还在这次点击里，iOS 才肯弹键盘）
+              if (typing && !document.activeElement?.closest('.composer-editor')) input()?.focus()
+            }}
             className="composer-send"
             disabled={!canSend}
             aria-label={t('chat.send')}
