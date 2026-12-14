@@ -1838,6 +1838,8 @@ export const zh = {
     jump: '到聊天里看这条消息',
     jumpTo: '到聊天里看 {{name}} 那条消息',
     download: '下载',
+    // 网盘里预览视频放的是服务器转的小一点的版本，下载的是原片
+    downloadOriginalVideo: '下载原视频',
     star: '收藏',
     unstar: '取消收藏',
     starred: '已收藏',

@@ -229,6 +229,8 @@ export const driveTrashKey = ['drive', 'trash'] as const
 export const channelLibraryKey = (channelId: string) => ['drive', 'channel', channelId] as const
 
 export const driveContentUrl = (id: string, download = false) => `/api/drive/items/${id}/content${download ? '?download=true' : ''}`
+/** 网盘里预览视频：服务器转好了是 720p 的播放版，没转好、不用转的是原片（下载还是 driveContentUrl，原片） */
+export const drivePlayUrl = (id: string) => `/api/drive/items/${id}/play`
 export const versionContentUrl = (id: string, versionId: string, download = false) =>
   `/api/drive/items/${id}/versions/${versionId}/content${download ? '?download=true' : ''}`
 export const versionPreviewUrl = (id: string, versionId: string) => `/api/drive/items/${id}/versions/${versionId}/preview`

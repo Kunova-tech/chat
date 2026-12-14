@@ -324,6 +324,11 @@ class AttachmentService implements MessageAttachments {
         return new Play(row, row.objectKey(), row.mimeType(), row.size(), !"pending".equals(play.state()));
     }
 
+    /** 附件的播放版（存到网盘时跟着复制）；调用方已经查过能不能看 */
+    AttachmentRepository.Play playOf(UUID attachmentId) {
+        return attachments.play(attachmentId);
+    }
+
     InputStream open(String key) throws IOException {
         return storage.open(key);
     }

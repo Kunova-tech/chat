@@ -273,6 +273,16 @@ class DriveController {
         return serve(drive.content(id, user.id(), false), download);
     }
 
+    /** 预览视频：服务器转好的 720p 播放版，没转好、不用转的是原片（VideoPlays）。下载还是 content */
+    @GetMapping("/api/drive/items/{id}/play")
+    ResponseEntity<Resource> play(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) throws IOException {
+        var play = drive.play(id, user.id());
+        var row = play.row();
+        return headers(row, row.image() || row.video() ? play.mimeType() : null)
+            .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+            .body(new Stored(drive, play.key(), play.size()));
+    }
+
     @GetMapping("/api/drive/items/{id}/thumbnail")
     ResponseEntity<Resource> thumbnail(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id)
         throws IOException {
@@ -408,20 +418,26 @@ class DriveController {
     private ResponseEntity<Resource> serve(DriveService.Content file, boolean forceDownload) throws IOException {
         var row = file.row();
         boolean inline = (row.image() || row.video()) && !forceDownload;
-        var type = inline ? MediaType.parseMediaType(file.mimeType()) : MediaType.APPLICATION_OCTET_STREAM;
-        var disposition = ContentDisposition.builder(inline ? "inline" : "attachment")
-            .filename(row.name(), StandardCharsets.UTF_8).build();
-        var builder = ResponseEntity.ok()
-            .contentType(type)
-            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-            .header("X-Content-Type-Options", "nosniff")
-            .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
-            // 传了新版本内容会变，能不能看也会变：只缓存在自己的设备上，每次问一下
-            .cacheControl(CacheControl.noCache().cachePrivate());
+        var builder = headers(row, inline ? file.mimeType() : null);
         if (file.key().equals(row.objectKey())) {
             return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes").body(new Stored(drive, file.key(), row.size()));
         }
         return builder.body(new InputStreamResource(drive.open(file.key())));
+    }
+
+    /** inlineType 为 null 时当附件下载 */
+    private static ResponseEntity.BodyBuilder headers(DriveRepository.ItemRow row, String inlineType) {
+        boolean inline = inlineType != null;
+        var type = inline ? MediaType.parseMediaType(inlineType) : MediaType.APPLICATION_OCTET_STREAM;
+        var disposition = ContentDisposition.builder(inline ? "inline" : "attachment")
+            .filename(row.name(), StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok()
+            .contentType(type)
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
+            // 传了新版本内容会变，能不能看也会变（视频转好以后换成播放版）：只缓存在自己的设备上，每次问一下
+            .cacheControl(CacheControl.noCache().cachePrivate());
     }
 
     private static final class Stored extends AbstractResource {

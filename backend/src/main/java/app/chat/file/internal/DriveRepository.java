@@ -247,12 +247,12 @@ class DriveRepository {
             return List.of();
         }
         return jdbc.sql("""
-                WITH RECURSIVE t AS (SELECT id, object_key, thumb_key, preview_key FROM drive_items WHERE id IN (:ids)
+                WITH RECURSIVE t AS (SELECT id, object_key, thumb_key, preview_key, play_key FROM drive_items WHERE id IN (:ids)
                                      UNION ALL
-                                     SELECT c.id, c.object_key, c.thumb_key, c.preview_key
+                                     SELECT c.id, c.object_key, c.thumb_key, c.preview_key, c.play_key
                                      FROM drive_items c JOIN t ON c.parent_id = t.id)
                 SELECT k FROM (SELECT object_key AS k FROM t UNION ALL SELECT thumb_key FROM t
-                               UNION ALL SELECT preview_key FROM t
+                               UNION ALL SELECT preview_key FROM t UNION ALL SELECT play_key FROM t
                                UNION ALL SELECT v.object_key FROM drive_versions v JOIN t ON v.item_id = t.id
                                UNION ALL SELECT v.thumb_key FROM drive_versions v JOIN t ON v.item_id = t.id
                                UNION ALL SELECT v.preview_key FROM drive_versions v JOIN t ON v.item_id = t.id) keys
@@ -429,12 +429,62 @@ class DriveRepository {
                 SELECT k FROM (SELECT object_key AS k FROM drive_items WHERE owner_id IN (:ids)
                                UNION ALL SELECT thumb_key FROM drive_items WHERE owner_id IN (:ids)
                                UNION ALL SELECT preview_key FROM drive_items WHERE owner_id IN (:ids)
+                               UNION ALL SELECT play_key FROM drive_items WHERE owner_id IN (:ids)
                                UNION ALL SELECT unnest(ARRAY[v.object_key, v.thumb_key, v.preview_key])
                                FROM drive_versions v JOIN drive_items i ON i.id = v.item_id
                                WHERE i.owner_id IN (:ids)) keys
                 WHERE k IS NOT NULL
                 """)
             .param("ids", ownerIds).query(String.class).list();
+    }
+
+    // ---- 视频的播放版（VideoPlays，V58）：只对现在这一版 ----
+
+    AttachmentRepository.Play play(UUID id) {
+        return jdbc.sql("SELECT play_key, play_size, play_state FROM drive_items WHERE id = :id")
+            .param("id", id)
+            .query((rs, i) -> new AttachmentRepository.Play(rs.getString(1), (Long) rs.getObject(2), rs.getString(3)))
+            .optional().orElse(AttachmentRepository.Play.NONE);
+    }
+
+    void queuePlay(UUID id) {
+        jdbc.sql("UPDATE drive_items SET play_state = 'pending' WHERE id = :id AND NOT folder").param("id", id).update();
+    }
+
+    /** 下一个要转的（在回收站里的不转） */
+    Optional<AttachmentRepository.PendingPlay> nextPendingPlay() {
+        return jdbc.sql("""
+                SELECT id, object_key, size FROM drive_items
+                WHERE play_state = 'pending' AND deleted_at IS NULL ORDER BY updated_at LIMIT 1
+                """)
+            .query((rs, i) -> new AttachmentRepository.PendingPlay(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)))
+            .optional();
+    }
+
+    /** 转好了；转的时候传了新版本（内容换了）、被删了返回 false，调用方删掉播放版的文件 */
+    boolean finishPlay(UUID id, String sourceKey, String key, long size) {
+        return jdbc.sql("""
+                UPDATE drive_items SET play_key = :key, play_size = :size, play_state = 'done'
+                WHERE id = :id AND play_state = 'pending' AND object_key = :source
+                """)
+            .param("id", id).param("source", sourceKey).param("key", key).param("size", size)
+            .update() == 1;
+    }
+
+    void endPlay(UUID id, String sourceKey, String state) {
+        jdbc.sql("""
+                UPDATE drive_items SET play_state = :state
+                WHERE id = :id AND play_state = 'pending' AND object_key = :source
+                """)
+            .param("id", id).param("source", sourceKey).param("state", state)
+            .update();
+    }
+
+    /** 从聊天存进来的：播放版跟着附件的（转好的已经复制了一份文件） */
+    void setPlay(UUID id, AttachmentRepository.Play play) {
+        jdbc.sql("UPDATE drive_items SET play_key = :key, play_size = :size, play_state = :state WHERE id = :id")
+            .param("id", id).param("key", play.key()).param("size", play.size()).param("state", play.state())
+            .update();
     }
 
     // ---- 频道文件库（ADR-0028） ----
@@ -493,6 +543,7 @@ class DriveRepository {
                 SELECT k FROM (SELECT object_key AS k, channel_id FROM drive_items
                                UNION ALL SELECT thumb_key, channel_id FROM drive_items
                                UNION ALL SELECT preview_key, channel_id FROM drive_items
+                               UNION ALL SELECT play_key, channel_id FROM drive_items
                                UNION ALL SELECT unnest(ARRAY[v.object_key, v.thumb_key, v.preview_key]), i.channel_id
                                FROM drive_versions v JOIN drive_items i ON i.id = v.item_id) keys
                 WHERE k IS NOT NULL AND channel_id IN (%s)
