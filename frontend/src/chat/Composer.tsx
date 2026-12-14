@@ -1032,7 +1032,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   <span className="attach-tile-icon is-photos">
                     <GalleryIcon />
                   </span>
-                  {t('gallery.photosAndVideos')}
+                  <span className="attach-tile-label">{t('chat.attachPhotos')}</span>
                 </button>
                 <button
                   type="button"
@@ -1042,21 +1042,21 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   <span className="attach-tile-icon is-camera">
                     <CameraIcon />
                   </span>
-                  {t('chat.cameraTakePhoto')}
+                  <span className="attach-tile-label">{t('chat.attachCamera')}</span>
                 </button>
                 {systemCamera && (
                   <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, videoInput.current)}>
                     <span className="attach-tile-icon is-video">
                       <VideoIcon />
                     </span>
-                    {t('chat.cameraRecordVideo')}
+                    <span className="attach-tile-label">{t('chat.attachVideo')}</span>
                   </button>
                 )}
                 <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, picker.current)}>
                   <span className="attach-tile-icon is-files">
                     <FileIcon />
                   </span>
-                  {t('gallery.tabFiles')}
+                  <span className="attach-tile-label">{t('chat.attachFiles')}</span>
                 </button>
               </div>
             </Sheet>

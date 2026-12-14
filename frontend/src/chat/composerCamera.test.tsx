@@ -101,14 +101,14 @@ describe('camera in the Android app', () => {
     expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
 
     let menu = await openPlus()
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Photos and videos', 'Take a photo', 'Record a video', 'Files'])
-    fireEvent.click(within(menu).getByRole('button', { name: 'Record a video' }))
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Photos', 'Camera', 'Video', 'Files'])
+    fireEvent.click(within(menu).getByRole('button', { name: 'Video' }))
     expect(clicked.at(-1)).toHaveAttribute('accept', 'video/*')
     expect(clicked.at(-1)).toHaveAttribute('capture', 'environment')
     expect(screen.queryByRole('dialog', { name: 'Add files' })).not.toBeInTheDocument()
 
     menu = await openPlus()
-    fireEvent.click(within(menu).getByRole('button', { name: 'Take a photo' }))
+    fireEvent.click(within(menu).getByRole('button', { name: 'Camera' }))
     expect(clicked.at(-1)).toHaveAttribute('accept', 'image/*')
     expect(clicked.at(-1)).toHaveAttribute('capture', 'environment')
     // 不再弹第二层「拍照 / 录像 / 从相册选」，也不在网页里开摄像头
@@ -138,8 +138,8 @@ describe('camera in the Android app', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     setup()
     const menu = await openPlus()
-    expect(within(menu).queryByRole('button', { name: 'Record a video' })).not.toBeInTheDocument()
-    fireEvent.click(within(menu).getByRole('button', { name: 'Take a photo' }))
+    expect(within(menu).queryByRole('button', { name: 'Video' })).not.toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('button', { name: 'Camera' }))
     const dialog = await screen.findByRole('dialog', { name: 'Take a photo' })
     expect(within(dialog).getByText(/record it with your phone’s camera first, then pick it with the paperclip/)).toBeInTheDocument()
     await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false })))
@@ -161,7 +161,7 @@ describe('camera in the Android app', () => {
     await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
     const menu = await openPlus()
-    expect(within(menu).getByRole('button', { name: 'Record a video' })).toBeInTheDocument()
+    expect(within(menu).getByRole('button', { name: 'Video' })).toBeInTheDocument()
   })
 
   it('on a tablet the camera button offers photo and video only (picking is in the paperclip)', async () => {
