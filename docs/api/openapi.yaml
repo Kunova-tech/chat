@@ -3522,6 +3522,21 @@ paths:
         "403": { description: not_member }
         "404": { description: conversation_not_found }
 
+  /api/calls/ringing:
+    get:
+      tags: [calls]
+      summary: |
+        正在打给我的电话（还在响、没结束、开始不到 30 秒），新的在前。call.ringing 只推一次：页面每次连上 WebSocket 时问一下，
+        点了浏览器推送「某某 来电」才打开的页面、断线期间打来的电话靠它弹出来电界面
+      responses:
+        "200":
+          description: OK（没有就是空数组）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RingingCall" }
+
   /api/calls/{callId}/join:
     parameters: [{ $ref: "#/components/parameters/CallId" }]
     post:
@@ -5074,6 +5089,17 @@ components:
           type: array
           description: 现在在通话里的人（主叫发起后就算在里面）
           items: { type: string, format: uuid }
+
+    RingingCall:
+      type: object
+      description: 正在打给我的一个电话（字段同 call.ringing 的 data，多一个 conversationId）
+      required: [callId, conversationId, kind, callerId, quiet]
+      properties:
+        callId: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        kind: { type: string, enum: [voice, video] }
+        callerId: { type: string, format: uuid }
+        quiet: { type: boolean, description: 我在免打扰（或专注时间）里：来电界面照样弹，不响铃 }
 
     UploadStatus:
       type: object

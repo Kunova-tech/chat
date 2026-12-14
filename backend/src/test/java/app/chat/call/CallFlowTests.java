@@ -195,6 +195,43 @@ class CallFlowTests extends IntegrationTest {
     }
 
     @Test
+    void ringingListsCallsStillRingingForMe() {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = startCall(a, dm);
+
+        // 被叫刚打开页面（比如点了来电通知）：问得到这个电话
+        var mine = b.client().get("/api/calls/ringing");
+        assertThat(mine.status()).isEqualTo(200);
+        assertThat(mine.json()).singleElement().satisfies(r -> {
+            assertThat(r.path("callId").asString()).isEqualTo(callId);
+            assertThat(r.path("conversationId").asString()).isEqualTo(dm);
+            assertThat(r.path("kind").asString()).isEqualTo("voice");
+            assertThat(r.path("callerId").asString()).isEqualTo(a.id());
+            assertThat(r.path("quiet").asBoolean()).isFalse();
+        });
+        // 主叫自己不在响
+        assertThat(a.client().get("/api/calls/ringing").json()).isEmpty();
+
+        // 拒了就不再列出来
+        assertThat(act(b, callId, "decline").status()).isEqualTo(204);
+        assertThat(b.client().get("/api/calls/ringing").json()).isEmpty();
+    }
+
+    @Test
+    void ringingSkipsCallsPastTheRingTimeout() {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        startCall(a, dm);
+
+        // 超过 30 秒、还没来得及被定时任务收掉的也不算在响
+        clock.advance(Duration.ofSeconds(31));
+        assertThat(b.client().get("/api/calls/ringing").json()).isEmpty();
+    }
+
+    @Test
     void notMemberGets404() {
         var a = person("Caller");
         var b = person("Callee");

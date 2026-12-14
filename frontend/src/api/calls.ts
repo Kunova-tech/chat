@@ -1,7 +1,7 @@
 // 通话接口，见 docs/api/openapi.yaml 的 calls
 import { useQuery } from '@tanstack/react-query'
 import { api, post } from './client'
-import type { ActiveCall, JoinInfo } from './types'
+import type { ActiveCall, JoinInfo, RingingCall } from './types'
 
 export const callKey = (conversationId: string) => ['call', conversationId]
 
@@ -15,6 +15,9 @@ export const joinCall = (callId: string) => post<JoinInfo>(`/api/calls/${callId}
 export const declineCall = (callId: string) => post<void>(`/api/calls/${callId}/decline`)
 
 export const leaveCall = (callId: string) => post<void>(`/api/calls/${callId}/leave`)
+
+/** 正在打给我的电话，新的在前（页面刚打开、断线重连后补上漏了的 call.ringing） */
+export const ringingCalls = () => api<RingingCall[]>('/api/calls/ringing')
 
 /** 会话里进行中的通话；没有是 null（服务器回 204） */
 export function useActiveCall(conversationId: string) {

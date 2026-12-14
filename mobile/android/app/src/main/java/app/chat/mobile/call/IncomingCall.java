@@ -29,6 +29,10 @@ public final class IncomingCall {
     public static final String EXTRA_CONVERSATION_ID = "conversationId";
     public static final String EXTRA_CALLER_NAME = "callerName";
     public static final String EXTRA_URL = "url";
+    static final String EXTRA_CALLER_ID = "callerId";
+    static final String EXTRA_AVATAR_URL = "callerAvatarUrl";
+    static final String EXTRA_DEPARTMENT = "callerDepartment";
+    static final String EXTRA_KIND = "kind";
 
     static final String CHANNEL = "calls";
     /** 免打扰里、或者来电铃声关了：照样弹来电界面，不响不震 */
@@ -128,6 +132,10 @@ public final class IncomingCall {
             .putExtra(EXTRA_CONVERSATION_ID, call.conversationId)
             .putExtra(EXTRA_CALLER_NAME, name)
             .putExtra(EXTRA_URL, call.url)
+            .putExtra(EXTRA_CALLER_ID, call.callerId)
+            .putExtra(EXTRA_AVATAR_URL, call.callerAvatarUrl)
+            .putExtra(EXTRA_DEPARTMENT, call.callerDepartment)
+            .putExtra(EXTRA_KIND, call.kind)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
         return PendingIntent.getActivity(context, 3, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

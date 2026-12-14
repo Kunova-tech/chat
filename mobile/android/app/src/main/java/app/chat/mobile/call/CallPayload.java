@@ -1,6 +1,7 @@
 package app.chat.mobile.call;
 
 import app.chat.mobile.push.PushData;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -25,6 +26,10 @@ public final class CallPayload {
     public final String url;
     /** 不响铃、不震动（被叫在免打扰里，或者把来电铃声关了）：推送里 silent=true，界面照样弹 */
     public final boolean silent;
+    /** 来电人的 id：没有头像照片时按它给名字头一个字配色（和网页一样）。旧服务器不带，是 null */
+    public final String callerId;
+    /** 来电人的部门（按手机语言挑好的中文名或英文名），没有是 null */
+    public final String callerDepartment;
 
     public CallPayload(String callId, String conversationId, String callerName, String callerAvatarUrl) {
         this(callId, conversationId, callerName, callerAvatarUrl, VOICE, null);
@@ -36,6 +41,11 @@ public final class CallPayload {
 
     public CallPayload(String callId, String conversationId, String callerName, String callerAvatarUrl, String kind, String url,
                        boolean silent) {
+        this(callId, conversationId, callerName, callerAvatarUrl, kind, url, silent, null, null);
+    }
+
+    public CallPayload(String callId, String conversationId, String callerName, String callerAvatarUrl, String kind, String url,
+                       boolean silent, String callerId, String callerDepartment) {
         this.callId = callId;
         this.conversationId = conversationId;
         this.callerName = callerName;
@@ -43,10 +53,16 @@ public final class CallPayload {
         this.kind = VIDEO.equals(kind) ? VIDEO : VOICE;
         this.url = PushData.isSitePath(url) ? url : "/chat/c/" + conversationId;
         this.silent = silent;
+        this.callerId = callerId;
+        this.callerDepartment = callerDepartment;
     }
 
-    /** 缺 callId 或 conversationId 返回 null（不弹来电） */
+    /** 缺 callId 或 conversationId 返回 null（不弹来电）。部门按手机的语言挑 */
     public static CallPayload parse(Map<String, String> data) {
+        return parse(data, Locale.getDefault().getLanguage());
+    }
+
+    static CallPayload parse(Map<String, String> data, String language) {
         if (data == null) {
             return null;
         }
@@ -60,7 +76,16 @@ public final class CallPayload {
             name = name.substring(0, name.offsetByCodePoints(0, MAX_NAME));
         }
         return new CallPayload(callId, conversationId, name, blankToNull(data.get("callerAvatarUrl")), data.get("kind"), data.get("url"),
-            "true".equals(data.get("silent")));
+            "true".equals(data.get("silent")), blankToNull(data.get("callerId")),
+            department(data.get("callerDepartmentZh"), data.get("callerDepartmentEn"), language));
+    }
+
+    /** 和网页 departmentLabel 一样：中文手机用中文名，别的语言用英文名，缺的那个用另一个顶上；都没有是 null */
+    static String department(String zh, String en, String language) {
+        String z = blankToNull(zh);
+        String e = blankToNull(en);
+        String picked = language != null && language.startsWith("zh") ? (z != null ? z : e) : (e != null ? e : z);
+        return picked == null ? null : picked.trim();
     }
 
     private static String blankToNull(String value) {

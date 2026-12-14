@@ -2,8 +2,10 @@ package app.chat.call.internal;
 
 import app.chat.call.internal.CallDtos.ActiveCall;
 import app.chat.call.internal.CallDtos.JoinInfo;
+import app.chat.call.internal.CallDtos.RingingCall;
 import app.chat.call.internal.CallDtos.StartRequest;
 import app.chat.shared.security.CurrentUser;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +37,12 @@ class CallController {
     ResponseEntity<ActiveCall> active(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
         return calls.active(conversationId, user.id()).map(ResponseEntity::ok)
             .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /** 正在打给我的电话：页面刚打开（点了来电通知进来）、断线重连后补上漏了的 call.ringing */
+    @GetMapping("/api/calls/ringing")
+    List<RingingCall> ringing(@AuthenticationPrincipal CurrentUser user) {
+        return calls.ringing(user.id());
     }
 
     @PostMapping("/api/calls/{callId}/join")

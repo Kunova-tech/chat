@@ -15,6 +15,8 @@
     <string name="call_decline">拒绝</string>
     <string name="call_someone">有人</string>
     <string name="call_incoming_video">视频来电</string>
+    <string name="call_invites_voice">邀请你语音通话</string>
+    <string name="call_invites_video">邀请你视频通话</string>
     <string name="channel_ongoing_call">进行中的通话</string>
     <string name="call_ongoing">通话中</string>
     <string name="call_ongoing_hint">点一下回到通话</string>

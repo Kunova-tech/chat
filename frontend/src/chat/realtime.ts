@@ -159,6 +159,8 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
       sendAway()
       // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉
       if (everConnected) resync(queryClient)
+      // 每次连上都问一下有没有电话在打给我：点了来电通知才打开的页面、断线期间打来的电话，都收不到那次 call.ringing
+      void useCallStore.getState().catchUpRinging()
       // 桌面版：断线（节能模式、睡眠）期间的通知补弹；第一次连上只记起点
       if (desktop) void catchUpNotices(showDesktopNotice)
       everConnected = true

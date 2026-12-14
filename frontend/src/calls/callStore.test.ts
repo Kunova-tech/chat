@@ -6,9 +6,10 @@ vi.mock('../api/calls', () => ({
   joinCall: vi.fn(),
   declineCall: vi.fn(async () => undefined),
   leaveCall: vi.fn(async () => undefined),
+  ringingCalls: vi.fn(async () => []),
 }))
 
-import { declineCall, joinCall, leaveCall, startCall } from '../api/calls'
+import { declineCall, joinCall, leaveCall, ringingCalls, startCall } from '../api/calls'
 import { LOCAL_RING_TIMEOUT_MS, livekitUrlFor, tokenExpired, useCallStore } from './callStore'
 
 const info = (callId: string): JoinInfo => ({
@@ -26,6 +27,29 @@ beforeEach(() => {
 })
 
 describe('callStore', () => {
+  it('catchUpRingingRingsTheNewestCallStillRingingForMe', async () => {
+    vi.mocked(ringingCalls).mockResolvedValue([{ ...ringing('b'), quiet: true }, { ...ringing('a'), quiet: false }])
+    await useCallStore.getState().catchUpRinging()
+    expect(useCallStore.getState().incoming).toEqual({ ...ringing('b'), quiet: true })
+  })
+
+  it('catchUpRingingLeavesARingingOrOngoingCallAlone', async () => {
+    vi.mocked(ringingCalls).mockResolvedValue([{ ...ringing('b'), quiet: false }])
+    useCallStore.getState().ring(ringing('a'))
+    await useCallStore.getState().catchUpRinging()
+    expect(useCallStore.getState().incoming?.callId).toBe('a')
+
+    useCallStore.setState({ incoming: null, current: { joinInfo: info('c'), minimized: false } })
+    await useCallStore.getState().catchUpRinging()
+    expect(useCallStore.getState().incoming).toBeNull()
+  })
+
+  it('catchUpRingingIgnoresNetworkErrors', async () => {
+    vi.mocked(ringingCalls).mockRejectedValue(new Error('offline'))
+    await useCallStore.getState().catchUpRinging()
+    expect(useCallStore.getState().incoming).toBeNull()
+  })
+
   it('ringSetsIncoming', () => {
     useCallStore.getState().ring(ringing('a'))
     expect(useCallStore.getState().incoming).toEqual(ringing('a'))
