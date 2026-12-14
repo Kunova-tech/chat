@@ -67,7 +67,8 @@ export type NativeCallEvent =
   | { action: 'participants'; callId: string; userIds: string[] }
 
 /** 原生相册面板的事件：选好了（拍好了、选了文件）交给网页读，或者面板关了 */
-export type GallerySheetEvent = { action: 'send'; items: GalleryItem[] } | { action: 'closed' }
+/** send 带 preview（那一格的 id）时不是「发送」，是点了那一格看大图（0.8.2 起，网页开面板时传了 preview: true） */
+export type GallerySheetEvent = { action: 'send'; items: GalleryItem[]; preview?: string } | { action: 'closed' }
 
 /** 相册权限：全部、部分（安卓 14 起「只允许选定的照片」）、没给 */
 export type GalleryAccess = 'full' | 'partial' | 'denied'
@@ -201,6 +202,8 @@ export interface ChatNativeBridge {
     maxVideoBytes: number
     bigVideoTypes: string[]
     lang: 'zh' | 'en'
+    /** 网页能接「看大图」：点格子看图（交来的 send 带 preview），点圈选上。旧外壳不认，点哪里都是选上 */
+    preview?: boolean
   }): Promise<void>
   addListener(event: 'gallerySheet', callback: (event: GallerySheetEvent) => void): Promise<ListenerHandle> | ListenerHandle
   /** 读选好的原文件读到哪了（0–1）：面板上显示「正在准备 37%」 */

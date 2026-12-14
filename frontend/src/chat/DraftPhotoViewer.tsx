@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
 import { isEditableImage } from '../snip/shapes'
-import { PencilIcon } from '../ui/icons'
+import { PencilIcon, SendIcon } from '../ui/icons'
 import type { AttachmentDraft } from './attachmentDrafts'
 import { ImageViewer } from './ImageViewer'
 
@@ -15,13 +15,17 @@ const asAttachment = (d: AttachmentDraft): Attachment => ({
   id: d.key, fileName: d.name, mimeType: d.type, size: d.size, width: null, height: null, image: true, thumbnail: false,
 })
 
-/** 能编辑的照片，顶栏 × 左边有「编辑」：关掉看图、打开裁剪标注（和卡片上的笔一样） */
-export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, onClose }: {
+/**
+ * 能编辑的照片，顶栏 × 左边有「编辑」：关掉看图、打开裁剪标注（和卡片上的笔一样）。
+ * 给了 onSend 时还有「发送」（手机相册面板里点图看大图时）：看完、编辑完直接发，不用先回输入框
+ */
+export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, onSend, onClose }: {
   /** 能看的待发照片（有本地预览的图片），按输入框里的顺序 */
   drafts: AttachmentDraft[]
   currentKey: string
   onShow: (key: string) => void
   onEdit: (key: string) => void
+  onSend?: () => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -40,14 +44,22 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, onClose }
         onShow={onShow}
         onClose={onClose}
         srcOf={srcOf}
-        tools={(a) =>
-          isEditableImage(a.mimeType) && (
-            <button type="button" className="icon-button" aria-label={t('snip.edit', { name: a.fileName })}
-              title={t('snip.edit', { name: a.fileName })} onClick={() => onEdit(a.id)}>
-              <PencilIcon />
-            </button>
-          )
-        }
+        tools={(a) => (
+          <>
+            {isEditableImage(a.mimeType) && (
+              <button type="button" className="icon-button" aria-label={t('snip.edit', { name: a.fileName })}
+                title={t('snip.edit', { name: a.fileName })} onClick={() => onEdit(a.id)}>
+                <PencilIcon />
+              </button>
+            )}
+            {onSend && (
+              <button type="button" className="icon-button draft-photo-send" aria-label={t('chat.send')} title={t('chat.send')}
+                onClick={onSend}>
+                <SendIcon />
+              </button>
+            )}
+          </>
+        )}
       />
     </div>,
     document.body,

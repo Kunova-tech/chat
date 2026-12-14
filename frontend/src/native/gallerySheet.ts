@@ -17,9 +17,10 @@ interface Options {
   lang: string
   /**
    * 读好了：放进输入框。大文件（0.6.0 起的外壳）不读，交 ShellFile 由外壳自己上传。
-   * tooLarge 是有的太大没带上时的上限（拍的、「文件」里选的，面板不知道上限前就交过来了），都带上了是 null
+   * tooLarge 是有的太大没带上时的上限（拍的、「文件」里选的，面板不知道上限前就交过来了），都带上了是 null。
+   * preview 不是 null 时是点了一格看大图：放进输入框但不发，打开 files[preview] 的大图（能编辑）
    */
-  onPicked: (files: (File | ShellFile)[], tooLarge: number | null) => void
+  onPicked: (files: (File | ShellFile)[], tooLarge: number | null, preview: number | null) => void
 }
 
 /** 上一次打开面板时登记的事件：再打开前先拿掉，不收两份 */
@@ -55,7 +56,7 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
     }
     if (reading || event.action !== 'send') return
     reading = true
-    void readAll(event.items, room, limit, byShell, onPicked).finally(() => {
+    void readAll(event.items, event.preview ?? null, room, limit, byShell, onPicked).finally(() => {
       reading = false
       if (closed && listening === handle) void stopListening()
     })
@@ -68,6 +69,7 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
       maxVideoBytes: limit,
       bigVideoTypes: [],
       lang: lang.startsWith('en') ? 'en' : 'zh',
+      preview: true,
     })
     return true
   } catch {
@@ -77,7 +79,8 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
 }
 
 /** 把选好的一项项读成 File（大的交给外壳上传，不读），进度报给面板；读完关面板再交给输入框 */
-async function readAll(items: GalleryItem[], room: number, limit: number, byShell: boolean, onPicked: Options['onPicked']) {
+async function readAll(items: GalleryItem[], previewId: string | null, room: number, limit: number, byShell: boolean,
+  onPicked: Options['onPicked']) {
   const fits = items.filter((item) => item.size <= limit)
   const tooLarge = fits.length < items.length ? limit : null
   const picked = fits.slice(0, Math.max(0, room))
@@ -103,7 +106,8 @@ async function readAll(items: GalleryItem[], room: number, limit: number, byShel
       before += item.size
     }
     quietly(native?.gallerySheetDone?.({}))
-    onPicked(files, tooLarge)
+    const at = previewId === null ? -1 : picked.findIndex((item) => item.id === previewId)
+    onPicked(files, tooLarge, at < 0 ? null : at)
   } catch {
     quietly(native?.gallerySheetDone?.({ error: 'read_failed' }))
   }

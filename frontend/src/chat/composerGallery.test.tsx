@@ -294,6 +294,31 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     expect(drafts.map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
   })
 
+  it('asks the shell for tap-to-preview', async () => {
+    const { bridge } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({ preview: true })))
+  })
+
+  it('tapping a photo (preview) puts the picks in the composer without sending and opens that photo, with Edit and Send', async () => {
+    const { bridge, emit } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'send', items: [photo(2), photo(1)], preview: 'i1' })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    // 没发：还在输入框里
+    expect(queuedDrafts()).toEqual([])
+    expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
+    // 开的是点的那张
+    expect(await screen.findByRole('button', { name: 'Edit IMG_1.jpg' })).toBeInTheDocument()
+    const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg']))
+    expect(screen.queryByRole('button', { name: 'Edit IMG_1.jpg' })).not.toBeInTheDocument()
+  })
+
   it('a file that cannot be read keeps the sheet open with a notice', async () => {
     const { bridge, emit } = nativeSheet()
     bridge.readGalleryFile.mockRejectedValueOnce(new Error('gone'))

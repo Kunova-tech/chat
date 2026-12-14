@@ -96,4 +96,14 @@ public class SheetRulesTest {
         // 相册的 id 规则不认它们
         assertEquals(null, GalleryRules.parse("p7"));
     }
+
+    @Test
+    public void onlyTheTopRightCornerIsTheCheckCircle() {
+        // 一格 120px 宽、密度 2：右上角 96px 见方是圈
+        assertTrue(SheetRules.onCheck(110, 10, 120, 2f));
+        assertTrue(SheetRules.onCheck(24, 96, 120, 2f));
+        // 左边、下面是看大图
+        assertFalse(SheetRules.onCheck(10, 10, 120, 2f));
+        assertFalse(SheetRules.onCheck(110, 100, 120, 2f));
+    }
 }

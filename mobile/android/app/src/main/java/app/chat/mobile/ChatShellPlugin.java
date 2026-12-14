@@ -184,17 +184,22 @@ public class ChatShellPlugin extends Plugin {
             GallerySheet.typeSet(call.getArray("bigVideoTypes"))
         );
         String lang = call.getString("lang", "zh");
+        // 网页能接「看大图」（0.8.2 起的网页传 preview: true）：点格子看图、点圈选上
+        boolean preview = Boolean.TRUE.equals(call.getBoolean("preview", false));
         activity.runOnUiThread(() -> {
             if (gallerySheet != null) {
                 gallerySheet.dismissNow();
             }
             GallerySheet[] self = new GallerySheet[1];
-            self[0] = new GallerySheet(activity, light, lang, limits, new GallerySheet.Host() {
+            self[0] = new GallerySheet(activity, light, lang, limits, preview, new GallerySheet.Host() {
                 @Override
-                public void onSend(JSArray items) {
+                public void onSend(JSArray items, String previewId) {
                     JSObject event = new JSObject();
                     event.put("action", "send");
                     event.put("items", items);
+                    if (previewId != null) {
+                        event.put("preview", previewId);
+                    }
                     notifyListeners("gallerySheet", event);
                 }
 
