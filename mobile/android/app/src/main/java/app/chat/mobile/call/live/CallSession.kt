@@ -15,6 +15,7 @@ import io.livekit.android.events.RoomEvent
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.participant.VideoTrackPublishOptions
 import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.Track
@@ -97,6 +98,10 @@ object CallSession {
         /** 麦克风没给权限：界面上提示去设置里开 */
         val micDenied: Boolean = false,
         val camDenied: Boolean = false,
+        /** 美颜开着（记在这台手机上，摄像头关着时也记着） */
+        val beautyOn: Boolean = false,
+        /** 这次通话里手机处理不过来，美颜被自动关掉了（界面上提示一次） */
+        val beautySlow: Boolean = false,
     )
 
     @JvmStatic
@@ -118,6 +123,8 @@ object CallSession {
     private var micWanted = true
     private var front = true
     private var connectJob: Job? = null
+    /** 装在摄像头上的美颜（第一次开摄像头时装上，之后开关只改 enabled，不用重开摄像头） */
+    private var beauty: BeautyProcessor? = null
 
     /** 正在通话（不管界面开没开） */
     @JvmStatic
@@ -143,7 +150,7 @@ object CallSession {
         micWanted = true
         camWanted = info.video
         front = true
-        _ui.value = Ui(info = info, camOn = false, speakerOn = info.video)
+        _ui.value = Ui(info = info, camOn = false, speakerOn = info.video, beautyOn = beautyPref(context))
         // 通知栏常驻「通话中」（点了回到原生通话界面），切后台、锁屏时声音和摄像头不断
         OngoingCallService.start(context, info.video, true)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -234,7 +241,9 @@ object CallSession {
                 Log.w(TAG, "mic failed: ${e.javaClass.simpleName}")
             }
             try {
-                r.localParticipant.setCameraEnabled(camWanted && camAllowed)
+                val lp = r.localParticipant
+                if (camWanted && camAllowed && lp.getTrackPublication(Track.Source.CAMERA) == null) publishCamera(lp)
+                else lp.setCameraEnabled(camWanted && camAllowed)
             } catch (e: Exception) {
                 Log.w(TAG, "camera failed: ${e.javaClass.simpleName}")
             }
@@ -270,6 +279,48 @@ object CallSession {
         track.switchCamera(null, if (front) CameraPosition.FRONT else CameraPosition.BACK)
         refresh()
     }
+
+    /** 开关美颜：记在这台手机上；摄像头开着就马上用上 */
+    @JvmStatic
+    fun toggleBeauty() {
+        val on = !_ui.value.beautyOn
+        appContext?.let { saveBeautyPref(it, on) }
+        _ui.value = _ui.value.copy(beautyOn = on, beautySlow = false)
+        beauty?.enabled = on
+    }
+
+    /**
+     * 第一次开摄像头：和 setCameraEnabled 一样建摄像头、开始拍、发布成「摄像头」，只是带上美颜处理器（美颜关着时原样交出去）。
+     * 之后关了再开、换前后摄像头还是 setCameraEnabled / switchCamera。
+     * 不用 restartTrack 装：它会换掉已经发布的轨道，LiveKit 的统计还在读旧的，App 会崩
+     */
+    private suspend fun publishCamera(lp: io.livekit.android.room.participant.LocalParticipant) {
+        val processor = BeautyProcessor { beautyTooSlow() }.also { it.enabled = _ui.value.beautyOn }
+        val options = lp.videoTrackCaptureDefaults.copy(position = if (front) CameraPosition.FRONT else CameraPosition.BACK)
+        val track = lp.createVideoTrack("", options, processor)
+        track.startCapture()
+        beauty = processor
+        lp.publishVideoTrack(track, VideoTrackPublishOptions(null, lp.videoTrackPublishDefaults, Track.Source.CAMERA))
+    }
+
+    /** 手机处理不过来（在摄像头的线程上调）：关掉，以后也不自动开（用户可以再手动打开） */
+    private fun beautyTooSlow() {
+        beauty?.enabled = false
+        scope?.launch {
+            appContext?.let { saveBeautyPref(it, false) }
+            _ui.value = _ui.value.copy(beautyOn = false, beautySlow = true)
+        }
+    }
+
+    private fun beautyPref(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(BEAUTY, false)
+
+    private fun saveBeautyPref(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(BEAUTY, on).apply()
+    }
+
+    private const val PREFS = "chat_calls"
+    private const val BEAUTY = "beauty"
 
     /** 前置摄像头（自己的画面镜像显示） */
     @JvmStatic
@@ -359,6 +410,7 @@ object CallSession {
             Log.w(TAG, "release failed: ${e.javaClass.simpleName}")
         }
         room = null
+        beauty = null
         audio = null
         scope?.cancel()
         scope = null

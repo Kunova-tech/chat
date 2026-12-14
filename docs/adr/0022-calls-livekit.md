@@ -55,6 +55,13 @@
   只对自己的网页开放，选择窗口开 sandbox、CSP 是 `default-src 'none'`，传回来的 id 必须是给出的那些之一（`desktop/src/picker.ts`）。
 - 来电推送（安卓）不受「免打扰」时段影响：免打扰只管消息提醒，电话漏掉比晚看一条消息严重得多；不想被打扰的人关掉手机的音量或来电权限即可。
   2026-12-14 补充：来电照样推、照样弹窗，但免打扰（或专注时间）里不响铃、不震动；「设置 → 通知 → 声音」里也能把来电铃声关掉（ADR 不变，推送带 `silent`、`call.ringing` 带 `quiet`，见 docs/events.md）。
+- **美颜**（2026-12-14 补充）：在自己设备上、发出去之前处理摄像头画面，服务器不碰。用显卡跑一个着色器：导向滤波磨皮（只在肤色范围里，
+  轮廓保留）、提亮、一点红润；不用人脸识别模型，所以不瘦脸、不大眼，也不用下载模型。网页 `frontend/src/calls/beauty.ts`（LiveKit 的
+  `setProcessor`；Chromium 用 MediaStreamTrackProcessor / Generator，别的浏览器用 canvas 的 captureStream），安卓原生通话
+  `call/live/BeautyProcessor.kt`（WebRTC 的 VideoProcessor，OES 纹理在 GL 线程上画到自己的纹理，不经内存）。
+  两边着色器一样，改一边要同步改另一边。开关记在设备上（网页 localStorage `chat.calls.beauty`，安卓 SharedPreferences `chat_calls`），
+  一帧平均超过 45 毫秒就自动关掉并提示。安卓上处理器在第一次开摄像头时就装上（关着时原样交出去），
+  不用 `LocalVideoTrack.restartTrack` 后装：LiveKit 安卓 SDK 2.32 换掉已发布的轨道后，统计还在读旧轨道，App 会崩。
 
 ## 原因
 

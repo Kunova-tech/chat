@@ -65,6 +65,8 @@
     <string name="ncall_camera_on">打开摄像头</string>
     <string name="ncall_camera_off">关闭摄像头</string>
     <string name="ncall_switch_camera">切换摄像头</string>
+    <string name="ncall_beauty">美颜</string>
+    <string name="ncall_beauty_slow">这台手机处理美颜太吃力，已经关掉了</string>
     <string name="ncall_hang_up">挂断</string>
     <string name="ncall_minimize">缩小</string>
     <string name="ncall_connecting">正在连接…</string>

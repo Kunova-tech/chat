@@ -10,24 +10,38 @@ const lk = vi.hoisted(() => {
     mediaStreamTrack = {}
     restartTrack = vi.fn(async (_options: unknown) => undefined)
   }
+  class FakeCam {
+    processor: { name: string } | undefined
+    getProcessor = () => this.processor
+    setProcessor = vi.fn(async (p: { name: string }) => {
+      this.processor = p
+    })
+    stopProcessor = vi.fn(async () => {
+      this.processor = undefined
+    })
+  }
   class FakeLocal {
     /** 开麦克风要等它（测试里换成没完成的 Promise，模拟麦克风还没开好） */
     static micGate: Promise<unknown> = Promise.resolve()
     /** 测试里设了才有麦克风（默认没有，和还没开麦克风一样） */
     mic: FakeMic | undefined
+    /** 开了摄像头才有 */
+    cam: FakeCam | undefined
     identity = 'me'
     name = 'Me'
     isSpeaking = false
     isMicrophoneEnabled = false
     isCameraEnabled = false
     isScreenShareEnabled = false
-    getTrackPublication = (source: string) => (source === 'microphone' && this.mic ? { track: this.mic } : undefined)
+    getTrackPublication = (source: string) =>
+      source === 'microphone' && this.mic ? { track: this.mic } : source === 'camera' && this.cam ? { track: this.cam } : undefined
     setMicrophoneEnabled = vi.fn(async (on: boolean) => {
       await FakeLocal.micGate
       this.isMicrophoneEnabled = on
     })
     setCameraEnabled = vi.fn(async (on: boolean) => {
       this.isCameraEnabled = on
+      if (on) this.cam ??= new FakeCam()
     })
     setScreenShareEnabled = vi.fn(async () => undefined)
   }
@@ -61,7 +75,7 @@ const lk = vi.hoisted(() => {
       this.handlers.get(event)?.forEach((fn) => fn(...args))
     }
   }
-  return { FakeRoom, FakeMic, FakeLocal }
+  return { FakeRoom, FakeMic, FakeLocal, FakeCam }
 })
 
 vi.mock('livekit-client', () => ({
@@ -69,6 +83,16 @@ vi.mock('livekit-client', () => ({
   RoomEvent: new Proxy({}, { get: (_, name) => String(name) }),
   Track: { Source: { Camera: 'camera', ScreenShare: 'screen_share', Microphone: 'microphone' }, Kind: { Audio: 'audio' } },
   DisconnectReason: { ROOM_DELETED: 5, PARTICIPANT_REMOVED: 4, DUPLICATE_IDENTITY: 2 },
+}))
+// 美颜：jsdom 里没有 WebGL，换成假的处理器，记下 onSlow 好在测试里调
+const beautyMock = vi.hoisted(() => ({ onSlow: undefined as undefined | (() => void) }))
+vi.mock('./beauty', async (original) => ({
+  ...(await original<typeof import('./beauty')>()),
+  beautySupported: () => true,
+  createBeautyProcessor: ({ onSlow }: { onSlow: () => void }) => {
+    beautyMock.onSlow = onSlow
+    return { name: 'beauty' }
+  },
 }))
 vi.mock('./micSilence', () => ({ isDeadSilent: vi.fn(async () => false) }))
 vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
@@ -106,6 +130,53 @@ const opts = (deviceId: string, echoCancellation: boolean) => ({
 })
 
 describe('useLiveKitRoom', () => {
+  describe('beauty filter', () => {
+    it('is off the first time; turning it on puts the processor on the camera and is remembered', async () => {
+      const { result } = renderHook(() => useLiveKitRoom(info('video')))
+      await waitFor(() => expect(result.current.camOn).toBe(true))
+      const cam = lk.FakeRoom.all[0]!.localParticipant.cam!
+      expect(result.current.beautyOn).toBe(false)
+      expect(cam.setProcessor).not.toHaveBeenCalled()
+
+      act(() => result.current.toggleBeauty())
+      await waitFor(() => expect(cam.setProcessor).toHaveBeenCalledTimes(1))
+      expect(result.current.beautyOn).toBe(true)
+      expect(localStorage.getItem('chat.calls.beauty')).toBe('1')
+
+      act(() => result.current.toggleBeauty())
+      await waitFor(() => expect(cam.stopProcessor).toHaveBeenCalledTimes(1))
+      expect(localStorage.getItem('chat.calls.beauty')).toBe('0')
+    })
+
+    it('when it was on last time, it goes on as soon as the camera is published', async () => {
+      localStorage.setItem('chat.calls.beauty', '1')
+      const { result } = renderHook(() => useLiveKitRoom(info('video')))
+      await waitFor(() => expect(result.current.camOn).toBe(true))
+      expect(result.current.beautyOn).toBe(true)
+      const room = lk.FakeRoom.all[0]!
+      act(() => room.emit('LocalTrackPublished', { source: 'camera' }))
+      await waitFor(() => expect(room.localParticipant.cam!.setProcessor).toHaveBeenCalledTimes(1))
+      // 麦克风发布不管
+      act(() => room.emit('LocalTrackPublished', { source: 'microphone' }))
+      expect(room.localParticipant.cam!.setProcessor).toHaveBeenCalledTimes(1)
+    })
+
+    it('a device that is too slow turns it off, says so, and does not turn it on next time', async () => {
+      localStorage.setItem('chat.calls.beauty', '1')
+      const { result } = renderHook(() => useLiveKitRoom(info('video')))
+      await waitFor(() => expect(result.current.camOn).toBe(true))
+      const room = lk.FakeRoom.all[0]!
+      act(() => room.emit('LocalTrackPublished', { source: 'camera' }))
+      await waitFor(() => expect(room.localParticipant.cam!.processor).toBeDefined())
+
+      act(() => beautyMock.onSlow!())
+      await waitFor(() => expect(room.localParticipant.cam!.stopProcessor).toHaveBeenCalled())
+      expect(result.current.beautyOn).toBe(false)
+      expect(result.current.beautySlow).toBe(true)
+      expect(localStorage.getItem('chat.calls.beauty')).toBe('0')
+    })
+  })
+
   it('connects once with the join ticket, voice only turns on the microphone', async () => {
     const { result, rerender } = renderHook(() => useLiveKitRoom(info('voice')))
     expect(result.current.state).toBe('connecting')

@@ -9,6 +9,7 @@ import { useBackClose } from '../native/backStack'
 import { isNativeApp, native } from '../native/bridge'
 import { Avatar } from '../ui/Avatar'
 import {
+  BeautyIcon,
   LayoutGridIcon,
   MaximizeIcon,
   MicIcon,
@@ -258,6 +259,11 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
           {mediaErrorMessage(room.mediaError, currentPlatform(), isSecureAddress())}
         </p>
       ) : null}
+      {room.beautySlow && !room.mediaError ? (
+        <p className="call-media-error" role="status">
+          {t('calls.beautySlow')}
+        </p>
+      ) : null}
 
       <Controls room={room} phone={phone} speaker={speaker} onMinimize={minimize} onHangUp={hangUp} />
     </section>
@@ -311,9 +317,16 @@ function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
 }) {
   const { t } = useTranslation()
   const ready = room.state === 'connected'
-  const control = (label: string, icon: ReactNode, onClick: () => void, on = false) => (
+  const control = (label: string, icon: ReactNode, onClick: () => void, on = false, disabled = false) => (
     <Labelled label={label}>
-      <button type="button" className={`call-control${on ? ' is-on' : ''}`} aria-label={label} title={label} disabled={!ready} onClick={onClick}>
+      <button
+        type="button"
+        className={`call-control${on ? ' is-on' : ''}`}
+        aria-label={label}
+        title={label}
+        disabled={!ready || disabled}
+        onClick={onClick}
+      >
         {icon}
       </button>
     </Labelled>
@@ -326,6 +339,9 @@ function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
       {phone
         ? control(t('calls.switchCamera'), <SwitchCameraIcon />, room.switchCamera)
         : control(room.sharing ? t('calls.stopShare') : t('calls.shareScreen'), <ScreenShareIcon />, room.toggleShare, room.sharing)}
+      {/* 美颜：开着时亮起来；摄像头关着时点不了（设置记在这台设备上，开摄像头就用上） */}
+      {room.beautySupported &&
+        control(room.beautyOn ? t('calls.beautyOff') : t('calls.beautyOn'), <BeautyIcon />, room.toggleBeauty, room.beautyOn, !room.camOn)}
       {/* 电脑上选麦克风、声音从哪里出来（手机上由系统和下面的扬声器按钮管） */}
       {!phone && <DevicePicker room={room} disabled={!ready} />}
       {/* 只有安卓 App 能切听筒和扩音（浏览器里由系统决定）：按钮写着现在是哪种，扩音时亮起来，点一下换另一种 */}

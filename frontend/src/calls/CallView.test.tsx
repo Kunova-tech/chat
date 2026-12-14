@@ -47,6 +47,10 @@ function fakeRoom(participants: CallParticipant[], over: Partial<LiveKitRoom> = 
     toggleCam: vi.fn(),
     switchCamera: vi.fn(),
     toggleShare: vi.fn(),
+    beautySupported: false,
+    beautyOn: false,
+    beautySlow: false,
+    toggleBeauty: vi.fn(),
     devices: vi.fn(async (kind: string) =>
       kind === 'audioinput'
         ? [{ id: 'default', label: 'Default' }, { id: 'array', label: '' }]
@@ -147,6 +151,32 @@ describe('CallView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn camera on' }))
     expect(r.toggleMic).toHaveBeenCalled()
     expect(r.toggleCam).toHaveBeenCalled()
+  })
+
+  it('beauty button: only when the browser can do it, only with the camera on, lights up when on', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    const { unmount } = render(<CallView />)
+    expect(screen.queryByRole('button', { name: /beauty filter/ })).toBeNull()
+    unmount()
+
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')], { beautySupported: true })
+    const off = render(<CallView />)
+    expect(screen.getByRole('button', { name: 'Turn on beauty filter' })).toBeDisabled()
+    off.unmount()
+
+    const r = fakeRoom([person('me', { isLocal: true }), person('u2')], { beautySupported: true, camOn: true, beautyOn: true })
+    room.value = r
+    render(<CallView />)
+    const button = screen.getByRole('button', { name: 'Turn off beauty filter' })
+    expect(button).toHaveClass('is-on')
+    fireEvent.click(button)
+    expect(r.toggleBeauty).toHaveBeenCalled()
+  })
+
+  it('says so when the device was too slow for the beauty filter', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')], { beautySupported: true, beautySlow: true })
+    render(<CallView />)
+    expect(screen.getByText(/too slow for the beauty filter/)).toBeInTheDocument()
   })
 
   it('hang up leaves the room and calls hangUp', () => {

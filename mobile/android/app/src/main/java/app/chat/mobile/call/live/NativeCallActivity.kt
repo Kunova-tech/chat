@@ -28,6 +28,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -297,7 +298,11 @@ class NativeCallActivity : ComponentActivity() {
         renderStatus(ui)
         renderCenter(ui)
         permissionText.visibility = if (!inPip && (ui.micDenied || ui.camDenied)) View.VISIBLE else View.GONE
+        if (ui.beautySlow && previous?.beautySlow != true) {
+            Toast.makeText(this, strings.getString(R.string.ncall_beauty_slow), Toast.LENGTH_LONG).show()
+        }
         if (force || previous == null || previous.micOn != ui.micOn || previous.camOn != ui.camOn || previous.speakerOn != ui.speakerOn ||
+            previous.beautyOn != ui.beautyOn ||
             previous.state != ui.state
         ) {
             renderControls(ui)
@@ -347,6 +352,10 @@ class NativeCallActivity : ComponentActivity() {
         })
         controls.addView(control(R.drawable.ic_call_switch_camera, strings.getString(R.string.ncall_switch_camera), false, ready && ui.camOn) {
             CallSession.switchCamera()
+        })
+        // 美颜：开着时亮；摄像头关着时点不了
+        controls.addView(control(R.drawable.ic_call_beauty, strings.getString(R.string.ncall_beauty), ui.beautyOn, ready && ui.camOn) {
+            CallSession.toggleBeauty()
         })
         controls.addView(control(
             if (ui.speakerOn) R.drawable.ic_call_speaker else R.drawable.ic_call_earpiece,

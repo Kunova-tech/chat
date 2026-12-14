@@ -1,6 +1,6 @@
 {
   "name": "chat-mobile",
-  "version": "0.8.3",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Chat 安卓外壳：Capacitor 加载线上网页版（iPhone 以后加）",

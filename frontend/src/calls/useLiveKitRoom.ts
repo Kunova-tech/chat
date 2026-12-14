@@ -7,6 +7,7 @@ import {
   Track,
   type LocalAudioTrack,
   type LocalParticipant,
+  type LocalTrackPublication,
   type LocalVideoTrack,
   type Participant,
   type RemoteTrack,
@@ -14,6 +15,7 @@ import {
 import type { JoinInfo } from '../api/types'
 import { livekitUrlFor, useCallStore } from './callStore'
 import { isDeadSilent } from './micSilence'
+import { beautySupported, createBeautyProcessor, loadBeautyPref, saveBeautyPref } from './beauty'
 
 export type RoomState = 'connecting' | 'connected' | 'reconnecting' | 'failed'
 
@@ -60,6 +62,13 @@ export interface LiveKitRoom {
   toggleCam(): void
   switchCamera(): void
   toggleShare(): void
+  /** 这个浏览器能不能开美颜（不能时不显示按钮） */
+  beautySupported: boolean
+  /** 美颜开着（记在这台设备上，摄像头关着时也记着，开摄像头就用上） */
+  beautyOn: boolean
+  /** 这次通话里设备处理不过来，美颜被自动关掉了（界面上提示一下） */
+  beautySlow: boolean
+  toggleBeauty(): void
   /** 这台电脑上有哪些麦克风 / 声音输出（只看已有权限能看到的，不再弹权限框） */
   devices(kind: AudioDeviceKind): Promise<AudioDevice[]>
   /** 现在用的是哪个设备（没连上或浏览器没说时是 undefined） */
@@ -114,6 +123,17 @@ const micOptions = (deviceId: string, echo: boolean) => ({
 interface AudioRoute {
   speaker: boolean
   deviceId: string
+}
+
+const cameraTrack = (lp: LocalParticipant) => lp.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined
+
+/** 给摄像头装上 / 卸下美颜；还没有摄像头时什么也不做（开摄像头时由 LocalTrackPublished 装） */
+async function applyBeauty(lp: LocalParticipant, on: boolean, onSlow: () => void) {
+  const track = cameraTrack(lp)
+  if (!track) return
+  const has = track.getProcessor()?.name === 'beauty'
+  if (on && !has) await track.setProcessor(createBeautyProcessor({ onSlow }))
+  if (!on && has) await track.stopProcessor()
 }
 
 const micTrack = (lp: LocalParticipant) => lp.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined
@@ -186,6 +206,11 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
   const facing = useRef<'user' | 'environment'>('user')
   /** 安卓上现在是扩音还是听筒、用的哪个麦克风（routeSpeaker 记下，开麦克风时要用） */
   const route = useRef<AudioRoute | null>(null)
+  const [beautyOn, setBeautyOn] = useState(() => beautySupported() && loadBeautyPref())
+  const [beautySlow, setBeautySlow] = useState(false)
+  const beauty = useRef(beautyOn)
+  /** 处理不过来时关掉美颜（每次渲染换成最新的，房间事件里也能用） */
+  const beautyTooSlow = useRef(() => {})
 
   const callId = joinInfo?.callId
   const token = joinInfo?.token
@@ -230,6 +255,13 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
       update()
     })
     for (const event of CHANGES) r.on(event, () => update())
+    // 摄像头第一次打开（发布）时按设置装上美颜；之后关了再开、换前后摄像头，LiveKit 自己会重启处理器
+    r.on(RoomEvent.LocalTrackPublished, (pub: LocalTrackPublication) => {
+      if (pub.source !== Track.Source.Camera || !beauty.current) return
+      applyBeauty(r.localParticipant, true, () => beautyTooSlow.current())
+        .then(() => update())
+        .catch(() => beautyTooSlow.current())
+    })
     r.on(RoomEvent.Reconnecting, () => update({ state: 'reconnecting' }))
     r.on(RoomEvent.Reconnected, () => update({ state: 'connected' }))
     r.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
@@ -285,6 +317,18 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
       })
   }
 
+  // 房间事件里要用最新的开关和房间
+  useEffect(() => {
+    beauty.current = beautyOn
+    // 这台设备处理不过来：关掉，以后也不自动开（用户可以再手动打开）
+    beautyTooSlow.current = () => {
+      setBeautyOn(false)
+      setBeautySlow(true)
+      saveBeautyPref(false)
+      if (room) void applyBeauty(room.localParticipant, false, () => undefined).then(() => setSnap((s) => ({ ...s })), () => undefined)
+    }
+  })
+
   const local = room?.localParticipant
   const participants = room
     ? [toParticipant(room.localParticipant, true), ...[...room.remoteParticipants.values()].map((p) => toParticipant(p, false))]
@@ -336,6 +380,21 @@ export function useLiveKitRoom(joinInfo: JoinInfo | null): LiveKitRoom {
         return true
       } catch {
         return false
+      }
+    },
+    beautySupported: beautySupported(),
+    beautyOn,
+    beautySlow,
+    toggleBeauty: () => {
+      const on = !beautyOn
+      setBeautyOn(on)
+      setBeautySlow(false)
+      saveBeautyPref(on)
+      // 美颜装不上不算媒体错误（摄像头照常），当作处理不过来
+      if (room) {
+        applyBeauty(room.localParticipant, on, () => beautyTooSlow.current())
+          .then(() => setSnap((s) => ({ ...s })))
+          .catch(() => beautyTooSlow.current())
       }
     },
     toggleShare: () => run((lp) => lp.setScreenShareEnabled(!lp.isScreenShareEnabled, { audio: false }), true),

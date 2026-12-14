@@ -68,6 +68,8 @@
     <string name="ncall_camera_on">Turn camera on</string>
     <string name="ncall_camera_off">Turn camera off</string>
     <string name="ncall_switch_camera">Switch camera</string>
+    <string name="ncall_beauty">Beauty</string>
+    <string name="ncall_beauty_slow">This phone is too slow for the beauty filter, so it was turned off</string>
     <string name="ncall_hang_up">Hang up</string>
     <string name="ncall_minimize">Minimize</string>
     <string name="ncall_connecting">Connecting…</string>

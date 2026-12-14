@@ -478,6 +478,14 @@ export const SwitchCameraIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 美颜（视频通话）：一大一小两颗星 */
+export const BeautyIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M10 3l1.8 4.7L16.5 9.5l-4.7 1.8L10 16l-1.8-4.7L3.5 9.5l4.7-1.8Z" />
+    <path d="M18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9Z" />
+  </svg>
+)
+
 /** 缩小通话界面 */
 export const MinimizeIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
