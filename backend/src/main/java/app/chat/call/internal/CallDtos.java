@@ -27,6 +27,10 @@ final class CallDtos {
     record Ringing(UUID callId, String kind, UUID callerId, boolean quiet) {
     }
 
+    /** GET /api/calls/ringing：正在打给我的电话（页面刚打开、断线重连时补上漏了的 call.ringing） */
+    record RingingCall(UUID callId, UUID conversationId, String kind, UUID callerId, boolean quiet) {
+    }
+
     /** call.stopRinging 的 data；reason：answered / declined / timeout / cancelled / elsewhere */
     record StopRinging(UUID callId, String reason) {
     }

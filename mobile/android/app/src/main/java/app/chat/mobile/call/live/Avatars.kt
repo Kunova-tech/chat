@@ -44,8 +44,12 @@ object Avatars {
     }
 
     /** 头像地址（站内路径或本站地址）→ 照片；拿不到给 null */
-    fun load(context: Context, path: String, done: (Bitmap?) -> Unit) {
-        val origin = CallSession.ui.value.info?.origin
+    fun load(context: Context, path: String, done: (Bitmap?) -> Unit) =
+        loadFrom(context, CallSession.ui.value.info?.origin, path, done)
+
+    /** 同上，网站地址自己给（来电界面：那时还没有通话画面的连接信息） */
+    @JvmStatic
+    fun loadFrom(context: Context, origin: String?, path: String, done: (Bitmap?) -> Unit) {
         val url = CallLayout.siteUrl(origin, path)
         if (url == null) {
             done(null)

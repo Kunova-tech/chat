@@ -1,6 +1,6 @@
 // 通话状态：谁在打进来（incoming）、我正在哪个通话里（current）。界面在 IncomingCall 和（任务 6 的）CallView
 import { create } from 'zustand'
-import { declineCall, joinCall, leaveCall, startCall } from '../api/calls'
+import { declineCall, joinCall, leaveCall, ringingCalls, startCall } from '../api/calls'
 import type { JoinInfo } from '../api/types'
 
 export interface IncomingCallInfo {
@@ -42,6 +42,11 @@ interface CallState {
    * （调了会把别的设备上的我也算成离开）
    */
   ended(callId: string): void
+  /**
+   * 问服务器现在有没有电话在打给我，有就弹来电（连上 WebSocket 时调）。call.ringing 只推一次：
+   * 点了「某某 来电」通知才打开的页面、断线期间来的电话，都靠这里补上
+   */
+  catchUpRinging(): Promise<void>
   /** 入场券过期后重连：重新 join 拿新的。只在连接已经断掉、入场券又过期时用（见 CallView 的重试） */
   rejoin(): Promise<void>
 }
@@ -115,6 +120,21 @@ export const useCallStore = create<CallState>()((set, get) => ({
 
   ended: (callId) => set((s) => (s.current?.joinInfo.callId === callId ? { current: null } : s)),
 
+  async catchUpRinging() {
+    let list
+    try {
+      list = await ringingCalls()
+    } catch {
+      return
+    }
+    // 页面在后台重连时不收：那时通知还是看到来电的唯一地方
+    if (document.visibilityState === 'visible') void closeCallNotices()
+    const latest = list[0]
+    // 已经有来电在响、或者正在通话里：不打断
+    if (!latest || get().incoming || get().current) return
+    get().ring(latest)
+  },
+
   async rejoin() {
     const current = get().current
     if (!current) return
@@ -123,6 +143,22 @@ export const useCallStore = create<CallState>()((set, get) => ({
     set((s) => (s.current?.joinInfo.callId === joinInfo.callId ? { current: { ...s.current, joinInfo } } : s))
   },
 }))
+
+/**
+ * 收起通知中心里的「某某 来电」（浏览器推送，push-sw.js 弹的）：页面开着时还在响的电话由来电界面接手，
+ * 已经接了、拒了的不该还挂着。没有 service worker（局域网 IP、桌面版）时什么都不做
+ */
+export async function closeCallNotices() {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration()
+    const notices = (await registration?.getNotifications()) ?? []
+    for (const n of notices) {
+      if ((n.data as { callId?: string } | null)?.callId) n.close()
+    }
+  } catch {
+    // 浏览器不让读通知：留着，点了也只是打开会话
+  }
+}
 
 /** LiveKit 入场券（JWT）是不是已经过期；读不出来当成没过期 */
 export function tokenExpired(token: string, nowMs = Date.now()): boolean {

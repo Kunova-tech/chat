@@ -311,6 +311,15 @@ export interface JoinInfo {
 }
 
 /** 会话里进行中的通话 */
+/** GET /api/calls/ringing 的一项；quiet：我在免打扰（或专注时间）里，来电照样弹、不响铃 */
+export interface RingingCall {
+  callId: string
+  conversationId: string
+  kind: 'voice' | 'video'
+  callerId: string
+  quiet: boolean
+}
+
 export interface ActiveCall {
   callId: string
   conversationId: string

@@ -132,6 +132,32 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - 有一个正在看的窗口（获得焦点且可见）时，service worker 不弹通知，页面里已经能看到了；测试推送例外。
 - 点通知：已经开着的窗口跳到那个会话，没有就新开一个。
 
+#### 来电
+
+私聊、小群里有人打来时，也给被叫的浏览器推送订阅发一条（主要给 iPhone 主屏幕上的网页版：App 关着、锁屏时也知道有人打来）。
+和安卓原生推送同一时间发，不受免打扰影响，但免打扰（或专注时间）里、或者来电铃声选了「关」的人 `sound` 是 `off`（静音通知）：
+
+```json
+{
+  "type": "call",
+  "title": "张伟 来电",
+  "body": "多媒体部 · 语音通话",
+  "url": "/chat/c/{conversationId}",
+  "tag": "{conversationId}",
+  "conversationId": "…",
+  "callId": "…",
+  "senderId": "{主叫 id}",
+  "senderAvatarUrl": "/api/users/{senderId}/avatar/{版本}",
+  "sound": "default"
+}
+```
+
+- `title`、`body` 按被叫的界面语言写（英文是「张伟 is calling」「Multimedia · Voice call」）；主叫没有部门时 `body` 只有「语音通话」/「视频通话」。
+- 高优先级，Topic 是去掉横线的 `callId`。service worker 弹的通知一直留着（`requireInteraction`），有一个正在看的窗口时不弹（页面里有来电界面）。
+- 浏览器推送收不回来，不发取消：`tag` 是会话 id，没接时随后的「未接来电」消息推送换掉它；页面打开后（可见时）收起所有「来电」通知。
+- 点开后页面连上 WebSocket 时调 `GET /api/calls/ringing`，电话还在响就弹来电界面（`callStore.catchUpRinging`）。
+- iPhone 的网页推送没有「接听 / 拒绝」按钮，也不会一直响铃（只响一下通知声）；真正的系统来电界面要等原生 iPhone App（ADR-0031 第三期）。
+
 
 ### 原生推送（安卓）
 
@@ -144,7 +170,9 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - 已读 `type=read`：`conversationId`、`seq`（读到的位置）。在任何设备上把一个会话读到更后面时发给这个人的安卓设备，
   外壳不弹，清掉那个会话的通知。低优先级，到不了就算了。
 - 来电 `type=call`：`callId`、`conversationId` 必填（缺了不弹），`kind`（`voice` / `video`），`callerName`（超过 80 字截断）、
-  `callerAvatarUrl`（没有照片时不放）、`url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
+  `callerAvatarUrl`（没有照片时不放）、`callerId`（没有照片时外壳按它给名字头一个字配色）、
+  `callerDepartmentZh` / `callerDepartmentEn`（主叫的部门，没有的不放；外壳按手机语言挑，缺的用另一个顶上，显示在名字下面）、
+  `url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
   照样发、不受免打扰影响（ADR-0022），但被叫在免打扰（或专注时间）里、或者把来电铃声关了时带 `silent=true`，
   外壳（0.8.0 起）用不响、不震动的渠道，来电界面照样弹。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
   App 在后台或没开时外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失；App 在前台时不弹，网页收到 `call.ringing` 自己响铃。

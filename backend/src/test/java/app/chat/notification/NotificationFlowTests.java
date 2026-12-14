@@ -98,6 +98,31 @@ class NotificationFlowTests extends IntegrationTest {
     }
 
     @Test
+    void incomingCallSendsWebPush() throws Exception {
+        var t = team();
+        var memberDevice = subscribe(t.member(), "web.push.apple.com");
+        var adminDevice = subscribe(t.admin(), "updates.push.services.mozilla.com");
+        var conversation = dm(t);
+
+        var res = t.admin().post("/api/conversations/" + conversation + "/calls", Map.of("kind", "video"));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        var callId = res.json().path("callId").asString();
+
+        var push = pushes.await(memberDevice, 1).getFirst();
+        assertThat(push.urgent()).isTrue();
+        assertThat(push.payload().path("type").asString()).isEqualTo("call");
+        assertThat(push.payload().path("title").asString()).isEqualTo("Admin 来电");
+        assertThat(push.payload().path("body").asString()).isEqualTo("视频通话");
+        assertThat(push.payload().path("callId").asString()).isEqualTo(callId);
+        // tag 和消息推送一样是会话 id：没接时「未接来电」的推送会换掉它
+        assertThat(push.payload().path("tag").asString()).isEqualTo(conversation);
+        assertThat(push.payload().path("url").asString()).isEqualTo("/chat/c/" + conversation);
+        assertThat(push.payload().path("sound").asString()).isEqualTo("default");
+        // 主叫自己不收
+        assertThat(pushes.to(adminDevice)).isEmpty();
+    }
+
+    @Test
     void answeredCallSendsNoPush() throws Exception {
         var t = team();
         var memberDevice = subscribe(t.member(), "fcm.googleapis.com");

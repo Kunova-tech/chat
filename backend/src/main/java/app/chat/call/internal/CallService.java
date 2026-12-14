@@ -6,6 +6,7 @@ import app.chat.call.internal.CallDtos.ActiveCall;
 import app.chat.call.internal.CallDtos.Ended;
 import app.chat.call.internal.CallDtos.JoinInfo;
 import app.chat.call.internal.CallDtos.Ringing;
+import app.chat.call.internal.CallDtos.RingingCall;
 import app.chat.call.internal.CallDtos.StopRinging;
 import app.chat.call.internal.CallRepository.CallRow;
 import app.chat.call.internal.CallRepository.ParticipantRow;
@@ -166,6 +167,19 @@ public class CallService {
             }
             return null;
         });
+    }
+
+    /** 正在打给这个人的电话，新的在前；响铃超时（30 秒）的不算，免打扰里的带 quiet（和 call.ringing 一样） */
+    List<RingingCall> ringing(UUID userId) {
+        var now = now();
+        var list = calls.ringingFor(userId, now.minus(RING_TIMEOUT));
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        boolean hushed = quiet.quietAt(Set.of(userId), now).contains(userId);
+        return list.stream()
+            .map(c -> new RingingCall(c.id(), c.conversationId(), c.kind(), c.startedBy(), hushed))
+            .toList();
     }
 
     Optional<ActiveCall> active(UUID conversationId, UUID userId) {

@@ -64,6 +64,16 @@ class CallRepository {
             .query(CallRepository::map).optional();
     }
 
+    /** 正在打给这个人的通话（还在响、没结束、在 since 之后开始的），新的在前。 */
+    List<CallRow> ringingFor(UUID userId, Instant since) {
+        return jdbc.sql(SELECT_CALL + """
+                WHERE ended_at IS NULL AND started_at > :since
+                  AND id IN (SELECT call_id FROM call_participants WHERE user_id = :user AND state = 'ringing')
+                ORDER BY started_at DESC
+                """)
+            .param("user", userId).param("since", ts(since)).query(CallRepository::map).list();
+    }
+
     Optional<UUID> activeId(UUID conversationId) {
         return jdbc.sql("SELECT id FROM calls WHERE conversation_id = :c AND ended_at IS NULL")
             .param("c", conversationId).query(UUID.class).optional();

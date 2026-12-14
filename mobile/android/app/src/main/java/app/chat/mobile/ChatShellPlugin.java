@@ -385,6 +385,8 @@ public class ChatShellPlugin extends Plugin {
     @PluginMethod
     public void setTheme(PluginCall call) {
         light = "light".equals(call.getString("theme"));
+        // 记下来：App 被关掉时外壳自己弹的来电界面也用网页的深浅色
+        app.chat.mobile.call.IncomingCallActivity.rememberTheme(getContext(), light);
         getActivity().runOnUiThread(() -> {
             applyTheme();
             call.resolve();

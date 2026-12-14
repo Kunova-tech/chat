@@ -101,4 +101,27 @@ public class CallPayloadTest {
         data.put("silent", "yes");
         assertFalse(CallPayload.parse(data).silent);
     }
+
+    @Test
+    public void callerIdAndDepartmentFollowThePhoneLanguage() {
+        Map<String, String> data = full();
+        data.put("callerId", "u2");
+        data.put("callerDepartmentZh", "多媒体部");
+        data.put("callerDepartmentEn", "Multimedia");
+        assertEquals("u2", CallPayload.parse(data, "zh").callerId);
+        assertEquals("多媒体部", CallPayload.parse(data, "zh").callerDepartment);
+        assertEquals("Multimedia", CallPayload.parse(data, "en").callerDepartment);
+        // 缺的那个用另一个顶上
+        data.remove("callerDepartmentEn");
+        assertEquals("多媒体部", CallPayload.parse(data, "en").callerDepartment);
+        data.put("callerDepartmentZh", "  ");
+        assertNull(CallPayload.parse(data, "zh").callerDepartment);
+    }
+
+    @Test
+    public void oldServersSendNoCallerIdOrDepartment() {
+        CallPayload call = CallPayload.parse(full(), "zh");
+        assertNull(call.callerId);
+        assertNull(call.callerDepartment);
+    }
 }
