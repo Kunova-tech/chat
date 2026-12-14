@@ -2139,6 +2139,7 @@ paths:
                         seq: { type: integer, format: int64, description: 所在消息的号，点了跳到那条消息 }
                         senderId: { type: string, format: uuid }
                         createdAt: { type: string, format: date-time }
+                        videoMs: { type: [integer, "null"], description: 视频的时长（毫秒），上传时截封面量的；老视频是 null }
         "400": { description: validation_failed（kind 不认识） }
         "403": { description: not_member（频道） }
         "404": { description: conversation_not_found（不存在，或不是成员的聊天） }
@@ -5091,12 +5092,13 @@ components:
         fileName: { type: string, maxLength: 255, description: 去掉了路径和控制字符 }
         mimeType: { type: string, description: 图片按文件内容判断；其他按扩展名猜，只用来显示图标 }
         size: { type: integer, format: int64 }
-        width: { type: [integer, "null"], description: 图片的宽（已按 EXIF 方向换算） }
+        width: { type: [integer, "null"], description: 图片的宽（已按 EXIF 方向换算）；截了封面的视频是画面转正后的宽 }
         height: { type: [integer, "null"] }
         image: { type: boolean, description: 能直接显示的图片（png、jpeg、gif、webp） }
-        thumbnail: { type: boolean, description: 有缩略图 }
+        thumbnail: { type: boolean, description: 有缩略图。视频上传时服务器装了 ffmpeg、截得出画面，缩略图就是封面（JPEG） }
         durationMs: { type: [integer, "null"], description: 不为空就是语音消息，显示成播放条；值是时长（毫秒） }
         waveform: { type: [string, "null"], description: 语音的波形，每格一个 0–9 的数字（最多 64 格） }
+        videoMs: { type: [integer, "null"], description: 视频的时长（毫秒），截封面时量的；不是视频、老视频、量不出来是 null。和 durationMs 分开：durationMs 不为空就是语音 }
 
     SearchHit:
       type: object

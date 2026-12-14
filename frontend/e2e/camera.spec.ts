@@ -52,27 +52,31 @@ test('take a photo and record a video in the chat, the other person sees and pla
   await dialog.getByRole('button', { name: '发送' }).click()
   await expect(a.page.locator('video.attachment-video')).toHaveCount(1, { timeout: 10_000 })
 
-  // 对方：照片是图，视频直接能放（能读出时长，拖进度要用的 Range 也通）
+  // 对方：照片是图，视频直接能放（能读出时长，拖进度要用的 Range 也通）。
+  // 后端装了 ffmpeg 时消息里是截好的封面图，没有 video；播放在下面的整屏看里测
   await b.page.locator('.convo-item', { hasText: nameA }).click()
   await expect(b.page.locator('.attachment-image img')).toHaveCount(1)
   const player = b.page.locator('video.attachment-video')
-  await expect(player).toHaveCount(1)
-  await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 10_000 })
-    .toBeGreaterThanOrEqual(1)
-  await expect.poll(() => player.evaluate((v: HTMLVideoElement) => Number.isFinite(v.duration) && v.duration > 1),
-    { timeout: 10_000 }).toBe(true)
-  // 有画面（Edge 录的 mp4 曾经只有声音）
-  await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 10_000 }).toBeGreaterThan(0)
-  await player.evaluate((v: HTMLVideoElement) => {
-    v.muted = true
-    return v.play()
-  })
-  await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 })
-    .toBeGreaterThan(0.8)
-  if (process.env.E2E_SHOTS) await b.page.screenshot({ path: 'test-results/camera-received.png' })
+  await expect(player.or(b.page.locator('img.attachment-video'))).toHaveCount(1)
+  if (await player.count()) {
+    await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(1)
+    await expect.poll(() => player.evaluate((v: HTMLVideoElement) => Number.isFinite(v.duration) && v.duration > 1),
+      { timeout: 10_000 }).toBe(true)
+    // 有画面（Edge 录的 mp4 曾经只有声音）
+    await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 10_000 }).toBeGreaterThan(0)
+    await player.evaluate((v: HTMLVideoElement) => {
+      v.muted = true
+      return v.play()
+    })
+    await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 })
+      .toBeGreaterThan(0.8)
+    if (process.env.E2E_SHOTS) await b.page.screenshot({ path: 'test-results/camera-received.png' })
+
+    await player.evaluate((v: HTMLVideoElement) => v.pause())
+  }
 
   // 点视频封面：整屏看（和照片一起左右翻），点开的视频直接播，有自己的进度条
-  await player.evaluate((v: HTMLVideoElement) => v.pause())
   await b.page.getByRole('button', { name: /^播放视频：/ }).click()
   const viewer = b.page.getByRole('dialog', { name: '图片和视频' })
   await expect(viewer).toBeVisible()
@@ -82,6 +86,7 @@ test('take a photo and record a video in the chat, the other person sees and pla
     v.muted = true
   })
   await expect.poll(() => big.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3)
+  await expect.poll(() => big.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 10_000 }).toBeGreaterThan(0)
   // 往前翻到照片
   await b.page.keyboard.press('ArrowLeft')
   await expect(viewer.getByRole('img', { name: /\.(jpg|png|webp)$/ })).toBeVisible()

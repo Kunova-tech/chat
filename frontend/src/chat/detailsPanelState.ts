@@ -17,6 +17,8 @@ export interface SharedFile {
   seq: number
   senderId: string
   createdAt: string
+  /** 视频的时长（毫秒），服务器截封面时量的 */
+  videoMs?: number | null
 }
 
 interface SharedPage {

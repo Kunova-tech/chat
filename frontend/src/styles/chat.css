@@ -5669,6 +5669,16 @@ button.camera-glass:disabled {
   background: #000;
 }
 
+/* 服务器截的封面（单个视频）：按画面比例缩到 360 以内，竖拍的不再左右一大块黑。相册格子里的照旧铺满（.album-tile） */
+.attachment-video-open:not(.is-tile) .attachment-video.is-poster {
+  width: auto;
+  height: auto;
+  max-width: min(360px, 70vw);
+  max-height: 360px;
+  min-width: 120px;
+  object-fit: cover;
+}
+
 /* ---- 管理频道页（/t/:teamId/c/:id/info，chat/ChannelInfoPage.tsx）----
  * 用群信息页的样子（.group-info-page 那一套）：上面居中一个大 #（私密频道是锁），下面「设置」「成员」卡片、删除频道 */
 .channel-hero-icon {

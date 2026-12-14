@@ -36,6 +36,14 @@ public interface FileStorage {
         return written;
     }
 
+    /**
+     * key 在本机硬盘上的位置（给 ffmpeg 读视频截封面用，它要能来回跳着读）；存在别处（对象存储）的实现返回 null，
+     * 这时就不做视频封面
+     */
+    default Path localPath(String key) {
+        return null;
+    }
+
     /** 打开 key 对应的内容；调用方负责关闭。 */
     InputStream open(String key) throws IOException;
 

@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fileUrl } from '../api/files'
+import { fileUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
@@ -14,6 +14,8 @@ const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
  * src：自己刚发的视频在本机的地址（blob:），有就用它画第一帧；第一次画的时候定下来，之后本机地址释放了也不换（换了会重新加载、黑一下）。
  * uploading：还在上传时盖在上面的进度（这时没有播放键，点不开）
  * tile：放在相册的一格里，铺满格子、裁掉多出来的（竖拍的不会两边一大块黑）
+ * 服务器截了封面（thumbnail）、又不是本机刚发的：直接显示封面图和服务器量的时长，不开 video，
+ * 一条消息十个视频也不用去服务器读十次开头。老视频没有封面，照旧用 video 画第一帧
  */
 export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = false }: {
   attachment: Attachment
@@ -25,6 +27,8 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
   const { t } = useTranslation()
   const [duration, setDuration] = useState(0)
   const [shown] = useState(() => src ?? fileUrl(a.id))
+  const poster = a.thumbnail && src === undefined && shown === fileUrl(a.id)
+  const seconds = poster ? (a.videoMs ?? 0) / 1000 : duration
   return (
     <button type="button" className={`attachment-video-open${tile ? ' is-tile' : ''}`}
       aria-label={t('chat.openVideo', { name: a.fileName })}
@@ -33,26 +37,32 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
         e.stopPropagation()
         onOpen()
       }}>
-      <video
-        className="attachment-video"
-        src={`${src ?? shown}#t=0.1`}
-        muted
-        playsInline
-        preload="metadata"
-        tabIndex={-1}
-        aria-hidden="true"
-        onLoadedMetadata={(e) => {
-          fixInfiniteDuration(e.currentTarget)
-          setDuration(known(e.currentTarget.duration))
-        }}
-        onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
-      />
+      {poster ? (
+        // width / height 是视频画面的尺寸：图片加载前就占好位置，单个视频按原比例显示，不留黑边
+        <img className="attachment-video is-poster" src={thumbnailUrl(a.id)} alt="" loading="lazy" decoding="async"
+          width={a.width ?? undefined} height={a.height ?? undefined} />
+      ) : (
+        <video
+          className="attachment-video"
+          src={`${src ?? shown}#t=0.1`}
+          muted
+          playsInline
+          preload="metadata"
+          tabIndex={-1}
+          aria-hidden="true"
+          onLoadedMetadata={(e) => {
+            fixInfiniteDuration(e.currentTarget)
+            setDuration(known(e.currentTarget.duration))
+          }}
+          onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
+        />
+      )}
       {uploading ?? (
         <span className="attachment-video-play" aria-hidden="true">
           <PlayIcon />
         </span>
       )}
-      {duration > 0 && <span className="attachment-video-time" aria-hidden="true">{formatClock(duration * 1000)}</span>}
+      {seconds > 0 && <span className="attachment-video-time" aria-hidden="true">{formatClock(seconds * 1000)}</span>}
     </button>
   )
 }

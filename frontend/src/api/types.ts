@@ -167,17 +167,19 @@ export interface Attachment {
   fileName: string
   mimeType: string
   size: number
-  /** 图片才有；手机照片已经按拍摄方向换算过 */
+  /** 图片，或者服务器截了封面的视频才有；已经按拍摄方向换算过 */
   width: number | null
   height: number | null
   /** 能在页面里直接显示的图片（png、jpeg、gif、webp，按文件内容判断） */
   image: boolean
-  /** 有缩略图（/api/files/{id}/thumbnail） */
+  /** 有缩略图（/api/files/{id}/thumbnail）；视频的缩略图就是封面 */
   thumbnail: boolean
   /** 有值就是语音消息：时长（毫秒），消息里显示成播放条 */
   durationMs?: number | null
   /** 语音的波形：每格一个 0–9 的数字 */
   waveform?: string | null
+  /** 视频的时长（毫秒），服务器截封面时量的；老视频、量不出来是 null */
+  videoMs?: number | null
 }
 
 export interface SearchHit {

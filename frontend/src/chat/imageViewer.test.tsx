@@ -285,6 +285,21 @@ describe('photo and video album in a message', () => {
     expect(container.querySelector('.album-more')).toBeNull()
   })
 
+  it('a video with a server poster shows the picture and the stored duration, without a video element', () => {
+    const posted: Attachment = { ...clip, id: 'pv', fileName: 'pv.mp4', thumbnail: true, width: 180, height: 320, videoMs: 65_000 }
+    const { container } = render(<AttachmentList attachments={[posted, a]} />)
+    const poster = container.querySelector('img.attachment-video.is-poster')!
+    expect(poster.getAttribute('src')).toBe('/api/files/pv/thumbnail')
+    expect(container.querySelectorAll('video')).toHaveLength(0)
+    expect(container.querySelector('.attachment-video-time')).toHaveTextContent('1:05')
+    // 一个视频时按画面比例占位
+    const single = render(<AttachmentList attachments={[posted]} />).container.querySelector('img.attachment-video')!
+    expect(single.getAttribute('width')).toBe('180')
+    expect(single.getAttribute('height')).toBe('320')
+    // 老视频没有封面：照旧用 video 画第一帧
+    expect(render(<AttachmentList attachments={[clip]} />).container.querySelector('video.attachment-video')).not.toBeNull()
+  })
+
   it('more than four shows four tiles, +N on the last, and the viewer still pages through all of them', async () => {
     const many = [a, b, c, ...['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'].map(clipOf)]
     const { container } = render(<AttachmentList attachments={many} />)
