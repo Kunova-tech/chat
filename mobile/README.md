@@ -54,6 +54,8 @@ adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
   缩略图和原文件都以 base64 交给网页（原文件按 512 KB 一段读，和分享进来的文件一样）。第一次打开要照片权限：13 起是「照片和视频」，
   14 起可以「只允许选定的照片」（面板上有「选更多」再选），12 和以前是读存储。拒绝两次后系统不再弹窗，面板上的按钮改成去系统设置。
   模拟器里先用相机拍几张或 `adb push` 几张图到 `/sdcard/Pictures` 再测（Git Bash 先 `export MSYS_NO_PATHCONV=1`）。
+  0.8.2 之前 `readGalleryFile`、`readSharedFile` 的 offset 总被当成 0（Capacitor 的 `getLong` 不认 Integer，整数参数用 `ChatShellPlugin.longArg`），
+  网页对没有 `readOffsets` 的旧 App 不用相册面板。0.8.2 起面板里点照片本身是看大图（网页的看图、编辑、发送），点右上角的圈是选上。
 - 返回键：外壳把它交给网页（`backButton` 事件），网页没在听时（还没加载好、连不上服务器的页面）WebView 后退，退不了放到后台。
   网页这边先关菜单、再关弹窗、再回上一级（`frontend/src/native/useAndroidBack.ts`），到「聊天」首页放到后台。
 

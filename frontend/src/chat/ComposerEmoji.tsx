@@ -8,10 +8,12 @@ import { EmojiPanel } from './EmojiPanel'
  * 输入框上方的表情面板（和贴纸面板一个位置）：点一个表情插到光标处，面板不关，可以连着点几个。
  * Esc 或点面板外面关掉。
  */
-export function ComposerEmojiPanel({ onPick, onClose, focusSearch, footer }: {
+export function ComposerEmojiPanel({ onPick, onClose, focusSearch, footer, phone }: {
   onPick: (emoji: string) => void
   onClose: () => void
   focusSearch: boolean
+  /** 手机上的样子（分类在上面，搜索框点了底部放大镜才出来），见 EmojiPanel */
+  phone?: { searching: boolean; onSearchDone: () => void }
   /** 手机上面板最下面的「表情 | 贴纸」切换 */
   footer?: ReactNode
 }) {
@@ -43,7 +45,7 @@ export function ComposerEmojiPanel({ onPick, onClose, focusSearch, footer }: {
 
   return (
     <div className="sticker-panel composer-emoji-panel" ref={ref} role="dialog" aria-label={t('chat.emojiPanel')}>
-      <EmojiPanel focusSearch={focusSearch} onPick={onPick} />
+      <EmojiPanel focusSearch={focusSearch} onPick={onPick} phone={phone} />
       {footer}
     </div>
   )

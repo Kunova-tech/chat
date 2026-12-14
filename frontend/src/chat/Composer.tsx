@@ -9,8 +9,8 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
+  AtIcon, BackspaceIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { isNativeApp, native } from '../native/bridge'
@@ -80,6 +80,16 @@ interface Suggestion {
   hint?: string
   userId?: string
   avatarUrl?: string | null
+}
+
+/** 最后一个「字」：👍🏽、👨‍👩‍👧 这样几段拼成的表情算一个（退格一次删掉整个） */
+function lastGrapheme(text: string) {
+  if (typeof Intl.Segmenter === 'function') {
+    let last = ''
+    for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) last = segment
+    return last
+  }
+  return Array.from(text).at(-1) ?? ''
 }
 
 /** 光标前面正在输入的 @…（紧跟在图片后面也算开头） */
@@ -205,14 +215,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [cameraOpen, setCameraOpen] = useState(false)
   // 工具栏上的「安排会议」：日历新建事件，关联这个会话（建好会话里出现会议卡片）
   const [meetingOpen, setMeetingOpen] = useState(false)
-  // 安卓 App（新外壳）里相机按钮弹「拍照 / 录像 / 从相册选」，用系统相机，拍的原图原视频存在相册 DCIM/Chat。
+  // 安卓 App（新外壳）用系统相机，拍的原图原视频存在相册 DCIM/Chat。手机上「+」里直接有「拍照」「录像」；
+  // 平板宽度（不是手机外框）点相机按钮弹「拍照 / 录像」（选图在「+」里，这里不再重复）。
   // 旧外壳没有系统相机：WebView 里录的视频是黑的，只给拍照
   const shellInfo = useNativeInfo()
   const systemCamera = !!native && shellInfo?.nativeCamera === true
   const [cameraSheet, setCameraSheet] = useState(false)
   const photoInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
-  const galleryInput = useRef<HTMLInputElement>(null)
   // 系统相机录的视频太大没加上：原视频还在相册里，告诉他去哪找
   const [savedInGallery, setSavedInGallery] = useState(false)
   const openCamera = () => {
@@ -602,26 +612,113 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   /** 手机上表情或贴纸面板开着（这时键盘收着，表情按钮画成键盘） */
   const mobilePanelOpen = mobile && (emojiOpen || stickers === 'panel')
 
-  /** 手机上面板最下面的「表情 | 贴纸」（像 Telegram）：在两个面板之间换，不用关了再开。编辑消息时没有贴纸，不画 */
+  // 手机表情面板里的搜索框（点底部放大镜才出来）；面板关了就收起
+  const [emojiSearch, setEmojiSearch] = useState(false)
+  const [wasEmojiOpen, setWasEmojiOpen] = useState(emojiOpen)
+  if (emojiOpen !== wasEmojiOpen) {
+    setWasEmojiOpen(emojiOpen)
+    if (!emojiOpen) setEmojiSearch(false)
+  }
+  const endEmojiSearch = useCallback(() => setEmojiSearch(false), [])
+
+  /** 退格：删光标前一个字或表情（选中了一段就删那一段），像键盘的退格 */
+  const deleteBack = () => {
+    const el = input()
+    let from = Math.max(0, Math.min(caret, text.length))
+    let to = from
+    const i = el ? segRefs.current.indexOf(el) : -1
+    if (el && i >= 0 && el.selectionEnd > el.selectionStart) {
+      from = segStart(i) + el.selectionStart
+      to = segStart(i) + el.selectionEnd
+    }
+    if (to === from) {
+      if (from === 0) return
+      from -= lastGrapheme(text.slice(0, from)).length
+    }
+    update(text.slice(0, from) + text.slice(to), from)
+  }
+  // 按住退格连着删：按住时用的是最新的字和光标
+  const deleteRef = useRef(deleteBack)
+  useLayoutEffect(() => {
+    deleteRef.current = deleteBack
+  })
+  const repeat = useRef<{ wait?: number; tick?: number }>({})
+  const stopRepeat = () => {
+    clearTimeout(repeat.current.wait)
+    clearInterval(repeat.current.tick)
+    repeat.current = {}
+  }
+  useEffect(() => stopRepeat, [])
+
+  /**
+   * 手机上表情、贴纸面板最下面一条（像 WhatsApp）：左边搜索表情，中间「表情 | 贴纸」两个图标（在两个面板之间换，
+   * 不用关了再开），右边退格。搜索和退格只在表情面板里有；编辑消息时没有贴纸
+   */
   const panelSwitch = (current: 'emoji' | 'stickers') => {
-    if (!mobile || editingMsg) return undefined
+    if (!mobile) return undefined
     const show = (next: 'emoji' | 'stickers') => {
       lastPanel.current = next
       setEmojiOpen(next === 'emoji')
       setStickers(next === 'stickers' ? 'panel' : 'closed')
     }
+    const emoji = current === 'emoji'
     return (
-      <div className="composer-panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
-        <button type="button" role="tab" aria-selected={current === 'emoji'} className={current === 'emoji' ? 'is-selected' : ''}
-          onClick={() => show('emoji')}>
-          <SmileIcon width={18} height={18} aria-hidden="true" />
-          {t('chat.emojiTab')}
-        </button>
-        <button type="button" role="tab" aria-selected={current === 'stickers'} className={current === 'stickers' ? 'is-selected' : ''}
-          onClick={() => show('stickers')}>
-          <StickerIcon width={18} height={18} aria-hidden="true" />
-          {t('stickers.panel')}
-        </button>
+      <div className="composer-panel-switch">
+        {emoji ? (
+          <button
+            type="button"
+            className={`composer-panel-icon${emojiSearch ? ' is-selected' : ''}`}
+            aria-label={t('emoji.search')}
+            aria-pressed={emojiSearch}
+            onClick={() => setEmojiSearch((v) => !v)}
+          >
+            <SearchIcon width={22} height={22} aria-hidden="true" />
+          </button>
+        ) : (
+          <span />
+        )}
+        {editingMsg ? (
+          <span />
+        ) : (
+          <div className="composer-panel-tabs" role="tablist" aria-label={t('chat.emojiAndStickers')}>
+            <button type="button" role="tab" aria-selected={emoji} aria-label={t('chat.emojiTab')}
+              className={`composer-panel-icon${emoji ? ' is-selected' : ''}`} onClick={() => show('emoji')}>
+              <SmileIcon width={22} height={22} aria-hidden="true" />
+            </button>
+            <button type="button" role="tab" aria-selected={!emoji} aria-label={t('stickers.panel')}
+              className={`composer-panel-icon${!emoji ? ' is-selected' : ''}`} onClick={() => show('stickers')}>
+              <StickerIcon width={22} height={22} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {emoji ? (
+          <button
+            type="button"
+            className="composer-panel-icon composer-backspace"
+            aria-label={t('chat.backspace')}
+            title={t('chat.backspace')}
+            // 手指按下就删一个，按住 0.4 秒后连着删；键盘（回车、空格）按的 click 没有 detail，也删一个
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              stopRepeat()
+              deleteRef.current()
+              repeat.current.wait = window.setTimeout(() => {
+                repeat.current.tick = window.setInterval(() => deleteRef.current(), 70)
+              }, 400)
+            }}
+            onPointerUp={stopRepeat}
+            onPointerCancel={stopRepeat}
+            onPointerLeave={stopRepeat}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => {
+              if (e.detail === 0) deleteRef.current()
+            }}
+          >
+            <BackspaceIcon width={24} height={24} aria-hidden="true" />
+          </button>
+        ) : (
+          <span />
+        )}
       </div>
     )
   }
@@ -828,7 +925,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </ul>
       )}
       {emojiOpen && (
-        <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} footer={panelSwitch('emoji')} />
+        <ComposerEmojiPanel
+          focusSearch={false}
+          onPick={insertEmoji}
+          onClose={closeEmoji}
+          footer={panelSwitch('emoji')}
+          phone={mobile ? { searching: emojiSearch, onSearchDone: endEmojiSearch } : undefined}
+        />
       )}
       {stickers === 'panel' && (
         <StickerPanel
@@ -970,9 +1073,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
           {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
-        {/* 手机上「+」里已经能拍照（浏览器）、拍照录像（0.8.1 起的 App，相册面板前两格），不再单放相机按钮；
-            旧 App 录视频只有这个按钮，还留着（外壳信息没读到时先不画，免得闪一下） */}
-        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && shellInfo.readOffsets && hasGallerySheet()))) && (
+        {/* 手机上「+」里已经能拍照、录像（原生相册面板前两格，或者「+」菜单的圆形图标），不再单放相机按钮 */}
+        {!mobile && (
           <button
             type="button"
             className="composer-attach composer-camera"
@@ -1016,27 +1118,48 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 open
                 onClose={() => setGalleryOpen(false)}
                 room={MAX_FILES - files.length}
-                // 有相册面板的外壳都有系统相机：「拍照」格直接开相机拍照（录像还在相机按钮里）
+                // 有相册面板的外壳都有系统相机：「拍照」「录像」格直接开相机
                 onCamera={() => (systemCamera ? photoInput.current?.click() : openCamera())}
+                onVideo={systemCamera ? () => videoInput.current?.click() : undefined}
                 onFiles={() => picker.current?.click()}
                 onSend={(picked) => {
                   if (attach(picked)) sendAfterAttach.current = true
                 }}
               />
             )}
+            {/* 一层就到（像 WhatsApp 的一排圆形图标）：拍照、录像直接开相机，不再弹第二层「拍照 / 录像 / 从相册选」。
+                旧外壳没有系统相机，WebView 里录的视频是黑的，就没有「录像」 */}
             <Sheet open={attachMenu} onClose={() => setAttachMenu(false)} side="bottom" label={t('chat.attach')}>
-              <div className="me-list">
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, mediaInput.current)}>
-                  <GalleryIcon />
-                  {t('gallery.photosAndVideos')}
+              <div className="attach-grid">
+                <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, mediaInput.current)}>
+                  <span className="attach-tile-icon is-photos">
+                    <GalleryIcon />
+                  </span>
+                  <span className="attach-tile-label">{t('chat.attachPhotos')}</span>
                 </button>
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, openCamera)}>
-                  <CameraIcon />
-                  {t('chat.cameraTakePhoto')}
+                <button
+                  type="button"
+                  className="attach-tile"
+                  onClick={(e) => pickFromSheet(e.currentTarget, systemCamera ? photoInput.current : openCamera)}
+                >
+                  <span className="attach-tile-icon is-camera">
+                    <CameraIcon />
+                  </span>
+                  <span className="attach-tile-label">{t('chat.attachCamera')}</span>
                 </button>
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, picker.current)}>
-                  <FileIcon />
-                  {t('gallery.tabFiles')}
+                {systemCamera && (
+                  <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, videoInput.current)}>
+                    <span className="attach-tile-icon is-video">
+                      <VideoIcon />
+                    </span>
+                    <span className="attach-tile-label">{t('chat.attachVideo')}</span>
+                  </button>
+                )}
+                <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, picker.current)}>
+                  <span className="attach-tile-icon is-files">
+                    <FileIcon />
+                  </span>
+                  <span className="attach-tile-label">{t('chat.attachFiles')}</span>
                 </button>
               </div>
             </Sheet>
@@ -1067,16 +1190,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   <VideoIcon />
                   {t('chat.cameraRecordVideo')}
                 </button>
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, galleryInput.current)}>
-                  <GalleryIcon />
-                  {t('chat.cameraFromGallery')}
-                </button>
               </div>
             </Sheet>
             {[
               { ref: photoInput, accept: 'image/*', capture: true, label: t('chat.cameraTakePhoto') },
               { ref: videoInput, accept: 'video/*', capture: true, label: t('chat.cameraRecordVideo') },
-              { ref: galleryInput, accept: 'image/*,video/*', capture: false, label: t('chat.cameraFromGallery') },
             ].map(({ ref, accept, capture, label }) => (
               <input
                 key={accept}
@@ -1084,7 +1202,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 type="file"
                 accept={accept}
                 capture={capture ? 'environment' : undefined}
-                multiple={!capture}
                 hidden
                 tabIndex={-1}
                 aria-label={label}
