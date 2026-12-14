@@ -150,7 +150,7 @@ describe('plus button in a phone browser', () => {
 
 describe('gallery panel in the Android app', () => {
   it('asks for photo access first, then shows the photos', async () => {
-    const bridge = app({ nativeCamera: true, gallery: true }, 'denied', 'full')
+    const bridge = app({ nativeCamera: true, gallery: true, readOffsets: true }, 'denied', 'full')
     setup()
     fireEvent.click(plus())
     const panel = await screen.findByRole('dialog', { name: 'Gallery' })
@@ -161,7 +161,7 @@ describe('gallery panel in the Android app', () => {
   })
 
   it('selects in order and sends them together', async () => {
-    const bridge = app({ nativeCamera: true, gallery: true })
+    const bridge = app({ nativeCamera: true, gallery: true, readOffsets: true })
     setup()
     fireEvent.click(plus())
     const panel = await screen.findByRole('dialog', { name: 'Gallery' })
@@ -187,7 +187,7 @@ describe('gallery panel in the Android app', () => {
   })
 
   it('refuses a video over 100 MB (read through the bridge) and says to use the paperclip', async () => {
-    app({ nativeCamera: true, gallery: true })
+    app({ nativeCamera: true, gallery: true, readOffsets: true })
     setup()
     fireEvent.click(plus())
     const panel = await screen.findByRole('dialog', { name: 'Gallery' })
@@ -197,7 +197,7 @@ describe('gallery panel in the Android app', () => {
   })
 
   it('Files at the bottom opens the ordinary file picker', async () => {
-    app({ nativeCamera: true, gallery: true })
+    app({ nativeCamera: true, gallery: true, readOffsets: true })
     const clicked: HTMLInputElement[] = []
     vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
       clicked.push(this)
@@ -214,7 +214,7 @@ describe('gallery panel in the Android app', () => {
 describe('native gallery sheet in the Android app (0.5.0+)', () => {
   /** 新外壳：面板是原生的。sheet() 给面板发事件（像外壳那样） */
   function nativeSheet() {
-    const bridge = app({ nativeCamera: true, gallery: true, gallerySheet: true }) as ReturnType<typeof app> & Partial<ChatNativeBridge>
+    const bridge = app({ nativeCamera: true, gallery: true, readOffsets: true, gallerySheet: true }) as ReturnType<typeof app> & Partial<ChatNativeBridge>
     let listener: ((event: GallerySheetEvent) => void) | undefined
     const removed = vi.fn()
     Object.assign(bridge, {
@@ -228,6 +228,17 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     })
     return { bridge, emit: (event: GallerySheetEvent) => listener?.(event), removed }
   }
+
+  it('a shell that reads every chunk from the start (no readOffsets) gets the system picker menu, not either gallery panel', async () => {
+    const { bridge } = nativeSheet()
+    Object.assign(bridge, { getInfo: vi.fn(async () => ({ version: '0.8.0', platform: 'android', push: 'none', dev: false,
+      nativeCamera: true, gallery: true, gallerySheet: true, readToEnd: true })) })
+    setup()
+    fireEvent.click(plus())
+    expect(await screen.findByRole('button', { name: 'Photos and videos' })).toBeInTheDocument()
+    expect(bridge.openGallerySheet).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument()
+  })
 
   it('opens the native sheet with the limits instead of the web panel', async () => {
     const { bridge } = nativeSheet()
@@ -246,7 +257,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     const uploadFile = vi.fn(() => new Promise(() => {}))
     Object.assign(bridge, {
       getInfo: async () => ({ version: '0.6.0', versionCode: 600, platform: 'android' as const, pushProvider: 'none' as const,
-        dev: false, nativeCamera: true, gallery: true, gallerySheet: true, nativeUpload: true }),
+        dev: false, nativeCamera: true, gallery: true, readOffsets: true, gallerySheet: true, nativeUpload: true }),
       uploadFile,
       cancelUpload: vi.fn(async () => {}),
     })
@@ -281,6 +292,31 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     expect(bridge.gallerySheetProgress).toHaveBeenCalledWith({ fraction: 1 })
     const drafts = queuedDrafts()
     expect(drafts.map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
+  })
+
+  it('asks the shell for tap-to-preview', async () => {
+    const { bridge } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({ preview: true })))
+  })
+
+  it('tapping a photo (preview) puts the picks in the composer without sending and opens that photo, with Edit and Send', async () => {
+    const { bridge, emit } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'send', items: [photo(2), photo(1)], preview: 'i1' })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    // 没发：还在输入框里
+    expect(queuedDrafts()).toEqual([])
+    expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
+    // 开的是点的那张
+    expect(await screen.findByRole('button', { name: 'Edit IMG_1.jpg' })).toBeInTheDocument()
+    const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg']))
+    expect(screen.queryByRole('button', { name: 'Edit IMG_1.jpg' })).not.toBeInTheDocument()
   })
 
   it('a file that cannot be read keeps the sheet open with a notice', async () => {

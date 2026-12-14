@@ -138,14 +138,21 @@ describe('camera button in the Android app', () => {
     expect(screen.queryByLabelText('Record a video')).not.toBeInTheDocument()
   })
 
-  it('0.8.1 shell: no camera button, photo and video are the first cells of the gallery sheet', async () => {
-    app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
+  it('0.8.2 shell: no camera button, photo and video are the first cells of the gallery sheet', async () => {
+    app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true, readOffsets: true })
     Object.assign(shell.current!, { openGallerySheet: vi.fn(), readGalleryFile: vi.fn(), gallerySheetDone: vi.fn() })
     setup()
     // 等外壳信息读到（「+」一直在）
     await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add files' })).toBeInTheDocument()
+  })
+
+  it('0.8.1 shell (gallery reads broken, so no sheet): keeps the camera button for recording video', async () => {
+    app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
+    Object.assign(shell.current!, { openGallerySheet: vi.fn(), readGalleryFile: vi.fn(), gallerySheetDone: vi.fn() })
+    setup()
+    expect(await screen.findByRole('button', { name: 'Take a photo or video' })).toBeInTheDocument()
   })
 
   it('a shell that says sheetCamera but cannot open the native sheet keeps the button', async () => {

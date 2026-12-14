@@ -237,8 +237,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!mobile) return picker.current?.click()
     if (!native || !hasGallery()) return setAttachMenu(true)
     void nativeInfo().then((info) => {
-      if (info?.gallerySheet && hasGallerySheet()) return openNativeSheet()
-      if (info?.gallery) setGalleryOpen(true)
+      // 旧外壳读相册文件时 offset 总是 0（超过 512 KB 的图读坏、变成文件卡片），相册面板（原生的、网页画的）都不用，
+      // 改用系统的选图界面，文件由 WebView 自己读
+      if (!info?.readOffsets) return setAttachMenu(true)
+      if (info.gallerySheet && hasGallerySheet()) return openNativeSheet()
+      if (info.gallery) setGalleryOpen(true)
       else setAttachMenu(true)
     })
   }
@@ -250,8 +253,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   // 正在整屏看的待发照片（草稿的 key）
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null)
+  // 看图是从相册面板点图打开的：看图里多一个「发送」
+  const [viewingFromSheet, setViewingFromSheet] = useState(false)
+  // 编辑完：从相册面板看图点进来的回到看图（像 Telegram，在那里发），别的回输入框
+  const afterEdit = (key: string) => {
+    if (viewingFromSheet) setViewingPhoto(key)
+    else input()?.focus()
+  }
   const closePhoto = useCallback(() => {
     setViewingPhoto(null)
+    setViewingFromSheet(false)
     // 手机上不把焦点放回输入框：键盘会弹出来
     if (!mobile) input()?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
@@ -668,13 +679,30 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!editingId) submitRef.current(true)
   })
 
-  // 0.5.0 起的 App：相册面板由外壳原生画，选好的读回来照样放进附件马上发；弹不出来退回网页面板
+  // 0.5.0 起的 App：相册面板由外壳原生画，选好的读回来照样放进附件马上发；弹不出来退回网页面板。
+  // 0.8.2 起面板里点格子（不是圈）是看大图：放进附件不发，打开那张的大图（能左右翻、编辑），看完在输入框里发
   const openNativeSheet = () => {
     void openGallerySheet({
       room: MAX_FILES - files.length,
       lang: i18n.language,
-      onPicked: (picked, tooLarge) => {
-        if (picked.length > 0 && attachRef.current(picked)) sendAfterAttach.current = true
+      onPicked: (picked, tooLarge, preview) => {
+        const keysNow = () => (useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key)
+        const before = new Set(keysNow())
+        if (picked.length > 0 && attachRef.current(picked)) {
+          if (preview === null) sendAfterAttach.current = true
+          else {
+            // 新加的草稿和 picked 同样的顺序（一起插在同一个地方）
+            const added = keysNow().filter((key) => !before.has(key))
+            const key = added.length === picked.length ? added[preview] : undefined
+            const draft = useAttachmentDrafts.getState().byConversation[c.id]?.find((d) => d.key === key)
+            // 只有有本地预览的图片能看（外壳自己传的大图没有）：看不了就只是放进输入框
+            if (key && draft && isPhotoDraft(draft)) {
+              input()?.blur()
+              setViewingPhoto(key)
+              setViewingFromSheet(true)
+            }
+          }
+        }
         if (tooLarge !== null) setFileNotice(tooLarge >= MAX_FILE_BYTES ? 'too_large' : 'too_large_gallery')
       },
     }).then((shown) => {
@@ -877,6 +905,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             setViewingPhoto(null)
             editDraft(key)
           }}
+          onSend={viewingFromSheet ? () => {
+            closePhoto()
+            submitRef.current()
+          } : undefined}
           onClose={closePhoto}
         />
       )}
@@ -886,12 +918,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             file={editing.file}
             onClose={() => {
               setEditing(null)
-              input()?.focus()
+              afterEdit(editing.key)
             }}
             onDone={(edited) => {
               setFileNotice(replaceDraftFile(c.id, editing.key, edited))
               setEditing(null)
-              input()?.focus()
+              afterEdit(editing.key)
             }}
           />
         </Suspense>
@@ -940,7 +972,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </button>
         {/* 手机上「+」里已经能拍照（浏览器）、拍照录像（0.8.1 起的 App，相册面板前两格），不再单放相机按钮；
             旧 App 录视频只有这个按钮，还留着（外壳信息没读到时先不画，免得闪一下） */}
-        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && hasGallerySheet()))) && (
+        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && shellInfo.readOffsets && hasGallerySheet()))) && (
           <button
             type="button"
             className="composer-attach composer-camera"

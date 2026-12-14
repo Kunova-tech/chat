@@ -58,6 +58,15 @@ public final class SheetRules {
         return Notice.NONE;
     }
 
+    /**
+     * 点一格时点的是不是右上角的圈（选上 / 取消）。圈 24dp、离边 6dp，手指粗，按右上角 48dp 见方算；
+     * 别的地方是看大图（网页说能看时，见 GallerySheet.preview）
+     */
+    public static boolean onCheck(float x, float y, int width, float density) {
+        float area = 48 * density;
+        return x >= width - area && y <= area;
+    }
+
     /** 角上的数字：第几个选的，没选是 0 */
     public static int order(List<String> selected, String id) {
         return selected.indexOf(id) + 1;

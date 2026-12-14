@@ -17,8 +17,8 @@ export function hasGallery() {
  * 按段读，拼成一份。readChunk 读到头给空串。
  * readToEnd：读过 size 也接着读，直到空串。刚截的图，相册（MediaStore）里记的大小可能还是写到一半时的，
  * 按它停会少读一截，图片解不开，服务器就把它当普通文件（聊天里显示成文件卡片）。
- * 只有外壳说能读到结尾（getInfo 的 readToEnd，0.8.0 起）才这样：旧外壳在文件结尾再读一段会一直卡着不回话，
- * 相册面板停在「正在准备 100%」。旧外壳还是读到 size 就停
+ * 只有外壳说 offset 是好的（getInfo 的 readOffsets，0.8.2 起）才这样：旧外壳把 offset 当成 0，永远读不到空串，
+ * 相册面板停在「正在准备 100%」。旧外壳还是读到 size 就停（输入框也不让旧外壳用相册面板，见 Composer 的 onPlus）
  */
 export async function readInChunks(
   readChunk: (offset: number) => Promise<{ base64: string }>,
@@ -43,7 +43,7 @@ export async function readInChunks(
 export async function readGalleryItem(item: GalleryItem, onProgress?: (done: number) => void): Promise<File> {
   const read = native?.readGalleryFile
   if (!read) throw new Error('no gallery')
-  const toEnd = (await nativeInfo())?.readToEnd === true
+  const toEnd = (await nativeInfo())?.readOffsets === true
   const parts = await readInChunks((offset) => read({ id: item.id, offset, length: CHUNK }), item.size, onProgress, toEnd)
   return new File(parts as BlobPart[], item.name, { type: item.type })
 }

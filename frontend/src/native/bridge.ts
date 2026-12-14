@@ -25,10 +25,12 @@ export interface NativeInfo {
   /** 外壳自己把相册、分享进来的大文件分片传到后端（uploadFile，0.6.0 起）。没有这一项时网页把文件读进内存再传，最多 100 MB */
   nativeUpload?: boolean
   /**
-   * 0.8.0 起：readGalleryFile 在文件结尾之后读给空串（旧外壳在结尾再读会卡住不回话）。
-   * 有这一项时网页读相册文件读到空串为止，不按相册记的大小停（刚截的图大小可能记小了）
+   * 0.8.2 起：readGalleryFile、readSharedFile 真的按 offset 读，结尾之后给空串。
+   * 旧外壳把 offset 一律当成 0（Capacitor 的 getLong 不认 Integer）：超过一段（512 KB）的文件读出来是开头一段重复几遍，
+   * 图片解不开、变成文件卡片；接着读到空串为止会一直读下去（面板卡在「正在准备 100%」）。
+   * 没有这一项时网页不用外壳的相册面板，改用系统的选图界面
    */
-  readToEnd?: boolean
+  readOffsets?: boolean
   /**
    * 0.8.0 起：消息推送的 sound=off、来电推送的 silent=true 用不响、不震动的通知渠道，
    * 有 openNotificationSettings。旧外壳没有这一项：声音跟着系统的渠道设置走，设置页里关不掉
@@ -65,7 +67,8 @@ export type NativeCallEvent =
   | { action: 'participants'; callId: string; userIds: string[] }
 
 /** 原生相册面板的事件：选好了（拍好了、选了文件）交给网页读，或者面板关了 */
-export type GallerySheetEvent = { action: 'send'; items: GalleryItem[] } | { action: 'closed' }
+/** send 带 preview（那一格的 id）时不是「发送」，是点了那一格看大图（0.8.2 起，网页开面板时传了 preview: true） */
+export type GallerySheetEvent = { action: 'send'; items: GalleryItem[]; preview?: string } | { action: 'closed' }
 
 /** 相册权限：全部、部分（安卓 14 起「只允许选定的照片」）、没给 */
 export type GalleryAccess = 'full' | 'partial' | 'denied'
@@ -199,6 +202,8 @@ export interface ChatNativeBridge {
     maxVideoBytes: number
     bigVideoTypes: string[]
     lang: 'zh' | 'en'
+    /** 网页能接「看大图」：点格子看图（交来的 send 带 preview），点圈选上。旧外壳不认，点哪里都是选上 */
+    preview?: boolean
   }): Promise<void>
   addListener(event: 'gallerySheet', callback: (event: GallerySheetEvent) => void): Promise<ListenerHandle> | ListenerHandle
   /** 读选好的原文件读到哪了（0–1）：面板上显示「正在准备 37%」 */

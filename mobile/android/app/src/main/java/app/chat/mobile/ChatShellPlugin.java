@@ -90,6 +90,15 @@ public class ChatShellPlugin extends Plugin {
         VideoCompressor.clearLeftovers(getContext());
     }
 
+    /**
+     * 网页传来的整数参数。不能用 call.getLong：它只认 Java 的 Long，而 2^31 以内的数解析出来是 Integer，
+     * 结果一律变成默认值（相册、分享文件的 offset 总是 0，每段都读到文件开头；上传、压缩的 size 总是 0）
+     */
+    static long longArg(com.getcapacitor.PluginCall call, String name, long fallback) {
+        Object value = call.getData().opt(name);
+        return value instanceof Number ? ((Number) value).longValue() : fallback;
+    }
+
     @PluginMethod
     public void getInfo(PluginCall call) {
         JSObject result = new JSObject();
@@ -108,8 +117,9 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCall", true);
         // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
         result.put("nativeUpload", true);
-        // readGalleryFile 在文件结尾之后读给空串、不会卡住（0.8.0 起）：网页读到空串为止，不按相册记的大小停
-        result.put("readToEnd", true);
+        // readGalleryFile、readSharedFile 真的按 offset 读（以前 offset 总被当成 0），在文件结尾之后读给空串（0.8.2 起）：
+        // 网页有这一项才用相册面板、读到空串为止（不按相册记的大小停）。名字不叫 readToEnd：0.8.0、0.8.1 也报 readToEnd，但 offset 还是坏的
+        result.put("readOffsets", true);
         // 关了提示音、免打扰里的来电用不响的渠道；openNotificationSettings（0.8.0 起）
         result.put("quietSounds", true);
         // 外壳传的大视频先在手机上压成 720p（compress/VideoCompressor，0.7.0 起）：compressVideo
@@ -169,22 +179,27 @@ public class ChatShellPlugin extends Plugin {
         }
         SheetRules.Limits limits = new SheetRules.Limits(
             call.getInt("room", 10),
-            call.getLong("maxFileBytes", 25L * 1024 * 1024),
-            call.getLong("maxVideoBytes", 100L * 1024 * 1024),
+            longArg(call, "maxFileBytes", 25L * 1024 * 1024),
+            longArg(call, "maxVideoBytes", 100L * 1024 * 1024),
             GallerySheet.typeSet(call.getArray("bigVideoTypes"))
         );
         String lang = call.getString("lang", "zh");
+        // 网页能接「看大图」（0.8.2 起的网页传 preview: true）：点格子看图、点圈选上
+        boolean preview = Boolean.TRUE.equals(call.getBoolean("preview", false));
         activity.runOnUiThread(() -> {
             if (gallerySheet != null) {
                 gallerySheet.dismissNow();
             }
             GallerySheet[] self = new GallerySheet[1];
-            self[0] = new GallerySheet(activity, light, lang, limits, new GallerySheet.Host() {
+            self[0] = new GallerySheet(activity, light, lang, limits, preview, new GallerySheet.Host() {
                 @Override
-                public void onSend(JSArray items) {
+                public void onSend(JSArray items, String previewId) {
                     JSObject event = new JSObject();
                     event.put("action", "send");
                     event.put("items", items);
+                    if (previewId != null) {
+                        event.put("preview", previewId);
+                    }
                     notifyListeners("gallerySheet", event);
                 }
 
@@ -320,7 +335,7 @@ public class ChatShellPlugin extends Plugin {
     @PluginMethod
     public void readGalleryFile(PluginCall call) {
         String id = call.getString("id");
-        long offset = call.getLong("offset", 0L);
+        long offset = longArg(call, "offset", 0L);
         int length = call.getInt("length", GalleryRules.MAX_CHUNK);
         new Thread(() -> {
             try {
@@ -677,7 +692,7 @@ public class ChatShellPlugin extends Plugin {
         String source = call.getString("source", "");
         String id = call.getString("id");
         String uploadId = call.getString("uploadId");
-        long size = call.getLong("size", 0L);
+        long size = longArg(call, "size", 0L);
         // 只往外壳打开的网站传，地址不由网页给
         String baseUrl = getBridge().getServerUrl();
         android.content.Context context = getContext();
@@ -741,7 +756,7 @@ public class ChatShellPlugin extends Plugin {
         String job = call.getString("job");
         String name = call.getString("name", "");
         String type = call.getString("type", "");
-        long size = call.getLong("size", 0L);
+        long size = longArg(call, "size", 0L);
         android.content.Context context = getContext();
         Uri uri = null;
         if ("gallery".equals(source)) {
@@ -806,7 +821,7 @@ public class ChatShellPlugin extends Plugin {
     @PluginMethod
     public void takeSharedItems(PluginCall call) {
         // maxBytes：新网页让外壳自己上传大文件，给 2 GB；旧网页不给，用以前的上限
-        long given = call.getLong("maxBytes", 0L);
+        long given = longArg(call, "maxBytes", 0L);
         new Thread(() -> call.resolve(ShareInbox.take(getContext(), given))).start();
     }
 
@@ -823,7 +838,7 @@ public class ChatShellPlugin extends Plugin {
     @PluginMethod
     public void readSharedFile(PluginCall call) {
         String id = call.getString("id");
-        long offset = call.getLong("offset", 0L);
+        long offset = longArg(call, "offset", 0L);
         int length = call.getInt("length", ShareInbox.MAX_CHUNK);
         new Thread(() -> {
             try {

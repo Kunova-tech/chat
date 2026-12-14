@@ -67,8 +67,11 @@ public final class GallerySheet {
 
     /** 面板要外壳做的事 */
     public interface Host {
-        /** 选好了（或者拍好了、选了文件）：交给网页去读 */
-        void onSend(JSArray items);
+        /**
+         * 选好了（或者拍好了、选了文件）：交给网页去读。previewId 不是 null 时不是「发送」，是点了那一格看大图：
+         * 网页读好放进输入框（不发），打开看图（能编辑）
+         */
+        void onSend(JSArray items, String previewId);
         /** 面板关了 */
         void onClosed();
         void takePhoto(ValueCallback<Uri[]> callback);
@@ -119,13 +122,16 @@ public final class GallerySheet {
     private boolean expanded = false;
     /** 正在等网页读原文件：读了多少（0–1），没在读是 -1 */
     private double reading = -1;
+    /** 网页能接「看大图」（openGallerySheet 的 preview，0.8.2 起）：点格子是看图，点圈才是选上；不能时点哪里都是选上 */
+    private boolean previewOnTap;
     private boolean closing = false;
     private int topInset = 0;
     private int bottomInset = 0;
     private int cellSize = 0;
 
-    public GallerySheet(Activity activity, boolean light, String lang, SheetRules.Limits limits, Host host) {
+    public GallerySheet(Activity activity, boolean light, String lang, SheetRules.Limits limits, boolean previewOnTap, Host host) {
         this.activity = activity;
+        this.previewOnTap = previewOnTap;
         this.limits = limits;
         this.host = host;
         this.colors = light ? Palette.LIGHT : Palette.DARK;
@@ -334,6 +340,10 @@ public final class GallerySheet {
         if (reading >= 0 || selected.isEmpty()) {
             return;
         }
+        startReading(selectedItems(), null);
+    }
+
+    private JSArray selectedItems() {
         JSArray list = new JSArray();
         for (String id : selected) {
             JSObject item = byId.get(id);
@@ -341,17 +351,35 @@ public final class GallerySheet {
                 list.put(item);
             }
         }
-        startReading(list);
+        return list;
     }
 
-    private void startReading(JSArray list) {
+    /**
+     * 点了一格（不是圈）：像 Telegram 那样看大图。没选上的先选上（太大、满了照常提示、不看），
+     * 连同已经选上的一起交给网页：网页放进输入框不发，打开看图，那里能左右翻、编辑，看完在输入框里发
+     */
+    private void preview(JSObject item) {
+        if (reading >= 0) {
+            return;
+        }
+        String id = item.getString("id");
+        if (!selected.contains(id)) {
+            toggle(item);
+            if (!selected.contains(id)) {
+                return;
+            }
+        }
+        startReading(selectedItems(), id);
+    }
+
+    private void startReading(JSArray list, String previewId) {
         if (list.length() == 0) {
             return;
         }
         reading = 0;
         hideNotice();
         renderBar();
-        host.onSend(list);
+        host.onSend(list, previewId);
     }
 
     /** 「拍照」格：系统相机拍好就发（和网页面板一样） */
@@ -394,7 +422,7 @@ public final class GallerySheet {
             }
             main.post(() -> {
                 if (dialog != null) {
-                    startReading(list);
+                    startReading(list, null);
                 }
             });
         }).start();
@@ -782,9 +810,25 @@ public final class GallerySheet {
             FrameLayout.LayoutParams checkLp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
             checkLp.setMargins(0, dp(6), dp(6), 0);
             root.addView(check, checkLp);
+            // 记下按在哪：点圈是选上，点别处看大图
+            float[] down = new float[2];
+            root.setOnTouchListener((v, e) -> {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    down[0] = e.getX();
+                    down[1] = e.getY();
+                }
+                return false;
+            });
             root.setOnClickListener(v -> {
                 JSObject item = id == null ? null : byId.get(id);
-                if (item != null) {
+                if (item == null) {
+                    return;
+                }
+                float density = activity.getResources().getDisplayMetrics().density;
+                // 视频还是点哪里都选上：网页的看图只看图片
+                if (previewOnTap && "image".equals(item.getString("kind")) && !SheetRules.onCheck(down[0], down[1], v.getWidth(), density)) {
+                    preview(item);
+                } else {
                     toggle(item);
                 }
             });
