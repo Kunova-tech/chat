@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   driveContentUrl,
+  drivePlayUrl,
   drivePreviewUrl,
   markOpened,
   useComments,
@@ -110,6 +111,8 @@ export function DrivePreview({
   const open = comments.data?.open ?? item.comments ?? 0
   const contentUrl = old ? versionContentUrl(item.id, old.id!) : driveContentUrl(item.id)
   const downloadUrl = old ? versionContentUrl(item.id, old.id!, true) : driveContentUrl(item.id, true)
+  // 视频预览放服务器转的播放版（旧版本放原片），下载是原片
+  const videoUrl = old ? contentUrl : drivePlayUrl(item.id)
   const toggle = (p: Exclude<PreviewPanel, null>) => setPanel(panel === p ? null : p)
   const version = old?.number ?? item.version ?? 1
   const sub = [where, version > 1 ? t('drive.versions.number', { n: version }) : null, formatSize(old?.size ?? item.size, i18n.language)]
@@ -171,7 +174,7 @@ export function DrivePreview({
             )}
             <a className="drive-preview-action" href={downloadUrl} download={item.name}>
               <DownloadIcon />
-              {t('files.download')}
+              {isVideo(item) ? t('files.downloadOriginalVideo') : t('files.download')}
             </a>
             <button type="button" className="drive-preview-btn" aria-label={t('drive.preview.close')} onClick={onClose}>
               <CloseIcon />
@@ -200,7 +203,7 @@ export function DrivePreview({
           {image ? (
             <img key={contentUrl} className="drive-preview-media" src={contentUrl} alt={item.name} />
           ) : isVideo(item) ? (
-            <video key={contentUrl} className="drive-preview-media" src={contentUrl} controls playsInline />
+            <video key={videoUrl} className="drive-preview-media" src={videoUrl} controls playsInline />
           ) : pdfLike && (old || item.preview !== false) ? (
             <PdfPages
               key={old ? `v-${old.id}` : `${item.id}-${item.version ?? 1}`}

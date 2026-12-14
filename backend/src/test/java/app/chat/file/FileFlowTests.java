@@ -264,6 +264,78 @@ class FileFlowTests extends IntegrationTest {
         assertThat(copyPlay.headers().firstValue("Cache-Control").orElseThrow()).contains("immutable");
         assertThat(copyPlay.body()).isEqualTo(play.body());
         assertThat(t.member().download("/api/files/" + copy).body()).isEqualTo(original);
+
+        // 存到网盘：播放版也跟着复制过去
+        var saved = t.member().post("/api/drive/saved", Map.of("attachmentId", id));
+        assertThat(saved.status()).as(saved.body()).isIn(200, 201);
+        var savedId = saved.json().path("id").asString();
+        assertThat(t.member().download("/api/drive/items/" + savedId + "/play").body()).isEqualTo(play.body());
+        assertThat(t.member().download("/api/drive/items/" + savedId + "/content").body()).isEqualTo(original);
+    }
+
+    /** 网盘里的视频也一样：存原片，服务器转播放版，预览放播放版；传了新版本就重新转。要装了 ffmpeg */
+    @Test
+    void aBigVideoInTheDriveAlsoGetsASmallerOneToPlay(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
+        var first = testVideo(dir, "first.mp4", "testsrc");
+        var second = testVideo(dir, "second.mp4", "testsrc2");
+        var me = signedUp(uniqueEmail("drive-video"), "Drive Video");
+
+        var uploaded = me.upload("/api/drive/files", "big.mp4", "video/mp4", first);
+        assertThat(uploaded.status()).as(uploaded.body()).isEqualTo(201);
+        var id = uploaded.json().path("id").asString();
+        var played = waitForPlayVersion(me, "/api/drive/items/" + id + "/play", first);
+        assertThat(played.headers().firstValue("Content-Type")).hasValue("video/mp4");
+        assertThat(codecAndSize(dir, played.body())).contains("Video: h264").contains("1280x720");
+        assertThat(me.download("/api/drive/items/" + id + "/content").body()).isEqualTo(first);
+
+        // 传了新版本：先放新的原片，再换成新的播放版（不是旧的）
+        var version = me.upload("/api/drive/items/" + id + "/versions", "big.mp4", "video/mp4", second);
+        assertThat(version.status()).as(version.body()).isIn(200, 201);
+        var again = waitForPlayVersion(me, "/api/drive/items/" + id + "/play", second);
+        assertThat(again.body()).isNotEqualTo(played.body());
+        assertThat(me.download("/api/drive/items/" + id + "/content").body()).isEqualTo(second);
+
+        // 别人看不到
+        var stranger = signedUp(uniqueEmail("drive-stranger"), "Stranger");
+        assertThat(stranger.download("/api/drive/items/" + id + "/play").statusCode()).isEqualTo(404);
+    }
+
+    /** ffmpeg 现做一个 2 秒的 1080p MPEG-4 视频（不是 H.264，一定会转） */
+    private static byte[] testVideo(java.nio.file.Path dir, String name, String pattern) throws Exception {
+        var file = dir.resolve(name);
+        var made = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi",
+            "-i", pattern + "=size=1920x1080:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", "-f", "mp4", file.toString())
+            .redirectErrorStream(true).start();
+        made.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+        assertThat(made.waitFor()).isZero();
+        return java.nio.file.Files.readAllBytes(file);
+    }
+
+    /** 等到 play 给的不再是原片（后台转好了）；之前给的一定是原片 */
+    private static java.net.http.HttpResponse<byte[]> waitForPlayVersion(ApiClient client, String path, byte[] original)
+        throws InterruptedException {
+        java.net.http.HttpResponse<byte[]> play = null;
+        for (int i = 0; i < 120; i++) {
+            play = client.download(path);
+            assertThat(play.statusCode()).isEqualTo(200);
+            if (!java.util.Arrays.equals(play.body(), original)) {
+                return play;
+            }
+            Thread.sleep(250);
+        }
+        throw new AssertionError("no play version after 30 seconds: " + path);
+    }
+
+    /** ffmpeg -i 打出来的视频信息 */
+    private static String codecAndSize(java.nio.file.Path dir, byte[] video) throws Exception {
+        var file = dir.resolve(UUID.randomUUID() + ".mp4");
+        java.nio.file.Files.write(file, video);
+        var info = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-i", file.toString())
+            .redirectErrorStream(true).start();
+        var printed = new String(info.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        info.waitFor();
+        return printed;
     }
 
 

@@ -215,17 +215,18 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 ### 视频的播放版（像 Teams：看的是压缩版，下载是原片）
 
 网页和 App 上传视频都传原片（以前网页、App 在上传前先压成 720p，原片就没了）。后端在后台用同一个 ffmpeg 转一份播放版（`VideoPlays`）：
-长边 1280、H.264 约 2.5 Mbps、最多 30 帧、AAC 128k，`+faststart`。聊天里播放走 `/api/files/{id}/play`，下载还是原片。
+长边 1280、H.264 约 2.5 Mbps、最多 30 帧、AAC 128k，`+faststart`。聊天里播放走 `/api/files/{id}/play`，网盘预览走 `/api/drive/items/{id}/play`，下载还是原片。
 
-- 排队记在 `attachments.play_state`（V57）：`pending` 等着转，`done` 转好了（`play_key`、`play_size`），`skipped` 不用转，`failed` 转不出来；
+- 排队记在 `attachments.play_state`（V57）和 `drive_items.play_state`（V58，先转聊天的，再转网盘的）：`pending` 等着转，`done` 转好了（`play_key`、`play_size`），`skipped` 不用转，`failed` 转不出来；
   后两种和还在排队的都播原片。重启、部署后过一分钟接着转没转完的。
 - 不转的：720p 以内、码率不高的 H.264；1080p 但已经压得很小、转了省不到两成的。别的编码（iPhone 的 HEVC、webm）就算小也转，为了各个浏览器都能放。
 - 一次只转一个，ffmpeg 用 `CHAT_VIDEO_TRANSCODE_THREADS` 个线程（默认 2），用 `nice -n 10` 跑，服务器上别的服务优先。
   一分钟 1080p 大约要几十秒到一两分钟；最多等视频长度的 5 倍（至少 10 分钟），超时算 `failed`。
-- 空间：每个转过的视频多存一份，大约一分钟 19 MB。删消息、删会话、删公司时播放版跟着删。
+- 空间：每个转过的视频多存一份，大约一分钟 19 MB，不算进网盘空间。删消息、删会话、删网盘文件、删公司时播放版跟着删。
+- 网盘只给现在这一版转：传新版本、恢复旧版本时旧的播放版删掉、重新转；看旧版本放的是原片。聊天里的视频存进网盘时转好的播放版跟着复制；网盘的视频发到聊天会再转一次。
 - 日志：`video.play_done id= size= play_size= ms=`、`video.play_failed id= reason=`（不记文件名）。
-  看排队：`SELECT play_state, count(*) FROM attachments WHERE play_state IS NOT NULL GROUP BY 1;`
-- 只对上线以后传的视频做，老视频不补。网盘里的视频没有播放版，还是放原文件。
+  看排队：`SELECT play_state, count(*) FROM attachments WHERE play_state IS NOT NULL GROUP BY 1;`（网盘把 `attachments` 换成 `drive_items`）
+- 只对上线以后传的视频做，老视频不补。
 
 ## 安卓 App 的推送（Firebase 和华为）
 
