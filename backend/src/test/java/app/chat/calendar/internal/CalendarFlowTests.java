@@ -582,6 +582,7 @@ class CalendarFlowTests extends IntegrationTest {
             assertThat(event).isNotNull();
             assertThat(event.path("data").path("title").asString()).isEqualTo("桌面提醒");
             assertThat(event.path("data").path("url").asString()).isEqualTo("/calendar?event=" + id);
+            assertThat(event.path("data").path("sound").asString()).isEqualTo("chime");
         }
     }
 

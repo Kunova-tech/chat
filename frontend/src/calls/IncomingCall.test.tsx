@@ -195,4 +195,30 @@ describe('IncomingCall', () => {
     show()
     expect(shell.desktop.ringing).not.toHaveBeenCalled()
   })
+
+  it('rings with the ringtone chosen in settings', () => {
+    ring()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['notifications', 'settings'], { callSound: 'soft', messageSound: 'chime' })
+    render(
+      <QueryClientProvider client={client}>
+        <IncomingCall />
+      </QueryClientProvider>,
+    )
+    expect(vi.mocked(startRingtone).mock.calls.at(-1)?.[0]).toBe('soft')
+  })
+
+  it('stays silent but still shows the window during quiet hours', async () => {
+    useCallStore.getState().ring({ callId: 'a', conversationId: 'c1', kind: 'voice', callerId: 'u2', quiet: true })
+    show()
+    expect(await screen.findByText(/Hong Soon/)).toBeTruthy()
+    expect(vi.mocked(startRingtone).mock.calls.every(([sound]) => sound === 'off')).toBe(true)
+  })
+
+  it('says so when the browser blocks the ringtone', async () => {
+    vi.mocked(startRingtone).mockImplementationOnce((_sound, handlers) => handlers?.onBlocked?.())
+    ring()
+    show()
+    expect(await screen.findByText(/blocked the ringtone/)).toBeTruthy()
+  })
 })

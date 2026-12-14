@@ -1,6 +1,8 @@
 package app.chat.mobile.call;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 import java.util.HashMap;
@@ -88,5 +90,15 @@ public class CallPayloadTest {
         CallPayload call = CallPayload.parse(data);
         assertEquals("", call.callerName);
         assertNull(call.callerAvatarUrl);
+    }
+
+    @Test
+    public void silentOnlyWhenThePushSaysSo() {
+        assertFalse(CallPayload.parse(full()).silent);
+        Map<String, String> data = full();
+        data.put("silent", "true");
+        assertTrue(CallPayload.parse(data).silent);
+        data.put("silent", "yes");
+        assertFalse(CallPayload.parse(data).silent);
     }
 }

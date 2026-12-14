@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { NotificationSettings, QuietHoursSettings } from '../notifications/NotificationSettings'
+import { SoundSettings } from '../notifications/SoundSettings'
 import { ProfileSettings } from '../profile/ProfilePage'
 import { AboutSettings } from './AboutSettings'
 import { AppearanceSettings } from './AppearanceSettings'
@@ -33,6 +34,7 @@ export function SettingsPage({ part }: { part: SettingsPart }) {
     ) : (
       <>
         <NotificationSettings />
+        <SoundSettings />
         <QuietHoursSettings />
       </>
     )

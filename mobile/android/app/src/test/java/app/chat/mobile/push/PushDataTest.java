@@ -108,4 +108,15 @@ public class PushDataTest {
         // 「发一条测试通知」是在 App 里点的，App 一定在前台：不弹的话用户以为通知坏了
         assertTrue(PushData.parse(test).showsPopup(true));
     }
+
+    @Test
+    public void soundOffMeansASilentNotification() {
+        assertFalse(PushData.parse(message()).silent);
+        var off = message();
+        off.put("sound", "off");
+        assertTrue(PushData.parse(off).silent);
+        var chime = message();
+        chime.put("sound", "chime");
+        assertFalse(PushData.parse(chime).silent);
+    }
 }

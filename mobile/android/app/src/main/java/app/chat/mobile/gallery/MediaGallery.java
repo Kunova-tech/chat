@@ -154,11 +154,17 @@ public final class MediaGallery {
             ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(source, "r");
             FileInputStream in = new FileInputStream(pfd == null ? null : pfd.getFileDescriptor())
         ) {
+            // 文件实际多大（不信相册的 SIZE 列，刚截的图那里可能还是写到一半时的）：在结尾或之后读就直接给空串
+            long total = pfd == null ? -1 : pfd.getStatSize();
+            if (total >= 0 && offset >= total) {
+                return "";
+            }
             FileChannel channel = in.getChannel();
             channel.position(Math.max(0, offset));
             ByteBuffer buffer = ByteBuffer.allocate(size);
             while (buffer.hasRemaining()) {
-                if (channel.read(buffer) < 0) {
+                // 读不出东西（-1 是结尾；有的文件在结尾一直给 0）就停，不能在这里一直转（网页会一直等，面板卡在「正在准备 100%」）
+                if (channel.read(buffer) <= 0) {
                     break;
                 }
             }

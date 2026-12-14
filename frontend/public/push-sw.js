@@ -20,6 +20,8 @@ self.addEventListener('push', (event) => {
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
         icon: '/favicon.svg',
+        // 提示音选了「关」：不出声。别的时候是系统的声音（浏览器不让网页指定通知声音）
+        silent: data.sound === 'off',
         data: { url: data.url || '/' },
       })
     })(),

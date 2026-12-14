@@ -2,12 +2,14 @@
 <resources>
     <string name="channel_messages">消息</string>
     <string name="channel_mentions">@我</string>
+    <string name="channel_messages_quiet">消息（静音）</string>
     <string name="lock_title">Chat 已锁定</string>
     <string name="lock_hint">用指纹、人脸或手机的锁屏密码打开。</string>
     <string name="lock_unlock">解锁</string>
     <string name="lock_prompt_title">解锁 Chat</string>
     <string name="share_label">用 Chat 发送</string>
     <string name="channel_calls">来电</string>
+    <string name="channel_calls_quiet">来电（静音）</string>
     <string name="call_incoming">来电</string>
     <string name="call_accept">接听</string>
     <string name="call_decline">拒绝</string>

@@ -30,6 +30,8 @@ import { readUpTo } from './realtime'
 import { catchUp, loadLatest, loadOlder, retry } from './sync'
 import { StickerMessage } from './StickerMessage'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
+import { SelectionBar } from './SelectionBar'
+import { MOBILE, useMediaQuery } from './useMediaQuery'
 
 const NO_PENDING: PendingMessage[] = []
 const GROUP_WINDOW_MS = 5 * 60 * 1000
@@ -299,6 +301,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
 
   // 已读回执：算出画在我哪几条消息下面（私聊「已读 / 已发送」，小群、频道、话题「已读 n/m」）
   const reads = useReads(c.id).data
+  const phone = useMediaQuery(MOBILE)
   const receipts = useMemo(() => {
     const byMessage = new Map<string, Receipt>()
     for (const r of readReceiptsFor(messages, me.id, reads ?? [], c.type)) byMessage.set(r.messageId, r)
@@ -392,6 +395,8 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
           </button>
         )}
       </div>
+      {/* 手机上多选消息时底部的「已选 n 条 · 转发」 */}
+      {phone && <SelectionBar conversationId={c.id} />}
     </ImageGallery>
   )
 }

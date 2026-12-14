@@ -1499,6 +1499,12 @@
   }
 }
 
+/* 手机上消息不能长按选字（像 Telegram、WhatsApp）：长按是操作菜单，复制在菜单里 */
+.app-mobile .msg-scroll {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* 工具栏贴在气泡右上角（像 Teams）：外面一层 .msg-tools-anchor 和气泡一样宽，工具栏在里面靠右，右边和气泡右边对齐。
    气泡比工具栏窄时（safe 对齐）改成和气泡左边对齐、往右伸，不会伸出聊天列。自己的消息（靠右）左右反过来。
    第一条消息往上移 28px，压在名字那一行上（像 Teams，会盖住右边一截名字、时间，鼠标移开就看到了）；
@@ -1824,6 +1830,10 @@
   background: transparent;
   color: var(--mist);
   overflow: hidden;
+  /* 手指还按着时层就出来了：安卓接着长按会选中手指下面的字（菜单项），这一层里不让选字、不弹系统菜单 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .msg-focus::backdrop {

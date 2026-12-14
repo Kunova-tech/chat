@@ -429,7 +429,7 @@ describe('message actions: phone', () => {
     act(() => void vi.advanceTimersByTime(2))
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
     expect(within(sheet).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
-    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
+    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '编辑', '删除'])
     expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
   })
 

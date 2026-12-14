@@ -10,7 +10,7 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
   AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SendIcon, SmileIcon, StickerIcon, TrashIcon, UndoIcon, VideoIcon,
+  SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { isNativeApp, native } from '../native/bridge'
@@ -588,6 +588,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     focusAt(at)
   }
   const closeEmoji = useCallback(() => setEmojiOpen(false), [])
+  /** 手机上表情或贴纸面板开着（这时键盘收着，表情按钮画成键盘） */
+  const mobilePanelOpen = mobile && (emojiOpen || stickers === 'panel')
 
   /** 手机上面板最下面的「表情 | 贴纸」（像 Telegram）：在两个面板之间换，不用关了再开。编辑消息时没有贴纸，不画 */
   const panelSwitch = (current: 'emoji' | 'stickers') => {
@@ -598,7 +600,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       setStickers(next === 'stickers' ? 'panel' : 'closed')
     }
     return (
-      <div className="panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
+      <div className="composer-panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
         <button type="button" role="tab" aria-selected={current === 'emoji'} className={current === 'emoji' ? 'is-selected' : ''}
           onClick={() => show('emoji')}>
           <SmileIcon width={18} height={18} aria-hidden="true" />
@@ -1070,22 +1072,27 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           type="button"
           className={`composer-attach composer-emoji${emojiOpen || (mobile && stickers === 'panel') ? ' is-open' : ''}`}
           hidden={recording}
-          aria-label={t(mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
-          title={t(mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
+          aria-label={t(mobilePanelOpen ? 'chat.showKeyboard' : mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
+          title={t(mobilePanelOpen ? 'chat.showKeyboard' : mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
           aria-expanded={emojiOpen || (mobile && stickers === 'panel')}
           aria-haspopup="dialog"
           // 按下时不让输入框失去焦点：光标还在原处，表情插得进去
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (mobile) {
-              // 手机上这一个按钮管两个面板：开着哪个都关掉，都没开就开上次看的（编辑消息时只有表情）
-              if (emojiOpen || stickers === 'panel') {
+              // 手机上这一个按钮管两个面板：开着哪个都关掉，都没开就开上次看的（编辑消息时只有表情）。
+              // 像 Telegram：面板和键盘二选一。开面板时收起键盘（不然两样叠在一起，面板只剩一条缝）；
+              // 面板开着时按钮是键盘图标，点了关面板、弹出键盘接着打字
+              if (mobilePanelOpen) {
                 setEmojiOpen(false)
                 closePanel()
-              } else if (lastPanel.current === 'stickers' && !editingMsg) {
-                setStickers('panel')
+                input()?.focus()
               } else {
-                setEmojiOpen(true)
+                if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.composer-editor')) {
+                  document.activeElement.blur()
+                }
+                if (lastPanel.current === 'stickers' && !editingMsg) setStickers('panel')
+                else setEmojiOpen(true)
               }
               return
             }
@@ -1093,7 +1100,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             setEmojiOpen((o) => !o)
           }}
         >
-          <SmileIcon />
+          {mobilePanelOpen ? <KeyboardIcon /> : <SmileIcon />}
         </button>
         {!mobile && <button
           type="button"
@@ -1196,6 +1203,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                     onBlur={() => query && setDismissed(query.start)}
                     onFocus={(e) => {
                       lastFocused.current = e.currentTarget
+                      // 手机上点输入框弹出键盘：表情、贴纸面板让位（像 Telegram，两样不同时出来）
+                      if (mobilePanelOpen) {
+                        setEmojiOpen(false)
+                        closePanel()
+                      }
                       fitHeights([e.currentTarget])
                       setCaret(start + e.currentTarget.selectionStart)
                       setDismissed(null)

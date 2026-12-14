@@ -196,6 +196,7 @@ describe('menu items for forward, pin and mark unread', () => {
         '回复',
         '复制',
         '转发',
+        '多选',
         '置顶到聊天顶部',
         '标为未读',
         '删除',

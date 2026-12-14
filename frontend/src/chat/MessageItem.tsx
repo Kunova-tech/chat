@@ -1,4 +1,4 @@
-import { useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { usePresenceOf } from '../api/conversations'
@@ -10,7 +10,7 @@ import { AttachmentList } from './Attachments'
 import { IMAGE_MARK, plainText } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { PencilIcon, ReplyIcon } from '../ui/icons'
+import { CheckIcon, PencilIcon, ReplyIcon } from '../ui/icons'
 import { EditHistoryDialog } from './EditHistoryDialog'
 import { startEdit, useEditDraft } from './editDraft'
 import { startReply } from './replyDraft'
@@ -31,6 +31,7 @@ import { splitLinks } from './links'
 import { toggleReaction } from './sync'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
+import { startSelecting, useMessageSelection } from './messageSelection'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { departmentLabel } from '../profile/details'
 import { FileNoticeCard } from './FileNoticeCard'
@@ -71,6 +72,10 @@ interface BubbleProps {
   /** 挂在气泡正文上的事件（手机上的长按） */
   bodyProps?: HTMLAttributes<HTMLDivElement>
   highlighted?: boolean
+  /** 挂在整行上的事件（手机上长按空白处进入多选、多选时点一行选上） */
+  rowProps?: HTMLAttributes<HTMLDivElement>
+  /** 多选时：左边画一个圆圈，选上了打勾；不在多选是 undefined */
+  selected?: boolean
 }
 
 /** 别人头像右下角的在线小圆点（像 Teams）：绿是在线，黄是离开，灰是离线，跟着 presence.changed 实时变 */
@@ -83,11 +88,19 @@ function PresenceDot({ userId }: { userId: string }) {
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
   const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
+  const { rowProps, selected } = props
+  const selecting = selected !== undefined
   const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
-    mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active']
+    mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active',
+    selecting && 'is-selectable', selected && 'is-selected']
   return (
-    <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined}>
+    <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined} {...rowProps}>
+      {selecting && (
+        <span className="msg-check" aria-hidden="true">
+          {selected && <CheckIcon width={14} height={14} />}
+        </span>
+      )}
       {!mine && (
         <div className="msg-avatar">
           {!grouped && (
@@ -370,7 +383,17 @@ export function MessageItem({
   const author = displayName(members, m.senderId, t)
   // 手机宽度：没有鼠标悬停，长按消息弹底部面板
   const phone = useMediaQuery(MOBILE)
-  const press = useLongPress(setSheet, phone && !deleted, canReply ? () => startReply(m) : undefined)
+  // 多选（手机）：这个会话正在多选时，点一行就是选上 / 取消，长按气泡不再弹菜单、不能滑回复
+  const selecting = useMessageSelection((s) => s.conversationId === m.conversationId)
+  const selected = useMessageSelection((s) => s.conversationId === m.conversationId && s.ids.includes(m.id))
+  const press = useLongPress(setSheet, phone && !deleted && !selecting, canReply && !selecting ? () => startReply(m) : undefined)
+  // 长按气泡旁边的空白处：进入多选，选上这一条（长按气泡本身还是操作菜单）
+  const rowPress = useLongPress(() => startSelecting(m), phone && !deleted && !selecting)
+  // 多选时手指按下过才算点：进入多选那次长按松手跟来的 click 不能马上又把这条取消掉
+  const pressedSinceSelect = useRef(false)
+  useEffect(() => {
+    if (!selecting) pressedSinceSelect.current = false
+  }, [selecting])
 
   const run = async (action: () => Promise<void>) => {
     setError(null)
@@ -458,6 +481,30 @@ export function MessageItem({
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
+  // 整行的事件：没在多选时，长按空白处进入多选（按在气泡上的交给气泡自己）；多选时点哪里都是选上 / 取消，
+  // 气泡里的图片、链接、引用都不响应
+  const rowProps: HTMLAttributes<HTMLDivElement> | undefined = !phone
+    ? undefined
+    : selecting
+      ? {
+          onPointerDown: () => {
+            pressedSinceSelect.current = true
+          },
+          onClickCapture: (e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            if (pressedSinceSelect.current) useMessageSelection.getState().toggle(m.conversationId, m.id)
+          },
+          onContextMenu: (e) => e.preventDefault(),
+        }
+      : {
+          ...rowPress,
+          onTouchStart: (e) => {
+            if ((e.target as Element).closest('.msg-body, button, a, .msg-foot')) return
+            rowPress.onTouchStart(e)
+          },
+          style: undefined,
+        }
 
   const below = (
     <>
@@ -523,6 +570,8 @@ export function MessageItem({
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? press : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
+        rowProps={rowProps}
+        selected={phone && selecting ? selected : undefined}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
         {m.body !== '' && !m.body.includes(IMAGE_MARK) && <MessageText body={m.body} tokens={tokens} />}

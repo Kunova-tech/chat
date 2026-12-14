@@ -1,6 +1,5 @@
 package app.chat.notification.internal;
 
-import app.chat.calendar.CalendarStatus;
 import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.identity.UserDirectory;
@@ -52,14 +51,14 @@ class PushNotifier {
     private final NativePushSender nativeSender;
     private final UserDirectory users;
     private final EventPusher pusher;
-    private final CalendarStatus calendar;
+    private final QuietLookup quiet;
     private final RecentNotices recent;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
-                 EventPusher pusher, CalendarStatus calendar, RecentNotices recent) {
-        this.calendar = calendar;
+                 EventPusher pusher, QuietLookup quiet, RecentNotices recent) {
+        this.quiet = quiet;
         this.recent = recent;
         this.repository = repository;
         this.gateway = gateway;
@@ -133,12 +132,8 @@ class PushNotifier {
             return;
         }
         var now = clock.instant();
-        var quiet = repository.quietHours(wanted);
-        wanted.removeIf(userId -> quiet.getOrDefault(userId, QuietHours.DEFAULT).quietAt(now));
-        // 正在专注时间里、选了「不推送通知」的人也不推（像谷歌日历专注时间的免打扰）
-        if (!wanted.isEmpty()) {
-            wanted.removeAll(calendar.mutedAt(wanted, now));
-        }
+        // 免打扰时间里的不推；正在专注时间里、选了「不推送通知」的人也不推（像谷歌日历专注时间的免打扰）
+        wanted.removeAll(quiet.quietAt(wanted, now));
         if (wanted.isEmpty()) {
             return;
         }
@@ -149,10 +144,13 @@ class PushNotifier {
         var senderName = sender == null ? "?" : sender.displayName();
         var senderAvatarUrl = sender == null ? null : sender.avatarUrl();
         var payloads = new HashMap<UUID, Map<String, Object>>();
+        var sounds = repository.sounds(wanted);
         for (var userId : wanted) {
             var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
             var payload = payload(event, senderName, senderAvatarUrl, english, mentioned(event, userId));
+            // 这个人选的提示音：网页和桌面版放它，off 时浏览器推送发静音通知、安卓用不响的渠道
+            payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
             payloads.put(userId, payload);
             // 桌面版：在线的设备经 WebSocket 收到，窗口不在前台时弹系统通知。也记一份，断线（节能模式、睡眠）的设备重连后补弹
             var desktop = recent.record(userId, event.conversationId(), payload);
@@ -197,6 +195,7 @@ class PushNotifier {
             : "以后有人私聊你或 @你 时，会在这里提醒你。");
         body.put("url", "/profile");
         body.put("tag", "test");
+        body.put("sound", repository.sounds(userId).message());
         var push = new PushGateway.Push(JSON.writeValueAsString(body).getBytes(StandardCharsets.UTF_8), "test", true);
         int sent = 0;
         for (var subscription : repository.subscriptions(List.of(userId))) {

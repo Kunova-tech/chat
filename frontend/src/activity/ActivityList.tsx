@@ -69,22 +69,24 @@ export function ActivityList() {
         : filter === 'all'
           ? t('activity.empty')
           : t('activity.emptyKind')
-  // 一个列表，「今天」「更早」两个小标题夹在里面
-  const group = (title: string, rows: Merged[]) =>
+  // 一个列表，「今天」「更早」两个小标题夹在里面。手机上「全部标为已读」放在第一个小标题的右边（筛选那行放不下）
+  const markAllButton = (
+    <button type="button" className="sidebar-heading-link" onClick={markAll}>
+      {t('activity.markAllRead')}
+    </button>
+  )
+  const group = (title: string, rows: Merged[], first: boolean) =>
     rows.length > 0 && [
-      <li key={title} className="activity-group-title">
+      <li key={title} className={mobile && first ? 'activity-group-title has-action' : 'activity-group-title'}>
         <h3>{title}</h3>
+        {mobile && first && markAllButton}
       </li>,
       ...rows.map(({ item, also }) => <ActivityRow key={item.id} item={item} also={also} where={whereOf(item)} mobile={mobile} />),
     ]
   return (
     <div className="activity-list">
       {!mobile && (
-        <SidebarHeading title={t('activity.title')}>
-          <button type="button" className="sidebar-heading-link" onClick={markAll}>
-            {t('activity.markAllRead')}
-          </button>
-        </SidebarHeading>
+        <SidebarHeading title={t('activity.title')}>{markAllButton}</SidebarHeading>
       )}
       <div className="activity-bar">
         <div className="chat-filters activity-filters" role="group" aria-label={t('activity.filters.label')}>
@@ -103,11 +105,6 @@ export function ActivityList() {
             </button>
           ))}
         </div>
-        {mobile && (
-          <button type="button" className="sidebar-heading-link" onClick={markAll}>
-            {t('activity.markAllRead')}
-          </button>
-        )}
       </div>
       {list.isError ? (
         <div className="activity-status">
@@ -122,8 +119,8 @@ export function ActivityList() {
         <p className="activity-empty">{empty}</p>
       ) : (
         <ul className="activity-items" aria-label={t('activity.list')}>
-          {group(t('activity.today'), today)}
-          {group(t('activity.earlier'), earlier)}
+          {group(t('activity.today'), today, true)}
+          {group(t('activity.earlier'), earlier, today.length === 0)}
         </ul>
       )}
       {list.hasNextPage && (

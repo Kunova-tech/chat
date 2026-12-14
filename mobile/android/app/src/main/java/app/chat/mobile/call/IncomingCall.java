@@ -31,6 +31,8 @@ public final class IncomingCall {
     public static final String EXTRA_URL = "url";
 
     static final String CHANNEL = "calls";
+    /** 免打扰里、或者来电铃声关了：照样弹来电界面，不响不震 */
+    static final String CHANNEL_QUIET = "calls_quiet";
     static final long RING_MILLIS = 30_000;
     private static final int ID = 1;
     /** 开发版「模拟来电」的 callId 前缀：后端没有这个通话，拒绝时不用调后端 */
@@ -72,7 +74,7 @@ public final class IncomingCall {
         ensureChannel(context);
         String name = call.callerName.isEmpty() ? context.getString(R.string.call_someone) : call.callerName;
         Person caller = new Person.Builder().setName(name).setImportant(true).build();
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, call.silent ? CHANNEL_QUIET : CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_chat)
             .setContentTitle(name)
             .setContentText(context.getString(CallPayload.VIDEO.equals(call.kind) ? R.string.call_incoming_video : R.string.call_incoming))
@@ -148,14 +150,21 @@ public final class IncomingCall {
             return;
         }
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager.getNotificationChannel(CHANNEL) != null) {
-            return;
+        if (manager.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.channel_calls),
+                NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            channel.enableVibration(true);
+            manager.createNotificationChannel(channel);
         }
-        NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH);
-        channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-        channel.enableVibration(true);
-        manager.createNotificationChannel(channel);
+        if (manager.getNotificationChannel(CHANNEL_QUIET) == null) {
+            NotificationChannel quiet = new NotificationChannel(CHANNEL_QUIET, context.getString(R.string.channel_calls_quiet),
+                NotificationManager.IMPORTANCE_HIGH);
+            quiet.setSound(null, null);
+            quiet.enableVibration(false);
+            manager.createNotificationChannel(quiet);
+        }
     }
 }

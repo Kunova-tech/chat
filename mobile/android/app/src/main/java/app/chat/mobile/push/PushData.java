@@ -23,8 +23,11 @@ public final class PushData {
     public final String url;
     public final boolean mention;
     public final long seq;
+    /** 用户把消息提示音关了（推送里 sound=off）：用不响、不震动的渠道 */
+    public final boolean silent;
 
-    private PushData(Kind kind, String conversationId, String title, String body, String url, boolean mention, long seq) {
+    private PushData(Kind kind, String conversationId, String title, String body, String url, boolean mention, long seq,
+                     boolean silent) {
         this.kind = kind;
         this.conversationId = conversationId;
         this.title = title;
@@ -32,6 +35,7 @@ public final class PushData {
         this.url = url;
         this.mention = mention;
         this.seq = seq;
+        this.silent = silent;
     }
 
     public static PushData parse(Map<String, String> data) {
@@ -47,7 +51,7 @@ public final class PushData {
                 return null;
             }
             return new PushData(Kind.MESSAGE, conversationId, nonNull(data.get("title")), nonNull(data.get("body")), url,
-                "true".equals(data.get("mention")), 0);
+                "true".equals(data.get("mention")), 0, "off".equals(data.get("sound")));
         }
         if ("read".equals(type)) {
             String conversationId = data.get("conversationId");
@@ -55,7 +59,7 @@ public final class PushData {
                 return null;
             }
             try {
-                return new PushData(Kind.READ, conversationId, "", "", null, false, Long.parseLong(data.get("seq")));
+                return new PushData(Kind.READ, conversationId, "", "", null, false, Long.parseLong(data.get("seq")), false);
             } catch (NumberFormatException e) {
                 return null;
             }

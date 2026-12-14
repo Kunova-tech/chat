@@ -23,8 +23,8 @@ final class CallDtos {
                       List<UUID> participantIds) {
     }
 
-    /** call.ringing 的 data */
-    record Ringing(UUID callId, String kind, UUID callerId) {
+    /** call.ringing 的 data；quiet：被叫在免打扰（或专注时间）里，来电窗口照样弹，不响铃 */
+    record Ringing(UUID callId, String kind, UUID callerId, boolean quiet) {
     }
 
     /** call.stopRinging 的 data；reason：answered / declined / timeout / cancelled / elsewhere */

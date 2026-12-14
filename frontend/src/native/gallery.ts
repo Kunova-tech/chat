@@ -1,5 +1,6 @@
 // 安卓 App 相册面板用的：缩略图（缓存起来，同时最多问外壳几个）、把选好的原文件按段读回来拼成 File
 import { native, type GalleryItem } from './bridge'
+import { nativeInfo } from './nativeInfo'
 
 export const CHUNK = 512 * 1024
 /** 缩略图边长：格子大概 120 CSS 像素，手机 2–3 倍屏 */
@@ -12,11 +13,18 @@ export function hasGallery() {
   return !!(native?.listGallery && native.galleryThumbnail && native.readGalleryFile && native.galleryAccess && native.requestGalleryAccess)
 }
 
-/** 按段读，拼成一份。readChunk 读到头给空串 */
+/**
+ * 按段读，拼成一份。readChunk 读到头给空串。
+ * readToEnd：读过 size 也接着读，直到空串。刚截的图，相册（MediaStore）里记的大小可能还是写到一半时的，
+ * 按它停会少读一截，图片解不开，服务器就把它当普通文件（聊天里显示成文件卡片）。
+ * 只有外壳说能读到结尾（getInfo 的 readToEnd，0.8.1 起）才这样：旧外壳在文件结尾再读一段会一直卡着不回话，
+ * 相册面板停在「正在准备 100%」。旧外壳还是读到 size 就停
+ */
 export async function readInChunks(
   readChunk: (offset: number) => Promise<{ base64: string }>,
   size: number,
   onProgress?: (done: number) => void,
+  readToEnd = false,
 ): Promise<Uint8Array[]> {
   const parts: Uint8Array[] = []
   for (let offset = 0; ; ) {
@@ -25,8 +33,8 @@ export async function readInChunks(
     const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0))
     parts.push(bytes)
     offset += bytes.length
-    onProgress?.(offset)
-    if (offset >= size) break
+    onProgress?.(Math.min(offset, size))
+    if (!readToEnd && offset >= size) break
   }
   return parts
 }
@@ -35,7 +43,8 @@ export async function readInChunks(
 export async function readGalleryItem(item: GalleryItem, onProgress?: (done: number) => void): Promise<File> {
   const read = native?.readGalleryFile
   if (!read) throw new Error('no gallery')
-  const parts = await readInChunks((offset) => read({ id: item.id, offset, length: CHUNK }), item.size, onProgress)
+  const toEnd = (await nativeInfo())?.readToEnd === true
+  const parts = await readInChunks((offset) => read({ id: item.id, offset, length: CHUNK }), item.size, onProgress, toEnd)
   return new File(parts as BlobPart[], item.name, { type: item.type })
 }
 
