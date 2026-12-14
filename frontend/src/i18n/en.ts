@@ -1218,6 +1218,8 @@ export const en: Messages = {
     saving: 'Saving…',
     wrongType: 'Use a JPEG, PNG, WebP or GIF picture.',
     tooBig: 'The picture can be at most 10 MB.',
+    gifTooBig: 'A GIF can be at most 5 MB.',
+    gifAsIs: 'GIFs are saved as they are so they keep moving. They can’t be cropped or outlined.',
     invalidImage: 'This picture can’t be opened. Try another one.',
     packTitle: 'Sticker pack',
     packBy: 'By {{name}}',

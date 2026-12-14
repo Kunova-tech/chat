@@ -84,8 +84,12 @@ export function usePushSubscriptionRefresh() {
   useEffect(() => {
     if (!supported() || !window.isSecureContext) return
     if (Notification.permission === 'granted') {
+      // 允许过通知、订阅却没了（iPhone 的 Safari 会悄悄取消订阅）：重新订阅，不用用户再去设置里开一次
       void currentSubscription()
-        .then((sub) => (sub ? report(sub) : undefined))
+        .then(async (sub) => {
+          if (sub) await report(sub)
+          else await enablePush()
+        })
         .catch(() => undefined)
     }
     const onMessage = (e: MessageEvent) => {

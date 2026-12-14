@@ -13,7 +13,7 @@ import { Dialog } from '../ui/Dialog'
 import { TextField } from '../ui/Field'
 import { SelectMenu } from '../ui/SelectMenu'
 import { Switch } from '../ui/Switch'
-import { STICKER_ACCEPT, STICKER_MAX_BYTES, drawSticker, toPng } from './stickerImage'
+import { GIF_MAX_BYTES, STICKER_ACCEPT, STICKER_MAX_BYTES, drawSticker, toPng } from './stickerImage'
 
 const NEW = '__new'
 
@@ -21,6 +21,7 @@ const NEW = '__new'
  * 打开时才挂上（关掉就卸掉，下次打开从头来）。
  * 做一张贴纸：选图 →（可选）裁成正方形、加白边 → 配一个表情 → 放进自己的某个包（或新建一个）→ 存，或者存好直接发。
  * 图片在浏览器里画成透明背景的 PNG 再上传（stickerImage.ts）。
+ * GIF 原样上传（画到画布上只剩第一帧，动图就不动了），所以 GIF 不能裁、不能加白边；服务器发现只有一帧时还是转成 PNG。
  */
 export function StickerMaker({ open, onClose, onSend }: {
   open: boolean
@@ -35,6 +36,8 @@ export function StickerMaker({ open, onClose, onSend }: {
   const input = useRef<HTMLInputElement>(null)
   const preview = useRef<HTMLCanvasElement>(null)
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null)
+  /** 选的是 GIF：原文件和预览地址 */
+  const [gif, setGif] = useState<{ file: File; url: string } | null>(null)
   const [square, setSquare] = useState(false)
   const [crop, setCrop] = useState<Crop | null>(null)
   const [outline, setOutline] = useState(false)
@@ -50,11 +53,14 @@ export function StickerMaker({ open, onClose, onSend }: {
   // 只在打开时挂上（Composer 里），关掉就整个卸掉；卸掉时放掉解码好的图片
   const latest = useRef<ImageBitmap | null>(null)
   useEffect(() => () => latest.current?.close(), [])
+  useEffect(() => () => {
+    if (gif) URL.revokeObjectURL(gif.url)
+  }, [gif])
 
   // 预览：画好的贴纸缩到预览框里，下面是棋盘格，看得出哪里透明
   useEffect(() => {
     const out = preview.current
-    if (!out || !bitmap) return
+    if (!out || !bitmap || gif) return
     const sticker = drawSticker(bitmap, square ? crop : null, outline)
     const ctx = out.getContext('2d')
     if (!sticker || !ctx) return
@@ -62,7 +68,7 @@ export function StickerMaker({ open, onClose, onSend }: {
     out.height = sticker.height
     ctx.clearRect(0, 0, out.width, out.height)
     ctx.drawImage(sticker, 0, 0)
-  }, [bitmap, square, crop, outline])
+  }, [bitmap, gif, square, crop, outline])
 
   async function chosen(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -70,12 +76,15 @@ export function StickerMaker({ open, onClose, onSend }: {
     if (!file) return
     if (!STICKER_ACCEPT.includes(file.type)) return setError(t('stickers.wrongType'))
     if (file.size > STICKER_MAX_BYTES) return setError(t('stickers.tooBig'))
+    const isGif = file.type === 'image/gif'
+    if (isGif && file.size > GIF_MAX_BYTES) return setError(t('stickers.gifTooBig'))
     setError(null)
     try {
       const image = await decode(file)
       latest.current?.close()
       latest.current = image
       setBitmap(image)
+      setGif(isGif ? { file, url: URL.createObjectURL(file) } : null)
       setCrop({ bitmap: image, zoom: minZoom(image, VIEW.size), offset: { x: 0, y: 0 } })
     } catch {
       setError(t('stickers.invalidImage'))
@@ -87,13 +96,13 @@ export function StickerMaker({ open, onClose, onSend }: {
     setError(null)
     setBusy(send ? 'send' : 'save')
     try {
-      const canvas = drawSticker(bitmap, square ? crop : null, outline)
-      const png = canvas ? await toPng(canvas) : null
-      if (!png) throw new ApiError(400, 'invalid_image')
+      const canvas = gif ? null : drawSticker(bitmap, square ? crop : null, outline)
+      const image = gif ? gif.file : canvas ? await toPng(canvas) : null
+      if (!image) throw new ApiError(400, 'invalid_image')
       const packId = pack === NEW ? (await createPack(packName.trim() || t('stickers.defaultPackName'))).id : pack
       // 新建的包先记下来：传图失败再点一次不会又建一个
       if (pack === NEW) setPackChoice(packId)
-      const sticker = await uploadSticker(packId, png, emoji.trim() || null)
+      const sticker = await uploadSticker(packId, image, emoji.trim() || null)
       void refreshStickers(client)
       if (send) onSend?.(sticker)
       onClose()
@@ -146,15 +155,27 @@ export function StickerMaker({ open, onClose, onSend }: {
       ) : (
         <div className="sticker-maker-body">
           <div className="sticker-maker-stage">
-            {square && crop ? <CropFrame crop={crop} onChange={setCrop} square /> : null}
-            <canvas ref={preview} className={`sticker-maker-preview${square ? ' is-small' : ''}`} role="img" aria-label={t('stickers.preview')} />
+            {gif ? (
+              <img src={gif.url} className="sticker-maker-preview" alt={t('stickers.preview')} />
+            ) : (
+              <>
+                {square && crop ? <CropFrame crop={crop} onChange={setCrop} square /> : null}
+                <canvas ref={preview} className={`sticker-maker-preview${square ? ' is-small' : ''}`} role="img" aria-label={t('stickers.preview')} />
+              </>
+            )}
           </div>
           <div className="sticker-maker-options">
             <Button variant="quiet" size="small" onClick={() => input.current?.click()}>
               {t('stickers.pickOther')}
             </Button>
-            <Switch checked={square} onChange={setSquare} label={t('stickers.crop')} />
-            <Switch checked={outline} onChange={setOutline} label={t('stickers.outline')} />
+            {gif ? (
+              <p className="field-hint">{t('stickers.gifAsIs')}</p>
+            ) : (
+              <>
+                <Switch checked={square} onChange={setSquare} label={t('stickers.crop')} />
+                <Switch checked={outline} onChange={setOutline} label={t('stickers.outline')} />
+              </>
+            )}
             <TextField
               label={t('stickers.emoji')}
               hint={t('stickers.emojiHint')}

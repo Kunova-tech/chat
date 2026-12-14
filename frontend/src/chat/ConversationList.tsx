@@ -28,6 +28,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch, useNavigate } from 'react-router'
+import { useTopicBackState } from './topicBack'
 import { useMe } from '../api/account'
 import { useChats, useOpenSelf } from '../api/chats'
 import { useQueryClient } from '@tanstack/react-query'
@@ -260,6 +261,7 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
   const state = useContext(TopicsContext)
   const mobile = useMobileShell()
   const more = useRef<HTMLButtonElement>(null)
+  const backState = useTopicBackState()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const manage = canManageTopic(topic, channel, state?.team, me ?? undefined)
   const client = useQueryClient()
@@ -297,6 +299,7 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
       <NavLink
         ref={setActivatorNodeRef}
         to={conversationPath(topic)}
+        state={backState}
         draggable={false}
         {...attributes}
         role={undefined}
@@ -891,6 +894,8 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const me = useMe().data
   const dnd = useContext(DndStateContext)
   const link = useRef<HTMLAnchorElement>(null)
+  // 置顶的话题也在列表里：记下从哪一页点开的，返回回这里
+  const backState = useTopicBackState()
   const more = useRef<HTMLButtonElement>(null)
   const mobile = useMobileShell()
   const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
@@ -1019,6 +1024,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
           setActivatorNodeRef(el)
         }}
         to={conversationPath(c)}
+        state={c.parentId ? backState : undefined}
         draggable={false}
         // 只有在能拖的列表里才加拖动的无障碍属性，不然别处（转发、搜索之类）的链接会被读成「可排序」
         {...(dnd ? { ...attributes, role: undefined, ...listeners } : {})}

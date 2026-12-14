@@ -3975,8 +3975,10 @@ paths:
       tags: [stickers]
       summary: 往包里加一张贴纸，加在最后（只有主人）
       description: |
-        multipart，字段名 file（必填）和 emoji（可选，最多 16 个字符）。最大 5 MB。只认 PNG、JPEG、GIF（看文件头，GIF 只取第一帧），
+        multipart，字段名 file（必填）和 emoji（可选，最多 16 个字符）。最大 5 MB。只认 PNG、JPEG、GIF（看文件头），
         重新编码成最长边 512（小图不放大）、保留透明、不带元数据的 PNG。浏览器端先把 WebP 等转成 PNG、裁好、加好白边。
+        GIF 动图（不止一帧）不重新编码，原样存成 .gif（url 以 .gif 结尾，下载时 Content-Type image/gif），
+        只去掉注释等扩展块和结尾之后多余的字节，width / height 是原图大小；只有一帧的 GIF 还是转成 PNG。
       requestBody:
         required: true
         content:

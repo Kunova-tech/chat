@@ -8,6 +8,7 @@ import app.chat.conversation.internal.StickerRepository.PackRow;
 import app.chat.identity.UserDirectory;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
+import app.chat.shared.image.Gifs;
 import app.chat.shared.image.Images;
 import app.chat.shared.ratelimit.RateLimiter;
 import app.chat.shared.web.ApiException;
@@ -34,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 自创贴纸：贴纸包谁建的谁管（改名、加删贴纸、排序、删包，别人 403 not_pack_owner），
  * 同公司的人都能看任何一个包、加到自己的面板（不用分享链接）；别的公司建的包一律 404（公司之间隔开，ADR-0025）。
  * 图片只收 PNG、JPEG、GIF（看文件头；前端做贴纸时已经裁好转成 PNG），重新编码成最长边 512 的 PNG，保留透明、不带元数据。
+ * GIF 动图（不止一帧）不重新编码（会丢掉动画），原样存成 .gif，只去掉注释等元数据（{@link Gifs}）；前端做动图贴纸时也不裁、不加白边。
  * 包变了推 stickers.changed 给面板里有这个包的人，前端重新拉。
  * 日志只记 id 和大小，不记文件名、包名和图片内容。
  */
@@ -139,9 +141,9 @@ class StickerService {
             throw ApiException.tooManyAttempts(wait);
         }
         var image = reencode(read(file));
-        var key = StickerStorage.newKey();
+        var key = StickerStorage.newKey(image.gif());
         try {
-            storage.put(key, image.png());
+            storage.put(key, image.bytes());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -160,7 +162,7 @@ class StickerService {
             deleteQuietly(key);
             throw e;
         }
-        log.info("sticker.added pack={} sticker={} bytes={}", packId, id, image.png().length);
+        log.info("sticker.added pack={} sticker={} bytes={}", packId, id, image.bytes().length);
         pushPack(packId);
         return Sticker.of(rows.findSticker(id).orElseThrow());
     }
@@ -350,14 +352,28 @@ class StickerService {
         return bytes;
     }
 
-    private static Images.Sticker reencode(byte[] bytes) {
+    /** 存下来的贴纸图片：gif 为 true 时是动图，不然是 PNG */
+    private record Stored(byte[] bytes, int width, int height, boolean gif) {
+    }
+
+    private static Stored reencode(byte[] bytes) {
         var mime = Images.sniff(bytes, bytes.length);
         if (mime == null || !TYPES.contains(mime)) {
             throw invalidImage();
         }
         try {
             var size = Images.size(new ByteArrayInputStream(bytes));
-            return Images.stickerPng(new ByteArrayInputStream(bytes), size, SIDE);
+            if (mime.equals("image/gif")) {
+                var gif = Gifs.clean(bytes);
+                if (gif.frames() > 1) {
+                    if (Images.tooBigToDecode(size)) {
+                        throw new IllegalArgumentException("image size unknown or too large");
+                    }
+                    return new Stored(gif.bytes(), gif.width(), gif.height(), true);
+                }
+            }
+            var png = Images.stickerPng(new ByteArrayInputStream(bytes), size, SIDE);
+            return new Stored(png.png(), png.width(), png.height(), false);
         } catch (IOException | RuntimeException e) {
             log.info("sticker.not_an_image bytes={}", bytes.length);
             throw invalidImage();

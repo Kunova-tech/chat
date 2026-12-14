@@ -56,9 +56,10 @@ export const setStickerEmoji = (id: string, emoji: string | null) => patch<Stick
 export const deleteSticker = (id: string) => del(`/api/stickers/${id}`)
 
 /** 往包里加一张做好的贴纸（PNG） */
-export function uploadSticker(packId: string, png: Blob, emoji: string | null) {
+/** image 是画好的 PNG，或者原样的 GIF 动图 */
+export function uploadSticker(packId: string, image: Blob, emoji: string | null) {
   const form = new FormData()
-  form.append('file', png, 'sticker.png')
+  form.append('file', image, image.type === 'image/gif' ? 'sticker.gif' : 'sticker.png')
   if (emoji) form.append('emoji', emoji)
   return api<Sticker>(`/api/stickers/packs/${packId}/stickers`, { method: 'POST', body: form })
 }
