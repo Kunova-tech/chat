@@ -77,6 +77,8 @@ class NativeCallActivity : ComponentActivity() {
     private var topInset = 0
     private var bottomInset = 0
     private var inPip = false
+    /** 点了谁放大（CallLayout.focus），null 是默认排法 */
+    private var focused: String? = null
     private var last: CallSession.Ui? = null
 
     private val ended = object : BroadcastReceiver() {
@@ -373,7 +375,9 @@ class NativeCallActivity : ComponentActivity() {
         val height = stage.height
         if (width == 0 || height == 0) return
         val seats = ui.people.map { CallLayout.Seat(it.userId, it.isLocal, it.video != null, it.screen != null) }
-        val arrangement = CallLayout.arrange(seats)
+        val natural = CallLayout.arrange(seats)
+        val arrangement = CallLayout.focus(natural, focused)
+        if (arrangement == natural) focused = null
         val videos = CallLayout.videoAllowed(seats)
         val byId = ui.people.associateBy { it.userId }
         val wanted = linkedMapOf<String, Pair<Rect, () -> Unit>>()
@@ -467,6 +471,16 @@ class NativeCallActivity : ComponentActivity() {
                 tile.view.layoutParams = lp
             }
             bind()
+            // 点画面放大（小窗里不用）；共享的屏幕不能点
+            if (!inPip && !key.startsWith("screen:")) {
+                tile.view.setOnClickListener {
+                    focused = CallLayout.tapped(natural, arrangement, key)
+                    last?.let { ui -> renderStage(ui) }
+                }
+            } else {
+                tile.view.setOnClickListener(null)
+                tile.view.isClickable = false
+            }
             tile.view.bringToFront()
         }
         // 顶栏、中间提示、按钮永远在画面上面
@@ -663,7 +677,12 @@ class NativeCallActivity : ComponentActivity() {
 
         fun release() {
             val r = renderer ?: return
-            track?.removeRenderer(r)
+            // 挂断时房间在后台线程释放，视频可能已经先没了：拿不掉也不管
+            try {
+                track?.removeRenderer(r)
+            } catch (e: Exception) {
+                // 视频已经释放
+            }
             track = null
             r.release()
             renderer = null

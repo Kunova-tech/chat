@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 原生通话（ADR-0030）：连 LiveKit 房间、开关麦克风和摄像头、听筒 / 扬声器。整个 App 同时只有一个通话，放在这里，
@@ -364,10 +365,13 @@ object CallSession {
         val info = _ui.value.info ?: return
         val r = room ?: return
         scope?.launch {
-            try {
-                r.disconnect()
-            } catch (e: Exception) {
-                // 本来就断了
+            // disconnect 会卡住调它的线程，等事件交给我们（在主线程上收）才回来，所以放到后台线程（见 releaseRoom）
+            withContext(Dispatchers.IO) {
+                try {
+                    r.disconnect()
+                } catch (e: Exception) {
+                    // 本来就断了
+                }
             }
             connect(info.url, info.token)
         }
@@ -387,8 +391,9 @@ object CallSession {
     @JvmStatic
     fun hangUp() {
         val callId = _ui.value.info?.callId ?: return
-        stopRoom()
+        // 先告诉网页（网页告诉服务器，对方那边也结束），再收界面、断开
         listener?.onHangUp(callId)
+        stopRoom()
     }
 
     /** 网页说这个通话没了（对方都走了、在别的设备上接了、网页这边挂了）：断开，关界面 */
@@ -403,12 +408,7 @@ object CallSession {
         val context = appContext
         connectJob?.cancel()
         connectJob = null
-        try {
-            room?.disconnect()
-            room?.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "release failed: ${e.javaClass.simpleName}")
-        }
+        val old = room
         room = null
         beauty = null
         audio = null
@@ -422,6 +422,22 @@ object CallSession {
             // 通话界面（如果开着）看到 info 变成空会自己关
             context.sendBroadcast(Intent(ACTION_ENDED).setPackage(context.packageName))
         }
+        old?.let { releaseRoom(it) }
+    }
+
+    /**
+     * 断开、释放房间放在后台线程：LiveKit 的 disconnect 里用 runBlocking 等「已断开」这些事件交出去，
+     * 事件没有缓冲，要等收事件的人（我们在主线程上收）拿走。在主线程上调就是主线程等自己：整个 App 卡死，挂断按不动
+     */
+    private fun releaseRoom(r: Room) {
+        Thread({
+            try {
+                r.disconnect()
+                r.release()
+            } catch (e: Exception) {
+                Log.w(TAG, "release failed: ${e.javaClass.simpleName}")
+            }
+        }, "call-release").start()
     }
 
     const val ACTION_ENDED = "app.chat.mobile.NATIVE_CALL_ENDED"

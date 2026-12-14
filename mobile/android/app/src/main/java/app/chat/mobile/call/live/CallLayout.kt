@@ -38,6 +38,25 @@ object CallLayout {
         return Arrangement(null, null, null, people.map { it.userId })
     }
 
+    /**
+     * 点了谁就放大谁（[focus] 是被点的人，null 是默认排法）：一对一时点小画面，大小对调；
+     * 三人以上点网格里的谁，谁铺满屏（自己还是右下角的小画面）。有人共享屏幕时不变；点的人走了也回到默认
+     */
+    @JvmStatic
+    fun focus(a: Arrangement, focus: String?): Arrangement {
+        if (focus == null || a.screen != null) return a
+        if (a.main != null && a.pip == focus) return Arrangement(null, a.pip, a.main, emptyList())
+        if (a.main == null && a.grid.size > 1 && focus in a.grid) return Arrangement(null, focus, a.pip, emptyList())
+        return a
+    }
+
+    /** 点了画面以后放大谁：点大画面回到默认；点了没变化的也回到默认 */
+    @JvmStatic
+    fun tapped(a: Arrangement, shown: Arrangement, id: String): String? {
+        if (id == shown.main) return null
+        return if (focus(a, id) == a) null else id
+    }
+
     /** 哪些人的视频能显示：按顺序最多 9 个 */
     @JvmStatic
     fun videoAllowed(people: List<Seat>): Set<String> =

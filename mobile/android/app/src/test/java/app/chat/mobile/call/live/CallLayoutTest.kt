@@ -46,6 +46,38 @@ class CallLayoutTest {
     }
 
     @Test
+    fun tapTheSmallPictureToSwapOneToOne() {
+        val a = CallLayout.arrange(listOf(seat("me", local = true), seat("wang")))
+        val swapped = CallLayout.focus(a, CallLayout.tapped(a, a, "me"))
+        assertEquals("me", swapped.main)
+        assertEquals("wang", swapped.pip)
+        // 再点小画面（现在是对方）或者大画面，都换回来
+        assertNull(CallLayout.tapped(a, swapped, "wang"))
+        assertNull(CallLayout.tapped(a, swapped, "me"))
+        assertEquals(a, CallLayout.focus(a, null))
+    }
+
+    @Test
+    fun tapSomeoneInTheGridToFillTheScreen() {
+        val a = CallLayout.arrange(listOf(seat("me", local = true), seat("a"), seat("b")))
+        val focused = CallLayout.focus(a, CallLayout.tapped(a, a, "b"))
+        assertEquals("b", focused.main)
+        assertEquals("me", focused.pip)
+        assertTrue(focused.grid.isEmpty())
+        // 点大画面回到网格；点的人走了也回到默认
+        assertNull(CallLayout.tapped(a, focused, "b"))
+        val left = CallLayout.arrange(listOf(seat("me", local = true), seat("a"), seat("c")))
+        assertEquals(left, CallLayout.focus(left, "b"))
+    }
+
+    @Test
+    fun tappingDoesNothingWhileSomeoneShares() {
+        val a = CallLayout.arrange(listOf(seat("me", local = true), seat("a", screen = true)))
+        assertNull(CallLayout.tapped(a, a, "a"))
+        assertEquals(a, CallLayout.focus(a, "a"))
+    }
+
+    @Test
     fun atMostNineVideos() {
         val people = (1..12).map { seat("u$it", video = it != 3) }
         val allowed = CallLayout.videoAllowed(people)
