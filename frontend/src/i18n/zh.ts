@@ -1074,6 +1074,7 @@ export const zh = {
     imageViewer: '图片和视频',
     imageCount: '第 {{n}} 个，共 {{total}} 个',
     openVideo: '播放视频：{{name}}',
+    albumMore: '还有 {{count}} 个，点开往后翻',
     previewVideo: '预览视频：{{name}}',
     videoPause: '暂停',
     filesCount: '{{count}} 个文件',

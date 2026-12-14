@@ -89,7 +89,7 @@ describe('camera button in the Android app', () => {
       clicked.push(this)
     })
     setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Take a photo or video' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Take a photo or video' }))
     const sheet = await screen.findByRole('dialog', { name: 'Take a photo or video' })
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Record a video' }))
@@ -131,10 +131,26 @@ describe('camera button in the Android app', () => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia, enumerateDevices: async () => [] } })
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Take a photo or video' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Take a photo or video' }))
     const dialog = await screen.findByRole('dialog', { name: 'Take a photo' })
     expect(within(dialog).getByText(/record it with your phone’s camera first, then pick it with the paperclip/)).toBeInTheDocument()
     await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false })))
     expect(screen.queryByLabelText('Record a video')).not.toBeInTheDocument()
+  })
+
+  it('0.8.1 shell: no camera button, photo and video are the first cells of the gallery sheet', async () => {
+    app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
+    Object.assign(shell.current!, { openGallerySheet: vi.fn(), readGalleryFile: vi.fn(), gallerySheetDone: vi.fn() })
+    setup()
+    // 等外壳信息读到（「+」一直在）
+    await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add files' })).toBeInTheDocument()
+  })
+
+  it('a shell that says sheetCamera but cannot open the native sheet keeps the button', async () => {
+    app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
+    setup()
+    expect(await screen.findByRole('button', { name: 'Take a photo or video' })).toBeInTheDocument()
   })
 })

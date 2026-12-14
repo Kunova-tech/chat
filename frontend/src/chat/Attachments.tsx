@@ -1,9 +1,9 @@
-import { Fragment, useContext, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useContext, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { DownloadIcon, FileIcon } from '../ui/icons'
-import { ImageGallery, isVideoAttachment } from './imageGallery'
+import { ImageGallery, isMediaAttachment } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { IMAGE_MARK } from './inlineImages'
 import { localPreview } from './localPreviews'
@@ -28,7 +28,7 @@ export interface UploadState {
 const keyOf = (a: Attachment) => localPreview(a.id)?.key ?? a.id
 
 /**
- * 消息里的附件：图片排成格子（点开看大图），其他文件是一张张能下载的卡片。
+ * 消息里的附件：图片和视频按发的顺序排成一个相册（最多露 4 格，点开看大图、能翻到全部），其他文件是一张张能下载的卡片。
  * 正文里记了图片位置（图文穿插，见 inlineImages.ts）时，传 body 和 renderText：字和前几张图按顺序排，剩下的附件照旧排在下面。
  * uploads：还在上传的那条消息（附件的 id 是草稿的 key），图片、视频用本机预览，上面画进度，文件卡片写百分比，点不开
  */
@@ -48,13 +48,12 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
   const allImages = attachments.filter((a) => a.image)
   const inline = parts ? allImages.slice(0, parts.length - 1) : []
   const rest = attachments.filter((a) => !inline.includes(a))
-  const images = rest.filter((a) => a.image)
+  // 图片和视频（后端按文件头认出来的 video/*）按发的顺序放在一起，排成一个相册（像 WhatsApp）
+  const media = rest.filter(isMediaAttachment)
   const voices = rest.filter((a) => !a.image && a.durationMs)
-  // 视频（后端按文件头认出来的 video/*）：封面加播放键，点开和图片一起在看图里翻
-  const videos = rest.filter(isVideoAttachment)
-  const files = rest.filter((a) => !a.image && !a.durationMs && !isVideoAttachment(a))
+  const files = rest.filter((a) => !isMediaAttachment(a) && !a.durationMs)
   // 不在消息列表里（搜索结果、置顶卡片）时只翻这条消息里的图和视频：先是夹在字中间的，再是下面的
-  const ownMedia = [...inline, ...videos, ...images]
+  const ownMedia = [...inline, ...media]
   const open = (a: Attachment) => {
     if (uploads?.has(a.id)) return
     setViewing({ id: a.id, inGallery: !!gallery?.some((g) => g.id === a.id), opened: a.id })
@@ -101,7 +100,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
         </div>
       )}
       {rest.length > 0 && (
-        <AttachmentBlock voices={voices} videos={videos} files={files} images={images} lang={i18n.language}
+        <AttachmentBlock voices={voices} media={media} files={files} lang={i18n.language}
           imageButton={(a) => imageButton(a, false)} onOpen={open} uploads={uploads} />
       )}
       {viewing !== null && (
@@ -115,37 +114,52 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
   )
 }
 
-function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onOpen, uploads }: {
+/** 相册里最多露出几格：再多的不画，最后一格盖上「+N」，点开在看图里接着翻 */
+export const ALBUM_TILES = 4
+
+function AttachmentBlock({ voices, media, files, lang, imageButton, onOpen, uploads }: {
   voices: Attachment[]
-  videos: Attachment[]
+  media: Attachment[]
   files: Attachment[]
-  images: Attachment[]
   lang: string
   imageButton: (a: Attachment) => ReactNode
   onOpen: (a: Attachment) => void
   uploads?: Map<string, UploadState>
 }) {
   const { t } = useTranslation()
+  const video = (a: Attachment, tile: boolean) => {
+    const upload = uploads?.get(a.id)
+    // 自己刚发的视频用本机的文件画第一帧（不用再从服务器拿，也不会先黑一下、再变高）
+    const src = upload?.url ?? localPreview(a.id)?.url
+    return (
+      <VideoPlayer key={keyOf(a)} attachment={a} src={src ?? undefined} onOpen={() => onOpen(a)} tile={tile}
+        uploading={upload && <UploadRing name={a.fileName} upload={upload} />} />
+    )
+  }
+  const shown = media.slice(0, ALBUM_TILES)
+  const more = media.length - shown.length
   return (
     <div className="attachments" onClick={(e) => e.stopPropagation()}>
       {voices.map((a) => (
         <VoicePlayer key={a.id} attachment={a} />
       ))}
-      {videos.map((a) => {
-        const upload = uploads?.get(a.id)
-        // 自己刚发的视频用本机的文件画第一帧（不用再从服务器拿，也不会先黑一下、再变高）
-        const src = upload?.url ?? localPreview(a.id)?.url
-        return (
-          <VideoPlayer key={keyOf(a)} attachment={a} src={src ?? undefined} onOpen={() => onOpen(a)}
-            uploading={upload && <UploadRing name={a.fileName} upload={upload} />} />
-        )
-      })}
-      {images.length > 0 && (
-        <div
-          className={`attachment-images${images.length === 1 ? ' is-single' : ''}`}
-          style={{ '--cols': Math.min(images.length, 3) } as CSSProperties}
-        >
-          {images.map((a) => imageButton(a))}
+      {/* 只有一个：图片按原比例，视频照旧一个播放框 */}
+      {media.length === 1 &&
+        (media[0].image ? <div className="attachment-images is-single">{imageButton(media[0])}</div> : video(media[0], false))}
+      {/* 两个以上：一个方格相册。2 个并排，3 个上面一大格、下面两格，4 个以上 2×2，第 4 格写「+N」 */}
+      {media.length > 1 && (
+        <div className="attachment-album" data-count={Math.min(media.length, ALBUM_TILES)}>
+          {shown.map((a, i) => (
+            <div key={keyOf(a)} className={`album-tile${more > 0 && i === shown.length - 1 ? ' has-more' : ''}`}>
+              {a.image ? imageButton(a) : video(a, true)}
+              {more > 0 && i === shown.length - 1 && (
+                <span className="album-more">
+                  <span aria-hidden="true">+{more}</span>
+                  <span className="visually-hidden">{t('chat.albumMore', { count: more })}</span>
+                </span>
+              )}
+            </div>
+          ))}
         </div>
       )}
       {files.map((a) => {

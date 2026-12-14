@@ -2470,18 +2470,94 @@
   background: transparent;
 }
 
-/* 几张图排几列（最多 3 列，--cols 由 Attachments 给），格子只和图片一样宽：
-   以前固定 380px 宽排 3 列，两张图时空出一列也算进气泡，表情栏就离图片很远 */
+/* 只有一张图：按原比例（两个以上的图和视频排成下面的 .attachment-album） */
 .attachment-images {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 4px;
-  width: min(calc(var(--cols, 3) * 124px - 4px), 380px, 70vw);
+  grid-template-columns: 1fr;
 }
 
-.attachment-images.is-single {
-  grid-template-columns: 1fr;
-  width: auto;
+/* 一条消息里两个以上的图和视频：方格相册，像 WhatsApp。
+   2 个并排；3 个上面一大格、下面两格；4 个以上 2×2，第 4 格盖「+N」。
+   以前视频一个一个竖着排（每个 360 高，10 个就 3600 多），竖拍的两边还是大块黑边 */
+.attachment-album {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: min(340px, 70vw);
+}
+
+.msg.is-mine .attachment-album {
+  align-self: flex-end;
+}
+
+.album-tile {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--deep-2);
+}
+
+.attachment-album[data-count='3'] .album-tile:first-child {
+  grid-column: 1 / -1;
+  aspect-ratio: 2;
+}
+
+.album-tile .attachment-image {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  aspect-ratio: auto;
+}
+
+.album-tile .attachment-video-open {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.album-tile .attachment-video {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.album-tile .attachment-video-play {
+  width: 40px;
+  height: 40px;
+}
+
+.album-tile .attachment-video-play svg {
+  width: 18px;
+  height: 18px;
+}
+
+.album-tile .attachment-video-time {
+  right: 6px;
+  bottom: 6px;
+}
+
+/* 盖着「+N」的那格是视频：不再画播放键和时长，免得和数字叠在一起 */
+.album-tile.has-more .attachment-video-play,
+.album-tile.has-more .attachment-video-time {
+  display: none;
+}
+
+/* 第 4 格上的「+N」：点击穿过去，点的就是下面那一格，看图从它开始往后翻 */
+.album-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(8 12 28 / 0.5);
+  color: #fff;
+  font-size: 28px;
+  font-weight: 500;
+  pointer-events: none;
 }
 
 .attachment-image {

@@ -41,6 +41,11 @@ export interface NativeInfo {
    * 没有这一项时外壳那边的视频照原文件传
    */
   nativeCompress?: boolean
+  /**
+   * 原生相册面板里有「拍照」「录像」两格（0.8.1 起）：输入框旁边不再单放相机按钮。
+   * 没有这一项的旧外壳录视频只能靠那个按钮，还留着
+   */
+  sheetCamera?: boolean
 }
 
 /** 外壳那边的文件从哪来：相册面板里选的、分享进来的、外壳压好的视频（compressVideo） */

@@ -77,13 +77,21 @@ class MessageRepository {
     /**
      * 给新消息（或回复）取下一个 seq（ADR-0004）。这条 UPDATE 会锁住会话这一行直到事务结束，
      * 所以同一个会话里的号码一个一个地拿，连续、不重复。
+     * 私聊和小群有了新消息，每个人拖出来的「最近」位置都清掉：手动排过顺序也照样跳到最上面（频道的顺序不动）。
      */
     long nextSeq(UUID conversationId) {
-        return jdbc.sql("""
+        long seq = jdbc.sql("""
                 UPDATE conversations SET last_seq = last_seq + 1, last_message_at = now(), updated_at = now()
                 WHERE id = :c RETURNING last_seq
                 """)
             .param("c", conversationId).query(Long.class).single();
+        jdbc.sql("""
+                UPDATE conversation_members m SET recent_position = NULL
+                FROM conversations c
+                WHERE c.id = m.conversation_id AND c.id = :c AND c.team_id IS NULL AND m.recent_position IS NOT NULL
+                """)
+            .param("c", conversationId).update();
+        return seq;
     }
 
     /** 编辑、撤回、表情也占一个号，但不算「最近有新消息」。 */

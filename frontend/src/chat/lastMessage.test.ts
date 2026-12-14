@@ -38,4 +38,11 @@ describe('会话列表的预览', () => {
     expect(withChangedMessage(c, message({ seq: 6, deletedAt: 'x' }))).toBe(c)
     expect(withChangedMessage(c, message({ seq: 7, deletedAt: 'x' })).lastMessage?.kind).toBe('deleted')
   })
+
+  it('私聊有新消息：拖过的「最近」位置清掉，跳到最上面；频道的位置不动', () => {
+    const chat = { teamId: null, recentPosition: 3, lastMessage: null } as Conversation
+    expect(withNewMessage(chat, message()).recentPosition).toBeNull()
+    const channel = { teamId: 't1', recentPosition: 3, lastMessage: null } as Conversation
+    expect(withNewMessage(channel, message()).recentPosition).toBe(3)
+  })
 })

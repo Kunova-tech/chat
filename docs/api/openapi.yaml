@@ -4505,7 +4505,7 @@ components:
         mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
         pinPosition: { type: [number, "null"], format: double, description: 我的置顶顺序，数字小的在上面，只在同一视图里比较；没置顶是 null }
-        recentPosition: { type: [number, "null"], format: double, description: "我在下面那一组（聊天的「最近」，或者这个团队的「频道」）里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，照默认顺序：「最近」按时间，「频道」默认频道在前、其余按名字）。只要这一组里我有任何一个有位置，这一组就按手动顺序排" }
+        recentPosition: { type: [number, "null"], format: double, description: "我在下面那一组（聊天的「最近」，或者这个团队的「频道」）里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，照默认顺序：「最近」按时间，「频道」默认频道在前、其余按名字）。只要这一组里我有任何一个有位置，这一组就按手动顺序排。私聊和小群一有新消息，所有人在它上面的位置都清掉（跳到最上面）；频道不会" }
         notifyLevel: { type: string, enum: [all, mentions, none], description: 我对这个会话的通知设置 }
         lastMessageAt: { type: [string, "null"], format: date-time }
         lastMessage:

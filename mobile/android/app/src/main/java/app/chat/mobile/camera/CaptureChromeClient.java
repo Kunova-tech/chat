@@ -128,15 +128,24 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
 
     /** 原生相册面板的「拍照」格：和网页里点拍照一样开系统相机，存进相册 DCIM/Chat。没拍、开不了时给 null */
     public void takePhoto(ValueCallback<Uri[]> callback) {
+        capture(CaptureRequest.Kind.PHOTO, callback);
+    }
+
+    /** 原生相册面板的「录像」格（0.8.1 起，输入框旁边不再单放相机按钮）：系统相机录像，存进相册 DCIM/Chat */
+    public void recordVideo(ValueCallback<Uri[]> callback) {
+        capture(CaptureRequest.Kind.VIDEO, callback);
+    }
+
+    private void capture(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback) {
         if (Build.VERSION.SDK_INT < CaptureRequest.MIN_SDK) {
             callback.onReceiveValue(null);
             return;
         }
         if (ContextCompat.checkSelfPermission(bridge.getContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            launch(CaptureRequest.Kind.PHOTO, callback, null, null);
+            launch(kind, callback, null, null);
         } else {
             cancel(waiting == null ? null : waiting.callback);
-            waiting = new Waiting(CaptureRequest.Kind.PHOTO, callback, null, null);
+            waiting = new Waiting(kind, callback, null, null);
             permissionLauncher.launch(Manifest.permission.CAMERA);
         }
     }

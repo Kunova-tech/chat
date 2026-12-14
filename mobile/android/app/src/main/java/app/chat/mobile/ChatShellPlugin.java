@@ -124,6 +124,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("quietSounds", true);
         // 外壳传的大视频先在手机上压成 720p（compress/VideoCompressor，0.7.0 起）：compressVideo
         result.put("nativeCompress", true);
+        // 相册面板里有「拍照」「录像」两格（0.8.1 起）：输入框旁边不再单放相机按钮
+        result.put("sheetCamera", true);
         call.resolve(result);
     }
 
@@ -209,6 +211,11 @@ public class ChatShellPlugin extends Plugin {
                 @Override
                 public void takePhoto(android.webkit.ValueCallback<Uri[]> callback) {
                     activity.capture.takePhoto(callback);
+                }
+
+                @Override
+                public void recordVideo(android.webkit.ValueCallback<Uri[]> callback) {
+                    activity.capture.recordVideo(callback);
                 }
 
                 @Override

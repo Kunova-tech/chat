@@ -941,8 +941,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
           {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
-        {/* 手机浏览器里「+」已经有「照片和视频 / 拍照 / 文件」，不再单放相机按钮；安卓 App 里留着（录像在这里） */}
-        {(!mobile || native) && (
+        {/* 手机上「+」里已经能拍照（浏览器）、拍照录像（0.8.1 起的 App，相册面板前两格），不再单放相机按钮；
+            旧 App 录视频只有这个按钮，还留着（外壳信息没读到时先不画，免得闪一下） */}
+        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && hasGallerySheet()))) && (
           <button
             type="button"
             className="composer-attach composer-camera"

@@ -39,6 +39,7 @@
     <string name="gallery_tab_gallery">Gallery</string>
     <string name="gallery_tab_files">Files</string>
     <string name="gallery_take_photo">Take a photo</string>
+    <string name="gallery_record_video">Record video</string>
     <string name="gallery_photo">Photo</string>
     <string name="gallery_video">Video %1$s</string>
     <string name="gallery_selected">%1$d selected</string>
