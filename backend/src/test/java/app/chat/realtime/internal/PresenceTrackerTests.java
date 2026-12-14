@@ -15,10 +15,13 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 /** PresenceTracker 本身（不起 Spring）：推送失败要重试，关掉以后再有连接也不能抛错。 */
 class PresenceTrackerTests {
@@ -77,5 +80,38 @@ class PresenceTrackerTests {
         tracker.shutdown();
         assertThatCode(() -> tracker.connected(connectedEvent(ann, "s1"))).doesNotThrowAnyException();
         assertThat(tracker.isOnline(ann)).isTrue();
+    }
+
+    private SessionConnectedEvent desktopConnectedEvent(UUID userId, String sessionId) {
+        var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+        connect.addNativeHeader("chat-client", "desktop");
+        var accessor = StompHeaderAccessor.create(StompCommand.CONNECTED);
+        accessor.setSessionId(sessionId);
+        accessor.setHeader(SimpMessageHeaderAccessor.CONNECT_MESSAGE_HEADER,
+            MessageBuilder.createMessage(new byte[0], connect.getMessageHeaders()));
+        var message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+        Principal principal = userId::toString;
+        return new SessionConnectedEvent(this, message, principal);
+    }
+
+    /** 桌面版的连接（CONNECT 带 chat-client: desktop）记下来；离开、回来的上报不会把它弄丢，断开就没了 */
+    @Test
+    void desktopConnectionsAreKnown() {
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class));
+        try {
+            tracker.connected(connectedEvent(ann, "web"));
+            tracker.connected(desktopConnectedEvent(ben, "app"));
+            assertThat(tracker.onDesktopAmong(List.of(ann, ben))).containsExactly(ben);
+
+            tracker.report(ben::toString, "app", true, 1L);
+            assertThat(tracker.onDesktopAmong(List.of(ben))).containsExactly(ben);
+
+            tracker.disconnected(new SessionDisconnectEvent(this,
+                MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
+                "app", CloseStatus.NORMAL, ben::toString));
+            assertThat(tracker.onDesktopAmong(List.of(ben))).isEmpty();
+        } finally {
+            tracker.shutdown();
+        }
     }
 }

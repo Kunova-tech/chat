@@ -31,6 +31,18 @@ public class StompTestClient implements AutoCloseable {
     }
 
     public static StompTestClient connect(int port, ApiClient device, String origin) throws Exception {
+        return connect(port, device, origin, new StompHeaders());
+    }
+
+    /** 像桌面版一样连：CONNECT 帧里带 chat-client: desktop */
+    public static StompTestClient connectDesktop(int port, ApiClient device) throws Exception {
+        var connectHeaders = new StompHeaders();
+        connectHeaders.add("chat-client", "desktop");
+        return connect(port, device, "http://localhost:" + port, connectHeaders);
+    }
+
+    private static StompTestClient connect(int port, ApiClient device, String origin, StompHeaders connectHeaders)
+        throws Exception {
         var stomp = new WebSocketStompClient(new StandardWebSocketClient());
         // 收到的事件按 JSON 读；sendRaw 发的原样字节走 ByteArrayMessageConverter
         stomp.setMessageConverter(new CompositeMessageConverter(
@@ -38,7 +50,7 @@ public class StompTestClient implements AutoCloseable {
         var headers = new WebSocketHttpHeaders();
         headers.add("Cookie", "SESSION=" + device.cookie("SESSION"));
         headers.add("Origin", origin);
-        var session = stomp.connectAsync("ws://localhost:" + port + "/ws", headers, new StompHeaders(),
+        var session = stomp.connectAsync("ws://localhost:" + port + "/ws", headers, connectHeaders,
             new StompSessionHandlerAdapter() { }).get(5, TimeUnit.SECONDS);
         var client = new StompTestClient(session);
         session.subscribe("/user/queue/events", new StompFrameHandler() {

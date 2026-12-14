@@ -25,6 +25,8 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
@@ -62,7 +64,7 @@ class PresenceTracker implements Presence {
     /**
      * 一个连接的状态：away 是否离开；seq 是页面上报带的序号（没带过是 -1），比它小或相等的上报是晚到的旧消息，丢掉。
      */
-    record Conn(boolean away, long seq) {
+    record Conn(boolean away, long seq, boolean desktop) {
     }
 
     /** 用户 → (连接 id → 连接状态)。里面的表不改，每次换一张新的，读的时候不用加锁。 */
@@ -94,7 +96,21 @@ class PresenceTracker implements Presence {
             return;
         }
         // 新连接默认在用；页面连上后会再报一次自己的状态
-        update(userId, current -> with(current, sessionId, false, null));
+        var desktop = isDesktop(event);
+        update(userId, current -> {
+            var next = new HashMap<>(current);
+            next.put(sessionId, new Conn(false, -1, desktop));
+            return Map.copyOf(next);
+        });
+    }
+
+    /** 桌面版连上来时在 CONNECT 帧里带 chat-client: desktop（Presence.CLIENT_HEADER） */
+    static boolean isDesktop(SessionConnectedEvent event) {
+        var connect = StompHeaderAccessor.wrap(event.getMessage()).getHeader(SimpMessageHeaderAccessor.CONNECT_MESSAGE_HEADER);
+        if (!(connect instanceof Message<?> message)) {
+            return false;
+        }
+        return "desktop".equals(StompHeaderAccessor.wrap(message).getFirstNativeHeader(CLIENT_HEADER));
     }
 
     @EventListener
@@ -135,6 +151,14 @@ class PresenceTracker implements Presence {
     @Override
     public Set<UUID> onlineAmong(Collection<UUID> userIds) {
         return userIds.stream().filter(sessions::containsKey).collect(Collectors.toSet());
+    }
+
+    @Override
+    public Set<UUID> onDesktopAmong(Collection<UUID> userIds) {
+        return userIds.stream().filter(id -> {
+            var connections = sessions.get(id);
+            return connections != null && connections.values().stream().anyMatch(Conn::desktop);
+        }).collect(Collectors.toSet());
     }
 
     /** 这些人里不是 offline 的，各自是 online 还是 away。 */
@@ -234,7 +258,7 @@ class PresenceTracker implements Presence {
         if (old != null && seq != null && seq <= old.seq()) {
             return current; // 晚到的旧上报
         }
-        var conn = new Conn(away, seq != null ? seq : old != null ? old.seq() : -1);
+        var conn = new Conn(away, seq != null ? seq : old != null ? old.seq() : -1, old != null && old.desktop());
         if (conn.equals(old)) {
             return current;
         }

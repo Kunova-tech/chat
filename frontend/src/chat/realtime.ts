@@ -134,6 +134,9 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const stomp = new Client({
     brokerURL: `${scheme}://${location.host}/ws`,
+    // 桌面版说明自己的身份：它连着的时候服务器不再给这个人发浏览器推送（同一条消息不弹两次，
+    // 点浏览器那条也不会另开一个 Chat 窗口）
+    connectHeaders: desktop ? { 'chat-client': 'desktop' } : {},
     reconnectDelay: 2000,
     heartbeatIncoming: HEARTBEAT_MS,
     heartbeatOutgoing: HEARTBEAT_MS,

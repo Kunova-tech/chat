@@ -3,6 +3,7 @@ package app.chat.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.chat.conversation.CallRecords;
+import app.chat.realtime.Presence;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import app.chat.support.StompTestClient;
@@ -176,6 +177,37 @@ class NotificationFlowTests extends IntegrationTest {
             assertThat(next.path("data").path("mention").asBoolean()).isFalse();
             assertThat(adminSocket.await(e -> "notification".equals(e.path("type").asString()), 500)).isNull();
         }
+    }
+
+    @Autowired
+    private Presence presence;
+
+    /**
+     * 桌面版连着时不发浏览器推送：同一台电脑上会弹两条，点浏览器那条会另开一个 Chat 窗口（用户报的问题）。
+     * 只开着网页不算，照发；桌面版断开以后也照发
+     */
+    @Test
+    void noBrowserPushWhileTheDesktopAppIsConnected() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        var chat = dm(t);
+        try (var page = StompTestClient.connect(port, t.member())) {
+            send(t.admin(), chat, "网页开着", List.of());
+            assertThat(pushes.await(endpoint, 1).getLast().payload().path("body").asString()).isEqualTo("网页开着");
+        }
+        try (var desktop = StompTestClient.connectDesktop(port, t.member())) {
+            send(t.admin(), chat, "桌面版开着", List.of());
+            assertThat(desktop.await("notification").path("data").path("body").asString()).isEqualTo("桌面版开着");
+        }
+        var member = UUID.fromString(t.memberId());
+        for (int i = 0; i < 50 && presence.isOnline(member); i++) {
+            Thread.sleep(100);
+        }
+        assertThat(presence.isOnline(member)).isFalse();
+
+        send(t.admin(), chat, "桌面版关了", List.of());
+        var sent = pushes.await(endpoint, 2);
+        assertThat(sent).extracting(s -> s.payload().path("body").asString()).containsExactly("网页开着", "桌面版关了");
     }
 
     /** 桌面版断线（节能模式、睡眠）期间的通知：重新连上后用 /api/notifications/recent 补拉，读过的会话不再补 */

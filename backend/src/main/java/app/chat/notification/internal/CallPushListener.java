@@ -48,10 +48,12 @@ class CallPushListener {
         Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("call-push").daemon().unstarted(r));
 
     private final QuietLookup quiet;
+    private final WebPushTargets webTargets;
     private final Clock clock = Clock.systemUTC();
 
     CallPushListener(NotificationRepository repository, NativePushSender nativeSender, PushGateway gateway, UserDirectory users,
-                     QuietLookup quiet) {
+                     QuietLookup quiet, WebPushTargets webTargets) {
+        this.webTargets = webTargets;
         this.repository = repository;
         this.nativeSender = nativeSender;
         this.gateway = gateway;
@@ -123,7 +125,7 @@ class CallPushListener {
 
     /** 浏览器推送：每个人按自己的界面语言写标题，来电铃声关了或免打扰里的发静音通知 */
     private void deliverWeb(CallRinging event, Department department, Set<UUID> callees, Set<UUID> silent) {
-        var subscriptions = repository.subscriptions(callees);
+        var subscriptions = webTargets.of(callees);
         if (subscriptions.isEmpty()) {
             return;
         }

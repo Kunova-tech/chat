@@ -7,7 +7,16 @@ import java.util.UUID;
 /** 谁在线：至少有一个 WebSocket 连接就算在线。第一版只有一个后端实例，状态在内存里（ADR-0007）。 */
 public interface Presence {
 
+    /** 桌面版连 WebSocket 时在 STOMP CONNECT 里带的头：值是 desktop */
+    String CLIENT_HEADER = "chat-client";
+
     boolean isOnline(UUID userId);
 
     Set<UUID> onlineAmong(Collection<UUID> userIds);
+
+    /**
+     * 这些人里桌面版正连着的：他们经 WebSocket 的 notification 事件收到系统通知，
+     * 不用再给浏览器推送（同一台电脑上会弹两条，点浏览器那条还会另开一个 Chat 窗口）。
+     */
+    Set<UUID> onDesktopAmong(Collection<UUID> userIds);
 }

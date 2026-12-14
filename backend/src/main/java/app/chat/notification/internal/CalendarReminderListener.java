@@ -38,11 +38,14 @@ class CalendarReminderListener {
     private final UserDirectory users;
     private final EventPusher pusher;
     private final RecentNotices recent;
+    private final WebPushTargets webTargets;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     CalendarReminderListener(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender,
-                             UserDirectory users, EventPusher pusher, RecentNotices recent, Clock clock) {
+                             UserDirectory users, EventPusher pusher, RecentNotices recent, Clock clock,
+                             WebPushTargets webTargets) {
+        this.webTargets = webTargets;
         this.recent = recent;
         this.repository = repository;
         this.gateway = gateway;
@@ -80,6 +83,8 @@ class CalendarReminderListener {
             return;
         }
         Map<UUID, UserSummary> names = users.findAll(wanted);
+        // 先定下发哪些浏览器订阅（桌面版连着的人不发），再经 WebSocket 发 notification
+        var webSubscriptions = webTargets.of(wanted);
         var payloads = new LinkedHashMap<UUID, Map<String, Object>>();
         var sounds = repository.sounds(wanted);
         for (var userId : wanted) {
@@ -92,7 +97,7 @@ class CalendarReminderListener {
             // 记一份给断线后重连的桌面版补弹（RecentNotices）
             pusher.push(List.of(userId), RealtimeEvent.of("notification", null, null, recent.record(userId, null, payload)));
         }
-        for (var subscription : repository.subscriptions(wanted)) {
+        for (var subscription : webSubscriptions) {
             var bytes = JSON.writeValueAsString(payloads.get(subscription.userId())).getBytes(StandardCharsets.UTF_8);
             var outcome = gateway.send(subscription.target(), new PushGateway.Push(bytes, topic(event.eventId()), true));
             switch (outcome) {
