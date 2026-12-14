@@ -19,7 +19,9 @@ const isMyPlain = (m: Message, myId: string) => m.senderId === myId && m.deleted
 
 /**
  * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（我或对方关了回执）不画。
- * 我发的每一条都画：私聊对方读到了画「已读」，还没读到画「已发送」；小群、频道、话题每条各自的「已读 n/m」
+ * 不再每条都画（一长串「已读」太占地方），像 iMessage 那样只标最新的：
+ * 私聊在对方读到的我最后一条下面画「已读」，后面还有没读到的，只在我最新一条下面画「已发送」；
+ * 小群、频道、话题只在我最新一条下面画「已读 n/m」
  */
 export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEntry[], type: ConversationType): Receipt[] {
   // 「我的笔记」只有自己，没有谁读不读
@@ -28,7 +30,7 @@ export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEn
 
   if (type !== 'dm') {
     // 关了回执的人算进 m，但永远算没读（名单上不再注明）
-    return mine.map((m) => ({
+    return mine.slice(-1).map((m) => ({
       messageId: m.id,
       kind: 'group',
       readers: reads.filter((r) => !r.hidden && r.lastReadSeq >= m.seq).map((r) => r.userId),
@@ -41,9 +43,12 @@ export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEn
   const visible = reads.filter((r) => !r.hidden)
   if (visible.length === 0) return []
   const reached = Math.max(...visible.map((r) => r.lastReadSeq))
-  return mine.map((m) => ({
-    messageId: m.id, kind: m.seq <= reached ? 'read' : 'sent', readers: [], unreaders: [], total: 1,
-  }))
+  const lastRead = mine.filter((m) => m.seq <= reached).at(-1)
+  const last = mine.at(-1)
+  const out: Receipt[] = []
+  if (lastRead) out.push({ messageId: lastRead.id, kind: 'read', readers: [], unreaders: [], total: 1 })
+  if (last && last !== lastRead) out.push({ messageId: last.id, kind: 'sent', readers: [], unreaders: [], total: 1 })
+  return out
 }
 
 /** 收到 read.receipt：把这个人读到的位置合进缓存，只取大的（晚到的旧事件不会往回退）。没拉过的会话不写，打开时会去拉 */
