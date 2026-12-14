@@ -6,6 +6,7 @@ import { DownloadIcon, FileIcon } from '../ui/icons'
 import { ImageGallery, isVideoAttachment } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { IMAGE_MARK } from './inlineImages'
+import { localPreview } from './localPreviews'
 import { VideoPlayer } from './VideoPlayer'
 import { VoicePlayer } from './VoicePlayer'
 
@@ -15,14 +16,27 @@ function extension(name: string) {
   return dot > 0 && dot > name.length - 6 ? name.slice(dot + 1).toUpperCase() : ''
 }
 
+/** 还在上传的附件（点了发送、文件还没传完的那条消息）：本机预览地址、进度（0–1）、有没有传失败、是不是还在本机压缩（视频，进度是压缩的） */
+export interface UploadState {
+  url: string | null
+  progress: number
+  failed: boolean
+  compressing?: boolean
+}
+
+/** 格子的 key：自己刚发的用草稿的 key，上传中、发送中、发出去以后是同一个格子，换成服务器的图时不重画 */
+const keyOf = (a: Attachment) => localPreview(a.id)?.key ?? a.id
+
 /**
  * 消息里的附件：图片排成格子（点开看大图），其他文件是一张张能下载的卡片。
- * 正文里记了图片位置（图文穿插，见 inlineImages.ts）时，传 body 和 renderText：字和前几张图按顺序排，剩下的附件照旧排在下面
+ * 正文里记了图片位置（图文穿插，见 inlineImages.ts）时，传 body 和 renderText：字和前几张图按顺序排，剩下的附件照旧排在下面。
+ * uploads：还在上传的那条消息（附件的 id 是草稿的 key），图片、视频用本机预览，上面画进度，文件卡片写百分比，点不开
  */
-export function AttachmentList({ attachments, body, renderText }: {
+export function AttachmentList({ attachments, body, renderText, uploads }: {
   attachments: Attachment[]
   body?: string
   renderText?: (text: string) => ReactNode
+  uploads?: Map<string, UploadState>
 }) {
   const { i18n, t } = useTranslation()
   // 正在看哪张图；inGallery：在整个会话的图片里翻（消息列表里），否则只翻这条消息里的
@@ -41,27 +55,39 @@ export function AttachmentList({ attachments, body, renderText }: {
   const files = rest.filter((a) => !a.image && !a.durationMs && !isVideoAttachment(a))
   // 不在消息列表里（搜索结果、置顶卡片）时只翻这条消息里的图和视频：先是夹在字中间的，再是下面的
   const ownMedia = [...inline, ...videos, ...images]
-  const open = (a: Attachment) => setViewing({ id: a.id, inGallery: !!gallery?.some((g) => g.id === a.id), opened: a.id })
-  const imageButton = (a: Attachment, inlined: boolean) => (
-    <button
-      key={a.id}
-      type="button"
-      className={`attachment-image${inlined ? ' is-inline' : ''}`}
-      aria-label={t('chat.openImage', { name: a.fileName })}
-      onClick={(e) => {
-        e.stopPropagation()
-        open(a)
-      }}
-    >
-      <img
-        src={a.thumbnail ? thumbnailUrl(a.id) : fileUrl(a.id)}
-        alt=""
-        loading="lazy"
-        width={a.width ?? undefined}
-        height={a.height ?? undefined}
-      />
-    </button>
-  )
+  const open = (a: Attachment) => {
+    if (uploads?.has(a.id)) return
+    setViewing({ id: a.id, inGallery: !!gallery?.some((g) => g.id === a.id), opened: a.id })
+  }
+  const imageButton = (a: Attachment, inlined: boolean) => {
+    const upload = uploads?.get(a.id)
+    // 自己刚发的：服务器的缩略图下载完以前，底下先垫着本机的预览（同一张图），不空着、不闪
+    const local = upload ? undefined : localPreview(a.id)
+    return (
+      <button
+        key={keyOf(a)}
+        type="button"
+        className={`attachment-image${inlined ? ' is-inline' : ''}`}
+        aria-label={t('chat.openImage', { name: a.fileName })}
+        aria-disabled={upload ? true : undefined}
+        onClick={(e) => {
+          e.stopPropagation()
+          open(a)
+        }}
+      >
+        <img
+          src={upload ? (upload.url ?? undefined) : a.thumbnail ? thumbnailUrl(a.id) : fileUrl(a.id)}
+          alt=""
+          loading="lazy"
+          width={a.width ?? undefined}
+          height={a.height ?? undefined}
+          className={local ? 'has-local' : undefined}
+          style={local ? { backgroundImage: `url("${local.url}")` } : undefined}
+        />
+        {upload && <UploadRing name={a.fileName} upload={upload} />}
+      </button>
+    )
+  }
   return (
     <>
       {parts && (
@@ -76,7 +102,7 @@ export function AttachmentList({ attachments, body, renderText }: {
       )}
       {rest.length > 0 && (
         <AttachmentBlock voices={voices} videos={videos} files={files} images={images} lang={i18n.language}
-          imageButton={(a) => imageButton(a, false)} onOpen={open} />
+          imageButton={(a) => imageButton(a, false)} onOpen={open} uploads={uploads} />
       )}
       {viewing !== null && (
         // 看图窗口里的点击不要冒到消息上（点消息会选中它）
@@ -89,7 +115,7 @@ export function AttachmentList({ attachments, body, renderText }: {
   )
 }
 
-function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onOpen }: {
+function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onOpen, uploads }: {
   voices: Attachment[]
   videos: Attachment[]
   files: Attachment[]
@@ -97,6 +123,7 @@ function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onO
   lang: string
   imageButton: (a: Attachment) => ReactNode
   onOpen: (a: Attachment) => void
+  uploads?: Map<string, UploadState>
 }) {
   const { t } = useTranslation()
   return (
@@ -104,9 +131,15 @@ function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onO
       {voices.map((a) => (
         <VoicePlayer key={a.id} attachment={a} />
       ))}
-      {videos.map((a) => (
-        <VideoPlayer key={a.id} attachment={a} onOpen={() => onOpen(a)} />
-      ))}
+      {videos.map((a) => {
+        const upload = uploads?.get(a.id)
+        // 自己刚发的视频用本机的文件画第一帧（不用再从服务器拿，也不会先黑一下、再变高）
+        const src = upload?.url ?? localPreview(a.id)?.url
+        return (
+          <VideoPlayer key={keyOf(a)} attachment={a} src={src ?? undefined} onOpen={() => onOpen(a)}
+            uploading={upload && <UploadRing name={a.fileName} upload={upload} />} />
+        )
+      })}
       {images.length > 0 && (
         <div
           className={`attachment-images${images.length === 1 ? ' is-single' : ''}`}
@@ -115,19 +148,51 @@ function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onO
           {images.map((a) => imageButton(a))}
         </div>
       )}
-      {files.map((a) => (
-        <a key={a.id} className="attachment-file" href={fileUrl(a.id, true)} download={a.fileName} title={t('chat.download')}>
-          <span className="attachment-file-icon" aria-hidden="true">
-            <FileIcon width={26} height={26} />
-            <span className="attachment-file-ext">{extension(a.fileName)}</span>
-          </span>
-          <span className="attachment-file-text">
-            <span className="attachment-file-name">{a.fileName}</span>
-            <span className="attachment-file-size">{formatSize(a.size, lang)}</span>
-          </span>
-          <DownloadIcon className="attachment-file-download" />
-        </a>
-      ))}
+      {files.map((a) => {
+        const upload = uploads?.get(a.id)
+        return (
+          <a key={keyOf(a)} className={`attachment-file${upload ? ' is-uploading' : ''}`} href={upload ? undefined : fileUrl(a.id, true)}
+            download={upload ? undefined : a.fileName} title={upload ? undefined : t('chat.download')}>
+            <span className="attachment-file-icon" aria-hidden="true">
+              <FileIcon width={26} height={26} />
+              <span className="attachment-file-ext">{extension(a.fileName)}</span>
+            </span>
+            <span className="attachment-file-text">
+              <span className="attachment-file-name">{a.fileName}</span>
+              <span className="attachment-file-size">{formatSize(a.size, lang)}</span>
+            </span>
+            {upload ? (
+              <span className={`attachment-file-progress${upload.failed ? ' is-failed' : ''}`} role="progressbar"
+                aria-label={a.fileName} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload)}>
+                {upload.failed ? '!' : `${percent(upload)}%`}
+              </span>
+            ) : (
+              <DownloadIcon className="attachment-file-download" />
+            )}
+          </a>
+        )
+      })}
     </div>
+  )
+}
+
+const percent = (upload: UploadState) => Math.round(Math.min(1, Math.max(0, upload.progress)) * 100)
+
+/** 图片、视频上面的上传进度：半透明的底，中间一圈进度和百分比；视频还在本机压缩时圈是虚线；没传上是一个「!」 */
+function UploadRing({ name, upload }: { name: string; upload: UploadState }) {
+  const { t } = useTranslation()
+  const value = percent(upload)
+  return (
+    <span className={`upload-ring${upload.failed ? ' is-failed' : upload.compressing ? ' is-compressing' : ''}`} role="progressbar"
+      aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}
+      aria-valuetext={upload.failed ? undefined : t(upload.compressing ? 'chat.compressing' : 'chat.uploading', { percent: value })}>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle className="upload-ring-track" cx="20" cy="20" r="17" />
+        {!upload.failed && (
+          <circle className="upload-ring-bar" cx="20" cy="20" r="17" pathLength={100} strokeDasharray={`${value} 100`} />
+        )}
+      </svg>
+      <span className="upload-ring-text" aria-hidden="true">{upload.failed ? '!' : `${value}%`}</span>
+    </span>
   )
 }

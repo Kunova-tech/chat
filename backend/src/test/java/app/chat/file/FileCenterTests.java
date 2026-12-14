@@ -127,6 +127,7 @@ class FileCenterTests extends IntegrationTest {
         assertThat(overview.path("senders").size()).isEqualTo(1);
         assertThat(overview.path("senders").get(0).path("userId").asString()).isEqualTo(amyId);
         assertThat(overview.path("senders").get(0).path("count").asLong()).isEqualTo(2);
+        assertThat(overview.path("senders").get(0).has("avatarUrl")).isTrue();
         assertThat(overview.path("conversations").size()).isEqualTo(1);
         assertThat(overview.path("conversations").get(0).path("conversationId").asString()).isEqualTo(withAmy);
         assertThat(overview.path("conversations").get(0).path("count").asLong()).isEqualTo(3);

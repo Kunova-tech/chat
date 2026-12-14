@@ -206,7 +206,9 @@ describe('Android back button in the app', () => {
     const app = fakeShell()
     stubViewport(true)
     const { router } = renderAt('/chat/c/d1', backend)
-    fireEvent.click(await screen.findByRole('button', { name: 'Stickers' }))
+    // 手机上表情和贴纸是一个按钮，先开表情，在面板下面换到贴纸
+    fireEvent.click(await screen.findByRole('button', { name: 'Emoji and stickers' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Stickers' }))
     expect(await screen.findByRole('dialog', { name: 'Stickers' })).toBeInTheDocument()
     await waitFor(() => expect(app.listening()).toBe(true))
 

@@ -133,7 +133,7 @@ function PeopleList() {
           {senders.map((s) => (
             <li key={s.userId}>
               <Link to={`/files/people/${s.userId}`} className="files-group">
-                <Avatar name={s.displayName ?? '?'} seed={s.userId} size={36} />
+                <Avatar name={s.displayName ?? '?'} seed={s.userId} src={s.avatarUrl} size={36} />
                 <span className="files-group-text">
                   <span className="name-clip">{s.displayName ?? t('chat.formerMember')}</span>
                   <span className="files-meta">

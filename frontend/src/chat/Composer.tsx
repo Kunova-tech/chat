@@ -35,7 +35,7 @@ import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
-  addFiles, cancelQueued, draftFile, isPhotoDraft, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
+  addFiles, draftFile, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
   useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
@@ -188,15 +188,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const tooManyFiles = files.length > MAX_FILES
   // 还在传也能点发送：整条先收起来，传完自动发出去（sendDrafts）。有没传上的要先重试或去掉
   const canSend = (body !== '' || files.length > 0) && !tooLong && !brokenFile && !tooManyFiles
-  // 点了发送、在等上传的消息（这个会话的），输入框上面显示一条「正在上传，传完自动发送」
+  // 点了发送、在等上传的消息（这个会话的）：还在传的、没传上的是消息列表里的气泡；点了取消、放回输入框的，刷新前在等的，由这里拿回输入框
   const queued = useAttachmentDrafts((s) => s.queued[c.id]) ?? NO_QUEUE
-  const waiting = queued.filter((q) => q.state === 'waiting')
-  const waitingFiles = waiting.flatMap((q) => q.drafts)
-  const waitingSize = waitingFiles.reduce((n, d) => n + Math.max(d.size, 1), 0)
-  const waitingPercent = waitingSize === 0 ? 100
-    : Math.round((100 * waitingFiles.reduce((n, d) => n + d.progress * Math.max(d.size, 1), 0)) / waitingSize)
-  // 没发出去、放回输入框的：为什么（传失败了 / 刷新前还没传完）
-  const [queueNotice, setQueueNotice] = useState<'failed' | 'restored' | null>(null)
+  // 刷新前还在等上传的消息放回输入框时说一声（不会自己发）
+  const [queueNotice, setQueueNotice] = useState<'restored' | null>(null)
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 贴纸：面板、做贴纸、管理，同时只开一个
@@ -204,6 +199,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const rememberSticker = useRecentStickers((s) => s.use)
   // 表情面板（和贴纸面板同一个位置，同时只开一个）
   const [emojiOpen, setEmojiOpen] = useState(false)
+  // 手机上表情和贴纸合成一个按钮（像 Telegram），面板最下面切换；再点按钮打开上次看的那个
+  const lastPanel = useRef<'emoji' | 'stickers'>('emoji')
   // 拍照 / 录视频的弹窗；拍好的放进附件里，和选的文件一样
   const [cameraOpen, setCameraOpen] = useState(false)
   // 工具栏上的「安排会议」：日历新建事件，关联这个会话（建好会话里出现会议卡片）
@@ -592,6 +589,30 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   const closeEmoji = useCallback(() => setEmojiOpen(false), [])
 
+  /** 手机上面板最下面的「表情 | 贴纸」（像 Telegram）：在两个面板之间换，不用关了再开。编辑消息时没有贴纸，不画 */
+  const panelSwitch = (current: 'emoji' | 'stickers') => {
+    if (!mobile || editingMsg) return undefined
+    const show = (next: 'emoji' | 'stickers') => {
+      lastPanel.current = next
+      setEmojiOpen(next === 'emoji')
+      setStickers(next === 'stickers' ? 'panel' : 'closed')
+    }
+    return (
+      <div className="panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
+        <button type="button" role="tab" aria-selected={current === 'emoji'} className={current === 'emoji' ? 'is-selected' : ''}
+          onClick={() => show('emoji')}>
+          <SmileIcon width={18} height={18} aria-hidden="true" />
+          {t('chat.emojiTab')}
+        </button>
+        <button type="button" role="tab" aria-selected={current === 'stickers'} className={current === 'stickers' ? 'is-selected' : ''}
+          onClick={() => show('stickers')}>
+          <StickerIcon width={18} height={18} aria-hidden="true" />
+          {t('stickers.panel')}
+        </button>
+      </div>
+    )
+  }
+
   /** auto：相机、相册里点「发送」替用户点的：刚出的「太大没加上」提示留着 */
   const submit = (auto = false) => {
     if (editingId) return void saveEdit()
@@ -608,7 +629,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setReply(c.id, undefined)
   }
 
-  // 没发出去的（传失败了、点了取消、刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
+  // 没发出去的（气泡上点了取消、放回输入框，刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
   // 附件放回最前面（失败的能重试），回复、@ 也放回来。正在编辑消息时先不放，编辑完再放
   const putBack = () => {
     const back = takeBackQueued(c.id)
@@ -623,8 +644,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
     const reply = back.find((q) => q.replyTo)?.replyTo
     if (reply && !useReplyDraft.getState().byConversation[c.id]) setReply(c.id, reply)
-    if (back.some((q) => q.state === 'failed')) setQueueNotice('failed')
-    else if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
+    if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
   }
   const putBackRef = useRef(putBack)
   const submitRef = useRef(submit)
@@ -632,7 +652,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     putBackRef.current = putBack
     submitRef.current = submit
   })
-  const hasReturned = queued.some((q) => q.state !== 'waiting')
+  const hasReturned = queued.some((q) => !isShownQueued(q))
   useEffect(() => {
     if (hasReturned && !editingId) putBackRef.current()
   }, [hasReturned, editingId, c.id])
@@ -777,13 +797,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ))}
         </ul>
       )}
-      {emojiOpen && <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} />}
+      {emojiOpen && (
+        <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} footer={panelSwitch('emoji')} />
+      )}
       {stickers === 'panel' && (
         <StickerPanel
           onPick={sendSticker}
           onClose={closePanel}
           onMake={() => setStickers('maker')}
           onManage={() => setStickers('manager')}
+          footer={panelSwitch('stickers')}
         />
       )}
       {stickers === 'maker' && <StickerMaker open onClose={() => setStickers('closed')} onSend={sendSticker} />}
@@ -842,23 +865,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               onView={() => setViewingPhoto(f.key)} />
           ))}
         </ul>
-      )}
-      {waiting.length > 0 && (
-        <div className="composer-queued" role="status">
-          <span className="composer-queued-text">
-            {t(waiting.length > 1 ? 'chat.queuedSendMany' : 'chat.queuedSend', { count: waiting.length, percent: waitingPercent })}
-          </span>
-          <button
-            type="button"
-            className="icon-button icon-button-small"
-            aria-label={t('chat.queuedCancel')}
-            title={t('chat.queuedCancel')}
-            onClick={() => cancelQueued(c.id)}
-          >
-            <CloseIcon />
-          </button>
-          <span className="composer-queued-progress" style={{ width: `${waitingPercent}%` }} aria-hidden="true" />
-        </div>
       )}
       {viewingPhoto && (
         <DraftPhotoViewer
@@ -1061,22 +1067,34 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         )}
         <button
           type="button"
-          className={`composer-attach composer-emoji${emojiOpen ? ' is-open' : ''}`}
+          className={`composer-attach composer-emoji${emojiOpen || (mobile && stickers === 'panel') ? ' is-open' : ''}`}
           hidden={recording}
-          aria-label={t('chat.emojiPanel')}
-          title={t('chat.emojiPanel')}
-          aria-expanded={emojiOpen}
+          aria-label={t(mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
+          title={t(mobile && !editingMsg ? 'chat.emojiAndStickers' : 'chat.emojiPanel')}
+          aria-expanded={emojiOpen || (mobile && stickers === 'panel')}
           aria-haspopup="dialog"
           // 按下时不让输入框失去焦点：光标还在原处，表情插得进去
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            if (mobile) {
+              // 手机上这一个按钮管两个面板：开着哪个都关掉，都没开就开上次看的（编辑消息时只有表情）
+              if (emojiOpen || stickers === 'panel') {
+                setEmojiOpen(false)
+                closePanel()
+              } else if (lastPanel.current === 'stickers' && !editingMsg) {
+                setStickers('panel')
+              } else {
+                setEmojiOpen(true)
+              }
+              return
+            }
             setStickers('closed')
             setEmojiOpen((o) => !o)
           }}
         >
           <SmileIcon />
         </button>
-        <button
+        {!mobile && <button
           type="button"
           className={`composer-attach composer-sticker${stickers === 'panel' ? ' is-open' : ''}`}
           hidden={recording || !!editingMsg}
@@ -1090,7 +1108,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           }}
         >
           <StickerIcon />
-        </button>
+        </button>}
         {!mobile && !c.parentId && (
           <button
             type="button"
@@ -1297,7 +1315,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             </span>
           ) : queueNotice ? (
             <span className="composer-over voice-notice" role="alert">
-              {t(queueNotice === 'failed' ? 'chat.queuedFailed' : 'chat.queuedRestored')}
+              {t('chat.queuedRestored')}
               <button type="button" className="link-button" onClick={() => setQueueNotice(null)}>
                 {t('chat.voiceDismiss')}
               </button>
@@ -1326,7 +1344,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 
 /**
  * 输入框上方一个待发的附件：图片显示本地预览（点了整屏放大看，笔是编辑），视频显示第一帧（点了先看一遍），其他显示文件图标；
- * 上传中有进度条
+ * 上传中有进度条（大视频先在本机压缩，写「压缩中」，进度条是压缩的）
  */
 function FileChip({ draft: f, conversationId, onEdit, onView }: {
   draft: AttachmentDraft
@@ -1337,10 +1355,10 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
   const { t, i18n } = useTranslation()
   const [watching, setWatching] = useState(false)
   const [seconds, setSeconds] = useState(0)
-  const percent = Math.round(f.progress * 100)
+  const percent = Math.round((f.compressing ?? f.progress) * 100)
   const meta =
     f.status === 'uploading'
-      ? t('chat.uploading', { percent })
+      ? t(f.compressing !== undefined ? 'chat.compressing' : 'chat.uploading', { percent })
       : f.status === 'failed'
         ? t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })
         : seconds > 0 ? `${formatSize(f.size, i18n.language)} · ${formatClock(seconds * 1000)}` : formatSize(f.size, i18n.language)
@@ -1400,7 +1418,8 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
         <CloseIcon />
       </button>
       {f.status === 'uploading' && (
-        <span className="composer-file-progress" style={{ width: `${percent}%` }} aria-hidden="true" />
+        <span className={`composer-file-progress${f.compressing !== undefined ? ' is-compressing' : ''}`} style={{ width: `${percent}%` }}
+          aria-hidden="true" />
       )}
     </li>
   )
@@ -1413,7 +1432,9 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
 function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraft; conversationId: string; onView: () => void }) {
   const { t } = useTranslation()
   const [watching, setWatching] = useState(false)
-  const percent = Math.round(f.progress * 100)
+  // 大视频先在本机压缩：进度条是压缩的，读屏念「压缩中」
+  const compressing = f.compressing !== undefined
+  const percent = Math.round((f.compressing ?? f.progress) * 100)
   const failed = f.status === 'failed'
   const video = isVideoDraft(f)
   return (
@@ -1450,11 +1471,13 @@ function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraf
       </button>
       {watching && f.previewUrl && <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} />}
       {f.status === 'uploading' && (
-        <span className="composer-photo-progress" role="progressbar" aria-label={t('chat.uploading', { percent })}
+        <span className={`composer-photo-progress${compressing ? ' is-compressing' : ''}`} role="progressbar"
+          aria-label={t(compressing ? 'chat.compressing' : 'chat.uploading', { percent })}
           aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <span style={{ width: `${percent}%` }} />
         </span>
       )}
+      {f.status === 'uploading' && compressing && <span className="composer-photo-phase" aria-hidden="true">{t('chat.compressingTag')}</span>}
     </li>
   )
 }

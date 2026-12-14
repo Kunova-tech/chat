@@ -19,8 +19,50 @@
   padding-top: max(6px, env(safe-area-inset-top));
 }
 
+/* 左右只留 8px（像 Telegram）：电脑上的 16px 放在手机上两边空太多，中间打字的胶囊显得窄 */
 .app-mobile-conversation .composer {
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 6px 8px max(10px, env(safe-area-inset-bottom));
+}
+
+/* @ 候选人、表情和贴纸面板跟着输入框左右对齐 */
+.app-mobile-conversation .mention-list {
+  left: 8px;
+}
+
+.app-mobile-conversation .sticker-panel {
+  left: 8px;
+  width: calc(100% - 16px);
+}
+
+/* 表情、贴纸面板最下面的切换（手机上两个合成一个按钮，像 Telegram） */
+.panel-switch {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--line);
+  flex: none;
+}
+
+.panel-switch > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.panel-switch > button.is-selected {
+  color: var(--violet);
+  background: var(--violet-soft);
+  font-weight: 600;
 }
 
 /* 输入框换成一行说明时（停用的账号、公告模式）也别被底部横条挡住 */
@@ -1297,31 +1339,46 @@ html[data-keyboard] .app-mobile .m-tabs {
   bottom: calc(max(18px, env(safe-area-inset-bottom)) + 68px);
 }
 
-/* 手机上编辑图片整屏，画布占满中间 */
+/* 手机上编辑图片整屏黑底，上下两排让开刘海和底部横条 */
 .app-mobile .dialog.image-editor-dialog {
   width: 100vw;
   max-width: 100vw;
   height: var(--vvh, 100dvh);
   max-height: var(--vvh, 100dvh);
   margin: 0;
-  border: 0;
   border-radius: 0;
-  --editor-h: calc(var(--vvh, 100dvh) - 230px);
 }
 
-.app-mobile .image-editor-dialog .dialog-body {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+.app-mobile .image-editor-top {
+  padding: max(8px, env(safe-area-inset-top)) 6px 4px;
+  gap: 2px;
 }
 
-.app-mobile .image-editor-tools {
-  gap: 4px 8px;
+.app-mobile .image-editor-history {
+  margin-left: 4px;
+  padding-left: 4px;
 }
 
-.app-mobile .image-editor-dialog .dialog-actions {
-  margin-top: 12px;
+.app-mobile .image-editor-bottom {
+  padding: 8px 16px max(14px, env(safe-area-inset-bottom));
+}
+
+/* 工具按钮略小一点，一排放得下 ✕、六个工具和撤销、重做（360px 宽的手机也行） */
+.app-mobile .image-editor .icon-button {
+  min-width: 34px;
+  min-height: 34px;
+  width: 34px;
+  height: 34px;
+}
+
+.app-mobile .image-editor .icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.app-mobile .image-editor .image-editor-size {
+  min-width: 34px;
+  min-height: 34px;
 }
 
 /* iPhone 的 Safari 一点字号小于 16px 的输入框就整页放大，打完字也不缩回去：手机宽度下输入框至少 16px。
@@ -2743,6 +2800,28 @@ html[data-keyboard] .app-mobile .m-tabs {
   height: 100%;
   background: var(--violet);
   transition: width 0.2s;
+}
+
+.composer-photo-progress.is-compressing > span {
+  background: repeating-linear-gradient(-45deg, var(--violet) 0 4px, rgb(255 255 255 / 0.5) 4px 7px);
+}
+
+/* 视频还在本机压缩：方块左上角写「压缩中」 */
+.composer-photo-phase {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 8px);
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 9px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 /* 手机上删除自己的消息有三个按钮，一行放不下（「取消」被挤出弹窗）：竖着排、占满宽，撤回在最上面、取消在最下面 */

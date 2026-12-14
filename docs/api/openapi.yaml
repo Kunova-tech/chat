@@ -2269,6 +2269,7 @@ paths:
                       properties:
                         userId: { type: string, format: uuid }
                         displayName: { type: [string, "null"] }
+                        avatarUrl: { type: [string, "null"], description: 头像照片地址，没有照片为空 }
                         count: { type: integer, format: int64 }
                         latest: { type: string, format: date-time }
                   conversations:
