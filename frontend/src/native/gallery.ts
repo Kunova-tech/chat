@@ -17,7 +17,7 @@ export function hasGallery() {
  * 按段读，拼成一份。readChunk 读到头给空串。
  * readToEnd：读过 size 也接着读，直到空串。刚截的图，相册（MediaStore）里记的大小可能还是写到一半时的，
  * 按它停会少读一截，图片解不开，服务器就把它当普通文件（聊天里显示成文件卡片）。
- * 只有外壳说能读到结尾（getInfo 的 readToEnd，0.8.1 起）才这样：旧外壳在文件结尾再读一段会一直卡着不回话，
+ * 只有外壳说能读到结尾（getInfo 的 readToEnd，0.8.0 起）才这样：旧外壳在文件结尾再读一段会一直卡着不回话，
  * 相册面板停在「正在准备 100%」。旧外壳还是读到 size 就停
  */
 export async function readInChunks(

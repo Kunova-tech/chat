@@ -25,7 +25,7 @@ export interface NativeInfo {
   /** 外壳自己把相册、分享进来的大文件分片传到后端（uploadFile，0.6.0 起）。没有这一项时网页把文件读进内存再传，最多 100 MB */
   nativeUpload?: boolean
   /**
-   * 0.8.1 起：readGalleryFile 在文件结尾之后读给空串（旧外壳在结尾再读会卡住不回话）。
+   * 0.8.0 起：readGalleryFile 在文件结尾之后读给空串（旧外壳在结尾再读会卡住不回话）。
    * 有这一项时网页读相册文件读到空串为止，不按相册记的大小停（刚截的图大小可能记小了）
    */
   readToEnd?: boolean
