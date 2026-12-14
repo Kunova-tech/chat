@@ -158,12 +158,14 @@ class DriveService implements DriveLookup {
     private final DriveNotices notices;
     private final DriveCommentRepository extras;
     private final DriveVersionRepository versionRows;
+    private final VideoPlays plays;
     private final long defaultQuota;
     private final long defaultTeamQuota;
 
     DriveService(DriveRepository drive, AttachmentService attachments, UserDirectory directory, TeamMembership teams,
                  ConversationAccess conversations, RateLimiter limiter, ApplicationEventPublisher events,
                  DriveNotices notices, DriveCommentRepository extras, DriveVersionRepository versionRows,
+                 VideoPlays plays,
                  @Value("${chat.drive.default-quota:5GB}") DataSize defaultQuota,
                  @Value("${chat.drive.default-team-quota:20GB}") DataSize defaultTeamQuota) {
         this.drive = drive;
@@ -176,6 +178,7 @@ class DriveService implements DriveLookup {
         this.notices = notices;
         this.extras = extras;
         this.versionRows = versionRows;
+        this.plays = plays;
         this.defaultQuota = defaultQuota.toBytes();
         this.defaultTeamQuota = defaultTeamQuota.toBytes();
     }
@@ -310,6 +313,21 @@ class DriveService implements DriveLookup {
         return new Usage(used[0], used[1], quotaOf(userId));
     }
 
+    /** 在页面里播放的视频：转好了是播放版（video/mp4，size 是它的大小），不然是原片 */
+    record Play(ItemRow row, String key, String mimeType, long size) {
+    }
+
+    /** 网盘里预览视频：权限和看内容一样；现在这一版转好了给播放版，不然给原片（下载还是 content） */
+    @Transactional(readOnly = true)
+    Play play(UUID itemId, UUID userId) {
+        var row = content(itemId, userId, false).row();
+        var play = row.video() ? drive.play(itemId) : AttachmentRepository.Play.NONE;
+        if (play.ready()) {
+            return new Play(row, play.key(), "video/mp4", play.size());
+        }
+        return new Play(row, row.objectKey(), row.mimeType(), row.size());
+    }
+
     /** 要给出去的内容：存储里的 key，或者（刚转好、没存下的预览）直接是 bytes */
     record Content(ItemRow row, String key, String mimeType, byte[] bytes) {
         Content(ItemRow row, String key, String mimeType) {
@@ -393,6 +411,9 @@ class DriveService implements DriveLookup {
                 uniqueName(owner.id(), parent, stored.name()), stored.key(), stored.thumbKey(), stored.mimeType(),
                 stored.size(), stored.width(), stored.height(), userId, owner.channelId());
             drive.insert(row);
+            if (row.video()) {
+                plays.queue(VideoPlays.Kind.DRIVE, row.id());
+            }
             notices.added(row, userId);
             log.info("drive.uploaded id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());
@@ -416,6 +437,16 @@ class DriveService implements DriveLookup {
                 uniqueName(owner.id(), parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
                 source.width(), source.height(), userId, owner.channelId());
             drive.insert(row);
+            // 视频的播放版跟着附件的：转好的复制一份，还在排队的这边也排上
+            var play = attachments.playOf(attachmentId);
+            if (play.ready()) {
+                drive.setPlay(row.id(), new AttachmentRepository.Play(attachments.copyFile(play.key(), created),
+                    play.size(), play.state()));
+            } else if ("pending".equals(play.state())) {
+                plays.queue(VideoPlays.Kind.DRIVE, row.id());
+            } else if (play.state() != null) {
+                drive.setPlay(row.id(), new AttachmentRepository.Play(null, null, play.state()));
+            }
             notices.added(row, userId);
             log.info("drive.saved_attachment id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());

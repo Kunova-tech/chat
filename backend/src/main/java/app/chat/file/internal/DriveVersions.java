@@ -57,9 +57,11 @@ class DriveVersions {
     private final DriveNotices notices;
     private final UserDirectory directory;
     private final RateLimiter limiter;
+    private final VideoPlays plays;
 
     DriveVersions(DriveService service, DriveRepository drive, DriveVersionRepository versions,
-                  AttachmentService attachments, DriveNotices notices, UserDirectory directory, RateLimiter limiter) {
+                  AttachmentService attachments, DriveNotices notices, UserDirectory directory, RateLimiter limiter,
+                  VideoPlays plays) {
         this.service = service;
         this.drive = drive;
         this.versions = versions;
@@ -67,6 +69,7 @@ class DriveVersions {
         this.notices = notices;
         this.directory = directory;
         this.limiter = limiter;
+        this.plays = plays;
     }
 
     @Transactional(readOnly = true)
@@ -185,8 +188,16 @@ class DriveVersions {
             throw DriveService.notFound();
         }
         int next = row.version() + 1;
+        // 视频的播放版只对现在这一版：旧的删掉，新的是视频就重新排队（旧版本看的是原片）
+        var oldPlay = drive.play(itemId);
         versions.archive(row);
         versions.replace(itemId, content, next, note, restoredFrom, userId, row.size());
+        if (oldPlay.key() != null) {
+            attachments.deleteAfterCommit(List.of(oldPlay.key()));
+        }
+        if (content.mimeType().startsWith("video/")) {
+            plays.queue(VideoPlays.Kind.DRIVE, itemId);
+        }
         drop(versions.beyond(itemId, KEEP - 1));
         var updated = drive.find(itemId).orElseThrow();
         notices.newVersion(updated, content.mimeType(), next, note, userId);

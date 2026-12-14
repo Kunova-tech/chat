@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,11 +28,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 视频的播放版：网页、App 传上来的是原片（下载拿到的就是它），这里在后台用 ffmpeg 转一份 720p 的 H.264 MP4，
- * 聊天里播放这份（/api/files/{id}/play），手机流量省很多。像 Teams 那样：看的是压缩版，下载是原片。
+ * 视频的播放版：聊天附件和网盘文件存的都是原片（下载拿到的就是它），这里在后台用 ffmpeg 转一份 720p 的 H.264 MP4，
+ * 页面里播放这份（/api/files/{id}/play、/api/drive/items/{id}/play），手机流量省很多。像 Teams 那样：看的是压缩版，下载是原片。
  *
  * <p>和别的服务共用一台服务器，转码很吃 CPU：一次只转一个，ffmpeg 只用几个线程、优先级调低（nice）。
- * 排队记在数据库里（attachments.play_state），重启、部署后接着转。本来就不超过 720p、码率也不高的 H.264 视频不转，直接播原片；
+ * 排队记在数据库里（attachments、drive_items 的 play_state），重启、部署后接着转。本来就不超过 720p、码率也不高的 H.264 视频不转，直接播原片；
  * 别的编码（iPhone 的 HEVC、webm）就算不大也转，有的浏览器放不了。没装 ffmpeg（本机开发常见）就都不转。
  * 日志不记文件名（ADR-0011）。
  */
@@ -71,25 +72,74 @@ class VideoPlays {
     record Plan(boolean scale, boolean slowDown) {
     }
 
+    /** 哪种东西的视频：聊天附件（attachments，V57）、网盘文件（drive_items，V58） */
+    enum Kind { ATTACHMENT, DRIVE }
+
+    /** 一种东西的队：下一个、转好了、不用转 / 转不出来。finish 返回 false 是转的时候被删了、内容换了 */
+    private interface Queue {
+        Optional<PendingPlay> next();
+
+        boolean finish(PendingPlay job, String key, long size);
+
+        void end(PendingPlay job, String state);
+    }
+
     private final AttachmentRepository attachments;
+    private final DriveRepository drive;
     private final FileStorage storage;
     private final VideoPosters posters;
     private final String ffmpeg;
     private final int threads;
     private final Path work;
+    /** 先转聊天里的（大家在等着看），再转网盘里的 */
+    private final List<Queue> queues;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
         Thread.ofPlatform().daemon().name("video-play").factory());
     private final AtomicBoolean scheduled = new AtomicBoolean();
 
-    VideoPlays(AttachmentRepository attachments, FileStorage storage, VideoPosters posters,
+    VideoPlays(AttachmentRepository attachments, DriveRepository drive, FileStorage storage, VideoPosters posters,
                @Value("${chat.video.ffmpeg:ffmpeg}") String ffmpeg,
                @Value("${chat.video.transcode-threads:2}") int threads,
                @Value("${chat.files.root}") Path root) throws IOException {
         this.attachments = attachments;
+        this.drive = drive;
         this.storage = storage;
         this.posters = posters;
         this.ffmpeg = ffmpeg == null ? "" : ffmpeg.trim();
         this.threads = Math.max(1, threads);
+        this.queues = List.of(
+            new Queue() {
+                @Override
+                public Optional<PendingPlay> next() {
+                    return attachments.nextPendingPlay();
+                }
+
+                @Override
+                public boolean finish(PendingPlay job, String key, long size) {
+                    return attachments.finishPlay(job.id(), key, size);
+                }
+
+                @Override
+                public void end(PendingPlay job, String state) {
+                    attachments.endPlay(job.id(), state);
+                }
+            },
+            new Queue() {
+                @Override
+                public Optional<PendingPlay> next() {
+                    return drive.nextPendingPlay();
+                }
+
+                @Override
+                public boolean finish(PendingPlay job, String key, long size) {
+                    return drive.finishPlay(job.id(), job.objectKey(), key, size);
+                }
+
+                @Override
+                public void end(PendingPlay job, String state) {
+                    drive.endPlay(job.id(), job.objectKey(), state);
+                }
+            });
         // 转出来的先写在这里，写完再放进存储；上次没转完（重启了）留下的删掉
         this.work = root.toAbsolutePath().normalize().resolve(".plays");
         Files.createDirectories(work);
@@ -105,12 +155,21 @@ class VideoPlays {
         return !ffmpeg.isEmpty() && posters.available();
     }
 
-    /** 排进队：事务提交以后（有事务的话）开始转。不能转的不排，直接播原片 */
+    /** 聊天附件排进队 */
     void queue(UUID attachmentId) {
+        queue(Kind.ATTACHMENT, attachmentId);
+    }
+
+    /** 排进队：事务提交以后（有事务的话）开始转。不能转的不排，直接播原片 */
+    void queue(Kind kind, UUID id) {
         if (!enabled()) {
             return;
         }
-        attachments.queuePlay(attachmentId);
+        if (kind == Kind.ATTACHMENT) {
+            attachments.queuePlay(id);
+        } else {
+            drive.queuePlay(id);
+        }
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -146,12 +205,19 @@ class VideoPlays {
         worker.shutdownNow();
     }
 
-    /** 一个接一个转，直到队里没有了 */
+    /** 一个接一个转，直到几个队里都没有了（每转完一个都先看聊天的队） */
     void drain() {
         while (!Thread.currentThread().isInterrupted()) {
-            PendingPlay next;
+            Queue queue = null;
+            PendingPlay next = null;
             try {
-                next = attachments.nextPendingPlay().orElse(null);
+                for (var q : queues) {
+                    next = q.next().orElse(null);
+                    if (next != null) {
+                        queue = q;
+                        break;
+                    }
+                }
             } catch (RuntimeException e) {
                 log.warn("video.play_queue_failed reason={}", e.getClass().getSimpleName());
                 return;
@@ -160,7 +226,7 @@ class VideoPlays {
                 return;
             }
             try {
-                process(next);
+                process(queue, next);
             } catch (InterruptedException e) {
                 // 服务器在关：这个留在队里，下次启动接着转
                 Thread.currentThread().interrupt();
@@ -168,7 +234,7 @@ class VideoPlays {
             } catch (IOException | RuntimeException e) {
                 log.info("video.play_failed id={} reason={}", next.id(), e.getClass().getSimpleName());
                 try {
-                    attachments.endPlay(next.id(), "failed");
+                    queue.end(next, "failed");
                 } catch (RuntimeException again) {
                     // 数据库出问题了：别在同一个上面一直转圈，等下次叫醒
                     return;
@@ -177,17 +243,17 @@ class VideoPlays {
         }
     }
 
-    private void process(PendingPlay next) throws IOException, InterruptedException {
+    private void process(Queue queue, PendingPlay next) throws IOException, InterruptedException {
         var source = storage.localPath(next.objectKey());
         if (source == null || !Files.isRegularFile(source)) {
-            attachments.endPlay(next.id(), "skipped");
+            queue.end(next, "skipped");
             return;
         }
         long began = System.currentTimeMillis();
         var probe = probe(source);
         var plan = probe == null ? null : plan(next.size(), probe);
         if (plan == null) {
-            attachments.endPlay(next.id(), probe == null ? "failed" : "skipped");
+            queue.end(next, probe == null ? "failed" : "skipped");
             return;
         }
         var out = work.resolve(UUID.randomUUID() + ".mp4");
@@ -195,19 +261,19 @@ class VideoPlays {
             var result = run(command(source, out, probe, plan), timeoutSeconds(probe.durationMs()), false);
             if (result == null || result.exit() != 0 || !Files.isRegularFile(out) || Files.size(out) == 0) {
                 log.info("video.play_failed id={} exit={}", next.id(), result == null ? "timeout" : result.exit());
-                attachments.endPlay(next.id(), "failed");
+                queue.end(next, "failed");
                 return;
             }
             long size = Files.size(out);
             // H.264 的原片：转完没小多少就不用，播原片（画质还更好）
             if (probe.h264() && size > next.size() * (1 - MIN_SAVING)) {
-                attachments.endPlay(next.id(), "skipped");
+                queue.end(next, "skipped");
                 return;
             }
             var key = storage.newKey();
             storage.storeFile(key, out, AttachmentService.MAX_BYTES);
-            if (!attachments.finishPlay(next.id(), key, size)) {
-                // 转的时候附件被删了
+            if (!queue.finish(next, key, size)) {
+                // 转的时候被删了，或者网盘里传了新版本
                 storage.delete(key);
                 return;
             }

@@ -1849,6 +1849,7 @@ export const en: Messages = {
     jump: 'Show the message in the chat',
     jumpTo: 'Show the message with {{name}} in the chat',
     download: 'Download',
+    downloadOriginalVideo: 'Download original',
     star: 'Star',
     unstar: 'Remove star',
     starred: 'Starred',

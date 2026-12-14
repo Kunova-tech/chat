@@ -2478,6 +2478,18 @@ paths:
         "200": { description: 文件内容 }
         "404": { description: drive_item_not_found }
 
+  /api/drive/items/{id}/play:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: |
+        网盘里预览视频：现在这一版转好了给服务器转的 720p 播放版（video/mp4），还在排队、不用转、转不出来的给原片（和 /api/files/{attachmentId}/play 一样）。
+        下载原片还是 /content。支持 Range，no-cache（转好以后、传了新版本以后再打开就是新的）。权限和 /content 一样
+      responses:
+        "200": { description: 视频内容 }
+        "206": { description: Range 请求的一段 }
+        "404": { description: drive_item_not_found }
+
   /api/drive/items/{id}/thumbnail:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:

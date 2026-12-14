@@ -78,6 +78,7 @@ class DriveVersionRepository {
         jdbc.sql("""
                 UPDATE drive_items
                 SET object_key = :key, thumb_key = :thumb, preview_key = NULL, mime_type = :mime, size = :size,
+                    play_key = NULL, play_size = NULL, play_state = NULL,
                     width = :width, height = :height, version = :version, version_note = :note, version_by = :by,
                     version_at = now(), restored_from = :restored, updated_by = :by, updated_at = now(),
                     versions_size = versions_size + :archived
