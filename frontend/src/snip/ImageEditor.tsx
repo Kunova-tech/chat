@@ -4,7 +4,7 @@ import { MAX_IMAGE_BYTES } from '../api/files'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import {
-  ArrowUpRightIcon, BrushIcon, CropIcon, MosaicIcon, RedoIcon, SquareIcon, TextIcon, UndoIcon,
+  ArrowUpRightIcon, BrushIcon, CheckIcon, CloseIcon, CropIcon, MosaicIcon, RedoIcon, SquareIcon, TextIcon, UndoIcon,
 } from '../ui/icons'
 import { push, redo, start, undo, type History } from './history'
 import { canCopyImage, copyImage, downloadFile } from './imageClipboard'
@@ -144,6 +144,15 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   }, [image])
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
+
+  // 换了工具：提示出来两秒半再淡掉，不一直占地方
+  const [hintOn, setHintOn] = useState(true)
+  // 每点一次工具加一，重新计时（点的是同一个工具也算）
+  const [hintTick, setHintTick] = useState(0)
+  useEffect(() => {
+    const timer = setTimeout(() => setHintOn(false), 2500)
+    return () => clearTimeout(timer)
+  }, [hintTick])
 
   // 新开的文字框自动聚焦
   const textOpen = text !== null
@@ -294,29 +303,15 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   const canRedo = history.future.length > 0
   const colorTool = tool !== 'crop' && tool !== 'mosaic'
 
+
   return (
-    <Dialog
-      open
-      title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')}
-      onClose={onClose}
-      className="image-editor-dialog"
-      actions={
-        <>
-          <Button type="button" variant="quiet" onClick={onClose}>{t('common.cancel')}</Button>
-          {onCopied && (
-            <Button type="button" variant="quiet" disabled={!image || saving} onClick={() => void copy()}>
-              {t(canCopyImage() ? 'snip.copy' : 'snip.download')}
-            </Button>
-          )}
-          <Button type="button" busy={saving} disabled={!image} onClick={() => void finish()}>
-            {t(screenshot ? 'snip.attach' : 'snip.done')}
-          </Button>
-        </>
-      }
-    >
+    <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose} className="image-editor-dialog">
       <div className="image-editor" onKeyDown={onKeyDown}>
-        <div className="image-editor-tools" role="toolbar" aria-label={t('snip.tools')}>
-          <span className="image-editor-group">
+        <div className="image-editor-top">
+          <button type="button" className="icon-button image-editor-close" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={onClose}>
+            <CloseIcon />
+          </button>
+          <span className="image-editor-tools" role="toolbar" aria-label={t('snip.tools')}>
             {TOOLS.map(({ tool: id, Icon }) => (
               <button
                 key={id}
@@ -328,70 +323,21 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
                 onClick={() => {
                   commitText()
                   setTool(id)
+                  setHintOn(true)
+                  setHintTick((n) => n + 1)
                 }}
               >
                 <Icon />
               </button>
             ))}
-          </span>
-          {tool !== 'crop' && (
-            <span className="image-editor-group" role="group" aria-label={t('snip.size')}>
-              {SIZES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`icon-button image-editor-size is-${s}`}
-                  aria-pressed={size === s}
-                  aria-label={t(`snip.sizes.${s}`)}
-                  title={t(`snip.sizes.${s}`)}
-                  onClick={() => setSize(s)}
-                >
-                  <span aria-hidden="true" />
-                </button>
-              ))}
+            <span className="image-editor-history">
+              <button type="button" className="icon-button" disabled={!canUndo} aria-label={t('snip.undo')} title={t('snip.undo')} onClick={doUndo}>
+                <UndoIcon />
+              </button>
+              <button type="button" className="icon-button" disabled={!canRedo} aria-label={t('snip.redo')} title={t('snip.redo')} onClick={doRedo}>
+                <RedoIcon />
+              </button>
             </span>
-          )}
-          {colorTool && (
-            <span className="image-editor-group" role="group" aria-label={t('snip.color')}>
-              {COLORS.map((c, i) => (
-                <button
-                  key={c}
-                  type="button"
-                  className="image-editor-swatch"
-                  style={{ background: c }}
-                  aria-pressed={color === c}
-                  aria-label={t(`snip.colors.${COLOR_NAMES[i]}`)}
-                  title={t(`snip.colors.${COLOR_NAMES[i]}`)}
-                  onClick={() => {
-                    setColor(c)
-                    // 正在写字时换颜色：改这段字的颜色
-                    setText((d) => (d ? { ...d, color: c } : d))
-                  }}
-                />
-              ))}
-            </span>
-          )}
-          <span className="image-editor-group image-editor-history">
-            <button
-              type="button"
-              className="icon-button"
-              disabled={!canUndo}
-              aria-label={t('snip.undo')}
-              title={t('snip.undo')}
-              onClick={doUndo}
-            >
-              <UndoIcon />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={!canRedo}
-              aria-label={t('snip.redo')}
-              title={t('snip.redo')}
-              onClick={doRedo}
-            >
-              <RedoIcon />
-            </button>
           </span>
         </div>
         <div className="image-editor-stage">
@@ -448,10 +394,72 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
               )}
             </div>
           )}
+          {/* 右边竖着一列：颜色在上，粗细在下（像 WhatsApp 放颜色条的地方）；裁剪时收起来，马赛克只有粗细 */}
+          {tool !== 'crop' && (
+            <div className="image-editor-side">
+              {colorTool && (
+                <span className="image-editor-group" role="group" aria-label={t('snip.color')}>
+                  {COLORS.map((c, i) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className="image-editor-swatch"
+                      style={{ background: c }}
+                      aria-pressed={color === c}
+                      aria-label={t(`snip.colors.${COLOR_NAMES[i]}`)}
+                      title={t(`snip.colors.${COLOR_NAMES[i]}`)}
+                      onClick={() => {
+                        setColor(c)
+                        // 正在写字时换颜色：改这段字的颜色
+                        setText((d) => (d ? { ...d, color: c } : d))
+                      }}
+                    />
+                  ))}
+                </span>
+              )}
+              <span className="image-editor-group" role="group" aria-label={t('snip.size')}>
+                {SIZES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`icon-button image-editor-size is-${s}`}
+                    aria-pressed={size === s}
+                    aria-label={t(`snip.sizes.${s}`)}
+                    title={t(`snip.sizes.${s}`)}
+                    onClick={() => setSize(s)}
+                  >
+                    <span aria-hidden="true" />
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
+          {/* 提示只在换了工具时出来一下；出错的提示一直留着 */}
+          <p
+            className={`image-editor-hint${problem === 'save' || problem === 'copy' || hintOn ? ' is-shown' : ''}`}
+            role={problem === 'save' || problem === 'copy' ? 'alert' : undefined}
+          >
+            {problem === 'save' ? t('snip.saveFailed') : problem === 'copy' ? t('snip.copyFailed') : t(`snip.hint.${tool}`)}
+          </p>
         </div>
-        <p className="image-editor-hint" role={problem === 'save' || problem === 'copy' ? 'alert' : undefined}>
-          {problem === 'save' ? t('snip.saveFailed') : problem === 'copy' ? t('snip.copyFailed') : t(`snip.hint.${tool}`)}
-        </p>
+        <div className="image-editor-bottom">
+          {onCopied && (
+            <button type="button" className="image-editor-copy" disabled={!image || saving} onClick={() => void copy()}>
+              {t(canCopyImage() ? 'snip.copy' : 'snip.download')}
+            </button>
+          )}
+          <Button
+            type="button"
+            className="image-editor-done"
+            busy={saving}
+            disabled={!image}
+            aria-label={t(screenshot ? 'snip.attach' : 'snip.done')}
+            title={t(screenshot ? 'snip.attach' : 'snip.done')}
+            onClick={() => void finish()}
+          >
+            <CheckIcon />
+          </Button>
+        </div>
       </div>
     </Dialog>
   )

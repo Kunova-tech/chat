@@ -1297,63 +1297,46 @@ html[data-keyboard] .app-mobile .m-tabs {
   bottom: calc(max(18px, env(safe-area-inset-bottom)) + 68px);
 }
 
-/* 手机上编辑图片整屏，画布占满中间 */
+/* 手机上编辑图片整屏黑底，上下两排让开刘海和底部横条 */
 .app-mobile .dialog.image-editor-dialog {
   width: 100vw;
   max-width: 100vw;
   height: var(--vvh, 100dvh);
   max-height: var(--vvh, 100dvh);
   margin: 0;
-  border: 0;
   border-radius: 0;
 }
 
-.app-mobile .image-editor-dialog .dialog-body {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+.app-mobile .image-editor-top {
+  padding: max(8px, env(safe-area-inset-top)) 6px 4px;
+  gap: 2px;
 }
 
-/* 画布区占掉工具栏、提示、按钮以外剩下的高度（工具栏换几行都行），按钮不会被挤出屏幕。
-   图按画布区的大小缩放：用容器单位，不用固定的「屏幕高减多少」 */
-.app-mobile .image-editor {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
+.app-mobile .image-editor-history {
+  margin-left: 4px;
+  padding-left: 4px;
 }
 
-.app-mobile .image-editor-stage {
-  flex: 1;
-  height: auto;
-  min-height: 120px;
-  container-type: size;
+.app-mobile .image-editor-bottom {
+  padding: 8px 16px max(14px, env(safe-area-inset-bottom));
 }
 
-.app-mobile .image-editor-canvas canvas {
-  max-width: 100cqw;
-  max-height: 100cqh;
+/* 工具按钮略小一点，一排放得下 ✕、六个工具和撤销、重做（360px 宽的手机也行） */
+.app-mobile .image-editor .icon-button {
+  min-width: 34px;
+  min-height: 34px;
+  width: 34px;
+  height: 34px;
 }
 
-.app-mobile .image-editor-tools {
-  gap: 4px 8px;
+.app-mobile .image-editor .icon-button svg {
+  width: 20px;
+  height: 20px;
 }
 
-/* 工具按钮略小一点，撤销、重做排到工具那一行的右边（粗细、颜色挪到第二行），少占一行高度 */
-.app-mobile .image-editor-group[role='group'] {
-  order: 1;
-}
-
-.app-mobile .image-editor-tools .icon-button {
-  min-width: 38px;
-  min-height: 38px;
-  width: 38px;
-  height: 38px;
-}
-
-.app-mobile .image-editor-dialog .dialog-actions {
-  margin-top: 12px;
+.app-mobile .image-editor .image-editor-size {
+  min-width: 34px;
+  min-height: 34px;
 }
 
 /* iPhone 的 Safari 一点字号小于 16px 的输入框就整页放大，打完字也不缩回去：手机宽度下输入框至少 16px。

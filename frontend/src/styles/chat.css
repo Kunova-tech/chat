@@ -5097,52 +5097,182 @@ button.camera-glass:disabled {
   background: #fff;
 }
 
-/* ---- 图片标注编辑器（snip/ImageEditor.tsx）：输入框里的图片附件点「编辑」打开 ---- */
+/* ---- 图片标注编辑器（snip/ImageEditor.tsx）：输入框里的图片附件点「编辑」、截图后打开 ----
+   像 WhatsApp、Messenger：黑底，图在中间尽量大；上面一排白色工具，右边竖着颜色和粗细，右下角圆的完成键。
+   深浅主题都是黑底（看图、画图时底色不抢眼） */
 
 .dialog.image-editor-dialog {
   width: min(1080px, calc(100vw - 32px));
-  --editor-h: min(64vh, 680px);
+  height: min(860px, calc(100vh - 32px));
+  max-width: none;
+  max-height: none;
+  border: 0;
+  background: #0b0d12;
+  color: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
+.dialog.image-editor-dialog::backdrop {
+  background: rgb(0 0 0 / 0.8);
+}
+
+.image-editor-dialog .dialog-body {
+  height: 100%;
+  padding: 0;
+}
+
+/* 标题只给读屏用 */
 .image-editor-dialog .dialog-title {
-  margin-bottom: 10px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.image-editor-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin-bottom: 10px;
+.image-editor {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
 }
 
-.image-editor-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+.image-editor .icon-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: rgb(255 255 255 / 0.92);
 }
 
-.image-editor-history {
-  margin-left: auto;
+.image-editor .icon-button:hover {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
 }
 
-.image-editor-tools .icon-button {
-  width: 36px;
-  height: 36px;
-}
-
-.image-editor-tools .icon-button[aria-pressed='true'] {
-  background: var(--violet-soft);
-  color: var(--violet);
-}
-
-.image-editor-tools .icon-button:disabled {
-  opacity: 0.35;
+.image-editor .icon-button:disabled {
+  opacity: 0.3;
   cursor: default;
   background: transparent;
 }
 
+.image-editor .icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* 上面一排：左边 ✕，右边工具，最右撤销、重做 */
+.image-editor-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+
+.image-editor-tools {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+
+.image-editor-tools .icon-button[aria-pressed='true'] {
+  background: var(--violet);
+  color: #fff;
+}
+
+.image-editor-history {
+  display: flex;
+  gap: 2px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid rgb(255 255 255 / 0.18);
+}
+
+/* 画布区：图完整放进去，按画布区的大小缩放（容器单位） */
+.image-editor-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0 64px;
+  container-type: size;
+}
+
+.image-editor-canvas {
+  position: relative;
+  line-height: 0;
+}
+
+.image-editor-canvas canvas {
+  display: block;
+  max-width: 100cqw;
+  max-height: 100cqh;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.image-editor-canvas canvas.is-text {
+  cursor: text;
+}
+
+/* 右边竖着一列：颜色、粗细，浮在画布区右边 */
+.image-editor-side {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 24px;
+  background: rgb(0 0 0 / 0.45);
+  transform: translateY(-50%);
+}
+
+.image-editor-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.image-editor-side .image-editor-group + .image-editor-group {
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.18);
+}
+
+.image-editor-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease);
+}
+
+.image-editor-swatch[aria-pressed='true'] {
+  transform: scale(1.22);
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 /* 三档粗细：圆点由小到大 */
+.image-editor .image-editor-size {
+  width: 34px;
+  height: 34px;
+}
+
+.image-editor .image-editor-size[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.2);
+}
+
 .image-editor-size span {
   border-radius: 50%;
   background: currentColor;
@@ -5161,51 +5291,6 @@ button.camera-glass:disabled {
 .image-editor-size.is-large span {
   width: 14px;
   height: 14px;
-}
-
-.image-editor-swatch {
-  width: 22px;
-  height: 22px;
-  margin: 0 2px;
-  padding: 0;
-  border: 2px solid var(--line-strong);
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.image-editor-swatch[aria-pressed='true'] {
-  outline: 2px solid var(--violet);
-  outline-offset: 2px;
-}
-
-/* 画布区：棋盘格底（透明图也看得出边），图完整放进去 */
-.image-editor-stage {
-  display: grid;
-  place-items: center;
-  height: var(--editor-h);
-  overflow: hidden;
-  border-radius: 12px;
-  background: repeating-conic-gradient(rgb(128 128 128 / 0.18) 0 25%, transparent 0 50%) 0 0 / 20px 20px, #1b1f2a;
-}
-
-.image-editor-canvas {
-  position: relative;
-  max-width: 100%;
-  line-height: 0;
-}
-
-.image-editor-canvas canvas {
-  display: block;
-  max-width: 100%;
-  max-height: var(--editor-h);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: crosshair;
-}
-
-.image-editor-canvas canvas.is-text {
-  cursor: text;
 }
 
 /* 图上正在写的字：透明底，字的大小、颜色和画上去以后一样 */
@@ -5235,14 +5320,91 @@ button.camera-glass:disabled {
   text-align: center;
 }
 
+/* 提示：画布区下面中间一个小胶囊，换工具时出来一下再淡掉 */
 .image-editor-hint {
-  margin: 8px 0 0;
-  color: var(--slate);
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  max-width: calc(100% - 140px);
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
   font-size: var(--text-sm);
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.3s var(--ease);
+}
+
+.image-editor-hint.is-shown {
+  opacity: 1;
 }
 
 .image-editor-hint[role='alert'] {
-  color: var(--danger);
+  background: var(--danger);
+}
+
+/* 下面一排：右下角圆的完成键，截图时左边多一个「复制」 */
+.image-editor-bottom {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 16px;
+}
+
+.image-editor-copy {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.image-editor-copy:hover {
+  background: rgb(255 255 255 / 0.22);
+}
+
+.image-editor-copy:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.image-editor-done {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+}
+
+.btn.image-editor-done svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
+
+/* 正在存：转圈代替勾 */
+.btn.image-editor-done[aria-busy='true'] svg {
+  display: none;
+}
+
+/* 窄的窗口（手机、窄的电脑窗口）：图左右少留点边 */
+@media (max-width: 760px) {
+  .image-editor-stage {
+    padding: 0 8px;
+  }
 }
 
 /* 消息里的视频：第一帧当封面，中间播放键、右下角时长，点了进整屏看图 */
