@@ -9,7 +9,7 @@ import { Avatar } from '../ui/Avatar'
 import { PhoneIcon, PhoneOffIcon, VideoIcon } from '../ui/icons'
 import { DEFAULT_CALL_SOUND, useNotificationSettings } from '../notifications/sounds'
 import { useCallStore } from './callStore'
-import { startRingtone, stopRingtone } from './ringtone'
+import { setRingCard, startRingtone, stopRingtone } from './ringtone'
 import { useIsHidden } from './useIsHidden'
 import '../styles/calls.css'
 
@@ -63,7 +63,21 @@ export function IncomingCall() {
     startRingtone(sound, { onBlocked: () => setBlockedCall(callId), onPlaying: () => setBlockedCall(null) })
     return stopRingtone
   }, [ringing, sound, callId])
-  const blockedNote = blockedCall !== null && blockedCall === callId && sound !== 'off' && (
+  // 锁屏上的播放卡片写成来电的样子（名字加载出来、换了来电时更新；停响时 stopRingtone 收掉）
+  const cardName = caller?.displayName
+  const cardAvatar = caller?.avatarUrl ?? null
+  const cardDept = departmentLabel(caller?.department, i18n.language)
+  const cardKind = incoming?.kind
+  useEffect(() => {
+    if (!ringing || sound === 'off') return
+    const kindText = cardKind === 'video' ? t('calls.videoCall') : t('calls.voiceCall')
+    setRingCard({
+      title: cardName ? t('calls.incoming', { name: cardName }) : t('calls.incomingUnknown'),
+      subtitle: cardDept ? `${cardDept} · ${kindText}` : kindText,
+      avatarUrl: cardAvatar,
+    })
+  }, [ringing, sound, callId, cardName, cardAvatar, cardDept, cardKind, t])
+  const blockedNote =blockedCall !== null && blockedCall === callId && sound !== 'off' && (
     <span className="incoming-call-note" role="status">
       {t('calls.soundBlocked')}
     </span>

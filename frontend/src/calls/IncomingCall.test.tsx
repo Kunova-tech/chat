@@ -18,10 +18,10 @@ vi.mock('../desktop/bridge', () => ({
     return shell.desktop
   },
 }))
-vi.mock('./ringtone', () => ({ startRingtone: vi.fn(), stopRingtone: vi.fn() }))
+vi.mock('./ringtone', () => ({ startRingtone: vi.fn(), stopRingtone: vi.fn(), setRingCard: vi.fn() }))
 vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
 
-import { startRingtone, stopRingtone } from './ringtone'
+import { setRingCard, startRingtone, stopRingtone } from './ringtone'
 import { useCallStore } from './callStore'
 import { IncomingCall } from './IncomingCall'
 
@@ -62,6 +62,23 @@ describe('IncomingCall', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
     expect(accept).toHaveBeenCalled()
     expect(startRingtone).toHaveBeenCalled()
+  })
+
+  it('turns the lock-screen player card into the incoming call', async () => {
+    ring()
+    show()
+    await screen.findByText(/Hong Soon/)
+    expect(vi.mocked(setRingCard).mock.calls.at(-1)?.[0]).toEqual({
+      title: 'Hong Soon is calling',
+      subtitle: 'Voice call',
+      avatarUrl: null,
+    })
+  })
+
+  it('leaves the player card alone when the ringtone is off', () => {
+    useCallStore.getState().ring({ callId: 'a', conversationId: 'c1', kind: 'voice', callerId: 'u2', quiet: true })
+    show()
+    expect(setRingCard).not.toHaveBeenCalled()
   })
 
   it('disables decline as well as accept while accepting', () => {

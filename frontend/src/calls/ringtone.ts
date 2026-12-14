@@ -42,7 +42,53 @@ export function startRingtone(sound: CallSound, handlers: { onBlocked?: () => vo
 
 export function stopRingtone() {
   clearRetry()
+  clearRingCard()
   if (!audio) return
   audio.pause()
   audio = null
+}
+
+/** 锁屏、控制中心里那张播放卡片上写什么：「某某 来电」、「部门 · 语音通话」、头像（没有照片用 App 图标） */
+export interface RingCard {
+  title: string
+  subtitle: string
+  avatarUrl?: string | null
+}
+
+/**
+ * 铃声是 <audio> 放的，iPhone、安卓锁屏时把它当成「正在播放」，显示一张播放卡片，标题默认是网页标题。
+ * 响铃时把卡片换成来电的样子，一眼看得出谁打来。不支持 Media Session 的浏览器什么都不做
+ */
+export function setRingCard(card: RingCard) {
+  const session = typeof navigator === 'undefined' ? undefined : navigator.mediaSession
+  if (!session || typeof MediaMetadata === 'undefined') return
+  const src = new URL(card.avatarUrl || '/icons/icon-512.png', location.origin).href
+  try {
+    session.metadata = new MediaMetadata({
+      title: card.title,
+      artist: card.subtitle,
+      album: 'Chat',
+      artwork: [card.avatarUrl ? { src } : { src, sizes: '512x512', type: 'image/png' }],
+    })
+    // 铃声没有前进、后退可言：不要「快进 10 秒」那些按钮（浏览器不认的动作会抛错，忽略）
+    for (const action of ['seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack'] as const) {
+      try {
+        session.setActionHandler(action, null)
+      } catch {
+        // 这个浏览器没有这个动作
+      }
+    }
+  } catch {
+    // 设不上就还是网页标题
+  }
+}
+
+function clearRingCard() {
+  const session = typeof navigator === 'undefined' ? undefined : navigator.mediaSession
+  if (!session) return
+  try {
+    session.metadata = null
+  } catch {
+    // 不管
+  }
 }
