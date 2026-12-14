@@ -136,15 +136,18 @@ export async function recall(message: Message) {
   accept(await recallMessage(message.id))
 }
 
-/** 只对自己删除：先在本地拿掉，再告诉服务器（失败时抛出去，调用方提示；下次补拉会把它带回来） */
-export async function hideForMe(message: Message) {
-  store().hide(message.conversationId, [message.id])
+/** 只对自己删除（一条或多选的几条，同一个会话）：先在本地拿掉，再告诉服务器（失败时抛出去，调用方提示；下次补拉会把它带回来） */
+export async function hideForMe(messages: Message[]) {
+  if (messages.length === 0) return
+  const conversationId = messages[0].conversationId
+  const ids = messages.map((m) => m.id)
+  store().hide(conversationId, ids)
   try {
-    await hideMessages([message.id])
+    await hideMessages(ids)
   } catch (e) {
     // 没删成：拿回来（重新拉这个会话）
-    store().forget(message.conversationId)
-    void loadLatest(message.conversationId)
+    store().forget(conversationId)
+    void loadLatest(conversationId)
     throw e
   }
 }

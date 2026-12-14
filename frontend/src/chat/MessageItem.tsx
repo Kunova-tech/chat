@@ -607,7 +607,7 @@ export function MessageItem({
       {history !== 'never' && (
         <EditHistoryDialog message={m} open={history === 'open'} onClose={() => setHistory('closed')} />
       )}
-      <DeleteMessageDialog message={m} mine={mine} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
+      <DeleteMessageDialog messages={[m]} meId={me.id} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
     </>
   )
 }

@@ -255,7 +255,7 @@ describe('message actions: desktop toolbar and menu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '删除' }))
     const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
     fireEvent.click(within(box).getByRole('button', { name: '只对我删除' }))
-    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith(m))
+    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith([m]))
     expect(recall).not.toHaveBeenCalled()
   })
 
@@ -267,7 +267,7 @@ describe('message actions: desktop toolbar and menu', () => {
     const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
     expect(within(box).queryByRole('button', { name: '为所有人撤回' })).not.toBeInTheDocument()
     fireEvent.click(within(box).getByRole('button', { name: '删除' }))
-    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith(m))
+    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith([m]))
     expect(recall).not.toHaveBeenCalled()
   })
 
@@ -292,7 +292,7 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(within(box).queryByRole('button', { name: '为所有人撤回' })).not.toBeInTheDocument()
     expect(within(box).getByText(/其他人仍能看到/)).toBeInTheDocument()
     fireEvent.click(within(box).getByRole('button', { name: '删除' }))
-    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith(m))
+    await waitFor(() => expect(hideForMe).toHaveBeenCalledWith([m]))
   })
 
   it('keyboard: arrows move through the menu, Esc closes it and focus goes back to the more button', () => {
