@@ -24,7 +24,15 @@ export interface NativeInfo {
   nativeCall?: boolean
   /** 外壳自己把相册、分享进来的大文件分片传到后端（uploadFile，0.6.0 起）。没有这一项时网页把文件读进内存再传，最多 100 MB */
   nativeUpload?: boolean
+  /**
+   * 外壳传的大视频先在手机上压成 720p 的 MP4（compressVideo，0.7.0 起，规矩和 chat/videoCompress.ts 一样）。
+   * 没有这一项时外壳那边的视频照原文件传
+   */
+  nativeCompress?: boolean
 }
+
+/** 外壳那边的文件从哪来：相册面板里选的、分享进来的、外壳压好的视频（compressVideo） */
+export type ShellSource = 'gallery' | 'share' | 'compressed'
 
 /** 原生通话画面里的一个人（网页查好的名字、头像、部门） */
 export interface NativeCallPerson {
@@ -184,10 +192,22 @@ export interface ChatNativeBridge {
    * 外壳自己把相册面板里选的（gallery）或分享进来的（share）一个文件分片传到 /api/uploads/{uploadId}（getInfo 的 nativeUpload）。
    * 网页先开始上传拿到 uploadId，传完再拿它发到会话。进度经 upload 事件来；失败 reject，code 是后端的错误码或 aborted / network / read_failed
    */
-  uploadFile?(options: { source: 'gallery' | 'share'; id: string; uploadId: string; size: number }): Promise<{ received: number }>
+  uploadFile?(options: { source: ShellSource; id: string; uploadId: string; size: number }): Promise<{ received: number }>
   /** 不传了：正在传的那一块马上断开，uploadFile 以 aborted 结束 */
   cancelUpload?(options: { uploadId: string }): Promise<void>
   addListener(event: 'upload', callback: (event: { uploadId: string; received: number }) => void): Promise<ListenerHandle> | ListenerHandle
+  /**
+   * 上传前先在手机上压一个大视频（getInfo 的 nativeCompress）。job 由网页给，进度经 compress 事件来（0–1），cancelCompress 用它停。
+   * 压好了返回压好的文件（source 'compressed'，再用 uploadFile 传）；不压、压不了、不划算、太慢、停掉了都是 { compressed: false }
+   */
+  compressVideo?(options: { source: 'gallery' | 'share'; id: string; job: string; name: string; type: string; size: number }): Promise<
+    { compressed: false } | { compressed: true; source: 'compressed'; id: string; name: string; size: number; type: string }
+  >
+  /** 不压了：排着的不开始，正在压的马上停，compressVideo 以 { compressed: false } 结束 */
+  cancelCompress?(options: { job: string }): Promise<void>
+  /** 压好的文件用不上了（发出去了、删了附件）：外壳删掉缓存里那份 */
+  discardCompressed?(options: { id: string }): Promise<void>
+  addListener(event: 'compress', callback: (event: { job: string; fraction: number }) => void): Promise<ListenerHandle> | ListenerHandle
 }
 
 interface CapacitorGlobal {

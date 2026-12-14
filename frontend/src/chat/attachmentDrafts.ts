@@ -3,6 +3,7 @@ import { ApiError } from '../api/client'
 import { MAX_FILE_BYTES, MAX_FILES, uploadFile } from '../api/files'
 import type { Attachment, Message } from '../api/types'
 import { uuid } from '../lib/uuid'
+import { compressInShell, discardCompressed, shellCanCompress, shellWorthTrying } from '../native/shellCompress'
 import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
 import {
   clearAll, clearQueuedSends, loadFor, loadQueuedSends, saveConversation, saveQueuedSends, type StoredDraft, type StoredQueuedSend,
@@ -110,6 +111,13 @@ const uploadedAt = new Map<string, number>()
  * 刷新后恢复的存的就是压好的文件（更小，存进本机也快），见 persist
  */
 const prepared = new Set<string>()
+/** 草稿的文件不要了（移除、发出去、删除）：外壳压好的视频让外壳删掉缓存里那份 */
+function forget(key: string) {
+  discardCompressed(files.get(key))
+  files.delete(key)
+  uploadedAt.delete(key)
+  prepared.delete(key)
+}
 /** 图片和视频要本地预览地址；安卓外壳那边的文件（ShellFile）网页里拿不到内容，没有 */
 const localPreview = (file: File | ShellFile) =>
   file instanceof File && /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : null
@@ -242,6 +250,7 @@ function dropAll() {
   for (const list of [...Object.values(byConversation), ...Object.values(queued).flat().map((q) => q.drafts)]) {
     for (const d of list) if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
   }
+  for (const file of files.values()) discardCompressed(file)
   files.clear()
   uploadedAt.clear()
   prepared.clear()
@@ -285,7 +294,8 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
 }
 
 /**
- * 开始传一个草稿。大视频先在本机压缩（videoCompress.ts，草稿上是「压缩中」），压好了传压好的，压不了、不划算传原文件。
+ * 开始传一个草稿。大视频先压缩（草稿上是「压缩中」），压好了传压好的，压不了、不划算传原文件：
+ * 网页里的文件由网页压（videoCompress.ts），安卓外壳那边的大视频由外壳压（native/shellCompress.ts，旧外壳不压）。
  * 停掉（移除草稿、编辑换了文件、退出登录）用同一个 controller：压缩中也会马上停
  */
 function start(conversationId: string, key: string) {
@@ -295,23 +305,46 @@ function start(conversationId: string, key: string) {
   uploads.set(key, controller)
   const { update } = useAttachmentDrafts.getState()
   update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined, compressing: undefined })
-  if (prepared.has(key) || !worthTrying(file)) {
+  if (prepared.has(key)) {
     upload(conversationId, key, file, controller)
-    return
+  } else if (worthTrying(file)) {
+    shrink(conversationId, key, file, controller, (options) => compressVideo(file, options))
+  } else if (isShellFile(file) && shellWorthTrying(file)) {
+    // 先问外壳能不能压（旧外壳不能），能才显示「压缩中」
+    void shellCanCompress().then((can) => {
+      if (stale(key, file, controller)) return
+      if (can) shrink(conversationId, key, file, controller, (options) => compressInShell(file, options))
+      else upload(conversationId, key, file, controller)
+    })
+  } else {
+    upload(conversationId, key, file, controller)
   }
+}
+
+/** 等的时候草稿没了（移除、发出去、退出登录）或者换了文件：不传了。是的话顺手把 uploads 里这一项清掉 */
+function stale(key: string, file: File | ShellFile, controller: AbortController) {
+  if (!controller.signal.aborted && uploads.get(key) === controller && files.get(key) === file) return false
+  if (uploads.get(key) === controller) uploads.delete(key)
+  return true
+}
+
+type Compress<T> = (options: { signal: AbortSignal; onProgress: (fraction: number) => void }) => Promise<T | null>
+
+/** 先压再传：压缩中显示进度，压好了换成压好的文件（名字、大小、类型跟着换），之后重试上传不再压 */
+function shrink<T extends File | ShellFile>(conversationId: string, key: string, file: T, controller: AbortController, compress: Compress<T>) {
+  const { update } = useAttachmentDrafts.getState()
   update(conversationId, key, { compressing: 0 })
-  void compressVideo(file, { signal: controller.signal, onProgress: (compressing) => update(conversationId, key, { compressing }) })
+  void compress({ signal: controller.signal, onProgress: (compressing) => update(conversationId, key, { compressing }) })
     .then((smaller) => {
-      // 压的时候草稿没了（移除、发出去、退出登录）或者换了文件：不传了
-      if (controller.signal.aborted || uploads.get(key) !== controller || files.get(key) !== file) {
-        if (uploads.get(key) === controller) uploads.delete(key)
+      if (stale(key, file, controller)) {
+        discardCompressed(smaller)
         return
       }
       prepared.add(key)
       if (smaller) {
         files.set(key, smaller)
         update(conversationId, key, { compressing: undefined, name: smaller.name, size: smaller.size, type: smaller.type })
-        // 存到本机的换成压好的：刷新后不用再压，也更小
+        // 存到本机的换成压好的：刷新后不用再压，也更小（外壳那边的文件不存，刷新后就没了，和以前一样）
         persist(conversationId)
       } else {
         update(conversationId, key, { compressing: undefined })
@@ -366,6 +399,7 @@ export function replaceDraftFile(conversationId: string, key: string, file: File
   uploads.get(key)?.abort()
   uploads.delete(key)
   if (old.previewUrl) URL.revokeObjectURL(old.previewUrl)
+  discardCompressed(files.get(key))
   files.set(key, file)
   useAttachmentDrafts.getState().update(conversationId, key, {
     name: file.name || old.name,
@@ -386,9 +420,7 @@ export function removeDraft(conversationId: string, key: string) {
   const list = drafts(conversationId)
   const gone = list.find((d) => d.key === key)
   if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
-  files.delete(key)
-  uploadedAt.delete(key)
-  prepared.delete(key)
+  forget(key)
   useAttachmentDrafts.getState().set(conversationId, list.filter((d) => d.key !== key))
   persist(conversationId)
 }
@@ -396,9 +428,7 @@ export function removeDraft(conversationId: string, key: string) {
 /** 发出去了：本地文件不用再留。预览地址留给「发送中」的那条消息用，过一会儿再释放 */
 function release(list: AttachmentDraft[]) {
   for (const d of list) {
-    files.delete(d.key)
-    uploadedAt.delete(d.key)
-    prepared.delete(d.key)
+    forget(d.key)
     if (d.previewUrl) {
       const url = d.previewUrl
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
@@ -437,11 +467,7 @@ function post(conversationId: string, message: OutgoingDraft, list: AttachmentDr
   const body = bodyToSend(message.text)
   const ordered = orderForBody(body, list)
   const attachments = attachmentsFor(body, list)
-  for (const d of list) {
-    files.delete(d.key)
-    uploadedAt.delete(d.key)
-    prepared.delete(d.key)
-  }
+  for (const d of list) forget(d.key)
   const previews = ordered.filter((d) => d.previewUrl && d.status === 'done' && d.attachment)
   for (const d of list) if (d.previewUrl && !previews.includes(d)) URL.revokeObjectURL(d.previewUrl)
   if (body === '' && attachments.length === 0) return
@@ -539,9 +565,7 @@ export function deleteQueued(conversationId: string, id: string) {
     uploads.get(d.key)?.abort()
     uploads.delete(d.key)
     if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
-    files.delete(d.key)
-    uploadedAt.delete(d.key)
-    prepared.delete(d.key)
+    forget(d.key)
   }
   setQueued(conversationId, list.filter((q) => q.id !== id))
   persist(conversationId)

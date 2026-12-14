@@ -20,6 +20,8 @@ import app.chat.mobile.call.OngoingCallService;
 import app.chat.mobile.call.live.CallLayout;
 import app.chat.mobile.call.live.CallSession;
 import app.chat.mobile.call.live.NativeCallActivity;
+import app.chat.mobile.compress.CompressRules;
+import app.chat.mobile.compress.VideoCompressor;
 import app.chat.mobile.gallery.GalleryRules;
 import app.chat.mobile.gallery.GallerySheet;
 import app.chat.mobile.gallery.MediaGallery;
@@ -84,6 +86,8 @@ public class ChatShellPlugin extends Plugin {
     @Override
     public void load() {
         current = new WeakReference<>(this);
+        // 上次打开 App 时压好、没用上的视频（网页刷新了、App 被关了）
+        VideoCompressor.clearLeftovers(getContext());
     }
 
     @PluginMethod
@@ -104,6 +108,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCall", true);
         // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
         result.put("nativeUpload", true);
+        // 外壳传的大视频先在手机上压成 720p（compress/VideoCompressor，0.7.0 起）：compressVideo
+        result.put("nativeCompress", true);
         call.resolve(result);
     }
 
@@ -650,6 +656,9 @@ public class ChatShellPlugin extends Plugin {
             from = offset -> MediaGallery.open(context, id, offset);
         } else if ("share".equals(source)) {
             from = offset -> ShareInbox.open(context, id, offset);
+        } else if ("compressed".equals(source)) {
+            // 外壳压好的视频（compressVideo）
+            from = offset -> VideoCompressor.open(context, id, offset);
         } else {
             call.reject("bad source", "bad_upload");
             return;
@@ -687,6 +696,80 @@ public class ChatShellPlugin extends Plugin {
     public void cancelUpload(PluginCall call) {
         ShellUpload.cancel(call.getString("uploadId"));
         call.resolve();
+    }
+
+    /**
+     * 上传前先在手机上压大视频（0.7.0 起，规矩和网页 chat/videoCompress.ts 一样，见 compress/CompressRules）：
+     * { source: 'gallery' | 'share', id, job, name, type, size } → 压好了 { compressed: true, source: 'compressed', id, name, size, type }，
+     * 再用 uploadFile 按这个 source、id 传；不压、压不了、不划算、太慢、停掉了都是 { compressed: false }，网页照原文件传。
+     * 进度发 compress 事件 { job, fraction }（0–1）；job 由网页给，cancelCompress 用它停
+     */
+    @PluginMethod
+    public void compressVideo(PluginCall call) {
+        String source = call.getString("source", "");
+        String id = call.getString("id");
+        String job = call.getString("job");
+        String name = call.getString("name", "");
+        String type = call.getString("type", "");
+        long size = call.getLong("size", 0L);
+        android.content.Context context = getContext();
+        Uri uri = null;
+        if ("gallery".equals(source)) {
+            try {
+                uri = MediaGallery.sourceOf(id);
+            } catch (java.io.IOException e) {
+                uri = null;
+            }
+        } else if ("share".equals(source)) {
+            uri = ShareInbox.uri(context, id);
+        }
+        if (uri == null || job == null || !CompressRules.worthTrying(type, size)) {
+            call.resolve(notCompressed());
+            return;
+        }
+        VideoCompressor.compress(context, job, uri, size, fraction -> {
+            JSObject event = new JSObject();
+            event.put("job", job);
+            event.put("fraction", fraction);
+            notifyListeners("compress", event);
+        }, done -> {
+            if (done == null) {
+                call.resolve(notCompressed());
+                return;
+            }
+            JSObject result = new JSObject();
+            result.put("compressed", true);
+            result.put("source", "compressed");
+            result.put("id", done.id);
+            result.put("name", CompressRules.mp4Name(name));
+            result.put("size", done.size);
+            result.put("type", "video/mp4");
+            call.resolve(result);
+        });
+    }
+
+    private static JSObject notCompressed() {
+        JSObject result = new JSObject();
+        result.put("compressed", false);
+        return result;
+    }
+
+    /** 不压了（网页删了附件、退出登录）：{ job }。compressVideo 以 { compressed: false } 结束 */
+    @PluginMethod
+    public void cancelCompress(PluginCall call) {
+        VideoCompressor.cancel(call.getString("job"));
+        call.resolve();
+    }
+
+    /** 压好的视频用不上了（发出去了、删了附件）：{ id }，删掉缓存里的文件 */
+    @PluginMethod
+    public void discardCompressed(PluginCall call) {
+        String id = call.getString("id");
+        android.content.Context context = getContext();
+        new Thread(() -> {
+            VideoCompressor.discard(context, id);
+            call.resolve();
+        }).start();
     }
 
     /** 别的 App 分享进来的东西：取一次就清空。文件已经复制到缓存，用 readSharedFile 一段一段读 */

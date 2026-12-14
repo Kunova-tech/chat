@@ -25,6 +25,13 @@
   用 WebView 的 Cookie 和防伪令牌，只往外壳打开的网站传（地址不由网页给，uploadId 必须是 uuid）。进度经 `upload` 事件回来，传完网页拿 uploadId 发到会话。
   这样 2 GB 的视频也不用整个经过桥、放进 WebView 内存（以前读进网页，100 MB 以上就容易撑爆）。网页那边是 `frontend/src/native/shellUpload.ts`；
   这种附件刷新页面后不保留（文件不在网页里）。分享进来的文件缓存在 `finishShare` 后也先留着，下次分享时再清，传失败可以重传。
+- **外壳传的大视频先在手机上压**（0.7.0 起，`compress/VideoCompressor.java`，`getInfo` 的 `nativeCompress`）：网页压视频（`chat/videoCompress.ts`，WebCodecs）
+  够不着外壳那边的文件，所以由外壳用 AndroidX Media3 Transformer（系统的硬件编解码器，正式版 APK 大约多 0.6 MB）压，规矩和网页一样（`compress/CompressRules.java`，有 JUnit 测试）：
+  超过 8 MB、分辨率超过 720p 或码率高、估算能省两成以上才压；压成长边 1280（按短边缩，竖拍的还是竖的）、约 2.5 Mbps 的 H.264 MP4，帧率最多 30，
+  声音是 AAC 的原样拷、别的转成 AAC，HDR 转成普通的 SDR；最多等视频长度的 3 倍（至少 1 分钟），出错、格式不支持、太慢、压完不小两成都照原文件传。
+  网页 `compressVideo({ source, id, job, name, type, size })`，进度经 `compress` 事件（`job`、0–1），`cancelCompress({ job })` 停；
+  压好的文件在缓存的 `compressed` 文件夹，返回 `source: 'compressed'` 和新 id，照常用 `uploadFile` 传，发出去、移除后网页 `discardCompressed` 删掉，
+  没删掉的（刷新、App 被关）下次打开 App 时删。和网页压的排在同一个队里，一次只压一个。网页那边是 `frontend/src/native/shellCompress.ts`。
 - **旧外壳和浏览器照旧**：网页先看 `getInfo` 里有没有 `gallerySheet`、`nativeCall`，没有就用网页画的面板和通话界面。
 
 ## 原因

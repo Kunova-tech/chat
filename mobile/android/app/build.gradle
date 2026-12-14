@@ -99,6 +99,10 @@ dependencies {
     implementation "com.huawei.hms:push:6.12.0.300"
     // 原生通话画面（ADR-0030）：LiveKit 的安卓 SDK，音视频走自己搭的 LiveKit（ADR-0022）。它是 Kotlin 写的，通话这块也用 Kotlin（AGP 9 自带 Kotlin 编译）
     implementation "io.livekit:livekit-android:2.32.0"
+    // 发大视频前先在手机上压成 720p 的 H.264 MP4（compress/VideoCompressor，0.7.0 起）：用系统的硬件编码器，不带自己的编解码库
+    implementation "androidx.media3:media3-transformer:1.11.1"
+    implementation "androidx.media3:media3-effect:1.11.1"
+    implementation "androidx.media3:media3-common:1.11.1"
     testImplementation "junit:junit:$junitVersion"
     // 单元测试在电脑上跑，安卓自带的 org.json 只是空壳
     testImplementation "org.json:json:20250517"
