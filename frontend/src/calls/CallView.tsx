@@ -26,6 +26,7 @@ import {
 import { tokenExpired, useCallStore } from './callStore'
 import { clock, useCallTitle } from './callTitle'
 import { NativeCall } from './NativeCall'
+import { wholeFrame } from './videoFit'
 import { hasNativeCall } from './nativeCallSupport'
 import { useNativeInfo } from '../native/nativeInfo'
 import { currentPlatform, isSecureAddress, mediaErrorMessage } from './mediaErrors'
@@ -192,13 +193,14 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
   const [focus, setFocus] = useState<string | null>(null)
   const shown = focusLayout(layout, focus)
   const videos = videoAllowed(room.participants)
-  const tile = (p: CallParticipant, clickable = false) => (
+  const tile = (p: CallParticipant, clickable = false, big = false) => (
     <PersonTile
       key={p.userId}
       person={p}
       showVideo={videos.has(p.userId)}
       photo={photos.get(p.userId)}
       dept={depts.get(p.userId) || undefined}
+      big={big}
       enlarged={clickable && shown.main?.userId === p.userId && shown !== layout}
       onSelect={clickable && !layout.screen ? () => setFocus(tappedFocus(layout, shown, p.userId)) : undefined}
     />
@@ -219,7 +221,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     return (
       <section className="call-view is-mini" data-state={room.state} aria-label={t('calls.inCall')}>
         <div className="call-mini-stage">
-          {mini && (layout.screen ? <ScreenTile person={layout.screen} /> : tile(mini))}
+          {mini && (layout.screen ? <ScreenTile person={layout.screen} /> : tile(mini, false, true))}
         </div>
         <div className="call-mini-bar">
           <span className="call-mini-status">{status}</span>
@@ -277,7 +279,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
             <div className="call-strip-row">{shown.grid.map((p) => tile(p))}</div>
           </>
         )}
-        {shown.main && <div className="call-main">{tile(shown.main, true)}</div>}
+        {shown.main && <div className="call-main">{tile(shown.main, true, true)}</div>}
         {shown.pip && <div className="call-pip">{tile(shown.pip, true)}</div>}
         {!shown.screen && shown.grid.map((p) => tile(p, true))}
       </div>
@@ -495,12 +497,14 @@ function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean
   )
 }
 
-function PersonTile({ person: p, showVideo, photo, dept, enlarged = false, onSelect }: {
+function PersonTile({ person: p, showVideo, photo, dept, big = false, enlarged = false, onSelect }: {
   person: CallParticipant
   showVideo: boolean
   photo?: string | null
   /** 名字后面的部门（草图：「陈予 产品」） */
   dept?: string
+  /** 大画面（一对一的对方、放大的人、缩小后的小窗）：画面方向和框不一样时完整显示，不裁 */
+  big?: boolean
   /** 是点了以后放大的那个：再点一下回到原来的排法 */
   enlarged?: boolean
   /** 点画面放大（或者换回来） */
@@ -527,7 +531,7 @@ function PersonTile({ person: p, showVideo, photo, dept, enlarged = false, onSel
   return (
     <div className={classes} data-user={p.userId} {...clickable}>
       {showVideo && p.videoTrack ? (
-        <TrackVideo track={p.videoTrack} mirror={p.isLocal} />
+        <TrackVideo track={p.videoTrack} mirror={p.isLocal} fit={big ? 'auto' : 'cover'} />
       ) : (
         <span className="call-tile-avatar">
           <Avatar name={p.name} seed={p.userId} size={72} src={photo} />
@@ -551,7 +555,7 @@ function ScreenTile({ person: p }: { person: CallParticipant }) {
   const label = t('calls.screenOf', { name: p.isLocal ? t('calls.you') : p.name })
   return (
     <div className="call-tile call-screen" data-screen={p.userId}>
-      {p.screenTrack && <TrackVideo track={p.screenTrack} contain />}
+      {p.screenTrack && <TrackVideo track={p.screenTrack} fit="contain" />}
       <span className="call-tile-name name-clip" title={label}>
         {label}
       </span>
@@ -559,9 +563,13 @@ function ScreenTile({ person: p }: { person: CallParticipant }) {
   )
 }
 
-/** 把画面接到 <video> 上；画面换了或者卸载时取下来 */
-function TrackVideo({ track, mirror = false, contain = false }: { track: MediaTrackHandle; mirror?: boolean; contain?: boolean }) {
+/**
+ * 把画面接到 <video> 上；画面换了或者卸载时取下来。fit：cover 铺满（裁掉多的），contain 完整显示，
+ * auto 按画面和框的方向自己选（见 wholeFrame；对方转手机、拉窗口时跟着变）
+ */
+function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: MediaTrackHandle; mirror?: boolean; fit?: 'cover' | 'contain' | 'auto' }) {
   const ref = useRef<HTMLVideoElement>(null)
+  const [whole, setWhole] = useState(false)
   useEffect(() => {
     const element = ref.current
     if (!element) return
@@ -570,6 +578,22 @@ function TrackVideo({ track, mirror = false, contain = false }: { track: MediaTr
       track.detach(element)
     }
   }, [track])
+  useEffect(() => {
+    const element = ref.current
+    if (!element || fit !== 'auto') return
+    const check = () => setWhole(wholeFrame(element.videoWidth, element.videoHeight, element.clientWidth, element.clientHeight))
+    check()
+    element.addEventListener('resize', check)
+    element.addEventListener('loadedmetadata', check)
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(check)
+    observer?.observe(element)
+    return () => {
+      element.removeEventListener('resize', check)
+      element.removeEventListener('loadedmetadata', check)
+      observer?.disconnect()
+    }
+  }, [fit, track])
+  const contain = fit === 'contain' || (fit === 'auto' && whole)
   const classes = ['call-video', mirror && 'is-mirrored', contain && 'is-contain'].filter(Boolean).join(' ')
   // 声音另外放（useLiveKitRoom 里的 <audio>），这里静音
   return <video ref={ref} className={classes} autoPlay playsInline muted />

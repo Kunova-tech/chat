@@ -149,6 +149,27 @@ describe('CallView', () => {
     expect(container.querySelectorAll('.call-grid > [data-user]').length).toBe(2)
   })
 
+  it('the big picture shows the whole frame when a phone held upright is in a wide box; the small one still fills', () => {
+    room.value = fakeRoom([person('me', { isLocal: true, videoTrack: track() }), person('u2', { videoTrack: track() })])
+    const { container } = render(<CallView />)
+    const size = (el: Element, video: [number, number], box: [number, number]) => {
+      Object.defineProperty(el, 'videoWidth', { value: video[0], configurable: true })
+      Object.defineProperty(el, 'videoHeight', { value: video[1], configurable: true })
+      Object.defineProperty(el, 'clientWidth', { value: box[0], configurable: true })
+      Object.defineProperty(el, 'clientHeight', { value: box[1], configurable: true })
+      fireEvent(el, new Event('resize'))
+    }
+    const big = container.querySelector('.call-main video')!
+    const small = container.querySelector('.call-pip video')!
+    size(big, [720, 1280], [1960, 970])
+    size(small, [720, 1280], [280, 370])
+    expect(big).toHaveClass('is-contain')
+    expect(small).not.toHaveClass('is-contain')
+    // 对方把手机横过来：又铺满
+    size(big, [1280, 720], [1960, 970])
+    expect(big).not.toHaveClass('is-contain')
+  })
+
   it('a shared screen: the tiles are not clickable', () => {
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2'), person('u3', { screenTrack: track() })])
     render(<CallView />)

@@ -875,3 +875,8 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
 .call-tile.is-clickable:focus-visible {
   outline-color: #8a69e8;
 }
+
+/* 竖着拍的画面放进横的大框（或者反过来）时完整显示：两边空出来的地方用格子的底色，不是一大片黑 */
+.call-tile .call-video.is-contain {
+  background: transparent;
+}
