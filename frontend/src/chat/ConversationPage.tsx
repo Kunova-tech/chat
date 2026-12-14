@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
+import { topicBackOf } from './topicBack'
 import { useMe } from '../api/account'
 import { groupRoles, nextOwnerOf, useChats } from '../api/chats'
 import {
@@ -138,8 +139,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const [editTopic, setEditTopic] = useState(false)
   // 从动态点开的（地址以 /activity 开头）：返回回到动态
   const fromActivity = useMatch('/activity/*') !== null
-  // 话题返回所属频道
-  const channelPath = c.parentId ? `/t/${c.teamId}/c/${c.parentId}` : null
+  // 话题返回点开它的那一页（比如手机「团队」页），没记下就回所属频道
+  const location = useLocation()
+  const channelPath = c.parentId ? (topicBackOf(location.state) ?? `/t/${c.teamId}/c/${c.parentId}`) : null
   const home = fromActivity
     ? '/activity'
     : channelPath
@@ -180,7 +182,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       if (next === 'messages') copy.delete('tab')
       else copy.set('tab', next)
       return copy
-    })
+    }, { state: location.state })
   // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算）
   const presence = usePresence().data
   const onlineCount = c.memberIds.filter((id) => statusOf(presence, id) === 'online').length
@@ -246,7 +248,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       )}
       <header className="convo-head">
         {/* 手机上开着「媒体、文件和链接」时，返回回到这个会话的消息 */}
-        <Link to={mobile && showPanel ? realPath : home} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
+        <Link to={mobile && showPanel ? realPath : home} state={mobile && showPanel ? location.state : undefined} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
         {/* 头像只是给鼠标多一个点的地方，键盘和读屏用旁边标题上的按钮 */}

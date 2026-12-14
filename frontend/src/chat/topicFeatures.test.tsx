@@ -162,4 +162,21 @@ describe('media, files and links on the phone', () => {
     const back = document.querySelector('.convo-back')!
     expect(back).toHaveAttribute('href', '/t/t1/c/tp1')
   })
+
+  it('a topic opened from the Teams page goes back to the Teams page, not its channel', async () => {
+    open('/teams?open=t1')
+    fireEvent.click(await screen.findByRole('link', { name: /需求/ }))
+    expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams?open=t1')
+    // 打开「媒体、文件和链接」再回来，返回还是回「团队」页
+    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    fireEvent.click(await screen.findByRole('button', { name: '媒体、文件和链接' }))
+    fireEvent.click(await screen.findByRole('link', { name: '返回' }))
+    await screen.findByRole('button', { name: '更多操作' })
+    expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams?open=t1')
+  })
+
+  it('a topic opened straight from its address goes back to its channel', async () => {
+    open('/t/t1/c/tp1')
+    expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/t/t1/c/c1')
+  })
 })
