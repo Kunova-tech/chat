@@ -2985,27 +2985,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   transition: width 0.2s;
 }
 
-.composer-photo-progress.is-compressing > span {
-  background: repeating-linear-gradient(-45deg, var(--violet) 0 4px, rgb(255 255 255 / 0.5) 4px 7px);
-}
 
-/* 视频还在本机压缩：方块左上角写「压缩中」 */
-.composer-photo-phase {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  max-width: calc(100% - 8px);
-  padding: 0 3px;
-  border-radius: 4px;
-  background: rgb(0 0 0 / 0.55);
-  color: #fff;
-  font-size: 9px;
-  line-height: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
 
 /* 手机上删除自己的消息有三个按钮，一行放不下（「取消」被挤出弹窗）：竖着排、占满宽，撤回在最上面、取消在最下面 */
 @media (max-width: 760px) {

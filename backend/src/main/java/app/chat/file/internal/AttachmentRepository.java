@@ -107,33 +107,33 @@ class AttachmentRepository {
 
     /** 删掉记录，返回要从硬盘上删的 key（原文件和缩略图） */
     List<String> deleteForMessage(UUID messageId) {
-        return keys(jdbc.sql("DELETE FROM attachments WHERE message_id = :m RETURNING object_key, thumb_key")
+        return keys(jdbc.sql("DELETE FROM attachments WHERE message_id = :m RETURNING object_key, thumb_key, play_key")
             .param("m", messageId));
     }
 
     List<String> deleteUnclaimedBefore(Instant cutoff) {
         return keys(jdbc.sql("""
                 DELETE FROM attachments WHERE message_id IS NULL AND created_at < :cutoff
-                RETURNING object_key, thumb_key
+                RETURNING object_key, thumb_key, play_key
                 """)
             .param("cutoff", OffsetDateTime.ofInstant(cutoff, java.time.ZoneOffset.UTC)));
     }
 
     /** 团队删除前：这个团队所有附件的 key（记录会跟着团队级联删掉） */
     List<String> keysForTeam(UUID teamId) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key FROM attachments WHERE team_id = :team")
+        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key FROM attachments WHERE team_id = :team")
             .param("team", teamId));
     }
 
     /** 删公司前：这些人上传的所有附件的 key（记录会跟着账号级联删掉） */
     List<String> keysForUploaders(java.util.Collection<UUID> uploaderIds) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key FROM attachments WHERE uploader_id = ANY(:users)")
+        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key FROM attachments WHERE uploader_id = ANY(:users)")
             .param("users", uploaderIds.toArray(UUID[]::new)));
     }
 
     /** 频道删除前：这个频道所有附件的 key（记录会跟着频道级联删掉） */
     List<String> keysForConversation(UUID conversationId) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key FROM attachments WHERE conversation_id = :c")
+        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key FROM attachments WHERE conversation_id = :c")
             .param("c", conversationId));
     }
 
@@ -141,11 +141,75 @@ class AttachmentRepository {
         var keys = new ArrayList<String>();
         statement.query(rs -> {
             keys.add(rs.getString(1));
-            if (rs.getString(2) != null) {
-                keys.add(rs.getString(2));
+            for (int column = 2; column <= 3; column++) {
+                if (rs.getString(column) != null) {
+                    keys.add(rs.getString(column));
+                }
             }
         });
         return keys;
+    }
+
+    // ---- 视频的播放版（VideoPlays）----
+
+    /** 一个附件的播放版：转好了 key、size 有值；state 见 V57（不是视频是 null） */
+    record Play(String key, Long size, String state) {
+
+        static final Play NONE = new Play(null, null, null);
+
+        boolean ready() {
+            return "done".equals(state) && key != null;
+        }
+    }
+
+    /** 排着队等转的一个视频：原文件的 key 和大小 */
+    record PendingPlay(UUID id, String objectKey, long size) {
+    }
+
+    Play play(UUID id) {
+        return jdbc.sql("SELECT play_key, play_size, play_state FROM attachments WHERE id = :id")
+            .param("id", id)
+            .query((rs, i) -> new Play(rs.getString(1), (Long) rs.getObject(2), rs.getString(3)))
+            .optional().orElse(Play.NONE);
+    }
+
+    /** 排进转码的队 */
+    void queuePlay(UUID id) {
+        jdbc.sql("UPDATE attachments SET play_state = 'pending' WHERE id = :id").param("id", id).update();
+    }
+
+    /** 下一个要转的（先上传的先转） */
+    Optional<PendingPlay> nextPendingPlay() {
+        return jdbc.sql("""
+                SELECT id, object_key, size_bytes FROM attachments
+                WHERE play_state = 'pending' ORDER BY created_at LIMIT 1
+                """)
+            .query((rs, i) -> new PendingPlay(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)))
+            .optional();
+    }
+
+    /** 转好了：记下播放版。附件在转的时候被删了（或者不在排队了）返回 false，调用方删掉播放版的文件 */
+    boolean finishPlay(UUID id, String key, long size) {
+        return jdbc.sql("""
+                UPDATE attachments SET play_key = :key, play_size = :size, play_state = 'done'
+                WHERE id = :id AND play_state = 'pending'
+                """)
+            .param("id", id).param("key", key).param("size", size)
+            .update() == 1;
+    }
+
+    /** 不用转（skipped）或者转不出来（failed） */
+    void endPlay(UUID id, String state) {
+        jdbc.sql("UPDATE attachments SET play_state = :state WHERE id = :id AND play_state = 'pending'")
+            .param("id", id).param("state", state)
+            .update();
+    }
+
+    /** 转发、复制出来的附件：播放版跟着原来的（转好的已经复制了一份文件，key 是新的） */
+    void setPlay(UUID id, Play play) {
+        jdbc.sql("UPDATE attachments SET play_key = :key, play_size = :size, play_state = :state WHERE id = :id")
+            .param("id", id).param("key", play.key()).param("size", play.size()).param("state", play.state())
+            .update();
     }
 
     /** 会话里发过的一个文件，带上是哪条消息、谁发的 */

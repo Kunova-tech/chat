@@ -37,8 +37,8 @@ export interface NativeInfo {
    */
   quietSounds?: boolean
   /**
-   * 外壳传的大视频先在手机上压成 720p 的 MP4（compressVideo，0.7.0 起，规矩和 chat/videoCompress.ts 一样）。
-   * 没有这一项时外壳那边的视频照原文件传
+   * 外壳能在手机上把大视频压成 720p 的 MP4（compressVideo，0.7.0 起）。网页现在不用它了：视频传原片，服务器转播放版（后端 VideoPlays）。
+   * 外壳那边的代码还在，以后出新安装包时可以去掉
    */
   nativeCompress?: boolean
   /**

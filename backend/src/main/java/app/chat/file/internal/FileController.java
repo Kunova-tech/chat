@@ -81,26 +81,51 @@ class FileController {
         return serve(attachments.download(attachmentId, user.id(), true), false);
     }
 
+    /**
+     * 在页面里播放的视频：服务器转好了播放版（720p 的 MP4，VideoPlays）就给它，还没转好、不用转的给原片。
+     * 下载还是走上面的 /api/files/{id}（原片）。还没转好时不让浏览器缓存，转好以后再打开就是播放版
+     */
+    @GetMapping("/api/files/{attachmentId}/play")
+    ResponseEntity<Resource> play(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId)
+        throws IOException {
+        var play = attachments.play(attachmentId, user.id());
+        var row = play.row();
+        boolean inline = row.image() || row.video();
+        var builder = headers(row, inline ? play.mimeType() : null, play.settled()
+            ? CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable()
+            : CacheControl.noCache().cachePrivate());
+        return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes")
+            .body(new StoredFile(attachments, play.key(), play.size()));
+    }
+
     private ResponseEntity<Resource> serve(AttachmentService.Download file, boolean forceDownload)
         throws IOException {
         var row = file.row();
         boolean inline = (row.image() || row.video()) && !forceDownload;
-        var type = inline ? MediaType.parseMediaType(file.mimeType()) : MediaType.APPLICATION_OCTET_STREAM;
-        var disposition = ContentDisposition.builder(inline ? "inline" : "attachment")
-            .filename(row.fileName(), StandardCharsets.UTF_8).build();
-        var builder = ResponseEntity.ok()
-            .contentType(type)
-            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-            .header("X-Content-Type-Options", "nosniff")
-            .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
-            // 同一个 id 的内容永远不变，浏览器可以一直缓存（只缓存在自己的设备上）
-            .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable());
+        // 同一个 id 的内容永远不变，浏览器可以一直缓存（只缓存在自己的设备上）
+        var builder = headers(row, inline ? file.mimeType() : null,
+            CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable());
         if (file.key().equals(row.objectKey())) {
             // 原文件知道大小：交给 Spring 处理 Range（206，只回要的那一段），长度也由它写
             return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes")
                 .body(new StoredFile(attachments, file.key(), row.size()));
         }
         return builder.body(new InputStreamResource(attachments.open(file.key())));
+    }
+
+    /** inlineType 为 null 时当附件下载（application/octet-stream） */
+    private static ResponseEntity.BodyBuilder headers(AttachmentRepository.AttachmentRow row, String inlineType,
+                                                      CacheControl cache) {
+        boolean inline = inlineType != null;
+        var type = inline ? MediaType.parseMediaType(inlineType) : MediaType.APPLICATION_OCTET_STREAM;
+        var disposition = ContentDisposition.builder(inline ? "inline" : "attachment")
+            .filename(row.fileName(), StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok()
+            .contentType(type)
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
+            .cacheControl(cache);
     }
 
     /** 存储里的一个文件，每次读都重新打开（Range 请求要从头跳到要的位置） */

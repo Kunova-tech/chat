@@ -3,7 +3,6 @@ import { ApiError } from '../api/client'
 import { MAX_FILE_BYTES, MAX_FILES, uploadFile } from '../api/files'
 import type { Attachment, Message } from '../api/types'
 import { uuid } from '../lib/uuid'
-import { compressInShell, discardCompressed, shellCanCompress, shellWorthTrying } from '../native/shellCompress'
 import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
 import {
   clearAll, clearQueuedSends, loadFor, loadQueuedSends, saveConversation, saveQueuedSends, type StoredDraft, type StoredQueuedSend,
@@ -11,7 +10,6 @@ import {
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { dropAllPreviews, holdPreviews } from './localPreviews'
 import { send } from './sync'
-import { compressVideo, worthTrying } from './videoCompress'
 
 /**
  * 输入框里还没发出去的附件。选好文件马上开始上传，发送时只带上传好的 id。
@@ -28,13 +26,8 @@ export interface AttachmentDraft {
   /** 图片、视频在本地先有一个预览（blob: 地址），不用等上传完：图片直接显示，视频拿第一帧当封面、点开能先看一遍 */
   previewUrl: string | null
   status: 'uploading' | 'done' | 'failed'
-  /** 上传进度（0–1） */
+  /** 上传进度（0–1）。视频传原片，服务器再转一份小的用来播放（后端 VideoPlays） */
   progress: number
-  /**
-   * 大视频上传前先在本机压缩（videoCompress.ts）：压缩进度（0–1），这时 status 还是 'uploading'、还没开始传。
-   * 压完（或者不压）就没有了；压过的 name、size、type 换成压好的 MP4
-   */
-  compressing?: number
   attachment?: Attachment
   errorCode?: string
 }
@@ -106,17 +99,10 @@ const files = new Map<string, File | ShellFile>()
 const uploads = new Map<string, AbortController>()
 /** 什么时候传好的：刷新后恢复时，太久以前传的服务器可能已经删了，要重传 */
 const uploadedAt = new Map<string, number>()
-/**
- * 视频已经压过（或者试过、不压）的草稿：files 里是压好的文件（或原文件），重试上传、刷新后恢复都不再压一遍。
- * 刷新后恢复的存的就是压好的文件（更小，存进本机也快），见 persist
- */
-const prepared = new Set<string>()
-/** 草稿的文件不要了（移除、发出去、删除）：外壳压好的视频让外壳删掉缓存里那份 */
+/** 草稿的文件不要了（移除、发出去、删除） */
 function forget(key: string) {
-  discardCompressed(files.get(key))
   files.delete(key)
   uploadedAt.delete(key)
-  prepared.delete(key)
 }
 /** 图片和视频要本地预览地址；安卓外壳那边的文件（ShellFile）网页里拿不到内容，没有 */
 const localPreview = (file: File | ShellFile) =>
@@ -149,7 +135,6 @@ function persist(conversationId: string) {
         attachment: d.status === 'done' ? d.attachment : undefined,
         uploadedAt: d.status === 'done' ? uploadedAt.get(d.key) : undefined,
         ...(queueId ? { queueId } : {}),
-        ...(prepared.has(d.key) ? { prepared: true } : {}),
       }
     })
     .filter((d): d is StoredDraft => d !== null)
@@ -199,7 +184,6 @@ export function restoreAttachmentDrafts(userId: string): Promise<void> {
         .map((d): [AttachmentDraft, string | undefined] => {
           const file = d.file instanceof File ? d.file : new File([d.file], d.name, { type: d.type })
           files.set(d.key, file)
-          if (d.prepared) prepared.add(d.key)
           const ok = d.attachment !== undefined && (d.uploadedAt ?? 0) > fresh
           if (ok) uploadedAt.set(d.key, d.uploadedAt!)
           const draft: AttachmentDraft = {
@@ -250,10 +234,8 @@ function dropAll() {
   for (const list of [...Object.values(byConversation), ...Object.values(queued).flat().map((q) => q.drafts)]) {
     for (const d of list) if (d.previewUrl) URL.revokeObjectURL(d.previewUrl)
   }
-  for (const file of files.values()) discardCompressed(file)
   files.clear()
   uploadedAt.clear()
-  prepared.clear()
   dropAllPreviews()
   useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
 }
@@ -294,63 +276,16 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
 }
 
 /**
- * 开始传一个草稿。大视频先压缩（草稿上是「压缩中」），压好了传压好的，压不了、不划算传原文件：
- * 网页里的文件由网页压（videoCompress.ts），安卓外壳那边的大视频由外壳压（native/shellCompress.ts，旧外壳不压）。
- * 停掉（移除草稿、编辑换了文件、退出登录）用同一个 controller：压缩中也会马上停
+ * 开始传一个草稿。什么文件都照原样传：视频也传原片（下载拿到的就是它），服务器在后台转一份 720p 的用来播放（后端 VideoPlays）。
+ * 停掉（移除草稿、编辑换了文件、退出登录）用 controller
  */
 function start(conversationId: string, key: string) {
   const file = files.get(key)
   if (!file) return
   const controller = new AbortController()
   uploads.set(key, controller)
-  const { update } = useAttachmentDrafts.getState()
-  update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined, compressing: undefined })
-  if (prepared.has(key)) {
-    upload(conversationId, key, file, controller)
-  } else if (worthTrying(file)) {
-    shrink(conversationId, key, file, controller, (options) => compressVideo(file, options))
-  } else if (isShellFile(file) && shellWorthTrying(file)) {
-    // 先问外壳能不能压（旧外壳不能），能才显示「压缩中」
-    void shellCanCompress().then((can) => {
-      if (stale(key, file, controller)) return
-      if (can) shrink(conversationId, key, file, controller, (options) => compressInShell(file, options))
-      else upload(conversationId, key, file, controller)
-    })
-  } else {
-    upload(conversationId, key, file, controller)
-  }
-}
-
-/** 等的时候草稿没了（移除、发出去、退出登录）或者换了文件：不传了。是的话顺手把 uploads 里这一项清掉 */
-function stale(key: string, file: File | ShellFile, controller: AbortController) {
-  if (!controller.signal.aborted && uploads.get(key) === controller && files.get(key) === file) return false
-  if (uploads.get(key) === controller) uploads.delete(key)
-  return true
-}
-
-type Compress<T> = (options: { signal: AbortSignal; onProgress: (fraction: number) => void }) => Promise<T | null>
-
-/** 先压再传：压缩中显示进度，压好了换成压好的文件（名字、大小、类型跟着换），之后重试上传不再压 */
-function shrink<T extends File | ShellFile>(conversationId: string, key: string, file: T, controller: AbortController, compress: Compress<T>) {
-  const { update } = useAttachmentDrafts.getState()
-  update(conversationId, key, { compressing: 0 })
-  void compress({ signal: controller.signal, onProgress: (compressing) => update(conversationId, key, { compressing }) })
-    .then((smaller) => {
-      if (stale(key, file, controller)) {
-        discardCompressed(smaller)
-        return
-      }
-      prepared.add(key)
-      if (smaller) {
-        files.set(key, smaller)
-        update(conversationId, key, { compressing: undefined, name: smaller.name, size: smaller.size, type: smaller.type })
-        // 存到本机的换成压好的：刷新后不用再压，也更小（外壳那边的文件不存，刷新后就没了，和以前一样）
-        persist(conversationId)
-      } else {
-        update(conversationId, key, { compressing: undefined })
-      }
-      upload(conversationId, key, smaller ?? file, controller)
-    })
+  useAttachmentDrafts.getState().update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined })
+  upload(conversationId, key, file, controller)
 }
 
 function upload(conversationId: string, key: string, file: File | ShellFile, controller: AbortController) {
@@ -399,7 +334,6 @@ export function replaceDraftFile(conversationId: string, key: string, file: File
   uploads.get(key)?.abort()
   uploads.delete(key)
   if (old.previewUrl) URL.revokeObjectURL(old.previewUrl)
-  discardCompressed(files.get(key))
   files.set(key, file)
   useAttachmentDrafts.getState().update(conversationId, key, {
     name: file.name || old.name,
@@ -409,7 +343,6 @@ export function replaceDraftFile(conversationId: string, key: string, file: File
     attachment: undefined,
   })
   uploadedAt.delete(key)
-  prepared.delete(key)
   persist(conversationId)
   start(conversationId, key)
   return null

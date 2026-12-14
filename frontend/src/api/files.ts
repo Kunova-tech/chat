@@ -16,6 +16,8 @@ export const MAX_FILES = 10
 
 export const fileUrl = (id: string, download = false) => `/api/files/${id}${download ? '?download=true' : ''}`
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
+/** 在页面里播放的视频：服务器转好了是 720p 的播放版，没转好、不用转的是原片（下载还是 fileUrl，原片） */
+export const playUrl = (id: string) => `/api/files/${id}/play`
 
 /** 语音消息上传时多带的：时长（毫秒）和波形（每格一个 0–9 的数字） */
 export interface VoiceMeta {
