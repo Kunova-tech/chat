@@ -103,6 +103,24 @@ class RecentOrderTests extends IntegrationTest {
     }
 
     @Test
+    void aNewMessageClearsTheChatsPositionForEveryoneSoItJumpsToTheTop() {
+        var me = employee("排过的人");
+        var other = employee("发消息的人");
+        var a = chatWith(me, other);
+        var b = chatWith(me, employee("乙"));
+        me.put("/api/chats/recent-order", Map.of("ids", List.of(b, a)));
+        other.put("/api/chats/recent-order", Map.of("ids", List.of(a)));
+
+        var sent = other.post("/api/conversations/" + a + "/messages",
+            Map.of("clientMsgId", UUID.randomUUID().toString(), "body", "在吗"));
+        assertThat(sent.status()).isIn(200, 201);
+        assertThat(position(me, a)).isNull();
+        assertThat(position(other, a)).isNull();
+        // 没来消息的照样留在拖过的位置
+        assertThat(position(me, b)).isEqualTo(1.0);
+    }
+
+    @Test
     void someoneElsesChatIsNotFoundAndChannelsAndRepeatsAreRejected() {
         var me = employee("我");
         var mine = chatWith(me, employee("甲"));
