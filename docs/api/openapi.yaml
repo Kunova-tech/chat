@@ -5113,7 +5113,7 @@ components:
 
     NotificationSettings:
       type: object
-      description: 免打扰。「每天的时段」和「哪几天全天」是两个互不相干的开关，任一个命中就不推送。
+      description: 通知设置（跟着账号走）。免打扰：「每天的时段」和「哪几天全天」是两个互不相干的开关，任一个命中就不推送；声音：消息提示音和来电铃声。
       required: [quietEnabled, quietFrom, quietTo, quietDaysEnabled, quietDays, timeZone]
       properties:
         quietEnabled: { type: boolean, description: 每天 quietFrom 到 quietTo 免打扰 }
@@ -5127,3 +5127,11 @@ components:
           example: [6, 7]
           description: 1 = 周一……7 = 周日，返回时从小到大排。默认 [6, 7]
         timeZone: { type: string, maxLength: 64, example: Asia/Shanghai, description: IANA 时区，免打扰按它算 }
+        messageSound:
+          type: string
+          enum: [chime, drop, tap, off]
+          description: 消息提示音，off 是不响（默认 chime）。保存时不带就不改；返回时一定有
+        callSound:
+          type: string
+          enum: [classic, soft, bright, off]
+          description: 来电铃声，off 是不响、来电窗口照样弹（默认 classic）。保存时不带就不改；返回时一定有

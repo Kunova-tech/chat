@@ -860,3 +860,9 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
   outline: 3px solid var(--violet);
   outline-offset: 3px;
 }
+
+/* 浏览器拦住了铃声时的一行提示 */
+.incoming-call-note {
+  font-size: var(--text-xs);
+  color: var(--warn);
+}

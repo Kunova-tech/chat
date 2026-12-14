@@ -8,6 +8,8 @@ export interface IncomingCallInfo {
   conversationId: string
   kind: 'voice' | 'video'
   callerId: string
+  /** 我在免打扰（或专注时间）里：窗口照样弹，不响铃 */
+  quiet?: boolean
 }
 
 /**

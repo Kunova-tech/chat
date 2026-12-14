@@ -162,6 +162,35 @@ class NotificationRepository {
         return result;
     }
 
+    Sounds sounds(UUID userId) {
+        return sounds(List.of(userId)).getOrDefault(userId, Sounds.DEFAULT);
+    }
+
+    /** 没保存过设置的用户不在结果里，调用方用 {@link Sounds#DEFAULT} */
+    Map<UUID, Sounds> sounds(Collection<UUID> userIds) {
+        var result = new HashMap<UUID, Sounds>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("SELECT user_id, message_sound, call_sound FROM notification_settings WHERE user_id IN (:users)")
+            .param("users", userIds)
+            .query(rs -> {
+                result.put(rs.getObject("user_id", UUID.class),
+                    new Sounds(rs.getString("message_sound"), rs.getString("call_sound")));
+            });
+        return result;
+    }
+
+    void saveSounds(UUID userId, Sounds sounds) {
+        jdbc.sql("""
+                INSERT INTO notification_settings (user_id, message_sound, call_sound) VALUES (:user, :message, :call)
+                ON CONFLICT (user_id) DO UPDATE
+                SET message_sound = EXCLUDED.message_sound, call_sound = EXCLUDED.call_sound, updated_at = now()
+                """)
+            .param("user", userId).param("message", sounds.message()).param("call", sounds.call())
+            .update();
+    }
+
     void updateTimeZone(UUID userId, String zone) {
         jdbc.sql("UPDATE notification_settings SET time_zone = :zone, updated_at = now() WHERE user_id = :user")
             .param("user", userId).param("zone", zone)

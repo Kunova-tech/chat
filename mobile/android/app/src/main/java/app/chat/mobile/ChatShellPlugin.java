@@ -108,6 +108,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCall", true);
         // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
         result.put("nativeUpload", true);
+        // 关了提示音、免打扰里的来电用不响的渠道；openNotificationSettings（0.8.0 起）
+        result.put("quietSounds", true);
         // 外壳传的大视频先在手机上压成 720p（compress/VideoCompressor，0.7.0 起）：compressVideo
         result.put("nativeCompress", true);
         call.resolve(result);
@@ -253,6 +255,25 @@ public class ChatShellPlugin extends Plugin {
     @PluginMethod
     public void openAppSettings(PluginCall call) {
         openSettingsPage();
+        call.resolve();
+    }
+
+    /** 打开系统里这个 App 的通知设置：换铃声、调震动（通知声音由系统的渠道决定，App 改不了） */
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+        } catch (RuntimeException e) {
+            openSettingsPage();
+        }
         call.resolve();
     }
 

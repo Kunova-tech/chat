@@ -34,7 +34,7 @@ contextBridge.exposeInMainWorld('chatDesktop', {
     ipcRenderer.send('unread:set', { count: n, badge: n > 0 ? drawBadge(n) : null })
   },
   /** icon 是发消息人的头像照片（data:image/jpeg），主进程会再检查一遍，不合格就用应用图标 */
-  notify: (notice: { title: string; body: string; url?: string; mention?: boolean; icon?: string; key?: string }) =>
+  notify: (notice: { title: string; body: string; url?: string; mention?: boolean; icon?: string; key?: string; silent?: boolean }) =>
     ipcRenderer.send('notify', {
       title: notice.title,
       body: notice.body,
@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('chatDesktop', {
       mention: notice.mention === true,
       icon: typeof notice.icon === 'string' ? notice.icon : undefined,
       key: typeof notice.key === 'string' ? notice.key : undefined,
+      silent: notice.silent === true,
     }),
   /** 点了系统通知：外壳让网页跳到对应的会话。返回取消监听的函数 */
   onNavigate: (callback: (url: string) => void) => {
@@ -65,6 +66,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   openNotificationSettings: () => ipcRenderer.send('notify:settings'),
   /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
   titleBarClear: true,
+  /** 0.3.0 起（true）：系统通知可以不出声（notify 带 silent），网页自己放选好的提示音；来电通知也不出声，铃声由网页放 */
+  pageSounds: true,
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
   setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
   /** 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台 */

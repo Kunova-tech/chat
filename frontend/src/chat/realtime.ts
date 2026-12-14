@@ -37,6 +37,8 @@ import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { catchUpNotices, noteNotice } from '../desktop/missedNotices'
 import { iconFor } from '../desktop/notifyIcon'
+import { isNativeApp } from '../native/bridge'
+import { playMessageSound } from '../notifications/messageSound'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { withChangedMessage, withNewMessage } from './lastMessage'
@@ -298,7 +300,8 @@ function showDesktopNotice(conversationId: string | null, notice: NotificationNo
     // 等头像的这一会儿里会话被读过了（比如在手机上），或者又来了一条更新的：这条不弹，不然它会一直留在通知中心里
     if (pendingNotices.get(key) !== ticket) return
     pendingNotices.delete(key)
-    bridge.notify({ title, body, url, mention, icon, key })
+    // 0.3.0 起的外壳：Windows 不响，提示音由网页放（或者关了）
+    bridge.notify({ title, body, url, mention, icon, key, silent: bridge.pageSounds === true })
   })
 }
 
@@ -523,6 +526,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'notification':
       // 记下号：断线后从这之后补弹（missedNotices.ts）
       noteNotice(event.data.noticeId)
+      // 提示音：各种设备上谁来响见 notifications/messageSound.ts（补弹的旧通知不响）
+      void playMessageSound(event.data, {
+        watching: document.hasFocus() && document.visibilityState === 'visible',
+        native: isNativeApp,
+        desktop,
+      })
       showDesktopNotice(event.conversationId, event.data)
       return
     // 通话事件不占会话的号，不补拉：断线漏了的由重连时的 resync 收拾（见上面）；来电和停响交给 callStore。

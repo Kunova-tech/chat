@@ -37,6 +37,9 @@ class NotificationController {
 
     private static final String TIME = "^([01][0-9]|2[0-3]):[0-5][0-9]$";
     private static final int TESTS_PER_HOUR = 10;
+    // 和 Sounds 里的名单一样（注解里只能写常量）
+    private static final String MESSAGE_SOUNDS = "^(off|chime|drop|tap)$";
+    private static final String CALL_SOUNDS = "^(off|classic|soft|bright)$";
 
     /** 和浏览器 PushSubscription.toJSON() 的格式一样，前端直接把它发过来 */
     record SubscribeRequest(@NotBlank @Size(max = 1000) String endpoint, @NotNull @Valid Keys keys) {
@@ -59,15 +62,21 @@ class NotificationController {
     record RemoveDeviceRequest(@NotBlank @Size(max = 4096) String token) {
     }
 
-    /** quietEnabled：每天的时段开没开；quietDaysEnabled + quietDays：哪几天全天（1 = 周一……7 = 周日）。两个开关互不影响 */
+    /**
+     * quietEnabled：每天的时段开没开；quietDaysEnabled + quietDays：哪几天全天（1 = 周一……7 = 周日）。两个开关互不影响。
+     * messageSound、callSound：消息提示音、来电铃声（off 是不响），保存时不带就不改（旧页面只发免打扰）
+     */
     record Settings(boolean quietEnabled, @NotNull @Pattern(regexp = TIME) String quietFrom,
                     @NotNull @Pattern(regexp = TIME) String quietTo, boolean quietDaysEnabled,
                     @NotNull @Size(max = 7) List<@NotNull @Min(1) @Max(7) Integer> quietDays,
-                    @NotBlank @Size(max = 64) String timeZone) {
+                    @NotBlank @Size(max = 64) String timeZone,
+                    @Pattern(regexp = MESSAGE_SOUNDS) String messageSound,
+                    @Pattern(regexp = CALL_SOUNDS) String callSound) {
 
-        static Settings of(QuietHours quiet) {
+        static Settings of(QuietHours quiet, Sounds sounds) {
             return new Settings(quiet.daily(), quiet.from().toString(), quiet.to().toString(), quiet.daysEnabled(),
-                quiet.days().stream().map(DayOfWeek::getValue).sorted().toList(), quiet.timeZone());
+                quiet.days().stream().map(DayOfWeek::getValue).sorted().toList(), quiet.timeZone(),
+                sounds.message(), sounds.call());
         }
     }
 
@@ -167,7 +176,7 @@ class NotificationController {
 
     @GetMapping("/api/notifications/settings")
     Settings settings(@AuthenticationPrincipal CurrentUser user) {
-        return Settings.of(repository.quietHours(user.id()));
+        return Settings.of(repository.quietHours(user.id()), repository.sounds(user.id()));
     }
 
     @PutMapping("/api/notifications/settings")
@@ -181,7 +190,13 @@ class NotificationController {
         var quiet = new QuietHours(request.quietEnabled(), LocalTime.parse(request.quietFrom()),
             LocalTime.parse(request.quietTo()), request.quietDaysEnabled(), days, request.timeZone());
         repository.saveQuietHours(user.id(), quiet);
-        return Settings.of(quiet);
+        var sounds = repository.sounds(user.id());
+        if (request.messageSound() != null || request.callSound() != null) {
+            sounds = new Sounds(request.messageSound() == null ? sounds.message() : request.messageSound(),
+                request.callSound() == null ? sounds.call() : request.callSound());
+            repository.saveSounds(user.id(), sounds);
+        }
+        return Settings.of(quiet, sounds);
     }
 
     /**

@@ -1,12 +1,70 @@
 {
   "name": "chat-desktop",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Chat Windows 桌面版：Electron 外壳，加载线上网页版",
   "author": "Chat",
   "main": "dist/main.js",
+  "scripts": {
+    "postinstall": "install-electron --no",
+    "build": "tsc -p . && node scripts/build-windows.cjs",
+    "dev": "npm run build && electron .",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
+    "dist": "npm ls --omit=dev --all --silent && npm run build && electron-builder --win --publish never",
+    "icons": "electron scripts/make-icons.cjs"
+  },
+  "build": {
+    "appId": "app.chat.desktop",
+    "productName": "Chat",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "!dist/**/*.test.js",
+      "assets/**"
+    ],
+    "asarUnpack": [
+      "dist/windows.exe",
+      "dist/ocr.exe",
+      "dist/power.exe"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "shortcutName": "Chat",
+      "include": "installer/uninstall.nsh",
+      "deleteAppDataOnUninstall": false
+    },
+    "protocols": [
+      {
+        "name": "Chat",
+        "schemes": [
+          "chatapp"
+        ]
+      }
+    ],
+    "publish": {
+      "provider": "generic",
+      "url": "https://chat.example.com/desktop/"
+    },
+    "artifactName": "Chat-Setup-${version}.${ext}"
+  },
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
-  "chatAppUrl": "https://chat.kunzzgroup.com"
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2"
+  },
+  "chatAppUrl": ""
 }

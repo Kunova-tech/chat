@@ -23,18 +23,26 @@ public final class CallPayload {
     public final String kind;
     /** 点开后去的站内路径；推送里没有或者不是站内路径时用私聊的地址 */
     public final String url;
+    /** 不响铃、不震动（被叫在免打扰里，或者把来电铃声关了）：推送里 silent=true，界面照样弹 */
+    public final boolean silent;
 
     public CallPayload(String callId, String conversationId, String callerName, String callerAvatarUrl) {
         this(callId, conversationId, callerName, callerAvatarUrl, VOICE, null);
     }
 
     public CallPayload(String callId, String conversationId, String callerName, String callerAvatarUrl, String kind, String url) {
+        this(callId, conversationId, callerName, callerAvatarUrl, kind, url, false);
+    }
+
+    public CallPayload(String callId, String conversationId, String callerName, String callerAvatarUrl, String kind, String url,
+                       boolean silent) {
         this.callId = callId;
         this.conversationId = conversationId;
         this.callerName = callerName;
         this.callerAvatarUrl = callerAvatarUrl;
         this.kind = VIDEO.equals(kind) ? VIDEO : VOICE;
         this.url = PushData.isSitePath(url) ? url : "/chat/c/" + conversationId;
+        this.silent = silent;
     }
 
     /** 缺 callId 或 conversationId 返回 null（不弹来电） */
@@ -51,7 +59,8 @@ public final class CallPayload {
         if (name.codePointCount(0, name.length()) > MAX_NAME) {
             name = name.substring(0, name.offsetByCodePoints(0, MAX_NAME));
         }
-        return new CallPayload(callId, conversationId, name, blankToNull(data.get("callerAvatarUrl")), data.get("kind"), data.get("url"));
+        return new CallPayload(callId, conversationId, name, blankToNull(data.get("callerAvatarUrl")), data.get("kind"), data.get("url"),
+            "true".equals(data.get("silent")));
     }
 
     private static String blankToNull(String value) {

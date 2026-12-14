@@ -176,6 +176,7 @@ class CallFlowTests extends IntegrationTest {
             assertThat(ringing.path("conversationId").asString()).isEqualTo(dm);
             assertThat(ringing.path("data").path("kind").asString()).isEqualTo("voice");
             assertThat(ringing.path("data").path("callerId").asString()).isEqualTo(a.id());
+            assertThat(ringing.path("data").path("quiet").asBoolean()).isFalse();
 
             assertThat(callEvents.ringing(callId)).singleElement().satisfies(e -> {
                 assertThat(e.calleeIds()).containsExactly(UUID.fromString(b.id()));
@@ -270,6 +271,23 @@ class CallFlowTests extends IntegrationTest {
 
     private static String callId(JsonNode call) {
         return call.path("callId").asString();
+    }
+
+    @Test
+    void calleesInQuietHoursGetAQuietRing() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        // 全天免打扰：今天也在里面
+        var saved = b.client().put("/api/notifications/settings", Map.of("quietEnabled", false, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", true, "quietDays", List.of(1, 2, 3, 4, 5, 6, 7), "timeZone", "UTC"));
+        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        try (var bSocket = StompTestClient.connect(port, b.client())) {
+            var callId = startCall(a, dm);
+            var ringing = bSocket.await(e -> is(e, "call.ringing", callId));
+            assertThat(ringing).isNotNull();
+            assertThat(ringing.path("data").path("quiet").asBoolean()).isTrue();
+        }
     }
 
     @Test

@@ -17,6 +17,7 @@ import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
+import app.chat.shared.quiet.QuietStatus;
 import app.chat.shared.web.ApiException;
 import java.time.Clock;
 import java.time.Duration;
@@ -76,12 +77,13 @@ public class CallService {
     private final LiveKitRooms rooms;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final QuietStatus quiet;
     /** 每个通话上次问 LiveKit 的时间 */
     private final ConcurrentHashMap<UUID, Instant> roomChecks = new ConcurrentHashMap<>();
 
     CallService(CallRepository calls, ConversationAccess access, ChannelPosting posting, UserDirectory users, EventPusher pusher,
                 ApplicationEventPublisher events, CallRecords records, LiveKitTokens tokens, LiveKitProperties livekit,
-                LiveKitRooms rooms, TransactionTemplate tx, Clock clock) {
+                LiveKitRooms rooms, TransactionTemplate tx, Clock clock, QuietStatus quiet) {
         this.calls = calls;
         this.access = access;
         this.posting = posting;
@@ -94,6 +96,7 @@ public class CallService {
         this.rooms = rooms;
         this.tx = tx;
         this.clock = clock;
+        this.quiet = quiet;
     }
 
     // ---- 接口 ----
@@ -356,8 +359,18 @@ public class CallService {
                 events.publishEvent(new CallRinging(call.id(), call.conversationId(), call.kind(), userId,
                     caller.map(UserSummary::displayName).orElse(""), caller.map(UserSummary::avatarUrl).orElse(null),
                     Set.copyOf(callees)));
-                pusher.push(callees, RealtimeEvent.of("call.ringing", call.conversationId(), null,
-                    new Ringing(call.id(), call.kind(), userId)));
+                // 免打扰（或专注时间）里的人：来电窗口照样弹，不响铃
+                var quietOnes = quiet.quietAt(callees, now());
+                var loud = callees.stream().filter(id -> !quietOnes.contains(id)).toList();
+                var hushed = callees.stream().filter(quietOnes::contains).toList();
+                if (!loud.isEmpty()) {
+                    pusher.push(loud, RealtimeEvent.of("call.ringing", call.conversationId(), null,
+                        new Ringing(call.id(), call.kind(), userId, false)));
+                }
+                if (!hushed.isEmpty()) {
+                    pusher.push(hushed, RealtimeEvent.of("call.ringing", call.conversationId(), null,
+                        new Ringing(call.id(), call.kind(), userId, true)));
+                }
             }
         }
         pushUpdated(call);

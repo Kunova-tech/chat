@@ -2,12 +2,14 @@
 <resources>
     <string name="channel_messages">Messages</string>
     <string name="channel_mentions">Mentions of you</string>
+    <string name="channel_messages_quiet">Messages (silent)</string>
     <string name="lock_title">Chat is locked</string>
     <string name="lock_hint">Use your fingerprint, face or screen lock to open it.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_prompt_title">Unlock Chat</string>
     <string name="share_label">Send in Chat</string>
     <string name="channel_calls">Calls</string>
+    <string name="channel_calls_quiet">Calls (silent)</string>
     <string name="call_incoming">Incoming call</string>
     <string name="call_accept">Answer</string>
     <string name="call_decline">Decline</string>
