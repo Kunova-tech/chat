@@ -19,6 +19,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -72,16 +74,22 @@ class NotificationController {
     record TestResult(int sent) {
     }
 
+    /** 桌面版重连后补弹用：latest 是现在最大的号，items 是号比 after 大的通知（内容同 notification 事件，带 noticeId） */
+    record Recent(long latest, List<Map<String, Object>> items) {
+    }
+
     private final NotificationRepository repository;
     private final PushNotifier notifier;
+    private final RecentNotices recent;
     private final VapidKeys keys;
     private final UserDirectory users;
     private final RateLimiter limiter;
     private final List<String> allowedHosts;
 
-    NotificationController(NotificationRepository repository, PushNotifier notifier, VapidKeys keys, UserDirectory users,
-                           RateLimiter limiter, @Value("${chat.push.allowed-hosts}") List<String> allowedHosts) {
+    NotificationController(NotificationRepository repository, PushNotifier notifier, RecentNotices recent, VapidKeys keys,
+                           UserDirectory users, RateLimiter limiter, @Value("${chat.push.allowed-hosts}") List<String> allowedHosts) {
         this.repository = repository;
+        this.recent = recent;
         this.notifier = notifier;
         this.keys = keys;
         this.users = users;
@@ -141,6 +149,20 @@ class NotificationController {
         }
         boolean english = users.find(user.id()).map(u -> u.locale() != null && u.locale().startsWith("en")).orElse(false);
         return new TestResult(notifier.sendTest(user.id(), english));
+    }
+
+    /**
+     * 桌面版断线（节能模式、睡眠、网络晃了）又连上后来拿漏掉的通知：号比 after 大的，最多半小时内、20 条，读过的会话不算。
+     * 不带 after 只回现在最大的号，桌面版刚连上时拿它当起点
+     */
+    @GetMapping("/api/notifications/recent")
+    Recent recent(@AuthenticationPrincipal CurrentUser user, @RequestParam(required = false) Long after) {
+        long latest = recent.latest();
+        if (after == null) {
+            return new Recent(latest, List.of());
+        }
+        var items = recent.after(user.id(), after).stream().map(RecentNotices.Notice::withId).toList();
+        return new Recent(latest, items);
     }
 
     @GetMapping("/api/notifications/settings")

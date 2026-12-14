@@ -455,4 +455,6 @@ export interface NotificationNotice {
   senderId: string
   /** 发消息的人的头像照片地址，桌面版拿来当通知图标；没有照片是 null */
   senderAvatarUrl: string | null
+  /** 通知的号（越来越大）：桌面版断线重连后从这之后补弹（GET /api/notifications/recent）。老服务器没有 */
+  noticeId?: number
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBackClose } from '../native/backStack'
 import { emojiSrc, splitEmoji } from './emojiImage'
@@ -8,10 +8,12 @@ import { EmojiPanel } from './EmojiPanel'
  * 输入框上方的表情面板（和贴纸面板一个位置）：点一个表情插到光标处，面板不关，可以连着点几个。
  * Esc 或点面板外面关掉。
  */
-export function ComposerEmojiPanel({ onPick, onClose, focusSearch }: {
+export function ComposerEmojiPanel({ onPick, onClose, focusSearch, footer }: {
   onPick: (emoji: string) => void
   onClose: () => void
   focusSearch: boolean
+  /** 手机上面板最下面的「表情 | 贴纸」切换 */
+  footer?: ReactNode
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
@@ -28,7 +30,7 @@ export function ComposerEmojiPanel({ onPick, onClose, focusSearch }: {
     const down = (e: PointerEvent) => {
       const target = e.target as Element | null
       // 点表情按钮自己（开 / 关）交给按钮处理；点输入框接着打字时也不关，方便插完表情再改字
-      if (ref.current?.contains(target) || target?.closest?.('.composer-emoji, .composer-editor')) return
+      if (ref.current?.contains(target) || target?.closest?.('.composer-emoji, .composer-sticker, .composer-editor')) return
       onClose()
     }
     document.addEventListener('keydown', key)
@@ -42,6 +44,7 @@ export function ComposerEmojiPanel({ onPick, onClose, focusSearch }: {
   return (
     <div className="sticker-panel composer-emoji-panel" ref={ref} role="dialog" aria-label={t('chat.emojiPanel')}>
       <EmojiPanel focusSearch={focusSearch} onPick={onPick} />
+      {footer}
     </div>
   )
 }

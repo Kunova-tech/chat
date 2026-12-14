@@ -19,8 +19,50 @@
   padding-top: max(6px, env(safe-area-inset-top));
 }
 
+/* 左右只留 8px（像 Telegram）：电脑上的 16px 放在手机上两边空太多，中间打字的胶囊显得窄 */
 .app-mobile-conversation .composer {
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 6px 8px max(10px, env(safe-area-inset-bottom));
+}
+
+/* @ 候选人、表情和贴纸面板跟着输入框左右对齐 */
+.app-mobile-conversation .mention-list {
+  left: 8px;
+}
+
+.app-mobile-conversation .sticker-panel {
+  left: 8px;
+  width: calc(100% - 16px);
+}
+
+/* 表情、贴纸面板最下面的切换（手机上两个合成一个按钮，像 Telegram） */
+.panel-switch {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--line);
+  flex: none;
+}
+
+.panel-switch > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.panel-switch > button.is-selected {
+  color: var(--violet);
+  background: var(--violet-soft);
+  font-weight: 600;
 }
 
 /* 输入框换成一行说明时（停用的账号、公告模式）也别被底部横条挡住 */

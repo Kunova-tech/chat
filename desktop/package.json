@@ -26,7 +26,8 @@
     ],
     "asarUnpack": [
       "dist/windows.exe",
-      "dist/ocr.exe"
+      "dist/ocr.exe",
+      "dist/power.exe"
     ],
     "win": {
       "target": "nsis",

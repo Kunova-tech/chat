@@ -4,9 +4,11 @@ import { desktop } from '../desktop/bridge'
 import { DesktopDownloadHint } from '../desktop/DesktopSettings'
 import { useDesktopDownload } from '../desktop/download'
 import { useAndroidDownload } from '../native/androidDownload'
+import { checkForUpdateNow, type CheckResult } from '../lib/appUpdate'
 import { appVersion } from '../lib/version'
 import { native } from '../native/bridge'
 import { AndroidDownloadCard } from '../native/DownloadAppLink'
+import { Button } from '../ui/Button'
 
 /** 打包时间按界面语言显示，比如 2026/12/9 11:55 */
 function builtAt(iso: string, lang: string) {
@@ -46,6 +48,7 @@ export function AboutSettings() {
   const androidDownload = useAndroidDownload('anywhere')
   const downloads = !!windowsDownload || !!androidDownload
 
+  const [check, setCheck] = useState<CheckResult | 'checking' | null>(null)
   const when = builtAt(appVersion.builtAt, i18n.language)
   return (
     <div className="settings-section">
@@ -73,6 +76,25 @@ export function AboutSettings() {
         )}
       </dl>
       <p className="settings-foot">{t('settings.versionHint')}</p>
+      {/* 手动检查网页更新：iPhone 上旧版本会一直留在缓存里，点这个就能换上，不用删网站数据 */}
+      <div className="settings-update">
+        <Button
+          variant="quiet"
+          size="small"
+          busy={check === 'checking' || check === 'updating'}
+          onClick={() => {
+            setCheck('checking')
+            void checkForUpdateNow().then(setCheck)
+          }}
+        >
+          {t('settings.checkUpdate')}
+        </Button>
+        {check && check !== 'checking' && (
+          <span role="status" className="settings-update-result">
+            {t(`settings.update.${check}`)}
+          </span>
+        )}
+      </div>
       {/* Windows 版只在 Windows 的网页版上有；安卓 App 在电脑（网页版、桌面版）和安卓手机的浏览器里有。App 里都不显示 */}
       {downloads && <p className="settings-group-title">{t('settings.downloadGroup')}</p>}
       <DesktopDownloadHint />
