@@ -348,6 +348,8 @@ export const zh = {
     hangUp: '挂断',
     minimize: '缩小',
     backToCall: '回到通话',
+    enlarge: '放大 {{name}} 的画面',
+    restoreLayout: '恢复原来的画面排法',
     connecting: '正在连接…',
     reconnecting: '正在重新连接',
     failed: '连不上通话',

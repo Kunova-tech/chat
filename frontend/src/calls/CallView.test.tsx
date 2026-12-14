@@ -126,6 +126,35 @@ describe('CallView', () => {
     expect(container.querySelector('.call-main [data-screen="u3"]')).toBeTruthy()
   })
 
+  it('one to one: click my small picture to swap, click again to swap back', () => {
+    room.value = fakeRoom([person('me', { isLocal: true, videoTrack: track() }), person('u2', { videoTrack: track() })])
+    const { container } = render(<CallView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge You' }))
+    expect(container.querySelector('.call-main [data-user="me"]')).toBeTruthy()
+    expect(container.querySelector('.call-pip [data-user="u2"]')).toBeTruthy()
+    // 再点小画面（现在是对方）换回来
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge Person u2' }))
+    expect(container.querySelector('.call-main [data-user="u2"]')).toBeTruthy()
+    expect(container.querySelector('.call-pip [data-user="me"]')).toBeTruthy()
+  })
+
+  it('three or more: click someone to fill the stage, click the big picture (or press Enter) to go back to the grid', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2'), person('u3')])
+    const { container } = render(<CallView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge Person u3' }))
+    expect(container.querySelector('.call-main [data-user="u3"]')).toBeTruthy()
+    expect(container.querySelector('.call-pip [data-user="me"]')).toBeTruthy()
+    expect(container.querySelector('[data-user="u2"]')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Restore the layout' }), { key: 'Enter' })
+    expect(container.querySelectorAll('.call-grid > [data-user]').length).toBe(2)
+  })
+
+  it('a shared screen: the tiles are not clickable', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2'), person('u3', { screenTrack: track() })])
+    render(<CallView />)
+    expect(screen.queryByRole('button', { name: /Enlarge/ })).toBeNull()
+  })
+
   it('phone shell: switch camera, no screen sharing', () => {
     stubViewport(true)
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])

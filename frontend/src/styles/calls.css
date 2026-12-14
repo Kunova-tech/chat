@@ -866,3 +866,12 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
   font-size: var(--text-xs);
   color: var(--warn);
 }
+
+/* 点画面放大：整屏通话里的人像格子能点 */
+.call-tile.is-clickable {
+  cursor: pointer;
+}
+
+.call-tile.is-clickable:focus-visible {
+  outline-color: #8a69e8;
+}

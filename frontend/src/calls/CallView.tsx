@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { JoinInfo } from '../api/types'
 import { usePeople } from '../api/users'
@@ -74,6 +74,31 @@ function arrange(people: CallParticipant[]) {
   const me = people.find((p) => p.isLocal)
   if (people.length >= 3 && me) return { screen: undefined, main: undefined, pip: me, grid: people.filter((p) => p !== me) }
   return { screen: undefined, main: undefined, pip: undefined, grid: people }
+}
+
+/**
+ * 点了谁就放大谁（focus 是被点的人的 id，null 是默认排法；和安卓 CallLayout.focus 一样）：一对一时点小画面，大小对调；
+ * 三人以上点网格里的谁，谁铺满（自己还是右下角的小画面）。有人共享屏幕时不变；点的人走了也回到默认
+ */
+function focusLayout<P extends { userId: string }>(
+  a: { screen?: P; main?: P; pip?: P; grid: P[] },
+  focus: string | null,
+): { screen?: P; main?: P; pip?: P; grid: P[] } {
+  if (!focus || a.screen) return a
+  if (a.main && a.pip?.userId === focus) return { screen: undefined, main: a.pip, pip: a.main, grid: [] }
+  const picked = a.grid.find((p) => p.userId === focus)
+  if (!a.main && a.grid.length > 1 && picked) return { screen: undefined, main: picked, pip: a.pip, grid: [] }
+  return a
+}
+
+/** 点了画面以后放大谁：点大画面回到默认；点了没变化的也回到默认 */
+function tappedFocus<P extends { userId: string }>(
+  natural: { screen?: P; main?: P; pip?: P; grid: P[] },
+  shown: { main?: P },
+  id: string,
+): string | null {
+  if (id === shown.main?.userId) return null
+  return focusLayout(natural, id) === natural ? null : id
 }
 
 /** 哪些人的视频能显示：按顺序最多 9 个 */
@@ -163,15 +188,19 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
 
   const status = `${t('calls.inCall')} · ${clock(elapsed)}`
   const layout = arrange(room.participants)
+  // 整屏时点画面放大（缩小的小窗、顶部条里不用）
+  const [focus, setFocus] = useState<string | null>(null)
+  const shown = focusLayout(layout, focus)
   const videos = videoAllowed(room.participants)
-  const tile = (p: CallParticipant, className = '') => (
+  const tile = (p: CallParticipant, clickable = false) => (
     <PersonTile
       key={p.userId}
       person={p}
       showVideo={videos.has(p.userId)}
       photo={photos.get(p.userId)}
       dept={depts.get(p.userId) || undefined}
-      className={className}
+      enlarged={clickable && shown.main?.userId === p.userId && shown !== layout}
+      onSelect={clickable && !layout.screen ? () => setFocus(tappedFocus(layout, shown, p.userId)) : undefined}
     />
   )
 
@@ -186,11 +215,11 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         </section>
       )
     }
-    const shown = layout.screen ?? layout.main ?? room.participants.find((p) => !p.isLocal) ?? room.participants[0]
+    const mini = layout.screen ?? layout.main ?? room.participants.find((p) => !p.isLocal) ?? room.participants[0]
     return (
       <section className="call-view is-mini" data-state={room.state} aria-label={t('calls.inCall')}>
         <div className="call-mini-stage">
-          {shown && (layout.screen ? <ScreenTile person={layout.screen} /> : tile(shown))}
+          {mini && (layout.screen ? <ScreenTile person={layout.screen} /> : tile(mini))}
         </div>
         <div className="call-mini-bar">
           <span className="call-mini-status">{status}</span>
@@ -239,18 +268,18 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         )}
       </header>
 
-      <div className={`call-stage${layout.grid.length > 0 && !layout.screen ? ` call-grid call-grid-${gridSize(layout.grid.length)}${layout.pip ? ' has-self' : ''}` : ''}`}>
-        {layout.screen && (
+      <div className={`call-stage${shown.grid.length > 0 && !shown.screen ? ` call-grid call-grid-${gridSize(shown.grid.length)}${shown.pip ? ' has-self' : ''}` : ''}`}>
+        {shown.screen && (
           <>
             <div className="call-main">
-              <ScreenTile person={layout.screen} />
+              <ScreenTile person={shown.screen} />
             </div>
-            <div className="call-strip-row">{layout.grid.map((p) => tile(p))}</div>
+            <div className="call-strip-row">{shown.grid.map((p) => tile(p))}</div>
           </>
         )}
-        {layout.main && <div className="call-main">{tile(layout.main)}</div>}
-        {layout.pip && <div className="call-pip">{tile(layout.pip)}</div>}
-        {!layout.screen && layout.grid.map((p) => tile(p))}
+        {shown.main && <div className="call-main">{tile(shown.main, true)}</div>}
+        {shown.pip && <div className="call-pip">{tile(shown.pip, true)}</div>}
+        {!shown.screen && shown.grid.map((p) => tile(p, true))}
       </div>
 
       <RoomStatus room={room} alone={alone} retryError={retryError} onRetry={retry} />
@@ -466,19 +495,37 @@ function DevicePicker({ room, disabled }: { room: LiveKitRoom; disabled: boolean
   )
 }
 
-function PersonTile({ person: p, showVideo, photo, dept, className }: {
+function PersonTile({ person: p, showVideo, photo, dept, enlarged = false, onSelect }: {
   person: CallParticipant
   showVideo: boolean
   photo?: string | null
   /** 名字后面的部门（草图：「陈予 产品」） */
   dept?: string
-  className?: string
+  /** 是点了以后放大的那个：再点一下回到原来的排法 */
+  enlarged?: boolean
+  /** 点画面放大（或者换回来） */
+  onSelect?: () => void
 }) {
   const { t } = useTranslation()
   const name = p.isLocal ? t('calls.you') : p.name
-  const classes = ['call-tile', p.speaking && 'is-speaking', className].filter(Boolean).join(' ')
+  const classes = ['call-tile', p.speaking && 'is-speaking', onSelect && 'is-clickable'].filter(Boolean).join(' ')
+  const selectLabel = enlarged ? t('calls.restoreLayout') : t('calls.enlarge', { name })
+  const clickable = onSelect
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': selectLabel,
+        title: selectLabel,
+        onClick: onSelect,
+        onKeyDown: (e: KeyboardEvent) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          onSelect()
+        },
+      }
+    : {}
   return (
-    <div className={classes} data-user={p.userId}>
+    <div className={classes} data-user={p.userId} {...clickable}>
       {showVideo && p.videoTrack ? (
         <TrackVideo track={p.videoTrack} mirror={p.isLocal} />
       ) : (

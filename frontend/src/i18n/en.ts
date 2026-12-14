@@ -351,6 +351,8 @@ export const en: Messages = {
     hangUp: 'Hang up',
     minimize: 'Minimize',
     backToCall: 'Back to call',
+    enlarge: 'Enlarge {{name}}',
+    restoreLayout: 'Restore the layout',
     connecting: 'Connecting…',
     reconnecting: 'Reconnecting',
     failed: "Couldn't connect",
