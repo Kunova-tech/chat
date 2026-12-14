@@ -1,4 +1,5 @@
-// 视频通话的美颜：摄像头画面发出去之前，用显卡（WebGL）把每一帧处理一遍：磨皮（只在肤色上、保留轮廓）、提亮、一点红润。
+// 视频通话的美颜（照手机上常见的「自然美颜」做）：摄像头画面发出去之前，用显卡（WebGL）把每一帧处理一遍：
+// 磨皮（只在肤色上、保留轮廓、留一点皮肤质感）、美白、红润，再把皮肤以外的地方稍微锐化一点，画面不发蒙。
 // 不用人脸识别模型，不瘦脸、不大眼。对方看到的和自己小窗里看到的一样（LiveKit 的 processor 换掉发出去的画面）。
 //
 // 两条路：
@@ -7,9 +8,17 @@
 // 一帧处理太慢（老电脑、显卡弱）就调 onSlow，由调用的人关掉美颜，不让通话卡住。
 import type { Track, TrackProcessor, VideoProcessorOptions } from 'livekit-client'
 
-/** 中档的强度：磨皮多少（0–1）、提亮多少 */
-const SMOOTH = 0.85
-const BRIGHT = 0.16
+/** 美颜的四个强度（0–1）。调试页（beauty-lab）会直接改它，通话里用默认值 */
+export const beautyTuning = {
+  /** 磨皮：把皮肤上的斑点、痘印、不均匀的肤色抹平 */
+  smooth: 0.7,
+  /** 美白：皮肤提亮（对数曲线，暗处多亮、亮处不过曝） */
+  white: 0.35,
+  /** 红润：皮肤稍微偏粉、饱和一点，不显得苍白 */
+  rosy: 0.3,
+  /** 清晰：皮肤以外的地方（眼睛、眉毛、头发、背景）稍微锐化，抵消摄像头本身的发糊 */
+  sharp: 0.35,
+}
 
 /** 一帧平均超过这么多毫秒就算太慢（30 帧每秒是 33 毫秒一帧） */
 const SLOW_MS = 45
@@ -25,9 +34,10 @@ void main() {
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }`
 
-// 磨皮用导向滤波的办法：看周围一圈的平均和起伏，起伏小（皮肤上的斑点、毛孔、痘印）就往平均拉，
-// 起伏大（眉毛、眼睛、嘴、头发的边）就保留原样，所以轮廓不糊。
-// 只在像皮肤的颜色上用（YCbCr 的肤色范围，边缘渐变），背景、衣服不动。
+// 磨皮用导向滤波的办法：看周围一圈（十几个像素）的平均和起伏，起伏小（斑点、痘印、肤色不匀）就往平均拉，
+// 起伏大（眉毛、眼睛、嘴、头发的边）就保留，所以轮廓不糊；再把最细的纹理（1–2 个像素，毛孔）加回去一部分，皮肤不像塑料。
+// 只在像皮肤的颜色上用（YCbCr 的肤色范围，边缘渐变），背景、衣服不磨。
+// 安卓 BeautyProcessor.kt 里是同一个着色器，改这里要一起改那边。
 const FRAGMENT = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -35,9 +45,12 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D u_tex;
-uniform vec2 u_step;
+uniform vec2 u_dx;
+uniform vec2 u_dy;
 uniform float u_smooth;
-uniform float u_bright;
+uniform float u_white;
+uniform float u_rosy;
+uniform float u_sharp;
 varying vec2 v_uv;
 
 float skin(vec3 c) {
@@ -49,18 +62,31 @@ float skin(vec3 c) {
   return m * smoothstep(0.06, 0.18, y);
 }
 
+vec3 at(vec2 d) {
+  return texture2D(u_tex, v_uv + d.x * u_dx + d.y * u_dy).rgb;
+}
+
 void main() {
-  vec3 c = texture2D(u_tex, v_uv).rgb;
+  vec3 c = at(vec2(0.0));
+  // 最近一圈（1.5 像素）的平均：c 减去它就是最细的纹理（毛孔、睫毛、发丝）
+  vec3 near = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398;
+    near += at(vec2(cos(a), sin(a)) * 1.5);
+  }
+  near /= 8.0;
+  vec3 fine = c - near;
+
+  // 大一圈（到 12 像素）的平均和起伏
   vec3 sum = c;
   vec3 sq = c * c;
   float total = 1.0;
-  // 四圈、每圈 12 个点，越外圈权重越小（半径按 720p 的像素算，u_step 里已经按画面大小缩放）
   for (int ring = 1; ring <= 4; ring++) {
     float r = float(ring) * 3.0;
     float w = exp(-float(ring * ring) / 10.0);
     for (int i = 0; i < 12; i++) {
       float a = float(i) * 0.523599 + float(ring) * 0.26;
-      vec3 s = texture2D(u_tex, v_uv + vec2(cos(a), sin(a)) * r * u_step).rgb;
+      vec3 s = at(vec2(cos(a), sin(a)) * r);
       sum += s * w;
       sq += s * s * w;
       total += w;
@@ -68,16 +94,24 @@ void main() {
   }
   vec3 mean = sum / total;
   vec3 variance = max(sq / total - mean * mean, 0.0);
-  // 起伏比 0.018（大约 14% 的亮度差）小的当作皮肤纹理抹平，大的当作轮廓留着
-  vec3 keep = variance / (variance + 0.018);
-  vec3 smoothed = mean + keep * (c - mean);
+  // 起伏比 0.008（大约 9% 的亮度差）小的抹平，大的当作轮廓留着
+  vec3 keep = variance / (variance + 0.008);
+  vec3 smoothed = mean + keep * (c - mean) + fine * 0.35;
   // 斑点的颜色可能不像皮肤，按周围的平均色判断是不是皮肤
   float mask = skin(mean);
   vec3 o = mix(c, smoothed, u_smooth * mask);
-  // 提亮：暗处多亮一点、亮处几乎不动，不会过曝
-  o = 1.0 - pow(1.0 - clamp(o, 0.0, 1.0), vec3(1.0 + u_bright));
-  // 一点红润（只在皮肤上）
-  o.r += 0.018 * mask * u_smooth;
+
+  // 美白：对数曲线，主要在皮肤上，别的地方只带一点（不然整个画面发灰）
+  vec3 white = log(1.0 + 3.0 * clamp(o, 0.0, 1.0)) / log(4.0);
+  o = mix(o, white, u_white * (0.1 + 0.9 * mask));
+
+  // 红润：皮肤上饱和一点、稍微偏粉
+  float luma = dot(o, vec3(0.299, 0.587, 0.114));
+  vec3 rosy = mix(vec3(luma), o, 1.18) * vec3(1.02, 0.995, 1.0);
+  o = mix(o, rosy, u_rosy * mask);
+
+  // 清晰：皮肤以外锐化（皮肤上少锐化，不然毛孔又出来了）
+  o += fine * u_sharp * 1.6 * (1.0 - 0.85 * mask);
   gl_FragColor = vec4(clamp(o, 0.0, 1.0), 1.0);
 }`
 
@@ -119,7 +153,9 @@ export function beautySupported(): boolean {
 class Renderer {
   private gl: WebGLRenderingContext
   private tex: WebGLTexture
-  private uStep: WebGLUniformLocation | null
+  private uDx: WebGLUniformLocation | null
+  private uDy: WebGLUniformLocation | null
+  private uTuning: Record<keyof typeof beautyTuning, WebGLUniformLocation | null>
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
@@ -156,9 +192,14 @@ class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 
     gl.uniform1i(gl.getUniformLocation(program, 'u_tex'), 0)
-    gl.uniform1f(gl.getUniformLocation(program, 'u_smooth'), SMOOTH)
-    gl.uniform1f(gl.getUniformLocation(program, 'u_bright'), BRIGHT)
-    this.uStep = gl.getUniformLocation(program, 'u_step')
+    this.uDx = gl.getUniformLocation(program, 'u_dx')
+    this.uDy = gl.getUniformLocation(program, 'u_dy')
+    this.uTuning = {
+      smooth: gl.getUniformLocation(program, 'u_smooth'),
+      white: gl.getUniformLocation(program, 'u_white'),
+      rosy: gl.getUniformLocation(program, 'u_rosy'),
+      sharp: gl.getUniformLocation(program, 'u_sharp'),
+    }
   }
 
   /** 把一帧（VideoFrame 或 <video>）处理后画到画布上 */
@@ -170,8 +211,10 @@ class Renderer {
       gl.viewport(0, 0, width, height)
       // 磨皮的半径按 720p 定，画面小就跟着缩，别把小画面磨糊
       const scale = Math.max(0.5, height / 720)
-      gl.uniform2f(this.uStep, scale / width, scale / height)
+      gl.uniform2f(this.uDx, scale / width, 0)
+      gl.uniform2f(this.uDy, 0, scale / height)
     }
+    for (const key of Object.keys(this.uTuning) as (keyof typeof beautyTuning)[]) gl.uniform1f(this.uTuning[key], beautyTuning[key])
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
