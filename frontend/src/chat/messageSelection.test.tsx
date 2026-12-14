@@ -12,8 +12,9 @@ import { useReplyDraft } from './replyDraft'
 import { SelectionBar } from './SelectionBar'
 import { useMessageStore } from './messageStore'
 import { forwardMessage } from '../api/conversations'
+import { hideForMe, recall } from './sync'
 
-vi.mock('./sync', () => ({ toggleReaction: vi.fn(async () => {}) }))
+vi.mock('./sync', () => ({ toggleReaction: vi.fn(async () => {}), hideForMe: vi.fn(async () => {}), recall: vi.fn(async () => {}) }))
 vi.mock('./sendTargets', () => ({
   useSendTargets: () => ({
     me: { id: 'u1' },
@@ -152,6 +153,24 @@ describe('phone: select several messages and forward them', () => {
     expect(vi.mocked(forwardMessage).mock.calls).toEqual([['m1', ['c9']], ['m2', ['c9']]])
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
     expect(screen.getByText('已转发到 1 个会话')).toBeInTheDocument()
+  })
+
+  it('delete asks first, then deletes the picked messages for me in one go and leaves selection', async () => {
+    show()
+    pressBlank()
+    fireEvent.pointerDown(rows()[1])
+    fireEvent.click(rows()[1])
+    fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: '删除' }))
+    const dialog = screen.getByRole('dialog', { name: '删除 2 条消息？' })
+    // 都是别人的消息：只能只对我删除
+    expect(within(dialog).queryByRole('button', { name: '为所有人撤回' })).not.toBeInTheDocument()
+    vi.useRealTimers()
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: '删除' }))
+    })
+    expect(vi.mocked(hideForMe)).toHaveBeenCalledWith([m1, m2])
+    expect(recall).not.toHaveBeenCalled()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 
   it('✕ leaves selection', () => {

@@ -3080,6 +3080,13 @@ html[data-keyboard] .app-mobile .m-tabs {
   font-weight: 650;
 }
 
+/* 删除是次要的：不填底色，红字 */
+.msg-select-action.is-danger {
+  padding: 0 14px;
+  background: transparent;
+  color: var(--danger);
+}
+
 .msg-select-action:disabled {
   opacity: 0.45;
 }

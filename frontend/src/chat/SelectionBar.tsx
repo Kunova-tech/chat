@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useMe } from '../api/account'
 import { useBackClose } from '../native/backStack'
-import { ArrowUpRightIcon, CloseIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CloseIcon, TrashIcon } from '../ui/icons'
+import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { ForwardDialog } from './ForwardDialog'
 import { MAX_SELECTED, useMessageSelection } from './messageSelection'
 import { useMessageStore } from './messageStore'
 
 /**
- * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「转发」。
+ * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「删除」「转发」。
  * 手机上贴在屏幕底部；电脑上（inline）就放在输入框的位置，输入框先藏起来，Esc 退出多选。
  * 安卓返回键先退出多选。离开这个会话（组件没了）时也退出
  */
@@ -18,6 +20,8 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
   const ids = useMessageSelection((s) => (s.conversationId === conversationId ? s.ids : null))
   const clear = useMessageSelection((s) => s.clear)
   const [forwarding, setForwarding] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const meId = useMe().data?.id
   const [note, setNote] = useState('')
   const loaded = useMessageStore((s) => s.byConversation[conversationId]?.messages)
   useBackClose(active, clear)
@@ -62,6 +66,15 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
             {t('chat.selectedCount', { count: picked.length })}
             {picked.length >= MAX_SELECTED && <span className="msg-select-max">{t('chat.selectMax', { max: MAX_SELECTED })}</span>}
           </span>
+          <button
+            type="button"
+            className="msg-select-action is-danger"
+            disabled={picked.length === 0}
+            onClick={() => setDeleting(true)}
+          >
+            <TrashIcon width={18} height={18} aria-hidden="true" />
+            {t('chat.delete')}
+          </button>
           <button type="button" className="msg-select-action" disabled={picked.length === 0} onClick={() => setForwarding(true)}>
             <ArrowUpRightIcon width={18} height={18} aria-hidden="true" />
             {t('chat.forward')}
@@ -79,6 +92,9 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
             }
           }}
         />
+      )}
+      {deleting && meId && (
+        <DeleteMessageDialog messages={picked} meId={meId} open onClose={() => setDeleting(false)} onDone={clear} />
       )}
       {note && (
         <p className="msg-select-note" role="status">
