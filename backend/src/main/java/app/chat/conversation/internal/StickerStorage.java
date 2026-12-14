@@ -13,13 +13,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * 贴纸图片存在头像目录（chat.avatars.root）的 stickers 子目录里，跟着头像一起备份。
- * 文件名是随机的 20 位十六进制加 .png，内容不会变，地址可以一直缓存。
+ * 文件名是随机的 20 位十六进制加 .png（动图是 .gif），内容不会变，地址可以一直缓存。
  * 贴纸删了文件也留着：发出去的贴纸消息还指着它。
  */
 @Component
 class StickerStorage {
 
-    private static final Pattern KEY = Pattern.compile("[0-9a-f]{20}\\.png");
+    private static final Pattern KEY = Pattern.compile("[0-9a-f]{20}\\.(png|gif)");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Path root;
@@ -29,10 +29,10 @@ class StickerStorage {
         Files.createDirectories(this.root);
     }
 
-    static String newKey() {
+    static String newKey(boolean gif) {
         var bytes = new byte[10];
         RANDOM.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes) + ".png";
+        return HexFormat.of().formatHex(bytes) + (gif ? ".gif" : ".png");
     }
 
     static boolean validKey(String key) {
@@ -45,11 +45,11 @@ class StickerStorage {
     }
 
     /** 先写临时文件，写完再改名：写到一半出错不会留下残缺的图片。 */
-    void put(String key, byte[] png) throws IOException {
+    void put(String key, byte[] image) throws IOException {
         Path target = resolve(key);
         Path temp = Files.createTempFile(root, ".sticker-", ".tmp");
         try {
-            Files.write(temp, png);
+            Files.write(temp, image);
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(temp);

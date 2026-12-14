@@ -115,7 +115,7 @@ class StickerController {
     ResponseEntity<InputStreamResource> file(@PathVariable String key) {
         var in = stickers.open(key);
         return ResponseEntity.ok()
-            .contentType(MediaType.IMAGE_PNG)
+            .contentType(key.endsWith(".gif") ? MediaType.IMAGE_GIF : MediaType.IMAGE_PNG)
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "sandbox; default-src 'none'")
             .header(HttpHeaders.CACHE_CONTROL, "private, max-age=31536000, immutable")

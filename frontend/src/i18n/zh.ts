@@ -1207,6 +1207,8 @@ export const zh = {
     saving: '正在保存…',
     wrongType: '只能用 JPEG、PNG、WebP 或 GIF 图片。',
     tooBig: '图片不能超过 10 MB。',
+    gifTooBig: 'GIF 不能超过 5 MB。',
+    gifAsIs: 'GIF 原样保存，这样才会动；不能裁剪、不能加白边。',
     invalidImage: '打不开这张图片，换一张试试。',
     packTitle: '贴纸包',
     packBy: '{{name}} 做的',

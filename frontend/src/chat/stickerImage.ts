@@ -11,6 +11,8 @@ export const OUTLINE = 12
 /** 浏览器能选的图片 */
 export const STICKER_ACCEPT = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 export const STICKER_MAX_BYTES = 10 * 1024 * 1024
+/** GIF 原样上传，按服务器收的上限（5 MB） */
+export const GIF_MAX_BYTES = 5 * 1024 * 1024
 
 export interface StickerLayout {
   /** 画布大小 */

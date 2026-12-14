@@ -90,6 +90,49 @@ class StickerTests extends IntegrationTest {
         assertThat(mine.get(0).path("stickers").get(0).path("emoji").asString()).isEqualTo("😺");
     }
 
+    /** 两帧 1×1 的 GIF 动图：开头一段注释（元数据），循环设置，结尾后面还拼了别的字节 */
+    private static byte[] animatedGif() {
+        var out = new ByteArrayOutputStream();
+        out.writeBytes("GIF89a".getBytes(StandardCharsets.US_ASCII));
+        out.writeBytes(new byte[] {1, 0, 1, 0, (byte) 0x80, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+        out.writeBytes(new byte[] {0x21, (byte) 0xFE, 6});
+        out.writeBytes("secret".getBytes(StandardCharsets.US_ASCII));
+        out.write(0);
+        out.writeBytes(new byte[] {0x21, (byte) 0xFF, 11});
+        out.writeBytes("NETSCAPE2.0".getBytes(StandardCharsets.US_ASCII));
+        out.writeBytes(new byte[] {3, 1, 0, 0, 0});
+        for (int color = 0; color < 2; color++) {
+            out.writeBytes(new byte[] {0x21, (byte) 0xF9, 4, 0, 10, 0, 0, 0});
+            out.writeBytes(new byte[] {0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0});
+            out.writeBytes(new byte[] {2, 2, (byte) (color == 0 ? 0x44 : 0x4C), 1, 0});
+        }
+        out.write(0x3B);
+        out.writeBytes("<html>".getBytes(StandardCharsets.US_ASCII));
+        return out.toByteArray();
+    }
+
+    @Test
+    void animatedGifStaysAGifWithoutItsComments() throws Exception {
+        var ann = employee("Ann");
+        var packId = newPack(ann, "动图").path("id").asString();
+        var res = ann.upload("/api/stickers/packs/" + packId + "/stickers", "a.gif", "image/gif", animatedGif());
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        var sticker = res.json();
+        assertThat(sticker.path("url").asString()).matches("/api/stickers/files/[0-9a-f]{20}\\.gif");
+        assertThat(sticker.path("width").asInt()).isEqualTo(1);
+
+        var file = ann.download(sticker.path("url").asString());
+        assertThat(file.statusCode()).isEqualTo(200);
+        assertThat(file.headers().firstValue("Content-Type")).hasValue("image/gif");
+        var text = new String(file.body(), StandardCharsets.ISO_8859_1);
+        assertThat(text).startsWith("GIF89a").contains("NETSCAPE2.0").doesNotContain("secret").doesNotContain("<html>");
+        try (var in = ImageIO.createImageInputStream(new ByteArrayInputStream(file.body()))) {
+            var reader = ImageIO.getImageReaders(in).next();
+            reader.setInput(in);
+            assertThat(reader.getNumImages(true)).as("两帧都在").isEqualTo(2);
+        }
+    }
+
     @Test
     void rejectsWhatIsNotAPicture() throws Exception {
         var ann = employee("Ann");
