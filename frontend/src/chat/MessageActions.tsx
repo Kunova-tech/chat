@@ -10,7 +10,7 @@ import { copyText } from '../lib/clipboard'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, TrashIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -21,6 +21,7 @@ import { startReply } from './replyDraft'
 import { stickerLabel } from './stickerText'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
+import { startSelecting } from './messageSelection'
 
 interface Props {
   message: Message
@@ -183,7 +184,7 @@ export function MessageActions(props: Props) {
       )}
       {forwarding && (
         <ForwardDialog
-          message={m}
+          messages={[m]}
           onClose={(count) => {
             setForwarding(false)
             if (count > 0) setNote(t('chat.forwarded', { count }))
@@ -260,6 +261,8 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
     })
   }
   items.push({ key: 'forward', label: t('chat.forward'), icon: <ArrowUpRightIcon />, onSelect: openForward })
+  // 手机：选几条一起转发（像 Telegram）。长按消息旁边的空白处也能直接进入多选
+  if (props.phone) items.push({ key: 'select', label: t('chat.select'), icon: <CheckCircleIcon />, onSelect: () => startSelecting(m) })
   // 公告模式下的成员不能置顶（服务器也会拒绝）
   if (canReply) {
     items.push({
@@ -379,6 +382,12 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
         touched.current = true
         downOnBackdrop.current = e.target === ref.current
       }}
+      // 点暗处松手就关：不等 click（安卓上手指还按着时层就出来了，接着的长按、选字会把那个 click 吞掉，点空白关不掉）
+      onPointerUp={(e) => {
+        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+      }}
+      // 层里不弹系统的长按菜单（选字、复制）
+      onContextMenu={(e) => e.preventDefault()}
       onClickCapture={(e) => {
         // 键盘（回车、空格）的点击不带指针（detail 是 0），照常算
         if (touched.current || e.detail === 0) return

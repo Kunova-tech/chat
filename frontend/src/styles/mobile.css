@@ -605,33 +605,34 @@ html[data-keyboard] .app-mobile .m-tabs {
   inset: 6px 0;
 }
 
-/* 筛选在一行里左右滑，不折成两行；「全部标为已读」固定在右边、不折字 */
-.app-mobile .activity-bar {
-  align-items: center;
-  gap: 8px;
-}
-
+/* 筛选放不下就折成两行，不左右滑（整页不能横着滚）；「全部标为已读」挪到「今天 / 更早」那行的右边 */
 .app-mobile .activity-filters {
   flex: 1;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 0;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* 右边淡出：看得出后面还有，可以往左滑 */
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-}
-
-.app-mobile .activity-filters::-webkit-scrollbar {
-  display: none;
 }
 
 .app-mobile .activity-filters .chat-filter {
   flex: none;
 }
 
-.app-mobile .activity-bar > .sidebar-heading-link {
+.app-mobile .activity-group-title.has-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.app-mobile .activity-group-title .sidebar-heading-link {
   flex: none;
+  margin-right: 4px;
   white-space: nowrap;
+}
+
+/* 哪一行太宽也只在自己里面截断，整页不横着滚 */
+.app-mobile .activity-home-mobile {
+  overflow-x: hidden;
 }
 
 /* 手机上回复按钮一直显示：右边给它留出位置，不压住时间；和头像一样上下居中 */
@@ -2830,4 +2831,108 @@ html[data-keyboard] .app-mobile .m-tabs {
     flex-direction: column-reverse;
     align-items: stretch;
   }
+}
+
+/* ---- 多选消息（像 Telegram）：长按消息旁边的空白处、或长按菜单里「多选」进入 ----
+   每行左边一个圆圈，选上了紫底打勾、整行淡紫；底部盖住输入框的一条「✕ 已选 n 条 转发」 */
+.msg.is-selectable {
+  position: relative;
+  align-items: center;
+  margin-inline: -8px;
+  padding: 3px 8px 3px 42px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.msg.is-selectable .msg-body {
+  pointer-events: none;
+}
+
+.msg.is-selected {
+  background: var(--violet-soft);
+}
+
+.msg-check {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--deep);
+  color: var(--on-accent);
+}
+
+.msg.is-selected .msg-check {
+  border-color: var(--violet);
+  background: var(--violet);
+}
+
+.msg-select-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--card-solid);
+  box-shadow: 0 -8px 24px -12px rgb(0 0 0 / 0.4);
+  animation: focus-in 0.15s var(--ease);
+}
+
+.msg-select-count {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: var(--mist);
+  font-weight: 650;
+}
+
+.msg-select-max {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.msg-select-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--violet);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 650;
+}
+
+.msg-select-action:disabled {
+  opacity: 0.45;
+}
+
+.msg-select-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 20;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
+  color: var(--mist);
+  font-size: var(--text-sm);
+  transform: translateX(-50%);
 }

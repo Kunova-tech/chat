@@ -12,7 +12,11 @@ export function hasGallery() {
   return !!(native?.listGallery && native.galleryThumbnail && native.readGalleryFile && native.galleryAccess && native.requestGalleryAccess)
 }
 
-/** 按段读，拼成一份。readChunk 读到头给空串 */
+/**
+ * 按段读，拼成一份。readChunk 读到头给空串：一直读到空串为止，不按 size 停。
+ * 刚截的图，相册（MediaStore）里记的大小可能还是写到一半时的，按它停会少读一截，
+ * 图片解不开，服务器就把它当普通文件（聊天里显示成文件卡片，不是图）
+ */
 export async function readInChunks(
   readChunk: (offset: number) => Promise<{ base64: string }>,
   size: number,
@@ -25,8 +29,7 @@ export async function readInChunks(
     const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0))
     parts.push(bytes)
     offset += bytes.length
-    onProgress?.(offset)
-    if (offset >= size) break
+    onProgress?.(Math.min(offset, size))
   }
   return parts
 }

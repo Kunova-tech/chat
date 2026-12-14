@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import type { StickerPack } from '../api/stickers'
@@ -207,6 +207,26 @@ describe('stickers', () => {
     fireEvent.click(button)
     fireEvent.click(within(await screen.findByRole('dialog', { name: '贴纸' })).getByRole('tab', { name: '表情' }))
     expect(screen.getByRole('dialog', { name: '插入表情' })).toBeTruthy()
+  })
+
+  it('phone: the panel and the keyboard take turns, like Telegram', async () => {
+    stubViewport(true)
+    fakeServer({ 'GET /api/stickers/packs': { packs: [{ ...pack, added: true }] } })
+    setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
+    const box = document.querySelector<HTMLTextAreaElement>('.composer-editor textarea')!
+    box.focus()
+    // 开面板：键盘收起（输入框失去焦点），按钮变成「回到键盘」
+    fireEvent.click(screen.getByRole('button', { name: '表情和贴纸' }))
+    expect(screen.getByRole('dialog', { name: '插入表情' })).toBeTruthy()
+    expect(document.activeElement).not.toBe(box)
+    // 点键盘按钮：面板关掉，输入框拿到焦点（键盘弹出来）
+    fireEvent.click(screen.getByRole('button', { name: '收起表情，打字' }))
+    expect(screen.queryByRole('dialog', { name: '插入表情' })).toBeNull()
+    expect(document.activeElement).toBe(box)
+    // 面板开着时直接点输入框也一样
+    fireEvent.click(screen.getByRole('button', { name: '表情和贴纸' }))
+    act(() => box.focus())
+    expect(screen.queryByRole('dialog', { name: '插入表情' })).toBeNull()
   })
 
   it('activity and layout helpers', () => {
