@@ -89,13 +89,21 @@ export function mp4Name(name: string): string {
 let queue: Promise<unknown> = Promise.resolve()
 
 /**
+ * 排进压视频的队里：一次只压一个，网页自己压的和安卓外壳压的（native/shellCompress.ts）排在同一个队里。
+ * 轮到时已经停掉（signal）的不压，返回 null
+ */
+export function oneAtATime<T>(signal: AbortSignal, compress: () => Promise<T | null>): Promise<T | null> {
+  const run = queue.then(() => (signal.aborted ? null : compress()))
+  queue = run.catch(() => null)
+  return run
+}
+
+/**
  * 压一个视频：返回压好的 MP4；不压、压不了、不划算、出错、太慢、中途停掉（signal）都返回 null，调用方照原文件传。
  * onProgress 是 0–1。排在别的视频后面时先等着（进度一直是 0）
  */
 export function compressVideo(file: File, options: { signal: AbortSignal; onProgress: (fraction: number) => void }): Promise<File | null> {
-  const run = queue.then(() => (options.signal.aborted ? null : compressNow(file, options)))
-  queue = run.catch(() => null)
-  return run
+  return oneAtATime(options.signal, () => compressNow(file, options))
 }
 
 async function compressNow(file: File, { signal, onProgress }: { signal: AbortSignal; onProgress: (fraction: number) => void }) {

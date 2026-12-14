@@ -190,6 +190,15 @@ public final class ShareInbox {
         return in;
     }
 
+    /** 缓存里一个文件的地址（外壳压视频时用，见 compress/VideoCompressor）；id 不对返回 null */
+    public static Uri uri(Context context, String id) {
+        if (id == null || !id.matches("[0-9a-f-]{36}")) {
+            return null;
+        }
+        File file = new File(folder(context), id);
+        return file.isFile() ? Uri.fromFile(file) : null;
+    }
+
     private static JSObject result(JSArray items, List<String> tooLarge, List<String> failed, int ignored) {
         JSObject result = new JSObject();
         result.put("items", items);
