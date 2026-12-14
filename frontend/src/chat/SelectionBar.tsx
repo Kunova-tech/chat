@@ -8,10 +8,11 @@ import { MAX_SELECTED, useMessageSelection } from './messageSelection'
 import { useMessageStore } from './messageStore'
 
 /**
- * 手机上多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「转发」。
+ * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「转发」。
+ * 手机上贴在屏幕底部；电脑上（inline）就放在输入框的位置，输入框先藏起来，Esc 退出多选。
  * 安卓返回键先退出多选。离开这个会话（组件没了）时也退出
  */
-export function SelectionBar({ conversationId }: { conversationId: string }) {
+export function SelectionBar({ conversationId, inline = false }: { conversationId: string; inline?: boolean }) {
   const { t } = useTranslation()
   const active = useMessageSelection((s) => s.conversationId === conversationId)
   const ids = useMessageSelection((s) => (s.conversationId === conversationId ? s.ids : null))
@@ -29,6 +30,17 @@ export function SelectionBar({ conversationId }: { conversationId: string }) {
     [conversationId],
   )
 
+  // 电脑上按 Esc 退出多选（开着转发之类的弹窗时 Esc 归弹窗）
+  useEffect(() => {
+    if (!inline || !active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
+      clear()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [inline, active, clear])
+
   // 「已转发」几秒后自己消失
   useEffect(() => {
     if (!note) return
@@ -39,10 +51,10 @@ export function SelectionBar({ conversationId }: { conversationId: string }) {
   // 选中的消息被撤回、删掉了就不算了
   const picked = (loaded ?? []).filter((m) => ids?.includes(m.id) && m.deletedAt === null)
 
-  return createPortal(
+  const content = (
     <>
       {active && (
-        <div className="msg-select-bar" role="toolbar" aria-label={t('chat.selectBar')}>
+        <div className={inline ? 'msg-select-bar is-inline' : 'msg-select-bar'} role="toolbar" aria-label={t('chat.selectBar')}>
           <button type="button" className="icon-button" aria-label={t('chat.selectCancel')} title={t('chat.selectCancel')} onClick={clear}>
             <CloseIcon width={20} height={20} />
           </button>
@@ -73,7 +85,7 @@ export function SelectionBar({ conversationId }: { conversationId: string }) {
           {note}
         </p>
       )}
-    </>,
-    document.body,
+    </>
   )
+  return inline ? content : createPortal(content, document.body)
 }

@@ -143,13 +143,13 @@ describe('message actions: desktop toolbar and menu', () => {
   it('menu items: my own text message has reply, copy, edit and delete in that order', () => {
     show(message())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '编辑', '删除'])
   })
 
   it('menu items: someone else’s message has no edit, but can still be deleted (for me)', () => {
     show(message({ senderId: 'u2' }))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
   })
 
   it('menu items: attachment only has no copy and no edit', () => {
@@ -160,13 +160,13 @@ describe('message actions: desktop toolbar and menu', () => {
       }),
     )
     openMenu()
-    expect(menuNames()).toEqual(['回复', '转发', '置顶到聊天顶部', '删除'])
+    expect(menuNames()).toEqual(['回复', '转发', '多选', '置顶到聊天顶部', '删除'])
   })
 
   it('menu items: no reply when replying is not possible', () => {
     show(message({ senderId: 'u2' }), false)
     openMenu()
-    expect(menuNames()).toEqual(['复制', '转发', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['复制', '转发', '多选', '标为未读', '删除'])
   })
 
   it('reply: starts a reply to this message', () => {
@@ -199,7 +199,7 @@ describe('message actions: desktop toolbar and menu', () => {
   it('picture message: has 复制图片 instead of 复制', () => {
     show(picture())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制图片', '转发', '置顶到聊天顶部', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制图片', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
   })
 
   it('copy image: writes the first picture to the clipboard as PNG and says 图片已复制', async () => {

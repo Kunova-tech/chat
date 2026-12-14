@@ -159,6 +159,14 @@ export function Bubble(props: BubbleProps) {
   )
 }
 
+/**
+ * 电脑上右键时留给浏览器（桌面版是外壳）自己的菜单：选着字（复制）、链接（复制链接）、视频和音频、输入框
+ */
+function nativeContextMenu(e: MouseEvent) {
+  if ((e.target as Element).closest('a[href], input, textarea, video, audio, [contenteditable="true"]')) return true
+  return (window.getSelection()?.toString().trim() ?? '') !== ''
+}
+
 /** 回复里引用的原消息。优先用本地的最新版本（原消息被编辑、撤回后马上跟着变），没有再用服务器给的预览 */
 export function Quote({ conversationId, replyToId, preview, members }: {
   conversationId: string
@@ -376,6 +384,8 @@ export function MessageItem({
   // 长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没长按是 null
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // 电脑上右键这一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单；没弹是 null
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -478,14 +488,15 @@ export function MessageItem({
       onEdit={() => startEdit(m)}
       onDelete={() => setConfirmDelete(true)}
       onHistory={() => setHistory('open')}
+      contextAt={menuAt}
+      onContextClose={() => setMenuAt(null)}
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
-  // 整行的事件：没在多选时，长按空白处进入多选（按在气泡上的交给气泡自己）；多选时点哪里都是选上 / 取消，
-  // 气泡里的图片、链接、引用都不响应
-  const rowProps: HTMLAttributes<HTMLDivElement> | undefined = !phone
-    ? undefined
-    : selecting
+  // 整行的事件：多选时点哪里都是选上 / 取消，气泡里的图片、链接、引用都不响应；
+  // 没在多选时，手机上长按空白处进入多选（按在气泡上的交给气泡自己），
+  // 电脑上右键一行（气泡或旁边的空白）在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
+  const rowProps: HTMLAttributes<HTMLDivElement> | undefined = selecting
       ? {
           onPointerDown: () => {
             pressedSinceSelect.current = true
@@ -497,6 +508,14 @@ export function MessageItem({
           },
           onContextMenu: (e) => e.preventDefault(),
         }
+      : !phone
+        ? {
+            onContextMenu: (e) => {
+              if (deleted || nativeContextMenu(e)) return
+              e.preventDefault()
+              setMenuAt({ x: e.clientX, y: e.clientY })
+            },
+          }
       : {
           ...rowPress,
           onTouchStart: (e) => {
@@ -571,7 +590,7 @@ export function MessageItem({
         bodyProps={phone ? press : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
         rowProps={rowProps}
-        selected={phone && selecting ? selected : undefined}
+        selected={selecting ? selected : undefined}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
         {m.body !== '' && !m.body.includes(IMAGE_MARK) && <MessageText body={m.body} tokens={tokens} />}

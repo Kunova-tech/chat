@@ -40,6 +40,9 @@ interface Props {
   onDelete: () => void
   /** 打开编辑记录（手机面板顶部「编辑于 …」那行） */
   onHistory: () => void
+  /** 电脑上右键这条：在这个位置弹出同样的菜单；没右键是 null */
+  contextAt?: { x: number; y: number } | null
+  onContextClose?: () => void
 }
 
 /**
@@ -47,7 +50,7 @@ interface Props {
  * 手机上是长按弹出的底部面板（同样的表情和菜单）。菜单项在 useActionItems 里按情况排好，两处共用。
  */
 export function MessageActions(props: Props) {
-  const { message: m, meId, phone, sheetAnchor, onSheetClose } = props
+  const { message: m, meId, phone, sheetAnchor, onSheetClose, contextAt } = props
   const { t, i18n } = useTranslation()
   const [picker, setPicker] = useState(false)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
@@ -168,6 +171,15 @@ export function MessageActions(props: Props) {
           }}
         />
       )}
+      {contextAt && !menuAt && (
+        <ConvoMenu
+          x={contextAt.x}
+          y={contextAt.y}
+          label={t('chat.messageActions')}
+          items={items}
+          onClose={() => props.onContextClose?.()}
+        />
+      )}
       {phone && sheetAnchor && (
         <ActionSheet
           anchor={sheetAnchor}
@@ -261,8 +273,8 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
     })
   }
   items.push({ key: 'forward', label: t('chat.forward'), icon: <ArrowUpRightIcon />, onSelect: openForward })
-  // 手机：选几条一起转发（像 Telegram）。长按消息旁边的空白处也能直接进入多选
-  if (props.phone) items.push({ key: 'select', label: t('chat.select'), icon: <CheckCircleIcon />, onSelect: () => startSelecting(m) })
+  // 选几条一起转发（像 Telegram）。手机上长按消息旁边的空白处也能直接进入多选，电脑上右键菜单里有
+  items.push({ key: 'select', label: t('chat.select'), icon: <CheckCircleIcon />, onSelect: () => startSelecting(m) })
   // 公告模式下的成员不能置顶（服务器也会拒绝）
   if (canReply) {
     items.push({

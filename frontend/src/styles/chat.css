@@ -7647,3 +7647,42 @@ button.camera-glass:disabled {
 .convo-notes-row[aria-busy] {
   cursor: progress;
 }
+
+/* ---- 电脑上的多选（右键消息 →「多选」）：样式大部分和手机共用（mobile.css 的 .msg.is-selectable 等） ----
+   输入框外面那层不占布局；多选时藏起来，多选条放在它的位置，和输入框一样宽、一样的圆角卡片 */
+.composer-slot {
+  display: contents;
+}
+
+.composer-slot[hidden] {
+  display: none;
+}
+
+.msg-select-bar.is-inline {
+  position: static;
+  max-width: calc(880px - 2 * clamp(16px, 3vw, 28px));
+  width: calc(100% - 2 * clamp(16px, 3vw, 28px));
+  min-height: 56px;
+  margin: 6px auto 14px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--glass);
+  box-shadow: none;
+}
+
+.msg-select-bar.is-inline .msg-select-action {
+  min-height: 38px;
+  cursor: pointer;
+}
+
+/* 多选时不出悬停工具栏，鼠标移上去整行淡淡一层 */
+.msg.is-selectable .msg-tools-anchor {
+  display: none;
+}
+
+@media (hover: hover) {
+  .msg.is-selectable:not(.is-selected):hover {
+    background: var(--hover);
+  }
+}

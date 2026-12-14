@@ -157,7 +157,7 @@ describe('menu items for forward, pin and mark unread', () => {
     fakeServer({})
     setup(item(message({ senderId: 'u1' })))
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制', '转发', '置顶到聊天顶部', '编辑', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '编辑', '删除'])
   })
 
   it('mark unread is offered on others’ messages only', () => {
@@ -172,7 +172,7 @@ describe('menu items for forward, pin and mark unread', () => {
     fakeServer({})
     setup(item(message(), false))
     openMenu()
-    expect(menuNames()).toEqual(['复制', '转发', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['复制', '转发', '多选', '标为未读', '删除'])
   })
 
   it('an already pinned message offers unpin instead', () => {

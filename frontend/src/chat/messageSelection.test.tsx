@@ -54,7 +54,7 @@ const message = (id: string, seq: number, body: string): Message =>
 const m1 = message('m1', 1, '第一条')
 const m2 = message('m2', 2, '第二条')
 
-function show() {
+function show(inline = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(meKey, me)
   useMessageStore.setState((s) => ({
@@ -64,7 +64,7 @@ function show() {
     <QueryClientProvider client={client}>
       <MessageItem message={m1} grouped={false} members={members} active={false} onActivate={() => {}} />
       <MessageItem message={m2} grouped={false} members={members} active={false} onActivate={() => {}} />
-      <SelectionBar conversationId="c1" />
+      <SelectionBar conversationId="c1" inline={inline} />
     </QueryClientProvider>,
   )
 }
@@ -182,5 +182,60 @@ describe('phone: the long-press menu', () => {
     fireEvent.pointerDown(sheet)
     fireEvent.pointerUp(sheet)
     expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
+  })
+})
+
+describe('computer: right-click a message (bubble or the blank beside it) for the menu, 「多选」 from there', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+    vi.clearAllMocks()
+    useMessageSelection.getState().clear()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    window.getSelection()?.removeAllRanges()
+  })
+
+  it('right-click on the blank part of a row opens the message menu at the mouse, with 「多选」', () => {
+    show(true)
+    const opened = fireEvent.contextMenu(rows()[1], { clientX: 500, clientY: 200 })
+    expect(opened).toBe(false)
+    const menu = screen.getByRole('menu', { name: '消息操作' })
+    expect(within(menu).getByRole('menuitem', { name: '多选' })).toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '多选' }))
+    expect(rows()[1]).toHaveClass('is-selected')
+    expect(screen.getByRole('toolbar', { name: '选中的消息' })).toHaveTextContent('已选 1 条')
+  })
+
+  it('right-click on the bubble opens the same menu', () => {
+    show(true)
+    fireEvent.contextMenu(rows()[0].querySelector('.msg-body')!, { clientX: 100, clientY: 100 })
+    expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
+  })
+
+  it('while selecting, clicking rows toggles them, and Esc leaves selection', () => {
+    show(true)
+    fireEvent.contextMenu(rows()[0])
+    fireEvent.click(screen.getByRole('menuitem', { name: '多选' }))
+    fireEvent.pointerDown(rows()[1])
+    fireEvent.click(rows()[1].querySelector('.msg-body')!)
+    expect(screen.getByRole('toolbar', { name: '选中的消息' })).toHaveTextContent('已选 2 条')
+    // 多选时右键不再弹菜单
+    fireEvent.contextMenu(rows()[1])
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('toolbar', { name: '选中的消息' })).not.toBeInTheDocument()
+    expect(rows()[0]).not.toHaveClass('is-selectable')
+  })
+
+  it('with text selected, right-click is left to the browser (copy)', () => {
+    show(true)
+    const text = rows()[0].querySelector('.msg-body')!
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    window.getSelection()!.addRange(range)
+    expect(fireEvent.contextMenu(text)).toBe(true)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
@@ -50,6 +50,9 @@ import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { TypingLine } from './TypingLine'
 import { MessageList } from './MessageList'
+import { SelectionBar } from './SelectionBar'
+import { useMessageSelection } from './messageSelection'
+import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { conversationTitle, displayName, othersIn, partnerInactive, usePeopleMap } from './names'
 import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
@@ -345,6 +348,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         </>
       )}
       {!showPanel && !inactive && <TypingLine conversationId={c.id} members={members} />}
+      {/* 电脑上多选消息时：输入框的位置换成「已选 n 条 · 转发」（手机上的在 MessageList 里，贴在屏幕底部） */}
+      {!showPanel && <DesktopSelectionBar conversationId={c.id} />}
+      <HideWhileSelecting conversationId={c.id}>
       {showPanel ? null : inactive ? (
         // 和停用的人的 1 对 1 私聊：不能再发（服务器也会拒绝），聊天记录照样能看
         <p className="convo-inactive" role="status">
@@ -368,9 +374,27 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           }
         />
       )}
+      </HideWhileSelecting>
     </div>
     {detailsOpen && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
     </>
+  )
+}
+
+/** 电脑上的多选条（手机宽度不画，那边的在 MessageList 里） */
+function DesktopSelectionBar({ conversationId }: { conversationId: string }) {
+  const phone = useMediaQuery(MOBILE)
+  return phone ? null : <SelectionBar inline conversationId={conversationId} />
+}
+
+/** 电脑上多选时把输入框藏起来（不卸掉，打了一半的字还在），多选条在它的位置 */
+function HideWhileSelecting({ conversationId, children }: { conversationId: string; children: ReactNode }) {
+  const phone = useMediaQuery(MOBILE)
+  const selecting = useMessageSelection((s) => s.conversationId === conversationId)
+  return (
+    <div className="composer-slot" hidden={selecting && !phone}>
+      {children}
+    </div>
   )
 }
 
