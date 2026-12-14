@@ -237,6 +237,8 @@ export interface ReplyPreview {
   deleted: boolean
   /** 引用的是贴纸时才有：那张贴纸（body 是空的） */
   sticker?: StickerInfo | null
+  /** 原消息带附件时：它的第一个附件（引用里显示图片的小图）；撤回了、没有附件时没有 */
+  attachment?: Attachment | null
 }
 
 /** 贴纸消息里的贴纸：发出时的样子，贴纸后来被删也照样显示 */

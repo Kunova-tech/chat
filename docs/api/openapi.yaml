@@ -4637,6 +4637,9 @@ components:
             sticker:
               $ref: "#/components/schemas/StickerInfo"
               description: 回复的是贴纸时才有这个字段（body 为空），客户端显示一个小图
+            attachment:
+              $ref: "#/components/schemas/Attachment"
+              description: 原消息带附件时才有：它的第一个附件。客户端在引用里显示图片、视频封面的小图，正文为空时显示「图片」「视频」或文件名
         mentionIds: { type: array, items: { type: string, format: uuid } }
         mentionsAll: { type: boolean }
         reactions:
