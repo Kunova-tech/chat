@@ -13,18 +13,21 @@ const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
  * 点了打开整屏的看图（和图片一起左右翻，像相册）。只先拿开头一点数据（preload=metadata）。
  * src：自己刚发的视频在本机的地址（blob:），有就用它画第一帧；第一次画的时候定下来，之后本机地址释放了也不换（换了会重新加载、黑一下）。
  * uploading：还在上传时盖在上面的进度（这时没有播放键，点不开）
+ * tile：放在相册的一格里，铺满格子、裁掉多出来的（竖拍的不会两边一大块黑）
  */
-export function VideoPlayer({ attachment: a, src, onOpen, uploading }: {
+export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = false }: {
   attachment: Attachment
   src?: string
   onOpen: () => void
   uploading?: ReactNode
+  tile?: boolean
 }) {
   const { t } = useTranslation()
   const [duration, setDuration] = useState(0)
   const [shown] = useState(() => src ?? fileUrl(a.id))
   return (
-    <button type="button" className="attachment-video-open" aria-label={t('chat.openVideo', { name: a.fileName })}
+    <button type="button" className={`attachment-video-open${tile ? ' is-tile' : ''}`}
+      aria-label={t('chat.openVideo', { name: a.fileName })}
       aria-disabled={uploading ? true : undefined}
       onClick={(e) => {
         e.stopPropagation()

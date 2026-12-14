@@ -246,7 +246,58 @@ describe('videos in the viewer', () => {
   it('outside a message list the video pages with the pictures of its own message', () => {
     render(<AttachmentList attachments={[a, clip]} />)
     fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
-    // 消息里视频排在图片上面，翻的顺序和看到的一样
-    expect(counter()).toHaveTextContent('2 / 2')
+    // 相册里图和视频按发的顺序排，翻的顺序和看到的一样
+    expect(counter()).toHaveTextContent('1 / 2')
+  })
+})
+
+describe('photo and video album in a message', () => {
+  beforeEach(() => {
+    i18n.changeLanguage('en')
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    Object.defineProperty(HTMLMediaElement.prototype, 'play', { configurable: true, value: vi.fn(() => Promise.resolve()) })
+    Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, value: vi.fn() })
+  })
+
+  const clipOf = (id: string): Attachment => ({ ...clip, id, fileName: `${id}.mp4` })
+
+  it('one picture or one video stays on its own, not in an album', () => {
+    const { container, unmount } = render(<AttachmentList attachments={[a]} />)
+    expect(container.querySelector('.attachment-album')).toBeNull()
+    expect(container.querySelector('.attachment-images.is-single')).not.toBeNull()
+    unmount()
+    const video = render(<AttachmentList attachments={[clip]} />)
+    expect(video.container.querySelector('.attachment-album')).toBeNull()
+    expect(video.container.querySelector('.attachment-video-open.is-tile')).toBeNull()
+  })
+
+  it('pictures and videos go into one grid in the order they were sent', () => {
+    const { container } = render(<AttachmentList attachments={[a, clip, b]} />)
+    const album = container.querySelector('.attachment-album')!
+    expect(album.getAttribute('data-count')).toBe('3')
+    const tiles = [...album.querySelectorAll('.album-tile')]
+    expect(tiles.map((t) => t.querySelector('button')!.getAttribute('aria-label'))).toEqual([
+      'View a.jpg', 'Play video: v.mp4', 'View b.jpg',
+    ])
+    expect(album.querySelector('.attachment-video-open.is-tile')).not.toBeNull()
+    expect(container.querySelector('.album-more')).toBeNull()
+  })
+
+  it('more than four shows four tiles, +N on the last, and the viewer still pages through all of them', async () => {
+    const many = [a, b, c, ...['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'].map(clipOf)]
+    const { container } = render(<AttachmentList attachments={many} />)
+    expect(container.querySelectorAll('.album-tile')).toHaveLength(4)
+    expect(container.querySelectorAll('video')).toHaveLength(1)
+    expect(container.querySelector('.album-more')).toHaveTextContent('+6')
+    expect(screen.getByText('6 more, open to keep swiping')).toBeInTheDocument()
+    // 点「+6」那格（第 4 个）：从它开始，能一直翻到第 10 个
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v1.mp4' }))
+    expect(counter()).toHaveTextContent('4 / 10')
+    for (let i = 5; i <= 10; i++) {
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+      await waitFor(() => expect(counter()).toHaveTextContent(`${i} / 10`))
+    }
   })
 })
