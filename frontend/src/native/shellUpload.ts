@@ -8,7 +8,7 @@ import { native, type ListenerHandle, type ShellSource } from './bridge'
 import { nativeInfo } from './nativeInfo'
 
 /**
- * 还在外壳那边的一个文件（不在网页里）。shell 说是相册面板里的、分享进来的，还是外壳压好的视频（native/shellCompress.ts），
+ * 还在外壳那边的一个文件（不在网页里）。shell 说是相册面板里的、分享进来的，还是外壳压好的视频（旧网页用过，现在视频都传原片），
  * id 只在外壳里有意义
  */
 export interface ShellFile {

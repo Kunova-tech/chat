@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fileUrl, thumbnailUrl } from '../api/files'
+import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
@@ -26,8 +26,8 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
 }) {
   const { t } = useTranslation()
   const [duration, setDuration] = useState(0)
-  const [shown] = useState(() => src ?? fileUrl(a.id))
-  const poster = a.thumbnail && src === undefined && shown === fileUrl(a.id)
+  const [shown] = useState(() => src ?? playUrl(a.id))
+  const poster = a.thumbnail && src === undefined && shown === playUrl(a.id)
   const seconds = poster ? (a.videoMs ?? 0) / 1000 : duration
   // 画面的宽高比：服务器量过就先用它，没量过（老视频、自己刚发的）等读到开头再定。
   // 定下来以后单个视频的框和画面一样大，竖拍的不再左右一大块黑；读到之前先按原来的 360 宽占位
@@ -82,9 +82,9 @@ export type ViewerVideoHandle = { toggle: () => void }
  * 整屏看图里的一段视频：自己画的大播放键和进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
  * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
  */
-export function ViewerVideo({ attachment: a, src = fileUrl(a.id), current, autoPlay, handle }: {
+export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoPlay, handle }: {
   attachment: Attachment
-  /** 视频的地址；默认是服务器上的文件（还没发的视频用本地预览） */
+  /** 视频的地址；默认是服务器上的播放版（还没发的视频用本地预览） */
   src?: string
   current: boolean
   autoPlay: boolean

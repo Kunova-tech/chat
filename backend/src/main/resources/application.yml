@@ -92,6 +92,8 @@ chat:
   video:
     # 上传视频时截封面、量时长用的 ffmpeg（VideoPosters）。正式镜像里装了；本机没装、或者设成空的，就不截封面（别的照常）
     ffmpeg: ${CHAT_FFMPEG:ffmpeg}
+    # 后台把视频转成 720p 播放版（VideoPlays）时 ffmpeg 用几个线程。一次只转一个，服务器和别的服务共用，别给太多
+    transcode-threads: ${CHAT_VIDEO_TRANSCODE_THREADS:2}
   preview:
     # 把 Word、Excel、PPT 转成 PDF 的服务（Gotenberg）。空的话这些文件不能预览（PDF、图片、视频照常）
     url: ${CHAT_PREVIEW_URL:http://localhost:3100}

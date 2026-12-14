@@ -2315,6 +2315,21 @@ paths:
         "403": { description: not_member }
         "404": { description: file_not_found（不存在、已撤回、或者是别人还没发出去的附件） }
 
+  /api/files/{attachmentId}/play:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: |
+        在页面里播放的视频。上传的是原片，服务器在后台用 ffmpeg 转一份 720p 的 H.264 MP4（播放版）：转好了给播放版（video/mp4），
+        还在排队、不用转（本来就小、码率不高的 H.264）、转不出来、没装 ffmpeg 的给原片。下载原片还是 /api/files/{attachmentId}。
+        支持 Range。以后不会再变的（播放版、不用转的）浏览器私有缓存一年；还在排队的是 no-cache，转好以后再打开就是播放版。
+        不是视频的和下载一样（图片 inline，别的当附件）。权限和下载一样
+      responses:
+        "200": { description: 视频内容 }
+        "206": { description: Range 请求的一段 }
+        "403": { description: not_member }
+        "404": { description: file_not_found }
+
   /api/files/{attachmentId}/thumbnail:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:

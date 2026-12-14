@@ -3003,10 +3003,6 @@ button.composer-file-thumb:focus-visible {
   transition: width 0.2s;
 }
 
-/* 视频还在本机压缩：进度条是斜纹的，和上传分得开 */
-.composer-file-progress.is-compressing {
-  background: repeating-linear-gradient(-45deg, var(--violet) 0 4px, transparent 4px 7px);
-}
 
 .composer-attach {
   display: grid;
@@ -3108,10 +3104,6 @@ button.composer-file-thumb:focus-visible {
   font-weight: 800;
 }
 
-/* 视频还在本机压缩（还没开始传）：底圈是虚线，和上传分得开 */
-.upload-ring.is-compressing .upload-ring-track {
-  stroke-dasharray: 3 3;
-}
 
 .attachment-image[aria-disabled='true'],
 .attachment-video-open[aria-disabled='true'],

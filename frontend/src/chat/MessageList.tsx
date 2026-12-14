@@ -434,23 +434,19 @@ function draftAsAttachment(d: AttachmentDraft): Attachment {
   }
 }
 
-/** 还在传的那条：正文、附件（和发出去时一样的顺序）、每个附件的进度、整条的进度（按文件大小算）、是不是还在压缩视频 */
+/** 还在传的那条：正文、附件（和发出去时一样的顺序）、每个附件的进度、整条的进度（按文件大小算） */
 function uploadingView(q: QueuedSend) {
   const body = bodyToSend(q.text)
   const ordered = orderForBody(body, q.drafts)
   const uploads = new Map<string, UploadState>(ordered.map((d) => [d.key, {
     url: d.previewUrl,
-    progress: d.status === 'done' ? 1 : (d.compressing ?? d.progress),
+    progress: d.status === 'done' ? 1 : d.progress,
     failed: d.status === 'failed',
-    compressing: d.compressing !== undefined,
   }]))
-  // 有视频还在本机压缩：整条写「压缩中」，进度只算在压的这几个；都压完了才是「上传中」，进度按所有文件的大小算
-  const shrinking = ordered.filter((d) => d.compressing !== undefined)
-  const counted = shrinking.length > 0 ? shrinking : ordered
-  const total = counted.reduce((n, d) => n + Math.max(d.size, 1), 0)
-  const done = counted.reduce((n, d) => n + uploads.get(d.key)!.progress * Math.max(d.size, 1), 0)
+  const total = ordered.reduce((n, d) => n + Math.max(d.size, 1), 0)
+  const done = ordered.reduce((n, d) => n + uploads.get(d.key)!.progress * Math.max(d.size, 1), 0)
   return {
-    body, attachments: ordered.map(draftAsAttachment), uploads, compressing: shrinking.length > 0,
+    body, attachments: ordered.map(draftAsAttachment), uploads,
     percent: total === 0 ? 100 : Math.round((100 * done) / total),
   }
 }
@@ -491,9 +487,9 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
       </p>
     )
   ) : q!.state === 'waiting' ? (
-    // 还在传：进度和「取消」（不发了，字和文件放回输入框）；视频还在本机压缩时先是「压缩中」。只有字、在等前面那条的，写「发送中」
+    // 还在传：进度和「取消」（不发了，字和文件放回输入框）。只有字、在等前面那条的，写「发送中」
     <p className="msg-status is-uploading">
-      {q!.drafts.length === 0 ? t('chat.sending') : t(upload!.compressing ? 'chat.compressing' : 'chat.uploading', { percent: upload!.percent })}
+      {q!.drafts.length === 0 ? t('chat.sending') : t('chat.uploading', { percent: upload!.percent })}
       <button type="button" className="link-button" title={t('chat.queuedCancel')} onClick={() => cancelQueued(conversationId, clientMsgId)}>
         {t('chat.cancelSend')}
       </button>

@@ -250,7 +250,7 @@ describe('videos in messages', () => {
     ]
     const { container } = render(<AttachmentList attachments={list} />)
     const cover = container.querySelector('video.attachment-video')!
-    expect(cover).toHaveAttribute('src', '/api/files/v1#t=0.1')
+    expect(cover).toHaveAttribute('src', '/api/files/v1/play#t=0.1')
     expect(cover).not.toHaveAttribute('controls')
     expect(screen.getByText('plan.pdf').closest('a')).toHaveAttribute('download', 'plan.pdf')
     // 点封面：整屏播放，自己的进度条

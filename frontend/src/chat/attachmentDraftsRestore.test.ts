@@ -10,17 +10,6 @@ vi.mock('../api/files', async (original) => ({
   })),
 }))
 
-// 视频压缩换成假的：平时不压（和以前一样），要测压过的视频时打开
-const compress = vi.hoisted(() => ({ on: false, calls: 0 }))
-vi.mock('./videoCompress', async (original) => ({
-  ...(await original<typeof import('./videoCompress')>()),
-  worthTrying: (file: unknown) => compress.on && file instanceof File && file.type.startsWith('video/'),
-  compressVideo: vi.fn(async () => {
-    compress.calls++
-    return new File([new Uint8Array(3)], 'IMG_0001.mp4', { type: 'video/mp4' })
-  }),
-}))
-
 // 模块里记着打开的库、内存里的草稿：每次重新加载一遍，模拟刷新页面
 const reload = async () => {
   vi.resetModules()
@@ -36,8 +25,6 @@ describe('attachment drafts after a reload', () => {
     URL.createObjectURL = vi.fn(() => 'blob:preview')
     URL.revokeObjectURL = vi.fn()
     vi.mocked(uploadFile).mockClear()
-    compress.on = false
-    compress.calls = 0
   })
 
   /** 存到本机是异步的：等它写完 */
@@ -110,25 +97,22 @@ describe('attachment drafts after a reload', () => {
     ])
   })
 
-  it('a compressed video is kept on this device as the small .mp4 and not compressed again after a reload', async () => {
-    compress.on = true
+  it('a video is uploaded as it is (the server makes the smaller one to play), also after a reload', async () => {
     const before = await reload()
     await before.restoreAttachmentDrafts('u1')
-    // 压完了，上传没完就刷新了
+    // 上传没完就刷新了
     vi.mocked(uploadFile).mockImplementationOnce(() => new Promise(() => {}))
     before.addFiles('c1', [new File([new Uint8Array(20)], 'IMG_0001.MOV', { type: 'video/quicktime' })])
     await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(1))
     await settle()
-    expect(compress.calls).toBe(1)
 
     const after = await reload()
     await after.restoreAttachmentDrafts('u1')
     await vi.waitFor(() => expect(after.useAttachmentDrafts.getState().byConversation.c1[0].status).toBe('done'))
-    expect(compress.calls).toBe(1)
     const [d] = after.useAttachmentDrafts.getState().byConversation.c1
     // （fake-indexeddb 存不下 File 的内容，这里只看名字和类型）
-    expect([d.name, d.type]).toEqual(['IMG_0001.mp4', 'video/mp4'])
-    expect(vi.mocked(uploadFile).mock.calls[1][1]).toMatchObject({ name: 'IMG_0001.mp4', type: 'video/mp4' })
+    expect([d.name, d.type]).toEqual(['IMG_0001.MOV', 'video/quicktime'])
+    expect(vi.mocked(uploadFile).mock.calls[1][1]).toMatchObject({ name: 'IMG_0001.MOV', type: 'video/quicktime' })
   })
 
   it('sent or removed drafts do not come back', async () => {

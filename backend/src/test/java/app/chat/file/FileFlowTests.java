@@ -191,6 +191,79 @@ class FileFlowTests extends IntegrationTest {
         System.arraycopy("\0\0\0\u0018ftypM4A ".getBytes(StandardCharsets.ISO_8859_1), 0, m4a, 0, 12);
         assertThat(upload(t.admin(), t.general(), "song.m4a", "audio/mp4", m4a).path("mimeType").asString())
             .isEqualTo("audio/mp4");
+
+        // 页面里播放的地址：没有播放版（转不出来、没装 ffmpeg）就是原片，也能拖进度条
+        var play = t.member().download("/api/files/" + id + "/play");
+        assertThat(play.statusCode()).isEqualTo(200);
+        assertThat(play.headers().firstValue("Content-Type")).hasValue("video/mp4");
+        assertThat(play.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("inline");
+        assertThat(play.body()).isEqualTo(mp4);
+        var playPart = t.member().download("/api/files/" + id + "/play", "bytes=100-199");
+        assertThat(playPart.statusCode()).isEqualTo(206);
+        assertThat(playPart.body()[0]).isEqualTo(mp4[100]);
+        // 不是视频的：和下载一样当附件
+        var fakePlay = t.member().download("/api/files/" + fake.path("id").asString() + "/play");
+        assertThat(fakePlay.headers().firstValue("Content-Disposition").orElseThrow()).startsWith("attachment");
+        // 看不到的人打不开
+        var stranger = signedUp(uniqueEmail("stranger"), "Stranger");
+        assertThat(stranger.download("/api/files/" + id + "/play").statusCode()).isEqualTo(404);
+    }
+
+    /**
+     * 传原片、服务器转播放版：1080p 的 MPEG-4 视频转成 720p 的 H.264 MP4，聊天里播放它；下载、转发后下载还是原片。
+     * 要装了 ffmpeg（CI 和正式镜像里有）
+     */
+    @Test
+    void aBigVideoIsUploadedAsItIsAndTheServerMakesASmallerOneToPlay(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+        throws Exception {
+        assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
+        var source = dir.resolve("big.mp4");
+        var made = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi",
+            "-i", "testsrc=size=1920x1080:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", "-f", "mp4", source.toString())
+            .redirectErrorStream(true).start();
+        made.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+        assertThat(made.waitFor()).isZero();
+        var original = java.nio.file.Files.readAllBytes(source);
+
+        var t = team();
+        var uploaded = upload(t.admin(), t.general(), "big.mp4", "video/mp4", original);
+        var id = uploaded.path("id").asString();
+        var message = sendWith(t.admin(), t.general(), "", id);
+
+        // 后台转好以前播放的是原片（不让浏览器缓存）；转好以后是播放版
+        java.net.http.HttpResponse<byte[]> play = null;
+        for (int i = 0; i < 120; i++) {
+            play = t.member().download("/api/files/" + id + "/play");
+            if (play.headers().firstValue("Cache-Control").orElse("").contains("immutable")) {
+                break;
+            }
+            assertThat(play.body()).isEqualTo(original);
+            Thread.sleep(250);
+        }
+        assertThat(play.headers().firstValue("Cache-Control").orElseThrow()).contains("immutable");
+        assertThat(play.headers().firstValue("Content-Type")).hasValue("video/mp4");
+        assertThat(play.body()).isNotEqualTo(original);
+        var played = dir.resolve("played.mp4");
+        java.nio.file.Files.write(played, play.body());
+        var info = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-i", played.toString())
+            .redirectErrorStream(true).start();
+        var printed = new String(info.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        info.waitFor();
+        assertThat(printed).contains("Video: h264").contains("1280x720");
+
+        // 下载还是原片
+        assertThat(t.member().download("/api/files/" + id).body()).isEqualTo(original);
+
+        // 转发出去的：播放版跟着过去（不用再转），下载还是原片
+        var forwarded = t.admin().post("/api/messages/" + message.path("id").asString() + "/forward",
+            Map.of("conversationIds", List.of(dm(t))));
+        assertThat(forwarded.status()).as(forwarded.body()).isEqualTo(200);
+        var copy = forwarded.json().path("messages").get(0).path("attachments").get(0).path("id").asString();
+        assertThat(copy).isNotEqualTo(id);
+        var copyPlay = t.member().download("/api/files/" + copy + "/play");
+        assertThat(copyPlay.headers().firstValue("Cache-Control").orElseThrow()).contains("immutable");
+        assertThat(copyPlay.body()).isEqualTo(play.body());
+        assertThat(t.member().download("/api/files/" + copy).body()).isEqualTo(original);
     }
 
 

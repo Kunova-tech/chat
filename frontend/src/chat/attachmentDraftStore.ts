@@ -20,8 +20,6 @@ export interface StoredDraft {
   uploadedAt?: number
   /** 已经点了发送、在等上传的那条消息（StoredQueuedSend.id）；刷新后和那条的字一起放回输入框 */
   queueId?: string
-  /** 视频已经压过（file 是压好的 MP4）或者试过、不用压：刷新后不再压一遍 */
-  prepared?: boolean
 }
 
 /** 点了发送、还在等文件传完的消息（字、回复、@）。字不大，存 localStorage；文件跟着草稿存在 IndexedDB 里 */

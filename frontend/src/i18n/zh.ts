@@ -1059,9 +1059,6 @@ export const zh = {
     video: '视频：{{name}}',
     dropHere: '松开鼠标，把文件加到消息里',
     uploading: '上传中 {{percent}}%',
-    // 大视频上传前先在本机压缩（videoCompress.ts）
-    compressing: '压缩中 {{percent}}%',
-    compressingTag: '压缩中',
     uploadFailed: '上传失败：{{reason}}',
     removeFile: '移除 {{name}}',
     retryUpload: '重新上传',
@@ -1075,6 +1072,8 @@ export const zh = {
     putBack: '放回输入框',
     queuedRestored: '刷新前还在等上传的消息没有发出去，已放回输入框',
     download: '下载',
+    // 视频播放的是服务器转的小一点的版本，下载的是原片
+    downloadOriginalVideo: '下载原视频（{{size}}）',
     openImage: '查看大图：{{name}}',
     imageViewer: '图片和视频',
     imageCount: '第 {{n}} 个，共 {{total}} 个',

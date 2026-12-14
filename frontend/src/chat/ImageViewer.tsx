@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fileUrl, formatSize } from '../api/files'
+import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
@@ -27,8 +27,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 服务器上的文件（默认） */
-const serverSrc = (a: Attachment) => fileUrl(a.id)
+/** 服务器上的文件（默认）：视频是播放版（服务器转的 720p），图片是原图 */
+const serverSrc = (a: Attachment) => (isVideoAttachment(a) ? playUrl(a.id) : fileUrl(a.id))
 
 /** 舞台上正在看的那张图 */
 const currentImg = (view: HTMLElement | null) => view?.querySelector<HTMLImageElement>('.viewer-slide.is-current img') ?? null
@@ -351,8 +351,10 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           </span>
         )}
         {tools ? tools(image) : (
-          <a className="icon-button" href={fileUrl(image.id, true)} download={image.fileName} aria-label={t('chat.download')}
-            title={t('chat.download')}>
+          // 视频看的是服务器转的播放版，下载的是原片：按钮上写明「下载原视频」和原片多大
+          <a className="icon-button" href={fileUrl(image.id, true)} download={image.fileName}
+            aria-label={isVideo ? t('chat.downloadOriginalVideo', { size: formatSize(image.size, i18n.language) }) : t('chat.download')}
+            title={isVideo ? t('chat.downloadOriginalVideo', { size: formatSize(image.size, i18n.language) }) : t('chat.download')}>
             <DownloadIcon />
           </a>
         )}

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { conversationPath } from '../api/conversations'
-import { fileUrl, formatSize } from '../api/files'
+import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
 import { FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
@@ -137,7 +137,7 @@ function VideoThumb({ file }: { file: SharedFile }) {
   return (
     <>
       <video
-        src={`${fileUrl(file.id)}#t=0.1`}
+        src={`${playUrl(file.id)}#t=0.1`}
         muted
         playsInline
         preload="metadata"
