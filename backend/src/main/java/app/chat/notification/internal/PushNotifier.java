@@ -52,12 +52,14 @@ class PushNotifier {
     private final UserDirectory users;
     private final EventPusher pusher;
     private final QuietLookup quiet;
+    private final WebPushTargets webTargets;
     private final RecentNotices recent;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
-                 EventPusher pusher, QuietLookup quiet, RecentNotices recent) {
+                 EventPusher pusher, QuietLookup quiet, RecentNotices recent, WebPushTargets webTargets) {
+        this.webTargets = webTargets;
         this.quiet = quiet;
         this.recent = recent;
         this.repository = repository;
@@ -143,6 +145,8 @@ class PushNotifier {
         var sender = names.get(event.senderId());
         var senderName = sender == null ? "?" : sender.displayName();
         var senderAvatarUrl = sender == null ? null : sender.avatarUrl();
+        // 先定下发哪些浏览器订阅（桌面版连着的人不发），再经 WebSocket 发 notification
+        var webSubscriptions = webTargets.of(wanted);
         var payloads = new HashMap<UUID, Map<String, Object>>();
         var sounds = repository.sounds(wanted);
         for (var userId : wanted) {
@@ -156,7 +160,7 @@ class PushNotifier {
             var desktop = recent.record(userId, event.conversationId(), payload);
             pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, desktop));
         }
-        for (var subscription : repository.subscriptions(wanted)) {
+        for (var subscription : webSubscriptions) {
             var userId = subscription.userId();
             var bytes = JSON.writeValueAsString(payloads.get(userId)).getBytes(StandardCharsets.UTF_8);
             var push = new PushGateway.Push(bytes, topic(event.conversationId()),
