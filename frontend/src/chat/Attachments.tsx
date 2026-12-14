@@ -16,11 +16,12 @@ function extension(name: string) {
   return dot > 0 && dot > name.length - 6 ? name.slice(dot + 1).toUpperCase() : ''
 }
 
-/** 还在上传的附件（点了发送、文件还没传完的那条消息）：本机预览地址、进度（0–1）、有没有传失败 */
+/** 还在上传的附件（点了发送、文件还没传完的那条消息）：本机预览地址、进度（0–1）、有没有传失败、是不是还在本机压缩（视频，进度是压缩的） */
 export interface UploadState {
   url: string | null
   progress: number
   failed: boolean
+  compressing?: boolean
 }
 
 /** 格子的 key：自己刚发的用草稿的 key，上传中、发送中、发出去以后是同一个格子，换成服务器的图时不重画 */
@@ -177,12 +178,14 @@ function AttachmentBlock({ voices, videos, files, images, lang, imageButton, onO
 
 const percent = (upload: UploadState) => Math.round(Math.min(1, Math.max(0, upload.progress)) * 100)
 
-/** 图片、视频上面的上传进度：半透明的底，中间一圈进度和百分比；没传上是一个「!」 */
+/** 图片、视频上面的上传进度：半透明的底，中间一圈进度和百分比；视频还在本机压缩时圈是虚线；没传上是一个「!」 */
 function UploadRing({ name, upload }: { name: string; upload: UploadState }) {
+  const { t } = useTranslation()
   const value = percent(upload)
   return (
-    <span className={`upload-ring${upload.failed ? ' is-failed' : ''}`} role="progressbar" aria-label={name}
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>
+    <span className={`upload-ring${upload.failed ? ' is-failed' : upload.compressing ? ' is-compressing' : ''}`} role="progressbar"
+      aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}
+      aria-valuetext={upload.failed ? undefined : t(upload.compressing ? 'chat.compressing' : 'chat.uploading', { percent: value })}>
       <svg viewBox="0 0 40 40" aria-hidden="true">
         <circle className="upload-ring-track" cx="20" cy="20" r="17" />
         {!upload.failed && (

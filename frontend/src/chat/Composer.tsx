@@ -1303,7 +1303,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 
 /**
  * 输入框上方一个待发的附件：图片显示本地预览（点了整屏放大看，笔是编辑），视频显示第一帧（点了先看一遍），其他显示文件图标；
- * 上传中有进度条
+ * 上传中有进度条（大视频先在本机压缩，写「压缩中」，进度条是压缩的）
  */
 function FileChip({ draft: f, conversationId, onEdit, onView }: {
   draft: AttachmentDraft
@@ -1314,10 +1314,10 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
   const { t, i18n } = useTranslation()
   const [watching, setWatching] = useState(false)
   const [seconds, setSeconds] = useState(0)
-  const percent = Math.round(f.progress * 100)
+  const percent = Math.round((f.compressing ?? f.progress) * 100)
   const meta =
     f.status === 'uploading'
-      ? t('chat.uploading', { percent })
+      ? t(f.compressing !== undefined ? 'chat.compressing' : 'chat.uploading', { percent })
       : f.status === 'failed'
         ? t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })
         : seconds > 0 ? `${formatSize(f.size, i18n.language)} · ${formatClock(seconds * 1000)}` : formatSize(f.size, i18n.language)
@@ -1377,7 +1377,8 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
         <CloseIcon />
       </button>
       {f.status === 'uploading' && (
-        <span className="composer-file-progress" style={{ width: `${percent}%` }} aria-hidden="true" />
+        <span className={`composer-file-progress${f.compressing !== undefined ? ' is-compressing' : ''}`} style={{ width: `${percent}%` }}
+          aria-hidden="true" />
       )}
     </li>
   )
@@ -1390,7 +1391,9 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
 function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraft; conversationId: string; onView: () => void }) {
   const { t } = useTranslation()
   const [watching, setWatching] = useState(false)
-  const percent = Math.round(f.progress * 100)
+  // 大视频先在本机压缩：进度条是压缩的，读屏念「压缩中」
+  const compressing = f.compressing !== undefined
+  const percent = Math.round((f.compressing ?? f.progress) * 100)
   const failed = f.status === 'failed'
   const video = isVideoDraft(f)
   return (
@@ -1427,11 +1430,13 @@ function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraf
       </button>
       {watching && f.previewUrl && <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} />}
       {f.status === 'uploading' && (
-        <span className="composer-photo-progress" role="progressbar" aria-label={t('chat.uploading', { percent })}
+        <span className={`composer-photo-progress${compressing ? ' is-compressing' : ''}`} role="progressbar"
+          aria-label={t(compressing ? 'chat.compressing' : 'chat.uploading', { percent })}
           aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <span style={{ width: `${percent}%` }} />
         </span>
       )}
+      {f.status === 'uploading' && compressing && <span className="composer-photo-phase" aria-hidden="true">{t('chat.compressingTag')}</span>}
     </li>
   )
 }

@@ -47,7 +47,7 @@ export interface FileOverview {
   received: number
   mine: number
   starred: number
-  senders: { userId: string; displayName?: string | null; count: number; latest: string }[]
+  senders: { userId: string; displayName?: string | null; avatarUrl?: string | null; count: number; latest: string }[]
   conversations: { conversationId: string; type: 'channel' | 'group' | 'dm' | 'self'; teamId?: string | null; count: number; latest: string }[]
 }
 
