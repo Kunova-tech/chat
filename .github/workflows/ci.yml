@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "25" }
       - uses: gradle/actions/setup-gradle@v5
+      # 视频封面的测试要真的 ffmpeg（正式镜像里也装了）；没有它那几个测试会跳过
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       # Runner 自带 Docker，所以这里会用真实的 PostgreSQL 和 Redis 跑启动测试
       - run: ./gradlew build --no-daemon
 

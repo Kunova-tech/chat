@@ -1,6 +1,7 @@
 package app.chat.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
@@ -159,6 +160,8 @@ class FileFlowTests extends IntegrationTest {
         var uploaded = upload(t.admin(), t.general(), "clip.mp4", "video/mp4", mp4);
         assertThat(uploaded.path("mimeType").asString()).isEqualTo("video/mp4");
         assertThat(uploaded.path("image").asBoolean()).isFalse();
+        // 只有文件头像视频、截不出画面：没有封面，照样能发能播
+        assertThat(uploaded.path("thumbnail").asBoolean()).isFalse();
         var id = uploaded.path("id").asString();
         sendWith(t.admin(), t.general(), "", id);
 
@@ -190,6 +193,47 @@ class FileFlowTests extends IntegrationTest {
             .isEqualTo("audio/mp4");
     }
 
+
+    @Test
+    void aVideoGetsAPosterWithItsSizeAndDurationWhenFfmpegIsThere() throws Exception {
+        assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
+        var t = team();
+        byte[] video;
+        try (var in = FileFlowTests.class.getResourceAsStream("/video/portrait.mp4")) {
+            video = in.readAllBytes();
+        }
+        var uploaded = upload(t.admin(), t.general(), "竖着拍.mp4", "video/mp4", video);
+        assertThat(uploaded.path("mimeType").asString()).isEqualTo("video/mp4");
+        assertThat(uploaded.path("image").asBoolean()).isFalse();
+        assertThat(uploaded.path("thumbnail").asBoolean()).isTrue();
+        assertThat(uploaded.path("width").asInt()).isEqualTo(180);
+        assertThat(uploaded.path("height").asInt()).isEqualTo(320);
+        assertThat(uploaded.path("videoMs").asInt()).isEqualTo(2000);
+        // 不是语音
+        assertThat(uploaded.path("durationMs").isNull()).isTrue();
+        var id = uploaded.path("id").asString();
+        var sent = sendWith(t.admin(), t.general(), "", id);
+        var inMessage = sent.path("attachments").get(0);
+        assertThat(inMessage.path("thumbnail").asBoolean()).isTrue();
+        assertThat(inMessage.path("videoMs").asInt()).isEqualTo(2000);
+
+        var poster = t.member().download("/api/files/" + id + "/thumbnail");
+        assertThat(poster.statusCode()).isEqualTo(200);
+        assertThat(poster.headers().firstValue("Content-Type")).hasValue("image/jpeg");
+        var image = ImageIO.read(new ByteArrayInputStream(poster.body()));
+        assertThat(image.getWidth()).isEqualTo(180);
+        assertThat(image.getHeight()).isEqualTo(320);
+    }
+
+    private static boolean ffmpegInstalled() {
+        try {
+            var process = new ProcessBuilder("ffmpeg", "-version").redirectErrorStream(true).start();
+            process.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+            return process.waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     @Test
     void aTwentyFiveMegabyteFileUploadsInOneRequest() {

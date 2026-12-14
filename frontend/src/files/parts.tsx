@@ -46,7 +46,8 @@ export function FileArt({ file, content, thumb, size, cover = false }: {
   const cls = `file-art${cover ? ' file-art-cover' : size ? ` file-art-${size}` : ''}${video ? ' file-art-video' : ''}`
   return (
     <span className={cls} aria-hidden="true">
-      {video ? (
+      {/* 视频有服务器截的封面就用图，不再开 video 读开头 */}
+      {video && !file.thumbnail ? (
         <LazyVideo src={content} onError={() => setBroken(true)} />
       ) : (
         <img src={file.thumbnail ? thumb : content} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />

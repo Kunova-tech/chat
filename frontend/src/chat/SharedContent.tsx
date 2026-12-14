@@ -66,6 +66,7 @@ const asAttachment = (f: SharedFile): Attachment => ({
   height: f.height ?? null,
   image: f.image,
   thumbnail: f.thumbnail,
+  videoMs: f.videoMs ?? null,
 })
 
 function MediaGrid({ conversation: c }: { conversation: Conversation }) {
@@ -90,7 +91,7 @@ function MediaGrid({ conversation: c }: { conversation: Conversation }) {
                 aria-label={t(video ? 'chat.openVideo' : 'chat.openImage', { name: f.fileName })}
                 onClick={() => setViewing({ id: f.id, opened: f.id })}
               >
-                {video ? <VideoThumb id={f.id} /> : <img src={f.thumbnail ? `/api/files/${f.id}/thumbnail` : fileUrl(f.id)} alt="" loading="lazy" />}
+                {video ? <VideoThumb file={f} /> : <img src={f.thumbnail ? `/api/files/${f.id}/thumbnail` : fileUrl(f.id)} alt="" loading="lazy" />}
               </button>
             </li>
           )
@@ -118,13 +119,25 @@ function MediaGrid({ conversation: c }: { conversation: Conversation }) {
   )
 }
 
-/** 方格里的视频：第一帧当封面，角上播放标记和时长 */
-function VideoThumb({ id }: { id: string }) {
+/** 方格里的视频：服务器截了封面就用封面图和量好的时长；老视频用 video 画第一帧。角上播放标记和时长 */
+function VideoThumb({ file }: { file: SharedFile }) {
   const [duration, setDuration] = useState(0)
+  if (file.thumbnail) {
+    const ms = file.videoMs ?? 0
+    return (
+      <>
+        <img src={`/api/files/${file.id}/thumbnail`} alt="" loading="lazy" />
+        <span className="shared-tile-video" aria-hidden="true">
+          <PlayIcon />
+          {ms > 0 && formatClock(ms)}
+        </span>
+      </>
+    )
+  }
   return (
     <>
       <video
-        src={`${fileUrl(id)}#t=0.1`}
+        src={`${fileUrl(file.id)}#t=0.1`}
         muted
         playsInline
         preload="metadata"

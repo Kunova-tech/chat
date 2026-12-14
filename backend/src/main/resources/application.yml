@@ -89,6 +89,9 @@ chat:
     default-quota: ${CHAT_DRIVE_DEFAULT_QUOTA:5GB}
     # 每个团队的频道文件库一共多少空间（ADR-0028），不占个人空间；管理员可以给某个团队单独调
     default-team-quota: ${CHAT_DRIVE_DEFAULT_TEAM_QUOTA:20GB}
+  video:
+    # 上传视频时截封面、量时长用的 ffmpeg（VideoPosters）。正式镜像里装了；本机没装、或者设成空的，就不截封面（别的照常）
+    ffmpeg: ${CHAT_FFMPEG:ffmpeg}
   preview:
     # 把 Word、Excel、PPT 转成 PDF 的服务（Gotenberg）。空的话这些文件不能预览（PDF、图片、视频照常）
     url: ${CHAT_PREVIEW_URL:http://localhost:3100}

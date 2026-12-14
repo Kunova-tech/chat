@@ -51,7 +51,7 @@ class AttachmentService implements MessageAttachments {
     private static final Set<String> SIZED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
 
     record Upload(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
-                  boolean thumbnail, Integer durationMs, String waveform) {
+                  boolean thumbnail, Integer durationMs, String waveform, Integer videoMs) {
     }
 
     record Download(AttachmentRow row, String key, String mimeType, boolean thumbnail) {
@@ -61,13 +61,15 @@ class AttachmentService implements MessageAttachments {
     private final FileStorage storage;
     private final ConversationAccess access;
     private final RateLimiter limiter;
+    private final VideoPosters posters;
 
     AttachmentService(AttachmentRepository attachments, FileStorage storage, ConversationAccess access,
-                      RateLimiter limiter) {
+                      RateLimiter limiter, VideoPosters posters) {
         this.attachments = attachments;
         this.storage = storage;
         this.access = access;
         this.limiter = limiter;
+        this.posters = posters;
     }
 
     /** 语音消息最长 2 分钟；录音那端到点自动停，这里多留几秒余量 */
@@ -113,12 +115,13 @@ class AttachmentService implements MessageAttachments {
         try {
             var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, stored.key(),
                 stored.thumbKey(), stored.name(), stored.mimeType(), stored.size(), stored.width(), stored.height(),
-                stored.durationMs(), stored.waveform(), Instant.now());
+                stored.durationMs(), stored.waveform(), stored.videoMs(), Instant.now());
             attachments.insert(row);
             log.info("attachment.uploaded id={} size={} image={} thumbnail={} voice={}", row.id(), stored.size(),
                 row.image(), stored.thumbKey() != null, row.voice());
             return new Upload(row.id(), stored.name(), stored.mimeType(), stored.size(), stored.width(),
-                stored.height(), row.image(), stored.thumbKey() != null, stored.durationMs(), stored.waveform());
+                stored.height(), row.image(), stored.thumbKey() != null, stored.durationMs(), stored.waveform(),
+                stored.videoMs());
         } catch (RuntimeException e) {
             deleteQuietly(stored.key(), stored.thumbKey());
             throw e;
@@ -149,11 +152,11 @@ class AttachmentService implements MessageAttachments {
             var thumbKey = file.thumbKey() == null ? null : copyFile(file.thumbKey(), created);
             var row = new AttachmentRow(UUID.randomUUID(), access.teamOf(conversationId).orElse(null), conversationId,
                 null, userId, key, thumbKey, file.name(), file.mimeType(), file.size(), file.width(), file.height(),
-                null, null, Instant.now());
+                null, null, null, Instant.now());
             attachments.insert(row);
             log.info("attachment.from_drive id={} size={}", row.id(), row.size());
             return new Upload(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
-                row.image(), thumbKey != null || row.image(), null, null);
+                row.image(), thumbKey != null || row.image(), null, null, null);
         } catch (IOException e) {
             created.forEach(k -> deleteQuietly(k, null));
             throw new UncheckedIOException(e);
@@ -170,7 +173,7 @@ class AttachmentService implements MessageAttachments {
 
     /** 存好的一个文件：硬盘上的 key、缩略图的 key（没有是 null）、文件名、认出来的类型和尺寸。附件和网盘（DriveService）共用 */
     record Stored(String key, String thumbKey, String name, String mimeType, long size, Integer width, Integer height,
-                  Integer durationMs, String waveform) {
+                  Integer durationMs, String waveform, Integer videoMs) {
     }
 
     /**
@@ -191,6 +194,7 @@ class AttachmentService implements MessageAttachments {
             Integer height = null;
             Integer durationMs = null;
             String waveform = null;
+            Integer videoMs = null;
             String mime;
             if (voice != null) {
                 mime = sniffAudio(head);
@@ -209,6 +213,18 @@ class AttachmentService implements MessageAttachments {
                 // 视频也按文件头认（不信扩展名），认不出再按扩展名猜个图标
                 var video = sniffVideo(head);
                 mime = video != null ? video : byExtension(name);
+                if (video != null) {
+                    // 视频截一帧当封面（没装 ffmpeg、截不出来就没有，前端自己画第一帧）
+                    var poster = posters.poster(storage.localPath(key));
+                    if (poster != null) {
+                        var posterKey = storage.newKey();
+                        storage.store(posterKey, new ByteArrayInputStream(poster.jpeg()), MAX_IMAGE_BYTES);
+                        thumbKey = posterKey;
+                        width = poster.width();
+                        height = poster.height();
+                        videoMs = poster.durationMs();
+                    }
+                }
             } else if (SIZED_TYPES.contains(mime) && size <= MAX_IMAGE_BYTES) {
                 try {
                     var dims = sizeOf(key);
@@ -227,7 +243,7 @@ class AttachmentService implements MessageAttachments {
                     height = null;
                 }
             }
-            return new Stored(key, thumbKey, name, mime, size, width, height, durationMs, waveform);
+            return new Stored(key, thumbKey, name, mime, size, width, height, durationMs, waveform, videoMs);
         } catch (IOException | RuntimeException e) {
             deleteQuietly(key, thumbKey);
             throw e;
@@ -236,7 +252,7 @@ class AttachmentService implements MessageAttachments {
 
     /** 会话「文件」分页、详情面板里的一个文件：文件本身，加上在哪条消息里、谁发的、什么时候 */
     record SharedFile(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
-                      boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt) {
+                      boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt, Integer videoMs) {
     }
 
     /** total 是一共几个文件，只在第一页（没给 before）算，往后翻是 null */
@@ -257,7 +273,7 @@ class AttachmentService implements MessageAttachments {
         var files = rows.stream().limit(size).map(r -> {
             var a = r.attachment();
             return new SharedFile(a.id(), a.fileName(), a.mimeType(), a.size(), a.width(), a.height(), a.image(),
-                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), a.createdAt());
+                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), a.createdAt(), a.videoMs());
         }).toList();
         Long total = beforeSeq == null ? attachments.countShared(conversationId, userId, kind) : null;
         return new SharedPage(files, rows.size() > size, total);
@@ -330,7 +346,7 @@ class AttachmentService implements MessageAttachments {
                 var thumbKey = source.thumbKey() == null ? null : copyFile(source.thumbKey(), created);
                 attachments.insertAttached(new AttachmentRow(UUID.randomUUID(), teamId, toConversationId, toMessageId,
                     uploaderId, key, thumbKey, source.fileName(), source.mimeType(), source.size(), source.width(),
-                    source.height(), source.durationMs(), source.waveform(), Instant.now()), i);
+                    source.height(), source.durationMs(), source.waveform(), source.videoMs(), Instant.now()), i);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -442,7 +458,7 @@ class AttachmentService implements MessageAttachments {
 
     private static Attachment view(AttachmentRow row) {
         return new Attachment(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
-            row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform());
+            row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform(), row.videoMs());
     }
 
     /** 浏览器录音的几种格式，按文件开头认：webm（Chrome、Edge、安卓）、ogg（Firefox）、mp4（Safari、iPhone） */

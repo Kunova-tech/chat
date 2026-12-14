@@ -201,6 +201,17 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 - 转好的 PDF 存在文件目录里，跟着文件一起备份；原文件删了它也删。
 - 看它在不在：服务器上 `docker compose ps docs`；日志 `docker compose logs --tail 50 docs`（日志里没有文件内容，只有请求）。
 
+## 视频封面（ffmpeg）
+
+上传视频时后端用 ffmpeg 截第 0.1 秒那一帧当封面（按手机拍的方向转正，缩到最长边 480），同时量出画面尺寸和时长（表 `attachments` 的 `video_ms`），
+聊天里的相册、「媒体」页、文件页直接显示封面图（`VideoPosters`）。
+
+- 后端镜像（`backend/Dockerfile`）里装了 Ubuntu 的 ffmpeg，这一层大约 485 MB，放在复制程序之前，第一次部署下载一次，以后复用。
+- 同时最多截两个，一个最多等 30 秒；截不出来（ffmpeg 不在、视频坏了、超时）就没有封面，前端照旧现画第一帧，上传不受影响。
+  日志里是 `video.poster_*`（不记文件名），找不到 ffmpeg 时启动后第一次上传视频会记一条 `video.posters_off`。
+- 只对这个功能上线以后传的视频做，老视频不补。
+- 开发：本机一般没装 ffmpeg，就没有封面；要试可以装一个放进 PATH，或者用 `CHAT_FFMPEG` 指到 ffmpeg.exe。
+
 ## 安卓 App 的推送（Firebase 和华为）
 
 App 关着时新消息靠推送：有谷歌服务的手机走 Firebase（FCM），华为、荣耀手机走华为推送（Push Kit）。

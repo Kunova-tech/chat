@@ -81,6 +81,11 @@ class LocalDiskFileStorage implements FileStorage {
         Files.deleteIfExists(resolve(key));
     }
 
+    @Override
+    public Path localPath(String key) {
+        return resolve(key);
+    }
+
     /** 只接受 newKey() 生成的格式，并确认最终路径还在根目录里，防止 ../ 之类跳出去。 */
     private Path resolve(String key) {
         if (key == null || !KEY.matcher(key).matches()) {
