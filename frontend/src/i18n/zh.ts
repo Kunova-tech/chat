@@ -829,6 +829,7 @@ export const zh = {
     emojiAndStickers: '表情和贴纸',
     showKeyboard: '收起表情，打字',
     emojiTab: '表情',
+    backspace: '退格',
     moreActions: '更多',
     moreOptions: '更多操作',
     copyText: '复制',

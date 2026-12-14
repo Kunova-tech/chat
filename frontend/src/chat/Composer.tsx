@@ -9,8 +9,8 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
+  AtIcon, BackspaceIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { isNativeApp, native } from '../native/bridge'
@@ -80,6 +80,16 @@ interface Suggestion {
   hint?: string
   userId?: string
   avatarUrl?: string | null
+}
+
+/** 最后一个「字」：👍🏽、👨‍👩‍👧 这样几段拼成的表情算一个（退格一次删掉整个） */
+function lastGrapheme(text: string) {
+  if (typeof Intl.Segmenter === 'function') {
+    let last = ''
+    for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) last = segment
+    return last
+  }
+  return Array.from(text).at(-1) ?? ''
 }
 
 /** 光标前面正在输入的 @…（紧跟在图片后面也算开头） */
@@ -602,26 +612,113 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   /** 手机上表情或贴纸面板开着（这时键盘收着，表情按钮画成键盘） */
   const mobilePanelOpen = mobile && (emojiOpen || stickers === 'panel')
 
-  /** 手机上面板最下面的「表情 | 贴纸」（像 Telegram）：在两个面板之间换，不用关了再开。编辑消息时没有贴纸，不画 */
+  // 手机表情面板里的搜索框（点底部放大镜才出来）；面板关了就收起
+  const [emojiSearch, setEmojiSearch] = useState(false)
+  const [wasEmojiOpen, setWasEmojiOpen] = useState(emojiOpen)
+  if (emojiOpen !== wasEmojiOpen) {
+    setWasEmojiOpen(emojiOpen)
+    if (!emojiOpen) setEmojiSearch(false)
+  }
+  const endEmojiSearch = useCallback(() => setEmojiSearch(false), [])
+
+  /** 退格：删光标前一个字或表情（选中了一段就删那一段），像键盘的退格 */
+  const deleteBack = () => {
+    const el = input()
+    let from = Math.max(0, Math.min(caret, text.length))
+    let to = from
+    const i = el ? segRefs.current.indexOf(el) : -1
+    if (el && i >= 0 && el.selectionEnd > el.selectionStart) {
+      from = segStart(i) + el.selectionStart
+      to = segStart(i) + el.selectionEnd
+    }
+    if (to === from) {
+      if (from === 0) return
+      from -= lastGrapheme(text.slice(0, from)).length
+    }
+    update(text.slice(0, from) + text.slice(to), from)
+  }
+  // 按住退格连着删：按住时用的是最新的字和光标
+  const deleteRef = useRef(deleteBack)
+  useLayoutEffect(() => {
+    deleteRef.current = deleteBack
+  })
+  const repeat = useRef<{ wait?: number; tick?: number }>({})
+  const stopRepeat = () => {
+    clearTimeout(repeat.current.wait)
+    clearInterval(repeat.current.tick)
+    repeat.current = {}
+  }
+  useEffect(() => stopRepeat, [])
+
+  /**
+   * 手机上表情、贴纸面板最下面一条（像 WhatsApp）：左边搜索表情，中间「表情 | 贴纸」两个图标（在两个面板之间换，
+   * 不用关了再开），右边退格。搜索和退格只在表情面板里有；编辑消息时没有贴纸
+   */
   const panelSwitch = (current: 'emoji' | 'stickers') => {
-    if (!mobile || editingMsg) return undefined
+    if (!mobile) return undefined
     const show = (next: 'emoji' | 'stickers') => {
       lastPanel.current = next
       setEmojiOpen(next === 'emoji')
       setStickers(next === 'stickers' ? 'panel' : 'closed')
     }
+    const emoji = current === 'emoji'
     return (
-      <div className="composer-panel-switch" role="tablist" aria-label={t('chat.emojiAndStickers')}>
-        <button type="button" role="tab" aria-selected={current === 'emoji'} className={current === 'emoji' ? 'is-selected' : ''}
-          onClick={() => show('emoji')}>
-          <SmileIcon width={18} height={18} aria-hidden="true" />
-          {t('chat.emojiTab')}
-        </button>
-        <button type="button" role="tab" aria-selected={current === 'stickers'} className={current === 'stickers' ? 'is-selected' : ''}
-          onClick={() => show('stickers')}>
-          <StickerIcon width={18} height={18} aria-hidden="true" />
-          {t('stickers.panel')}
-        </button>
+      <div className="composer-panel-switch">
+        {emoji ? (
+          <button
+            type="button"
+            className={`composer-panel-icon${emojiSearch ? ' is-selected' : ''}`}
+            aria-label={t('emoji.search')}
+            aria-pressed={emojiSearch}
+            onClick={() => setEmojiSearch((v) => !v)}
+          >
+            <SearchIcon width={22} height={22} aria-hidden="true" />
+          </button>
+        ) : (
+          <span />
+        )}
+        {editingMsg ? (
+          <span />
+        ) : (
+          <div className="composer-panel-tabs" role="tablist" aria-label={t('chat.emojiAndStickers')}>
+            <button type="button" role="tab" aria-selected={emoji} aria-label={t('chat.emojiTab')}
+              className={`composer-panel-icon${emoji ? ' is-selected' : ''}`} onClick={() => show('emoji')}>
+              <SmileIcon width={22} height={22} aria-hidden="true" />
+            </button>
+            <button type="button" role="tab" aria-selected={!emoji} aria-label={t('stickers.panel')}
+              className={`composer-panel-icon${!emoji ? ' is-selected' : ''}`} onClick={() => show('stickers')}>
+              <StickerIcon width={22} height={22} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {emoji ? (
+          <button
+            type="button"
+            className="composer-panel-icon composer-backspace"
+            aria-label={t('chat.backspace')}
+            title={t('chat.backspace')}
+            // 手指按下就删一个，按住 0.4 秒后连着删；键盘（回车、空格）按的 click 没有 detail，也删一个
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              stopRepeat()
+              deleteRef.current()
+              repeat.current.wait = window.setTimeout(() => {
+                repeat.current.tick = window.setInterval(() => deleteRef.current(), 70)
+              }, 400)
+            }}
+            onPointerUp={stopRepeat}
+            onPointerCancel={stopRepeat}
+            onPointerLeave={stopRepeat}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => {
+              if (e.detail === 0) deleteRef.current()
+            }}
+          >
+            <BackspaceIcon width={24} height={24} aria-hidden="true" />
+          </button>
+        ) : (
+          <span />
+        )}
       </div>
     )
   }
@@ -828,7 +925,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </ul>
       )}
       {emojiOpen && (
-        <ComposerEmojiPanel focusSearch={false} onPick={insertEmoji} onClose={closeEmoji} footer={panelSwitch('emoji')} />
+        <ComposerEmojiPanel
+          focusSearch={false}
+          onPick={insertEmoji}
+          onClose={closeEmoji}
+          footer={panelSwitch('emoji')}
+          phone={mobile ? { searching: emojiSearch, onSearchDone: endEmojiSearch } : undefined}
+        />
       )}
       {stickers === 'panel' && (
         <StickerPanel

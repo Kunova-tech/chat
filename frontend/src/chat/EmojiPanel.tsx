@@ -4,6 +4,7 @@ import { SearchIcon } from '../ui/icons'
 import {
   EMOJI_CATEGORIES, emojiName, searchEmoji, useEmojiSet, type EmojiCategory, type EmojiInfo, type EmojiSet,
 } from './emoji'
+import { EmojiCategoryIcon } from './emojiCategoryIcons'
 import { Emoji } from './EmojiImg'
 import { useRecentEmoji } from './recentEmoji'
 
@@ -31,13 +32,18 @@ interface Props {
   isPressed?: (emoji: string) => boolean
   /** 打开时把光标放进搜索框（电脑上；手机上会弹出键盘，不放） */
   focusSearch?: boolean
+  /**
+   * 手机输入框的表情面板（像 WhatsApp）：分类一排线条图标放在最上面，搜索框平时不画，
+   * 点了底部的放大镜（searching）才在最上面换成搜索框。没有这一项时是电脑的样子
+   */
+  phone?: { searching: boolean; onSearchDone: () => void }
 }
 
 /**
  * 和 Teams 一样的表情面板：上面搜索（中英文名字都能搜），中间是「最近用过」和各个分类，下面一排分类按钮跳过去。
  * 全套表情第一次打开时才加载；加载完之前只有「最近用过」。
  */
-export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
+export function EmojiPanel({ onPick, isPressed, focusSearch = false, phone }: Props) {
   const { t, i18n } = useTranslation()
   const set = useEmojiSet()
   const recent = useRecentEmoji((s) => s.list)
@@ -46,9 +52,16 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
   const search = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLDivElement>(null)
 
+  const searching = phone?.searching
   useEffect(() => {
-    if (focusSearch) search.current?.focus()
-  }, [focusSearch])
+    if (focusSearch || searching) search.current?.focus()
+  }, [focusSearch, searching])
+  // 手机上收起搜索框：搜的字也清掉，回到分类（在画的时候改，不用 effect 多画一遍）
+  const [wasSearching, setWasSearching] = useState(searching)
+  if (searching !== wasSearching) {
+    setWasSearching(searching)
+    if (!searching) setQuery('')
+  }
 
   const results = useMemo(() => (set && query.trim() ? searchEmoji(set, query) : null), [set, query])
   const sections = useMemo(
@@ -90,54 +103,69 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false }: Props) {
   }
   useEffect(() => () => cancelAnimationFrame(spyFrame.current), [])
 
-  return (
+  const searchBox = (
+    <label className="emoji-search">
+      <input
+        ref={search}
+        type="search"
+        value={query}
+        placeholder={t('emoji.search')}
+        aria-label={t('emoji.search')}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          if (body.current) body.current.scrollTop = 0
+        }}
+        onKeyDown={(e) => {
+          // 回车选第一个搜到的
+          if (e.key === 'Enter' && results?.length) {
+            e.preventDefault()
+            onPick(results[0].emoji)
+          }
+          // 手机上 Esc 收起搜索框，回到分类（面板不关）
+          if (e.key === 'Escape' && phone) {
+            e.preventDefault()
+            e.stopPropagation()
+            phone.onSearchDone()
+          }
+        }}
+      />
+      <SearchIcon width={16} height={16} aria-hidden="true" />
+    </label>
+  )
+  const tabs = (
+    <div className="emoji-tabs" role="toolbar" aria-label={t('emoji.categories')}>
+      {SECTIONS.map((key) => (
+        <button
+          key={key}
+          type="button"
+          className={!results && active === key ? 'is-active' : undefined}
+          aria-label={t(`emoji.cat.${key}`)}
+          title={t(`emoji.cat.${key}`)}
+          disabled={!set && key !== 'recent'}
+          onClick={() => jump(key)}
+        >
+          {phone ? <EmojiCategoryIcon section={key} /> : <Emoji emoji={ICONS[key]} />}
+        </button>
+      ))}
+    </div>
+  )
+  const grid = (
+    <div ref={body} className="emoji-body" onScroll={spy}>
+      <EmojiGrid set={set} sections={sections} results={results} language={i18n.language} isPressed={isPressed} onPick={onPick} />
+    </div>
+  )
+
+  // 手机（像 WhatsApp）：上面分类一排（搜索时换成搜索框），下面表情；电脑：上面搜索框，中间表情，下面分类
+  return phone ? (
+    <div className="emoji-panel is-phone">
+      {searching ? searchBox : tabs}
+      {grid}
+    </div>
+  ) : (
     <div className="emoji-panel">
-      <label className="emoji-search">
-        <input
-          ref={search}
-          type="search"
-          value={query}
-          placeholder={t('emoji.search')}
-          aria-label={t('emoji.search')}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            if (body.current) body.current.scrollTop = 0
-          }}
-          onKeyDown={(e) => {
-            // 回车选第一个搜到的
-            if (e.key === 'Enter' && results?.length) {
-              e.preventDefault()
-              onPick(results[0].emoji)
-            }
-          }}
-        />
-        <SearchIcon width={16} height={16} aria-hidden="true" />
-      </label>
-      <div ref={body} className="emoji-body" onScroll={spy}>
-        <EmojiGrid
-          set={set}
-          sections={sections}
-          results={results}
-          language={i18n.language}
-          isPressed={isPressed}
-          onPick={onPick}
-        />
-      </div>
-      <div className="emoji-tabs" role="toolbar" aria-label={t('emoji.categories')}>
-        {SECTIONS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={!results && active === key ? 'is-active' : undefined}
-            aria-label={t(`emoji.cat.${key}`)}
-            title={t(`emoji.cat.${key}`)}
-            disabled={!set && key !== 'recent'}
-            onClick={() => jump(key)}
-          >
-            <Emoji emoji={ICONS[key]} />
-          </button>
-        ))}
-      </div>
+      {searchBox}
+      {grid}
+      {tabs}
     </div>
   )
 }

@@ -365,6 +365,14 @@ export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 退格（手机表情面板右下角，删光标前一个字或表情） */
+export const BackspaceIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z" />
+    <path d="m12 9 6 6M18 9l-6 6" />
+  </svg>
+)
+
 export const BellIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" />

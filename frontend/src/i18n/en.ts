@@ -840,6 +840,7 @@ export const en: Messages = {
     emojiAndStickers: 'Emoji and stickers',
     showKeyboard: 'Back to keyboard',
     emojiTab: 'Emoji',
+    backspace: 'Backspace',
     moreActions: 'More',
     moreOptions: 'More options',
     copyText: 'Copy',
