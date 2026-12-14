@@ -72,6 +72,7 @@ public final class GallerySheet {
         /** 面板关了 */
         void onClosed();
         void takePhoto(ValueCallback<Uri[]> callback);
+        void recordVideo(ValueCallback<Uri[]> callback);
         void pickFiles(ValueCallback<Uri[]> callback);
         void openAppSettings();
         /** 开了「打开 App 时验证身份」：面板也不让截屏、不在最近任务里露出来 */
@@ -359,6 +360,14 @@ public final class GallerySheet {
             return;
         }
         host.takePhoto(uris -> sendPicked(uris));
+    }
+
+    /** 「录像」格：系统相机录好就发（太大的由网页先压缩，和从相册选的视频一样） */
+    private void recordVideo() {
+        if (reading >= 0) {
+            return;
+        }
+        host.recordVideo(uris -> sendPicked(uris));
     }
 
     /** 底下的「文件」：系统的选文件界面，选好就发（大小由网页挡） */
@@ -683,13 +692,13 @@ public final class GallerySheet {
     private final class Adapter extends BaseAdapter {
         @Override
         public int getCount() {
-            // 第一格是拍照（安卓 10 以下拍的照片存不进相册，不放）
-            return items.size() + (cameraCell() ? 1 : 0);
+            // 前两格是拍照、录像（安卓 10 以下拍的存不进相册，不放）
+            return items.size() + cameraCells();
         }
 
         @Override
         public Object getItem(int position) {
-            int index = position - (cameraCell() ? 1 : 0);
+            int index = position - cameraCells();
             return index < 0 ? null : items.get(index);
         }
 
@@ -700,19 +709,23 @@ public final class GallerySheet {
 
         @Override
         public int getViewTypeCount() {
-            return 2;
+            return 3;
         }
 
         @Override
         public int getItemViewType(int position) {
-            return cameraCell() && position == 0 ? 0 : 1;
+            // 0 拍照、1 录像、2 相册里的照片视频
+            return position < cameraCells() ? position : 2;
         }
 
         @Override
         public View getView(int position, View convert, ViewGroup parent) {
             int size = cellSize > 0 ? cellSize : dp(120);
-            if (getItemViewType(position) == 0) {
-                View camera = convert != null ? convert : cameraView();
+            int type = getItemViewType(position);
+            if (type < 2) {
+                View camera = convert != null ? convert : type == 0
+                    ? cameraView(R.drawable.ic_sheet_camera, R.string.gallery_take_photo, v -> takePhoto())
+                    : cameraView(R.drawable.ic_sheet_video, R.string.gallery_record_video, v -> recordVideo());
                 camera.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size));
                 return camera;
             }
@@ -723,22 +736,23 @@ public final class GallerySheet {
         }
     }
 
-    private boolean cameraCell() {
-        return Build.VERSION.SDK_INT >= 29;
+    /** 拍照、录像两格；安卓 10 以下没有 */
+    private int cameraCells() {
+        return Build.VERSION.SDK_INT >= 29 ? 2 : 0;
     }
 
-    private View cameraView() {
+    private View cameraView(int iconRes, int labelRes, View.OnClickListener onClick) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setBackgroundColor(colors.violetSoft);
-        box.addView(icon(R.drawable.ic_sheet_camera, colors.violet, 30), new LinearLayout.LayoutParams(dp(30), dp(30)));
-        TextView label = text(strings.getString(R.string.gallery_take_photo), 13, colors.text);
+        box.addView(icon(iconRes, colors.violet, 30), new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView label = text(strings.getString(labelRes), 13, colors.text);
         label.setGravity(Gravity.CENTER);
         label.setPadding(0, dp(6), 0, 0);
         box.addView(label);
-        box.setContentDescription(strings.getString(R.string.gallery_take_photo));
-        box.setOnClickListener(v -> takePhoto());
+        box.setContentDescription(strings.getString(labelRes));
+        box.setOnClickListener(onClick);
         return box;
     }
 

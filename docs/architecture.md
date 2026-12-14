@@ -104,6 +104,9 @@
   所以原图原视频一直在相册里；网页拿到的就是这个文件。视频超过 2 GB 加不上时提示「原视频已存在相册 Chat 文件夹」。
   相机录到 98 MB 自己停（`EXTRA_SIZE_LIMIT`，有的相机不管）。旧外壳里网页的摄像头弹窗只给拍照（WebView 的 MediaRecorder 录出来是黑的，
   录好的视频只在内存里，关掉就没了），提示先用手机相机录好再从曲别针选。
+- 安卓 App 0.8.0 起（外壳信息有 `sheetCamera`）：输入框不再单放相机按钮，「+」的原生相册面板前两格是「拍照」「录像」
+  （`GallerySheet` → `CaptureChromeClient.takePhoto` / `recordVideo`，同样存进 `DCIM/Chat`），拍好录好就发，和面板里选的一样走外壳上传、压缩。
+  手机浏览器里「+」菜单本来就有「拍照」，也没有单独的相机按钮。
 
 - 拍：`chat/CameraDialog.tsx`，像 WhatsApp 只有一个快门：按下不到 300 毫秒松开是拍照（canvas 存 JPEG），按够了开始录
   （MediaRecorder，优先 VP8 webm，720p、约 1.2 Mbps、最长 2 分钟，2 分钟大约 18 MB），松手停；按着往上滑 70 像素锁定，再点一下停。
