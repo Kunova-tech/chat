@@ -106,3 +106,5 @@ roll app app_ready
 roll web web_ready
 log "完成"
 docker compose ps --format '{{.Service}} {{.Image}} {{.Status}}'
+# 新版本已经在跑了，删掉旧版本的镜像；清理出错不算部署失败
+bash prune-images.sh || log "清理旧镜像出错了，不影响这次部署"

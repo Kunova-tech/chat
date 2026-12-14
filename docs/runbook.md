@@ -376,6 +376,8 @@ V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复
   脚本看到标签变了会在新容器好了后马上停旧的，那一次网站会有一两秒打不开。
 - 单独一台机器、Caddy 自己占 80/443 时，网页服务不能两个同时跑（端口冲突），脚本会直接换掉它，网页那几秒打不开；后端照样不停机。
 - 手动换版本（回滚、改了 `.env`）也可以在 `deploy/` 里跑 `bash rollout.sh`。只改了数据库、Redis、LiveKit 的配置照旧 `docker compose up -d`。
+- 换完版本，`rollout.sh` 最后跑 `prune-images.sh`：chat-backend、chat-frontend 各留最新 3 个版本（`PRUNE_KEEP` 可改）和正在用的版本，更早的删掉。
+  不删的话每次部署都留下一份（后端一份约 1.25 GB），一天几十次部署就是几十 GB。回滚到更早的版本：重新跑那次提交的部署，或者登录 ghcr 后 `docker compose pull`。
 
 ## 回滚
 
