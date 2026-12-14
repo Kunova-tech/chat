@@ -48,7 +48,7 @@ adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
 - 来电的系统界面只在 App 在后台或锁屏时弹（前台时网页自己响铃）。冷启动 App 点「接听」：外壳先让网页跳到那个聊天，再发 `call` 事件，网页只 join 一次。
 - 测自己更新：在 `frontend/public/android/` 放一个版本号更高的开发版安装包和 `latest.json`（格式见 `scripts/release.mjs`），
   冷启动开发版就会问要不要更新；测完删掉这个目录（不要提交）。
-- 拍照、录像（0.8.0 起是「+」相册面板的前两格；旧版是输入框的相机按钮 →「拍照 / 录像」）用系统相机，外壳先在相册 `DCIM/Chat` 建好文件再让相机写进去（`camera/CaptureChromeClient.java`）。
+- 拍照、录像（0.8.1 起是「+」相册面板的前两格；旧版是输入框的相机按钮 →「拍照 / 录像」）用系统相机，外壳先在相册 `DCIM/Chat` 建好文件再让相机写进去（`camera/CaptureChromeClient.java`）。
   模拟器的相机能用但画面是假的；录像要在真手机上试：录完看相册的 Chat 文件夹里有没有原视频，取消时不留空文件。
 - 相册面板（输入框的「+」，`gallery/MediaGallery.java`，网页 `frontend/src/chat/GalleryPanel.tsx`）：外壳从 MediaStore 读照片和视频，
   缩略图和原文件都以 base64 交给网页（原文件按 512 KB 一段读，和分享进来的文件一样）。第一次打开要照片权限：13 起是「照片和视频」，

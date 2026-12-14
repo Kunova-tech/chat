@@ -138,7 +138,7 @@ describe('camera button in the Android app', () => {
     expect(screen.queryByLabelText('Record a video')).not.toBeInTheDocument()
   })
 
-  it('0.8.0 shell: no camera button, photo and video are the first cells of the gallery sheet', async () => {
+  it('0.8.1 shell: no camera button, photo and video are the first cells of the gallery sheet', async () => {
     app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
     Object.assign(shell.current!, { openGallerySheet: vi.fn(), readGalleryFile: vi.fn(), gallerySheetDone: vi.fn() })
     setup()

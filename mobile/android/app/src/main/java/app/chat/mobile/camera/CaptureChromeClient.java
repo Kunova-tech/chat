@@ -131,7 +131,7 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
         capture(CaptureRequest.Kind.PHOTO, callback);
     }
 
-    /** 原生相册面板的「录像」格（0.8.0 起，输入框旁边不再单放相机按钮）：系统相机录像，存进相册 DCIM/Chat */
+    /** 原生相册面板的「录像」格（0.8.1 起，输入框旁边不再单放相机按钮）：系统相机录像，存进相册 DCIM/Chat */
     public void recordVideo(ValueCallback<Uri[]> callback) {
         capture(CaptureRequest.Kind.VIDEO, callback);
     }

@@ -40,7 +40,7 @@ export interface NativeInfo {
    */
   nativeCompress?: boolean
   /**
-   * 原生相册面板里有「拍照」「录像」两格（0.8.0 起）：输入框旁边不再单放相机按钮。
+   * 原生相册面板里有「拍照」「录像」两格（0.8.1 起）：输入框旁边不再单放相机按钮。
    * 没有这一项的旧外壳录视频只能靠那个按钮，还留着
    */
   sheetCamera?: boolean
