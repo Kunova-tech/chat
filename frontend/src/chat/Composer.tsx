@@ -237,8 +237,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!mobile) return picker.current?.click()
     if (!native || !hasGallery()) return setAttachMenu(true)
     void nativeInfo().then((info) => {
-      if (info?.gallerySheet && hasGallerySheet()) return openNativeSheet()
-      if (info?.gallery) setGalleryOpen(true)
+      // 旧外壳读相册文件时 offset 总是 0（超过 512 KB 的图读坏、变成文件卡片），相册面板（原生的、网页画的）都不用，
+      // 改用系统的选图界面，文件由 WebView 自己读
+      if (!info?.readOffsets) return setAttachMenu(true)
+      if (info.gallerySheet && hasGallerySheet()) return openNativeSheet()
+      if (info.gallery) setGalleryOpen(true)
       else setAttachMenu(true)
     })
   }
