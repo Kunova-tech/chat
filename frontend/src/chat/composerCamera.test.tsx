@@ -9,7 +9,7 @@ import { stubViewport } from '../test/media'
 import { useAttachmentDrafts } from './attachmentDrafts'
 import type { MemberMap } from './names'
 
-// 输入框的相机按钮在安卓 App 里：新外壳弹「拍照 / 录像 / 从相册选」走系统相机；旧外壳只给在网页里拍照
+// 安卓 App 里拍照、录像：手机上在「+」菜单里一步到位（新外壳走系统相机）；旧外壳只给在网页里拍照
 
 const shell = vi.hoisted(() => ({ current: undefined as Partial<ChatNativeBridge> | undefined }))
 vi.mock('../native/bridge', async (original) => ({
@@ -81,33 +81,39 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('camera button in the Android app', () => {
-  it('a shell with the system camera offers photo, video and gallery, each through its own file input', async () => {
+/** 手机上点「+」，返回弹出的菜单 */
+const openPlus = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add files' }))
+  return screen.findByRole('dialog', { name: 'Add files' })
+}
+
+describe('camera in the Android app', () => {
+  it('a shell with the system camera: the plus menu takes photos and records videos in one step, no second menu', async () => {
     app({ nativeCamera: true })
     const clicked: HTMLInputElement[] = []
     vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
       clicked.push(this)
     })
     setup()
-    fireEvent.click(await screen.findByRole('button', { name: 'Take a photo or video' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Take a photo or video' })
+    // 等外壳信息读到（「录像」的 input 画出来了）
+    await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
+    // 手机上不再单放相机按钮
+    expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
 
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Record a video' }))
+    let menu = await openPlus()
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['Photos and videos', 'Take a photo', 'Record a video', 'Files'])
+    fireEvent.click(within(menu).getByRole('button', { name: 'Record a video' }))
     expect(clicked.at(-1)).toHaveAttribute('accept', 'video/*')
     expect(clicked.at(-1)).toHaveAttribute('capture', 'environment')
-    expect(screen.queryByRole('dialog', { name: 'Take a photo or video' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Add files' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Take a photo or video' }))
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Take a photo or video' })).getByRole('button', { name: 'Take a photo' }))
+    menu = await openPlus()
+    fireEvent.click(within(menu).getByRole('button', { name: 'Take a photo' }))
     expect(clicked.at(-1)).toHaveAttribute('accept', 'image/*')
     expect(clicked.at(-1)).toHaveAttribute('capture', 'environment')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Take a photo or video' }))
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Take a photo or video' })).getByRole('button', { name: 'Choose from gallery' }))
-    expect(clicked.at(-1)).toHaveAttribute('accept', 'image/*,video/*')
-    expect(clicked.at(-1)).not.toHaveAttribute('capture')
-    // 不在网页里开摄像头
-    expect(screen.queryByRole('button', { name: /Take photo \(hold/ })).not.toBeInTheDocument()
+    // 不再弹第二层「拍照 / 录像 / 从相册选」，也不在网页里开摄像头
+    expect(screen.queryByRole('dialog', { name: 'Take a photo or video' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Take a photo' })).not.toBeInTheDocument()
   })
 
   it('a recorded video goes into the attachments; one over 2 GB says the original is in the gallery', async () => {
@@ -124,40 +130,46 @@ describe('camera button in the Android app', () => {
     expect(useAttachmentDrafts.getState().byConversation.c1).toHaveLength(1)
   })
 
-  it('an older shell only takes photos in the page and says how to send a video', async () => {
+  it('an older shell has no "Record a video" and takes photos in the page', async () => {
     app({})
     const getUserMedia = vi.fn(async () => ({ getTracks: () => [] }) as unknown as MediaStream)
     vi.stubGlobal('isSecureContext', true)
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia, enumerateDevices: async () => [] } })
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     setup()
-    fireEvent.click(await screen.findByRole('button', { name: 'Take a photo or video' }))
+    const menu = await openPlus()
+    expect(within(menu).queryByRole('button', { name: 'Record a video' })).not.toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('button', { name: 'Take a photo' }))
     const dialog = await screen.findByRole('dialog', { name: 'Take a photo' })
     expect(within(dialog).getByText(/record it with your phone’s camera first, then pick it with the paperclip/)).toBeInTheDocument()
     await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false })))
-    expect(screen.queryByLabelText('Record a video')).not.toBeInTheDocument()
   })
 
   it('0.8.2 shell: no camera button, photo and video are the first cells of the gallery sheet', async () => {
     app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true, readOffsets: true })
     Object.assign(shell.current!, { openGallerySheet: vi.fn(), readGalleryFile: vi.fn(), gallerySheetDone: vi.fn() })
     setup()
-    // 等外壳信息读到（「+」一直在）
     await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add files' })).toBeInTheDocument()
   })
 
-  it('0.8.1 shell (gallery reads broken, so no sheet): keeps the camera button for recording video', async () => {
+  it('0.8.1 shell (gallery reads broken, so no sheet): recording is in the plus menu, no camera button', async () => {
     app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
     Object.assign(shell.current!, { openGallerySheet: vi.fn(), readGalleryFile: vi.fn(), gallerySheetDone: vi.fn() })
     setup()
-    expect(await screen.findByRole('button', { name: 'Take a photo or video' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Record a video')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Take a photo or video' })).not.toBeInTheDocument()
+    const menu = await openPlus()
+    expect(within(menu).getByRole('button', { name: 'Record a video' })).toBeInTheDocument()
   })
 
-  it('a shell that says sheetCamera but cannot open the native sheet keeps the button', async () => {
-    app({ nativeCamera: true, gallery: true, gallerySheet: true, sheetCamera: true })
+  it('on a tablet the camera button offers photo and video only (picking is in the paperclip)', async () => {
+    stubViewport(false)
+    app({ nativeCamera: true })
     setup()
-    expect(await screen.findByRole('button', { name: 'Take a photo or video' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Take a photo or video' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Take a photo or video' })
+    expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual(['Take a photo', 'Record a video'])
   })
 })

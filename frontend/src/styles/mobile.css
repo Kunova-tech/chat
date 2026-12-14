@@ -372,6 +372,70 @@ html[data-keyboard] .app-mobile .m-tabs {
   color: var(--slate);
 }
 
+/* 手机「+」菜单：一排圆形图标（像 WhatsApp），一层就到 */
+.attach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.attach-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: center;
+  cursor: pointer;
+}
+
+.attach-tile:active .attach-tile-icon {
+  transform: scale(0.94);
+}
+
+.attach-tile:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.attach-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  transition: transform 0.12s;
+}
+
+.attach-tile-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.attach-tile-icon.is-photos {
+  background: var(--tile-photos);
+}
+
+.attach-tile-icon.is-camera {
+  background: var(--tile-camera);
+}
+
+.attach-tile-icon.is-video {
+  background: var(--tile-video);
+}
+
+.attach-tile-icon.is-files {
+  background: var(--tile-files);
+}
+
 /* 两行的一行：上面名字，下面一行小字（「更多」里的下载安卓 App） */
 .me-row-text {
   display: grid;

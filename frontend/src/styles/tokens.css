@@ -21,6 +21,11 @@
   --scroll-thumb: rgb(255 255 255 / 0.14);
   --scroll-thumb-hover: rgb(255 255 255 / 0.26);
   --on-accent: #ffffff;
+  /* 「+」菜单的圆形图标（照片、拍照、录像、文件），深浅两色一样 */
+  --tile-photos: #7357dc;
+  --tile-camera: #4b7be5;
+  --tile-video: #d1557e;
+  --tile-files: #2e9e86;
   --glow:
     radial-gradient(38% 34% at 43% 18%, rgb(20 18 68), transparent 76%),
     radial-gradient(52% 58% at 18% 78%, rgb(47 20 124), transparent 65%),

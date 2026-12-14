@@ -205,14 +205,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [cameraOpen, setCameraOpen] = useState(false)
   // 工具栏上的「安排会议」：日历新建事件，关联这个会话（建好会话里出现会议卡片）
   const [meetingOpen, setMeetingOpen] = useState(false)
-  // 安卓 App（新外壳）里相机按钮弹「拍照 / 录像 / 从相册选」，用系统相机，拍的原图原视频存在相册 DCIM/Chat。
+  // 安卓 App（新外壳）用系统相机，拍的原图原视频存在相册 DCIM/Chat。手机上「+」里直接有「拍照」「录像」；
+  // 平板宽度（不是手机外框）点相机按钮弹「拍照 / 录像」（选图在「+」里，这里不再重复）。
   // 旧外壳没有系统相机：WebView 里录的视频是黑的，只给拍照
   const shellInfo = useNativeInfo()
   const systemCamera = !!native && shellInfo?.nativeCamera === true
   const [cameraSheet, setCameraSheet] = useState(false)
   const photoInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
-  const galleryInput = useRef<HTMLInputElement>(null)
   // 系统相机录的视频太大没加上：原视频还在相册里，告诉他去哪找
   const [savedInGallery, setSavedInGallery] = useState(false)
   const openCamera = () => {
@@ -970,9 +970,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
           {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
-        {/* 手机上「+」里已经能拍照（浏览器）、拍照录像（0.8.1 起的 App，相册面板前两格），不再单放相机按钮；
-            旧 App 录视频只有这个按钮，还留着（外壳信息没读到时先不画，免得闪一下） */}
-        {(!mobile || (native && shellInfo !== undefined && !(shellInfo?.sheetCamera && shellInfo.readOffsets && hasGallerySheet()))) && (
+        {/* 手机上「+」里已经能拍照、录像（原生相册面板前两格，或者「+」菜单的圆形图标），不再单放相机按钮 */}
+        {!mobile && (
           <button
             type="button"
             className="composer-attach composer-camera"
@@ -1016,26 +1015,47 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 open
                 onClose={() => setGalleryOpen(false)}
                 room={MAX_FILES - files.length}
-                // 有相册面板的外壳都有系统相机：「拍照」格直接开相机拍照（录像还在相机按钮里）
+                // 有相册面板的外壳都有系统相机：「拍照」「录像」格直接开相机
                 onCamera={() => (systemCamera ? photoInput.current?.click() : openCamera())}
+                onVideo={systemCamera ? () => videoInput.current?.click() : undefined}
                 onFiles={() => picker.current?.click()}
                 onSend={(picked) => {
                   if (attach(picked)) sendAfterAttach.current = true
                 }}
               />
             )}
+            {/* 一层就到（像 WhatsApp 的一排圆形图标）：拍照、录像直接开相机，不再弹第二层「拍照 / 录像 / 从相册选」。
+                旧外壳没有系统相机，WebView 里录的视频是黑的，就没有「录像」 */}
             <Sheet open={attachMenu} onClose={() => setAttachMenu(false)} side="bottom" label={t('chat.attach')}>
-              <div className="me-list">
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, mediaInput.current)}>
-                  <GalleryIcon />
+              <div className="attach-grid">
+                <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, mediaInput.current)}>
+                  <span className="attach-tile-icon is-photos">
+                    <GalleryIcon />
+                  </span>
                   {t('gallery.photosAndVideos')}
                 </button>
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, openCamera)}>
-                  <CameraIcon />
+                <button
+                  type="button"
+                  className="attach-tile"
+                  onClick={(e) => pickFromSheet(e.currentTarget, systemCamera ? photoInput.current : openCamera)}
+                >
+                  <span className="attach-tile-icon is-camera">
+                    <CameraIcon />
+                  </span>
                   {t('chat.cameraTakePhoto')}
                 </button>
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, picker.current)}>
-                  <FileIcon />
+                {systemCamera && (
+                  <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, videoInput.current)}>
+                    <span className="attach-tile-icon is-video">
+                      <VideoIcon />
+                    </span>
+                    {t('chat.cameraRecordVideo')}
+                  </button>
+                )}
+                <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, picker.current)}>
+                  <span className="attach-tile-icon is-files">
+                    <FileIcon />
+                  </span>
                   {t('gallery.tabFiles')}
                 </button>
               </div>
@@ -1067,16 +1087,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   <VideoIcon />
                   {t('chat.cameraRecordVideo')}
                 </button>
-                <button type="button" className="me-row" onClick={(e) => pickFromSheet(e.currentTarget, galleryInput.current)}>
-                  <GalleryIcon />
-                  {t('chat.cameraFromGallery')}
-                </button>
               </div>
             </Sheet>
             {[
               { ref: photoInput, accept: 'image/*', capture: true, label: t('chat.cameraTakePhoto') },
               { ref: videoInput, accept: 'video/*', capture: true, label: t('chat.cameraRecordVideo') },
-              { ref: galleryInput, accept: 'image/*,video/*', capture: false, label: t('chat.cameraFromGallery') },
             ].map(({ ref, accept, capture, label }) => (
               <input
                 key={accept}
@@ -1084,7 +1099,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 type="file"
                 accept={accept}
                 capture={capture ? 'environment' : undefined}
-                multiple={!capture}
                 hidden
                 tabIndex={-1}
                 aria-label={label}

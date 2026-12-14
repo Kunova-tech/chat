@@ -1038,7 +1038,6 @@ export const en: Messages = {
     cameraHintPhotoOnly: 'Tap to take a photo. For a video, record it with your phone’s camera first, then pick it with the paperclip.',
     cameraTakePhoto: 'Take a photo',
     cameraRecordVideo: 'Record a video',
-    cameraFromGallery: 'Choose from gallery',
     cameraHintHolding: 'Slide up to lock, let go to stop',
     cameraHintLocked: 'Locked, tap to stop',
     cameraLocked: 'Locked',

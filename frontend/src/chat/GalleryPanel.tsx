@@ -1,11 +1,11 @@
-// 安卓 App 里输入框「+」弹的相册面板（像 Telegram）：第一格拍照，后面是手机里的照片和视频，新的在前。
+// 安卓 App 里输入框「+」弹的相册面板（像 Telegram）：前两格拍照、录像，后面是手机里的照片和视频，新的在前。
 // 点一下选上（角上是第几个），底下「发送」一起发出去；往上滑铺满整个屏幕。照片经外壳读（native/gallery.ts）
 import { useCallback, useEffect, useRef, useState, type TouchEvent, type UIEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatSize, MAX_GALLERY_BYTES } from '../api/files'
 import { native, type GalleryAccess, type GalleryItem } from '../native/bridge'
 import { formatDuration, galleryThumbnail, readGalleryItem } from '../native/gallery'
-import { CameraIcon, CloseIcon, FileIcon, GalleryIcon, SendIcon } from '../ui/icons'
+import { CameraIcon, CloseIcon, FileIcon, GalleryIcon, SendIcon, VideoIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 
 const PAGE = 90
@@ -16,6 +16,8 @@ interface Props {
   /** 还能加几个附件（一条消息最多 10 个，输入框里已经有的要减掉） */
   room: number
   onCamera: () => void
+  /** 「录像」格：开系统相机录像（外壳有系统相机时才有） */
+  onVideo?: () => void
   onFiles: () => void
   /** 选好的读成了 File：放进附件马上发 */
   onSend: (files: File[]) => void
@@ -23,7 +25,7 @@ interface Props {
 
 type Notice = 'too_large' | 'too_many' | 'read_failed' | null
 
-export function GalleryPanel({ open, onClose, room, onCamera, onFiles, onSend }: Props) {
+export function GalleryPanel({ open, onClose, room, onCamera, onVideo, onFiles, onSend }: Props) {
   const { t, i18n } = useTranslation()
   const [access, setAccess] = useState<GalleryAccess | null>(null)
   const [blocked, setBlocked] = useState(false)
@@ -199,6 +201,14 @@ export function GalleryPanel({ open, onClose, room, onCamera, onFiles, onSend }:
                   <span>{t('chat.cameraTakePhoto')}</span>
                 </button>
               </li>
+              {onVideo && (
+                <li>
+                  <button type="button" className="gallery-cell gallery-camera" onClick={() => leave(onVideo)}>
+                    <VideoIcon />
+                    <span>{t('chat.cameraRecordVideo')}</span>
+                  </button>
+                </li>
+              )}
               {items.map((item) => (
                 <li key={item.id}>
                   <GalleryCell item={item} order={selected.indexOf(item.id) + 1} onToggle={() => toggle(item)} />

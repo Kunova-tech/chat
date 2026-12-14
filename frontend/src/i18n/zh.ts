@@ -1027,7 +1027,6 @@ export const zh = {
     cameraHintPhotoOnly: '点一下拍照。录视频请先用手机相机录好，再从曲别针选。',
     cameraTakePhoto: '拍照',
     cameraRecordVideo: '录像',
-    cameraFromGallery: '从相册选',
     cameraHintHolding: '往上滑锁定，松手就停',
     cameraHintLocked: '已锁定，点一下停止',
     cameraLocked: '已锁定',
