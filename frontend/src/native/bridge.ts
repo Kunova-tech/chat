@@ -24,6 +24,11 @@ export interface NativeInfo {
   nativeCall?: boolean
   /** 外壳自己把相册、分享进来的大文件分片传到后端（uploadFile，0.6.0 起）。没有这一项时网页把文件读进内存再传，最多 100 MB */
   nativeUpload?: boolean
+  /**
+   * 0.7.0 起：消息推送的 sound=off、来电推送的 silent=true 用不响、不震动的通知渠道，
+   * 有 openNotificationSettings。旧外壳没有这一项：声音跟着系统的渠道设置走，设置页里关不掉
+   */
+  quietSounds?: boolean
 }
 
 /** 原生通话画面里的一个人（网页查好的名字、头像、部门） */
@@ -158,6 +163,8 @@ export interface ChatNativeBridge {
   requestGalleryAccess?(): Promise<{ access: GalleryAccess; blocked: boolean }>
   /** 打开这个 App 的系统设置页 */
   openAppSettings?(): Promise<void>
+  /** 打开系统里这个 App 的通知设置（换铃声、调震动），getInfo 的 quietSounds 一起有 */
+  openNotificationSettings?(): Promise<void>
   /** 相册的一页：照片和视频混在一起，新的在前 */
   listGallery?(options: { offset: number; limit: number }): Promise<{ items: GalleryItem[]; more: boolean }>
   /** 一项的缩略图（JPEG 的 base64），边长 size 像素左右 */

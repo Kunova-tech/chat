@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, put } from '../api/client'
+import { put } from '../api/client'
 import type { NotificationSettings as Settings } from '../api/types'
 import { Button } from '../ui/Button'
 import { isDesktopApp } from '../desktop/bridge'
@@ -14,8 +14,8 @@ import { BellIcon, CalendarIcon, MoonIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { TestRow } from './TestRow'
 import { disablePush, enablePush, pushState, sendTestPush, type PushState } from './push'
+import { settingsKey, useNotificationSettings } from './sounds'
 
-const settingsKey = ['notifications', 'settings'] as const
 
 /** 这台设备的时区，比如 Asia/Shanghai。免打扰按它算 */
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -149,7 +149,7 @@ function clock(value: string, lang: string) {
 function QuietHours() {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
-  const settings = useQuery({ queryKey: settingsKey, queryFn: () => api<Settings>('/api/notifications/settings') })
+  const settings = useNotificationSettings()
   const [draft, setDraft] = useState<Settings | null>(null)
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [error, setError] = useState<unknown>(null)
@@ -167,7 +167,11 @@ function QuietHours() {
       setError(null)
       queue.current = queue.current
         .catch(() => undefined)
-        .then(() => put<Settings>('/api/notifications/settings', next))
+        // 不带声音两项：服务器就不改声音（声音在「声音」那一组单独保存，这里的可能是旧的）
+        .then(() => {
+          const { messageSound: _message, callSound: _call, ...quiet } = next
+          return put<Settings>('/api/notifications/settings', quiet)
+        })
         .then(
           (saved) => {
             if (id !== latest.current) return

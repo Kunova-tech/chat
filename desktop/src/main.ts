@@ -477,7 +477,7 @@ function registerIpc() {
 
   // 系统通知：网页在窗口不在前台时调用。点通知打开窗口并跳到那个会话；@我 的还让任务栏闪。
   // 0.1.17 起按会话记着（key 是会话 id）：同一个会话新的替换旧的，会话看过了网页叫 notify:clear 收掉（像 Teams，不在通知中心里堆）
-  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown; icon?: unknown; key?: unknown }) => {
+  ipcMain.on('notify', (event, payload: { title?: unknown; body?: unknown; mention?: unknown; url?: unknown; icon?: unknown; key?: unknown; silent?: unknown }) => {
     if (!isFromApp(event.senderFrame?.url) || !Notification.isSupported()) return
     const title = String(payload?.title ?? '').slice(0, 120)
     const body = String(payload?.body ?? '').slice(0, 300)
@@ -485,7 +485,8 @@ function registerIpc() {
     // 图标：发消息人的头像照片（网页传来的 JPEG data: 地址），不合格、解不出来就用应用图标
     const photo = isNoticeIconDataUrl(payload?.icon) ? nativeImage.createFromDataURL(payload.icon) : null
     const icon = photo && !photo.isEmpty() ? photo : path.join(ASSETS, 'icon.png')
-    const notification = new Notification({ title, body, icon })
+    // silent：网页自己放提示音（或者用户把提示音关了），Windows 不再响一声
+    const notification = new Notification({ title, body, icon, silent: payload?.silent === true })
     const key = isNoticeKey(payload?.key) ? payload.key : null
     notification.on('click', () => {
       showWindow()
@@ -526,6 +527,8 @@ function registerIpc() {
       title: String(info?.title ?? '').slice(0, 120),
       body: String(info?.body ?? '').slice(0, 300),
       icon: path.join(ASSETS, 'icon.png'),
+      // 铃声由网页放（按用户选的铃声，免打扰时不响），Windows 不再另外响
+      silent: true,
     })
     notice.on('click', showWindow)
     ringNotice = notice

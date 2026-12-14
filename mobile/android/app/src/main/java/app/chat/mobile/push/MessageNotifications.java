@@ -20,6 +20,8 @@ public final class MessageNotifications {
 
     static final String CHANNEL_MESSAGES = "messages";
     static final String CHANNEL_MENTIONS = "mentions";
+    /** 用户在设置里关了消息提示音：照样弹，不响不震 */
+    static final String CHANNEL_QUIET = "messages_quiet";
     private static final int ID = 1;
 
     private MessageNotifications() {
@@ -45,7 +47,7 @@ public final class MessageNotifications {
         PendingIntent tap = PendingIntent.getActivity(context, push.conversationId.hashCode(), open,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context,
-            push.mention ? CHANNEL_MENTIONS : CHANNEL_MESSAGES)
+            push.silent ? CHANNEL_QUIET : push.mention ? CHANNEL_MENTIONS : CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_chat)
             .setColor(0xFF7C5CFF)
             .setContentTitle(push.title)
@@ -75,5 +77,10 @@ public final class MessageNotifications {
             context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(new NotificationChannel(CHANNEL_MENTIONS,
             context.getString(R.string.channel_mentions), NotificationManager.IMPORTANCE_HIGH));
+        NotificationChannel quiet = new NotificationChannel(CHANNEL_QUIET,
+            context.getString(R.string.channel_messages_quiet), NotificationManager.IMPORTANCE_HIGH);
+        quiet.setSound(null, null);
+        quiet.enableVibration(false);
+        manager.createNotificationChannel(quiet);
     }
 }

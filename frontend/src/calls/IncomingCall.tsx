@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { desktop } from '../desktop/bridge'
 import { usePeople } from '../api/users'
@@ -7,6 +7,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { PhoneIcon, PhoneOffIcon, VideoIcon } from '../ui/icons'
+import { DEFAULT_CALL_SOUND, useNotificationSettings } from '../notifications/sounds'
 import { useCallStore } from './callStore'
 import { startRingtone, stopRingtone } from './ringtone'
 import { useIsHidden } from './useIsHidden'
@@ -51,11 +52,22 @@ export function IncomingCall() {
   const full = useMobileShell()
 
   const ringing = incoming !== null && !silent
+  // 铃声：设置里选的；免打扰（或专注时间）里、或者选了「关」时不响，窗口照样弹
+  const chosen = useNotificationSettings().data?.callSound ?? DEFAULT_CALL_SOUND
+  const sound = incoming?.quiet ? 'off' : chosen
+  // 浏览器拦住了铃声（页面一次都没被点过）：窗口里说一句，点一下页面以后就响
+  const [blockedCall, setBlockedCall] = useState<string | null>(null)
+  const callId = incoming?.callId ?? null
   useEffect(() => {
     if (!ringing) return
-    startRingtone()
+    startRingtone(sound, { onBlocked: () => setBlockedCall(callId), onPlaying: () => setBlockedCall(null) })
     return stopRingtone
-  }, [ringing])
+  }, [ringing, sound, callId])
+  const blockedNote = blockedCall !== null && blockedCall === callId && sound !== 'off' && (
+    <span className="incoming-call-note" role="status">
+      {t('calls.soundBlocked')}
+    </span>
+  )
 
   // 打开来电窗口；响铃期间有模态框打开或关上时重新摆放
   const ref = useRef<HTMLDialogElement>(null)
@@ -108,6 +120,7 @@ export function IncomingCall() {
           </span>
           <span className="incoming-call-name name-clip">{name}</span>
           <span className="incoming-call-kind">{departmentLabel(caller?.department, i18n.language) ? `${departmentLabel(caller?.department, i18n.language)} · ${invite}` : invite}</span>
+          {blockedNote}
         </div>
         <div className="incoming-call-actions">
           <button
@@ -146,6 +159,7 @@ export function IncomingCall() {
         <span className="incoming-call-kind">
           {busy ? t('calls.busy') : incoming.kind === 'video' ? t('calls.videoCall') : t('calls.voiceCall')}
         </span>
+        {blockedNote}
       </div>
       <div className="incoming-call-actions">
         <button

@@ -26,6 +26,8 @@ import { callKey } from '../api/calls'
 import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { iconFor } from '../desktop/notifyIcon'
+import { isNativeApp } from '../native/bridge'
+import { playMessageSound } from '../notifications/messageSound'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { withChangedMessage, withNewMessage } from './lastMessage'
@@ -486,9 +488,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       applyActivityRead(queryClient, event.data)
       return
     case 'notification': {
-      // 只有桌面版处理：浏览器里由 service worker 的推送负责。正在看这个窗口时不弹
+      const watching = document.hasFocus() && document.visibilityState === 'visible'
+      // 提示音：各种设备上谁来响见 notifications/messageSound.ts
+      void playMessageSound(event.data, { watching, native: isNativeApp, desktop })
+      // 系统通知只有桌面版在这里弹：浏览器里由 service worker 的推送负责。正在看这个窗口时不弹
       const bridge = desktop
-      if (!bridge || (document.hasFocus() && document.visibilityState === 'visible')) return
+      if (!bridge || watching) return
       // 图标用发消息人的照片，拿不到（或没有照片）就让外壳用应用图标
       const { title, body, url, mention, senderAvatarUrl, tag } = event.data
       // key：同一个会话只留一条，看过了收掉（0.1.17 起的外壳）。日历提醒不属于会话，用它的 tag（calendar-事件 id）：
@@ -500,7 +505,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         // 等头像的这一会儿里会话被读过了（比如在手机上），或者又来了一条更新的：这条不弹，不然它会一直留在通知中心里
         if (pendingNotices.get(key) !== ticket) return
         pendingNotices.delete(key)
-        bridge.notify({ title, body, url, mention, icon, key })
+        // 0.3.0 起的外壳：Windows 不响，提示音由网页放（或者关了）
+        bridge.notify({ title, body, url, mention, icon, key, silent: bridge.pageSounds === true })
       })
       return
     }

@@ -254,6 +254,39 @@ class NotificationFlowTests extends IntegrationTest {
     }
 
     @Test
+    void soundsHaveDefaultsAndSurviveSavingQuietHours() throws Exception {
+        var t = team();
+        var defaults = t.member().get("/api/notifications/settings").json();
+        assertThat(defaults.path("messageSound").asString()).isEqualTo("chime");
+        assertThat(defaults.path("callSound").asString()).isEqualTo("classic");
+
+        var quietBase = Map.<String, Object>of("quietEnabled", false, "quietFrom", "22:00", "quietTo", "08:00",
+            "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC");
+        var withSounds = new java.util.HashMap<String, Object>(quietBase);
+        withSounds.put("messageSound", "off");
+        withSounds.put("callSound", "soft");
+        var saved = t.member().put("/api/notifications/settings", withSounds);
+        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        assertThat(saved.json().path("messageSound").asString()).isEqualTo("off");
+
+        // 旧页面只发免打扰：声音不变
+        t.member().put("/api/notifications/settings", quietBase);
+        var after = t.member().get("/api/notifications/settings").json();
+        assertThat(after.path("messageSound").asString()).isEqualTo("off");
+        assertThat(after.path("callSound").asString()).isEqualTo("soft");
+
+        var bad = new java.util.HashMap<String, Object>(quietBase);
+        bad.put("callSound", "chime");
+        assertThat(t.member().put("/api/notifications/settings", bad).status()).isEqualTo(400);
+
+        // 提醒里带这个人选的提示音
+        try (var memberSocket = StompTestClient.connect(port, t.member())) {
+            send(t.admin(), dm(t), "在吗", List.of());
+            assertThat(memberSocket.await("notification").path("data").path("sound").asString()).isEqualTo("off");
+        }
+    }
+
+    @Test
     void onlyKnownPushServicesAreAccepted() throws Exception {
         var t = team();
         var key = t.member().get("/api/notifications/push-key").json().path("publicKey").asString();

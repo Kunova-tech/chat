@@ -198,7 +198,11 @@ export interface SearchPage {
   hasMore: boolean
 }
 
-/** 免打扰：每天的时段和「哪几天全天」是两个互不相干的开关 */
+/** 消息提示音、来电铃声的名字（和后端 Sounds.java 一样），off 是不响 */
+export type MessageSound = 'chime' | 'drop' | 'tap' | 'off'
+export type CallSound = 'classic' | 'soft' | 'bright' | 'off'
+
+/** 通知设置，跟着账号走。免打扰：每天的时段和「哪几天全天」是两个互不相干的开关 */
 export interface NotificationSettings {
   quietEnabled: boolean
   /** HH:mm */
@@ -208,6 +212,10 @@ export interface NotificationSettings {
   /** 1 = 周一……7 = 周日 */
   quietDays: number[]
   timeZone: string
+  /** 消息提示音，off 是不响（声音文件 public/sounds/message-<名字>.wav） */
+  messageSound: MessageSound
+  /** 来电铃声，off 是不响（来电窗口照样弹；public/sounds/call-<名字>.wav） */
+  callSound: CallSound
 }
 
 /** 表情面板「最近用过」一开始放的几个（还没用过别的表情时）。回应可以用任意一个 emoji */
@@ -437,7 +445,7 @@ export type RealtimeEvent =
   | { type: 'activity.removed'; conversationId: null; seq: null; occurredAt: string; data: { ids: string[]; unreadCount: number } }
   /** 日历提醒也走这个事件，那时 conversationId 是 null */
   | { type: 'notification'; conversationId: string | null; seq: null; occurredAt: string; data: NotificationNotice }
-  | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string } }
+  | { type: 'call.ringing'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; kind: 'voice' | 'video'; callerId: string; quiet?: boolean } }
   | { type: 'call.updated'; conversationId: string; seq: null; occurredAt: string; data: ActiveCall }
   | { type: 'call.stopRinging'; conversationId: string; seq: null; occurredAt: string; data: { callId: string; reason: string } }
   | { type: 'call.ended'; conversationId: string; seq: null; occurredAt: string; data: { callId: string } }
@@ -455,4 +463,6 @@ export interface NotificationNotice {
   senderId: string
   /** 发消息的人的头像照片地址，桌面版拿来当通知图标；没有照片是 null */
   senderAvatarUrl: string | null
+  /** 这个人选的提示音（off 是不响）。旧的服务器不带 */
+  sound?: MessageSound
 }

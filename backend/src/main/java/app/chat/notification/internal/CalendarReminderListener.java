@@ -79,10 +79,13 @@ class CalendarReminderListener {
         }
         Map<UUID, UserSummary> names = users.findAll(wanted);
         var payloads = new LinkedHashMap<UUID, Map<String, Object>>();
+        var sounds = repository.sounds(wanted);
         for (var userId : wanted) {
             var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
             var payload = payload(event, english);
+            // 和新消息一样带上这个人选的提示音（off 时静音通知）
+            payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
             payloads.put(userId, payload);
             pusher.push(List.of(userId), RealtimeEvent.of("notification", null, null, payload));
         }

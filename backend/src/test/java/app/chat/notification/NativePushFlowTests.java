@@ -269,7 +269,41 @@ class NativePushFlowTests extends IntegrationTest {
 
         startCall(p.admin(), dm(p), "voice");
 
-        assertThat(native_.await(device, 1).getFirst().push().kind()).isEqualTo(Kind.CALL);
+        // 来电照样推，但不响
+        var sent = native_.await(device, 1).getFirst();
+        assertThat(sent.push().kind()).isEqualTo(Kind.CALL);
+        assertThat(sent.push().data()).containsEntry("silent", "true");
+    }
+
+    @Test
+    void callsRingOutLoudUnlessTheRingtoneIsOff() {
+        // 默认：响
+        var loud = pair();
+        var loudDevice = token("fcm");
+        register(loud.member(), "fcm", loudDevice);
+        startCall(loud.admin(), dm(loud), "voice");
+        assertThat(native_.await(loudDevice, 1).getFirst().push().data()).doesNotContainKey("silent");
+
+        // 另一个人把来电铃声关了：不响
+        var hushed = pair();
+        var hushedDevice = token("fcm");
+        register(hushed.member(), "fcm", hushedDevice);
+        hushed.member().put("/api/notifications/settings", Map.of("quietEnabled", false, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC",
+            "callSound", "off"));
+        startCall(hushed.admin(), dm(hushed), "voice");
+        var sent = native_.await(hushedDevice, 1).getFirst();
+        assertThat(sent.push().kind()).isEqualTo(Kind.CALL);
+        assertThat(sent.push().data()).containsEntry("silent", "true");
+    }
+
+    @Test
+    void messagePushesCarryTheChosenSound() {
+        var p = pair();
+        var device = token("fcm");
+        register(p.member(), "fcm", device);
+        send(p.admin(), dm(p), "在吗");
+        assertThat(native_.await(device, 1).getFirst().push().data()).containsEntry("sound", "chime");
     }
 
     private static void pause(long millis) {

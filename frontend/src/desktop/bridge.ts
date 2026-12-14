@@ -11,6 +11,8 @@ export interface DesktopNotice {
   icon?: string
   /** 0.1.17 起：会话 id。同一个会话新的通知替换旧的，看过了用 clearNotices 收掉；旧外壳不认这个字段，照旧一条条弹 */
   key?: string
+  /** 0.3.0 起：Windows 不响这一声（网页自己放提示音，或者提示音关了）；旧外壳不认这个字段 */
+  silent?: boolean
 }
 
 export interface ChatDesktopBridge {
@@ -36,6 +38,8 @@ export interface ChatDesktopBridge {
   setTitleBarTheme?(theme: 'dark' | 'light'): void
   /** 0.1.17 起的外壳才有（true）：右上角的系统按钮底色透明，网页的标题栏可以透明 */
   titleBarClear?: boolean
+  /** 0.3.0 起的外壳才有（true）：notify 能带 silent，来电通知也不出声；网页自己放提示音和铃声。旧外壳的通知由 Windows 响 */
+  pageSounds?: boolean
   /** 新版外壳才有：来电时窗口不在前台，外壳弹系统通知、任务栏闪，点通知把窗口提到前台 */
   ringing?(info: { title: string; body: string }): void
   /** 新版外壳才有：不再响铃（接听、拒绝、对方挂断）时收掉通知和任务栏闪烁 */

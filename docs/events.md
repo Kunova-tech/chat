@@ -65,7 +65,7 @@
 | `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` |
 | `me.updated` | 自己在某台设备上改了语言、深浅色或电话，换了或删了头像照片，或者管理员改了自己的名字、部门、电话（含改了自己所在部门的名字），删了自己的照片 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "avatarUrl": "…", "department": { "id": "…", "nameZh": "…", "nameEn": "…" }, "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`，资料卡两项没填时是 `null` |
 
-| `call.ringing` | 私聊、小群里有人发起通话（频道开会不发） | 除主叫外的成员（停用的账号不发）的所有设备 | 有 / 无 | `{ "callId": "…", "kind": "voice", "callerId": "…" }` |
+| `call.ringing` | 私聊、小群里有人发起通话（频道开会不发） | 除主叫外的成员（停用的账号不发）的所有设备 | 有 / 无 | `{ "callId": "…", "kind": "voice", "callerId": "…", "quiet": false }`；`quiet`：被叫在免打扰（或专注时间里选了不推送），来电窗口照样弹、不响铃 |
 | `call.updated` | 通话开始、有人进来或离开（还没结束） | 会话所有成员 | 有 / 无 | ActiveCall（同 openapi）：`callId`、`conversationId`、`kind`、`startedBy`、`startedAt`、`participantIds`（现在在里面的人） |
 | `call.stopRinging` | 某些人不用再响了 | 那些人的所有设备 | 有 / 无 | `{ "callId": "…", "reason": "elsewhere" }`，reason 见下 |
 | `call.ended` | 通话结束（私聊接通后一方离开就结束，小群、会议是最后一个人离开） | 会话所有成员 | 有 / 无 | `{ "callId": "…" }` |
@@ -112,7 +112,8 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   "conversationId": "…",
   "messageId": "…",
   "senderId": "…",
-  "senderAvatarUrl": "/api/users/{senderId}/avatar/{版本}"
+  "senderAvatarUrl": "/api/users/{senderId}/avatar/{版本}",
+  "sound": "chime"
 }
 ```
 
@@ -121,6 +122,8 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - `body`：正文前 140 个字（空白合并成一个空格）；只有文件时是「📎 N 个文件」（按收件人的语言）。
 - 同一个会话的通知用同一个 `tag`，新的替换旧的，不会堆一排。
 - `senderId`、`senderAvatarUrl`：发消息的人和他的头像照片地址（桌面版拿来当通知图标）；他没有照片时 `senderAvatarUrl` 是 `null`。
+- `sound`：收件人在「设置 → 通知 → 声音」里选的消息提示音（`chime` / `drop` / `tap` / `off`）。`off` 时 service worker 发静音通知，
+  安卓用不响的渠道；网页和桌面版收到 `notification` 事件时放这个声音（谁来响见 `frontend/src/notifications/messageSound.ts`）。
 - 什么时候发：
   - 会话通知级别是「不通知」：不发。
   - 频道：只有 @我 或 @频道 才发。
@@ -142,7 +145,8 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   外壳不弹，清掉那个会话的通知。低优先级，到不了就算了。
 - 来电 `type=call`：`callId`、`conversationId` 必填（缺了不弹），`kind`（`voice` / `video`），`callerName`（超过 80 字截断）、
   `callerAvatarUrl`（没有照片时不放）、`url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
-  不受免打扰时段影响（ADR-0022）。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
+  照样发、不受免打扰影响（ADR-0022），但被叫在免打扰（或专注时间）里、或者把来电铃声关了时带 `silent=true`，
+  外壳（0.7.0 起）用不响、不震动的渠道，来电界面照样弹。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
   App 在后台或没开时外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失；App 在前台时不弹，网页收到 `call.ringing` 自己响铃。
   点「接听」打开 App，跳到 `url`，网页收到外壳的 `call` 事件 `{ action: 'accept', callId, conversationId }`，
   调 `callStore.accept(callId)`（`call.ringing` 先到后到都只 join 一次）。点「拒绝」不打开 App，外壳自己用 WebView 的 Cookie
