@@ -3291,7 +3291,8 @@ html[data-keyboard] .app-mobile .m-tabs {
   height: calc(100% - 12px);
   border-radius: 50%;
   object-fit: cover;
-  clip-path: circle(50%);
+  /* 放大是给 video 加 scale：圆跟着变大了，所以裁圆的半径按倍数缩回来，圆的大小不变、只是里面的画面放大 */
+  clip-path: circle(calc(50% / var(--zoom, 1)));
   background: #0c1326;
 }
 

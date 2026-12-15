@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachment, Message } from '../api/types'
 import i18n from '../i18n'
 import { AttachmentList } from './Attachments'
-import { clampZoom, nextPreset, zoomForDrag, zoomForPinch, zoomLabel, zoomRange, type ZoomRange } from './cameraZoom'
+import { clampZoom, nextPreset, zoomForDrag, zoomForPinch, zoomLabel, zoomRange, ZoomFeed, type ZoomRange } from './cameraZoom'
 import { previewOf } from './lastMessage'
 import { attachmentLabel } from './quoteMedia'
 import { RoundVideo } from './RoundVideo'
@@ -87,5 +87,22 @@ describe('聊天里的视频消息', () => {
     const message = { id: 'm1', seq: 3, senderId: 'u1', body: '', attachments: [round] } as unknown as Message
     expect(previewOf(message)).toMatchObject({ kind: 'round', text: '0:12' })
     expect(attachmentLabel(round, i18n.t)).toBe('Video message')
+  })
+})
+
+describe('视频消息录进去的画面', () => {
+  it('前置摄像头左右翻过来画（和录的时候看到的一样），后置不翻', () => {
+    const calls: number[][] = []
+    const ctx = { setTransform: (...a: number[]) => calls.push(a), drawImage: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never)
+    const video = { videoWidth: 640, videoHeight: 480 } as HTMLVideoElement
+    const feed = new ZoomFeed(video, 480, 480)
+    feed.mirror = true
+    feed.draw()
+    expect(calls.at(-1)).toEqual([-1, 0, 0, 1, 480, 0])
+    feed.mirror = false
+    feed.draw()
+    expect(calls.at(-1)).toEqual([1, 0, 0, 1, 0, 0])
+    feed.stop()
   })
 })

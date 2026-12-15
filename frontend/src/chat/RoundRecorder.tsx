@@ -24,7 +24,7 @@ export function RoundRecorder({ round, locked, bottom }: { round: Round; locked:
   const canZoom = round.range.max > 1
   // 裁画面放大时预览也用 CSS 放大，和录的那块一样；摄像头自己变焦时画面本来就放大了
   const scale = round.range.hardware ? 1 : round.zoom
-  const mediaStyle = { transform: `${round.facing === 'user' ? 'scaleX(-1) ' : ''}scale(${scale})` } as CSSProperties
+  const mediaStyle = { transform: `${round.facing === 'user' ? 'scaleX(-1) ' : ''}scale(${scale})`, '--zoom': scale } as CSSProperties
 
   const restart = () => {
     const points = [...fingers.current.values()]

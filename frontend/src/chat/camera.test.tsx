@@ -61,7 +61,7 @@ class FakeRecorder {
 function fakeFrames() {
   vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280)
   vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(720)
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn(), setTransform: vi.fn() } as never)
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['jpg'], { type: 'image/jpeg' })))
 }
 
@@ -115,7 +115,8 @@ describe('CameraDialog', () => {
     await wait(350)
     // 录着：正中红色计时，关闭、模式都藏起来
     expect(screen.getByRole('status')).toHaveTextContent(/^0:0\d$/)
-    expect(screen.getByText('Drag up to zoom in, down to zoom out, let go to stop')).toBeInTheDocument()
+    // 开始录，提示就藏起来
+    expect(screen.queryByText('Tap for photo, hold for video')).not.toBeInTheDocument()
     expect(screen.queryByRole('radiogroup', { name: 'Camera mode' })).not.toBeInTheDocument()
     fireEvent.pointerUp(shutter(), { clientY: 500 })
 
@@ -187,7 +188,17 @@ describe('CameraDialog', () => {
     // 松手了还在录：正中红色计时
     expect(screen.getByRole('status')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop' }), { button: 0, clientY: 500 })
+    // 录着时按着快门往上拉：放大，不停
+    const stop = () => screen.getByRole('button', { name: 'Stop' })
+    fireEvent.pointerDown(stop(), { button: 0, clientY: 500 })
+    fireEvent.pointerMove(stop(), { clientY: 300 })
+    fireEvent.pointerUp(stop(), { clientY: 300 })
+    await wait(50)
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    // 点一下（不拖）才停
+    fireEvent.pointerDown(stop(), { button: 0, clientY: 500 })
+    fireEvent.pointerUp(stop(), { clientY: 502 })
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 
@@ -202,7 +213,7 @@ describe('CameraDialog', () => {
     expect(screen.getByRole('radio', { name: 'Video' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('video message mode: a round picture, tap to start, tap to stop and it is handed over to send', async () => {
+  it('video message mode: a round picture, tap to start, tap to stop, look at it in the circle, then send', async () => {
     fakeCamera()
     fakeCanvasRecording()
     fakeFrames()
@@ -216,13 +227,18 @@ describe('CameraDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start a video message' })).toBeEnabled())
     await wait(20)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Start a video message' }), { button: 0, clientY: 500 })
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'Stop' }), { clientY: 500 })
     await wait(50)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop' }), { button: 0, clientY: 500 })
-    await waitFor(() => expect(onRound).toHaveBeenCalled())
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'Stop' }), { clientY: 500 })
+    // 停了先在圆里放一遍，不马上发
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
+    expect(onRound).not.toHaveBeenCalled()
+    expect(container.ownerDocument.querySelector('.camera-stage')).toHaveClass('is-note')
+    expect(screen.getByText('Tap for sound')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect((onRound.mock.calls[0][0].file as File).name).toMatch(/^round-\d{8}-\d{6}\.mp4$/)
     expect(onClose).toHaveBeenCalled()
-    // 不整屏看一眼，直接发
-    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
   })
 
   it('has no video message mode without a place to send it, and only photos in photo-only mode', async () => {
