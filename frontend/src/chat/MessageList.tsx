@@ -18,7 +18,7 @@ import {
   cancelQueued, deleteQueued, isShownQueued, orderForBody, retryQueued, useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { AttachmentList, type UploadState } from './Attachments'
-import { ImageGallery, isMediaAttachment } from './imageGallery'
+import { ChatPeople, ImageGallery, isMediaAttachment } from './imageGallery'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
@@ -56,6 +56,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
+  const people = useMemo(() => ({ members, meId: me.id }), [members, me.id])
   const entry = useMessageStore((s) => s.byConversation[c.id])
   const pending = useMessageStore((s) => s.pending[c.id]) ?? NO_PENDING
   // 自己发的、还没回来的：先是「发送中」的，再是点了发送、文件还在传（或没传上）的，按点发送的顺序。
@@ -357,6 +358,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   }
 
   return (
+    <ChatPeople value={people}>
     <ImageGallery value={gallery}>
       <div className="msg-scroll" ref={scroller} onScroll={onScroll}>
         <div className="msg-column">
@@ -398,6 +400,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       {/* 手机上多选消息时底部的「已选 n 条 · 转发」 */}
       {phone && <SelectionBar conversationId={c.id} />}
     </ImageGallery>
+    </ChatPeople>
   )
 }
 

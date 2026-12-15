@@ -370,8 +370,9 @@ class AttachmentService implements MessageAttachments {
     }
 
     @Override
-    public void copyToMessage(UUID fromMessageId, UUID toMessageId, UUID toConversationId, UUID uploaderId) {
-        var sources = attachments.forMessages(List.of(fromMessageId)).getOrDefault(fromMessageId, List.of());
+    public void copyToMessage(UUID fromMessageId, UUID toMessageId, UUID toConversationId, UUID uploaderId, UUID only) {
+        var sources = attachments.forMessages(List.of(fromMessageId)).getOrDefault(fromMessageId, List.of()).stream()
+            .filter(a -> only == null || a.id().equals(only)).toList();
         if (sources.isEmpty()) {
             return;
         }

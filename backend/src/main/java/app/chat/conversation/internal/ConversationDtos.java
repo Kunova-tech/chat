@@ -96,8 +96,8 @@ final class ConversationDtos {
     record UnreadRequest(@NotNull UUID messageId) {
     }
 
-    /** 转发：最多 10 个目标会话（重复的只算一个） */
-    record ForwardRequest(@NotEmpty @Size(max = 10) List<@NotNull UUID> conversationIds) {
+    /** 转发：最多 10 个目标会话（重复的只算一个）；给了 attachmentId 就只转这条消息里的这一个附件（看大图时转发一张图） */
+    record ForwardRequest(@NotEmpty @Size(max = 10) List<@NotNull UUID> conversationIds, UUID attachmentId) {
     }
 
     record ForwardResult(List<Message> messages) {

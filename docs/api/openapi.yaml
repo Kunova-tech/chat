@@ -3423,6 +3423,10 @@ paths:
                   minItems: 1
                   maxItems: 10
                   items: { type: string, format: uuid }
+                attachmentId:
+                  type: string
+                  format: uuid
+                  description: 只转发这条消息里的这一个附件（看大图时转发一张图）：新消息不带正文和贴纸，只有这一个附件
       responses:
         "200":
           description: 新发出的消息，顺序和 conversationIds 一致（去掉重复之后）
@@ -3435,7 +3439,7 @@ paths:
                   messages:
                     type: array
                     items: { $ref: "#/components/schemas/Message" }
-        "400": { description: "cannot_forward：系统消息、通话记录、撤回的消息不能转发；validation_failed：目标不是 1–10 个" }
+        "400": { description: "cannot_forward：系统消息、通话记录、撤回的消息不能转发；validation_failed：目标不是 1–10 个；invalid_attachment：attachmentId 不是这条消息的附件" }
         "403": { description: "announcement_only 或 not_member（某个目标）" }
         "404": { description: 消息不存在、不能看，或某个目标不是我的会话 }
 

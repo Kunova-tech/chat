@@ -228,6 +228,26 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(write).toHaveBeenCalledTimes(1)
   })
 
+  it('copy image: right-clicking the second picture of an album copies that one, not the first', async () => {
+    const png = new Blob(['x'], { type: 'image/png' })
+    vi.stubGlobal('ClipboardItem', class {
+      data: Record<string, Promise<Blob>>
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data
+      }
+    })
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { write: vi.fn(async () => {}) } })
+    const fetchMock = vi.fn(async () => new Response(png))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(Response.prototype, 'blob').mockResolvedValue(png)
+    show(picture())
+    const second = screen.getByRole('button', { name: '查看大图：b.png' })
+    fireEvent.contextMenu(second.querySelector('img')!, { clientX: 50, clientY: 50 })
+    fireEvent.click(screen.getByRole('menuitem', { name: '复制图片' }))
+    expect(await screen.findByText('图片已复制')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/files/p2', { credentials: 'same-origin' })
+  })
+
   it('copy image: where the browser can’t write images (not https), says why', async () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
     show(picture())

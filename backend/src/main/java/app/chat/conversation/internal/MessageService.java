@@ -181,8 +181,13 @@ class MessageService implements MeetingCards, FileNotices {
      * 每个目标照发消息的规则查（不是成员 404 / 403，公告模式 403，对方账号停用 409），先全部查完才发，
      * 整个请求在一个事务里，任何一个出错都不会发出一半。目标按 id 排序处理，避免两个转发互相等锁。
      * 转发的转发仍指向最早的那条。结果按请求里目标的顺序返回。
+     * 给了 attachmentId 就只转这一个附件（看大图时转发一张图，不带正文）；不是这条消息的附件就 400 invalid_attachment。
      */
     List<Message> forward(UUID messageId, UUID userId, List<UUID> conversationIds) {
+        return forward(messageId, userId, conversationIds, null);
+    }
+
+    List<Message> forward(UUID messageId, UUID userId, List<UUID> conversationIds, UUID attachmentId) {
         var wanted = new ArrayList<>(new LinkedHashSet<>(conversationIds));
         if (wanted.isEmpty() || wanted.size() > MAX_FORWARD_TARGETS) {
             throw ApiException.invalidField("conversationIds", "length", "Pick 1 to 10 conversations");
@@ -204,14 +209,19 @@ class MessageService implements MeetingCards, FileNotices {
                 requireCanPost(conversation, userId);
                 targets.put(id, conversation);
             }
-            int fileCount = attachments.forMessages(List.of(messageId)).getOrDefault(messageId, List.of()).size();
+            var files = attachments.forMessages(List.of(messageId)).getOrDefault(messageId, List.of());
+            if (attachmentId != null && files.stream().noneMatch(a -> a.id().equals(attachmentId))) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_attachment", "This file isn't part of the message");
+            }
+            boolean one = attachmentId != null;
+            int fileCount = one ? 1 : files.size();
             var sent = new HashMap<UUID, Message>();
             for (var conversation : targets.values()) {
                 long seq = messages.nextSeq(conversation.id());
                 var row = messages.insert(conversation.teamId(), conversation.id(), seq, userId, UUID.randomUUID(),
-                    source.body(), null, false, null, origin, source.sticker());
+                    one ? "" : source.body(), null, false, null, origin, one ? null : source.sticker());
                 if (fileCount > 0) {
-                    attachments.copyToMessage(messageId, row.id(), conversation.id(), userId);
+                    attachments.copyToMessage(messageId, row.id(), conversation.id(), userId, attachmentId);
                 }
                 sent.put(conversation.id(), announcePosted(conversation, row, fileCount, null));
             }

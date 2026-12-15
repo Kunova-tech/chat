@@ -1,11 +1,18 @@
 import { createContext } from 'react'
 import type { Attachment } from '../api/types'
+import type { MemberMap } from './names'
 
 /**
  * 当前会话里已经加载的所有图片和视频，按消息顺序（同一条消息里按附件顺序）。
  * 消息列表提供它，看大图时就能左右翻到别的消息里的图和视频；没有它（搜索结果、置顶卡片）时只翻同一条消息
  */
 export const ImageGallery = createContext<Attachment[] | null>(null)
+
+/**
+ * 会话里的人和我是谁（看大图的顶栏写「谁发的」，自己发的才能删）：消息列表、会话的「媒体」页提供。
+ * 没有（单独画的附件）时看大图只有下载
+ */
+export const ChatPeople = createContext<{ members: MemberMap; meId: string } | null>(null)
 
 /** 视频附件（后端按文件头认出来的 video/*）；语音带时长，不算 */
 export const isVideoAttachment = (a: Attachment) => !a.image && !a.durationMs && (a.mimeType ?? '').startsWith('video/')

@@ -10,7 +10,7 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  ArrowUpIcon, AtIcon, BackspaceIcon, ChevronLeftIcon, LockIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  AtIcon, BackspaceIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
   SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
@@ -48,7 +48,7 @@ import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
 import { isMac } from '../lib/mac'
 import { usePendingShot } from '../snip/pendingShot'
-import { isEditableImage } from '../snip/shapes'
+import { isEditableImage, type Tool } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -58,6 +58,7 @@ import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
 import { DraftPhotoViewer } from './DraftPhotoViewer'
+import { useSendPreviewRequest } from './mediaSource'
 import { DraftVideoPreview, DraftVideoThumb } from './DraftVideo'
 import {
   IMAGE_MARK, alignMarks, bodyToSend, isInlineImage, marksBefore, plainText, removeMark, withoutMarks,
@@ -145,6 +146,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const replyDeleted = liveReply !== undefined && liveReply.deletedAt !== null
   const replyTo = replyDeleted ? undefined : (liveReply ?? savedReply)
   const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
+  // 引用条上那条消息的一句话（贴纸、只有附件的写它是什么）
+  const replyText = !replyTo ? ''
+    : replyTo.sticker ? stickerLabel(replyTo.sticker, t)
+    : plainText(replyTo.body).trim() === '' && replyTo.attachments?.[0] ? attachmentLabel(replyTo.attachments[0], t)
+    : plainText(replyTo.body)
   const setReply = useReplyDraft((s) => s.set)
   // 回复的那条被删了：草稿里也去掉（存在本机的那份也跟着清）
   useEffect(() => {
@@ -264,23 +270,48 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     })
   }
   // 正在编辑的图片附件（草稿的 key 和原文件）
-  const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
-  const editDraft = (key: string) => {
+  const [editing, setEditing] = useState<{ key: string; file: File; tool?: Tool } | null>(null)
+  const editDraft = (key: string, tool?: Tool) => {
     const file = draftFile(key)
-    if (file) setEditing({ key, file })
+    if (file) setEditing({ key, file, tool })
   }
   // 正在整屏看的待发照片（草稿的 key）
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null)
-  // 看图是从相册面板点图打开的：看图里多一个「发送」
-  const [viewingFromSheet, setViewingFromSheet] = useState(false)
-  // 编辑完：从相册面板看图点进来的回到看图（像 Telegram，在那里发），别的回输入框
+  // 看图是发图预览（手机上选好、拍好照片后，像 WhatsApp）：下面有缩略图、说明框和发送
+  const [sendPreview, setSendPreview] = useState(false)
+  // 发图预览里能看的：有本地预览的照片和视频（外壳直接传的大文件没有，看不了，照样一起发）
+  const previewable = useMemo(() => files.filter((f) => isPhotoDraft(f) || isVideoDraft(f)), [files])
+  // 编辑完：从发图预览点进来的回到预览（在那里写说明、发），别的回输入框
   const afterEdit = (key: string) => {
-    if (viewingFromSheet) setViewingPhoto(key)
+    if (sendPreview) setViewingPhoto(key)
     else input()?.focus()
+  }
+  const openSendPreview = (key: string) => {
+    input()?.blur()
+    setViewingPhoto(key)
+    setSendPreview(true)
+  }
+  /** 现在输入框里有哪些草稿（加文件前记一下，加完就知道新加了哪些） */
+  const draftKeys = () => new Set((useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key))
+  /**
+   * 手机上选好、拍好的照片和视频先整屏预览（像 WhatsApp）：翻着看、编辑、去掉，下面写说明再发，不再马上发出去。
+   * 新加的里面一个能看的都没有时：sendIfNone 就照旧马上发（相册面板、相机的「发送」），否则只是留在输入框。first：先看新加的第几个
+   */
+  /** 附件传完就发（框里的字一起） */
+  const sendWhenAttached = () => {
+    sendAfterAttach.current = true
+  }
+  const previewAdded = (before: Set<string>, sendIfNone: boolean, first = 0) => {
+    const added = (useAttachmentDrafts.getState().byConversation[c.id] ?? []).filter((d) => !before.has(d.key))
+    if (added.length === 0) return
+    const shown = added.filter((d) => isPhotoDraft(d) || isVideoDraft(d))
+    const pick = added[first] && shown.includes(added[first]) ? added[first] : shown[0]
+    if (!editingId && pick) openSendPreview(pick.key)
+    else if (sendIfNone) sendAfterAttach.current = true
   }
   const closePhoto = useCallback(() => {
     setViewingPhoto(null)
-    setViewingFromSheet(false)
+    setSendPreview(false)
     // 手机上不把焦点放回输入框：键盘会弹出来
     if (!mobile) input()?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
@@ -397,8 +428,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const holding = () => (holdKind.current === 'round' ? round : voice)
   // 圆形视频那一层盖到输入框上沿为止
   const [roundBottom, setRoundBottom] = useState(0)
-  // 录视频消息时小锁画在模糊层上面：按下时记下麦克风在屏幕上的位置（离右边、离底下多远）
+  // 录视频消息时竖条画在模糊层上面：量出输入框里那条在屏幕上的位置（离右边、离底下多远），上面那条照着放
   const [lockAnchor, setLockAnchor] = useState<{ right: number; bottom: number } | null>(null)
+  const measureLock = useCallback((el: HTMLSpanElement | null) => {
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const next = { right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom) }
+    setLockAnchor((old) => (old && old.right === next.right && old.bottom === next.bottom ? old : next))
+  }, [])
   const boxRef = useRef<HTMLDivElement>(null)
   // 录着时输入框会变高变矮（下面的提示换了、锁定后换成发送条）：模糊层跟着输入框上沿走
   const roundOpen = round.phase !== 'idle'
@@ -494,6 +531,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
     return problem === null
   }
+  /** 选文件、粘贴：先放进输入框，里面有照片、视频就打开发图预览（像 WhatsApp），在那里写说明、发 */
+  const attachAndPreview = (list: Iterable<File | ShellFile>, pos = caret) => {
+    const before = draftKeys()
+    attach(list, pos)
+    previewAdded(before, false)
+  }
 
   /** 整段话里第 i 段从哪个位置开始 */
   const segStart = (i: number) => segments.slice(0, i).reduce((n, s) => n + s.length + 1, 0)
@@ -549,10 +592,32 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 点了某条消息的「回复」：光标放进输入框
   useEffect(() => {
     const onFocus = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === c.id) input()?.focus()
+      if ((e as CustomEvent<string>).detail !== c.id) return
+      // 要打开发图预览（看大图里编辑好的图、拖进来的图）：焦点给预览的说明框，手机上也不弹键盘
+      if (useSendPreviewRequest.getState().byConversation[c.id]) return
+      input()?.focus()
     }
     window.addEventListener('chat:focus-composer', onFocus)
     return () => window.removeEventListener('chat:focus-composer', onFocus)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
+  }, [c.id, mobile])
+
+  // 看大图里编辑好的图、拖进聊天的图放进了这个输入框（mediaTools 的 sendEditedImage、ConversationPage）：打开发图预览写说明
+  const takePreviewRequest = useRef((_key: string | undefined) => {})
+  useLayoutEffect(() => {
+    takePreviewRequest.current = (key) => {
+      if (!key) return
+      useSendPreviewRequest.getState().request(c.id, undefined)
+      // 直接从草稿里查：请求是加完草稿马上来的，这时输入框还没按新草稿重画
+      const draft = useAttachmentDrafts.getState().byConversation[c.id]?.find((f) => f.key === key)
+      if (!editingId && draft && (isPhotoDraft(draft) || isVideoDraft(draft))) openSendPreview(key)
+      else input()?.focus()
+    }
+  })
+  useEffect(() => {
+    // 输入框没挂着时来的请求（手机上在会话信息页里编辑的图），回到聊天时接着打开
+    takePreviewRequest.current(useSendPreviewRequest.getState().byConversation[c.id])
+    return useSendPreviewRequest.subscribe((s) => takePreviewRequest.current(s.byConversation[c.id]))
   }, [c.id])
 
   // 每一段跟着内容长高；整个输入框最多到一定高度后出现滚动条（样式里的 max-height）。
@@ -663,7 +728,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const pasted = [...e.clipboardData.files]
     if (pasted.length === 0 || e.clipboardData.types.includes('text/plain')) return
     e.preventDefault()
-    attach(pasted, segStart(i) + e.currentTarget.selectionStart)
+    attachAndPreview(pasted, segStart(i) + e.currentTarget.selectionStart)
   }
 
   /** 点了面板里的贴纸：马上单独发出去（输入框里的字不动），正在回复的话贴纸也算回复 */
@@ -869,22 +934,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       room: MAX_FILES - files.length,
       lang: i18n.language,
       onPicked: (picked, tooLarge, preview) => {
-        const keysNow = () => (useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key)
-        const before = new Set(keysNow())
-        if (picked.length > 0 && attachRef.current(picked)) {
-          if (preview === null) sendAfterAttach.current = true
-          else {
-            // 新加的草稿和 picked 同样的顺序（一起插在同一个地方）
-            const added = keysNow().filter((key) => !before.has(key))
-            const key = added.length === picked.length ? added[preview] : undefined
-            const draft = useAttachmentDrafts.getState().byConversation[c.id]?.find((d) => d.key === key)
-            // 只有有本地预览的图片能看（外壳自己传的大图没有）：看不了就只是放进输入框
-            if (key && draft && isPhotoDraft(draft)) {
-              input()?.blur()
-              setViewingPhoto(key)
-              setViewingFromSheet(true)
-            }
-          }
+        const before = draftKeys()
+        if (picked.length > 0) {
+          attachRef.current(picked)
+          // 选好点「发送」、点格子看大图，都打开发图预览（点的格子先看那张）。新加的草稿和 picked 同样的顺序
+          previewAdded(before, preview === null, preview ?? 0)
         }
         if (tooLarge !== null) setFileNotice(tooLarge >= MAX_FILE_BYTES ? 'too_large' : 'too_large_gallery')
       },
@@ -1054,13 +1108,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className="reply-bar-title name-clip" title={replyingTo}>
               {replyingTo}
             </span>
-            <span className="reply-bar-body">
-              {replyTo.sticker
-                ? stickerLabel(replyTo.sticker, t)
-                : plainText(replyTo.body).trim() === '' && replyTo.attachments?.[0]
-                  ? attachmentLabel(replyTo.attachments[0], t)
-                  : plainText(replyTo.body)}
-            </span>
+            <span className="reply-bar-body">{replyText}</span>
           </div>
           {!replyTo.sticker && quoteThumbUrl(replyTo.attachments?.[0]) && (
             <img className="reply-bar-thumb" src={quoteThumbUrl(replyTo.attachments?.[0]) ?? undefined} alt="" decoding="async" />
@@ -1096,16 +1144,40 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       )}
       {viewingPhoto && (
         <DraftPhotoViewer
-          drafts={photos}
+          drafts={sendPreview ? previewable : photos}
           currentKey={viewingPhoto}
           onShow={setViewingPhoto}
-          onEdit={(key) => {
+          onEdit={(key, tool) => {
             setViewingPhoto(null)
-            editDraft(key)
+            editDraft(key, tool)
           }}
-          onSend={viewingFromSheet ? () => {
-            closePhoto()
-            submitRef.current()
+          preview={sendPreview ? {
+            // 电脑上图的位置是字里的占位符：说明框里不显示，改了说明图都排到最后（发出去是图在上、字在下）
+            caption: withoutMarks(text),
+            onCaption: (value) => update(withoutMarks(value)),
+            onEmoji: (emoji) => {
+              useRecentEmoji.getState().use(emoji)
+              update(withoutMarks(text) + emoji)
+            },
+            enterSends: !enterIsNewLine,
+            onRemove: (key) => {
+              const left = previewable.filter((f) => f.key !== key)
+              removeDraft(c.id, key)
+              const at = previewable.findIndex((f) => f.key === key)
+              const next = left[Math.min(at, left.length - 1)]
+              if (next) setViewingPhoto(next.key)
+              else closePhoto()
+            },
+            onAdd: files.length < MAX_FILES ? () => {
+              closePhoto()
+              onPlus()
+            } : undefined,
+            onSend: () => {
+              closePhoto()
+              submitRef.current()
+            },
+            canSend,
+            reply: replyTo && !editingMsg ? { title: replyingTo, text: replyText, onCancel: () => setReply(c.id, undefined) } : undefined,
           } : undefined}
           onClose={closePhoto}
         />
@@ -1114,6 +1186,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <Suspense fallback={null}>
           <ImageEditor
             file={editing.file}
+            initialTool={editing.tool}
             onClose={() => {
               setEditing(null)
               afterEdit(editing.key)
@@ -1147,7 +1220,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           />
         </Suspense>
       )}
-      <div ref={boxRef} className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${editingMsg ? ' is-editing' : ''}${tall && !recording ? ' is-tall' : ''}`}>
+      <div
+        ref={boxRef}
+        className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${recording && slide ? ' is-holding' : ''}${
+          editingMsg ? ' is-editing' : ''}${tall && !recording ? ' is-tall' : ''}`}
+      >
         {recording && (
           <VoiceBar
             phase={rec.phase}
@@ -1158,25 +1235,28 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           />
         )}
         {roundBusy && <RoundRecorder round={round} locked={voiceLocked} bottom={roundBottom} />}
-        {slide && (() => {
-          // 按着时麦克风上面的小锁：往上滑就锁定。它跟着麦克风一起往上走，不被麦克风盖住。
-          // 录视频消息时挂到 body 上，画在模糊层上面
-          const floating = roundBusy && lockAnchor
-          const lock = (
-            <span
-              className={`voice-lock${floating ? ' is-floating' : ''}`}
-              aria-hidden="true"
-              style={{
-                '--lock-progress': Math.min(1, slide.y / VOICE_LOCK_SLIDE),
-                '--slide-y': `${-slide.y}px`,
-                ...(floating ? { '--lock-right': `${lockAnchor.right}px`, '--lock-bottom': `${lockAnchor.bottom}px` } : {}),
-              } as CSSProperties}
-            >
-              <LockIcon />
-              <ArrowUpIcon />
+        {recording && slide && (() => {
+          // 按着时（像 WhatsApp）麦克风后面竖起一条，上头是打开的锁和「︿」：麦克风往上滑进去就锁定。
+          // 竖条不动，越往上滑箭头越淡、锁越亮
+          const style = { '--lock-progress': Math.min(1, slide.y / VOICE_LOCK_SLIDE) } as CSSProperties
+          const lock = (extra: string, more?: CSSProperties, ref?: (el: HTMLSpanElement | null) => void) => (
+            <span ref={ref} className={`voice-lock${extra}`} aria-hidden="true" style={{ ...style, ...more }}>
+              <LockOpenIcon />
+              <ChevronUpIcon />
             </span>
           )
-          return floating ? createPortal(lock, document.body) : lock
+          // 录视频消息时模糊层（挂在 body 上）盖住了竖条伸出输入框的那段：在模糊层上面同一个位置再画一条，
+          // 只露出输入框上沿以上的部分，和输入框里的那段接起来
+          return (
+            <>
+              {lock('', undefined, roundBusy ? measureLock : undefined)}
+              {roundBusy && lockAnchor && createPortal(lock(' is-floating', {
+                '--lock-right': `${lockAnchor.right}px`,
+                '--lock-bottom': `${lockAnchor.bottom}px`,
+                '--lock-clip': `${Math.max(0, roundBottom - lockAnchor.bottom)}px`,
+              } as CSSProperties), document.body)}
+            </>
+          )
         })()}
         <button
           type="button"
@@ -1222,8 +1302,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             input()?.focus()
           }}
           onUse={(file) => {
-            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去
-            if (attach([file])) sendAfterAttach.current = true
+            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去。手机上先到发图预览写说明；
+            // 电脑上相机里已经看过拍的是什么、字也在输入框里打好了，点「发送」就发
+            const before = draftKeys()
+            if (!attach([file])) return
+            if (mobile) previewAdded(before, true)
+            else sendWhenAttached()
           }}
           onRound={roundAvailable ? sendRound : undefined}
           onGallery={() => (mobile ? mediaInput.current ?? picker.current : picker.current)?.click()}
@@ -1242,7 +1326,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 onVideo={systemCamera ? () => videoInput.current?.click() : undefined}
                 onFiles={() => picker.current?.click()}
                 onSend={(picked) => {
-                  if (attach(picked)) sendAfterAttach.current = true
+                  const before = draftKeys()
+                  attach(picked)
+                  previewAdded(before, true)
                 }}
               />
             )}
@@ -1291,8 +1377,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               tabIndex={-1}
               aria-label={t('gallery.photosAndVideos')}
               onChange={(e) => {
+                const before = draftKeys()
                 if (e.target.files) attach(e.target.files)
                 e.target.value = ''
+                previewAdded(before, false)
               }}
             />
           </>
@@ -1328,7 +1416,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   const picked = e.target.files ? [...e.target.files] : []
                   e.target.value = ''
                   if (picked.length === 0) return
+                  const before = draftKeys()
                   attach(picked)
+                  previewAdded(before, false)
                   // 系统相机拍的已经存在相册里：视频太大没加上时说一声原视频在哪
                   if (capture && picked.some((f) => f.type.startsWith('video/') && f.size > MAX_FILE_BYTES)) setSavedInGallery(true)
                 }}
@@ -1404,7 +1494,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           hidden
           tabIndex={-1}
           onChange={(e) => {
-            if (e.target.files) attach(e.target.files)
+            if (e.target.files) attachAndPreview(e.target.files)
             e.target.value = ''
           }}
         />
@@ -1536,8 +1626,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               if (roundMode) {
                 const box = e.currentTarget.closest('.composer-box')
                 setRoundBottom(box ? Math.max(0, window.innerHeight - box.getBoundingClientRect().top) : 0)
-                const mic = e.currentTarget.getBoundingClientRect()
-                setLockAnchor({ right: window.innerWidth - (mic.left + mic.width / 2) - 20, bottom: window.innerHeight - mic.top })
                 void round.start()
               } else void voice.start()
             }}
@@ -1900,7 +1988,8 @@ const VOICE_LOCK_SLIDE = 80
 
 /**
  * 录音时代替输入框的一条：（电脑上、手机锁定后）删除按钮、红点和计时、跟着声音跳的竖条；
- * 手机上按着时右边是「‹ 左滑取消」，slideLeft 是手指已经往左滑了多远（像素）：这几个字跟着往左走、越滑越淡，不被麦克风盖住
+ * 手机上按着时像 WhatsApp：左边闪的红色麦克风和大一点的计时，中间「左滑取消 ‹」；
+ * slideLeft 是手指已经往左滑了多远（像素）：这几个字跟着往左走、越滑越淡，不被麦克风盖住
  */
 function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
   phase: 'idle' | 'starting' | 'recording'
@@ -1923,7 +2012,9 @@ function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
           <TrashIcon />
         </button>
       )}
-      <span className="voice-recording-dot" aria-hidden="true" />
+      {slideLeft !== undefined
+        ? <MicIcon className="voice-recording-mic" aria-hidden="true" />
+        : <span className="voice-recording-dot" aria-hidden="true" />}
       <span className="voice-recording-time" aria-label={t('chat.voiceRecording')}>
         {phase === 'starting' ? t('chat.voiceStarting') : formatClock(elapsed)}
       </span>
@@ -1934,12 +2025,15 @@ function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
         ))}
       </span>
       {slideLeft !== undefined && (
-        <span
-          className="voice-slide-cancel"
-          style={{ opacity: 1 - Math.min(1, slideLeft / VOICE_CANCEL_SLIDE) * 0.8, '--slide-x': `${-slideLeft}px` } as CSSProperties}
-        >
-          <ChevronLeftIcon aria-hidden="true" />
-          {t('chat.voiceSlideCancel')}
+        // 外面一层占满中间、左边渐隐：字往左走到计时旁边就慢慢看不见，不叠在计时上
+        <span className="voice-slide-track">
+          <span
+            className="voice-slide-cancel"
+            style={{ opacity: 1 - Math.min(1, slideLeft / VOICE_CANCEL_SLIDE) * 0.8, '--slide-x': `${-slideLeft}px` } as CSSProperties}
+          >
+            {t('chat.voiceSlideCancel')}
+            <ChevronLeftIcon aria-hidden="true" />
+          </span>
         </span>
       )}
     </div>

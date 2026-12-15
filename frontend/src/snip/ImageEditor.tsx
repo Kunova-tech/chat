@@ -3,10 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { MAX_IMAGE_BYTES } from '../api/files'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import {
-  ArrowUpRightIcon, BrushIcon, CheckIcon, CloseIcon, CropIcon, MosaicIcon, RedoIcon, SquareIcon, TextIcon, UndoIcon,
-} from '../ui/icons'
+import { CheckIcon, CloseIcon, RedoIcon, UndoIcon } from '../ui/icons'
 import { push, redo, start, undo, type History } from './history'
+import { TOOLS } from './tools'
 import { canCopyImage, copyImage, downloadFile } from './imageClipboard'
 import { loadForEditing, type EditableImage } from './loadImage'
 import { FONT_FAMILY, LINE_HEIGHT, drawCropShade, drawDoc, drawShape, exportDoc, pixelate } from './render'
@@ -15,14 +14,6 @@ import {
   strokeWidth, toImagePoint, type Doc, type Point, type Rect, type Shape, type Size, type Tool,
 } from './shapes'
 
-const TOOLS: { tool: Tool; Icon: typeof CropIcon }[] = [
-  { tool: 'crop', Icon: CropIcon },
-  { tool: 'rect', Icon: SquareIcon },
-  { tool: 'arrow', Icon: ArrowUpRightIcon },
-  { tool: 'pen', Icon: BrushIcon },
-  { tool: 'text', Icon: TextIcon },
-  { tool: 'mosaic', Icon: MosaicIcon },
-]
 
 const COLOR_NAMES = ['red', 'yellow', 'green', 'blue', 'white', 'black'] as const
 
@@ -40,7 +31,7 @@ interface TextDraft {
  * 图片标注编辑器：裁剪，画框、箭头、画笔、文字、马赛克，能撤销重做。点「完成」把画好的图交给 onDone。
  * 打开时才挂上（关掉就卸掉，下次打开从头来）。
  */
-export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopied }: {
+export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopied, initialTool }: {
   file: File
   onClose: () => void
   /** 编辑完的新文件；什么都没改就直接 onClose，不调这个（截图除外：截图没改也照样交出去） */
@@ -49,11 +40,13 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   screenshot?: boolean
   /** 给了就多一个「复制」（复制不了的浏览器是「下载」）：复制或下载好了调它 */
   onCopied?: (how: 'copied' | 'downloaded') => void
+  /** 打开时先选哪个工具（发图预览顶栏上点的那个） */
+  initialTool?: Tool
 }) {
   const { t } = useTranslation()
   const [image, setImage] = useState<EditableImage | null>(null)
   const [problem, setProblem] = useState<'load' | 'save' | 'copy' | null>(null)
-  const [tool, setTool] = useState<Tool>(screenshot ? 'crop' : 'rect')
+  const [tool, setTool] = useState<Tool>(initialTool ?? (screenshot ? 'crop' : 'rect'))
   const [color, setColor] = useState<string>(COLORS[0])
   const [size, setSize] = useState<Size>('medium')
   const [history, setHistory] = useState<History<Doc>>(() => start(EMPTY_DOC))

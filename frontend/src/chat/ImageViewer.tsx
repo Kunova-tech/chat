@@ -4,6 +4,8 @@ import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
+import type { MediaSource } from './mediaSource'
+import { MessageMediaBar, MessageMediaFooter } from './MediaTools'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
@@ -29,6 +31,14 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 /** 服务器上的文件（默认）：视频是播放版（服务器转的 720p），图片是原图 */
 const serverSrc = (a: Attachment) => (isVideoAttachment(a) ? playUrl(a.id) : fileUrl(a.id))
+
+/** 自己画顶栏和底下一块时能用的：第几张、一共几张、换到哪张、关掉 */
+export interface ViewerInfo {
+  index: number
+  images: Attachment[]
+  show: (id: string) => void
+  close: () => void
+}
 
 /** 舞台上正在看的那张图 */
 const currentImg = (view: HTMLElement | null) => view?.querySelector<HTMLImageElement>('.viewer-slide.is-current img') ?? null
@@ -60,9 +70,11 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
  * 视频：点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
  * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了。
- * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的
+ * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的。
+ * chrome：整条顶栏和最下面一块换成自己的（发图预览、消息里的图）。给了 sourceOf（消息里的图）时是像 Messenger 的样子：
+ * 顶栏是返回、谁什么时候发的、编辑，下面是回复框、缩略图、下载 / 转发 / 删除（见 MediaTools）
  */
-export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools }: {
+export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools, sourceOf, chrome }: {
   images: Attachment[]
   currentId: string
   /** 点开看图时点的是哪一个：是视频就直接开始播 */
@@ -73,6 +85,9 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   srcOf?: (a: Attachment) => string
   /** 顶栏 × 左边的按钮；默认是「下载」 */
   tools?: (a: Attachment) => ReactNode
+  /** 这个附件是哪条消息里的（找不到给 undefined，只能下载） */
+  sourceOf?: (a: Attachment) => MediaSource | undefined
+  chrome?: (a: Attachment, info: ViewerInfo) => { bar: ReactNode; footer?: ReactNode }
 }) {
   const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -311,6 +326,12 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   }
 
   const slides = [-1, 0, 1].flatMap((k) => (images[index + k] ? [{ a: images[index + k], k }] : []))
+  const info: ViewerInfo = { index, images, show: onShow, close: onClose }
+  const source = sourceOf?.(image)
+  const custom = chrome ? chrome(image, info) : sourceOf ? {
+    bar: <MessageMediaBar attachment={image} info={info} source={source} />,
+    footer: <MessageMediaFooter attachment={image} info={info} source={source} />,
+  } : null
   const zoomed = zoom.s !== 1 || zoom.x !== 0 || zoom.y !== 0
   const fade = Math.max(0.2, 1 - Math.abs(lift) / 320)
   return (
@@ -326,7 +347,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       }}
       onKeyDown={(e) => {
         // 进度条上的左右键是快进快退
-        if ((e.target as HTMLElement).tagName === 'INPUT') return
+        // 说明框里的左右键是挪光标
+        if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
       }}
@@ -340,7 +362,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         if (target === e.currentTarget || target.classList.contains('viewer-stage') || target.classList.contains('viewer-slide')) onClose()
       }}
     >
-      <div className="viewer-bar">
+      {custom ? <div className="viewer-bar is-custom">{custom.bar}</div> : <div className="viewer-bar">
         <span className="viewer-name">
           {image.fileName}
           <span className="viewer-size">{formatSize(image.size, i18n.language)}</span>
@@ -361,7 +383,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         <button type="button" className="icon-button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')} autoFocus>
           <CloseIcon />
         </button>
-      </div>
+      </div>}
       <div
         ref={stage}
         className="viewer-stage"
@@ -407,6 +429,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           </button>
         )}
       </div>
+      {custom?.footer}
     </dialog>
   )
 }

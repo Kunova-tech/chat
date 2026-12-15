@@ -7,6 +7,7 @@ import { ImageGallery, isMediaAttachment } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { IMAGE_MARK } from './inlineImages'
 import { localPreview } from './localPreviews'
+import { messageWithAttachment, sourceOfMessage, type MediaSource } from './mediaSource'
 import { VideoPlayer } from './VideoPlayer'
 import { VoicePlayer } from './VoicePlayer'
 import { RoundVideo } from './RoundVideo'
@@ -22,6 +23,12 @@ export interface UploadState {
   url: string | null
   progress: number
   failed: boolean
+}
+
+/** 看大图里转发、编辑要知道这张图是哪条消息的：在本机的消息里找（还在发的那条找不到，只能下载） */
+const sourceOf = (a: Attachment): MediaSource | undefined => {
+  const m = messageWithAttachment(a.id)
+  return m ? sourceOfMessage(m) : undefined
 }
 
 /** 格子的 key：自己刚发的用草稿的 key，上传中、发送中、发出去以后是同一个格子，换成服务器的图时不重画 */
@@ -69,6 +76,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
         key={keyOf(a)}
         type="button"
         className={`attachment-image${inlined ? ' is-inline' : ''}`}
+        data-attachment-id={a.id}
         aria-label={t('chat.openImage', { name: a.fileName })}
         aria-disabled={upload ? true : undefined}
         onClick={(e) => {
@@ -109,7 +117,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
         // 看图窗口里的点击不要冒到消息上（点消息会选中它）
         <span onClick={(e) => e.stopPropagation()}>
           <ImageViewer images={viewing.inGallery && gallery ? gallery : ownMedia} currentId={viewing.id} openedId={viewing.opened}
-            onShow={(id) => setViewing({ ...viewing, id })} onClose={() => setViewing(null)} />
+            onShow={(id) => setViewing({ ...viewing, id })} onClose={() => setViewing(null)} sourceOf={sourceOf} />
         </span>
       )}
     </>

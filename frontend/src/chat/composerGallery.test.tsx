@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
-import type { Conversation } from '../api/types'
+import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
 import type { ChatNativeBridge, GalleryItem, GallerySheetEvent, NativeInfo } from '../native/bridge'
 import { resetGalleryForTests } from '../native/gallery'
@@ -102,6 +102,17 @@ const plus = () => screen.getByRole('button', { name: 'Add files' })
 /** 选好就发：文件还在传，整条在「等上传的消息」里（传完自动发） */
 const queuedDrafts = () => (useAttachmentDrafts.getState().queued.c1 ?? []).flatMap((q) => q.drafts)
 
+/** 选好以后先到发图预览（像 WhatsApp）：写说明（给了的话），点发送 */
+async function sendFromPreview(caption?: string) {
+  const box = await screen.findByRole('textbox', { name: 'Add a caption…' })
+  // 还没发
+  expect(queuedDrafts()).toEqual([])
+  if (caption !== undefined) fireEvent.change(box, { target: { value: caption } })
+  const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
+  fireEvent.click(within(viewer).getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(document.querySelector('.draft-photo-viewer')).toBeNull())
+}
+
 describe('plus button in a phone browser', () => {
   it('offers photos and videos (the system picker), camera and files', async () => {
     const clicked: HTMLInputElement[] = []
@@ -182,6 +193,7 @@ describe('gallery panel in the Android app', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Send 2' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gallery' })).not.toBeInTheDocument())
     expect(bridge.readGalleryFile).toHaveBeenCalledWith({ id: 'i2', offset: 0, length: 512 * 1024 })
+    await sendFromPreview()
     const drafts = queuedDrafts()
     expect(drafts.map((d) => [d.name, d.size])).toEqual([['IMG_2.jpg', 3], ['IMG_1.jpg', 3]])
   })
@@ -274,6 +286,8 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     // 大视频不读进网页，只读了小照片
     expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'v9' }))
     expect(bridge.readGalleryFile).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }))
+    // 大视频没有本地预览，预览里只有照片，发的时候一起发
+    await sendFromPreview()
     const drafts = queuedDrafts()
     expect(drafts.map((d) => [d.name, d.size])).toEqual([['VID_9.mp4', 1500 * 1024 * 1024], ['IMG_1.jpg', 3]])
     await waitFor(() => expect(uploadFile).toHaveBeenCalledWith({
@@ -282,7 +296,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('reads what was picked in the sheet, closes it and puts the files in the composer', async () => {
+  it('reads what was picked in the sheet, closes it and opens the send preview, where a caption goes out with the photos', async () => {
     const { bridge, emit } = nativeSheet()
     setup()
     fireEvent.click(plus())
@@ -290,8 +304,32 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     emit({ action: 'send', items: [photo(2), photo(1)] })
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.gallerySheetProgress).toHaveBeenCalledWith({ fraction: 1 })
-    const drafts = queuedDrafts()
-    expect(drafts.map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
+    // 预览先看第一张，下面一排缩略图能换着看
+    const bar = () => document.querySelector<HTMLElement>('.viewer-bar')!
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Remove IMG_2.jpg' })).toBeInTheDocument())
+    fireEvent.click(within(document.querySelector<HTMLElement>('.send-preview')!).getByRole('button', { name: 'View IMG_1.jpg' }))
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument())
+    await sendFromPreview('Which one is better?')
+    expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
+    expect(useAttachmentDrafts.getState().queued.c1?.[0].text).toBe('Which one is better?')
+  })
+
+  it('closing the send preview keeps the photos and the caption in the composer; removing all closes it', async () => {
+    const { bridge, emit } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'send', items: [photo(2), photo(1)] })
+    const box = await screen.findByRole('textbox', { name: 'Add a caption…' })
+    fireEvent.change(box, { target: { value: 'draft' } })
+    const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Remove IMG_2.jpg' }))
+    expect(await within(viewer).findByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument()
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(document.querySelector('.draft-photo-viewer')).toBeNull())
+    expect(queuedDrafts()).toEqual([])
+    expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_1.jpg'])
+    expect(document.querySelector('.composer textarea')).toHaveValue('draft')
   })
 
   it('asks the shell for tap-to-preview', async () => {
@@ -312,11 +350,11 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     expect(queuedDrafts()).toEqual([])
     expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
     // 开的是点的那张
-    expect(await screen.findByRole('button', { name: 'Edit IMG_1.jpg' })).toBeInTheDocument()
+    await waitFor(() => expect(within(document.querySelector<HTMLElement>('.viewer-bar')!).getByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument())
     const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
     fireEvent.click(within(viewer).getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg']))
-    expect(screen.queryByRole('button', { name: 'Edit IMG_1.jpg' })).not.toBeInTheDocument()
+    expect(document.querySelector('.draft-photo-viewer')).toBeNull()
   })
 
   it('a file that cannot be read keeps the sheet open with a notice', async () => {
@@ -339,8 +377,9 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     emit({ action: 'send', items: [big, { ...photo(3), id: 'p2' }] })
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.readGalleryFile).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }))
-    expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_3.jpg'])
     expect(await screen.findByText(/Use the paperclip for bigger files/)).toBeInTheDocument()
+    await sendFromPreview()
+    expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_3.jpg'])
   })
 
   it('stops listening once the sheet is closed', async () => {
@@ -358,5 +397,22 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     setup()
     fireEvent.click(plus())
     expect(await screen.findByRole('dialog', { name: 'Gallery' })).toBeInTheDocument()
+  })
+})
+
+describe('a picture edited in the viewer (phone)', () => {
+  it('lands in the composer as a reply and opens the send preview with the quote', async () => {
+    const { sendEditedImage } = await import('./mediaSource')
+    setup()
+    const message = { id: 'm1', conversationId: 'c1', seq: 3, senderId: 'u2', body: 'look', attachments: [] } as unknown as Message
+    act(() => {
+      sendEditedImage({ conversationId: 'c1', messageId: 'm1', seq: 3, senderId: 'u2', createdAt: '2026-12-15T09:00:00Z', message }, new File(['x'], 'shot.png', { type: 'image/png' }))
+    })
+    expect(await screen.findByRole('textbox', { name: 'Add a caption…' })).toBeInTheDocument()
+    const preview = document.querySelector<HTMLElement>('.send-preview')!
+    expect(within(preview).getByText('look')).toBeInTheDocument()
+    await sendFromPreview('fixed it')
+    expect(queuedDrafts().map((d) => d.name)).toEqual(['shot.png'])
+    expect(useAttachmentDrafts.getState().queued.c1?.[0].replyTo?.id).toBe('m1')
   })
 })

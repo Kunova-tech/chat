@@ -1485,27 +1485,57 @@ html[data-keyboard] .app-mobile .m-tabs {
   transition: background 0.15s;
 }
 
-/* 录音条右边的「‹ 左滑取消」：跟着手指往左走（用 translate，transform 留给提示的小动画），越往左滑越淡 */
+/* 按着录音时像 WhatsApp：没有胶囊框，直接画在底色上；左边闪的红色麦克风和大一点的计时 */
+.app-mobile .composer-box.is-holding::before {
+  visibility: hidden;
+}
+
 .app-mobile .voice-recording-bars[hidden] {
   display: none;
 }
 
+.app-mobile .voice-recording-mic {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--danger);
+  animation: voice-blink 1.2s ease-in-out infinite;
+}
+
+.app-mobile .is-holding .voice-recording-time {
+  color: var(--mist);
+  font-size: 17px;
+}
+
+/* 中间的「左滑取消 ‹」：跟着手指往左走（用 translate，transform 留给提示的小动画），越往左滑越淡。
+   外面的轨道占满计时右边，左边 32px 渐隐、超出的剪掉：字走到计时旁边就看不见了，不叠在计时上 */
+.app-mobile .voice-slide-track {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  align-self: stretch;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+  mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+
 .app-mobile .voice-slide-cancel {
   translate: var(--slide-x, 0) 0;
-  margin-left: auto;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  color: var(--mist);
-  font-size: 14px;
+  gap: 4px;
+  color: color-mix(in srgb, var(--mist) 65%, transparent);
+  font-size: 16px;
   white-space: nowrap;
   animation: voice-nudge-left 1.4s ease-in-out infinite;
 }
 
 .app-mobile .voice-slide-cancel svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 @keyframes voice-nudge-left {
@@ -1514,22 +1544,23 @@ html[data-keyboard] .app-mobile .m-tabs {
   }
 }
 
-/* 按着时麦克风上面的小锁（像 WhatsApp）：往上滑就锁定，它跟着麦克风往上走；越接近锁定箭头越淡、锁越亮 */
+/* 按着时麦克风后面竖起的一条（像 WhatsApp）：从麦克风底下一直往上，上头是打开的锁和「︿」，
+   麦克风往上滑进去就锁定。竖条不动；越接近锁定箭头越淡、锁越亮。宽 48、居中对着 40 宽的麦克风 */
 .app-mobile .voice-lock,
 .voice-lock.is-floating {
-  translate: 0 var(--slide-y, 0);
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 16px);
+  right: -4px;
+  bottom: -6px;
   z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  width: 40px;
-  padding: 10px 0;
+  gap: 10px;
+  width: 48px;
+  height: 170px;
+  padding-top: 18px;
   border: 1px solid var(--line-strong);
-  border-radius: 20px;
+  border-radius: 24px;
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -1539,8 +1570,8 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .voice-lock svg,
 .voice-lock.is-floating svg {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
 }
 
 .app-mobile .voice-lock svg:last-child,
@@ -1549,12 +1580,14 @@ html[data-keyboard] .app-mobile .m-tabs {
   animation: voice-nudge-up 1.4s ease-in-out infinite;
 }
 
-/* 录视频消息时：挂在 body 上、模糊层（z-index 60）上面，位置是按下时麦克风的位置 */
+/* 录视频消息时：挂在 body 上、模糊层（z-index 60）上面，和输入框里那条同一个位置；
+   输入框上沿以下的那段剪掉（那里输入框里那条看得见，还要让麦克风在上面） */
 .voice-lock.is-floating {
   position: fixed;
-  right: var(--lock-right, 12px);
-  bottom: calc(var(--lock-bottom, 80px) + 16px);
+  right: var(--lock-right, 8px);
+  bottom: var(--lock-bottom, 0px);
   z-index: 61;
+  clip-path: inset(0 0 var(--lock-clip, 0px) 0);
 }
 
 @keyframes voice-nudge-up {
@@ -1565,6 +1598,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 @media (prefers-reduced-motion: reduce) {
   .app-mobile .voice-slide-cancel,
+  .app-mobile .voice-recording-mic,
   .app-mobile .voice-lock svg:last-child,
   .voice-lock.is-floating svg:last-child {
     animation: none;

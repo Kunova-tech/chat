@@ -132,6 +132,33 @@ class FileFlowTests extends IntegrationTest {
         assertThat(plain.json().path("replyTo").has("attachment")).isFalse();
     }
 
+    /** 看大图时转发一张：只带这张图，不带正文和同一条里的别的图 */
+    @Test
+    void forwardingOnePhotoOfAMessageCopiesOnlyThatPhoto() throws Exception {
+        var t = team();
+        var a = upload(t.admin(), t.general(), "a.png", "image/png", png(20, 10)).path("id").asString();
+        var b = upload(t.admin(), t.general(), "b.png", "image/png", png(30, 10)).path("id").asString();
+        var message = sendWith(t.admin(), t.general(), "两张图", a, b).path("id").asString();
+
+        var res = t.member().post("/api/messages/" + message + "/forward",
+            Map.of("conversationIds", List.of(dm(t)), "attachmentId", b));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        var sent = res.json().path("messages").get(0);
+        assertThat(sent.path("body").asString()).isEmpty();
+        assertThat(sent.path("attachments")).hasSize(1);
+        assertThat(sent.path("attachments").get(0).path("fileName").asString()).isEqualTo("b.png");
+        assertThat(sent.path("attachments").get(0).path("id").asString()).isNotEqualTo(b);
+        assertThat(sent.path("forwardedFrom").path("senderId").asString()).isEqualTo(me(t.admin()));
+
+        // 别的消息里的附件不行
+        var other = upload(t.admin(), t.general(), "c.png", "image/png", png(10, 10)).path("id").asString();
+        sendWith(t.admin(), t.general(), "", other);
+        var wrong = t.member().post("/api/messages/" + message + "/forward",
+            Map.of("conversationIds", List.of(dm(t)), "attachmentId", other));
+        assertThat(wrong.status()).isEqualTo(400);
+        assertThat(wrong.json().path("code").asString()).isEqualTo("invalid_attachment");
+    }
+
     @Test
     void voiceMessagesKeepTheirLengthAndWaveformAndMustBeAudio() {
         var t = team();
