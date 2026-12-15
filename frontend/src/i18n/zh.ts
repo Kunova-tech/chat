@@ -663,7 +663,7 @@ export const zh = {
       open: '打开',
     },
     tabs: { label: '会话内容', messages: '消息', files: '文件', pins: '置顶', schedule: '日程' },
-    profile: { title: '频道资料', notifications: '通知', members: '成员', topics: '话题' },
+    profile: { channel: '频道资料', topic: '话题资料', group: '群资料', dm: '聊天资料', self: '我的笔记', notifications: '通知', members: '成员', topics: '话题', person: '个人资料' },
     onlineCount: '{{total}} 人 · {{online}} 人在线',
     preview: {
       meeting: '[会议] {{title}}',

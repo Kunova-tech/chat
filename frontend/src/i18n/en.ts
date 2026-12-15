@@ -674,7 +674,7 @@ export const en: Messages = {
       open: 'Open',
     },
     tabs: { label: 'Conversation content', messages: 'Messages', files: 'Files', pins: 'Pinned', schedule: 'Schedule' },
-    profile: { title: 'Channel info', notifications: 'Notifications', members: 'Members', topics: 'Topics' },
+    profile: { channel: 'Channel info', topic: 'Topic info', group: 'Group info', dm: 'Chat info', self: 'My notes', notifications: 'Notifications', members: 'Members', topics: 'Topics', person: 'Profile' },
     onlineCount: '{{total}} people · {{online}} online',
     preview: {
       meeting: '[Meeting] {{title}}',

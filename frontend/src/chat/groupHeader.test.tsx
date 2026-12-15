@@ -106,15 +106,36 @@ describe('group chat header', () => {
     expect(await screen.findByRole('dialog', { name: '添加成员' })).toBeInTheDocument()
   })
 
-  it('phone: the people button opens a bottom sheet with Add people', async () => {
+  it('phone: ⋯ opens the group info page with members; adding people is in its menu', async () => {
     stubViewport(true)
     renderAt('/chat/c/g1', backend(group()))
 
-    fireEvent.click(await screen.findByRole('button', { name: '成员（3）' }))
-    const sheet = await screen.findByRole('dialog', { name: '成员（3）' })
-    expect(within(sheet).getByRole('button', { name: /王芳/ })).toBeInTheDocument()
-    fireEvent.click(within(sheet).getByRole('button', { name: '添加人员' }))
+    // 头部不再有成员按钮，成员在资料页里
+    const more = await screen.findByRole('button', { name: '更多操作' })
+    expect(screen.queryByRole('button', { name: '成员（3）' })).not.toBeInTheDocument()
+    fireEvent.click(more)
+    await screen.findByRole('heading', { name: '群资料' })
+    expect(screen.getByRole('button', { name: /成员.*3/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /通知/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    fireEvent.click(within(sheet).getByRole('button', { name: '添加成员' }))
     expect(await screen.findByRole('dialog', { name: '添加成员' })).toBeInTheDocument()
+  })
+
+  it('phone: ⋯ in a direct chat opens its info page with the person, notifications and the four tabs', async () => {
+    stubViewport(true)
+    renderAt('/chat/c/g1', backend(group({ type: 'dm', name: null, memberIds: ['u1', 'u2'] })))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    await screen.findByRole('heading', { name: '聊天资料' })
+    expect(screen.getByRole('button', { name: /个人资料/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /通知/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^成员/ })).not.toBeInTheDocument()
+    for (const name of ['媒体', '文件', '链接', '置顶']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
   })
 
   it('direct chats and channels have no people button', async () => {

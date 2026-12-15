@@ -18,7 +18,7 @@ import {
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
 import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
-import { ChannelProfile } from './ChannelProfile'
+import { ConversationProfile } from './ConversationProfile'
 import { tabOf, type ConvoTab } from './convoTab'
 import { setDetailsOpen, useDetailsOpen } from './detailsPanelState'
 import { FullPageLoading } from '../app/FullPageLoading'
@@ -163,12 +163,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
   const [params, setParams] = useSearchParams()
   const tab = activityView ? 'messages' : tabOf(params.get('tab'))
-  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」；手机上只有「媒体、文件和链接」（私聊、小群从 ⋯ 菜单进来，整页）
+  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」（手机上的在资料页里；旧地址 ?tab=files 还能整页看文件）
   const showPanel = tab !== 'messages' && (!mobile || tab === 'files')
-  // 手机上的频道点 ⋯ 打开整页的频道资料（像 Telegram：通知、成员、话题，媒体 / 文件 / 链接 / 置顶），地址 ?tab=profile；
-  // 原来头部下面那排「聊天 / 文件 / 置顶」占地方，收进这一页
-  const channelRoot = c.type === 'channel' && !c.parentId
-  const profileOpen = mobile && !activityView && channelRoot && params.get('tab') === 'profile'
+  // 手机上点 ⋯ 打开整页的资料（像 Telegram：通知、成员、话题，媒体 / 文件 / 链接 / 置顶），地址 ?tab=profile。
+  // 频道、话题、小群、私聊、「我的笔记」都一样；原来频道头部下面那排「聊天 / 文件 / 置顶」也收进这一页
+  const canProfile = mobile && !activityView
+  const profileOpen = canProfile && params.get('tab') === 'profile'
   // 动态点开的是哪条（?m= 跳过去以后会从地址里去掉，这里记住）
   const linked = params.get('m')
   const [activityTarget, setActivityTarget] = useState<string | null>(linked)
@@ -236,6 +236,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
     },
   }
 
+  // 名字下面那一行（头部没有说明时、资料页上）：笔记、对方在不在线、人数和在线；话题写所属频道
+  const headSub = c.type === 'self'
+    ? t('chats.notesSub')
+    : c.type === 'dm'
+      ? inactive ? t('chat.inactiveShort') : presenceLabel(status, t)
+      : isTopic
+        ? `# ${c.parentName ?? ''}${t('topics.crumbSuffix')} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
+        : `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
+
   const place = team?.name ?? t('chats.title')
   useEffect(() => {
     const previous = document.title
@@ -247,12 +256,16 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
 
   if (profileOpen) {
     return (
-      <ChannelProfile
+      <>
+      <ConversationProfile
         conversation={c}
         members={members}
+        title={title}
+        sub={headSub}
         back={realPath}
         backState={location.state}
-        onMembers={openChannelPage}
+        onMembers={c.type === 'channel' && !c.parentId ? openChannelPage : c.type === 'group' ? openInfo : undefined}
+        onPerson={c.type === 'dm' && infoFor ? () => setInfo(true) : undefined}
         actions={
           <ConversationActions
             conversation={c}
@@ -267,6 +280,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           />
         }
       />
+      {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
+      </>
     )
   }
 
@@ -322,14 +337,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           </h1>
           {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题上面已经有频道那一行，不再写 */}
           {!isTopic && <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
-            {c.type === 'self'
-              ? t('chats.notesSub')
-              : c.type === 'dm'
-                ? inactive
-                  ? t('chat.inactiveShort')
-                  : presenceLabel(status, t)
-                : c.topic ||
-                  `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`}
+            {c.type !== 'self' && c.type !== 'dm' && c.topic ? c.topic : headSub}
           </p>}
         </div>
         {!mobile && !activityView && <ConvoTabBar conversation={c} tab={tab} onChange={setTab} />}
@@ -347,7 +355,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canManage={manage}
           onManage={openChannelPage}
           onFiles={() => setTab('files')}
-          onProfile={mobile && channelRoot && !activityView ? () => setTab('profile') : undefined}
+          onProfile={canProfile ? () => setTab('profile') : undefined}
         />
         {!mobile && !activityView && (
           <button
@@ -447,9 +455,9 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   onManage: () => void
   /** 打开「媒体、文件和链接」（手机上从菜单进；电脑上头部有「文件」分页） */
   onFiles: () => void
-  /** 手机上的频道：⋯ 打开整页的频道资料，不弹底部菜单 */
+  /** 手机上：⋯ 打开整页的资料，不弹底部菜单 */
   onProfile?: () => void
-  /** 画在频道资料页右上角：只有 ⋯（通知、成员、文件在资料页上，菜单里只剩置顶、新话题、离开、删除这些） */
+  /** 画在资料页右上角：只有 ⋯（通知、成员、文件在资料页上，菜单里只剩置顶、加人、新话题、清空、离开、删除这些） */
   inProfile?: boolean
 }) {
   const { t } = useTranslation()
@@ -572,7 +580,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   return (
     <div className="convo-actions">
       {canCall && !inProfile && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
-      {c.type === 'group' && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
+      {/* 手机上群成员在资料页的「成员」里，头部省一个位置 */}
+      {c.type === 'group' && !inProfile && !onProfile && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
       {channel && !inProfile && topics.length > 0 && (
         // 这个频道的话题：点开一个列表（图标、名字、未读），选了就进去
         <button
