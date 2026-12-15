@@ -169,3 +169,48 @@ export function snapshot(video: HTMLVideoElement, zoom: number, mirror = false):
 export function distance(a: { x: number; y: number }, b: { x: number; y: number }) {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
+
+interface PhotoCapturer {
+  takePhoto(): Promise<Blob>
+}
+type PhotoCapturerClass = new (track: MediaStreamTrack) => PhotoCapturer
+
+/**
+ * 拍照：浏览器能用摄像头本身拍（安卓 Chrome 的 ImageCapture，照片是摄像头的全尺寸，比画面清楚得多）就用它，
+ * 拍好后再按看到的样子裁（裁画面放大）、翻（前置摄像头）；不能（iPhone 的 Safari）就从画面里截一帧。
+ * zoom：裁画面放大的倍数（摄像头自己变焦时传 1）
+ */
+export async function takePhoto(video: HTMLVideoElement, track: MediaStreamTrack | undefined, zoom: number, mirror: boolean,
+): Promise<Blob | null> {
+  const Capturer = (window as unknown as { ImageCapture?: PhotoCapturerClass }).ImageCapture
+  if (Capturer && track && track.readyState === 'live') {
+    try {
+      const blob = await new Capturer(track).takePhoto()
+      if (zoom <= 1.001 && !mirror) return blob
+      const image = await createImageBitmap(blob)
+      const canvas = drawPhoto(image, image.width, image.height, zoom, mirror)
+      image.close()
+      return await toJpeg(canvas)
+    } catch {
+      // 有的手机说支持、一拍就出错：退回截画面
+    }
+  }
+  const canvas = snapshot(video, zoom, mirror)
+  return canvas ? toJpeg(canvas) : null
+}
+
+function drawPhoto(image: CanvasImageSource, w: number, h: number, zoom: number, mirror: boolean) {
+  const { sx, sy, sw, sh } = ZoomFeed.crop(w, h, w, h, zoom)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    if (mirror) ctx.setTransform(-1, 0, 0, 1, w, 0)
+    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, w, h)
+  }
+  return canvas
+}
+
+const toJpeg = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))

@@ -103,6 +103,43 @@ describe('CameraDialog', () => {
     expect(file.name).toMatch(/^photo-\d{8}-\d{6}\.jpg$/)
   })
 
+  it('double-tapping the picture switches between the front and back camera, like a phone camera', async () => {
+    const { getUserMedia } = fakeCamera()
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    fakeFrames()
+    const { container } = render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    const first = (getUserMedia.mock.calls[0] as unknown as [MediaStreamConstraints])[0].video as MediaTrackConstraints
+    const stage = container.ownerDocument.querySelector('.camera-stage')!
+    const tap = (id: number, t: number) => {
+      fireEvent.pointerDown(stage, { pointerId: id, clientX: 200, clientY: 300, timeStamp: t })
+      fireEvent.pointerUp(stage, { pointerId: id, clientX: 200, clientY: 300, timeStamp: t })
+    }
+    tap(1, 1000)
+    tap(2, 1150)
+    await waitFor(() => expect(getUserMedia.mock.calls.length).toBeGreaterThan(1))
+    const next = (getUserMedia.mock.calls.at(-1) as unknown as [MediaStreamConstraints])[0].video as MediaTrackConstraints
+    expect(next.facingMode).not.toBe(first.facingMode)
+    // 要的是 1080p
+    expect(next.width).toEqual({ ideal: 1920 })
+  })
+
+  it('photos come from the camera itself at full size when the browser can (ImageCapture)', async () => {
+    const { track } = fakeCamera()
+    Object.assign(track, { readyState: 'live' })
+    const full = new Blob(['full-size-photo'], { type: 'image/jpeg' })
+    vi.stubGlobal('ImageCapture', class { takePhoto = async () => full })
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    fakeFrames()
+    const onUse = vi.fn()
+    render(<CameraDialog open onClose={vi.fn()} onUse={onUse} defaultFacing="environment" />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
+    fireEvent.pointerUp(shutter(), { clientY: 500 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
+    expect((onUse.mock.calls[0][0] as File).size).toBe(full.size)
+  })
+
   it('hold the shutter: records while held, stops on release', async () => {
     fakeCamera()
     vi.stubGlobal('MediaRecorder', FakeRecorder)

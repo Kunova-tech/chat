@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { canvasRecording, cameraSupport, MAX_ROUND_MS, problemOf, ROUND_BITS, ROUND_SIZE } from './cameraSupport'
 import { ClipRecorder, type Clip } from './clipRecorder'
+import { autoFocus } from './cameraFocus'
 import { applyHardwareZoom, clampZoom, zoomRange, ZoomFeed, type ZoomRange } from './cameraZoom'
 
 /** 圆形视频消息出的问题，显示在输入框下面 */
@@ -152,6 +153,7 @@ export function useRoundRecording(onRecorded: (clip: Clip) => void) {
     }
     media.current = s
     setStream(s)
+    autoFocus(s.getVideoTracks()[0])
     const found = zoomRange(s.getVideoTracks()[0])
     rangeRef.current = found
     setRange(found)
@@ -214,6 +216,7 @@ export function useRoundRecording(onRecorded: (clip: Clip) => void) {
       s.removeTrack(t)
     })
     fresh.getVideoTracks().forEach((t) => s.addTrack(t))
+    autoFocus(fresh.getVideoTracks()[0])
     const found = zoomRange(fresh.getVideoTracks()[0])
     rangeRef.current = found
     setRange(found)

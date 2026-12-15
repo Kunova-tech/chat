@@ -56,3 +56,14 @@ export function focusAt(track: MediaStreamTrack | undefined, point: { x: number;
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
+
+/**
+ * 一打开就让摄像头一直自动对焦：安卓 Chrome 有的手机默认对焦是固定的，近处、远处都糊。
+ * 不支持的浏览器（iPhone 的 Safari 本来就一直自动对焦）什么都不做
+ */
+export function autoFocus(track: MediaStreamTrack | undefined) {
+  if (!track?.getCapabilities) return
+  const modes = (track.getCapabilities() as FocusCapabilities).focusMode ?? []
+  if (!modes.includes('continuous')) return
+  void track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined)
+}

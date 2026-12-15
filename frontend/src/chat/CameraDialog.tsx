@@ -6,18 +6,19 @@ import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
 import { isIOS } from '../lib/ios'
 import { ClipRecorder, stampedName, type Clip } from './clipRecorder'
-import { canFocusAt, focusAt, focusPoint } from './cameraFocus'
+import { autoFocus, canFocusAt, focusAt, focusPoint } from './cameraFocus'
 import {
   canvasRecording, cameraSupport, MAX_ROUND_MS, problemOf, ROUND_BITS, ROUND_SIZE, type CameraProblem,
 } from './cameraSupport'
 import {
-  applyHardwareZoom, applyTorch, clampZoom, distance, nextPreset, snapshot, zoomForDrag, zoomForPinch, zoomLabel, zoomRange,
+  applyHardwareZoom, applyTorch, clampZoom, distance, nextPreset, takePhoto, zoomForDrag, zoomForPinch, zoomLabel, zoomRange,
   ZoomFeed, type ZoomRange,
 } from './cameraZoom'
 
 /** 录视频最长 2 分钟（720p、约 1.2 Mbps，2 分钟约 18 MB，不超过附件的 25 MB） */
 const MAX_VIDEO_MS = 120_000
-const VIDEO_BITS = 1_200_000
+// 1080p 的录像（服务器另转 720p 播放版，下载的是原片）
+const VIDEO_BITS = 6_000_000
 const AUDIO_BITS = 64_000
 /** 不放大时的范围（还没拿到摄像头时用） */
 const NO_ZOOM: ZoomRange = { min: 1, max: 1, hardware: false, torch: false }
@@ -38,6 +39,8 @@ interface Taken {
 const HOLD_MS = 300
 /** 按着快门拖不到这么远（px）算点一下 */
 const TAP_SLOP = 10
+/** 两次点画面隔多久以内算双击（换前后摄像头） */
+const DOUBLE_TAP_MS = 320
 /** 在画面上左右滑多远换模式 */
 const SWIPE_PX = 50
 /** 放大倍数小胶囊停手后多久淡出 */
@@ -93,6 +96,10 @@ export function CameraDialog({
   const [canFocus, setCanFocus] = useState(false)
   const [focusRing, setFocusRing] = useState<{ x: number; y: number; key: number } | null>(null)
   const focusTimer = useRef<number | undefined>(undefined)
+  // 正在拍照（全尺寸的要等一下）：别连拍两张
+  const shooting = useRef(false)
+  // 上一次点画面（双击换前后摄像头）
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
   const [zoom, setZoomState] = useState(1)
   const [pill, setPill] = useState(false)
   const [torch, setTorch] = useState(false)
@@ -126,7 +133,8 @@ export function CameraDialog({
   useEffect(() => {
     if (!open || taken || cameraSupport() !== 'ok') return
     let cancelled = false
-    const video = { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }
+    // 要 1080p：照片（截画面时）和录像都清楚；摄像头给不了就给它能给的
+    const video = { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }
     const media = navigator.mediaDevices
     media
       .getUserMedia({ video, audio: !photoOnly })
@@ -145,6 +153,7 @@ export function CameraDialog({
         }
         const found = zoomRange(s.getVideoTracks()[0])
         setCanFocus(canFocusAt(s.getVideoTracks()[0]))
+        autoFocus(s.getVideoTracks()[0])
         // 摄像头不能变焦、又不能把 canvas 录下来：放大了也录不进去，就不放大
         setRange(found.hardware || canvasRecording() ? found : { ...found, max: 1 })
         zoomRef.current = 1
@@ -181,8 +190,8 @@ export function CameraDialog({
       let f: ZoomFeed | null = null
       let source: MediaStream = s
       if (roundFeed && canvasRecording()) {
-        // 横的画面最长 1280；正方形 480
-        const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight))
+        // 横的画面最长 1920（1080p）；正方形 480
+        const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight))
         f = note ? new ZoomFeed(video, ROUND_SIZE, ROUND_SIZE)
           : new ZoomFeed(video, Math.round(video.videoWidth * scale / 2) * 2, Math.round(video.videoHeight * scale / 2) * 2)
         f.zoom = range.hardware ? 1 : zoomRef.current
@@ -265,14 +274,19 @@ export function CameraDialog({
   const shoot = () => {
     const video = live.current
     if (!video || !video.videoWidth) return
+    if (shooting.current) return
+    shooting.current = true
     // 摄像头自己变焦时画面已经是放大的；裁画面放大时照片也裁一样的一块
-    // 前置摄像头：照片和取景时看到的一样（左右翻，像照镜子）
-    const canvas = snapshot(video, range.hardware ? 1 : zoomRef.current, facing === 'user')
-    canvas?.toBlob((blob) => {
-      if (!blob) return
-      const file = new File([blob], stampedName('photo', 'jpg'), { type: 'image/jpeg' })
-      setTaken({ file, url: URL.createObjectURL(blob) })
-    }, 'image/jpeg', 0.9)
+    // 前置摄像头：照片和取景时看到的一样（左右翻，像照镜子）。能用摄像头全尺寸拍的就用它（takePhoto）
+    void takePhoto(video, stream.current?.getVideoTracks()[0], range.hardware ? 1 : zoomRef.current, facing === 'user')
+      .then((blob) => {
+        if (!blob) return
+        const file = new File([blob], stampedName('photo', 'jpg'), { type: 'image/jpeg' })
+        setTaken({ file, url: URL.createObjectURL(blob) })
+      })
+      .finally(() => {
+        shooting.current = false
+      })
   }
 
   /** 开始录：界面先进入录像，编码器预热好了才真的开始（一般早就好了） */
@@ -400,8 +414,16 @@ export function CameraDialog({
     if (!g || rest.length || g.pinch) return
     const dx = e.clientX - g.x
     const dy = e.clientY - g.y
-    // 点一下（没拖）：对焦到那一点
+    // 点一下（没拖）：对焦到那一点；很快又点一下（双击）：换前后摄像头，像手机相机
     if (Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP) {
+      const prev = lastTap.current
+      const now = e.timeStamp
+      if (prev && now - prev.t < DOUBLE_TAP_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 60) {
+        lastTap.current = null
+        if (cameras > 1 && !recording) switchCamera()
+        return
+      }
+      lastTap.current = { t: now, x: e.clientX, y: e.clientY }
       tapFocus(e.clientX, e.clientY)
       return
     }
