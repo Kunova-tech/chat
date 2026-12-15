@@ -5505,6 +5505,11 @@ a.activity-item:hover {
   transition: opacity 0.2s ease-out;
 }
 
+/* 新摄像头有画面了：盖着的 canvas 上画的是新画面（页面自己画的），不模糊 */
+.camera-frozen.is-live {
+  filter: none;
+}
+
 /* 新画面铺好了：模糊那帧淡出（0.2 秒，和 CameraDialog 的 UNFREEZE_MS 一样） */
 .camera-frozen.is-leaving {
   opacity: 0;

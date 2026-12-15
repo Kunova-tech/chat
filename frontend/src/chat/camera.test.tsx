@@ -141,11 +141,14 @@ describe('CameraDialog', () => {
     expect((getUserMedia.mock.calls.at(-1) as unknown as [MediaStreamConstraints])[0].audio).toBeUndefined()
     expect(track.stop).toHaveBeenCalled()
     expect(made.find((x) => x.kind === 'audio')?.stop).not.toHaveBeenCalled()
-    // 换的时候冻住的那一帧模糊着盖在上面；新画面尺寸定下来才淡出收起（iPhone 先在中间画一小块），快门又能按
+    // 换的时候冻住的那一帧模糊着盖在上面；新摄像头有画面了，盖着的就画新画面（不模糊），快门又能按；
+    // video 自己稳定画了一会儿才收起（iPhone 刚开的摄像头，video 头一阵子缩在中间一小块）
     const frozen = container.ownerDocument.querySelector('.camera-frozen')!
     expect(frozen).not.toHaveAttribute('hidden')
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await waitFor(() => expect(frozen).toHaveAttribute('hidden'))
+    await waitFor(() => expect(frozen).toHaveClass('is-live'))
+    await waitFor(() => expect(frozen).toHaveAttribute('hidden'), { timeout: 4000 })
+    expect(frozen).not.toHaveClass('is-live')
     // 新摄像头用的是一个新的 video（iPhone 上旧的那个换了画面不重新排大小）
     expect(screen.getByLabelText('Camera view')).not.toBe(before)
   })
