@@ -100,8 +100,9 @@ class CompanyIsolationTests extends IntegrationTest {
         var seen = ann.client().get("/api/stickers/packs/" + packId);
         assertThat(seen.status()).isEqualTo(404);
         assertThat(seen.code()).isEqualTo("sticker_pack_not_found");
-        assertThat(ann.client().put("/api/stickers/packs/" + packId + "/added", null).status()).isEqualTo(404);
-        assertThat(bea.client().get("/api/stickers/packs/" + packId).status()).isEqualTo(200);
+        // 别的公司改别人的包：404；同公司的人：403（包只有主人能看能改）
+        assertThat(ann.client().patch("/api/stickers/packs/" + packId, Map.of("name", "x")).status()).isEqualTo(404);
+        assertThat(bea.client().patch("/api/stickers/packs/" + packId, Map.of("name", "x")).status()).isEqualTo(403);
     }
 
     @Test

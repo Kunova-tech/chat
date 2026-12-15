@@ -87,6 +87,17 @@ class StickerRepository {
             .param("id", id).query(StickerRepository::sticker).optional();
     }
 
+    /** 我自己的包里用同一张图片的贴纸（收藏过的不再收藏一次） */
+    Optional<StickerRow> findOwnedByFile(UUID ownerId, String fileKey) {
+        return jdbc.sql("""
+                SELECT s.id, s.pack_id, s.file_key, s.emoji, s.width, s.height
+                FROM stickers s JOIN sticker_packs p ON p.id = s.pack_id
+                WHERE p.owner_id = :owner AND s.file_key = :key
+                ORDER BY s.created_at LIMIT 1
+                """)
+            .param("owner", ownerId).param("key", fileKey).query(StickerRepository::sticker).optional();
+    }
+
     int stickerCount(UUID packId) {
         return jdbc.sql("SELECT count(*) FROM stickers WHERE pack_id = :p").param("p", packId)
             .query(Integer.class).single();
@@ -153,11 +164,6 @@ class StickerRepository {
                 VALUES (:user, :p, (SELECT coalesce(max(position), 0) + 1 FROM user_sticker_packs WHERE user_id = :user))
                 ON CONFLICT DO NOTHING
                 """)
-            .param("user", userId).param("p", packId).update() == 1;
-    }
-
-    boolean removeFromUser(UUID userId, UUID packId) {
-        return jdbc.sql("DELETE FROM user_sticker_packs WHERE user_id = :user AND pack_id = :p")
             .param("user", userId).param("p", packId).update() == 1;
     }
 

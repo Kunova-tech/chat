@@ -36,6 +36,10 @@ final class StickerDtos {
     record OrderRequest(@NotNull @Size(max = 200) List<@NotNull UUID> ids) {
     }
 
+    /** 收藏到哪个包：packId 是我自己的包；不给 packId 就用 packName 新建一个 */
+    record SaveRequest(UUID packId, @Size(max = 64) String packName) {
+    }
+
     /** 空或只有空格就是去掉 emoji */
     record EmojiRequest(@Size(max = 16) String emoji) {
     }
