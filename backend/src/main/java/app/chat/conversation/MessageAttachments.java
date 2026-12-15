@@ -37,9 +37,11 @@ public interface MessageAttachments {
      * 消息里显示的附件信息。width / height 是图片的，或者截了封面的视频的（画面转正后）。
      * durationMs 不为空就是语音消息（录音的那一端量好的时长）；waveform 是播放条上竖条的高低，每格一个 0–9 的数字。
      * 视频截了封面时 thumbnail 为 true（缩略图就是封面），videoMs 是视频的时长（量不出来是 null）。
+     * round 为 true 是圆形视频消息（手机上按住录的正方形小视频，聊天里画成圆）。
      */
     record Attachment(UUID id, String fileName, String mimeType, long size, Integer width, Integer height,
-                      boolean image, boolean thumbnail, Integer durationMs, String waveform, Integer videoMs) {
+                      boolean image, boolean thumbnail, Integer durationMs, String waveform, Integer videoMs,
+                      boolean round) {
 
         public boolean voice() {
             return durationMs != null;

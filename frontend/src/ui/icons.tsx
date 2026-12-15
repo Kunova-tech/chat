@@ -548,6 +548,13 @@ export const StickerIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 闪光灯（相机右上角） */
+export const FlashIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M13 2.5 5 13.5h6l-1 8 8-11h-6l1-8Z" />
+  </svg>
+)
+
 export const CameraIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-8Z" />

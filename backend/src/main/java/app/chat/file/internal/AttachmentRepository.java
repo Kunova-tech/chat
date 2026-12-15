@@ -19,7 +19,7 @@ class AttachmentRepository {
 
     record AttachmentRow(UUID id, UUID teamId, UUID conversationId, UUID messageId, UUID uploaderId, String objectKey,
                          String thumbKey, String fileName, String mimeType, long size, Integer width, Integer height,
-                         Integer durationMs, String waveform, Integer videoMs, Instant createdAt) {
+                         Integer durationMs, String waveform, Integer videoMs, boolean round, Instant createdAt) {
 
         boolean image() {
             return mimeType.startsWith("image/");
@@ -38,7 +38,7 @@ class AttachmentRepository {
 
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, message_id, uploader_id, object_key, thumb_key, file_name, mime_type,
-               size_bytes, width, height, duration_ms, waveform, video_ms, created_at
+               size_bytes, width, height, duration_ms, waveform, video_ms, round, created_at
         FROM attachments
         """;
 
@@ -51,14 +51,15 @@ class AttachmentRepository {
     void insert(AttachmentRow row) {
         jdbc.sql("""
                 INSERT INTO attachments (id, team_id, conversation_id, uploader_id, object_key, thumb_key, file_name,
-                                         mime_type, size_bytes, width, height, duration_ms, waveform, video_ms)
-                VALUES (:id, :team, :c, :uploader, :key, :thumb, :name, :mime, :size, :w, :h, :ms, :wave, :video)
+                                         mime_type, size_bytes, width, height, duration_ms, waveform, video_ms, round)
+                VALUES (:id, :team, :c, :uploader, :key, :thumb, :name, :mime, :size, :w, :h, :ms, :wave, :video, :round)
                 """)
             .param("id", row.id()).param("team", row.teamId()).param("c", row.conversationId())
             .param("uploader", row.uploaderId()).param("key", row.objectKey()).param("thumb", row.thumbKey())
             .param("name", row.fileName()).param("mime", row.mimeType()).param("size", row.size())
             .param("w", row.width()).param("h", row.height())
             .param("ms", row.durationMs()).param("wave", row.waveform()).param("video", row.videoMs())
+            .param("round", row.round())
             .update();
     }
 
@@ -66,8 +67,8 @@ class AttachmentRepository {
     void insertAttached(AttachmentRow row, int position) {
         jdbc.sql("""
                 INSERT INTO attachments (id, team_id, conversation_id, message_id, position, uploader_id, object_key,
-                                         thumb_key, file_name, mime_type, size_bytes, width, height, duration_ms, waveform, video_ms)
-                VALUES (:id, :team, :c, :m, :p, :uploader, :key, :thumb, :name, :mime, :size, :w, :h, :ms, :wave, :video)
+                                         thumb_key, file_name, mime_type, size_bytes, width, height, duration_ms, waveform, video_ms, round)
+                VALUES (:id, :team, :c, :m, :p, :uploader, :key, :thumb, :name, :mime, :size, :w, :h, :ms, :wave, :video, :round)
                 """)
             .param("id", row.id()).param("team", row.teamId()).param("c", row.conversationId())
             .param("m", row.messageId()).param("p", position)
@@ -75,6 +76,7 @@ class AttachmentRepository {
             .param("name", row.fileName()).param("mime", row.mimeType()).param("size", row.size())
             .param("w", row.width()).param("h", row.height())
             .param("ms", row.durationMs()).param("wave", row.waveform()).param("video", row.videoMs())
+            .param("round", row.round())
             .update();
     }
 
@@ -224,7 +226,7 @@ class AttachmentRepository {
         return jdbc.sql("""
                 SELECT a.id, a.team_id, a.conversation_id, a.message_id, a.uploader_id, a.object_key, a.thumb_key,
                        a.file_name, a.mime_type, a.size_bytes, a.width, a.height, a.duration_ms, a.waveform,
-                       a.video_ms, a.created_at, m.seq, m.sender_id
+                       a.video_ms, a.round, a.created_at, m.seq, m.sender_id
                 FROM attachments a
                 JOIN messages m ON m.id = a.message_id
                 JOIN conversation_members cm ON cm.conversation_id = a.conversation_id AND cm.user_id = :user
@@ -300,6 +302,7 @@ class AttachmentRepository {
             (Integer) rs.getObject("duration_ms"),
             rs.getString("waveform"),
             (Integer) rs.getObject("video_ms"),
+            rs.getBoolean("round"),
             rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

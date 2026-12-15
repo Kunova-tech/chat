@@ -83,7 +83,7 @@ export type ConversationType = 'channel' | 'group' | 'dm' | 'self'
 export interface LastMessage {
   seq: number
   senderId: string
-  kind: 'text' | 'file' | 'sticker' | 'call' | 'system' | 'deleted' | 'meeting'
+  kind: 'text' | 'file' | 'sticker' | 'call' | 'system' | 'deleted' | 'meeting' | 'round'
   text: string
 }
 
@@ -178,8 +178,10 @@ export interface Attachment {
   durationMs?: number | null
   /** 语音的波形：每格一个 0–9 的数字 */
   waveform?: string | null
-  /** 视频的时长（毫秒），服务器截封面时量的；老视频、量不出来是 null */
+  /** 视频的时长（毫秒），服务器截封面时量的；老视频、量不出来是 null。圆形视频消息量不出来时是录的那端量的 */
   videoMs?: number | null
+  /** 圆形视频消息（手机上按住录的正方形小视频，聊天里画成圆） */
+  round?: boolean
 }
 
 export interface SearchHit {

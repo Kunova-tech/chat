@@ -3,12 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { formatClock, expandWaveform } from './voice'
+import { releaseSound, takeSound } from './soundFocus'
 
 /** 播放条上画几根竖条 */
 const BARS = 36
-
-/** 同一时间只放一段：点开新的一段，正在放的那段停下 */
-let playing: HTMLAudioElement | null = null
 
 /**
  * 消息里的一段语音：播放 / 暂停、波形（放过的部分是主题色，点哪里从哪里放）、时长。
@@ -31,7 +29,7 @@ export function VoicePlayer({ attachment: a }: { attachment: Attachment }) {
     cancelAnimationFrame(frame.current)
     if (audio.current) {
       audio.current.pause()
-      if (playing === audio.current) playing = null
+      releaseSound(audio.current)
     }
     if (url.current) URL.revokeObjectURL(url.current)
   }, [])
@@ -69,7 +67,7 @@ export function VoicePlayer({ attachment: a }: { attachment: Attachment }) {
       el.onended = () => {
         setState('idle')
         setPosition(0)
-        if (playing === el) playing = null
+        releaseSound(el)
       }
       el.onerror = () => setState('failed')
       audio.current = el
@@ -83,8 +81,8 @@ export function VoicePlayer({ attachment: a }: { attachment: Attachment }) {
   const play = async (fromMs?: number) => {
     const el = await load()
     if (!el) return
-    if (playing && playing !== el) playing.pause()
-    playing = el
+    // 同一时间只放一段：点开新的一段，正在放的语音、视频消息停下
+    takeSound(el)
     if (fromMs !== undefined) {
       el.currentTime = fromMs / 1000
       setPosition(fromMs)

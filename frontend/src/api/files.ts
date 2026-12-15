@@ -25,20 +25,25 @@ export interface VoiceMeta {
   waveform: string
 }
 
-/** 传到某个会话，先不属于任何消息；发消息时带上返回的 id。onProgress 是 0–1。带 voice 就是语音消息 */
+/**
+ * 传到某个会话，先不属于任何消息；发消息时带上返回的 id。onProgress 是 0–1。带 voice 就是语音消息，
+ * 带 roundMs（录的那端量好的时长）就是圆形视频消息
+ */
 export async function uploadFile(
   conversationId: string,
   file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
   voice?: VoiceMeta,
+  roundMs?: number,
 ): Promise<Attachment> {
-  if (!voice && file.size > SINGLE_REQUEST_MAX) {
+  if (!voice && roundMs === undefined && file.size > SINGLE_REQUEST_MAX) {
     const id = await sendInParts(file, onProgress, signal)
     return finishUpload(id, () => post<Attachment>(`/api/conversations/${conversationId}/attachments?uploadId=${id}`))
   }
   await ensureCsrf()
-  const query = voice ?`?durationMs=${Math.round(voice.durationMs)}&waveform=${voice.waveform}` : ''
+  const query = voice ? `?durationMs=${Math.round(voice.durationMs)}&waveform=${voice.waveform}`
+    : roundMs !== undefined ? `?roundMs=${Math.max(1, Math.round(roundMs))}` : ''
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/conversations/${conversationId}/attachments${query}`)

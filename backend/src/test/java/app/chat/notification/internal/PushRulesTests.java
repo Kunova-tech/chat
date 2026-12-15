@@ -20,15 +20,19 @@ class PushRulesTests {
     private static MessagePosted event(String type, Set<UUID> mentions, boolean all, String preview, int files) {
         return new MessagePosted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), type,
             "channel".equals(type) ? "design" : null, 1, OTHER, preview, files, mentions, all, Map.of(ME, "all"), null, null,
-            null, false);
+            null, null, false);
     }
 
     @Test
     void voiceMessagesSayHowLongTheyAre() {
         var voice = new MessagePosted(UUID.randomUUID(), null, UUID.randomUUID(), "dm", null, 1, OTHER, "", 1, Set.of(),
-            false, Map.of(ME, "all"), null, null, 12_400, false);
+            false, Map.of(ME, "all"), null, null, 12_400, null, false);
         assertThat(PushNotifier.payload(voice, "Ann", null, false, false)).containsEntry("body", "🎤 语音 0:12");
         assertThat(PushNotifier.payload(voice, "Ann", null, true, false)).containsEntry("body", "🎤 Voice message 0:12");
+        var round = new MessagePosted(UUID.randomUUID(), null, UUID.randomUUID(), "dm", null, 1, OTHER, "", 1, Set.of(),
+            false, Map.of(ME, "all"), null, null, null, 7_200, false);
+        assertThat(PushNotifier.payload(round, "Ann", null, false, false)).containsEntry("body", "📹 视频消息 0:07");
+        assertThat(PushNotifier.payload(round, "Ann", null, true, false)).containsEntry("body", "📹 Video message 0:07");
         assertThat(PushNotifier.clock(300)).isEqualTo("0:01");
         assertThat(PushNotifier.clock(65_000)).isEqualTo("1:05");
     }

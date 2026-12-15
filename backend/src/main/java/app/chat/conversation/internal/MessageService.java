@@ -166,7 +166,7 @@ class MessageService implements MeetingCards, FileNotices {
         events.publishEvent(new MessagePosted(row.id(), conversation.teamId(), conversation.id(),
             conversation.type(), conversation.fullName(), row.seq(), senderId, text, attachmentCount,
             Set.copyOf(message.mentionIds()), row.mentionsAll(), levels, null, replyToSenderId, voiceMs(message),
-            sticker != null));
+            roundMs(message), sticker != null));
         return message;
     }
 
@@ -717,6 +717,12 @@ class MessageService implements MeetingCards, FileNotices {
     private static Integer voiceMs(Message message) {
         return message.attachments().stream().filter(MessageAttachments.Attachment::voice)
             .map(MessageAttachments.Attachment::durationMs).findFirst().orElse(null);
+    }
+
+    /** 消息里有圆形视频就是它的时长（通知里写「视频消息 0:12」），没有是 null */
+    private static Integer roundMs(Message message) {
+        return message.attachments().stream().filter(MessageAttachments.Attachment::round)
+            .map(a -> a.videoMs() == null ? 0 : a.videoMs()).findFirst().orElse(null);
     }
 
     /** 通知里显示的正文开头。通知内容经推送服务转发时是加密的，只有收件人的浏览器能解开 */

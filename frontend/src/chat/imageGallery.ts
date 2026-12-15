@@ -9,8 +9,8 @@ export const ImageGallery = createContext<Attachment[] | null>(null)
 
 /** 视频附件（后端按文件头认出来的 video/*）；语音带时长，不算 */
 export const isVideoAttachment = (a: Attachment) => !a.image && !a.durationMs && (a.mimeType ?? '').startsWith('video/')
-/** 看大图时能翻到的：图片和视频，像相册一样排在一起 */
-export const isMediaAttachment = (a: Attachment) => a.image || isVideoAttachment(a)
+/** 看大图时能翻到的：图片和视频，像相册一样排在一起（圆形视频消息不算，它在消息里自己放） */
+export const isMediaAttachment = (a: Attachment) => a.image || (isVideoAttachment(a) && !a.round)
 
 /** 拖出多远（占宽度的比例）松手就算翻页 */
 export const SWIPE_DISTANCE = 0.25

@@ -1,4 +1,5 @@
 import type { Conversation, LastMessage, Message } from '../api/types'
+import { formatClock } from './voice'
 
 /** 和服务器（ConversationDtos.LastMessage）一样：文字最多留 80 个字 */
 const MAX = 80
@@ -14,7 +15,10 @@ export function previewOf(message: Message): LastMessage {
   if (message.sticker) return { ...base, kind: 'sticker', text: message.sticker.emoji ?? '' }
   // 夹在文字里的图片在正文里是一个占位符（U+FFFC），预览里当空格
   const text = message.body.replace(/￼/g, ' ').trim().replace(/\s+/g, ' ')
-  if (!text) return { ...base, kind: 'file', text: message.attachments[0]?.fileName ?? '' }
+  // 圆形视频消息：写「[视频消息] 0:12」
+  const first = message.attachments[0]
+  if (!text && first?.round) return { ...base, kind: 'round', text: first.videoMs ? formatClock(first.videoMs) : '' }
+  if (!text) return { ...base, kind: 'file', text: first?.fileName ?? '' }
   const chars = [...text]
   return { ...base, kind: 'text', text: chars.length > MAX ? chars.slice(0, MAX).join('') + '…' : text }
 }

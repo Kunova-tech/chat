@@ -22,6 +22,8 @@ export interface ActivityItem {
     deleted: boolean
     attachmentCount: number
     voiceMs?: number | null
+    /** 圆形视频消息的时长（毫秒），不是圆形视频为 null */
+    roundMs?: number | null
     sticker?: boolean
   } | null
   emoji: string | null

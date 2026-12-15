@@ -271,6 +271,9 @@ class PushNotifier {
         }
         if (event.voiceMs() != null && event.preview().isEmpty()) {
             lines.add("🎤 " + (english ? "Voice message " : "语音 ") + clock(event.voiceMs()));
+        } else if (event.roundMs() != null && event.preview().isEmpty()) {
+            var label = english ? "Video message" : "视频消息";
+            lines.add("📹 " + (event.roundMs() > 0 ? label + " " + clock(event.roundMs()) : label));
         } else if (event.attachmentCount() > 0 && event.preview().isEmpty()) {
             int n = event.attachmentCount();
             lines.add("📎 " + (english ? n + (n == 1 ? " file" : " files") : n + " 个文件"));

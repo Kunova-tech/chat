@@ -51,7 +51,7 @@ class AttachmentService implements MessageAttachments {
     private static final Set<String> SIZED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
 
     record Upload(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
-                  boolean thumbnail, Integer durationMs, String waveform, Integer videoMs) {
+                  boolean thumbnail, Integer durationMs, String waveform, Integer videoMs, boolean round) {
     }
 
     record Download(AttachmentRow row, String key, String mimeType, boolean thumbnail) {
@@ -87,14 +87,30 @@ class AttachmentService implements MessageAttachments {
     }
 
     Upload upload(UUID conversationId, UUID userId, MultipartFile file) {
-        return upload(conversationId, userId, Incoming.of(file), null);
+        return upload(conversationId, userId, Incoming.of(file), null, null);
     }
+
+    private static ApiException invalidRound() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_round",
+            "A video message has to be a short video (at most 60 seconds)");
+    }
+
+    /** 圆形视频消息最长 60 秒（录的那端到点自动停，这里多留几秒余量），最大 25 MB（480×480、约 1 Mbps，60 秒约 8 MB） */
+    static final int MAX_ROUND_MS = 65_000;
+    static final long MAX_ROUND_BYTES = 25L * 1024 * 1024;
 
     /**
      * 上传附件。voice 不为空时是一段语音：文件开头必须像 webm / ogg / mp4 音频（浏览器录音的格式），
      * 时长 1 毫秒到 {@link #MAX_VOICE_MS}，否则 400 invalid_voice；波形格式不对就不要波形。
+     * roundMs 不为空是圆形视频消息，值是录的那端量好的时长：1 毫秒到 {@link #MAX_ROUND_MS}，文件必须是视频、
+     * 不超过 {@link #MAX_ROUND_BYTES}，服务器量得出时长的也不超过 {@link #MAX_ROUND_MS}，否则 400 invalid_round。
+     * 服务器量不出时长（没装 ffmpeg）时 videoMs 用 roundMs。
      */
-    Upload upload(UUID conversationId, UUID userId, Incoming file, Voice voice) {
+    Upload upload(UUID conversationId, UUID userId, Incoming file, Voice voice, Integer roundMs) {
+        boolean round = roundMs != null;
+        if (round && (voice != null || roundMs <= 0 || roundMs > MAX_ROUND_MS)) {
+            throw invalidRound();
+        }
         if (voice != null && (voice.durationMs() <= 0 || voice.durationMs() > MAX_VOICE_MS)) {
             throw invalidVoice();
         }
@@ -118,10 +134,16 @@ class AttachmentService implements MessageAttachments {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        if (round && (!stored.mimeType().startsWith("video/") || stored.size() > MAX_ROUND_BYTES
+            || stored.videoMs() != null && stored.videoMs() > MAX_ROUND_MS)) {
+            deleteQuietly(stored.key(), stored.thumbKey());
+            throw invalidRound();
+        }
+        var videoMs = round && stored.videoMs() == null ? roundMs : stored.videoMs();
         try {
             var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, stored.key(),
                 stored.thumbKey(), stored.name(), stored.mimeType(), stored.size(), stored.width(), stored.height(),
-                stored.durationMs(), stored.waveform(), stored.videoMs(), Instant.now());
+                stored.durationMs(), stored.waveform(), videoMs, round, Instant.now());
             attachments.insert(row);
             if (row.video()) {
                 plays.queue(row.id());
@@ -130,7 +152,7 @@ class AttachmentService implements MessageAttachments {
                 row.image(), stored.thumbKey() != null, row.voice());
             return new Upload(row.id(), stored.name(), stored.mimeType(), stored.size(), stored.width(),
                 stored.height(), row.image(), stored.thumbKey() != null, stored.durationMs(), stored.waveform(),
-                stored.videoMs());
+                videoMs, round);
         } catch (RuntimeException e) {
             deleteQuietly(stored.key(), stored.thumbKey());
             throw e;
@@ -161,14 +183,14 @@ class AttachmentService implements MessageAttachments {
             var thumbKey = file.thumbKey() == null ? null : copyFile(file.thumbKey(), created);
             var row = new AttachmentRow(UUID.randomUUID(), access.teamOf(conversationId).orElse(null), conversationId,
                 null, userId, key, thumbKey, file.name(), file.mimeType(), file.size(), file.width(), file.height(),
-                null, null, null, Instant.now());
+                null, null, null, false, Instant.now());
             attachments.insert(row);
             if (row.video()) {
                 plays.queue(row.id());
             }
             log.info("attachment.from_drive id={} size={}", row.id(), row.size());
             return new Upload(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
-                row.image(), thumbKey != null || row.image(), null, null, null);
+                row.image(), thumbKey != null || row.image(), null, null, null, false);
         } catch (IOException e) {
             created.forEach(k -> deleteQuietly(k, null));
             throw new UncheckedIOException(e);
@@ -374,7 +396,7 @@ class AttachmentService implements MessageAttachments {
                 var id = UUID.randomUUID();
                 attachments.insertAttached(new AttachmentRow(id, teamId, toConversationId, toMessageId,
                     uploaderId, key, thumbKey, source.fileName(), source.mimeType(), source.size(), source.width(),
-                    source.height(), source.durationMs(), source.waveform(), source.videoMs(), Instant.now()), i);
+                    source.height(), source.durationMs(), source.waveform(), source.videoMs(), source.round(), Instant.now()), i);
                 // 视频的播放版跟着原来的：转好的也复制一份；还在排队的新的这条也排上（不等原来那条）
                 var play = attachments.play(source.id());
                 if (play.ready()) {
@@ -496,7 +518,8 @@ class AttachmentService implements MessageAttachments {
 
     private static Attachment view(AttachmentRow row) {
         return new Attachment(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
-            row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform(), row.videoMs());
+            row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform(), row.videoMs(),
+            row.round());
     }
 
     /** 浏览器录音的几种格式，按文件开头认：webm（Chrome、Edge、安卓）、ogg（Firefox）、mp4（Safari、iPhone） */

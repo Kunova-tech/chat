@@ -174,6 +174,41 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
+    void roundVideoMessagesAreMarkedAndMustBeShortVideos() {
+        var t = team();
+        var mp4 = new byte[4096];
+        System.arraycopy("\0\0\0\u0018ftypisom".getBytes(StandardCharsets.ISO_8859_1), 0, mp4, 0, 12);
+        var conversation = dm(t);
+        var base = "/api/conversations/" + conversation + "/attachments";
+        var res = t.admin().upload(base + "?roundMs=7200", "round.mp4", "video/mp4", mp4);
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        assertThat(res.json().path("round").asBoolean()).isTrue();
+        // 这个假视频服务器量不出时长：用录的那端量好的
+        assertThat(res.json().path("videoMs").asInt()).isEqualTo(7200);
+
+        var message = sendWith(t.admin(), conversation, "", res.json().path("id").asString());
+        var round = message.path("attachments").get(0);
+        assertThat(round.path("round").asBoolean()).isTrue();
+        assertThat(round.path("durationMs").isNull()).isTrue();
+        // 会话列表写「[视频消息] 0:07」
+        var preview = java.util.stream.StreamSupport.stream(t.admin().get("/api/chats").json().spliterator(), false)
+            .filter(c -> c.path("id").asString().equals(conversation)).findFirst().orElseThrow().path("lastMessage");
+        assertThat(preview.path("kind").asString()).isEqualTo("round");
+        assertThat(preview.path("text").asString()).isEqualTo("0:07");
+        // 普通视频不是圆形的
+        assertThat(upload(t.admin(), conversation, "clip.mp4", "video/mp4", mp4).path("round").asBoolean()).isFalse();
+
+        // 不是视频、太长、和语音一起：400 invalid_round
+        var notVideo = t.admin().upload(base + "?roundMs=1000", "round.mp4", "video/mp4",
+            "<html>".getBytes(StandardCharsets.UTF_8));
+        assertThat(notVideo.status()).isEqualTo(400);
+        assertThat(notVideo.json().path("code").asString()).isEqualTo("invalid_round");
+        assertThat(t.admin().upload(base + "?roundMs=120000", "round.mp4", "video/mp4", mp4).status()).isEqualTo(400);
+        assertThat(t.admin().upload(base + "?roundMs=1000&durationMs=1000", "round.mp4", "video/mp4", mp4).status())
+            .isEqualTo(400);
+    }
+
+    @Test
     void videosPlayInThePageAndCanBeSeekedWithRange() {
         var t = team();
         // mp4 的文件头：前 4 字节是长度，接着 ftyp 和品牌

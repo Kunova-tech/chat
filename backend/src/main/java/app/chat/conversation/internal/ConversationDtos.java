@@ -154,11 +154,18 @@ final class ConversationDtos {
     /**
      * 会话列表里名字下面那一句（像微信、Telegram）：最后一条消息是谁发的、什么样的、开头一段字。
      * kind：text 文字，file 文件或图片（text 是第一个文件名），sticker 贴纸（text 是它配的 emoji），
+     * round 圆形视频消息（text 是时长，像 0:12；量不出来是空的），
      * call 通话记录，system 系统消息（改名、进出），deleted 已撤回；后三种 text 是空的。seq 是那条消息的号（编辑、撤回时对得上）
      */
     record LastMessage(long seq, UUID senderId, String kind, String text) {
 
         static final int MAX = 80;
+
+        /** 时长写成 0:12、1:05（四舍五入到秒，不到一秒算一秒） */
+        static String clock(int ms) {
+            int seconds = Math.max(1, Math.round(ms / 1000f));
+            return seconds / 60 + ":" + String.format("%02d", seconds % 60);
+        }
 
         static LastMessage of(ConversationRepository.LastMessageRow row) {
             if (row == null) {
@@ -184,6 +191,9 @@ final class ConversationDtos {
                 return new LastMessage(row.seq(), row.senderId(), "sticker", row.stickerEmoji() == null ? "" : row.stickerEmoji());
             }
             var text = InlineImages.plain(row.body()).strip().replaceAll("\\s+", " ");
+            if (text.isEmpty() && row.roundMs() != null) {
+                return new LastMessage(row.seq(), row.senderId(), "round", row.roundMs() > 0 ? clock(row.roundMs()) : "");
+            }
             if (text.isEmpty()) {
                 return new LastMessage(row.seq(), row.senderId(), "file", row.fileName() == null ? "" : row.fileName());
             }
