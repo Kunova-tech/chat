@@ -513,6 +513,20 @@ export const ChevronLeftIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+export const ChevronUpIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="m6 15 6-6 6 6" />
+  </svg>
+)
+
+/** 打开的锁：锁扣抬起来、右边没扣上（录语音时「上滑锁定」） */
+export const LockOpenIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+    <path d="M8 10.5V6.5a4 4 0 0 1 8 0" />
+  </svg>
+)
+
 export const ClockIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="12" r="9" />

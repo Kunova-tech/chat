@@ -10,7 +10,7 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  ArrowUpIcon, AtIcon, BackspaceIcon, ChevronLeftIcon, LockIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  AtIcon, BackspaceIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
   SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
@@ -1079,7 +1079,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           />
         </Suspense>
       )}
-      <div className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${editingMsg ? ' is-editing' : ''}${tall && !recording ? ' is-tall' : ''}`}>
+      <div
+        className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${recording && slide ? ' is-holding' : ''}${
+          editingMsg ? ' is-editing' : ''}${tall && !recording ? ' is-tall' : ''}`}
+      >
         {recording && (
           <VoiceBar
             phase={voice.phase}
@@ -1089,15 +1092,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             slideLeft={slide?.x}
           />
         )}
-        {slide && (
-          // 按着时麦克风上面的小锁：往上滑就锁定。它跟着麦克风一起往上走，不被麦克风盖住
-          <span
-            className="voice-lock"
-            aria-hidden="true"
-            style={{ '--lock-progress': Math.min(1, slide.y / VOICE_LOCK_SLIDE), '--slide-y': `${-slide.y}px` } as CSSProperties}
-          >
-            <LockIcon />
-            <ArrowUpIcon />
+        {recording && slide && (
+          // 按着时（像 WhatsApp）麦克风后面竖起一条，上头是打开的锁和「︿」：麦克风往上滑进去就锁定。
+          // 竖条不动，越往上滑箭头越淡、锁越亮
+          <span className="voice-lock" aria-hidden="true" style={{ '--lock-progress': Math.min(1, slide.y / VOICE_LOCK_SLIDE) } as CSSProperties}>
+            <LockOpenIcon />
+            <ChevronUpIcon />
           </span>
         )}
         <button
@@ -1798,7 +1798,8 @@ const VOICE_LOCK_SLIDE = 80
 
 /**
  * 录音时代替输入框的一条：（电脑上、手机锁定后）删除按钮、红点和计时、跟着声音跳的竖条；
- * 手机上按着时右边是「‹ 左滑取消」，slideLeft 是手指已经往左滑了多远（像素）：这几个字跟着往左走、越滑越淡，不被麦克风盖住
+ * 手机上按着时像 WhatsApp：左边闪的红色麦克风和大一点的计时，中间「左滑取消 ‹」；
+ * slideLeft 是手指已经往左滑了多远（像素）：这几个字跟着往左走、越滑越淡，不被麦克风盖住
  */
 function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
   phase: 'idle' | 'starting' | 'recording'
@@ -1821,7 +1822,9 @@ function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
           <TrashIcon />
         </button>
       )}
-      <span className="voice-recording-dot" aria-hidden="true" />
+      {slideLeft !== undefined
+        ? <MicIcon className="voice-recording-mic" aria-hidden="true" />
+        : <span className="voice-recording-dot" aria-hidden="true" />}
       <span className="voice-recording-time" aria-label={t('chat.voiceRecording')}>
         {phase === 'starting' ? t('chat.voiceStarting') : formatClock(elapsed)}
       </span>
@@ -1832,12 +1835,15 @@ function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
         ))}
       </span>
       {slideLeft !== undefined && (
-        <span
-          className="voice-slide-cancel"
-          style={{ opacity: 1 - Math.min(1, slideLeft / VOICE_CANCEL_SLIDE) * 0.8, '--slide-x': `${-slideLeft}px` } as CSSProperties}
-        >
-          <ChevronLeftIcon aria-hidden="true" />
-          {t('chat.voiceSlideCancel')}
+        // 外面一层占满中间、左边渐隐：字往左走到计时旁边就慢慢看不见，不叠在计时上
+        <span className="voice-slide-track">
+          <span
+            className="voice-slide-cancel"
+            style={{ opacity: 1 - Math.min(1, slideLeft / VOICE_CANCEL_SLIDE) * 0.8, '--slide-x': `${-slideLeft}px` } as CSSProperties}
+          >
+            {t('chat.voiceSlideCancel')}
+            <ChevronLeftIcon aria-hidden="true" />
+          </span>
         </span>
       )}
     </div>
