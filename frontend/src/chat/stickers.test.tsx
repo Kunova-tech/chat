@@ -266,7 +266,7 @@ describe('stickers', () => {
     fireEvent.click(within(panel).getByRole('button', { name: '发布' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ body: { published: true } }))
 
-    fireEvent.click(within(panel).getByRole('button', { name: '谁能用' }))
+    fireEvent.click(within(panel).getByRole('button', { name: /谁能用/ }))
     const dialog = await screen.findByRole('dialog', { name: '谁能用「新表情」' })
     fireEvent.click(within(dialog).getByLabelText('只给选的人、部门、团队'))
     fireEvent.click(await within(dialog).findByLabelText('设计部'))
