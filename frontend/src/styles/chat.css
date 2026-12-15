@@ -2703,6 +2703,24 @@
   overflow: hidden;
 }
 
+/* iPhone 弹出键盘（data-keyboard，见 useVisualViewportHeight.ts）：Safari 不缩小页面，看大图跟着可见区域放、变矮，
+   顶栏不被推出屏幕，回复框、说明框贴着键盘；看消息里的图时把缩略图和下面一排按钮收起来，给图片留地方 */
+:root[data-keyboard] .viewer {
+  top: var(--vvt, 0px);
+  bottom: auto;
+  height: var(--vvh, 100dvh);
+}
+
+:root[data-keyboard] .viewer-foot,
+:root[data-keyboard] .send-preview {
+  padding-bottom: 8px;
+}
+
+:root[data-keyboard] .viewer-thumbs,
+:root[data-keyboard] .viewer-actions {
+  display: none;
+}
+
 .viewer::backdrop {
   background: transparent;
 }

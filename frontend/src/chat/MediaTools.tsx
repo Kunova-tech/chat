@@ -126,9 +126,13 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
     const timer = window.setTimeout(() => setNote(null), 3000)
     return () => window.clearTimeout(timer)
   }, [note])
-  // 换了一张：缩略图那排滚到它
+  // 换了一张：缩略图那排滚到它在中间。只滚这一排自己：scrollIntoView 会连看图整个往旁边滚（画面歪到一边）
   useEffect(() => {
-    strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    const list = strip.current
+    const on = list?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!list || !on) return
+    const left = on.offsetLeft - list.offsetLeft - (list.clientWidth - on.offsetWidth) / 2
+    list.scrollTo?.({ left: Math.max(0, left), behavior: 'smooth' })
   }, [info.index])
 
   const pressed = (emoji: string) => !!meId && !!message?.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
