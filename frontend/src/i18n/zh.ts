@@ -1072,7 +1072,7 @@ export const zh = {
     cameraRecordVideo: '录像',
     // 「+」菜单圆形图标下面的字：短，一行放得下
     attachPhotos: '相册',
-    attachCamera: '拍照',
+    attachCamera: '相机',
     attachVideo: '录像',
     attachFiles: '文件',
     cameraNoMic: '没有麦克风权限，录的视频没有声音',

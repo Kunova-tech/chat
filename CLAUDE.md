@@ -42,7 +42,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
 - 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`
   （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`；
-  0.5.0 起相册面板 `gallery/GallerySheet.java` 和通话画面 `call/live/`（Kotlin，LiveKit 安卓 SDK）是原生画的，ADR-0030，网页那边 `native/gallerySheet.ts`、`calls/NativeCall.tsx`；0.11.0 起相册面板的「拍照」「录像」打开原生相机 `camera/live/`（Kotlin，CameraX，照网页 `chat/CameraDialog.tsx` 画，两边一起改；规则在 `CameraRules.java`，视频消息经 `NoteMaker` 裁成 480×480，经面板交给网页时带 `round`），
+  0.5.0 起相册面板 `gallery/GallerySheet.java` 和通话画面 `call/live/`（Kotlin，LiveKit 安卓 SDK）是原生画的，ADR-0030，网页那边 `native/gallerySheet.ts`、`calls/NativeCall.tsx`；0.11.0 起相册面板的「相机」格（0.11.1 前是「拍照」「录像」两格）打开原生相机 `camera/live/`（Kotlin，CameraX，照网页 `chat/CameraDialog.tsx` 画，两边一起改；规则在 `CameraRules.java`，视频消息经 `NoteMaker` 裁成 480×480，经面板交给网页时带 `round`），
   不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。
   原生推送后端在 notification 模块（`NativePushSender` → 每家一个 `NativePushGateway`，ADR-0021），表 `native_push_devices`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
@@ -133,6 +133,9 @@ cd mobile; npm run android:test                                  # 安卓外壳�
   - 签名密钥由用户保管在仓库外面（丢了所有人要卸载重装），密码只在打包时的环境变量里，不要写进任何文件、不要问用户要。
   - 华为推送 SDK 固定在 6.12.0.300（6.13 依赖的包不在华为公开仓库）；正式版开了 R8，华为 SDK 要 `proguard-rules.pro` 里的保留规则。
     华为推送的到达和点开跳转只能在华为真机或华为云测上验证，模拟器上测不了。
+  - 相册面板 `GallerySheet` 的格子（GridView）改高度只改原来 LayoutParams 的 `height`，不要 `setLayoutParams(new …)`：
+    GridView 量尺寸时先拿过第一格，换掉 LayoutParams 会冲掉它的标记，第一格画出来了却没挂进窗口，点了没反应（0.10.1–0.11.0 的「拍照点不到」）。
+    测这类问题用开了 R8 的正式版（`assembleDevRelease`，调试密钥签名），`uiautomator dump` 看那一格在不在 GridView 下面。
   - 自己装的安装包会被 Google Play 保护机制拦一下（建议扫描），测自己更新时选「更多详情 → 不扫描直接安装」要验证一次锁屏密码。
 
 ## 和用户合作

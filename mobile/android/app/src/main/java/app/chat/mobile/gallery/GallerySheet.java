@@ -118,9 +118,6 @@ public final class GallerySheet {
     private LinearLayout body;
     private GridView grid;
     private Adapter adapter;
-    /** 「拍照」「录像」两格（各一个，不复用） */
-    private View photoCell;
-    private View videoCell;
     private TextView partialText;
     private TextView emptyText;
     private TextView noticeText;
@@ -398,8 +395,11 @@ public final class GallerySheet {
         host.onSend(list, previewId);
     }
 
-    /** 「拍照」格：系统相机拍好就发（和网页面板一样） */
-    private void takePhoto() {
+    /**
+     * 「相机」格：打开 App 自己的相机，拍照、录像、视频消息都在里面（0.11.1 起只有这一格）。
+     * 打不开 App 的相机时（拿不到界面）退回系统相机拍照
+     */
+    private void openCamera() {
         if (reading >= 0) {
             return;
         }
@@ -408,18 +408,6 @@ public final class GallerySheet {
             return;
         }
         host.takePhoto(uris -> sendPicked(uris), this::cameraProblem);
-    }
-
-    /** 「录像」格：系统相机录好就发（太大的由网页先压缩，和从相册选的视频一样） */
-    private void recordVideo() {
-        if (reading >= 0) {
-            return;
-        }
-        hideNotice();
-        if (host.openLiveCamera("VIDEO", roundNotes, this::sendShot)) {
-            return;
-        }
-        host.recordVideo(uris -> sendPicked(uris), this::cameraProblem);
     }
 
     /** 相机没打开：写出原因，不然看着像点了没反应。系统不再问权限时，点这行字去设置里开 */
@@ -584,16 +572,12 @@ public final class GallerySheet {
         partialText.setVisibility(partial ? View.VISIBLE : View.GONE);
         if (GalleryRules.DENIED.equals(access)) {
             grid = null;
-            photoCell = null;
-            videoCell = null;
             body.removeAllViews();
             body.addView(deniedView(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             return;
         }
         if (grid == null) {
             body.removeAllViews();
-            photoCell = null;
-            videoCell = null;
             grid = new GridView(activity);
             grid.setVerticalSpacing(dp(2));
             grid.setHorizontalSpacing(dp(2));
@@ -603,12 +587,10 @@ public final class GallerySheet {
             grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
             adapter = new Adapter();
             grid.setAdapter(adapter);
-            // 格子自己没接住的点击（见 getView）：前两格还是拍照、录像
+            // 格子自己没接住的点击（点在边上）：第一格还是相机
             grid.setOnItemClickListener((parent, view, position, id) -> {
                 if (position == 0 && cameraCells() > 0) {
-                    takePhoto();
-                } else if (position == 1 && cameraCells() > 1) {
-                    recordVideo();
+                    openCamera();
                 }
             });
             grid.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -802,7 +784,7 @@ public final class GallerySheet {
     private final class Adapter extends BaseAdapter {
         @Override
         public int getCount() {
-            // 前两格是拍照、录像（安卓 10 以下拍的存不进相册，不放）
+            // 第一格是相机（安卓 10 以下拍的存不进相册，不放）
             return items.size() + cameraCells();
         }
 
@@ -819,41 +801,49 @@ public final class GallerySheet {
 
         @Override
         public int getViewTypeCount() {
-            return 3;
+            return 2;
         }
 
         @Override
         public int getItemViewType(int position) {
-            // 0 拍照、1 录像、2 相册里的照片视频
-            return position < cameraCells() ? position : 2;
+            // 0 相机、1 相册里的照片视频
+            return position < cameraCells() ? 0 : 1;
         }
 
         @Override
         public View getView(int position, View convert, ViewGroup parent) {
             int size = cellSize > 0 ? cellSize : dp(120);
             int type = getItemViewType(position);
-            if (type < 2) {
-                // 两格各只用一个固定的 View：不用 GridView 给的 convert。以前拿 convert 时，「拍照」那格有时画出来了却没挂在格子上，
-                // 点了没反应（0.10.1 有人遇到）；点到格子外面的也由 setOnItemClickListener 补上
-                if (type == 0 && photoCell == null) {
-                    photoCell = cameraView(R.drawable.ic_sheet_camera, R.string.gallery_take_photo, v -> takePhoto());
-                } else if (type == 1 && videoCell == null) {
-                    videoCell = cameraView(R.drawable.ic_sheet_video, R.string.gallery_record_video, v -> recordVideo());
-                }
-                View camera = type == 0 ? photoCell : videoCell;
-                camera.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size));
+            if (type == 0) {
+                View camera = convert != null ? convert : cameraView(R.drawable.ic_sheet_camera, R.string.gallery_camera, v -> openCamera());
+                fitHeight(camera, size);
                 return camera;
             }
             Cell cell = convert != null ? (Cell) convert.getTag() : new Cell();
-            cell.root.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size));
+            fitHeight(cell.root, size);
             cell.bind((JSObject) getItem(position));
             return cell.root;
         }
     }
 
-    /** 拍照、录像两格；安卓 10 以下没有 */
+    /** 相机格；安卓 10 以下没有 */
     private int cameraCells() {
-        return Build.VERSION.SDK_INT >= 29 ? 2 : 0;
+        return Build.VERSION.SDK_INT >= 29 ? 1 : 0;
+    }
+
+    /**
+     * 只改格子的高，不换掉 GridView 自己写在 LayoutParams 里的东西。
+     * 以前每次 new 一个新的：GridView 量尺寸时先拿过第一格，它记下的「要正式加进来」被冲掉了，
+     * 第一格画在屏幕上却没挂进窗口，点了没反应（0.10.1 / 0.10.2 / 0.11.0 的「拍照点不到」）
+     */
+    private static void fitHeight(View view, int size) {
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp == null) {
+            view.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size));
+        } else if (lp.height != size) {
+            lp.height = size;
+            view.setLayoutParams(lp);
+        }
     }
 
     private View cameraView(int iconRes, int labelRes, View.OnClickListener onClick) {

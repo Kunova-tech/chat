@@ -24,6 +24,14 @@ const AUDIO_BITS = 64_000
 const NO_ZOOM: ZoomRange = { min: 1, max: 1, hardware: false, torch: false }
 
 type Facing = 'user' | 'environment'
+
+/** 要 1080p：照片（截画面时）和录像都清楚；摄像头给不了就给它能给的 */
+function videoConstraints(facing: Facing): MediaTrackConstraints {
+  return { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }
+}
+
+/** 换摄像头时等新画面出来最多等这么久（等不到也收起冻住的那一帧） */
+const SWITCH_WAIT_MS = 2500
 /** 底部三个模式（像 WhatsApp 的相机）：视频（点一下开始、再点停）、拍照（点一下拍照，按住录像）、视频消息（圆形，录完直接发） */
 export type CameraMode = 'video' | 'photo' | 'note'
 
@@ -83,6 +91,12 @@ export function CameraDialog({
   const { t } = useTranslation()
   const [mode, setMode] = useState<CameraMode>('photo')
   const [facing, setFacing] = useState<Facing>(defaultFacing)
+  // 开摄像头时用的（换摄像头时和 facing 一起改；打开摄像头的 effect 不跟着 facing 重跑）
+  const facingRef = useRef<Facing>(defaultFacing)
+  // 换摄像头时冻住的最后一帧（模糊盖在画面上，新画面出来再收起，不黑屏）；style 是冻住时画面的翻转、放大
+  const [frozen, setFrozen] = useState<CSSProperties | null>(null)
+  const frozenCanvas = useRef<HTMLCanvasElement>(null)
+  const switching = useRef(false)
   const [problem, setProblem] = useState<CameraProblem | null>(null)
   const [ready, setReady] = useState(false)
   const [noMic, setNoMic] = useState(false)
@@ -129,12 +143,24 @@ export function CameraDialog({
   const support = open ? cameraSupport() : 'ok'
   const shownProblem: CameraProblem | null = support !== 'ok' ? support : problem
 
-  // 打开摄像头和麦克风；已经拍好在预览时不开。ready、problem 在换摄像头、重拍的地方清掉
+  /** 新的画面轨：能放大多少、能不能点着对焦，开连续自动对焦，倍数回到 1×、闪光灯关 */
+  const takeTrack = (track: MediaStreamTrack | undefined) => {
+    const found = zoomRange(track)
+    setCanFocus(canFocusAt(track))
+    autoFocus(track)
+    // 摄像头不能变焦、又不能把 canvas 录下来：放大了也录不进去，就不放大
+    setRange(found.hardware || canvasRecording() ? found : { ...found, max: 1 })
+    zoomRef.current = 1
+    setZoomState(1)
+    setTorch(false)
+  }
+
+  // 打开摄像头和麦克风；已经拍好在预览时不开。ready、problem 在重拍、关掉的地方清掉。
+  // 换前后摄像头不经过这里（switchTo 只换画面轨），所以 facing 不在依赖里：开的时候用 facingRef
   useEffect(() => {
     if (!open || taken || cameraSupport() !== 'ok') return
     let cancelled = false
-    // 要 1080p：照片（截画面时）和录像都清楚；摄像头给不了就给它能给的
-    const video = { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    const video = videoConstraints(facingRef.current)
     const media = navigator.mediaDevices
     media
       .getUserMedia({ video, audio: !photoOnly })
@@ -151,14 +177,7 @@ export function CameraDialog({
           live.current.srcObject = s
           void live.current.play().catch(() => undefined)
         }
-        const found = zoomRange(s.getVideoTracks()[0])
-        setCanFocus(canFocusAt(s.getVideoTracks()[0]))
-        autoFocus(s.getVideoTracks()[0])
-        // 摄像头不能变焦、又不能把 canvas 录下来：放大了也录不进去，就不放大
-        setRange(found.hardware || canvasRecording() ? found : { ...found, max: 1 })
-        zoomRef.current = 1
-        setZoomState(1)
-        setTorch(false)
+        takeTrack(s.getVideoTracks()[0])
         setNoMic(!mic && !photoOnly)
         setReady(true)
         // 有几个摄像头：两个以上才显示「切换摄像头」
@@ -173,7 +192,8 @@ export function CameraDialog({
       stream.current?.getTracks().forEach((track) => track.stop())
       stream.current = null
     }
-  }, [open, facing, taken, attempt, photoOnly])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeTrack 只设状态；facing 见上
+  }, [open, taken, attempt, photoOnly])
 
   // 准备录像机（一准备好就预热编码器，按下快门就能马上录）：
   // 视频消息录正方形 canvas；摄像头不能变焦时录裁好的 canvas（放大录得进去）；能变焦就直接录摄像头
@@ -244,10 +264,7 @@ export function CameraDialog({
   /** 换模式。视频消息用前置摄像头（像 WhatsApp）；离开这个模式不换回来 */
   const chooseMode = (m: CameraMode) => {
     setMode(m)
-    if (m === 'note' && facing !== 'user' && cameras > 1) {
-      restart()
-      setFacing('user')
-    }
+    if (m === 'note' && facing !== 'user' && cameras > 1) void switchTo('user')
   }
 
   /** 关掉弹窗：录了一半的扔掉，预览地址释放 */
@@ -498,9 +515,63 @@ export function CameraDialog({
     onClose()
   }
 
+  /**
+   * 换前后摄像头：只换画面轨，麦克风不关不重开（以前整个关掉再开，iPhone 上要黑屏好一会儿）。
+   * 换的时候把最后一帧冻住、模糊盖在上面（像手机相机），新画面出来再收起
+   */
+  const switchTo = async (next: Facing) => {
+    const s = stream.current
+    const video = live.current
+    if (!s || !video || switching.current || recording) return
+    switching.current = true
+    freeze(video)
+    setReady(false)
+    try {
+      // 先关旧的：手机上同一时间只能开一个摄像头
+      s.getVideoTracks().forEach((track) => {
+        track.stop()
+        s.removeTrack(track)
+      })
+      const fresh = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(next) })
+      const track = fresh.getVideoTracks()[0]
+      if (stream.current !== s || !track) {
+        // 等的时候弹窗关了、拍好了
+        fresh.getTracks().forEach((t) => t.stop())
+        return
+      }
+      s.addTrack(track)
+      facingRef.current = next
+      setFacing(next)
+      takeTrack(track)
+      // 换一个新的 MediaStream 给 video：iPhone 上同一个对象换了轨，画面大小不会重新算
+      const v = live.current
+      if (v) {
+        v.srcObject = typeof MediaStream === 'function' ? new MediaStream(s.getTracks()) : s
+        void v.play().catch(() => undefined)
+        await firstFrame(v)
+      }
+      if (stream.current === s) setReady(true)
+    } catch (e: unknown) {
+      if (stream.current === s) setProblem(problemOf(e))
+    } finally {
+      switching.current = false
+      setFrozen(null)
+    }
+  }
+
+  /** 把画面现在这一帧画到盖在上面的 canvas 上 */
+  const freeze = (video: HTMLVideoElement) => {
+    const c = frozenCanvas.current
+    if (c && video.videoWidth) {
+      c.width = video.videoWidth
+      c.height = video.videoHeight
+      c.getContext('2d')?.drawImage(video, 0, 0)
+    }
+    setFrozen({ ...mediaStyle })
+  }
+
   const switchCamera = () => {
-    restart()
-    setFacing((f) => (f === 'user' ? 'environment' : 'user'))
+    void switchTo(facing === 'user' ? 'environment' : 'user')
   }
 
   const toggleTorch = () => {
@@ -571,6 +642,9 @@ export function CameraDialog({
               autoPlay
               aria-label={t('chat.cameraViewfinder')}
             />
+            {/* 换摄像头时冻住的最后一帧，模糊盖在上面（一直在页面里，换的时候才显示：要先能画上去） */}
+            <canvas ref={frozenCanvas} className="camera-media camera-frozen" style={frozen ?? undefined} hidden={!frozen}
+              aria-hidden="true" />
             {note && (
               <svg className="camera-note-ring" viewBox="0 0 100 100" aria-hidden="true">
                 {recording && progress > 0 && (
@@ -629,7 +703,32 @@ export function CameraDialog({
           </div>
         ) : (
           <div className="camera-bottom">
-            {!shownProblem && !recording && <p className="camera-hint">{hint}</p>}
+            {/* 提示、「1×」、快门这一排、模式：和安卓 App 的原生相机一样排。录着时提示藏起来但占着位置，「1×」还在（录着也能放大） */}
+            {!shownProblem && <p className="camera-hint" style={recording ? { visibility: 'hidden' } : undefined}>{hint}</p>}
+            {!shownProblem && (
+              <div className="camera-preset">
+                {showZoom ? (
+                  <button
+                    type="button"
+                    className="camera-glass camera-zoom"
+                    aria-label={t('chat.cameraZoom', { zoom: zoomLabel(zoom) })}
+                    title={t('chat.cameraZoomTitle')}
+                    onPointerDown={onPresetDown}
+                    onPointerMove={onPresetMove}
+                    onPointerUp={onPresetUp}
+                    onPointerCancel={() => (presetPress.current = null)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setZoom(nextPreset(zoomRef.current, range))
+                      }
+                    }}
+                  >
+                    {zoomLabel(zoom)}
+                  </button>
+                ) : <span className="camera-zoom" aria-hidden="true" />}
+                </div>
+            )}
             <div className="camera-controls">
               {/* 左边：相册（录着时藏起来） */}
               {onGallery && !recording ? (
@@ -676,28 +775,8 @@ export function CameraDialog({
                 </svg>
                 <span aria-hidden="true" />
               </button>
-              {/* 右边：「1×」（录着时藏起来）和切换摄像头 */}
+              {/* 右边：切换摄像头 */}
               <div className="camera-right">
-                {showZoom && !recording && (
-                  <button
-                    type="button"
-                    className="camera-glass camera-round camera-zoom"
-                    aria-label={t('chat.cameraZoom', { zoom: zoomLabel(zoom) })}
-                    title={t('chat.cameraZoomTitle')}
-                    onPointerDown={onPresetDown}
-                    onPointerMove={onPresetMove}
-                    onPointerUp={onPresetUp}
-                    onPointerCancel={() => (presetPress.current = null)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setZoom(nextPreset(zoomRef.current, range))
-                      }
-                    }}
-                  >
-                    {zoomLabel(zoom)}
-                  </button>
-                )}
                 {cameras > 1 ? (
                   <button
                     type="button"
@@ -716,8 +795,10 @@ export function CameraDialog({
                 )}
               </div>
             </div>
-            {modes.length > 1 && !recording && !shownProblem && (
-              <div className="camera-modes" role="radiogroup" aria-label={t('chat.cameraModes')}>
+            {/* 录着时模式藏起来但占着位置：快门不往下跳（和安卓 App 一样） */}
+            {modes.length > 1 && !shownProblem && (
+              <div className="camera-modes" role="radiogroup" aria-label={t('chat.cameraModes')}
+                style={recording ? { visibility: 'hidden' } : undefined}>
                 {modes.map((m) => (
                   <button
                     key={m}
@@ -824,4 +905,24 @@ function ReviewVideo({ url }: { url: string }) {
       </div>
     </>
   )
+}
+
+/** 等 video 出第一帧（换了摄像头）；最多等 SWITCH_WAIT_MS */
+function firstFrame(video: HTMLVideoElement) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      window.clearTimeout(timer)
+      video.removeEventListener('playing', onPlaying)
+      resolve()
+    }
+    const timer = window.setTimeout(done, SWITCH_WAIT_MS)
+    const onPlaying = () => {
+      // playing 时画面不一定已经画上：能等下一帧就再等一帧
+      const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(done)
+      else done()
+    }
+    if (video.readyState >= 3 && video.videoWidth) onPlaying()
+    else video.addEventListener('playing', onPlaying, { once: true })
+  })
 }

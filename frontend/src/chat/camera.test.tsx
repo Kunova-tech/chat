@@ -22,16 +22,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** 假摄像头：一个只会被 stop 的轨道（不能变焦，放大靠裁画面） */
+/** 假摄像头：每次开给一个只会被 stop 的画面轨（不能变焦，放大靠裁画面），第一次给的是 track；要了麦克风再给一个声音轨 */
 function fakeCamera() {
   const track = { stop: vi.fn(), kind: 'video' }
-  const getUserMedia = vi.fn(async () => ({ getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [] }) as unknown as MediaStream)
+  const made: { stop: ReturnType<typeof vi.fn>; kind: string }[] = []
+  const getUserMedia = vi.fn(async (c?: MediaStreamConstraints) => {
+    const tracks = [made.length ? { stop: vi.fn(), kind: 'video' } : track]
+    if (c?.audio) tracks.push({ stop: vi.fn(), kind: 'audio' })
+    made.push(...tracks)
+    return {
+      getTracks: () => [...tracks],
+      getVideoTracks: () => tracks.filter((x) => x.kind === 'video'),
+      getAudioTracks: () => tracks.filter((x) => x.kind === 'audio'),
+      addTrack: (x: (typeof tracks)[number]) => tracks.push(x),
+      removeTrack: (x: (typeof tracks)[number]) => tracks.splice(tracks.indexOf(x), 1),
+    } as unknown as MediaStream
+  })
   vi.stubGlobal('isSecureContext', true)
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: { getUserMedia, enumerateDevices: async () => [{ kind: 'videoinput' }, { kind: 'videoinput' }] },
   })
-  return { getUserMedia, track }
+  return { getUserMedia, track, made }
 }
 
 /** 假的录像机：开始后马上吐一块（预热就靠它），stop 时再吐一段 mp4；empty 时什么都不吐 */
@@ -104,7 +116,7 @@ describe('CameraDialog', () => {
   })
 
   it('double-tapping the picture switches between the front and back camera, like a phone camera', async () => {
-    const { getUserMedia } = fakeCamera()
+    const { getUserMedia, track, made } = fakeCamera()
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     fakeFrames()
     const { container } = render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
@@ -122,6 +134,13 @@ describe('CameraDialog', () => {
     expect(next.facingMode).not.toBe(first.facingMode)
     // 要的是 1080p
     expect(next.width).toEqual({ ideal: 1920 })
+    // 只换画面：旧的摄像头关了，麦克风不关也不重新要（以前整个关掉再开，iPhone 上黑屏好一会儿）
+    expect((getUserMedia.mock.calls.at(-1) as unknown as [MediaStreamConstraints])[0].audio).toBeUndefined()
+    expect(track.stop).toHaveBeenCalled()
+    expect(made.find((x) => x.kind === 'audio')?.stop).not.toHaveBeenCalled()
+    // 换的时候冻住的那一帧盖在上面，新画面出来就收起，快门又能按
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    expect(container.ownerDocument.querySelector('.camera-frozen')).toHaveAttribute('hidden')
   })
 
   it('photos come from the camera itself at full size when the browser can (ImageCapture)', async () => {
@@ -152,8 +171,8 @@ describe('CameraDialog', () => {
     await wait(350)
     // 录着：正中红色计时，关闭、模式都藏起来
     expect(screen.getByRole('status')).toHaveTextContent(/^0:0\d$/)
-    // 开始录，提示就藏起来
-    expect(screen.queryByText('Tap for photo, hold for video')).not.toBeInTheDocument()
+    // 开始录，提示就藏起来（占着位置，快门不跳，和安卓 App 一样）
+    expect(screen.getByText('Tap for photo, hold for video')).not.toBeVisible()
     expect(screen.queryByRole('radiogroup', { name: 'Camera mode' })).not.toBeInTheDocument()
     fireEvent.pointerUp(shutter(), { clientY: 500 })
 
@@ -180,7 +199,8 @@ describe('CameraDialog', () => {
     await wait(350)
     // 往上拉过屏幕高度的 45%：放到最大（裁画面最多 3×），预览跟着放大
     fireEvent.pointerMove(shutter(), { clientY: 700 - window.innerHeight })
-    expect(screen.getByText('3×')).toBeInTheDocument()
+    // 快门上方的「1×」录着时也在（和安卓 App 一样），跟着变
+    expect(screen.getByRole('button', { name: 'Zoom 3×' })).toBeInTheDocument()
     expect(screen.getByLabelText('Camera view').style.transform).toContain('scale(3)')
     // 拉回按下的地方：1×
     fireEvent.pointerMove(shutter(), { clientY: 700 })
