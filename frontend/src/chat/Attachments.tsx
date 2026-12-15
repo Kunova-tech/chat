@@ -73,6 +73,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
         key={keyOf(a)}
         type="button"
         className={`attachment-image${inlined ? ' is-inline' : ''}`}
+        data-attachment-id={a.id}
         aria-label={t('chat.openImage', { name: a.fileName })}
         aria-disabled={upload ? true : undefined}
         onClick={(e) => {

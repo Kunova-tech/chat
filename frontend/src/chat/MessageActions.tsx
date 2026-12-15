@@ -43,6 +43,8 @@ interface Props {
   /** 电脑上右键这条：在这个位置弹出同样的菜单；没右键是 null */
   contextAt?: { x: number; y: number } | null
   onContextClose?: () => void
+  /** 右键（长按）按在哪张图上：「复制图片」复制它；没有就复制第一张 */
+  imageId?: string | null
 }
 
 /**
@@ -259,8 +261,10 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       },
     })
   }
-  // 图片消息：复制图片（剪贴板一次只能放一张，几张图时复制第一张）。局域网 IP 这类不是 https 的地址浏览器不让写图片，点了给提示
-  const picture = m.attachments.find((a) => a.image && !a.durationMs)
+  // 图片消息：复制图片。剪贴板一次只能放一张：复制右键（长按）的那张，从工具栏「更多」打开时复制第一张。
+  // 局域网 IP 这类不是 https 的地址浏览器不让写图片，点了给提示
+  const isPicture = (a: Message['attachments'][number]) => a.image && !a.durationMs
+  const picture = m.attachments.find((a) => a.id === props.imageId && isPicture(a)) ?? m.attachments.find(isPicture)
   if (picture) {
     items.push({
       key: 'copyImage',
