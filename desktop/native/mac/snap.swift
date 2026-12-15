@@ -259,7 +259,12 @@ func recognize(_ image: CGImage) throws -> String {
         return request.results ?? []
     }
     // 优先中文（中文的模型也认英文）；系统太旧、没有中文时只认英文
-    let found = (try? run(["zh-Hans", "en-US"])) ?? (try run(["en-US"]))
+    let found: [VNRecognizedTextObservation]
+    if let chinese = try? run(["zh-Hans", "en-US"]) {
+        found = chinese
+    } else {
+        found = try run(["en-US"])
+    }
     // 按从上到下、从左到右排；差不多一样高的几块算同一行
     let sorted = found.sorted { $0.boundingBox.midY > $1.boundingBox.midY }
     var rows: [[VNRecognizedTextObservation]] = []
