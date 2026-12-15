@@ -198,7 +198,7 @@ export function GalleryPanel({ open, onClose, room, onCamera, onVideo, onFiles, 
               <li>
                 <button type="button" className="gallery-cell gallery-camera" onClick={() => leave(onCamera)}>
                   <CameraIcon />
-                  <span>{t('chat.cameraTakePhoto')}</span>
+                  <span>{t(onVideo ? 'chat.cameraTakePhoto' : 'chat.attachCamera')}</span>
                 </button>
               </li>
               {onVideo && (
