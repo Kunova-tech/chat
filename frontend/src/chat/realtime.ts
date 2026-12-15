@@ -72,6 +72,12 @@ function sendAway() {
 
 /** 服务器每隔这么久发一次心跳（两边约好的），连着的话最多隔这么久总能收到点东西 */
 const HEARTBEAT_MS = 10_000
+/**
+ * 一次连接最多等这么久连上（握手加服务器回 CONNECTED），等不到就丢掉重来。
+ * 心跳要连上以后才开始算，没有这个的话，换网络、电脑睡醒、部署时旧后端正在停，一次卡在半路的连接会一直挂着，
+ * 页面永远停在「连接断开」，只能刷新
+ */
+export const CONNECT_TIMEOUT_MS = 10_000
 /** 切到后台超过这么久再回来才检查连接（短暂切走不折腾） */
 export const RESUME_CHECK_AFTER_MS = 15_000
 /** 回到前台后等这么一会儿：连接还活着的话，后台期间攒下的心跳这时候会到 */
@@ -138,6 +144,7 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
     // 点浏览器那条也不会另开一个 Chat 窗口）
     connectHeaders: desktop ? { 'chat-client': 'desktop' } : {},
     reconnectDelay: 2000,
+    connectionTimeout: CONNECT_TIMEOUT_MS,
     heartbeatIncoming: HEARTBEAT_MS,
     heartbeatOutgoing: HEARTBEAT_MS,
     // 标签页在后台放久了，浏览器会把页面里的定时器放慢到一分钟一次，心跳发不出去，服务器以为人走了就把连接关掉。
@@ -250,9 +257,12 @@ function onOffline() {
   if (useConnection.getState().status === 'online') useConnection.setState({ status: 'offline' })
 }
 
-/** 网络恢复时，旧连接可能还没发现自己断了：直接断开重连，不等心跳超时 */
+/**
+ * 网络恢复时马上重连：旧连接可能还没发现自己断了（不等心跳超时）；已经断了的，正在等下一次重试、
+ * 或者有一次在断网时发出去卡住了（不等重试间隔和连接超时）
+ */
 function onOnline() {
-  if (client?.connected) client.forceDisconnect()
+  if (client) void reconnectNow(client)
 }
 
 /** 重连后补上断线期间可能漏掉的东西。导出给测试用 */

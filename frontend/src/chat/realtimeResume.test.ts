@@ -40,7 +40,7 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('@stomp/stompjs', () => ({ Client: fake.Client, TickerStrategy: { Interval: 'interval', Worker: 'worker' } }))
 
-const { probeWorkerAgainForTests, startRealtime, stopRealtime, useConnection } = await import('./realtime')
+const { CONNECT_TIMEOUT_MS, probeWorkerAgainForTests, startRealtime, stopRealtime, useConnection } = await import('./realtime')
 
 const connect = () => {
   fake.state.connected = true
@@ -122,6 +122,50 @@ describe('coming back to the app checks the connection', () => {
     fake.state.config!.onWebSocketClose()
     expect(useConnection.getState().status).toBe('offline')
   })
+})
+
+describe('the network coming back', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    fake.state.activations = 0
+    fake.state.forcedDeactivations = 0
+    startRealtime(new QueryClient(), 'u1')
+    connect()
+    fake.state.activations = 0
+  })
+  afterEach(() => {
+    stopRealtime()
+    fake.state.connected = false
+    vi.unstubAllGlobals()
+  })
+
+  it('already disconnected: tries again at once, not after the retry wait', async () => {
+    fake.state.connected = false
+    fake.state.config!.onWebSocketClose()
+    window.dispatchEvent(new Event('online'))
+    await Promise.resolve()
+
+    expect(fake.state.forcedDeactivations).toBe(1)
+    expect(fake.state.activations).toBe(1)
+    expect(useConnection.getState().status).toBe('connecting')
+  })
+
+  it('still looks connected: replaced at once without the lost-connection banner', async () => {
+    window.dispatchEvent(new Event('online'))
+    await Promise.resolve()
+
+    expect(fake.state.forcedDeactivations).toBe(1)
+    expect(fake.state.activations).toBe(1)
+    expect(useConnection.getState().status).toBe('connecting')
+  })
+})
+
+it('gives every attempt a time limit, so one stuck half-way is dropped and retried', () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+  startRealtime(new QueryClient(), 'u1')
+  expect((fake.state.config as unknown as { connectionTimeout: number }).connectionTimeout).toBe(CONNECT_TIMEOUT_MS)
+  stopRealtime()
+  vi.unstubAllGlobals()
 })
 
 describe('heartbeats in a background thread', () => {
