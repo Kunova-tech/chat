@@ -5321,8 +5321,74 @@ a.activity-item:hover {
 }
 
 .camera-stage.is-note .camera-media {
-  border-radius: 50%;
-  clip-path: circle(50%);
+  /* 放大是给 video 加 scale：裁圆的半径按倍数缩回来，圆的大小不变、只是里面的画面放大 */
+  clip-path: circle(calc(50% / var(--zoom, 1)));
+}
+
+/* 点画面对焦时的框（像手机相机）：点下去时大一点，缩到位，一会儿消失 */
+.camera-focus-ring {
+  position: fixed;
+  z-index: 3;
+  width: 72px;
+  height: 72px;
+  translate: -50% -50%;
+  border: 1.5px solid #ffd54a;
+  border-radius: 12px;
+  pointer-events: none;
+  animation: camera-focus 1.2s ease-out forwards;
+}
+
+@keyframes camera-focus {
+  0% {
+    scale: 1.35;
+    opacity: 0;
+  }
+
+  15% {
+    scale: 1;
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera-focus-ring {
+    animation: none;
+  }
+}
+
+/* 视频消息录好了：圆里循环放，点一下听声音（按钮本身就是那个圆） */
+.camera-stage.is-review.is-note .camera-media {
+  object-fit: cover;
+}
+
+.camera-round-review {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.camera-round-muted {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  translate: -50% 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(10 14 28 / 0.55);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .camera-note-ring {
