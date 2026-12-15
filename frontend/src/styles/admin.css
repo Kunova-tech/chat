@@ -1265,3 +1265,47 @@
     min-width: 120px;
   }
 }
+
+/* 管理后台「贴纸」页：谁是贴纸编辑（ADR-0032） */
+.admin-stickers-search {
+  max-width: 360px;
+  margin: 8px 0 12px;
+}
+
+.admin-stickers-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  list-style: none;
+}
+
+.admin-stickers-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.admin-stickers-row + .admin-stickers-row {
+  border-top: 1px solid var(--line);
+}
+
+.admin-stickers-who {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-stickers-name {
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.admin-stickers-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}

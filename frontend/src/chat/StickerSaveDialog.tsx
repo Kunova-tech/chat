@@ -1,83 +1,88 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../api/client'
-import { MAX_STICKERS, refreshStickers, saveSticker, useMyPacks } from '../api/stickers'
+import { refreshStickers, saveSticker, setPackHidden, useMyStickers } from '../api/stickers'
 import type { StickerInfo } from '../api/types'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { ErrorNotice } from '../ui/ErrorNotice'
-import { stickerLabel } from './stickerText'
+import { BuildingIcon } from '../ui/icons'
+import { stickerError, stickerLabel } from './stickerText'
 
 /**
- * 点了聊天里的贴纸：大图和「添加到我的贴纸」（像微信、WhatsApp）。
- * 只收藏这一张：复制进我第一个没满的包（一个包都没有、或者都满了就新建「我的贴纸」），看不到发的人的包。
- * 我的包里已经有这张图（自己做的，或者收藏过）就显示「已在我的贴纸里」。
+ * 点了聊天里的贴纸：大图和「添加到收藏」（像微信、WhatsApp，只收藏这一张，看不到发的人的收藏）。
+ * 收藏里已经有这张图就显示「已在收藏里」。是公司贴纸时写上包名；我隐藏了那个包的话，能在这里重新显示。
  */
 export function StickerSaveDialog({ sticker, open, onClose }: { sticker: StickerInfo; open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const packs = useMyPacks()
+  const mine = useMyStickers()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const [savedTo, setSavedTo] = useState<string | null>(null)
-  const own = (packs.data ?? []).filter((p) => p.mine)
-  const already = own.some((p) => p.stickers.some((s) => s.url === sticker.url))
+  const [note, setNote] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const saved = (mine.data?.favorites ?? []).some((s) => s.url === sticker.url)
+  const pack = (mine.data?.company ?? []).find((p) => p.published && p.stickers.some((s) => s.id === sticker.id))
 
-  async function save() {
+  async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true)
     setError(null)
     try {
-      const target = own.find((p) => p.stickers.length < MAX_STICKERS)
-      const name = target?.name ?? t('stickers.defaultPackName')
-      await saveSticker(sticker.id, target ? { packId: target.id } : { packName: name })
-      setSavedTo(name)
+      await work()
       await refreshStickers(client)
+      setNote(done)
     } catch (e) {
-      setError(e)
+      setError(stickerError(e, t))
     } finally {
       setBusy(false)
     }
   }
 
-  const gone = error instanceof ApiError && error.code === 'sticker_not_found'
   return (
     <Dialog
       open={open}
       title={t('stickers.sticker')}
       onClose={onClose}
-      className="sticker-pack-dialog"
+      className="sticker-save-dialog"
       actions={
         <>
           <Button variant="quiet" onClick={onClose}>
             {t('common.close')}
           </Button>
-          {already || savedTo ? (
+          {saved ? (
             <Button variant="quiet" disabled>
-              {t('stickers.inMine')}
+              {t('stickers.inFavorites')}
             </Button>
           ) : (
-            <Button busy={busy} disabled={packs.isLoading || gone} onClick={() => void save()}>
-              {t('stickers.addMine')}
+            <Button busy={busy} disabled={mine.isLoading} onClick={() => void run(() => saveSticker(sticker.id), t('stickers.addedNote'))}>
+              {t('stickers.addFavorite')}
             </Button>
           )}
         </>
       }
     >
-      <div className="sticker-pack-hero">
+      <div className="sticker-save-hero">
         <img src={sticker.url} alt={stickerLabel(sticker, t)} />
       </div>
-      {savedTo && (
-        <p className="field-hint" role="status">
-          {t('stickers.savedTo', { pack: savedTo })}
+      {pack && (
+        <p className="sticker-save-pack">
+          <BuildingIcon width={14} height={14} aria-hidden="true" />
+          <span>{t('stickers.fromCompanyPack', { name: pack.name })}</span>
+          {pack.hidden && (
+            <Button size="small" variant="quiet" disabled={busy}
+              onClick={() => void run(() => setPackHidden(pack.id, false), t('stickers.shownNote', { name: pack.name }))}>
+              {t('stickers.showInPanel')}
+            </Button>
+          )}
         </p>
       )}
-      {gone ? (
+      {note && (
+        <p className="field-hint" role="status">
+          {note}
+        </p>
+      )}
+      {error && (
         <div className="notice notice-error" role="alert">
-          {t('stickers.stickerGone')}
+          {error}
         </div>
-      ) : (
-        <ErrorNotice error={error} />
       )}
     </Dialog>
   )

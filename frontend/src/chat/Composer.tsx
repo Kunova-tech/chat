@@ -30,8 +30,6 @@ import { EventDialog } from '../calendar/EventDialog'
 import { useRecentStickers } from './recentStickers'
 import { stickerLabel } from './stickerText'
 import { attachmentLabel, quoteThumbUrl } from './quoteMedia'
-import { StickerMaker } from './StickerMaker'
-import { StickerManager } from './StickerManager'
 import { StickerPanel } from './StickerPanel'
 import { ComposerEmojiPanel, EmojiMirror } from './ComposerEmoji'
 import { hasEmojiImage } from './emojiImage'
@@ -216,8 +214,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [queueNotice, setQueueNotice] = useState<'restored' | null>(null)
   const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
-  // 贴纸：面板、做贴纸、管理，同时只开一个
-  const [stickers, setStickers] = useState<'closed' | 'panel' | 'maker' | 'manager'>('closed')
+  // 贴纸面板（加贴纸、整理都在面板里）
+  const [stickers, setStickers] = useState<'closed' | 'panel'>('closed')
   const rememberSticker = useRecentStickers((s) => s.use)
   // 表情面板（和贴纸面板同一个位置，同时只开一个）
   const [emojiOpen, setEmojiOpen] = useState(false)
@@ -685,7 +683,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setStickers('closed')
     window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
   }
-  const closePanel = () => setStickers((s) => (s === 'panel' ? 'closed' : s))
+  const closePanel = () => setStickers('closed')
 
   /** 点了表情面板里的表情：插到光标处（选中了字就替换掉），光标放到表情后面 */
   const insertEmoji = (emoji: string) => {
@@ -1025,13 +1023,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <StickerPanel
           onPick={sendSticker}
           onClose={closePanel}
-          onMake={() => setStickers('maker')}
-          onManage={() => setStickers('manager')}
           footer={panelSwitch('stickers')}
         />
       )}
-      {stickers === 'maker' && <StickerMaker open onClose={() => setStickers('closed')} onSend={sendSticker} />}
-      {stickers === 'manager' && <StickerManager open onClose={() => setStickers('closed')} onMake={() => setStickers('maker')} />}
       {editingMsg && (
         <div className="reply-bar is-edit">
           <PencilIcon width={16} height={16} aria-hidden="true" className="reply-bar-icon" />

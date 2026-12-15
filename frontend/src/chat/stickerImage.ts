@@ -1,76 +1,69 @@
-// 做贴纸：在浏览器里把选好的图画成透明背景的 PNG（最长边 512，和 Telegram 一样），可以裁成正方形、加白边。
+// 加贴纸前在浏览器里整理图片（ADR-0032）：不裁、不加白边，整张放进最长边 512 的透明 PNG（和 Telegram 一样）。
+// GIF 动图原样上传（画到画布上会丢掉动画），服务器只去掉元数据。
 // 服务器只认 PNG / JPEG / GIF，WebP 也在这里转成 PNG；服务器会再检查、重新编码一次。
-import { VIEW, type Crop } from '../profile/cropImage'
-import { sourceRect } from '../profile/cropSquare'
 
 /** 贴纸最长边 */
 export const STICKER_SIDE = 512
-/** 白边宽度（512 的贴纸上的像素） */
-export const OUTLINE = 12
 
 /** 浏览器能选的图片 */
 export const STICKER_ACCEPT = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
-export const STICKER_MAX_BYTES = 10 * 1024 * 1024
-/** GIF 原样上传，按服务器收的上限（5 MB） */
+/** 选的图片最大 25 MB（会缩小）；GIF 原样上传，按服务器收的上限（5 MB） */
+export const STICKER_MAX_BYTES = 25 * 1024 * 1024
 export const GIF_MAX_BYTES = 5 * 1024 * 1024
 
 export interface StickerLayout {
-  /** 画布大小 */
   width: number
   height: number
-  /** 图片画在 (pad, pad)，大小 drawWidth × drawHeight */
-  pad: number
-  drawWidth: number
-  drawHeight: number
 }
 
-/** sw × sh 的一块图放进贴纸：最长边（连白边）正好 512，小图也放大到 512 */
-export function stickerLayout(sw: number, sh: number, outline: boolean): StickerLayout {
-  const pad = outline ? OUTLINE : 0
-  const scale = (STICKER_SIDE - pad * 2) / Math.max(sw, sh)
-  const drawWidth = Math.max(1, Math.round(sw * scale))
-  const drawHeight = Math.max(1, Math.round(sh * scale))
-  return { width: drawWidth + pad * 2, height: drawHeight + pad * 2, pad, drawWidth, drawHeight }
+/** sw × sh 的图放进贴纸：最长边正好 512，小图也放大到 512 */
+export function stickerLayout(sw: number, sh: number): StickerLayout {
+  const scale = STICKER_SIDE / Math.max(sw, sh, 1)
+  return { width: Math.max(1, Math.round(sw * scale)), height: Math.max(1, Math.round(sh * scale)) }
 }
 
-/** 要从原图取哪一块：裁成正方形时是裁剪框里那一块，不然是整张 */
-export function stickerSource(bitmap: ImageBitmap, crop: Crop | null) {
-  if (!crop) return { sx: 0, sy: 0, sw: bitmap.width, sh: bitmap.height }
-  const { sx, sy, sSize } = sourceRect(VIEW, bitmap, crop.zoom, crop.offset)
-  return { sx, sy, sw: sSize, sh: sSize }
-}
+/** 加不了的原因：不是能用的图片、太大、打不开 */
+export class StickerFileError extends Error {
+  readonly code: 'wrong_type' | 'too_big' | 'gif_too_big' | 'invalid'
 
-/** 画贴纸，返回画布（预览直接显示它，保存时转成 PNG）。浏览器不给 2D 画布时返回 null */
-export function drawSticker(bitmap: ImageBitmap, crop: Crop | null, outline: boolean): HTMLCanvasElement | null {
-  const { sx, sy, sw, sh } = stickerSource(bitmap, crop)
-  const layout = stickerLayout(sw, sh, outline)
-  const canvas = document.createElement('canvas')
-  canvas.width = layout.width
-  canvas.height = layout.height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-  ctx.imageSmoothingQuality = 'high'
-  const { pad, drawWidth, drawHeight } = layout
-  if (outline) {
-    // 白边：把图往四周挪一圈画成白色剪影，再把原图盖在中间
-    const shape = document.createElement('canvas')
-    shape.width = layout.width
-    shape.height = layout.height
-    const s = shape.getContext('2d')
-    if (s) {
-      const steps = 24
-      for (let i = 0; i < steps; i++) {
-        const angle = (i / steps) * Math.PI * 2
-        s.drawImage(bitmap, sx, sy, sw, sh, pad + Math.cos(angle) * pad, pad + Math.sin(angle) * pad, drawWidth, drawHeight)
-      }
-      s.globalCompositeOperation = 'source-in'
-      s.fillStyle = '#fff'
-      s.fillRect(0, 0, shape.width, shape.height)
-      ctx.drawImage(shape, 0, 0)
-    }
+  constructor(code: StickerFileError['code']) {
+    super(code)
+    this.code = code
   }
-  ctx.drawImage(bitmap, sx, sy, sw, sh, pad, pad, drawWidth, drawHeight)
-  return canvas
+}
+
+/**
+ * 把选的图片（或聊天里的图片）变成能上传的贴纸：GIF 原样，其他画成 PNG。
+ * 不是 PNG / JPEG / WebP / GIF、太大、打不开时抛 StickerFileError
+ */
+export async function prepareSticker(file: Blob): Promise<Blob> {
+  if (!STICKER_ACCEPT.includes(file.type)) throw new StickerFileError('wrong_type')
+  if (file.type === 'image/gif') {
+    if (file.size > GIF_MAX_BYTES) throw new StickerFileError('gif_too_big')
+    return file
+  }
+  if (file.size > STICKER_MAX_BYTES) throw new StickerFileError('too_big')
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    throw new StickerFileError('invalid')
+  }
+  try {
+    const { width, height } = stickerLayout(bitmap.width, bitmap.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new StickerFileError('invalid')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!png) throw new StickerFileError('invalid')
+    return png
+  } finally {
+    bitmap.close()
+  }
 }
 
 /** 聊天里显示的大小：最长边 160（手机上靠 CSS 再小一点），不放大到比原图大 */
@@ -81,14 +74,17 @@ export function stickerSize(sticker: { width: number; height: number }, side = S
   return { width: Math.max(1, Math.round(sticker.width * scale)), height: Math.max(1, Math.round(sticker.height * scale)) }
 }
 
-/** 把 list 里第 i 个和它前（-1）或后（+1）一个换位置（管理贴纸时的上下箭头） */
-export function swap<T>(list: T[], i: number, step: -1 | 1): T[] {
-  const j = i + step
-  if (j < 0 || j >= list.length) return list
-  const next = [...list]
-  ;[next[i], next[j]] = [next[j], next[i]]
-  return next
+/** 把 ids 里选中的挪到最前面，其余顺序不变（整理时的「移到最前」） */
+export function moveToFront(ids: string[], chosen: ReadonlySet<string>): string[] {
+  return [...ids.filter((id) => chosen.has(id)), ...ids.filter((id) => !chosen.has(id))]
 }
 
-export const toPng = (canvas: HTMLCanvasElement) =>
-  new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+/** 拖动：把 id 放到 target 的位置（往后拖放在它后面，往前拖放在它前面；拖到自己身上不变） */
+export function moveTo(ids: string[], id: string, target: string): string[] {
+  const from = ids.indexOf(id)
+  const to = ids.indexOf(target)
+  if (from < 0 || to < 0 || from === to) return ids
+  const rest = ids.filter((x) => x !== id)
+  const at = rest.indexOf(target) + (from < to ? 1 : 0)
+  return [...rest.slice(0, at), id, ...rest.slice(at)]
+}

@@ -79,9 +79,10 @@ class CompanyIsolationTests extends IntegrationTest {
         var photo = bob.client().upload("PUT", "/api/me/avatar", "me.png", "image/png", png());
         assertThat(photo.status()).as(photo.body()).isEqualTo(200);
         var avatarUrl = photo.json().path("avatarUrl").asString();
-        var pack = bob.client().post("/api/stickers/packs", Map.of("name", "Bob's"));
-        assertThat(pack.status()).as(pack.body()).isEqualTo(201);
-        var packId = pack.json().path("id").asString();
+        var sticker = bob.client().upload("/api/stickers/favorites", "s.png", "image/png", png());
+        assertThat(sticker.status()).as(sticker.body()).isEqualTo(201);
+        var stickerId = sticker.json().path("id").asString();
+        var packId = sticker.json().path("packId").asString();
 
         try (var bobSocket = StompTestClient.connect(port, bob.client())) {
             assertThat(bobSocket.isConnected()).isTrue();
@@ -97,12 +98,12 @@ class CompanyIsolationTests extends IntegrationTest {
         assertThat(ann.client().download(avatarUrl).statusCode()).isEqualTo(404);
         assertThat(bea.client().download(avatarUrl).statusCode()).isEqualTo(200);
 
-        var seen = ann.client().get("/api/stickers/packs/" + packId);
-        assertThat(seen.status()).isEqualTo(404);
-        assertThat(seen.code()).isEqualTo("sticker_pack_not_found");
-        // 别的公司改别人的包：404；同公司的人：403（包只有主人能看能改）
-        assertThat(ann.client().patch("/api/stickers/packs/" + packId, Map.of("name", "x")).status()).isEqualTo(404);
-        assertThat(bea.client().patch("/api/stickers/packs/" + packId, Map.of("name", "x")).status()).isEqualTo(403);
+        // 别的公司的人收藏不了、发不了 Bob 的贴纸；Bob 的收藏同公司的人也动不了（404，收藏只有自己看得到）
+        assertThat(ann.client().post("/api/stickers/" + stickerId + "/saved", Map.of()).code()).isEqualTo("sticker_not_found");
+        assertThat(bea.client().post("/api/stickers/" + stickerId + "/saved", Map.of()).status()).isEqualTo(200);
+        var order = Map.of("ids", List.of(stickerId));
+        assertThat(ann.client().put("/api/stickers/packs/" + packId + "/stickers/order", order).status()).isEqualTo(404);
+        assertThat(bea.client().put("/api/stickers/packs/" + packId + "/stickers/order", order).status()).isEqualTo(404);
     }
 
     @Test
