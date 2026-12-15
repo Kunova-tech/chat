@@ -183,23 +183,9 @@ export function StickerPanel({ onPick, onClose, footer }: {
       <div className="sticker-head">
         <span className="sticker-head-title">
           {pack && <BuildingIcon width={14} height={14} aria-hidden="true" />}
-          <span className="sticker-head-name">{title}</span>
-          {pack && !pack.published && <span className="sticker-draft">{t('stickers.draft')}</span>}
-          {pack && canEdit && !pack.everyone && <span className="sticker-draft">{t('stickers.someOnly')}</span>}
+          <span className="sticker-head-name" title={title}>{title}</span>
           {current !== RECENT && <span className="sticker-head-count">{t('stickers.count', { count: stickers.length })}</span>}
         </span>
-        {pack && canEdit && !editing && (
-          <>
-            {!pack.published && (
-              <Button size="small" busy={busy} onClick={() => void run(() => updateCompanyPack(pack.id, { published: true }), t('stickers.publishedNote'))}>
-                {t('stickers.publish')}
-              </Button>
-            )}
-            <HeadIcon label={t('stickers.audience')} onClick={() => setDialog('audience')}><UsersIcon /></HeadIcon>
-            <HeadIcon label={t('stickers.rename')} onClick={() => setDialog('rename')}><PencilIcon /></HeadIcon>
-            <HeadIcon label={t('stickers.deletePack')} onClick={() => setDialog('delete')}><TrashIcon /></HeadIcon>
-          </>
-        )}
         {pack && pack.published && !editing && (
           <HeadIcon label={t('stickers.hidePack')}
             onClick={() => void run(() => setPackHidden(pack.id, true), t('stickers.hiddenNote', { name: pack.name }))}>
@@ -215,6 +201,26 @@ export function StickerPanel({ onPick, onClose, footer }: {
           </Button>
         )}
       </div>
+      {pack && canEdit && !editing && (
+        // 贴纸编辑才有的第二行：谁能用、改名、删除，草稿时右边是「发布」
+        <div className="sticker-manage">
+          {!pack.published && <span className="sticker-draft">{t('stickers.draft')}</span>}
+          <button type="button" className={`sticker-audience-pill${pack.everyone ? '' : ' is-some'}`}
+            aria-label={t('stickers.audienceNow', { who: pack.everyone ? t('stickers.audienceAll') : t('stickers.someOnly') })}
+            title={t('stickers.audience')} onClick={() => setDialog('audience')}>
+            <UsersIcon width={14} height={14} aria-hidden="true" />
+            {pack.everyone ? t('stickers.audienceAll') : t('stickers.someOnly')}
+          </button>
+          <HeadIcon label={t('stickers.rename')} onClick={() => setDialog('rename')}><PencilIcon /></HeadIcon>
+          <HeadIcon label={t('stickers.deletePack')} onClick={() => setDialog('delete')}><TrashIcon /></HeadIcon>
+          <span className="sticker-tabs-gap" />
+          {!pack.published && (
+            <Button size="small" busy={busy} onClick={() => void run(() => updateCompanyPack(pack.id, { published: true }), t('stickers.publishedNote'))}>
+              {t('stickers.publish')}
+            </Button>
+          )}
+        </div>
+      )}
       <div className={`sticker-grid${editing ? ' is-editing' : ''}`} role="tabpanel" aria-label={title}>
         {editable && !editing && (
           <button type="button" className="sticker-cell sticker-add" disabled={full}

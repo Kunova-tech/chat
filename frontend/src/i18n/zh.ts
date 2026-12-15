@@ -1287,6 +1287,8 @@ export const zh = {
     audienceTeams: '团队',
     audiencePeople: '同事',
     someOnly: '部分人可用',
+    audienceAll: '全公司',
+    audienceNow: '谁能用：{{who}}',
     count_one: '{{count}} 张',
     count_other: '{{count}} 张',
   },

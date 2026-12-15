@@ -1295,6 +1295,8 @@ export const en: Messages = {
     audienceTeams: 'Teams',
     audiencePeople: 'People',
     someOnly: 'Some people only',
+    audienceAll: 'Everyone',
+    audienceNow: 'Who can use it: {{who}}',
     count_one: '{{count}} sticker',
     count_other: '{{count}} stickers',
   },
