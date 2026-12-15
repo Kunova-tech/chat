@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { MIN_VOICE_MS, VoiceRecorder, voiceSupport, type Recording } from './voice'
 
 /** 录音出的问题，显示在输入框下面 */
-export type VoiceProblem = 'insecure' | 'unsupported' | 'denied' | 'no_mic' | 'too_short' | 'failed'
+export type VoiceProblem = 'insecure' | 'unsupported' | 'denied' | 'no_mic' | 'too_short' | 'hold' | 'failed'
 
 export type VoicePhase = 'idle' | 'starting' | 'recording'
 

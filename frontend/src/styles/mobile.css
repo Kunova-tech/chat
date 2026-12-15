@@ -1477,12 +1477,86 @@ html[data-keyboard] .app-mobile .m-tabs {
   transition: transform 0.15s, background 0.15s;
 }
 
+/* 按着时按钮放大、跟着手指往左或往上走（不加过渡，不然跟不上手指） */
 .app-mobile .composer-mic.is-holding {
-  transform: scale(1.25);
+  position: relative;
+  z-index: 2;
+  transform: translate(var(--slide-x, 0), var(--slide-y, 0)) scale(1.25);
+  transition: background 0.15s;
 }
 
-.app-mobile .composer-mic.is-cancel {
-  background: var(--danger);
+/* 录音条右边的「‹ 左滑取消」：跟着手指往左走（用 translate，transform 留给提示的小动画），越往左滑越淡 */
+.app-mobile .voice-recording-bars[hidden] {
+  display: none;
+}
+
+.app-mobile .voice-slide-cancel {
+  translate: var(--slide-x, 0) 0;
+  margin-left: auto;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--mist);
+  font-size: 14px;
+  white-space: nowrap;
+  animation: voice-nudge-left 1.4s ease-in-out infinite;
+}
+
+.app-mobile .voice-slide-cancel svg {
+  width: 16px;
+  height: 16px;
+}
+
+@keyframes voice-nudge-left {
+  50% {
+    transform: translateX(-4px);
+  }
+}
+
+/* 按着时麦克风上面的小锁（像 WhatsApp）：往上滑就锁定，它跟着麦克风往上走；越接近锁定箭头越淡、锁越亮 */
+.app-mobile .voice-lock {
+  translate: 0 var(--slide-y, 0);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 16px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 40px;
+  padding: 10px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: color-mix(in srgb, var(--accent) calc(var(--lock-progress, 0) * 100%), var(--mist));
+  pointer-events: none;
+}
+
+.app-mobile .voice-lock svg {
+  width: 18px;
+  height: 18px;
+}
+
+.app-mobile .voice-lock svg:last-child {
+  opacity: calc(1 - var(--lock-progress, 0));
+  animation: voice-nudge-up 1.4s ease-in-out infinite;
+}
+
+@keyframes voice-nudge-up {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-mobile .voice-slide-cancel,
+  .app-mobile .voice-lock svg:last-child {
+    animation: none;
+  }
 }
 
 .app-mobile .voice-recording {

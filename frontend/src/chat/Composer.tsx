@@ -1,5 +1,6 @@
 import {
-  Fragment, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent,
+  Fragment, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties,
+  type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
@@ -9,7 +10,7 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, BackspaceIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  ArrowUpIcon, AtIcon, BackspaceIcon, ChevronLeftIcon, LockIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
   SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
@@ -34,7 +35,7 @@ import { ComposerEmojiPanel, EmojiMirror } from './ComposerEmoji'
 import { hasEmojiImage } from './emojiImage'
 import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
-import { formatClock, voiceFileName, voiceSupport, type Recording } from './voice'
+import { formatClock, MIN_VOICE_MS, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
   addFiles, draftFile, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
   useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
@@ -330,7 +331,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     return () => window.clearTimeout(timer)
   }, [snipNotice])
 
-  // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；手机上按住说话、松手发送、上滑取消
+  // 语音消息：没有字、没有文件时，发送按钮换成麦克风。电脑上点一下开始录、点发送发出去；
+  // 手机上跟 WhatsApp 一样：按住说话、松手发送，按着往左滑不发，往上滑锁定（可以松手接着录，再点发送或垃圾桶）
   const [voiceSending, setVoiceSending] = useState(false)
   // 没发出去的那段语音，可以点「重试」再发
   const [failedVoice, setFailedVoice] = useState<Recording | null>(null)
@@ -352,9 +354,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const recording = voice.phase !== 'idle'
   const showMic = !canSend && body === '' && files.length === 0 && !tooLong
   const micAvailable = voiceSupport() === 'ok'
-  // 手机上按住说话：手指往上滑过这么多就是要取消
-  const [cancelArmed, setCancelArmed] = useState(false)
-  const holdStartY = useRef<number | null>(null)
+  // 手机上按住说话：按下的位置和时间；slide 是手指现在往左（x）、往上（y）滑了多远，没按着时是 null
+  const holdStart = useRef<{ x: number; y: number; at: number } | null>(null)
+  const [slide, setSlide] = useState<{ x: number; y: number } | null>(null)
+  // 上滑锁定了：不用按着，录音条上有垃圾桶，右边是发送
+  const [voiceLockedRaw, setVoiceLocked] = useState(false)
+  const voiceLocked = voiceLockedRaw && recording
+  // 按下麦克风那一刻输入框下面有没有一行提示（见 showHint）
+  const [hintAtPress, setHintAtPress] = useState(false)
+  const endHold = () => {
+    holdStart.current = null
+    setSlide(null)
+  }
 
   // 电脑上录音时按 Esc 不发了
   const cancelVoice = voice.cancel
@@ -367,7 +378,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     return () => window.removeEventListener('keydown', onKey)
   }, [recording, mobile, cancelVoice])
 
-  const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading || recording || voiceSending
+  // 手机上按着录音时不为它加一行提示：那一行一出来整个输入框往上跳，麦克风就不在手指下面了（WhatsApp 也不写字，
+  // 录音条上的「‹ 左滑取消」和上面的小锁就是提示）。锁定后手已经松开，再显示「点右边发送，点垃圾桶不发」
+  // 反过来，按下时下面本来就有一行（比如刚才「按住麦克风说话」的提示）：按着时留着这一行，换成「松手发送…」，也不跳
+  const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading
+    || (recording && (!mobile || voiceLocked || hintAtPress)) || voiceSending
     || voice.problem !== null || failedVoice !== null || snipNotice !== null || editError !== null || queueNotice !== null
     || tooManyFiles
 
@@ -1070,8 +1085,20 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             phase={voice.phase}
             elapsed={voice.elapsed}
             levels={voice.levels}
-            onCancel={mobile ? undefined : voice.cancel}
+            onCancel={mobile && !voiceLocked ? undefined : voice.cancel}
+            slideLeft={slide?.x}
           />
+        )}
+        {slide && (
+          // 按着时麦克风上面的小锁：往上滑就锁定。它跟着麦克风一起往上走，不被麦克风盖住
+          <span
+            className="voice-lock"
+            aria-hidden="true"
+            style={{ '--lock-progress': Math.min(1, slide.y / VOICE_LOCK_SLIDE), '--slide-y': `${-slide.y}px` } as CSSProperties}
+          >
+            <LockIcon />
+            <ArrowUpIcon />
+          </span>
         )}
         <button
           type="button"
@@ -1391,8 +1418,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           >
             <CheckIcon />
           </button>
-        ) : recording && !mobile ? (
-          // 电脑上：录音时右边是「发送」，点了停下发出去
+        ) : recording && (!mobile || voiceLocked) ? (
+          // 电脑上、手机上锁定后：录音时右边是「发送」，点了停下发出去
           <button
             type="button"
             className="composer-send"
@@ -1407,7 +1434,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           // 手机上按住的就是这个按钮：录音时它不能换掉，不然手指松开时收不到事件
           <button
             type="button"
-            className={`composer-send composer-mic${micAvailable ? '' : ' is-unavailable'}${recording ? ' is-holding' : ''}${cancelArmed ? ' is-cancel' : ''}`}
+            className={`composer-send composer-mic${micAvailable ? '' : ' is-unavailable'}${slide ? ' is-holding' : ''}`}
+            style={slide ? { '--slide-x': `${-slide.x}px`, '--slide-y': `${-slide.y}px` } as CSSProperties : undefined}
             disabled={voiceSending}
             aria-label={mobile ? t('chat.voiceHold') : t('chat.voiceRecord')}
             title={mobile ? t('chat.voiceHold') : t('chat.voiceRecord')}
@@ -1419,26 +1447,42 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               if (!mobile || e.button !== 0) return
               e.preventDefault()
               e.currentTarget.setPointerCapture?.(e.pointerId)
-              holdStartY.current = e.clientY
-              setCancelArmed(false)
+              holdStart.current = { x: e.clientX, y: e.clientY, at: Date.now() }
+              setSlide({ x: 0, y: 0 })
+              setVoiceLocked(false)
+              setHintAtPress(showHint)
               void voice.start()
             }}
             onPointerMove={(e) => {
-              if (holdStartY.current === null) return
-              setCancelArmed(holdStartY.current - e.clientY > 60)
+              const start = holdStart.current
+              if (!start) return
+              const left = Math.max(0, start.x - e.clientX)
+              const up = Math.max(0, start.y - e.clientY)
+              if (left >= VOICE_CANCEL_SLIDE) {
+                // 滑到头马上不发了，不用等松手（像 WhatsApp）
+                endHold()
+                voice.cancel()
+              } else if (up >= VOICE_LOCK_SLIDE) {
+                endHold()
+                setVoiceLocked(true)
+              } else {
+                // 按钮跟着手指走，只走一个方向：往左或往上
+                setSlide(left >= up ? { x: left, y: 0 } : { x: 0, y: up })
+              }
             }}
-            onPointerUp={(e) => {
-              if (holdStartY.current === null) return
-              const cancel = holdStartY.current - e.clientY > 60
-              holdStartY.current = null
-              setCancelArmed(false)
-              if (cancel) voice.cancel()
-              else voice.finish()
+            onPointerUp={() => {
+              const start = holdStart.current
+              if (!start) return
+              endHold()
+              if (Date.now() - start.at < MIN_VOICE_MS) {
+                // 点一下就松开：不录，告诉他要按住（麦克风用不了时原因已经写在下面了）
+                voice.cancel()
+                if (micAvailable) voice.setProblem('hold')
+              } else voice.finish()
             }}
             onPointerCancel={() => {
-              if (holdStartY.current === null) return
-              holdStartY.current = null
-              setCancelArmed(false)
+              if (!holdStart.current) return
+              endHold()
               voice.cancel()
             }}
           >
@@ -1478,8 +1522,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             t('chat.editHint')
           ) : recording ? (
             <span role="status">
-              {mobile ? t(cancelArmed ? 'chat.voiceReleaseCancel' : 'chat.voiceReleaseSend')
-                : t('chat.voiceRecordingHint')}
+              {mobile && !voiceLocked ? t('chat.voiceReleaseSend') : t('chat.voiceRecordingHint')}
             </span>
           ) : failedVoice ? (
             <VoiceNotice problem="send_failed" onRetry={() => sendVoice(failedVoice)} onDismiss={() => setFailedVoice(null)} />
@@ -1749,12 +1792,20 @@ function InlineDraft({ draft: f, onRemove, onEdit, onView, onRetry }: {
   )
 }
 
-/** 录音时代替输入框的一条：（电脑上）删除按钮、红点和计时、跟着声音跳的竖条 */
-function VoiceBar({ phase, elapsed, levels, onCancel }: {
+/** 手机上按着麦克风往左滑这么远就不发了、往上滑这么远就锁定（CSS 像素） */
+const VOICE_CANCEL_SLIDE = 110
+const VOICE_LOCK_SLIDE = 80
+
+/**
+ * 录音时代替输入框的一条：（电脑上、手机锁定后）删除按钮、红点和计时、跟着声音跳的竖条；
+ * 手机上按着时右边是「‹ 左滑取消」，slideLeft 是手指已经往左滑了多远（像素）：这几个字跟着往左走、越滑越淡，不被麦克风盖住
+ */
+function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
   phase: 'idle' | 'starting' | 'recording'
   elapsed: number
   levels: number[]
   onCancel?: () => void
+  slideLeft?: number
 }) {
   const { t } = useTranslation()
   return (
@@ -1774,11 +1825,21 @@ function VoiceBar({ phase, elapsed, levels, onCancel }: {
       <span className="voice-recording-time" aria-label={t('chat.voiceRecording')}>
         {phase === 'starting' ? t('chat.voiceStarting') : formatClock(elapsed)}
       </span>
-      <span className="voice-recording-bars" aria-hidden="true">
+      {/* 手机上按着时不画竖条（像 WhatsApp）：「‹ 左滑取消」往左走要有空地方，不叠在竖条上 */}
+      <span className="voice-recording-bars" aria-hidden="true" hidden={slideLeft !== undefined}>
         {levels.map((level, i) => (
           <span key={i} style={{ height: `${Math.max(12, Math.round(level * 100))}%` }} />
         ))}
       </span>
+      {slideLeft !== undefined && (
+        <span
+          className="voice-slide-cancel"
+          style={{ opacity: 1 - Math.min(1, slideLeft / VOICE_CANCEL_SLIDE) * 0.8, '--slide-x': `${-slideLeft}px` } as CSSProperties}
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+          {t('chat.voiceSlideCancel')}
+        </span>
+      )}
     </div>
   )
 }
