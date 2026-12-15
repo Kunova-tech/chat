@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from '../ui/Dialog'
 import { CameraIcon, CloseIcon, FlashIcon, GalleryIcon, PlayIcon, RepeatIcon, SendIcon, SwitchCameraIcon } from '../ui/icons'
@@ -32,6 +32,10 @@ function videoConstraints(facing: Facing): MediaTrackConstraints {
 
 /** 换摄像头时等新画面出来最多等这么久（等不到也收起冻住的那一帧） */
 const SWITCH_WAIT_MS = 2500
+/** 新画面尺寸多久不再变算定下来 */
+const SETTLE_MS = 180
+/** 模糊的那一帧淡出要多久（和 chat.css 的 .camera-frozen.is-leaving 一样） */
+const UNFREEZE_MS = 200
 /** 底部三个模式（像 WhatsApp 的相机）：视频（点一下开始、再点停）、拍照（点一下拍照，按住录像）、视频消息（圆形，录完直接发） */
 export type CameraMode = 'video' | 'photo' | 'note'
 
@@ -95,6 +99,7 @@ export function CameraDialog({
   const facingRef = useRef<Facing>(defaultFacing)
   // 换摄像头时冻住的最后一帧（模糊盖在画面上，新画面出来再收起，不黑屏）；style 是冻住时画面的翻转、放大
   const [frozen, setFrozen] = useState<CSSProperties | null>(null)
+  const [unfreezing, setUnfreezing] = useState(false)
   const frozenCanvas = useRef<HTMLCanvasElement>(null)
   const switching = useRef(false)
   const [problem, setProblem] = useState<CameraProblem | null>(null)
@@ -120,6 +125,17 @@ export function CameraDialog({
   // 「再试一次」时加一，让摄像头重新打开
   const [attempt, setAttempt] = useState(0)
   const live = useRef<HTMLVideoElement>(null)
+  /** 换摄像头时 video 换成新的一个：key 变了 React 就重新建；新的挂上时叫 feedMounted */
+  const [feedKey, setFeedKey] = useState(0)
+  const feedMounted = useRef<((video: HTMLVideoElement) => void) | null>(null)
+  const setLive = useCallback((el: HTMLVideoElement | null) => {
+    live.current = el
+    if (el && feedMounted.current) {
+      const done = feedMounted.current
+      feedMounted.current = null
+      done(el)
+    }
+  }, [])
   const stream = useRef<MediaStream | null>(null)
   const recorder = useRef<ClipRecorder | null>(null)
   const feed = useRef<ZoomFeed | null>(null)
@@ -543,21 +559,41 @@ export function CameraDialog({
       facingRef.current = next
       setFacing(next)
       takeTrack(track)
-      // 换一个新的 MediaStream 给 video：iPhone 上同一个对象换了轨，画面大小不会重新算
-      const v = live.current
-      if (v) {
-        v.srcObject = typeof MediaStream === 'function' ? new MediaStream(s.getTracks()) : s
+      // 新摄像头用一个全新的 video（像刚打开相机时一样）。在旧的 video 上换画面，iPhone 不重新排它的大小：
+      // 前后摄像头尺寸一样时连 resize 都不发，画面按原始大小缩在中间一小块，过一会儿才铺满，看着卡一下
+      const v = await nextVideo()
+      if (v && stream.current === s) {
+        v.srcObject = s
         void v.play().catch(() => undefined)
-        await firstFrame(v)
+        await settled(v)
       }
       if (stream.current === s) setReady(true)
     } catch (e: unknown) {
       if (stream.current === s) setProblem(problemOf(e))
     } finally {
       switching.current = false
-      setFrozen(null)
+      // 淡出，不是一下子没了
+      setUnfreezing(true)
+      window.setTimeout(() => {
+        setFrozen(null)
+        setUnfreezing(false)
+      }, UNFREEZE_MS)
     }
   }
+
+  /** 换一个新的 video，等它挂到页面上（画面区没画出来时最多等 1 秒，给现在的那个） */
+  const nextVideo = () =>
+    new Promise<HTMLVideoElement | null>((resolve) => {
+      const timer = window.setTimeout(() => {
+        feedMounted.current = null
+        resolve(live.current)
+      }, 1000)
+      feedMounted.current = (video) => {
+        window.clearTimeout(timer)
+        resolve(video)
+      }
+      setFeedKey((k) => k + 1)
+    })
 
   /** 把画面现在这一帧画到盖在上面的 canvas 上 */
   const freeze = (video: HTMLVideoElement) => {
@@ -634,7 +670,8 @@ export function CameraDialog({
         ) : (
           <div className="camera-frame">
             <video
-              ref={live}
+              key={feedKey}
+              ref={setLive}
               className="camera-media"
               style={mediaStyle}
               muted
@@ -643,7 +680,8 @@ export function CameraDialog({
               aria-label={t('chat.cameraViewfinder')}
             />
             {/* 换摄像头时冻住的最后一帧，模糊盖在上面（一直在页面里，换的时候才显示：要先能画上去） */}
-            <canvas ref={frozenCanvas} className="camera-media camera-frozen" style={frozen ?? undefined} hidden={!frozen}
+            <canvas ref={frozenCanvas} className={`camera-media camera-frozen${unfreezing ? ' is-leaving' : ''}`} style={frozen ?? undefined}
+              hidden={!frozen}
               aria-hidden="true" />
             {note && (
               <svg className="camera-note-ring" viewBox="0 0 100 100" aria-hidden="true">
@@ -907,22 +945,41 @@ function ReviewVideo({ url }: { url: string }) {
   )
 }
 
-/** 等 video 出第一帧（换了摄像头）；最多等 SWITCH_WAIT_MS */
-function firstFrame(video: HTMLVideoElement) {
+/**
+ * 等换过来的画面真的铺好（最多 SWITCH_WAIT_MS）：有了尺寸、尺寸 SETTLE_MS 里没再变，再等两帧画上去。
+ * iPhone 换了摄像头先按原始大小在中间画一小块，尺寸算好（resize）后才铺满：只等第一帧，模糊那帧收得太早，会看到那一小块
+ */
+function settled(video: HTMLVideoElement) {
   return new Promise<void>((resolve) => {
-    const done = () => {
+    let finished = false
+    let quiet: number | undefined
+    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+    const finish = () => {
+      if (finished) return
+      finished = true
       window.clearTimeout(timer)
-      video.removeEventListener('playing', onPlaying)
+      window.clearTimeout(quiet)
+      video.removeEventListener('resize', onChange)
+      video.removeEventListener('playing', onChange)
+      video.removeEventListener('loadedmetadata', onChange)
       resolve()
     }
-    const timer = window.setTimeout(done, SWITCH_WAIT_MS)
-    const onPlaying = () => {
-      // playing 时画面不一定已经画上：能等下一帧就再等一帧
-      const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
-      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(done)
-      else done()
+    const timer = window.setTimeout(finish, SWITCH_WAIT_MS)
+    const frames = (n: number) => {
+      if (finished) return
+      if (n <= 0) finish()
+      else if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => frames(n - 1))
+      else window.setTimeout(() => frames(n - 1), 16)
     }
-    if (video.readyState >= 3 && video.videoWidth) onPlaying()
-    else video.addEventListener('playing', onPlaying, { once: true })
+    // 有了新尺寸、开始播了：重新计时，SETTLE_MS 里没再变就算定下来
+    const onChange = () => {
+      if (!video.videoWidth || video.readyState < 2) return
+      window.clearTimeout(quiet)
+      quiet = window.setTimeout(() => frames(2), SETTLE_MS)
+    }
+    video.addEventListener('resize', onChange)
+    video.addEventListener('playing', onChange)
+    video.addEventListener('loadedmetadata', onChange)
+    onChange()
   })
 }

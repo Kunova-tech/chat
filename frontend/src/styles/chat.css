@@ -5502,6 +5502,12 @@ a.activity-item:hover {
 /* 换前后摄像头时冻住的最后一帧：模糊、暗一点盖在画面上，新画面出来就收起（像手机相机） */
 .camera-frozen {
   filter: blur(16px) brightness(0.8);
+  transition: opacity 0.2s ease-out;
+}
+
+/* 新画面铺好了：模糊那帧淡出（0.2 秒，和 CameraDialog 的 UNFREEZE_MS 一样） */
+.camera-frozen.is-leaving {
+  opacity: 0;
 }
 
 /* 拍好的不裁：整张、整段都看得到 */

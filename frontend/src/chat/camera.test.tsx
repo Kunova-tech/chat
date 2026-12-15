@@ -119,6 +119,8 @@ describe('CameraDialog', () => {
     const { getUserMedia, track, made } = fakeCamera()
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     fakeFrames()
+    // 画面有了：尺寸定下来就收起模糊那帧
+    vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
     const { container } = render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
     const first = (getUserMedia.mock.calls[0] as unknown as [MediaStreamConstraints])[0].video as MediaTrackConstraints
@@ -127,6 +129,7 @@ describe('CameraDialog', () => {
       fireEvent.pointerDown(stage, { pointerId: id, clientX: 200, clientY: 300, timeStamp: t })
       fireEvent.pointerUp(stage, { pointerId: id, clientX: 200, clientY: 300, timeStamp: t })
     }
+    const before = screen.getByLabelText('Camera view')
     tap(1, 1000)
     tap(2, 1150)
     await waitFor(() => expect(getUserMedia.mock.calls.length).toBeGreaterThan(1))
@@ -138,9 +141,13 @@ describe('CameraDialog', () => {
     expect((getUserMedia.mock.calls.at(-1) as unknown as [MediaStreamConstraints])[0].audio).toBeUndefined()
     expect(track.stop).toHaveBeenCalled()
     expect(made.find((x) => x.kind === 'audio')?.stop).not.toHaveBeenCalled()
-    // 换的时候冻住的那一帧盖在上面，新画面出来就收起，快门又能按
+    // 换的时候冻住的那一帧模糊着盖在上面；新画面尺寸定下来才淡出收起（iPhone 先在中间画一小块），快门又能按
+    const frozen = container.ownerDocument.querySelector('.camera-frozen')!
+    expect(frozen).not.toHaveAttribute('hidden')
     await waitFor(() => expect(shutter()).toBeEnabled())
-    expect(container.ownerDocument.querySelector('.camera-frozen')).toHaveAttribute('hidden')
+    await waitFor(() => expect(frozen).toHaveAttribute('hidden'))
+    // 新摄像头用的是一个新的 video（iPhone 上旧的那个换了画面不重新排大小）
+    expect(screen.getByLabelText('Camera view')).not.toBe(before)
   })
 
   it('photos come from the camera itself at full size when the browser can (ImageCapture)', async () => {
