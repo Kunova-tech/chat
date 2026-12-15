@@ -138,6 +138,8 @@ export interface Conversation {
   closed?: boolean
   /** 频道里谁能开话题：everyone 所有成员，managers 只有能管这个频道的人 */
   topicPolicy?: TopicPolicy
+  /** 频道里的工作组（ADR-0035，也有 parentId）：成员由频道主单独选，只有选进来的人看得到。老服务器没有这个字段 */
+  workgroup?: boolean
 }
 
 export type ManagePolicy = 'everyone' | 'admins'

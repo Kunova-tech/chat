@@ -184,6 +184,15 @@ class ConversationController {
         return conversations.createTopic(conversationId, user.id(), body.name(), body.icon());
     }
 
+    /** 在选人的频道里开工作组（ADR-0035）：只有频道主，成员单独选 */
+    @PostMapping("/api/conversations/{conversationId}/workgroups")
+    @ResponseStatus(HttpStatus.CREATED)
+    Conversation createWorkgroup(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
+                                 @Valid @RequestBody ConversationDtos.CreateWorkgroupRequest body) {
+        return conversations.createWorkgroup(conversationId, user.id(), body.name(), body.icon(),
+            body.memberIds() == null ? List.of() : body.memberIds());
+    }
+
     @PostMapping("/api/conversations/{conversationId}/join")
     Conversation join(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
         return conversations.join(conversationId, user.id());

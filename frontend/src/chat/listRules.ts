@@ -60,13 +60,29 @@ export const canManageChannel = (c: Conversation, team: Team | undefined, me: { 
   return creatorGone && leader
 }
 
-/** 能不能管这个话题（改名、换图标、关闭、删除）：开它的人，或者能管所属频道的人。和服务器一样 */
+/**
+ * 能不能管这个话题（改名、换图标、关闭、删除）：开它的人，或者能管所属频道的人。和服务器一样。
+ * 工作组只归频道主（能管所属频道的人）：开它的人把频道转让出去以后就是普通成员
+ */
 export const canManageTopic = (
   topic: Conversation,
   parent: Conversation | undefined,
   team: Team | undefined,
   me: { id: string; role: string } | undefined,
-) => !!me && (topic.createdBy === me.id || (!!parent && canManageChannel(parent, team, me)))
+) =>
+  !!me &&
+  ((!topic.workgroup && topic.createdBy === me.id) || (!!parent && canManageChannel(parent, team, me)))
+
+/**
+ * 能不能在这个频道里开工作组（ADR-0035）：只有选人的频道，只有频道主。
+ * 「综合」和老的标准频道归所有负责人，没有一个频道主，不能开
+ */
+export const canOpenWorkgroup = (
+  channel: Conversation,
+  team: Team | undefined,
+  me: { id: string; role: string } | undefined,
+) =>
+  channel.type === 'channel' && !channel.parentId && channel.isPrivate && !channel.isDefault && canManageChannel(channel, team, me)
 
 /** 能不能在这个频道里开话题：频道设成「只有管理频道的人」时要能管它，不然频道里的人都能 */
 export const canOpenTopic = (

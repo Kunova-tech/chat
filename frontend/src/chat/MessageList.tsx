@@ -541,7 +541,7 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
       <h2 className="convo-intro-title">{c.parentId ? c.name : title}</h2>
       <p className="convo-intro-text">
         {c.parentId
-          ? t(c.createdBy ? 'topics.intro' : 'topics.introNoOpener', {
+          ? t(c.workgroup ? 'workgroups.intro' : c.createdBy ? 'topics.intro' : 'topics.introNoOpener', {
               channel: c.parentName ?? '',
               name: c.createdBy ? displayName(members, c.createdBy, t) : '',
               count: c.memberIds.length,

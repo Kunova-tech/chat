@@ -38,7 +38,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar, NotesAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog, PeopleDialog } from './dialogs'
@@ -49,6 +49,7 @@ import {
   canManageChannel,
   canManageTopic,
   canOpenTopic,
+  canOpenWorkgroup,
   CHAT_FILTERS,
   isManuallyOrdered,
   sortChannels,
@@ -316,7 +317,7 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
         </span>
         <span className="topic-name name-clip" title={topic.name ?? ''}>
           {topic.name}
-          <span className="visually-hidden">{t('topics.inChannel', { channel: channel.name ?? '' })}</span>
+          <span className="visually-hidden">{t(topic.workgroup ? 'workgroups.inChannel' : 'topics.inChannel', { channel: channel.name ?? '' })}</span>
         </span>
         {topic.closed && (
           <span className="topic-closed" title={t('topics.closed')}>
@@ -348,7 +349,7 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
           type="button"
           className="convo-more"
           title={t('topics.actions')}
-          aria-label={t('topics.actionsFor', { name: topic.name ?? '' })}
+          aria-label={t(topic.workgroup ? 'workgroups.actionsFor' : 'topics.actionsFor', { name: topic.name ?? '' })}
           aria-haspopup="menu"
           aria-expanded={menu !== null}
           onPointerDown={(e) => menu && e.stopPropagation()}
@@ -901,6 +902,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
   const topicState = useContext(TopicsContext)
   const [newTopic, setNewTopic] = useState(false)
+  const [newWorkgroup, setNewWorkgroup] = useState(false)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState(false)
   const navigate = useNavigate()
@@ -926,6 +928,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   // 团队频道列表里的频道：下面挂着它的话题，有话题时行的右边一个箭头收起、展开（和团队名右边的箭头一样）；收起时话题的未读加到频道上
   const topics = topicState && c.type === 'channel' && !c.parentId ? topicsOf(topicState.all, c.id) : []
   const canOpen = !!topicState && canOpenTopic(c, topicState.team, me)
+  const canOpenGroup = !!topicState && canOpenWorkgroup(c, topicState.team, me)
   const collapsed = topics.length > 0 && !!topicState?.isCollapsed(c.id)
   const shown = collapsed
     ? {
@@ -982,6 +985,10 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   const items: ConvoMenuItem[] = [
     ...pinItems,
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }] : []),
+    // 频道主在选人的频道里开工作组：只有选进来的人看得到（ADR-0035）
+    ...(canOpenGroup
+      ? [{ key: 'new-workgroup', label: t('workgroups.new'), icon: <UsersIcon />, onSelect: () => setNewWorkgroup(true) }]
+      : []),
     ...(canAdd ? [{ key: 'add-people', label: t('chat.addPeople'), icon: <UserPlusIcon />, onSelect: () => setAdding(true) }] : []),
     ...(canRemove
       ? [{ key: 'remove', label: t('chat.removeChat'), icon: <TrashIcon />, danger: true, onSelect: () => setRemoving(true) }]
@@ -1057,6 +1064,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         <TopicBranch channel={c} topics={topics} />
       )}
       {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
+      {canOpenGroup && <TopicDialog channel={c} workgroup open={newWorkgroup} onClose={() => setNewWorkgroup(false)} />}
       {canAdd && c.teamId && <PeopleDialog teamId={c.teamId} conversation={c} open={adding} onClose={() => setAdding(false)} />}
       {canRemove && (
         <ClearHistoryDialog

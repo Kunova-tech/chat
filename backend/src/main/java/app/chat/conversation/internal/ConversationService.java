@@ -494,6 +494,10 @@ class ConversationService implements ChannelPosting {
         conversations.clearMemberKey(conversationId);
         announceRemoved(conversationId, userId);
         topicsLeft(conversationId, userId);
+        if (row.isChannel()) {
+            // 频道主自己退出了：接手的负责人进工作组
+            managersJoinWorkgroups(conversationId);
+        }
         if (row.isGroup()) {
             events.publishEvent(new GroupLine(conversationId, userId, SystemEvent.groupMemberLeft()));
             if (userId.equals(row.ownerId())) {
@@ -690,6 +694,9 @@ class ConversationService implements ChannelPosting {
                 throw new ApiException(HttpStatus.CONFLICT, "group_full", "A group has at most 200 people");
             }
         }
+        if (row.isWorkgroup()) {
+            return addToWorkgroup(row, userId, wanted);
+        }
         if (row.isTopic()) {
             throw topicMembers();
         }
@@ -732,6 +739,10 @@ class ConversationService implements ChannelPosting {
         if (!row.isChannel()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only private channel members can be removed");
         }
+        if (row.isWorkgroup()) {
+            removeFromWorkgroup(row, userId, targetId);
+            return;
+        }
         if (row.isTopic()) {
             throw topicMembers();
         }
@@ -747,6 +758,8 @@ class ConversationService implements ChannelPosting {
         if (conversations.removeMember(conversationId, targetId)) {
             announceRemoved(conversationId, targetId);
             topicsLeft(conversationId, targetId);
+            // 移走的是频道主：接手的负责人进工作组
+            managersJoinWorkgroups(conversationId);
         }
     }
 
@@ -806,6 +819,7 @@ class ConversationService implements ChannelPosting {
         }
         requireActiveColleagues(userId, List.of(targetId));
         conversations.setCreatedBy(conversationId, targetId);
+        managersJoinWorkgroups(conversationId);
         var result = get(conversationId, userId);
         pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
             ConversationDtos.ChannelChanged.of(result)));
@@ -854,8 +868,13 @@ class ConversationService implements ChannelPosting {
      * （removeFromTeam 只删带团队 id 的成员行，也就是频道的）。他在频道里发过的消息留着。
      */
     void memberRemoved(UUID teamId, UUID userId) {
-        for (var conversationId : conversations.removeFromTeam(teamId, userId)) {
+        var left = conversations.removeFromTeam(teamId, userId);
+        for (var conversationId : left) {
             announceRemoved(conversationId, userId);
+        }
+        // 他是哪个频道的频道主：接手的负责人进那个频道的工作组
+        for (var conversationId : left) {
+            managersJoinWorkgroups(conversationId);
         }
         pusher.push(List.of(userId), RealtimeEvent.of("team.removed", null, null, Map.of("teamId", teamId)));
     }
@@ -901,6 +920,11 @@ class ConversationService implements ChannelPosting {
      * </ul>
      */
     boolean canManageChannel(ConversationRow row, UUID userId) {
+        if (row.isWorkgroup()) {
+            // 工作组只归频道主（能管所属频道的人）：开它的人转让了频道以后就是普通成员
+            return conversations.find(row.parentId(), userId)
+                .filter(ConversationRow::member).map(parent -> canManageChannel(parent, userId)).orElse(false);
+        }
         if (row.isTopic()) {
             // 话题：开它的人，或者能管所属频道的人
             return userId.equals(row.createdBy()) || conversations.find(row.parentId(), userId)
@@ -1020,6 +1044,15 @@ class ConversationService implements ChannelPosting {
         if ("managers".equals(channel.topicPolicy()) && !canManageChannel(channel, userId)) {
             throw ApiException.forbidden();
         }
+        var id = insertTopic(channel, name, icon, userId, false);
+        var members = conversations.memberIds(channelId);
+        members.forEach(member -> conversations.addMember(id, channel.teamId(), member));
+        announceAdded(id, members);
+        return get(id, userId);
+    }
+
+    /** 查名字、图标，在频道下面插一行话题或工作组；重名 409 topic_name_taken（话题和工作组一起算）。 */
+    private UUID insertTopic(ConversationRow channel, String name, String icon, UUID userId, boolean workgroup) {
         var cleanName = name == null ? "" : name.strip();
         if (cleanName.isEmpty()) {
             throw ApiException.invalidField("name", "required", "A topic needs a name");
@@ -1031,21 +1064,107 @@ class ConversationService implements ChannelPosting {
         if (cleanIcon != null && !ReactionEmoji.isValid(cleanIcon)) {
             throw ApiException.invalidField("icon", "invalid", "The icon must be one emoji");
         }
-        UUID id;
         try {
-            id = conversations.createTopic(channel, cleanName, cleanIcon, userId);
+            return conversations.createTopic(channel, cleanName, cleanIcon, userId, workgroup);
         } catch (DuplicateKeyException e) {
             throw topicNameTaken();
         }
-        var members = conversations.memberIds(channelId);
-        members.forEach(member -> conversations.addMember(id, channel.teamId(), member));
-        announceAdded(id, members);
+    }
+
+    // ---- 工作组（频道下面单独选人的分支，V62，ADR-0035） ----
+
+    /**
+     * 在选人的频道里开工作组。要是频道成员（不然 404）、能管这个频道（频道主，不然 403）。
+     * 默认频道和老的标准频道归所有负责人管，没有一个「频道主」，不能开（409 standard_channel）；话题下面不能开（400 not_a_channel）。
+     * memberIds 得是这个频道里的人（400 not_channel_member）。开的人和别的能管这个频道的人（建的人不在了由负责人接手时）都进来。
+     */
+    @Transactional
+    Conversation createWorkgroup(UUID channelId, UUID userId, String name, String icon, Collection<UUID> memberIds) {
+        var channel = requireMember(channelId, userId);
+        if (!channel.isChannel() || channel.isTopic()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Workgroups live in channels");
+        }
+        if (channel.isDefault() || !channel.isPrivate()) {
+            throw new ApiException(HttpStatus.CONFLICT, "standard_channel",
+                "Workgroups can only be opened in channels with picked members");
+        }
+        requireChannelManager(channel, userId);
+        var wanted = new LinkedHashSet<UUID>(memberIds);
+        wanted.remove(userId);
+        requireChannelMembers(channelId, wanted);
+        requireActiveColleagues(userId, wanted);
+        var id = insertTopic(channel, name, icon, userId, true);
+        var everyone = new LinkedHashSet<UUID>();
+        everyone.add(userId);
+        everyone.addAll(channelManagers(channelId));
+        everyone.addAll(wanted);
+        everyone.forEach(member -> conversations.addMember(id, channel.teamId(), member));
+        announceAdded(id, everyone);
         return get(id, userId);
     }
 
-    /** 有人进了频道：也进它的所有话题。 */
+    /** 拉人进工作组：只有频道主（403），只能拉这个频道里的人（400 not_channel_member）。 */
+    private Conversation addToWorkgroup(ConversationRow row, UUID userId, Collection<UUID> wanted) {
+        requireChannelManager(row, userId);
+        requireChannelMembers(row.parentId(), wanted);
+        var added = wanted.stream()
+            .filter(member -> conversations.addMember(row.id(), row.teamId(), member))
+            .toList();
+        if (!added.isEmpty()) {
+            announceAdded(row.id(), added);
+            announceMembers(row.id(), added);
+        }
+        return get(row.id(), userId);
+    }
+
+    /** 把人移出工作组：只有频道主（403）；频道主自己移不掉（409 is_owner），他得看得到每个工作组。 */
+    private void removeFromWorkgroup(ConversationRow row, UUID userId, UUID targetId) {
+        requireChannelManager(row, userId);
+        if (channelManagers(row.parentId()).contains(targetId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "is_owner", "The channel owner is in every workgroup");
+        }
+        if (conversations.removeMember(row.id(), targetId)) {
+            announceRemoved(row.id(), targetId);
+        }
+    }
+
+    /** 频道里现在能管它的人（选人的频道一般就是频道主一个；建的人不在了，是频道里的负责人）。 */
+    private List<UUID> channelManagers(UUID channelId) {
+        return conversations.memberIds(channelId).stream()
+            .filter(member -> conversations.find(channelId, member).map(row -> canManageChannel(row, member)).orElse(false))
+            .toList();
+    }
+
+    /**
+     * 频道主换了人（转让、建的人走了由负责人接手）：现在能管这个频道的人进它所有的工作组，看得到以前的消息。
+     * 原来的频道主留在里面，变成普通成员。没有工作组的频道什么都不做。
+     */
+    private void managersJoinWorkgroups(UUID channelId) {
+        var workgroups = conversations.workgroupIds(channelId);
+        if (workgroups.isEmpty()) {
+            return;
+        }
+        var managers = channelManagers(channelId);
+        for (var workgroupId : workgroups) {
+            var teamId = conversations.teamOf(workgroupId).orElse(null);
+            var added = managers.stream().filter(user -> conversations.addMember(workgroupId, teamId, user)).toList();
+            if (!added.isEmpty()) {
+                announceAdded(workgroupId, added);
+                announceMembers(workgroupId, added);
+            }
+        }
+    }
+
+    private void requireChannelMembers(UUID channelId, Collection<UUID> userIds) {
+        var members = conversations.memberIds(channelId);
+        if (!members.containsAll(userIds)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "not_channel_member", "That person is not in this channel");
+        }
+    }
+
+    /** 有人进了频道：也进它的所有话题（工作组不自动进，由频道主拉）。 */
     private void topicsJoined(UUID channelId, UUID teamId, Collection<UUID> userIds) {
-        for (var topicId : conversations.topicIds(channelId)) {
+        for (var topicId : conversations.plainTopicIds(channelId)) {
             var added = userIds.stream().filter(user -> conversations.addMember(topicId, teamId, user)).toList();
             if (!added.isEmpty()) {
                 announceAdded(topicId, added);
@@ -1054,7 +1173,7 @@ class ConversationService implements ChannelPosting {
         }
     }
 
-    /** 有人离开了频道：也离开它的所有话题。 */
+    /** 有人离开了频道：也离开它的所有话题和工作组。 */
     private void topicsLeft(UUID channelId, UUID userId) {
         for (var topicId : conversations.topicIds(channelId)) {
             if (conversations.removeMember(topicId, userId)) {

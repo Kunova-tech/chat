@@ -25,16 +25,21 @@ class ConversationRepository implements ConversationAccess {
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
                            UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy,
                            UUID parentId, String topicIcon, boolean closed, String topicPolicy, String parentName,
-                           LastMessageRow lastMessage) {
+                           boolean workgroup, LastMessageRow lastMessage) {
 
         /** 频道和频道的话题都算 channel */
         boolean isChannel() {
             return "channel".equals(type);
         }
 
-        /** 频道下面的话题（V42） */
+        /** 频道下面的话题（V42），工作组也算 */
         boolean isTopic() {
             return parentId != null;
+        }
+
+        /** 频道里的工作组（V62，ADR-0035）：也是频道下面的子会话，但成员由频道主单独选，不跟着频道 */
+        boolean isWorkgroup() {
+            return workgroup;
         }
 
         /** 通知、动态里显示的名字：话题带上所属频道「AIOS › 需求讨论」 */
@@ -91,7 +96,7 @@ class ConversationRepository implements ConversationAccess {
                coalesce(m.pinned, false) AS pinned, m.pin_position,
                coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key,
                c.created_by, coalesce(m.cleared_seq, 0) AS cleared_seq, c.owner_id, c.manage_policy,
-               c.parent_id, c.topic_icon, c.closed, c.topic_policy,
+               c.parent_id, c.topic_icon, c.closed, c.topic_policy, c.workgroup,
                (SELECT p.name FROM conversations p WHERE p.id = c.parent_id) AS parent_name,
                ARRAY(SELECT a.user_id FROM conversation_members a
                      WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids,
@@ -311,23 +316,38 @@ class ConversationRepository implements ConversationAccess {
         return id;
     }
 
-    /** 在频道下面开一个话题：同一个团队、私密与否和频道一样。同一个频道里重名时抛 DuplicateKeyException。 */
-    UUID createTopic(ConversationRow channel, String name, String icon, UUID createdBy) {
+    /**
+     * 在频道下面开一个话题或工作组：同一个团队、私密与否和频道一样。
+     * 同一个频道里重名（话题和工作组一起算）时抛 DuplicateKeyException。
+     */
+    UUID createTopic(ConversationRow channel, String name, String icon, UUID createdBy, boolean workgroup) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO conversations (id, team_id, type, name, is_private, created_by, parent_id, topic_icon)
-                VALUES (:id, :team, 'channel', :name, :private, :user, :parent, :icon)
+                INSERT INTO conversations (id, team_id, type, name, is_private, created_by, parent_id, topic_icon, workgroup)
+                VALUES (:id, :team, 'channel', :name, :private, :user, :parent, :icon, :workgroup)
                 """)
             .param("id", id).param("team", channel.teamId()).param("name", name)
             .param("private", channel.isPrivate()).param("user", createdBy).param("parent", channel.id())
-            .param("icon", icon)
+            .param("icon", icon).param("workgroup", workgroup)
             .update();
         return id;
     }
 
-    /** 这个频道下面的话题，按开的先后。 */
+    /** 这个频道下面的话题和工作组，按开的先后。 */
     List<UUID> topicIds(UUID channelId) {
         return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c ORDER BY created_at, id")
+            .param("c", channelId).query(UUID.class).list();
+    }
+
+    /** 这个频道下面的话题，不算工作组：成员跟着频道的那些 */
+    List<UUID> plainTopicIds(UUID channelId) {
+        return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c AND NOT workgroup ORDER BY created_at, id")
+            .param("c", channelId).query(UUID.class).list();
+    }
+
+    /** 这个频道下面的工作组 */
+    List<UUID> workgroupIds(UUID channelId) {
+        return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c AND workgroup ORDER BY created_at, id")
             .param("c", channelId).query(UUID.class).list();
     }
 
@@ -721,6 +741,7 @@ class ConversationRepository implements ConversationAccess {
             rs.getBoolean("closed"),
             rs.getString("topic_policy"),
             rs.getString("parent_name"),
+            rs.getBoolean("workgroup"),
             rs.getObject("pv_id", UUID.class) == null ? null : new LastMessageRow(
                 rs.getLong("pv_seq"),
                 rs.getObject("pv_sender", UUID.class),

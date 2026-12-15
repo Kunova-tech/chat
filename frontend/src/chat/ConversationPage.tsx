@@ -62,7 +62,7 @@ import { useReplyDraft } from './replyDraft'
 import { presenceLabel } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
-import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, topicsOf } from './listRules'
+import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, canOpenWorkgroup, topicsOf } from './listRules'
 import { useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
@@ -242,7 +242,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
     : c.type === 'dm'
       ? inactive ? t('chat.inactiveShort') : presenceLabel(status, t)
       : isTopic
-        ? `# ${c.parentName ?? ''}${t('topics.crumbSuffix')} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
+        ? `# ${c.parentName ?? ''}${t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
         : `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
 
   const place = team?.name ?? t('chats.title')
@@ -316,7 +316,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             // 话题是频道的分支：上面一行写明是哪个频道的话题，点了回到频道
             <Link to={channelPath} className="topic-crumb">
               <span className="topic-crumb-channel"># {c.parentName}</span>
-              <span>{t('topics.crumbSuffix')}</span>
+              <span>{t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')}</span>
               <span className="topic-crumb-count">
                 {' · '}
                 {t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}
@@ -402,7 +402,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       ) : announcementOnly ? (
         // 公告模式：只有负责人能发（服务器也会拒绝），别人还能看、点表情
         <p className="convo-inactive" role="status">
-          {closedForMe ? t('topics.closedNotice') : t('chat.leadersOnlyNotice')}
+          {closedForMe ? t(c.workgroup ? 'workgroups.closedNotice' : 'topics.closedNotice') : t('chat.leadersOnlyNotice')}
         </p>
       ) : (
         <Composer
@@ -490,7 +490,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const topicActions = useTopicActions(isTopic ? c : undefined, parent, canManage)
   const topics = channel ? topicsOf(siblings, c.id) : []
   const canOpen = channel && canOpenTopic(c, team, me ?? undefined)
+  const canOpenGroup = channel && canOpenWorkgroup(c, team, me ?? undefined)
   const [newTopic, setNewTopic] = useState(false)
+  const [newWorkgroup, setNewWorkgroup] = useState(false)
+  const workgroupItem: ConvoMenuItem[] = canOpenGroup
+    ? [{ key: 'new-workgroup', label: t('workgroups.new'), icon: <UsersIcon />, onSelect: () => setNewWorkgroup(true) }]
+    : []
   const [topicsAt, setTopicsAt] = useState<{ x: number; y: number } | null>(null)
   const topicsButton = useRef<HTMLButtonElement>(null)
   const [pinning, setPinning] = useState(false)
@@ -532,6 +537,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const otherItems: ConvoMenuItem[] = [
     ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: true, onSelect: onFiles }] : []),
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
+    ...workgroupItem,
     // 话题也能置顶：置顶了就出现在团队栏最上面的「置顶」里（没置顶的话题还是挂在频道下面）
     {
       key: 'pin',
@@ -621,6 +627,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
             ...(canOpen
               ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
               : []),
+            ...workgroupItem,
           ]}
           onClose={(restoreFocus) => {
             setTopicsAt(null)
@@ -629,6 +636,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         />
       )}
       {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
+      {canOpenGroup && <TopicDialog channel={c} workgroup open={newWorkgroup} onClose={() => setNewWorkgroup(false)} />}
       {topicActions.dialogs}
       {/* 手机上频道的成员数在资料页的「成员」里，头部省一个位置 */}
       {channel && !inProfile && !onProfile && (

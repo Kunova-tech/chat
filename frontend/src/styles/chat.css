@@ -8651,3 +8651,44 @@ button.camera-glass:disabled {
 .round-video .upload-ring {
   border-radius: 50%;
 }
+
+/* 新建工作组的选人（ADR-0035）：频道成员一人一行带勾选框，上面一排「按部门选」的按钮 */
+.workgroup-picker {
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.workgroup-departments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+
+.workgroup-candidates {
+  max-height: 32vh;
+}
+
+label.workgroup-candidate {
+  cursor: pointer;
+}
+
+label.workgroup-candidate:hover {
+  background: var(--deep);
+}
+
+.workgroup-candidate input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--violet, currentColor);
+}
+
+/* 工作组成员弹窗里「从频道里添加」和上面的成员名单隔开 */
+.workgroup-add-title {
+  margin-top: 16px;
+}

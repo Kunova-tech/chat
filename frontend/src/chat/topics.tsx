@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { conversationPath, updateChannel, upsertConversation, useCreateTopic, useDeleteChannel } from '../api/conversations'
+import { conversationPath, updateChannel, upsertConversation, useCreateTopic, useCreateWorkgroup, useDeleteChannel } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { fieldError } from '../lib/errors'
 import { Button } from '../ui/Button'
@@ -10,28 +10,36 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { savePicture, useIconChooser } from './iconChooser'
+import { WorkgroupPeoplePicker } from './workgroups'
 
 /*
  * 频道下面的话题（像 Telegram 群里的话题）：频道里分出来的分支，每个话题自己一串消息、自己的未读。
  * 话题的成员就是频道的成员；开话题的人和能管频道的人能改名、换图标、关闭、删除。
+ * 工作组（ADR-0035）用同一套弹窗：多一块选人，文字换成「工作组」的
  */
 
 /**
  * 新建话题（不带 topic）或改话题的名字和图标（带 topic）。图标是一个表情，点图标按钮在弹窗里打开表情面板选，可以去掉。
- * 新建好直接打开这个话题
+ * workgroup：新建的是工作组（改的时候看 topic.workgroup），下面多一块从频道成员里选人。新建好直接打开它
  */
-export function TopicDialog({ channel, topic, open, onClose }: {
+export function TopicDialog({ channel, topic, workgroup = false, open, onClose }: {
   channel: Conversation
   topic?: Conversation
+  workgroup?: boolean
   open: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const client = useQueryClient()
-  const create = useCreateTopic(channel.id)
+  const isWorkgroup = topic ? !!topic.workgroup : workgroup
+  const ns = isWorkgroup ? 'workgroups' : 'topics'
+  const createTopic = useCreateTopic(channel.id)
+  const createWorkgroup = useCreateWorkgroup(channel.id)
+  const create = isWorkgroup ? createWorkgroup : createTopic
   const [name, setName] = useState(topic?.name ?? '')
-  const icon = useIconChooser(t('topics.pickIcon'))
+  const [picked, setPicked] = useState<string[]>([])
+  const icon = useIconChooser(t(`${ns}.pickIcon`), isWorkgroup)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<unknown>(null)
   // 打开时（或换了要改的话题）把名字和图标重新填好
@@ -41,31 +49,36 @@ export function TopicDialog({ channel, topic, open, onClose }: {
     setOpenedFor(key)
     if (key) {
       setName(topic?.name ?? '')
+      setPicked([])
       icon.reset(topic)
       setSaveError(null)
-      create.reset()
+      createTopic.reset()
+      createWorkgroup.reset()
     }
   }
 
   const error = topic ? saveError : create.error
   const taken = (error as { code?: string } | null)?.code === 'topic_name_taken'
+  const resetCreate = () => {
+    createTopic.reset()
+    createWorkgroup.reset()
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const clean = name.trim()
     if (!clean) return
     if (!topic) {
-      create.mutate(
-        { name: clean, icon: icon.emoji },
-        {
-          onSuccess: async (created) => {
-            // 图片要等话题建好才能传；传不上话题照样建好，打开后在编辑里再传
-            await savePicture(client, created.id, icon.draft).catch(() => undefined)
-            onClose()
-            navigate(conversationPath(created))
-          },
+      const done = {
+        onSuccess: async (created: Conversation) => {
+          // 图片要等话题建好才能传；传不上话题照样建好，打开后在编辑里再传
+          await savePicture(client, created.id, icon.draft).catch(() => undefined)
+          onClose()
+          navigate(conversationPath(created))
         },
-      )
+      }
+      if (isWorkgroup) createWorkgroup.mutate({ name: clean, icon: icon.emoji, memberIds: picked }, done)
+      else createTopic.mutate({ name: clean, icon: icon.emoji }, done)
       return
     }
     setSaving(true)
@@ -87,16 +100,16 @@ export function TopicDialog({ channel, topic, open, onClose }: {
   return (
     <Dialog
       open={open}
-      title={topic ? t('topics.editTitle') : t('topics.newTitle', { channel: channel.name ?? '' })}
+      title={topic ? t(`${ns}.editTitle`) : t(`${ns}.newTitle`, { channel: channel.name ?? '' })}
       onClose={onClose}
     >
       <form onSubmit={(e) => void submit(e)} noValidate>
-        {!topic && <p className="dialog-text">{t('topics.newLead', { channel: channel.name ?? '' })}</p>}
+        {!topic && <p className="dialog-text">{t(`${ns}.newLead`, { channel: channel.name ?? '' })}</p>}
         <div className="topic-name-row">
           {icon.button}
           <TextField
-            label={t('topics.name')}
-            placeholder={t('topics.namePlaceholder')}
+            label={t(`${ns}.name`)}
+            placeholder={t(`${ns}.namePlaceholder`)}
             value={name}
             maxLength={64}
             required
@@ -104,7 +117,7 @@ export function TopicDialog({ channel, topic, open, onClose }: {
             onChange={(e) => {
               setName(e.target.value)
               if (taken) {
-                create.reset()
+                resetCreate()
                 setSaveError(null)
               }
             }}
@@ -112,13 +125,14 @@ export function TopicDialog({ channel, topic, open, onClose }: {
           />
         </div>
         {icon.panel}
+        {isWorkgroup && !topic && open && <WorkgroupPeoplePicker channel={channel} picked={picked} onChange={setPicked} />}
         {!taken && error ? <ErrorNotice error={error} /> : null}
         <div className="dialog-actions">
           <Button type="button" variant="quiet" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={!name.trim()} busy={topic ? saving : create.isPending}>
-            {topic ? t('topics.save') : t('topics.create')}
+            {topic ? t('topics.save') : t(`${ns}.create`)}
           </Button>
         </div>
       </form>
@@ -144,7 +158,7 @@ export function DeleteTopicDialog({ topic, open, onClose }: { topic: Conversatio
   return (
     <Dialog
       open={open}
-      title={t('topics.deleteTitle', { name: topic.name ?? '' })}
+      title={t(topic.workgroup ? 'workgroups.deleteTitle' : 'topics.deleteTitle', { name: topic.name ?? '' })}
       onClose={close}
       actions={
         <>
@@ -157,7 +171,7 @@ export function DeleteTopicDialog({ topic, open, onClose }: { topic: Conversatio
         </>
       }
     >
-      <p className="dialog-text">{t('topics.deleteBody')}</p>
+      <p className="dialog-text">{t(topic.workgroup ? 'workgroups.deleteBody' : 'topics.deleteBody')}</p>
       <ErrorNotice error={remove.error} />
     </Dialog>
   )

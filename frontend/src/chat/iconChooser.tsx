@@ -141,9 +141,10 @@ export function useCroppedPicture(onCropped: (blob: Blob) => Promise<void> | voi
 
 /**
  * 新建、编辑频道和话题的弹窗里的图标：button 放在名字左边，点了展开 panel（放在名字那一行下面）：
- * 上面一排「上传图片」「移除图片」「去掉表情」，下面表情面板。值（emoji、picture）存在这里，建好、存好时外面交给服务器
+ * 上面一排「上传图片」「移除图片」「去掉表情」，下面表情面板。值（emoji、picture）存在这里，建好、存好时外面交给服务器。
+ * workgroup：工作组没选图标时按钮上是「两个人」，不是 #
  */
-export function useIconChooser(label: string) {
+export function useIconChooser(label: string, workgroup = false) {
   const { t } = useTranslation()
   const [emoji, setEmoji] = useState<string | null>(null)
   const [existing, setExisting] = useState<string | null>(null)
@@ -178,7 +179,7 @@ export function useIconChooser(label: string) {
       aria-expanded={open}
       onClick={() => setOpen((o) => !o)}
     >
-      <ChannelIcon conversation={{ topicIcon: emoji, iconUrl: pictureUrl }} />
+      <ChannelIcon conversation={{ topicIcon: emoji, iconUrl: pictureUrl, workgroup }} />
     </button>
   )
   const panel = (

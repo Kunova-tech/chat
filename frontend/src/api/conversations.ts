@@ -380,6 +380,16 @@ export function useCreateTopic(channelId: string) {
   })
 }
 
+/** 频道主在选人的频道里开工作组，memberIds 是除了自己还拉谁（得是频道里的人）。选进来的人收到 conversation.added */
+export function useCreateWorkgroup(channelId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { name: string; icon: string | null; memberIds: string[] }) =>
+      post<Conversation>(`/api/conversations/${channelId}/workgroups`, input.icon ? input : { name: input.name, memberIds: input.memberIds }),
+    onSuccess: (workgroup) => upsertConversation(client, workgroup),
+  })
+}
+
 /** 负责人改频道的名字、说明、公告模式 */
 export const updateChannel = (conversationId: string, change: ChannelChange) =>
   patch<Conversation>(`/api/conversations/${conversationId}`, change)
