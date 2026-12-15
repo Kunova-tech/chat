@@ -84,11 +84,11 @@ tags:
       别人的条目一律 404 activity_not_found。新条目和已读经 WebSocket 推 activity.created / activity.read（docs/events.md）。保留 30 天、每人最多 500 条。
   - name: stickers
     description: |
-      自创贴纸（像 Telegram 的贴纸包，只有静态图片）。贴纸包谁做的谁管：改名、加删贴纸、排序、删包，别人 403 not_pack_owner；
-      全公司的人都能看任何一个包、加到自己的贴纸面板（只有一家公司，没有分享链接），没有这个包 404 sticker_pack_not_found。
-      上传的图重新编码成最长边 512 的透明 PNG（浏览器先裁好、加好白边再传）。限制：一个包最多 120 张，每人最多做 50 个包、面板里最多 200 个包（409 too_many_packs / pack_full），
-      每人每小时最多传 200 张（429）。包变了经 WebSocket 推 stickers.changed（docs/events.md）。发贴纸见发消息接口的 stickerId。
-
+      贴纸（ADR-0032）。每人一个「收藏」（不分包，最多 300 张，只有自己看得到）：点「＋」传图，或收藏聊天里看到的一张（复制一份）。
+      公司贴纸包由贴纸编辑（公司管理员在「贴纸」页指定）和公司管理员建、传图、排序、发布、删除，新包是草稿；
+      每个包选谁能用（全公司，或者选的人、部门、团队），能用的人面板里自动有、可以各自隐藏。别的公司的一律 404。
+      上传的图重新编码成最长边 512 的透明 PNG，GIF 动图原样保存。限制：公司包每包 120 张、每家公司 100 个包；每人每小时最多传 200 张（429）。
+      有变化经 WebSocket 推 stickers.changed（docs/events.md）。发贴纸见发消息接口的 stickerId。
 paths:
   /actuator/health:
     get:
@@ -3863,10 +3863,13 @@ paths:
       responses:
         "204": { description: 已读 }
 
-  /api/stickers/packs:
+  /api/stickers:
     get:
       tags: [stickers]
-      summary: 我贴纸面板里的包，按我排的顺序，每个包带全部贴纸
+      summary: 我的贴纸面板：我的收藏、我能用的公司贴纸包、我能不能管公司贴纸
+      description: |
+        公司贴纸包按编辑排的顺序。普通人只拿到已发布、选给了自己的包（全公司，或者选的人、部门、团队里有自己），
+        隐藏了的也在（hidden: true），audience 为 null。贴纸编辑和管理员拿到本公司所有的包（连草稿、没选给自己的），带 audience。
       responses:
         "200":
           description: OK
@@ -3874,12 +3877,63 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [packs]
+                required: [favorites, company, canEdit]
                 properties:
-                  packs: { type: array, items: { $ref: "#/components/schemas/StickerPack" } }
+                  favorites: { type: array, maxItems: 300, items: { $ref: "#/components/schemas/StickerInfo" }, description: 我的收藏，新加的在前 }
+                  company: { type: array, items: { $ref: "#/components/schemas/CompanyStickerPack" } }
+                  canEdit: { type: boolean, description: 我是贴纸编辑或公司管理员 }
+
+  /api/stickers/favorites:
     post:
       tags: [stickers]
-      summary: 新建一个空包（我是主人），自动加到我的面板最后面
+      summary: 往我的收藏里加一张，加在最前面。我的所有设备收到 stickers.changed
+      description: |
+        multipart，字段名 file。最大 5 MB。只认 PNG、JPEG、GIF（看文件头），重新编码成最长边 512（小图不放大）、保留透明、不带元数据的 PNG。
+        浏览器端先把 WebP 等转成 PNG（不裁边、不加白边）。GIF 动图（不止一帧）不重新编码，原样存成 .gif，
+        只去掉注释等扩展块和结尾之后多余的字节，width / height 是原图大小；只有一帧的 GIF 还是转成 PNG。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: 加好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerInfo" }
+        "400": { description: invalid_image（不是 PNG / JPEG / GIF、解不开、太大） }
+        "409": { description: favorites_full（已经 300 张） }
+        "413": { description: file_too_large（超过 5 MB） }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/stickers/{stickerId}/saved:
+    parameters:
+      - { name: stickerId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [stickers]
+      summary: 收藏聊天里看到的一张贴纸（像微信、WhatsApp）：复制一份进我的收藏，加在最前面
+      description: |
+        图片文件共用，宽高、表情一样；以后原来那张被删，我这份不变。收藏里已经有同一张图时不再复制，直接返回那张。
+        同公司别人收藏里的、本公司已发布的公司贴纸都能收藏（没选给我的公司包里的也行）；草稿只有编辑和管理员能收藏。
+        我的设备收到 stickers.changed。请求体可以是空的 {}。
+      responses:
+        "200":
+          description: 我这份（新复制的，或者原来就有的）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerInfo" }
+        "404": { description: sticker_not_found（没有这张贴纸、删了、别的公司的、看不到的草稿） }
+        "409": { description: favorites_full（已经 300 张） }
+
+  /api/stickers/packs:
+    post:
+      tags: [stickers]
+      summary: 新建公司贴纸包（贴纸编辑和管理员），是草稿，排在最后。本公司的编辑和管理员收到 stickers.changed
       requestBody:
         required: true
         content:
@@ -3894,14 +3948,15 @@ paths:
           description: 建好了
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/StickerPack" }
+              schema: { $ref: "#/components/schemas/CompanyStickerPack" }
         "400": { description: validation_failed（名字为空或太长） }
-        "409": { description: too_many_packs（已经做了 50 个包，或面板里已经有 200 个包） }
+        "403": { description: not_sticker_editor }
+        "409": { description: too_many_packs（公司已经有 100 个包） }
 
   /api/stickers/packs/order:
     put:
       tags: [stickers]
-      summary: 我面板里包的新顺序。我的其他设备收到 stickers.changed（packId 为 null）
+      summary: 公司贴纸包的新顺序（贴纸编辑和管理员），全公司一样。全公司收到 stickers.changed（packId 为 null）
       requestBody:
         required: true
         content:
@@ -3910,63 +3965,75 @@ paths:
               type: object
               required: [ids]
               properties:
-                ids: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: 面板里全部的包，从前到后 }
+                ids: { type: array, maxItems: 500, items: { type: string, format: uuid }, description: 本公司全部的包（连草稿），从前到后 }
       responses:
         "204": { description: 已排好 }
-        "400": { description: invalid_order（不是正好面板里全部的包） }
+        "400": { description: invalid_order（不是正好本公司全部的包） }
+        "403": { description: not_sticker_editor }
 
   /api/stickers/packs/{packId}:
     parameters:
       - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
-    get:
-      tags: [stickers]
-      summary: 我自己的一个包。别人的包看不到（别人发的贴纸只能收藏那一张，见 POST /api/stickers/{stickerId}/saved）
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/StickerPack" }
-        "404": { description: sticker_pack_not_found（没有这个包，或者不是我的） }
     patch:
       tags: [stickers]
-      summary: 改名（只有主人）
+      summary: 改公司包（贴纸编辑和管理员）：改名、发布 / 改回草稿、谁能用。给了的字段才改。全公司收到 stickers.changed
+      description: |
+        everyone 为 true：全公司都能用（audience 不看，原来选的清空）。everyone 为 false：只有 audience 里的人、部门、团队的成员能用，
+        部门、团队按当时的成员算（后来进去的人自动能用、离开的就没了）；全空时只有编辑和管理员看得到。
+        没选上的人面板里没有这个包、不能直接发，但看到别人发的能收藏那一张。
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name]
               properties:
                 name: { type: string, maxLength: 64 }
+                published: { type: boolean }
+                everyone: { type: boolean }
+                audience: { $ref: "#/components/schemas/StickerAudience" }
       responses:
         "200":
           description: 改好了
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/StickerPack" }
-        "403": { description: not_pack_owner }
-        "404": { description: sticker_pack_not_found }
+              schema: { $ref: "#/components/schemas/CompanyStickerPack" }
+        "400": { description: validation_failed（名字为空或太长）；invalid_audience（选了不是本公司的人、部门、团队，或者一共超过 500 个） }
+        "403": { description: not_sticker_editor（已发布的包，我不是编辑） }
+        "404": { description: sticker_pack_not_found（没有、别的公司的、别人的收藏、我看不到的草稿） }
     delete:
       tags: [stickers]
-      summary: 删包（只有主人）。已经发出去的贴纸消息照样显示，别人收藏过的那几张也还在
+      summary: 删公司包（贴纸编辑和管理员）。已经发出去的贴纸消息照样显示，大家收藏过的那几张也还在
       responses:
         "204": { description: 已删除 }
-        "403": { description: not_pack_owner }
+        "403": { description: not_sticker_editor }
         "404": { description: sticker_pack_not_found }
+
+  /api/stickers/packs/{packId}/hidden:
+    parameters:
+      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [stickers]
+      summary: 在我的面板里隐藏或重新显示一个公司包，只影响自己。我的所有设备收到 stickers.changed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+      responses:
+        "204": { description: 好了 }
+        "404": { description: sticker_pack_not_found（不是我能用的、已发布的公司包） }
 
   /api/stickers/packs/{packId}/stickers:
     parameters:
       - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       tags: [stickers]
-      summary: 往包里加一张贴纸，加在最后（只有主人）
-      description: |
-        multipart，字段名 file（必填）和 emoji（可选，最多 16 个字符）。最大 5 MB。只认 PNG、JPEG、GIF（看文件头），
-        重新编码成最长边 512（小图不放大）、保留透明、不带元数据的 PNG。浏览器端先把 WebP 等转成 PNG、裁好、加好白边。
-        GIF 动图（不止一帧）不重新编码，原样存成 .gif（url 以 .gif 结尾，下载时 Content-Type image/gif），
-        只去掉注释等扩展块和结尾之后多余的字节，width / height 是原图大小；只有一帧的 GIF 还是转成 PNG。
+      summary: 往公司包里加一张，加在最后（贴纸编辑和管理员）。图片的规矩和 POST /api/stickers/favorites 一样
       requestBody:
         required: true
         content:
@@ -3976,15 +4043,14 @@ paths:
               required: [file]
               properties:
                 file: { type: string, format: binary }
-                emoji: { type: string, maxLength: 16 }
       responses:
         "201":
           description: 加好了
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StickerInfo" }
-        "400": { description: invalid_image（不是 PNG / JPEG / GIF、解不开、太大）；validation_failed（emoji 太长） }
-        "403": { description: not_pack_owner }
+        "400": { description: invalid_image }
+        "403": { description: not_sticker_editor }
         "404": { description: sticker_pack_not_found }
         "409": { description: pack_full（已经 120 张） }
         "413": { description: file_too_large（超过 5 MB） }
@@ -3995,7 +4061,7 @@ paths:
       - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       tags: [stickers]
-      summary: 包里贴纸的新顺序（只有主人）
+      summary: 收藏（packId 是收藏的包 id，只有自己）或公司包（编辑和管理员）里贴纸的新顺序
       requestBody:
         required: true
         content:
@@ -4004,92 +4070,127 @@ paths:
               type: object
               required: [ids]
               properties:
-                ids: { type: array, maxItems: 200, items: { type: string, format: uuid }, description: 包里全部的贴纸，从前到后 }
+                ids: { type: array, maxItems: 500, items: { type: string, format: uuid }, description: 包里全部的贴纸，从前到后 }
       responses:
-        "200":
-          description: 排好了
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/StickerPack" }
+        "204": { description: 排好了 }
         "400": { description: invalid_order（不是正好包里全部的贴纸） }
-        "403": { description: not_pack_owner }
-        "404": { description: sticker_pack_not_found }
+        "403": { description: not_sticker_editor }
+        "404": { description: sticker_pack_not_found（别人的收藏也是 404） }
 
-  /api/stickers/{stickerId}:
+  /api/stickers/packs/{packId}/stickers/delete:
     parameters:
-      - { name: stickerId, in: path, required: true, schema: { type: string, format: uuid } }
-    patch:
-      tags: [stickers]
-      summary: 改贴纸配的表情（只有包的主人）。空或只有空格就是去掉
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                emoji: { type: [string, "null"], maxLength: 16 }
-      responses:
-        "200":
-          description: 改好了
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/StickerInfo" }
-        "403": { description: not_pack_owner }
-        "404": { description: sticker_not_found }
-    delete:
-      tags: [stickers]
-      summary: 从包里删掉这张（只有包的主人）。图片文件留着，已经发出去的贴纸消息照样显示
-      responses:
-        "204": { description: 已删除 }
-        "403": { description: not_pack_owner }
-        "404": { description: sticker_not_found }
-
-  /api/stickers/{stickerId}/saved:
-    parameters:
-      - { name: stickerId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       tags: [stickers]
-      summary: 收藏别人发的一张贴纸（像微信、WhatsApp）：复制一份进我自己的包
-      description: |
-        复制这一张（图片文件共用，表情、宽高一样）进 packId（我的包）；不给 packId 就用 packName 新建一个包。
-        以后原来那张被删、改表情，我这份都不变。我的包里已经有同一张图时不再复制，直接返回那张。
-        同公司的贴纸都能收藏。包变了：我的设备收到 stickers.changed（新建了包时 packId 为 null）。
+      summary: 删掉收藏或公司包里选中的几张。图片文件留着，已经发出去的贴纸消息照样显示
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              required: [ids]
               properties:
-                packId: { type: string, format: uuid, description: 收藏进我的哪个包 }
-                packName: { type: string, maxLength: 64, description: 没给 packId 时新建的包名（1–64 个字） }
+                ids: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
+      responses:
+        "204": { description: 删好了 }
+        "400": { description: invalid_stickers（有的不在这个包里） }
+        "403": { description: not_sticker_editor }
+        "404": { description: sticker_pack_not_found }
+
+  /api/stickers/audience-options:
+    get:
+      tags: [stickers]
+      summary: 选「谁能用」时的名单（贴纸编辑和管理员）：本公司在职的人、有人的部门、所有团队，按名字排
       responses:
         "200":
-          description: 我这份（新复制的，或者原来就有的）
+          description: OK
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/StickerInfo" }
-        "400": { description: validation_failed（packId、packName 都没给，或名字太长） }
-        "403": { description: not_pack_owner（packId 不是我的包） }
-        "404": { description: sticker_not_found（没有这张贴纸、删了、别的公司的）；sticker_pack_not_found }
-        "409": { description: pack_full（包里已经 120 张）；too_many_packs（要新建包，但已经 50 个包） }
+              schema:
+                type: object
+                required: [people, departments, teams]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName, avatarUrl, departmentId]
+                      properties:
+                        id: { type: string, format: uuid }
+                        displayName: { type: string }
+                        avatarUrl: { type: [string, "null"] }
+                        departmentId: { type: [string, "null"], format: uuid }
+                  departments:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nameZh, nameEn]
+                      properties:
+                        id: { type: string, format: uuid }
+                        nameZh: { type: [string, "null"] }
+                        nameEn: { type: [string, "null"] }
+                  teams:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+        "403": { description: not_sticker_editor }
+
+  /api/stickers/editors:
+    get:
+      tags: [stickers]
+      summary: 本公司的贴纸编辑（公司管理员）。管理员自己本来就能管，不在名单里
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userIds]
+                properties:
+                  userIds: { type: array, items: { type: string, format: uuid } }
+        "403": { description: forbidden（不是公司管理员） }
+
+  /api/stickers/editors/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [stickers]
+      summary: 让同事当贴纸编辑（公司管理员）。他的设备收到 stickers.changed
+      responses:
+        "204": { description: 好了（已经是也是 204） }
+        "403": { description: forbidden }
+        "404": { description: user_not_found（不是本公司在职的同事） }
+    delete:
+      tags: [stickers]
+      summary: 取消贴纸编辑（公司管理员）。他的设备收到 stickers.changed
+      responses:
+        "204": { description: 好了 }
+        "403": { description: forbidden }
+        "404": { description: user_not_found }
 
   /api/stickers/files/{key}:
     parameters:
       - name: key
         in: path
         required: true
-        schema: { type: string, pattern: "^[0-9a-f]{20}\\.png$" }
+        schema: { type: string, pattern: "^[0-9a-f]{20}\\.(png|gif)$" }
     get:
       tags: [stickers]
-      summary: 贴纸图片（PNG），登录了就能看
+      summary: 贴纸图片（PNG，动图是 GIF），登录了就能看
       description: 响应头和头像照片一样：nosniff、CSP sandbox、Cache-Control private, max-age=31536000, immutable（内容不会变）。
       responses:
         "200":
           description: 图片
           content:
             image/png:
+              schema: { type: string, format: binary }
+            image/gif:
               schema: { type: string, format: binary }
         "404": { description: sticker_not_found }
 
@@ -4752,26 +4853,40 @@ components:
       required: [id, packId, url, width, height, emoji]
       properties:
         id: { type: string, format: uuid }
-        packId: { type: string, format: uuid, description: 所在的包（点开贴纸时看整个包、添加到自己的面板） }
-        url: { type: string, example: /api/stickers/files/0a1b2c3d4e5f60718293.png, description: 透明背景的 PNG，内容不会变 }
+        packId: { type: string, format: uuid, description: 所在的包（某人的收藏或公司包） }
+        url: { type: string, example: /api/stickers/files/0a1b2c3d4e5f60718293.png, description: 透明背景的 PNG（动图是 .gif），内容不会变 }
         width: { type: integer, description: 最长边 512 }
         height: { type: integer }
         emoji: { type: [string, "null"], description: 配的表情，可以没有 }
 
-    StickerPack:
+    CompanyStickerPack:
       type: object
-      required: [id, name, ownerId, mine, added, stickers]
+      description: 公司贴纸包
+      required: [id, name, published, hidden, everyone, audience, stickers]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, description: 1–64 个字 }
-        ownerId: { type: string, format: uuid, description: 谁做的，只有他能改 }
-        mine: { type: boolean, description: 是我做的 }
-        added: { type: boolean, description: 在我的贴纸面板里 }
+        published: { type: boolean, description: false 是草稿，只有编辑和管理员拿得到 }
+        hidden: { type: boolean, description: 我在自己的面板里隐藏了它 }
+        everyone: { type: boolean, description: 全公司都能用；false 时只有 audience 里的人、部门、团队 }
+        audience:
+          description: 选给了谁，只有编辑和管理员拿得到，别人是 null
+          oneOf:
+            - { $ref: "#/components/schemas/StickerAudience" }
+            - { type: "null" }
         stickers:
           type: array
           maxItems: 120
-          description: 按顺序；第一张就是包的图标
+          description: 按编辑排的顺序；第一张就是包的图标
           items: { $ref: "#/components/schemas/StickerInfo" }
+
+    StickerAudience:
+      type: object
+      description: 公司贴纸包选给的人、部门、团队（都是本公司的，一共最多 500 个）
+      properties:
+        userIds: { type: array, items: { type: string, format: uuid } }
+        departmentIds: { type: array, items: { type: string, format: uuid } }
+        teamIds: { type: array, items: { type: string, format: uuid } }
 
     CallInfo:
       type: object

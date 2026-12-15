@@ -66,6 +66,23 @@ class TeamRepository implements TeamMembership {
         return result;
     }
 
+    @Override
+    public Map<UUID, String> companyTeams(UUID companyId) {
+        var result = new java.util.LinkedHashMap<UUID, String>();
+        jdbc.sql("SELECT id, name FROM teams WHERE company_id = :company ORDER BY lower(name), created_at")
+            .param("company", companyId)
+            .query(rs -> {
+                result.put(rs.getObject("id", UUID.class), rs.getString("name"));
+            });
+        return result;
+    }
+
+    @Override
+    public java.util.Set<UUID> teamIdsOf(UUID userId) {
+        return new java.util.HashSet<>(jdbc.sql("SELECT team_id FROM team_members WHERE user_id = :user")
+            .param("user", userId).query(UUID.class).list());
+    }
+
     /** 我所在的团队。 */
     List<TeamRow> findForUser(UUID userId) {
         return jdbc.sql(TEAM_SELECT + " WHERE m.user_id IS NOT NULL ORDER BY m.list_position NULLS LAST, m.joined_at")

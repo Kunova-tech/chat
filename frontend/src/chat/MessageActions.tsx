@@ -6,11 +6,12 @@ import { ApiError } from '../api/client'
 import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
 import { QUICK_EMOJI, type Message } from '../api/types'
 import { fileUrl } from '../api/files'
+import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, TrashIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -18,7 +19,8 @@ import { ForwardDialog } from './ForwardDialog'
 import { editedTime } from './messageFormat'
 import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
-import { stickerLabel } from './stickerText'
+import { prepareSticker } from './stickerImage'
+import { stickerError, stickerLabel } from './stickerText'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 import { startSelecting } from './messageSelection'
@@ -273,6 +275,33 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       onSelect: () => {
         if (!canCopyImage()) return setNote(t('chat.copyImageInsecure'))
         void copyImageFrom(fileUrl(picture.id)).then((ok) => setNote(ok ? t('chat.copiedImage') : t('chat.copyImageFailed')))
+      },
+    })
+  }
+  // 添加到贴纸（ADR-0032）：贴纸收藏那一张；图片（包括 GIF）直接加进我的收藏，GIF 原样、别的缩到 512
+  if (m.sticker || picture) {
+    const sticker = m.sticker
+    items.push({
+      key: 'addSticker',
+      label: t('stickers.addToStickers'),
+      icon: <StarIcon />,
+      onSelect: () => {
+        void (async () => {
+          try {
+            if (sticker) {
+              await saveSticker(sticker.id)
+            } else if (picture) {
+              const res = await fetch(fileUrl(picture.id), { credentials: 'same-origin' })
+              if (!res.ok) throw new ApiError(res.status, 'download_failed')
+              const blob = await res.blob()
+              await addFavorite(await prepareSticker(blob.type ? blob : new Blob([blob], { type: picture.mimeType })))
+            }
+            await refreshStickers(client)
+            setNote(t('stickers.addedNote'))
+          } catch (e) {
+            setNote(stickerError(e, t))
+          }
+        })()
       },
     })
   }

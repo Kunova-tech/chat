@@ -67,14 +67,18 @@ class CompanyConversationCleanup {
             .update();
         jdbc.sql("DELETE FROM messages WHERE sender_id = ANY(:users)").param("users", users).update();
 
-        // 贴纸记录跟着账号级联删掉，图片文件事务提交后删
+        // 收藏跟着账号级联删掉；公司贴纸包和贴纸编辑名单在这里删（它们挂在公司上）。图片文件事务提交后删
         List<String> keys = jdbc.sql("""
                 SELECT s.file_key FROM stickers s JOIN sticker_packs p ON p.id = s.pack_id
-                WHERE p.owner_id = ANY(:users)
+                WHERE p.owner_id = ANY(:users) OR p.company_id = :company
                 """)
             .param("users", users)
+            .param("company", event.companyId())
             .query(String.class)
             .list();
+        jdbc.sql("DELETE FROM sticker_packs WHERE company_id = :company").param("company", event.companyId()).update();
+        jdbc.sql("DELETE FROM company_sticker_editors WHERE company_id = :company")
+            .param("company", event.companyId()).update();
         afterCommit(() -> keys.forEach(this::deleteSticker));
     }
 

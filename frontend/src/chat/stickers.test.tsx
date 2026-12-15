@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
-import type { StickerPack } from '../api/stickers'
+import type { CompanyPack, MyStickers } from '../api/stickers'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { activityDetail } from '../activity/activityText'
 import i18n from '../i18n'
@@ -13,7 +13,8 @@ import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
 import { useRecentStickers } from './recentStickers'
 import { useReplyDraft } from './replyDraft'
-import { stickerLayout, stickerSize, swap } from './stickerImage'
+import { moveTo, moveToFront, stickerLayout, stickerSize } from './stickerImage'
+import { useStickerUploads } from './stickerUploads'
 import { send } from './sync'
 
 vi.mock('./sync', () => ({
@@ -42,7 +43,10 @@ const members: MemberMap = new Map([
 
 const cat: StickerInfo = { id: 's1', packId: 'p1', url: '/api/stickers/files/aaaaaaaaaaaaaaaaaaaa.png', width: 512, height: 256, emoji: '😺' }
 const dog: StickerInfo = { id: 's2', packId: 'p1', url: '/api/stickers/files/bbbbbbbbbbbbbbbbbbbb.png', width: 512, height: 512, emoji: null }
-const pack: StickerPack = { id: 'p1', name: '猫狗', ownerId: 'u2', mine: false, added: false, stickers: [cat, dog] }
+const fav = (s: StickerInfo): StickerInfo => ({ ...s, packId: 'fav' })
+const companyPack = (patch: Partial<CompanyPack> = {}): CompanyPack =>
+  ({ id: 'cp1', name: '公司表情', published: true, hidden: false, everyone: true, audience: null, stickers: [{ ...cat, id: 'c1', packId: 'cp1' }], ...patch })
+const stickers = (patch: Partial<MyStickers> = {}): MyStickers => ({ favorites: [], company: [], canEdit: false, ...patch })
 
 const message = (patch: Partial<Message> = {}): Message =>
   ({
@@ -80,7 +84,7 @@ function fakeServer(routes: Record<string, unknown>) {
     'fetch',
     vi.fn(async (path: string, init: RequestInit = {}) => {
       const method = (init.method ?? 'GET').toUpperCase()
-      calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
+      calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body instanceof FormData ? init.body : undefined })
       const key = `${method} ${path}`
       const wildcard = Object.keys(routes).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))
       const answer = routes[key] ?? (wildcard ? routes[wildcard] : undefined)
@@ -125,8 +129,14 @@ describe('stickers', () => {
     vi.clearAllMocks()
     useRecentStickers.setState({ list: [] })
     useReplyDraft.setState({ byConversation: {} })
+    useStickerUploads.setState({ pending: [] })
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  const openPanel = async () => {
+    fireEvent.click(screen.getByRole('button', { name: '贴纸' }))
+    return screen.findByRole('dialog', { name: '贴纸' })
+  }
 
   it('a sticker message shows the picture without a bubble and has no edit or copy', () => {
     setup(<MessageItem message={message({ senderId: 'u1' })} grouped={false} members={members} active={false} onActivate={() => {}} />)
@@ -139,48 +149,33 @@ describe('stickers', () => {
     const items = screen.getAllByRole('menuitem').map((b) => b.textContent)
     expect(items).not.toContain('编辑')
     expect(items).not.toContain('复制文字')
+    expect(items).toContain('添加到贴纸')
   })
 
-  it('tapping someone else\'s sticker shows just that one and saves a copy into my first pack', async () => {
-    const mine: StickerPack = { id: 'mp1', name: '收藏', ownerId: 'u1', mine: true, added: true, stickers: [] }
+  it('tapping someone else\'s sticker shows just that one and adds a copy to my favorites', async () => {
+    const calls = fakeServer({ 'GET /api/stickers': stickers(), 'POST /api/stickers/s1/saved': fav({ ...cat, id: 's9' }) })
+    setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
+    const dialog = await screen.findByRole('dialog', { name: '贴纸' })
+    expect(within(dialog).getAllByRole('img')).toHaveLength(1)
+    const add = await within(dialog).findByRole('button', { name: '添加到收藏' })
+    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(add)
+    await within(dialog).findByText('已添加到贴纸的「收藏」')
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/api/stickers/s1/saved', body: {} })
+  })
+
+  it('a sticker already in my favorites says so; a company sticker names its pack and can be shown again', async () => {
     const calls = fakeServer({
-      'GET /api/stickers/packs': { packs: [mine] },
-      'POST /api/stickers/s1/saved': { ...cat, id: 's9', packId: 'mp1' },
+      'GET /api/stickers': stickers({ favorites: [fav({ ...cat, id: 's9' })], company: [companyPack({ hidden: true, stickers: [cat] })] }),
     })
     setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
     const dialog = await screen.findByRole('dialog', { name: '贴纸' })
-    // 看不到他的包：没有包名，也没有包里别的贴纸
-    expect(within(dialog).queryByText('猫狗')).toBeNull()
-    expect(within(dialog).getAllByRole('img')).toHaveLength(1)
-    expect(calls.some((c) => c.path === '/api/stickers/packs/p1')).toBe(false)
-    const add = await within(dialog).findByRole('button', { name: '添加到我的贴纸' })
-    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false))
-    fireEvent.click(add)
-    await within(dialog).findByText('已添加到「收藏」')
-    expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', path: '/api/stickers/s1/saved', body: { packId: 'mp1' } })
-    expect(within(dialog).getByRole('button', { name: '已在我的贴纸里' }).hasAttribute('disabled')).toBe(true)
-  })
-
-  it('without a pack of my own, saving makes 我的贴纸', async () => {
-    const calls = fakeServer({ 'GET /api/stickers/packs': { packs: [] }, 'POST /api/stickers/s1/saved': { ...cat, id: 's9', packId: 'new' } })
-    setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
-    const dialog = await screen.findByRole('dialog', { name: '贴纸' })
-    const add = within(dialog).getByRole('button', { name: '添加到我的贴纸' })
-    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false))
-    fireEvent.click(add)
-    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ packName: '我的贴纸' }))
-  })
-
-  it('a sticker already in my packs says so instead of offering to add it', async () => {
-    const mine: StickerPack = { id: 'mp1', name: '收藏', ownerId: 'u1', mine: true, added: true, stickers: [{ ...cat, id: 's9', packId: 'mp1' }] }
-    fakeServer({ 'GET /api/stickers/packs': { packs: [mine] } })
-    setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
-    const dialog = await screen.findByRole('dialog', { name: '贴纸' })
-    expect((await within(dialog).findByRole('button', { name: '已在我的贴纸里' })).hasAttribute('disabled')).toBe(true)
-    expect(within(dialog).queryByRole('button', { name: '添加到我的贴纸' })).toBeNull()
+    expect((await within(dialog).findByRole('button', { name: '已在收藏里' })).hasAttribute('disabled')).toBe(true)
+    expect(within(dialog).getByText('公司贴纸 · 公司表情')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '在面板里显示' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: '/api/stickers/packs/cp1/hidden', body: { hidden: false } }))
   })
 
   it('a reply to a sticker quotes it as 贴纸 and its emoji', () => {
@@ -189,35 +184,110 @@ describe('stickers', () => {
     expect(seenText(document.querySelector('.quote-body'))).toBe('贴纸 😺')
   })
 
-  it('the composer panel lists my packs and sends a sticker on its own, keeping the typed text', async () => {
-    fakeServer({ 'GET /api/stickers/packs': { packs: [{ ...pack, added: true }] } })
+  it('the panel opens on favorites and sends a sticker on its own, keeping the typed text', async () => {
+    fakeServer({ 'GET /api/stickers': stickers({ favorites: [fav(cat), fav(dog)] }) })
     setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
     const input = screen.getByLabelText('发消息') as HTMLTextAreaElement
     fireEvent.change(input, { target: { value: '还没发的字' } })
 
-    fireEvent.click(screen.getByRole('button', { name: '贴纸' }))
-    const panel = await screen.findByRole('dialog', { name: '贴纸' })
-    // 没有最近用过的：直接看第一个包
+    const panel = await openPanel()
     const cell = await within(panel).findByRole('button', { name: '贴纸 😺' })
-    expect(within(panel).getByRole('tab', { name: '猫狗' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(panel).getByRole('tab', { name: '收藏' }).getAttribute('aria-selected')).toBe('true')
+    // 收藏的第一格是「＋」
+    expect(within(panel).getByRole('button', { name: '加贴纸' })).toBeTruthy()
     fireEvent.click(cell)
 
-    expect(send).toHaveBeenCalledWith('c1', { body: '', replyToId: null, sticker: cat })
+    expect(send).toHaveBeenCalledWith('c1', { body: '', replyToId: null, sticker: fav(cat) })
     expect(screen.queryByRole('dialog', { name: '贴纸' })).toBeNull()
     expect(input.value).toBe('还没发的字')
     expect(useRecentStickers.getState().list.map((s) => s.id)).toEqual(['s1'])
 
     // 再打开：先看「最近用过」
-    fireEvent.click(screen.getByRole('button', { name: '贴纸' }))
-    const again = await screen.findByRole('dialog', { name: '贴纸' })
+    const again = await openPanel()
     expect(within(again).getByRole('tab', { name: '最近用过' }).getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: '贴纸' })).toBeNull()
   })
 
+  it('picking several pictures adds each to favorites; one that can\'t be used waits with a retry', async () => {
+    const calls = fakeServer({ 'GET /api/stickers': stickers(), 'POST /api/stickers/favorites': fav(cat) })
+    setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
+    const panel = await openPanel()
+    const input = within(panel).getByLabelText('加贴纸', { selector: 'input' }) as HTMLInputElement
+    const gif = new File([new Uint8Array([0x47, 0x49, 0x46])], 'a.gif', { type: 'image/gif' })
+    const text = new File(['hi'], 'a.txt', { type: 'text/plain' })
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    fireEvent.change(input, { target: { files: [gif, text] } })
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/stickers/favorites')).toHaveLength(1))
+    const upload = calls.find((c) => c.path === '/api/stickers/favorites')!
+    expect((upload.body as FormData).get('file')).toBeInstanceOf(File)
+    const retry = await within(panel).findByRole('button', { name: /只能用 JPEG、PNG、WebP 或 GIF 图片/ })
+    expect(retry).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: '不加这张了' }))
+    expect(useStickerUploads.getState().pending).toHaveLength(0)
+  })
+
+  it('organize: choose stickers, then delete them or move them to the front', async () => {
+    const calls = fakeServer({ 'GET /api/stickers': stickers({ favorites: [fav(cat), fav(dog)] }) })
+    setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
+    const panel = await openPanel()
+    fireEvent.click(await within(panel).findByRole('button', { name: '整理' }))
+    expect(within(panel).queryByRole('button', { name: '加贴纸' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: '贴纸' }))
+    expect(within(panel).getByText('已选 1 张')).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: '移到最前' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: '/api/stickers/packs/fav/stickers/order', body: { ids: ['s2', 's1'] } }))
+    fireEvent.click(within(panel).getByRole('button', { name: '贴纸 😺' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/delete'))).toMatchObject({ path: '/api/stickers/packs/fav/stickers/delete', body: { ids: ['s1'] } }))
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('company packs: everyone can hide one; an editor sees drafts, publishes and chooses who can use it', async () => {
+    const draft = companyPack({ id: 'cp2', name: '新表情', published: false, stickers: [] })
+    const calls = fakeServer({
+      'GET /api/stickers': stickers({ company: [companyPack(), draft], canEdit: true }),
+      'GET /api/stickers/audience-options': {
+        people: [{ id: 'u2', displayName: '王芳', avatarUrl: null, departmentId: 'd1' }],
+        departments: [{ id: 'd1', nameZh: '设计部', nameEn: 'Design' }],
+        teams: [{ id: 't1', name: '市场' }],
+      },
+      'PATCH /api/stickers/packs/cp2': draft,
+    })
+    setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
+    const panel = await openPanel()
+    fireEvent.click(await within(panel).findByRole('tab', { name: '公司表情' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '在我的面板里隐藏这个包' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: '/api/stickers/packs/cp1/hidden', body: { hidden: true } }))
+
+    fireEvent.click(within(panel).getByRole('tab', { name: '新表情（草稿）' }))
+    expect(within(panel).getByText('草稿')).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: '发布' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ body: { published: true } }))
+
+    fireEvent.click(within(panel).getByRole('button', { name: '谁能用' }))
+    const dialog = await screen.findByRole('dialog', { name: '谁能用「新表情」' })
+    fireEvent.click(within(dialog).getByLabelText('只给选的人、部门、团队'))
+    fireEvent.click(await within(dialog).findByLabelText('设计部'))
+    fireEvent.click(within(dialog).getByLabelText('市场'))
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').at(-1)).toMatchObject({
+      body: { everyone: false, audience: { userIds: [], departmentIds: ['d1'], teamIds: ['t1'] } },
+    }))
+  })
+
+  it('a picture in a chat can be added to stickers from its menu', async () => {
+    const calls = fakeServer({ 'GET /api/stickers': stickers(), 'POST /api/stickers/s1/saved': fav(cat) })
+    setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '添加到贴纸' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/api/stickers/s1/saved' }))
+  })
+
   it('on a phone one button opens emoji and stickers, switched at the bottom of the panel (like Telegram)', async () => {
     stubViewport(true)
-    fakeServer({ 'GET /api/stickers/packs': { packs: [{ ...pack, added: true }] } })
+    fakeServer({ 'GET /api/stickers': stickers({ favorites: [fav(cat)] }) })
     setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
     expect(screen.queryByRole('button', { name: '贴纸' })).toBeNull()
     const button = screen.getByRole('button', { name: '表情和贴纸' })
@@ -226,8 +296,8 @@ describe('stickers', () => {
     const emoji = screen.getByRole('dialog', { name: '插入表情' })
     fireEvent.click(within(emoji).getByRole('tab', { name: '贴纸' }))
     expect(screen.queryByRole('dialog', { name: '插入表情' })).toBeNull()
-    const stickers = await screen.findByRole('dialog', { name: '贴纸' })
-    expect(within(stickers).getByRole('tab', { name: '贴纸' }).getAttribute('aria-selected')).toBe('true')
+    const panel = await screen.findByRole('dialog', { name: '贴纸' })
+    expect(within(panel).getByRole('tab', { name: '贴纸' }).getAttribute('aria-selected')).toBe('true')
 
     // 按钮再点一下关掉；再开是上次看的贴纸
     fireEvent.pointerDown(button)
@@ -240,19 +310,16 @@ describe('stickers', () => {
 
   it('phone: the panel and the keyboard take turns, like Telegram', async () => {
     stubViewport(true)
-    fakeServer({ 'GET /api/stickers/packs': { packs: [{ ...pack, added: true }] } })
+    fakeServer({ 'GET /api/stickers': stickers() })
     setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
     const box = document.querySelector<HTMLTextAreaElement>('.composer-editor textarea')!
     box.focus()
-    // 开面板：键盘收起（输入框失去焦点），按钮变成「回到键盘」
     fireEvent.click(screen.getByRole('button', { name: '表情和贴纸' }))
     expect(screen.getByRole('dialog', { name: '插入表情' })).toBeTruthy()
     expect(document.activeElement).not.toBe(box)
-    // 点键盘按钮：面板关掉，输入框拿到焦点（键盘弹出来）
     fireEvent.click(screen.getByRole('button', { name: '收起表情，打字' }))
     expect(screen.queryByRole('dialog', { name: '插入表情' })).toBeNull()
     expect(document.activeElement).toBe(box)
-    // 面板开着时直接点输入框也一样
     fireEvent.click(screen.getByRole('button', { name: '表情和贴纸' }))
     act(() => box.focus())
     expect(screen.queryByRole('dialog', { name: '插入表情' })).toBeNull()
@@ -263,11 +330,13 @@ describe('stickers', () => {
     const item = { message: { id: 'm', seq: 1, preview: '😺', deleted: false, attachmentCount: 0, sticker: true } } as never
     expect(activityDetail(item, () => '', t)).toBe('贴纸 😺')
 
-    expect(stickerLayout(1024, 512, false)).toEqual({ width: 512, height: 256, pad: 0, drawWidth: 512, drawHeight: 256 })
-    expect(stickerLayout(100, 100, true)).toEqual({ width: 512, height: 512, pad: 12, drawWidth: 488, drawHeight: 488 })
+    expect(stickerLayout(1024, 512)).toEqual({ width: 512, height: 256 })
+    expect(stickerLayout(100, 100)).toEqual({ width: 512, height: 512 })
     expect(stickerSize({ width: 512, height: 256 })).toEqual({ width: 160, height: 80 })
     expect(stickerSize({ width: 40, height: 40 })).toEqual({ width: 40, height: 40 })
-    expect(swap(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c'])
-    expect(swap(['a', 'b'], 0, -1)).toEqual(['a', 'b'])
+    expect(moveToFront(['a', 'b', 'c'], new Set(['c']))).toEqual(['c', 'a', 'b'])
+    expect(moveTo(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'c', 'a'])
+    expect(moveTo(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b'])
+    expect(moveTo(['a', 'b'], 'a', 'a')).toEqual(['a', 'b'])
   })
 })

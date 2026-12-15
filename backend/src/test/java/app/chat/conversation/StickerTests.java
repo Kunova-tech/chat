@@ -10,6 +10,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +20,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 自创贴纸：建包、传图（重新编码成最长边 512 的透明 PNG）、全公司都能看能加、只有主人能改；
+ * 贴纸（ADR-0032）：每个人一个收藏（新加的在前、只有自己看得到、能收藏别人发的那一张）；
+ * 公司贴纸包（编辑和管理员管，草稿别人看不到，发布了全公司都有，可以各自隐藏）；
  * 贴纸消息：正文为空、不能编辑、能转发、撤回后贴纸没了；贴纸删了旧消息照样显示。
  */
 class StickerTests extends IntegrationTest {
@@ -39,16 +42,32 @@ class StickerTests extends IntegrationTest {
         return out.toByteArray();
     }
 
-    private static JsonNode newPack(ApiClient client, String name) {
-        var res = client.post("/api/stickers/packs", Map.of("name", name));
+    private static JsonNode favorite(ApiClient client) throws Exception {
+        var res = client.upload("/api/stickers/favorites", "s.png", "image/png", png(800, 400));
         assertThat(res.status()).as(res.body()).isEqualTo(201);
         return res.json();
     }
 
-    private static JsonNode addSticker(ApiClient client, String packId) throws Exception {
-        var res = client.upload("/api/stickers/packs/" + packId + "/stickers", "s.png", "image/png", png(800, 400));
-        assertThat(res.status()).as(res.body()).isEqualTo(201);
+    private static JsonNode mine(ApiClient client) {
+        var res = client.get("/api/stickers");
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
         return res.json();
+    }
+
+    private static List<String> ids(JsonNode stickers) {
+        var list = new ArrayList<String>();
+        stickers.forEach(s -> list.add(s.path("id").asString()));
+        return list;
+    }
+
+    /** 我拿到的公司包里 id 是这个的那一个；没有返回 null */
+    private static JsonNode companyPack(ApiClient client, String packId) {
+        for (var p : mine(client).path("company")) {
+            if (p.path("id").asString().equals(packId)) {
+                return p;
+            }
+        }
+        return null;
     }
 
     private static ApiClient.Response sendSticker(ApiClient client, String conversationId, String stickerId) {
@@ -57,24 +76,21 @@ class StickerTests extends IntegrationTest {
     }
 
     @Test
-    void ownerBuildsAPackAndTheImageIsAShrunkTransparentPng() throws Exception {
+    void favoritesTakeAShrunkTransparentPngNewestFirst() throws Exception {
         var ann = employee("Ann");
-        var pack = newPack(ann, "  猫猫  ");
-        assertThat(pack.path("name").asString()).isEqualTo("猫猫");
-        assertThat(pack.path("mine").asBoolean()).isTrue();
-        assertThat(pack.path("added").asBoolean()).isTrue();
-        var packId = pack.path("id").asString();
+        assertThat(mine(ann).path("favorites")).isEmpty();
+        assertThat(mine(ann).path("canEdit").asBoolean()).isFalse();
 
-        var sticker = addSticker(ann, packId);
-        assertThat(sticker.path("width").asInt()).isEqualTo(512);
-        assertThat(sticker.path("height").asInt()).isEqualTo(256);
-        assertThat(sticker.path("url").asString()).matches("/api/stickers/files/[0-9a-f]{20}\\.png");
+        var first = favorite(ann);
+        assertThat(first.path("width").asInt()).isEqualTo(512);
+        assertThat(first.path("height").asInt()).isEqualTo(256);
+        assertThat(first.path("url").asString()).matches("/api/stickers/files/[0-9a-f]{20}\\.png");
+        var second = favorite(ann);
+        assertThat(second.path("packId").asString()).isEqualTo(first.path("packId").asString());
+        assertThat(ids(mine(ann).path("favorites")))
+            .containsExactly(second.path("id").asString(), first.path("id").asString());
 
-        var emoji = ann.patch("/api/stickers/" + sticker.path("id").asString(), Map.of("emoji", "😺"));
-        assertThat(emoji.status()).as(emoji.body()).isEqualTo(200);
-        assertThat(emoji.json().path("emoji").asString()).isEqualTo("😺");
-
-        var file = employee("Ben").download(sticker.path("url").asString());
+        var file = employee("Ben").download(first.path("url").asString());
         assertThat(file.statusCode()).isEqualTo(200);
         assertThat(file.headers().firstValue("Content-Type")).hasValue("image/png");
         assertThat(file.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
@@ -83,11 +99,6 @@ class StickerTests extends IntegrationTest {
         assertThat(image.getWidth()).isEqualTo(512);
         assertThat(image.getColorModel().hasAlpha()).isTrue();
         assertThat(image.getRGB(500, 100) >>> 24).as("右半边还是透明的").isZero();
-
-        var mine = ann.get("/api/stickers/packs").json().path("packs");
-        assertThat(mine).hasSize(1);
-        assertThat(mine.get(0).path("stickers")).hasSize(1);
-        assertThat(mine.get(0).path("stickers").get(0).path("emoji").asString()).isEqualTo("😺");
     }
 
     /** 两帧 1×1 的 GIF 动图：开头一段注释（元数据），循环设置，结尾后面还拼了别的字节 */
@@ -114,8 +125,7 @@ class StickerTests extends IntegrationTest {
     @Test
     void animatedGifStaysAGifWithoutItsComments() throws Exception {
         var ann = employee("Ann");
-        var packId = newPack(ann, "动图").path("id").asString();
-        var res = ann.upload("/api/stickers/packs/" + packId + "/stickers", "a.gif", "image/gif", animatedGif());
+        var res = ann.upload("/api/stickers/favorites", "a.gif", "image/gif", animatedGif());
         assertThat(res.status()).as(res.body()).isEqualTo(201);
         var sticker = res.json();
         assertThat(sticker.path("url").asString()).matches("/api/stickers/files/[0-9a-f]{20}\\.gif");
@@ -134,110 +144,269 @@ class StickerTests extends IntegrationTest {
     }
 
     @Test
-    void rejectsWhatIsNotAPicture() throws Exception {
+    void rejectsWhatIsNotAPicture() {
         var ann = employee("Ann");
-        var packId = newPack(ann, "坏图").path("id").asString();
-        var text = ann.upload("/api/stickers/packs/" + packId + "/stickers", "a.png", "image/png",
+        var text = ann.upload("/api/stickers/favorites", "a.png", "image/png",
             "<html>not a picture</html>".getBytes(StandardCharsets.UTF_8));
         assertThat(text.status()).isEqualTo(400);
         assertThat(text.code()).isEqualTo("invalid_image");
-        assertThat(ann.get("/api/stickers/packs/" + packId).json().path("stickers")).isEmpty();
-
-        var blank = ann.post("/api/stickers/packs", Map.of("name", "   "));
-        assertThat(blank.status()).isEqualTo(400);
+        assertThat(mine(ann).path("favorites")).isEmpty();
     }
 
     @Test
-    void othersCannotSeeOrChangeSomeoneElsesPack() throws Exception {
+    void favoritesReorderAndDeleteSeveralAtOnce() throws Exception {
+        var ann = employee("Ann");
+        var a = favorite(ann).path("id").asString();
+        var b = favorite(ann).path("id").asString();
+        var c = favorite(ann);
+        var pack = c.path("packId").asString();
+        var cId = c.path("id").asString();
+
+        var order = ann.put("/api/stickers/packs/" + pack + "/stickers/order", Map.of("ids", List.of(a, b, cId)));
+        assertThat(order.status()).as(order.body()).isEqualTo(204);
+        assertThat(ids(mine(ann).path("favorites"))).containsExactly(a, b, cId);
+        assertThat(ann.put("/api/stickers/packs/" + pack + "/stickers/order", Map.of("ids", List.of(a))).code())
+            .isEqualTo("invalid_order");
+
+        // 有一张不是这个包的：一张都不删
+        var stray = ann.post("/api/stickers/packs/" + pack + "/stickers/delete",
+            Map.of("ids", List.of(a, UUID.randomUUID().toString())));
+        assertThat(stray.code()).isEqualTo("invalid_stickers");
+        assertThat(mine(ann).path("favorites")).hasSize(3);
+
+        var deleted = ann.post("/api/stickers/packs/" + pack + "/stickers/delete", Map.of("ids", List.of(a, cId)));
+        assertThat(deleted.status()).as(deleted.body()).isEqualTo(204);
+        assertThat(ids(mine(ann).path("favorites"))).containsExactly(b);
+    }
+
+    @Test
+    void favoritesArePrivate() throws Exception {
         var ann = employee("Ann");
         var ben = employee("Ben");
-        var packId = newPack(ann, "Ann 的包").path("id").asString();
-        var sticker = addSticker(ann, packId).path("id").asString();
+        var sticker = favorite(ann);
+        var pack = sticker.path("packId").asString();
+        var id = sticker.path("id").asString();
 
-        var seen = ben.get("/api/stickers/packs/" + packId);
-        assertThat(seen.status()).isEqualTo(404);
-        assertThat(seen.code()).isEqualTo("sticker_pack_not_found");
-        assertThat(ann.get("/api/stickers/packs/" + packId).status()).isEqualTo(200);
-
-        assertThat(ben.patch("/api/stickers/packs/" + packId, Map.of("name", "抢走")).code()).isEqualTo("not_pack_owner");
-        assertThat(ben.delete("/api/stickers/" + sticker).status()).isEqualTo(403);
-        assertThat(ben.upload("/api/stickers/packs/" + packId + "/stickers", "s.png", "image/png", png(10, 10))
-            .status()).isEqualTo(403);
-        assertThat(ben.delete("/api/stickers/packs/" + packId).status()).isEqualTo(403);
-        // 以前的「加整个包」没有了
-        assertThat(ben.put("/api/stickers/packs/" + packId + "/added", Map.of()).status()).isIn(404, 405);
-        assertThat(ben.get("/api/stickers/packs").json().path("packs")).isEmpty();
+        assertThat(mine(ben).path("favorites")).isEmpty();
+        assertThat(ben.put("/api/stickers/packs/" + pack + "/stickers/order", Map.of("ids", List.of(id))).code())
+            .isEqualTo("sticker_pack_not_found");
+        assertThat(ben.post("/api/stickers/packs/" + pack + "/stickers/delete", Map.of("ids", List.of(id))).status())
+            .isEqualTo(404);
+        // 收藏不是公司包：改名、删包、往里传图、隐藏都没有
+        assertThat(ann.patch("/api/stickers/packs/" + pack, Map.of("name", "x")).status()).isEqualTo(404);
+        assertThat(ann.delete("/api/stickers/packs/" + pack).status()).isEqualTo(404);
+        assertThat(ann.upload("/api/stickers/packs/" + pack + "/stickers", "s.png", "image/png", png(10, 10))
+            .status()).isEqualTo(404);
+        assertThat(ann.put("/api/stickers/packs/" + pack + "/hidden", Map.of("hidden", true)).status()).isEqualTo(404);
     }
 
     @Test
     void savingSomeoneElsesStickerCopiesJustThatOne() throws Exception {
         var ann = employee("Ann");
         var ben = employee("Ben");
-        var annPack = newPack(ann, "Ann 的包").path("id").asString();
-        var first = addSticker(ann, annPack);
-        addSticker(ann, annPack);
+        var first = favorite(ann);
+        favorite(ann);
         var firstId = first.path("id").asString();
-        assertThat(ann.patch("/api/stickers/" + firstId, Map.of("emoji", "😺")).status()).isEqualTo(200);
 
-        // 还没有包：给个名字新建一个，只复制这一张
-        var saved = ben.post("/api/stickers/" + firstId + "/saved", Map.of("packName", "我的贴纸"));
+        var saved = ben.post("/api/stickers/" + firstId + "/saved", Map.of());
         assertThat(saved.status()).as(saved.body()).isEqualTo(200);
         var copy = saved.json();
         assertThat(copy.path("id").asString()).isNotEqualTo(firstId);
-        assertThat(copy.path("packId").asString()).isNotEqualTo(annPack);
+        assertThat(copy.path("packId").asString()).isNotEqualTo(first.path("packId").asString());
         assertThat(copy.path("url").asString()).isEqualTo(first.path("url").asString());
-        assertThat(copy.path("emoji").asString()).isEqualTo("😺");
-        var benPacks = ben.get("/api/stickers/packs").json().path("packs");
-        assertThat(benPacks).hasSize(1);
-        assertThat(benPacks.get(0).path("mine").asBoolean()).isTrue();
-        assertThat(benPacks.get(0).path("name").asString()).isEqualTo("我的贴纸");
-        assertThat(benPacks.get(0).path("stickers")).hasSize(1);
-        var benPack = benPacks.get(0).path("id").asString();
+        assertThat(ids(mine(ben).path("favorites"))).containsExactly(copy.path("id").asString());
 
         // 再收藏同一张：不再复制，返回原来那份
-        var again = ben.post("/api/stickers/" + firstId + "/saved", Map.of("packId", benPack));
-        assertThat(again.status()).isEqualTo(200);
+        var again = ben.post("/api/stickers/" + firstId + "/saved", Map.of());
         assertThat(again.json().path("id").asString()).isEqualTo(copy.path("id").asString());
-        assertThat(ben.get("/api/stickers/packs/" + benPack).json().path("stickers")).hasSize(1);
+        assertThat(mine(ben).path("favorites")).hasSize(1);
 
         // 原来那张删了，我收藏的还在
-        assertThat(ann.delete("/api/stickers/" + firstId).status()).isEqualTo(204);
-        assertThat(ben.get("/api/stickers/packs/" + benPack).json().path("stickers")).hasSize(1);
+        var annPack = first.path("packId").asString();
+        assertThat(ann.post("/api/stickers/packs/" + annPack + "/stickers/delete", Map.of("ids", List.of(firstId)))
+            .status()).isEqualTo(204);
+        assertThat(mine(ben).path("favorites")).hasSize(1);
+        assertThat(ben.post("/api/stickers/" + firstId + "/saved", Map.of()).code()).isEqualTo("sticker_not_found");
 
-        // 不能收藏进别人的包；没有这张贴纸 404；不给包也不给名字 400
-        var second = addSticker(ann, annPack).path("id").asString();
-        assertThat(ben.post("/api/stickers/" + second + "/saved", Map.of("packId", annPack)).code())
-            .isEqualTo("not_pack_owner");
-        assertThat(ben.post("/api/stickers/" + UUID.randomUUID() + "/saved", Map.of("packId", benPack)).code())
-            .isEqualTo("sticker_not_found");
-        assertThat(ben.post("/api/stickers/" + second + "/saved", Map.of()).status()).isEqualTo(400);
-
-        // 收藏进已有的包：包变了，推 stickers.changed 给自己
+        // 收藏了推 stickers.changed 给自己
+        var second = favorite(ann).path("id").asString();
         try (var benSocket = StompTestClient.connect(port, ben)) {
-            var into = ben.post("/api/stickers/" + second + "/saved", Map.of("packId", benPack));
+            var into = ben.post("/api/stickers/" + second + "/saved", Map.of());
             assertThat(into.status()).as(into.body()).isEqualTo(200);
             assertThat(benSocket.withinOneSecond("stickers.changed")).isNotNull();
         }
-        assertThat(ben.get("/api/stickers/packs/" + benPack).json().path("stickers")).hasSize(2);
+        assertThat(mine(ben).path("favorites").get(0).path("url").asString())
+            .as("新收藏的在最前面").isEqualTo(ann.get("/api/stickers").json().path("favorites").get(0).path("url").asString());
     }
 
     @Test
-    void reordersStickersAndPacks() throws Exception {
+    void editorsRunCompanyPacksAndEveryoneElseUsesThem() throws Exception {
+        var admin = companyAdmin();
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var benId = idOf(ben);
+        assertThat(mine(admin).path("canEdit").asBoolean()).as("管理员自己就能管").isTrue();
+
+        // 普通员工不能建公司包，也不能设编辑
+        assertThat(ben.post("/api/stickers/packs", Map.of("name", "Kunzz")).code()).isEqualTo("not_sticker_editor");
+        assertThat(ben.put("/api/stickers/editors/" + benId, Map.of()).status()).isEqualTo(403);
+        assertThat(ben.get("/api/stickers/editors").status()).isEqualTo(403);
+
+        // 管理员把 Ben 设成贴纸编辑（他收到 stickers.changed，重新拉就能编辑了）
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            assertThat(admin.put("/api/stickers/editors/" + benId, Map.of()).status()).isEqualTo(204);
+            assertThat(benSocket.withinOneSecond("stickers.changed")).isNotNull();
+        }
+        assertThat(admin.get("/api/stickers/editors").json().path("userIds").toString()).contains(benId);
+        assertThat(mine(ben).path("canEdit").asBoolean()).isTrue();
+        assertThat(admin.put("/api/stickers/editors/" + UUID.randomUUID(), Map.of()).code()).isEqualTo("user_not_found");
+
+        // Ben 建一个包：是草稿，Cat 看不到、碰不到
+        var created = ben.post("/api/stickers/packs", Map.of("name", "  Kunzz 表情  "));
+        assertThat(created.status()).as(created.body()).isEqualTo(201);
+        assertThat(created.json().path("name").asString()).isEqualTo("Kunzz 表情");
+        assertThat(created.json().path("published").asBoolean()).isFalse();
+        var pack = created.json().path("id").asString();
+        var up = ben.upload("/api/stickers/packs/" + pack + "/stickers", "s.png", "image/png", png(400, 400));
+        assertThat(up.status()).as(up.body()).isEqualTo(201);
+        var gif = ben.upload("/api/stickers/packs/" + pack + "/stickers", "a.gif", "image/gif", animatedGif());
+        var stickerId = up.json().path("id").asString();
+        assertThat(ids(companyPack(ben, pack).path("stickers")))
+            .as("公司包新加的在后面").containsExactly(stickerId, gif.json().path("id").asString());
+        assertThat(companyPack(cat, pack)).isNull();
+        assertThat(cat.patch("/api/stickers/packs/" + pack, Map.of("name", "x")).status()).isEqualTo(404);
+        assertThat(cat.post("/api/stickers/" + stickerId + "/saved", Map.of()).status()).isEqualTo(404);
+        var chat = openChat(cat, ben);
+        assertThat(sendSticker(cat, chat, stickerId).code()).isEqualTo("invalid_sticker");
+
+        // 发布：全公司都有了（推 stickers.changed），Cat 能用、能收藏，改不了
+        try (var catSocket = StompTestClient.connect(port, cat)) {
+            var published = ben.patch("/api/stickers/packs/" + pack, Map.of("published", true));
+            assertThat(published.status()).as(published.body()).isEqualTo(200);
+            assertThat(published.json().path("published").asBoolean()).isTrue();
+            assertThat(catSocket.withinOneSecond("stickers.changed")).isNotNull();
+        }
+        var seen = companyPack(cat, pack);
+        assertThat(seen).isNotNull();
+        assertThat(seen.path("hidden").asBoolean()).isFalse();
+        assertThat(seen.path("stickers")).hasSize(2);
+        assertThat(sendSticker(cat, chat, stickerId).status()).isEqualTo(201);
+        assertThat(cat.post("/api/stickers/" + stickerId + "/saved", Map.of()).status()).isEqualTo(200);
+        assertThat(cat.patch("/api/stickers/packs/" + pack, Map.of("name", "x")).code()).isEqualTo("not_sticker_editor");
+        assertThat(cat.upload("/api/stickers/packs/" + pack + "/stickers", "s.png", "image/png", png(10, 10)).code())
+            .isEqualTo("not_sticker_editor");
+        assertThat(cat.post("/api/stickers/packs/" + pack + "/stickers/delete", Map.of("ids", List.of(stickerId)))
+            .status()).isEqualTo(403);
+        assertThat(cat.delete("/api/stickers/packs/" + pack).status()).isEqualTo(403);
+
+        // Cat 隐藏它，只影响自己
+        assertThat(cat.put("/api/stickers/packs/" + pack + "/hidden", Map.of("hidden", true)).status()).isEqualTo(204);
+        assertThat(companyPack(cat, pack).path("hidden").asBoolean()).isTrue();
+        assertThat(companyPack(ben, pack).path("hidden").asBoolean()).isFalse();
+        assertThat(cat.put("/api/stickers/packs/" + pack + "/hidden", Map.of("hidden", false)).status()).isEqualTo(204);
+        assertThat(companyPack(cat, pack).path("hidden").asBoolean()).isFalse();
+
+        // 编辑排公司包的顺序：要列出公司全部的包
+        var all = ids(mine(ben).path("company"));
+        var reversed = new ArrayList<>(all);
+        Collections.reverse(reversed);
+        assertThat(ben.put("/api/stickers/packs/order", Map.of("ids", reversed)).status()).isEqualTo(204);
+        assertThat(ids(mine(ben).path("company"))).containsExactlyElementsOf(reversed);
+        assertThat(ben.put("/api/stickers/packs/order", Map.of("ids", List.of(pack, UUID.randomUUID().toString())))
+            .code()).isEqualTo("invalid_order");
+        assertThat(cat.put("/api/stickers/packs/order", Map.of("ids", reversed)).code()).isEqualTo("not_sticker_editor");
+
+        // 取消编辑：Ben 改不了了；管理员删包，大家的面板里都没了，Cat 收藏的那份还在
+        assertThat(admin.delete("/api/stickers/editors/" + benId).status()).isEqualTo(204);
+        assertThat(ben.patch("/api/stickers/packs/" + pack, Map.of("name", "y")).code()).isEqualTo("not_sticker_editor");
+        assertThat(admin.delete("/api/stickers/packs/" + pack).status()).isEqualTo(204);
+        assertThat(companyPack(cat, pack)).isNull();
+        assertThat(mine(cat).path("favorites")).hasSize(1);
+    }
+
+    @Test
+    void aPackCanBeJustForChosenPeopleDepartmentsAndTeams() throws Exception {
+        var admin = companyAdmin();
         var ann = employee("Ann");
-        var first = newPack(ann, "一").path("id").asString();
-        var second = newPack(ann, "二").path("id").asString();
-        var a = addSticker(ann, first).path("id").asString();
-        var b = addSticker(ann, first).path("id").asString();
+        var ben = employee("Ben");
+        var cat = employee("Cat");
+        var dan = employee("Dan");
+        var eve = employee("Eve");
+        // Ben 在一个部门里，Cat 在一个团队里
+        var tag = UUID.randomUUID().toString().substring(0, 8);
+        var dept = admin.post("/api/admin/departments", Map.of("nameZh", "贴纸部" + tag, "nameEn", "")).json().path("id").asString();
+        assertThat(admin.put("/api/admin/employees/" + idOf(ben) + "/profile", Map.of("department", "贴纸部" + tag)).status())
+            .isEqualTo(200);
+        var team = createTeam("贴纸团队", null, cat);
 
-        var reordered = ann.put("/api/stickers/packs/" + first + "/stickers/order", Map.of("ids", List.of(b, a)));
-        assertThat(reordered.status()).as(reordered.body()).isEqualTo(200);
-        assertThat(reordered.json().path("stickers").get(0).path("id").asString()).isEqualTo(b);
-        assertThat(ann.put("/api/stickers/packs/" + first + "/stickers/order", Map.of("ids", List.of(a))).code())
-            .isEqualTo("invalid_order");
+        var pack = admin.post("/api/stickers/packs", Map.of("name", "只给几个人")).json().path("id").asString();
+        var sticker = admin.upload("/api/stickers/packs/" + pack + "/stickers", "s.png", "image/png", png(40, 40))
+            .json().path("id").asString();
 
-        assertThat(ann.put("/api/stickers/packs/order", Map.of("ids", List.of(second, first))).status()).isEqualTo(204);
-        var packs = ann.get("/api/stickers/packs").json().path("packs");
-        assertThat(packs.get(0).path("id").asString()).isEqualTo(second);
+        // 名单里有这个部门、这个团队、这几个人
+        var options = admin.get("/api/stickers/audience-options");
+        assertThat(options.status()).as(options.body()).isEqualTo(200);
+        assertThat(options.json().path("departments").toString()).contains(dept);
+        assertThat(options.json().path("teams").toString()).contains(team);
+        assertThat(options.json().path("people").toString()).contains(idOf(ann));
+        assertThat(ann.get("/api/stickers/audience-options").code()).isEqualTo("not_sticker_editor");
+
+        // 选给 Ann、Ben 的部门、Cat 的团队；别的公司的、乱填的 id 不行
+        var bad = admin.patch("/api/stickers/packs/" + pack, Map.of("everyone", false,
+            "audience", Map.of("userIds", List.of(UUID.randomUUID().toString()))));
+        assertThat(bad.code()).isEqualTo("invalid_audience");
+        var set = admin.patch("/api/stickers/packs/" + pack, Map.of("published", true, "everyone", false,
+            "audience", Map.of("userIds", List.of(idOf(ann)), "departmentIds", List.of(dept), "teamIds", List.of(team))));
+        assertThat(set.status()).as(set.body()).isEqualTo(200);
+        assertThat(set.json().path("everyone").asBoolean()).isFalse();
+        assertThat(set.json().path("audience").path("teamIds").toString()).contains(team);
+
+        for (var chosen : List.of(ann, ben, cat)) {
+            var seen = companyPack(chosen, pack);
+            assertThat(seen).as("选上的人面板里有").isNotNull();
+            assertThat(seen.path("audience").isNull()).as("普通人看不到选给了谁").isTrue();
+        }
+        // 没选上的：面板里没有，不能直接发、不能隐藏；看到别人发的能收藏那一张
+        assertThat(companyPack(dan, pack)).isNull();
+        var chat = openChat(dan, ann);
+        assertThat(sendSticker(dan, chat, sticker).code()).isEqualTo("invalid_sticker");
+        assertThat(dan.put("/api/stickers/packs/" + pack + "/hidden", Map.of("hidden", true)).status()).isEqualTo(404);
+        assertThat(sendSticker(ann, chat, sticker).status()).isEqualTo(201);
+        var saved = dan.post("/api/stickers/" + sticker + "/saved", Map.of());
+        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        assertThat(sendSticker(dan, chat, saved.json().path("id").asString()).status()).isEqualTo(201);
+
+        // 后来进了这个部门、团队的人自动能用；改回全公司大家都有
+        assertThat(admin.put("/api/admin/employees/" + idOf(eve) + "/profile", Map.of("department", "贴纸部" + tag)).status())
+            .isEqualTo(200);
+        assertThat(companyPack(eve, pack)).isNotNull();
+        assertThat(admin.patch("/api/stickers/packs/" + pack, Map.of("everyone", true)).status()).isEqualTo(200);
+        assertThat(companyPack(dan, pack)).isNotNull();
+    }
+
+    @Test
+    void anotherCompanysPacksStayOut() {
+        var b = "b" + UUID.randomUUID().toString().substring(0, 8);
+        var admin = companyAdmin();
+        var pack = admin.post("/api/stickers/packs", Map.of("name", "只给 kunzz")).json().path("id").asString();
+        assertThat(admin.patch("/api/stickers/packs/" + pack, Map.of("published", true)).status()).isEqualTo(200);
+
+        var stranger = otherCompanyAdmin(b);
+        assertThat(companyPack(stranger, pack)).isNull();
+        assertThat(mine(stranger).path("canEdit").asBoolean()).isTrue();
+        assertThat(stranger.patch("/api/stickers/packs/" + pack, Map.of("name", "x")).status()).isEqualTo(404);
+        assertThat(stranger.put("/api/stickers/packs/" + pack + "/hidden", Map.of("hidden", true)).status())
+            .isEqualTo(404);
+        assertThat(stranger.put("/api/stickers/editors/" + idOf(employee("Ben")), Map.of()).code())
+            .isEqualTo("user_not_found");
+    }
+
+    /** 另一家公司（code 是 b）的管理员 */
+    private ApiClient otherCompanyAdmin(String code) {
+        var email = uniqueEmail("b-admin");
+        var id = accounts.elsewhere(code, email, "B Admin");
+        accounts.makeSuperadmin(id);
+        return signedIn(email);
     }
 
     @Test
@@ -245,8 +414,7 @@ class StickerTests extends IntegrationTest {
         var ann = employee("Ann");
         var ben = employee("Ben");
         var chat = openChat(ann, ben);
-        var packId = newPack(ann, "表情").path("id").asString();
-        var sticker = addSticker(ann, packId);
+        var sticker = favorite(ann);
         var stickerId = sticker.path("id").asString();
 
         var mixed = ann.post("/api/conversations/" + chat + "/messages", Map.of(
@@ -269,8 +437,13 @@ class StickerTests extends IntegrationTest {
         var edit = ann.patch("/api/messages/" + messageId, Map.of("body", "改成字"));
         assertThat(edit.code()).isEqualTo("sticker_readonly");
 
+        // 同事收藏里的贴纸也能直接发（他发过的大家都看得到）
+        assertThat(sendSticker(ben, chat, stickerId).status()).isEqualTo(201);
+
         // 贴纸删了，已经发出的消息照样显示，再发就不行
-        assertThat(ann.delete("/api/stickers/" + stickerId).status()).isEqualTo(204);
+        var pack = sticker.path("packId").asString();
+        assertThat(ann.post("/api/stickers/packs/" + pack + "/stickers/delete", Map.of("ids", List.of(stickerId)))
+            .status()).isEqualTo(204);
         var listed = ben.get("/api/conversations/" + chat + "/messages").json().path("messages");
         assertThat(listed.get(0).path("sticker").path("url").asString()).isEqualTo(sticker.path("url").asString());
         assertThat(ben.download(sticker.path("url").asString()).statusCode()).isEqualTo(200);
@@ -286,18 +459,5 @@ class StickerTests extends IntegrationTest {
         var recalled = ann.delete("/api/messages/" + messageId);
         assertThat(recalled.status()).as(recalled.body()).isEqualTo(200);
         assertThat(recalled.json().path("sticker").isNull()).isTrue();
-    }
-
-    @Test
-    void anyoneCanSendAnyPacksSticker() throws Exception {
-        var ann = employee("Ann");
-        var ben = employee("Ben");
-        var chat = openChat(ben, ann);
-        var packId = newPack(ann, "公用").path("id").asString();
-        var stickerId = addSticker(ann, packId).path("id").asString();
-
-        var sent = sendSticker(ben, chat, stickerId);
-        assertThat(sent.status()).as(sent.body()).isEqualTo(201);
-        assertThat(sent.json().path("sticker").path("packId").asString()).isEqualTo(packId);
     }
 }

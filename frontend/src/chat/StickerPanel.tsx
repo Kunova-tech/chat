@@ -1,41 +1,92 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMyPacks, type StickerPack } from '../api/stickers'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  deleteStickers,
+  MAX_FAVORITES,
+  MAX_STICKERS,
+  refreshStickers,
+  reorderStickers,
+  setPackHidden,
+  updateCompanyPack,
+  useMyStickers,
+} from '../api/stickers'
 import type { StickerInfo } from '../api/types'
 import { useBackClose } from '../native/backStack'
-import { ClockIcon, PlusIcon, SettingsIcon } from '../ui/icons'
+import { Button } from '../ui/Button'
+import { BuildingIcon, CheckIcon, ClockIcon, EyeOffIcon, PencilIcon, PlusIcon, RepeatIcon, SettingsIcon, StarIcon, TrashIcon, UsersIcon } from '../ui/icons'
 import { useRecentStickers } from './recentStickers'
+import { STICKER_ACCEPT, moveTo, moveToFront } from './stickerImage'
+import { AudienceDialog, CompanyPacksDialog, DeletePackDialog, PackIcon, PackNameDialog } from './StickerPackDialogs'
+import { stickerError } from './stickerText'
+import { useStickerUploads, type PendingSticker } from './stickerUploads'
 
 const RECENT = 'recent'
+const NONE: ReadonlySet<string> = new Set()
+const FAVORITES = 'favorites'
 
 /**
- * 输入框上方的贴纸面板：上面一排是「最近用过」和我面板里的每个包（图标是包里第一张），点一下贴纸就发出去。
- * 最后是「做贴纸」和「管理」。Esc 或点面板外面关掉。
+ * 输入框上方的贴纸面板（ADR-0032）：上面一排是「最近用过」「收藏」和公司贴纸包（图标是包里第一张），点一下贴纸就发出去。
+ * 收藏的第一格是「＋」：一次选很多张图，直接加进去（不裁、不选包）。「整理」在面板里多选删除、移到最前，电脑上还能拖动排序。
+ * 公司包大家都有；贴纸编辑和管理员在包里也有「＋」和「整理」，能新建（先是草稿）、改名、发布、删除。
+ * 不想看的公司包可以隐藏，在齿轮里重新显示。Esc 或点面板外面关掉。
  */
-export function StickerPanel({ onPick, onClose, onMake, onManage, footer }: {
+export function StickerPanel({ onPick, onClose, footer }: {
   onPick: (sticker: StickerInfo) => void
   onClose: () => void
-  onMake: () => void
-  onManage: () => void
   /** 手机上面板最下面的「表情 | 贴纸」切换 */
   footer?: ReactNode
 }) {
   const { t } = useTranslation()
-  const packs = useMyPacks()
+  const client = useQueryClient()
+  const mine = useMyStickers()
   const recent = useRecentStickers((s) => s.list)
+  const forget = useRecentStickers((s) => s.forget)
+  const pending = useStickerUploads((s) => s.pending)
+  const upload = useStickerUploads((s) => s.add)
   const [tab, setTab] = useState<string | null>(null)
+  // 整理、选中、拖动后的本地顺序都记着是哪个标签、哪一份数据的：换标签、数据刷新后自然作废
+  const [editingTab, setEditingTab] = useState<string | null>(null)
+  const [picked, setPicked] = useState<{ tab: string; ids: ReadonlySet<string> }>({ tab: '', ids: NONE })
+  // 拖动排序时先在本地换好顺序，服务器回来前不跳回去
+  const [dragged, setDragged] = useState<{ tab: string; base: unknown; ids: string[] } | null>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'rename' | 'delete' | 'packs' | 'audience' | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
   // 安卓返回键先关面板
   useBackClose(true, onClose, ref)
-  const list = packs.data ?? []
-  // 没选过：有最近用过的就看最近，不然看第一个包；选的包被删了也退回来
-  const current = tab && (tab === RECENT || list.some((p) => p.id === tab)) ? tab : recent.length > 0 ? RECENT : (list[0]?.id ?? RECENT)
-  const pack = list.find((p) => p.id === current)
-  const stickers: StickerInfo[] = current === RECENT ? recent : (pack?.stickers ?? [])
+
+  const data = mine.data
+  const canEdit = data?.canEdit ?? false
+  // 面板里的公司包：发布了没隐藏的；编辑还看得到草稿
+  const packs = (data?.company ?? []).filter((p) => (p.published && !p.hidden) || (canEdit && !p.published))
+  const favorites = data?.favorites ?? []
+  // 没选过：有最近用过的就看最近，不然看收藏；选的包没了也退回来
+  const current = tab === RECENT || tab === FAVORITES || packs.some((p) => p.id === tab) ? (tab as string)
+    : recent.length > 0 ? RECENT : FAVORITES
+  const pack = packs.find((p) => p.id === current)
+  const editing = editingTab === current
+  const setEditing = (on: boolean) => setEditingTab(on ? current : null)
+  const selected = editing && picked.tab === current ? picked.ids : NONE
+  const setSelected = (ids: ReadonlySet<string>) => setPicked({ tab: current, ids })
+  const order = dragged && dragged.tab === current && dragged.base === data ? dragged.ids : null
+  const setOrder = (ids: string[]) => setDragged({ tab: current, base: data, ids })
+  const stickers: StickerInfo[] = current === RECENT ? recent : current === FAVORITES ? favorites : (pack?.stickers ?? [])
+  const editable = current === FAVORITES || (pack !== undefined && canEdit)
+  const packId = current === FAVORITES ? favorites[0]?.packId : pack?.id
+  const full = current === FAVORITES ? favorites.length >= MAX_FAVORITES : stickers.length >= MAX_STICKERS
+  const shown = order ? order.map((id) => stickers.find((s) => s.id === id)).filter((s): s is StickerInfo => !!s) : stickers
+  const waiting = current === FAVORITES
+    ? pending.filter((p) => p.target === 'favorites').reverse()
+    : pending.filter((p) => p.target === pack?.id)
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // 弹窗开着时 Esc 归弹窗
+      if (e.key === 'Escape' && !ref.current?.querySelector('dialog[open]')) {
         e.preventDefault()
         onClose()
       }
@@ -54,61 +105,271 @@ export function StickerPanel({ onPick, onClose, onMake, onManage, footer }: {
     }
   }, [onClose])
 
+  async function run(work: () => Promise<unknown>, done?: string) {
+    setBusy(true)
+    setNote(null)
+    try {
+      await work()
+      if (done) setNote(done)
+      await refreshStickers(client)
+      return true
+    } catch (e) {
+      setNote(stickerError(e, t))
+      await refreshStickers(client)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function pick(files: FileList | null) {
+    if (!files || files.length === 0) return
+    setNote(null)
+    upload(client, current === FAVORITES ? 'favorites' : (pack?.id ?? 'favorites'), [...files])
+  }
+
+  function toggle(id: string) {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelected(next)
+  }
+
+  async function saveOrder(ids: string[]) {
+    if (!packId) return
+    setOrder(ids)
+    await run(() => reorderStickers(packId, ids))
+  }
+
+  async function removeSelected() {
+    if (!packId || selected.size === 0) return
+    const ids = [...selected]
+    if (await run(() => deleteStickers(packId, ids), t('stickers.deleted', { count: ids.length }))) {
+      forget(ids)
+      setSelected(new Set())
+      setEditing(false)
+    }
+  }
+
+  const title = current === RECENT ? t('stickers.recent') : current === FAVORITES ? t('stickers.favorites') : (pack?.name ?? '')
   return (
     <div className="sticker-panel" ref={ref} role="dialog" aria-label={t('stickers.panel')}>
       <div className="sticker-tabs" role="tablist" aria-label={t('stickers.panel')}>
         <Tab selected={current === RECENT} label={t('stickers.recent')} onSelect={() => setTab(RECENT)}>
           <ClockIcon />
         </Tab>
-        {list.map((p) => (
-          <Tab key={p.id} selected={current === p.id} label={p.name} onSelect={() => setTab(p.id)}>
+        <Tab selected={current === FAVORITES} label={t('stickers.favorites')} onSelect={() => setTab(FAVORITES)}>
+          <StarIcon />
+        </Tab>
+        {packs.map((p) => (
+          <Tab key={p.id} selected={current === p.id} label={p.published ? p.name : t('stickers.draftName', { name: p.name })}
+            onSelect={() => setTab(p.id)} draft={!p.published}>
             <PackIcon pack={p} />
           </Tab>
         ))}
         <span className="sticker-tabs-gap" />
-        <button type="button" className="sticker-tab" title={t('stickers.create')} aria-label={t('stickers.create')} onClick={onMake}>
-          <PlusIcon />
-        </button>
-        <button type="button" className="sticker-tab" title={t('stickers.manage')} aria-label={t('stickers.manage')} onClick={onManage}>
-          <SettingsIcon />
-        </button>
-      </div>
-      <div className="sticker-grid" role="tabpanel" aria-label={current === RECENT ? t('stickers.recent') : pack?.name}>
-        {stickers.length === 0 ? (
-          <p className="sticker-empty">
-            {packs.isLoading ? t('common.loading') : current === RECENT && list.length === 0 ? t('stickers.empty') : t('stickers.emptyPack')}
-          </p>
-        ) : (
-          stickers.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="sticker-cell"
-              title={s.emoji ?? undefined}
-              aria-label={s.emoji ? t('stickers.stickerWith', { emoji: s.emoji }) : t('stickers.sticker')}
-              onClick={() => onPick(s)}
-            >
-              <img src={s.url} alt="" loading="lazy" draggable={false} />
-            </button>
-          ))
+        {canEdit && (
+          <button type="button" className="sticker-tab" title={t('stickers.newPack')} aria-label={t('stickers.newPack')} onClick={() => setDialog('new')}>
+            <PlusIcon />
+          </button>
+        )}
+        {(canEdit || (data?.company.length ?? 0) > 0) && (
+          <button type="button" className="sticker-tab" title={t('stickers.companyPacks')} aria-label={t('stickers.companyPacks')}
+            onClick={() => setDialog('packs')}>
+            <SettingsIcon />
+          </button>
         )}
       </div>
+      <div className="sticker-head">
+        <span className="sticker-head-title">
+          {pack && <BuildingIcon width={14} height={14} aria-hidden="true" />}
+          <span className="sticker-head-name">{title}</span>
+          {pack && !pack.published && <span className="sticker-draft">{t('stickers.draft')}</span>}
+          {pack && canEdit && !pack.everyone && <span className="sticker-draft">{t('stickers.someOnly')}</span>}
+          {current !== RECENT && <span className="sticker-head-count">{t('stickers.count', { count: stickers.length })}</span>}
+        </span>
+        {pack && canEdit && !editing && (
+          <>
+            {!pack.published && (
+              <Button size="small" busy={busy} onClick={() => void run(() => updateCompanyPack(pack.id, { published: true }), t('stickers.publishedNote'))}>
+                {t('stickers.publish')}
+              </Button>
+            )}
+            <HeadIcon label={t('stickers.audience')} onClick={() => setDialog('audience')}><UsersIcon /></HeadIcon>
+            <HeadIcon label={t('stickers.rename')} onClick={() => setDialog('rename')}><PencilIcon /></HeadIcon>
+            <HeadIcon label={t('stickers.deletePack')} onClick={() => setDialog('delete')}><TrashIcon /></HeadIcon>
+          </>
+        )}
+        {pack && pack.published && !editing && (
+          <HeadIcon label={t('stickers.hidePack')}
+            onClick={() => void run(() => setPackHidden(pack.id, true), t('stickers.hiddenNote', { name: pack.name }))}>
+            <EyeOffIcon />
+          </HeadIcon>
+        )}
+        {editable && stickers.length > 0 && (
+          <Button size="small" variant={editing ? 'primary' : 'quiet'} onClick={() => {
+            setEditing(!editing)
+            setSelected(new Set())
+          }}>
+            {editing ? t('stickers.done') : t('stickers.organize')}
+          </Button>
+        )}
+      </div>
+      <div className={`sticker-grid${editing ? ' is-editing' : ''}`} role="tabpanel" aria-label={title}>
+        {editable && !editing && (
+          <button type="button" className="sticker-cell sticker-add" disabled={full}
+            title={full ? t(current === FAVORITES ? 'stickers.favoritesFull' : 'stickers.packFull') : t('stickers.add')}
+            aria-label={t('stickers.add')} onClick={() => picker.current?.click()}>
+            <PlusIcon />
+          </button>
+        )}
+        {current === FAVORITES && waiting.map((p) => <PendingCell key={p.key} item={p} />)}
+        {shown.length === 0 && waiting.length === 0 ? (
+          <p className="sticker-empty">
+            {mine.isLoading ? t('common.loading')
+              : current === RECENT ? t('stickers.emptyRecent')
+                : current === FAVORITES ? t('stickers.emptyFavorites') : t('stickers.emptyPack')}
+          </p>
+        ) : (
+          shown.map((s) => {
+            const label = s.emoji ? t('stickers.stickerWith', { emoji: s.emoji }) : t('stickers.sticker')
+            const chosen = selected.has(s.id)
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className={`sticker-cell${chosen ? ' is-selected' : ''}${dragging === s.id ? ' is-dragging' : ''}`}
+                title={s.emoji ?? undefined}
+                aria-label={label}
+                aria-pressed={editing ? chosen : undefined}
+                draggable={editing}
+                onDragStart={(e) => {
+                  setDragging(s.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                onDragOver={(e) => {
+                  if (!dragging || dragging === s.id) return
+                  e.preventDefault()
+                  setOrder(moveTo(shown.map((x) => x.id), dragging, s.id))
+                }}
+                onDrop={(e) => e.preventDefault()}
+                onDragEnd={() => {
+                  setDragging(null)
+                  if (order && order.join() !== stickers.map((x) => x.id).join()) void saveOrder(order)
+                }}
+                onClick={() => (editing ? toggle(s.id) : onPick(s))}
+              >
+                <img src={s.url} alt="" loading="lazy" draggable={false} />
+                {editing && (
+                  <span className="sticker-check" aria-hidden="true">
+                    {chosen && <CheckIcon width={12} height={12} />}
+                  </span>
+                )}
+              </button>
+            )
+          })
+        )}
+        {current !== FAVORITES && waiting.map((p) => <PendingCell key={p.key} item={p} />)}
+      </div>
+      {editing && (
+        <div className="sticker-bar">
+          <span className="sticker-bar-count">{t('stickers.selected', { count: selected.size })}</span>
+          <Button size="small" variant="quiet" disabled={selected.size === 0 || busy}
+            onClick={() => void saveOrder(moveToFront(shown.map((s) => s.id), selected)).then(() => setSelected(new Set()))}>
+            {t('stickers.toFront')}
+          </Button>
+          <Button size="small" variant="danger" busy={busy} disabled={selected.size === 0} onClick={() => void removeSelected()}>
+            {t('stickers.delete')}
+          </Button>
+        </div>
+      )}
+      {note && (
+        <p className="sticker-note" role="status">
+          {note}
+        </p>
+      )}
+      <input
+        ref={picker}
+        type="file"
+        accept={STICKER_ACCEPT.join(',')}
+        multiple
+        hidden
+        aria-label={t('stickers.add')}
+        onChange={(e) => {
+          pick(e.target.files)
+          e.target.value = ''
+        }}
+      />
       {footer}
+      {(dialog === 'new' || dialog === 'rename') && <PackNameDialog
+        open
+        pack={dialog === 'rename' ? pack : undefined}
+        onClose={() => setDialog(null)}
+        onDone={(created) => {
+          setDialog(null)
+          if (created) setTab(created)
+        }}
+      />}
+      <DeletePackDialog open={dialog === 'delete'} pack={pack} onClose={() => setDialog(null)}
+        onDeleted={(ids) => {
+          forget(ids)
+          setDialog(null)
+          setTab(FAVORITES)
+        }} />
+      {dialog === 'audience' && pack && <AudienceDialog open pack={pack} onClose={() => setDialog(null)} />}
+      <CompanyPacksDialog open={dialog === 'packs'} packs={data?.company ?? []} canEdit={canEdit} onClose={() => setDialog(null)} />
     </div>
   )
 }
 
-function Tab({ selected, label, onSelect, children }: {
+/** 还在传、或者没传上的一张：本地预览加转圈；失败了点一下重试，旁边的叉去掉 */
+function PendingCell({ item }: { item: PendingSticker }) {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  const retry = useStickerUploads((s) => s.retry)
+  const dismiss = useStickerUploads((s) => s.dismiss)
+  if (item.status === 'uploading') {
+    return (
+      <span className="sticker-cell is-pending" role="img" aria-label={t('stickers.uploading')}>
+        <img src={item.preview} alt="" draggable={false} />
+        <span className="spinner" aria-hidden="true" />
+      </span>
+    )
+  }
+  const reason = stickerError(item.error, t)
+  return (
+    <span className="sticker-cell is-failed" title={reason}>
+      <img src={item.preview} alt="" draggable={false} />
+      <button type="button" className="sticker-retry" aria-label={t('stickers.retry', { reason })} onClick={() => retry(client, item.key)}>
+        <RepeatIcon width={16} height={16} />
+      </button>
+      <button type="button" className="sticker-dismiss" aria-label={t('stickers.dismiss')} onClick={() => dismiss(item.key)}>
+        ×
+      </button>
+    </span>
+  )
+}
+
+function HeadIcon({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className="icon-button icon-button-small" aria-label={label} title={label} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
+
+function Tab({ selected, label, onSelect, draft, children }: {
   selected: boolean
   label: string
   onSelect: () => void
-  children: React.ReactNode
+  draft?: boolean
+  children: ReactNode
 }) {
   return (
     <button
       type="button"
       role="tab"
-      className={`sticker-tab${selected ? ' is-selected' : ''}`}
+      className={`sticker-tab${selected ? ' is-selected' : ''}${draft ? ' is-draft' : ''}`}
       aria-selected={selected}
       title={label}
       aria-label={label}
@@ -119,13 +380,3 @@ function Tab({ selected, label, onSelect, children }: {
   )
 }
 
-/** 包的图标：第一张贴纸；空包是名字的第一个字 */
-export function PackIcon({ pack }: { pack: StickerPack }) {
-  const first = pack.stickers[0]
-  if (first) return <img className="sticker-pack-icon" src={first.url} alt="" draggable={false} />
-  return (
-    <span className="sticker-pack-letter" aria-hidden="true">
-      {[...pack.name][0] ?? '?'}
-    </span>
-  )
-}

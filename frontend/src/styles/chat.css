@@ -4901,127 +4901,244 @@ a.activity-item:hover {
   vertical-align: middle;
 }
 
-/* 做贴纸：棋盘格底，看得出哪里是透明的 */
-.sticker-maker-pick {
+/* 当前标签的一行：名字、张数，右边是整理、发布、改名、删除、隐藏（ADR-0032） */
+.sticker-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 4px 8px 0 12px;
+  flex: none;
+}
+
+.sticker-head-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.sticker-head-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sticker-head-count {
+  color: var(--slate);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.sticker-draft {
+  flex: none;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--violet-soft);
+  color: var(--violet);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* 草稿包的标签：右上角一个小点 */
+.sticker-tab.is-draft {
+  position: relative;
+  opacity: 0.75;
+}
+
+.sticker-tab.is-draft::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--violet);
+}
+
+/* 「＋」格子：虚线框 */
+.sticker-add {
   display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 24px 0 8px;
-  text-align: center;
+  place-items: center;
+  border: 1.5px dashed var(--line-strong);
+  color: var(--slate);
 }
 
-.sticker-maker-body {
+.sticker-add:hover:not(:disabled) {
+  color: var(--violet);
+  border-color: var(--violet);
+}
+
+.sticker-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sticker-add svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* 还在传的、没传上的 */
+.sticker-cell.is-pending,
+.sticker-cell.is-failed {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
+  place-items: center;
+  cursor: default;
 }
 
-.sticker-maker-stage {
+.sticker-cell.is-pending img,
+.sticker-cell.is-failed img {
+  grid-area: 1 / 1;
+  opacity: 0.4;
+}
+
+.sticker-cell.is-pending .spinner {
+  grid-area: 1 / 1;
+}
+
+.sticker-retry {
+  grid-area: 1 / 1;
   display: grid;
-  justify-items: center;
-  gap: 10px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  cursor: pointer;
 }
 
-.sticker-maker-preview {
-  width: 220px;
-  height: 220px;
-  object-fit: contain;
-  border-radius: 12px;
-  background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 20px 20px;
+.sticker-dismiss {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line-strong);
+  color: var(--mist);
+  line-height: 1;
+  cursor: pointer;
 }
 
-.sticker-maker-preview.is-small {
-  width: 96px;
-  height: 96px;
+/* 整理：点选，选中的有紫色框和勾；电脑上能拖 */
+.sticker-grid.is-editing .sticker-cell {
+  position: relative;
+  cursor: pointer;
 }
 
-.sticker-maker-options {
+.sticker-grid.is-editing .sticker-cell:hover img {
+  transform: none;
+}
+
+.sticker-cell.is-selected {
+  box-shadow: inset 0 0 0 2px var(--violet);
+  background: var(--violet-soft);
+}
+
+.sticker-cell.is-dragging {
+  opacity: 0.35;
+}
+
+.sticker-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: grid;
-  gap: 12px;
-  justify-items: stretch;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--deep);
+  color: #fff;
 }
 
-.sticker-maker-options > .btn {
-  justify-self: start;
+.sticker-cell.is-selected .sticker-check {
+  border-color: var(--violet);
+  background: var(--violet);
 }
 
-@media (max-width: 640px) {
-  .sticker-maker-body {
-    grid-template-columns: 1fr;
-  }
+.sticker-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  flex: none;
 }
 
-/* 点开聊天里的贴纸：大图和整个包 */
-.sticker-pack-hero {
+.sticker-bar-count {
+  flex: 1;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.sticker-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--slate);
+  font-size: var(--text-sm);
+  flex: none;
+}
+
+/* 点了聊天里的贴纸 */
+.sticker-save-hero {
   display: grid;
   place-items: center;
   padding: 8px 0 12px;
 }
 
-.sticker-pack-hero img {
+.sticker-save-hero img {
   width: min(220px, 60vw);
   height: min(220px, 60vw);
   object-fit: contain;
 }
 
-.sticker-pack-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+.sticker-save-pack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 6px;
-  max-height: 200px;
-  margin: 10px 0 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
+  margin: 0 0 8px;
+  color: var(--slate);
+  font-size: var(--text-sm);
 }
 
-.sticker-pack-strip img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: contain;
-}
-
-/* 管理我的贴纸 */
-.sticker-manager-list,
-.sticker-manager-stickers {
-  margin: 0;
+/* 齿轮：公司贴纸包列表 */
+.sticker-pack-list {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.sticker-manager-pack + .sticker-manager-pack {
+.sticker-pack-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+
+.sticker-pack-row + .sticker-pack-row {
   border-top: 1px solid var(--line);
 }
 
-.sticker-manager-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-}
-
-.sticker-manager-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-  padding: 4px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sticker-manager-toggle:hover {
-  background: var(--violet-soft);
-}
-
-.sticker-manager-icon {
+.sticker-pack-row-icon {
   display: grid;
   place-items: center;
   width: 36px;
@@ -5029,46 +5146,90 @@ a.activity-item:hover {
   flex: none;
 }
 
-.sticker-manager-text {
+.sticker-pack-row-text {
   display: grid;
   min-width: 0;
+  flex: 1;
 }
 
-.sticker-manager-name {
-  font-weight: 650;
+.sticker-pack-row-name {
+  overflow: hidden;
+  color: var(--mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.sticker-manager-meta {
-  font-size: var(--text-xs);
-  color: var(--slate);
-}
-
-.sticker-manager-actions {
+.sticker-pack-show {
   display: flex;
-  flex: none;
+  margin-left: 6px;
 }
 
-.sticker-manager-stickers {
+/* 「谁能用」：两个选项像两张卡片，下面是可以搜的勾选名单 */
+.sticker-audience-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.sticker-audience-choice {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 8px;
-  padding: 4px 0 12px 30px;
+  margin-bottom: 8px;
 }
 
-.sticker-manager-sticker {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-}
-
-.sticker-manager-sticker img {
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-}
-
-.sticker-manager-sticker-actions {
+.sticker-audience-choice label {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.sticker-audience-choice label:has(input:checked) {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.sticker-audience-choice input,
+.sticker-audience-item input {
+  accent-color: var(--violet);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.sticker-audience-lists {
+  display: grid;
+  gap: 10px;
+  max-height: min(320px, 40vh);
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.sticker-audience-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sticker-audience-group legend {
+  padding: 0 0 4px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.sticker-audience-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sticker-audience-item:hover {
+  background: var(--hover);
 }
 
 /* ---- 语音消息 ---- */

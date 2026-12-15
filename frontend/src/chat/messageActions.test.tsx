@@ -199,7 +199,30 @@ describe('message actions: desktop toolbar and menu', () => {
   it('picture message: has 复制图片 instead of 复制', () => {
     show(picture())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制图片', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制图片', '添加到贴纸', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
+  })
+
+  it('add to stickers: a GIF from the chat goes into my favorites as it is', async () => {
+    const gif = new Blob(['GIF89a'], { type: 'image/gif' })
+    const paths: string[] = []
+    let uploaded: unknown = null
+    document.cookie = 'XSRF-TOKEN=test'
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
+      paths.push(`${init.method ?? 'GET'} ${path}`)
+      if (path === '/api/files/g1') return new Response(gif, { headers: { 'Content-Type': 'image/gif' } })
+      if (path === '/api/stickers/favorites') {
+        uploaded = (init.body as FormData).get('file')
+        return new Response(JSON.stringify({ id: 's1' }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ favorites: [], company: [], canEdit: false }), { headers: { 'Content-Type': 'application/json' } })
+    }))
+    show(picture({ attachments: [{ id: 'g1', fileName: 'a.gif', mimeType: 'image/gif', size: 6, width: 10, height: 10, image: true, thumbnail: true }] }))
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '添加到贴纸' }))
+    await screen.findByText('已添加到贴纸的「收藏」')
+    expect(paths).toContain('POST /api/stickers/favorites')
+    expect((uploaded as File).type).toBe('image/gif')
+    vi.unstubAllGlobals()
   })
 
   it('copy image: writes the first picture to the clipboard as PNG and says 图片已复制', async () => {
