@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StickerInfo } from '../api/types'
 import { stickerSize } from './stickerImage'
-import { StickerPackDialog } from './StickerPackDialog'
+import { StickerSaveDialog } from './StickerSaveDialog'
 import { stickerLabel } from './stickerText'
 
-/** 聊天里的一张贴纸：没有气泡、透明背景。点一下看大图和它所在的包（能添加到自己的贴纸） */
+/** 聊天里的一张贴纸：没有气泡、透明背景。点一下看大图，能把这一张添加到自己的贴纸 */
 export function StickerMessage({ sticker, interactive = true }: { sticker: StickerInfo; interactive?: boolean }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -27,7 +27,7 @@ export function StickerMessage({ sticker, interactive = true }: { sticker: Stick
       >
         {image}
       </button>
-      {open && <StickerPackDialog sticker={sticker} open onClose={() => setOpen(false)} />}
+      {open && <StickerSaveDialog sticker={sticker} open onClose={() => setOpen(false)} />}
     </>
   )
 }

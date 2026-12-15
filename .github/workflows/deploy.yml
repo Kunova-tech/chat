@@ -8,8 +8,10 @@ on:
     branches: [main]
     tags: ["v*.*.*"]
 
-# 整个流程（打镜像 + 部署）按推送顺序排队，同一时间只跑一次；排着队的会被更新的推送替掉。
-# 这样后推的提交一定最后部署，不会被先推、但镜像打得慢的旧提交盖掉。
+# 整个流程（打镜像 + 部署）同一时间只跑一次，别的排队。但排队只管「不同时跑」，不管先后：
+# 在 Actions 里重跑一次旧的（比如 SSH 连不上失败了，有人点了 Re-run），它会排在新的后面、最后部署，把新版本换回旧的
+# （2026-12-15 ebe0ff9 盖掉 68939a3 就是这样）。所以推 main 的部署在服务器上再查一次：服务器上已经是更新的提交
+# （这次的提交是它的祖先）就跳过，什么都不改。打标签的部署不查，重新部署旧标签就是回滚。
 # 只有一台服务器时 PROD_SSH_HOST 先别设：两个都填同一台的话，推 main 会把正式版本盖掉。
 concurrency:
   group: deploy-${{ github.ref_type }}
@@ -64,15 +66,31 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # 标签部署到正式环境，推 main 部署到 staging；对应的主机没设就失败，不会退回去部署到另一台
-          if [ "$GITHUB_REF_TYPE" = tag ]; then HOST="$PROD_HOST"; else HOST="$STAGING_HOST"; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then HOST="$PROD_HOST"; FORWARD_ONLY=0; else HOST="$STAGING_HOST"; FORWARD_ONLY=1; fi
           [ -n "$HOST" ] || { echo "::error::没有设置这次部署的主机（标签用 PROD_SSH_HOST，main 用 STAGING_SSH_HOST）"; exit 1; }
           install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
+          SSH_OPTS=(-i key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+          # VPS 的 22 端口偶尔连不上（2026-12-15 连续几次 Connection timed out，有人手动重跑才出了旧版本盖新版本的事）。
+          # 先空连一下，连不上隔 15、30、45、60 秒再试，最多 5 次；连上了再跑下面的部署脚本，脚本本身只跑一次
+          # （跑到一半断了不重来：换版本跑到一半再从头跑不一定安全，失败了看日志再重跑）。
+          for i in 1 2 3 4 5; do
+            ssh "${SSH_OPTS[@]}" "$USER@$HOST" true && break
+            [ "$i" -lt 5 ] || { echo "::error::连不上服务器，试了 5 次"; exit 1; }
+            echo "::warning::第 $i 次连不上服务器，$((i * 15)) 秒后再试"
+            sleep $((i * 15))
+          done
           # VPS 上的仓库切到这次的提交（compose 文件和镜像是同一个版本），再换镜像。
           # 用哪几个 compose 文件看 deploy/.env 里的 COMPOSE_FILE，所以这里不写 -f
-          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" bash -s <<EOF
+          ssh "${SSH_OPTS[@]}" "$USER@$HOST" bash -s <<EOF
           set -euo pipefail
           cd /opt/chat
           git fetch -q origin "$SHA"
+          # 推 main 的部署只往前走：服务器上已经是比这次更新的提交，说明这是重跑的旧部署，跳过（见文件开头）
+          CURRENT="\$(git rev-parse HEAD)"
+          if [ "$FORWARD_ONLY" = 1 ] && [ "\$CURRENT" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "\$CURRENT"; then
+            echo "::notice::服务器上已经是更新的提交 \$CURRENT，跳过这次 $SHA 的部署（不会把新版本换回旧的）"
+            exit 0
+          fi
           git checkout -q --detach "$SHA"
           cd deploy
           grep -q '^COMPOSE_FILE=' .env || { echo "deploy/.env 里没有 COMPOSE_FILE"; exit 1; }

@@ -5,6 +5,7 @@ import app.chat.conversation.internal.StickerDtos.OrderRequest;
 import app.chat.conversation.internal.StickerDtos.Pack;
 import app.chat.conversation.internal.StickerDtos.PackNameRequest;
 import app.chat.conversation.internal.StickerDtos.PacksResponse;
+import app.chat.conversation.internal.StickerDtos.SaveRequest;
 import app.chat.conversation.internal.StickerDtos.Sticker;
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
@@ -71,17 +72,11 @@ class StickerController {
         stickers.delete(packId, user.id());
     }
 
-    /** 加到我的面板 */
-    @PutMapping("/api/stickers/packs/{packId}/added")
-    Pack add(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID packId) {
-        return stickers.add(packId, user.id());
-    }
-
-    /** 从我的面板拿掉 */
-    @DeleteMapping("/api/stickers/packs/{packId}/added")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void remove(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID packId) {
-        stickers.remove(packId, user.id());
+    /** 收藏别人发的一张贴纸：复制进我的包 */
+    @PostMapping("/api/stickers/{stickerId}/saved")
+    Sticker save(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID stickerId,
+                 @Valid @RequestBody SaveRequest body) {
+        return stickers.save(stickerId, user.id(), body.packId(), body.packName());
     }
 
     @PostMapping(path = "/api/stickers/packs/{packId}/stickers", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

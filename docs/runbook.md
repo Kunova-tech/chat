@@ -351,6 +351,12 @@ V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复
 
 - 合并到 main → GitHub Actions 自动部署 staging。
 - 在 staging 验收后打标签：`git tag v0.2.0 && git push origin v0.2.0` → 自动部署正式环境。
+- 好几次推 main 挨着时，Deploy 一次只跑一个，别的排队。排队不管先后：在 Actions 里重跑一次旧的失败部署（比如 SSH 连不上），
+  它会排在新的后面最后跑。所以推 main 的部署在服务器上先比一下：`/opt/chat` 现在的提交已经比这次新（这次的提交是它的祖先），
+  就打一行「服务器上已经是更新的提交…，跳过」，Deploy 照样是绿的，什么都不改。（2026-12-15 就是重跑的 ebe0ff9 把 68939a3 换回去了，当时要手动修。）
+  打标签的部署不比，重新部署旧标签就是回滚。
+- 服务器的 SSH 偶尔连不上：Deploy 先空连一下，连不上隔 15、30、45、60 秒再试（每次最多等 20 秒），5 次都不行才失败；
+  日志里有「第 N 次连不上服务器」的黄色提示。连上后部署脚本只跑一次，跑到一半断了不会自己重来。
 
 ## 部署怎么做到不停机
 
@@ -377,11 +383,12 @@ V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复
 - 单独一台机器、Caddy 自己占 80/443 时，网页服务不能两个同时跑（端口冲突），脚本会直接换掉它，网页那几秒打不开；后端照样不停机。
 - 手动换版本（回滚、改了 `.env`）也可以在 `deploy/` 里跑 `bash rollout.sh`。只改了数据库、Redis、LiveKit 的配置照旧 `docker compose up -d`。
 - 换完版本，`rollout.sh` 最后跑 `prune-images.sh`：chat-backend、chat-frontend 各留最新 3 个版本（`PRUNE_KEEP` 可改）和正在用的版本，更早的删掉。
-  不删的话每次部署都留下一份（后端一份约 1.25 GB），一天几十次部署就是几十 GB。回滚到更早的版本：重新跑那次提交的部署，或者登录 ghcr 后 `docker compose pull`。
+  不删的话每次部署都留下一份（后端一份约 1.25 GB），一天几十次部署就是几十 GB。回滚到更早的版本：按「回滚」一节手动换（登录 ghcr 后 `docker compose pull`）；标签版本也可以重跑那次部署。
 
 ## 回滚
 
-重新部署上一个版本：在 Actions 里重跑那个版本的 Deploy；或在 VPS 上
+重新部署上一个版本：标签版本在 Actions 里重跑那个标签的 Deploy。推 main 的版本重跑旧的 Deploy 不管用（服务器上已经是更新的提交，会跳过，见「发布」），
+要在 VPS 上手动换；标签版本也可以这样换：
 `cd /opt/chat && git fetch -q origin <提交号或 tag 标签名> && git checkout -q --detach FETCH_HEAD`，把 `deploy/.env` 的 `APP_TAG` 改成对应的
 `main-<提交号>` 或 `vX.Y.Z`，再在 `deploy/` 里 `docker compose pull && bash rollout.sh`（compose 文件和镜像要是同一个版本；不停机，见上一节）。
 只能回到有 `deploy/compose.traefik.yml` 的版本（2026-12-04 这次改动之后的）：更早的版本的部署脚本写死了 `-f compose.prod.yml`，

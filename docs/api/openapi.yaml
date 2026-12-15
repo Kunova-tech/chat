@@ -3914,14 +3914,14 @@ paths:
       - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       tags: [stickers]
-      summary: 任何一个包（点开别人发的贴纸时看它所在的包），谁都能看
+      summary: 我自己的一个包。别人的包看不到（别人发的贴纸只能收藏那一张，见 POST /api/stickers/{stickerId}/saved）
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StickerPack" }
-        "404": { description: sticker_pack_not_found }
+        "404": { description: sticker_pack_not_found（没有这个包，或者不是我的） }
     patch:
       tags: [stickers]
       summary: 改名（只有主人）
@@ -3944,32 +3944,10 @@ paths:
         "404": { description: sticker_pack_not_found }
     delete:
       tags: [stickers]
-      summary: 删包（只有主人）。所有人的面板里都没了；已经发出去的贴纸消息照样显示
+      summary: 删包（只有主人）。已经发出去的贴纸消息照样显示，别人收藏过的那几张也还在
       responses:
         "204": { description: 已删除 }
         "403": { description: not_pack_owner }
-        "404": { description: sticker_pack_not_found }
-
-  /api/stickers/packs/{packId}/added:
-    parameters:
-      - { name: packId, in: path, required: true, schema: { type: string, format: uuid } }
-    put:
-      tags: [stickers]
-      summary: 加到我的面板最后面（已经有了也是 200）
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/StickerPack" }
-        "404": { description: sticker_pack_not_found }
-        "409": { description: too_many_packs（面板里已经有 200 个包） }
-    delete:
-      tags: [stickers]
-      summary: 从我的面板拿掉（本来就没有也是 204）。自己做的包不能拿掉，要删就删包
-      responses:
-        "204": { description: 已拿掉 }
-        "400": { description: own_pack }
         "404": { description: sticker_pack_not_found }
 
   /api/stickers/packs/{packId}/stickers:
@@ -4060,6 +4038,36 @@ paths:
         "204": { description: 已删除 }
         "403": { description: not_pack_owner }
         "404": { description: sticker_not_found }
+
+  /api/stickers/{stickerId}/saved:
+    parameters:
+      - { name: stickerId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [stickers]
+      summary: 收藏别人发的一张贴纸（像微信、WhatsApp）：复制一份进我自己的包
+      description: |
+        复制这一张（图片文件共用，表情、宽高一样）进 packId（我的包）；不给 packId 就用 packName 新建一个包。
+        以后原来那张被删、改表情，我这份都不变。我的包里已经有同一张图时不再复制，直接返回那张。
+        同公司的贴纸都能收藏。包变了：我的设备收到 stickers.changed（新建了包时 packId 为 null）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                packId: { type: string, format: uuid, description: 收藏进我的哪个包 }
+                packName: { type: string, maxLength: 64, description: 没给 packId 时新建的包名（1–64 个字） }
+      responses:
+        "200":
+          description: 我这份（新复制的，或者原来就有的）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StickerInfo" }
+        "400": { description: validation_failed（packId、packName 都没给，或名字太长） }
+        "403": { description: not_pack_owner（packId 不是我的包） }
+        "404": { description: sticker_not_found（没有这张贴纸、删了、别的公司的）；sticker_pack_not_found }
+        "409": { description: pack_full（包里已经 120 张）；too_many_packs（要新建包，但已经 50 个包） }
 
   /api/stickers/files/{key}:
     parameters:
