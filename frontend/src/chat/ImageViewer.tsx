@@ -304,12 +304,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
 
   /** 双击（双点）：没放大时以点的地方为中心放大，放大了就还原 */
   const tap = (p: Point) => {
-    // 视频：点画面播放 / 暂停（不放大）；点外面的黑色区域照常关闭
+    // 视频：点画面（视频上、旁边黑的地方）只是藏起 / 叫出进度条，不暂停、不关闭；暂停只用进度条上的键
     if (isVideo) {
-      if (document.elementFromPoint?.(p.x, p.y)?.closest('video')) {
-        moved.current = true
-        video.current?.toggle()
-      }
+      if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play')) return
+      moved.current = true
+      video.current?.tapScreen()
       return
     }
     const before = lastTap.current

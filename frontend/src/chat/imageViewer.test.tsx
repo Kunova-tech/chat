@@ -243,6 +243,41 @@ describe('videos in the viewer', () => {
     expect(pause).toHaveBeenCalled()
   })
 
+  it('the progress bar fades 3 seconds into playback; tapping the screen only shows or hides it, only its button pauses', async () => {
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+    await waitFor(() => expect(play).toHaveBeenCalled())
+    const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+    const bar = () => document.querySelector('.viewer-scrub')!
+    const tapScreen = () => drag([200, 300], [200, 300])
+    vi.useFakeTimers()
+    try {
+      act(() => {
+        fireEvent.play(video)
+      })
+      expect(bar()).not.toHaveClass('is-hidden')
+      act(() => {
+        vi.advanceTimersByTime(3000)
+      })
+      expect(bar()).toHaveClass('is-hidden')
+      // 点画面：进度条出来，不暂停；再点藏起来，也不暂停，看图也不关
+      pause.mockClear()
+      act(() => tapScreen())
+      expect(bar()).not.toHaveClass('is-hidden')
+      act(() => tapScreen())
+      expect(bar()).toHaveClass('is-hidden')
+      expect(pause).not.toHaveBeenCalled()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      // 只有进度条上的暂停键才暂停
+      act(() => tapScreen())
+      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+      expect(pause).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('outside a message list the video pages with the pictures of its own message', () => {
     render(<AttachmentList attachments={[a, clip]} />)
     fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))
