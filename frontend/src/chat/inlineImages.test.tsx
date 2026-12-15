@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import type { Attachment, Conversation } from '../api/types'
@@ -68,7 +68,12 @@ function setup() {
 
 const boxes = () => screen.getAllByRole('combobox', { name: '发消息给 王芳' }) as HTMLTextAreaElement[]
 const png = (name: string) => new File([new Uint8Array(8)], name, { type: 'image/png' })
-const paste = (el: HTMLTextAreaElement, file: File) =>
+/** 粘贴一张图：会打开发图预览（像 WhatsApp），这里关掉它回到输入框（图和字都留着） */
+const paste = (el: HTMLTextAreaElement, file: File) => {
+  pasteOnly(el, file)
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }))
+}
+const pasteOnly = (el: HTMLTextAreaElement, file: File) =>
   fireEvent.paste(el, { clipboardData: { files: [file], types: ['Files'] } })
 const typeIn = (el: HTMLTextAreaElement, value: string) => fireEvent.change(el, { target: { value } })
 
@@ -79,6 +84,8 @@ describe('images inside the composer (like Teams)', () => {
     vi.clearAllMocks()
     URL.createObjectURL = vi.fn(() => 'blob:preview')
     URL.revokeObjectURL = vi.fn()
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false }
     useAttachmentDrafts.setState({ byConversation: {} })
     useEditDraft.setState({ byConversation: {} })
     useReplyDraft.setState({ byConversation: {} })
@@ -127,6 +134,25 @@ describe('images inside the composer (like Teams)', () => {
     // 字在前、图在后：不用记位置，和以前的消息一样
     expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '说明' }))
   })
+
+  it('pasting a picture opens the send preview: the words typed are the caption, Enter sends them together', async () => {
+    setup()
+    typeIn(boxes()[0], '看这里')
+    pasteOnly(boxes()[0], png('a.png'))
+    const preview = screen.getByRole('dialog')
+    const caption = within(preview).getByRole('textbox', { name: '添加说明…' })
+    expect(caption).toHaveValue('看这里')
+    // 顶栏直接排开编辑工具
+    expect(within(preview).getByRole('button', { name: '画笔' })).toBeInTheDocument()
+    fireEvent.change(caption, { target: { value: '看这里，第三行' } })
+    await waitFor(() => expect(within(preview).getByRole('button', { name: '发送' })).toBeEnabled())
+    fireEvent.keyDown(caption, { key: 'Enter' })
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({
+      body: '看这里，第三行',
+      attachments: [expect.objectContaining({ id: 'id-a.png' })],
+    }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })
 
 const image = (id: string): Attachment => ({
@@ -155,6 +181,8 @@ describe('photos on a phone: a row of small tiles above the box', () => {
     vi.clearAllMocks()
     URL.createObjectURL = vi.fn(() => 'blob:preview')
     URL.revokeObjectURL = vi.fn()
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false }
     useAttachmentDrafts.setState({ byConversation: {} })
     useEditDraft.setState({ byConversation: {} })
     useReplyDraft.setState({ byConversation: {} })

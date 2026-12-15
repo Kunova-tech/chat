@@ -43,7 +43,7 @@ import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
 import { isMac } from '../lib/mac'
 import { usePendingShot } from '../snip/pendingShot'
-import { isEditableImage } from '../snip/shapes'
+import { isEditableImage, type Tool } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
@@ -265,10 +265,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     })
   }
   // 正在编辑的图片附件（草稿的 key 和原文件）
-  const [editing, setEditing] = useState<{ key: string; file: File } | null>(null)
-  const editDraft = (key: string) => {
+  const [editing, setEditing] = useState<{ key: string; file: File; tool?: Tool } | null>(null)
+  const editDraft = (key: string, tool?: Tool) => {
     const file = draftFile(key)
-    if (file) setEditing({ key, file })
+    if (file) setEditing({ key, file, tool })
   }
   // 正在整屏看的待发照片（草稿的 key）
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null)
@@ -292,12 +292,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
    * 手机上选好、拍好的照片和视频先整屏预览（像 WhatsApp）：翻着看、编辑、去掉，下面写说明再发，不再马上发出去。
    * 新加的里面一个能看的都没有时：sendIfNone 就照旧马上发（相册面板、相机的「发送」），否则只是留在输入框。first：先看新加的第几个
    */
+  /** 附件传完就发（框里的字一起） */
+  const sendWhenAttached = () => {
+    sendAfterAttach.current = true
+  }
   const previewAdded = (before: Set<string>, sendIfNone: boolean, first = 0) => {
     const added = (useAttachmentDrafts.getState().byConversation[c.id] ?? []).filter((d) => !before.has(d.key))
     if (added.length === 0) return
     const shown = added.filter((d) => isPhotoDraft(d) || isVideoDraft(d))
     const pick = added[first] && shown.includes(added[first]) ? added[first] : shown[0]
-    if (mobile && !editingId && pick) openSendPreview(pick.key)
+    if (!editingId && pick) openSendPreview(pick.key)
     else if (sendIfNone) sendAfterAttach.current = true
   }
   const closePhoto = useCallback(() => {
@@ -438,6 +442,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
     return problem === null
   }
+  /** 选文件、粘贴：先放进输入框，里面有照片、视频就打开发图预览（像 WhatsApp），在那里写说明、发 */
+  const attachAndPreview = (list: Iterable<File | ShellFile>, pos = caret) => {
+    const before = draftKeys()
+    attach(list, pos)
+    previewAdded(before, false)
+  }
 
   /** 整段话里第 i 段从哪个位置开始 */
   const segStart = (i: number) => segments.slice(0, i).reduce((n, s) => n + s.length + 1, 0)
@@ -494,8 +504,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   useEffect(() => {
     const onFocus = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== c.id) return
-      // 手机上要打开发图预览（看大图里编辑好的图）：不弹键盘
-      if (mobile && useSendPreviewRequest.getState().byConversation[c.id]) return
+      // 要打开发图预览（看大图里编辑好的图、拖进来的图）：焦点给预览的说明框，手机上也不弹键盘
+      if (useSendPreviewRequest.getState().byConversation[c.id]) return
       input()?.focus()
     }
     window.addEventListener('chat:focus-composer', onFocus)
@@ -503,7 +513,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
   }, [c.id, mobile])
 
-  // 看大图里编辑好的图放进了这个输入框（mediaTools 的 sendEditedImage）：手机上打开发图预览写说明，电脑上图就在输入框里，光标放进去
+  // 看大图里编辑好的图、拖进聊天的图放进了这个输入框（mediaTools 的 sendEditedImage、ConversationPage）：打开发图预览写说明
   const takePreviewRequest = useRef((_key: string | undefined) => {})
   useLayoutEffect(() => {
     takePreviewRequest.current = (key) => {
@@ -511,7 +521,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       useSendPreviewRequest.getState().request(c.id, undefined)
       // 直接从草稿里查：请求是加完草稿马上来的，这时输入框还没按新草稿重画
       const draft = useAttachmentDrafts.getState().byConversation[c.id]?.find((f) => f.key === key)
-      if (mobile && !editingId && draft && (isPhotoDraft(draft) || isVideoDraft(draft))) openSendPreview(key)
+      if (!editingId && draft && (isPhotoDraft(draft) || isVideoDraft(draft))) openSendPreview(key)
       else input()?.focus()
     }
   })
@@ -629,7 +639,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const pasted = [...e.clipboardData.files]
     if (pasted.length === 0 || e.clipboardData.types.includes('text/plain')) return
     e.preventDefault()
-    attach(pasted, segStart(i) + e.currentTarget.selectionStart)
+    attachAndPreview(pasted, segStart(i) + e.currentTarget.selectionStart)
   }
 
   /** 点了面板里的贴纸：马上单独发出去（输入框里的字不动），正在回复的话贴纸也算回复 */
@@ -1048,13 +1058,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           drafts={sendPreview ? previewable : photos}
           currentKey={viewingPhoto}
           onShow={setViewingPhoto}
-          onEdit={(key) => {
+          onEdit={(key, tool) => {
             setViewingPhoto(null)
-            editDraft(key)
+            editDraft(key, tool)
           }}
           preview={sendPreview ? {
-            caption: text,
+            // 电脑上图的位置是字里的占位符：说明框里不显示，改了说明图都排到最后（发出去是图在上、字在下）
+            caption: withoutMarks(text),
             onCaption: (value) => update(withoutMarks(value)),
+            onEmoji: (emoji) => {
+              useRecentEmoji.getState().use(emoji)
+              update(withoutMarks(text) + emoji)
+            },
+            enterSends: !enterIsNewLine,
             onRemove: (key) => {
               const left = previewable.filter((f) => f.key !== key)
               removeDraft(c.id, key)
@@ -1081,6 +1097,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <Suspense fallback={null}>
           <ImageEditor
             file={editing.file}
+            initialTool={editing.tool}
             onClose={() => {
               setEditing(null)
               afterEdit(editing.key)
@@ -1167,9 +1184,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             input()?.focus()
           }}
           onUse={(file) => {
-            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去。手机上先到发图预览写说明
+            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去。手机上先到发图预览写说明；
+            // 电脑上相机里已经看过拍的是什么、字也在输入框里打好了，点「发送」就发
             const before = draftKeys()
-            if (attach([file])) previewAdded(before, true)
+            if (!attach([file])) return
+            if (mobile) previewAdded(before, true)
+            else sendWhenAttached()
           }}
           defaultFacing={mobile ? 'environment' : 'user'}
           photoOnly={!!native}
@@ -1354,7 +1374,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           hidden
           tabIndex={-1}
           onChange={(e) => {
-            if (e.target.files) attach(e.target.files)
+            if (e.target.files) attachAndPreview(e.target.files)
             e.target.value = ''
           }}
         />

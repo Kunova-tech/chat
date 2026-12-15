@@ -9,6 +9,8 @@ export interface MediaSource {
   conversationId: string
   messageId: string
   seq: number
+  senderId: string
+  createdAt: string
   message?: Message
 }
 
@@ -21,7 +23,9 @@ export function messageWithAttachment(attachmentId: string): Message | undefined
   return undefined
 }
 
-export const sourceOfMessage = (m: Message): MediaSource => ({ conversationId: m.conversationId, messageId: m.id, seq: m.seq, message: m })
+export const sourceOfMessage = (m: Message): MediaSource => ({
+  conversationId: m.conversationId, messageId: m.id, seq: m.seq, senderId: m.senderId, createdAt: m.createdAt, message: m,
+})
 
 /**
  * 输入框等着打开的「发图预览」（会话 id → 草稿的 key）：看大图里编辑好的图放进了输入框，

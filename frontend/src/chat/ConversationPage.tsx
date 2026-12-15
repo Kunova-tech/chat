@@ -46,7 +46,8 @@ import {
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
-import { addFiles } from './attachmentDrafts'
+import { addFiles, isPhotoDraft, isVideoDraft, useAttachmentDrafts } from './attachmentDrafts'
+import { useSendPreviewRequest } from './mediaSource'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { TypingLine } from './TypingLine'
@@ -222,8 +223,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       if (!acceptsFiles) return
       depth.current = 0
       setDragging(false)
+      const before = new Set((useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key))
       const problem = addFiles(c.id, e.dataTransfer.files)
       window.dispatchEvent(new CustomEvent('chat:file-notice', { detail: { conversationId: c.id, problem } }))
+      // 拖进来的有照片、视频：打开发图预览（像 WhatsApp），在那里写说明再发
+      const shown = (useAttachmentDrafts.getState().byConversation[c.id] ?? []).find((d) => !before.has(d.key) && (isPhotoDraft(d) || isVideoDraft(d)))
+      if (shown) useSendPreviewRequest.getState().request(c.id, shown.key)
       window.dispatchEvent(new CustomEvent('chat:focus-composer', { detail: c.id }))
     },
   }

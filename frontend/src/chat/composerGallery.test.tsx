@@ -305,9 +305,10 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
     expect(bridge.gallerySheetProgress).toHaveBeenCalledWith({ fraction: 1 })
     // 预览先看第一张，下面一排缩略图能换着看
-    expect(await screen.findByRole('button', { name: 'Edit IMG_2.jpg' })).toBeInTheDocument()
+    const bar = () => document.querySelector<HTMLElement>('.viewer-bar')!
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Remove IMG_2.jpg' })).toBeInTheDocument())
     fireEvent.click(within(document.querySelector<HTMLElement>('.send-preview')!).getByRole('button', { name: 'View IMG_1.jpg' }))
-    expect(await screen.findByRole('button', { name: 'Edit IMG_1.jpg' })).toBeInTheDocument()
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument())
     await sendFromPreview('Which one is better?')
     expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
     expect(useAttachmentDrafts.getState().queued.c1?.[0].text).toBe('Which one is better?')
@@ -323,7 +324,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     fireEvent.change(box, { target: { value: 'draft' } })
     const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
     fireEvent.click(within(viewer).getByRole('button', { name: 'Remove IMG_2.jpg' }))
-    expect(await within(viewer).findByRole('button', { name: 'Edit IMG_1.jpg' })).toBeInTheDocument()
+    expect(await within(viewer).findByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument()
     fireEvent.click(within(viewer).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(document.querySelector('.draft-photo-viewer')).toBeNull())
     expect(queuedDrafts()).toEqual([])
@@ -349,11 +350,11 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     expect(queuedDrafts()).toEqual([])
     expect((useAttachmentDrafts.getState().byConversation.c1 ?? []).map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
     // 开的是点的那张
-    expect(await screen.findByRole('button', { name: 'Edit IMG_1.jpg' })).toBeInTheDocument()
+    await waitFor(() => expect(within(document.querySelector<HTMLElement>('.viewer-bar')!).getByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument())
     const viewer = document.querySelector<HTMLElement>('.draft-photo-viewer')!
     fireEvent.click(within(viewer).getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg']))
-    expect(screen.queryByRole('button', { name: 'Edit IMG_1.jpg' })).not.toBeInTheDocument()
+    expect(document.querySelector('.draft-photo-viewer')).toBeNull()
   })
 
   it('a file that cannot be read keeps the sheet open with a notice', async () => {
@@ -405,7 +406,7 @@ describe('a picture edited in the viewer (phone)', () => {
     setup()
     const message = { id: 'm1', conversationId: 'c1', seq: 3, senderId: 'u2', body: 'look', attachments: [] } as unknown as Message
     act(() => {
-      sendEditedImage({ conversationId: 'c1', messageId: 'm1', seq: 3, message }, new File(['x'], 'shot.png', { type: 'image/png' }))
+      sendEditedImage({ conversationId: 'c1', messageId: 'm1', seq: 3, senderId: 'u2', createdAt: '2026-12-15T09:00:00Z', message }, new File(['x'], 'shot.png', { type: 'image/png' }))
     })
     expect(await screen.findByRole('textbox', { name: 'Add a caption…' })).toBeInTheDocument()
     const preview = document.querySelector<HTMLElement>('.send-preview')!

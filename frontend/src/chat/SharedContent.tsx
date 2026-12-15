@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { useMe } from '../api/account'
 import { conversationPath } from '../api/conversations'
 import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
@@ -8,7 +9,7 @@ import { FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
-import { isVideoAttachment } from './imageGallery'
+import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { useSharedFiles, useSharedLinks, type SharedFile, type SharedKind } from './detailsPanelState'
 import { displayName, type MemberMap } from './names'
@@ -27,7 +28,10 @@ const SECTIONS: Section[] = ['media', 'files', 'links']
 export function SharedContent({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
   const { t } = useTranslation()
   const [section, setSection] = useState<Section>('media')
+  const meId = useMe().data?.id
+  const people = useMemo(() => (meId ? { members, meId } : null), [members, meId])
   return (
+    <ChatPeople value={people}>
     <div className="shared">
       <div className="shared-switch" role="tablist" aria-label={t('shared.label')}>
         {SECTIONS.map((key) => (
@@ -49,6 +53,7 @@ export function SharedContent({ conversation: c, members }: { conversation: Conv
         {section === 'links' && <LinkRows conversation={c} members={members} />}
       </div>
     </div>
+    </ChatPeople>
   )
 }
 
@@ -80,7 +85,10 @@ function MediaGrid({ conversation: c }: { conversation: Conversation }) {
   // 看大图里的「转发」「编辑」：这张是哪条消息的（列表里带着消息 id）；本机拉到过那条消息时，编辑完能引用它
   const sourceOf = (a: Attachment): MediaSource | undefined => {
     const f = list.find((x) => x.id === a.id)
-    return f && { conversationId: c.id, messageId: f.messageId, seq: f.seq, message: messageWithAttachment(a.id) }
+    return f && {
+      conversationId: c.id, messageId: f.messageId, seq: f.seq, senderId: f.senderId, createdAt: f.createdAt,
+      message: messageWithAttachment(a.id),
+    }
   }
   if (files.isPending) return null
   if (list.length === 0) return <p className="convo-tab-empty">{t('shared.noMedia')}</p>
