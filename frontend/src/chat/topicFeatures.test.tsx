@@ -153,11 +153,11 @@ describe('media, files and links on the phone', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('opens from the ⋯ menu as a full page; back returns to the messages', async () => {
+  it('opens from the ⋯ menu as the topic info page; back returns to the messages', async () => {
     open('/t/t1/c/tp1')
     fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    fireEvent.click(await screen.findByRole('button', { name: '媒体、文件和链接' }))
-    expect(await screen.findByRole('tablist', { name: '文件分类' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '话题资料' })).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: '文件分类' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     const back = document.querySelector('.convo-back')!
     expect(back).toHaveAttribute('href', '/t/t1/c/tp1')
@@ -167,10 +167,10 @@ describe('media, files and links on the phone', () => {
     open('/teams?open=t1')
     fireEvent.click(await screen.findByRole('link', { name: /需求/ }))
     expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams?open=t1')
-    // 打开「媒体、文件和链接」再回来，返回还是回「团队」页
+    // 打开话题资料再回来，返回还是回「团队」页
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
-    fireEvent.click(await screen.findByRole('button', { name: '媒体、文件和链接' }))
-    fireEvent.click(await screen.findByRole('link', { name: '返回' }))
+    await screen.findByRole('heading', { name: '话题资料' })
+    fireEvent.click(screen.getByRole('link', { name: '返回' }))
     await screen.findByRole('button', { name: '更多操作' })
     expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams?open=t1')
   })

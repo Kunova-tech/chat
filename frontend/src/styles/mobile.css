@@ -3254,6 +3254,16 @@ html[data-keyboard] .app-mobile .m-tabs {
   color: var(--violet);
 }
 
+/* 私聊、小群、我的笔记：头像本身就是圆的，不再垫底色 */
+.cinfo-icon.is-avatar {
+  overflow: visible;
+  background: none;
+}
+
+.cinfo-icon.is-avatar .avatar {
+  border-radius: 50%;
+}
+
 .cinfo-icon > svg {
   width: 40px;
   height: 40px;
