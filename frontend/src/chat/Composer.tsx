@@ -53,6 +53,7 @@ import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
 import { DraftPhotoViewer } from './DraftPhotoViewer'
+import { useSendPreviewRequest } from './mediaSource'
 import { DraftVideoPreview, DraftVideoThumb } from './DraftVideo'
 import {
   IMAGE_MARK, alignMarks, bodyToSend, isInlineImage, marksBefore, plainText, removeMark, withoutMarks,
@@ -140,6 +141,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const replyDeleted = liveReply !== undefined && liveReply.deletedAt !== null
   const replyTo = replyDeleted ? undefined : (liveReply ?? savedReply)
   const replyingTo = replyTo ? t('chat.replyingTo', { name: displayName(members, replyTo.senderId, t) }) : ''
+  // 引用条上那条消息的一句话（贴纸、只有附件的写它是什么）
+  const replyText = !replyTo ? ''
+    : replyTo.sticker ? stickerLabel(replyTo.sticker, t)
+    : plainText(replyTo.body).trim() === '' && replyTo.attachments?.[0] ? attachmentLabel(replyTo.attachments[0], t)
+    : plainText(replyTo.body)
   const setReply = useReplyDraft((s) => s.set)
   // 回复的那条被删了：草稿里也去掉（存在本机的那份也跟着清）
   useEffect(() => {
@@ -266,16 +272,37 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   // 正在整屏看的待发照片（草稿的 key）
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null)
-  // 看图是从相册面板点图打开的：看图里多一个「发送」
-  const [viewingFromSheet, setViewingFromSheet] = useState(false)
-  // 编辑完：从相册面板看图点进来的回到看图（像 Telegram，在那里发），别的回输入框
+  // 看图是发图预览（手机上选好、拍好照片后，像 WhatsApp）：下面有缩略图、说明框和发送
+  const [sendPreview, setSendPreview] = useState(false)
+  // 发图预览里能看的：有本地预览的照片和视频（外壳直接传的大文件没有，看不了，照样一起发）
+  const previewable = useMemo(() => files.filter((f) => isPhotoDraft(f) || isVideoDraft(f)), [files])
+  // 编辑完：从发图预览点进来的回到预览（在那里写说明、发），别的回输入框
   const afterEdit = (key: string) => {
-    if (viewingFromSheet) setViewingPhoto(key)
+    if (sendPreview) setViewingPhoto(key)
     else input()?.focus()
+  }
+  const openSendPreview = (key: string) => {
+    input()?.blur()
+    setViewingPhoto(key)
+    setSendPreview(true)
+  }
+  /** 现在输入框里有哪些草稿（加文件前记一下，加完就知道新加了哪些） */
+  const draftKeys = () => new Set((useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key))
+  /**
+   * 手机上选好、拍好的照片和视频先整屏预览（像 WhatsApp）：翻着看、编辑、去掉，下面写说明再发，不再马上发出去。
+   * 新加的里面一个能看的都没有时：sendIfNone 就照旧马上发（相册面板、相机的「发送」），否则只是留在输入框。first：先看新加的第几个
+   */
+  const previewAdded = (before: Set<string>, sendIfNone: boolean, first = 0) => {
+    const added = (useAttachmentDrafts.getState().byConversation[c.id] ?? []).filter((d) => !before.has(d.key))
+    if (added.length === 0) return
+    const shown = added.filter((d) => isPhotoDraft(d) || isVideoDraft(d))
+    const pick = added[first] && shown.includes(added[first]) ? added[first] : shown[0]
+    if (mobile && !editingId && pick) openSendPreview(pick.key)
+    else if (sendIfNone) sendAfterAttach.current = true
   }
   const closePhoto = useCallback(() => {
     setViewingPhoto(null)
-    setViewingFromSheet(false)
+    setSendPreview(false)
     // 手机上不把焦点放回输入框：键盘会弹出来
     if (!mobile) input()?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
@@ -466,10 +493,32 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 点了某条消息的「回复」：光标放进输入框
   useEffect(() => {
     const onFocus = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === c.id) input()?.focus()
+      if ((e as CustomEvent<string>).detail !== c.id) return
+      // 手机上要打开发图预览（看大图里编辑好的图）：不弹键盘
+      if (mobile && useSendPreviewRequest.getState().byConversation[c.id]) return
+      input()?.focus()
     }
     window.addEventListener('chat:focus-composer', onFocus)
     return () => window.removeEventListener('chat:focus-composer', onFocus)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
+  }, [c.id, mobile])
+
+  // 看大图里编辑好的图放进了这个输入框（mediaTools 的 sendEditedImage）：手机上打开发图预览写说明，电脑上图就在输入框里，光标放进去
+  const takePreviewRequest = useRef((_key: string | undefined) => {})
+  useLayoutEffect(() => {
+    takePreviewRequest.current = (key) => {
+      if (!key) return
+      useSendPreviewRequest.getState().request(c.id, undefined)
+      // 直接从草稿里查：请求是加完草稿马上来的，这时输入框还没按新草稿重画
+      const draft = useAttachmentDrafts.getState().byConversation[c.id]?.find((f) => f.key === key)
+      if (mobile && !editingId && draft && (isPhotoDraft(draft) || isVideoDraft(draft))) openSendPreview(key)
+      else input()?.focus()
+    }
+  })
+  useEffect(() => {
+    // 输入框没挂着时来的请求（手机上在会话信息页里编辑的图），回到聊天时接着打开
+    takePreviewRequest.current(useSendPreviewRequest.getState().byConversation[c.id])
+    return useSendPreviewRequest.subscribe((s) => takePreviewRequest.current(s.byConversation[c.id]))
   }, [c.id])
 
   // 每一段跟着内容长高；整个输入框最多到一定高度后出现滚动条（样式里的 max-height）。
@@ -786,22 +835,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       room: MAX_FILES - files.length,
       lang: i18n.language,
       onPicked: (picked, tooLarge, preview) => {
-        const keysNow = () => (useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key)
-        const before = new Set(keysNow())
-        if (picked.length > 0 && attachRef.current(picked)) {
-          if (preview === null) sendAfterAttach.current = true
-          else {
-            // 新加的草稿和 picked 同样的顺序（一起插在同一个地方）
-            const added = keysNow().filter((key) => !before.has(key))
-            const key = added.length === picked.length ? added[preview] : undefined
-            const draft = useAttachmentDrafts.getState().byConversation[c.id]?.find((d) => d.key === key)
-            // 只有有本地预览的图片能看（外壳自己传的大图没有）：看不了就只是放进输入框
-            if (key && draft && isPhotoDraft(draft)) {
-              input()?.blur()
-              setViewingPhoto(key)
-              setViewingFromSheet(true)
-            }
-          }
+        const before = draftKeys()
+        if (picked.length > 0) {
+          attachRef.current(picked)
+          // 选好点「发送」、点格子看大图，都打开发图预览（点的格子先看那张）。新加的草稿和 picked 同样的顺序
+          previewAdded(before, preview === null, preview ?? 0)
         }
         if (tooLarge !== null) setFileNotice(tooLarge >= MAX_FILE_BYTES ? 'too_large' : 'too_large_gallery')
       },
@@ -971,13 +1009,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className="reply-bar-title name-clip" title={replyingTo}>
               {replyingTo}
             </span>
-            <span className="reply-bar-body">
-              {replyTo.sticker
-                ? stickerLabel(replyTo.sticker, t)
-                : plainText(replyTo.body).trim() === '' && replyTo.attachments?.[0]
-                  ? attachmentLabel(replyTo.attachments[0], t)
-                  : plainText(replyTo.body)}
-            </span>
+            <span className="reply-bar-body">{replyText}</span>
           </div>
           {!replyTo.sticker && quoteThumbUrl(replyTo.attachments?.[0]) && (
             <img className="reply-bar-thumb" src={quoteThumbUrl(replyTo.attachments?.[0]) ?? undefined} alt="" decoding="async" />
@@ -1013,16 +1045,34 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       )}
       {viewingPhoto && (
         <DraftPhotoViewer
-          drafts={photos}
+          drafts={sendPreview ? previewable : photos}
           currentKey={viewingPhoto}
           onShow={setViewingPhoto}
           onEdit={(key) => {
             setViewingPhoto(null)
             editDraft(key)
           }}
-          onSend={viewingFromSheet ? () => {
-            closePhoto()
-            submitRef.current()
+          preview={sendPreview ? {
+            caption: text,
+            onCaption: (value) => update(withoutMarks(value)),
+            onRemove: (key) => {
+              const left = previewable.filter((f) => f.key !== key)
+              removeDraft(c.id, key)
+              const at = previewable.findIndex((f) => f.key === key)
+              const next = left[Math.min(at, left.length - 1)]
+              if (next) setViewingPhoto(next.key)
+              else closePhoto()
+            },
+            onAdd: files.length < MAX_FILES ? () => {
+              closePhoto()
+              onPlus()
+            } : undefined,
+            onSend: () => {
+              closePhoto()
+              submitRef.current()
+            },
+            canSend,
+            reply: replyTo && !editingMsg ? { title: replyingTo, text: replyText, onCancel: () => setReply(c.id, undefined) } : undefined,
           } : undefined}
           onClose={closePhoto}
         />
@@ -1117,8 +1167,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             input()?.focus()
           }}
           onUse={(file) => {
-            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去
-            if (attach([file])) sendAfterAttach.current = true
+            // 加不上（太大、附件满了）就只留提示，不把框里的字单独发出去。手机上先到发图预览写说明
+            const before = draftKeys()
+            if (attach([file])) previewAdded(before, true)
           }}
           defaultFacing={mobile ? 'environment' : 'user'}
           photoOnly={!!native}
@@ -1135,7 +1186,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 onVideo={systemCamera ? () => videoInput.current?.click() : undefined}
                 onFiles={() => picker.current?.click()}
                 onSend={(picked) => {
-                  if (attach(picked)) sendAfterAttach.current = true
+                  const before = draftKeys()
+                  attach(picked)
+                  previewAdded(before, true)
                 }}
               />
             )}
@@ -1184,8 +1237,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               tabIndex={-1}
               aria-label={t('gallery.photosAndVideos')}
               onChange={(e) => {
+                const before = draftKeys()
                 if (e.target.files) attach(e.target.files)
                 e.target.value = ''
+                previewAdded(before, false)
               }}
             />
           </>
@@ -1221,7 +1276,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   const picked = e.target.files ? [...e.target.files] : []
                   e.target.value = ''
                   if (picked.length === 0) return
+                  const before = draftKeys()
                   attach(picked)
+                  previewAdded(before, false)
                   // 系统相机拍的已经存在相册里：视频太大没加上时说一声原视频在哪
                   if (capture && picked.some((f) => f.type.startsWith('video/') && f.size > MAX_FILE_BYTES)) setSavedInGallery(true)
                 }}

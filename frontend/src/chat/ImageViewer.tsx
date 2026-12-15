@@ -4,6 +4,8 @@ import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
+import type { MediaSource } from './mediaSource'
+import { MediaTools } from './MediaTools'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
@@ -60,9 +62,10 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
  * 视频：点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
  * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了。
- * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的
+ * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的。
+ * 给了 sourceOf（消息里的图）：顶栏多「编辑」「转发」（见 mediaTools）。footer 画在最下面（发图预览的说明框）
  */
-export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools }: {
+export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools, sourceOf, footer }: {
   images: Attachment[]
   currentId: string
   /** 点开看图时点的是哪一个：是视频就直接开始播 */
@@ -73,6 +76,9 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   srcOf?: (a: Attachment) => string
   /** 顶栏 × 左边的按钮；默认是「下载」 */
   tools?: (a: Attachment) => ReactNode
+  /** 这个附件是哪条消息里的（找不到给 undefined，只能下载） */
+  sourceOf?: (a: Attachment) => MediaSource | undefined
+  footer?: ReactNode
 }) {
   const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -326,7 +332,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       }}
       onKeyDown={(e) => {
         // 进度条上的左右键是快进快退
-        if ((e.target as HTMLElement).tagName === 'INPUT') return
+        // 说明框里的左右键是挪光标
+        if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
       }}
@@ -350,7 +357,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
             {index + 1} / {images.length}
           </span>
         )}
-        {tools ? tools(image) : (
+        {tools ? tools(image) : sourceOf ? <MediaTools attachment={image} source={sourceOf(image)} onClose={onClose} /> : (
           // 视频看的是服务器转的播放版，下载的是原片：按钮上写明「下载原视频」和原片多大
           <a className="icon-button" href={fileUrl(image.id, true)} download={image.fileName}
             aria-label={isVideo ? t('chat.downloadOriginalVideo', { size: formatSize(image.size, i18n.language) }) : t('chat.download')}
@@ -407,6 +414,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           </button>
         )}
       </div>
+      {footer}
     </dialog>
   )
 }

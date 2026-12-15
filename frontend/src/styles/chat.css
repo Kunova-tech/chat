@@ -2759,6 +2759,151 @@
   opacity: 0.7;
 }
 
+/* 看大图里转发好了、编辑失败的一句话：顶栏下面右边一个小标签，不挤顶栏里的文件名 */
+.viewer-note {
+  position: absolute;
+  top: 100%;
+  right: 14px;
+  max-width: calc(100% - 28px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  font-size: var(--text-sm);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* 发图预览（像 WhatsApp）：最下面一排缩略图，再下面是说明框和发送 */
+.send-preview {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgb(0 0 0 / 0.55), transparent);
+}
+
+.viewer.is-lifting .send-preview {
+  opacity: var(--viewer-fade, 1);
+}
+
+.send-preview-thumbs {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.send-preview-thumb {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.12);
+  color: #f2f4f8;
+  cursor: pointer;
+}
+
+.send-preview-thumb[aria-pressed='true'] {
+  border-color: var(--violet);
+}
+
+.send-preview-thumb img,
+.send-preview-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* 回复哪条：说明框上面，左边一道紫线（和输入框上面的引用条一个样子） */
+.send-preview-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-left: 3px solid var(--violet);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.1);
+  color: #f2f4f8;
+  font-size: var(--text-sm);
+}
+
+.send-preview-reply-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.send-preview-reply-title {
+  font-weight: 600;
+  color: #c9b8ff;
+}
+
+.send-preview-reply .icon-button {
+  color: #f2f4f8;
+}
+
+.send-preview-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.send-preview-caption {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 120px;
+  field-sizing: content;
+  padding: 11px 16px;
+  resize: none;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.14);
+  color: #f2f4f8;
+  font: inherit;
+  line-height: 1.4;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.send-preview-caption::placeholder {
+  color: rgb(242 244 248 / 0.6);
+}
+
+.send-preview-caption:focus {
+  outline: 2px solid var(--violet);
+  outline-offset: 0;
+}
+
+.send-preview-send {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--violet), var(--iris));
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.send-preview-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* 舞台上一条横轨：上一张、这一张、下一张并排，拖动时整条轨跟着手指走 */
 .viewer-stage {
   position: relative;

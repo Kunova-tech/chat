@@ -9,6 +9,7 @@ import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
 import { isVideoAttachment } from './imageGallery'
+import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { useSharedFiles, useSharedLinks, type SharedFile, type SharedKind } from './detailsPanelState'
 import { displayName, type MemberMap } from './names'
 import { fixInfiniteDuration } from './videoDuration'
@@ -76,6 +77,11 @@ function MediaGrid({ conversation: c }: { conversation: Conversation }) {
   const list = useMemo(() => files.data?.pages.flatMap((p) => p.files) ?? [], [files.data])
   // 看图时按聊天里的顺序翻（旧的在前，往左滑是更新的），和在聊天里点开一样
   const album = useMemo(() => list.map(asAttachment).reverse(), [list])
+  // 看大图里的「转发」「编辑」：这张是哪条消息的（列表里带着消息 id）；本机拉到过那条消息时，编辑完能引用它
+  const sourceOf = (a: Attachment): MediaSource | undefined => {
+    const f = list.find((x) => x.id === a.id)
+    return f && { conversationId: c.id, messageId: f.messageId, seq: f.seq, message: messageWithAttachment(a.id) }
+  }
   if (files.isPending) return null
   if (list.length === 0) return <p className="convo-tab-empty">{t('shared.noMedia')}</p>
   return (
@@ -113,6 +119,7 @@ function MediaGrid({ conversation: c }: { conversation: Conversation }) {
             if (album.findIndex((a) => a.id === id) < 3 && files.hasNextPage && !files.isFetchingNextPage) void files.fetchNextPage()
           }}
           onClose={() => setViewing(null)}
+          sourceOf={sourceOf}
         />
       )}
     </>

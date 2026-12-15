@@ -19,8 +19,13 @@ const MAX_TARGETS = 10
  * 转发一条或几条消息（手机上多选的）：从我所在的聊天和频道里选（可搜索，最多 10 个）。公告模式下我不是负责人的频道、
  * 对方已停用的私聊不列出来（服务器照样会检查）。关掉时 onClose 带上转发了几个会话，取消是 0。
  * 只在要转发时才挂上：每条消息都带一份弹窗和一堆请求太重。
+ * 给了 attachmentId（看大图时点「转发」）：只转那条消息里的这一张图、这一个视频，不带字
  */
-export function ForwardDialog({ messages, onClose }: { messages: Message[]; onClose: (forwarded: number) => void }) {
+export function ForwardDialog({ messages, attachmentId, onClose }: {
+  messages: Pick<Message, 'id' | 'seq'>[]
+  attachmentId?: string
+  onClose: (forwarded: number) => void
+}) {
   const { t } = useTranslation()
   const { me, chatPeople, targets, loading } = useSendTargets()
   const [query, setQuery] = useState('')
@@ -29,7 +34,7 @@ export function ForwardDialog({ messages, onClose }: { messages: Message[]; onCl
     // 几条时按发出的先后一条条转，到了那边顺序不乱
     mutationFn: async (ids: string[]) => {
       const ordered = [...messages].sort((a, b) => a.seq - b.seq)
-      for (const m of ordered) await forwardMessage(m.id, ids)
+      for (const m of ordered) await (attachmentId ? forwardMessage(m.id, ids, attachmentId) : forwardMessage(m.id, ids))
     },
     onSuccess: (_, ids) => onClose(ids.length),
   })
@@ -55,7 +60,8 @@ export function ForwardDialog({ messages, onClose }: { messages: Message[]; onCl
       }
     >
       <p className="dialog-text">
-        {messages.length > 1
+        {attachmentId ? t('chat.forwardLeadMedia', { max: MAX_TARGETS })
+          : messages.length > 1
           ? t('chat.forwardLeadMany', { max: MAX_TARGETS, count: messages.length })
           : t('chat.forwardLead', { max: MAX_TARGETS })}
       </p>
