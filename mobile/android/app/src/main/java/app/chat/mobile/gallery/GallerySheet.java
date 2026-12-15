@@ -66,6 +66,11 @@ import org.json.JSONException;
 public final class GallerySheet {
 
     /** 面板要外壳做的事 */
+    /** 原生相机拍好、录好的：相册里的地址；视频消息另带时长（毫秒） */
+    public interface ShotCallback {
+        void onShot(Uri uri, boolean round, long durationMs);
+    }
+
     public interface Host {
         /**
          * 选好了（或者拍好了、选了文件）：交给网页去读。previewId 不是 null 时不是「发送」，是点了那一格看大图：
@@ -78,6 +83,13 @@ public final class GallerySheet {
         void takePhoto(ValueCallback<Uri[]> callback, ValueCallback<String> problem);
         void recordVideo(ValueCallback<Uri[]> callback, ValueCallback<String> problem);
         void pickFiles(ValueCallback<Uri[]> callback);
+        /**
+         * App 自己的相机（0.11.0 起，camera/live）：打开了返回 true，拍好、录好交给 done；打不开（安卓 10 以前）返回 false，
+         * 面板改用系统相机。mode 是 PHOTO / VIDEO，note 是网页能不能收视频消息（相机里有没有「视频消息」模式）
+         */
+        default boolean openLiveCamera(String mode, boolean note, ShotCallback done) {
+            return false;
+        }
         void openAppSettings();
         /** 开了「打开 App 时验证身份」：面板也不让截屏、不在最近任务里露出来 */
         boolean secure();
@@ -392,6 +404,9 @@ public final class GallerySheet {
             return;
         }
         hideNotice();
+        if (host.openLiveCamera("PHOTO", roundNotes, this::sendShot)) {
+            return;
+        }
         host.takePhoto(uris -> sendPicked(uris), this::cameraProblem);
     }
 
@@ -401,6 +416,9 @@ public final class GallerySheet {
             return;
         }
         hideNotice();
+        if (host.openLiveCamera("VIDEO", roundNotes, this::sendShot)) {
+            return;
+        }
         host.recordVideo(uris -> sendPicked(uris), this::cameraProblem);
     }
 
@@ -425,6 +443,35 @@ public final class GallerySheet {
             return;
         }
         host.pickFiles(uris -> sendPicked(uris));
+    }
+
+    /** 网页能不能收视频消息（0.11.0 起的网页传 roundNotes: true）：原生相机里才有「视频消息」模式 */
+    private boolean roundNotes = false;
+
+    public void setRoundNotes(boolean value) {
+        roundNotes = value;
+    }
+
+    /** 原生相机拍好、录好：照片、视频和选的一样交给网页（先到发图预览）；视频消息带上 round、时长，网页直接发 */
+    private void sendShot(Uri uri, boolean round, long durationMs) {
+        if (uri == null || dialog == null) {
+            return;
+        }
+        Context context = activity.getApplicationContext();
+        new Thread(() -> {
+            JSArray list = new JSArray();
+            JSObject item = PickedFiles.describe(context, uri);
+            if (round) {
+                item.put("round", true);
+                item.put("durationMs", durationMs);
+            }
+            list.put(item);
+            main.post(() -> {
+                if (dialog != null) {
+                    startReading(list, null);
+                }
+            });
+        }).start();
     }
 
     private void sendPicked(Uri[] uris) {

@@ -24,6 +24,9 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import app.chat.mobile.R;
+import app.chat.mobile.camera.live.CameraRules;
+import app.chat.mobile.camera.live.NativeCameraActivity;
+import app.chat.mobile.gallery.GallerySheet;
 import app.chat.mobile.lock.LockScreen;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebChromeClient;
@@ -92,6 +95,9 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
     private final ActivityResultLauncher<PickVisualMediaRequest> pickMany;
     /** 原生相册面板的「文件」：系统的选文件界面，可以多选 */
     private final ActivityResultLauncher<String[]> pickDocuments;
+    /** App 自己的相机（camera/live/NativeCameraActivity，0.11.0 起） */
+    private final ActivityResultLauncher<Intent> liveLauncher;
+    private GallerySheet.ShotCallback liveDone;
     private ValueCallback<Uri[]> pickingDocuments;
     private Waiting waiting;
     private Pending pending;
@@ -115,8 +121,35 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
                 callback.onReceiveValue(uris == null || uris.isEmpty() ? null : uris.toArray(new Uri[0]));
             }
         });
+        liveLauncher = bridge.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            GallerySheet.ShotCallback done = liveDone;
+            liveDone = null;
+            Intent data = result.getData();
+            if (done == null || result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+                return;
+            }
+            done.onShot(data.getData(), data.getBooleanExtra(NativeCameraActivity.EXTRA_ROUND, false),
+                data.getLongExtra(NativeCameraActivity.EXTRA_DURATION, 0));
+        });
         Context context = bridge.getContext().getApplicationContext();
         new Thread(() -> cleanUpOrphan(context)).start();
+    }
+
+    /**
+     * 打开 App 自己的相机（0.11.0 起）。存相册要安卓 10 起的 MediaStore，更早的返回 false，改用系统相机。
+     * 权限由相机自己要（拒绝了在相机里写原因、带「去设置」）
+     */
+    public boolean openLiveCamera(String mode, String lang, boolean note, GallerySheet.ShotCallback done) {
+        Activity activity = bridge.getActivity();
+        if (Build.VERSION.SDK_INT < CaptureRequest.MIN_SDK || activity == null) {
+            return false;
+        }
+        CameraRules.Mode m = "VIDEO".equals(mode) ? CameraRules.Mode.VIDEO : "NOTE".equals(mode) ? CameraRules.Mode.NOTE : CameraRules.Mode.PHOTO;
+        liveDone = done;
+        // 拍、录的时候 App 在后台：回来不算离开（录像最长 2 分钟，按录像算）
+        LockScreen.openingOwnScreen(true);
+        liveLauncher.launch(NativeCameraActivity.Companion.intent(activity, m, lang, note));
+        return true;
     }
 
     @Override

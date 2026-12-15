@@ -174,48 +174,26 @@ describe('camera in the Android app', () => {
   })
 })
 
-describe('Video messages in the composer (phone, in the browser)', () => {
-  const canRecord = () => {
+describe('the mic in the composer (phone, in the browser)', () => {
+  afterEach(() => {
+    delete (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream
+  })
+
+  it('only records voice: a tap says to hold it, it never turns into a video camera (video messages are in the camera)', async () => {
+    // 能录视频消息的浏览器也一样
     vi.stubGlobal('isSecureContext', true)
     vi.stubGlobal('MediaRecorder', Object.assign(class {}, { isTypeSupported: () => true }))
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', { configurable: true, value: () => ({}) })
-    const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => {}))
-    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia, enumerateDevices: async () => [] } })
-  }
-  afterEach(() => {
-    delete (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream
-    localStorage.removeItem('chat.micMode')
-  })
-
-  it('a tap on the mic switches to the video camera and back, and the phone remembers it', async () => {
-    canRecord()
-    const { unmount } = setup()
-    const mic = await screen.findByRole('button', { name: 'Hold to talk' })
-    fireEvent.pointerDown(mic, { button: 0, clientX: 300, clientY: 700 })
-    fireEvent.pointerUp(mic, { clientX: 300, clientY: 700 })
-    expect(await screen.findByRole('button', { name: 'Hold to record a video message' })).toBeInTheDocument()
-    expect(screen.getByText('Hold to record a video message (tap again for voice)')).toBeInTheDocument()
-    expect(localStorage.getItem('chat.micMode')).toBe('round')
-    unmount()
-
-    // 下次打开还是摄像机
-    setup()
-    const camera = await screen.findByRole('button', { name: 'Hold to record a video message' })
-    fireEvent.pointerDown(camera, { button: 0, clientX: 300, clientY: 700 })
-    fireEvent.pointerUp(camera, { clientX: 300, clientY: 700 })
-    expect(await screen.findByRole('button', { name: 'Hold to talk' })).toBeInTheDocument()
-    expect(localStorage.getItem('chat.micMode')).toBe('voice')
-  })
-
-  it('there is no video camera where it cannot record (no canvas recording)', async () => {
-    vi.stubGlobal('isSecureContext', true)
-    vi.stubGlobal('MediaRecorder', Object.assign(class {}, { isTypeSupported: () => true }))
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn(() => new Promise(() => {})), enumerateDevices: async () => [] } })
+    // 以前存下的「摄像机」也不管了
+    localStorage.setItem('chat.micMode', 'round')
     setup()
     const mic = await screen.findByRole('button', { name: 'Hold to talk' })
     fireEvent.pointerDown(mic, { button: 0, clientX: 300, clientY: 700 })
     fireEvent.pointerUp(mic, { clientX: 300, clientY: 700 })
     expect(await screen.findByText(/Hold the microphone to record/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Hold to record a video message' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hold to talk' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /video message/ })).not.toBeInTheDocument()
+    localStorage.removeItem('chat.micMode')
   })
 })

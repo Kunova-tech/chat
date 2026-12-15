@@ -339,6 +339,27 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({ preview: true })))
   })
 
+  it('0.11.0 camera: a video message recorded in the app is sent as a video message, not put in the composer', async () => {
+    const { bridge, emit } = nativeSheet()
+    const { uploadFile } = await import('../api/files')
+    vi.mocked(uploadFile).mockClear()
+    setup()
+    fireEvent.click(plus())
+    // 告诉外壳网页能收视频消息：相机里才有「视频消息」模式
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalledWith(expect.objectContaining({ roundNotes: true })))
+    const round: GalleryItem = { id: 'r1', kind: 'video', name: 'VID_1.mp4', type: 'video/mp4', size: 3, width: 480, height: 480,
+      durationMs: 4200, round: true }
+    emit({ action: 'send', items: [round] })
+    await waitFor(() => expect(bridge.gallerySheetDone).toHaveBeenCalledWith({}))
+    // 带时长上传（服务器据此当视频消息），不进发图预览
+    await waitFor(() => expect(uploadFile).toHaveBeenCalled())
+    const args = vi.mocked(uploadFile).mock.calls[0] as unknown[]
+    expect((args[1] as File).name).toBe('VID_1.mp4')
+    expect(args[5]).toBe(4200)
+    expect(document.querySelector('.send-preview')).toBeNull()
+    expect(queuedDrafts()).toEqual([])
+  })
+
   it('tapping a photo (preview) puts the picks in the composer without sending and opens that photo, with Edit and Send', async () => {
     const { bridge, emit } = nativeSheet()
     setup()

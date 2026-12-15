@@ -103,6 +103,13 @@ dependencies {
     implementation "androidx.media3:media3-transformer:1.11.1"
     implementation "androidx.media3:media3-effect:1.11.1"
     implementation "androidx.media3:media3-common:1.11.1"
+    // 原生相机（camera/live，0.11.0 起）：和网页一样的 WhatsApp 式相机，拍全尺寸照片、录 1080p、真变焦、点着对焦
+    def cameraxVersion = "1.5.3"
+    implementation "androidx.camera:camera-core:$cameraxVersion"
+    implementation "androidx.camera:camera-camera2:$cameraxVersion"
+    implementation "androidx.camera:camera-lifecycle:$cameraxVersion"
+    implementation "androidx.camera:camera-video:$cameraxVersion"
+    implementation "androidx.camera:camera-view:$cameraxVersion"
     testImplementation "junit:junit:$junitVersion"
     // 单元测试在电脑上跑，安卓自带的 org.json 只是空壳
     testImplementation "org.json:json:20250517"

@@ -22,6 +22,8 @@ export interface NativeInfo {
   gallerySheet?: boolean
   /** 通话画面由外壳原生画（openNativeCall，0.5.0 起）。没有这一项时网页自己连 LiveKit（calls/CallView） */
   nativeCall?: boolean
+  /** 0.11.0 起「拍照」「录像」打开 App 自己画的相机（camera/live，和网页的相机一样），能录视频消息 */
+  nativeCameraUi?: boolean
   /** 外壳自己把相册、分享进来的大文件分片传到后端（uploadFile，0.6.0 起）。没有这一项时网页把文件读进内存再传，最多 100 MB */
   nativeUpload?: boolean
   /**
@@ -83,6 +85,8 @@ export interface GalleryItem {
   width: number
   height: number
   durationMs?: number
+  /** 0.11.0 起 App 自己的相机录的视频消息：网页不放进输入框，直接按视频消息发 */
+  round?: boolean
 }
 
 /** 手动检查更新的结果：已是最新、有新版本（外壳弹窗问）、必须更新（外壳挡住 App）、清单拿不到、正在下载 */
@@ -204,6 +208,8 @@ export interface ChatNativeBridge {
     lang: 'zh' | 'en'
     /** 网页能接「看大图」：点格子看图（交来的 send 带 preview），点圈选上。旧外壳不认，点哪里都是选上 */
     preview?: boolean
+    /** 0.11.0 起：网页能收视频消息，原生相机里多一个「视频消息」模式 */
+    roundNotes?: boolean
   }): Promise<void>
   addListener(event: 'gallerySheet', callback: (event: GallerySheetEvent) => void): Promise<ListenerHandle> | ListenerHandle
   /** 读选好的原文件读到哪了（0–1）：面板上显示「正在准备 37%」 */

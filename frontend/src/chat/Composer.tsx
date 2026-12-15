@@ -21,9 +21,7 @@ import { stopEdit, useEditDraft } from './editDraft'
 import { MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
 import type { Clip } from './clipRecorder'
-import { RoundRecorder } from './RoundRecorder'
-import { createPortal } from 'react-dom'
-import { MIN_ROUND_MS, roundSupport, useRoundRecording, type RoundProblem } from './useRoundRecording'
+import { roundSupport } from './roundSupport'
 import { GalleryPanel } from './GalleryPanel'
 import { hasGallery } from '../native/gallery'
 import { hasGallerySheet, openGallerySheet } from '../native/gallerySheet'
@@ -403,62 +401,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       .catch(() => setFailedRound(clip))
       .finally(() => setVoiceSending(false))
   }
-  const round = useRoundRecording(sendRound)
   const roundAvailable = !native && roundSupport() === 'ok'
-  // 麦克风现在是录语音还是录视频消息：这台设备记住上次用的
-  const [micMode, setMicModeState] = useState<'voice' | 'round'>(() => (readMicMode() === 'round' ? 'round' : 'voice'))
-  const roundMode = mobile && roundAvailable && micMode === 'round'
-  // 刚换了模式：输入框下面闪一行「按住录视频消息 / 按住录语音」
-  const [modeFlash, setModeFlash] = useState<'voice' | 'round' | null>(null)
-  useEffect(() => {
-    if (!modeFlash) return
-    const timer = window.setTimeout(() => setModeFlash(null), 1500)
-    return () => window.clearTimeout(timer)
-  }, [modeFlash])
-  const toggleMicMode = () => {
-    const next = micMode === 'round' ? 'voice' : 'round'
-    setMicModeState(next)
-    saveMicMode(next)
-    setModeFlash(next)
-    voice.setProblem(null)
-    round.setProblem(null)
-  }
-  // 按住的是哪一种（按下时定好，按着时不变）
-  const holdKind = useRef<'voice' | 'round'>('voice')
-  const holding = () => (holdKind.current === 'round' ? round : voice)
-  // 圆形视频那一层盖到输入框上沿为止
-  const [roundBottom, setRoundBottom] = useState(0)
-  // 录视频消息时竖条画在模糊层上面：量出输入框里那条在屏幕上的位置（离右边、离底下多远），上面那条照着放
-  const [lockAnchor, setLockAnchor] = useState<{ right: number; bottom: number } | null>(null)
-  const measureLock = useCallback((el: HTMLSpanElement | null) => {
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const next = { right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.bottom) }
-    setLockAnchor((old) => (old && old.right === next.right && old.bottom === next.bottom ? old : next))
-  }, [])
-  const boxRef = useRef<HTMLDivElement>(null)
-  // 录着时输入框会变高变矮（下面的提示换了、锁定后换成发送条）：模糊层跟着输入框上沿走
-  const roundOpen = round.phase !== 'idle'
-  useEffect(() => {
-    const box = boxRef.current
-    if (!roundOpen || !box || typeof ResizeObserver === 'undefined') return
-    const measure = () => setRoundBottom(Math.max(0, window.innerHeight - box.getBoundingClientRect().top))
-    const watch = new ResizeObserver(measure)
-    watch.observe(box)
-    if (box.parentElement) watch.observe(box.parentElement)
-    window.addEventListener('resize', measure)
-    return () => {
-      watch.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [roundOpen])
-
-  const roundBusy = round.phase !== 'idle'
-  const recording = voice.phase !== 'idle' || roundBusy
-  // 正在录的那一个（停、发送、取消都对它）
-  const rec = roundBusy ? round : voice
+  const recording = voice.phase !== 'idle'
   const showMic = !canSend && body === '' && files.length === 0 && !tooLong
-  const micAvailable = roundMode || voiceSupport() === 'ok'
+  const micAvailable = voiceSupport() === 'ok'
   // 手机上按住说话：按下的位置和时间；slide 是手指现在往左（x）、往上（y）滑了多远，没按着时是 null
   const holdStart = useRef<{ x: number; y: number; at: number } | null>(null)
   const [slide, setSlide] = useState<{ x: number; y: number } | null>(null)
@@ -473,7 +419,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
 
   // 电脑上录音时按 Esc 不发了
-  const cancelVoice = rec.cancel
+  const cancelVoice = voice.cancel
   useEffect(() => {
     if (!recording || mobile) return
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -487,8 +433,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 录音条上的「‹ 左滑取消」和上面的小锁就是提示）。锁定后手已经松开，再显示「点右边发送，点垃圾桶不发」
   // 反过来，按下时下面本来就有一行（比如刚才「按住麦克风说话」的提示）：按着时留着这一行，换成「松手发送…」，也不跳
   const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading
-    || (recording && (!mobile || voiceLocked || hintAtPress)) || voiceSending || modeFlash !== null
-    || voice.problem !== null || failedVoice !== null || round.problem !== null || failedRound !== null || snipNotice !== null || editError !== null || queueNotice !== null
+    || (recording && (!mobile || voiceLocked || hintAtPress)) || voiceSending
+    || voice.problem !== null || failedVoice !== null || failedRound !== null || snipNotice !== null || editError !== null || queueNotice !== null
     || tooManyFiles
 
   const update = (value: string, at?: number) => {
@@ -942,6 +888,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         }
         if (tooLarge !== null) setFileNotice(tooLarge >= MAX_FILE_BYTES ? 'too_large' : 'too_large_gallery')
       },
+      // 0.11.0 起 App 的相机里能录视频消息：录好直接发
+      onRound: (file, durationMs) => sendRound({ file, durationMs }),
     }).then((shown) => {
       if (!shown) setGalleryOpen(true)
     })
@@ -1221,41 +1169,27 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </Suspense>
       )}
       <div
-        ref={boxRef}
         className={`composer-box${tooLong ? ' is-invalid' : ''}${recording ? ' is-recording' : ''}${recording && slide ? ' is-holding' : ''}${
           editingMsg ? ' is-editing' : ''}${tall && !recording ? ' is-tall' : ''}`}
       >
         {recording && (
           <VoiceBar
-            phase={rec.phase}
-            elapsed={rec.elapsed}
-            levels={roundBusy ? [] : voice.levels}
-            onCancel={mobile && !voiceLocked ? undefined : rec.cancel}
+            phase={voice.phase}
+            elapsed={voice.elapsed}
+            levels={voice.levels}
+            onCancel={mobile && !voiceLocked ? undefined : voice.cancel}
             slideLeft={slide?.x}
           />
         )}
-        {roundBusy && <RoundRecorder round={round} locked={voiceLocked} bottom={roundBottom} />}
         {recording && slide && (() => {
           // 按着时（像 WhatsApp）麦克风后面竖起一条，上头是打开的锁和「︿」：麦克风往上滑进去就锁定。
           // 竖条不动，越往上滑箭头越淡、锁越亮
           const style = { '--lock-progress': Math.min(1, slide.y / VOICE_LOCK_SLIDE) } as CSSProperties
-          const lock = (extra: string, more?: CSSProperties, ref?: (el: HTMLSpanElement | null) => void) => (
-            <span ref={ref} className={`voice-lock${extra}`} aria-hidden="true" style={{ ...style, ...more }}>
+          return (
+            <span className="voice-lock" aria-hidden="true" style={style}>
               <LockOpenIcon />
               <ChevronUpIcon />
             </span>
-          )
-          // 录视频消息时模糊层（挂在 body 上）盖住了竖条伸出输入框的那段：在模糊层上面同一个位置再画一条，
-          // 只露出输入框上沿以上的部分，和输入框里的那段接起来
-          return (
-            <>
-              {lock('', undefined, roundBusy ? measureLock : undefined)}
-              {roundBusy && lockAnchor && createPortal(lock(' is-floating', {
-                '--lock-right': `${lockAnchor.right}px`,
-                '--lock-bottom': `${lockAnchor.bottom}px`,
-                '--lock-clip': `${Math.max(0, roundBottom - lockAnchor.bottom)}px`,
-              } as CSSProperties), document.body)}
-            </>
           )
         })()}
         <button
@@ -1593,10 +1527,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           <button
             type="button"
             className="composer-send"
-            disabled={rec.phase !== 'recording'}
-            aria-label={t(roundBusy ? 'chat.roundSend' : 'chat.voiceSend')}
-            title={t(roundBusy ? 'chat.roundSend' : 'chat.voiceSend')}
-            onClick={rec.finish}
+            disabled={voice.phase !== 'recording'}
+            aria-label={t('chat.voiceSend')}
+            title={t('chat.voiceSend')}
+            onClick={voice.finish}
           >
             <SendIcon />
           </button>
@@ -1607,8 +1541,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             className={`composer-send composer-mic${micAvailable ? '' : ' is-unavailable'}${slide ? ' is-holding' : ''}`}
             style={slide ? { '--slide-x': `${-slide.x}px`, '--slide-y': `${-slide.y}px` } as CSSProperties : undefined}
             disabled={voiceSending}
-            aria-label={mobile ? t(roundMode ? 'chat.roundHold' : 'chat.voiceHold') : t('chat.voiceRecord')}
-            title={mobile ? t(roundMode ? 'chat.roundHold' : 'chat.voiceHold') : t('chat.voiceRecord')}
+            aria-label={mobile ? t('chat.voiceHold') : t('chat.voiceRecord')}
+            title={mobile ? t('chat.voiceHold') : t('chat.voiceRecord')}
             onClick={() => {
               if (!mobile) void voice.start()
             }}
@@ -1621,13 +1555,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               setSlide({ x: 0, y: 0 })
               setVoiceLocked(false)
               setHintAtPress(showHint)
-              setModeFlash(null)
-              holdKind.current = roundMode ? 'round' : 'voice'
-              if (roundMode) {
-                const box = e.currentTarget.closest('.composer-box')
-                setRoundBottom(box ? Math.max(0, window.innerHeight - box.getBoundingClientRect().top) : 0)
-                void round.start()
-              } else void voice.start()
+              void voice.start()
             }}
             onPointerMove={(e) => {
               const start = holdStart.current
@@ -1637,7 +1565,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               if (left >= VOICE_CANCEL_SLIDE) {
                 // 滑到头马上不发了，不用等松手（像 WhatsApp）
                 endHold()
-                holding().cancel()
+                voice.cancel()
               } else if (up >= VOICE_LOCK_SLIDE) {
                 endHold()
                 setVoiceLocked(true)
@@ -1650,25 +1578,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               const start = holdStart.current
               if (!start) return
               endHold()
-              const kind = holding()
-              if (Date.now() - start.at < (holdKind.current === 'round' ? MIN_ROUND_MS : MIN_VOICE_MS)) {
-                // 点一下就松开：不录。能录视频消息时是在麦克风和摄像机之间换（像 WhatsApp）；
-                // 不能时告诉他要按住（麦克风用不了时原因已经写在下面了）
-                kind.cancel()
-                if (mobile && roundAvailable) toggleMicMode()
-                else if (micAvailable) voice.setProblem('hold')
-              } else kind.finish()
+              if (Date.now() - start.at < MIN_VOICE_MS) {
+                // 点一下就松开：不录，告诉他要按住（麦克风用不了时原因已经写在下面了）
+                voice.cancel()
+                if (micAvailable) voice.setProblem('hold')
+              } else voice.finish()
             }}
             onPointerCancel={() => {
               if (!holdStart.current) return
               endHold()
-              holding().cancel()
+              voice.cancel()
             }}
           >
-            {/* 换模式时图标翻一下（key 变了重新播放动画） */}
-            <span key={roundMode ? 'round' : 'voice'} className="composer-mic-icon">
-              {roundMode ? <VideoIcon /> : <MicIcon />}
-            </span>
+            <MicIcon />
           </button>
         ) : (
           <button
@@ -1704,16 +1626,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             t('chat.editHint')
           ) : recording ? (
             <span role="status">
-              {roundBusy
-                ? (mobile && !voiceLocked ? t('chat.roundReleaseSend') : t('chat.roundRecordingHint'))
-                : (mobile && !voiceLocked ? t('chat.voiceReleaseSend') : t('chat.voiceRecordingHint'))}
+              {mobile && !voiceLocked ? t('chat.voiceReleaseSend') : t('chat.voiceRecordingHint')}
             </span>
-          ) : modeFlash ? (
-            <span role="status">{t(modeFlash === 'round' ? 'chat.roundModeOn' : 'chat.voiceModeOn')}</span>
           ) : failedRound ? (
             <RoundNotice problem="send_failed" onRetry={() => sendRound(failedRound)} onDismiss={() => setFailedRound(null)} />
-          ) : round.problem ? (
-            <RoundNotice problem={round.problem} onDismiss={() => round.setProblem(null)} />
           ) : failedVoice ? (
             <VoiceNotice problem="send_failed" onRetry={() => sendVoice(failedVoice)} onDismiss={() => setFailedVoice(null)} />
           ) : voice.problem ? (
@@ -2062,16 +1978,16 @@ function VoiceNotice({ problem, onRetry, onDismiss }: {
   )
 }
 
-/** 圆形视频消息出了问题：为什么、怎么办；没发出去的可以重试 */
+/** 视频消息（相机里录的）没发出去：可以重试 */
 function RoundNotice({ problem, onRetry, onDismiss }: {
-  problem: RoundProblem | 'send_failed'
+  problem: 'send_failed'
   onRetry?: () => void
   onDismiss: () => void
 }) {
   const { t } = useTranslation()
   return (
     <span className="composer-over voice-notice" role="status">
-      {t(`chat.roundProblem.${problem === 'denied' && isIOS() ? 'deniedIos' : problem}`)}
+      {t(`chat.roundProblem.${problem}`)}
       {onRetry && (
         <button type="button" className="link-button" onClick={onRetry}>
           {t('chat.voiceRetry')}
@@ -2082,23 +1998,6 @@ function RoundNotice({ problem, onRetry, onDismiss }: {
       </button>
     </span>
   )
-}
-
-/** 麦克风是录语音还是录视频消息，存在这台设备上 */
-const MIC_MODE_KEY = 'chat.micMode'
-function readMicMode() {
-  try {
-    return localStorage.getItem(MIC_MODE_KEY)
-  } catch {
-    return null
-  }
-}
-function saveMicMode(mode: 'voice' | 'round') {
-  try {
-    localStorage.setItem(MIC_MODE_KEY, mode)
-  } catch {
-    // 无痕模式之类存不了：这次记住就行
-  }
 }
 
 /** 输入 @ 后面跟这些字的开头，也提示 @频道 */

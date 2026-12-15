@@ -69,6 +69,7 @@ public class ChatShellPlugin extends Plugin {
     static final String PHOTOS = "photos";
     static final String PHOTOS_PICKED = "photosPicked";
     static final String STORAGE = "storage";
+
     static final String READ_IMAGES = "android.permission.READ_MEDIA_IMAGES";
     static final String READ_VIDEO = "android.permission.READ_MEDIA_VIDEO";
     static final String READ_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED";
@@ -115,6 +116,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("gallerySheet", true);
         // 通话画面是原生画的（call/live，0.5.0 起）：openNativeCall
         result.put("nativeCall", true);
+        // 0.11.0 起「拍照」「录像」打开 App 自己画的相机（camera/live），和网页的相机一样；能录视频消息
+        result.put("nativeCameraUi", true);
         // 外壳自己把相册、分享进来的大文件分片传到后端（upload/ShellUpload，0.6.0 起）：uploadFile
         result.put("nativeUpload", true);
         // readGalleryFile、readSharedFile 真的按 offset 读（以前 offset 总被当成 0），在文件结尾之后读给空串（0.8.2 起）：
@@ -186,6 +189,8 @@ public class ChatShellPlugin extends Plugin {
         String lang = call.getString("lang", "zh");
         // 网页能接「看大图」（0.8.2 起的网页传 preview: true）：点格子看图、点圈选上
         boolean preview = Boolean.TRUE.equals(call.getBoolean("preview", false));
+        // 网页能收视频消息（0.11.0 起的网页传 roundNotes: true）：原生相机里多一个「视频消息」模式
+        boolean roundNotes = Boolean.TRUE.equals(call.getBoolean("roundNotes", false));
         activity.runOnUiThread(() -> {
             if (gallerySheet != null) {
                 gallerySheet.dismissNow();
@@ -229,6 +234,11 @@ public class ChatShellPlugin extends Plugin {
                 }
 
                 @Override
+                public boolean openLiveCamera(String mode, boolean note, GallerySheet.ShotCallback done) {
+                    return activity.capture.openLiveCamera(mode, lang, note, done);
+                }
+
+                @Override
                 public void openAppSettings() {
                     openSettingsPage();
                 }
@@ -239,6 +249,7 @@ public class ChatShellPlugin extends Plugin {
                 }
             });
             gallerySheet = self[0];
+            gallerySheet.setRoundNotes(roundNotes);
             gallerySheet.show();
             call.resolve();
         });

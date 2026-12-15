@@ -84,4 +84,29 @@
     <string name="ncall_waiting">Waiting for others to join…</string>
     <string name="ncall_screen_of">%1$s’s screen</string>
     <string name="ncall_no_permission">Chat has no microphone or camera permission. Open your phone Settings → Apps → Chat → Permissions and allow both.</string>
+    <!-- Native camera (camera/live/NativeCameraActivity, 0.11.0+), same wording as the web camera -->
+    <string name="cam_mode_video">Video</string>
+    <string name="cam_mode_photo">Photo</string>
+    <string name="cam_mode_note">Video message</string>
+    <string name="cam_hint_photo">Tap for photo, hold for video</string>
+    <string name="cam_hint_video">Tap to start recording, tap again to stop</string>
+    <string name="cam_hint_note">Tap to start, tap again to stop</string>
+    <string name="cam_close">Close</string>
+    <string name="cam_torch">Flash</string>
+    <string name="cam_switch">Switch camera</string>
+    <string name="cam_gallery">Gallery</string>
+    <string name="cam_shutter_photo">Take photo</string>
+    <string name="cam_shutter_start">Start recording</string>
+    <string name="cam_shutter_stop">Stop</string>
+    <string name="cam_retake">Retake</string>
+    <string name="cam_rerecord">Record again</string>
+    <string name="cam_send">Send</string>
+    <string name="cam_tap_sound">Tap for sound</string>
+    <string name="cam_no_mic">No microphone access, the video will have no sound</string>
+    <string name="cam_denied">Chat can’t use the camera, so it can’t take photos or videos.</string>
+    <string name="cam_open_settings">Open settings</string>
+    <string name="cam_try_again">Try again</string>
+    <string name="cam_failed">Couldn’t open the camera. Another app (such as a meeting) may be using it.</string>
+    <string name="cam_too_short">Too short, record a little longer</string>
+    <string name="cam_saving">Saving…</string>
 </resources>

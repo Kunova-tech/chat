@@ -21,6 +21,8 @@ interface Options {
    * preview 不是 null 时是点了一格看大图：放进输入框但不发，打开 files[preview] 的大图（能编辑）
    */
   onPicked: (files: (File | ShellFile)[], tooLarge: number | null, preview: number | null) => void
+  /** 0.11.0 起 App 自己的相机里录的视频消息：读好直接发（durationMs 是时长）。不传就没有「视频消息」模式 */
+  onRound?: (file: File, durationMs: number) => void
 }
 
 /** 上一次打开面板时登记的事件：再打开前先拿掉，不收两份 */
@@ -38,7 +40,7 @@ function quietly(result: Promise<void> | undefined) {
 }
 
 /** 弹原生相册面板。外壳没有、或者弹不出来返回 false（输入框改用网页面板） */
-export async function openGallerySheet({ room, lang, onPicked }: Options): Promise<boolean> {
+export async function openGallerySheet({ room, lang, onPicked, onRound }: Options): Promise<boolean> {
   const shell = native
   if (!shell?.openGallerySheet || !hasGallerySheet()) return false
   await stopListening()
@@ -56,7 +58,7 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
     }
     if (reading || event.action !== 'send') return
     reading = true
-    void readAll(event.items, event.preview ?? null, room, limit, byShell, onPicked).finally(() => {
+    void readAll(event.items, event.preview ?? null, room, limit, byShell, onPicked, onRound).finally(() => {
       reading = false
       if (closed && listening === handle) void stopListening()
     })
@@ -70,6 +72,7 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
       bigVideoTypes: [],
       lang: lang.startsWith('en') ? 'en' : 'zh',
       preview: true,
+      roundNotes: !!onRound,
     })
     return true
   } catch {
@@ -80,7 +83,19 @@ export async function openGallerySheet({ room, lang, onPicked }: Options): Promi
 
 /** 把选好的一项项读成 File（大的交给外壳上传，不读），进度报给面板；读完关面板再交给输入框 */
 async function readAll(items: GalleryItem[], previewId: string | null, room: number, limit: number, byShell: boolean,
-  onPicked: Options['onPicked']) {
+  onPicked: Options['onPicked'], onRound?: Options['onRound']) {
+  // 原生相机录的视频消息（一次只有一个，480×480 几 MB）：读好直接发，不进输入框
+  const round = items.find((item) => item.round)
+  if (round && onRound) {
+    try {
+      const file = await readGalleryItem(round, () => undefined)
+      quietly(native?.gallerySheetDone?.({}))
+      onRound(file, round.durationMs ?? 0)
+    } catch {
+      quietly(native?.gallerySheetDone?.({ error: 'read_failed' }))
+    }
+    return
+  }
   const fits = items.filter((item) => item.size <= limit)
   const tooLarge = fits.length < items.length ? limit : null
   const picked = fits.slice(0, Math.max(0, room))

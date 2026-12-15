@@ -81,4 +81,29 @@
     <string name="ncall_waiting">等别人加入…</string>
     <string name="ncall_screen_of">%1$s 的屏幕</string>
     <string name="ncall_no_permission">没有麦克风或摄像头权限：打开手机设置 → 应用 → Chat → 权限，允许麦克风和摄像头。</string>
+    <!-- 原生相机（camera/live/NativeCameraActivity，0.11.0 起），和网页相机的文字一样 -->
+    <string name="cam_mode_video">视频</string>
+    <string name="cam_mode_photo">拍照</string>
+    <string name="cam_mode_note">视频消息</string>
+    <string name="cam_hint_photo">点一下拍照，按住录视频</string>
+    <string name="cam_hint_video">点一下开始录，再点一下停</string>
+    <string name="cam_hint_note">点一下开始录，再点一下停</string>
+    <string name="cam_close">关闭</string>
+    <string name="cam_torch">闪光灯</string>
+    <string name="cam_switch">切换摄像头</string>
+    <string name="cam_gallery">相册</string>
+    <string name="cam_shutter_photo">拍照</string>
+    <string name="cam_shutter_start">开始录</string>
+    <string name="cam_shutter_stop">停止</string>
+    <string name="cam_retake">重拍</string>
+    <string name="cam_rerecord">重录</string>
+    <string name="cam_send">发送</string>
+    <string name="cam_tap_sound">点一下听声音</string>
+    <string name="cam_no_mic">没有麦克风权限，录的视频没有声音</string>
+    <string name="cam_denied">Chat 没有相机权限，拍不了照片和视频。</string>
+    <string name="cam_open_settings">去设置</string>
+    <string name="cam_try_again">再试一次</string>
+    <string name="cam_failed">摄像头打不开，可能被别的 App 占着（比如正在开的会议）。</string>
+    <string name="cam_too_short">太短了，再录长一点</string>
+    <string name="cam_saving">正在保存…</string>
 </resources>
