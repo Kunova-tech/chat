@@ -103,7 +103,7 @@ class CalendarReminderListener {
             switch (outcome) {
                 case SENT -> repository.touch(subscription.id());
                 case GONE -> repository.delete(subscription.id());
-                case FAILED -> {
+                case FAILED, SKIPPED -> {
                     // 提醒只发一次；订阅本身还有效
                 }
             }
@@ -115,7 +115,7 @@ class CalendarReminderListener {
             switch (outcome) {
                 case SENT -> repository.touchDevice(device.id());
                 case GONE -> repository.deleteDevice(device.id());
-                case FAILED -> {
+                case FAILED, SKIPPED -> {
                     // 没配那家推送的密钥，或者暂时不通：提醒只发一次，不重试
                 }
             }

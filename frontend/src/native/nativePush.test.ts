@@ -32,7 +32,9 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
+afterEach(async () => {
+  // 登记过的 token 是模块里记着的：每个测试后清掉
+  await unregisterNativePush()
   shell.current = undefined
   vi.unstubAllGlobals()
 })
@@ -60,6 +62,18 @@ describe('registerNativePush', () => {
     expect(calls).toEqual([
       { url: '/api/notifications/devices', body: { provider: 'fcm', token: 'tok-1', appVersion: '0.1.0' } },
     ])
+  })
+
+  it('iPhone：普通推送和来电（VoIP）两个 token 都登记，带上 sandbox', async () => {
+    shell.current = app({ provider: 'apns', token: 'apns-1', voipToken: 'voip-1', sandbox: false })
+    expect(await registerNativePush()).toEqual({ provider: 'apns' })
+    expect(calls).toEqual([
+      { url: '/api/notifications/devices', body: { provider: 'apns', token: 'apns-1', appVersion: '0.1.0', sandbox: false } },
+      { url: '/api/notifications/devices', body: { provider: 'apns_voip', token: 'voip-1', appVersion: '0.1.0', sandbox: false } },
+    ])
+    calls.length = 0
+    await unregisterNativePush()
+    expect(calls.map((c) => c.body)).toEqual([{ token: 'apns-1' }, { token: 'voip-1' }])
   })
 
   it('收不到推送：不登记，返回原因', async () => {

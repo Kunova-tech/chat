@@ -70,7 +70,9 @@ export function useNativeIntegration() {
     if (!native?.getPushToken) return
     // 第一次会弹通知权限；拒绝了也不影响用，通知设置里会写原因
     registerNativePush().catch(() => undefined)
-    const handle = native.addListener('pushToken', ({ provider, token }) => saveToken(provider, token).catch(() => undefined))
+    const handle = native.addListener('pushToken', ({ provider, token, sandbox }) =>
+      saveToken(provider, token, sandbox).catch(() => undefined),
+    )
     return () => void removeListener(handle)
   }, [])
 }

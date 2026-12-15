@@ -188,6 +188,89 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   （替换还没送达的来电）；外壳收起这个 callId 的来电界面，已经收起的忽略。
 
 推送服务说 token 没了（FCM 的 UNREGISTERED）时删掉这台设备。日志只记状态码，不记 token 和内容（ADR-0011）。
+来电 `type=call` 里也有 `callSound`（见下面 iPhone 一节），安卓外壳不看它。
+
+### 原生推送（iPhone）
+
+iPhone App（ADR-0031）走苹果的 APNs，每台 iPhone 在 `POST /api/notifications/devices` 登记**两个** token（十六进制字符串）：
+
+- `provider: "apns"`：普通推送 token，收新消息（含日历提醒、测试通知）、已读、取消来电；
+- `provider: "apns_voip"`：PushKit 给的 VoIP token，**只收来电**。iOS 规定每条 VoIP 推送都要马上报给 CallKit 一个来电，
+  不报的话会杀掉 App、以后不再送，所以后端绝不往这个 token 发别的（没联系苹果就跳过）。
+
+登记时可带 `sandbox: true`：开发版 App（Xcode 直接装的）的 token 只认苹果的测试服务器 `api.sandbox.push.apple.com`；
+TestFlight 版不带（默认 false），发到 `api.push.apple.com`。发给谁、什么时候发和安卓一样，规则只在一处。
+推送里自定义的字段都放在最外层、**值全是字符串**（和安卓的 `data` 一样，`mention` 是 `"true"` / `"false"`，空值不放）。
+
+- 新消息 `type=message`（`apns-push-type: alert`）：由 iOS 直接弹通知，App 被划掉也能弹。标题、正文就是浏览器推送算好的 `title`、`body`，
+  放进 `aps.alert`；别的字段（`url`、`conversationId`、`messageId`、`mention`、`senderId`、`senderAvatarUrl`、`tag`、`sound`）原样放在最外层，
+  点开时外壳跳到 `url`。`aps.thread-id` 和 `apns-collapse-id` 是会话 id（同一个会话叠成一组）。
+  提示音选了 `off` 时不带 `aps.sound`（不响），否则 `"default"`。私聊和 @我 是 `interruption-level: time-sensitive`（专注模式下也弹）、
+  `apns-priority: 10`；别的 `apns-priority: 5`、不带 `interruption-level`。
+
+  ```json
+  {
+    "aps": {
+      "alert": { "title": "张伟", "body": "在吗" },
+      "thread-id": "{conversationId}",
+      "sound": "default",
+      "interruption-level": "time-sensitive"
+    },
+    "type": "message",
+    "url": "/chat/c/{conversationId}",
+    "tag": "{conversationId}",
+    "conversationId": "{conversationId}",
+    "messageId": "…",
+    "mention": "false",
+    "senderId": "…",
+    "senderAvatarUrl": "/api/users/{senderId}/avatar/{版本}",
+    "sound": "chime"
+  }
+  ```
+
+  日历提醒也走这里（`type=message`，没有 `conversationId`，有 `eventId`、`startsAt`，`thread-id` 和 `apns-collapse-id` 是 `calendar-{eventId}`，
+  一律 `time-sensitive`）；测试通知的 `url` 是 `/profile`，`thread-id` 是 `test`。
+- 已读 `type=read`（`apns-push-type: background`，`apns-priority: 5`）：静默推送，iOS 在后台叫醒 App，外壳清掉那个会话的通知。
+  iOS 会限流、可能晚到或不到，到不了就算了。
+
+  ```json
+  { "aps": { "content-available": 1 }, "type": "read", "conversationId": "…", "seq": "42" }
+  ```
+
+- 来电 `type=call`（发给 `apns_voip`，`apns-push-type: voip`，`apns-topic` 是 Bundle ID 加 `.voip`，`apns-priority: 10`，
+  `apns-expiration: 0`：到不了就算了，免得过一会儿响一个早就挂了的电话，`apns-collapse-id: call-{callId}`）。没有 `aps`，
+  字段和安卓的 `type=call` 完全一样，外加 `callSound`：被叫在「设置 → 通知 → 声音」里选的来电铃声（`classic` / `soft` / `bright` / `off`），
+  外壳挑对应的铃声文件给 CallKit。免打扰（或专注时间）里、或者铃声选了「关」时照样发，带 `silent: "true"`（`callSound` 照实写，可能不是 `off`），
+  外壳照样报给 CallKit（iOS 要求），但不响铃。
+
+  ```json
+  {
+    "type": "call",
+    "callId": "…",
+    "conversationId": "…",
+    "kind": "voice",
+    "callerName": "张伟",
+    "callerId": "…",
+    "callerAvatarUrl": "/api/users/{callerId}/avatar/{版本}",
+    "callerDepartmentZh": "多媒体部",
+    "callerDepartmentEn": "Multimedia",
+    "url": "/chat/c/{conversationId}",
+    "callSound": "classic",
+    "silent": "true"
+  }
+  ```
+
+  `callerAvatarUrl`、`callerDepartmentZh`、`callerDepartmentEn` 没有时不放；`silent` 只在不该响时放。
+- 取消来电 `type=call_cancel`（发给 `apns`，静默推送，同「已读」）：外壳结束 CallKit 里这个 callId 的来电，已经结束的忽略。
+  静默推送可能晚到，外壳不能只靠它（App 被叫醒后网页的 WebSocket 也会收到 `call.*` 事件）。
+
+  ```json
+  { "aps": { "content-available": 1 }, "type": "call_cancel", "callId": "…" }
+  ```
+
+苹果回 410（或原因是 `Unregistered`）时删掉这台设备；`BadDeviceToken` 等别的错误只算失败、日志记状态码和原因
+（多半是 `sandbox` 标错了，照 ADR-0021「格式错了不删」）。没配 APNs 钥匙时不发（docs/runbook.md「iPhone App 的推送」）。
+日志不记 token 和内容（ADR-0011）。
 
 ### 日历提醒
 

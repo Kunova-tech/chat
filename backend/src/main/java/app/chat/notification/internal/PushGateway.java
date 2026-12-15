@@ -23,7 +23,12 @@ public interface PushGateway {
         /** 订阅已经失效（用户取消了通知权限、清了浏览器数据），删掉 */
         GONE,
         /** 暂时失败，下次再说 */
-        FAILED
+        FAILED,
+        /**
+         * 这台设备不收这种推送，没发（iPhone 的 VoIP token 只收来电，别的发过去 iOS 会杀掉 App；普通 token 不收来电）。
+         * 设备留着，也不算失败。只有原生推送会这样
+         */
+        SKIPPED
     }
 
     Outcome send(Target target, Push push);

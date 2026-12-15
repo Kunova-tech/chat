@@ -1,4 +1,4 @@
-# Chat 安卓 App（外壳）
+# Chat 手机 App（外壳：安卓、iPhone）
 
 用 Capacitor 包的安卓 App：打开时从服务器加载网页版（不把网页打进安装包），外壳只管网页做不到的事：
 推送（谷歌 FCM、华为 Push Kit）、打开时验证身份、从别的 App 分享进来、点聊天室的链接进 App、来电界面、自己更新。
@@ -71,3 +71,19 @@ cd mobile; npm run android:test     # 外壳里不依赖安卓的逻辑（JUnit�
   没有它们 App 照常能用，只是收不到推送。
 - 签名密钥（`*.keystore`）放在仓库外面，密码只在打包时的环境变量里，见 `docs/runbook.md`「安卓签名密钥」。
 - `release/`（打包输出）、`www/`（`cap sync` 时由 `capacitor.config.ts` 生成的「连不上服务器」页）。
+
+## iPhone 版（ADR-0031）
+
+`ios/` 是 Capacitor 生成的 Xcode 项目，外壳自己的代码在 `ios/App/App/Shell/`（Swift）：
+
+- `ChatShellPlugin.swift`：网页能调的接口，名字和安卓一样（网页那边 `frontend/src/native/bridge.ts`），只有一部分方法。
+- `CallCenter.swift`：来电。PushKit 的 VoIP 推送一到就报给 CallKit（系统来电界面）；接听交给网页，拒绝由 `CallDecline.swift` 直接告诉后端。
+- `PushCenter.swift`：普通推送（新消息通知、已读清通知、取消来电）。
+- `ShellLog.swift`：外壳日志，「更多 → 导出 App 日志」导出。没有 Mac 调试，出问题先看它。
+- 铃声在 `ios/App/App/Sounds/`，从 `frontend/public/sounds/` 拷来的（`call-*.wav`、`silence.wav`），改了那边的铃声要一起拷。
+
+没有 Mac：在 GitHub 的 macOS 机器上编译和打包（`.github/workflows/ios.yml`）。改了 `mobile/` 推上去就会编译一次；
+要发 TestFlight，在 Actions → iOS → Run workflow 勾上 upload。新加 Swift 文件要登记进 `ios/App/App.xcodeproj/project.pbxproj`
+（文件引用、所在的组、Sources 编译阶段），不然不会编进去。Windows 上也能 `npm run sync:ios`（生成配置），只是编译不了。
+
+第一次准备（苹果开发者账号、证书、推送密钥、GitHub Secrets）和发新版见 `docs/runbook.md`「iPhone App」。

@@ -21,6 +21,8 @@ services:
       - ../data/desktop:/srv-desktop:ro
       # 安卓 App 的安装包和更新清单（latest.json），发新版时把 mobile/release 里的文件拷进来
       - ../data/android:/srv-android:ro
+      # iPhone App 的 TestFlight 邀请链接（latest.json），网页版在 iPhone 上显示「安装 iPhone App」
+      - ../data/ios:/srv-ios:ro
     depends_on: [app]
 
   app:
@@ -45,6 +47,11 @@ services:
       FCM_CREDENTIALS_FILE: /run/chat-secrets/fcm-service-account.json
       HMS_APP_ID: ${HMS_APP_ID:-}
       HMS_CLIENT_SECRET: ${HMS_CLIENT_SECRET:-}
+      # iPhone App 的推送（苹果 APNs）：.p8 钥匙文件和 FCM 的放在一起（没有就不发），Key ID、Team ID 留空也不发
+      APNS_KEY_FILE: /run/chat-secrets/apns-key.p8
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_TOPIC: ${APNS_TOPIC:-app.chat.mobile}
       # 发信 SMTP 和第一个管理员（docs/runbook.md）。没设时用和后端一样的默认值（发到 localhost:1025，等于发不出去，所以正式环境一定要在 .env 里设）
       MAIL_HOST: ${MAIL_HOST:-localhost}
       MAIL_PORT: ${MAIL_PORT:-1025}
@@ -71,7 +78,7 @@ services:
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files
-      # 推送服务的密钥文件（FCM 服务账号）。只读；目录归 10001（容器里的 app 用户），见 docs/runbook.md
+      # 推送服务的密钥文件（FCM 服务账号、苹果 APNs 的 .p8）。只读；目录归 10001（容器里的 app 用户），见 docs/runbook.md
       - ../data/secrets:/run/chat-secrets:ro
     depends_on:
       postgres: { condition: service_healthy }

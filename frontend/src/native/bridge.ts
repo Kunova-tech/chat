@@ -1,16 +1,22 @@
-// 安卓 App 外壳提供的接口（mobile/android/.../ChatShellPlugin.java，两边一起改）。
+// 手机 App 外壳提供的接口：安卓 mobile/android/.../ChatShellPlugin.java，iPhone mobile/ios/App/App/Shell/ChatShellPlugin.swift，几边一起改。
+// iPhone 外壳只有其中一部分方法（ADR-0031），没有的方法不在，调之前先看。
 // 在浏览器和桌面版里为 undefined，调用前先判断。旧外壳可能没有后来加的方法，那些方法都标成可选，调之前看一下在不在。
 // 不引入 @capacitor/core：外壳在页面加载前已经把 window.Capacitor 注入好了
 
-export type PushProvider = 'fcm' | 'hms' | 'none'
+export type PushProvider = 'fcm' | 'hms' | 'apns' | 'none'
 
 export interface NativeInfo {
   version: string
   versionCode: number
-  platform: 'android'
+  platform: 'android' | 'ios'
   pushProvider: PushProvider
-  /** 开发版（app.chat.mobile.dev） */
+  /** 开发版（安卓 app.chat.mobile.dev；iPhone 是 Xcode 直接装的、推送走苹果测试环境的） */
   dev: boolean
+  /**
+   * iPhone 外壳：来电由系统来电界面（CallKit）响，网页不弹自己的来电窗口、不放铃声；
+   * 网页知道来电不用再响时调 dismissIncomingCall
+   */
+  callKit?: boolean
   /**
    * 网页的 <input type=file accept="image/*|video/*" capture> 由外壳开系统相机，拍的存进相册 DCIM/Chat。
    * 旧外壳没有这一项：那时 WebView 里录的视频是黑的，只能拍照
@@ -89,11 +95,16 @@ export interface GalleryItem {
   round?: boolean
 }
 
+/** 后端登记设备时的推送种类：安卓的谷歌、华为，iPhone 的普通推送和来电（VoIP）推送 */
+export type NativePushKind = 'fcm' | 'hms' | 'apns' | 'apns_voip'
+
 /** 手动检查更新的结果：已是最新、有新版本（外壳弹窗问）、必须更新（外壳挡住 App）、清单拿不到、正在下载 */
 export type UpdateStatus = 'latest' | 'available' | 'required' | 'failed' | 'busy'
 
 export type PushTokenResult =
   | { provider: 'fcm' | 'hms'; token: string }
+  /** iPhone：普通推送的 token，来电用的 VoIP token（PushKit 还没给时没有，以后经 pushToken 事件来），sandbox 是苹果的测试环境 */
+  | { provider: 'apns'; token: string; sandbox: boolean; voipToken?: string }
   | { provider: 'none'; reason: 'no-services' | 'denied' | 'not-configured' }
 
 /** 在后台待多久以后再打开要验证：立即、1 分钟、5 分钟、15 分钟 */
@@ -125,10 +136,17 @@ export interface ChatNativeBridge {
     event: 'call',
     callback: (event: { action: 'accept' | 'decline'; callId: string; conversationId: string }) => void,
   ): Promise<ListenerHandle> | ListenerHandle
+  /** iPhone（getInfo 的 callKit）：这个来电不用再响了（对方挂了、在别的设备上接了），收掉系统来电界面 */
+  dismissIncomingCall?(options: { callId: string }): Promise<void>
+  /** iPhone：导出外壳的日志（弹系统分享面板），出问题时发给开发看 */
+  exportLog?(): Promise<void>
   /** 只有开发版：delaySeconds 秒后弹一个模拟来电 */
   debugIncomingCall?(options: { callerName: string; delaySeconds?: number }): Promise<void>
   /** 推送服务换了 token：网页重新登记 */
-  addListener(event: 'pushToken', callback: (event: { provider: 'fcm' | 'hms'; token: string }) => void): Promise<ListenerHandle> | ListenerHandle
+  addListener(
+    event: 'pushToken',
+    callback: (event: { provider: NativePushKind; token: string; sandbox?: boolean }) => void,
+  ): Promise<ListenerHandle> | ListenerHandle
   /** 这台手机的推送 token（先要通知权限）；收不到时给原因 */
   getPushToken?(): Promise<PushTokenResult>
   /** 读完一个会话：清掉它在通知栏里的通知 */

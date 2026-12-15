@@ -8,6 +8,8 @@ import type { Lang } from '../../i18n'
 import { applyTheme, useChosenTheme } from '../../lib/theme'
 import { appVersion } from '../../lib/version'
 import { useAndroidDownload } from '../../native/androidDownload'
+import { ExportLogRow } from '../../native/ExportLogRow'
+import { useIphoneInstall } from '../../native/iphoneInstall'
 import { AppUpdateRow } from '../../native/AppUpdateRow'
 import { native } from '../../native/bridge'
 import { DownloadAppLink } from '../../native/DownloadAppLink'
@@ -46,6 +48,7 @@ export function MorePage() {
   const theme = useChosenTheme()
   const chooseLanguage = useChooseLanguage()
   const download = useAndroidDownload()
+  const iphone = useIphoneInstall()
   const [sheet, setSheet] = useState<'theme' | 'language' | null>(null)
   if (!mobile) return <Navigate to="/chat" replace />
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
@@ -154,10 +157,11 @@ export function MorePage() {
       )}
 
       {/* 网页版里没有安装包、也不在 App 里时没有内容，整组（标题带卡片）不出现；拿不到版本号时卡片是空的，样式也把整组藏掉 */}
-      {(download || native) && (
+      {(download || iphone || native) && (
         <Group title={t('mobile.more.app')} className="more-group-app">
           <DownloadAppLink variant="row" />
           <AppUpdateRow />
+          <ExportLogRow />
         </Group>
       )}
 

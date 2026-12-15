@@ -7,6 +7,7 @@ import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -62,9 +63,9 @@ class CallPushListener {
     }
 
     /** 这些人里来电时不该出声的：免打扰（或专注时间）里的，和来电铃声选了「关」的 */
-    Set<UUID> silent(Set<UUID> userIds) {
+    Set<UUID> silent(Set<UUID> userIds, Map<UUID, Sounds> chosen) {
         var result = new HashSet<>(quiet.quietAt(userIds, clock.instant()));
-        repository.sounds(userIds).forEach((userId, sounds) -> {
+        chosen.forEach((userId, sounds) -> {
             if (sounds.callSilent()) {
                 result.add(userId);
             }
@@ -105,17 +106,20 @@ class CallPushListener {
             }
             // 通话只有私聊和小群会响铃，它们不属于团队
             data.put("url", "/chat/c/" + event.conversationId());
-            var silent = silent(callees);
-            var loud = new HashSet<>(callees);
-            loud.removeAll(silent);
-            if (!loud.isEmpty()) {
-                deliver(loud, new NativePushSender.NativePush(NativePushSender.Kind.CALL, data, collapseKey(event.callId()), true));
+            var chosen = repository.sounds(callees);
+            var silent = silent(callees, chosen);
+            // 每人一份：带上这个人选的来电铃声 callSound（iPhone 外壳按它挑铃声文件，安卓外壳不看），不该出声的加 silent=true
+            var pushes = new HashMap<UUID, NativePushSender.NativePush>();
+            for (var userId : callees) {
+                var own = new LinkedHashMap<>(data);
+                own.put("callSound", chosen.getOrDefault(userId, Sounds.DEFAULT).call());
+                if (silent.contains(userId)) {
+                    own.put("silent", "true");
+                }
+                pushes.put(userId, new NativePushSender.NativePush(NativePushSender.Kind.CALL, own, collapseKey(event.callId()), true));
             }
-            if (!silent.isEmpty()) {
-                var quietData = new LinkedHashMap<>(data);
-                quietData.put("silent", "true");
-                deliver(silent,
-                    new NativePushSender.NativePush(NativePushSender.Kind.CALL, quietData, collapseKey(event.callId()), true));
+            for (var device : repository.devices(callees)) {
+                deliver(device, pushes.get(device.userId()));
             }
             deliverWeb(event, department, callees, silent);
         } catch (RuntimeException e) {
@@ -141,7 +145,7 @@ class CallPushListener {
             switch (outcome) {
                 case SENT -> repository.touch(subscription.id());
                 case GONE -> repository.delete(subscription.id());
-                case FAILED -> {
+                case FAILED, SKIPPED -> {
                     // 来电只响几十秒，不重试
                 }
             }
@@ -188,8 +192,10 @@ class CallPushListener {
             var data = new LinkedHashMap<String, String>();
             data.put("type", "call_cancel");
             data.put("callId", event.callId().toString());
-            deliver(event.userIds(),
-                new NativePushSender.NativePush(NativePushSender.Kind.CALL_CANCEL, data, collapseKey(event.callId()), true));
+            var push = new NativePushSender.NativePush(NativePushSender.Kind.CALL_CANCEL, data, collapseKey(event.callId()), true);
+            for (var device : repository.devices(event.userIds())) {
+                deliver(device, push);
+            }
         } catch (RuntimeException e) {
             log.error("Call cancel push for call {} failed", event.callId(), e);
         }
@@ -200,15 +206,16 @@ class CallPushListener {
         executor.close();
     }
 
-    private void deliver(Set<UUID> userIds, NativePushSender.NativePush push) {
-        for (var device : repository.devices(userIds)) {
-            var outcome = nativeSender.send(device, push);
-            switch (outcome) {
-                case SENT -> repository.touchDevice(device.id());
-                case GONE -> repository.deleteDevice(device.id());
-                case FAILED -> {
-                    // 没配那家推送的密钥，或者推送服务暂时不通：来电响铃本来就只有几十秒，不重试
-                }
+    private void deliver(NativePushSender.Device device, NativePushSender.NativePush push) {
+        var outcome = nativeSender.send(device, push);
+        switch (outcome) {
+            case SENT -> repository.touchDevice(device.id());
+            case GONE -> repository.deleteDevice(device.id());
+            case FAILED -> {
+                // 没配那家推送的密钥，或者推送服务暂时不通：来电响铃本来就只有几十秒，不重试
+            }
+            case SKIPPED -> {
+                // 这台设备不收这种推送（iPhone：来电走 VoIP token，普通 token 不收来电；VoIP token 不收取消）
             }
         }
     }

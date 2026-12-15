@@ -1329,6 +1329,13 @@ export const en: Messages = {
     ignored_one: 'A message can carry up to 10 files; 1 more wasn’t included.',
     ignored_other: 'A message can carry up to 10 files; {{count}} more weren’t included.',
   },
+  iphoneApp: {
+    install: 'Install the iPhone app',
+    meta: 'Version {{version}} · Install TestFlight from the App Store first, then tap here · Calls ring like a phone call',
+    version: 'Version {{version}} · TestFlight tells you when there is an update',
+    exportLog: 'Export app log',
+    exportLogHint: 'If calls or notifications misbehave, send this log to your admin',
+  },
   androidApp: {
     download: 'Download the Android app',
     meta: 'Version {{version}} · Android 8 or later · the first time, allow your browser to install unknown apps',

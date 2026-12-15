@@ -19,6 +19,8 @@ const ICONS = [
   { name: 'icon-512.png', size: 512, background: null, scale: 1 },
   { name: 'maskable-512.png', size: 512, background: BACKGROUND, scale: 0.7 },
   { name: 'apple-touch-icon.png', size: 180, background: BACKGROUND, scale: 0.72 },
+  // iPhone App 的图标（mobile/ios）：1024 像素、不能透明，系统自己切圆角
+  { name: 'AppIcon-512@2x.png', size: 1024, background: BACKGROUND, scale: 0.72, dir: '../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset' },
 ]
 
 const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined })
@@ -33,9 +35,10 @@ try {
           '<svg width="100%" height="100%" ',
         )}</div></body></html>`,
     )
-    await page.screenshot({ path: join(out, icon.name), omitBackground: icon.background === null })
+    const dir = icon.dir ? join(root, icon.dir) : out
+    await page.screenshot({ path: join(dir, icon.name), omitBackground: icon.background === null })
     await page.close()
-    console.log(`public/icons/${icon.name}`)
+    console.log(icon.dir ? `${icon.dir}/${icon.name}` : `public/icons/${icon.name}`)
   }
 } finally {
   await browser.close()

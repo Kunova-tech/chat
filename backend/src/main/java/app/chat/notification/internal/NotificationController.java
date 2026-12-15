@@ -54,10 +54,16 @@ class NotificationController {
     record PushKey(String publicKey) {
     }
 
-    /** 安卓 App 登记这台手机：provider 是哪家推送（fcm 谷歌 / hms 华为），token 是那家给的设备 token */
-    record DeviceRequest(@NotNull @Pattern(regexp = "^(fcm|hms)$") String provider, @NotBlank @Size(max = 4096) String token,
-                         @Size(max = 40) String appVersion) {
+    /**
+     * 手机 App 登记这台手机：provider 是哪家推送（fcm 谷歌 / hms 华为 / apns 苹果普通推送 / apns_voip 苹果来电推送），
+     * token 是那家给的设备 token（苹果的是十六进制字符串）。sandbox 只有 iPhone 用：开发版 App 的 token 是苹果测试服务器的，不带就是 false
+     */
+    record DeviceRequest(@NotNull @Pattern(regexp = "^(fcm|hms|apns|apns_voip)$") String provider,
+                         @NotBlank @Size(max = 4096) String token, @Size(max = 40) String appVersion, Boolean sandbox) {
     }
+
+    /** 苹果的设备 token 是十六进制（现在是 64 个字符），它会放进发送地址里，别的字符一律不收 */
+    private static final java.util.regex.Pattern APNS_TOKEN = java.util.regex.Pattern.compile("^[0-9a-fA-F]{32,200}$");
 
     record RemoveDeviceRequest(@NotBlank @Size(max = 4096) String token) {
     }
@@ -135,10 +141,14 @@ class NotificationController {
         return ResponseEntity.noContent().build();
     }
 
-    /** 安卓 App 打开（登录后、token 变了时）登记这台手机，重复调用没关系 */
+    /** 手机 App 打开（登录后、token 变了时）登记这台手机，重复调用没关系。iPhone 每次登记两个 token（apns 和 apns_voip） */
     @PostMapping("/api/notifications/devices")
     ResponseEntity<Void> registerDevice(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody DeviceRequest request) {
-        repository.saveDevice(user.id(), request.provider(), request.token(), request.appVersion());
+        if (request.provider().startsWith("apns") && !APNS_TOKEN.matcher(request.token()).matches()) {
+            throw ApiException.invalidField("token", "invalid", "APNs device token must be hex");
+        }
+        repository.saveDevice(user.id(), request.provider(), request.token(), request.appVersion(),
+            Boolean.TRUE.equals(request.sandbox()));
         return ResponseEntity.noContent().build();
     }
 

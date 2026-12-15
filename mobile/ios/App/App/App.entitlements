@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 推送：TestFlight 的包用正式环境。苹果后台的 App ID 要勾上 Push Notifications，描述文件里才有这一项 -->
+	<key>aps-environment</key>
+	<string>production</string>
+	<!-- 私聊和 @我 的推送是「时效性通知」，专注模式里也能到（后端发 interruption-level: time-sensitive）。
+	     App ID 要勾上 Time Sensitive Notifications，不然描述文件里没有这一项，打包会失败 -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+</dict>
+</plist>

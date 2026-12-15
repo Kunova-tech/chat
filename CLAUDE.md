@@ -45,6 +45,9 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   0.5.0 起相册面板 `gallery/GallerySheet.java` 和通话画面 `call/live/`（Kotlin，LiveKit 安卓 SDK）是原生画的，ADR-0030，网页那边 `native/gallerySheet.ts`、`calls/NativeCall.tsx`；0.11.0 起相册面板的「相机」格（0.11.1 前是「拍照」「录像」两格）打开原生相机 `camera/live/`（Kotlin，CameraX，照网页 `chat/CameraDialog.tsx` 画，两边一起改；规则在 `CameraRules.java`，视频消息经 `NoteMaker` 裁成 480×480，经面板交给网页时带 `round`），
   不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。
   原生推送后端在 notification 模块（`NativePushSender` → 每家一个 `NativePushGateway`，ADR-0021），表 `native_push_devices`。
+- iPhone App 外壳（ADR-0031）：`mobile/ios/`，Swift 代码在 `mobile/ios/App/App/Shell/`（插件、来电 CallKit + PushKit、推送、日志），用法见 `mobile/README.md`「iPhone 版」。
+  没有 Mac：`.github/workflows/ios.yml` 在 GitHub 的 macOS 机器上编译、打包、上传 TestFlight；新加 Swift 文件要手动登记进 `project.pbxproj`。
+  iPhone 推送直连苹果 APNs（provider `apns`、来电 `apns_voip`）。网页在 iPhone App 里不弹来电窗口（外壳 `callKit`），由系统来电界面响。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
 
 ## 写代码的规矩

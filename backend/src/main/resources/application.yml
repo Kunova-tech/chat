@@ -126,6 +126,13 @@ chat:
     hms:
       app-id: ${HMS_APP_ID:}
       client-secret: ${HMS_CLIENT_SECRET:}
+    # iPhone App 的推送（苹果 APNs，ADR-0031）：Apple 开发者后台下载的 .p8 密钥，和它的 Key ID、开发者账号的 Team ID。
+    # topic 是 App 的 Bundle ID（来电的 VoIP 推送自动加 .voip）。文件不在、或 Key ID / Team ID 没设时不发 iPhone 推送（见 docs/runbook.md）
+    apns:
+      key-file: ${APNS_KEY_FILE:./data/apns-key.p8}
+      key-id: ${APNS_KEY_ID:}
+      team-id: ${APNS_TEAM_ID:}
+      topic: ${APNS_TOPIC:app.chat.mobile}
 
 management:
   health:

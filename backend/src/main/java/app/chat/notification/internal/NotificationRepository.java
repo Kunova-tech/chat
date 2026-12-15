@@ -65,19 +65,20 @@ class NotificationRepository {
     }
 
     /**
-     * 登记安卓 App 这台手机的推送 token。token 之前属于别人（同一台手机换了账号登录）时改成现在的用户。
-     * 一个人最多保留 {@link #MAX_SUBSCRIPTIONS} 台，多了删最久没用的。
+     * 登记手机 App 这台手机的推送 token。token 之前属于别人（同一台手机换了账号登录）时改成现在的用户。
+     * 一个人最多保留 {@link #MAX_SUBSCRIPTIONS} 个，多了删最久没用的。iPhone 一台占两行（apns 和 apns_voip），
+     * 20 行也够 10 台；两行每次打开 App 都会重新登记，不会只剩一个太久。
      */
-    void saveDevice(UUID userId, String provider, String token, String appVersion) {
+    void saveDevice(UUID userId, String provider, String token, String appVersion, boolean sandbox) {
         jdbc.sql("""
-                INSERT INTO native_push_devices (id, user_id, provider, token, app_version, last_used_at)
-                VALUES (:id, :user, :provider, :token, :version, now())
+                INSERT INTO native_push_devices (id, user_id, provider, token, app_version, sandbox, last_used_at)
+                VALUES (:id, :user, :provider, :token, :version, :sandbox, now())
                 ON CONFLICT (token) DO UPDATE
                 SET user_id = EXCLUDED.user_id, provider = EXCLUDED.provider, app_version = EXCLUDED.app_version,
-                    last_used_at = now()
+                    sandbox = EXCLUDED.sandbox, last_used_at = now()
                 """)
             .param("id", UUID.randomUUID()).param("user", userId).param("provider", provider).param("token", token)
-            .param("version", appVersion)
+            .param("version", appVersion).param("sandbox", sandbox)
             .update();
         jdbc.sql("""
                 DELETE FROM native_push_devices WHERE user_id = :user AND id NOT IN (
@@ -99,10 +100,10 @@ class NotificationRepository {
         if (userIds.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql("SELECT id, user_id, provider, token FROM native_push_devices WHERE user_id IN (:users)")
+        return jdbc.sql("SELECT id, user_id, provider, token, sandbox FROM native_push_devices WHERE user_id IN (:users)")
             .param("users", userIds)
             .query((rs, i) -> new NativePushSender.Device(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
-                rs.getString("provider"), rs.getString("token")))
+                rs.getString("provider"), rs.getString("token"), rs.getBoolean("sandbox")))
             .list();
     }
 

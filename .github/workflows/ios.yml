@@ -1,0 +1,154 @@
+# iPhone App（ADR-0031）：没有 Mac，在 GitHub 的 macOS 机器上编译、打包、上传 TestFlight。
+# - 改了 mobile/ 时：编译模拟器版（不签名），只看能不能编过。
+# - 手动运行（Actions → iOS → Run workflow，勾上 upload）、每月 1 号：签名打包，上传 TestFlight。
+#   每月那次是因为 TestFlight 的每个版本 90 天过期，外壳没改也要上传一版新的；
+#   要在仓库的 Variables 里设 IOS_TESTFLIGHT=on 才跑（苹果账号和 Secrets 准备好之前不跑，免得每月报错）。
+# 要用的 Secrets 见 docs/runbook.md「iPhone App 第一次准备」。分叉来的 PR 拿不到 Secrets，只跑编译。
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: [mobile/**, .github/workflows/ios.yml]
+  pull_request:
+    paths: [mobile/**, .github/workflows/ios.yml]
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 上传到 TestFlight
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      # 生成 capacitor.config.json（外壳拒绝来电时从这里读网站地址）和「连不上服务器」页（都不提交）
+      - run: npx cap sync ios
+      - name: 编译（模拟器，不签名）
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 60
+          test "${PIPESTATUS[0]}" -eq 0
+
+  testflight:
+    needs: build
+    if: >-
+      (github.event_name == 'schedule' && vars.IOS_TESTFLIGHT == 'on') ||
+      (github.event_name == 'workflow_dispatch' && inputs.upload)
+    runs-on: macos-15
+    defaults: { run: { working-directory: mobile } }
+    env:
+      KEYCHAIN: ${{ runner.temp }}/signing.keychain-db
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npx cap sync ios
+
+      - name: 检查 Secrets
+        env:
+          CERT: ${{ secrets.IOS_DIST_CERT_P12 }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          [ -n "$CERT" ] || missing="$missing IOS_DIST_CERT_P12"
+          [ -n "$PROFILE" ] || missing="$missing IOS_PROFILE"
+          [ -n "$TEAM" ] || missing="$missing APPLE_TEAM_ID"
+          [ -n "$KEY" ] || missing="$missing ASC_KEY_P8"
+          if [ -n "$missing" ]; then
+            echo "::error::缺少 Secrets：$missing（见 docs/runbook.md「iPhone App 第一次准备」）"
+            exit 1
+          fi
+
+      # 发布证书导入临时钥匙串，描述文件放到 Xcode 找的地方；跑完删掉（最后一步）
+      - name: 导入证书和描述文件
+        env:
+          CERT: ${{ secrets.IOS_DIST_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: |
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$password" "$KEYCHAIN"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/app.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          uuid="$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/profile.plist")"
+          name="$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/profile.plist")"
+          cp "$RUNNER_TEMP/app.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+          echo "PROFILE_NAME=$name" >> "$GITHUB_ENV"
+
+      - name: 签名设置和版本号
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          # 构建号每次上传都要比上次大：用这个工作流的运行次数
+          node scripts/ios-signing.mjs "$TEAM" "$PROFILE_NAME" "$version" "${{ github.run_number }}"
+
+      - name: 打包
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" archive | tail -n 60
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: 导出 ipa
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict><key>app.chat.mobile</key><string>$PROFILE_NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"
+          ls "$RUNNER_TEMP/export"
+
+      - name: 上传 TestFlight
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$KEY" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+          xcrun altool --upload-app --type ios -f "$RUNNER_TEMP"/export/*.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+
+      - name: 清掉证书和密钥
+        if: always()
+        run: |
+          security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+          rm -rf "$HOME/.appstoreconnect" "$HOME/Library/MobileDevice/Provisioning Profiles"

@@ -161,11 +161,66 @@ class NativePushFlowTests extends IntegrationTest {
     @Test
     void registrationIsValidated() {
         var p = pair();
+        assertThat(p.member().post("/api/notifications/devices", Map.of("provider", "wns", "token", "x")).status()).isEqualTo(400);
+        // 苹果的 token 是十六进制，会放进发送地址里
         assertThat(p.member().post("/api/notifications/devices", Map.of("provider", "apns", "token", "x")).status()).isEqualTo(400);
+        assertThat(p.member().post("/api/notifications/devices", Map.of("provider", "apns_voip", "token", "ab/cd" + "0".repeat(40)))
+            .status()).isEqualTo(400);
         assertThat(p.member().post("/api/notifications/devices", Map.of("provider", "fcm", "token", "")).status()).isEqualTo(400);
         assertThat(p.member().post("/api/notifications/devices", Map.of("provider", "fcm", "token", "x".repeat(4097))).status())
             .isEqualTo(400);
         assertThat(client().post("/api/notifications/devices", Map.of("provider", "fcm", "token", "x")).status()).isEqualTo(401);
+    }
+
+    private static String appleToken() {
+        return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
+    }
+
+    @Test
+    void anIphoneRegistersTwoTokensWithTheSandboxFlag() {
+        var p = pair();
+        var normal = appleToken();
+        var voip = appleToken();
+        assertThat(p.member().post("/api/notifications/devices",
+            Map.of("provider", "apns", "token", normal, "appVersion", "0.1.0", "sandbox", true)).status()).isEqualTo(204);
+        assertThat(p.member().post("/api/notifications/devices", Map.of("provider", "apns_voip", "token", voip)).status())
+            .isEqualTo(204);
+
+        assertThat(sandbox(normal)).isTrue();
+        assertThat(sandbox(voip)).isFalse();
+        assertThat(provider(voip)).isEqualTo("apns_voip");
+
+        // 再登记一次不带 sandbox：改回 false
+        register(p.member(), "apns", normal);
+        assertThat(sandbox(normal)).isFalse();
+
+        // 两个 token 都收到推送，真正的网关按 provider 决定发不发（ApnsGatewayTests）
+        send(p.admin(), dm(p), "在吗");
+        assertThat(native_.await(normal, 1).getFirst().provider()).isEqualTo("apns");
+        assertThat(native_.await(voip, 1).getFirst().provider()).isEqualTo("apns_voip");
+    }
+
+    @Test
+    void callPushesCarryTheCalleesRingtone() {
+        var p = pair();
+        var device = token("fcm");
+        register(p.member(), "fcm", device);
+        p.member().put("/api/notifications/settings", Map.of("quietEnabled", false, "quietFrom", "22:00",
+            "quietTo", "08:00", "quietDaysEnabled", false, "quietDays", List.of(6, 7), "timeZone", "UTC",
+            "callSound", "soft"));
+
+        startCall(p.admin(), dm(p), "voice");
+
+        var data = native_.await(device, 1).getFirst().push().data();
+        assertThat(data).containsEntry("callSound", "soft").doesNotContainKey("silent");
+    }
+
+    private boolean sandbox(String token) {
+        return jdbc.sql("SELECT sandbox FROM native_push_devices WHERE token = :t").param("t", token).query(Boolean.class).single();
+    }
+
+    private String provider(String token) {
+        return jdbc.sql("SELECT provider FROM native_push_devices WHERE token = :t").param("t", token).query(String.class).single();
     }
 
     @Test
@@ -282,7 +337,8 @@ class NativePushFlowTests extends IntegrationTest {
         var loudDevice = token("fcm");
         register(loud.member(), "fcm", loudDevice);
         startCall(loud.admin(), dm(loud), "voice");
-        assertThat(native_.await(loudDevice, 1).getFirst().push().data()).doesNotContainKey("silent");
+        assertThat(native_.await(loudDevice, 1).getFirst().push().data()).doesNotContainKey("silent")
+            .containsEntry("callSound", "classic");
 
         // 另一个人把来电铃声关了：不响
         var hushed = pair();
@@ -294,7 +350,7 @@ class NativePushFlowTests extends IntegrationTest {
         startCall(hushed.admin(), dm(hushed), "voice");
         var sent = native_.await(hushedDevice, 1).getFirst();
         assertThat(sent.push().kind()).isEqualTo(Kind.CALL);
-        assertThat(sent.push().data()).containsEntry("silent", "true");
+        assertThat(sent.push().data()).containsEntry("silent", "true").containsEntry("callSound", "off");
     }
 
     @Test

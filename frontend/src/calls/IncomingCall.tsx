@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { desktop } from '../desktop/bridge'
 import { usePeople } from '../api/users'
-import { isNativeApp } from '../native/bridge'
+import { isNativeApp, native } from '../native/bridge'
+import { useNativeInfo } from '../native/nativeInfo'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
@@ -38,7 +39,9 @@ function placeIncoming(dialog: HTMLDialogElement, modal: { current: boolean }) {
 
 /**
  * 来电提醒：有人打进来时弹出，放铃声，可以接听或拒绝。
- * 在安卓 App 里页面在后台时什么都不做：那时由外壳弹系统来电界面，网页再响就重复了
+ * 在安卓 App 里页面在后台时什么都不做：那时由外壳弹系统来电界面，网页再响就重复了。
+ * iPhone App 里一直不弹、不响（外壳的 callKit）：系统来电界面（CallKit）总会弹，接听、拒绝都在那里；
+ * 这边知道不用再响了（对方挂了、在别的设备上接了）时告诉外壳收掉它
  */
 export function IncomingCall() {
   const { t, i18n } = useTranslation()
@@ -46,7 +49,10 @@ export function IncomingCall() {
   const busy = useCallStore((s) => s.current !== null)
   const accepting = useCallStore((s) => s.accepting !== null)
   const hidden = useIsHidden()
-  const silent = isNativeApp && hidden
+  const info = useNativeInfo()
+  const callKit = info?.callKit === true
+  // App 里还没问到外壳是哪种（刚打开那一下）时先不响，免得 iPhone 上和系统来电界面一起响
+  const silent = isNativeApp && (hidden || callKit || info === undefined)
   const caller = usePeople(incoming ? [incoming.callerId] : []).data?.find((p) => p.id === incoming?.callerId)
   // 手机上整屏（2026-12 改版草图）：大头像外面几圈光，名字，「邀请你视频通话」，下面圆形的拒绝、接听
   const full = useMobileShell()
@@ -58,6 +64,11 @@ export function IncomingCall() {
   // 浏览器拦住了铃声（页面一次都没被点过）：窗口里说一句，点一下页面以后就响
   const [blockedCall, setBlockedCall] = useState<string | null>(null)
   const callId = incoming?.callId ?? null
+  // iPhone App：这个来电在网页这边没了（挂了、接了、拒了），收掉系统来电界面（外壳那边已经接了的不受影响）
+  useEffect(() => {
+    if (!callKit || !callId) return
+    return () => void native?.dismissIncomingCall?.({ callId }).catch(() => undefined)
+  }, [callKit, callId])
   useEffect(() => {
     if (!ringing) return
     startRingtone(sound, { onBlocked: () => setBlockedCall(callId), onPlaying: () => setBlockedCall(null) })

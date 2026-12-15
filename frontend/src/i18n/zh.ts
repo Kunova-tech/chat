@@ -1322,6 +1322,13 @@ export const zh = {
     ignored_one: '一条消息最多带 10 个文件，多出来的 {{count}} 个没有带上。',
     ignored_other: '一条消息最多带 10 个文件，多出来的 {{count}} 个没有带上。',
   },
+  iphoneApp: {
+    install: '安装 iPhone App',
+    meta: '版本 {{version}} · 先在 App Store 装「TestFlight」，再点这里安装 · 来电像普通电话一样响',
+    version: '当前版本 {{version}} · 有新版本时 TestFlight 会提醒',
+    exportLog: '导出 App 日志',
+    exportLogHint: '来电、通知有问题时，把日志发给管理员',
+  },
   androidApp: {
     download: '下载安卓 App',
     meta: '版本 {{version}} · 安卓 8 及以上 · 第一次安装要允许浏览器「安装未知应用」',

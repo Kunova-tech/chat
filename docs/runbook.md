@@ -266,6 +266,85 @@ App 有两个包名，两家控制台里都要登记：正式版 `app.chat.mobil
 App 里点顶部的头像 →「通知」：显示「这台设备会收到通知」后点「发一条测试通知」。把 App 切到后台，让同事给你发私聊，
 通知栏应该出现一条；点开直接进那个聊天，在电脑上读过之后手机上的通知会自己消失。
 
+## iPhone App 的推送（APNs，服务器这边）
+
+iPhone 的新消息、来电靠苹果的推送（APNs，ADR-0031）：每台 iPhone 登记两个 token，`apns`（新消息、已读、取消来电）和 `apns_voip`（只有来电）。
+发什么见 `docs/events.md`「原生推送（iPhone）」。没配时 App 照常能用，只是收不到通知和来电，别的功能不受影响。
+
+1. Apple 开发者后台「Certificates, Identifiers & Profiles → Keys」，新建一个钥匙，勾上 **Apple Push Notifications service (APNs)**，
+   下载 `.p8` 文件（只能下载一次），记下页面上的 **Key ID**；右上角账号名下面的是 **Team ID**。
+   这个 .p8 等于密码：不要提交、不要贴到聊天里。一个钥匙正式服务器和测试服务器（sandbox）都能用，VoIP 推送也用它。
+2. 放钥匙：
+   - 开发电脑：放到 `backend/data/apns-key.p8`（`APNS_KEY_FILE` 的默认位置），设环境变量 `APNS_KEY_ID`、`APNS_TEAM_ID` 再启动 bootRun。
+   - 服务器：和 FCM 的服务账号文件放在一起，`/opt/chat/data/secrets/apns-key.p8`（目录的建法见上面 Firebase 第 3 步），
+     `sudo chown 10001:10001 <文件> && sudo chmod 600 <文件>`；`deploy/.env` 里填 `APNS_KEY_ID`、`APNS_TEAM_ID`，在 `deploy/` 里 `docker compose up -d`。
+     容器里的路径 `/run/chat-secrets/apns-key.p8` 已经写在 `compose.prod.yml` 里。
+   - `APNS_TOPIC` 是 App 的 Bundle ID，默认 `app.chat.mobile`，不用设；来电的 VoIP 推送自动用 `app.chat.mobile.voip`。
+3. 后端日志里没有 `APNs key file not found` 和 `APNs key ID, team ID or topic not set` 就是读到了。
+4. 发送失败时日志是 `APNs send returned <状态码> <原因>`（不记 token）：`BadDeviceToken` 多半是开发版 App 的 token（登记时带 `sandbox: true`
+   的才发到苹果测试服务器）；`InvalidProviderToken` 是 Key ID / Team ID 和 .p8 对不上；410 的设备自动删掉。
+   这个文件不在每晚备份里；丢了在开发者后台作废旧的、再建一个。
+
+## iPhone App 第一次准备（苹果账号、证书、GitHub Secrets）
+
+没有 Mac，iPhone App 在 GitHub 的 macOS 机器上打包、上传 TestFlight（`.github/workflows/ios.yml`，ADR-0031）。
+下面这些只做一次（证书一年到期时重做第 3、4 步）。都要登录苹果账号，由用户自己点；下载的文件放在仓库外面，和安卓签名密钥一样保管。
+
+1. **开发者账号**：developer.apple.com 注册 Apple Developer Program（每年 99 美元）。公司名义要先拿邓白氏编码（D-U-N-S），等一两周。
+2. **App ID**：「Certificates, Identifiers & Profiles → Identifiers」新建 App ID，Bundle ID 填 `app.chat.mobile`（Explicit），
+   勾上 **Push Notifications** 和 **Time Sensitive Notifications**。VoIP 推送不用另外勾，用的是同一个推送权限。
+3. **发布证书**（没有 Mac，用 Git Bash 里的 openssl 生成证书请求）：
+   ```bash
+   mkdir -p /c/chat-keys/ios && cd /c/chat-keys/ios
+   openssl genrsa -out dist.key 2048
+   openssl req -new -key dist.key -out dist.csr -subj "/emailAddress=你的苹果账号邮箱/CN=Chat Distribution/C=MY"
+   ```
+   在「Certificates」新建 **Apple Distribution**，上传 `dist.csr`，下载 `distribution.cer`，再合成 .p12（会问一个密码，记下来）：
+   ```bash
+   openssl x509 -inform DER -in distribution.cer -out dist.pem
+   openssl pkcs12 -export -legacy -inkey dist.key -in dist.pem -out dist.p12
+   ```
+   （`-legacy` 让 macOS 的钥匙串认得；老版本 openssl 没有这个选项就去掉。）
+4. **描述文件**：「Profiles」新建 **App Store Connect** 类型，选 `app.chat.mobile` 和上一步的证书，名字比如 `Chat App Store`，下载 `.mobileprovision`。
+5. **App Store Connect**（appstoreconnect.apple.com）：「我的 App → 新建 App」，平台 iOS，Bundle ID 选 `app.chat.mobile`，SKU 随便填（比如 `chat-mobile`）。
+   「用户和访问 → 集成 → App Store Connect API」新建一个密钥，角色选 **App 管理**，下载 `.p8`（只能下一次），记下 **Key ID** 和页面上的 **Issuer ID**。
+6. **推送密钥**：见上一节「iPhone App 的推送（APNs，服务器这边）」，放到服务器上。
+7. **GitHub Secrets**（仓库 → Settings → Secrets and variables → Actions）。仓库是公开的，但 Secrets 不会出现在日志和分叉里。
+   base64 在 Git Bash 里用 `base64 -w0 文件 > 文件.txt`，打开 .txt 整段复制：
+
+   | Secret | 内容 |
+   |---|---|
+   | `IOS_DIST_CERT_P12` | `dist.p12` 的 base64 |
+   | `IOS_DIST_CERT_PASSWORD` | 第 3 步合成 .p12 时设的密码 |
+   | `IOS_PROFILE` | `.mobileprovision` 的 base64 |
+   | `APPLE_TEAM_ID` | Team ID（10 位） |
+   | `ASC_KEY_ID` / `ASC_ISSUER_ID` | 第 5 步的 Key ID、Issuer ID |
+   | `ASC_KEY_P8` | 第 5 步 `.p8` 的 base64（不是推送用的那个） |
+
+   复制完删掉那些 .txt。再在 Variables 里加 `IOS_TESTFLIGHT` = `on`：每月 1 号自动上传一版（TestFlight 的版本 90 天过期）。
+8. **第一版**：按下面「发布 iPhone 新版本」。
+
+## 发布 iPhone 新版本
+
+1. 版本号和安卓同一个：改 `mobile/package.json` 的 version（按「安装包的版本号怎么定」），提交、推到 main。
+2. GitHub → Actions → **iOS** → Run workflow（勾着 upload）。大约 10–20 分钟；失败时看日志里中文写的那一步。
+   构建号用工作流的运行次数，每次上传自动变大。
+3. 上传后几分钟到半小时，App Store Connect 的 TestFlight 里出现这一版（「正在处理」→ 可以测试）。
+4. **第一次**：TestFlight →「外部测试」新建一个组（比如「公司同事」），加入这个版本，提交 Beta 审核（一般一天内）。
+   审核要一个能登录的测试账号：在管理后台给苹果审核建一个员工账号，填在「测试信息」里，审核过后可以停用。
+   审核通过后在这个组里打开**公开链接**，复制下来。以后同一个大版本的新构建一般不用再审。
+5. 服务器上写 `/opt/chat/data/ios/latest.json`，网页版在 iPhone 的 Safari 里就会显示「安装 iPhone App」：
+   ```json
+   { "version": "0.12.0", "testflightUrl": "https://testflight.apple.com/join/公开链接后面那段" }
+   ```
+   改版本号时更新 `version`；链接不变。
+6. 同事那边：App Store 装 TestFlight → 在 iPhone 的 Safari 打开网站点「安装 iPhone App」（或者直接打开公开链接）→ 安装。
+   以后有新版本 TestFlight 会提醒，点更新。第一次打开 App 要允许通知（不然收不到新消息，来电照样会响）。
+7. 手动检查（来电、推送只能在真 iPhone 上试，至少要一台 iPhone 加一台别的设备）：锁屏时来电、App 被划掉后来电、正在用别的 App 时来电、
+   免打扰（设置里的免打扰）时来电（只弹不响）、在来电界面上接听（打开 App 进通话）和拒绝（对方看到已拒绝）、对方先挂、
+   在电脑上先接了（iPhone 的来电界面消失）、新消息通知、在电脑上读过后 iPhone 的通知消失。
+   有问题让同事在「更多 → 导出 App 日志」把日志发过来。
+
 ## 第一个管理员（新服务器）
 
 1. 第一次启动后端时 Flyway 会建好公司 `kunzz`（V8 脚本），不用手动建。别的公司由超级管理员在「公司」页开（见下面「开一家新公司」）。

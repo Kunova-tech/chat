@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DownloadIcon } from '../ui/icons'
 import { isComputer, useAndroidDownload } from './androidDownload'
+import { useIphoneInstall } from './iphoneInstall'
 
 /**
  * 「下载安卓 App」：登录页上是和「下载 Windows 版」一样的按钮（下面一行版本），
@@ -13,6 +14,35 @@ export function DownloadAppLink({ variant = 'button', className }: { variant?: '
   const { t } = useTranslation()
   const metaId = useId()
   const download = useAndroidDownload(variant === 'button' ? 'anywhere' : 'phone')
+  // iPhone 的浏览器里：换成「安装 iPhone App」（TestFlight）
+  const iphone = useIphoneInstall()
+  if (iphone) {
+    const iphoneMeta = t('iphoneApp.meta', { version: iphone.version })
+    if (variant === 'row') {
+      return (
+        <li>
+          <a className="me-row" href={iphone.url} target="_blank" rel="noopener noreferrer">
+            <DownloadIcon />
+            <span className="me-row-text">
+              {t('iphoneApp.install')}
+              <small>{iphoneMeta}</small>
+            </span>
+          </a>
+        </li>
+      )
+    }
+    return (
+      <div className={className ? `download-cta ${className}` : 'download-cta'}>
+        <a className="download-btn" href={iphone.url} target="_blank" rel="noopener noreferrer" aria-describedby={metaId}>
+          <DownloadIcon className="download-btn-logo" />
+          {t('iphoneApp.install')}
+        </a>
+        <p className="download-meta" id={metaId}>
+          {iphoneMeta}
+        </p>
+      </div>
+    )
+  }
   if (!download) return null
   const meta = t(isComputer(navigator.userAgent) ? 'androidApp.metaComputer' : 'androidApp.meta', { version: download.version })
   if (variant === 'row') {

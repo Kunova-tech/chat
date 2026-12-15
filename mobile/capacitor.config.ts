@@ -32,6 +32,11 @@ const config: CapacitorConfig = {
     // 网页和服务器靠它认出是 App（下载入口、以后可能的 CSP 放宽）
     appendUserAgent: `ChatApp/${version}`,
   },
+  ios: {
+    appendUserAgent: `ChatApp/${version}`,
+    // 网页自己用 env(safe-area-inset-*) 让开刘海和底部横条
+    contentInset: 'never',
+  },
 }
 
 export default config

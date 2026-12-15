@@ -3023,10 +3023,11 @@ paths:
   /api/notifications/devices:
     post:
       tags: [notifications]
-      summary: 安卓 App 登记这台手机的原生推送 token（登录后、token 变了时调，重复调没关系）
+      summary: 手机 App（安卓、iPhone）登记这台手机的原生推送 token（登录后、token 变了时调，重复调没关系）
       description: |
-        同一个 token 之前登记在别人名下时（同一台手机换了账号登录）改到当前用户名下。一个人最多保留 20 台，多了删最久没用的。
-        推送内容见 docs/events.md「原生推送（安卓）」。
+        同一个 token 之前登记在别人名下时（同一台手机换了账号登录）改到当前用户名下。一个人最多保留 20 个 token，多了删最久没用的
+        （iPhone 一台登记两个：apns 和 apns_voip，各调一次）。
+        推送内容见 docs/events.md「原生推送（安卓）」「原生推送（iPhone）」。
       requestBody:
         required: true
         content:
@@ -3035,9 +3036,19 @@ paths:
               type: object
               required: [provider, token]
               properties:
-                provider: { type: string, enum: [fcm, hms], description: "fcm：谷歌推送；hms：华为推送" }
-                token: { type: string, maxLength: 4096 }
+                provider:
+                  type: string
+                  enum: [fcm, hms, apns, apns_voip]
+                  description: "fcm：谷歌推送；hms：华为推送；apns：苹果普通推送（新消息、已读、取消来电）；apns_voip：苹果 PushKit 的 VoIP token（只有来电）"
+                token:
+                  type: string
+                  maxLength: 4096
+                  description: 那家给的设备 token。apns、apns_voip 的必须是十六进制（32–200 个字符），不然 400
                 appVersion: { type: string, maxLength: 40, description: 外壳版本号，比如 0.1.0 }
+                sandbox:
+                  type: boolean
+                  default: false
+                  description: 只有 iPhone 用：开发版 App（Xcode 直接装的）的 token 要发到苹果的测试服务器时传 true；TestFlight 版不传
       responses:
         "204": { description: 已登记 }
         "400": { $ref: "#/components/responses/ValidationFailed" }

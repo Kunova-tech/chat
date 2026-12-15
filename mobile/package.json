@@ -3,15 +3,17 @@
   "version": "0.11.1",
   "private": true,
   "type": "module",
-  "description": "Chat 安卓外壳：Capacitor 加载线上网页版（iPhone 以后加）",
+  "description": "Chat 手机外壳：Capacitor 加载线上网页版（安卓、iPhone）",
   "scripts": {
     "sync": "cap sync android",
+    "sync:ios": "cap sync ios",
     "android:test": "cd android && gradlew.bat testProdDebugUnitTest",
     "dist": "node scripts/release.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",
-    "@capacitor/core": "^9.1.0"
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.0",

@@ -217,7 +217,7 @@ class PushNotifier {
         switch (outcome) {
             case SENT -> repository.touch(subscription.id());
             case GONE -> repository.delete(subscription.id());
-            case FAILED -> {
+            case FAILED, SKIPPED -> {
                 // 下一条消息再试；订阅本身还有效
             }
         }
@@ -229,7 +229,7 @@ class PushNotifier {
         switch (outcome) {
             case SENT -> repository.touchDevice(device.id());
             case GONE -> repository.deleteDevice(device.id());
-            case FAILED -> {
+            case FAILED, SKIPPED -> {
                 // 下一条再试；没配那家推送的密钥时也走这里
             }
         }

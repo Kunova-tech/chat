@@ -3,13 +3,20 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const native = vi.hoisted(() => ({ isNativeApp: false }))
+const native = vi.hoisted(() => ({
+  isNativeApp: false,
+  bridge: undefined as undefined | { dismissIncomingCall: (o: { callId: string }) => Promise<void> },
+  info: null as null | { callKit?: boolean },
+}))
 vi.mock('../native/bridge', () => ({
   get isNativeApp() {
     return native.isNativeApp
   },
-  native: undefined,
+  get native() {
+    return native.bridge
+  },
 }))
+vi.mock('../native/nativeInfo', () => ({ useNativeInfo: () => native.info }))
 const shell = vi.hoisted(() => ({
   desktop: undefined as undefined | { ringing: () => void; stopRinging: () => void },
 }))
@@ -40,6 +47,8 @@ const setVisibility = (state: 'visible' | 'hidden') =>
 
 beforeEach(() => {
   native.isNativeApp = false
+  native.bridge = undefined
+  native.info = null
   shell.desktop = undefined
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   setVisibility('visible')
@@ -133,6 +142,20 @@ describe('IncomingCall', () => {
     ring()
     show()
     expect(screen.getByRole('alertdialog')).toHaveAttribute('open')
+  })
+
+  it('in the iPhone app leaves ringing to CallKit and dismisses it when the call stops ringing', () => {
+    const dismissIncomingCall = vi.fn(async () => undefined)
+    native.isNativeApp = true
+    native.bridge = { dismissIncomingCall }
+    native.info = { callKit: true }
+    ring()
+    const { container } = show()
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(startRingtone).not.toHaveBeenCalled()
+    expect(dismissIncomingCall).not.toHaveBeenCalled()
+    act(() => useCallStore.setState({ incoming: null }))
+    expect(dismissIncomingCall).toHaveBeenCalledWith({ callId: 'a' })
   })
 
   it('renders nothing and plays no sound in the Android app while hidden', () => {

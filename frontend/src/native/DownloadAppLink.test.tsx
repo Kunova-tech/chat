@@ -11,6 +11,7 @@ vi.mock('./bridge', () => ({
 
 const { AndroidDownloadCard, DownloadAppLink } = await import('./DownloadAppLink')
 const { resetAndroidDownloadForTests } = await import('./androidDownload')
+const { resetIphoneInstallForTests } = await import('./iphoneInstall')
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
 const DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
@@ -29,6 +30,7 @@ function userAgent(ua: string) {
 
 beforeEach(() => {
   resetAndroidDownloadForTests()
+  resetIphoneInstallForTests()
 })
 
 afterEach(() => {
@@ -69,13 +71,24 @@ describe('下载安卓 App 的入口', () => {
     expect(screen.getByText(/send it to your Android phone/)).toBeInTheDocument()
   })
 
-  it('iPhone 上装不了，不显示', async () => {
+  it('iPhone 上不给安卓安装包；TestFlight 上还没有 App 时什么都不显示', async () => {
     userAgent(IPHONE)
-    const fetchMock = serve(200)
+    const fetchMock = serve(404)
     const { container } = render(<DownloadAppLink />)
     await tick()
     expect(container).toBeEmptyDOMElement()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalledWith('/android/latest.json', expect.anything())
+  })
+
+  it('iPhone 上有 TestFlight 链接时显示「安装 iPhone App」', async () => {
+    userAgent(IPHONE)
+    const fetchMock = serve(200, { version: '0.12.0', testflightUrl: 'https://testflight.apple.com/join/AbC123' })
+    render(<DownloadAppLink />)
+    expect(await screen.findByRole('link', { name: /Install the iPhone app/ })).toHaveAttribute(
+      'href',
+      'https://testflight.apple.com/join/AbC123',
+    )
+    expect(fetchMock).toHaveBeenCalledWith('/ios/latest.json', expect.objectContaining({ cache: 'no-cache' }))
   })
 
   it('「关于」里的卡片写出完整的下载地址', async () => {

@@ -68,6 +68,14 @@
 		file_server
 	}
 
+	# 网页上的「安装 iPhone App」：/opt/chat/data/ios/latest.json 写着 TestFlight 邀请链接和版本（docs/runbook.md「发布 iPhone 新版本」）。
+	# 没有这个文件时 404，网页就不显示
+	handle_path /ios/* {
+		header Cache-Control "no-cache"
+		root * /srv-ios
+		file_server
+	}
+
 	# 安卓 App 认领聊天室的链接（App Links）：安卓按这个文件确认 App 是我们的。没有这个文件时要 404，不能回退成 index.html
 	handle /.well-known/assetlinks.json {
 		header Content-Type application/json

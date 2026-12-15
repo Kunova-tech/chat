@@ -12,22 +12,30 @@ type State = UpdateStatus | 'checking' | null
 export function AppUpdateRow() {
   const { t } = useTranslation()
   const [version, setVersion] = useState<string | null>(null)
+  const [ios, setIos] = useState(false)
   const [state, setState] = useState<State>(null)
 
   useEffect(() => {
-    void native?.getInfo().then((info) => setVersion(info.version)).catch(() => undefined)
+    void native
+      ?.getInfo()
+      .then((info) => {
+        setVersion(info.version)
+        setIos(info.platform === 'ios')
+      })
+      .catch(() => undefined)
   }, [])
 
   if (!native || !version) return null
   const check = native.checkForUpdate?.bind(native)
   if (!check) {
+    // iPhone App 在 TestFlight 上：有新版时 TestFlight 自己提醒
     return (
       <li>
         <div className="me-row me-row-static">
           <DownloadIcon />
           <span className="me-row-text">
             {t('androidApp.checkUpdate')}
-            <small>{t('androidApp.autoCheck', { version })}</small>
+            <small>{t(ios ? 'iphoneApp.version' : 'androidApp.autoCheck', { version })}</small>
           </span>
         </div>
       </li>
