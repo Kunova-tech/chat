@@ -14,7 +14,7 @@ import {
 import type { StickerInfo } from '../api/types'
 import { useBackClose } from '../native/backStack'
 import { Button } from '../ui/Button'
-import { BuildingIcon, CheckIcon, ClockIcon, EyeOffIcon, PencilIcon, PlusIcon, RepeatIcon, SettingsIcon, StarIcon, TrashIcon, UsersIcon } from '../ui/icons'
+import { BuildingIcon, CheckIcon, ClockIcon, EyeOffIcon, MoreIcon, PencilIcon, PlusIcon, RepeatIcon, SettingsIcon, StarIcon, TrashIcon, UsersIcon } from '../ui/icons'
 import { useRecentStickers } from './recentStickers'
 import { STICKER_ACCEPT, moveTo, moveToFront } from './stickerImage'
 import { AudienceDialog, CompanyPacksDialog, DeletePackDialog, PackIcon, PackNameDialog } from './StickerPackDialogs'
@@ -30,6 +30,8 @@ const FAVORITES = 'favorites'
  * 收藏的第一格是「＋」：一次选很多张图，直接加进去（不裁、不选包）。「整理」在面板里多选删除、移到最前，电脑上还能拖动排序。
  * 公司包大家都有；贴纸编辑和管理员在包里也有「＋」和「整理」，能新建（先是草稿）、改名、发布、删除。
  * 不想看的公司包可以隐藏，在齿轮里重新显示。Esc 或点面板外面关掉。
+ * 面板里尽量多放贴纸（像微信、Telegram）：包名是网格上面一行小字，跟着贴纸一起滚；
+ * 整理、隐藏、谁能用、改名、删除、发布都收在包名右边的 ⋯ 里，点开才出来
  */
 export function StickerPanel({ onPick, onClose, footer }: {
   onPick: (sticker: StickerInfo) => void
@@ -54,6 +56,8 @@ export function StickerPanel({ onPick, onClose, footer }: {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'new' | 'rename' | 'delete' | 'packs' | 'audience' | null>(null)
+  // 包名右边 ⋯ 展开的那一排工具：记着是哪个标签的，换标签自然收起
+  const [toolsTab, setToolsTab] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 安卓返回键先关面板
@@ -70,6 +74,7 @@ export function StickerPanel({ onPick, onClose, footer }: {
   const pack = packs.find((p) => p.id === current)
   const editing = editingTab === current
   const setEditing = (on: boolean) => setEditingTab(on ? current : null)
+  const tools = toolsTab === current && !editing
   const selected = editing && picked.tab === current ? picked.ids : NONE
   const setSelected = (ids: ReadonlySet<string>) => setPicked({ tab: current, ids })
   const order = dragged && dragged.tab === current && dragged.base === data ? dragged.ids : null
@@ -151,6 +156,7 @@ export function StickerPanel({ onPick, onClose, footer }: {
     }
   }
 
+  const hasTools = (editable && stickers.length > 0) || !!pack
   const title = current === RECENT ? t('stickers.recent') : current === FAVORITES ? t('stickers.favorites') : (pack?.name ?? '')
   return (
     <div className="sticker-panel" ref={ref} role="dialog" aria-label={t('stickers.panel')}>
@@ -180,41 +186,58 @@ export function StickerPanel({ onPick, onClose, footer }: {
           </button>
         )}
       </div>
+      <div className="sticker-body">
       <div className="sticker-head">
         <span className="sticker-head-title">
-          {pack && <BuildingIcon width={14} height={14} aria-hidden="true" />}
+          {pack && <BuildingIcon width={13} height={13} aria-hidden="true" />}
           <span className="sticker-head-name" title={title}>{title}</span>
           {current !== RECENT && <span className="sticker-head-count">{t('stickers.count', { count: stickers.length })}</span>}
+          {pack && !pack.published && <span className="sticker-draft">{t('stickers.draft')}</span>}
         </span>
-        {pack && pack.published && !editing && (
-          <HeadIcon label={t('stickers.hidePack')}
-            onClick={() => void run(() => setPackHidden(pack.id, true), t('stickers.hiddenNote', { name: pack.name }))}>
-            <EyeOffIcon />
-          </HeadIcon>
-        )}
-        {editable && stickers.length > 0 && (
-          <Button size="small" variant={editing ? 'primary' : 'quiet'} onClick={() => {
-            setEditing(!editing)
+        {editing ? (
+          <Button size="small" variant="primary" onClick={() => {
+            setEditing(false)
             setSelected(new Set())
           }}>
-            {editing ? t('stickers.done') : t('stickers.organize')}
+            {t('stickers.done')}
           </Button>
+        ) : hasTools && (
+          <button type="button" className={`icon-button icon-button-small sticker-more${tools ? ' is-on' : ''}`}
+            aria-label={t('stickers.more')} title={t('stickers.more')} aria-expanded={tools}
+            onClick={() => setToolsTab(tools ? null : current)}>
+            <MoreIcon />
+          </button>
         )}
       </div>
-      {pack && canEdit && !editing && (
-        // 贴纸编辑才有的第二行：谁能用、改名、删除，草稿时右边是「发布」
+      {tools && (
+        // 点 ⋯ 才出来的一排：整理；公司包能隐藏；贴纸编辑还有谁能用、改名、删除，草稿时有「发布」
         <div className="sticker-manage">
-          {!pack.published && <span className="sticker-draft">{t('stickers.draft')}</span>}
-          <button type="button" className={`sticker-audience-pill${pack.everyone ? '' : ' is-some'}`}
-            aria-label={t('stickers.audienceNow', { who: pack.everyone ? t('stickers.audienceAll') : t('stickers.someOnly') })}
-            title={t('stickers.audience')} onClick={() => setDialog('audience')}>
-            <UsersIcon width={14} height={14} aria-hidden="true" />
-            {pack.everyone ? t('stickers.audienceAll') : t('stickers.someOnly')}
-          </button>
-          <HeadIcon label={t('stickers.rename')} onClick={() => setDialog('rename')}><PencilIcon /></HeadIcon>
-          <HeadIcon label={t('stickers.deletePack')} onClick={() => setDialog('delete')}><TrashIcon /></HeadIcon>
+          {editable && stickers.length > 0 && (
+            <Button size="small" variant="quiet" onClick={() => {
+              setEditing(true)
+              setSelected(new Set())
+            }}>
+              {t('stickers.organize')}
+            </Button>
+          )}
+          {pack && canEdit && (
+            <button type="button" className={`sticker-audience-pill${pack.everyone ? '' : ' is-some'}`}
+              aria-label={t('stickers.audienceNow', { who: pack.everyone ? t('stickers.audienceAll') : t('stickers.someOnly') })}
+              title={t('stickers.audience')} onClick={() => setDialog('audience')}>
+              <UsersIcon width={14} height={14} aria-hidden="true" />
+              {pack.everyone ? t('stickers.audienceAll') : t('stickers.someOnly')}
+            </button>
+          )}
+          {pack && canEdit && <HeadIcon label={t('stickers.rename')} onClick={() => setDialog('rename')}><PencilIcon /></HeadIcon>}
+          {pack && canEdit && <HeadIcon label={t('stickers.deletePack')} onClick={() => setDialog('delete')}><TrashIcon /></HeadIcon>}
+          {pack && pack.published && (
+            <HeadIcon label={t('stickers.hidePack')}
+              onClick={() => void run(() => setPackHidden(pack.id, true), t('stickers.hiddenNote', { name: pack.name }))}>
+              <EyeOffIcon />
+            </HeadIcon>
+          )}
           <span className="sticker-tabs-gap" />
-          {!pack.published && (
+          {pack && canEdit && !pack.published && (
             <Button size="small" busy={busy} onClick={() => void run(() => updateCompanyPack(pack.id, { published: true }), t('stickers.publishedNote'))}>
               {t('stickers.publish')}
             </Button>
@@ -263,7 +286,12 @@ export function StickerPanel({ onPick, onClose, footer }: {
                   setDragging(null)
                   if (order && order.join() !== stickers.map((x) => x.id).join()) void saveOrder(order)
                 }}
-                onClick={() => (editing ? toggle(s.id) : onPick(s))}
+                onClick={() => {
+                  if (editing) return toggle(s.id)
+                  // 发了以后面板还开着：记住这个标签，别因为「最近用过」有了东西就跳过去
+                  setTab(current)
+                  onPick(s)
+                }}
               >
                 <img src={s.url} alt="" loading="lazy" draggable={false} />
                 {editing && (
@@ -276,6 +304,7 @@ export function StickerPanel({ onPick, onClose, footer }: {
           })
         )}
         {current !== FAVORITES && waiting.map((p) => <PendingCell key={p.key} item={p} />)}
+      </div>
       </div>
       {editing && (
         <div className="sticker-bar">

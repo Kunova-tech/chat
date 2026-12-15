@@ -680,7 +680,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     send(c.id, { body: '', replyToId: replyTo?.id ?? null, sticker })
     rememberSticker(sticker)
     setReply(c.id, undefined)
-    setStickers('closed')
+    // 面板不关，可以接着发（像微信、Telegram）；要关点键盘按钮、点聊天区或按 Esc
     window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
   }
   const closePanel = () => setStickers('closed')

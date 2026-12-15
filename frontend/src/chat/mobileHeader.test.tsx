@@ -123,7 +123,20 @@ describe('conversation header on the phone', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('phoneHeader: keeps the meeting button (icon only) and one more-button, the rest is in the sheet', async () => {
+  /** 手机上点头部的 ⋯：打开整页的频道资料（像 Telegram） */
+  async function openProfile() {
+    const more = await screen.findByRole('button', { name: '更多操作' })
+    fireEvent.click(more)
+    await screen.findByRole('heading', { name: '频道资料' })
+  }
+  /** 资料页右上角的 ⋯：离开、删除这些不常用的 */
+  async function openProfileSheet() {
+    await openProfile()
+    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    return screen.findByRole('dialog', { name: '更多操作' })
+  }
+
+  it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the channel info page', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel()))
 
@@ -134,56 +147,70 @@ describe('conversation header on the phone', () => {
     expect(within(head).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(within(head).queryByRole('button', { name: '退出' })).not.toBeInTheDocument()
     expect(within(head).queryByRole('button', { name: /通知设置/ })).not.toBeInTheDocument()
+    // 成员数在资料页里，头部不再占一个位置；头部下面也没有「聊天 / 文件 / 置顶」那一排了
+    expect(within(head).queryByRole('button', { name: /频道成员/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: '置顶' })).not.toBeInTheDocument()
     // 点标题还是能打开频道信息
     expect(within(head).getByRole('button', { name: '运维' })).toBeInTheDocument()
 
-    fireEvent.click(more)
-    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
-    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: '管理频道' })).toBeInTheDocument()
-    expect(within(sheet).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: '退出' })).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: '所有消息' })).toHaveAttribute('aria-pressed', 'true')
+    await openProfile()
+    expect(screen.getByText('运维')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /通知.*所有消息/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /成员.*2/ })).toBeInTheDocument()
+    for (const name of ['媒体', '文件', '链接', '置顶']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+    // 返回回到聊天
+    fireEvent.click(screen.getByRole('link', { name: '返回' }))
+    expect(await screen.findByPlaceholderText('发消息到 #运维')).toBeInTheDocument()
   })
 
-  it('phoneHeader: the default channel has no add or leave in the sheet', async () => {
+  it('phoneHeader: the info page menu has pin and leave; notifications and members are on the page itself', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    const sheet = await openProfileSheet()
+    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '退出' })).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: '管理频道' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: '所有消息' })).not.toBeInTheDocument()
+  })
+
+  it('phoneHeader: the default channel has no add or leave in the menu', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel({ isDefault: true, isPrivate: false, createdBy: 'u2' })))
 
-    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    const sheet = await openProfileSheet()
     expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '退出' })).not.toBeInTheDocument()
   })
 
-  it('phoneHeader: pinning from the sheet calls the pin API and closes the sheet', async () => {
+  it('phoneHeader: pinning from the menu calls the pin API and closes it', async () => {
     stubViewport(true)
     const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
 
-    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    const sheet = await openProfileSheet()
     fireEvent.click(within(sheet).getByRole('button', { name: '置顶这个会话' }))
     await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/pin')).toEqual([{ pinned: true }]))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
   })
 
-  it('phoneHeader: choosing a notification level from the sheet calls the notification API', async () => {
+  it('phoneHeader: choosing a notification level on the info page calls the notification API', async () => {
     stubViewport(true)
     const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
 
-    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    await openProfile()
+    fireEvent.click(screen.getByRole('button', { name: /通知.*所有消息/ }))
+    const sheet = await screen.findByRole('dialog', { name: '通知' })
+    expect(within(sheet).getByRole('button', { name: '所有消息' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(within(sheet).getByRole('button', { name: '不提醒' }))
     await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/notifications')).toEqual([{ level: 'none' }]))
   })
 
-  it('phoneHeader: leave in the sheet opens the same confirm dialog', async () => {
+  it('phoneHeader: leave in the menu opens the same confirm dialog', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel()))
 
-    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    const sheet = await openProfileSheet()
     fireEvent.click(within(sheet).getByRole('button', { name: '退出' }))
     expect(await screen.findByRole('dialog', { name: /退出/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '退出' })).toBeInTheDocument()

@@ -10,7 +10,7 @@ import { Avatar } from '../ui/Avatar'
 import { CalendarIcon, ChatIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { EmojiText } from './EmojiImg'
 import { useSharedFiles } from './detailsPanelState'
-import { SharedContent } from './SharedContent'
+import { FileRows, SharedContent } from './SharedContent'
 import { DriveBrowser } from '../files/drive/DriveViews'
 import '../styles/files.css'
 import { displayName, type MemberMap } from './names'
@@ -60,23 +60,11 @@ export function ConvoTabBar({ conversation: c, tab, onChange }: {
   )
 }
 
-/** 手机上频道头部下面的一排：聊天、文件、置顶 */
-export function ConvoSegments({ tab, onChange }: { tab: ConvoTab; onChange: (tab: ConvoTab) => void }) {
-  const { t } = useTranslation()
-  const keys: ConvoTab[] = ['messages', 'files', 'pins']
-  return (
-    <div className="convo-segments" role="tablist" aria-label={t('chat.tabs.label')}>
-      {keys.map((key) => (
-        <button key={key} type="button" role="tab" aria-selected={tab === key} className={`convo-segment${tab === key ? ' is-current' : ''}`} onClick={() => onChange(key)}>
-          {t(key === 'messages' ? 'chat.tabs.chat' : `chat.tabs.${key}`)}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** 频道的「文件」分页：上面切换「频道文件」（大家一起放的文件库）和「聊天里发过的」 */
-function ChannelFiles({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
+/**
+ * 频道的「文件」分页：上面切换「频道文件」（大家一起放的文件库）和「聊天里发过的」。
+ * onlyFiles：手机资料页里媒体、链接各有自己的分页，「聊天里发过的」只列文件
+ */
+export function ChannelFiles({ conversation: c, members, onlyFiles = false }: { conversation: Conversation; members: MemberMap; onlyFiles?: boolean }) {
   const { t } = useTranslation()
   const [part, setPart] = useState<'library' | 'chat'>('library')
   return (
@@ -95,7 +83,13 @@ function ChannelFiles({ conversation: c, members }: { conversation: Conversation
           </button>
         ))}
       </div>
-      {part === 'library' ? <DriveBrowser key={c.id} folderId={null} channelId={c.id} embedded /> : <SharedContent conversation={c} members={members} />}
+      {part === 'library' ? (
+        <DriveBrowser key={c.id} folderId={null} channelId={c.id} embedded />
+      ) : onlyFiles ? (
+        <FileRows conversation={c} members={members} kind="files" />
+      ) : (
+        <SharedContent conversation={c} members={members} />
+      )}
     </div>
   )
 }
@@ -117,7 +111,7 @@ function useJump(c: Conversation) {
   return (messageId: string, seq: number) => navigate(`${conversationPath(c)}?m=${messageId}&seq=${seq}`)
 }
 
-function PinsTab({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
+export function PinsTab({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
   const { t, i18n } = useTranslation()
   const pins = usePinnedMessages(c.id, true)
   const jump = useJump(c)

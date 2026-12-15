@@ -75,7 +75,7 @@ const asAttachment = (f: SharedFile): Attachment => ({
   videoMs: f.videoMs ?? null,
 })
 
-function MediaGrid({ conversation: c }: { conversation: Conversation }) {
+export function MediaGrid({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const files = useSharedFiles(c.id, true, 'media')
   const [viewing, setViewing] = useState<{ id: string; opened: string } | null>(null)
@@ -228,7 +228,7 @@ function shortUrl(url: string) {
   }
 }
 
-function LinkRows({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
+export function LinkRows({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
   const { t, i18n } = useTranslation()
   const links = useSharedLinks(c.id)
   const jump = useJump(c)

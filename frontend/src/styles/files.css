@@ -1363,35 +1363,6 @@ h1.files-heading {
   padding: 0;
 }
 
-/* 手机上频道头部下面的「聊天 / 文件 / 置顶」 */
-.convo-segments {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin: 0 12px 8px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--card);
-}
-
-.convo-segment {
-  height: 30px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--slate);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.convo-segment.is-current {
-  background: var(--sel);
-  color: var(--mist);
-}
-
 /* ---- 预览：整屏、深色底，标题栏、页面、上一个下一个 ---- */
 .drive-preview {
   width: 100vw;

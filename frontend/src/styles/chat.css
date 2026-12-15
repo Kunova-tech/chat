@@ -4823,14 +4823,19 @@ a.activity-item:hover {
   font-weight: 650;
 }
 
+/* 包名、工具和贴纸放在一起滚：包名只是上面一行小字，不单独占地方 */
+.sticker-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .sticker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   align-content: start;
   gap: 4px;
-  padding: 8px;
-  overflow-y: auto;
-  flex: 1;
+  padding: 2px 8px 8px;
 }
 
 .sticker-cell {
@@ -4906,9 +4911,13 @@ a.activity-item:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 40px;
-  padding: 4px 8px 0 12px;
-  flex: none;
+  min-height: 32px;
+  padding: 2px 6px 0 12px;
+}
+
+.sticker-more.is-on {
+  color: var(--violet);
+  background: var(--violet-soft);
 }
 
 .sticker-head-title {
@@ -4917,8 +4926,8 @@ a.activity-item:hover {
   gap: 6px;
   min-width: 0;
   flex: 1;
-  color: var(--mist);
-  font-size: var(--text-sm);
+  color: var(--slate);
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -4956,7 +4965,6 @@ a.activity-item:hover {
   padding: 3px 4px 3px 6px;
   border-radius: 10px;
   background: var(--hover);
-  flex: none;
 }
 
 .sticker-audience-pill {

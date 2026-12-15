@@ -662,7 +662,8 @@ export const zh = {
       history: '版本历史',
       open: '打开',
     },
-    tabs: { label: '会话内容', chat: '聊天', messages: '消息', files: '文件', pins: '置顶', schedule: '日程' },
+    tabs: { label: '会话内容', messages: '消息', files: '文件', pins: '置顶', schedule: '日程' },
+    profile: { title: '频道资料', notifications: '通知', members: '成员', topics: '话题' },
     onlineCount: '{{total}} 人 · {{online}} 人在线',
     preview: {
       meeting: '[会议] {{title}}',
@@ -1229,6 +1230,7 @@ export const zh = {
     emptyFavorites: '点「＋」选图片加贴纸，一次可以选很多张。也可以在聊天里右键（手机上长按）图片或贴纸，选「添加到贴纸」。',
     emptyPack: '这个包还是空的。',
     organize: '整理',
+    more: '整理和管理这个包',
     done: '完成',
     selected_one: '已选 {{count}} 张',
     selected_other: '已选 {{count}} 张',

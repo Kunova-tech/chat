@@ -673,7 +673,8 @@ export const en: Messages = {
       history: 'Version history',
       open: 'Open',
     },
-    tabs: { label: 'Conversation content', chat: 'Chat', messages: 'Messages', files: 'Files', pins: 'Pinned', schedule: 'Schedule' },
+    tabs: { label: 'Conversation content', messages: 'Messages', files: 'Files', pins: 'Pinned', schedule: 'Schedule' },
+    profile: { title: 'Channel info', notifications: 'Notifications', members: 'Members', topics: 'Topics' },
     onlineCount: '{{total}} people · {{online}} online',
     preview: {
       meeting: '[Meeting] {{title}}',
@@ -1237,6 +1238,7 @@ export const en: Messages = {
     emptyFavorites: 'Tap “+” to add pictures as stickers. You can pick many at once. In a chat you can also right-click (long-press on a phone) a picture or sticker and choose “Add to stickers”.',
     emptyPack: 'This pack is empty.',
     organize: 'Organize',
+    more: 'Organize and manage this pack',
     done: 'Done',
     selected_one: '{{count}} selected',
     selected_other: '{{count}} selected',

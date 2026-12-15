@@ -17,7 +17,8 @@ import {
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
-import { ConvoSegments, ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
+import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
+import { ChannelProfile } from './ChannelProfile'
 import { tabOf, type ConvoTab } from './convoTab'
 import { setDetailsOpen, useDetailsOpen } from './detailsPanelState'
 import { FullPageLoading } from '../app/FullPageLoading'
@@ -162,10 +163,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
   const [params, setParams] = useSearchParams()
   const tab = activityView ? 'messages' : tabOf(params.get('tab'))
-  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」；手机上只有「媒体、文件和链接」（从 ⋯ 菜单进来，整页）
-  // 手机上的频道头部下面多一排「聊天 / 文件 / 置顶」（ADR-0028），置顶也能整页看
-  const segmented = mobile && !activityView && c.type === 'channel' && !c.parentId
-  const showPanel = tab !== 'messages' && (!mobile || tab === 'files' || (segmented && tab === 'pins'))
+  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」；手机上只有「媒体、文件和链接」（私聊、小群从 ⋯ 菜单进来，整页）
+  const showPanel = tab !== 'messages' && (!mobile || tab === 'files')
+  // 手机上的频道点 ⋯ 打开整页的频道资料（像 Telegram：通知、成员、话题，媒体 / 文件 / 链接 / 置顶），地址 ?tab=profile；
+  // 原来头部下面那排「聊天 / 文件 / 置顶」占地方，收进这一页
+  const channelRoot = c.type === 'channel' && !c.parentId
+  const profileOpen = mobile && !activityView && channelRoot && params.get('tab') === 'profile'
   // 动态点开的是哪条（?m= 跳过去以后会从地址里去掉，这里记住）
   const linked = params.get('m')
   const [activityTarget, setActivityTarget] = useState<string | null>(linked)
@@ -177,7 +180,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   useEffect(() => {
     if (replyTo && !useReplyDraft.getState().byConversation[c.id]) useReplyDraft.getState().set(c.id, replyTo)
   }, [replyTo, c.id])
-  const setTab = (next: ConvoTab) =>
+  const setTab = (next: ConvoTab | 'profile') =>
     setParams((p) => {
       const copy = new URLSearchParams(p)
       if (next === 'messages') copy.delete('tab')
@@ -241,6 +244,31 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       document.title = previous
     }
   }, [c.type, title, place])
+
+  if (profileOpen) {
+    return (
+      <ChannelProfile
+        conversation={c}
+        members={members}
+        back={realPath}
+        backState={location.state}
+        onMembers={openChannelPage}
+        actions={
+          <ConversationActions
+            conversation={c}
+            title={title}
+            home={home}
+            canCall={false}
+            canStartMeeting={false}
+            canManage={manage}
+            onManage={openChannelPage}
+            onFiles={() => setTab('files')}
+            inProfile
+          />
+        }
+      />
+    )
+  }
 
   return (
     <>
@@ -319,6 +347,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           canManage={manage}
           onManage={openChannelPage}
           onFiles={() => setTab('files')}
+          onProfile={mobile && channelRoot && !activityView ? () => setTab('profile') : undefined}
         />
         {!mobile && !activityView && (
           <button
@@ -333,7 +362,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           </button>
         )}
       </header>
-      {segmented && <ConvoSegments tab={tab} onChange={setTab} />}
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
@@ -405,7 +433,7 @@ function HideWhileSelecting({ conversationId, children }: { conversationId: stri
   )
 }
 
-function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting, canManage, onManage, onFiles }: {
+function ConversationActions({ conversation: c, title, home, canCall, canStartMeeting, canManage, onManage, onFiles, onProfile, inProfile = false }: {
   conversation: Conversation
   title: string
   home: string
@@ -415,11 +443,14 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   canStartMeeting: boolean
   /** 能管这个频道（改名字说明、删除、加人移人） */
   canManage: boolean
-  /** 打开「管理频道」的某一页 */
   /** 打开管理频道页 */
   onManage: () => void
   /** 打开「媒体、文件和链接」（手机上从菜单进；电脑上头部有「文件」分页） */
   onFiles: () => void
+  /** 手机上的频道：⋯ 打开整页的频道资料，不弹底部菜单 */
+  onProfile?: () => void
+  /** 画在频道资料页右上角：只有 ⋯（通知、成员、文件在资料页上，菜单里只剩置顶、新话题、离开、删除这些） */
+  inProfile?: boolean
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -540,9 +571,9 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
 
   return (
     <div className="convo-actions">
-      {canCall && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
+      {canCall && !inProfile && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
       {c.type === 'group' && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
-      {channel && topics.length > 0 && (
+      {channel && !inProfile && topics.length > 0 && (
         // 这个频道的话题：点开一个列表（图标、名字、未读），选了就进去
         <button
           ref={topicsButton}
@@ -590,7 +621,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       )}
       {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
       {topicActions.dialogs}
-      {channel && (
+      {/* 手机上频道的成员数在资料页的「成员」里，头部省一个位置 */}
+      {channel && !inProfile && !onProfile && (
         <button
           type="button"
           className="convo-people"
@@ -614,7 +646,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         onPointerDown={(e) => {
           if (menuAt) e.stopPropagation()
         }}
-        onClick={mobile ? () => setSheet(true) : openMenu}
+        onClick={mobile ? (onProfile ?? (() => setSheet(true))) : openMenu}
       >
         <MoreIcon />
       </button>
@@ -622,7 +654,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         // 手机从底部升起
         <Sheet open={sheet} onClose={() => setSheet(false)} side="bottom" label={t('chat.moreOptions')}>
           <p className="sheet-title name-clip">{title}</p>
-          {notifyItems.length > 0 && (
+          {notifyItems.length > 0 && !inProfile && (
             <div className="me-list" role="group" aria-label={t('chat.notifications')}>
               {notifyItems.map((item) => (
                 <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
@@ -630,7 +662,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
             </div>
           )}
           <div className="me-list">
-            {otherItems.map((item) => (
+            {(inProfile ? otherItems.filter((x) => x.key !== 'files' && x.key !== 'manage') : otherItems).map((item) => (
               <SheetRow key={item.key} item={item} onDone={() => setSheet(false)} />
             ))}
           </div>

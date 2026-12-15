@@ -184,7 +184,7 @@ describe('stickers', () => {
     expect(seenText(document.querySelector('.quote-body'))).toBe('贴纸 😺')
   })
 
-  it('the panel opens on favorites and sends a sticker on its own, keeping the typed text', async () => {
+  it('the panel opens on favorites and sends a sticker on its own, keeping the typed text and the panel open', async () => {
     fakeServer({ 'GET /api/stickers': stickers({ favorites: [fav(cat), fav(dog)] }) })
     setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
     const input = screen.getByLabelText('发消息') as HTMLTextAreaElement
@@ -198,9 +198,15 @@ describe('stickers', () => {
     fireEvent.click(cell)
 
     expect(send).toHaveBeenCalledWith('c1', { body: '', replyToId: null, sticker: fav(cat) })
-    expect(screen.queryByRole('dialog', { name: '贴纸' })).toBeNull()
     expect(input.value).toBe('还没发的字')
     expect(useRecentStickers.getState().list.map((s) => s.id)).toEqual(['s1'])
+    // 面板不关、还停在收藏（像微信、Telegram），可以接着发
+    expect(screen.getByRole('dialog', { name: '贴纸' })).toBe(panel)
+    expect(within(panel).getByRole('tab', { name: '收藏' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(within(panel).getByRole('button', { name: '贴纸' }))
+    expect(send).toHaveBeenCalledTimes(2)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '贴纸' })).toBeNull()
 
     // 再打开：先看「最近用过」
     const again = await openPanel()
@@ -232,7 +238,10 @@ describe('stickers', () => {
     const calls = fakeServer({ 'GET /api/stickers': stickers({ favorites: [fav(cat), fav(dog)] }) })
     setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
     const panel = await openPanel()
-    fireEvent.click(await within(panel).findByRole('button', { name: '整理' }))
+    // 整理收在包名右边的 ⋯ 里
+    expect(within(panel).queryByRole('button', { name: '整理' })).toBeNull()
+    fireEvent.click(await within(panel).findByRole('button', { name: '整理和管理这个包' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '整理' }))
     expect(within(panel).queryByRole('button', { name: '加贴纸' })).toBeNull()
     fireEvent.click(within(panel).getByRole('button', { name: '贴纸' }))
     expect(within(panel).getByText('已选 1 张')).toBeTruthy()
@@ -258,11 +267,15 @@ describe('stickers', () => {
     setup(<Composer conversation={conversation} members={members} placeholder="发消息" />)
     const panel = await openPanel()
     fireEvent.click(await within(panel).findByRole('tab', { name: '公司表情' }))
+    // 管理的按钮都收在 ⋯ 里，平时面板里只有贴纸
+    expect(within(panel).queryByRole('button', { name: '在我的面板里隐藏这个包' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: '整理和管理这个包' }))
     fireEvent.click(within(panel).getByRole('button', { name: '在我的面板里隐藏这个包' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: '/api/stickers/packs/cp1/hidden', body: { hidden: true } }))
 
     fireEvent.click(within(panel).getByRole('tab', { name: '新表情（草稿）' }))
     expect(within(panel).getByText('草稿')).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: '整理和管理这个包' }))
     fireEvent.click(within(panel).getByRole('button', { name: '发布' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ body: { published: true } }))
 
