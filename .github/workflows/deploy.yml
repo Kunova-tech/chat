@@ -69,9 +69,19 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then HOST="$PROD_HOST"; FORWARD_ONLY=0; else HOST="$STAGING_HOST"; FORWARD_ONLY=1; fi
           [ -n "$HOST" ] || { echo "::error::没有设置这次部署的主机（标签用 PROD_SSH_HOST，main 用 STAGING_SSH_HOST）"; exit 1; }
           install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
+          SSH_OPTS=(-i key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+          # VPS 的 22 端口偶尔连不上（2026-12-15 连续几次 Connection timed out，有人手动重跑才出了旧版本盖新版本的事）。
+          # 先空连一下，连不上隔 15、30、45、60 秒再试，最多 5 次；连上了再跑下面的部署脚本，脚本本身只跑一次
+          # （跑到一半断了不重来：换版本跑到一半再从头跑不一定安全，失败了看日志再重跑）。
+          for i in 1 2 3 4 5; do
+            ssh "${SSH_OPTS[@]}" "$USER@$HOST" true && break
+            [ "$i" -lt 5 ] || { echo "::error::连不上服务器，试了 5 次"; exit 1; }
+            echo "::warning::第 $i 次连不上服务器，$((i * 15)) 秒后再试"
+            sleep $((i * 15))
+          done
           # VPS 上的仓库切到这次的提交（compose 文件和镜像是同一个版本），再换镜像。
           # 用哪几个 compose 文件看 deploy/.env 里的 COMPOSE_FILE，所以这里不写 -f
-          ssh -i key -o StrictHostKeyChecking=accept-new "$USER@$HOST" bash -s <<EOF
+          ssh "${SSH_OPTS[@]}" "$USER@$HOST" bash -s <<EOF
           set -euo pipefail
           cd /opt/chat
           git fetch -q origin "$SHA"
