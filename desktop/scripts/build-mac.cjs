@@ -19,9 +19,8 @@ function skip(reason) {
 }
 
 if (process.platform !== 'darwin') skip('不是 Mac')
-let swiftc
 try {
-  swiftc = execFileSync('xcrun', ['--find', 'swiftc'], { encoding: 'utf8' }).trim()
+  execFileSync('xcrun', ['--find', 'swiftc'], { encoding: 'utf8' })
 } catch {
   skip('没有 swiftc（xcode-select --install 装命令行工具）')
 }
@@ -35,7 +34,8 @@ try {
   // 12.3 起才有 ScreenCaptureKit；截屏本身要 14 起（小程序里判断），更旧的系统外壳改用 desktopCapturer
   for (const arch of ['arm64', 'x86_64']) {
     const part = path.join(dist, `chat-snap-${arch}`)
-    execFileSync(swiftc, ['-O', '-target', `${arch}-apple-macos12.3`, '-o', part, source], { stdio: 'inherit' })
+    // 经 xcrun --sdk macosx 调：直接跑 swiftc 不带 SDK，找不到标准库（GitHub 上第一次就是这样失败的）
+    execFileSync('xcrun', ['--sdk', 'macosx', 'swiftc', '-O', '-target', `${arch}-apple-macos12.3`, '-o', part, source], { stdio: 'inherit' })
     parts.push(part)
   }
   execFileSync('lipo', ['-create', '-output', out, ...parts], { stdio: 'inherit' })
