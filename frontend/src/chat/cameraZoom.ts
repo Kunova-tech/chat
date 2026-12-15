@@ -82,11 +82,13 @@ export function zoomLabel(zoom: number) {
 
 /**
  * 把摄像头画面画到 canvas 上：裁成 canvas 的比例（正方形就是圆形视频），再按 zoom 裁中间一块放大。
- * 录像录的是 canvas 的画面（captureStream）加原来的声音轨。画面不镜像：录出来和别人看到的一样
+ * 录像录的是 canvas 的画面（captureStream）加原来的声音轨。
+ * mirror：左右翻过来画（前置摄像头录视频消息时，录进去的和录的人在屏幕上看到的一样，像 Telegram、WhatsApp）
  */
 export class ZoomFeed {
   readonly canvas: HTMLCanvasElement
   zoom = 1
+  mirror = false
   private readonly ctx: CanvasRenderingContext2D | null
   private frame = 0
   private timer: number | undefined
@@ -125,7 +127,9 @@ export class ZoomFeed {
     const v = this.video
     if (!this.ctx || !v.videoWidth || !v.videoHeight) return
     const { sx, sy, sw, sh } = ZoomFeed.crop(v.videoWidth, v.videoHeight, this.canvas.width, this.canvas.height, this.zoom)
-    this.ctx.drawImage(v, sx, sy, sw, sh, 0, 0, this.canvas.width, this.canvas.height)
+    const ctx = this.ctx
+    ctx.setTransform(this.mirror ? -1 : 1, 0, 0, 1, this.mirror ? this.canvas.width : 0, 0)
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, this.canvas.width, this.canvas.height)
   }
 
   /** 录像用的流：canvas 的画面加上 audio 里的声音轨 */

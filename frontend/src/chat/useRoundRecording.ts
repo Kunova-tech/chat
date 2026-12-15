@@ -76,6 +76,8 @@ export function useRoundRecording(onRecorded: (clip: Clip) => void) {
     const s = media.current
     if (id !== run.current || !v || !s) return
     const f = new ZoomFeed(v, ROUND_SIZE, ROUND_SIZE)
+    // 一开始总是前置摄像头：录进去的也像照镜子，和屏幕上看到的一样
+    f.mirror = true
     const source = f.stream(s.getAudioTracks())
     if (!source) {
       f.stop()
@@ -217,7 +219,10 @@ export function useRoundRecording(onRecorded: (clip: Clip) => void) {
     setRange(found)
     zoomRef.current = 1
     setZoomState(1)
-    if (feed.current) feed.current.zoom = 1
+    if (feed.current) {
+      feed.current.zoom = 1
+      feed.current.mirror = next === 'user'
+    }
     setFacing(next)
     const v = video.current
     if (v) {

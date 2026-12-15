@@ -171,6 +171,8 @@ export function CameraDialog({
         f = note ? new ZoomFeed(video, ROUND_SIZE, ROUND_SIZE)
           : new ZoomFeed(video, Math.round(video.videoWidth * scale / 2) * 2, Math.round(video.videoHeight * scale / 2) * 2)
         f.zoom = range.hardware ? 1 : zoomRef.current
+        // 视频消息用前置摄像头时，录进去的和屏幕上看到的一样（像照镜子）；普通录像不翻
+        f.mirror = note && facing === 'user'
         source = f.stream(s.getAudioTracks()) ?? s
       }
       made = {
@@ -193,7 +195,7 @@ export function CameraDialog({
       if (recorder.current === made?.rec) recorder.current = null
       if (feed.current === made?.feed) feed.current = null
     }
-  }, [ready, photoOnly, taken, note, roundFeed, range.hardware])
+  }, [ready, photoOnly, taken, note, roundFeed, range.hardware, facing])
 
   useEffect(() => () => {
     window.clearInterval(timer.current)
