@@ -75,8 +75,8 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
   )
 }
 
-/** 整屏看图里的视频能被外面控制：点画面播放 / 暂停 */
-export type ViewerVideoHandle = { toggle: () => void }
+/** 整屏看图里的视频能被外面控制：点了画面（进度条以外的地方） */
+export type ViewerVideoHandle = { tapScreen: () => void }
 
 /**
  * 整屏看图里的一段视频：自己画的大播放键和进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
@@ -95,13 +95,33 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
+  // 进度条（像 WhatsApp）：播放时 3 秒没动它就藏起来；点画面（视频上、旁边黑的地方都算）就藏 / 出来，不暂停，
+  // 只有进度条上的暂停键才暂停。poke 每次加一，重新数 3 秒
+  const [shown, setShown] = useState(true)
+  const [poke, setPoke] = useState(0)
+  const keep = () => {
+    setShown(true)
+    setPoke((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!playing || !shown) return
+    const timer = window.setTimeout(() => setShown(false), BAR_IDLE_MS)
+    return () => window.clearTimeout(timer)
+  }, [playing, shown, poke])
   const toggle = () => {
     const v = ref.current
     if (!v) return
+    keep()
     if (v.paused) void Promise.resolve(v.play()).catch(() => undefined)
     else v.pause()
   }
-  useImperativeHandle(handle, () => ({ toggle }), [])
+  // 点画面：进度条在就藏起来，藏着就叫出来
+  useImperativeHandle(handle, () => ({
+    tapScreen: () => {
+      setShown((on) => !on)
+      setPoke((n) => n + 1)
+    },
+  }), [])
   useEffect(() => {
     const v = ref.current
     if (!v) return
@@ -127,13 +147,13 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
       />
-      {current && !playing && (
+      {current && !playing && shown && (
         <button type="button" className="viewer-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={toggle}>
           <PlayIcon />
         </button>
       )}
       {current && (
-        <div className="viewer-scrub">
+        <div className={`viewer-scrub${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
           <button type="button" className="viewer-scrub-toggle" aria-label={playing ? t('chat.videoPause') : t('chat.cameraPlay')}
             onClick={toggle}>
             {playing ? <PauseGlyph /> : <PlayIcon />}
@@ -147,6 +167,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
             aria-label={t('chat.cameraPosition')}
             style={{ '--played': `${duration ? (Math.min(time, duration) / duration) * 100 : 0}%` } as CSSProperties}
             onChange={(e) => {
+              keep()
               const v = ref.current
               if (v) v.currentTime = Number(e.target.value)
             }}
@@ -157,6 +178,9 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
     </>
   )
 }
+
+/** 播放时进度条没人碰多久藏起来 */
+const BAR_IDLE_MS = 3000
 
 const PauseGlyph = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">

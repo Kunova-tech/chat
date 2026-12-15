@@ -6047,7 +6047,20 @@ button.camera-glass:disabled {
   translate: 2px 0;
 }
 
+/* 播放时 3 秒没碰就淡出（见 VideoPlayer 的 ViewerVideo），点一下画面再出来 */
+.viewer-scrub.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 用键盘跳到进度条上：照样看得见 */
+.viewer-scrub.is-hidden:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .viewer-scrub {
+  transition: opacity 0.25s ease;
   position: absolute;
   left: max(56px, 50% - 320px);
   right: max(56px, 50% - 320px);
