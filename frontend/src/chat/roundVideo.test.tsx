@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachment, Message } from '../api/types'
 import i18n from '../i18n'
 import { AttachmentList } from './Attachments'
-import { clampZoom, nextPreset, zoomForDrag, zoomForPinch, zoomLabel, zoomRange, ZoomFeed, type ZoomRange } from './cameraZoom'
+import { clampZoom, nextPreset, zoomForDrag, zoomForPinch, zoomLabel, zoomRange, ZoomFeed, snapshot, type ZoomRange } from './cameraZoom'
 import { previewOf } from './lastMessage'
 import { attachmentLabel } from './quoteMedia'
 import { RoundVideo } from './RoundVideo'
@@ -104,5 +104,18 @@ describe('视频消息录进去的画面', () => {
     feed.draw()
     expect(calls.at(-1)).toEqual([1, 0, 0, 1, 0, 0])
     feed.stop()
+  })
+})
+
+describe('前置摄像头拍的照片', () => {
+  it('左右翻过来存（和取景时看到的一样），后置不翻', () => {
+    const calls: number[][] = []
+    const ctx = { setTransform: (...a: number[]) => calls.push(a), drawImage: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never)
+    const video = { videoWidth: 640, videoHeight: 480 } as HTMLVideoElement
+    snapshot(video, 1, true)
+    expect(calls).toEqual([[-1, 0, 0, 1, 640, 0]])
+    snapshot(video, 1)
+    expect(calls).toHaveLength(1)
   })
 })

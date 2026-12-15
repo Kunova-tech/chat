@@ -148,7 +148,8 @@ export class ZoomFeed {
 }
 
 /** 拍照：从 video 当前画面裁出放大后的那一块（数字放大时用；摄像头自己变焦时 zoom 传 1） */
-export function snapshot(video: HTMLVideoElement, zoom: number): HTMLCanvasElement | null {
+/** mirror：前置摄像头左右翻过来拍（照片和取景时看到的一样，像照镜子） */
+export function snapshot(video: HTMLVideoElement, zoom: number, mirror = false): HTMLCanvasElement | null {
   const vw = video.videoWidth
   const vh = video.videoHeight
   if (!vw || !vh) return null
@@ -157,7 +158,10 @@ export function snapshot(video: HTMLVideoElement, zoom: number): HTMLCanvasEleme
   const canvas = document.createElement('canvas')
   canvas.width = vw
   canvas.height = vh
-  canvas.getContext('2d')?.drawImage(video, sx, sy, sw, sh, 0, 0, vw, vh)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return canvas
+  if (mirror) ctx.setTransform(-1, 0, 0, 1, vw, 0)
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, vw, vh)
   return canvas
 }
 

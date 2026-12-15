@@ -168,7 +168,8 @@ export function CameraDialog({
 
   // 准备录像机（一准备好就预热编码器，按下快门就能马上录）：
   // 视频消息录正方形 canvas；摄像头不能变焦时录裁好的 canvas（放大录得进去）；能变焦就直接录摄像头
-  const roundFeed = ready && !photoOnly && !taken && (note || !range.hardware)
+  // 录 canvas：视频消息（裁圆）、裁画面放大、前置摄像头（要左右翻）；后置又能真变焦就直接录摄像头
+  const roundFeed = ready && !photoOnly && !taken && (note || !range.hardware || facing === 'user')
   useEffect(() => {
     const s = stream.current
     const video = live.current
@@ -185,8 +186,8 @@ export function CameraDialog({
         f = note ? new ZoomFeed(video, ROUND_SIZE, ROUND_SIZE)
           : new ZoomFeed(video, Math.round(video.videoWidth * scale / 2) * 2, Math.round(video.videoHeight * scale / 2) * 2)
         f.zoom = range.hardware ? 1 : zoomRef.current
-        // 视频消息用前置摄像头时，录进去的和屏幕上看到的一样（像照镜子）；普通录像不翻
-        f.mirror = note && facing === 'user'
+        // 前置摄像头：录进去的和屏幕上看到的一样（像照镜子），视频消息和普通录像都是
+        f.mirror = facing === 'user'
         source = f.stream(s.getAudioTracks()) ?? s
       }
       made = {
@@ -265,7 +266,8 @@ export function CameraDialog({
     const video = live.current
     if (!video || !video.videoWidth) return
     // 摄像头自己变焦时画面已经是放大的；裁画面放大时照片也裁一样的一块
-    const canvas = snapshot(video, range.hardware ? 1 : zoomRef.current)
+    // 前置摄像头：照片和取景时看到的一样（左右翻，像照镜子）
+    const canvas = snapshot(video, range.hardware ? 1 : zoomRef.current, facing === 'user')
     canvas?.toBlob((blob) => {
       if (!blob) return
       const file = new File([blob], stampedName('photo', 'jpg'), { type: 'image/jpeg' })

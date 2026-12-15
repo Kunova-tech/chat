@@ -5304,7 +5304,7 @@ a.activity-item:hover {
 }
 
 /* 取景画面的框：平时铺满；视频消息模式是正中一个圆（像 WhatsApp），外面一圈录的进度。
-   前置摄像头像照镜子、裁画面放大，都写在 video 的 style 上（拍出来的照片不翻） */
+   前置摄像头像照镜子、裁画面放大，都写在 video 的 style 上（拍出来的照片、视频也一样翻） */
 .camera-frame {
   position: absolute;
   inset: 0;
