@@ -54,6 +54,24 @@ afterEach(() => {
 })
 
 describe('emoji panel on a phone', () => {
+  it('tapping send keeps the panel open and the keyboard down, so more emoji can follow (like WeChat, Telegram)', async () => {
+    const { send } = await import('./sync')
+    setup()
+    const panel = openPanel()
+    fireEvent.click(within(panel).getByRole('button', { name: '🎉' }))
+    const sendButton = screen.getByRole('button', { name: '发送' })
+    // 真的点：先按下（面板会看按下的地方是不是在它外面），再点
+    fireEvent.pointerDown(sendButton)
+    fireEvent.mouseDown(sendButton)
+    fireEvent.click(sendButton)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: '插入表情' })).toBe(panel)
+    expect(document.activeElement).not.toBe(input())
+    // 接着点表情，进的是空了的输入框
+    fireEvent.click(within(panel).getByRole('button', { name: '👍' }))
+    expect(input().value).toBe('👍')
+  })
+
   it('categories are on top, the search box only comes with the magnifier at the bottom', () => {
     setup()
     const panel = openPanel()

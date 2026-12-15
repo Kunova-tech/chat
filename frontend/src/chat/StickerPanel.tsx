@@ -99,7 +99,8 @@ export function StickerPanel({ onPick, onClose, footer }: {
     const down = (e: PointerEvent) => {
       const target = e.target as Element | null
       // 点贴纸按钮、表情按钮自己（开 / 关、换面板）交给按钮处理；手机上只有表情按钮，它也管贴纸面板
-      if (ref.current?.contains(target) || target?.closest?.('.composer-sticker, .composer-emoji')) return
+      // 点发送（框里还有字）也不关，和表情面板一样
+      if (ref.current?.contains(target) || target?.closest?.('.composer-sticker, .composer-emoji, .composer-send:not(.composer-mic)')) return
       onClose()
     }
     document.addEventListener('keydown', key)

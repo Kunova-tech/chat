@@ -31,8 +31,9 @@ export function ComposerEmojiPanel({ onPick, onClose, focusSearch, footer, phone
     }
     const down = (e: PointerEvent) => {
       const target = e.target as Element | null
-      // 点表情按钮自己（开 / 关）交给按钮处理；点输入框接着打字时也不关，方便插完表情再改字
-      if (ref.current?.contains(target) || target?.closest?.('.composer-emoji, .composer-sticker, .composer-editor')) return
+      // 点表情按钮自己（开 / 关）交给按钮处理；点输入框接着打字时也不关，方便插完表情再改字；
+      // 点发送也不关，发完接着选表情（像微信、Telegram）。麦克风不算（它也叫 composer-send）
+      if (ref.current?.contains(target) || target?.closest?.('.composer-emoji, .composer-sticker, .composer-editor, .composer-send:not(.composer-mic)')) return
       onClose()
     }
     document.addEventListener('keydown', key)
