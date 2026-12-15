@@ -108,3 +108,6 @@ for (const group of [0.05, 0.65]) {
   }
 }
 save('call-bright', bright)
+
+// 静音（0.1 秒）：页面第一次被点时用它「解锁」播放器，iPhone 上以后铃声、提示音才放得出来（notifications/audioUnlock.ts）
+save('silence', track(0.1))

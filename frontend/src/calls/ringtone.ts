@@ -1,26 +1,31 @@
 // 来电铃声：循环播放用户选的铃声（设置 → 通知 → 声音）。
-// 浏览器在页面一次都没被点过时会拦自动播放：这时告诉调用方（来电窗口里提示一句），等页面被点一下再响
+// 用固定的「ring」播放器放（notifications/audioUnlock.ts）：iPhone 上只有被点按解过锁的播放器才放得出声，每次新建的一定被拦。
+// 页面一次都没被点过时浏览器会拦自动播放：这时告诉调用方（来电窗口里提示一句），等页面被点一下再响
 import type { CallSound } from '../api/types'
+import { GESTURES, markUnlocked, release, take } from '../notifications/audioUnlock'
 import { soundUrl } from '../notifications/sounds'
 
 let audio: HTMLAudioElement | null = null
 let retry: (() => void) | null = null
 
 function clearRetry() {
-  if (retry) document.removeEventListener('pointerdown', retry, true)
+  if (retry) for (const type of GESTURES) document.removeEventListener(type, retry, true)
   retry = null
 }
 
 /** 开始响。sound 是 off 时不响；被浏览器拦住时调 onBlocked，页面被点一下后再试一次（再试成功调 onPlaying） */
 export function startRingtone(sound: CallSound, handlers: { onBlocked?: () => void; onPlaying?: () => void } = {}) {
-  if (audio || sound === 'off' || typeof Audio === 'undefined') return
-  const player = new Audio(soundUrl('call', sound))
+  if (audio || sound === 'off') return
+  const player = take('ring', soundUrl('call', sound))
+  if (!player) return
   player.loop = true
   audio = player
   const attempt = (first: boolean) => {
     try {
       void Promise.resolve(player.play()).then(
         () => {
+          if (audio !== player) return
+          markUnlocked('ring')
           if (!first) handlers.onPlaying?.()
         },
         (e: unknown) => {
@@ -30,7 +35,8 @@ export function startRingtone(sound: CallSound, handlers: { onBlocked?: () => vo
             clearRetry()
             if (audio === player) attempt(false)
           }
-          document.addEventListener('pointerdown', retry, true)
+          // iPhone 上 pointerdown 不算点按，在它里面 play() 还是被拦
+          for (const type of GESTURES) document.addEventListener(type, retry, { capture: true, passive: true })
         },
       )
     } catch {
@@ -44,8 +50,8 @@ export function stopRingtone() {
   clearRetry()
   clearRingCard()
   if (!audio) return
-  audio.pause()
   audio = null
+  release('ring')
 }
 
 /** 锁屏、控制中心里那张播放卡片上写什么：「某某 来电」、「部门 · 语音通话」、头像（没有照片用 App 图标） */
