@@ -17,7 +17,8 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-      # 桌面版的安装包和更新清单（latest.yml），发新版时把 desktop/release 里的文件拷进来
+      # 桌面版的安装包和更新清单（latest.yml），发新版时把 desktop/release 里的文件拷进来；
+      # Mac 版的 dmg 和 latest-mac.json 放在里面的 mac/ 子文件夹（docs/runbook.md「发布 Mac 版」）
       - ../data/desktop:/srv-desktop:ro
       # 安卓 App 的安装包和更新清单（latest.json），发新版时把 mobile/release 里的文件拷进来
       - ../data/android:/srv-android:ro

@@ -22,7 +22,7 @@ export const en: Messages = {
   },
   auth: {
     headline: 'Every team\nconversation, here.',
-    tagline: 'Channels, direct messages, files and search, on the web, your phone and the Windows app.',
+    tagline: 'Channels, direct messages, files and search, on the web, your phone, Windows and Mac.',
     email: 'Email',
     emailPlaceholder: 'name@company.com',
     password: 'Password',
@@ -1478,6 +1478,23 @@ export const en: Messages = {
     downloadHint: 'With the desktop app you get notifications even when the browser is closed, see your unread count on the taskbar, and Chat starts in the tray when Windows starts.',
     downloadButton: 'Download for Windows',
     downloadShort: 'Download',
+    mac: {
+      notifyTitle: 'Mac notifications',
+      autostart: 'Open at login',
+      notifications: 'You get a notification when the window isn’t in front, your unread count shows on the Dock icon, and the Dock icon bounces when someone mentions you.',
+      autostartWindowHint: 'Chat opens after you log in to your Mac. Closing the window keeps it in the Dock and menu bar, so you still get notifications. Chat needs to be in the Applications folder for this.',
+      testHint: 'Check that this Mac can show notifications.',
+      testSent: 'Sent. If it popped up at the top right, you’re all set. If not, your Mac’s notification settings are probably blocking Chat — fix it in the row below.',
+      settings: 'Mac notification settings',
+      settingsHint: 'Find Chat in the list, turn on “Allow notifications” and pick “Banners” or “Alerts”. Keep Focus (Do Not Disturb) off.',
+      downloadMeta: 'Version {{version}} · {{size}} · macOS 12 or later (Apple silicon and Intel)',
+      downloadMetaNoSize: 'Version {{version}} · macOS 12 or later (Apple silicon and Intel)',
+      downloadTitle: 'Mac desktop app',
+      downloadHint: 'With the desktop app you get notifications even when the browser is closed and see your unread count on the Dock.',
+      downloadButton: 'Download for Mac',
+      firstOpen:
+        'Open the downloaded file and drag Chat into Applications. It isn’t notarized by Apple, so macOS blocks it the first time: right-click Chat in Applications and choose Open. If it still won’t open, go to System Settings → Privacy & Security and click “Open Anyway” near the bottom.',
+    },
   },
   admin: {
     stats: {

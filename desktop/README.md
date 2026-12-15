@@ -1,7 +1,7 @@
-# 桌面版（Windows）
+# 桌面版（Windows、Mac）
 
 Electron 外壳，加载线上网页版（ADR-013）。外壳本身只管：托盘常驻、开机自启、原生通知、
-任务栏未读数、单实例、点邀请链接唤起、自动更新。
+任务栏未读数、单实例、点邀请链接唤起、自动更新。Mac 版见下面「Mac 版」（ADR-0033）。
 
 ```powershell
 npm install
@@ -44,6 +44,35 @@ npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名 -c.publish.url=
   启动项带 `--hidden`，只在托盘。旧版的启动项都带 `--hidden`，升级后第一次运行按新的默认改写（同一个名字 `app.chat.desktop`）。
 - 卸载（`installer/uninstall.nsh`）会删掉启动项和 `chatapp://` 协议；用户数据（`%APPDATA%\chat-desktop`）留着。
   自动更新时也会先跑旧版的卸载程序，那时不删（`${isUpdated}`），不然一更新开机自启就没了。
+
+## Mac 版
+
+没有苹果开发者账号（ADR-0033）：App 只做 ad-hoc 签名（`build.mac.identity: "-"`，`hardenedRuntime: false`）、不公证，
+打一个 universal 的 dmg（Apple 芯片和 Intel 都能用）。只能在 Mac 上打包，平时用 GitHub Actions 的「Desktop (Mac)」
+（`.github/workflows/desktop-mac.yml`，手动运行），发布步骤见 `docs/runbook.md`「发布 Mac 版」。有 Mac 的话本机也能打：
+
+```bash
+npm ci
+npm run dist:mac -- -c.extraMetadata.chatAppUrl=https://你的域名   # release/Chat-<版本>-mac.dmg 和 latest-mac.json
+```
+
+和 Windows 不一样的地方（`src/main.ts` 里按 `IS_MAC` / `SNIP_SUPPORTED` 分）：
+
+- 菜单栏图标（`assets/trayTemplate.png` 和 `@2x`，黑白模板图）代替托盘；未读数是 Dock 图标上的数字；被 @、来电时 Dock 图标跳。
+- 有系统的应用菜单（编辑、显示、窗口）：⌘C、⌘V、⌘A、⌘Q 这些快捷键靠它。
+- 关掉窗口留在 Dock 和菜单栏里，点 Dock 图标再打开；⌘Q、Dock 菜单「退出」、菜单栏菜单「退出」才退出。
+- 用系统的标题栏：preload 在 Mac 上不给 `setTitleBarTheme`，网页画普通的顶栏。网页能从 `chatDesktop.platform`（`'mac'`）知道是 Mac。
+- 没有截图（Alt+A、剪刀的框选、提取文字、长截图都靠 `native/` 里 Windows 的小程序）：preload 不给 `startSnip`，
+  网页的剪刀走共享屏幕（Mac 用系统的选择器）。以后要做的话：框选窗口和标注（`assets/snip.*`）能直接用，
+  画面要「屏幕录制」权限，认窗口要换成 macOS 的 `CGWindowListCopyWindowInfo`，提取文字可以用 Vision。
+- 没有「开机时在后台运行」（Mac 登录项带不了参数），没有 `power.exe`、AppUserModelID、NSIS。
+- 不自动更新：每 4 小时读 `/desktop/mac/latest-mac.json`（`scripts/mac-manifest.cjs` 打包时写，`src/macUpdate.ts` 读），
+  有新版弹通知、菜单栏菜单里多「下载新版本」，点了用浏览器下载 dmg。electron-updater 在 Mac 上要正式签名，装不上。
+- 从 dmg 里直接打开时问一次要不要移到「应用程序」；不在「应用程序」里不写登录项。
+- `chatapp://` 链接在 Mac 上走 `open-url` 事件（协议写在 Info.plist 里，来自 `build.protocols`）。
+- 麦克风、摄像头的用途说明在 `build.mac.extendInfo`，第一次通话时系统问一次。
+- 图标：`assets/icon.icns`（深色圆角方块上放标志）和菜单栏的模板图由 `npm run icons:mac` 生成，不动 Windows 的 `icon.ico`、`icon.png`。
+- 开发：在 Mac 上 `npm run dev` 和 Windows 一样；开发版数据在 `~/Library/Application Support/chat-desktop-dev`。
 
 ## 版本号
 

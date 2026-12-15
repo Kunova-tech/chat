@@ -21,7 +21,7 @@ export const zh = {
   },
   auth: {
     headline: '团队的对话，\n都在这里。',
-    tagline: '频道、私聊、文件和搜索，网页、手机和 Windows 桌面都能用。',
+    tagline: '频道、私聊、文件和搜索，网页、手机、Windows 和 Mac 都能用。',
     email: '邮箱',
     emailPlaceholder: 'name@company.com',
     password: '密码',
@@ -1471,6 +1471,24 @@ export const zh = {
     downloadHint: '装上桌面版，关掉浏览器也能收到通知，任务栏图标上能看到未读数，开机自动在托盘里运行。',
     downloadButton: '下载 Windows 版',
     downloadShort: '下载',
+    // Mac 版（ADR-0033）：桌面版设置里换掉说 Windows 的那几句，网页上的「下载 Mac 版」
+    mac: {
+      notifyTitle: 'Mac 通知',
+      autostart: '登录时自动打开',
+      notifications: '窗口不在前台时弹出通知，未读数显示在 Dock 图标上，被 @ 时 Dock 图标会跳。',
+      autostartWindowHint: '登录 Mac 后自动打开 Chat，关掉窗口也留在 Dock 和菜单栏里、照样收到通知。Chat 要放在「应用程序」文件夹里才能开。',
+      testHint: '看看这台 Mac 能不能弹出通知。',
+      testSent: '已发出。右上角弹出来了就没问题。没弹出来，多半是 Mac 的通知设置挡住了 Chat，按下面一行去改。',
+      settings: 'Mac 通知设置',
+      settingsHint: '在列表里找到 Chat，打开「允许通知」，提醒样式选「横幅」或「提醒」；专注模式（勿扰）要关着。',
+      downloadMeta: '版本 {{version}} · {{size}} · macOS 12 及以上（Apple 芯片和 Intel 都能用）',
+      downloadMetaNoSize: '版本 {{version}} · macOS 12 及以上（Apple 芯片和 Intel 都能用）',
+      downloadTitle: 'Mac 桌面版',
+      downloadHint: '装上桌面版，关掉浏览器也能收到通知，Dock 图标上能看到未读数。',
+      downloadButton: '下载 Mac 版',
+      firstOpen:
+        '打开下载的文件，把 Chat 拖进「应用程序」。它没经过苹果公证，第一次打开会被拦住：在「应用程序」里右键点 Chat 选「打开」；还是打不开，就去「系统设置 → 隐私与安全性」，在下面点「仍要打开」。',
+    },
   },
   admin: {
     stats: {

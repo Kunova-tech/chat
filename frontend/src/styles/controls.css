@@ -880,6 +880,13 @@
   color: var(--slate);
 }
 
+/* Mac 版第一次怎么打开（没经过苹果公证）：小字可以换行 */
+.download-note {
+  max-width: 34em;
+  line-height: 1.45;
+  white-space: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .download-btn {
     transition: none;

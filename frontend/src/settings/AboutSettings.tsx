@@ -18,7 +18,7 @@ function builtAt(iso: string, lang: string) {
 }
 
 /**
- * 「设置 → 关于」（/settings/about）：现在用的是哪个版本，和下载 Windows 桌面版。
+ * 「设置 → 关于」（/settings/about）：现在用的是哪个版本，和下载桌面版（Windows 或 Mac）。
  * 网页版本人人都有；桌面版、安卓 App 里再加上外壳自己的版本
  */
 export function AboutSettings() {
@@ -44,9 +44,9 @@ export function AboutSettings() {
   }, [])
 
   // 「下载」标题只在下面至少有一个安装包时显示
-  const windowsDownload = useDesktopDownload()
+  const desktopDownload = useDesktopDownload()
   const androidDownload = useAndroidDownload('anywhere')
-  const downloads = !!windowsDownload || !!androidDownload
+  const downloads = !!desktopDownload || !!androidDownload
 
   const [check, setCheck] = useState<CheckResult | 'checking' | null>(null)
   const when = builtAt(appVersion.builtAt, i18n.language)
@@ -95,7 +95,7 @@ export function AboutSettings() {
           </span>
         )}
       </div>
-      {/* Windows 版只在 Windows 的网页版上有；安卓 App 在电脑（网页版、桌面版）和安卓手机的浏览器里有。App 里都不显示 */}
+      {/* Windows 版只在 Windows 的网页版上有，Mac 版只在 Mac 的网页版上有；安卓 App 在电脑（网页版、桌面版）和安卓手机的浏览器里有。App 里都不显示 */}
       {downloads && <p className="settings-group-title">{t('settings.downloadGroup')}</p>}
       <DesktopDownloadHint />
       <AndroidDownloadCard />

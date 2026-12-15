@@ -40,6 +40,8 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   界面里显示表情用 `chat/EmojiImg.tsx` 的 `Emoji` / `EmojiText`，不要直接写表情字符。测试里看表情文字用 `test/emojiText.ts` 的 `seenText`。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
+  Mac 版（ADR-0033）同一套代码按 `IS_MAC` 分：ad-hoc 签名不公证、在 GitHub Actions「Desktop (Mac)」上打 universal dmg，
+  只提示更新（`/desktop/mac/latest-mac.json`，`src/macUpdate.ts`），没有截图；preload 在 Mac 上不给 `setTitleBarTheme`、`startSnip` 这些。
 - 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`
   （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`；
   0.5.0 起相册面板 `gallery/GallerySheet.java` 和通话画面 `call/live/`（Kotlin，LiveKit 安卓 SDK）是原生画的，ADR-0030，网页那边 `native/gallerySheet.ts`、`calls/NativeCall.tsx`；0.11.0 起相册面板的「相机」格（0.11.1 前是「拍照」「录像」两格）打开原生相机 `camera/live/`（Kotlin，CameraX，照网页 `chat/CameraDialog.tsx` 画，两边一起改；规则在 `CameraRules.java`，视频消息经 `NoteMaker` 裁成 480×480，经面板交给网页时带 `round`），

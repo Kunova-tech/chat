@@ -18,7 +18,11 @@ export function DesktopSettings() {
   const [snip, setSnip] = useState<SnipShortcutState | null>(null)
   // 0.2.0 起的外壳：开机打开窗口（像 Teams），这里可以改成只在托盘里。旧外壳开机都只在托盘，没有这一项
   const [background, setBackground] = useState<boolean | null>(null)
-  const opensWindow = desktop?.setStartInBackground !== undefined
+  // Mac 版（ADR-0033）没有「开机时在后台运行」，但开机也是打开窗口
+  const mac = desktop?.platform === 'mac'
+  const opensWindow = mac || desktop?.setStartInBackground !== undefined
+  /** 说 Windows 的那几句，Mac 版换成 desktop.mac 下的 */
+  const say = (key: string) => t(mac ? `desktop.mac.${key}` : `desktop.${key}`)
   // 点了「发一条测试通知」：说明换成「弹出来了吗？没弹出来是 Windows 挡住了」
   const [tested, setTested] = useState(false)
 
@@ -79,9 +83,9 @@ export function DesktopSettings() {
             <BellIcon />
           </span>
           <span className="settings-row-text">
-            <span className="settings-row-label">{t('desktop.notifyTitle')}</span>
+            <span className="settings-row-label">{say('notifyTitle')}</span>
             <span className="field-hint" role="status">
-              {t('desktop.notifications')}
+              {say('notifications')}
             </span>
           </span>
         </div>
@@ -92,7 +96,7 @@ export function DesktopSettings() {
           <span className="settings-row-text">
             <span className="settings-row-label">{t('desktop.test')}</span>
             <span className="field-hint" role="status">
-              {tested ? t('desktop.testSent') : t('desktop.testHint')}
+              {tested ? say('testSent') : say('testHint')}
             </span>
           </span>
           <Button variant="quiet" size="small" aria-label={t('desktop.test')} onClick={sendTest}>
@@ -104,16 +108,20 @@ export function DesktopSettings() {
             <SettingsIcon />
           </span>
           <span className="settings-row-text">
-            <span className="settings-row-label">{t('desktop.windowsSettings')}</span>
+            <span className="settings-row-label">{mac ? t('desktop.mac.settings') : t('desktop.windowsSettings')}</span>
             <span className="field-hint">
-              {desktop?.openNotificationSettings ? t('desktop.windowsSettingsHint') : t('desktop.windowsSettingsPath')}
+              {mac
+                ? t('desktop.mac.settingsHint')
+                : desktop?.openNotificationSettings
+                  ? t('desktop.windowsSettingsHint')
+                  : t('desktop.windowsSettingsPath')}
             </span>
           </span>
           {desktop?.openNotificationSettings && (
             <Button
               variant="quiet"
               size="small"
-              aria-label={t('desktop.windowsSettings')}
+              aria-label={mac ? t('desktop.mac.settings') : t('desktop.windowsSettings')}
               onClick={() => desktop?.openNotificationSettings?.()}
             >
               {t('desktop.windowsSettingsOpen')}
@@ -125,10 +133,8 @@ export function DesktopSettings() {
             icon={<PowerIcon />}
             checked={autostart}
             onChange={(on) => void toggle(on)}
-            label={t('desktop.autostart')}
-            hint={
-              info && !info.packaged ? t('desktop.autostartDev') : opensWindow ? t('desktop.autostartWindowHint') : t('desktop.autostartHint')
-            }
+            label={say('autostart')}
+            hint={info && !info.packaged ? t('desktop.autostartDev') : opensWindow ? say('autostartWindowHint') : t('desktop.autostartHint')}
           />
         )}
         {autostart && background !== null && (
@@ -173,8 +179,8 @@ export function DesktopSettings() {
 }
 
 /**
- * 「关于」里「下载」那一组：标题、一句说明，下面是和登录页一样的实心「下载 Windows 版」按钮和版本、大小。
- * 只在 Windows 电脑的浏览器里、服务器上有安装包时显示；桌面版、App 里不显示
+ * 「关于」里「下载」那一组：标题、一句说明，下面是和登录页一样的实心「下载 Windows 版」（Mac 上是「下载 Mac 版」）按钮和版本、大小。
+ * 只在 Windows、Mac 电脑的浏览器里、服务器上有安装包时显示；桌面版、App 里不显示
  */
 export function DesktopDownloadHint({ title }: { title?: string }) {
   const { t } = useTranslation()
@@ -184,8 +190,8 @@ export function DesktopDownloadHint({ title }: { title?: string }) {
     <>
       {title && <p className="settings-group-title">{title}</p>}
       <div className="settings-card settings-download">
-        <p className="settings-download-title">{t('desktop.downloadTitle')}</p>
-        <p className="field-hint">{t('desktop.downloadHint')}</p>
+        <p className="settings-download-title">{t(download.platform === 'mac' ? 'desktop.mac.downloadTitle' : 'desktop.downloadTitle')}</p>
+        <p className="field-hint">{t(download.platform === 'mac' ? 'desktop.mac.downloadHint' : 'desktop.downloadHint')}</p>
         <DownloadButton download={download} className="settings-download-cta" />
       </div>
     </>

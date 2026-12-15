@@ -451,6 +451,40 @@ docker compose start app
    网页版在 Windows 电脑上会自己出现「下载 Windows 版」（登录页左边的标语下面，「设置 → 关于」里）：
    它读 `/desktop/latest.yml` 找最新的安装包，这个文件不在就不显示。
 
+## 发布 Mac 版
+
+没有 Mac、也没有苹果开发者账号（ADR-0033）：在 GitHub 的 Mac 机器上打包，App 只做 ad-hoc 签名、不公证，不能自动更新（只提示去下载）。
+
+1. 改 `desktop/package.json` 的 version（按上面「安装包的版本号怎么定」；Windows 版、Mac 版共用这一个版本号，两边一起发）。
+   提交并推到 GitHub（工作流用推上去的代码打包）。
+2. 打包：GitHub 仓库 → Actions → 「Desktop (Mac)」→ Run workflow，选分支（一般是 `main`），网页版地址用默认的正式网站（只接受 https）。
+   约 10 分钟。也可以用命令（要先 `gh auth login`）：
+   ```powershell
+   gh workflow run desktop-mac.yml --ref main
+   gh run watch
+   ```
+   跑完在这次运行的页面最下面下载 artifact `chat-mac`（zip，保留 30 天），解开是 `Chat-<版本>-mac.dmg`（约 200 MB）和 `latest-mac.json`。
+   命令行下载：`gh run download <运行编号> -n chat-mac -D mac-release`。
+3. 拷到服务器的 `/opt/chat/data/desktop/mac/`，**先拷 dmg，再拷 `latest-mac.json`**（不然装好的 Mac 版可能读到新清单、dmg 还没到）。
+   第一次要先建这个文件夹（`/opt/chat/data/desktop/` 已经挂进 Caddy，子文件夹不用改 compose、不用重启）：
+   ```powershell
+   ssh chat-vps "mkdir -p /opt/chat/data/desktop/mac"
+   scp mac-release/Chat-<版本>-mac.dmg chat-vps:/opt/chat/data/desktop/mac/
+   scp mac-release/latest-mac.json chat-vps:/opt/chat/data/desktop/mac/
+   ```
+   deploy 用户写不进这个文件夹时，在服务器上 `sudo chown deploy /opt/chat/data/desktop/mac`（sudo 的密码自己输）。
+   Caddy 在 `https://你的域名/desktop/mac/` 提供下载，`latest-mac.json` 不缓存。旧的 dmg 留一两个版本再删。
+   上线前 Caddyfile 要是这次改过的（`*.json` 不缓存、`.dmg` 的类型），也就是这个提交已经部署过。
+4. 网页版在 Mac 电脑的浏览器里会自己出现「下载 Mac 版」（登录页卡片下面，「设置 → 关于」里），下面一段小字说第一次怎么打开；
+   它读 `/desktop/mac/latest-mac.json`，这个文件不在就不显示。iPad 不显示。
+5. 装好的 Mac 版每 4 小时读一次 `latest-mac.json`：有新版弹一次通知，菜单栏图标的菜单里多一项「下载新版本」，
+   点了在浏览器里下载 dmg。用户打开 dmg、把 Chat 拖进「应用程序」选「替换」，再打开（第一次又会被拦一下，同下）。
+6. 第一次安装（告诉 Mac 用户）：打开 dmg，把 Chat 拖进「应用程序」；在「应用程序」里**右键点 Chat → 打开 → 打开**。
+   macOS 15 起右键不够了：先双击一次（会说「无法打开」，点「完成」），再到「系统设置 → 隐私与安全性」，往下拉点「仍要打开」，输开机密码。
+   之后就和别的 App 一样。第一次通话时系统会问麦克风、摄像头，选「允许」；共享屏幕要在「隐私与安全性 → 屏幕与系统录音」里打开 Chat。
+7. 每次打新版先在一台 Mac 上过一遍：能打开、能登录、收得到通知、Dock 上有未读数、菜单栏图标在、⌘C ⌘V 能用、关掉窗口点 Dock 图标能回来、
+   ⌘Q 能退出、通话有声音和画面。Intel 的 Mac 有的话也试一下。
+
 ## 安卓签名密钥
 
 安卓 App 的每个版本都要用同一把密钥签名：手机只接受同一把密钥签的更新。**密钥丢了，所有人都得卸载重装**（聊天记录在服务器上不会丢，

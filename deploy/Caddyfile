@@ -49,10 +49,13 @@
 		}
 	}
 
-	# 桌面版自动更新：安装包和 latest.yml 放在 VPS 的 /opt/chat/data/desktop（见 desktop/README.md）
+	# 桌面版自动更新：安装包和 latest.yml 放在 VPS 的 /opt/chat/data/desktop（见 desktop/README.md）。
+	# Mac 版放在它的子文件夹 mac/（dmg 和 latest-mac.json，docs/runbook.md「发布 Mac 版」，ADR-0033）。清单都不缓存
 	handle_path /desktop/* {
-		@manifest path *.yml
+		@manifest path *.yml *.json
 		header @manifest Cache-Control "no-cache"
+		@dmg path *.dmg
+		header @dmg Content-Type application/x-apple-diskimage
 		root * /srv-desktop
 		file_server
 	}

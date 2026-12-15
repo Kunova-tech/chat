@@ -1,0 +1,48 @@
+# Mac 版桌面安装包（ADR-0033）：只在手动运行时打包（Actions → Desktop (Mac) → Run workflow）。
+# 没有苹果开发者账号：App 只做 ad-hoc 签名、不公证，第一次打开要右键「打开」或在「隐私与安全性」里「仍要打开」。
+# 打出一个 universal 的 dmg（Apple 芯片和 Intel 都能用）和更新清单 latest-mac.json，作为 artifact 上传，
+# 下载后照 docs/runbook.md「发布 Mac 版」拷到服务器的 /opt/chat/data/desktop/mac/。
+# 仓库是公开的，Mac 机器跑 Actions 不要钱。
+name: Desktop (Mac)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 网页版地址（只接受 https），会写进安装包
+        required: true
+        default: https://chat.kunzzgroup.com
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "24", cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      # 不签名的证书都不找：没有 CSC_LINK 时 electron-builder 按 package.json 的 mac.identity "-" 做 ad-hoc 签名
+      - run: npm run dist:mac -- "-c.extraMetadata.chatAppUrl=${APP_URL}"
+        env:
+          APP_URL: ${{ inputs.app_url }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # 看一眼签名在不在、是不是两种芯片都有（不对的话打开时会说「已损坏」）
+      - name: Check the app
+        run: |
+          app="release/mac-universal/Chat.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/Chat"
+          cat release/latest-mac.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chat-mac
+          path: |
+            desktop/release/*.dmg
+            desktop/release/latest-mac.json
+          if-no-files-found: error
+          retention-days: 30

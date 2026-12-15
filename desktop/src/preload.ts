@@ -28,7 +28,44 @@ function drawBadge(count: number): string | null {
   }
 }
 
+/**
+ * Mac 版（ADR-0033）没有这几样，干脆不给网页，网页看见没有就照旧外壳的样子做：
+ * - 自己画的标题栏（Mac 用系统标题栏，左上角红黄绿按钮会盖住网页画的）：没有 setTitleBarTheme，网页画普通顶栏
+ * - 开机时在后台运行（Mac 的登录项带不了参数）：没有 getStartInBackground，设置里不显示这一项
+ * - 截图（框选、认窗口、提取文字靠 Windows 的小程序）：没有 startSnip，网页的剪刀走浏览器的共享屏幕
+ */
+const isWindows = process.platform === 'win32'
+
+const windowsOnly = {
+  /** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）。默认关，开机打开窗口，像 Teams */
+  getStartInBackground: (): Promise<boolean> => ipcRenderer.invoke('autostart:background:get'),
+  setStartInBackground: (background: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:background:set', background),
+  /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
+  titleBarClear: true,
+  /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
+  setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
+  /** 截图：网页里点剪刀时调，外壳直接盖全屏框选（不弹「选择要共享的内容」） */
+  startSnip: () => ipcRenderer.send('snip:start'),
+  /**
+   * 框选后点了「发到聊天」（或从剪刀开始的点了「完成」）：外壳把 PNG 交给网页。
+   * annotated：在框选窗口里已经标注好了，直接放进输入框。返回取消监听的函数
+   */
+  onSnipShot: (callback: (png: Uint8Array, info: { annotated: boolean }) => void) => {
+    const listener = (_event: IpcRendererEvent, png: unknown, info: unknown) => {
+      const annotated = typeof info === 'object' && info !== null && (info as { annotated?: unknown }).annotated === true
+      if (png instanceof Uint8Array) callback(png, { annotated })
+    }
+    ipcRenderer.on('snip:shot', listener)
+    return () => ipcRenderer.removeListener('snip:shot', listener)
+  },
+  getSnipShortcut: (): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:get'),
+  setSnipShortcut: (shortcut: string): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:set', String(shortcut)),
+}
+
 contextBridge.exposeInMainWorld('chatDesktop', {
+  /** 0.4.0 起：外壳跑在哪种电脑上。旧外壳没有，都是 Windows */
+  platform: process.platform === 'darwin' ? 'mac' : 'windows',
+  ...(isWindows ? windowsOnly : {}),
   setUnreadCount: (count: number) => {
     const n = Number.isInteger(count) && count > 0 ? count : 0
     ipcRenderer.send('unread:set', { count: n, badge: n > 0 ? drawBadge(n) : null })
@@ -54,42 +91,19 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   },
   getAutostart: (): Promise<boolean> => ipcRenderer.invoke('autostart:get'),
   setAutostart: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:set', enabled),
-  /** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）。默认关，开机打开窗口，像 Teams */
-  getStartInBackground: (): Promise<boolean> => ipcRenderer.invoke('autostart:background:get'),
-  setStartInBackground: (background: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:background:set', background),
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
   /** 0.1.17 起：这个会话看过了，收掉它在通知中心里的通知（key 和 notify 时给的一样，是会话 id） */
   clearNotices: (key: string) => ipcRenderer.send('notify:clear', String(key)),
-  /** 0.2.0 起：打开 Windows 的「设置 → 系统 → 通知」（横幅、勿扰都在那里） */
+  /** 0.2.0 起：打开 Windows 的「设置 → 系统 → 通知」（横幅、勿扰都在那里）；Mac 上是「系统设置 → 通知」 */
   openNotificationSettings: () => ipcRenderer.send('notify:settings'),
-  /** 0.1.17 起：右上角的系统按钮底色透明，网页的标题栏可以透明（旧外壳没有这一项，网页就把标题栏画成和按钮一样的纯色） */
-  titleBarClear: true,
   /** 0.3.0 起（true）：系统通知可以不出声（notify 带 silent），网页自己放选好的提示音；来电通知也不出声，铃声由网页放 */
   pageSounds: true,
-  /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
-  setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
   /** 来电：窗口不在前台时弹系统通知、任务栏闪；点通知把窗口提到前台 */
   ringing: (info: { title: string; body: string }) =>
     ipcRenderer.send('ringing:start', { title: String(info?.title ?? ''), body: String(info?.body ?? '') }),
   stopRinging: () => ipcRenderer.send('ringing:stop'),
-  /** 截图：网页里点剪刀时调，外壳直接盖全屏框选（不弹「选择要共享的内容」） */
-  startSnip: () => ipcRenderer.send('snip:start'),
-  /**
-   * 框选后点了「发到聊天」（或从剪刀开始的点了「完成」）：外壳把 PNG 交给网页。
-   * annotated：在框选窗口里已经标注好了，直接放进输入框。返回取消监听的函数
-   */
-  onSnipShot: (callback: (png: Uint8Array, info: { annotated: boolean }) => void) => {
-    const listener = (_event: IpcRendererEvent, png: unknown, info: unknown) => {
-      const annotated = typeof info === 'object' && info !== null && (info as { annotated?: unknown }).annotated === true
-      if (png instanceof Uint8Array) callback(png, { annotated })
-    }
-    ipcRenderer.on('snip:shot', listener)
-    return () => ipcRenderer.removeListener('snip:shot', listener)
-  },
-  getSnipShortcut: (): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:get'),
-  setSnipShortcut: (shortcut: string): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:set', String(shortcut)),
 })
 
 interface SnipShortcutState {

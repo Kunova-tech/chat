@@ -43,7 +43,7 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
   )
 }
 
-/** 左边标语下面的「下载 Windows 版」：只在 Windows 电脑的浏览器里、服务器上有安装包时出现 */
+/** 卡片下面的「下载 Windows 版」（Mac 上是「下载 Mac 版」）：只在 Windows、Mac 电脑的浏览器里、服务器上有安装包时出现 */
 function DesktopDownload() {
   const download = useDesktopDownload()
   if (!download) return null

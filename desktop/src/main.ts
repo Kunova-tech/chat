@@ -11,6 +11,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  net,
   Notification,
   powerMonitor,
   screen,
@@ -64,6 +65,7 @@ import {
 } from './links'
 import { isNoticeKey, NoticeBook } from './notices'
 import { CHROMIUM_SWITCHES, newPids, parseUnthrottled } from './power'
+import { isNewerVersion, macDownloadUrl, macManifestUrl, parseMacManifest, type MacRelease } from './macUpdate'
 
 // 网页版地址：打包时用 `npm run dist -- -c.extraMetadata.chatAppUrl=https://你的域名` 写进 package.json；
 // 开发时加载本机 Vite。CHAT_APP_URL 环境变量可以临时覆盖（比如连 staging）。
@@ -74,6 +76,13 @@ const notices = new NoticeBook<Notification>()
 const ASSETS = path.join(__dirname, '..', 'assets')
 const APP_ID = 'app.chat.desktop' // 和 package.json 的 build.appId 一样
 const UPDATE_EVERY_MS = 4 * 60 * 60 * 1000
+/**
+ * Mac 版（ADR-0033）：没有苹果开发者账号，App 只有 ad-hoc 签名。和 Windows 不一样的地方：菜单栏图标代替托盘、Dock 上的数字角标、
+ * 系统的应用菜单（复制粘贴的快捷键靠它）、关掉窗口留在 Dock 里（点 Dock 图标再打开）、不能自动更新（只提示去下载）。
+ * 截图（Alt+A）第一版只有 Windows 有：框选、认窗口、提取文字都靠 Windows 的小程序
+ */
+const IS_MAC = process.platform === 'darwin'
+const SNIP_SUPPORTED = process.platform === 'win32'
 /** CHAT_DESKTOP_DEBUG=1 时在终端打印外壳收到的事件（只有类型和数字，不打印消息内容，ADR-0011） */
 const debug = (...args: unknown[]) => {
   if (process.env.CHAT_DESKTOP_DEBUG === '1') console.log('[desktop]', ...args)
@@ -84,18 +93,33 @@ let tray: Tray | null = null
 let quitting = false
 let unread = 0
 let updateReady = false
+/** Mac 版：服务器上有更新的版本（菜单栏菜单里多一项「下载新版本」） */
+let macRelease: MacRelease | null = null
 let retryTimer: NodeJS.Timeout | undefined
 
 /** 外壳自己的几句话：跟系统语言走（网页里的语言由网页自己管） */
 const zh = () => app.getLocale().toLowerCase().startsWith('zh')
 const text = {
   open: () => (zh() ? '打开 Chat' : 'Open Chat'),
-  autostart: () => (zh() ? '开机自动启动' : 'Start when Windows starts'),
+  autostart: () => (IS_MAC ? (zh() ? '登录时自动打开' : 'Open at login') : zh() ? '开机自动启动' : 'Start when Windows starts'),
   background: () => (zh() ? '开机时在后台运行' : 'Start in the background'),
   restart: () => (zh() ? '重启并更新' : 'Restart to update'),
   quit: () => (zh() ? '退出' : 'Quit'),
   updated: () => (zh() ? '新版本已下载' : 'Update downloaded'),
   updatedBody: () => (zh() ? '下次打开时自动更新，也可以在托盘菜单里「重启并更新」。' : 'It installs next time you open Chat, or choose “Restart to update” in the tray menu.'),
+  macUpdate: (version: string) => (zh() ? `下载新版本 ${version}…` : `Download version ${version}…`),
+  macUpdateTitle: () => (zh() ? 'Chat 有新版本' : 'A new version of Chat is available'),
+  macUpdateBody: (version: string) =>
+    zh()
+      ? `点这里下载 ${version}，打开后把 Chat 拖进「应用程序」替换旧的。`
+      : `Click to download ${version}, then drag Chat into Applications to replace the old one.`,
+  moveTitle: () => (zh() ? '把 Chat 移到「应用程序」文件夹？' : 'Move Chat to the Applications folder?'),
+  moveBody: () =>
+    zh()
+      ? '现在 Chat 是从下载的磁盘映像里打开的。移到「应用程序」里，以后从启动台、访达打开，登录时自动打开也才找得到它。'
+      : 'Chat is running from the downloaded disk image. Move it to Applications so you can open it from Launchpad and Finder, and so it can open at login.',
+  move: () => (zh() ? '移过去' : 'Move'),
+  notNow: () => (zh() ? '先不' : 'Not now'),
   pickerTitle: () => (zh() ? '选择要共享的内容' : 'Choose what to share'),
   entireScreen: () => (zh() ? '整个屏幕' : 'Entire screen'),
   cancel: () => (zh() ? '取消' : 'Cancel'),
@@ -123,6 +147,16 @@ if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), '
 // 节能模式下也要收得到消息通知：Chromium 自己的后台降速关掉（要在 app ready 之前加），Windows 的降速在 start() 里关（power.ts）
 for (const [name, value] of CHROMIUM_SWITCHES) app.commandLine.appendSwitch(name, value)
 
+// Mac 上点 chatapp:// 链接不走命令行参数，走 open-url（可能在窗口建好之前就来，先记着）
+let pendingDeepLink: string | undefined
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  if (win) {
+    handleDeepLink(url)
+    showWindow()
+  } else pendingDeepLink = url
+})
+
 // 只允许开一个：再次打开时唤出已有窗口
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -138,7 +172,12 @@ function start() {
   // Windows 按这个 id 找开始菜单快捷方式，任务栏图标、右键菜单的名字、通知都用那个快捷方式的。安装版的快捷方式由安装程序建。
   // 开发时必须用另一个 id：Electron 发通知时会自己建一个指向 electron.exe 的快捷方式，用了正式 id 的话，
   // 装好的 Chat 在这台电脑上也会显示成 Electron
-  app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`)
+  if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`)
+  if (IS_MAC) {
+    // 点 Dock 图标：窗口关掉（藏起来）了就再打开
+    app.on('activate', showWindow)
+    offerMoveToApplications()
+  }
   // 开发时不注册：那样注册的是 electron.exe，装了正式版以后会抢走链接
   if (app.isPackaged) app.setAsDefaultProtocolClient('chatapp')
   lockDownPermissions()
@@ -146,10 +185,33 @@ function start() {
   createWindow()
   createTray()
   registerIpc()
-  registerSnip()
-  handleDeepLink(process.argv.find((a) => a.startsWith('chatapp://')))
+  if (SNIP_SUPPORTED) registerSnip()
+  handleDeepLink(pendingDeepLink ?? process.argv.find((a) => a.startsWith('chatapp://')))
   startAutoUpdate()
   keepUnthrottled()
+}
+
+/**
+ * Mac：从下载的 dmg 里直接打开的（或者被系统「隔离」到临时位置运行的），问一次要不要移到「应用程序」。
+ * 不移也能用，只是登录时自动打开会指向 dmg 里的路径，弹出 dmg 后就找不到了，所以不在应用程序里时不写登录项
+ */
+function offerMoveToApplications() {
+  if (!app.isPackaged || app.isInApplicationsFolder()) return
+  const choice = dialog.showMessageBoxSync({
+    type: 'question',
+    message: text.moveTitle(),
+    detail: text.moveBody(),
+    buttons: [text.move(), text.notNow()],
+    defaultId: 0,
+    cancelId: 1,
+  })
+  if (choice !== 0) return
+  try {
+    // 移好了会自己从新位置重新打开
+    app.moveToApplicationsFolder()
+  } catch (error) {
+    debug('move to Applications failed', error instanceof Error ? error.message : 'unknown')
+  }
 }
 
 /**
@@ -283,9 +345,9 @@ function createWindow() {
     icon: path.join(ASSETS, 'icon.ico'), // 窗口左上角的图标。任务栏按钮用 exe 自己的图标：安装版是 Chat.exe，开发时是 electron.exe
     autoHideMenuBar: true,
     // 不用 Windows 的标题栏：网页自己画顶部那一条（和界面同色、带搜索框），右上角三个按钮还是 Windows 画，
-    // 这样拖动、双击最大化、Windows 11 的贴靠布局都保留。颜色跟着网页的深浅色，见 titlebar:theme
-    titleBarStyle: 'hidden',
-    titleBarOverlay: titleBarColors('dark'),
+    // 这样拖动、双击最大化、Windows 11 的贴靠布局都保留。颜色跟着网页的深浅色，见 titlebar:theme。
+    // Mac 用系统的标题栏（左上角红黄绿三个按钮会盖住网页标题栏左边的按钮），网页就像在浏览器里一样画自己的顶栏
+    ...(IS_MAC ? {} : { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarColors('dark') }),
     backgroundColor: '#0d1324',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -296,7 +358,8 @@ function createWindow() {
       backgroundThrottling: false, // 隐藏到托盘时也保持 WebSocket 连接和定时器
     },
   })
-  Menu.setApplicationMenu(null)
+  // Windows 不要菜单栏；Mac 一定要有应用菜单：复制、粘贴、全选、退出这些快捷键（⌘C、⌘V、⌘Q）都挂在菜单上，没有菜单就不灵
+  Menu.setApplicationMenu(IS_MAC ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]) : null)
 
   // 只允许在窗口里打开自己的网页；外部链接交给系统浏览器
   win.webContents.on('will-navigate', (event, url) => {
@@ -337,12 +400,16 @@ function createWindow() {
     if (items.length > 0) Menu.buildFromTemplate(items).popup({ window: win! })
   })
 
-  // 点关闭只是隐藏到托盘；真正退出要从托盘菜单选「退出」
+  // 点关闭只是隐藏到托盘；真正退出要从托盘菜单选「退出」。Mac 上留在 Dock 里（Mac 的程序都这样），⌘Q 或 Dock 菜单「退出」才退出
   win.on('close', (event) => {
     if (!quitting) {
       event.preventDefault()
-      win?.hide()
-      showTrayHintOnce()
+      // 全屏时直接藏起来会留下一块黑的全屏空间：先退出全屏再藏
+      if (IS_MAC && win?.isFullScreen()) {
+        win.once('leave-full-screen', () => win?.hide())
+        win.setFullScreen(false)
+      } else win?.hide()
+      if (!IS_MAC) showTrayHintOnce()
     }
   })
   // 看到窗口了，任务栏就别再闪
@@ -356,16 +423,19 @@ function createWindow() {
 }
 
 function createTray() {
-  tray = new Tray(path.join(ASSETS, 'icon.ico')) // .ico 里有 16 到 256 像素，系统按屏幕缩放挑
+  // Windows：.ico 里有 16 到 256 像素，系统按屏幕缩放挑。Mac 的菜单栏用黑白的模板图（trayTemplate.png 和 @2x），系统按深浅色配色
+  tray = new Tray(IS_MAC ? path.join(ASSETS, 'trayTemplate.png') : path.join(ASSETS, 'icon.ico'))
   tray.setToolTip('Chat')
   tray.on('click', showWindow)
   refreshTrayMenu()
 }
 
 function refreshTrayMenu() {
-  const items: MenuItemConstructorOptions[] = [
-    { label: text.open(), click: showWindow },
-    { label: snipShortcut === 'off' ? text.snip() : `${text.snip()}  (${snipShortcut})`, click: () => void startSnip() },
+  const items: MenuItemConstructorOptions[] = [{ label: text.open(), click: showWindow }]
+  if (SNIP_SUPPORTED) {
+    items.push({ label: snipShortcut === 'off' ? text.snip() : `${text.snip()}  (${snipShortcut})`, click: () => void startSnip() })
+  }
+  items.push(
     { type: 'separator' },
     {
       label: text.autostart(),
@@ -377,7 +447,10 @@ function refreshTrayMenu() {
         refreshTrayMenu()
       },
     },
-    {
+  )
+  // 「开机时在后台运行」只有 Windows 有：Mac 的登录项带不了参数，分不出是登录时打开的
+  if (!IS_MAC) {
+    items.push({
       label: text.background(),
       type: 'checkbox',
       checked: startInBackground(),
@@ -386,8 +459,12 @@ function refreshTrayMenu() {
         setStartInBackground(item.checked)
         refreshTrayMenu()
       },
-    },
-  ]
+    })
+  }
+  if (macRelease) {
+    const release = macRelease
+    items.push({ type: 'separator' }, { label: text.macUpdate(release.version), click: () => openMacDownload(release) })
+  }
   if (updateReady) items.push({ label: text.restart(), click: () => autoUpdater.quitAndInstall(true, true) }) // 静默安装，装完自动打开
   items.push({ type: 'separator' }, { label: text.quit(), click: () => { quitting = true; app.quit() } })
   tray?.setContextMenu(Menu.buildFromTemplate(items))
@@ -431,6 +508,8 @@ function startInBackground(): boolean {
  */
 function syncAutostart() {
   if (!app.isPackaged) return
+  // Mac：不在「应用程序」里（还在 dmg 里、被系统临时挪了位置）不写登录项，不然登录时打开的是找不到的路径
+  if (IS_MAC && !app.isInApplicationsFolder()) return
   if (wantsAutostart(readSaved(autostartFile())) && !autostartEnabled()) {
     setAutostart(true)
     debug('autostart registered', startInBackground() ? 'background' : 'window')
@@ -455,7 +534,7 @@ function autostartEnabled(): boolean {
 }
 
 function setAutostart(enabled: boolean) {
-  if (!app.isPackaged) return
+  if (!app.isPackaged || (IS_MAC && !app.isInApplicationsFolder())) return
   // 名字固定是 APP_ID：重新写的时候覆盖同一个启动项，不会多出一个
   app.setLoginItemSettings({ openAtLogin: enabled, args: autostartArgs(startInBackground()), name: APP_ID })
   try {
@@ -479,6 +558,7 @@ function setStartInBackground(background: boolean) {
 /** 后台下载新版本，下次启动生效；下载好了托盘菜单多一项「重启并更新」 */
 function startAutoUpdate() {
   if (!app.isPackaged) return
+  if (IS_MAC) return startMacUpdateCheck()
   autoUpdater.logger = null
   autoUpdater.on('checking-for-update', () => debug('update: checking'))
   autoUpdater.on('update-not-available', () => debug('update: none'))
@@ -500,12 +580,51 @@ function startAutoUpdate() {
   setInterval(check, UPDATE_EVERY_MS)
 }
 
+/**
+ * Mac 版的「更新」（ADR-0033）：每 4 小时读一次服务器上的 /desktop/mac/latest-mac.json，有更新的版本就弹一次通知
+ * （同一个版本只弹一次），菜单栏菜单里多一项「下载新版本」。点了在浏览器里下载 dmg，用户自己拖进「应用程序」替换。
+ * 没签名的 App 不能用 electron-updater 自己装（Squirrel.Mac 要正式签名）
+ */
+function startMacUpdateCheck() {
+  let notified = ''
+  const check = async () => {
+    try {
+      const res = await net.fetch(macManifestUrl(APP_URL), { cache: 'no-cache' })
+      if (!res.ok) return debug('update: mac manifest', res.status)
+      const release = parseMacManifest(await res.json())
+      if (!release || !isNewerVersion(release.version, app.getVersion())) return debug('update: none')
+      debug('update: available', release.version)
+      macRelease = release
+      refreshTrayMenu()
+      if (notified === release.version || !Notification.isSupported()) return
+      notified = release.version
+      const notice = new Notification({ title: text.macUpdateTitle(), body: text.macUpdateBody(release.version), icon: path.join(ASSETS, 'icon.png') })
+      notice.on('click', () => openMacDownload(release))
+      notice.show()
+    } catch (error) {
+      // 服务器连不上不影响使用，下次再试
+      debug('update: error', error instanceof Error ? error.message : 'unknown')
+    }
+  }
+  void check()
+  setInterval(() => void check(), UPDATE_EVERY_MS)
+}
+
+function openMacDownload(release: MacRelease) {
+  void shell.openExternal(macDownloadUrl(APP_URL, release)).catch(() => undefined)
+}
+
 function registerIpc() {
   // 未读数：托盘提示 + 任务栏图标右下角的红色角标（Windows 没有 setBadgeCount，用叠加图标）
   ipcMain.on('unread:set', (event, value: { count?: unknown; badge?: unknown }) => {
     if (!isFromApp(event.senderFrame?.url)) return
     unread = sanitizeCount(value?.count)
     tray?.setToolTip(unreadLabel(unread, zh()))
+    // Mac：Dock 图标上系统自己画的红色数字（不用网页画的图）
+    if (IS_MAC) {
+      app.dock?.setBadge(unread > 99 ? '99+' : unread > 0 ? String(unread) : '')
+      return debug('unread', unread, 'dock')
+    }
     const badge = unread > 0 && isBadgeDataUrl(value?.badge) ? nativeImage.createFromDataURL(value.badge) : null
     win?.setOverlayIcon(badge, unread > 0 ? unreadLabel(unread, zh()) : '')
     debug('unread', unread, badge ? 'badge' : 'no badge')
@@ -539,7 +658,9 @@ function registerIpc() {
   // 0.2.0 起：设置里「打开 Windows 通知设置」。地址写死，网页传不进别的地址
   ipcMain.on('notify:settings', (event) => {
     if (!isFromApp(event.senderFrame?.url)) return
-    void shell.openExternal('ms-settings:notifications').catch(() => undefined)
+    // Mac 打开「系统设置 → 通知」
+    const settings = IS_MAC ? 'x-apple.systempreferences:com.apple.preference.notifications' : 'ms-settings:notifications'
+    void shell.openExternal(settings).catch(() => undefined)
   })
 
   // 这个会话看过了（哪台设备上看的都算）：把它在通知中心里的通知收掉
@@ -606,7 +727,8 @@ function registerIpc() {
   )
   // 网页换了深浅色：右上角系统按钮跟着换颜色（只收 dark / light，颜色表在外壳里）
   ipcMain.on('titlebar:theme', (event, theme: unknown) => {
-    if (!isFromApp(event.senderFrame?.url) || !win) return
+    // Mac 用系统的标题栏，没有这些按钮（网页在 Mac 上也不会调，preload.ts）
+    if (!isFromApp(event.senderFrame?.url) || !win || IS_MAC) return
     win.setTitleBarOverlay(titleBarColors(theme))
   })
 }

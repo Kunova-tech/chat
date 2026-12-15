@@ -2,7 +2,7 @@
   "name": "chat-desktop",
   "version": "0.3.0",
   "private": true,
-  "description": "Chat Windows 桌面版：Electron 外壳，加载线上网页版",
+  "description": "Chat 桌面版（Windows、Mac）：Electron 外壳，加载线上网页版",
   "author": "Chat",
   "main": "dist/main.js",
   "scripts": {
@@ -11,7 +11,10 @@
     "dev": "npm run build && electron .",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
     "dist": "npm ls --omit=dev --all --silent && npm run build && electron-builder --win --publish never",
-    "icons": "electron scripts/make-icons.cjs"
+    "icons": "electron scripts/make-icons.cjs",
+    "dist:mac": "npm ls --omit=dev --all --silent && npm run build && electron-builder --mac --publish never",
+    "postdist:mac": "node scripts/mac-manifest.cjs",
+    "icons:mac": "electron scripts/make-icons.cjs --mac"
   },
   "build": {
     "appId": "app.chat.desktop",
@@ -42,6 +45,30 @@
       "shortcutName": "Chat",
       "include": "installer/uninstall.nsh",
       "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "assets/icon.icns",
+      "category": "public.app-category.business",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Chat-${version}-mac.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Chat 通话时要用麦克风。 Chat uses the microphone for calls.",
+        "NSCameraUsageDescription": "Chat 视频通话、拍照时要用摄像头。 Chat uses the camera for video calls and photos."
+      }
+    },
+    "dmg": {
+      "title": "Chat ${version}",
+      "writeUpdateInfo": false
     },
     "protocols": [
       {
