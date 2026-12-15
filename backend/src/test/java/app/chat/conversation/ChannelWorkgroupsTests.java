@@ -94,12 +94,14 @@ class ChannelWorkgroupsTests extends IntegrationTest {
         assertThat(topic.json().path("workgroup").asBoolean()).isFalse();
         assertThat(memberIds(topic.json())).containsExactlyInAnyOrder(t.bossId(), t.amyId(), t.benId(), t.caraId());
 
-        // 只有频道主能开；只能选频道里的人；和话题、工作组都不能重名；工作组下面不能再开
+        // 只有频道主能开；只能选频道里的人；工作组之间不能重名，和话题可以同名（员工看不到工作组，不能挡住他开话题）；工作组下面不能再开
         assertThat(workgroup(t.amy(), channelId, "Design", List.of()).status()).isEqualTo(403);
         var outsider = employee("Outsider");
         assertThat(workgroup(t.boss(), channelId, "Design", List.of(idOf(outsider))).code())
             .isEqualTo("not_channel_member");
-        assertThat(workgroup(t.boss(), channelId, "公告", List.of()).code()).isEqualTo("topic_name_taken");
+        assertThat(workgroup(t.boss(), channelId, "公告", List.of()).status()).isEqualTo(201);
+        assertThat(t.amy().post("/api/conversations/" + channelId + "/topics", Map.of("name", "Marketing")).status())
+            .isEqualTo(201);
         assertThat(workgroup(t.boss(), channelId, "it", List.of()).code()).isEqualTo("topic_name_taken");
         assertThat(workgroup(t.boss(), marketing, "子组", List.of()).code()).isEqualTo("not_a_channel");
         assertThat(workgroup(t.boss(), channelId, "  ", List.of()).status()).isEqualTo(400);
@@ -194,5 +196,13 @@ class ChannelWorkgroupsTests extends IntegrationTest {
             .containsExactlyInAnyOrder(t.amyId(), t.benId());
         assertThat(t.ben().post("/api/conversations/" + marketing + "/members",
             Map.of("userIds", List.of(t.caraId()))).status()).isEqualTo(200);
+
+        // 之后才升成负责人的人也能管频道，跟着进每个工作组（不然他能管却看不到）
+        var it = workgroupId(t.ben(), channelId, "IT", List.of());
+        assertThat(t.amy().get("/api/conversations/" + it).status()).isEqualTo(404);
+        assertThat(companyAdmin().patch("/api/teams/" + t.id() + "/members/" + t.amyId(), Map.of("role", "admin"))
+            .status()).isEqualTo(200);
+        assertThat(memberIds(t.amy().get("/api/conversations/" + it).json()))
+            .containsExactlyInAnyOrder(t.amyId(), t.benId());
     }
 }

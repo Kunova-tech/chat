@@ -719,6 +719,8 @@ class ConversationService implements ChannelPosting {
             }
             if (row.isChannel()) {
                 topicsJoined(conversationId, row.teamId(), added);
+                // 拉进来的是负责人、建频道的人又已经走了：他也能管，进所有工作组
+                managersJoinWorkgroups(conversationId);
             }
         }
         return get(conversationId, userId);
@@ -860,6 +862,10 @@ class ConversationService implements ChannelPosting {
     void teamChanged(UUID teamId, Collection<UUID> userIds) {
         if (!userIds.isEmpty()) {
             pusher.push(List.copyOf(userIds), RealtimeEvent.of("team.updated", null, null, Map.of("teamId", teamId)));
+        }
+        // 有人当了负责人：建频道的人已经走了的频道里，他也能管了，进那些频道的工作组
+        for (var channelId : conversations.channelsWithWorkgroups(teamId)) {
+            managersJoinWorkgroups(channelId);
         }
     }
 
@@ -1130,9 +1136,19 @@ class ConversationService implements ChannelPosting {
 
     /** 频道里现在能管它的人（选人的频道一般就是频道主一个；建的人不在了，是频道里的负责人）。 */
     private List<UUID> channelManagers(UUID channelId) {
-        return conversations.memberIds(channelId).stream()
-            .filter(member -> conversations.find(channelId, member).map(row -> canManageChannel(row, member)).orElse(false))
-            .toList();
+        var members = conversations.memberIds(channelId);
+        if (members.isEmpty()) {
+            return List.of();
+        }
+        // 频道本身的信息谁来看都一样，查一次
+        var row = conversations.find(channelId, members.get(0)).orElse(null);
+        if (row == null) {
+            return List.of();
+        }
+        if (row.isPrivate() && !row.isDefault() && row.createdBy() != null && members.contains(row.createdBy())) {
+            return List.of(row.createdBy());
+        }
+        return members.stream().filter(member -> canManageChannel(row, member)).toList();
     }
 
     /**

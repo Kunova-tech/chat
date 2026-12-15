@@ -318,7 +318,7 @@ class ConversationRepository implements ConversationAccess {
 
     /**
      * 在频道下面开一个话题或工作组：同一个团队、私密与否和频道一样。
-     * 同一个频道里重名（话题和工作组一起算）时抛 DuplicateKeyException。
+     * 同一个频道里重名（话题和话题、工作组和工作组，两种之间可以同名，V63）时抛 DuplicateKeyException。
      */
     UUID createTopic(ConversationRow channel, String name, String icon, UUID createdBy, boolean workgroup) {
         var id = UUID.randomUUID();
@@ -349,6 +349,12 @@ class ConversationRepository implements ConversationAccess {
     List<UUID> workgroupIds(UUID channelId) {
         return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c AND workgroup ORDER BY created_at, id")
             .param("c", channelId).query(UUID.class).list();
+    }
+
+    /** 这个团队里有工作组的频道 */
+    List<UUID> channelsWithWorkgroups(UUID teamId) {
+        return jdbc.sql("SELECT DISTINCT parent_id FROM conversations WHERE team_id = :t AND workgroup")
+            .param("t", teamId).query(UUID.class).list();
     }
 
     /** 这些会话里，是这个频道的话题、他也在里面的有哪些 */
