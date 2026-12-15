@@ -38,6 +38,8 @@
     <string name="update_open_settings">Open settings</string>
     <string name="camera_no_permission">Chat can’t use the camera. Allow camera access for Chat in system settings.</string>
     <!-- 原生相册面板（gallery/GallerySheet），文字和网页 i18n 的 gallery 一样 -->
+    <string name="gallery_camera_blocked">Chat can’t use the camera and your phone won’t ask again. Tap here to open settings and turn on Camera under Permissions.</string>
+    <string name="gallery_camera_unavailable">Couldn’t open the phone’s camera. Take the photo with the camera app first, then pick it from the gallery.</string>
     <string name="gallery_title">Gallery</string>
     <string name="gallery_tab_gallery">Gallery</string>
     <string name="gallery_tab_files">Files</string>

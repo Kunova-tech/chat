@@ -21,6 +21,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import app.chat.mobile.R;
 import app.chat.mobile.lock.LockScreen;
@@ -42,6 +43,18 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
     private static final String PREFS = "camera_capture";
     /** 正在拍的那个相册条目：App 被杀了、相机没回来时，下次启动把空条目删掉 */
     private static final String KEY_PENDING = "pending";
+    /** 原生面板里要过相机权限：之后系统不再弹窗（拒绝过两次）时，就知道只能去设置里开 */
+    private static final String KEY_ASKED = "asked";
+
+    /** 原生相册面板的「拍照 / 录像」为什么没打开相机（网页里点的照旧弹提示） */
+    public enum Problem {
+        /** 刚才没给相机权限 */
+        PERMISSION,
+        /** 拒绝过、系统不再问：只能去设置里开 */
+        BLOCKED,
+        /** 手机的相机打不开、相册写不进去 */
+        UNAVAILABLE
+    }
 
     /** 等相机回来的那一次 */
     private static final class Pending {
@@ -60,12 +73,15 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
         final ValueCallback<Uri[]> callback;
         final WebView webView;
         final FileChooserParams params;
+        final ValueCallback<Problem> problem;
 
-        Waiting(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback, WebView webView, FileChooserParams params) {
+        Waiting(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback, WebView webView, FileChooserParams params,
+            ValueCallback<Problem> problem) {
             this.kind = kind;
             this.callback = callback;
             this.webView = webView;
             this.params = params;
+            this.problem = problem;
         }
     }
 
@@ -116,38 +132,52 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
             return super.onShowFileChooser(webView, callback, params);
         }
         if (ContextCompat.checkSelfPermission(bridge.getContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            launch(kind, callback, webView, params);
+            launch(kind, callback, webView, params, null);
         } else {
             // 清单里写了相机权限，没给就开不了系统相机（会抛 SecurityException），先要
             cancel(waiting == null ? null : waiting.callback);
-            waiting = new Waiting(kind, callback, webView, params);
+            waiting = new Waiting(kind, callback, webView, params, null);
             permissionLauncher.launch(Manifest.permission.CAMERA);
         }
         return true;
     }
 
-    /** 原生相册面板的「拍照」格：和网页里点拍照一样开系统相机，存进相册 DCIM/Chat。没拍、开不了时给 null */
-    public void takePhoto(ValueCallback<Uri[]> callback) {
-        capture(CaptureRequest.Kind.PHOTO, callback);
+    /**
+     * 原生相册面板的「拍照」格：和网页里点拍照一样开系统相机，存进相册 DCIM/Chat。没拍、开不了时给 null；
+     * 开不了时另外经 problem 说原因（面板写出来，不然看着像点了没反应）
+     */
+    public void takePhoto(ValueCallback<Uri[]> callback, ValueCallback<Problem> problem) {
+        capture(CaptureRequest.Kind.PHOTO, callback, problem);
     }
 
     /** 原生相册面板的「录像」格（0.8.1 起，输入框旁边不再单放相机按钮）：系统相机录像，存进相册 DCIM/Chat */
-    public void recordVideo(ValueCallback<Uri[]> callback) {
-        capture(CaptureRequest.Kind.VIDEO, callback);
+    public void recordVideo(ValueCallback<Uri[]> callback, ValueCallback<Problem> problem) {
+        capture(CaptureRequest.Kind.VIDEO, callback, problem);
     }
 
-    private void capture(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback) {
+    private void capture(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback, ValueCallback<Problem> problem) {
         if (Build.VERSION.SDK_INT < CaptureRequest.MIN_SDK) {
             callback.onReceiveValue(null);
+            problem.onReceiveValue(Problem.UNAVAILABLE);
             return;
         }
-        if (ContextCompat.checkSelfPermission(bridge.getContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            launch(kind, callback, null, null);
-        } else {
-            cancel(waiting == null ? null : waiting.callback);
-            waiting = new Waiting(kind, callback, null, null);
-            permissionLauncher.launch(Manifest.permission.CAMERA);
+        Context context = bridge.getContext();
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launch(kind, callback, null, null, problem);
+            return;
         }
+        // 问过、又不该再解释（拒绝过两次或选了「不再询问」）：系统不会再弹窗，申请会马上被拒，只能去设置里开
+        Activity activity = bridge.getActivity();
+        boolean asked = prefs(context).getBoolean(KEY_ASKED, false);
+        if (asked && activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)) {
+            callback.onReceiveValue(null);
+            problem.onReceiveValue(Problem.BLOCKED);
+            return;
+        }
+        prefs(context).edit().putBoolean(KEY_ASKED, true).apply();
+        cancel(waiting == null ? null : waiting.callback);
+        waiting = new Waiting(kind, callback, null, null, problem);
+        permissionLauncher.launch(Manifest.permission.CAMERA);
     }
 
     /** 原生相册面板的「文件」：系统的选文件界面（可以多选）。没选时给 null */
@@ -197,14 +227,21 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
             return;
         }
         if (Boolean.TRUE.equals(granted)) {
-            launch(w.kind, w.callback, w.webView, w.params);
+            launch(w.kind, w.callback, w.webView, w.params, w.problem);
+        } else if (w.problem != null) {
+            // 原生面板里点的：面板自己写原因（Toast 在面板下面不显眼）
+            w.callback.onReceiveValue(null);
+            Activity activity = bridge.getActivity();
+            boolean blocked = activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA);
+            w.problem.onReceiveValue(blocked ? Problem.BLOCKED : Problem.PERMISSION);
         } else {
             Toast.makeText(bridge.getContext(), R.string.camera_no_permission, Toast.LENGTH_LONG).show();
             w.callback.onReceiveValue(null);
         }
     }
 
-    private void launch(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback, WebView webView, FileChooserParams params) {
+    private void launch(CaptureRequest.Kind kind, ValueCallback<Uri[]> callback, WebView webView, FileChooserParams params,
+        ValueCallback<Problem> problem) {
         Context context = bridge.getContext();
         if (pending != null) {
             // 上一次还没回来（不该发生）：先结束它，网页那边的选择框才能再开
@@ -214,7 +251,7 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
         Uri uri = createEntry(context, kind);
         if (uri == null) {
             // 相册写不进去（存储满了之类）：退回原来的做法
-            fallback(webView, callback, params);
+            fallback(webView, callback, params, problem);
             return;
         }
         Intent intent = new Intent(kind == CaptureRequest.Kind.VIDEO ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE);
@@ -235,14 +272,17 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
             pending = null;
             delete(context, uri);
             forget(context);
-            fallback(webView, callback, params);
+            fallback(webView, callback, params, problem);
         }
     }
 
     /** 系统相机开不了：网页里点的交给 Capacitor 选文件；原生面板里点的（没有 webView）告诉它没拍成 */
-    private void fallback(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
+    private void fallback(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params, ValueCallback<Problem> problem) {
         if (webView == null || params == null) {
             callback.onReceiveValue(null);
+            if (problem != null) {
+                problem.onReceiveValue(Problem.UNAVAILABLE);
+            }
             return;
         }
         LockScreen.openingOwnScreen();

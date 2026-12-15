@@ -36,6 +36,8 @@
     <string name="update_permission_hint">在接下来的设置里打开「允许来自此来源的应用」，再回来就会继续安装。</string>
     <string name="update_open_settings">去设置</string>
     <string name="camera_no_permission">没有相机权限，拍不了照片和视频。可以在系统设置里给 Chat 打开相机权限。</string>
+    <string name="gallery_camera_blocked">Chat 没有相机权限，手机也不再询问。点这里去系统设置，在「权限」里打开「相机」。</string>
+    <string name="gallery_camera_unavailable">打不开手机的相机。可以先用手机自带的相机拍好，再从相册里选。</string>
     <string name="gallery_title">相册</string>
     <string name="gallery_tab_gallery">相册</string>
     <string name="gallery_tab_files">文件</string>

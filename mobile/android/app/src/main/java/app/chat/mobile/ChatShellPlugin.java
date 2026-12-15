@@ -214,13 +214,13 @@ public class ChatShellPlugin extends Plugin {
                 }
 
                 @Override
-                public void takePhoto(android.webkit.ValueCallback<Uri[]> callback) {
-                    activity.capture.takePhoto(callback);
+                public void takePhoto(android.webkit.ValueCallback<Uri[]> callback, android.webkit.ValueCallback<String> problem) {
+                    activity.capture.takePhoto(callback, p -> problem.onReceiveValue(p.name()));
                 }
 
                 @Override
-                public void recordVideo(android.webkit.ValueCallback<Uri[]> callback) {
-                    activity.capture.recordVideo(callback);
+                public void recordVideo(android.webkit.ValueCallback<Uri[]> callback, android.webkit.ValueCallback<String> problem) {
+                    activity.capture.recordVideo(callback, p -> problem.onReceiveValue(p.name()));
                 }
 
                 @Override

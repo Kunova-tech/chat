@@ -74,8 +74,9 @@ public final class GallerySheet {
         void onSend(JSArray items, String previewId);
         /** 面板关了 */
         void onClosed();
-        void takePhoto(ValueCallback<Uri[]> callback);
-        void recordVideo(ValueCallback<Uri[]> callback);
+        /** problem：没打开相机的原因（PERMISSION / BLOCKED / UNAVAILABLE，CaptureChromeClient.Problem 的名字） */
+        void takePhoto(ValueCallback<Uri[]> callback, ValueCallback<String> problem);
+        void recordVideo(ValueCallback<Uri[]> callback, ValueCallback<String> problem);
         void pickFiles(ValueCallback<Uri[]> callback);
         void openAppSettings();
         /** 开了「打开 App 时验证身份」：面板也不让截屏、不在最近任务里露出来 */
@@ -105,6 +106,9 @@ public final class GallerySheet {
     private LinearLayout body;
     private GridView grid;
     private Adapter adapter;
+    /** 「拍照」「录像」两格（各一个，不复用） */
+    private View photoCell;
+    private View videoCell;
     private TextView partialText;
     private TextView emptyText;
     private TextView noticeText;
@@ -387,7 +391,8 @@ public final class GallerySheet {
         if (reading >= 0) {
             return;
         }
-        host.takePhoto(uris -> sendPicked(uris));
+        hideNotice();
+        host.takePhoto(uris -> sendPicked(uris), this::cameraProblem);
     }
 
     /** 「录像」格：系统相机录好就发（太大的由网页先压缩，和从相册选的视频一样） */
@@ -395,7 +400,23 @@ public final class GallerySheet {
         if (reading >= 0) {
             return;
         }
-        host.recordVideo(uris -> sendPicked(uris));
+        hideNotice();
+        host.recordVideo(uris -> sendPicked(uris), this::cameraProblem);
+    }
+
+    /** 相机没打开：写出原因，不然看着像点了没反应。系统不再问权限时，点这行字去设置里开 */
+    private void cameraProblem(String problem) {
+        if (dialog == null) {
+            return;
+        }
+        if ("BLOCKED".equals(problem)) {
+            showNotice(strings.getString(R.string.gallery_camera_blocked));
+            noticeText.setOnClickListener(v -> host.openAppSettings());
+        } else if ("PERMISSION".equals(problem)) {
+            showNotice(strings.getString(R.string.camera_no_permission));
+        } else {
+            showNotice(strings.getString(R.string.gallery_camera_unavailable));
+        }
     }
 
     /** 底下的「文件」：系统的选文件界面，选好就发（大小由网页挡） */
@@ -516,12 +537,16 @@ public final class GallerySheet {
         partialText.setVisibility(partial ? View.VISIBLE : View.GONE);
         if (GalleryRules.DENIED.equals(access)) {
             grid = null;
+            photoCell = null;
+            videoCell = null;
             body.removeAllViews();
             body.addView(deniedView(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             return;
         }
         if (grid == null) {
             body.removeAllViews();
+            photoCell = null;
+            videoCell = null;
             grid = new GridView(activity);
             grid.setVerticalSpacing(dp(2));
             grid.setHorizontalSpacing(dp(2));
@@ -531,6 +556,14 @@ public final class GallerySheet {
             grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
             adapter = new Adapter();
             grid.setAdapter(adapter);
+            // 格子自己没接住的点击（见 getView）：前两格还是拍照、录像
+            grid.setOnItemClickListener((parent, view, position, id) -> {
+                if (position == 0 && cameraCells() > 0) {
+                    takePhoto();
+                } else if (position == 1 && cameraCells() > 1) {
+                    recordVideo();
+                }
+            });
             grid.setOnScrollListener(new AbsListView.OnScrollListener() {
                 @Override
                 public void onScrollStateChanged(AbsListView view, int state) {}
@@ -648,6 +681,8 @@ public final class GallerySheet {
 
     private void hideNotice() {
         noticeText.setVisibility(View.GONE);
+        noticeText.setOnClickListener(null);
+        noticeText.setClickable(false);
     }
 
     private void setExpanded(boolean value) {
@@ -751,9 +786,14 @@ public final class GallerySheet {
             int size = cellSize > 0 ? cellSize : dp(120);
             int type = getItemViewType(position);
             if (type < 2) {
-                View camera = convert != null ? convert : type == 0
-                    ? cameraView(R.drawable.ic_sheet_camera, R.string.gallery_take_photo, v -> takePhoto())
-                    : cameraView(R.drawable.ic_sheet_video, R.string.gallery_record_video, v -> recordVideo());
+                // 两格各只用一个固定的 View：不用 GridView 给的 convert。以前拿 convert 时，「拍照」那格有时画出来了却没挂在格子上，
+                // 点了没反应（0.10.1 有人遇到）；点到格子外面的也由 setOnItemClickListener 补上
+                if (type == 0 && photoCell == null) {
+                    photoCell = cameraView(R.drawable.ic_sheet_camera, R.string.gallery_take_photo, v -> takePhoto());
+                } else if (type == 1 && videoCell == null) {
+                    videoCell = cameraView(R.drawable.ic_sheet_video, R.string.gallery_record_video, v -> recordVideo());
+                }
+                View camera = type == 0 ? photoCell : videoCell;
                 camera.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size));
                 return camera;
             }
