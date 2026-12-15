@@ -3727,6 +3727,11 @@ button.group-member:hover {
   color: var(--slate);
 }
 
+/* 自己的紫色气泡里灰字看不清，跟引用块一样用半透明白 */
+.msg.is-mine .msg-forwarded {
+  color: rgb(255 255 255 / 0.82);
+}
+
 /* 会话顶部的置顶横幅 */
 .pinned-banner {
   flex: none;
