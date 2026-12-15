@@ -148,41 +148,77 @@ class StickerTests extends IntegrationTest {
     }
 
     @Test
-    void othersCanLookAndAddButOnlyTheOwnerChangesIt() throws Exception {
+    void othersCannotSeeOrChangeSomeoneElsesPack() throws Exception {
         var ann = employee("Ann");
         var ben = employee("Ben");
         var packId = newPack(ann, "Ann 的包").path("id").asString();
         var sticker = addSticker(ann, packId).path("id").asString();
 
         var seen = ben.get("/api/stickers/packs/" + packId);
-        assertThat(seen.status()).isEqualTo(200);
-        assertThat(seen.json().path("mine").asBoolean()).isFalse();
-        assertThat(seen.json().path("added").asBoolean()).isFalse();
-        assertThat(seen.json().path("stickers")).hasSize(1);
+        assertThat(seen.status()).isEqualTo(404);
+        assertThat(seen.code()).isEqualTo("sticker_pack_not_found");
+        assertThat(ann.get("/api/stickers/packs/" + packId).status()).isEqualTo(200);
 
         assertThat(ben.patch("/api/stickers/packs/" + packId, Map.of("name", "抢走")).code()).isEqualTo("not_pack_owner");
         assertThat(ben.delete("/api/stickers/" + sticker).status()).isEqualTo(403);
         assertThat(ben.upload("/api/stickers/packs/" + packId + "/stickers", "s.png", "image/png", png(10, 10))
             .status()).isEqualTo(403);
         assertThat(ben.delete("/api/stickers/packs/" + packId).status()).isEqualTo(403);
-        assertThat(ben.get("/api/stickers/packs/" + UUID.randomUUID()).code()).isEqualTo("sticker_pack_not_found");
-
-        var added = ben.put("/api/stickers/packs/" + packId + "/added", Map.of());
-        assertThat(added.status()).as(added.body()).isEqualTo(200);
-        assertThat(added.json().path("added").asBoolean()).isTrue();
-        assertThat(ben.get("/api/stickers/packs").json().path("packs")).hasSize(1);
-
-        // 主人改了包，加了这个包的人收到 stickers.changed
-        try (var benSocket = StompTestClient.connect(port, ben)) {
-            assertThat(ann.patch("/api/stickers/packs/" + packId, Map.of("name", "新名字")).status()).isEqualTo(200);
-            var event = benSocket.withinOneSecond("stickers.changed");
-            assertThat(event).isNotNull();
-            assertThat(event.path("data").path("packId").asString()).isEqualTo(packId);
-        }
-
-        assertThat(ann.delete("/api/stickers/packs/" + packId + "/added").code()).isEqualTo("own_pack");
-        assertThat(ben.delete("/api/stickers/packs/" + packId + "/added").status()).isEqualTo(204);
+        // 以前的「加整个包」没有了
+        assertThat(ben.put("/api/stickers/packs/" + packId + "/added", Map.of()).status()).isIn(404, 405);
         assertThat(ben.get("/api/stickers/packs").json().path("packs")).isEmpty();
+    }
+
+    @Test
+    void savingSomeoneElsesStickerCopiesJustThatOne() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annPack = newPack(ann, "Ann 的包").path("id").asString();
+        var first = addSticker(ann, annPack);
+        addSticker(ann, annPack);
+        var firstId = first.path("id").asString();
+        assertThat(ann.patch("/api/stickers/" + firstId, Map.of("emoji", "😺")).status()).isEqualTo(200);
+
+        // 还没有包：给个名字新建一个，只复制这一张
+        var saved = ben.post("/api/stickers/" + firstId + "/saved", Map.of("packName", "我的贴纸"));
+        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        var copy = saved.json();
+        assertThat(copy.path("id").asString()).isNotEqualTo(firstId);
+        assertThat(copy.path("packId").asString()).isNotEqualTo(annPack);
+        assertThat(copy.path("url").asString()).isEqualTo(first.path("url").asString());
+        assertThat(copy.path("emoji").asString()).isEqualTo("😺");
+        var benPacks = ben.get("/api/stickers/packs").json().path("packs");
+        assertThat(benPacks).hasSize(1);
+        assertThat(benPacks.get(0).path("mine").asBoolean()).isTrue();
+        assertThat(benPacks.get(0).path("name").asString()).isEqualTo("我的贴纸");
+        assertThat(benPacks.get(0).path("stickers")).hasSize(1);
+        var benPack = benPacks.get(0).path("id").asString();
+
+        // 再收藏同一张：不再复制，返回原来那份
+        var again = ben.post("/api/stickers/" + firstId + "/saved", Map.of("packId", benPack));
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(again.json().path("id").asString()).isEqualTo(copy.path("id").asString());
+        assertThat(ben.get("/api/stickers/packs/" + benPack).json().path("stickers")).hasSize(1);
+
+        // 原来那张删了，我收藏的还在
+        assertThat(ann.delete("/api/stickers/" + firstId).status()).isEqualTo(204);
+        assertThat(ben.get("/api/stickers/packs/" + benPack).json().path("stickers")).hasSize(1);
+
+        // 不能收藏进别人的包；没有这张贴纸 404；不给包也不给名字 400
+        var second = addSticker(ann, annPack).path("id").asString();
+        assertThat(ben.post("/api/stickers/" + second + "/saved", Map.of("packId", annPack)).code())
+            .isEqualTo("not_pack_owner");
+        assertThat(ben.post("/api/stickers/" + UUID.randomUUID() + "/saved", Map.of("packId", benPack)).code())
+            .isEqualTo("sticker_not_found");
+        assertThat(ben.post("/api/stickers/" + second + "/saved", Map.of()).status()).isEqualTo(400);
+
+        // 收藏进已有的包：包变了，推 stickers.changed 给自己
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            var into = ben.post("/api/stickers/" + second + "/saved", Map.of("packId", benPack));
+            assertThat(into.status()).as(into.body()).isEqualTo(200);
+            assertThat(benSocket.withinOneSecond("stickers.changed")).isNotNull();
+        }
+        assertThat(ben.get("/api/stickers/packs/" + benPack).json().path("stickers")).hasSize(2);
     }
 
     @Test

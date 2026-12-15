@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 自创贴纸：甲用一张透明背景的图做贴纸（加白边、配表情、新建包）直接发出去，乙马上看到；
-// 乙点开贴纸看到整个包，添加到自己的贴纸，再从面板里发一张回去
+// 乙点开贴纸只看到这一张，添加到自己的贴纸（复制进新建的「我的贴纸」），再从面板里发一张回去
 
 /** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
 const shot = async (page: Page, name: string) => {
@@ -34,7 +34,7 @@ async function makeFace(page: Page) {
   return Buffer.from(dataUrl.split(',')[1], 'base64')
 }
 
-test('make a sticker, send it, and the other person adds the pack', async ({ browser, request }) => {
+test('make a sticker, send it, and the other person saves that one sticker', async ({ browser, request }) => {
   const userA = await newEmployee(request, '林雨')
   const userB = await newEmployee(request, '李明')
   const a = await newDevice(browser)
@@ -77,20 +77,22 @@ test('make a sticker, send it, and the other person adds the pack', async ({ bro
   await shot(a.page, 'sticker-sent-mine')
   await shot(b.page, 'sticker-seen-other')
 
-  // 乙：点开贴纸，看到包，添加到自己的贴纸
+  // 乙：点开贴纸，只看到这一张（看不到甲的包「猫脸」），添加到自己的贴纸
   await b.page.getByRole('button', { name: '贴纸 😺' }).click()
-  const packDialog = b.page.getByRole('dialog', { name: '猫脸' })
-  await expect(packDialog).toContainText('林雨 做的 · 1 张')
-  await shot(b.page, 'sticker-pack-dialog')
-  await packDialog.getByRole('button', { name: '添加到我的贴纸' }).click()
-  await expect(packDialog.getByRole('button', { name: '从我的贴纸里移除' })).toBeVisible()
-  await packDialog.getByRole('button', { name: '关闭' }).first().click()
+  const saveDialog = b.page.getByRole('dialog', { name: '贴纸' })
+  await expect(saveDialog).not.toContainText('猫脸')
+  await shot(b.page, 'sticker-save-dialog')
+  await saveDialog.getByRole('button', { name: '添加到我的贴纸' }).click()
+  await expect(saveDialog).toContainText('已添加到「我的贴纸」')
+  await expect(saveDialog.getByRole('button', { name: '已在我的贴纸里' })).toBeDisabled()
+  await saveDialog.getByRole('button', { name: '关闭' }).first().click()
 
-  // 乙：面板里有这个包，点一下发回去
+  // 乙：面板里是自己的「我的贴纸」，点一下发回去
   await b.page.getByRole('button', { name: '贴纸', exact: true }).click()
   const panelB = b.page.getByRole('dialog', { name: '贴纸' })
-  await expect(panelB.getByRole('tab', { name: '猫脸' })).toBeVisible()
-  await panelB.getByRole('tab', { name: '猫脸' }).click()
+  await expect(panelB.getByRole('tab', { name: '我的贴纸' })).toBeVisible()
+  await expect(panelB.getByRole('tab', { name: '猫脸' })).toHaveCount(0)
+  await panelB.getByRole('tab', { name: '我的贴纸' }).click()
   await shot(b.page, 'sticker-panel-pack')
   await panelB.getByRole('button', { name: '贴纸 😺' }).click()
   await expect(panelB).toBeHidden()

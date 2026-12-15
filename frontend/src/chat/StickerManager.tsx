@@ -5,7 +5,6 @@ import {
   deletePack,
   deleteSticker,
   refreshStickers,
-  removePack,
   renamePack,
   reorderMyPacks,
   reorderStickers,
@@ -16,13 +15,13 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, PencilIcon, TrashIcon } from '../ui/icons'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, PencilIcon, TrashIcon } from '../ui/icons'
 import { useRecentStickers } from './recentStickers'
 import { swap } from './stickerImage'
 import { PackIcon } from './StickerPanel'
 
 /**
- * 我的贴纸：面板里的包，可以调顺序；自己做的包能改名、删包、删贴纸、调贴纸顺序，别人的包只能从面板里移除。
+ * 我的贴纸：面板里的包（都是自己的：别人的贴纸是一张张收藏进来的），可以调顺序、改名、删包、删贴纸、调贴纸顺序。
  * 用上下箭头按钮排序（键盘、读屏、手机都好用）。
  */
 export function StickerManager({ open, onClose, onMake }: { open: boolean; onClose: () => void; onMake: () => void }) {
@@ -90,7 +89,6 @@ export function StickerManager({ open, onClose, onMake }: { open: boolean; onClo
                     <span className="sticker-manager-text">
                       <span className="sticker-manager-name name-clip">{p.name}</span>
                       <span className="sticker-manager-meta">
-                        {p.mine ? `${t('stickers.packMine')} · ` : ''}
                         {t('stickers.count', { count: p.stickers.length })}
                       </span>
                     </span>
@@ -104,7 +102,7 @@ export function StickerManager({ open, onClose, onMake }: { open: boolean; onClo
                       onClick={() => void run(() => reorderMyPacks(swap(list, i, 1).map((x) => x.id)))}>
                       <ArrowDownIcon />
                     </IconButton>
-                    {p.mine ? (
+                    {p.mine && (
                       <>
                         <IconButton label={t('stickers.rename')} disabled={busy} onClick={() => {
                           setName(p.name)
@@ -116,10 +114,6 @@ export function StickerManager({ open, onClose, onMake }: { open: boolean; onClo
                           <TrashIcon />
                         </IconButton>
                       </>
-                    ) : (
-                      <IconButton label={t('stickers.removePack')} disabled={busy} onClick={() => void run(() => removePack(p.id))}>
-                        <CloseIcon />
-                      </IconButton>
                     )}
                   </span>
                 </div>

@@ -23,9 +23,8 @@ export const MAX_STICKERS = 120
 
 export const stickersKey = ['stickers'] as const
 export const myPacksKey = ['stickers', 'mine'] as const
-export const packKey = (id: string) => ['stickers', 'pack', id] as const
 
-/** 我贴纸面板里的包，按我排的顺序 */
+/** 我贴纸面板里的包（都是我自己的），按我排的顺序 */
 export function useMyPacks() {
   return useQuery({
     queryKey: myPacksKey,
@@ -34,29 +33,22 @@ export function useMyPacks() {
   })
 }
 
-/** 任何一个包（看别人发的贴纸是哪个包的） */
-export function usePack(id: string | null) {
-  return useQuery({
-    queryKey: packKey(id ?? ''),
-    queryFn: () => api<StickerPack>(`/api/stickers/packs/${id}`),
-    enabled: id !== null,
-    retry: false,
-  })
-}
-
 export const createPack = (name: string) => post<StickerPack>('/api/stickers/packs', { name })
 export const renamePack = (id: string, name: string) => patch<StickerPack>(`/api/stickers/packs/${id}`, { name })
 export const deletePack = (id: string) => del(`/api/stickers/packs/${id}`)
-export const addPack = (id: string) => put<StickerPack>(`/api/stickers/packs/${id}/added`, {})
-export const removePack = (id: string) => del(`/api/stickers/packs/${id}/added`)
+/**
+ * 收藏别人发的一张贴纸：复制进我的包 packId；没给就用 packName 新建一个。
+ * 我的包里已经有同一张图时服务器直接返回那张
+ */
+export const saveSticker = (id: string, into: { packId: string } | { packName: string }) =>
+  post<Sticker>(`/api/stickers/${id}/saved`, into)
 export const reorderMyPacks = (ids: string[]) => put<void>('/api/stickers/packs/order', { ids })
 export const reorderStickers = (packId: string, ids: string[]) =>
   put<StickerPack>(`/api/stickers/packs/${packId}/stickers/order`, { ids })
 export const setStickerEmoji = (id: string, emoji: string | null) => patch<Sticker>(`/api/stickers/${id}`, { emoji })
 export const deleteSticker = (id: string) => del(`/api/stickers/${id}`)
 
-/** 往包里加一张做好的贴纸（PNG） */
-/** image 是画好的 PNG，或者原样的 GIF 动图 */
+/** 往包里加一张做好的贴纸：image 是画好的 PNG，或者原样的 GIF 动图 */
 export function uploadSticker(packId: string, image: Blob, emoji: string | null) {
   const form = new FormData()
   form.append('file', image, image.type === 'image/gif' ? 'sticker.gif' : 'sticker.png')

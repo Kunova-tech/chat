@@ -33,7 +33,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 自创贴纸：贴纸包谁建的谁管（改名、加删贴纸、排序、删包，别人 403 not_pack_owner），
- * 同公司的人都能看任何一个包、加到自己的面板（不用分享链接）；别的公司建的包一律 404（公司之间隔开，ADR-0025）。
+ * 每个人只看得到自己的包。别人发的贴纸只能收藏那一张（复制进自己的包，像微信、WhatsApp），看不到、加不了他的整个包；
+ * 别的公司的贴纸、包一律 404（公司之间隔开，ADR-0025）。以前「添加」过别人整个包的，V59 已经变成各人自己的一份复制。
  * 图片只收 PNG、JPEG、GIF（看文件头；前端做贴纸时已经裁好转成 PNG），重新编码成最长边 512 的 PNG，保留透明、不带元数据。
  * GIF 动图（不止一帧）不重新编码（会丢掉动画），原样存成 .gif，只去掉注释等元数据（{@link Gifs}）；前端做动图贴纸时也不裁、不加白边。
  * 包变了推 stickers.changed 给面板里有这个包的人，前端重新拉。
@@ -82,28 +83,75 @@ class StickerService {
         return packs.stream().map(p -> view(p, userId, true, stickers.get(p.id()))).toList();
     }
 
-    /** 同公司的任何一个包（看别人发的贴纸是哪个包的）。没有这个包、别的公司的包 404 sticker_pack_not_found。 */
+    /**
+     * 我自己的一个包。别人的包看不到（像微信：别人发的贴纸只能收藏那一张，看不到他的包），
+     * 没有这个包、不是我的 404 sticker_pack_not_found。
+     */
     Pack get(UUID packId, UUID userId) {
-        var pack = visiblePack(packId, userId);
-        return view(pack, userId, rows.isAdded(userId, packId),
-            rows.stickers(List.of(packId)).get(packId));
+        var pack = rows.findPack(packId).filter(p -> p.ownerId().equals(userId))
+            .orElseThrow(StickerService::packNotFound);
+        return view(pack, userId, rows.isAdded(userId, packId), rows.stickers(List.of(packId)).get(packId));
     }
 
     /** 建一个空包，自动加到我的面板最后面。建太多 409 too_many_packs。 */
     Pack create(UUID userId, String name) {
         var clean = name(name);
         var id = UUID.randomUUID();
-        tx.executeWithoutResult(status -> {
-            if (rows.ownedPackCount(userId) >= MAX_OWNED) {
-                throw new ApiException(HttpStatus.CONFLICT, "too_many_packs", "You can create at most 50 sticker packs");
-            }
-            requireRoomInPanel(userId);
-            rows.insertPack(id, userId, clean);
-            rows.addToUser(userId, id);
-        });
+        tx.executeWithoutResult(status -> insertPack(id, userId, clean));
         log.info("sticker_pack.created pack={}", id);
         pushMine(userId);
         return get(id, userId);
+    }
+
+    /**
+     * 收藏别人发的一张贴纸：复制一份进我自己的包（packId），没给包就用 packName 新建一个。图片文件共用，不再存一份。
+     * 以后原来那张被删、改表情，我这份都不变。我的包里已经有同一张图就直接返回那张，不再复制。
+     * 没有这张贴纸、别的公司的 404 sticker_not_found；包不是我的 403 not_pack_owner；包满了 409 pack_full。
+     */
+    Sticker save(UUID stickerId, UUID userId, UUID packId, String packName) {
+        var source = rows.findSticker(stickerId)
+            .filter(found -> rows.findPack(found.packId())
+                .map(pack -> users.sameCompany(pack.ownerId(), userId)).orElse(false))
+            .orElseThrow(StickerService::stickerNotFound);
+        var existing = rows.findOwnedByFile(userId, source.fileKey());
+        if (existing.isPresent()) {
+            return Sticker.of(existing.get());
+        }
+        var newPack = packId == null ? UUID.randomUUID() : null;
+        var clean = packId == null ? name(packName) : null;
+        var id = UUID.randomUUID();
+        var target = tx.execute(status -> {
+            if (newPack != null) {
+                insertPack(newPack, userId, clean);
+            } else {
+                requireOwner(packId, userId);
+            }
+            var into = newPack != null ? newPack : packId;
+            rows.lockPack(into);
+            if (rows.stickerCount(into) >= MAX_STICKERS) {
+                throw new ApiException(HttpStatus.CONFLICT, "pack_full", "A pack holds at most 120 stickers");
+            }
+            rows.insertSticker(id, into, source.fileKey(), source.emoji(), source.width(), source.height());
+            rows.touchPack(into);
+            return into;
+        });
+        log.info("sticker.saved from={} pack={} sticker={}", stickerId, target, id);
+        if (newPack != null) {
+            pushMine(userId);
+        } else {
+            pushPack(target);
+        }
+        return Sticker.of(rows.findSticker(id).orElseThrow());
+    }
+
+    /** 在事务里建包并放进我的面板；建太多、面板满了 409 too_many_packs */
+    private void insertPack(UUID id, UUID userId, String name) {
+        if (rows.ownedPackCount(userId) >= MAX_OWNED) {
+            throw new ApiException(HttpStatus.CONFLICT, "too_many_packs", "You can create at most 50 sticker packs");
+        }
+        requireRoomInPanel(userId);
+        rows.insertPack(id, userId, name);
+        rows.addToUser(userId, id);
     }
 
     Pack rename(UUID packId, UUID userId, String name) {
@@ -198,30 +246,6 @@ class StickerService {
         return get(packId, userId);
     }
 
-    /** 加到我的面板（已经有了也算成功）。面板满了 409 too_many_packs。 */
-    Pack add(UUID packId, UUID userId) {
-        tx.executeWithoutResult(status -> {
-            visiblePack(packId, userId);
-            if (!rows.isAdded(userId, packId)) {
-                requireRoomInPanel(userId);
-                rows.addToUser(userId, packId);
-            }
-        });
-        pushMine(userId);
-        return get(packId, userId);
-    }
-
-    /** 从我的面板拿掉。自己建的包不能拿掉（要删就删包），400 own_pack。 */
-    void remove(UUID packId, UUID userId) {
-        var pack = rows.findPack(packId).orElseThrow(StickerService::packNotFound);
-        if (pack.ownerId().equals(userId)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "own_pack", "Delete your own pack instead of removing it");
-        }
-        if (rows.removeFromUser(userId, packId)) {
-            pushMine(userId);
-        }
-    }
-
     /** 我面板里包的新顺序：要正好是面板里全部的包，否则 400 invalid_order。 */
     void reorderMine(UUID userId, List<UUID> ids) {
         tx.executeWithoutResult(status -> {
@@ -263,16 +287,14 @@ class StickerService {
             stickers == null ? List.of() : stickers.stream().map(Sticker::of).toList());
     }
 
-    /** 包存在、而且是同公司的人建的；不然 404 sticker_pack_not_found（不透露别的公司有没有这个包）。 */
-    private PackRow visiblePack(UUID packId, UUID userId) {
-        return rows.findPack(packId)
-            .filter(pack -> users.sameCompany(pack.ownerId(), userId))
-            .orElseThrow(StickerService::packNotFound);
-    }
-
-    /** 包不存在 404；不是主人 403 not_pack_owner（包是全公司都能看的，所以不藏成 404）。 */
+    /**
+     * 包不存在、别的公司的 404；同公司别人的包 403 not_pack_owner
+     * （别人发的贴纸带着 packId，知道有这个包不算泄露；只是不给看里面有什么）。
+     */
     private PackRow requireOwner(UUID packId, UUID userId) {
-        var pack = rows.findPack(packId).orElseThrow(StickerService::packNotFound);
+        var pack = rows.findPack(packId)
+            .filter(found -> found.ownerId().equals(userId) || users.sameCompany(found.ownerId(), userId))
+            .orElseThrow(StickerService::packNotFound);
         if (!pack.ownerId().equals(userId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "not_pack_owner", "Only the pack's creator can change it");
         }

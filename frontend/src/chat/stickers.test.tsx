@@ -70,6 +70,7 @@ const message = (patch: Partial<Message> = {}): Message =>
 interface Call {
   method: string
   path: string
+  body: unknown
 }
 /** 假的服务器：按「方法 路径」回答，记下所有请求 */
 function fakeServer(routes: Record<string, unknown>) {
@@ -79,7 +80,7 @@ function fakeServer(routes: Record<string, unknown>) {
     'fetch',
     vi.fn(async (path: string, init: RequestInit = {}) => {
       const method = (init.method ?? 'GET').toUpperCase()
-      calls.push({ method, path })
+      calls.push({ method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
       const key = `${method} ${path}`
       const wildcard = Object.keys(routes).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))
       const answer = routes[key] ?? (wildcard ? routes[wildcard] : undefined)
@@ -140,18 +141,46 @@ describe('stickers', () => {
     expect(items).not.toContain('复制文字')
   })
 
-  it('tapping a sticker shows its pack and adds the pack to my stickers', async () => {
+  it('tapping someone else\'s sticker shows just that one and saves a copy into my first pack', async () => {
+    const mine: StickerPack = { id: 'mp1', name: '收藏', ownerId: 'u1', mine: true, added: true, stickers: [] }
     const calls = fakeServer({
-      'GET /api/stickers/packs/p1': pack,
-      'GET /api/users*': [{ id: 'u2', displayName: '王芳', avatarUrl: null }],
-      'PUT /api/stickers/packs/p1/added': { ...pack, added: true },
+      'GET /api/stickers/packs': { packs: [mine] },
+      'POST /api/stickers/s1/saved': { ...cat, id: 's9', packId: 'mp1' },
     })
     setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
-    const dialog = await screen.findByRole('dialog', { name: '猫狗' })
-    await within(dialog).findByText(/王芳 做的 · 2 张/)
-    fireEvent.click(within(dialog).getByRole('button', { name: '添加到我的贴纸' }))
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/api/stickers/packs/p1/added')).toBe(true))
+    const dialog = await screen.findByRole('dialog', { name: '贴纸' })
+    // 看不到他的包：没有包名，也没有包里别的贴纸
+    expect(within(dialog).queryByText('猫狗')).toBeNull()
+    expect(within(dialog).getAllByRole('img')).toHaveLength(1)
+    expect(calls.some((c) => c.path === '/api/stickers/packs/p1')).toBe(false)
+    const add = await within(dialog).findByRole('button', { name: '添加到我的贴纸' })
+    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(add)
+    await within(dialog).findByText('已添加到「收藏」')
+    expect(calls.find((c) => c.method === 'POST')).toEqual({ method: 'POST', path: '/api/stickers/s1/saved', body: { packId: 'mp1' } })
+    expect(within(dialog).getByRole('button', { name: '已在我的贴纸里' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('without a pack of my own, saving makes 我的贴纸', async () => {
+    const calls = fakeServer({ 'GET /api/stickers/packs': { packs: [] }, 'POST /api/stickers/s1/saved': { ...cat, id: 's9', packId: 'new' } })
+    setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
+    const dialog = await screen.findByRole('dialog', { name: '贴纸' })
+    const add = within(dialog).getByRole('button', { name: '添加到我的贴纸' })
+    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(add)
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ packName: '我的贴纸' }))
+  })
+
+  it('a sticker already in my packs says so instead of offering to add it', async () => {
+    const mine: StickerPack = { id: 'mp1', name: '收藏', ownerId: 'u1', mine: true, added: true, stickers: [{ ...cat, id: 's9', packId: 'mp1' }] }
+    fakeServer({ 'GET /api/stickers/packs': { packs: [mine] } })
+    setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: '贴纸 😺' }))
+    const dialog = await screen.findByRole('dialog', { name: '贴纸' })
+    expect((await within(dialog).findByRole('button', { name: '已在我的贴纸里' })).hasAttribute('disabled')).toBe(true)
+    expect(within(dialog).queryByRole('button', { name: '添加到我的贴纸' })).toBeNull()
   })
 
   it('a reply to a sticker quotes it as 贴纸 and its emoji', () => {
