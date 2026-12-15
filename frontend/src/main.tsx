@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './i18n'
 import { onNewVersion, watchForUpdates } from './lib/appUpdate'
+import { installAudioUnlock } from './notifications/audioUnlock'
 import './lib/theme'
 import './lib/appearance'
 import './styles/tokens.css'
@@ -26,6 +27,9 @@ registerSW({
     if (registration) watchForUpdates(() => void registration.update().catch(() => {}))
   },
 })
+
+// iPhone 上铃声、提示音要先在一次点按里解锁播放器才放得出来
+installAudioUnlock()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

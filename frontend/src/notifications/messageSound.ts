@@ -6,7 +6,8 @@
 import type { NotificationNotice } from '../api/types'
 import type { ChatDesktopBridge } from '../desktop/bridge'
 import { pushState } from './push'
-import { DEFAULT_MESSAGE_SOUND, playOnce, soundUrl } from './sounds'
+import { markUnlocked, release, take } from './audioUnlock'
+import { DEFAULT_MESSAGE_SOUND, soundUrl } from './sounds'
 
 const LAST_KEY = 'chat:messageSound'
 /** 两秒内来多条只响一次 */
@@ -54,5 +55,17 @@ export async function playMessageSound(notice: NotificationNotice, ctx: SoundCon
   if (!(await pageShouldSound(notice, ctx))) return
   // 日历提醒没有 messageId，用 tag（calendar-事件 id）
   if (!claimSound(notice.messageId ?? notice.tag)) return
-  void playOnce(soundUrl('message', notice.sound ?? DEFAULT_MESSAGE_SOUND)).played
+  // 用解过锁的固定播放器放（iPhone 上新建的播放器会被拦，见 audioUnlock.ts）
+  const audio = take('message', soundUrl('message', notice.sound ?? DEFAULT_MESSAGE_SOUND))
+  if (!audio) return
+  const done = () => {
+    audio.removeEventListener('ended', done)
+    release('message')
+  }
+  audio.addEventListener('ended', done)
+  try {
+    void Promise.resolve(audio.play()).then(() => markUnlocked('message'), done)
+  } catch {
+    done()
+  }
 }
