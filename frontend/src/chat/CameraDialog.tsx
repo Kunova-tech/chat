@@ -1,19 +1,29 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from '../ui/Dialog'
-import { CameraIcon, CloseIcon, LockIcon, PlayIcon, RepeatIcon, SendIcon, SwitchCameraIcon } from '../ui/icons'
+import { CameraIcon, CloseIcon, FlashIcon, GalleryIcon, PlayIcon, RepeatIcon, SendIcon, SwitchCameraIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
-import { pickVideoType } from './videoFormat'
 import { formatClock } from './voice'
 import { isIOS } from '../lib/ios'
+import { ClipRecorder, stampedName, type Clip } from './clipRecorder'
+import {
+  canvasRecording, cameraSupport, MAX_ROUND_MS, problemOf, ROUND_BITS, ROUND_SIZE, type CameraProblem,
+} from './cameraSupport'
+import {
+  applyHardwareZoom, applyTorch, clampZoom, distance, nextPreset, snapshot, zoomForDrag, zoomForPinch, zoomLabel, zoomRange,
+  ZoomFeed, type ZoomRange,
+} from './cameraZoom'
 
 /** 录视频最长 2 分钟（720p、约 1.2 Mbps，2 分钟约 18 MB，不超过附件的 25 MB） */
 const MAX_VIDEO_MS = 120_000
 const VIDEO_BITS = 1_200_000
 const AUDIO_BITS = 64_000
+/** 不放大时的范围（还没拿到摄像头时用） */
+const NO_ZOOM: ZoomRange = { min: 1, max: 1, hardware: false, torch: false }
 
 type Facing = 'user' | 'environment'
-export type CameraProblem = 'insecure' | 'unsupported' | 'denied' | 'no_camera' | 'failed' | 'empty'
+/** 底部三个模式（像 WhatsApp 的相机）：视频（点一下开始、再点停）、拍照（点一下拍照，按住录像）、视频消息（圆形，录完直接发） */
+export type CameraMode = 'video' | 'photo' | 'note'
 
 /** 拍好、录好还没用的那一份 */
 interface Taken {
@@ -21,103 +31,79 @@ interface Taken {
   url: string
 }
 
-/** 摄像头能不能用：和麦克风一样，只在 https 或 localhost 下有 */
-function cameraSupport(): 'ok' | 'insecure' | 'unsupported' {
-  if (window.isSecureContext === false) return 'insecure'
-  if (!navigator.mediaDevices?.getUserMedia) return 'unsupported'
-  return 'ok'
-}
-
-/** 文件名带上拍的时间：photo-20261208-153012.jpg */
-function stampedName(prefix: string, ext: string) {
-  const d = new Date()
-  const two = (n: number) => String(n).padStart(2, '0')
-  return `${prefix}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${ext}`
-}
-
-/**
- * 预热视频编码器：开一个录制，录到的扔掉，出了第一块数据（或者等满 5 秒）就停，再叫 done。
- * 不预热的话第一次录的头几秒是空的，录得短就整段都没有。keepStop 拿到「提前停」的办法，关弹窗时用。
- */
-function warmUp(s: MediaStream, done: () => void, keepStop: (stop: () => void) => void) {
-  if (typeof MediaRecorder === 'undefined') return done()
-  let r: MediaRecorder
-  try {
-    const type = pickVideoType()
-    r = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: VIDEO_BITS })
-  } catch {
-    return done()
-  }
-  let finished = false
-  const finish = () => {
-    if (finished) return
-    finished = true
-    window.clearTimeout(timeout)
-    r.ondataavailable = null
-    if (r.state !== 'inactive') r.stop()
-  }
-  const timeout = window.setTimeout(() => {
-    finish()
-    done()
-  }, 5_000)
-  r.ondataavailable = () => {
-    finish()
-    done()
-  }
-  keepStop(finish)
-  r.start(250)
-}
-
-function problemOf(e: unknown): CameraProblem {
-  const name = e instanceof DOMException ? e.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied'
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no_camera'
-  return 'failed'
-}
-
-/** 按住多久算录像（短于这个是拍照） */
+/** 拍照模式下按住多久算录像（短于这个是拍照） */
 const HOLD_MS = 300
-/** 按住时往上滑多少像素锁定 */
-const LOCK_PX = 70
+/** 在画面上左右滑多远换模式 */
+const SWIPE_PX = 50
+/** 放大倍数小胶囊停手后多久淡出 */
+const PILL_MS = 1500
+
+/** 按着快门、画面、「1×」时记下的东西 */
+interface Press {
+  y: number
+  zoom: number
+}
 
 /**
- * 拍照 / 录视频，像 WhatsApp 只有一个快门：点一下拍照，按住录像、松手停；按住时往上滑锁定，松手也接着录，再点一下停。
- * 键盘上空格、回车也一样（按一下拍照，按住录像）。拍好、录好整屏看一眼：「重拍 / 重录」或「发送」，
- * 发送就交给 onUse（输入框把它当附件传好马上发出去，框里打了的字一起发）。
- * 样子像手机相机：画面铺满（手机上整屏，电脑上一个大的深色窗口），关闭、计时、快门、切换摄像头都浮在画面上。
- * 摄像头一打开就连麦克风一起开（没给麦克风也能拍照，录的视频没声音），并马上预热视频编码器，按住时就能录。
+ * 拍照 / 录视频，照 WhatsApp 的相机：底部「视频 / 拍照 / 视频消息」三个模式（点字或在画面上左右滑换）。
+ * - 拍照：点一下拍照；按住录像，按着往上拉放大、往下拉缩小，松手停。
+ * - 视频：点一下开始录，再点一下停（不用按着）。录的时候快门变成整个红圆，顶上红色计时，只留换摄像头。
+ * - 视频消息（有 onRound 才有）：画面变成正中一个圆，点一下开始、再点一下停，停了直接交给 onRound 发出去（圆形视频消息）。
+ * 什么时候都能两指捏合放大；录着时一根手指在画面上上下拖也能放大；电脑上滚轮也行。「1×」按钮点一下 1× ↔ 2×，按着左右拖平滑调。
+ * 摄像头自己能变焦就让它变；不能（iPhone 的 Safari）就裁画面放大，录的是裁好的 canvas（cameraZoom.ts）。
+ * 拍好、录好整屏看一眼：「重拍 / 重录」或「发送」，发送就交给 onUse。键盘上空格、回车当快门。
  * 弹窗放在输入框的 <form> 里，所以里面的按钮都写 type="button"，不然一点就把消息发出去了。
- * photoOnly：只拍照（旧版安卓 App 里 WebView 录的视频是黑的、关掉就没了，录视频让人先用手机相机录好再从曲别针选），不要麦克风。
+ * photoOnly：只拍照（旧版安卓 App 里 WebView 录的视频是黑的、关掉就没了），没有模式，不要麦克风。
  */
-export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', photoOnly = false }: {
+export function CameraDialog({
+  open, onClose, onUse, onRound, onGallery, defaultFacing = 'user', photoOnly = false,
+}: {
   open: boolean
   onClose: () => void
   onUse: (file: File) => void
+  /** 视频消息模式录好的一段（有它才有这个模式） */
+  onRound?: (clip: Clip) => void
+  /** 左下「相册」：关掉相机，打开选照片、视频 */
+  onGallery?: () => void
   defaultFacing?: Facing
   photoOnly?: boolean
 }) {
   const { t } = useTranslation()
+  const [mode, setMode] = useState<CameraMode>('photo')
   const [facing, setFacing] = useState<Facing>(defaultFacing)
   const [problem, setProblem] = useState<CameraProblem | null>(null)
   const [ready, setReady] = useState(false)
   const [noMic, setNoMic] = useState(false)
-  const [recording, setRecording] = useState(false)
-  const [locked, setLocked] = useState(false)
+  // 录着：hold 是拍照模式按住快门录的（松手就停）
+  const [recording, setRecording] = useState<null | 'hold' | 'tap'>(null)
   const [elapsed, setElapsed] = useState(0)
   const [taken, setTaken] = useState<Taken | null>(null)
   const [cameras, setCameras] = useState(0)
+  const [range, setRange] = useState<ZoomRange>(NO_ZOOM)
+  const [zoom, setZoomState] = useState(1)
+  const [pill, setPill] = useState(false)
+  const [torch, setTorch] = useState(false)
   // 「再试一次」时加一，让摄像头重新打开
   const [attempt, setAttempt] = useState(0)
   const live = useRef<HTMLVideoElement>(null)
   const stream = useRef<MediaStream | null>(null)
-  const recorder = useRef<MediaRecorder | null>(null)
+  const recorder = useRef<ClipRecorder | null>(null)
+  const feed = useRef<ZoomFeed | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  // 按下快门的位置（还按着时不为 null）和「按够久就开始录」的计时器
-  const pressY = useRef<number | null>(null)
+  const pillTimer = useRef<number | undefined>(undefined)
+  // 按着快门（还按着时不为 null）和「按够久就开始录」的计时器
+  const shutterPress = useRef<Press | null>(null)
   const holdTimer = useRef<number | undefined>(undefined)
-  // 编码器预热好了没有；没好就先记下「好了马上开始录」
-  const warmed = useRef(false)
-  const afterWarm = useRef<(() => void) | null>(null)
+  // 画面上按着的手指：一根时看左右滑（换模式）、上下拖（录着时放大）；两根时捏合
+  const fingers = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<{ x: number; y: number; zoom: number; pinch: number } | null>(null)
+  // 「1×」按钮：按下的位置、那时的倍数，拖动过了就不算点一下
+  const presetPress = useRef<{ x: number; zoom: number; dragged: boolean } | null>(null)
+  const zoomRef = useRef(1)
+
+  const modes: CameraMode[] = photoOnly ? ['photo'] : onRound && canvasRecording() ? ['video', 'photo', 'note'] : ['video', 'photo']
+  const note = mode === 'note'
+  const maxMs = note ? MAX_ROUND_MS : MAX_VIDEO_MS
 
   // 局域网 IP、老浏览器：根本拿不到摄像头，直接说原因
   const support = open ? cameraSupport() : 'ok'
@@ -127,8 +113,6 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
   useEffect(() => {
     if (!open || taken || cameraSupport() !== 'ok') return
     let cancelled = false
-    let cooling = () => {}
-    warmed.current = false
     const video = { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }
     const media = navigator.mediaDevices
     media
@@ -146,15 +130,14 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
           live.current.srcObject = s
           void live.current.play().catch(() => undefined)
         }
+        const found = zoomRange(s.getVideoTracks()[0])
+        // 摄像头不能变焦、又不能把 canvas 录下来：放大了也录不进去，就不放大
+        setRange(found.hardware || canvasRecording() ? found : { ...found, max: 1 })
+        zoomRef.current = 1
+        setZoomState(1)
+        setTorch(false)
         setNoMic(!mic && !photoOnly)
         setReady(true)
-        // 编码器第一次启动要好几秒，这期间录的什么都没有：先开一个丢掉的录制预热，按住快门时就能马上录
-        if (!photoOnly) warmUp(s, () => {
-          if (cancelled) return
-          warmed.current = true
-          afterWarm.current?.()
-          afterWarm.current = null
-        }, (stop) => (cooling = stop))
         // 有几个摄像头：两个以上才显示「切换摄像头」
         void navigator.mediaDevices.enumerateDevices?.().then((list) =>
           setCameras(list.filter((d) => d.kind === 'videoinput').length))
@@ -164,16 +147,86 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
       })
     return () => {
       cancelled = true
-      cooling()
       stream.current?.getTracks().forEach((track) => track.stop())
       stream.current = null
     }
   }, [open, facing, taken, attempt, photoOnly])
 
+  // 准备录像机（一准备好就预热编码器，按下快门就能马上录）：
+  // 视频消息录正方形 canvas；摄像头不能变焦时录裁好的 canvas（放大录得进去）；能变焦就直接录摄像头
+  const roundFeed = ready && !photoOnly && !taken && (note || !range.hardware)
+  useEffect(() => {
+    const s = stream.current
+    const video = live.current
+    if (!ready || photoOnly || taken || !s || !video || !ClipRecorder.supported()) return
+    let disposed = false
+    let made: { feed: ZoomFeed | null; rec: ClipRecorder } | null = null
+    const build = () => {
+      if (disposed || made) return
+      let f: ZoomFeed | null = null
+      let source: MediaStream = s
+      if (roundFeed && canvasRecording()) {
+        // 横的画面最长 1280；正方形 480
+        const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight))
+        f = note ? new ZoomFeed(video, ROUND_SIZE, ROUND_SIZE)
+          : new ZoomFeed(video, Math.round(video.videoWidth * scale / 2) * 2, Math.round(video.videoHeight * scale / 2) * 2)
+        f.zoom = range.hardware ? 1 : zoomRef.current
+        source = f.stream(s.getAudioTracks()) ?? s
+      }
+      made = {
+        feed: f,
+        rec: new ClipRecorder(source, note
+          ? { videoBits: ROUND_BITS, audioBits: AUDIO_BITS, prefix: 'round' }
+          : { videoBits: VIDEO_BITS, audioBits: AUDIO_BITS, prefix: 'video' }),
+      }
+      feed.current = f
+      recorder.current = made.rec
+    }
+    // 直接录摄像头不用等；要画到 canvas 上的得先知道画面多大
+    if (video.videoWidth || !(roundFeed && canvasRecording())) build()
+    else video.addEventListener('loadedmetadata', build, { once: true })
+    return () => {
+      disposed = true
+      video.removeEventListener('loadedmetadata', build)
+      made?.rec.dispose()
+      made?.feed?.stop()
+      if (recorder.current === made?.rec) recorder.current = null
+      if (feed.current === made?.feed) feed.current = null
+    }
+  }, [ready, photoOnly, taken, note, roundFeed, range.hardware])
+
+  useEffect(() => () => {
+    window.clearInterval(timer.current)
+    window.clearTimeout(pillTimer.current)
+    window.clearTimeout(holdTimer.current)
+  }, [])
+
+  /** 改倍数：摄像头能变焦就让它变，不能就改 canvas 裁的大小（预览用 CSS 放大，和录的一样） */
+  const setZoom = (value: number) => {
+    const z = clampZoom(value, range)
+    if (Math.abs(z - zoomRef.current) < 0.001) return
+    zoomRef.current = z
+    setZoomState(z)
+    if (range.hardware) applyHardwareZoom(stream.current?.getVideoTracks()[0], z)
+    else if (feed.current) feed.current.zoom = z
+    setPill(true)
+    window.clearTimeout(pillTimer.current)
+    pillTimer.current = window.setTimeout(() => setPill(false), PILL_MS)
+  }
+
+  /** 换模式。视频消息用前置摄像头（像 WhatsApp）；离开这个模式不换回来 */
+  const chooseMode = (m: CameraMode) => {
+    setMode(m)
+    if (m === 'note' && facing !== 'user' && cameras > 1) {
+      restart()
+      setFacing('user')
+    }
+  }
+
   /** 关掉弹窗：录了一半的扔掉，预览地址释放 */
   const close = () => {
-    cancelPress()
-    stopRecording(false)
+    cancelShutter()
+    void stopRecording(false)
     if (taken) URL.revokeObjectURL(taken.url)
     setTaken(null)
     restart()
@@ -194,131 +247,163 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
   const shoot = () => {
     const video = live.current
     if (!video || !video.videoWidth) return
-    const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    canvas.getContext('2d')?.drawImage(video, 0, 0)
-    canvas.toBlob((blob) => {
+    // 摄像头自己变焦时画面已经是放大的；裁画面放大时照片也裁一样的一块
+    const canvas = snapshot(video, range.hardware ? 1 : zoomRef.current)
+    canvas?.toBlob((blob) => {
       if (!blob) return
       const file = new File([blob], stampedName('photo', 'jpg'), { type: 'image/jpeg' })
       setTaken({ file, url: URL.createObjectURL(blob) })
     }, 'image/jpeg', 0.9)
   }
 
-  /** 按够久了：界面先进入录像，编码器预热好了才真的开始录（一般早就好了） */
-  const beginRecording = () => {
-    setLocked(false)
-    setElapsed(0)
-    setRecording(true)
-    if (warmed.current) startRecording()
-    else afterWarm.current = startRecording
-  }
-
-  function startRecording() {
-    const s = stream.current
-    if (!s || typeof MediaRecorder === 'undefined') {
-      stopRecording(false)
-      setProblem('unsupported')
-      return
-    }
-    const type = pickVideoType()
-    const chunks: Blob[] = []
-    let r: MediaRecorder
-    try {
-      r = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: VIDEO_BITS,
-        audioBitsPerSecond: AUDIO_BITS })
-    } catch {
-      stopRecording(false)
-      setProblem('unsupported')
-      return
-    }
-    r.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data)
-    }
-    r.onstop = () => {
-      const mime = (r.mimeType || type || 'video/webm').split(';')[0]
-      const blob = new Blob(chunks, { type: mime })
-      // 电脑太忙、编码器没跟上时可能什么都没录到：说明一下，让人重录，不交出一个空文件
-      if (blob.size === 0) {
-        setProblem('empty')
-        return
-      }
-      const file = new File([blob], stampedName('video', mime.includes('mp4') ? 'mp4' : 'webm'), { type: mime })
-      setTaken({ file, url: URL.createObjectURL(blob) })
-    }
-    // 从真正开始录的那一刻计时（事件的 timeStamp 和 performance.now 同一个起点）
-    r.onstart = (e) => {
-      // 刚开始就已经停了（松手太快）：不再计时
-      if (recorder.current !== r) return
-      const startedAt = e.timeStamp
-      timer.current = window.setInterval(() => {
-        const ms = performance.now() - startedAt
-        setElapsed(ms)
-        if (ms >= MAX_VIDEO_MS) stopRecording(true)
-      }, 250)
-    }
-    recorder.current = r
-    r.start(1000)
-  }
-
-  /** keep：停下后要不要留下录好的那段 */
-  function stopRecording(keep: boolean) {
-    window.clearInterval(timer.current)
-    afterWarm.current = null
+  /** 开始录：界面先进入录像，编码器预热好了才真的开始（一般早就好了） */
+  const startRecording = (how: 'hold' | 'tap') => {
     const r = recorder.current
-    recorder.current = null
-    setRecording(false)
-    setLocked(false)
-    if (!r) return
-    if (!keep) r.onstop = null
-    if (r.state !== 'inactive') r.stop()
-  }
-
-  /** 按下快门：锁定录像时这一下是「停止」；不然先等等，按够 HOLD_MS 就开始录 */
-  const press = (y: number) => {
-    if (!ready || shownProblem || taken || pressY.current !== null) return
-    if (recording) {
-      stopRecording(true)
+    if (!r || !r.start()) {
+      setProblem('unsupported')
       return
     }
-    // 只拍照：按下就拍
+    setElapsed(0)
+    setRecording(how)
+    window.clearInterval(timer.current)
+    timer.current = window.setInterval(() => {
+      const ms = r.elapsed
+      setElapsed(ms)
+      if (ms >= maxMs) void stopRecording(true)
+    }, 250)
+  }
+
+  /** keep：停下后要不要留下录好的那段。视频消息直接交出去发，别的整屏看一眼 */
+  async function stopRecording(keep: boolean) {
+    window.clearInterval(timer.current)
+    const r = recorder.current
+    setRecording(null)
+    if (!r) return
+    const result = await r.stop(keep)
+    if (!keep || result === null) return
+    if (result === 'empty') {
+      // 电脑太忙、编码器没跟上时可能什么都没录到：说明一下，让人重录，不交出一个空文件
+      setProblem('empty')
+      return
+    }
+    if (note && onRound) {
+      onRound(result)
+      restart()
+      onClose()
+      return
+    }
+    setTaken({ file: result.file, url: URL.createObjectURL(result.file) })
+  }
+
+  /** 按下快门：录着时这一下是「停」；视频、视频消息点一下开始；拍照模式先等等，按够 HOLD_MS 就开始录 */
+  const pressShutter = (y: number) => {
+    if (!ready || shownProblem || taken || shutterPress.current !== null) return
+    if (recording) {
+      void stopRecording(true)
+      return
+    }
     if (photoOnly) return shoot()
-    pressY.current = y
+    if (mode !== 'photo') return startRecording('tap')
+    shutterPress.current = { y, zoom: zoomRef.current }
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = undefined
-      beginRecording()
+      if (shutterPress.current) shutterPress.current = { y: shutterPress.current.y, zoom: zoomRef.current }
+      startRecording('hold')
     }, HOLD_MS)
   }
 
-  /** 按着往上滑：滑够了就锁定 */
-  const move = (y: number) => {
-    if (pressY.current === null || !recording || locked) return
-    if (pressY.current - y > LOCK_PX) setLocked(true)
+  /** 按着快门往上拉：放大，往下拉回去缩小（只在按住录像时） */
+  const moveShutter = (y: number) => {
+    const press = shutterPress.current
+    if (!press || holdTimer.current !== undefined) return
+    setZoom(zoomForDrag(press.zoom, press.y - y, window.innerHeight * 0.45, range))
   }
 
-  /** 松开：没按够久就是拍照；在录、没锁定就停下留着 */
-  const release = () => {
-    if (pressY.current === null) return
-    pressY.current = null
+  /** 松开：没按够久就是拍照；按住录的就停下留着 */
+  const releaseShutter = () => {
+    if (shutterPress.current === null) return
+    shutterPress.current = null
     if (holdTimer.current !== undefined) {
       window.clearTimeout(holdTimer.current)
       holdTimer.current = undefined
       shoot()
       return
     }
-    if (recording && !locked) stopRecording(true)
+    if (recording === 'hold') void stopRecording(true)
   }
 
-  /** 手指被系统抢走（来电、滚动）：不拍照；在录、没锁定就停下留着 */
-  function cancelPress() {
-    if (pressY.current === null) return
-    pressY.current = null
+  /** 手指被系统抢走（来电、滚动）：不拍照；按住录的就停下留着 */
+  function cancelShutter() {
+    if (shutterPress.current === null) return
+    shutterPress.current = null
     if (holdTimer.current !== undefined) {
       window.clearTimeout(holdTimer.current)
       holdTimer.current = undefined
       return
     }
-    if (recording && !locked) stopRecording(true)
+    if (recording === 'hold') void stopRecording(true)
+  }
+
+  // ---- 画面上的手势：左右滑换模式，录着时上下拖放大，两指捏合放大 ----
+  const onStageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('button, input') || taken || shownProblem) return
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    const points = [...fingers.current.values()]
+    gesture.current = { x: e.clientX, y: e.clientY, zoom: zoomRef.current,
+      pinch: points.length >= 2 ? distance(points[0], points[1]) : 0 }
+  }
+  const onStageMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!fingers.current.has(e.pointerId) || !gesture.current) return
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const points = [...fingers.current.values()]
+    const g = gesture.current
+    if (points.length >= 2) {
+      setZoom(zoomForPinch(g.zoom, g.pinch, distance(points[0], points[1]), range))
+    } else if (recording) {
+      setZoom(zoomForDrag(g.zoom, g.y - e.clientY, window.innerHeight * 0.45, range))
+    }
+  }
+  const onStageUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!fingers.current.has(e.pointerId)) return
+    const g = gesture.current
+    fingers.current.delete(e.pointerId)
+    // 剩下的手指重新当起点，不会一抬手就跳
+    const rest = [...fingers.current.values()]
+    gesture.current = rest.length ? { x: rest[0].x, y: rest[0].y, zoom: zoomRef.current, pinch: 0 } : null
+    if (!g || rest.length || recording || g.pinch) return
+    const dx = e.clientX - g.x
+    const dy = e.clientY - g.y
+    if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      // 往左滑换到右边那个模式，往右滑换到左边那个
+      const i = modes.indexOf(mode) + (dx < 0 ? 1 : -1)
+      if (i >= 0 && i < modes.length) chooseMode(modes[i])
+    }
+  }
+  const onStageCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId)
+    if (!fingers.current.size) gesture.current = null
+  }
+
+  // ---- 「1×」按钮：点一下换 1× / 2×，按着左右拖平滑调 ----
+  const onPresetDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    presetPress.current = { x: e.clientX, zoom: zoomRef.current, dragged: false }
+  }
+  const onPresetMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const p = presetPress.current
+    if (!p) return
+    const dx = e.clientX - p.x
+    if (!p.dragged && Math.abs(dx) < 6) return
+    p.dragged = true
+    // 往右拖 80px 放大一倍
+    setZoom(p.zoom * Math.pow(2, dx / 80))
+  }
+  const onPresetUp = () => {
+    const p = presetPress.current
+    presetPress.current = null
+    if (p && !p.dragged) setZoom(nextPreset(zoomRef.current, range))
   }
 
   const retake = () => {
@@ -343,13 +428,28 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
     setFacing((f) => (f === 'user' ? 'environment' : 'user'))
   }
 
+  const toggleTorch = () => {
+    const on = !torch
+    setTorch(on)
+    applyTorch(stream.current?.getVideoTracks()[0], on)
+  }
+
   const takenVideo = taken?.file.type.startsWith('video/') ?? false
-  const hint = recording ? (locked ? t('chat.cameraHintLocked') : t('chat.cameraHintHolding'))
-    : t(photoOnly ? 'chat.cameraHintPhotoOnly' : 'chat.cameraHint')
-  const shutterLabel = recording ? t('chat.cameraStop') : t(photoOnly ? 'chat.cameraTakePhoto' : 'chat.cameraShutter')
+  const hint = recording === 'hold' ? t('chat.cameraHintHolding')
+    : recording ? t(note ? 'chat.cameraHintNoteRecording' : 'chat.cameraHintRecording')
+    : photoOnly ? t('chat.cameraHintPhotoOnly')
+    : t(mode === 'video' ? 'chat.cameraHintVideo' : note ? 'chat.cameraHintNote' : 'chat.cameraHint')
+  const shutterLabel = recording ? t('chat.cameraStop')
+    : photoOnly ? t('chat.cameraTakePhoto')
+    : t(mode === 'video' ? 'chat.cameraStartVideo' : note ? 'chat.cameraStartNote' : 'chat.cameraShutter')
   const isShutterKey = (key: string) => key === ' ' || key === 'Enter'
-  // 快门外圈：平时是一整圈白的，录像时是进度，2 分钟走满一圈
-  const progress = recording ? Math.min(1, elapsed / MAX_VIDEO_MS) : 1
+  // 快门外圈：平时是一整圈白的，录像时是进度，到最长走满一圈
+  const progress = recording ? Math.min(1, elapsed / maxMs) : 1
+  // 预览：前置摄像头像照镜子；裁画面放大时用 CSS 放大（和录的那块一样）
+  const scale = range.hardware ? 1 : zoom
+  const mediaStyle = { transform: `${facing === 'user' ? 'scaleX(-1) ' : ''}scale(${scale})` } as CSSProperties
+  const showZoom = range.max > 1 && ready && !shownProblem
+  const showPill = showZoom && (pill || (recording !== null && Math.abs(zoom - 1) > 0.05))
 
   return (
     <Dialog
@@ -360,7 +460,16 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
       // 打开时焦点放在弹窗本身：不然落在左上的关闭钮上，一打开就带一圈焦点框
       initialFocus="dialog"
     >
-      <div className={`camera-stage${taken ? ' is-review' : ''}`}>
+      <div
+        className={`camera-stage${taken ? ' is-review' : ''}${note && !taken ? ' is-note' : ''}${recording ? ' is-recording' : ''}`}
+        onPointerDown={onStageDown}
+        onPointerMove={onStageMove}
+        onPointerUp={onStageUp}
+        onPointerCancel={onStageCancel}
+        onWheel={(e) => {
+          if (showZoom && !taken) setZoom(zoomRef.current * Math.exp(-e.deltaY * 0.002))
+        }}
+      >
         {taken ? (
           takenVideo ? (
             <ReviewVideo url={taken.url} />
@@ -376,33 +485,56 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
             )}
           </div>
         ) : (
-          <video
-            ref={live}
-            className={`camera-media${facing === 'user' ? ' is-mirrored' : ''}`}
-            muted
-            playsInline
-            autoPlay
-            aria-label={t('chat.cameraViewfinder')}
-          />
+          <div className="camera-frame">
+            <video
+              ref={live}
+              className="camera-media"
+              style={mediaStyle}
+              muted
+              playsInline
+              autoPlay
+              aria-label={t('chat.cameraViewfinder')}
+            />
+            {note && (
+              <svg className="camera-note-ring" viewBox="0 0 100 100" aria-hidden="true">
+                {recording && progress > 0 && (
+                  <circle cx="50" cy="50" r="48" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} />
+                )}
+              </svg>
+            )}
+          </div>
         )}
 
-        {/* 上面一排：左上关闭；录像时正中是红点计时，没有麦克风时是一个小提示 */}
+        {/* 上面一排：左上关闭、右上闪光灯；录着时只有正中的红色计时（像 WhatsApp），没有麦克风时一个小提示 */}
         <div className="camera-top">
-          <button type="button" className="camera-glass camera-round" aria-label={t('common.close')} title={t('common.close')}
-            onClick={close}>
-            <CloseIcon />
-          </button>
+          {recording ? <span className="camera-round" aria-hidden="true" /> : (
+            <button type="button" className="camera-glass camera-round" aria-label={t('common.close')} title={t('common.close')}
+              onClick={close}>
+              <CloseIcon />
+            </button>
+          )}
           {recording ? (
-            <span className="camera-timer camera-glass" role="status">
-              <span className="voice-recording-dot" aria-hidden="true" />
-              {formatClock(elapsed)} / {formatClock(MAX_VIDEO_MS)}
-              {locked && <span className="camera-locked"><LockIcon aria-hidden="true" />{t('chat.cameraLocked')}</span>}
+            <span className="camera-rec-time" role="status" aria-label={t('chat.voiceRecording')}>
+              {formatClock(elapsed)}
             </span>
           ) : noMic && !shownProblem && !taken ? (
             <span className="camera-glass camera-badge">{t('chat.cameraNoMic')}</span>
           ) : null}
-          <span className="camera-round" aria-hidden="true" />
+          {range.torch && !recording && !taken && !shownProblem ? (
+            <button
+              type="button"
+              className={`camera-glass camera-round${torch ? ' is-on' : ''}`}
+              aria-label={t('chat.cameraTorch')}
+              aria-pressed={torch}
+              title={t('chat.cameraTorch')}
+              onClick={toggleTorch}
+            >
+              <FlashIcon />
+            </button>
+          ) : <span className="camera-round" aria-hidden="true" />}
         </div>
+
+        {showPill && !taken && <span className="camera-zoom-pill" aria-hidden="true">{zoomLabel(zoom)}</span>}
 
         {taken ? (
           // 拍好、录好：左边重拍 / 重录，右边直接发送
@@ -418,14 +550,24 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
           </div>
         ) : (
           <div className="camera-bottom">
-            {recording && !locked && (
-              <span className="camera-lock-cue" aria-hidden="true"><LockIcon /></span>
-            )}
+            {!shownProblem && <p className="camera-hint">{hint}</p>}
             <div className="camera-controls">
-              <span className="camera-round" aria-hidden="true" />
+              {/* 左边：相册（录着时藏起来） */}
+              {onGallery && !recording ? (
+                <button type="button" className="camera-glass camera-round" aria-label={t('chat.attachPhotos')}
+                  title={t('chat.attachPhotos')} onClick={(e) => {
+                    // 先把弹窗（模态的 <dialog>）关掉，外面选文件的 <input> 才不是 inert，点得动
+                    const dialog = e.currentTarget.closest('dialog')
+                    if (dialog?.open && typeof dialog.close === 'function') dialog.close()
+                    close()
+                    onGallery()
+                  }}>
+                  <GalleryIcon />
+                </button>
+              ) : <span className="camera-round" aria-hidden="true" />}
               <button
                 type="button"
-                className={`camera-shutter${recording ? ' is-recording' : ''}${locked ? ' is-locked' : ''}`}
+                className={`camera-shutter is-${photoOnly ? 'photo' : mode}${recording ? ' is-recording' : ''}`}
                 disabled={!ready || shownProblem !== null}
                 aria-label={shutterLabel}
                 title={shutterLabel}
@@ -434,20 +576,20 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
                   if (e.button !== 0) return
                   e.preventDefault()
                   e.currentTarget.setPointerCapture?.(e.pointerId)
-                  press(e.clientY ?? 0)
+                  pressShutter(e.clientY ?? 0)
                 }}
-                onPointerMove={(e) => move(e.clientY ?? 0)}
-                onPointerUp={release}
-                onPointerCancel={cancelPress}
+                onPointerMove={(e) => moveShutter(e.clientY ?? 0)}
+                onPointerUp={releaseShutter}
+                onPointerCancel={cancelShutter}
                 onKeyDown={(e) => {
                   if (!isShutterKey(e.key)) return
                   e.preventDefault()
-                  if (!e.repeat) press(0)
+                  if (!e.repeat) pressShutter(0)
                 }}
                 onKeyUp={(e) => {
                   if (!isShutterKey(e.key)) return
                   e.preventDefault()
-                  release()
+                  releaseShutter()
                 }}
               >
                 <svg className="camera-ring" viewBox="0 0 100 100" aria-hidden="true">
@@ -455,23 +597,62 @@ export function CameraDialog({ open, onClose, onUse, defaultFacing = 'user', pho
                 </svg>
                 <span aria-hidden="true" />
               </button>
-              {cameras > 1 ? (
-                <button
-                  type="button"
-                  className="camera-glass camera-round"
-                  disabled={recording}
-                  aria-label={t('chat.cameraSwitch')}
-                  title={t('chat.cameraSwitch')}
-                  onClick={switchCamera}
-                >
-                  <SwitchCameraIcon />
-                </button>
-              ) : (
-                // 占住右边的位置，快门留在正中间
-                <span className="camera-round" aria-hidden="true" />
-              )}
+              {/* 右边：「1×」（录着时藏起来）和切换摄像头 */}
+              <div className="camera-right">
+                {showZoom && !recording && (
+                  <button
+                    type="button"
+                    className="camera-glass camera-round camera-zoom"
+                    aria-label={t('chat.cameraZoom', { zoom: zoomLabel(zoom) })}
+                    title={t('chat.cameraZoomTitle')}
+                    onPointerDown={onPresetDown}
+                    onPointerMove={onPresetMove}
+                    onPointerUp={onPresetUp}
+                    onPointerCancel={() => (presetPress.current = null)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setZoom(nextPreset(zoomRef.current, range))
+                      }
+                    }}
+                  >
+                    {zoomLabel(zoom)}
+                  </button>
+                )}
+                {cameras > 1 ? (
+                  <button
+                    type="button"
+                    className="camera-glass camera-round"
+                    // 按住录的时候换摄像头会把录像停掉，点一下录的可以换（录的是 canvas 时也不行）
+                    disabled={recording !== null}
+                    aria-label={t('chat.cameraSwitch')}
+                    title={t('chat.cameraSwitch')}
+                    onClick={switchCamera}
+                  >
+                    <SwitchCameraIcon />
+                  </button>
+                ) : (
+                  // 占住右边的位置，快门留在正中间
+                  <span className="camera-round" aria-hidden="true" />
+                )}
+              </div>
             </div>
-            {!shownProblem && <p className="camera-hint">{hint}</p>}
+            {modes.length > 1 && !recording && !shownProblem && (
+              <div className="camera-modes" role="radiogroup" aria-label={t('chat.cameraModes')}>
+                {modes.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m}
+                    className={mode === m ? 'is-on' : undefined}
+                    onClick={() => chooseMode(m)}
+                  >
+                    {t(`chat.cameraMode.${m}`)}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

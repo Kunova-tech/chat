@@ -10,6 +10,7 @@ import { localPreview } from './localPreviews'
 import { messageWithAttachment, sourceOfMessage, type MediaSource } from './mediaSource'
 import { VideoPlayer } from './VideoPlayer'
 import { VoicePlayer } from './VoicePlayer'
+import { RoundVideo } from './RoundVideo'
 
 /** 文件类型的简短标记，显示在文件图标上：PDF、ZIP、DOCX… */
 function extension(name: string) {
@@ -57,7 +58,9 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
   // 图片和视频（后端按文件头认出来的 video/*）按发的顺序放在一起，排成一个相册（像 WhatsApp）
   const media = rest.filter(isMediaAttachment)
   const voices = rest.filter((a) => !a.image && a.durationMs)
-  const files = rest.filter((a) => !isMediaAttachment(a) && !a.durationMs)
+  // 圆形视频消息：画成一个圆，不进相册
+  const rounds = rest.filter((a) => a.round)
+  const files = rest.filter((a) => !isMediaAttachment(a) && !a.durationMs && !a.round)
   // 不在消息列表里（搜索结果、置顶卡片）时只翻这条消息里的图和视频：先是夹在字中间的，再是下面的
   const ownMedia = [...inline, ...media]
   const open = (a: Attachment) => {
@@ -107,7 +110,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
         </div>
       )}
       {rest.length > 0 && (
-        <AttachmentBlock voices={voices} media={media} files={files} lang={i18n.language}
+        <AttachmentBlock voices={voices} rounds={rounds} media={media} files={files} lang={i18n.language}
           imageButton={(a) => imageButton(a, false)} onOpen={open} uploads={uploads} />
       )}
       {viewing !== null && (
@@ -124,8 +127,9 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
 /** 相册里最多露出几格：再多的不画，最后一格盖上「+N」，点开在看图里接着翻 */
 export const ALBUM_TILES = 4
 
-function AttachmentBlock({ voices, media, files, lang, imageButton, onOpen, uploads }: {
+function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOpen, uploads }: {
   voices: Attachment[]
+  rounds: Attachment[]
   media: Attachment[]
   files: Attachment[]
   lang: string
@@ -150,6 +154,13 @@ function AttachmentBlock({ voices, media, files, lang, imageButton, onOpen, uplo
       {voices.map((a) => (
         <VoicePlayer key={a.id} attachment={a} />
       ))}
+      {rounds.map((a) => {
+        const upload = uploads?.get(a.id)
+        return (
+          <RoundVideo key={keyOf(a)} attachment={a} src={(upload?.url ?? localPreview(a.id)?.url) ?? undefined}
+            uploading={upload && <UploadRing name={a.fileName} upload={upload} />} />
+        )
+      })}
       {/* 只有一个：图片按原比例，视频照旧一个播放框 */}
       {media.length === 1 &&
         (media[0].image ? <div className="attachment-images is-single">{imageButton(media[0])}</div> : video(media[0], false))}

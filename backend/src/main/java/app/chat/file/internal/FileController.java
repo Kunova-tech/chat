@@ -43,11 +43,12 @@ class FileController {
     ResponseEntity<Upload> upload(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                   @RequestParam("file") MultipartFile file,
                                   @RequestParam(required = false) Integer durationMs,
-                                  @RequestParam(required = false) String waveform) {
-        // 带了 durationMs 就是语音消息
+                                  @RequestParam(required = false) String waveform,
+                                  @RequestParam(required = false) Integer roundMs) {
+        // 带了 durationMs 就是语音消息；带了 roundMs 是圆形视频消息（两样不能一起）
         var voice = durationMs == null ? null : new AttachmentService.Voice(durationMs, waveform);
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(attachments.upload(conversationId, user.id(), Incoming.of(file), voice));
+            .body(attachments.upload(conversationId, user.id(), Incoming.of(file), voice, roundMs));
     }
 
     /** 分片上传传完的文件变成这个会话里的附件（大文件，见 UploadController）；返回和上面一样 */
@@ -55,7 +56,7 @@ class FileController {
     ResponseEntity<Upload> uploaded(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                     @RequestParam UUID uploadId) {
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(attachments.upload(conversationId, user.id(), uploads.completed(uploadId, user.id()), null));
+            .body(attachments.upload(conversationId, user.id(), uploads.completed(uploadId, user.id()), null, null));
     }
 
     /** 会话里发过的文件，新的在前；before 是上一页最后一个的 seq；kind=media 只要图片和视频，kind=files 只要别的文件 */

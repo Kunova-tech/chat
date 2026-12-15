@@ -16,6 +16,7 @@ export function quoteThumbUrl(a: Attachment | null | undefined) {
 /** 正文是空的时候引用里那一句 */
 export function attachmentLabel(a: Attachment, t: TFunction) {
   if (a.durationMs != null) return t('chat.quoteVoice')
+  if (a.round) return t('chat.roundMessage')
   if (a.image) return t('chat.quotePhoto')
   if (a.mimeType.startsWith('video/')) return t('chat.quoteVideo')
   return a.fileName

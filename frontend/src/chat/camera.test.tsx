@@ -22,10 +22,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** 假摄像头：一个只会被 stop 的轨道 */
+/** 假摄像头：一个只会被 stop 的轨道（不能变焦，放大靠裁画面） */
 function fakeCamera() {
   const track = { stop: vi.fn(), kind: 'video' }
-  const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }) as unknown as MediaStream)
+  const getUserMedia = vi.fn(async () => ({ getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [] }) as unknown as MediaStream)
   vi.stubGlobal('isSecureContext', true)
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
@@ -65,8 +65,20 @@ function fakeFrames() {
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['jpg'], { type: 'image/jpeg' })))
 }
 
+/** canvas 能录（jsdom 里没有 captureStream）：裁画面放大、视频消息才有 */
+function fakeCanvasRecording() {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+    configurable: true,
+    value: () => ({ addTrack: vi.fn(), getTracks: () => [] }),
+  })
+}
+
+afterEach(() => {
+  delete (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream
+})
+
 const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)))
-const shutter = () => screen.getByRole('button', { name: /Take photo|Stop/ })
+const shutter = () => screen.getByRole('button', { name: /Take photo|Stop|Start/ })
 
 describe('CameraDialog', () => {
   it('tap the shutter: takes a photo, previews it, hands it over', async () => {
@@ -101,8 +113,10 @@ describe('CameraDialog', () => {
 
     fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
     await wait(350)
-    expect(screen.getByRole('status')).toHaveTextContent('/ 2:00')
-    expect(screen.getByText('Slide up to lock, let go to stop')).toBeInTheDocument()
+    // 录着：正中红色计时，关闭、模式都藏起来
+    expect(screen.getByRole('status')).toHaveTextContent(/^0:0\d$/)
+    expect(screen.getByText('Drag up to zoom in, down to zoom out, let go to stop')).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'Camera mode' })).not.toBeInTheDocument()
     fireEvent.pointerUp(shutter(), { clientY: 500 })
 
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
@@ -115,24 +129,110 @@ describe('CameraDialog', () => {
     expect(file.name).toMatch(/^video-\d{8}-\d{6}\.mp4$/)
   })
 
-  it('slide up while holding locks the recording, a tap stops it', async () => {
+  it('holding the shutter and dragging up zooms in, dragging back down zooms out (like WhatsApp)', async () => {
     fakeCamera()
+    fakeCanvasRecording()
+    fakeFrames()
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
     await wait(20)
 
-    fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
+    fireEvent.pointerDown(shutter(), { button: 0, clientY: 700 })
     await wait(350)
-    fireEvent.pointerMove(shutter(), { clientY: 400 })
-    fireEvent.pointerUp(shutter(), { clientY: 400 })
-    // 松手了还在录
-    expect(screen.getByRole('status')).toHaveTextContent('Locked')
-    expect(screen.getByText('Locked, tap to stop')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+    // 往上拉过屏幕高度的 45%：放到最大（裁画面最多 3×），预览跟着放大
+    fireEvent.pointerMove(shutter(), { clientY: 700 - window.innerHeight })
+    expect(screen.getByText('3×')).toBeInTheDocument()
+    expect(screen.getByLabelText('Camera view').style.transform).toContain('scale(3)')
+    // 拉回按下的地方：1×
+    fireEvent.pointerMove(shutter(), { clientY: 700 })
+    expect(screen.getByLabelText('Camera view').style.transform).toContain('scale(1)')
+    // 不再有「上滑锁定」：松手就停，整屏看一眼
+    fireEvent.pointerUp(shutter(), { clientY: 700 })
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
+  })
 
+  it('the 1× button switches to 2× and back; the camera zooms itself when it can', async () => {
+    const { track } = fakeCamera()
+    const applyConstraints = vi.fn(async () => undefined)
+    Object.assign(track, { getCapabilities: () => ({ zoom: { min: 1, max: 10 }, torch: true }), applyConstraints })
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    const zoom = await screen.findByRole('button', { name: 'Zoom 1×' })
+    fireEvent.pointerDown(zoom, { button: 0, clientX: 100 })
+    fireEvent.pointerUp(zoom, { clientX: 100 })
+    expect(await screen.findByRole('button', { name: 'Zoom 2×' })).toBeInTheDocument()
+    expect(applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 2 }] })
+    // 摄像头自己变焦：预览不用 CSS 放大
+    expect(screen.getByLabelText('Camera view').style.transform).toContain('scale(1)')
+    // 有补光灯就有闪光灯按钮
+    fireEvent.click(screen.getByRole('button', { name: 'Flash' }))
+    expect(applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ torch: true }] })
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Zoom 2×' }), { button: 0, clientX: 100 })
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'Zoom 2×' }), { clientX: 100 })
+    expect(await screen.findByRole('button', { name: 'Zoom 1×' })).toBeInTheDocument()
+  })
+
+  it('video mode: a tap starts, another tap stops (no need to hold)', async () => {
+    fakeCamera()
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    await wait(20)
+    fireEvent.click(screen.getByRole('radio', { name: 'Video' }))
+    expect(screen.getByText('Tap to start recording, tap again to stop')).toBeInTheDocument()
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Start recording' }), { button: 0, clientY: 500 })
+    fireEvent.pointerUp(screen.getByRole('button', { name: 'Stop' }), { clientY: 500 })
+    await wait(50)
+    // 松手了还在录：正中红色计时
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop' }), { button: 0, clientY: 500 })
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
+  })
+
+  it('swiping sideways on the picture changes the mode', async () => {
+    fakeCamera()
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    const { container } = render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    const stage = container.ownerDocument.querySelector('.camera-stage')!
+    fireEvent.pointerDown(stage, { pointerId: 1, clientX: 300, clientY: 300 })
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 380, clientY: 305 })
+    expect(screen.getByRole('radio', { name: 'Video' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('video message mode: a round picture, tap to start, tap to stop and it is handed over to send', async () => {
+    fakeCamera()
+    fakeCanvasRecording()
+    fakeFrames()
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    const onRound = vi.fn()
+    const onClose = vi.fn()
+    const { container } = render(<CameraDialog open onClose={onClose} onUse={vi.fn()} onRound={onRound} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    fireEvent.click(screen.getByRole('radio', { name: 'Video message' }))
+    expect(container.ownerDocument.querySelector('.camera-stage')).toHaveClass('is-note')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start a video message' })).toBeEnabled())
+    await wait(20)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Start a video message' }), { button: 0, clientY: 500 })
+    await wait(50)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop' }), { button: 0, clientY: 500 })
+    await waitFor(() => expect(onRound).toHaveBeenCalled())
+    expect((onRound.mock.calls[0][0].file as File).name).toMatch(/^round-\d{8}-\d{6}\.mp4$/)
+    expect(onClose).toHaveBeenCalled()
+    // 不整屏看一眼，直接发
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+  })
+
+  it('has no video message mode without a place to send it, and only photos in photo-only mode', async () => {
+    fakeCamera()
+    fakeCanvasRecording()
+    const { rerender } = render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    expect(screen.queryByRole('radio', { name: 'Video message' })).not.toBeInTheDocument()
+    rerender(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} photoOnly />)
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
   })
 
   it('works from the keyboard: press for a photo, hold for a video', async () => {

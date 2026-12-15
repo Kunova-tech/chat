@@ -62,7 +62,8 @@ class ConversationRepository implements ConversationAccess {
      * 不是成员、一条消息都没有时整个是 null
      */
     record LastMessageRow(long seq, UUID senderId, String body, boolean deleted, boolean system, boolean call,
-                          boolean sticker, String stickerEmoji, String fileName, String systemType, String systemName) {
+                          boolean sticker, String stickerEmoji, String fileName, String systemType, String systemName,
+                          Integer roundMs) {
     }
 
     // 未读数和 @ 数不算自己删掉的消息（只对自己删除，V39）；清空时读到的位置已经推到清空的地方，不用另算
@@ -100,7 +101,9 @@ class ConversationRepository implements ConversationAccess {
                pv.call_info IS NOT NULL AS pv_call, pv.sticker IS NOT NULL AS pv_sticker,
                pv.sticker->>'emoji' AS pv_sticker_emoji,
                (SELECT f.file_name FROM attachments f WHERE f.message_id = pv.id
-                ORDER BY f.position LIMIT 1) AS pv_file
+                ORDER BY f.position LIMIT 1) AS pv_file,
+               (SELECT CASE WHEN f.round THEN coalesce(f.video_ms, 0) END FROM attachments f WHERE f.message_id = pv.id
+                ORDER BY f.position LIMIT 1) AS pv_round_ms
         FROM conversations c
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         LEFT JOIN LATERAL (
@@ -729,7 +732,8 @@ class ConversationRepository implements ConversationAccess {
                 rs.getString("pv_sticker_emoji"),
                 rs.getString("pv_file"),
                 rs.getString("pv_system_type"),
-                rs.getString("pv_system_name")));
+                rs.getString("pv_system_name"),
+                (Integer) rs.getObject("pv_round_ms")));
     }
 
     /** 从我的列表里拿掉（hidden）或放回来。变了返回 true。 */

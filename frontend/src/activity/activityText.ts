@@ -50,6 +50,9 @@ export function activityDetail(item: ActivityItem, when: (iso: string, allDay: b
     if (item.message.sticker) return stickerLabel({ emoji: item.message.preview || null }, t)
     if (item.message.preview) return item.message.preview
     if (item.message.voiceMs) return t('activity.voice', { time: formatClock(item.message.voiceMs) })
+    if (item.message.roundMs != null) {
+      return t('activity.round', { time: item.message.roundMs ? formatClock(item.message.roundMs) : '' }).trim()
+    }
     return item.message.attachmentCount > 0 ? t('activity.attachment') : ''
   }
   if (item.event) return when(item.event.startsAt, item.event.allDay)

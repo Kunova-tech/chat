@@ -18,6 +18,8 @@ export function ConvoPreview({ conversation: c, members, meId }: { conversation:
         ? t('chat.preview.file', { name: last.text })
         : last.kind === 'sticker'
           ? t('chat.preview.sticker', { emoji: last.text })
+          : last.kind === 'round'
+            ? t('chat.preview.round', { time: last.text }).trim()
           : last.kind === 'meeting'
             ? t('chat.preview.meeting', { title: last.text })
             : t(`chat.preview.${last.kind}`)

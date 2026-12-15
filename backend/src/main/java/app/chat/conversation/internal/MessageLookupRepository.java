@@ -26,8 +26,10 @@ class MessageLookupRepository implements MessageLookup {
         }
         var counts = new HashMap<UUID, Integer>();
         var voices = new HashMap<UUID, Integer>();
+        var rounds = new HashMap<UUID, Integer>();
         jdbc.sql("""
-                SELECT message_id, count(*) AS n, max(duration_ms) AS voice_ms
+                SELECT message_id, count(*) AS n, max(duration_ms) AS voice_ms,
+                       bool_or(round) AS has_round, max(coalesce(video_ms, 0)) FILTER (WHERE round) AS round_ms
                 FROM attachments WHERE message_id IN (:ids) GROUP BY message_id
                 """)
             .param("ids", messageIds)
@@ -37,6 +39,9 @@ class MessageLookupRepository implements MessageLookup {
                 var voiceMs = (Integer) rs.getObject("voice_ms");
                 if (voiceMs != null) {
                     voices.put(id, voiceMs);
+                }
+                if (rs.getBoolean("has_round")) {
+                    rounds.put(id, rs.getInt("round_ms"));
                 }
             });
         jdbc.sql("""
@@ -53,7 +58,7 @@ class MessageLookupRepository implements MessageLookup {
                 var text = deleted ? "" : sticker ? (emoji == null ? "" : emoji) : preview(rs.getString("body"));
                 result.put(id, new MessageBrief(id, rs.getObject("conversation_id", UUID.class), rs.getLong("seq"),
                     rs.getObject("sender_id", UUID.class), text, deleted, deleted ? 0 : counts.getOrDefault(id, 0),
-                    deleted ? null : voices.get(id), sticker));
+                    deleted ? null : voices.get(id), deleted ? null : rounds.get(id), sticker));
             });
         return result;
     }

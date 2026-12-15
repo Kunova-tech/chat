@@ -1546,7 +1546,8 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 /* 按着时麦克风后面竖起的一条（像 WhatsApp）：从麦克风底下一直往上，上头是打开的锁和「︿」，
    麦克风往上滑进去就锁定。竖条不动；越接近锁定箭头越淡、锁越亮。宽 48、居中对着 40 宽的麦克风 */
-.app-mobile .voice-lock {
+.app-mobile .voice-lock,
+.voice-lock.is-floating {
   position: absolute;
   right: -4px;
   bottom: -6px;
@@ -1567,14 +1568,26 @@ html[data-keyboard] .app-mobile .m-tabs {
   pointer-events: none;
 }
 
-.app-mobile .voice-lock svg {
+.app-mobile .voice-lock svg,
+.voice-lock.is-floating svg {
   width: 24px;
   height: 24px;
 }
 
-.app-mobile .voice-lock svg:last-child {
+.app-mobile .voice-lock svg:last-child,
+.voice-lock.is-floating svg:last-child {
   opacity: calc(1 - var(--lock-progress, 0));
   animation: voice-nudge-up 1.4s ease-in-out infinite;
+}
+
+/* 录视频消息时：挂在 body 上、模糊层（z-index 60）上面，和输入框里那条同一个位置；
+   输入框上沿以下的那段剪掉（那里输入框里那条看得见，还要让麦克风在上面） */
+.voice-lock.is-floating {
+  position: fixed;
+  right: var(--lock-right, 8px);
+  bottom: var(--lock-bottom, 0px);
+  z-index: 61;
+  clip-path: inset(0 0 var(--lock-clip, 0px) 0);
 }
 
 @keyframes voice-nudge-up {
@@ -1586,7 +1599,8 @@ html[data-keyboard] .app-mobile .m-tabs {
 @media (prefers-reduced-motion: reduce) {
   .app-mobile .voice-slide-cancel,
   .app-mobile .voice-recording-mic,
-  .app-mobile .voice-lock svg:last-child {
+  .app-mobile .voice-lock svg:last-child,
+  .voice-lock.is-floating svg:last-child {
     animation: none;
   }
 }
@@ -3210,4 +3224,131 @@ html[data-keyboard] .app-mobile .m-tabs {
   color: var(--mist);
   font-size: var(--text-sm);
   transform: translateX(-50%);
+}
+
+/* ---- 圆形视频消息（chat/RoundRecorder.tsx）：按住麦克风录的时候盖在聊天上 ----
+   聊天压暗加毛玻璃，正中一个大圆取景，外圈紫色进度；只盖到输入框上沿（bottom 由组件算好），录音条照样看得到 */
+.round-recorder {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: max(16px, env(safe-area-inset-top)) 16px 16px;
+  background: rgb(6 10 22 / 0.55);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: round-recorder-in 0.18s var(--ease);
+}
+
+:root[data-theme='light'] .round-recorder {
+  background: rgb(230 232 246 / 0.6);
+}
+
+@keyframes round-recorder-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.round-recorder-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glass-strong);
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.round-recorder-lens {
+  position: relative;
+  width: min(72vw, 46vh, 340px);
+  aspect-ratio: 1;
+  animation: round-lens-in 0.22s var(--ease);
+}
+
+@keyframes round-lens-in {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+
+.round-recorder-media {
+  position: absolute;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  border-radius: 50%;
+  object-fit: cover;
+  clip-path: circle(50%);
+  background: #0c1326;
+}
+
+.round-recorder-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+  pointer-events: none;
+}
+
+.round-recorder-ring circle {
+  fill: none;
+  stroke: var(--violet);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.2s linear;
+}
+
+.round-recorder-ring circle.track {
+  stroke: rgb(255 255 255 / 0.16);
+}
+
+.round-recorder-zoom {
+  position: absolute;
+  top: 14%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 3px 10px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 999px;
+  background: rgb(10 14 28 / 0.55);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.round-recorder-hint {
+  max-width: 280px;
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+/* 麦克风和摄像机换的时候翻一下 */
+.composer-mic-icon {
+  display: grid;
+  place-items: center;
+  animation: composer-mic-flip 0.28s var(--ease);
+}
+
+@keyframes composer-mic-flip {
+  from {
+    rotate: y 90deg;
+    opacity: 0.3;
+  }
 }

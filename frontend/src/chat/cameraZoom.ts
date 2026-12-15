@@ -1,0 +1,163 @@
+/**
+ * 录的时候放大（相机弹窗、圆形视频消息共用）。
+ * 摄像头自己能变焦（安卓 Chrome 大多有 track 的 zoom 能力）就让它变焦，画面清楚；
+ * 不能（iPhone 的 Safari）就在 canvas 上裁中间一块放大，录的也是这个 canvas，最多 3×，再大太糊。
+ */
+
+/** 数字放大（裁画面）最多几倍 */
+export const MAX_DIGITAL_ZOOM = 3
+/** 摄像头自己变焦最多用到几倍 */
+export const MAX_HARDWARE_ZOOM = 8
+
+export interface ZoomRange {
+  min: number
+  max: number
+  /** 摄像头自己变焦；false 是裁画面 */
+  hardware: boolean
+  /** 有补光灯（安卓 Chrome 的后置摄像头一般有） */
+  torch: boolean
+}
+
+interface ZoomCapabilities {
+  zoom?: { min: number; max: number }
+  torch?: boolean
+}
+
+/** 这个摄像头能怎么放大 */
+export function zoomRange(track: MediaStreamTrack | undefined): ZoomRange {
+  const caps = (track?.getCapabilities?.() ?? {}) as ZoomCapabilities
+  const torch = caps.torch === true
+  const zoom = caps.zoom
+  if (zoom && Number.isFinite(zoom.max) && zoom.max > 1) {
+    return { min: Math.max(0.5, zoom.min || 1), max: Math.min(MAX_HARDWARE_ZOOM, zoom.max), hardware: true, torch }
+  }
+  return { min: 1, max: MAX_DIGITAL_ZOOM, hardware: false, torch }
+}
+
+export function clampZoom(z: number, range: ZoomRange) {
+  return Math.min(range.max, Math.max(range.min, z))
+}
+
+/** 让摄像头自己变焦；不行就算了（界面已经显示了倍数，画面没变也不出错） */
+export function applyHardwareZoom(track: MediaStreamTrack | undefined, zoom: number) {
+  if (!track) return
+  void track.applyConstraints({ advanced: [{ zoom } as MediaTrackConstraintSet] }).catch(() => undefined)
+}
+
+export function applyTorch(track: MediaStreamTrack | undefined, on: boolean) {
+  if (!track) return
+  void track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }).catch(() => undefined)
+}
+
+/**
+ * 按着快门往上拉多远放大多少：从按下时的倍数 base 起，往上拉 height（屏幕高度的 45%）到最大，往下拉回去变小。
+ * 按比例变（每拉一样远放大一样多倍），小倍数时不会一下跳很大
+ */
+export function zoomForDrag(base: number, up: number, height: number, range: ZoomRange) {
+  const span = Math.max(1, height)
+  const t = up / span
+  const target = t >= 0 ? range.max : range.min
+  const z = base * Math.pow(target / base, Math.min(1, Math.abs(t)))
+  return clampZoom(z, range)
+}
+
+/** 两指捏合：手指间距离变成原来的几倍，画面就放大几倍 */
+export function zoomForPinch(base: number, startDistance: number, distance: number, range: ZoomRange) {
+  if (startDistance <= 0) return base
+  return clampZoom(base * (distance / startDistance), range)
+}
+
+/** 「1×」按钮点一下：1× → 2× → 1×；摄像头能缩到 0.5× 的从 0.5× 开始轮 */
+export function nextPreset(zoom: number, range: ZoomRange) {
+  const presets = [range.min < 1 ? 0.5 : null, 1, range.max >= 2 ? 2 : null].filter((p): p is number => p !== null)
+  const next = presets.find((p) => p > zoom + 0.05)
+  return next ?? presets[0]
+}
+
+/** 倍数的显示：1×、1.6×、2×、0.5× */
+export function zoomLabel(zoom: number) {
+  const rounded = Math.round(zoom * 10) / 10
+  return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)}×`
+}
+
+/**
+ * 把摄像头画面画到 canvas 上：裁成 canvas 的比例（正方形就是圆形视频），再按 zoom 裁中间一块放大。
+ * 录像录的是 canvas 的画面（captureStream）加原来的声音轨。画面不镜像：录出来和别人看到的一样
+ */
+export class ZoomFeed {
+  readonly canvas: HTMLCanvasElement
+  zoom = 1
+  private readonly ctx: CanvasRenderingContext2D | null
+  private frame = 0
+  private timer: number | undefined
+  private readonly video: HTMLVideoElement
+
+  constructor(video: HTMLVideoElement, width: number, height: number) {
+    this.video = video
+    this.canvas = document.createElement('canvas')
+    this.canvas.width = width
+    this.canvas.height = height
+    this.ctx = this.canvas.getContext('2d')
+    // requestAnimationFrame 在后台会停；再用一个慢一点的计时器兜底，录的视频不会整段卡住
+    const loop = () => {
+      this.draw()
+      this.frame = requestAnimationFrame(loop)
+    }
+    this.frame = requestAnimationFrame(loop)
+    this.timer = window.setInterval(() => {
+      if (document.hidden) this.draw()
+    }, 100)
+  }
+
+  /** 源画面里要画的那一块（按 canvas 的比例裁中间，再按 zoom 缩小） */
+  static crop(vw: number, vh: number, width: number, height: number, zoom: number) {
+    const aspect = width / height
+    let sw = vw
+    let sh = vh
+    if (vw / vh > aspect) sw = vh * aspect
+    else sh = vw / aspect
+    sw /= zoom
+    sh /= zoom
+    return { sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh }
+  }
+
+  draw() {
+    const v = this.video
+    if (!this.ctx || !v.videoWidth || !v.videoHeight) return
+    const { sx, sy, sw, sh } = ZoomFeed.crop(v.videoWidth, v.videoHeight, this.canvas.width, this.canvas.height, this.zoom)
+    this.ctx.drawImage(v, sx, sy, sw, sh, 0, 0, this.canvas.width, this.canvas.height)
+  }
+
+  /** 录像用的流：canvas 的画面加上 audio 里的声音轨 */
+  stream(audio: MediaStreamTrack[]): MediaStream | null {
+    const capture = (this.canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }).captureStream
+    if (!capture) return null
+    const s = capture.call(this.canvas, 30)
+    audio.forEach((track) => s.addTrack(track))
+    return s
+  }
+
+  stop() {
+    cancelAnimationFrame(this.frame)
+    window.clearInterval(this.timer)
+  }
+}
+
+/** 拍照：从 video 当前画面裁出放大后的那一块（数字放大时用；摄像头自己变焦时 zoom 传 1） */
+export function snapshot(video: HTMLVideoElement, zoom: number): HTMLCanvasElement | null {
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  if (!vw || !vh) return null
+  const { sx, sy, sw, sh } = ZoomFeed.crop(vw, vh, vw, vh, zoom)
+  // 放大后的那一块拉回原来的尺寸：照片大小和不放大时一样
+  const canvas = document.createElement('canvas')
+  canvas.width = vw
+  canvas.height = vh
+  canvas.getContext('2d')?.drawImage(video, sx, sy, sw, sh, 0, 0, vw, vh)
+  return canvas
+}
+
+/** 两个触点之间的距离 */
+export function distance(a: { x: number; y: number }, b: { x: number; y: number }) {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
