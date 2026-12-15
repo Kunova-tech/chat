@@ -129,6 +129,7 @@ describe('CameraDialog', () => {
       fireEvent.pointerDown(stage, { pointerId: id, clientX: 200, clientY: 300, timeStamp: t })
       fireEvent.pointerUp(stage, { pointerId: id, clientX: 200, clientY: 300, timeStamp: t })
     }
+    const before = screen.getByLabelText('Camera view')
     tap(1, 1000)
     tap(2, 1150)
     await waitFor(() => expect(getUserMedia.mock.calls.length).toBeGreaterThan(1))
@@ -145,6 +146,8 @@ describe('CameraDialog', () => {
     expect(frozen).not.toHaveAttribute('hidden')
     await waitFor(() => expect(shutter()).toBeEnabled())
     await waitFor(() => expect(frozen).toHaveAttribute('hidden'))
+    // 新摄像头用的是一个新的 video（iPhone 上旧的那个换了画面不重新排大小）
+    expect(screen.getByLabelText('Camera view')).not.toBe(before)
   })
 
   it('photos come from the camera itself at full size when the browser can (ImageCapture)', async () => {

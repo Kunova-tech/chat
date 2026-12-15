@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from '../ui/Dialog'
 import { CameraIcon, CloseIcon, FlashIcon, GalleryIcon, PlayIcon, RepeatIcon, SendIcon, SwitchCameraIcon } from '../ui/icons'
@@ -125,6 +125,17 @@ export function CameraDialog({
   // 「再试一次」时加一，让摄像头重新打开
   const [attempt, setAttempt] = useState(0)
   const live = useRef<HTMLVideoElement>(null)
+  /** 换摄像头时 video 换成新的一个：key 变了 React 就重新建；新的挂上时叫 feedMounted */
+  const [feedKey, setFeedKey] = useState(0)
+  const feedMounted = useRef<((video: HTMLVideoElement) => void) | null>(null)
+  const setLive = useCallback((el: HTMLVideoElement | null) => {
+    live.current = el
+    if (el && feedMounted.current) {
+      const done = feedMounted.current
+      feedMounted.current = null
+      done(el)
+    }
+  }, [])
   const stream = useRef<MediaStream | null>(null)
   const recorder = useRef<ClipRecorder | null>(null)
   const feed = useRef<ZoomFeed | null>(null)
@@ -548,10 +559,11 @@ export function CameraDialog({
       facingRef.current = next
       setFacing(next)
       takeTrack(track)
-      // 换一个新的 MediaStream 给 video：iPhone 上同一个对象换了轨，画面大小不会重新算
-      const v = live.current
-      if (v) {
-        v.srcObject = typeof MediaStream === 'function' ? new MediaStream(s.getTracks()) : s
+      // 新摄像头用一个全新的 video（像刚打开相机时一样）。在旧的 video 上换画面，iPhone 不重新排它的大小：
+      // 前后摄像头尺寸一样时连 resize 都不发，画面按原始大小缩在中间一小块，过一会儿才铺满，看着卡一下
+      const v = await nextVideo()
+      if (v && stream.current === s) {
+        v.srcObject = s
         void v.play().catch(() => undefined)
         await settled(v)
       }
@@ -568,6 +580,20 @@ export function CameraDialog({
       }, UNFREEZE_MS)
     }
   }
+
+  /** 换一个新的 video，等它挂到页面上（画面区没画出来时最多等 1 秒，给现在的那个） */
+  const nextVideo = () =>
+    new Promise<HTMLVideoElement | null>((resolve) => {
+      const timer = window.setTimeout(() => {
+        feedMounted.current = null
+        resolve(live.current)
+      }, 1000)
+      feedMounted.current = (video) => {
+        window.clearTimeout(timer)
+        resolve(video)
+      }
+      setFeedKey((k) => k + 1)
+    })
 
   /** 把画面现在这一帧画到盖在上面的 canvas 上 */
   const freeze = (video: HTMLVideoElement) => {
@@ -644,7 +670,8 @@ export function CameraDialog({
         ) : (
           <div className="camera-frame">
             <video
-              ref={live}
+              key={feedKey}
+              ref={setLive}
               className="camera-media"
               style={mediaStyle}
               muted
