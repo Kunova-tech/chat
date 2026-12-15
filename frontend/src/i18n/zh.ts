@@ -1125,7 +1125,6 @@ export const zh = {
     photosCount_other: '{{count}} 张照片',
     notifications: '通知设置',
     notify: { all: '所有消息', mentions: '只有 @我 的', none: '不提醒' },
-    notifyChannel: { all: '@我 或 @频道 时', none: '不提醒' },
     notifyHint: '关掉页面后也会推送到这台设备（在个人资料里打开）',
     muted: '已关闭这个会话的提醒',
     searchMessages: '搜索消息',

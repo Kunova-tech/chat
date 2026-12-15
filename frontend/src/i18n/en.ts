@@ -1134,7 +1134,6 @@ export const en: Messages = {
     photosCount_other: '{{count}} photos',
     notifications: 'Notification settings',
     notify: { all: 'All messages', mentions: 'Only @mentions', none: 'Off' },
-    notifyChannel: { all: '@mentions and @channel', none: 'Off' },
     notifyHint: 'Also pushed to this device when the page is closed (turn on in Profile)',
     muted: 'Notifications are off for this conversation',
     searchMessages: 'Search messages',

@@ -111,7 +111,7 @@ export interface Conversation {
   pinPosition: number | null
   /** 下面那一组（聊天的「最近」、团队的「频道」）里自己手动排的位置，越小越靠上；没排过是 null（排在有位置的前面，照默认顺序） */
   recentPosition: number | null
-  /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道只在 @ 时提醒） */
+  /** 这个会话的通知：all 每条都提醒，mentions 只在 @我 时，none 不提醒（频道、话题也一样） */
   notifyLevel: NotifyLevel
   /** 谁能发消息：everyone 所有成员；leaders 公告模式，只有负责人（团队负责人和在团队里的公司管理员）。私聊和小群总是 everyone */
   postPolicy: PostPolicy

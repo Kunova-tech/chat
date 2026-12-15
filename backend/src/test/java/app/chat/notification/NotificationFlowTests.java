@@ -136,20 +136,36 @@ class NotificationFlowTests extends IntegrationTest {
     }
 
     @Test
-    void aMentionInAChannelReachesTheClosedBrowser() throws Exception {
+    void channelMessagesReachTheClosedBrowser() throws Exception {
         var t = team();
         var endpoint = subscribe(t.member(), "fcm.googleapis.com");
 
         send(t.admin(), t.general(), "大家好", List.of());
         send(t.admin(), t.general(), "@Member 看一下设计稿", List.of(t.memberId()));
 
-        var push = pushes.await(endpoint, 1).getFirst();
+        // 频道的普通消息也推送，只是不加急；@我 的加急
+        var both = pushes.await(endpoint, 2);
+        var plain = both.stream().filter(p -> "大家好".equals(p.payload().path("body").asString())).findFirst().orElseThrow();
+        assertThat(plain.urgent()).isFalse();
+        var push = both.stream().filter(p -> p != plain).findFirst().orElseThrow();
         assertThat(push.payload().path("title").asString()).isEqualTo("Admin · #综合");
         assertThat(push.payload().path("body").asString()).isEqualTo("@Member 看一下设计稿");
         assertThat(push.payload().path("url").asString()).isEqualTo("/t/" + t.id() + "/c/" + t.general());
         assertThat(push.urgent()).isTrue();
         assertThat(push.topic()).isEqualTo(t.general().replace("-", ""));
-        // 没有 @ 的那条频道消息没推送
+    }
+
+    @Test
+    void aChannelSetToMentionsOnlyPushesOnlyMentions() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        assertThat(t.member().put("/api/conversations/" + t.general() + "/notifications", Map.of("level", "mentions"))
+            .status()).isEqualTo(200);
+
+        send(t.admin(), t.general(), "大家好", List.of());
+        send(t.admin(), t.general(), "@Member 看一下设计稿", List.of(t.memberId()));
+        assertThat(pushes.await(endpoint, 1).getFirst().payload().path("body").asString()).isEqualTo("@Member 看一下设计稿");
+        // 没有 @ 的那条没推送
         flush(t, endpoint, 2);
     }
 
@@ -162,6 +178,11 @@ class NotificationFlowTests extends IntegrationTest {
             send(t.admin(), t.general(), "大家好", List.of());
             send(t.admin(), t.general(), "@Member 看一下设计稿", List.of(t.memberId()));
 
+            // 频道的普通消息也提醒
+            var plain = memberSocket.await("notification");
+            assertThat(plain.path("data").path("body").asString()).isEqualTo("大家好");
+            assertThat(plain.path("data").path("mention").asBoolean()).isFalse();
+
             var event = memberSocket.await("notification");
             assertThat(event.path("conversationId").asString()).isEqualTo(t.general());
             var data = event.path("data");
@@ -170,7 +191,7 @@ class NotificationFlowTests extends IntegrationTest {
             assertThat(data.path("url").asString()).isEqualTo("/t/" + t.id() + "/c/" + t.general());
             assertThat(data.path("mention").asBoolean()).isTrue();
 
-            // 没 @ 的频道消息不提醒；发消息的人自己也不收
+            // 私聊也提醒；发消息的人自己不收
             send(t.admin(), dm(t), "在吗", List.of());
             var next = memberSocket.await("notification");
             assertThat(next.path("data").path("body").asString()).isEqualTo("在吗");

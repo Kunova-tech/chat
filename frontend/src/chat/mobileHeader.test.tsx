@@ -143,7 +143,7 @@ describe('conversation header on the phone', () => {
     expect(within(sheet).getByRole('button', { name: '管理频道' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: '退出' })).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: '@我 或 @频道 时' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(sheet).getByRole('button', { name: '所有消息' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('phoneHeader: the default channel has no add or leave in the sheet', async () => {
@@ -217,7 +217,8 @@ describe('conversation header on the phone', () => {
     expect(within(menu).getByRole('menuitem', { name: '置顶这个会话' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: '管理频道' })).toBeInTheDocument()
     expect(within(menu).getByRole('menuitem', { name: '退出' })).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitemradio', { name: '@我 或 @频道 时' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(menu).getByRole('menuitemradio', { name: '所有消息' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(menu).getByRole('menuitemradio', { name: '只有 @我 的' })).toHaveAttribute('aria-checked', 'false')
     expect(within(menu).getByRole('menuitemradio', { name: '不提醒' })).toHaveAttribute('aria-checked', 'false')
   })
 

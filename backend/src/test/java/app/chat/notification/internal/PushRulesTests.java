@@ -38,9 +38,11 @@ class PushRulesTests {
     }
 
     @Test
-    void channelsOnlyNotifyOnMentions() {
-        assertThat(PushNotifier.wants(event("channel", Set.of(), false, "hi", 0), ME, "all")).isFalse();
-        assertThat(PushNotifier.wants(event("channel", Set.of(ME), false, "hi", 0), ME, "all")).isTrue();
+    void channelsNotifyEveryMessageUnlessMutedOrMentionsOnly() {
+        // 频道（话题也是频道）和私聊一样：默认每条都推
+        assertThat(PushNotifier.wants(event("channel", Set.of(), false, "hi", 0), ME, "all")).isTrue();
+        assertThat(PushNotifier.wants(event("channel", Set.of(), false, "hi", 0), ME, "mentions")).isFalse();
+        assertThat(PushNotifier.wants(event("channel", Set.of(ME), false, "hi", 0), ME, "mentions")).isTrue();
         assertThat(PushNotifier.wants(event("channel", Set.of(), true, "hi", 0), ME, "mentions")).isTrue();
         assertThat(PushNotifier.wants(event("channel", Set.of(ME), false, "hi", 0), ME, "none")).isFalse();
     }

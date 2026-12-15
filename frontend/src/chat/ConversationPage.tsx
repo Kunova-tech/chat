@@ -464,22 +464,17 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
     }
   }
 
-  // 通知选项（频道只有两项）；频道里 mentions 和 all 效果一样（都只在 @ 时提醒），菜单里只给两项
+  // 通知选项：频道、话题和聊天一样三项（所有消息 / 只有 @我 的 / 不提醒）
   // 「我的笔记」里都是自己发的，本来就不提醒：不给通知选项
   const notifyOptions: { value: NotifyLevel; label: string }[] =
     c.type === 'self'
       ? []
-      : c.type === 'channel'
-        ? [
-            { value: 'all', label: t('chat.notifyChannel.all') },
-            { value: 'none', label: t('chat.notifyChannel.none') },
-          ]
-        : [
-            { value: 'all', label: t('chat.notify.all') },
-            { value: 'mentions', label: t('chat.notify.mentions') },
-            { value: 'none', label: t('chat.notify.none') },
-          ]
-  const notifyValue: NotifyLevel = c.type === 'channel' && c.notifyLevel === 'mentions' ? 'all' : c.notifyLevel
+      : [
+          { value: 'all', label: t('chat.notify.all') },
+          { value: 'mentions', label: t('chat.notify.mentions') },
+          { value: 'none', label: t('chat.notify.none') },
+        ]
+  const notifyValue: NotifyLevel = c.notifyLevel
   const changeNotify = (level: NotifyLevel) =>
     void setNotifyLevel(c.id, level)
       .then((updated) => upsertConversation(client, updated))
