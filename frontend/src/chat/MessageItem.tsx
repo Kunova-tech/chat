@@ -393,6 +393,12 @@ export function MessageItem({
   const [confirmDelete, setConfirmDelete] = useState(false)
   // 电脑上右键这一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单；没弹是 null
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  // 右键（手机上长按）按在哪张图上：菜单里「复制图片」复制这张；按在别处是 null（复制第一张）
+  const [pressedImage, setPressedImage] = useState<string | null>(null)
+  const notePressedImage = (target: EventTarget) => {
+    const id = target instanceof Element ? target.closest<HTMLElement>('[data-attachment-id]')?.dataset.attachmentId : undefined
+    setPressedImage(id ?? null)
+  }
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -496,6 +502,7 @@ export function MessageItem({
       onDelete={() => setConfirmDelete(true)}
       onHistory={() => setHistory('open')}
       contextAt={menuAt}
+      imageId={pressedImage}
       onContextClose={() => setMenuAt(null)}
     />
   )
@@ -520,6 +527,7 @@ export function MessageItem({
             onContextMenu: (e) => {
               if (deleted || nativeContextMenu(e)) return
               e.preventDefault()
+              notePressedImage(e.target)
               setMenuAt({ x: e.clientX, y: e.clientY })
             },
           }
@@ -594,7 +602,7 @@ export function MessageItem({
         sticker={!!m.sticker}
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
-        bodyProps={phone ? press : undefined}
+        bodyProps={phone ? { ...press, onTouchStartCapture: (e) => notePressedImage(e.target) } : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
         rowProps={rowProps}
         selected={selecting ? selected : undefined}
