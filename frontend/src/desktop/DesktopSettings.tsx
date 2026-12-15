@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SelectMenu } from '../ui/SelectMenu'
 import { Button } from '../ui/Button'
-import { BellIcon, MinimizeIcon, PowerIcon, ScissorsIcon, SendIcon, SettingsIcon } from '../ui/icons'
+import { BellIcon, MinimizeIcon, MonitorIcon, PowerIcon, ScissorsIcon, SendIcon, SettingsIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
-import { desktop, type SnipShortcutState } from './bridge'
+import { desktop, snipShortcutLabel, type SnipShortcutState } from './bridge'
 import { useDesktopDownload } from './download'
 import { DownloadButton } from './DownloadButton'
 
@@ -23,6 +23,16 @@ export function DesktopSettings() {
   const opensWindow = mac || desktop?.setStartInBackground !== undefined
   /** 说 Windows 的那几句，Mac 版换成 desktop.mac 下的 */
   const say = (key: string) => t(mac ? `desktop.mac.${key}` : `desktop.${key}`)
+  const keyLabel = (key: string) => snipShortcutLabel(key, mac)
+  // Mac 截图要的权限：从系统设置回来（窗口重新拿到焦点）时再看一次
+  const [permissions, setPermissions] = useState<{ screen: boolean; accessibility: boolean } | null>(null)
+  useEffect(() => {
+    if (!desktop?.getSnipPermissions) return
+    const load = () => void desktop?.getSnipPermissions?.().then(setPermissions).catch(() => undefined)
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [])
   // 点了「发一条测试通知」：说明换成「弹出来了吗？没弹出来是 Windows 挡住了」
   const [tested, setTested] = useState(false)
 
@@ -157,24 +167,65 @@ export function DesktopSettings() {
                 {snip.shortcut === 'off'
                   ? t('desktop.snipShortcutOffHint')
                   : snip.registered
-                    ? t('desktop.snipShortcutHint', { key: snip.shortcut })
-                    : t('desktop.snipShortcutTaken', { key: snip.shortcut })}
+                    ? t(mac && snip.shortcut === 'Alt+A' ? 'desktop.mac.snipShortcutHint' : 'desktop.snipShortcutHint', {
+                        key: keyLabel(snip.shortcut),
+                      })
+                    : t('desktop.snipShortcutTaken', { key: keyLabel(snip.shortcut) })}
               </span>
             </span>
             <SelectMenu
               value={snip.shortcut}
               label={t('desktop.snipShortcut')}
               options={[
-                ...snip.options.map((key) => ({ value: key, label: key })),
+                ...snip.options.map((key) => ({ value: key, label: keyLabel(key) })),
                 { value: 'off', label: t('desktop.snipShortcutOff') },
               ]}
               onChange={(value) => void changeSnip(value)}
             />
           </div>
         )}
+        {snip && permissions && (
+          <>
+            <PermissionRow
+              icon={<MonitorIcon />}
+              label={t('desktop.mac.screenPermission')}
+              hint={permissions.screen ? t('desktop.mac.screenPermissionOn') : t('desktop.mac.screenPermissionOff')}
+              granted={permissions.screen}
+              onOpen={() => desktop?.openSnipPermission?.('screen')}
+            />
+            <PermissionRow
+              icon={<ScissorsIcon />}
+              label={t('desktop.mac.accessPermission')}
+              hint={permissions.accessibility ? t('desktop.mac.accessPermissionOn') : t('desktop.mac.accessPermissionOff')}
+              granted={permissions.accessibility}
+              onOpen={() => desktop?.openSnipPermission?.('accessibility')}
+            />
+          </>
+        )}
       </div>
       <ErrorNotice error={error} />
     </>
+  )
+}
+
+/** Mac 截图要的一个权限：开了没有，没开时右边是「打开」（去系统设置） */
+function PermissionRow(props: { icon: ReactNode; label: string; hint: string; granted: boolean; onOpen: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="settings-row">
+      <span className="settings-row-icon">{props.icon}</span>
+      <span className="settings-row-text">
+        <span className="settings-row-label">{props.label}</span>
+        <span className="field-hint" role="status">
+          {props.hint}
+        </span>
+      </span>
+      {!props.granted && (
+        <Button variant="quiet" size="small" aria-label={props.label} onClick={props.onOpen}>
+          {t('desktop.windowsSettingsOpen')}
+        </Button>
+      )}
+    </div>
   )
 }
 

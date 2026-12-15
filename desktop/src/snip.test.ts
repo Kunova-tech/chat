@@ -7,6 +7,7 @@ import {
   parseSnipAction,
   parseWindowList,
   parseSnipShortcut,
+  shortcutLabel,
   snipFileName,
   snipLang,
   sourceForDisplay,
@@ -21,6 +22,20 @@ test('only known shortcuts are accepted, anything else falls back to Alt+A', () 
   assert.equal(parseSnipShortcut(42), 'Alt+A')
   assert.equal(toAccelerator('Ctrl+Shift+A'), 'CommandOrControl+Shift+A')
   assert.equal(toAccelerator('Alt+A'), 'Alt+A')
+})
+
+test('the Mac has its own shortcuts, Alt+A (⌥A) by default like Windows', () => {
+  assert.equal(parseSnipShortcut('Ctrl+Cmd+A', true), 'Ctrl+Cmd+A')
+  assert.equal(parseSnipShortcut('Ctrl+Cmd+A'), 'Alt+A')
+  assert.equal(parseSnipShortcut('Ctrl+Shift+A', true), 'Alt+A')
+  assert.equal(parseSnipShortcut(undefined, true), 'Alt+A')
+  assert.equal(toAccelerator('Alt+A', true), 'Alt+A')
+  assert.equal(toAccelerator('Ctrl+Cmd+A', true), 'Control+Command+A')
+  assert.equal(toAccelerator('Shift+Cmd+A', true), 'Shift+Command+A')
+  assert.equal(shortcutLabel('Alt+A', true), '⌥A')
+  assert.equal(shortcutLabel('Ctrl+Cmd+A', true), '⌃⌘A')
+  assert.equal(shortcutLabel('Shift+Cmd+A', true), '⇧⌘A')
+  assert.equal(shortcutLabel('Ctrl+Alt+A', false), 'Ctrl+Alt+A')
 })
 
 test('captures at the real pixel size of a scaled screen', () => {

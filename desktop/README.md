@@ -62,9 +62,15 @@ npm run dist:mac -- -c.extraMetadata.chatAppUrl=https://你的域名   # release
 - 有系统的应用菜单（编辑、显示、窗口）：⌘C、⌘V、⌘A、⌘Q 这些快捷键靠它。
 - 关掉窗口留在 Dock 和菜单栏里，点 Dock 图标再打开；⌘Q、Dock 菜单「退出」、菜单栏菜单「退出」才退出。
 - 用系统的标题栏：preload 在 Mac 上不给 `setTitleBarTheme`，网页画普通的顶栏。网页能从 `chatDesktop.platform`（`'mac'`）知道是 Mac。
-- 没有截图（Alt+A、剪刀的框选、提取文字、长截图都靠 `native/` 里 Windows 的小程序）：preload 不给 `startSnip`，
-  网页的剪刀走共享屏幕（Mac 用系统的选择器）。以后要做的话：框选窗口和标注（`assets/snip.*`）能直接用，
-  画面要「屏幕录制」权限，认窗口要换成 macOS 的 `CGWindowListCopyWindowInfo`，提取文字可以用 Vision。
+- 截图（ADR-0034）：快捷键默认 ⌥A（和 Windows 的 Alt+A 一样，⌥A 就打不出「å」了，可以换）。框选、标注的页面和 Windows 一样；
+  截屏、找窗口、框浏览器网页、提取文字由 `native/mac/snap.swift` 编的 `dist/chat-snap` 做（`npm run build` 在 Mac 上用 swiftc 编，
+  不是 Mac 或没装 Xcode 命令行工具时跳过；`CHAT_REQUIRE_SNAP=1` 时编不出来就失败）。它和 `windows.exe serve` 一样一直开着（`src/windowHelper.ts`），
+  多了 `shot 屏幕号 宽 高 文件 [不截的窗口号…]` 和 `request`；`chat-snap selftest` 不用权限，GitHub 上打包时跑。
+  - 「屏幕录制」权限必须有，没有时按快捷键弹说明；「辅助功能」可选，开了才能只框浏览器里的网页。网页设置里显示两个权限、有「打开」按钮。
+    没签名，每个新版本系统都当成新的 App，权限多半要重新给（在列表里删掉旧的 Chat 再加）。
+  - 框选窗口是不抢焦点的浮动面板（`type: 'panel'`），盖住菜单栏和程序坞、全屏的程序；从剪刀开始时不截 Chat 自己的窗口（不用变透明）。
+  - 不像 Windows 一直开着屏幕画面（会一直亮着录屏的图标），按键时现截；macOS 14 以前、小程序不在时用 desktopCapturer（慢）。
+  - 长截图只能自己滚（自动滚要辅助功能往别的程序发滚轮，第一版没做）。
 - 没有「开机时在后台运行」（Mac 登录项带不了参数），没有 `power.exe`、AppUserModelID、NSIS。
 - 不自动更新：每 4 小时读 `/desktop/mac/latest-mac.json`（`scripts/mac-manifest.cjs` 打包时写，`src/macUpdate.ts` 读），
   有新版弹通知、菜单栏菜单里多「下载新版本」，点了用浏览器下载 dmg。electron-updater 在 Mac 上要正式签名，装不上。

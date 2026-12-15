@@ -32,9 +32,10 @@ function drawBadge(count: number): string | null {
  * Mac 版（ADR-0033）没有这几样，干脆不给网页，网页看见没有就照旧外壳的样子做：
  * - 自己画的标题栏（Mac 用系统标题栏，左上角红黄绿按钮会盖住网页画的）：没有 setTitleBarTheme，网页画普通顶栏
  * - 开机时在后台运行（Mac 的登录项带不了参数）：没有 getStartInBackground，设置里不显示这一项
- * - 截图（框选、认窗口、提取文字靠 Windows 的小程序）：没有 startSnip，网页的剪刀走浏览器的共享屏幕
+ * 截图两边都有（Mac 是 ADR-0034）；Mac 另外有截图要的权限
  */
 const isWindows = process.platform === 'win32'
+const isMac = process.platform === 'darwin'
 
 const windowsOnly = {
   /** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）。默认关，开机打开窗口，像 Teams */
@@ -44,6 +45,9 @@ const windowsOnly = {
   titleBarClear: true,
   /** 网页的深浅色，外壳用它给右上角的系统按钮配色 */
   setTitleBarTheme: (theme: 'dark' | 'light') => ipcRenderer.send('titlebar:theme', theme === 'light' ? 'light' : 'dark'),
+}
+
+const snip = {
   /** 截图：网页里点剪刀时调，外壳直接盖全屏框选（不弹「选择要共享的内容」） */
   startSnip: () => ipcRenderer.send('snip:start'),
   /**
@@ -62,10 +66,20 @@ const windowsOnly = {
   setSnipShortcut: (shortcut: string): Promise<SnipShortcutState | null> => ipcRenderer.invoke('snip:shortcut:set', String(shortcut)),
 }
 
+const macOnly = {
+  /** 截图要的权限开了没有：屏幕录制（必须）、辅助功能（框浏览器里的网页） */
+  getSnipPermissions: (): Promise<{ screen: boolean; accessibility: boolean } | null> => ipcRenderer.invoke('snip:permissions:get'),
+  /** 打开系统设置里对应的那一页 */
+  openSnipPermission: (kind: 'screen' | 'accessibility') =>
+    ipcRenderer.send('snip:permissions:open', kind === 'accessibility' ? 'accessibility' : 'screen'),
+}
+
 contextBridge.exposeInMainWorld('chatDesktop', {
   /** 有 Mac 版以后的外壳才有：外壳跑在哪种电脑上。之前的外壳没有，都是 Windows */
   platform: process.platform === 'darwin' ? 'mac' : 'windows',
   ...(isWindows ? windowsOnly : {}),
+  ...(isWindows || isMac ? snip : {}),
+  ...(isMac ? macOnly : {}),
   setUnreadCount: (count: number) => {
     const n = Number.isInteger(count) && count > 0 ? count : 0
     ipcRenderer.send('unread:set', { count: n, badge: n > 0 ? drawBadge(n) : null })

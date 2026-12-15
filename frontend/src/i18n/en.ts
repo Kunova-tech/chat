@@ -1480,6 +1480,13 @@ export const en: Messages = {
     downloadShort: 'Download',
     mac: {
       notifyTitle: 'Mac notifications',
+      snipShortcutHint: 'Press {{key}} anywhere (even with Chat in the background), drag over an area, then Send to chat or Copy. With ⌥A taken you can’t type “å”; pick another shortcut if you need it.',
+      screenPermission: 'Screen Recording (for screenshots)',
+      screenPermissionOn: 'On. If screenshots stop working after an update, remove Chat here and add it again.',
+      screenPermissionOff: 'Off, so screenshots can’t work. Click Open, turn on Chat in the list, and let macOS reopen Chat.',
+      accessPermission: 'Accessibility (to select the web page in a browser)',
+      accessPermissionOn: 'On: hovering a browser selects just the web page.',
+      accessPermissionOff: 'Screenshots work without it, but only whole windows can be selected. To select just the web page like on Windows, click Open and turn on Chat.',
       autostart: 'Open at login',
       notifications: 'You get a notification when the window isn’t in front, your unread count shows on the Dock icon, and the Dock icon bounces when someone mentions you.',
       autostartWindowHint: 'Chat opens after you log in to your Mac. Closing the window keeps it in the Dock and menu bar, so you still get notifications. Chat needs to be in the Applications folder for this.',

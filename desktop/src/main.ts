@@ -17,6 +17,7 @@ import {
   screen,
   session,
   shell,
+  systemPreferences,
   Tray,
   type MenuItemConstructorOptions,
 } from 'electron'
@@ -40,8 +41,9 @@ import {
   parseSnipAction,
   parseWindowList,
   parseSnipShortcut,
-  SNIP_SHORTCUTS,
+  shortcutLabel,
   snipFileName,
+  snipShortcuts,
   snipLang,
   sourceForDisplay,
   toAccelerator,
@@ -79,10 +81,13 @@ const UPDATE_EVERY_MS = 4 * 60 * 60 * 1000
 /**
  * Mac 版（ADR-0033）：没有苹果开发者账号，App 只有 ad-hoc 签名。和 Windows 不一样的地方：菜单栏图标代替托盘、Dock 上的数字角标、
  * 系统的应用菜单（复制粘贴的快捷键靠它）、关掉窗口留在 Dock 里（点 Dock 图标再打开）、不能自动更新（只提示去下载）。
- * 截图（Alt+A）第一版只有 Windows 有：框选、认窗口、提取文字都靠 Windows 的小程序
+ * 截图（ADR-0034）：Windows 靠 native/ 里的 windows.exe、ocr.exe，Mac 靠 native/mac/snap.swift 编的 chat-snap
+ * （截屏、找窗口、浏览器网页那一块、提取文字），框选、标注的页面两边一样
  */
 const IS_MAC = process.platform === 'darwin'
-const SNIP_SUPPORTED = process.platform === 'win32'
+const SNIP_SUPPORTED = process.platform === 'win32' || IS_MAC
+/** 找窗口（截图快捷键开着时一直开着）的小程序：Windows 是 windows.exe，Mac 是 chat-snap（也管截屏、提取文字） */
+const SNAP_HELPER = IS_MAC ? 'chat-snap' : 'windows'
 /** CHAT_DESKTOP_DEBUG=1 时在终端打印外壳收到的事件（只有类型和数字，不打印消息内容，ADR-0011） */
 const debug = (...args: unknown[]) => {
   if (process.env.CHAT_DESKTOP_DEBUG === '1') console.log('[desktop]', ...args)
@@ -111,8 +116,8 @@ const text = {
   macUpdateTitle: () => (zh() ? 'Chat 有新版本' : 'A new version of Chat is available'),
   macUpdateBody: (version: string) =>
     zh()
-      ? `点这里下载 ${version}，打开后把 Chat 拖进「应用程序」替换旧的。`
-      : `Click to download ${version}, then drag Chat into Applications to replace the old one.`,
+      ? `点这里下载 ${version}，打开后把 Chat 拖进「应用程序」替换旧的。装好后截图可能要重新在「屏幕录制」里打开 Chat。`
+      : `Click to download ${version}, then drag Chat into Applications to replace the old one. Afterwards you may need to turn Chat on again under Screen Recording for screenshots.`,
   moveTitle: () => (zh() ? '把 Chat 移到「应用程序」文件夹？' : 'Move Chat to the Applications folder?'),
   moveBody: () =>
     zh()
@@ -131,6 +136,14 @@ const text = {
   copyLink: () => (zh() ? '复制链接' : 'Copy link'),
   snip: () => (zh() ? '截图' : 'Screenshot'),
   snipShortcutTaken: () => (zh() ? '截图快捷键被别的软件占用了' : 'Screenshot shortcut is taken'),
+  screenTitle: () => (zh() ? '截图要先打开「屏幕录制」权限' : 'Screenshots need Screen Recording permission'),
+  screenBody: () =>
+    zh()
+      ? '在「系统设置 → 隐私与安全性 → 屏幕录制」里打开 Chat，系统会让 Chat 退出并重新打开，之后再按截图快捷键。\n\n' +
+        '列表里已经有 Chat 却还是不行（装了新版本以后常会这样）：选中它点「−」删掉，再点「+」把「应用程序」里的 Chat 加进来。'
+      : 'Turn on Chat under System Settings → Privacy & Security → Screen Recording. macOS will quit and reopen Chat; then press the screenshot shortcut again.\n\n' +
+        'If Chat is already in the list but it still doesn’t work (common after installing a new version), select it and click “−”, then click “+” and add Chat from Applications again.',
+  openSettings: () => (zh() ? '打开系统设置' : 'Open System Settings'),
   snipShortcutTakenBody: (key: string) =>
     zh() ? `${key} 已经被别的程序用了。可以在 Chat 的「个人资料 → 通知」里换一个。` : `${key} is used by another app. Pick another one in Chat under Profile → Notifications.`,
   stillRunning: () => (zh() ? 'Chat 还在后台运行' : 'Chat is still running'),
@@ -433,7 +446,7 @@ function createTray() {
 function refreshTrayMenu() {
   const items: MenuItemConstructorOptions[] = [{ label: text.open(), click: showWindow }]
   if (SNIP_SUPPORTED) {
-    items.push({ label: snipShortcut === 'off' ? text.snip() : `${text.snip()}  (${snipShortcut})`, click: () => void startSnip() })
+    items.push({ label: snipShortcut === 'off' ? text.snip() : `${text.snip()}  (${shortcutLabel(snipShortcut, IS_MAC)})`, click: () => void startSnip() })
   }
   items.push(
     { type: 'separator' },
@@ -759,9 +772,9 @@ let windowHelper: WindowHelper | null = null
 
 /** 注册（或换）全局快捷键。被别的程序占了返回 false */
 function applySnipShortcut(next: SnipShortcut): boolean {
-  if (snipRegistered && snipShortcut !== 'off') globalShortcut.unregister(toAccelerator(snipShortcut))
+  if (snipRegistered && snipShortcut !== 'off') globalShortcut.unregister(toAccelerator(snipShortcut, IS_MAC))
   snipShortcut = next
-  snipRegistered = next === 'off' ? false : globalShortcut.register(toAccelerator(next), () => void startSnip())
+  snipRegistered = next === 'off' ? false : globalShortcut.register(toAccelerator(next, IS_MAC), () => void startSnip())
   // 截图快捷键关掉了：屏幕画面也不开（托盘、剪刀截图还能用，只是慢一点）
   if (next === 'off') {
     screenFeed?.stop()
@@ -770,7 +783,7 @@ function applySnipShortcut(next: SnipShortcut): boolean {
   } else {
     screenFeed ??= new ScreenFeed(ASSETS, debug)
     screenFeed.start()
-    windowHelper ??= new WindowHelper(helperExe('windows'), debug)
+    windowHelper ??= new WindowHelper(helperExe(SNAP_HELPER), debug)
     windowHelper.start()
     setTimeout(prepareOverlay, 1000)
   }
@@ -789,29 +802,109 @@ function registerSnip() {
   } catch {
     // 第一次运行：用默认的 Alt+A
   }
-  const shortcut = parseSnipShortcut(saved)
+  const shortcut = parseSnipShortcut(saved, IS_MAC)
   if (!applySnipShortcut(shortcut) && shortcut !== 'off' && Notification.isSupported()) {
-    new Notification({ title: text.snipShortcutTaken(), body: text.snipShortcutTakenBody(shortcut), icon: path.join(ASSETS, 'icon.png') }).show()
+    new Notification({ title: text.snipShortcutTaken(), body: text.snipShortcutTakenBody(shortcutLabel(shortcut, IS_MAC)), icon: path.join(ASSETS, 'icon.png') }).show()
   }
 
   ipcMain.handle('snip:shortcut:get', (event) =>
-    isFromApp(event.senderFrame?.url) ? { shortcut: snipShortcut, registered: snipRegistered, options: [...SNIP_SHORTCUTS] } : null,
+    isFromApp(event.senderFrame?.url) ? { shortcut: snipShortcut, registered: snipRegistered, options: [...snipShortcuts(IS_MAC)] } : null,
   )
   ipcMain.handle('snip:shortcut:set', (event, value: unknown) => {
     if (!isFromApp(event.senderFrame?.url)) return null
-    const next = parseSnipShortcut(value)
+    const next = parseSnipShortcut(value, IS_MAC)
     applySnipShortcut(next)
     try {
       fs.writeFileSync(snipFile(), next)
     } catch {
       // 写不了就只管这一次
     }
-    return { shortcut: snipShortcut, registered: snipRegistered, options: [...SNIP_SHORTCUTS] }
+    return { shortcut: snipShortcut, registered: snipRegistered, options: [...snipShortcuts(IS_MAC)] }
   })
   // 网页里点剪刀：不弹「选择要共享的内容」，直接走全屏框选
   ipcMain.on('snip:start', (event) => {
     if (isFromApp(event.senderFrame?.url)) void startSnip(true)
   })
+  // Mac：设置里显示截图要的两个权限开了没有（屏幕录制必须；辅助功能用来框浏览器里的网页），点「打开」去系统设置
+  ipcMain.handle('snip:permissions:get', (event) =>
+    isFromApp(event.senderFrame?.url) && IS_MAC
+      ? { screen: systemPreferences.getMediaAccessStatus('screen') === 'granted', accessibility: systemPreferences.isTrustedAccessibilityClient(false) }
+      : null,
+  )
+  ipcMain.on('snip:permissions:open', (event, kind: unknown) => {
+    if (!isFromApp(event.senderFrame?.url) || !IS_MAC) return
+    if (kind === 'accessibility') {
+      // 第一次会把 Chat 放进「辅助功能」的列表，系统弹自己的提示
+      systemPreferences.isTrustedAccessibilityClient(true)
+      openPrivacySettings('accessibility')
+    } else if (kind === 'screen') {
+      void windowHelper?.ask('request', 2000)
+      openPrivacySettings('screen')
+    }
+  })
+}
+
+/** Mac：打开「系统设置 → 隐私与安全性」里的「屏幕录制」或「辅助功能」 */
+function openPrivacySettings(kind: 'screen' | 'accessibility') {
+  const pane = kind === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility'
+  void shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`).catch(() => undefined)
+}
+
+/** Mac：截图还没有「屏幕录制」权限 */
+function screenAllowed(): boolean {
+  return !IS_MAC || systemPreferences.getMediaAccessStatus('screen') === 'granted'
+}
+
+let screenRequested = false
+
+/**
+ * Mac：没有「屏幕录制」权限时按了截图。第一次请系统把 Chat 放进列表（系统弹自己的提示，带「打开系统设置」）；
+ * 之后每次弹我们的说明：去哪里打开，装了新版本以后要删掉旧的再加（没签名的 App 每个版本系统都当成新的）
+ */
+async function askScreenPermission() {
+  if (!screenRequested && windowHelper?.running) {
+    screenRequested = true
+    const answer = await windowHelper.ask('request', 2000)
+    debug('snip: screen permission requested', answer?.trim())
+    return
+  }
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    message: text.screenTitle(),
+    detail: text.screenBody(),
+    buttons: [text.openSettings(), text.cancel()],
+    defaultId: 0,
+    cancelId: 1,
+  })
+  if (response === 0) openPrivacySettings('screen')
+}
+
+/**
+ * Mac：chat-snap 用 ScreenCaptureKit 截一整块屏（约 0.05–0.1 秒），按真实像素写成 BGRA 临时文件，读完就删。
+ * exclude：不要截进去的窗口（窗口号）。小程序不在、系统太旧（macOS 14 以前）、出错时是 null，外壳改用 desktopCapturer
+ */
+async function macShot(display: Electron.Display, pixels: Electron.Size, exclude: (string | null)[]): Promise<Shot | 'denied' | null> {
+  if (!IS_MAC || !windowHelper?.running) return null
+  const file = path.join(os.tmpdir(), `chat-snap-${process.pid}-${Date.now()}.bgra`)
+  if (/\s/.test(file)) return null
+  const ids = exclude.filter((id): id is string => id !== null)
+  const reply = (await windowHelper.ask(['shot', display.id, pixels.width, pixels.height, file, ...ids].join(' '), 3000))?.trim()
+  try {
+    if (reply === 'denied') return 'denied'
+    const m = /^ok (\d+) (\d+)$/.exec(reply ?? '')
+    if (!m) {
+      debug('snip: mac shot', reply ?? 'no answer')
+      return null
+    }
+    const width = Number(m[1])
+    const height = Number(m[2])
+    const data = await fs.promises.readFile(file)
+    return data.length === width * height * 4 ? { width, height, data, rgba: false } : null
+  } catch {
+    return null
+  } finally {
+    fs.rm(file, { force: true }, () => undefined)
+  }
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -848,7 +941,13 @@ async function startSnip(fromChat = false) {
   snipStarted = performance.now()
   // 点的是输入框旁的剪刀：要截的是别的东西，先让 Chat 窗口看不见（透明，不藏到托盘，任务栏不闪），截完马上恢复。
   // 按全局快捷键、托盘菜单截的，Chat 窗口照常截进去（和微信一样，常常就是要截聊天窗口本身）
-  const hideChat = fromChat && win !== null && win.isVisible() && !win.isMinimized()
+  const chatShown = fromChat && win !== null && win.isVisible() && !win.isMinimized()
+  // Mac 不用变透明：截屏时直接告诉系统不要截 Chat 的窗口
+  const hideChat = chatShown && !IS_MAC
+  if (!screenAllowed()) {
+    snipping = false
+    return void askScreenPermission()
+  }
   let overlay: SnipOverlay | null = null
   try {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
@@ -866,15 +965,23 @@ async function startSnip(fromChat = false) {
     }
     // 截屏的同时列出窗口的位置（约 0.05 秒），鼠标停在窗口上时框住整个窗口；
     // 再读一份带「窗口里占大部分的那一块」的（浏览器地址栏下面的网页，约 0.2 秒），停在网页上框网页（和微信一样）
-    const skip = [hideChat ? chatHandle() : null, handleOf(overlay.window)]
+    const skip = [chatShown ? windowKey(win) : null, windowKey(overlay.window)]
+    // Mac：先排上截屏（小程序一件件做，排在找窗口前面），找窗口在它后面
+    const macShotting = IS_MAC ? macShot(display, pixels, chatShown ? [windowKey(win)] : []) : null
     if (windowHelper?.running) {
-      const at = screen.dipToScreenPoint(screen.getCursorScreenPoint())
+      // Mac 的窗口位置和 Electron 一样用点；Windows 是屏幕真实像素
+      const at = IS_MAC ? screen.getCursorScreenPoint() : screen.dipToScreenPoint(screen.getCursorScreenPoint())
       const first = askWindows(display, skip, `under ${Math.round(at.x)} ${Math.round(at.y)}`)
       overlay.setWindows(first, first.then(() => askWindows(display, skip, 'parts')))
     } else overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
     // 先取一直开着的画面（约 30 毫秒），没有再现截（0.5–1 秒）
     // 关掉窗口后屏幕上真的没有它要一帧（约 16 毫秒）：要这以后截的画面
-    const shot = (await screenFeed?.grab(display, snipClosedAt + 20)) ?? (await captureScreen(display, index, pixels))
+    const fromMac = await macShotting
+    if (fromMac === 'denied') {
+      overlay.cancel()
+      return void askScreenPermission()
+    }
+    const shot = fromMac ?? (await screenFeed?.grab(display, snipClosedAt + 20)) ?? (await captureScreen(display, index, pixels))
     snipMark('image')
     if (hideChat) win?.setOpacity(1)
     if (!shot) {
@@ -908,7 +1015,7 @@ function deliverShot(buffer: Buffer, toChat: boolean) {
 
 /** dist 里截图用的小程序（windows.exe、ocr.exe）；打包后在 app.asar 外面才能运行 */
 function helperExe(name: string): string {
-  return path.join(__dirname, `${name}.exe`).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
+  return path.join(__dirname, IS_MAC ? name : `${name}.exe`).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
 }
 
 /** 窗口的句柄（和窗口列表小程序输出的一样，十进制） */
@@ -918,9 +1025,14 @@ function handleOf(window: BrowserWindow | null): string | null {
   return buffer.length >= 8 ? buffer.readBigUInt64LE(0).toString() : String(buffer.readUInt32LE(0))
 }
 
-/** Chat 主窗口的句柄 */
-function chatHandle(): string | null {
-  return handleOf(win)
+/**
+ * 截图时按它跳过窗口：Windows 是句柄（和 windows.exe 输出的一样），Mac 是窗口号（和 chat-snap 输出的一样，
+ * Electron 只在 getMediaSourceId「window:窗口号:0」里给）
+ */
+function windowKey(window: BrowserWindow | null): string | null {
+  if (!IS_MAC) return handleOf(window)
+  if (!window || window.isDestroyed()) return null
+  return /^window:(\d+):/.exec(window.getMediaSourceId())?.[1] ?? null
 }
 
 /**
@@ -937,16 +1049,17 @@ async function askWindows(display: Electron.Display, skip: (string | null)[], co
 function windowRects(stdout: string, display: Electron.Display, skip: (string | null)[]): Rect[] {
   const rects = parseWindowList(stdout)
     .filter((w) => !skip.includes(w.handle))
-    .map((w) => screen.screenToDipRect(null, w.rect))
+    .map((w) => (IS_MAC ? w.rect : screen.screenToDipRect(null, w.rect)))
   return windowsOnDisplay(rects, display.bounds)
 }
 
 function listWindows(display: Electron.Display, skip: (string | null)[], parts = false): Promise<Rect[]> {
-  const exe = helperExe('windows')
+  const exe = helperExe(SNAP_HELPER)
   return new Promise((resolve) => {
-    if (process.platform !== 'win32' || !fs.existsSync(exe)) return resolve([])
+    if (!SNIP_SUPPORTED || !fs.existsSync(exe)) return resolve([])
     // parts：连窗口里占大部分的那一块（小程序自己 0.9 秒到点就输出问到的）
-    execFile(exe, parts ? ['parts'] : [], { timeout: 1500, windowsHide: true }, (error, stdout) => {
+    const args = parts ? ['parts'] : IS_MAC ? ['list'] : []
+    execFile(exe, args, { timeout: 1500, windowsHide: true }, (error, stdout) => {
       if (error) {
         debug('snip: window list failed')
         return resolve([])
@@ -1092,7 +1205,9 @@ function openOcr(png: Buffer, lang: SnipLang) {
     } catch {
       return send({ state: 'failed' })
     }
-    execFile(helperExe('ocr'), [file], { timeout: 20_000, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+    // Mac：chat-snap ocr 文件（苹果自带的 Vision）；Windows：ocr.exe 文件
+    const [exe, args] = IS_MAC ? [helperExe('chat-snap'), ['ocr', file]] : [helperExe('ocr'), [file]]
+    execFile(exe, args, { timeout: 20_000, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
       fs.rm(file, { force: true }, () => undefined)
       if (error) {
         debug('ocr: failed', typeof error.code === 'number' ? error.code : 'error')
@@ -1219,8 +1334,15 @@ async function startScrollShot(display: Electron.Display, at: Rect, lang: SnipLa
     while (active && Date.now() - started < 10 * 60 * 1000) {
       const t = Date.now()
       try {
-        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: full })
-        const image = sourceForDisplay(sources, display, index)?.thumbnail
+        // Mac：用 chat-snap 截（不截长截图自己的框），比 desktopCapturer 快
+        const fromMac = IS_MAC ? await macShot(display, full, [windowKey(view)]) : null
+        const image =
+          fromMac && fromMac !== 'denied'
+            ? nativeImage.createFromBitmap(Buffer.from(fromMac.data.buffer, fromMac.data.byteOffset, fromMac.data.length), {
+                width: fromMac.width,
+                height: fromMac.height,
+              })
+            : sourceForDisplay(await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: full }), display, index)?.thumbnail
         if (image && !image.isEmpty() && active) {
           const part = image.crop(crop)
           const bitmap = part.toBitmap()
@@ -1338,7 +1460,7 @@ const overlayKey = (d: Electron.Display) => `${d.id} ${d.bounds.x} ${d.bounds.y}
  * 窗口比屏幕矮 1 像素：和屏幕一样大的不透明窗口会被 Windows 当成全屏程序（实测「免打扰」状态变成全屏、任务栏藏起来），
  * 显示、关掉时 Windows 切换显示方式，有的屏幕会闪一下。底下那 1 像素看不出来；页面照屏幕的高度画，图不会被压扁
  */
-const overlayBounds = (d: Electron.Display): Electron.Rectangle => ({ ...d.bounds, height: d.bounds.height - 1 })
+const overlayBounds = (d: Electron.Display): Electron.Rectangle => (IS_MAC ? d.bounds : { ...d.bounds, height: d.bounds.height - 1 })
 
 /**
  * 显示时 99% 不透明，不是 100%：Chrome、Edge、Electron 程序只有被「完全不透明」的窗口整个盖住才当自己被挡住、停下不画，
@@ -1401,6 +1523,8 @@ function createOverlayWindow(bounds: Electron.Rectangle): BrowserWindow {
     opacity: 0,
     // 无边框窗口默认带着缩放边（WS_THICKFRAME），Windows 11 显示时会播打开的动画；截图要一下子出来
     thickFrame: false,
+    // Mac：不抢焦点的浮动面板（NSPanel），显示时不把 Chat 叫到前台，关掉后键盘回到原来的程序；也能盖在全屏的程序上
+    ...(IS_MAC ? { type: 'panel' as const } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'snip-preload.js'),
       contextIsolation: true,
@@ -1411,6 +1535,8 @@ function createOverlayWindow(bounds: Electron.Rectangle): BrowserWindow {
   })
   overlay.removeMenu()
   overlay.setAlwaysOnTop(true, 'screen-saver')
+  // Mac：每个桌面（空间）、全屏的程序上都能盖；skipTransformProcessType 不然 Electron 会把 Dock 图标藏掉
+  if (IS_MAC) overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
   // 缩放比不同的几块屏之间，创建时给的位置可能被系统挪一下：显示前再按那块屏的范围摆一次
   overlay.setBounds(bounds)
   void overlay.loadFile(path.join(ASSETS, 'snip.html'))
@@ -1459,7 +1585,7 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
         fromChat,
         windows,
         // 这台电脑能不能提取文字（ocr.exe 编出来了才有）
-        ocr: fs.existsSync(helperExe('ocr')),
+        ocr: fs.existsSync(helperExe(IS_MAC ? 'chat-snap' : 'ocr')),
         width: pixels.width,
         height: pixels.height,
         // 屏幕多高（CSS 像素）：窗口比屏幕矮 1 像素，页面照屏幕的高度画

@@ -18,9 +18,14 @@ export interface DesktopNotice {
 export interface ChatDesktopBridge {
   /**
    * 有 Mac 版以后的外壳才有：外壳跑在哪种电脑上；之前的外壳没有，都是 Windows。Mac 版（ADR-0033）不给 setTitleBarTheme、
-   * getStartInBackground、startSnip 这几样，网页照旧外壳的样子做（普通顶栏、没有后台运行开关、剪刀走浏览器的共享屏幕）
+   * getStartInBackground，网页照旧外壳的样子做（普通顶栏、没有后台运行开关）。第一个 Mac 版连 startSnip 也没有（剪刀走共享屏幕），
+   * 之后的有（ADR-0034），快捷键写成 Mac 的符号（snipShortcutLabel）
    */
   platform?: 'windows' | 'mac'
+  /** Mac 版截图要的权限开了没有：屏幕录制（必须）、辅助功能（框浏览器里的网页）。Windows 和第一个 Mac 版没有 */
+  getSnipPermissions?(): Promise<{ screen: boolean; accessibility: boolean } | null>
+  /** Mac 版：打开系统设置里「屏幕录制」或「辅助功能」那一页 */
+  openSnipPermission?(kind: 'screen' | 'accessibility'): void
   /** 任务栏角标和托盘提示里的未读数 */
   setUnreadCount(count: number): void
   notify(notice: DesktopNotice): void
@@ -82,3 +87,19 @@ declare global {
 
 export const desktop: ChatDesktopBridge | undefined = typeof window !== 'undefined' ? window.chatDesktop : undefined
 export const isDesktopApp = desktop !== undefined
+
+/**
+ * 截图快捷键怎么写给人看：Windows 照外壳给的（Alt+A），Mac 用符号（⌥A、⌃⌘A），顺序照 Mac 的习惯 ⌃⌥⇧⌘。
+ * 和 desktop/src/snip.ts 的 shortcutLabel 一样
+ */
+export function snipShortcutLabel(shortcut: string, mac: boolean): string {
+  if (!mac || shortcut === 'off') return shortcut
+  const keys = shortcut.split('+')
+  const symbols: [string, string][] = [
+    ['Ctrl', '⌃'],
+    ['Alt', '⌥'],
+    ['Shift', '⇧'],
+    ['Cmd', '⌘'],
+  ]
+  return symbols.filter(([name]) => keys.includes(name)).map(([, symbol]) => symbol).join('') + keys[keys.length - 1]
+}

@@ -1474,6 +1474,13 @@ export const zh = {
     // Mac 版（ADR-0033）：桌面版设置里换掉说 Windows 的那几句，网页上的「下载 Mac 版」
     mac: {
       notifyTitle: 'Mac 通知',
+      snipShortcutHint: '在任何地方按 {{key}}（Chat 在后台也行）截图：拖出一块，选「发到聊天」或「复制」。按了 ⌥A 就打不出字母 å，要打的话换一个快捷键。',
+      screenPermission: '屏幕录制（截图要用）',
+      screenPermissionOn: '已打开。装了新版本以后截图不灵，到这里删掉 Chat 再加一次。',
+      screenPermissionOff: '没打开，截图用不了。点「打开」，在列表里打开 Chat，系统会让 Chat 重新打开。',
+      accessPermission: '辅助功能（截图时框住浏览器里的网页）',
+      accessPermissionOn: '已打开：鼠标停在浏览器上时能只框网页那一块。',
+      accessPermissionOff: '不开也能截图，只是只能框整个窗口。要像 Windows 版那样只框网页，点「打开」并打开 Chat。',
       autostart: '登录时自动打开',
       notifications: '窗口不在前台时弹出通知，未读数显示在 Dock 图标上，被 @ 时 Dock 图标会跳。',
       autostartWindowHint: '登录 Mac 后自动打开 Chat，关掉窗口也留在 Dock 和菜单栏里、照样收到通知。Chat 要放在「应用程序」文件夹里才能开。',

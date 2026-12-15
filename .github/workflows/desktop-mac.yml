@@ -25,18 +25,27 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: "24", cache: npm, cache-dependency-path: desktop/package-lock.json }
       - run: npm ci
+      # 截图的小程序（native/mac/snap.swift，ADR-0034）这里一定要编出来，编不出来就停下
       - run: npm test
+        env:
+          CHAT_REQUIRE_SNAP: "1"
       # 不签名的证书都不找：没有 CSC_LINK 时 electron-builder 按 package.json 的 mac.identity "-" 做 ad-hoc 签名
       - run: npm run dist:mac -- "-c.extraMetadata.chatAppUrl=${APP_URL}"
         env:
           APP_URL: ${{ inputs.app_url }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CHAT_REQUIRE_SNAP: "1"
       # 看一眼签名在不在、是不是两种芯片都有（不对的话打开时会说「已损坏」）
       - name: Check the app
         run: |
           app="release/mac-universal/Chat.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           lipo -archs "$app/Contents/MacOS/Chat"
+          snap="$app/Contents/Resources/app.asar.unpacked/dist/chat-snap"
+          lipo -archs "$snap"
+          codesign --verify --strict --verbose=2 "$snap"
+          # 不用任何权限的自检：把一行字画成图再认出来（提取文字），列一下窗口
+          "$snap" selftest
           cat release/latest-mac.json
       - uses: actions/upload-artifact@v4
         with:

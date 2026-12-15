@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 // 截图时盖满整块屏的框选窗口只能做三件事：收到截好的整屏画面、交回框好标好的图（发到聊天 / 完成 / 保存 / 钉在桌面）、取消。
 contextBridge.exposeInMainWorld('snip', {
+  // Mac 上工具条的提示写 ⌘Z、⌘S（Windows 是 Ctrl+Z、Ctrl+S）
+  mac: process.platform === 'darwin',
   // 先到：语言、窗口位置、画面多大；紧接着是画面
   onInit: (callback: (data: unknown) => void) => ipcRenderer.on('snip:init', (_event, data: unknown) => callback(data)),
   onImage: (callback: (data: unknown) => void) => {

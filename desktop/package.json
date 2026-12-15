@@ -7,7 +7,7 @@
   "main": "dist/main.js",
   "scripts": {
     "postinstall": "install-electron --no",
-    "build": "tsc -p . && node scripts/build-windows.cjs",
+    "build": "tsc -p . && node scripts/build-windows.cjs && node scripts/build-mac.cjs",
     "dev": "npm run build && electron .",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
     "dist": "npm ls --omit=dev --all --silent && npm run build && electron-builder --win --publish never",
@@ -30,7 +30,8 @@
     "asarUnpack": [
       "dist/windows.exe",
       "dist/ocr.exe",
-      "dist/power.exe"
+      "dist/power.exe",
+      "dist/chat-snap"
     ],
     "win": {
       "target": "nsis",

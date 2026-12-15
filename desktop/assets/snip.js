@@ -34,6 +34,10 @@ const LABELS = {
     sizes: ['Thin', 'Medium', 'Thick'], color: 'Color',
   },
 }
+// Mac 上快捷键是 ⌘Z、⌘S（按键本来就认 ⌘，这里只改提示）
+if (window.snip.mac) {
+  for (const labels of Object.values(LABELS)) for (const key of ['undo', 'save']) labels[key] = labels[key].replace('Ctrl+', '⌘')
+}
 const COLORS = ['#f2384a', '#ffc53d', '#30a46c', '#3e8ef7', '#ffffff', '#1c2024'] // 和网页的图片编辑器一样
 // 三档粗细（屏幕上看起来的 CSS 像素）：线宽、马赛克笔刷、字号
 const STROKE = [2, 4, 7]

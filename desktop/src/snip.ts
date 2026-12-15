@@ -2,20 +2,38 @@
 
 /** 截图快捷键能选的几种；off 是不要全局快捷键（还能点输入框旁的剪刀） */
 export const SNIP_SHORTCUTS = ['Alt+A', 'Ctrl+Alt+A', 'Ctrl+Shift+A', 'Alt+Shift+A'] as const
-export type SnipShortcut = (typeof SNIP_SHORTCUTS)[number] | 'off'
+/**
+ * Mac 上能选的（ADR-0034）：默认也是 Alt+A，就是 ⌥A，和 Windows 一样（用户定的）。⌥A 平时打出「å」，
+ * 注册成全局快捷键后在别的程序里也变成截图；要打「å」的人可以换成 ⌃⌘A（Mac 版微信的）这些
+ */
+export const MAC_SNIP_SHORTCUTS = ['Alt+A', 'Ctrl+Cmd+A', 'Ctrl+Alt+A', 'Shift+Cmd+A'] as const
+export type SnipShortcut = (typeof SNIP_SHORTCUTS)[number] | (typeof MAC_SNIP_SHORTCUTS)[number] | 'off'
 export const DEFAULT_SNIP_SHORTCUT: SnipShortcut = 'Alt+A' // 和微信一样
 
-/** 网页传来的、文件里读出来的设置：不认识的一律当默认值 */
-export function parseSnipShortcut(value: unknown): SnipShortcut {
+export function snipShortcuts(mac: boolean): readonly Exclude<SnipShortcut, 'off'>[] {
+  return mac ? MAC_SNIP_SHORTCUTS : SNIP_SHORTCUTS
+}
+
+/** 网页传来的、文件里读出来的设置：不认识的（包括另一种电脑上才有的）一律当默认值 */
+export function parseSnipShortcut(value: unknown, mac = false): SnipShortcut {
   if (typeof value !== 'string') return DEFAULT_SNIP_SHORTCUT
   const v = value.trim()
   if (v === 'off') return 'off'
-  return (SNIP_SHORTCUTS as readonly string[]).includes(v) ? (v as SnipShortcut) : DEFAULT_SNIP_SHORTCUT
+  return (snipShortcuts(mac) as readonly string[]).includes(v) ? (v as SnipShortcut) : DEFAULT_SNIP_SHORTCUT
 }
 
-/** Electron 的快捷键写法（Ctrl 在 Windows 上就是 Control） */
-export function toAccelerator(shortcut: Exclude<SnipShortcut, 'off'>): string {
+/** Electron 的快捷键写法：Windows 上 Ctrl 就是 Control；Mac 上 Ctrl 是 ⌃（Control），Cmd 是 ⌘，Alt 是 ⌥ */
+export function toAccelerator(shortcut: Exclude<SnipShortcut, 'off'>, mac = false): string {
+  if (mac) return shortcut.replace('Ctrl', 'Control').replace('Cmd', 'Command')
   return shortcut.replace('Ctrl', 'CommandOrControl')
+}
+
+/** 菜单、通知里怎么写这个快捷键：Windows 照原样（Alt+A），Mac 用符号（⌥A、⌃⌘A），顺序照 Mac 的习惯 ⌃⌥⇧⌘ */
+export function shortcutLabel(shortcut: string, mac: boolean): string {
+  if (!mac || shortcut === 'off') return shortcut
+  const keys = shortcut.split('+')
+  const symbols: [string, string][] = [['Ctrl', '⌃'], ['Alt', '⌥'], ['Shift', '⇧'], ['Cmd', '⌘']]
+  return symbols.filter(([name]) => keys.includes(name)).map(([, symbol]) => symbol).join('') + keys[keys.length - 1]
 }
 
 interface DisplayLike {

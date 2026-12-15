@@ -36,4 +36,5 @@
 | [0030](0030-android-native-gallery-and-call.md) | 安卓 App 0.5.0：相册面板和通话画面改成原生画（LiveKit 安卓 SDK、画中画），网页仍管选文件后的上传和通话的进出；旧外壳退回网页版 |
 | [0031](0031-iphone-app.md) | 提议：iPhone App 用同一个 Capacitor 外壳，Ad Hoc 内部分发（每年最多 100 台），推送直连苹果 APNs（来电用 VoIP 推送 + CallKit），分三期做 |
 | [0032](0032-sticker-favorites-and-company-packs.md) | 贴纸改成每人一个「收藏」（＋ 批量加、右键添加、面板里整理）加「公司贴纸」（贴纸编辑维护、草稿再发布），公司包可以只给选的人、部门、团队用 |
+| [0034](0034-mac-screenshot.md) | Mac 版截图：同一套框选页面，截屏（ScreenCaptureKit）、找窗口、框浏览器网页（辅助功能）、提取文字（Vision）换成 Swift 小程序 chat-snap；快捷键 ⌥A；没签名的 App 每个版本可能要重新给「屏幕录制」 |
 | [0033](0033-mac-desktop-without-apple-account.md) | Mac 桌面版不用苹果开发者账号：同一个 Electron 外壳打 universal dmg（ad-hoc 签名、不公证），在 GitHub 的 Mac 机器上打包，不自动更新只提示去下载；截图第一版只有 Windows |
