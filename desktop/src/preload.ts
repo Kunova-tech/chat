@@ -63,7 +63,7 @@ const windowsOnly = {
 }
 
 contextBridge.exposeInMainWorld('chatDesktop', {
-  /** 0.4.0 起：外壳跑在哪种电脑上。旧外壳没有，都是 Windows */
+  /** 有 Mac 版以后的外壳才有：外壳跑在哪种电脑上。之前的外壳没有，都是 Windows */
   platform: process.platform === 'darwin' ? 'mac' : 'windows',
   ...(isWindows ? windowsOnly : {}),
   setUnreadCount: (count: number) => {

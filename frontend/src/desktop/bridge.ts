@@ -17,7 +17,7 @@ export interface DesktopNotice {
 
 export interface ChatDesktopBridge {
   /**
-   * 0.4.0 起：外壳跑在哪种电脑上；旧外壳没有，都是 Windows。Mac 版（ADR-0033）不给 setTitleBarTheme、
+   * 有 Mac 版以后的外壳才有：外壳跑在哪种电脑上；之前的外壳没有，都是 Windows。Mac 版（ADR-0033）不给 setTitleBarTheme、
    * getStartInBackground、startSnip 这几样，网页照旧外壳的样子做（普通顶栏、没有后台运行开关、剪刀走浏览器的共享屏幕）
    */
   platform?: 'windows' | 'mac'
