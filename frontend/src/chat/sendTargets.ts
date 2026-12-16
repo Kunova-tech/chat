@@ -6,7 +6,7 @@ import { api } from '../api/client'
 import { conversationsKey } from '../api/conversations'
 import { useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
-import { byChannelOrder, byRecent, canCreateChannel } from './listRules'
+import { announcementBlocks, byChannelOrder, byRecent } from './listRules'
 import { conversationTitle, partnerInactive, usePeopleMap } from './names'
 
 export interface Target {
@@ -37,8 +37,8 @@ export function useSendTargets() {
     ...(teams.data ?? []).flatMap((team, i) =>
       [...(channelLists[i]?.data ?? [])]
         .sort(byChannelOrder)
-        // 公告模式：只有负责人能发
-        .filter((c) => c.postPolicy !== 'leaders' || canCreateChannel(team, me.role))
+        // 公告模式：只有负责人和频道主能发
+        .filter((c) => !announcementBlocks(c, team, me))
         .map((c) => ({ conversation: c, title: c.name ?? '', place: team.name })),
     ),
   ]

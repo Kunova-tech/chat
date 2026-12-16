@@ -61,6 +61,20 @@ export const canManageChannel = (c: Conversation, team: Team | undefined, me: { 
 }
 
 /**
+ * 公告模式（只有负责人能发）挡不挡我在这里发消息，和服务器一样：团队负责人和能管频道的人（频道主）能发。
+ * 只管频道本身那一页，话题和工作组不跟（老板在频道里发公告，大家在话题、工作组里各自发）
+ */
+export const announcementBlocks = (
+  c: Conversation,
+  team: Team | undefined,
+  me: { id: string; role: string } | undefined,
+) => {
+  if (c.type !== 'channel' || c.parentId || c.postPolicy !== 'leaders' || !me) return false
+  const leader = !!team && team.id === c.teamId && canCreateChannel(team, me.role)
+  return !leader && !canManageChannel(c, team, me)
+}
+
+/**
  * 能不能管这个话题（改名、换图标、关闭、删除）：开它的人，或者能管所属频道的人。和服务器一样。
  * 工作组只归频道主（能管所属频道的人）：开它的人把频道转让出去以后就是普通成员
  */

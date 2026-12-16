@@ -55,7 +55,7 @@ test('leader edits channel settings, member sees them, announcement mode hides t
   await expect(m.page.locator('.msg-system', { hasText: `${nameL} 把频道名改成了 IT 大群` })).toBeVisible()
   await expect(m.page.locator('.msg-system', { hasText: `${nameL} 修改了频道说明` })).toBeVisible()
   await expect(m.page.locator('.msg-system', { hasText: `${nameL} 打开了公告模式` })).toBeVisible()
-  await expect(m.page.getByText('只有负责人能在这里发消息')).toBeVisible()
+  await expect(m.page.getByText('只有负责人和频道主能在这里发消息')).toBeVisible()
   await expect(m.page.getByRole('combobox', { name: /^发消息到/ })).toHaveCount(0)
 
   // 负责人自己还有输入框

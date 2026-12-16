@@ -205,4 +205,25 @@ class ChannelWorkgroupsTests extends IntegrationTest {
         assertThat(memberIds(t.amy().get("/api/conversations/" + it).json()))
             .containsExactlyInAnyOrder(t.amyId(), t.benId());
     }
+
+    @Test
+    void announcementModeOnlyCoversTheChannelItselfAndTheOwnerCanPost() {
+        var t = team();
+        var channelId = report(t);
+        var marketing = workgroupId(t.boss(), channelId, "Marketing", List.of(t.amyId()));
+        var topic = t.boss().post("/api/conversations/" + channelId + "/topics", Map.of("name", "公告")).json().path("id").asString();
+        // 频道转给不是负责人的 Cara，再开公告模式
+        assertThat(t.boss().put("/api/conversations/" + channelId + "/owner", Map.of("userId", t.caraId())).status())
+            .isEqualTo(200);
+        assertThat(t.cara().patch("/api/conversations/" + channelId, Map.of("postPolicy", "leaders")).status())
+            .isEqualTo(200);
+
+        // 频道本身：负责人和频道主能发，别人不能
+        assertThat(send(t.cara(), channelId, "频道主发公告").status()).isEqualTo(201);
+        assertThat(send(t.boss(), channelId, "负责人也能发").status()).isEqualTo(201);
+        assertThat(send(t.amy(), channelId, "员工发不了").status()).isEqualTo(403);
+        // 话题和工作组里大家照样能发
+        assertThat(send(t.amy(), topic, "话题里能发").status()).isEqualTo(201);
+        assertThat(send(t.amy(), marketing, "市场部日报").status()).isEqualTo(201);
+    }
 }

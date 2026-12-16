@@ -264,14 +264,14 @@ describe('channel info, announcement mode and system lines', () => {
 
   it('announcementComposer: members see a notice instead of the input box', async () => {
     renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ postPolicy: 'leaders' }) }))
-    expect(await screen.findByText('只有负责人能在这里发消息')).toBeInTheDocument()
+    expect(await screen.findByText('只有负责人和频道主能在这里发消息')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText(INPUT)).not.toBeInTheDocument()
   })
 
   it('announcementComposer: leaders keep the input box', async () => {
     renderAt('/t/t1/c/c1', backend({ role: 'admin', conversation: channel({ postPolicy: 'leaders' }) }))
     expect(await screen.findByPlaceholderText(INPUT)).toBeInTheDocument()
-    expect(screen.queryByText('只有负责人能在这里发消息')).not.toBeInTheDocument()
+    expect(screen.queryByText('只有负责人和频道主能在这里发消息')).not.toBeInTheDocument()
   })
 
   it('announcementComposer: switching on by push hides the input box for members', async () => {
@@ -286,13 +286,13 @@ describe('channel info, announcement mode and system lines', () => {
         data: { name: '综合', topic: null, postPolicy: 'leaders' },
       })
     })
-    expect(await screen.findByText('只有负责人能在这里发消息')).toBeInTheDocument()
+    expect(await screen.findByText('只有负责人和频道主能在这里发消息')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText(INPUT)).not.toBeInTheDocument()
   })
 
   it('roleChange: becoming a leader while the page is open brings back the input box and editing', async () => {
     const { client } = renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ postPolicy: 'leaders' }) }))
-    expect(await screen.findByText('只有负责人能在这里发消息')).toBeInTheDocument()
+    expect(await screen.findByText('只有负责人和频道主能在这里发消息')).toBeInTheDocument()
 
     // team.updated 之后团队列表重新拉回来，角色变成负责人
     act(() => client.setQueryData(['teams'], [{ id: 't1', name: 'IT', role: 'admin', memberCount: 3 }]))
@@ -359,7 +359,7 @@ describe('channel info, announcement mode and system lines', () => {
   it('mobile: on a phone the title still opens channel info and members see the notice', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ postPolicy: 'leaders' }) }))
-    expect(await screen.findByText('只有负责人能在这里发消息')).toBeInTheDocument()
+    expect(await screen.findByText('只有负责人和频道主能在这里发消息')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText(INPUT)).not.toBeInTheDocument()
     const box = await openInfo()
     expect(within(box).getByRole('switch', { name: /只有负责人能发消息/ })).toBeDisabled()

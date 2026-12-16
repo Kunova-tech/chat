@@ -62,7 +62,9 @@ import { useReplyDraft } from './replyDraft'
 import { presenceLabel } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
-import { canCreateChannel, canManageChannel, canManageTopic, canOpenTopic, canOpenWorkgroup, topicsOf } from './listRules'
+import {
+  announcementBlocks, canManageChannel, canManageTopic, canOpenTopic, canOpenWorkgroup, topicsOf,
+} from './listRules'
 import { useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
@@ -125,19 +127,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         : c.type === 'group'
           ? navigate(`/chat/c/${c.id}/info`)
           : setInfo(true)
-  // 负责人（团队负责人和在团队里的公司管理员）能改频道信息；公告模式下也只有他们能发消息。
-  // 角色变了会推 team.updated，团队列表重新拉，这里跟着变
-  const leader = c.type === 'channel' && !!team && team.id === c.teamId && canCreateChannel(team, me.role)
   // 能管这个频道（改名字说明、删除，私密频道还能加人移人）：负责人，私密频道的建立人也行
   // 频道下面的话题：所属频道在同一份列表里（成员一样，频道在话题就在）
   const siblings = useConversationList(c.teamId).data
   const parent = c.parentId ? siblings?.find((x) => x.id === c.parentId) : undefined
   const isTopic = !!c.parentId
   const manage = isTopic ? canManageTopic(c, parent, team, me) : canManageChannel(c, team, me)
-  // 话题跟着频道的公告模式；关闭了的话题只有开它的人和能管频道的人能说话
+  // 公告模式只管频道本身（负责人和频道主能发，话题和工作组不跟）；关闭了的话题只有开它的人和能管频道的人能说话
   const closedForMe = isTopic && !!c.closed && !manage
-  const announcementOnly =
-    (c.type === 'channel' && (isTopic ? parent?.postPolicy : c.postPolicy) === 'leaders' && !leader) || closedForMe
+  const announcementOnly = announcementBlocks(c, team, me) || closedForMe
   const [editTopic, setEditTopic] = useState(false)
   // 从动态点开的（地址以 /activity 开头）：返回回到动态
   const fromActivity = useMatch('/activity/*') !== null

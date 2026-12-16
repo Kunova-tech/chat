@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import type { Conversation, Member } from '../api/types'
-import { canManageTopic, canOpenWorkgroup } from './listRules'
+import { announcementBlocks, canManageTopic, canOpenWorkgroup } from './listRules'
 import { TopicDialog } from './topics'
 
 const me = { id: 'boss', role: 'member' }
@@ -109,5 +109,22 @@ describe('工作组的权限', () => {
     expect(canManageTopic(workgroup, handedOver, team, { id: 'amy', role: 'member' })).toBe(true)
     // 话题照旧：开它的人一直能管
     expect(canManageTopic({ ...workgroup, workgroup: false }, handedOver, team, me)).toBe(true)
+  })
+})
+
+describe('公告模式', () => {
+  // 我在团队里不是负责人
+  const team = { id: 't1', name: 'Kunzz', role: 'member' } as Parameters<typeof announcementBlocks>[1]
+  const announcing = { ...channel, postPolicy: 'leaders' } as Conversation
+
+  it('频道主能在自己的频道里发，别的成员不能', () => {
+    expect(announcementBlocks(announcing, team, me)).toBe(false)
+    expect(announcementBlocks(announcing, team, { id: 'amy', role: 'member' })).toBe(true)
+  })
+
+  it('话题和工作组不跟频道的公告模式', () => {
+    const amy = { id: 'amy', role: 'member' }
+    expect(announcementBlocks({ ...announcing, id: 'topic', parentId: channel.id }, team, amy)).toBe(false)
+    expect(announcementBlocks({ ...announcing, id: 'wg', parentId: channel.id, workgroup: true }, team, amy)).toBe(false)
   })
 })

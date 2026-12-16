@@ -265,10 +265,11 @@ class ChannelTopicsTests extends IntegrationTest {
         assertThat(t.leader().patch("/api/conversations/" + channelId, Map.of("topicPolicy", "bad")).status())
             .isEqualTo(400);
 
-        // 频道公告模式：话题里也只有负责人能发
+        // 频道公告模式只管频道本身：频道里普通成员不能发，话题里照样能发
         assertThat(t.leader().patch("/api/conversations/" + channelId, Map.of("postPolicy", "leaders")).status())
             .isEqualTo(200);
-        assertThat(send(t.member(), topicId, "能发吗").status()).isEqualTo(403);
+        assertThat(send(t.member(), channelId, "频道里能发吗").status()).isEqualTo(403);
+        assertThat(send(t.member(), topicId, "能发吗").status()).isEqualTo(201);
         assertThat(send(t.leader(), topicId, "公告").status()).isEqualTo(201);
 
         // 删频道：话题一起没了

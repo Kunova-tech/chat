@@ -989,15 +989,16 @@ class ConversationService implements ChannelPosting {
     /** 公告模式（post_policy = leaders）的频道里只有负责人能发消息、发起会议；别的会话里成员都能。 */
     boolean canPost(ConversationRow conversation, UUID userId) {
         if (conversation.isTopic()) {
-            // 话题：所属频道是公告模式时一样只有负责人能发；关闭了的话题只有能管它的人能发
-            var parent = conversations.find(conversation.parentId(), userId).orElse(null);
-            if (parent == null || !canPost(parent, userId)) {
+            // 话题和工作组不跟频道的公告模式（公告模式只管频道本身那一页：老板在频道里发公告，
+            // 大家在话题、工作组里各自发，2026-12-16 用户定的）；关闭了的只有能管它的人能发
+            if (conversations.find(conversation.parentId(), userId).isEmpty()) {
                 return false;
             }
             return !conversation.closed() || canManageChannel(conversation, userId);
         }
+        // 公告模式：团队负责人和能管这个频道的人（选人频道的频道主）能发
         return !(conversation.isChannel() && "leaders".equals(conversation.postPolicy()))
-            || isLeader(conversation.teamId(), userId);
+            || isLeader(conversation.teamId(), userId) || canManageChannel(conversation, userId);
     }
 
     @Override
