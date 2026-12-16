@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import type { Message, Reaction } from '../api/types'
 import { Avatar } from '../ui/Avatar'
+import { CloseIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { Emoji } from './EmojiImg'
 import { displayName, type MemberMap } from './names'
@@ -24,24 +25,50 @@ interface Props {
   onReact: (emoji: string) => void
 }
 
-/** 消息下面的一排「表情 + 人数」小标签：我点过的高亮，移上去（手机长按）看是谁点的，点一下加 / 取消我的 */
+/**
+ * 消息下面的一排「表情 + 人数」小标签：我点过的高亮，点一下加 / 取消我的。
+ * 电脑上鼠标停上去弹出这个表情的名单卡；手机上长按任意一个，从底部升起整条消息的「回应」面板（像 Messenger）
+ */
 export function ReactionTags({ message, members, meId, busy, onReact }: Props) {
+  const { t } = useTranslation()
+  const phone = useMediaQuery(MOBILE)
+  const [sheet, setSheet] = useState(false)
+  const nameOf = (id: string) => (id === meId ? t('chat.youShort') : displayName(members, id, t))
   return (
     <div className="reactions">
       {message.reactions.map((r) => (
-        <ReactionTag key={r.emoji} reaction={r} members={members} meId={meId} busy={busy} onReact={onReact} />
+        <ReactionTag
+          key={r.emoji}
+          reaction={r}
+          members={members}
+          meId={meId}
+          busy={busy}
+          onReact={onReact}
+          onHold={() => setSheet(true)}
+        />
       ))}
+      {phone && (
+        <Sheet open={sheet} side="bottom" className="reactions-sheet" label={t('chat.reactionsTitle')} onClose={() => setSheet(false)}>
+          <ReactionsPanel reactions={message.reactions} members={members} nameOf={nameOf} onClose={() => setSheet(false)} />
+        </Sheet>
+      )}
     </div>
   )
 }
 
-function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 'message'> & { reaction: Reaction }) {
+function ReactionTag({
+  reaction: r,
+  members,
+  meId,
+  busy,
+  onReact,
+  onHold,
+}: Omit<Props, 'message'> & { reaction: Reaction; onHold: () => void }) {
   const { t } = useTranslation()
   const phone = useMediaQuery(MOBILE)
-  const [who, setWho] = useState(false)
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  const press = useLongPress(() => setWho(true), phone)
+  const press = useLongPress(onHold, phone)
   const pressed = r.userIds.includes(meId)
   const nameOf = (id: string) => (id === meId ? t('chat.youShort') : displayName(members, id, t))
   const names = r.userIds.map(nameOf)
@@ -101,24 +128,78 @@ function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 
           onClose={() => setAnchor(null)}
         />
       )}
-      {/* 手机：从底部升起的名单，样子和电脑上的名单卡一样；点背景、下拉把手旁边、返回键都能关 */}
-      {phone && (
-        <Sheet
-          open={who}
-          side="bottom"
-          className="reactors-sheet"
-          label={t('chat.reactorsTitle', { emoji: r.emoji })}
-          onClose={() => setWho(false)}
-        >
-          <ReactorsHead reaction={r} />
-          <ReactorList reaction={r} members={members} nameOf={nameOf} size={36} />
-        </Sheet>
-      )}
     </>
   )
 }
 
-/** 名单最上面一行：表情和人数 */
+/**
+ * 手机上的「回应」面板（像 Messenger）：标题和 ×，一行一个人（头像、名字、右边是他点的表情），
+ * 底下一排切换「全部」和每个表情（带人数）。每次打开都从「全部」开始（Sheet 关着时不渲染里面）
+ */
+function ReactionsPanel({
+  reactions,
+  members,
+  nameOf,
+  onClose,
+}: {
+  reactions: Reaction[]
+  members: MemberMap
+  nameOf: (id: string) => string
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const [tab, setTab] = useState<string | null>(null)
+  const shown = reactions.find((r) => r.emoji === tab)
+  // 「全部」：每人一行，按第一次出现的顺序；一个人点了几个表情就在右边并排
+  const rows: { id: string; emojis: string[] }[] = []
+  if (shown) {
+    for (const id of shown.userIds) rows.push({ id, emojis: [shown.emoji] })
+  } else {
+    for (const r of reactions) {
+      for (const id of r.userIds) {
+        const row = rows.find((x) => x.id === id)
+        if (row) row.emojis.push(r.emoji)
+        else rows.push({ id, emojis: [r.emoji] })
+      }
+    }
+  }
+  return (
+    <>
+      <div className="reactions-sheet-head">
+        <h2>{t('chat.reactionsTitle')}</h2>
+        <button type="button" className="icon-button reactions-sheet-close" aria-label={t('common.close')} onClick={onClose}>
+          <CloseIcon width={18} height={18} />
+        </button>
+      </div>
+      <ul className="reactions-sheet-list">
+        {rows.map(({ id, emojis }) => (
+          <li key={id}>
+            <Avatar name={displayName(members, id, t)} seed={id} size={44} src={members.get(id)?.avatarUrl ?? null} />
+            <span className="reactor-name">{nameOf(id)}</span>
+            <span className="reactions-sheet-emojis">
+              {emojis.map((e) => (
+                <Emoji key={e} emoji={e} />
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="reactions-sheet-tabs">
+        <button type="button" aria-pressed={!shown} onClick={() => setTab(null)}>
+          {t('chat.reactionsAll')}
+        </button>
+        {reactions.map((r) => (
+          <button key={r.emoji} type="button" aria-pressed={shown === r} aria-label={`${r.emoji} ${r.userIds.length}`} onClick={() => setTab(r.emoji)}>
+            <Emoji emoji={r.emoji} />
+            <span>{r.userIds.length}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** 名单卡最上面一行：表情和人数 */
 function ReactorsHead({ reaction: r }: { reaction: Reaction }) {
   return (
     <div className="reactors-head">
