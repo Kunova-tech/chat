@@ -9,9 +9,10 @@ import { formatDateTime } from '../lib/format'
 import { isEditableImage } from '../snip/shapes'
 import { Avatar } from '../ui/Avatar'
 import {
-  ArrowLeftIcon, ArrowUpRightIcon, CloseIcon, DownloadIcon, FolderIcon, MinusIcon, PencilIcon, PlayIcon, PlusIcon,
-  ReplyIcon, SendIcon, SmileIcon, TrashIcon,
+  ArrowLeftIcon, ArrowUpRightIcon, ClockIcon, CloseIcon, DownloadIcon, FolderIcon, MaximizeIcon, MinusIcon, MoreIcon, PencilIcon,
+  PlayIcon, PlusIcon, ReplyIcon, SendIcon, SmileIcon, SpeakerIcon, TrashIcon,
 } from '../ui/icons'
+import { Sheet } from '../ui/Sheet'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -21,7 +22,7 @@ import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { downloadForEdit, replyToMedia, sendEditedImage, useLiveMessage, type MediaSource } from './mediaSource'
 import { displayName } from './names'
 import { useRecentEmoji } from './recentEmoji'
-import { PauseGlyph } from './VideoPlayer'
+import { MutedGlyph, PipGlyph } from './VideoPlayer'
 import { ViewerVideoControls } from './viewerVideoControls'
 import { send, toggleReaction } from './sync'
 
@@ -209,7 +210,7 @@ export function MessageMediaBar({ attachment: a, info, source }: { attachment: A
 
 /**
  * 手机下面一块：回复框（直接回复这条，带引用）和点一下就回应的表情，
- * 一排缩略图，最下面 下载 / 转发、（视频）播放、存到网盘 / 删除（自己发的）
+ * 一排缩略图，最下面 下载 / 转发、存到网盘 / 删除（自己发的）。视频不用这个，用 MessageVideoBar 和 VideoRail
  */
 export function MessageMediaFooter({ attachment: a, info, source }: { attachment: Attachment; info: ViewerInfo; source?: MediaSource }) {
   const { t, i18n } = useTranslation()
@@ -222,8 +223,6 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
   const [deleting, setDeleting] = useState(false)
   const [note, setNote] = useNote()
   const label = downloadLabel(a, t, i18n.language)
-  // 正在看的是视频：中间那块多一个播放 / 暂停（像 WhatsApp）
-  const video = useContext(ViewerVideoControls)
 
   const pressed = (emoji: string) => !!meId && !!message?.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
   const react = (emoji: string) => {
@@ -245,6 +244,8 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
   return (
     <div className="viewer-foot">
       {note && <span className="viewer-toast" role="status">{note}</span>}
+      {/* 表情面板开着时，点面板外面任何地方都关掉（这一下不算点画面，不会暂停、换图） */}
+      {source && emojiOpen && <div className="viewer-emoji-scrim" aria-hidden="true" onClick={() => setEmojiOpen(false)} />}
       {source && emojiOpen && (
         <div className="viewer-emoji">
           <EmojiPanel isPressed={pressed} onPick={(emoji) => {
@@ -289,21 +290,13 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
         <a className="viewer-round is-big" href={fileUrl(a.id, true)} download={a.fileName} aria-label={label} title={label}>
           <DownloadIcon />
         </a>
-        {(source || video) && (
+        {source && (
           <span className="viewer-pill is-big">
-            {source && (
-              <button type="button" className="viewer-pill-button" aria-label={t('chat.forward')} title={t('chat.forward')}
-                onClick={() => setForwarding(true)}>
-                <ArrowUpRightIcon />
-              </button>
-            )}
-            {video && (
-              <button type="button" className="viewer-pill-button" aria-label={video.playing ? t('chat.videoPause') : t('chat.cameraPlay')}
-                title={video.playing ? t('chat.videoPause') : t('chat.cameraPlay')} onClick={video.toggle}>
-                {video.playing ? <PauseGlyph /> : <PlayIcon />}
-              </button>
-            )}
-            {source && people && <SaveToDriveButton className="viewer-pill-button" attachmentId={a.id} onNote={setNote} />}
+            <button type="button" className="viewer-pill-button" aria-label={t('chat.forward')} title={t('chat.forward')}
+              onClick={() => setForwarding(true)}>
+              <ArrowUpRightIcon />
+            </button>
+            {people && <SaveToDriveButton className="viewer-pill-button" attachmentId={a.id} onNote={setNote} />}
           </span>
         )}
         {canDelete ? (
@@ -318,6 +311,203 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
           setForwarding(false)
           setDeleting(false)
         }} />
+    </div>
+  )
+}
+
+/* ───────────────────────── 手机看视频：像 FB Reels / YouTube Shorts ───────────────────────── */
+
+/**
+ * 手机看视频的顶栏：左边返回，中间谁、什么时候发的、第几个，右边 ⋯。
+ * ⋯ 从底下升起一个列表：播放速度、静音、画中画、全屏、下载原视频、存到网盘、删除（自己发的）
+ */
+export function MessageVideoBar({ attachment: a, info, source }: { attachment: Attachment; info: ViewerInfo; source?: MediaSource }) {
+  const { t, i18n } = useTranslation()
+  const { who, count, when, people } = useWho(a, info, source)
+  const meId = people?.meId
+  const message = useLiveMessage(source)
+  const video = useContext(ViewerVideoControls)
+  // 菜单开着时是第几次打开（0 是关着）：每点一次 ⋯ 都换一个数，菜单一定重新画、和 Sheet 对上
+  const [menu, setMenu] = useState(0)
+  const [deleting, setDeleting] = useState(false)
+  const [note, setNote] = useNote()
+  const canDelete = !!message && !!meId && message.senderId === meId && message.deletedAt === null
+  const close = () => setMenu(0)
+  /** 点了就关菜单再做 */
+  const then = (act: () => void) => () => {
+    close()
+    act()
+  }
+  return (
+    <>
+      <button type="button" className="viewer-round" onClick={info.close} aria-label={t('common.back')} title={t('common.back')} autoFocus>
+        <ArrowLeftIcon />
+      </button>
+      <span className="viewer-who">
+        <span className="viewer-who-name name-clip">{who}</span>
+        <span className="viewer-who-meta">{when}<Count info={info} count={count} /></span>
+      </span>
+      <button type="button" className="viewer-round" aria-label={t('chat.videoMore')} title={t('chat.videoMore')} aria-haspopup="dialog"
+        aria-expanded={menu > 0} onClick={() => setMenu((n) => n + 1)}>
+        <MoreIcon />
+      </button>
+      {note && <span className="viewer-note" role="status">{note}</span>}
+      {createPortal(
+        <Sheet open={menu > 0} onClose={close} side="bottom" label={t('chat.videoMore')} className="video-menu">
+          {video && (
+            // 倍速点了不关：一下下点到想要的那一档
+            <button type="button" className="me-row" onClick={video.nextRate}>
+              <ClockIcon />
+              {t('chat.videoSpeedRow', { rate: video.rate })}
+            </button>
+          )}
+          {video && (
+            <button type="button" className="me-row" aria-pressed={video.muted} onClick={then(video.toggleMute)}>
+              {video.muted ? <SpeakerIcon /> : <MutedGlyph />}
+              {video.muted ? t('chat.videoUnmute') : t('chat.videoMute')}
+            </button>
+          )}
+          {video?.pip && (
+            <button type="button" className="me-row" onClick={then(video.pip)}>
+              <PipGlyph />
+              {t('chat.videoPip')}
+            </button>
+          )}
+          {video?.fullscreen && (
+            <button type="button" className="me-row" onClick={then(video.fullscreen)}>
+              <MaximizeIcon />
+              {t('chat.videoFullscreen')}
+            </button>
+          )}
+          <a className="me-row" href={fileUrl(a.id, true)} download={a.fileName} onClick={close}>
+            <DownloadIcon />
+            {downloadLabel(a, t, i18n.language)}
+          </a>
+          {source && people && (
+            <SaveToDriveButton className="me-row" attachmentId={a.id} onNote={setNote} onDone={close}>
+              {t('drive.saveToDrive')}
+            </SaveToDriveButton>
+          )}
+          {canDelete && (
+            <button type="button" className="me-row is-danger" onClick={then(() => setDeleting(true))}>
+              <TrashIcon />
+              {t('chat.delete')}
+            </button>
+          )}
+        </Sheet>,
+        dialogRoot(),
+      )}
+      <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={false} deleting={deleting}
+        onForwarded={() => undefined} onClose={() => setDeleting(false)} />
+    </>
+  )
+}
+
+/**
+ * 手机看视频右下角一列（像 FB Reels）：回应、回复、转发、静音，图标下面一行小字。
+ * 回应打开表情面板；回复在下面拉出一条回复框（发了就收起来）
+ */
+export function VideoRail({ attachment: a, info, source }: { attachment: Attachment; info: ViewerInfo; source?: MediaSource }) {
+  const { t } = useTranslation()
+  const people = useContext(ChatPeople)
+  const meId = people?.meId
+  const message = useLiveMessage(source)
+  const video = useContext(ViewerVideoControls)
+  const [replying, setReplying] = useState(false)
+  const [reply, setReply] = useState('')
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [forwarding, setForwarding] = useState(false)
+  const [note, setNote] = useNote()
+
+  const pressed = (emoji: string) => !!meId && !!message?.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
+  const mine = meId ? message?.reactions.find((r) => r.userIds.includes(meId))?.emoji : undefined
+  const react = (emoji: string) => {
+    if (!message || !meId) return
+    useRecentEmoji.getState().use(emoji)
+    void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
+  }
+  const sendReply = (e: FormEvent) => {
+    e.preventDefault()
+    const body = reply.trim()
+    if (!source || body === '') return
+    send(source.conversationId, { body, replyToId: source.messageId, mentionIds: [], mentionsAll: false })
+    window.dispatchEvent(new CustomEvent('chat:sent', { detail: source.conversationId }))
+    setReply('')
+    setReplying(false)
+    setNote(t('chat.viewerReplied'))
+  }
+
+  return (
+    <div className="viewer-reel">
+      {note && <span className="viewer-toast" role="status">{note}</span>}
+      {/* 表情面板开着时，点面板外面任何地方都关掉（这一下不算点画面，不会暂停、换图） */}
+      {source && emojiOpen && <div className="viewer-emoji-scrim" aria-hidden="true" onClick={() => setEmojiOpen(false)} />}
+      {source && emojiOpen && (
+        <div className="viewer-emoji">
+          <EmojiPanel isPressed={pressed} onPick={(emoji) => {
+            react(emoji)
+            setEmojiOpen(false)
+          }} />
+        </div>
+      )}
+      {source && replying ? (
+        <form className="viewer-reply" onSubmit={sendReply}>
+          <input
+            className="viewer-reply-input"
+            value={reply}
+            maxLength={4000}
+            enterKeyHint="send"
+            placeholder={t('chat.viewerReply')}
+            aria-label={t('chat.viewerReply')}
+            autoFocus
+            onChange={(e) => setReply(e.target.value)}
+          />
+          {reply.trim() !== '' ? (
+            <button type="submit" className="viewer-reply-send" aria-label={t('chat.send')} title={t('chat.send')}>
+              <SendIcon />
+            </button>
+          ) : (
+            <button type="button" className="viewer-react" aria-label={t('chat.videoReplyCancel')} title={t('chat.videoReplyCancel')}
+              onClick={() => setReplying(false)}>
+              <CloseIcon />
+            </button>
+          )}
+        </form>
+      ) : (
+        <div className="viewer-rail">
+          {message && meId && (
+            <button type="button" className="viewer-rail-button" aria-expanded={emojiOpen} aria-label={t('chat.react')}
+              onClick={() => setEmojiOpen((open) => !open)}>
+              <span className="viewer-rail-icon">{mine ? <Emoji emoji={mine} /> : <SmileIcon />}</span>
+              <span aria-hidden="true">{t('chat.videoReact')}</span>
+            </button>
+          )}
+          {source && (
+            <button type="button" className="viewer-rail-button" aria-label={t('chat.viewerReply')} onClick={() => {
+              setEmojiOpen(false)
+              setReplying(true)
+            }}>
+              <span className="viewer-rail-icon"><ReplyIcon /></span>
+              <span aria-hidden="true">{t('chat.videoReplyShort')}</span>
+            </button>
+          )}
+          {source && (
+            <button type="button" className="viewer-rail-button" aria-label={t('chat.forward')} onClick={() => setForwarding(true)}>
+              <span className="viewer-rail-icon"><ArrowUpRightIcon /></span>
+              <span aria-hidden="true">{t('chat.videoForwardShort')}</span>
+            </button>
+          )}
+          {video && (
+            <button type="button" className="viewer-rail-button" aria-pressed={video.muted}
+              aria-label={video.muted ? t('chat.videoUnmute') : t('chat.videoMute')} onClick={video.toggleMute}>
+              <span className="viewer-rail-icon">{video.muted ? <MutedGlyph /> : <SpeakerIcon />}</span>
+              <span aria-hidden="true">{video.muted ? t('chat.videoUnmute') : t('chat.videoMute')}</span>
+            </button>
+          )}
+        </div>
+      )}
+      <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={forwarding} deleting={false}
+        onForwarded={(count) => setNote(t('chat.forwarded', { count }))} onClose={() => setForwarding(false)} />
     </div>
   )
 }
@@ -486,17 +676,28 @@ export function DesktopMediaFooter({ info }: { info: ViewerInfo }) {
 }
 
 /** 存到「我的文件」（个人网盘）：存好、没存上都说一句 */
-function SaveToDriveButton({ attachmentId, onNote, className }: { attachmentId: string; onNote: (text: string) => void; className: string }) {
+/** 存到网盘：只有图标（children 没给），或者图标加一行字（视频 ⋯ 菜单里的一行，点了 onDone 关菜单） */
+function SaveToDriveButton({ attachmentId, onNote, className, children, onDone }: {
+  attachmentId: string
+  onNote: (text: string) => void
+  className: string
+  children?: ReactNode
+  onDone?: () => void
+}) {
   const { t } = useTranslation()
   const { saveAttachment } = useDriveActions()
   return (
-    <button type="button" className={className} aria-label={t('drive.saveToDrive')} title={t('drive.saveToDrive')}
-      disabled={saveAttachment.isPending}
-      onClick={() => saveAttachment.mutate({ attachmentId }, {
-        onSuccess: () => onNote(t('drive.savedToDrive')),
-        onError: () => onNote(t('chat.viewerSaveFailed')),
-      })}>
+    <button type="button" className={className} aria-label={children ? undefined : t('drive.saveToDrive')}
+      title={children ? undefined : t('drive.saveToDrive')} disabled={saveAttachment.isPending}
+      onClick={() => {
+        onDone?.()
+        saveAttachment.mutate({ attachmentId }, {
+          onSuccess: () => onNote(t('drive.savedToDrive')),
+          onError: () => onNote(t('chat.viewerSaveFailed')),
+        })
+      }}>
       <FolderIcon />
+      {children}
     </button>
   )
 }

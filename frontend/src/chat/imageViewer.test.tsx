@@ -311,32 +311,134 @@ describe('videos in the viewer', () => {
     expect(video.muted).toBe(false)
   })
 
-  it('on a phone it is like WhatsApp: the bar sits under the top, play is in the bottom row, a tap hides everything', async () => {
+  it('on a phone it is like FB Reels: thin bar at the bottom, a tap pauses or plays, a double tap fills or fits', async () => {
     stubViewport(true)
+    let clock = 10_000
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       renderAlbum()
       fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
-      await waitFor(() => expect(play).toHaveBeenCalled())
       const dialog = screen.getByRole('dialog')
       const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
       expect(dialog).toHaveClass('is-immersive')
-      expect(document.querySelector('.viewer-scrub')).toHaveClass('is-top')
-      // 中间没有大播放键，控制条上也没有：播放 / 暂停只在最下面一排
+      // 没有玻璃控制条、回复框、缩略图；最下面是细进度条，右边一列有静音；倍速在 ⋯ 里
+      expect(document.querySelector('.viewer-scrub')).toBeNull()
+      expect(document.querySelector('.viewer-reel-progress')).not.toBeNull()
+      expect(document.querySelector('.viewer-thumbs')).toBeNull()
+      expect(screen.queryByRole('textbox')).toBeNull()
       act(() => {
         fireEvent.play(video)
       })
-      const pauseButtons = screen.getAllByRole('button', { name: 'Pause' })
-      expect(pauseButtons).toHaveLength(1)
-      expect(pauseButtons[0].closest('.viewer-foot')).not.toBeNull()
-      // 点一下画面：顶栏、控制条、下面一块都藏起来；再点出来
-      act(() => drag([200, 300], [200, 300]))
-      expect(dialog).toHaveClass('is-bare')
-      act(() => drag([200, 300], [200, 300]))
-      expect(dialog).not.toHaveClass('is-bare')
+      expect(screen.getByRole('button', { name: 'Mute' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'More' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback speed 1×' }))
+      expect(video.playbackRate).toBe(1.5)
+      // 播着时控制条是藏着的：先点一下叫出来，再点一下画面：过一会儿（确定不是双击）才暂停
       Object.defineProperty(video, 'paused', { configurable: true, value: false })
-      fireEvent.click(pauseButtons[0])
-      expect(pause).toHaveBeenCalled()
+      act(() => drag([200, 300], [200, 300]))
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(pause).not.toHaveBeenCalled()
+      clock += 1000
+      act(() => drag([200, 300], [200, 300]))
+      expect(pause).not.toHaveBeenCalled()
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(pause).toHaveBeenCalledTimes(1)
+      // 双击：铺满 / 完整换一下，不暂停也不播放
+      clock += 1000
+      pause.mockClear()
+      play.mockClear()
+      expect(video).not.toHaveClass('is-fill')
+      act(() => drag([200, 300], [200, 300]))
+      clock += 100
+      act(() => drag([200, 300], [200, 300]))
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(video).toHaveClass('is-fill')
+      expect(pause).not.toHaveBeenCalled()
+      expect(play).not.toHaveBeenCalled()
+      clock += 1000
+      act(() => drag([200, 300], [200, 300]))
+      clock += 100
+      act(() => drag([200, 300], [200, 300]))
+      expect(video).not.toHaveClass('is-fill')
     } finally {
+      vi.useRealTimers()
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('on a phone the controls hide as soon as it plays; a tap brings them back without pausing', () => {
+    stubViewport(true)
+    let clock = 10_000
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      renderAlbum()
+      fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+      const dialog = screen.getByRole('dialog')
+      const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      act(() => {
+        fireEvent.play(video)
+      })
+      // 一开始播：顶栏、右边一列、细进度条马上都藏起来，只剩画面
+      expect(dialog).toHaveClass('is-bare')
+      expect(document.querySelector('.viewer-reel-progress')).toHaveClass('is-hidden')
+      // 藏着时点一下：只叫出来，不暂停
+      act(() => drag([200, 300], [200, 300]))
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(dialog).not.toHaveClass('is-bare')
+      expect(pause).not.toHaveBeenCalled()
+      // 出来时再点一下才暂停
+      clock += 1000
+      act(() => drag([200, 300], [200, 300]))
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(pause).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('on an upright phone a landscape video goes full screen as soon as it is opened; a portrait one does not', () => {
+    stubViewport(true)
+    const requestFullscreen = vi.fn(async () => undefined)
+    Object.defineProperty(HTMLVideoElement.prototype, 'requestFullscreen', { configurable: true, value: requestFullscreen })
+    const size = { w: window.innerWidth, h: window.innerHeight }
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 812 })
+    const open = (w: number, h: number) => {
+      const view = renderAlbum()
+      fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+      const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+      Object.defineProperty(video, 'videoWidth', { configurable: true, value: w })
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: h })
+      // 真开始播了（看图的窗口已经打开）才请求全屏
+      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      fireEvent.play(video)
+      view.unmount()
+    }
+    try {
+      open(720, 1280)
+      expect(requestFullscreen).not.toHaveBeenCalled()
+      open(1920, 1080)
+      expect(requestFullscreen).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: size.w })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: size.h })
+      Object.defineProperty(HTMLVideoElement.prototype, 'requestFullscreen', { configurable: true, value: undefined })
       vi.unstubAllGlobals()
     }
   })

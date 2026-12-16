@@ -2768,6 +2768,9 @@
   background: rgb(4 8 16 / var(--viewer-fade, 1));
   color: #f2f4f8;
   overflow: hidden;
+  /* clip：连浏览器自己也滚不动。overflow: hidden 的框焦点一换（比如打开、关掉 ⋯ 菜单）浏览器会把它往旁边滚，
+     画面歪到一边、露出下一个 */
+  overflow: clip;
 }
 
 /* iPhone 弹出键盘（data-keyboard，见 useVisualViewportHeight.ts）：Safari 不缩小页面，看大图跟着可见区域放、变矮，
@@ -3121,6 +3124,18 @@
   border: 1px solid var(--line-strong);
   background: var(--deep);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+}
+
+/* 表情面板后面一层透明的：点面板外面就关 */
+.viewer-emoji-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+}
+
+.viewer-emoji {
+  z-index: 1;
+  pointer-events: auto;
 }
 
 .viewer-emoji > .emoji-panel {
@@ -7195,6 +7210,11 @@ button.camera-glass:disabled {
   background: transparent;
 }
 
+/* 手机上画面比例和屏幕接近（竖拍竖着看、横拍横着看）：铺满整屏不留黑边，多出来的一点边裁掉（ViewerVideo 定，双击换回完整） */
+.viewer-video.is-fill {
+  object-fit: cover;
+}
+
 .viewer-play {
   position: absolute;
   top: 50%;
@@ -7320,17 +7340,7 @@ button.camera-glass:disabled {
   font-weight: 600;
 }
 
-/* 手机上看消息里的视频（像 WhatsApp）：控制条贴在顶栏下面，一整条玻璃，左边不再有播放键（在最下面一排） */
-.viewer-scrub.is-top {
-  top: calc(var(--viewer-top, 0px) + 2px);
-  bottom: auto;
-  left: 12px;
-  right: 12px;
-  gap: 8px;
-  padding: 4px 6px 4px 12px;
-}
-
-/* 手机上看消息里的图（is-immersive，像 WhatsApp）：舞台铺满整屏，顶栏和下面一块浮在上面。
+/* 手机上看消息里的图（is-immersive）：舞台铺满整屏，顶栏和下面一块浮在上面。
    视频铺满（竖拍的从上到下，横拍的在正中）；图片照旧夹在中间（--viewer-top / --viewer-bottom 是 ImageViewer 量的高度） */
 .viewer.is-immersive .viewer-stage {
   position: absolute;
@@ -7365,17 +7375,207 @@ button.camera-glass:disabled {
   padding: 0;
 }
 
+/* 手机看视频（像 FB Reels / YouTube Shorts）：右下角一列按钮，图标下面一行小字；回复框、表情面板、提示也在这一块 */
+.viewer-reel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 10px;
+  pointer-events: none;
+}
+
+.viewer-reel > * {
+  pointer-events: auto;
+}
+
+.viewer-reel .viewer-toast {
+  position: static;
+  align-self: center;
+  translate: none;
+}
+
+.viewer-reel .viewer-emoji {
+  position: static;
+  align-self: stretch;
+}
+
+.viewer-reel .viewer-reply {
+  align-self: stretch;
+}
+
+.viewer-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.viewer-rail-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+  cursor: pointer;
+}
+
+.viewer-rail-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.32);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.viewer-rail-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.viewer-rail-icon .emoji {
+  width: 26px;
+  height: 26px;
+}
+
+.viewer-rail-button[aria-expanded='true'] .viewer-rail-icon {
+  background: rgb(255 255 255 / 0.28);
+}
+
+/* 最下面贴边一条细进度条（一直在），上面一行小字 0:25 / 0:34，横拍的右边一个全屏键；下面一层淡黑，字看得清 */
+.viewer-reel-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 28px 14px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.5));
+  color: #fff;
+}
+
+.viewer-reel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
+/* 横拍的竖着看：画面正下方正中一个「全屏」（像 YouTube）。画面按宽铺满、上下居中，高 = 宽 / 比例（--ar），
+   所以画面下边在 50% + 半个画面高 */
+.viewer-reel-full {
+  position: absolute;
+  top: calc(50% + 50vw / var(--ar, 1.78) + 14px);
+  left: 50%;
+  z-index: 2;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.viewer-reel-full svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 细细一条，手指按得到的高度留够（上下透明的边），按住时圆点出来 */
+.viewer-reel-progress input {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+
+.viewer-reel-progress input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff var(--played, 0%), rgb(255 255 255 / 0.3) var(--played, 0%));
+}
+
+.viewer-reel-progress input::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff var(--played, 0%), rgb(255 255 255 / 0.3) var(--played, 0%));
+}
+
+.viewer-reel-progress input::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #fff;
+  appearance: none;
+}
+
+.viewer-reel-progress input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* ⋯ 菜单里的删除：红字 */
+.video-menu .me-row.is-danger,
+.video-menu .me-row.is-danger svg {
+  color: var(--danger);
+}
+
 /* 视频播着 3 秒没碰、或点了一下画面：顶栏、控制条、下面一块都藏起来，只剩画面；再点一下出来 */
 .viewer.is-bare .viewer-bar,
-.viewer.is-bare .viewer-foot {
+.viewer.is-bare .viewer-foot,
+.viewer.is-bare .viewer-reel,
+.viewer-reel-progress.is-hidden {
   opacity: 0;
   pointer-events: none;
 }
 
+/* 手机看视频：藏、出来淡一下（像 YouTube），不是一下子没了 */
+.viewer.is-immersive .viewer-bar,
+.viewer.is-immersive .viewer-foot,
+.viewer.is-immersive .viewer-reel,
+.viewer-reel-progress {
+  transition: opacity 0.2s ease;
+}
+
 /* 手机横过来（矮）：缩略图和回复框收起来，给画面留地方 */
 @media (orientation: landscape) and (max-height: 500px) {
-  .viewer.is-immersive .viewer-thumbs,
-  .viewer.is-immersive .viewer-reply {
+  .viewer.is-immersive .viewer-foot .viewer-thumbs,
+  .viewer.is-immersive .viewer-foot .viewer-reply {
     display: none;
   }
 }
