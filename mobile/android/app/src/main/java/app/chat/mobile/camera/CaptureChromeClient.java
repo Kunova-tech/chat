@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -28,6 +29,7 @@ import app.chat.mobile.camera.live.CameraRules;
 import app.chat.mobile.camera.live.NativeCameraActivity;
 import app.chat.mobile.gallery.GallerySheet;
 import app.chat.mobile.lock.LockScreen;
+import app.chat.mobile.video.VideoFullscreen;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebChromeClient;
 import java.util.TimeZone;
@@ -105,6 +107,32 @@ public class CaptureChromeClient extends BridgeWebChromeClient {
     private ValueCallback<Uri[]> picking;
 
     /** 要在 Activity.onCreate 里建（registerForActivityResult 只能在 onStart 之前调） */
+    /** 网页里的视频全屏（它也是 WebView 的 WebChromeClient 管的，只能挂在这一个上面） */
+    private VideoFullscreen fullscreen;
+
+    public void setFullscreen(VideoFullscreen fullscreen) {
+        this.fullscreen = fullscreen;
+    }
+
+    /** Capacitor 自带的做法一请求就退回去：交给 VideoFullscreen 接住 */
+    @Override
+    public void onShowCustomView(View view, CustomViewCallback callback) {
+        if (fullscreen == null) {
+            super.onShowCustomView(view, callback);
+            return;
+        }
+        fullscreen.show(view, callback);
+    }
+
+    @Override
+    public void onHideCustomView() {
+        if (fullscreen == null) {
+            super.onHideCustomView();
+            return;
+        }
+        fullscreen.hide();
+    }
+
     public CaptureChromeClient(Bridge bridge) {
         super(bridge);
         this.bridge = bridge;

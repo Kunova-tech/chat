@@ -11,6 +11,7 @@ import app.chat.mobile.camera.CaptureChromeClient;
 import app.chat.mobile.lock.LockScreen;
 import app.chat.mobile.share.ShareInbox;
 import app.chat.mobile.update.UpdateCheck;
+import app.chat.mobile.video.VideoFullscreen;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.PluginHandle;
 
@@ -21,6 +22,9 @@ public class MainActivity extends BridgeActivity {
 
     /** 系统相机、照片选择器、选文件（网页的 &lt;input type=file&gt; 和原生相册面板都用） */
     CaptureChromeClient capture;
+
+    /** 看视频全屏（网页的 video.requestFullscreen） */
+    private VideoFullscreen videoFullscreen;
 
     /** 打开时、后台回来超过 4 小时时检查新版本 */
     private UpdateCheck updateCheck;
@@ -41,6 +45,8 @@ public class MainActivity extends BridgeActivity {
         // 网页里的拍照、录像用系统相机，原图原视频留在相册（Capacitor 自带的做法在新安卓上开不了相机）
         capture = new CaptureChromeClient(getBridge());
         getBridge().getWebView().setWebChromeClient(capture);
+        videoFullscreen = new VideoFullscreen(this, getBridge().getWebView());
+        capture.setFullscreen(videoFullscreen);
         // 返回键：要在锁屏、必须更新之前登记（后登记的先处理，它们盖着时由它们处理）
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -58,6 +64,8 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
         lockScreen.onStart();
         if (lockScreen.isLocked()) {
+            // 全屏的视频盖在整个窗口最上面，也会挡住锁屏：先退出
+            videoFullscreen.exit();
             // 相册面板是单独的窗口，会盖在锁屏上面：先收起来
             ChatShellPlugin plugin = shell();
             if (plugin != null) {
@@ -148,6 +156,10 @@ public class MainActivity extends BridgeActivity {
 
     /** 系统返回键：交给网页（关弹窗、回上一级），网页没在听时 WebView 后退，退不了放到后台 */
     private void onBack() {
+        // 看视频全屏时：先退出全屏（网页那边收到 fullscreenchange），不再往下传
+        if (videoFullscreen != null && videoFullscreen.exit()) {
+            return;
+        }
         ChatShellPlugin plugin = shell();
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
         boolean canGoBack = webView != null && webView.canGoBack();
@@ -161,6 +173,11 @@ public class MainActivity extends BridgeActivity {
                 moveTaskToBack(true);
                 break;
         }
+    }
+
+    /** 正在看视频全屏：外壳配主题色时窗口底色保持黑的 */
+    boolean isVideoFullscreen() {
+        return videoFullscreen != null && videoFullscreen.isShowing();
     }
 
     /** 网页点「检查更新」（主线程调） */

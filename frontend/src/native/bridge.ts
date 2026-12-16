@@ -48,6 +48,11 @@ export interface NativeInfo {
    * 没有这一项的旧外壳录视频只能靠那个按钮，还留着
    */
   sheetCamera?: boolean
+  /**
+   * 0.12.0 起看视频能全屏：外壳接住网页的全屏（WebView 的 onShowCustomView），藏起状态栏，横拍的转横屏，返回键退出。
+   * 旧外壳没有这一项：Capacitor 一请求就退回来，全屏键按了没反应，所以不显示
+   */
+  videoFullscreen?: boolean
 }
 
 /** 外壳那边的文件从哪来：相册面板里选的、分享进来的、外壳压好的视频（compressVideo） */
