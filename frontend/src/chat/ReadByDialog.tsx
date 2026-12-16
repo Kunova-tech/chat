@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Avatar } from '../ui/Avatar'
-import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { CloseIcon } from '../ui/icons'
 import { avatarOf, displayName, type MemberMap } from './names'
 import type { Receipt } from './readReceipts'
 
@@ -21,12 +21,12 @@ export function ReceiptLine({ receipt, members }: { receipt: Receipt; members: M
           {all ? t('chat.receipt.all') : t('chat.receipt.count', { read: receipt.readers.length, total: receipt.total })}
         </button>
       </p>
-      <ReadByDialog open={open} onClose={() => setOpen(false)} receipt={receipt} members={members} />
+      {open && <ReadByDialog open onClose={() => setOpen(false)} receipt={receipt} members={members} />}
     </>
   )
 }
 
-/** 谁读了、谁没读：两列，头像加名字 */
+/** 谁读了、谁没读：顶上一条进度，「已读 / 未读」分段切换，一次看一张名单（名字长也不会被挤断） */
 export function ReadByDialog({ open, onClose, receipt, members }: {
   open: boolean
   onClose: () => void
@@ -34,31 +34,54 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
   members: MemberMap
 }) {
   const { t } = useTranslation()
-  const column = (title: string, ids: string[]) => (
-    <section className="readby-col">
-      <h3 className="readby-title">
-        {title} <span className="readby-count">{ids.length}</span>
-      </h3>
-      <ul className="readby-list" aria-label={title}>
-        {ids.map((id) => (
-          <li key={id} className="readby-person">
-            <Avatar name={displayName(members, id, t)} seed={id} size={24} src={avatarOf(members, id)} />
-            <span className="name-clip">{displayName(members, id, t)}</span>          </li>
-        ))}
-      </ul>
-    </section>
-  )
+  // 还没人读时先看未读的；都读了只有一张名单，不用切换
+  const [tab, setTab] = useState<'read' | 'unread'>(receipt.readers.length > 0 ? 'read' : 'unread')
+  const all = receipt.unreaders.length === 0
+  const shown = all ? 'read' : tab
+  const ids = shown === 'read' ? receipt.readers : receipt.unreaders
+  const percent = receipt.total > 0 ? Math.round((receipt.readers.length / receipt.total) * 100) : 0
+  const tabName = (key: 'read' | 'unread') => t(key === 'read' ? 'chat.receipt.readList' : 'chat.receipt.unreadList')
+  // 名单区按长的那张定高：切换已读 / 未读时弹窗不跳
+  const rows = { '--readby-rows': Math.max(1, receipt.readers.length, receipt.unreaders.length) } as CSSProperties
   return (
     <Dialog
       open={open}
-      title={t('chat.receipt.title')}
+      title={all ? t('chat.receipt.all') : t('chat.receipt.count', { read: receipt.readers.length, total: receipt.total })}
       onClose={onClose}
-      actions={<Button onClick={onClose}>{t('common.close')}</Button>}
+      className="readby-dialog"
     >
-      <div className="readby">
-        {column(t('chat.receipt.readList'), receipt.readers)}
-        {column(t('chat.receipt.unreadList'), receipt.unreaders)}
+      <button type="button" className="icon-button icon-button-small readby-close" aria-label={t('common.close')} onClick={onClose}>
+        <CloseIcon width={16} height={16} />
+      </button>
+      <div className="readby-bar" aria-hidden="true">
+        <span style={{ width: `${percent}%` }} />
       </div>
+      {!all && (
+        <div className="segmented readby-tabs">
+          {(['read', 'unread'] as const).map((key) => (
+            <label key={key}>
+              <input type="radio" name="readby-tab" checked={tab === key} onChange={() => setTab(key)} />
+              <span>
+                {tabName(key)} <span className="readby-count">{key === 'read' ? receipt.readers.length : receipt.unreaders.length}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      {ids.length === 0 ? (
+        <p className="readby-empty" style={rows}>{t('chat.receipt.nobodyRead')}</p>
+      ) : (
+        <ul className="readby-list" style={rows} aria-label={tabName(shown)}>
+          {ids.map((id) => (
+            <li key={id} className="readby-person">
+              <Avatar name={displayName(members, id, t)} seed={id} size={32} src={avatarOf(members, id)} />
+              <span className="name-clip" title={displayName(members, id, t)}>
+                {displayName(members, id, t)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Dialog>
   )
 }

@@ -712,6 +712,7 @@ export const zh = {
       title: '谁读了',
       readList: '已读',
       unreadList: '未读',
+      nobodyRead: '还没有人读',
     },
     justYou: '只有你',
     nameSeparator: '、',

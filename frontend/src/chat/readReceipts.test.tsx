@@ -245,11 +245,17 @@ describe('read receipts in the message list', () => {
     fireEvent.click(button)
 
     const dialog = await screen.findByRole('dialog')
+    // 标题就是「已读 2/3」，先看已读的，切到未读看另一张
+    expect(within(dialog).getByRole('heading', { name: '已读 2/3' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('radio', { name: '已读 2' })).toBeChecked()
     const readCol = within(dialog).getByRole('list', { name: '已读' })
-    const unreadCol = within(dialog).getByRole('list', { name: '未读' })
     expect(within(readCol).getByText('王芳')).toBeInTheDocument()
     expect(within(readCol).getByText('李雷')).toBeInTheDocument()
+    expect(within(dialog).queryByText('韩梅梅')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('radio', { name: '未读 1' }))
+    const unreadCol = within(dialog).getByRole('list', { name: '未读' })
     expect(within(unreadCol).getByText('韩梅梅')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('list', { name: '已读' })).not.toBeInTheDocument()
 
     fireEvent.keyDown(dialog, { key: 'Escape' })
     dialog.dispatchEvent(new Event('close'))
@@ -270,6 +276,7 @@ describe('read receipts in the message list', () => {
     show('channel', [read('u2', 1), { userId: 'u3', lastReadSeq: 0, hidden: true }])
     fireEvent.click(await screen.findByRole('button', { name: '已读 1/2' }))
     const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('radio', { name: '未读 1' }))
     const unreadCol = within(dialog).getByRole('list', { name: '未读' })
     expect(within(unreadCol).getAllByRole('listitem')).toHaveLength(1)
     expect(within(dialog).queryByText('关了已读回执')).not.toBeInTheDocument()
