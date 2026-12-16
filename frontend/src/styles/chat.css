@@ -1514,10 +1514,14 @@
 .msg-tools-anchor {
   position: absolute;
   top: -28px;
+  /* 一直伸到气泡底下：长消息往下滚、气泡顶端出了屏幕时，工具栏（sticky）停在消息列表顶上跟着走，
+     不用滚回最上面才能点表情（像 Teams）；气泡底也出了屏幕它才跟着离开 */
+  bottom: 0;
   left: 0;
   right: 0;
   z-index: 4;
   display: flex;
+  align-items: flex-start;
   justify-content: safe flex-end;
   pointer-events: none;
 }
@@ -1529,6 +1533,8 @@
 }
 
 .msg-tools {
+  position: sticky;
+  top: 8px;
   direction: ltr;
   flex: none;
   display: flex;
@@ -3914,6 +3920,28 @@ button.composer-file-thumb:focus-visible {
 .convo-menu button:focus-visible {
   background: var(--violet-soft);
   outline: none;
+}
+
+/* 消息右键菜单最上面的一排常用表情（像 Teams），下面一条线和菜单项分开 */
+.convo-menu-emoji {
+  display: flex;
+  gap: 2px;
+  padding: 0 0 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.convo-menu .convo-menu-emoji button {
+  flex: 1;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 20px;
+}
+
+.convo-menu .convo-menu-emoji button[aria-pressed='true'] {
+  background: var(--violet-soft);
 }
 
 .convo-menu button.is-danger {

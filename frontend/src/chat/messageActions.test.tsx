@@ -132,6 +132,30 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(toggleReaction).toHaveBeenCalledWith(m, '👍', 'u1')
   })
 
+  it('right-click menu: quick emoji on top (like Teams), one click reacts and closes the menu', () => {
+    const m = message({ senderId: 'u2' })
+    const { container } = show(m)
+    fireEvent.contextMenu(container.querySelector('.msg-body')!, { clientX: 300, clientY: 400 })
+    const menu = screen.getByRole('menu', { name: '消息操作' })
+    const row = within(menu).getByRole('group', { name: '加表情' })
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label')))
+      .toEqual(['👍', '❤️', '😆', '😮', '😢', '😡', '加表情'])
+    fireEvent.click(within(row).getByRole('button', { name: '😆' }))
+    expect(toggleReaction).toHaveBeenCalledWith(m, '😆', 'u1')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('right-click menu: plus closes the menu and opens the full emoji panel', () => {
+    const m = message({ senderId: 'u2' })
+    const { container } = show(m)
+    fireEvent.contextMenu(container.querySelector('.msg-body')!, { clientX: 300, clientY: 400 })
+    const row = within(screen.getByRole('menu')).getByRole('group', { name: '加表情' })
+    fireEvent.click(within(row).getByRole('button', { name: '加表情' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    expect(toggleReaction).toHaveBeenCalledWith(m, '🎉', 'u1')
+  })
+
   it('plus: opens the full emoji panel and picking one reacts', () => {
     const m = message({ senderId: 'u2' })
     show(m)

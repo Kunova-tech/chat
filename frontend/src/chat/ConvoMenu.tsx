@@ -31,6 +31,8 @@ interface Props {
   /** 给菜单加个样式名（比如定宽） */
   className?: string
   items: ConvoMenuItem[]
+  /** 菜单最上面的一行（消息右键菜单的常用表情，像 Teams）；不在上下键的顺序里 */
+  header?: ReactNode
   /** restoreFocus：是不是要把焦点还给原来那一项（点到别处关掉时不用） */
   onClose: (restoreFocus: boolean) => void
 }
@@ -39,7 +41,7 @@ interface Props {
  * 会话列表项的右键菜单（role="menu"）。上下键移动（跳过灰的）、Home / End 到头尾、Esc 关掉并让焦点回到那一项。
  * 放在 body 下面，免得被列表的滚动区域裁掉，也不受拖动时的 transform 影响。
  */
-export function ConvoMenu({ x, y, alignRight = false, label, className, items, onClose }: Props) {
+export function ConvoMenu({ x, y, alignRight = false, label, className, items, header, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const [style, setStyle] = useState<CSSProperties>({ left: x, top: y, opacity: 0 })
@@ -114,6 +116,7 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, o
       style={style}
       onKeyDown={onKey}
     >
+      {header}
       {items.map((item, i) => (
         <Fragment key={item.key}>
           {item.section && (

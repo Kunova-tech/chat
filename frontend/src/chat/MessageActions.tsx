@@ -57,6 +57,8 @@ export function MessageActions(props: Props) {
   const { message: m, meId, phone, sheetAnchor, onSheetClose, contextAt } = props
   const { t, i18n } = useTranslation()
   const [picker, setPicker] = useState(false)
+  // 右键菜单里点「+」：菜单关掉，完整表情面板开在那个「+」的位置
+  const [pickerAt, setPickerAt] = useState<DOMRect | null>(null)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
   const [forwarding, setForwarding] = useState(false)
@@ -175,13 +177,55 @@ export function MessageActions(props: Props) {
           }}
         />
       )}
+      {/* 右键菜单最上面一排常用表情（像 Teams）：长消息不用滚回顶上找工具栏，在哪里右键就在哪里点表情 */}
       {contextAt && !menuAt && (
         <ConvoMenu
           x={contextAt.x}
           y={contextAt.y}
           label={t('chat.messageActions')}
           items={items}
+          header={
+            <div className="convo-menu-emoji" role="group" aria-label={t('chat.react')}>
+              {QUICK_EMOJI.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  aria-label={emoji}
+                  aria-pressed={mineReacted(emoji)}
+                  onClick={() => {
+                    props.onContextClose?.()
+                    onReact(emoji)
+                  }}
+                >
+                  <Emoji emoji={emoji} />
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label={t('chat.react')}
+                title={t('chat.react')}
+                onClick={(e) => {
+                  setPickerAt(e.currentTarget.getBoundingClientRect())
+                  props.onContextClose?.()
+                }}
+              >
+                <PlusIcon width={16} height={16} />
+              </button>
+            </div>
+          }
           onClose={() => props.onContextClose?.()}
+        />
+      )}
+      {pickerAt && (
+        <EmojiPicker
+          at={pickerAt}
+          mine={props.mine}
+          isPressed={mineReacted}
+          onPick={(emoji) => {
+            setPickerAt(null)
+            onReact(emoji)
+          }}
+          onClose={() => setPickerAt(null)}
         />
       )}
       {phone && sheetAnchor && (
@@ -516,8 +560,10 @@ const PICKER_H = 440
  * 「+」打开的完整表情面板。挂在 body 上、固定定位（消息列表会裁掉超出的部分）：
  * 优先在按钮下面，放不下就在上面；自己的消息靠右对齐。点外面、滚动消息列表、改窗口大小都会关掉。
  */
-function EmojiPicker({ anchor, mine, isPressed, onPick, onClose }: {
-  anchor: React.RefObject<HTMLButtonElement | null>
+function EmojiPicker({ anchor, at, mine, isPressed, onPick, onClose }: {
+  /** 工具栏的「+」；右键菜单打开的没有按钮（菜单已经关了），给 at：那个「+」当时的位置 */
+  anchor?: React.RefObject<HTMLButtonElement | null>
+  at?: DOMRect
   mine: boolean
   isPressed: (emoji: string) => boolean
   onPick: (emoji: string) => void
@@ -528,7 +574,7 @@ function EmojiPicker({ anchor, mine, isPressed, onPick, onClose }: {
 
   useLayoutEffect(() => {
     const panel = ref.current
-    const box = anchor.current?.getBoundingClientRect()
+    const box = at ?? anchor?.current?.getBoundingClientRect()
     if (!panel || !box) return
     const width = Math.min(PICKER_W, window.innerWidth - 16)
     const height = Math.min(PICKER_H, window.innerHeight - 16)
@@ -539,11 +585,11 @@ function EmojiPicker({ anchor, mine, isPressed, onPick, onClose }: {
     panel.style.left = `${left}px`
     panel.style.width = `${width}px`
     panel.style.height = `${height}px`
-  }, [anchor, mine])
+  }, [anchor, at, mine])
 
   useEffect(() => {
     const inside = (target: EventTarget | null) =>
-      target instanceof Node && (ref.current?.contains(target) || anchor.current?.contains(target))
+      target instanceof Node && (ref.current?.contains(target) || anchor?.current?.contains(target))
     const onDown = (e: PointerEvent) => {
       if (!inside(e.target)) onClose(false)
     }
