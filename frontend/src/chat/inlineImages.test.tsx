@@ -153,6 +153,32 @@ describe('images inside the composer (like Teams)', () => {
     }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
+
+  it('on a computer the send preview covers only the chat (under its title), like WhatsApp, not the whole window', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(meKey, me)
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <div className="convo">
+          <header className="convo-head">王芳</header>
+          <Composer conversation={conversation} members={members} placeholder="发消息给 王芳" autoFocus={false} />
+        </div>
+      </QueryClientProvider>,
+    )
+    const rect = (left: number, top: number, width: number, height: number) => () =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+    container.querySelector<HTMLElement>('.convo')!.getBoundingClientRect = rect(300, 0, 900, 800)
+    container.querySelector<HTMLElement>('.convo-head')!.getBoundingClientRect = rect(300, 0, 900, 60)
+    pasteOnly(boxes()[0], png('a.png'))
+    const preview = screen.getByRole('dialog')
+    expect(preview).toHaveClass('is-pane')
+    expect(preview.style.top).toBe('60px')
+    expect(preview.style.left).toBe('300px')
+    expect(preview.style.width).toBe('900px')
+    expect(preview.style.height).toBe('740px')
+    fireEvent.click(within(preview).getByRole('button', { name: '关闭' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })
 
 const image = (id: string): Attachment => ({

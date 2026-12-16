@@ -2902,6 +2902,67 @@
   width: 48px;
 }
 
+/* 发图预览左上角的关闭：圆底，一眼看得到 */
+.viewer-close {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.viewer-close svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* 电脑上的发图预览（像 WhatsApp 网页版）：只盖聊天区域（位置由 DraftPhotoViewer 量好写在 style 里），颜色跟着界面主题 */
+.viewer.is-pane {
+  right: auto;
+  bottom: auto;
+  background: var(--night);
+  color: var(--mist);
+}
+
+.viewer.is-pane .viewer-round,
+.viewer.is-pane .preview-tool,
+.viewer.is-pane .send-preview-emoji,
+.viewer.is-pane .send-preview-caption,
+.viewer.is-pane .viewer-nav {
+  color: var(--mist);
+}
+
+.viewer.is-pane .viewer-close,
+.viewer.is-pane .viewer-nav,
+.viewer.is-pane .send-preview-reply {
+  background: var(--tag);
+}
+
+.viewer.is-pane .viewer-round:hover,
+.viewer.is-pane .preview-tool:hover,
+.viewer.is-pane .send-preview-emoji:hover,
+.viewer.is-pane .viewer-nav:hover {
+  background: var(--sel);
+}
+
+.viewer.is-pane .send-preview-caption-box {
+  border: 1px solid var(--line-strong);
+  background: var(--deep);
+}
+
+.viewer.is-pane .send-preview-caption::placeholder {
+  color: var(--slate);
+}
+
+.viewer.is-pane .send-preview.is-desktop .send-preview-row {
+  border-top-color: var(--line);
+}
+
+.viewer.is-pane .send-preview-thumb {
+  background: var(--tag);
+  color: var(--mist);
+}
+
+.viewer.is-pane .send-preview-thumb.is-add {
+  border-color: var(--slate);
+}
+
 .viewer-who {
   display: flex;
   flex: 1;
