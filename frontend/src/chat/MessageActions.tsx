@@ -26,6 +26,8 @@ import { stickerError, stickerLabel } from './stickerText'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 import { startSelecting } from './messageSelection'
+import { useCopiedImage } from './copiedImage'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 
 interface Props {
   message: Message
@@ -269,6 +271,7 @@ export function MessageActions(props: Props) {
 function useActionItems(props: Props, setNote: (text: string) => void, openForward: () => void): ConvoMenuItem[] {
   const { t } = useTranslation()
   const client = useQueryClient()
+  const mobile = useMobileShell()
   const { message: m, mine, canReply, onEdit, onDelete } = props
   // 只读缓存里的置顶（横幅负责拉）：这条已经置顶就给「取消置顶」；满 3 条时点置顶只给提示
   const pins = usePinnedMessages(m.conversationId, false)
@@ -305,6 +308,8 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       label: t('chat.copyText'),
       icon: <CopyIcon />,
       onSelect: () => {
+        // 复制了字：剪贴板里已经不是刚才那张图，输入框上方不再给「粘贴图片」
+        useCopiedImage.getState().clear()
         void copyText(plainText(m.body, '\n')).then((ok) => setNote(ok ? t('chat.copied') : t('chat.copyFailed')))
       },
     })
@@ -319,6 +324,13 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       label: t('chat.copyImage'),
       icon: <CopyIcon />,
       onSelect: () => {
+        // 手机上输入框长按不给粘贴图片，靠输入框上方的「粘贴图片」：页面里记住了就算复制成功（局域网地址写不了剪贴板也行）
+        useCopiedImage.getState().remember(picture)
+        if (mobile) {
+          setNote(t('chat.copiedImage'))
+          if (canCopyImage()) void copyImageFrom(fileUrl(picture.id))
+          return
+        }
         if (!canCopyImage()) return setNote(t('chat.copyImageInsecure'))
         void copyImageFrom(fileUrl(picture.id)).then((ok) => setNote(ok ? t('chat.copiedImage') : t('chat.copyImageFailed')))
       },

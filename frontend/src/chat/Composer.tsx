@@ -12,8 +12,9 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
   AtIcon, BackspaceIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
+  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon,
 } from '../ui/icons'
+import { canReadImage, readImage } from '../snip/imageClipboard'
 import { Sheet } from '../ui/Sheet'
 import { isNativeApp, native } from '../native/bridge'
 import { nativeInfo, useNativeInfo } from '../native/nativeInfo'
@@ -48,6 +49,7 @@ import { isMac } from '../lib/mac'
 import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import { PasteCopiedImage } from './PasteCopiedImage'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useMessageStore } from './messageStore'
@@ -217,7 +219,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const queued = useAttachmentDrafts((s) => s.queued[c.id]) ?? NO_QUEUE
   // 刷新前还在等上传的消息放回输入框时说一声（不会自己发）
   const [queueNotice, setQueueNotice] = useState<'restored' | null>(null)
-  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
+  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | 'drag_failed' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 贴纸面板（加贴纸、整理都在面板里）
   const [stickers, setStickers] = useState<'closed' | 'panel'>('closed')
@@ -336,6 +338,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const canSnip = !mobile && (desktopSnip || snipSupport !== 'unsupported')
   const [shot, setShot] = useState<File | null>(null)
   const [snipNotice, setSnipNotice] = useState<'insecure' | 'failed' | 'copied' | 'downloaded' | null>(null)
+  // 「+」里的「粘贴图片」没读到：剪贴板里没有图片，或者浏览器不让读
+  const [clipNotice, setClipNotice] = useState<'none' | 'denied' | null>(null)
   const snipping = useRef(false)
   const takeScreenshot = async () => {
     if (desktopSnip) return desktop?.startSnip?.()
@@ -447,7 +451,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading
     || (recording && (!mobile || voiceLocked || hintAtPress)) || voiceSending
     || voice.problem !== null || failedVoice !== null || failedRound !== null || snipNotice !== null || editError !== null || queueNotice !== null
-    || tooManyFiles
+    || tooManyFiles || clipNotice !== null
 
   const update = (value: string, at?: number) => {
     setText(value)
@@ -494,6 +498,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const before = draftKeys()
     attach(list, pos)
     previewAdded(before, false)
+  }
+
+  /** 手机浏览器「+」里的「粘贴图片」：读剪贴板里的图片，像粘贴一样放进来 */
+  const pasteFromClipboard = () => {
+    setClipNotice(null)
+    void readImage().then((got) => {
+      if (typeof got === 'string') setClipNotice(got)
+      else attachAndPreview([got])
+    })
   }
 
   /** 整段话里第 i 段从哪个位置开始 */
@@ -672,7 +685,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 别的会话里拖进来的文件（ConversationPage 处理拖放）也提示超限
   useEffect(() => {
     const onNotice = (e: Event) => {
-      const detail = (e as CustomEvent<{ conversationId: string; problem: 'too_large' | 'too_many' | null }>).detail
+      const detail = (e as CustomEvent<{ conversationId: string; problem: 'too_large' | 'too_many' | 'drag_failed' | null }>).detail
       if (detail.conversationId !== c.id) return
       setFileNotice(detail.problem)
       setSavedInGallery(false)
@@ -1083,6 +1096,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           </button>
         </div>
       )}
+      {mobile && !editingMsg && !recording && (
+        <PasteCopiedImage onPaste={(file) => attachAndPreview([file])} />
+      )}
       {photoTiles.length > 0 && !editingMsg && (
         <ul className="composer-photos" aria-label={t('chat.photosCount', { count: photoTiles.length })}>
           {photoTiles.map((f) => (
@@ -1337,6 +1353,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   </span>
                   <span className="attach-tile-label">{t('chat.attachFiles')}</span>
                 </button>
+                {/* 手机浏览器：输入框长按不给粘贴图片，这里读剪贴板（浏览器先问一次让不让读）。App 里由输入框上方那条管 */}
+                {!native && canReadImage() && (
+                  <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, pasteFromClipboard)}>
+                    <span className="attach-tile-icon is-paste">
+                      <CopyIcon />
+                    </span>
+                    <span className="attach-tile-label">{t('chat.attachPaste')}</span>
+                  </button>
+                )}
               </div>
             </Sheet>
             <input
@@ -1684,6 +1709,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                 </button>
               )}
             </span>
+          ) : clipNotice ? (
+            <span className="composer-over voice-notice" role="status">
+              {t(clipNotice === 'none' ? 'chat.pasteNoImage' : 'chat.pasteDenied')}
+              <button type="button" className="link-button" onClick={() => setClipNotice(null)}>
+                {t('chat.voiceDismiss')}
+              </button>
+            </span>
           ) : queueNotice ? (
             <span className="composer-over voice-notice" role="alert">
               {t('chat.queuedRestored')}
@@ -1695,6 +1727,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className="composer-over" role="status">
               {fileNotice === 'too_large_gallery'
                 ? t('gallery.tooLarge', { max: formatSize(MAX_GALLERY_BYTES, i18n.language) })
+                : fileNotice === 'drag_failed'
+                ? t('chat.dragFailed')
                 : t(fileNotice === 'too_large' ? (savedInGallery ? 'chat.tooLargeSavedVideo' : 'chat.tooLarge') : 'chat.tooMany')}
             </span>
           ) : uploading ? (

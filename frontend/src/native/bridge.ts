@@ -148,6 +148,15 @@ export interface ChatNativeBridge {
   finishShare?(): Promise<void>
   /** 读分享进来的文件的一段（最多 512 KB），读到头 base64 是空串 */
   readSharedFile?(options: { id: string; offset: number; length: number }): Promise<{ base64: string }>
+  /**
+   * 0.13.0 起：剪贴板里有没有图片（只看说明不读内容，安卓 12 起不弹「已粘贴」）。stamp 是复制的时间，用来认「还是那一张」。
+   * 只在 App 在前台、有焦点时准
+   */
+  clipboardImage?(): Promise<{ image: boolean; stamp: number }>
+  /** 0.13.0 起：用户点了「粘贴图片」才调，读剪贴板里的第一张图复制到缓存，再用 readClipboardFile 按段读 */
+  takeClipboardImage?(): Promise<{ found: true; id: string; name: string; type: string; size: number } | { found: false; tooLarge?: boolean }>
+  /** 读 takeClipboardImage 复制好的图片的一段（最多 512 KB），读到头 base64 是空串 */
+  readClipboardFile?(options: { id: string; offset: number; length: number }): Promise<{ base64: string }>
   /** 打开 App 时验证身份的设置；available 为 false 表示手机没设锁屏 */
   getLockSettings?(): Promise<LockSettings & { available: boolean }>
   /** 从关到开时外壳先验证一次，没通过返回原来的设置 */

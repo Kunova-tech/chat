@@ -537,6 +537,10 @@ html[data-keyboard] .app-mobile .m-tabs {
   --tile: var(--tile-video);
 }
 
+.attach-tile-icon.is-paste {
+  --tile: var(--tile-paste);
+}
+
 .attach-tile-icon.is-files {
   --tile: var(--tile-files);
 }
@@ -3485,4 +3489,57 @@ html[data-keyboard] .app-mobile .m-tabs {
   width: 44px;
   height: 44px;
   margin: -10px -2px 0 0;
+}
+
+/* 输入框上方的「粘贴刚复制的图片」（chat/PasteCopiedImage.tsx）：样子跟回复条一样 */
+.paste-image-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 10px;
+  background: var(--deep);
+}
+.paste-image-button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.paste-image-button:disabled {
+  opacity: 0.6;
+}
+.paste-image-button img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgb(0 0 0 / 0.06);
+}
+/* 别的 App 复制的图片（App 里）：还没读，没有缩略图，放一个图片图标 */
+.paste-image-button .paste-image-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.06);
+}
+.paste-image-button span:not(.paste-image-icon) {
+  overflow: hidden;
+  color: var(--violet);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

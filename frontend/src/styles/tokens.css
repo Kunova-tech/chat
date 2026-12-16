@@ -21,11 +21,12 @@
   --scroll-thumb: rgb(255 255 255 / 0.14);
   --scroll-thumb-hover: rgb(255 255 255 / 0.26);
   --on-accent: #ffffff;
-  /* 「+」菜单圆形图标的颜色（相册、拍照、录像、文件）：图标用这个色，底是它的淡色 */
+  /* 「+」菜单圆形图标的颜色（相册、拍照、录像、文件、粘贴图片）：图标用这个色，底是它的淡色 */
   --tile-photos: #a88ef6;
   --tile-camera: #7fa7ff;
   --tile-video: #f283a8;
   --tile-files: #5fd6ad;
+  --tile-paste: #f2b45c;
   --glow:
     radial-gradient(38% 34% at 43% 18%, rgb(20 18 68), transparent 76%),
     radial-gradient(52% 58% at 18% 78%, rgb(47 20 124), transparent 65%),
@@ -97,6 +98,7 @@
   --tile-camera: #2f6fe0;
   --tile-video: #cc3f6e;
   --tile-files: #15876a;
+  --tile-paste: #a8660f;
   --night: #f4f5fa;
   --deep: #ffffff;
   --deep-2: #eef0f7;
