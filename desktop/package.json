@@ -1,8 +1,8 @@
 {
   "name": "chat-desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Chat 桌面版（Windows、Mac）：Electron 外壳，加载线上网页版",
+  "description": "Chat",
   "author": "Chat",
   "main": "dist/main.js",
   "scripts": {
