@@ -465,6 +465,42 @@ describe('videos in the viewer', () => {
     }
   })
 
+  it('on an upright iPhone the Full screen button draws a landscape video turned; exit and back turn it upright again', () => {
+    stubViewport(true)
+    vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' })
+    const size = { w: window.innerWidth, h: window.innerHeight }
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+    try {
+      renderAlbum()
+      fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+      const dialog = screen.getByRole('dialog')
+      const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+      Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1920 })
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1080 })
+      fireEvent.loadedMetadata(video)
+      // 点开不转
+      expect(dialog).not.toHaveClass('is-turned')
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+      expect(dialog).toHaveClass('is-turned')
+      // 转过去只剩画面；按钮出来后（这里用暂停叫出来），进度条右边的「退出全屏」：转回竖着看
+      expect(dialog).toHaveClass('is-bare')
+      fireEvent.pause(video)
+      fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }))
+      expect(dialog).not.toHaveClass('is-turned')
+      // 再转过去；返回：先转回正常，看图还开着
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+      expect(dialog).toHaveClass('is-turned')
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+      expect(dialog).not.toHaveClass('is-turned')
+      expect(dialog).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: size.w })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: size.h })
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('outside a message list the video pages with the pictures of its own message', () => {
     render(<AttachmentList attachments={[a, clip]} />)
     fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))

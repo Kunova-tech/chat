@@ -4,7 +4,7 @@ import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { startAttachmentDrag } from './dragAttachment'
 import { useNativeInfo } from '../native/nativeInfo'
-import { MaximizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
+import { MaximizeIcon, MinimizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { shouldFill } from './videoFill'
 import { formatClock } from './voice'
@@ -145,6 +145,25 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   const [ratio, setRatio] = useState(0)
   const [box, setBox] = useState(0)
   const [fillPick, setFillPick] = useState<{ fill: boolean; upright: boolean } | null>(null)
+  // iPhone 的网页没法转屏幕、也没法自己全屏：竖着的 iPhone 上按「全屏」，把整个看图转 90° 画（看图的 is-turned），
+  // 用户把手机横过来看就是横屏全屏。点开视频时不转；手机真横过来了（屏幕变横）就不再转画；返回键、「退出全屏」转回来
+  const [turnable] = useState(() => immersive && isIPhone())
+  const [screenUpright, setScreenUpright] = useState(() => window.innerHeight > window.innerWidth)
+  const [unturned, setUnturned] = useState(true)
+  useEffect(() => {
+    if (!turnable) return
+    const measure = () => {
+      const up = window.innerHeight > window.innerWidth
+      setScreenUpright(up)
+      if (!up) setUnturned(true)
+    }
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [turnable])
+  const wide = (ratio || (a.width && a.height ? a.width / a.height : 0)) > 1
+  const turned = turnable && current && wide && screenUpright && !unturned
+  const unturn = useCallback(() => setUnturned(true), [])
+  const turn = useCallback(() => setUnturned(false), [])
   const upright = box > 0 && box < 1
   const fill = immersive && (fillPick?.upright === upright ? fillPick.fill : shouldFill(ratio, box))
   useEffect(() => {
@@ -236,11 +255,11 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   useEffect(() => {
     if (!current) return
     onState?.({
-      playing, shown, toggle, keep, rate, nextRate, muted, toggleMute,
+      playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, turned, unturn,
       fullscreen: canFullscreen ? fullscreen : undefined,
       pip: pip ? pipNow : undefined,
     })
-  }, [current, onState, playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, canFullscreen, fullscreen, pip, pipNow])
+  }, [current, onState, playing, shown, toggle, keep, turned, unturn, rate, nextRate, muted, toggleMute, canFullscreen, fullscreen, pip, pipNow])
   useEffect(() => () => onState?.(null), [onState])
   useEffect(() => {
     const v = ref.current
@@ -311,8 +330,13 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         </button>
       )}
       {/* 横拍的竖着看（没铺满，上下有黑边）：画面正下方一个「全屏」，点了转成横屏看（像 YouTube） */}
-      {current && immersive && shown && canFullscreen && ratio > 1 && !fill && upright && (
-        <button type="button" className="viewer-reel-full" style={{ '--ar': ratio } as CSSProperties} onClick={fullscreen}>
+      {current && immersive && shown && canFullscreen && ratio > 1 && !fill && (turnable ? screenUpright && !turned : upright) && (
+        <button type="button" className="viewer-reel-full" style={{ '--ar': ratio } as CSSProperties}
+          onClick={turnable ? () => {
+            // 转过去时只剩画面，点一下画面按钮再出来
+            turn()
+            setShown(false)
+          } : fullscreen}>
           <MaximizeIcon />
           {t('chat.videoFullscreen')}
         </button>
@@ -321,6 +345,13 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         <div className={`viewer-reel-progress${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
           <div className="viewer-reel-row">
             <span className="viewer-reel-time">{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+            {/* iPhone 上转着画的时候：右下角「退出全屏」，回到竖着看（像 YouTube 全屏时的那个键） */}
+            {turned && (
+              <button type="button" className="viewer-reel-exit" aria-label={t('chat.videoExitFullscreen')} title={t('chat.videoExitFullscreen')}
+                onClick={unturn}>
+                <MinimizeIcon />
+              </button>
+            )}
           </div>
           {position}
         </div>
@@ -398,6 +429,9 @@ function enterFullscreen(video: HTMLVideoElement, landscape?: boolean, lock = tr
     })
     .catch(native)
 }
+
+/** iPhone、iPod 的网页（iPad 横竖都够大，不转） */
+const isIPhone = () => typeof navigator !== 'undefined' && /iPhone|iPod/.test(navigator.userAgent)
 
 /** 一像素透明 GIF：没有封面的视频用，盖掉安卓 WebView 自带的灰色播放键 */
 const BLANK_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'

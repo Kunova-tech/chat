@@ -119,6 +119,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const immersive = mobile && !!sourceOf && !chrome
   const [videoCtl, setVideoCtl] = useState<VideoControls | null>(null)
   const bare = immersive && isVideo && !!videoCtl && !videoCtl.shown
+  const turned = isVideo && !!videoCtl?.turned
   const [edges, setEdges] = useState({ top: 0, bottom: 0 })
 
   const [offset, setOffset] = useState(0)
@@ -318,6 +319,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       moved.current = true
       if (g.mode === 'pending') {
         // 先动的方向定下这次是翻页还是关闭；只有一张时左右拖不动
+        // iPhone 上转着画的视频（is-turned）：手指方向和画面对不上，不翻页、不拖着关，只认点
+        if (turned) {
+          gesture.current = { mode: 'none' }
+          return
+        }
         g.mode = Math.abs(dx) >= Math.abs(dy) ? 'swipe' : 'dismiss'
       }
     }
@@ -412,7 +418,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   return (
     <dialog
       ref={ref}
-      className={`viewer${pane ? ' is-pane' : ''}${immersive ? ' is-immersive' : ''}${bare ? ' is-bare' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
+      className={`viewer${pane ? ' is-pane' : ''}${immersive ? ' is-immersive' : ''}${bare ? ' is-bare' : ''}${turned ? ' is-turned' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
       style={{
         '--viewer-fade': fade, '--viewer-top': `${edges.top}px`, '--viewer-bottom': `${edges.bottom}px`, ...(pane && paneStyle(pane)),
       } as CSSProperties}

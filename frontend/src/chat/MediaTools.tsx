@@ -340,7 +340,9 @@ export function MessageVideoBar({ attachment: a, info, source }: { attachment: A
   }
   return (
     <>
-      <button type="button" className="viewer-round" onClick={info.close} aria-label={t('common.back')} title={t('common.back')} autoFocus>
+      {/* iPhone 上转着画的横拍视频：返回先回到正常（竖着）的样子，再按才关 */}
+      <button type="button" className="viewer-round" onClick={video?.turned ? video.unturn : info.close} aria-label={t('common.back')}
+        title={t('common.back')} autoFocus>
         <ArrowLeftIcon />
       </button>
       <span className="viewer-who">
