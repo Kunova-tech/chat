@@ -1720,3 +1720,14 @@
 .employee-panel.is-inline > .employee-section:last-child {
   border-bottom: 0;
 }
+
+/* 团队页右边：管理团队页的内容（图标和名字、成员、空间、删除），放在卡片里不要页面的外边距 */
+.team-detail {
+  max-width: 760px;
+  padding: 28px 32px 32px;
+}
+
+.team-detail > .manage-card:first-of-type,
+.team-detail > .manage-head + * {
+  margin-top: 20px;
+}

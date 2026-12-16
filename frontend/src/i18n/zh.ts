@@ -1733,6 +1733,7 @@ export const zh = {
       create: '新建团队',
       search: '按团队名搜索',
       noMatch: '没有找到这个团队。',
+      listLabel: '团队名单',
       createTitle: '新建团队',
       createLead: '团队里放频道。建好以后在「成员」里加人、指定负责人。自动建一个默认频道。',
       createSubmit: '创建团队',

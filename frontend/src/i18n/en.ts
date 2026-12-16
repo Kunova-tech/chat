@@ -1739,6 +1739,7 @@ export const en: Messages = {
       create: 'New team',
       search: 'Search by team name',
       noMatch: 'No team matches.',
+      listLabel: 'Team list',
       createTitle: 'New team',
       createLead: 'Teams hold channels. Add people and pick leaders under “Members” afterwards. A default channel is created for you.',
       createSubmit: 'Create team',
