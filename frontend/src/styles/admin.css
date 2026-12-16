@@ -1403,25 +1403,8 @@
   overflow: hidden;
 }
 
-.admin-body:not(.is-split) {
-  overflow-y: auto;
-}
-
 .admin-body.is-split {
   padding: 0;
-}
-
-.admin-body-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.admin-body-head h2 {
-  flex: 1;
-  margin: 0;
-  font-size: var(--text-lg);
 }
 
 .admin-body .admin-table-scroll {
@@ -1781,4 +1764,19 @@
   color: var(--slate);
   font-size: var(--text-xs);
   font-weight: 400;
+}
+
+/* 贴纸页：名单里编辑、管理员的小标签；右边的开关一行 */
+.employee-tag.is-editor,
+.employee-tag.is-admin {
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.stickers-detail-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-weight: 600;
 }

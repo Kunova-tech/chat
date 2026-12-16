@@ -63,7 +63,7 @@ export function AdminPage() {
 
   const content =
     tab === 'stickers' ? (
-      <StickersTab />
+      <StickersTab split={!mobile} />
     ) : tab === 'storage' ? (
       <StorageTab split={!mobile} />
     ) : tab === 'teams' ? (
@@ -75,8 +75,7 @@ export function AdminPage() {
     )
 
   if (!mobile) {
-    // 员工、部门、团队、空间是名单加详情（「＋」在名单上面），贴纸上面一行标题
-    const split = tab === 'employees' || tab === 'departments' || tab === 'teams' || tab === 'storage'
+    // 每个分页都是名单加详情（「＋」在名单上面，各分页自己画）
     // 还没改临时密码的人（停用的不算）：左栏下面提醒一下，点了只看这些人
     const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
     return (
@@ -114,22 +113,11 @@ export function AdminPage() {
           )}
         </nav>
         <div
-          className={`admin-body is-${tab}${split ? ' is-split' : ''}`}
+          className={`admin-body is-${tab} is-split`}
           id="admin-panel"
           role="tabpanel"
           aria-labelledby={`admin-tab-${tab}`}
         >
-          {!split && (
-            <header className="admin-body-head">
-              <h2>{t(`admin.tab.${tab}`)}</h2>
-              {hasAdd && (
-                <Button className="admin-add" onClick={add}>
-                  <PlusIcon width={16} height={16} />
-                  {addLabel}
-                </Button>
-              )}
-            </header>
-          )}
           {content}
         </div>
       </div>

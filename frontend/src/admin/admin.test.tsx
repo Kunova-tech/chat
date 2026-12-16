@@ -36,6 +36,7 @@ interface Backend {
   me?: Me
   employees?: Employee[]
   departments?: DepartmentRow[]
+  stickerEditors?: string[]
 }
 
 const GB = 1024 ** 3
@@ -66,6 +67,8 @@ function backend(opts: Backend = {}) {
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/admin/employees') return { status: 200, body: opts.employees ?? [] }
     if (url === '/api/admin/departments' && method === 'GET') return { status: 200, body: opts.departments ?? [] }
+    if (url === '/api/stickers/editors') return { status: 200, body: { userIds: opts.stickerEditors ?? [] } }
+    if (url.startsWith('/api/stickers/editors/') && method !== 'GET') return { status: 204 }
     if (url === '/api/admin/drive-usage') return { status: 200, body: storageUsage }
     if (url.startsWith('/api/admin/drive-quotas/') && method === 'GET') return { status: 200, body: { used: 9 * GB, trash: 0, quota: 10 * GB } }
     if (url.startsWith('/api/admin/drive-team-quotas/') && method === 'GET') return { status: 200, body: { used: GB, trash: 0, quota: 20 * GB } }
@@ -893,6 +896,36 @@ describe('admin console', () => {
     // 搜不到就说没有
     fireEvent.change(within(list).getByRole('searchbox', { name: '按名字找' }), { target: { value: 'zzz' } })
     expect(within(list).getByText('没有要显示的')).toBeInTheDocument()
+  })
+
+  it('stickers on desktop: list plus details, switch on the right', async () => {
+    const { fetchMock } = renderAt(
+      '/admin?tab=stickers',
+      backend({
+        employees: [
+          employee({ id: 'u2', displayName: 'Amy Editor' }),
+          employee({ id: 'u3', displayName: 'Bob Plain', email: 'bob@example.com' }),
+          employee({ id: 'u4', displayName: 'Cat Boss', superadmin: true }),
+        ],
+        stickerEditors: ['u2'],
+      }),
+    )
+    const list = await screen.findByRole('region', { name: '贴纸编辑名单' })
+    // 编辑排前面，先选上；名单里编辑、管理员带小标签
+    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Amy Editor'))
+    expect(within(list).getByText('编辑', { selector: '.employee-tag' })).toBeInTheDocument()
+    expect(within(list).getByText('管理员', { selector: '.employee-tag' })).toBeInTheDocument()
+    // 管理员不用开关
+    fireEvent.click(within(list).getByText('Cat Boss'))
+    expect(await screen.findByText('管理员，本来就能管')).toBeInTheDocument()
+    // 选 Bob，在右边打开开关
+    fireEvent.click(within(list).getByText('Bob Plain'))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Bob Plain 是贴纸编辑' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('u3') && (init as RequestInit | undefined)?.method)).toBe(true))
+    // 筛「管理员」只剩 Cat
+    fireEvent.click(within(list).getByRole('button', { name: /^管理员/ }))
+    expect(within(list).queryByText('Amy Editor')).toBeNull()
+    expect(within(list).getByText('Cat Boss')).toBeInTheDocument()
   })
 
   it('sends non-admins away', async () => {
