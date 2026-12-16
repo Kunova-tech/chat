@@ -1,18 +1,162 @@
 /* 「外观」设置（lib/appearance.ts 写在 <html> 上的标记） */
 
-/* 字号：改整套文字变量，所有地方一起变 */
-html:root[data-font='xlarge'] {
-  --text-xs: 14px;
-  --text-sm: 16.5px;
-  --text-md: 19px;
-  --text-lg: 22px;
+/* 字号：lib/appearance.ts 直接改 <html> style 上的整套文字变量，所有地方一起变 */
+
+/* 字号拖动条：小 A —— 滑块（上面冒号码）—— 大 A。字母用固定像素，不跟着字号变 */
+.font-slider {
+  --thumb: 20px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  width: min(300px, 100%);
 }
 
-html:root[data-font='large'] {
-  --text-xs: 13px;
-  --text-sm: 15px;
-  --text-md: 17px;
-  --text-lg: 20px;
+.font-slider-a {
+  flex: none;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--slate);
+}
+
+.font-slider-a.is-small {
+  font-size: 12px;
+}
+
+.font-slider-a.is-big {
+  font-size: 21px;
+}
+
+.font-slider-track {
+  position: relative;
+  flex: 1;
+  height: 36px;
+}
+
+.font-slider-track input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* 轨道：已经拖过的一段是强调色 */
+.font-slider-track input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), var(--line-strong) 0);
+}
+
+.font-slider-track input::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), var(--line-strong) 0);
+}
+
+.font-slider-track input::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((4px - var(--thumb)) / 2);
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  appearance: none;
+  transition: transform 0.12s;
+}
+
+.font-slider-track input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.font-slider.is-dragging input::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.font-slider-track input:focus-visible {
+  outline: none;
+}
+
+.font-slider-track input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* 每一档一个小点，压在轨道上；标准那档大一点 */
+.font-slider-ticks {
+  position: absolute;
+  inset: 0 calc(var(--thumb) / 2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.font-slider-ticks span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgb(127 127 160 / 0.6);
+}
+
+.font-slider-ticks span.is-on {
+  background: rgb(255 255 255 / 0.7);
+}
+
+.font-slider-ticks span.is-default {
+  width: 8px;
+  height: 8px;
+}
+
+/* 号码：跟着滑块走，平时在滑块上面一个小数字，拖的时候放大成气泡 */
+.font-slider-bubble {
+  position: absolute;
+  bottom: calc(50% + var(--thumb) / 2 + 4px);
+  left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
+  z-index: 2;
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+  translate: -50% 0;
+  pointer-events: none;
+  transition:
+    scale 0.12s,
+    background-color 0.12s,
+    color 0.12s;
+  transform-origin: 50% 100%;
+}
+
+.font-slider.is-dragging .font-slider-bubble {
+  scale: 1.35;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+}
+
+@media (max-width: 560px) {
+  .settings-row:has(.font-slider) {
+    flex-wrap: wrap;
+  }
+
+  .font-slider {
+    width: 100%;
+  }
 }
 
 /* 紧凑列表：会话列表一行矮一点、头像小一点，一屏放得下更多 */

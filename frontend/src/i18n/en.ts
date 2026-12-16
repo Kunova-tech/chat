@@ -1803,7 +1803,7 @@ export const en: Messages = {
     title: 'Appearance',
     text: 'Text and lists',
     fontSize: 'Text size',
-    fonts: { normal: 'Standard', large: 'Large', xlarge: 'Extra large' },
+    fontDefault: 'standard',
     theme: 'Theme',
     themeNames: { dark: 'Night', light: 'Light', system: 'Match system' },
     display: 'Display',

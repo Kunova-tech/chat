@@ -1797,7 +1797,7 @@ export const zh = {
     title: '外观',
     text: '文字和列表',
     fontSize: '字号',
-    fonts: { normal: '标准', large: '大', xlarge: '特大' },
+    fontDefault: '标准',
     theme: '主题',
     themeNames: { dark: '夜间', light: '浅色', system: '跟随系统' },
     display: '显示',

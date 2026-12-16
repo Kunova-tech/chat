@@ -1,8 +1,9 @@
+import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useUpdateMe } from '../api/account'
 import type { Theme } from '../api/types'
 import { setLanguage, toLocale, type Lang } from '../i18n'
-import { setAppearance, useAppearance, type FontSize } from '../lib/appearance'
+import { FONT_DEFAULT, FONT_MAX, FONT_MIN, setAppearance, useAppearance } from '../lib/appearance'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from '../ui/icons'
@@ -16,7 +17,7 @@ const THEMES: { value: Theme; icon: typeof MoonIcon }[] = [
 
 /**
  * 设置 →「外观」（2026-12 改版草图）：上面三张主题卡片（夜间 / 浅色 / 跟随系统，带小预览），
- * 下面「显示」：语言、字号（标准 / 大 / 特大）、紧凑列表、毛玻璃、减少动画。
+ * 下面「显示」：语言、字号（拖动条，号码 13–21）、紧凑列表、毛玻璃、减少动画。
  * 主题和语言存在账号里（换设备也一样）；其他只影响这台设备
  */
 export function AppearanceSettings() {
@@ -87,14 +88,7 @@ export function AppearanceSettings() {
             {t('appearance.fontSize')}
             <span className="settings-row-hint">{t('appearance.fontHint')}</span>
           </span>
-          <div className="segmented settings-segmented" role="radiogroup" aria-labelledby="font-size-label">
-            {(['normal', 'large', 'xlarge'] as FontSize[]).map((value) => (
-              <label key={value}>
-                <input type="radio" name="font-size" checked={look.font === value} onChange={() => setAppearance({ font: value })} />
-                {t(`appearance.fonts.${value}`)}
-              </label>
-            ))}
-          </div>
+          <FontSlider value={look.font} />
         </div>
         <Switch
           checked={look.compact}
@@ -116,6 +110,52 @@ export function AppearanceSettings() {
         />
       </div>
       <ErrorNotice error={prefs.error} />
+    </div>
+  )
+}
+
+/**
+ * 字号拖动条：左小右大，滑块上面显示号码。拖的时候整个界面跟着变（就是预览），每动一档就存。
+ * 每一档一个小点，标准（15）那档的点大一点，方便拖回去
+ */
+function FontSlider({ value }: { value: number }) {
+  const { t } = useTranslation()
+  const [dragging, setDragging] = useState(false)
+  const steps = Array.from({ length: FONT_MAX - FONT_MIN + 1 }, (_, i) => FONT_MIN + i)
+  const at = (value - FONT_MIN) / (FONT_MAX - FONT_MIN)
+  const stop = () => setDragging(false)
+  return (
+    <div className={`font-slider${dragging ? ' is-dragging' : ''}`} style={{ '--at': at } as CSSProperties}>
+      <span className="font-slider-a is-small" aria-hidden="true">
+        A
+      </span>
+      <div className="font-slider-track">
+        <span className="font-slider-bubble" aria-hidden="true">
+          {value}
+        </span>
+        <span className="font-slider-ticks" aria-hidden="true">
+          {steps.map((n) => (
+            <span key={n} className={`${n <= value ? 'is-on' : ''}${n === FONT_DEFAULT ? ' is-default' : ''}`} />
+          ))}
+        </span>
+        <input
+          type="range"
+          min={FONT_MIN}
+          max={FONT_MAX}
+          step={1}
+          value={value}
+          aria-labelledby="font-size-label"
+          aria-valuetext={value === FONT_DEFAULT ? `${value}（${t('appearance.fontDefault')}）` : String(value)}
+          onChange={(e) => setAppearance({ font: Number(e.target.value) })}
+          onPointerDown={() => setDragging(true)}
+          onPointerUp={stop}
+          onPointerCancel={stop}
+          onBlur={stop}
+        />
+      </div>
+      <span className="font-slider-a is-big" aria-hidden="true">
+        A
+      </span>
     </div>
   )
 }
