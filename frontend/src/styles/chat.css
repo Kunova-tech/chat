@@ -2041,9 +2041,65 @@
 }
 
 .reactor-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
+}
+
+.reactor-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 鼠标停在表情标签上弹出的名单（像 Teams） */
+.reactors-card {
+  position: fixed;
+  z-index: 60;
+  width: 240px;
+  padding: 10px 6px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-pop);
+  color: var(--mist);
+  font-size: var(--text-sm);
+}
+
+.reactors-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--slate);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reactors-head .emoji {
+  width: 20px;
+  height: 20px;
+}
+
+.reactors-card .reactor-list {
+  max-height: min(320px, 50vh);
+  margin: 6px 0 0;
+}
+
+.reactors-card .reactor-list li {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+}
+
+.reactors-card .reactor-list li:hover {
+  background: var(--violet-soft);
 }
 
 /* 表情回应 */
