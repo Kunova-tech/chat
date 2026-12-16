@@ -21,6 +21,8 @@ import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { downloadForEdit, replyToMedia, sendEditedImage, useLiveMessage, type MediaSource } from './mediaSource'
 import { displayName } from './names'
 import { useRecentEmoji } from './recentEmoji'
+import { PauseGlyph } from './VideoPlayer'
+import { ViewerVideoControls } from './viewerVideoControls'
 import { send, toggleReaction } from './sync'
 
 /** 弹窗挂在哪：应用的外框（手机上弹窗的样式跟着 .app-mobile 走），没有（测试里）就是 <body>。
@@ -207,7 +209,7 @@ export function MessageMediaBar({ attachment: a, info, source }: { attachment: A
 
 /**
  * 手机下面一块：回复框（直接回复这条，带引用）和点一下就回应的表情，
- * 一排缩略图，最下面 下载 / 转发、存到网盘 / 删除（自己发的）
+ * 一排缩略图，最下面 下载 / 转发、（视频）播放、存到网盘 / 删除（自己发的）
  */
 export function MessageMediaFooter({ attachment: a, info, source }: { attachment: Attachment; info: ViewerInfo; source?: MediaSource }) {
   const { t, i18n } = useTranslation()
@@ -220,6 +222,8 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
   const [deleting, setDeleting] = useState(false)
   const [note, setNote] = useNote()
   const label = downloadLabel(a, t, i18n.language)
+  // 正在看的是视频：中间那块多一个播放 / 暂停（像 WhatsApp）
+  const video = useContext(ViewerVideoControls)
 
   const pressed = (emoji: string) => !!meId && !!message?.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
   const react = (emoji: string) => {
@@ -285,13 +289,21 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
         <a className="viewer-round is-big" href={fileUrl(a.id, true)} download={a.fileName} aria-label={label} title={label}>
           <DownloadIcon />
         </a>
-        {source && (
+        {(source || video) && (
           <span className="viewer-pill is-big">
-            <button type="button" className="viewer-pill-button" aria-label={t('chat.forward')} title={t('chat.forward')}
-              onClick={() => setForwarding(true)}>
-              <ArrowUpRightIcon />
-            </button>
-            {people && <SaveToDriveButton className="viewer-pill-button" attachmentId={a.id} onNote={setNote} />}
+            {source && (
+              <button type="button" className="viewer-pill-button" aria-label={t('chat.forward')} title={t('chat.forward')}
+                onClick={() => setForwarding(true)}>
+                <ArrowUpRightIcon />
+              </button>
+            )}
+            {video && (
+              <button type="button" className="viewer-pill-button" aria-label={video.playing ? t('chat.videoPause') : t('chat.cameraPlay')}
+                title={video.playing ? t('chat.videoPause') : t('chat.cameraPlay')} onClick={video.toggle}>
+                {video.playing ? <PauseGlyph /> : <PlayIcon />}
+              </button>
+            )}
+            {source && people && <SaveToDriveButton className="viewer-pill-button" attachmentId={a.id} onNote={setNote} />}
           </span>
         )}
         {canDelete ? (

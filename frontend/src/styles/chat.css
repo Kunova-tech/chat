@@ -7304,6 +7304,82 @@ button.camera-glass:disabled {
   }
 }
 
+/* 已播时间、剩余时间（-1:57）：数字等宽，跳秒时进度条不抖 */
+.viewer-scrub-time {
+  flex: none;
+  min-width: 34px;
+  text-align: center;
+}
+
+/* 倍速：字不是图标，宽度跟着字走 */
+.viewer-scrub-toggle.is-rate {
+  width: auto;
+  min-width: 32px;
+  padding: 0 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* 手机上看消息里的视频（像 WhatsApp）：控制条贴在顶栏下面，一整条玻璃，左边不再有播放键（在最下面一排） */
+.viewer-scrub.is-top {
+  top: calc(var(--viewer-top, 0px) + 2px);
+  bottom: auto;
+  left: 12px;
+  right: 12px;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+}
+
+/* 手机上看消息里的图（is-immersive，像 WhatsApp）：舞台铺满整屏，顶栏和下面一块浮在上面。
+   视频铺满（竖拍的从上到下，横拍的在正中）；图片照旧夹在中间（--viewer-top / --viewer-bottom 是 ImageViewer 量的高度） */
+.viewer.is-immersive .viewer-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.viewer.is-immersive .viewer-bar,
+.viewer.is-immersive .viewer-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  transition: opacity 0.25s ease;
+}
+
+.viewer.is-immersive .viewer-bar {
+  top: 0;
+  /* 竖拍的视频顶到最上面：淡淡一层黑，名字、时间看得清 */
+  background: linear-gradient(rgb(0 0 0 / 0.45), transparent);
+}
+
+.viewer.is-immersive .viewer-foot {
+  bottom: 0;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.4));
+}
+
+.viewer.is-immersive .viewer-slide {
+  padding: var(--viewer-top, 0px) 0 var(--viewer-bottom, 0px);
+}
+
+.viewer.is-immersive .viewer-slide.is-video {
+  padding: 0;
+}
+
+/* 视频播着 3 秒没碰、或点了一下画面：顶栏、控制条、下面一块都藏起来，只剩画面；再点一下出来 */
+.viewer.is-bare .viewer-bar,
+.viewer.is-bare .viewer-foot {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 手机横过来（矮）：缩略图和回复框收起来，给画面留地方 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .viewer.is-immersive .viewer-thumbs,
+  .viewer.is-immersive .viewer-reply {
+    display: none;
+  }
+}
+
 .attachment-video {
   display: block;
   width: min(360px, 70vw);

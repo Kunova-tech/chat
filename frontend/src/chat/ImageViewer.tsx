@@ -8,6 +8,7 @@ import type { MediaSource } from './mediaSource'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
+import { ViewerVideoControls, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
@@ -111,6 +112,12 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const isVideo = !!image && isVideoAttachment(image)
   const mobile = useMobileShell()
   const video = useRef<ViewerVideoHandle>(null)
+  // 手机上看消息里的图（像 WhatsApp）：舞台铺满整屏，顶栏和下面一块浮在上面。视频铺满（竖拍的从上到下），
+  // 图片还是夹在顶栏和下面一块中间（按量出来的高度留边）；视频播着 3 秒没碰，顶栏、控制条、下面一块一起藏起来
+  const immersive = mobile && !!sourceOf && !chrome
+  const [videoCtl, setVideoCtl] = useState<VideoControls | null>(null)
+  const bare = immersive && isVideo && !!videoCtl && !videoCtl.shown
+  const [edges, setEdges] = useState({ top: 0, bottom: 0 })
 
   const [offset, setOffset] = useState(0)
   const [lift, setLift] = useState(0)
@@ -150,6 +157,21 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
   useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  // 量顶栏和下面一块有多高（回复框、缩略图会变）：图片在中间留出这么多，视频的控制条放在顶栏下面
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!immersive || !dialog || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const top = dialog.querySelector<HTMLElement>('.viewer-bar')?.offsetHeight ?? 0
+      const bottom = dialog.querySelector<HTMLElement>('.viewer-foot')?.offsetHeight ?? 0
+      setEdges((e) => (e.top === top && e.bottom === bottom ? e : { top, bottom }))
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    dialog.querySelectorAll('.viewer-bar, .viewer-foot').forEach((el) => watch.observe(el))
+    return () => watch.disconnect()
+  }, [immersive])
 
   // 正在看的图没了（被撤回）：关掉
   useEffect(() => {
@@ -365,8 +387,10 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   return (
     <dialog
       ref={ref}
-      className={`viewer${pane ? ' is-pane' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
-      style={{ '--viewer-fade': fade, ...(pane && paneStyle(pane)) } as CSSProperties}
+      className={`viewer${pane ? ' is-pane' : ''}${immersive ? ' is-immersive' : ''}${bare ? ' is-bare' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
+      style={{
+        '--viewer-fade': fade, '--viewer-top': `${edges.top}px`, '--viewer-bottom': `${edges.bottom}px`, ...(pane && paneStyle(pane)),
+      } as CSSProperties}
       aria-label={t('chat.imageViewer')}
       // 看图里打开的编辑器（MediaTools 挂在别处的弹窗）在 React 里还算看图的子组件：它的 Esc（cancel）、关闭、按键会顺着组件树
       // 传到这里。只认看图自己的，不然在编辑器里按 Esc 会连看图一起关掉，按左右键会在底下翻图
@@ -383,6 +407,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         // 进度条上的左右键是快进快退
         // 说明框里的左右键是挪光标
         if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return
+        // 空格：视频播放 / 暂停（焦点在按钮上时空格是按那个按钮）
+        if (e.key === ' ' && isVideo && videoCtl && (e.target as HTMLElement).tagName !== 'BUTTON') {
+          e.preventDefault()
+          videoCtl.toggle()
+        }
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
       }}
@@ -431,7 +460,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           {slides.map(({ a, k }) => (
             <div
               key={a.id}
-              className={`viewer-slide${k === 0 ? ' is-current' : ''}`}
+              className={`viewer-slide${k === 0 ? ' is-current' : ''}${isVideoAttachment(a) ? ' is-video' : ''}`}
               style={{
                 left: k === 0 ? 0 : `calc(${k} * (100% + ${GAP}px))`,
                 transform: k === 0 && lift ? `translate3d(0, ${lift}px, 0) scale(${1 - Math.min(0.25, Math.abs(lift) / 1600)})` : undefined,
@@ -440,7 +469,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
             >
               {isVideoAttachment(a) ? (
                 <ViewerVideo attachment={a} src={srcOf(a)} current={k === 0} autoPlay={k === 0 && a.id === openedId}
-                  handle={k === 0 ? video : undefined} />
+                  handle={k === 0 ? video : undefined} immersive={immersive} onState={k === 0 ? setVideoCtl : undefined} />
               ) : (
                 <img
                   src={srcOf(a)}
@@ -463,7 +492,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           </button>
         )}
       </div>
-      {custom?.footer}
+      <ViewerVideoControls.Provider value={isVideo ? videoCtl : null}>{custom?.footer}</ViewerVideoControls.Provider>
     </dialog>
   )
 }

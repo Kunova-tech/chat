@@ -4,6 +4,7 @@ import type { Attachment } from '../api/types'
 import i18n from '../i18n'
 import { AttachmentList } from './Attachments'
 import { ImageGallery, clampPan, dragOffset, shouldDismiss, swipeTarget } from './imageGallery'
+import { stubViewport } from '../test/media'
 
 const photo = (id: string): Attachment => ({
   id, fileName: `${id}.jpg`, mimeType: 'image/jpeg', size: 10, width: 100, height: 80, image: true, thumbnail: false,
@@ -291,6 +292,52 @@ describe('videos in the viewer', () => {
       expect(pause).toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('speed steps 1× → 1.5× → 2× → 1×, and the speaker mutes and unmutes', async () => {
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+    const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+    fireEvent.click(screen.getByRole('button', { name: 'Playback speed: 1×' }))
+    expect(video.playbackRate).toBe(1.5)
+    fireEvent.click(screen.getByRole('button', { name: 'Playback speed: 1.5×' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback speed: 2×' }))
+    expect(video.playbackRate).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+    expect(video.muted).toBe(true)
+    fireEvent.volumeChange(video)
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute' }))
+    expect(video.muted).toBe(false)
+  })
+
+  it('on a phone it is like WhatsApp: the bar sits under the top, play is in the bottom row, a tap hides everything', async () => {
+    stubViewport(true)
+    try {
+      renderAlbum()
+      fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+      await waitFor(() => expect(play).toHaveBeenCalled())
+      const dialog = screen.getByRole('dialog')
+      const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+      expect(dialog).toHaveClass('is-immersive')
+      expect(document.querySelector('.viewer-scrub')).toHaveClass('is-top')
+      // 中间没有大播放键，控制条上也没有：播放 / 暂停只在最下面一排
+      act(() => {
+        fireEvent.play(video)
+      })
+      const pauseButtons = screen.getAllByRole('button', { name: 'Pause' })
+      expect(pauseButtons).toHaveLength(1)
+      expect(pauseButtons[0].closest('.viewer-foot')).not.toBeNull()
+      // 点一下画面：顶栏、控制条、下面一块都藏起来；再点出来
+      act(() => drag([200, 300], [200, 300]))
+      expect(dialog).toHaveClass('is-bare')
+      act(() => drag([200, 300], [200, 300]))
+      expect(dialog).not.toHaveClass('is-bare')
+      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      fireEvent.click(pauseButtons[0])
+      expect(pause).toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 
