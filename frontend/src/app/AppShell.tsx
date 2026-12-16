@@ -7,7 +7,7 @@ import { useReportTimeZone } from '../api/calendar'
 import { useTeams } from '../api/teams'
 import { ActivitySidebar } from '../activity/ActivityPage'
 import type { Team } from '../api/types'
-import { CallView } from '../calls/CallView'
+import { CallGate } from '../calls/CallGate'
 import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
@@ -137,7 +137,7 @@ export function AppShell() {
         </div>
       )}
       {/* 通话界面挂在两种外框外面：窗口拉宽拉窄、换外框时通话不断线 */}
-      <CallView />
+      <CallGate />
     </>
   )
 }
