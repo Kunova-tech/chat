@@ -395,3 +395,79 @@
 .platform-admin-more {
   flex: none;
 }
+
+/*
+ * ---- 电脑上的「公司」页（2026-12 草图「公司 B」，PlatformPage 的 platform-shell）----
+ * 外框、左栏、右边卡片用管理后台的 admin-shell / admin-nav / admin-body（admin.css），这里只有公司名单和详情
+ */
+.platform-nav {
+  gap: 10px;
+}
+
+.platform-tools {
+  padding: 0;
+}
+
+.platform-nav > [role='status']:empty {
+  display: none;
+}
+
+.platform-list {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.platform-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--mist);
+}
+
+.platform-item:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+
+.platform-item[aria-current='page'] {
+  background: var(--sel);
+}
+
+.platform-item.is-disabled > * {
+  opacity: 0.55;
+}
+
+.platform-nav-privacy {
+  display: flex;
+  gap: 8px;
+  margin: 0 6px 4px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.platform-nav-privacy svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.platform-shell .platform-nav {
+  flex-basis: 300px;
+}
+
+.platform-body {
+  overflow-y: auto;
+}
+
+.platform-detail {
+  max-width: 760px;
+  padding: 8px 12px;
+}

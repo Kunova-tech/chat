@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
@@ -8,6 +9,8 @@ import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SearchIcon } from '../ui/icons'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
+import { SearchSlot } from '../app/mobile/searchSlot'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import '../styles/search.css'
 import { PeopleResults } from './PeopleResults'
 import { DriveResults } from './DriveResults'
@@ -50,44 +53,53 @@ export function SearchPage() {
   })
   const hits = results.data?.pages.flatMap((p) => p.results) ?? []
 
+  // 手机：搜索框放进顶部栏（返回旁边），和标签页顶上的搜索框在同一个地方；说明文字不要
+  const mobile = useMobileShell()
+  const slot = useContext(SearchSlot)
+
+  const form = (
+    <form
+      className="search-form"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault()
+        // Enter 不用等停顿，马上搜
+        const next = text.trim()
+        if (next && next !== q) setParams({ q: next }, { replace: true })
+        input.current?.select()
+      }}
+    >
+      <label htmlFor="search-q" className="visually-hidden">
+        {t('search.label')}
+      </label>
+      <span className="search-field">
+        <SearchIcon className="search-field-icon" />
+        <input
+          id="search-q"
+          ref={input}
+          className="input"
+          type="search"
+          value={text}
+          maxLength={100}
+          placeholder={t('search.placeholder')}
+          autoFocus
+          autoComplete="off"
+          onChange={(e) => setText(e.target.value)}
+        />
+      </span>
+    </form>
+  )
   return (
     <div className="page search-page">
       <h1 className="page-title">{t('search.title')}</h1>
-      <p className="page-lead">{t('search.lead')}</p>
+      {!mobile && <p className="page-lead">{t('search.lead')}</p>}
       {/* 桌面版顶部的标题栏里已经有搜索框，这里不再放第二个 */}
       {hasDesktopTitleBar ? (
         !q && <p className="search-status">{t('titlebar.searchHint')}</p>
+      ) : mobile ? (
+        slot && createPortal(form, slot)
       ) : (
-        <form
-          className="search-form"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault()
-            // Enter 不用等停顿，马上搜
-            const next = text.trim()
-            if (next && next !== q) setParams({ q: next }, { replace: true })
-            input.current?.select()
-          }}
-        >
-          <label htmlFor="search-q" className="visually-hidden">
-            {t('search.label')}
-          </label>
-          <span className="search-field">
-            <SearchIcon className="search-field-icon" />
-            <input
-              id="search-q"
-              ref={input}
-              className="input"
-              type="search"
-              value={text}
-              maxLength={100}
-              placeholder={t('search.placeholder')}
-              autoFocus
-              autoComplete="off"
-              onChange={(e) => setText(e.target.value)}
-            />
-          </span>
-        </form>
+        form
       )}
 
       {q && <PeopleResults q={q} />}

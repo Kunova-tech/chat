@@ -23,7 +23,7 @@ test('super admin opens a company, whose admin adds an employee and cannot find 
   const top = await newDevice(browser)
   await signInThroughUi(top.page, DEV_ADMIN, devAdminPassword())
   await top.page.getByRole('link', { name: '公司', exact: true }).click()
-  await expect(top.page.getByRole('heading', { name: '公司', level: 1 })).toBeVisible()
+  await expect(top.page.getByRole('navigation', { name: '公司' })).toBeVisible()
   await expect(top.page.getByText('超级管理员能看到每家公司的名称、人数、管理员的名字和邮箱，看不到聊天。')).toBeVisible()
   await top.page.getByRole('button', { name: '开新公司' }).click()
   const dialog = top.page.getByRole('dialog', { name: '开一家新公司' })

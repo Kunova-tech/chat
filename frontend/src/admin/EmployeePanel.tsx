@@ -11,6 +11,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
 import { departmentLabel } from '../profile/details'
+import { formatDateTime } from '../lib/format'
 import { useDepartmentOptions } from './departments'
 import { DriveQuotaSection } from './DriveQuotaSection'
 
@@ -27,7 +28,9 @@ export type PanelAsk =
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
  * 资料（名字、部门、电话）一起保存；部门从现有的里选，也可以写新的；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
- * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始
+ * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始。
+ * inline（电脑上的名单加详情，2026-12 草图「管理 B」）：不弹出来，直接放在名单右边；上面是头像、名字、邮箱，
+ * 下面一排是状态（带启用开关）、上次登录、加入时间
  */
 export function EmployeePanel({
   employee: e,
@@ -37,6 +40,8 @@ export function EmployeePanel({
   onAsk,
   onChangeEmail,
   notice,
+  inline = false,
+  onToggleActive,
 }: {
   employee: Employee
   isMe: boolean
@@ -47,6 +52,10 @@ export function EmployeePanel({
   onChangeEmail: () => void
   /** 列表上的提示（链接已发、邮箱已改）：面板挡住了列表，在面板里也显示 */
   notice: { text: string; tone: 'ok' | 'error' } | null
+  /** 放在名单右边，不弹出来 */
+  inline?: boolean
+  /** 启用、停用（inline 时开关在面板里；停用由员工页先问） */
+  onToggleActive?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const active = e.status === 'active'
@@ -80,18 +89,15 @@ export function EmployeePanel({
     form.department.trim() === currentDepartment &&
     form.phone.trim() === (e.phone ?? '')
 
-  return (
-    <Dialog open title={e.displayName} onClose={onClose} className="employee-panel">
-      <p className="employee-panel-sub">
-        {e.email}
-        {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
-        {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
-        {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
-      </p>
-      <Button variant="quiet" size="small" className="employee-panel-close" onClick={onClose}>
-        {t('common.close')}
-      </Button>
-
+  const badges = (
+    <>
+      {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+      {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
+      {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
+    </>
+  )
+  const sections = (
+    <>
       {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}
 
       <section className="employee-section" aria-labelledby="ep-profile">
@@ -224,6 +230,75 @@ export function EmployeePanel({
           </Button>
         </section>
       )}
+    </>
+  )
+
+  if (inline) {
+    // 自己不能停用自己；超级管理员在这里也停用不了（恢复可以）
+    const switchLocked = isMe || (active && e.platformAdmin === true)
+    const state = !active ? 'disabled' : e.passwordSet ? 'active' : 'waiting'
+    return (
+      <section className="employee-panel is-inline" aria-labelledby="ep-name">
+        <header className="employee-panel-head">
+          <Avatar name={e.displayName} seed={e.id} size={64} src={e.avatarUrl} />
+          <div className="employee-panel-who">
+            <h2 id="ep-name" className="name-wrap">
+              {e.displayName}
+            </h2>
+            <p className="employee-panel-sub">
+              {e.email}
+              {badges}
+            </p>
+          </div>
+        </header>
+        <dl className="employee-facts">
+          <div className="employee-fact">
+            <dt>{t('admin.employees.state')}</dt>
+            <dd>
+              <label className={`employee-switch employee-pill is-${state}`} title={guarded ? t('admin.employees.platformAdminHint') : undefined}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="switch"
+                  checked={active}
+                  disabled={switchLocked}
+                  aria-label={t('admin.employees.activeSwitch')}
+                  onChange={() => onToggleActive?.()}
+                />
+                <span className="employee-pill-text">{t(`admin.employees.pill_${state}`)}</span>
+              </label>
+            </dd>
+          </div>
+          <div className="employee-fact">
+            <dt>{t('admin.employees.lastSignInColumn')}</dt>
+            <dd className="employee-seen">
+              {!e.passwordSet
+                ? t('admin.employees.noPassword')
+                : e.lastSignInAt === null
+                  ? t('admin.employees.neverSignedIn')
+                  : formatDateTime(e.lastSignInAt, i18n.language)}
+            </dd>
+          </div>
+          <div className="employee-fact">
+            <dt>{t('admin.employees.joined')}</dt>
+            <dd>{formatDateTime(e.createdAt, i18n.language)}</dd>
+          </div>
+        </dl>
+        {sections}
+      </section>
+    )
+  }
+
+  return (
+    <Dialog open title={e.displayName} onClose={onClose} className="employee-panel">
+      <p className="employee-panel-sub">
+        {e.email}
+        {badges}
+      </p>
+      <Button variant="quiet" size="small" className="employee-panel-close" onClick={onClose}>
+        {t('common.close')}
+      </Button>
+      {sections}
     </Dialog>
   )
 }

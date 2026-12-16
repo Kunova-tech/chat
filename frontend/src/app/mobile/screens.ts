@@ -8,7 +8,7 @@ export type MobileTab = 'activity' | 'chats' | 'teams' | 'calendar' | 'more'
  */
 export type MobileScreen =
   | { kind: 'tab'; tab: MobileTab; titleKey: string }
-  | { kind: 'sub'; titleKey: string; back: string }
+  | { kind: 'sub'; titleKey: string; back: string; searchSlot?: boolean }
   | { kind: 'conversation' }
 
 export function mobileScreen(pathname: string): MobileScreen {
@@ -19,7 +19,7 @@ export function mobileScreen(pathname: string): MobileScreen {
   if (pathname.startsWith('/calendar')) return { kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' }
   if (pathname.startsWith('/more')) return { kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' }
   // 搜索、设置（通知、免打扰）、关于都是从别处点进来的子页面：顶部是返回，没有标签栏
-  if (pathname.startsWith('/search')) return { kind: 'sub', titleKey: 'search.title', back: '/chat' }
+  if (pathname.startsWith('/search')) return { kind: 'sub', titleKey: 'search.title', back: '/chat', searchSlot: true }
   if (pathname.startsWith('/settings/profile')) return { kind: 'sub', titleKey: 'profile.title', back: '/more' }
   if (pathname.startsWith('/settings/appearance')) return { kind: 'sub', titleKey: 'appearance.title', back: '/more' }
   if (pathname.startsWith('/settings/notifications')) return { kind: 'sub', titleKey: 'settings.notifications', back: '/more' }
