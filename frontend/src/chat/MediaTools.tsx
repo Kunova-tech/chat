@@ -94,6 +94,8 @@ function useEditImage(a: Attachment, info: ViewerInfo, source: MediaSource | und
     <Suspense fallback={null}>
       <ImageEditor
         file={editing}
+        // 铺满整个窗口，和看大图一样大：像看图换成了编辑，不是再弹一个框
+        place="full"
         onClose={() => setEditing(null)}
         onDone={(edited) => {
           setEditing(null)

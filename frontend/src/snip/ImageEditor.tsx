@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { MAX_IMAGE_BYTES } from '../api/files'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { paneStyle, type PaneBounds } from '../chat/chatPane'
 import { CheckIcon, CloseIcon, FlipIcon, RedoIcon, RotateLeftIcon, UndoIcon } from '../ui/icons'
 import {
   RATIOS, dragCrop, drawCrop, fitRatio, flipView, fromView, ratioValue, rectFromView, rectToView, rotateLeft, toView, turnRatio,
@@ -46,7 +47,7 @@ interface TextDraft {
  * 点「完成」把画好的图交给 onDone。不在裁剪时只显示裁好的部分。
  * 打开时才挂上（关掉就卸掉，下次打开从头来）。
  */
-export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopied, initialTool }: {
+export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopied, initialTool, place }: {
   file: File
   onClose: () => void
   /** 编辑完的新文件；什么都没改就直接 onClose，不调这个（截图除外：截图没改也照样交出去） */
@@ -57,6 +58,11 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   onCopied?: (how: 'copied' | 'downloaded') => void
   /** 打开时先选哪个工具（发图预览顶栏上点的那个） */
   initialTool?: Tool
+  /**
+   * 铺在哪：'full' 整个窗口（在看大图里点编辑，像看图换成了编辑），PaneBounds 只铺聊天区域（编辑输入框里的图，颜色跟着主题）。
+   * 不给是窗口中间一个框（截图）
+   */
+  place?: 'full' | PaneBounds
 }) {
   const { t } = useTranslation()
   const [image, setImage] = useState<EditableImage | null>(null)
@@ -395,7 +401,9 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
 
 
   return (
-    <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose} className="image-editor-dialog">
+    <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose}
+      className={`image-editor-dialog${place === 'full' ? ' is-full' : place ? ' is-pane' : ''}`}
+      style={place && place !== 'full' ? paneStyle(place) : undefined}>
       <div className="image-editor" onKeyDown={onKeyDown}>
         <div className="image-editor-top">
           <button type="button" className="icon-button image-editor-close" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={onClose}>

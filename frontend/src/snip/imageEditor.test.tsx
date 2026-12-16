@@ -46,6 +46,24 @@ async function openEditor() {
 }
 
 describe('ImageEditor', () => {
+  it('is a box in the middle by default; can fill the window, or lie over just the chat', async () => {
+    const { unmount } = render(<ImageEditor file={shot()} onClose={vi.fn()} onDone={vi.fn()} />)
+    await screen.findByRole('img', { name: 'Image being edited' })
+    expect(document.querySelector('.image-editor-dialog')).not.toHaveClass('is-full', 'is-pane')
+    unmount()
+
+    const full = render(<ImageEditor file={shot()} place="full" onClose={vi.fn()} onDone={vi.fn()} />)
+    await screen.findByRole('img', { name: 'Image being edited' })
+    expect(document.querySelector('.image-editor-dialog')).toHaveClass('is-full')
+    full.unmount()
+
+    render(<ImageEditor file={shot()} place={{ top: 60, left: 300, width: 900, height: 740 }} onClose={vi.fn()} onDone={vi.fn()} />)
+    await screen.findByRole('img', { name: 'Image being edited' })
+    const pane = document.querySelector<HTMLElement>('.image-editor-dialog')!
+    expect(pane).toHaveClass('is-pane')
+    expect([pane.style.top, pane.style.left, pane.style.width, pane.style.height]).toEqual(['60px', '300px', '900px', '740px'])
+  })
+
   it('closes without a new file when nothing was changed', async () => {
     const { onDone, onClose } = await openEditor()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
