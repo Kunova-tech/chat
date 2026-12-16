@@ -19,6 +19,7 @@ interface Props {
 export function Sheet({ open, onClose, side, label, className, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
+  // 每次画完都对一下：浏览器自己关掉了（Esc、返回键）而外面还以为开着时，外面再点「打开」也能重新打开
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
@@ -30,7 +31,7 @@ export function Sheet({ open, onClose, side, label, className, children }: Props
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
     }
-  }, [open])
+  })
 
   return (
     <dialog

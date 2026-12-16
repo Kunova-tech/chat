@@ -5,7 +5,7 @@ import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
 import type { MediaSource } from './mediaSource'
-import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter } from './MediaTools'
+import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter, MessageVideoBar, VideoRail } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 import { ViewerVideoControls, type VideoControls } from './viewerVideoControls'
@@ -15,6 +15,8 @@ import { paneStyle, type PaneBounds } from './chatPane'
 const GAP = 20
 /** 翻页、回弹的动画时长（毫秒），和 chat.css 里 .viewer 的 --viewer-ease 时长一致 */
 const DURATION = 220
+/** 手机上点视频后等多久才算单击（播放 / 暂停）：这段时间里再点一下就是双击（铺满 / 完整） */
+const DOUBLE_TAP_WAIT = 260
 /** 双击放大到几倍 */
 const TAP_ZOOM = 2.5
 
@@ -132,6 +134,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   // 正在翻页的动画里：不接新的翻页
   const turning = useRef(false)
   const timer = useRef<number | undefined>(undefined)
+  // 手机上点视频：等一下看是不是双击（双击是铺满 / 完整），不是才播放 / 暂停
+  const tapTimer = useRef<number | undefined>(undefined)
 
   const setZoom = (z: Zoom) => {
     zoomRef.current = z
@@ -156,7 +160,10 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => () => {
+    window.clearTimeout(timer.current)
+    window.clearTimeout(tapTimer.current)
+  }, [])
 
   // 量顶栏和下面一块有多高（回复框、缩略图会变）：图片在中间留出这么多，视频的控制条放在顶栏下面
   useLayoutEffect(() => {
@@ -171,7 +178,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     const watch = new ResizeObserver(measure)
     dialog.querySelectorAll('.viewer-bar, .viewer-foot').forEach((el) => watch.observe(el))
     return () => watch.disconnect()
-  }, [immersive])
+    // 视频和图片的下面一块不一样（视频是右边一列，不占地方）：换了就重新量
+  }, [immersive, isVideo])
 
   // 正在看的图没了（被撤回）：关掉
   useEffect(() => {
@@ -254,7 +262,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     if (e.pointerType === 'mouse' && e.button !== 0) return
     if (turning.current) return
     // 点在左右按钮、视频的播放键和进度条上：交给它们
-    if ((e.target as HTMLElement).closest('button, input, .viewer-scrub')) return
+    if ((e.target as HTMLElement).closest('button, input, .viewer-scrub, .viewer-reel-progress')) return
     const p = { x: e.clientX, y: e.clientY }
     pointers.current.set(e.pointerId, p)
     try {
@@ -353,9 +361,20 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const tap = (p: Point) => {
     // 视频：点画面（视频上、旁边黑的地方）只是藏起 / 叫出进度条，不暂停、不关闭；暂停只用进度条上的键
     if (isVideo) {
-      if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play')) return
+      if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play, .viewer-reel-progress')) return
       moved.current = true
-      video.current?.tapScreen()
+      if (!immersive) return video.current?.tapScreen()
+      // 手机上（像 FB Reels）：点一下播放 / 暂停，双击铺满 / 完整换一下。等 260 毫秒看有没有第二下
+      const before = lastTap.current
+      const now = performance.now()
+      window.clearTimeout(tapTimer.current)
+      if (before && now - before.t < 300 && distance(before.p, p) < 30) {
+        lastTap.current = null
+        video.current?.toggleFill()
+      } else {
+        lastTap.current = { t: now, p }
+        tapTimer.current = window.setTimeout(() => video.current?.tapScreen(), DOUBLE_TAP_WAIT)
+      }
       return
     }
     const before = lastTap.current
@@ -375,7 +394,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const info: ViewerInfo = { index, images, show: onShow, close: onClose }
   const source = sourceOf?.(image)
   // 消息里的图：手机像 Messenger，电脑（含桌面版）像 WhatsApp 网页版
-  const custom = chrome ? chrome(image, info) : sourceOf ? (mobile ? {
+  const custom = chrome ? chrome(image, info) : sourceOf ? (mobile ? isVideo ? {
+    // 手机看视频像 FB Reels：顶栏 返回 / 谁 / ⋯，右下角一列按钮，最下面一条细进度条（在 ViewerVideo 里）
+    bar: <MessageVideoBar attachment={image} info={info} source={source} />,
+    footer: <VideoRail attachment={image} info={info} source={source} />,
+  } : {
     bar: <MessageMediaBar attachment={image} info={info} source={source} />,
     footer: <MessageMediaFooter attachment={image} info={info} source={source} />,
   } : {
@@ -415,6 +438,10 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
       }}
+      // 手机看视频：按到顶栏、右边一列（按钮、回复框）时控制条别藏，重新数 3 秒
+      onPointerDownCapture={(e) => {
+        if (isVideo && (e.target as HTMLElement).closest('.viewer-bar, .viewer-reel')) videoCtl?.keep()
+      }}
       onClick={(e) => {
         if (moved.current) {
           moved.current = false
@@ -425,7 +452,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         if (target === e.currentTarget || target.classList.contains('viewer-stage') || target.classList.contains('viewer-slide')) onClose()
       }}
     >
-      {custom ? <div className="viewer-bar is-custom">{custom.bar}</div> : <div className="viewer-bar">
+      {custom ? <div className="viewer-bar is-custom"><ViewerVideoControls.Provider value={isVideo ? videoCtl : null}>{custom.bar}</ViewerVideoControls.Provider></div> : <div className="viewer-bar">
         <span className="viewer-name">
           {image.fileName}
           <span className="viewer-size">{formatSize(image.size, i18n.language)}</span>
@@ -481,12 +508,13 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
             </div>
           ))}
         </div>
-        {hasPrev && (
+        {/* 左右两个箭头只在电脑上有：手机外框里（窄屏，用手指的、拉窄的窗口都算）左右滑着换，箭头挡画面 */}
+        {hasPrev && !mobile && (
           <button type="button" className="viewer-nav is-prev" onClick={() => go(-1)} aria-label={t('common.previous')}>
             <ArrowLeftIcon />
           </button>
         )}
-        {hasNext && (
+        {hasNext && !mobile && (
           <button type="button" className="viewer-nav is-next" onClick={() => go(1)} aria-label={t('common.next')}>
             <ArrowLeftIcon />
           </button>
