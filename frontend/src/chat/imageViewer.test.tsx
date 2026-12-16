@@ -425,7 +425,9 @@ describe('videos in the viewer', () => {
       const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
       Object.defineProperty(video, 'videoWidth', { configurable: true, value: w })
       Object.defineProperty(video, 'videoHeight', { configurable: true, value: h })
-      fireEvent.loadedMetadata(video)
+      // 真开始播了（看图的窗口已经打开）才请求全屏
+      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      fireEvent.play(video)
       view.unmount()
     }
     try {

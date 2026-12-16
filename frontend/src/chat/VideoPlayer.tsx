@@ -194,8 +194,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
     if (ref.current) enterFullscreen(ref.current)
   }, [])
   // 手机竖着拿、点开的是横拍的视频：直接全屏转横屏看（像 YouTube）。只在点开的那一下（autoPlay）试一次：
-  // 浏览器只在用户刚点过时才让全屏，知道是横拍的时候（附件带了宽高就马上，没带就等读到画面大小）还在那一下里。
-  // 退出全屏回到看图（竖着），不会再自己全屏
+  // 浏览器只在用户刚点过的几秒里让全屏。要等真开始播了再请求：这时看图的窗口已经打开（它比视频晚一步 showModal，
+  // 之前在关着的窗口里请求全屏，浏览器不理或者被看图盖住）。退出全屏回到看图（竖着），不会再自己全屏
   const autoFull = useRef(immersive && autoPlay)
   const tryAutoFull = useCallback((v: HTMLVideoElement, r: number) => {
     if (!autoFull.current || r <= 0) return
@@ -231,9 +231,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       if (document.fullscreenElement === v) void document.exitFullscreen?.().catch(() => undefined)
     } else if (autoPlay) {
       void Promise.resolve(v.play()).catch(() => undefined)
-      if (a.width && a.height) tryAutoFull(v, a.width / a.height)
     }
-  }, [current, autoPlay, a.width, a.height, tryAutoFull])
+  }, [current, autoPlay])
   const left = Math.max(0, duration - time)
   const position = (
     <input
@@ -266,7 +265,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
           // videoWidth / videoHeight 已经按拍的方向转过
           if (e.currentTarget.videoHeight > 0) {
             setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)
-            if (current) tryAutoFull(e.currentTarget, e.currentTarget.videoWidth / e.currentTarget.videoHeight)
+            if (current && !e.currentTarget.paused) tryAutoFull(e.currentTarget, e.currentTarget.videoWidth / e.currentTarget.videoHeight)
           }
           // 换了地址浏览器会把倍速还原：照着现在选的再设一次
           e.currentTarget.playbackRate = rate
@@ -274,8 +273,12 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-        onPlay={() => {
+        onPlay={(e) => {
           setPlaying(true)
+          const v = e.currentTarget
+          // 画面大小读到了就按它，没读到先按附件带的宽高；都没有就等 loadedmetadata
+          const r = v.videoHeight > 0 ? v.videoWidth / v.videoHeight : a.width && a.height ? a.width / a.height : 0
+          if (current) tryAutoFull(v, r)
           // 手机上一开始播就只剩画面（像 YouTube）：顶栏、右边一列、进度条都收起来，点一下画面再叫出来
           if (immersive && !busyInViewer()) setShown(false)
         }}
