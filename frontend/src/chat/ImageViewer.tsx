@@ -364,7 +364,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play, .viewer-reel-progress')) return
       moved.current = true
       if (!immersive) return video.current?.tapScreen()
-      // 手机上（像 FB Reels）：点一下播放 / 暂停，双击铺满 / 完整换一下。等 260 毫秒看有没有第二下
+      // 手机上（像 FB Reels）：控制藏着时点一下马上叫出来（不等）；出来时点一下播放 / 暂停，要等 260 毫秒看有没有第二下；
+      // 双击铺满 / 完整换一下
       const before = lastTap.current
       const now = performance.now()
       window.clearTimeout(tapTimer.current)
@@ -373,7 +374,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         video.current?.toggleFill()
       } else {
         lastTap.current = { t: now, p }
-        tapTimer.current = window.setTimeout(() => video.current?.tapScreen(), DOUBLE_TAP_WAIT)
+        if (videoCtl && !videoCtl.shown) videoCtl.keep()
+        else tapTimer.current = window.setTimeout(() => video.current?.tapScreen(), DOUBLE_TAP_WAIT)
       }
       return
     }

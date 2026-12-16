@@ -255,6 +255,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       <video
         ref={ref}
         className={`viewer-video${fill ? ' is-fill' : ''}`}
+        // 封面：服务器截的那一帧，点开就有画面；没有封面时给一张透明的，不然安卓会画一个拉大的灰色播放键
+        poster={a.thumbnail ? thumbnailUrl(a.id) : BLANK_POSTER}
         src={`${src}#t=0.1`}
         playsInline
         preload="metadata"
@@ -378,6 +380,9 @@ function enterFullscreen(video: HTMLVideoElement, landscape?: boolean) {
     })
     .catch(native)
 }
+
+/** 一像素透明 GIF：没有封面的视频用，盖掉安卓 WebView 自带的灰色播放键 */
+const BLANK_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 /** 正在看图里做别的（打回复、开着表情面板、⋯ 菜单这类弹出层）：控制条先别藏 */
 function busyInViewer(): boolean {
