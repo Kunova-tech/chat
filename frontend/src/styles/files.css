@@ -316,7 +316,7 @@ h1.files-heading {
   opacity: 1;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .files-album {
     grid-template-columns: repeat(3, 1fr);
     gap: 4px;
@@ -683,7 +683,7 @@ h1.files-heading {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .app .files-sidebar {
     display: none;
   }
@@ -1206,7 +1206,7 @@ h1.files-heading {
   color: var(--danger);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .drive-uploads {
     right: 12px;
     bottom: calc(160px + env(safe-area-inset-bottom));
@@ -1641,7 +1641,7 @@ h1.files-heading {
   text-align: center;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .drive-preview-head {
     padding: 0 8px;
   }
@@ -2204,7 +2204,7 @@ h1.files-heading {
   height: 15px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .drive-preview-main {
     position: relative;
   }

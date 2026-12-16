@@ -48,4 +48,9 @@ export function useMediaQuery(query: string) {
   )
 }
 
-export const MOBILE = '(max-width: 760px)'
+/**
+ * 手机：屏幕窄（≤ 760px），或者是触屏、又很矮（≤ 500px，就是手机横过来）。只看宽度的话手机一横过来就超过 760px，
+ * 整个 App 换成电脑的样子（竖栏、两栏），竖回来又换回去，乱跳。平板横过来高度在 600 以上，照旧是电脑的样子。
+ * CSS 里的 @media 和这里写一样的条件（手机：这一句；电脑：(min-width: 761px) 且不是又矮又触屏）
+ */
+export const MOBILE = '(max-width: 760px), (pointer: coarse) and (max-height: 500px)'

@@ -1,12 +1,13 @@
-import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { startAttachmentDrag } from './dragAttachment'
 import { useNativeInfo } from '../native/nativeInfo'
-import { MaximizeIcon, PlayIcon } from '../ui/icons'
+import { MaximizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
+import type { VideoControls } from './viewerVideoControls'
 
 const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
 
@@ -83,46 +84,84 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
 /** 整屏看图里的视频能被外面控制：点了画面（进度条以外的地方） */
 export type ViewerVideoHandle = { tapScreen: () => void }
 
+/** 倍速：点一下换下一档，像 WhatsApp 的 1× → 1.5× → 2× */
+const RATES = [1, 1.5, 2]
+
+type PipVideo = HTMLVideoElement & {
+  webkitSupportsPresentationMode?: (mode: string) => boolean
+  webkitSetPresentationMode?: (mode: string) => void
+  webkitPresentationMode?: string
+}
+
+/** 能不能画中画：电脑上的浏览器、iPhone 的 Safari 能；安卓 App 的 WebView 不能，就不显示这个键 */
+function canPip(): boolean {
+  if (typeof document === 'undefined') return false
+  if (document.pictureInPictureEnabled) return true
+  const probe = (typeof HTMLVideoElement !== 'undefined' ? HTMLVideoElement.prototype : null) as PipVideo | null
+  return !!probe?.webkitSupportsPresentationMode
+}
+
+function togglePip(video: HTMLVideoElement) {
+  const v = video as PipVideo
+  if (document.pictureInPictureElement === v) return void document.exitPictureInPicture?.().catch(() => undefined)
+  if (v.requestPictureInPicture) return void v.requestPictureInPicture().catch(() => undefined)
+  v.webkitSetPresentationMode?.(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture')
+}
+
 /**
- * 整屏看图里的一段视频：自己画的大播放键和进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
+ * 整屏看图里的一段视频：自己画的进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
+ * 像 WhatsApp：一条玻璃条上是 已播时间、进度、剩余时间（-1:57）、倍速、画中画、静音、全屏。
+ * immersive（手机上看消息里的图）：视频铺满整屏，控制条在顶栏下面，播放 / 暂停在最下面一排（经 onState 交给看图），
+ * 中间没有大播放键；别的情况（电脑、待发的视频）控制条在下面，左边一个播放键，暂停时中间一个大播放键。
  * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
  */
-export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoPlay, handle }: {
+export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoPlay, handle, immersive = false, onState }: {
   attachment: Attachment
   /** 视频的地址；默认是服务器上的播放版（还没发的视频用本地预览） */
   src?: string
   current: boolean
   autoPlay: boolean
   handle?: Ref<ViewerVideoHandle>
+  immersive?: boolean
+  /** 当前这一个的播放状态（翻走、关掉时给 null） */
+  onState?: (s: VideoControls | null) => void
 }) {
   const { t } = useTranslation()
   // 浏览器里都能全屏；App 里要外壳接得住（0.12.0 起），旧外壳按了没反应就不显示
   const shell = useNativeInfo()
   const canFullscreen = shell === null || !!shell?.videoFullscreen
+  const [pip] = useState(canPip)
   const ref = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  // 进度条（像 WhatsApp）：播放时 3 秒没动它就藏起来；点画面（视频上、旁边黑的地方都算）就藏 / 出来，不暂停，
-  // 只有进度条上的暂停键才暂停。poke 每次加一，重新数 3 秒
+  const [rate, setRate] = useState(1)
+  const [muted, setMuted] = useState(false)
+  // 控制条（像 WhatsApp）：播放时 3 秒没动它就藏起来；点画面（视频上、旁边黑的地方都算）就藏 / 出来，不暂停，
+  // 只有播放键才暂停。手机上顶栏和下面一块跟着一起藏（看图按 onState 的 shown 办）。poke 每次加一，重新数 3 秒
   const [shown, setShown] = useState(true)
   const [poke, setPoke] = useState(0)
-  const keep = () => {
+  const keep = useCallback(() => {
     setShown(true)
     setPoke((n) => n + 1)
-  }
+  }, [])
   useEffect(() => {
     if (!playing || !shown) return
-    const timer = window.setTimeout(() => setShown(false), BAR_IDLE_MS)
+    const timer = window.setTimeout(() => {
+      // 正在下面的回复框里打字：不藏，接着数
+      const typing = document.activeElement?.closest('.viewer-foot') && document.activeElement.matches('input, textarea')
+      if (typing) setPoke((n) => n + 1)
+      else setShown(false)
+    }, BAR_IDLE_MS)
     return () => window.clearTimeout(timer)
   }, [playing, shown, poke])
-  const toggle = () => {
+  const toggle = useCallback(() => {
     const v = ref.current
     if (!v) return
     keep()
     if (v.paused) void Promise.resolve(v.play()).catch(() => undefined)
     else v.pause()
-  }
+  }, [keep])
   // 点画面：进度条在就藏起来，藏着就叫出来
   useImperativeHandle(handle, () => ({
     tapScreen: () => {
@@ -131,6 +170,10 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
     },
   }), [])
   useEffect(() => {
+    if (current) onState?.({ playing, shown, toggle })
+  }, [current, onState, playing, shown, toggle])
+  useEffect(() => () => onState?.(null), [onState])
+  useEffect(() => {
     const v = ref.current
     if (!v) return
     if (!current) {
@@ -138,6 +181,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       if (document.fullscreenElement === v) void document.exitFullscreen?.().catch(() => undefined)
     } else if (autoPlay) void Promise.resolve(v.play()).catch(() => undefined)
   }, [current, autoPlay])
+  const left = Math.max(0, duration - time)
   return (
     <>
       <video
@@ -150,24 +194,34 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         onLoadedMetadata={(e) => {
           fixInfiniteDuration(e.currentTarget)
           setDuration(known(e.currentTarget.duration))
+          // 换了地址浏览器会把倍速还原：照着现在选的再设一次
+          e.currentTarget.playbackRate = rate
         }}
         onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
         onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        // 停下（自己暂停、放完）：控制条出来、不再藏
+        onPause={() => {
+          setPlaying(false)
+          keep()
+        }}
         onEnded={() => setPlaying(false)}
       />
-      {current && !playing && shown && (
+      {current && !immersive && !playing && shown && (
         <button type="button" className="viewer-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={toggle}>
           <PlayIcon />
         </button>
       )}
       {current && (
-        <div className={`viewer-scrub${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
-          <button type="button" className="viewer-scrub-toggle" aria-label={playing ? t('chat.videoPause') : t('chat.cameraPlay')}
-            onClick={toggle}>
-            {playing ? <PauseGlyph /> : <PlayIcon />}
-          </button>
+        <div className={`viewer-scrub${immersive ? ' is-top' : ''}${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
+          {!immersive && (
+            <button type="button" className="viewer-scrub-toggle" aria-label={playing ? t('chat.videoPause') : t('chat.cameraPlay')}
+              onClick={toggle}>
+              {playing ? <PauseGlyph /> : <PlayIcon />}
+            </button>
+          )}
+          <span className="viewer-scrub-time">{formatClock(time * 1000)}</span>
           <input
             type="range"
             min={0}
@@ -182,11 +236,34 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
               if (v) v.currentTime = Number(e.target.value)
             }}
           />
-          <span>{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+          <span className="viewer-scrub-time">-{formatClock(left * 1000)}</span>
+          <button type="button" className="viewer-scrub-toggle is-rate" aria-label={t('chat.videoSpeed', { rate })}
+            title={t('chat.videoSpeed', { rate })}
+            onClick={() => {
+              const next = RATES[(RATES.indexOf(rate) + 1) % RATES.length]
+              setRate(next)
+              if (ref.current) ref.current.playbackRate = next
+            }}>
+            {rate}×
+          </button>
+          {pip && (
+            <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoPip')} title={t('chat.videoPip')}
+              onClick={() => {
+                if (ref.current) togglePip(ref.current)
+              }}>
+              <PipGlyph />
+            </button>
+          )}
+          <button type="button" className="viewer-scrub-toggle" aria-pressed={muted}
+            aria-label={muted ? t('chat.videoUnmute') : t('chat.videoMute')} title={muted ? t('chat.videoUnmute') : t('chat.videoMute')}
+            onClick={() => {
+              if (ref.current) ref.current.muted = !ref.current.muted
+            }}>
+            {muted ? <MutedGlyph /> : <SpeakerIcon />}
+          </button>
           {canFullscreen && (
             <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoFullscreen')} title={t('chat.videoFullscreen')}
               onClick={() => {
-                keep()
                 if (ref.current) enterFullscreen(ref.current)
               }}>
               <MaximizeIcon />
@@ -228,9 +305,27 @@ function enterFullscreen(video: HTMLVideoElement) {
 /** 播放时进度条没人碰多久藏起来 */
 const BAR_IDLE_MS = 3000
 
-const PauseGlyph = () => (
+export const PauseGlyph = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
     <rect x="6" y="5" width="4" height="14" rx="1" />
     <rect x="14" y="5" width="4" height="14" rx="1" />
+  </svg>
+)
+
+/** 画中画：大框里一个小框 */
+const PipGlyph = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+    strokeLinejoin="round" aria-hidden="true">
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" />
+  </svg>
+)
+
+/** 静音了：喇叭加一个叉 */
+const MutedGlyph = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+    strokeLinejoin="round" aria-hidden="true">
+    <path d="M11 5 6 9H2v6h4l5 4V5z" />
+    <path d="m16 9 6 6M22 9l-6 6" />
   </svg>
 )

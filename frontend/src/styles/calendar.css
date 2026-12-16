@@ -1332,7 +1332,7 @@
 }
 
 /* ---- 2026-12 改版草图：电脑上左栏在外面的深色底上（和聊天、团队一样），右边主视图是一张圆角卡片 ---- */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .app-main:has(> .cal:not(.cal-mobile)) {
     border: 0;
     background: none;
