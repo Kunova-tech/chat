@@ -53,7 +53,6 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
   const me = useMe().data
   const navigate = useNavigate()
   const { key } = useLocation()
-  const ownHeading = screen.kind === 'sub'
   const chats = screen.kind === 'tab' && screen.tab === 'chats'
   const meButton = (
     <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
@@ -78,40 +77,38 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
           <ArrowLeftIcon />
         </Link>
       )}
-      {/* 子页面和搜索页自己有 h1（手机上画面里藏起来，标题显示在这里），别的标签页由顶部栏当 h1 */}
-      {ownHeading ? (
+      {/*
+        * 子页面和搜索页自己有 h1（手机上画面里藏起来，标题显示在这里）。
+        * 标签页（聊天、团队、动态、日历、更多）和电脑一样不画大标题（2026-12）：h1 只给读屏软件，
+        * 顶上一行是搜索框，聊天页右边多「新聊天」的笔，最右边是自己的头像
+        */}
+      {screen.kind === 'tab' ? (
+        <>
+          <h1 className="visually-hidden">{t(screen.titleKey)}</h1>
+          <Link to="/search" className="m-top-search" aria-label={t('search.title')}>
+            <SearchIcon width={16} height={16} aria-hidden="true" />
+            <span className="name-clip">{t('search.placeholder')}</span>
+          </Link>
+          <div className="m-top-actions">
+            {chats && (
+              // 聊天页：「新聊天」（聊天列表接住这个事件打开选人框）
+              <button
+                type="button"
+                className="icon-button m-top-round"
+                aria-label={t('chats.new')}
+                title={t('chats.new')}
+                onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
+              >
+                <PencilIcon />
+              </button>
+            )}
+            {meButton}
+          </div>
+        </>
+      ) : (
         <p className="m-top-title name-clip" aria-hidden="true">
           {t(screen.titleKey)}
         </p>
-      ) : (
-        <h1 className="m-top-title name-clip">{t(screen.titleKey)}</h1>
-      )}
-      {screen.kind === 'tab' && (
-        <div className="m-top-actions">
-          {chats ? (
-            // 聊天页：「新聊天」（聊天列表接住这个事件打开选人框）
-            <button
-              type="button"
-              className="icon-button m-top-round"
-              aria-label={t('chats.new')}
-              title={t('chats.new')}
-              onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
-            >
-              <PencilIcon />
-            </button>
-          ) : (
-            <Link to="/search" className="icon-button m-top-round" aria-label={t('search.title')}>
-              <SearchIcon />
-            </Link>
-          )}
-          {meButton}
-        </div>
-      )}
-      {chats && (
-        <Link to="/search" className="m-top-search">
-          <SearchIcon width={16} height={16} aria-hidden="true" />
-          {t('search.placeholder')}
-        </Link>
       )}
     </header>
   )

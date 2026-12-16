@@ -1945,17 +1945,13 @@ html[data-keyboard] .app-mobile .m-tabs {
   margin: 0;
 }
 
-/* ---- 手机标签页的顶部栏（2026-12 改版草图）：左边大标题，右边圆形按钮和头像；聊天页下面一行搜索框 ---- */
+/*
+ * ---- 手机标签页的顶部栏：和电脑一样不画大标题（2026-12），一行里是搜索框、（聊天页的）「新聊天」笔和自己的头像。
+ * 是哪一页看底部的标签
+ */
 .m-top.is-tab {
-  flex-wrap: wrap;
-  row-gap: 10px;
+  gap: 8px;
   padding: max(10px, env(safe-area-inset-top)) 16px 8px;
-}
-
-.m-top.is-tab .m-top-title {
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
 }
 
 .m-top-actions {
@@ -1979,11 +1975,12 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 .m-top-search {
-  flex: 1 0 100%;
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
+  min-width: 0;
+  height: 40px;
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
