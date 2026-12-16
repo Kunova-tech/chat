@@ -1,8 +1,9 @@
 import {
-  Fragment, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties,
+  Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties,
   type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { lazyPanel } from '../lib/lazyPanel'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
 import { fileUrl, formatSize, MAX_FILE_BYTES, MAX_FILES, MAX_GALLERY_BYTES, thumbnailUrl, uploadFile } from '../api/files'
@@ -61,7 +62,7 @@ import {
 } from './inlineImages'
 
 // 图片标注编辑器用到时才下载
-const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
+const ImageEditor = lazyPanel(() => import('../snip/ImageEditor').then((m) => m.ImageEditor))
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8

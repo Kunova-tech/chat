@@ -1,6 +1,7 @@
-import { lazy, Suspense, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { lazyPanel } from '../lib/lazyPanel'
 import { useDriveActions } from '../api/drive'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import { QUICK_EMOJI, type Attachment, type Message } from '../api/types'
@@ -27,7 +28,7 @@ import { send, toggleReaction } from './sync'
 const dialogRoot = () => document.querySelector('.app') ?? document.body
 
 // 图片标注编辑器用到时才下载
-const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
+const ImageEditor = lazyPanel(() => import('../snip/ImageEditor').then((m) => m.ImageEditor))
 
 /** 手机上看图下面一排点一下就回应的表情（像 Messenger 的 ❤️ 🙏），再多的点「＋」 */
 const QUICK = ['👍', '❤️']
