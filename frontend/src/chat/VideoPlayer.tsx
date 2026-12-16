@@ -379,7 +379,9 @@ function enterFullscreen(video: HTMLVideoElement, landscape?: boolean, lock = tr
       // 不让全屏
     }
   }
-  if (!v.requestFullscreen || document.fullscreenEnabled === false) return native()
+  // iPhone：Safari 有 requestFullscreen，但不让元素全屏，会拒掉；等它拒了再开系统播放器已经晚了（Safari 只认点按当下
+  // 同步打开的），系统播放器打不开。所以不让全屏、又有系统播放器时，直接在点的这一下打开它
+  if (!v.requestFullscreen || (v.webkitEnterFullscreen && !document.fullscreenEnabled)) return native()
   v.requestFullscreen()
     .then(() => {
       // 全屏时打开视频自带的控制条（播放、进度、退出全屏键）：我们自己的按钮在全屏里看不到，不然只能按手机的返回键出来

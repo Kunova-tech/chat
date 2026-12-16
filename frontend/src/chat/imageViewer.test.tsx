@@ -258,6 +258,20 @@ describe('videos in the viewer', () => {
     Object.defineProperty(video, 'webkitEnterFullscreen', { configurable: true, value: webkitEnterFullscreen })
     fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
     expect(webkitEnterFullscreen).toHaveBeenCalled()
+    // iPhone 的 Safari 有 requestFullscreen 但不让用（fullscreenEnabled 是 false）：在点的这一下直接开系统播放器，不先去试
+    const refused = vi.fn(async () => {
+      throw new TypeError('not supported')
+    })
+    Object.defineProperty(video, 'requestFullscreen', { configurable: true, value: refused })
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false })
+    try {
+      webkitEnterFullscreen.mockClear()
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+      expect(webkitEnterFullscreen).toHaveBeenCalledTimes(1)
+      expect(refused).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: undefined })
+    }
   })
 
   it('the progress bar fades 3 seconds into playback; tapping the screen only shows or hides it, only its button pauses', async () => {
