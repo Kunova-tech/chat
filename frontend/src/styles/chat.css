@@ -3916,6 +3916,28 @@ button.composer-file-thumb:focus-visible {
   outline: none;
 }
 
+/* 消息右键菜单最上面的一排常用表情（像 Teams），下面一条线和菜单项分开 */
+.convo-menu-emoji {
+  display: flex;
+  gap: 2px;
+  padding: 0 0 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.convo-menu .convo-menu-emoji button {
+  flex: 1;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 20px;
+}
+
+.convo-menu .convo-menu-emoji button[aria-pressed='true'] {
+  background: var(--violet-soft);
+}
+
 .convo-menu button.is-danger {
   color: var(--danger);
 }
