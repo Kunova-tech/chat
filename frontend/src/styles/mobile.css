@@ -1051,6 +1051,31 @@ html[data-keyboard] .app-mobile .m-tabs {
   min-height: 52px;
 }
 
+/* 长按表情标签看谁点了：和电脑上的名单卡一样，上面表情和人数，下面头像和名字 */
+.reactors-sheet .reactors-head {
+  padding: 4px 6px 12px;
+  font-size: var(--text-md);
+}
+
+.reactors-sheet .reactors-head .emoji {
+  width: 24px;
+  height: 24px;
+}
+
+.reactors-sheet .reactor-list {
+  max-height: 60vh;
+  margin: 4px 0 0;
+}
+
+.reactors-sheet .reactor-list li {
+  min-height: 52px;
+  padding: 8px 6px;
+}
+
+.reactors-sheet .reactor-list li:last-child {
+  border-bottom: 0;
+}
+
 /* 子页面、搜索页自己的大标题：顶部栏已经写着了，画面上藏起来（读屏软件还能读到） */
 .app-mobile-sub .page > .page-title,
 .app-mobile-sub .page > .page-title-row .page-title,

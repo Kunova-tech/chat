@@ -3,8 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import type { Message, Reaction } from '../api/types'
 import { Avatar } from '../ui/Avatar'
-import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
+import { Sheet } from '../ui/Sheet'
 import { Emoji } from './EmojiImg'
 import { displayName, type MemberMap } from './names'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
@@ -102,17 +101,30 @@ function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 
           onClose={() => setAnchor(null)}
         />
       )}
-      {who && (
-        <Dialog
-          open
-          title={t('chat.reactorsTitle', { emoji: r.emoji })}
+      {/* 手机：从底部升起的名单，样子和电脑上的名单卡一样；点背景、下拉把手旁边、返回键都能关 */}
+      {phone && (
+        <Sheet
+          open={who}
+          side="bottom"
+          className="reactors-sheet"
+          label={t('chat.reactorsTitle', { emoji: r.emoji })}
           onClose={() => setWho(false)}
-          actions={<Button onClick={() => setWho(false)}>{t('common.close')}</Button>}
         >
-          <ReactorList reaction={r} members={members} nameOf={nameOf} size={32} />
-        </Dialog>
+          <ReactorsHead reaction={r} />
+          <ReactorList reaction={r} members={members} nameOf={nameOf} size={36} />
+        </Sheet>
       )}
     </>
+  )
+}
+
+/** 名单最上面一行：表情和人数 */
+function ReactorsHead({ reaction: r }: { reaction: Reaction }) {
+  return (
+    <div className="reactors-head">
+      <Emoji emoji={r.emoji} />
+      <span>{r.userIds.length}</span>
+    </div>
   )
 }
 
@@ -190,10 +202,7 @@ function ReactorsCard({
 
   return createPortal(
     <div ref={card} className="reactors-card" style={style} aria-hidden="true" onMouseEnter={onEnter} onMouseLeave={onLeave}>
-      <div className="reactors-head">
-        <Emoji emoji={r.emoji} />
-        <span>{r.userIds.length}</span>
-      </div>
+      <ReactorsHead reaction={r} />
       <ReactorList reaction={r} members={members} nameOf={nameOf} size={24} />
     </div>,
     document.body,

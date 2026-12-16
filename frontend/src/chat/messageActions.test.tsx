@@ -630,9 +630,15 @@ describe('message actions: phone', () => {
     fireEvent.click(tag)
     // 长按之后松手的那一下点击不能算成点了标签
     expect(toggleReaction).not.toHaveBeenCalled()
-    const box = screen.getByRole('dialog', { name: /谁回应了/ })
-    expect(box).toHaveTextContent('王芳')
-    expect(box).toHaveTextContent('同事3')
+    // 从底部升起的名单：上面表情和人数，下面一行一个人带头像
+    const box = screen.getByRole('dialog', { name: /谁回应了/, hidden: true })
+    expect(box).toHaveClass('sheet-bottom')
+    expect(box.querySelector('.reactors-head')).toHaveTextContent('2')
+    const rows = box.querySelectorAll('.reactor-list li')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('王芳')
+    expect(rows[0].querySelector('.avatar')).not.toBeNull()
+    expect(rows[1]).toHaveTextContent('同事3')
   })
 
   it('long press lifts a copy of the bubble with the emoji bar above it and an icon menu below', () => {
