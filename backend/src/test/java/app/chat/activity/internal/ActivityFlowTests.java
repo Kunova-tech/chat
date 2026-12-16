@@ -329,6 +329,25 @@ class ActivityFlowTests extends IntegrationTest {
         t.bob().client().post("/api/conversations/" + t.general() + "/read", Map.of("seq", second.path("seq").asLong()));
         assertThat(unread(t.bob())).isEqualTo(1);
         assertThat(items(t.bob(), "?filter=unread").path("items")).hasSize(1);
+
+        // 看了这个会话：表情（回应）也算读了，别的设备收到 activity.read；别的会话里的回应不动
+        var dm = send(t.bob(), t.general(), "再一条", List.of(), false, null);
+        t.ann().client().post("/api/messages/" + dm.path("id").asString() + "/reactions", Map.of("emoji", "🎉"));
+        assertThat(unread(t.bob())).isEqualTo(2);
+        try (var socket = StompTestClient.connect(port, t.bob().client())) {
+            assertThat(t.bob().client().post("/api/activity/conversations/" + t.general() + "/read", Map.of()).status())
+                .isEqualTo(204);
+            var event = socket.await("activity.read");
+            assertThat(event).isNotNull();
+            assertThat(event.path("data").path("ids")).hasSize(2);
+            assertThat(event.path("data").path("unreadCount").asLong()).isZero();
+        }
+        assertThat(unread(t.bob())).isZero();
+        // 再看一次、看别人的会话：什么都不变，也是 204
+        assertThat(t.bob().client().post("/api/activity/conversations/" + t.general() + "/read", Map.of()).status())
+            .isEqualTo(204);
+        assertThat(t.cat().client().post("/api/activity/conversations/" + UUID.randomUUID() + "/read", Map.of()).status())
+            .isEqualTo(204);
     }
 
     @Test

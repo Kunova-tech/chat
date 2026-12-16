@@ -74,6 +74,9 @@ export function useActivityUnread(): number {
 
 export const markActivityRead = (id: string) => post<void>(`/api/activity/${id}/read`)
 export const markAllActivityRead = () => post<void>('/api/activity/read-all')
+/** 在看这个会话：里面别人给我点的表情（回应）算已读。@ 和回复照旧按聊天里读到的位置自动已读 */
+export const markConversationActivityRead = (conversationId: string) =>
+  post<void>(`/api/activity/conversations/${conversationId}/read`)
 
 const lists = (client: QueryClient) => client.getQueriesData<Pages>({ queryKey: ['activity', 'list'] })
 

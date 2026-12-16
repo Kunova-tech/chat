@@ -137,6 +137,20 @@ class ActivityRepository {
             .query(UUID.class).list();
     }
 
+    /**
+     * 打开会话看了：这个会话里给我的消息点的表情（回应）都标成已读，返回它们的 id。
+     * 表情点在旧消息上、不会让会话多出新消息，「读到的位置」不动，按位置清不掉，所以看了会话就算读了。
+     */
+    List<UUID> markReactionsReadInConversation(UUID userId, UUID conversationId) {
+        return jdbc.sql("""
+                UPDATE activity_items SET read_at = clock_timestamp()
+                WHERE user_id = :user AND conversation_id = :conversation AND read_at IS NULL AND kind = 'reaction'
+                RETURNING id
+                """)
+            .param("user", userId).param("conversation", conversationId)
+            .query(UUID.class).list();
+    }
+
     /** 自己只对自己删掉了这几条消息：和它们有关的动态删掉，返回删了的 id */
     List<UUID> removeForMessages(UUID userId, List<UUID> messageIds) {
         if (messageIds.isEmpty()) {
