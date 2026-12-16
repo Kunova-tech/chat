@@ -63,12 +63,14 @@ export function AdminPage() {
     ) : tab === 'teams' ? (
       <TeamsTab creating={creating} onCreating={setCreating} />
     ) : tab === 'departments' ? (
-      <DepartmentsTab creating={creating} onCreating={setCreating} />
+      <DepartmentsTab creating={creating} onCreating={setCreating} split={!mobile} />
     ) : (
       <EmployeesTab adding={adding} onAdding={setAdding} split={!mobile} />
     )
 
   if (!mobile) {
+    // 员工、部门是名单加详情（「＋」在名单上面），别的分页上面一行标题和按钮
+    const split = tab === 'employees' || tab === 'departments'
     // 还没改临时密码的人（停用的不算）：左栏下面提醒一下，点了只看这些人
     const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
     return (
@@ -105,8 +107,13 @@ export function AdminPage() {
             </Link>
           )}
         </nav>
-        <div className={`admin-body is-${tab}`} id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-          {tab !== 'employees' && (
+        <div
+          className={`admin-body is-${tab}${split ? ' is-split' : ''}`}
+          id="admin-panel"
+          role="tabpanel"
+          aria-labelledby={`admin-tab-${tab}`}
+        >
+          {!split && (
             <header className="admin-body-head">
               <h2>{t(`admin.tab.${tab}`)}</h2>
               {hasAdd && (

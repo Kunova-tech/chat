@@ -1403,11 +1403,11 @@
   overflow: hidden;
 }
 
-.admin-body:not(.is-employees) {
+.admin-body:not(.is-split) {
   overflow-y: auto;
 }
 
-.admin-body.is-employees {
+.admin-body.is-split {
   padding: 0;
 }
 
@@ -1678,4 +1678,45 @@
 
 .employee-fact .employee-pill {
   margin: -2px 0;
+}
+
+/* 部门页（名单加详情）：部门的小图标、右上角修改和删除、部门里的人 */
+.department-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.department-icon.is-big {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.department-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.department-members {
+  display: grid;
+  gap: 2px;
+  margin: 8px -10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.department-members .employee-item:hover {
+  text-decoration: none;
+}
+
+.employee-panel.is-inline > .employee-section:last-child {
+  border-bottom: 0;
 }

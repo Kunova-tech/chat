@@ -478,13 +478,36 @@ describe('admin console', () => {
       renderAt('/admin?tab=departments', backend({ departments: [used, empty] }))
 
       expect(await screen.findByRole('tab', { name: '部门', selected: true })).toBeInTheDocument()
-      const usedRow = (await screen.findByText('财务部')).closest('tr')!
-      expect(within(usedRow).getByText('Finance')).toBeInTheDocument()
-      expect(within(usedRow).getByText('3')).toBeInTheDocument()
-      expect(within(usedRow).getByRole('button', { name: '删除' })).toBeDisabled()
-      const emptyRow = screen.getByText('Logistics').closest('tr')!
-      expect(within(emptyRow).getByText('未填')).toBeInTheDocument()
-      expect(within(emptyRow).getByRole('button', { name: '删除' })).toBeEnabled()
+      // 左边名单：显示的名字、人数和另一种名字；右边是选中的部门（没点过是第一个）
+      const list = await screen.findByRole('region', { name: '部门名单' })
+      const items = within(list).getAllByRole('listitem').map((li) => within(li).getByRole('button'))
+      expect(items.map((b) => b.textContent)).toEqual(['财务部3 人 · Finance', 'Logistics0 人'])
+      fireEvent.click(items[0])
+      const detail = screen.getByRole('region', { name: '财务部' })
+      expect(within(detail).getByText('Finance')).toBeInTheDocument()
+      expect(within(detail).getByRole('button', { name: '删除' })).toBeDisabled()
+      fireEvent.click(items[1])
+      const other = screen.getByRole('region', { name: 'Logistics' })
+      expect(within(other).getByText('未填')).toBeInTheDocument()
+      expect(within(other).getByRole('button', { name: '删除' })).toBeEnabled()
+      expect(within(other).getByText(/这个部门里还没有人/)).toBeInTheDocument()
+    })
+
+    it('shows who is in the department and links to them', async () => {
+      const finance = dept('财务部', 'Finance', 1)
+      renderAt(
+        '/admin?tab=departments',
+        backend({ departments: [finance], employees: [employee({ id: 'u7', displayName: 'Ann', department: finance }), employee()] }),
+      )
+      const detail = await screen.findByRole('region', { name: '财务部' })
+      const ann = await within(detail).findByRole('link', { name: /Ann/ })
+      expect(ann).toHaveAttribute('href', '/admin?person=u7')
+      expect(within(detail).queryByText('Chen Chen')).toBeNull()
+    })
+
+    it('a person link opens the employees tab with them picked', async () => {
+      renderAt('/admin?person=u3', backend({ employees: [employee(), employee({ id: 'u3', displayName: 'Picked' })] }))
+      await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Picked'))
     })
 
     it('creates a department with both names', async () => {
@@ -516,8 +539,8 @@ describe('admin console', () => {
         }
         return base(url, init)
       })
-      const row = (await screen.findByText('财务部')).closest('tr')!
-      fireEvent.click(within(row).getByRole('button', { name: '修改' }))
+      const detail = await screen.findByRole('region', { name: '财务部' })
+      fireEvent.click(within(detail).getByRole('button', { name: '修改' }))
       const dialog = (await screen.findByRole('heading', { name: '修改 财务部', hidden: true })).closest('dialog')!
       expect(within(dialog).getByLabelText('中文名')).toHaveValue('财务部')
       fireEvent.change(within(dialog).getByLabelText('英文名'), { target: { value: 'Finance' } })

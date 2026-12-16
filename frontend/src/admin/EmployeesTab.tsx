@@ -59,7 +59,8 @@ export function EmployeesTab({
   useDepartments()
   const [pending, setPending] = useState<Pending | null>(null)
   const [emailOf, setEmailOf] = useState<Employee | null>(null)
-  const [managingId, setManagingId] = useState<string | null>(null)
+  // 部门页点了某人：?person=id 打开时先选他
+  const [managingId, setManagingId] = useState<string | null>(params.get('person'))
   const [typed, setTyped] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>(askedState ?? 'all')
