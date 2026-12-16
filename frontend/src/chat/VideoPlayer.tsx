@@ -4,7 +4,7 @@ import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { startAttachmentDrag } from './dragAttachment'
 import { useNativeInfo } from '../native/nativeInfo'
-import { MaximizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
+import { MaximizeIcon, MinimizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { shouldFill } from './videoFill'
 import { formatClock } from './voice'
@@ -316,7 +316,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         </button>
       )}
       {/* 横拍的竖着看（没铺满，上下有黑边）：画面正下方一个「全屏」，点了转成横屏看（像 YouTube） */}
-      {current && immersive && shown && canFullscreen && ratio > 1 && !fill && upright && (
+      {current && immersive && shown && canFullscreen && ratio > 1 && !fill && (turnable ? screenUpright && !turned : upright) && (
         <button type="button" className="viewer-reel-full" style={{ '--ar': ratio } as CSSProperties}
           onClick={turnable ? turn : fullscreen}>
           <MaximizeIcon />
@@ -327,6 +327,13 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         <div className={`viewer-reel-progress${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
           <div className="viewer-reel-row">
             <span className="viewer-reel-time">{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+            {/* iPhone 上转着画的时候：右下角「退出全屏」，回到竖着看（像 YouTube 全屏时的那个键） */}
+            {turned && (
+              <button type="button" className="viewer-reel-exit" aria-label={t('chat.videoExitFullscreen')} title={t('chat.videoExitFullscreen')}
+                onClick={unturn}>
+                <MinimizeIcon />
+              </button>
+            )}
           </div>
           {position}
         </div>
@@ -387,14 +394,17 @@ function enterFullscreen(video: HTMLVideoElement, landscape?: boolean) {
   if (!v.requestFullscreen || document.fullscreenEnabled === false) return native()
   v.requestFullscreen()
     .then(() => {
-      if (!(landscape ?? v.videoWidth > v.videoHeight)) return
+      // 全屏时打开视频自带的控制条（播放、进度、退出全屏键）：我们自己的按钮在全屏里看不到，不然只能按手机的返回键出来
+      v.controls = true
+      const turn = landscape ?? v.videoWidth > v.videoHeight
       const orientation = screen.orientation as LockableOrientation | undefined
-      void orientation?.lock?.('landscape')?.catch(() => undefined)
-      // 退出全屏时放开方向，回到跟着手机转
+      if (turn) void orientation?.lock?.('landscape')?.catch(() => undefined)
+      // 退出全屏时收起自带控制条、放开方向，回到跟着手机转
       const off = () => {
         if (document.fullscreenElement) return
         document.removeEventListener('fullscreenchange', off)
-        orientation?.unlock?.()
+        v.controls = false
+        if (turn) orientation?.unlock?.()
       }
       document.addEventListener('fullscreenchange', off)
     })

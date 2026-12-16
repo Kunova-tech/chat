@@ -7463,6 +7463,10 @@ button.camera-glass:disabled {
     gap: 10px;
   }
 
+  .viewer.is-immersive .viewer-reel {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
   .viewer.is-immersive .viewer-rail-button > span:not(.viewer-rail-icon) {
     display: none;
   }
@@ -7475,6 +7479,11 @@ button.camera-glass:disabled {
 
 .viewer.is-turned .viewer-rail {
   gap: 10px;
+}
+
+/* 横着看时进度条那一行有「退出全屏」键：右边一列整个挪到进度条上面，别叠在一起 */
+.viewer.is-turned .viewer-reel {
+  bottom: 92px;
 }
 
 .viewer.is-turned .viewer-rail-button > span:not(.viewer-rail-icon) {
@@ -7518,6 +7527,27 @@ button.camera-glass:disabled {
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
+/* 转着画（iPhone 横拍）时进度条右边的「退出全屏」 */
+.viewer-reel-exit {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #fff;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.7));
+  cursor: pointer;
+}
+
+.viewer-reel-exit svg {
+  width: 22px;
+  height: 22px;
 }
 
 /* 横拍的竖着看：画面正下方正中一个「全屏」（像 YouTube）。画面按宽铺满、上下居中，高 = 宽 / 比例（--ar），

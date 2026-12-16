@@ -458,7 +458,12 @@ describe('videos in the viewer', () => {
       Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1080 })
       fireEvent.loadedMetadata(video)
       expect(dialog).toHaveClass('is-turned')
-      // 返回：先转回正常，看图还开着
+      // 进度条右边的「退出全屏」：转回竖着看
+      fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }))
+      expect(dialog).not.toHaveClass('is-turned')
+      // 「全屏」再转过去；返回：先转回正常，看图还开着
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+      expect(dialog).toHaveClass('is-turned')
       fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       expect(dialog).not.toHaveClass('is-turned')
       expect(dialog).toBeInTheDocument()
