@@ -145,6 +145,25 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   const [ratio, setRatio] = useState(0)
   const [box, setBox] = useState(0)
   const [fillPick, setFillPick] = useState<{ fill: boolean; upright: boolean } | null>(null)
+  // iPhone 的网页没法转屏幕、也没法自己全屏：横拍的在竖着的 iPhone 上，把整个看图转 90° 画（看图的 is-turned），
+  // 用户把手机横过来看。点开的那一个自动转；手机真横过来了（屏幕变横）就不再转，竖回来也是正常的；返回键、「全屏」切换
+  const [turnable] = useState(() => immersive && isIPhone())
+  const [screenUpright, setScreenUpright] = useState(() => window.innerHeight > window.innerWidth)
+  const [unturned, setUnturned] = useState(!autoPlay)
+  useEffect(() => {
+    if (!turnable) return
+    const measure = () => {
+      const up = window.innerHeight > window.innerWidth
+      setScreenUpright(up)
+      if (!up) setUnturned(true)
+    }
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [turnable])
+  const wide = (ratio || (a.width && a.height ? a.width / a.height : 0)) > 1
+  const turned = turnable && current && wide && screenUpright && !unturned
+  const unturn = useCallback(() => setUnturned(true), [])
+  const turn = useCallback(() => setUnturned(false), [])
   const upright = box > 0 && box < 1
   const fill = immersive && (fillPick?.upright === upright ? fillPick.fill : shouldFill(ratio, box))
   useEffect(() => {
@@ -196,7 +215,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   // 手机竖着拿、点开的是横拍的视频：直接全屏转横屏看（像 YouTube）。只在点开的那一下（autoPlay）试一次：
   // 浏览器只在用户刚点过的几秒里让全屏。要等真开始播了再请求：这时看图的窗口已经打开（它比视频晚一步 showModal，
   // 之前在关着的窗口里请求全屏，浏览器不理或者被看图盖住）。退出全屏回到看图（竖着），不会再自己全屏
-  const autoFull = useRef(immersive && autoPlay)
+  const autoFull = useRef(immersive && autoPlay && !isIPhone())
   const tryAutoFull = useCallback((v: HTMLVideoElement, r: number) => {
     if (!autoFull.current || r <= 0) return
     autoFull.current = false
@@ -217,11 +236,11 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   useEffect(() => {
     if (!current) return
     onState?.({
-      playing, shown, toggle, keep, rate, nextRate, muted, toggleMute,
+      playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, turned, unturn,
       fullscreen: canFullscreen ? fullscreen : undefined,
       pip: pip ? pipNow : undefined,
     })
-  }, [current, onState, playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, canFullscreen, fullscreen, pip, pipNow])
+  }, [current, onState, playing, shown, toggle, keep, turned, unturn, rate, nextRate, muted, toggleMute, canFullscreen, fullscreen, pip, pipNow])
   useEffect(() => () => onState?.(null), [onState])
   useEffect(() => {
     const v = ref.current
@@ -298,7 +317,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       )}
       {/* 横拍的竖着看（没铺满，上下有黑边）：画面正下方一个「全屏」，点了转成横屏看（像 YouTube） */}
       {current && immersive && shown && canFullscreen && ratio > 1 && !fill && upright && (
-        <button type="button" className="viewer-reel-full" style={{ '--ar': ratio } as CSSProperties} onClick={fullscreen}>
+        <button type="button" className="viewer-reel-full" style={{ '--ar': ratio } as CSSProperties}
+          onClick={turnable ? turn : fullscreen}>
           <MaximizeIcon />
           {t('chat.videoFullscreen')}
         </button>
@@ -380,6 +400,9 @@ function enterFullscreen(video: HTMLVideoElement, landscape?: boolean) {
     })
     .catch(native)
 }
+
+/** iPhone、iPod 的网页（iPad 横竖都够大，不转） */
+const isIPhone = () => typeof navigator !== 'undefined' && /iPhone|iPod/.test(navigator.userAgent)
 
 /** 一像素透明 GIF：没有封面的视频用，盖掉安卓 WebView 自带的灰色播放键 */
 const BLANK_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'

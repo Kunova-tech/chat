@@ -2773,6 +2773,16 @@
   overflow: clip;
 }
 
+/* iPhone 上横拍的视频、手机竖着：整个看图（画面、顶栏、右边一列、进度条）转 90° 画，宽高对调，把手机横过来看就是横屏。
+   iPhone 的网页没法真的转屏幕（见 ViewerVideo）。绕左上角顺时针转，先往上挪一个自己的高度，转完正好盖满屏幕 */
+.viewer.is-turned {
+  inset: 0 auto auto 0;
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: 0 0;
+  transform: rotate(90deg) translateY(-100%);
+}
+
 /* iPhone 弹出键盘（data-keyboard，见 useVisualViewportHeight.ts）：Safari 不缩小页面，看大图跟着可见区域放、变矮，
    顶栏不被推出屏幕，回复框、说明框贴着键盘；看消息里的图时把缩略图和下面一排按钮收起来，给图片留地方 */
 :root[data-keyboard] .viewer {
@@ -7445,6 +7455,35 @@ button.camera-glass:disabled {
 .viewer-rail-icon svg {
   width: 24px;
   height: 24px;
+}
+
+/* 横着看（手机横过来、iPhone 上转着画）：屏幕矮，右边一列不写字、挨紧一点，不然最上面的「回应」会盖住顶栏的 ⋯ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .viewer.is-immersive .viewer-rail {
+    gap: 10px;
+  }
+
+  .viewer.is-immersive .viewer-rail-button > span:not(.viewer-rail-icon) {
+    display: none;
+  }
+
+  .viewer.is-immersive .viewer-rail-icon {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+.viewer.is-turned .viewer-rail {
+  gap: 10px;
+}
+
+.viewer.is-turned .viewer-rail-button > span:not(.viewer-rail-icon) {
+  display: none;
+}
+
+.viewer.is-turned .viewer-rail-icon {
+  width: 42px;
+  height: 42px;
 }
 
 .viewer-rail-icon .emoji {
