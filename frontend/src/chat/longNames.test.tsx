@@ -129,12 +129,18 @@ describe('long names', () => {
     expectClipped(await findName('.msg-author'))
   })
 
-  it('reactions already list the full names in title', async () => {
+  it('reactions list the full names in the hover card', async () => {
     await renderApp('/t/123/c/c1')
     // 发送人的名字现在也是按钮（点开资料卡），这里要的是下面的表情按钮
     const buttons = await screen.findAllByRole('button', { name: new RegExp(`${LONG}`) })
     const button = buttons.find((b) => !b.closest('.msg-author'))!
-    expect(button.getAttribute('title')).toContain(LONG)
+    fireEvent.mouseEnter(button)
+    const card = await waitFor(() => {
+      const el = document.querySelector('.reactors-card')
+      if (!el) throw new Error('card not shown yet')
+      return el
+    })
+    expect(card.querySelector('.reactor-name')).toHaveTextContent(LONG)
   })
 
   it('conversation list item', async () => {

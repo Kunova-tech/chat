@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import type { Message, Reaction } from '../api/types'
+import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Emoji } from './EmojiImg'
@@ -8,8 +10,12 @@ import { displayName, type MemberMap } from './names'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { useLongPress } from './useLongPress'
 
-/** 提示里最多写出几个人的名字，再多的写「等 N 人」 */
+/** 读屏文字里最多写出几个人的名字，再多的写「等 N 人」 */
 export const MAX_NAMES = 10
+
+/** 鼠标停多久弹出名单、移开多久收起（移到名单上去的路上不收） */
+const OPEN_DELAY = 300
+const CLOSE_DELAY = 150
 
 interface Props {
   message: Message
@@ -34,6 +40,8 @@ function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 
   const { t } = useTranslation()
   const phone = useMediaQuery(MOBILE)
   const [who, setWho] = useState(false)
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const timer = useRef<number | undefined>(undefined)
   const press = useLongPress(() => setWho(true), phone)
   const pressed = r.userIds.includes(meId)
   const nameOf = (id: string) => (id === meId ? t('chat.youShort') : displayName(members, id, t))
@@ -48,21 +56,52 @@ function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 
         })
       : t('chat.reactedBy', { names: names.join(t('chat.nameSeparator')), emoji: r.emoji })
 
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const later = (fn: () => void, ms: number) => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(fn, ms)
+  }
+  // 手机上没有悬停，用长按
+  const hover = phone
+    ? {}
+    : {
+        onMouseEnter: (e: MouseEvent<HTMLButtonElement>) => {
+          const el = e.currentTarget
+          later(() => setAnchor(el.getBoundingClientRect()), anchor ? 0 : OPEN_DELAY)
+        },
+        onMouseLeave: () => later(() => setAnchor(null), CLOSE_DELAY),
+      }
+
   return (
     <>
       <button
         type="button"
         className={`reaction${pressed ? ' is-mine' : ''}`}
         aria-pressed={pressed}
-        title={tip}
         disabled={busy}
-        onClick={() => onReact(r.emoji)}
+        onClick={() => {
+          window.clearTimeout(timer.current)
+          setAnchor(null)
+          onReact(r.emoji)
+        }}
         {...press}
+        {...hover}
       >
         <span aria-hidden="true"><Emoji emoji={r.emoji} /></span>
         <span className="reaction-count">{r.userIds.length}</span>
         <span className="visually-hidden">{tip}</span>
       </button>
+      {anchor && (
+        <ReactorsCard
+          anchor={anchor}
+          reaction={r}
+          members={members}
+          nameOf={nameOf}
+          onEnter={() => window.clearTimeout(timer.current)}
+          onLeave={() => later(() => setAnchor(null), CLOSE_DELAY)}
+          onClose={() => setAnchor(null)}
+        />
+      )}
       {who && (
         <Dialog
           open
@@ -70,13 +109,93 @@ function ReactionTag({ reaction: r, members, meId, busy, onReact }: Omit<Props, 
           onClose={() => setWho(false)}
           actions={<Button onClick={() => setWho(false)}>{t('common.close')}</Button>}
         >
-          <ul className="reactor-list">
-            {names.map((name, i) => (
-              <li key={r.userIds[i]}>{name}</li>
-            ))}
-          </ul>
+          <ReactorList reaction={r} members={members} nameOf={nameOf} size={32} />
         </Dialog>
       )}
     </>
+  )
+}
+
+/** 一行一个人：头像 + 名字（我显示成「你」） */
+function ReactorList({
+  reaction: r,
+  members,
+  nameOf,
+  size,
+}: {
+  reaction: Reaction
+  members: MemberMap
+  nameOf: (id: string) => string
+  size: number
+}) {
+  const { t } = useTranslation()
+  return (
+    <ul className="reactor-list">
+      {r.userIds.map((id) => (
+        <li key={id}>
+          <Avatar name={displayName(members, id, t)} seed={id} size={size} src={members.get(id)?.avatarUrl ?? null} />
+          <span className="reactor-name">{nameOf(id)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * 鼠标停在表情标签上弹出的名单（像 Teams）：上面是表情和人数，下面是头像和名字，人多了可以滚。
+ * 贴在标签上方，上面放不下就放下方；放在 body 下，免得被消息列表的滚动区域裁掉。列表滚动、窗口变化时收起
+ */
+function ReactorsCard({
+  anchor,
+  reaction: r,
+  members,
+  nameOf,
+  onEnter,
+  onLeave,
+  onClose,
+}: {
+  anchor: DOMRect
+  reaction: Reaction
+  members: MemberMap
+  nameOf: (id: string) => string
+  onEnter: () => void
+  onLeave: () => void
+  onClose: () => void
+}) {
+  const card = useRef<HTMLDivElement>(null)
+  const [style, setStyle] = useState<CSSProperties>({ left: anchor.left, top: anchor.top, opacity: 0 })
+
+  useLayoutEffect(() => {
+    const box = card.current?.getBoundingClientRect()
+    const width = box?.width ?? 0
+    const height = box?.height ?? 0
+    const gap = 6
+    const above = anchor.top - gap - height
+    const top = above >= 8 ? above : Math.min(anchor.bottom + gap, window.innerHeight - height - 8)
+    setStyle({ left: Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)), top: Math.max(8, top) })
+  }, [anchor])
+
+  useEffect(() => {
+    // 名单自己滚不算
+    const onScroll = (e: Event) => {
+      if (!card.current?.contains(e.target as Node)) onClose()
+    }
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onClose)
+    return () => {
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onClose)
+    }
+  }, [onClose])
+
+  return createPortal(
+    <div ref={card} className="reactors-card" style={style} aria-hidden="true" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <div className="reactors-head">
+        <Emoji emoji={r.emoji} />
+        <span>{r.userIds.length}</span>
+      </div>
+      <ReactorList reaction={r} members={members} nameOf={nameOf} size={24} />
+    </div>,
+    document.body,
   )
 }

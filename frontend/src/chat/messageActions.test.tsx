@@ -443,22 +443,49 @@ describe('message actions: reaction tags', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('tag: shows emoji and count, mine is highlighted, hover text lists who reacted', () => {
+  it('tag: shows emoji and count, mine is highlighted, names who reacted for screen readers', () => {
     show(message({ senderId: 'u2', reactions: [{ emoji: '👍', userIds: ['u1', 'u2'] }] }))
     const tag = screen.getByRole('button', { name: /回应了 👍/ })
     expect(tag).toHaveAttribute('aria-pressed', 'true')
-    expect(tag).toHaveAttribute('title', '你、王芳 回应了 👍')
-    expect(tag).toHaveTextContent('2')
+    expect(tag).toHaveAccessibleName(/你、王芳 回应了 👍/)
+    expect(tag).not.toHaveAttribute('title')
   })
 
-  it('tag: more than ten people end with 等 N 人', () => {
+  it('tag: more than ten people end with 等 N 人 in the spoken name', () => {
     const ids = Array.from({ length: 12 }, (_, i) => `u${i + 3}`)
     show(message({ reactions: [{ emoji: '❤️', userIds: ids }] }))
-    const title = screen.getByRole('button', { name: /回应了 ❤️/ }).getAttribute('title')!
-    expect(title).toContain('同事3、')
-    expect(title).toContain('同事12')
-    expect(title).not.toContain('同事13')
-    expect(title).toContain('等 12 人')
+    const name = screen.getByRole('button', { name: /回应了 ❤️/ }).textContent!
+    expect(name).toContain('同事3、')
+    expect(name).toContain('同事12')
+    expect(name).not.toContain('同事13')
+    expect(name).toContain('等 12 人')
+  })
+
+  it('tag: hovering shows a card with everyone who reacted, and it stays while the mouse is on it', () => {
+    vi.useFakeTimers()
+    try {
+      const ids = Array.from({ length: 12 }, (_, i) => `u${i + 3}`)
+      show(message({ reactions: [{ emoji: '❤️', userIds: ['u1', ...ids] }] }))
+      const tag = screen.getByRole('button', { name: /回应了 ❤️/ })
+      fireEvent.mouseEnter(tag)
+      expect(document.querySelector('.reactors-card')).toBeNull()
+      act(() => void vi.advanceTimersByTime(300))
+      const card = document.querySelector<HTMLElement>('.reactors-card')!
+      expect(card.querySelector('.reactors-head')).toHaveTextContent('13')
+      const rows = [...card.querySelectorAll('li')].map((li) => li.textContent)
+      expect(rows).toHaveLength(13)
+      expect(rows[0]).toContain('你')
+      expect(rows[12]).toContain('同事14')
+      fireEvent.mouseLeave(tag)
+      fireEvent.mouseEnter(card)
+      act(() => void vi.advanceTimersByTime(500))
+      expect(document.querySelector('.reactors-card')).not.toBeNull()
+      fireEvent.mouseLeave(card)
+      act(() => void vi.advanceTimersByTime(150))
+      expect(document.querySelector('.reactors-card')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tag: clicking toggles my reaction', () => {
