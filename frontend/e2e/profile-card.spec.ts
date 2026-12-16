@@ -20,22 +20,21 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   const userA = await newEmployee(request, nameA)
   const userB = await newEmployee(request, nameB)
 
-  // 1. 管理员在「员工」里点乙那一行的「管理」
+  // 1. 管理员在「员工」里按邮箱找到乙，点他：右边就是他的资料
   const admin = await newDevice(browser)
   await admin.page.setViewportSize({ width: 1280, height: 800 })
   await signInThroughUi(admin.page, DEV_ADMIN, devAdminPassword())
   await admin.page.goto('/admin?tab=employees')
-  const row = admin.page.locator('tr', { hasText: userB.email })
-  await row.getByRole('button', { name: '管理' }).click()
-  const edit = admin.page.getByRole('dialog', { name: nameB })
+  await admin.page.getByRole('searchbox', { name: '按名字或邮箱找' }).fill(userB.email)
+  const item = admin.page.getByRole('region', { name: '员工名单' }).getByRole('button', { name: new RegExp(nameB) })
+  await item.click()
+  const edit = admin.page.getByRole('region', { name: nameB })
   await pickDepartment(edit, '财务部')
   await expect(edit.getByLabel('职位')).toHaveCount(0)
   await shot(admin.page, 'profile-admin-edit')
   await edit.getByRole('button', { name: '保存' }).click()
   await expect(edit.getByText('已保存')).toBeVisible()
-  await edit.getByRole('button', { name: '关闭' }).click()
-  await expect(edit).toBeHidden()
-  await expect(row).toContainText('财务部')
+  await expect(item).toContainText('财务部')
 
   // 2. 乙在个人资料里看到部门（只读），自己填电话
   const b = await newDevice(browser)

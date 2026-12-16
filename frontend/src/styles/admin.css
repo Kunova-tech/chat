@@ -1309,3 +1309,373 @@
   gap: 10px;
   cursor: pointer;
 }
+
+/*
+ * ---- 电脑上的管理后台（2026-12 草图「管理 B」，admin/AdminPage.tsx 的 admin-shell）----
+ * 左边一栏在外面的深色底上（和聊天、文件的中间一栏一样），是分页和「几人还没设密码」；右边一张卡片是分页内容。
+ * 员工页是名单加详情：左边名单（搜索、＋、筛选小胶囊），右边是选中的人的管理面板（EmployeePanel inline）
+ */
+.app-main:has(> .admin-shell) {
+  border: 0;
+  background: none;
+  overflow: hidden;
+}
+
+.admin-shell {
+  display: flex;
+  height: 100%;
+}
+
+.admin-nav {
+  display: flex;
+  flex: 0 0 232px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 12px 2px 6px;
+  overflow-y: auto;
+}
+
+.admin-nav-company {
+  margin: 4px 12px 10px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.admin-nav-tabs {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-nav .files-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-nav .files-nav-count {
+  margin-left: auto;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+/* 还有人没设密码：一块淡黄的提醒，点了员工页只看这些人 */
+.admin-nav-waiting {
+  display: grid;
+  gap: 4px;
+  margin: auto 4px 0;
+  padding: 12px;
+  border: 1px solid rgb(245 166 35 / 0.35);
+  border-radius: 12px;
+  background: rgb(245 166 35 / 0.1);
+  color: var(--mist);
+}
+
+.admin-nav-waiting:hover {
+  text-decoration: none;
+  background: rgb(245 166 35 / 0.16);
+}
+
+.admin-nav-waiting-title {
+  color: var(--warn);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.admin-nav-waiting-sub {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+/* 右边的卡片：和别的页的内容卡片一样；只有里面的列表滑动 */
+.admin-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.admin-body:not(.is-employees) {
+  overflow-y: auto;
+}
+
+.admin-body.is-employees {
+  padding: 0;
+}
+
+.admin-body-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-body-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.admin-body .admin-table-scroll {
+  min-height: 0;
+}
+
+/* 员工：名单加详情 */
+.employee-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.employee-list-pane {
+  display: flex;
+  flex: 0 0 380px;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px 8px 8px;
+  border-right: 1px solid var(--line);
+}
+
+.employee-list-tools {
+  display: flex;
+  gap: 8px;
+  padding: 0 6px;
+}
+
+.employee-list-tools .employee-search-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.employee-add.btn {
+  flex: none;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.employee-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.employee-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.employee-chip:hover {
+  background: var(--hover);
+}
+
+.employee-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--violet) 55%, transparent);
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.employee-chip-count {
+  color: var(--slate);
+  font-weight: 500;
+}
+
+.employee-chip[aria-pressed='true'] .employee-chip-count {
+  color: inherit;
+}
+
+.employee-chips .employee-dept-filter {
+  margin-left: auto;
+}
+
+.employee-list-pane > [role='status']:empty {
+  display: none;
+}
+
+.employee-list-pane > .notice,
+.employee-list-pane > [role='status'] > .notice,
+.employee-list-pane > .empty {
+  margin: 0 6px;
+}
+
+.employee-list {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.employee-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.employee-item:hover {
+  background: var(--hover);
+}
+
+.employee-item[aria-current='true'] {
+  background: var(--sel);
+}
+
+.employee-item.is-disabled > :not(.employee-tag) {
+  opacity: 0.55;
+}
+
+.employee-item-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.employee-item-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.employee-item-name .muted {
+  flex: none;
+  font-weight: 400;
+}
+
+.employee-item-sub {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.employee-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.employee-tag.is-waiting {
+  background: rgb(245 166 35 / 0.16);
+  color: var(--warn);
+}
+
+.employee-tag.is-disabled {
+  background: var(--hover);
+  color: var(--slate);
+}
+
+.employee-detail-pane {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.employee-detail-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  color: var(--slate);
+}
+
+/* 右边的管理面板（不弹出来） */
+.employee-panel.is-inline {
+  max-width: 720px;
+  padding: 28px 32px 32px;
+}
+
+.employee-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.employee-panel-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.employee-panel-who h2 {
+  margin: 0 0 4px;
+  font-size: var(--text-xl, 22px);
+}
+
+.employee-panel.is-inline .employee-panel-sub {
+  margin: 0;
+}
+
+.employee-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 4px;
+}
+
+.employee-fact {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--hover);
+}
+
+.employee-fact dt {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.employee-fact dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.employee-fact .employee-pill {
+  margin: -2px 0;
+}

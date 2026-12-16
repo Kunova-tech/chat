@@ -14,17 +14,14 @@ import '../styles/admin.css'
 import '../styles/platform.css'
 
 /**
- * 一家公司的页面（/platform/c/:companyId，超级管理员）：上面公司名、状态和三个数字，
- * 中间是它的管理员（人多时能搜），最下面停用或恢复这家公司；停用了的还能永久删除。看不到员工名单和聊天
+ * 一家公司的页面（/platform/c/:companyId，超级管理员，手机上）：左上角回到所有公司，下面是 CompanyDetail。
+ * 电脑上这个地址由 PlatformPage 画成公司名单加详情（2026-12 草图「公司 B」）
  */
 export function CompanyPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { companyId = '' } = useParams()
   const companies = useCompanies()
   const company = companies.data?.find((c) => c.id === companyId)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [disabling, setDisabling] = useState(false)
-  const act = usePlatformAction((job: () => Promise<unknown>) => job())
 
   const back = (
     <Link to="/platform" className="manage-back" data-app-back>
@@ -50,6 +47,25 @@ export function CompanyPage() {
     )
   }
 
+  return (
+    <div className="page manage-page platform-company-page">
+      {back}
+      <CompanyDetail key={company.id} company={company} />
+    </div>
+  )
+}
+
+/**
+ * 一家公司的详情：上面公司名、状态和三个数字，中间是它的管理员（人多时能搜），
+ * 最下面停用或恢复这家公司；停用了的还能永久删除。看不到员工名单和聊天
+ */
+export function CompanyDetail({ company }: { company: PlatformCompany }) {
+  const { t, i18n } = useTranslation()
+  const companyId = company.id
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [disabling, setDisabling] = useState(false)
+  const act = usePlatformAction((job: () => Promise<unknown>) => job())
+
   function enable() {
     act.reset()
     setNotice(null)
@@ -61,8 +77,7 @@ export function CompanyPage() {
   }
 
   return (
-    <div className="page manage-page platform-company-page">
-      {back}
+    <>
       <div className="manage-head platform-company-head">
         <CompanyLogo name={company.name} />
         <div className="manage-head-text">
@@ -159,7 +174,7 @@ export function CompanyPage() {
         <p className="dialog-text">{t('platform.disableBody')}</p>
         <ErrorNotice error={act.error} />
       </Dialog>
-    </div>
+    </>
   )
 }
 

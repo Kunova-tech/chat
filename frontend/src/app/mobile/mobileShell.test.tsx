@@ -167,7 +167,7 @@ describe('mobile shell', () => {
     expect(mobileScreen('/teams')).toEqual({ kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' })
     expect(mobileScreen('/calendar')).toEqual({ kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' })
     expect(mobileScreen('/more')).toEqual({ kind: 'tab', tab: 'more', titleKey: 'mobile.tabs.more' })
-    expect(mobileScreen('/search')).toEqual({ kind: 'sub', titleKey: 'search.title', back: '/chat' })
+    expect(mobileScreen('/search')).toEqual({ kind: 'sub', titleKey: 'search.title', back: '/chat', searchSlot: true })
     expect(mobileScreen('/settings/profile')).toEqual({ kind: 'sub', titleKey: 'profile.title', back: '/more' })
     expect(mobileScreen('/settings/notifications')).toEqual({ kind: 'sub', titleKey: 'settings.notifications', back: '/more' })
     expect(mobileScreen('/settings/about')).toEqual({ kind: 'sub', titleKey: 'settings.about', back: '/more' })

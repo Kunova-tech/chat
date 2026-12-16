@@ -15,6 +15,7 @@ import { useRailUnread } from '../useRailUnread'
 import { MeDrawer } from './MeDrawer'
 import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
 import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
+import { SearchSlot } from './searchSlot'
 import { useScrollMemory } from './useScrollMemory'
 import '../../styles/mobile.css'
 
@@ -27,6 +28,7 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
   const { pathname } = useLocation()
   const screen = mobileScreen(pathname)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
   const main = useRef<HTMLElement>(null)
   // 返回、切回标签时回到原来滚到的地方（会话整屏时消息列表自己滚，不管）
   useScrollMemory(main, screen.kind === 'conversation' ? null : pathname)
@@ -35,11 +37,13 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
 
   return (
     <div className={`app app-mobile app-mobile-${screen.kind}${screen.kind === 'tab' ? ` app-mobile-${screen.tab}` : ''}`}>
-      {screen.kind !== 'conversation' && <TopBar screen={screen} onOpenMenu={() => setMenuOpen(true)} />}
+      {screen.kind !== 'conversation' && <TopBar screen={screen} onOpenMenu={() => setMenuOpen(true)} searchSlot={setSearchSlot} />}
       <main className="app-main" id="main" ref={main}>
         <UpdateBanner />
         <ConnectionBanner />
-        <Outlet context={current} />
+        <SearchSlot.Provider value={searchSlot}>
+          <Outlet context={current} />
+        </SearchSlot.Provider>
       </main>
       {screen.kind === 'tab' && <TabBar teams={teams} active={screen.tab} />}
       <IncomingCall />
@@ -48,7 +52,15 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
   )
 }
 
-function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 'conversation' }>; onOpenMenu: () => void }) {
+function TopBar({
+  screen,
+  onOpenMenu,
+  searchSlot,
+}: {
+  screen: Exclude<MobileScreen, { kind: 'conversation' }>
+  onOpenMenu: () => void
+  searchSlot: (el: HTMLElement | null) => void
+}) {
   const { t } = useTranslation()
   const me = useMe().data
   const navigate = useNavigate()
@@ -105,6 +117,9 @@ function TopBar({ screen, onOpenMenu }: { screen: Exclude<MobileScreen, { kind: 
             {meButton}
           </div>
         </>
+      ) : screen.searchSlot ? (
+        // 搜索页：搜索框就在顶上这一行（搜索页把它的输入框放进来），点了标签页顶上的搜索框，框还在原来的地方
+        <div className="m-top-slot" ref={searchSlot} />
       ) : (
         <p className="m-top-title name-clip" aria-hidden="true">
           {t(screen.titleKey)}

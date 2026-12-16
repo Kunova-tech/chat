@@ -1,6 +1,7 @@
 import { departmentLabel } from '../profile/details'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import {
   deleteEmployee,
@@ -16,7 +17,7 @@ import {
   type Employee,
 } from '../api/admin'
 import { formatDateTime } from '../lib/format'
-import { MoreIcon, SearchIcon } from '../ui/icons'
+import { MoreIcon, PlusIcon, SearchIcon } from '../ui/icons'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -30,15 +31,28 @@ import { EmployeePanel, type PanelAsk } from './EmployeePanel'
 /** 要先问一下的操作：会改权限、发邮件、收回访问或删东西（改资料在面板里直接保存，改邮箱和添加员工有自己的弹窗） */
 type Pending = { kind: PanelAsk | 'disable'; employee: Employee }
 
-type Filter = 'all' | 'active' | 'waiting' | 'disabled'
+type Filter = 'all' | 'active' | 'waiting' | 'disabled' | 'admins'
+const FILTERS: Filter[] = ['all', 'active', 'waiting', 'disabled', 'admins']
 
 /**
  * 管理后台的「员工」（2026-12 改版草图）：一张表，姓名、邮箱、部门小标签、状态小胶囊、上次登录、⋯（管理）。
  * 状态胶囊就是「启用」开关：点一下停用（先问）或恢复。别的编辑都在管理面板（EmployeePanel）里。
- * 上面能按名字、邮箱找人，按部门、状态筛。「添加员工」按钮在页面标题那一行（AdminPage），这里管弹窗
+ * 上面能按名字、邮箱找人，按部门、状态筛。「添加员工」按钮在页面标题那一行（AdminPage），这里管弹窗。
+ * split（电脑，2026-12 草图「管理 B」）：左边是名单（搜索、＋、全部 / 管理员 / 待设密码 / 已停用、部门），右边是选中那个人的管理面板，
+ * 启用开关也在面板里；没选过时选名单第一个。地址里 ?state=waiting 打开时只看待设密码的人（左栏的提醒链到这里）
  */
-export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
+export function EmployeesTab({
+  adding,
+  onAdding,
+  split = false,
+}: {
+  adding: boolean
+  onAdding: (open: boolean) => void
+  split?: boolean
+}) {
   const { t, i18n } = useTranslation()
+  const [params] = useSearchParams()
+  const askedState = FILTERS.find((f) => f === params.get('state')) ?? null
   const me = useMe().data!
   const employees = useEmployees()
   // 先把部门列表拉好，打开「添加员工」时下拉里马上有选项
@@ -48,7 +62,13 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
   const [managingId, setManagingId] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>(askedState ?? 'all')
+  // 左栏的「几人没设密码」改了地址：跟着换筛选
+  const [seenState, setSeenState] = useState(askedState)
+  if (askedState !== seenState) {
+    setSeenState(askedState)
+    if (askedState) setFilter(askedState)
+  }
   const [dept, setDept] = useState('')
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   // 所有操作共用一个：同一时间只会有一个在跑，错误显示在弹窗里（没有弹窗时显示在列表上面）
@@ -59,8 +79,6 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
     setWasAdding(adding)
     if (adding) setNotice(null)
   }
-  // 面板跟着列表走：保存、改邮箱以后列表重新拉，面板里就是新的
-  const managing = employees.data?.find((e) => e.id === managingId) ?? null
 
   function ask(kind: Pending['kind'], employee: Employee) {
     act.reset()
@@ -152,15 +170,220 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
 
   const q = query.trim().toLowerCase()
   const deptOf = (e: Employee) => departmentLabel(e.department, i18n.language)
-  const stateOf = (e: Employee): Exclude<Filter, 'all'> => (e.status !== 'active' ? 'disabled' : e.passwordSet ? 'active' : 'waiting')
+  const stateOf = (e: Employee): Exclude<Filter, 'all' | 'admins'> =>
+    e.status !== 'active' ? 'disabled' : e.passwordSet ? 'active' : 'waiting'
+  const isAdmin = (e: Employee) => e.superadmin || e.platformAdmin === true
+  const matches = (e: Employee, f: Filter) => f === 'all' || (f === 'admins' ? isAdmin(e) : stateOf(e) === f)
   const shown = (employees.data ?? []).filter(
     (e) =>
-      (filter === 'all' || stateOf(e) === filter) &&
+      matches(e, filter) &&
       (!dept || deptOf(e) === dept) &&
       (!q || e.displayName.toLowerCase().includes(q) || e.email.toLowerCase().includes(q)),
   )
   const filters: Filter[] = ['all', 'active', 'waiting', 'disabled']
+  // 面板跟着列表走：保存、改邮箱以后列表重新拉，面板里就是新的。名单加详情时总有一个人选着（选的人被筛掉了就看第一个）
+  const managing = split
+    ? (shown.find((e) => e.id === managingId) ?? shown[0] ?? null)
+    : (employees.data?.find((e) => e.id === managingId) ?? null)
+  const toggleActive = (e: Employee) => {
+    if (e.status === 'active') return ask('disable', e)
+    act.reset()
+    setNotice(null)
+    run(() => enable(e.id))
+  }
   const depts = [...new Set((employees.data ?? []).map(deptOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, i18n.language))
+
+  const dialogs = (
+    <>
+      <Dialog
+        open={pending !== null}
+        title={pending ? titles[pending.kind] : ''}
+        onClose={() => setPending(null)}
+        actions={
+          <>
+            <Button variant="quiet" onClick={() => setPending(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant={dangerous ? 'danger' : 'primary'}
+              busy={act.isPending}
+              disabled={deleteBlocked}
+              onClick={confirm}
+            >
+              {pending ? confirmLabels[pending.kind] : ''}
+            </Button>
+          </>
+        }
+      >
+        {pending?.kind === 'link' && (
+          <p className="dialog-text">
+            {t(unset ? 'admin.employees.resendLinkBody' : 'admin.employees.sendLinkBody', { email: who?.email })}
+          </p>
+        )}
+        {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
+        {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
+        {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
+        {pending?.kind === 'makePlatformAdmin' && (
+          <p className="dialog-text">{t('admin.employees.makePlatformAdminBody')}</p>
+        )}
+        {pending?.kind === 'removePlatformAdmin' && (
+          <p className="dialog-text">{t('admin.employees.removePlatformAdminBody')}</p>
+        )}
+        {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
+        {pending?.kind === 'delete' && (
+          <>
+            <p className="dialog-text">{t('admin.employees.deleteBody')}</p>
+            <ul className="dialog-list">
+              <li>{t('admin.employees.deleteSignIn')}</li>
+              <li>{t('admin.employees.deleteTeams')}</li>
+              <li>{t('admin.employees.deleteMessages')}</li>
+            </ul>
+            <TextField
+              label={t('admin.employees.deleteType', { email: who?.email })}
+              value={typed}
+              autoComplete="off"
+              onChange={(ev) => setTyped(ev.target.value)}
+            />
+          </>
+        )}
+        <ErrorNotice error={act.error} />
+      </Dialog>
+
+      <AddEmployeeDialog
+        open={adding}
+        onClose={() => onAdding(false)}
+        onDone={(r) =>
+          setNotice(
+            r.mailSent
+              ? { text: t('admin.addEmployee.added', { name: r.employee.displayName, email: r.employee.email }), tone: 'ok' }
+              : { text: t('admin.addEmployee.mailFailed', { name: r.employee.displayName }), tone: 'error' },
+          )
+        }
+      />
+      <ChangeEmailDialog
+        employee={emailOf}
+        onClose={() => setEmailOf(null)}
+        onDone={(r) =>
+          setNotice(
+            r.mailSent
+              ? { text: t('admin.changeEmail.done', { email: r.employee.email }), tone: 'ok' }
+              : { text: t('admin.changeEmail.mailFailed', { email: r.employee.email }), tone: 'error' },
+          )
+        }
+      />
+    </>
+  )
+
+  if (split) {
+    const chips: Filter[] = ['all', 'admins', 'waiting', 'disabled']
+    const countOf = (f: Filter) => (employees.data ?? []).filter((e) => matches(e, f)).length
+    return (
+      <div className="employee-split">
+        <section className="employee-list-pane" aria-label={t('admin.employees.listLabel')}>
+          <div className="employee-list-tools">
+            <span className="employee-search-box">
+              <SearchIcon width={16} height={16} aria-hidden="true" />
+              <input
+                type="search"
+                className="input employee-search"
+                value={query}
+                placeholder={t('admin.employees.search')}
+                aria-label={t('admin.employees.search')}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </span>
+            <Button className="employee-add" aria-label={t('admin.employees.add')} title={t('admin.employees.add')} onClick={() => onAdding(true)}>
+              <PlusIcon width={17} height={17} />
+            </Button>
+          </div>
+          <div className="employee-chips" role="group" aria-label={t('admin.employees.state')}>
+            {chips.map((f) => {
+              const n = countOf(f)
+              // 待设密码、已停用：没有人就不显示（正在看的除外）
+              if ((f === 'waiting' || f === 'disabled') && n === 0 && filter !== f) return null
+              return (
+                <button key={f} type="button" className="employee-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                  {t(`admin.employees.filter_${f}`)}
+                  <span className="employee-chip-count">{n}</span>
+                </button>
+              )
+            })}
+            {depts.length > 0 && (
+              <SelectMenu
+                className="employee-filter employee-dept-filter"
+                label={t('admin.employees.department')}
+                value={dept}
+                onChange={setDept}
+                options={[{ value: '', label: t('admin.employees.deptAll') }, ...depts.map((d) => ({ value: d, label: d }))]}
+              />
+            )}
+          </div>
+          <div role="status">{notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}</div>
+          {!pending && <ErrorNotice error={act.error} />}
+          <ErrorNotice error={employees.error} />
+          {employees.isPending && <p className="empty">{t('common.loading')}</p>}
+          {employees.data?.length === 0 && <p className="empty">{t('admin.employees.empty')}</p>}
+          {employees.data && employees.data.length > 0 && shown.length === 0 && (
+            <p className="empty">{t('admin.employees.noMatch')}</p>
+          )}
+          <ul className="employee-list">
+            {shown.map((e) => {
+              const state = stateOf(e)
+              const sub = [deptOf(e), e.platformAdmin ? t('admin.employees.platformAdmin') : e.superadmin ? t('admin.employees.admin') : '']
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <li key={e.id}>
+                  <button
+                    type="button"
+                    className={`employee-item${state === 'disabled' ? ' is-disabled' : ''}`}
+                    aria-current={managing?.id === e.id ? 'true' : undefined}
+                    onClick={() => {
+                      act.reset()
+                      setNotice(null)
+                      setManagingId(e.id)
+                    }}
+                  >
+                    <Avatar name={e.displayName} seed={e.id} size={36} src={e.avatarUrl} />
+                    <span className="employee-item-text">
+                      <span className="employee-item-name">
+                        <span className="admin-name-text name-clip">{e.displayName}</span>
+                        {e.id === me.id && <span className="muted">{t('common.you')}</span>}
+                      </span>
+                      {sub && <span className="employee-item-sub name-clip">{sub}</span>}
+                    </span>
+                    {state !== 'active' && <span className={`employee-tag is-${state}`}>{t(`admin.employees.pill_${state}`)}</span>}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+        <div className="employee-detail-pane">
+          {managing ? (
+            <EmployeePanel
+              key={managing.id}
+              inline
+              employee={managing}
+              isMe={managing.id === me.id}
+              canGrantPlatformAdmin={me.platformAdmin === true}
+              onClose={() => setManagingId(null)}
+              onAsk={(kind) => ask(kind, managing)}
+              onChangeEmail={() => {
+                setNotice(null)
+                setEmailOf(managing)
+              }}
+              onToggleActive={() => toggleActive(managing)}
+              notice={null}
+            />
+          ) : (
+            <p className="employee-detail-empty">{t('admin.employees.pickOne')}</p>
+          )}
+        </div>
+        {dialogs}
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -273,12 +496,7 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
                           disabled={isMe || (active && e.platformAdmin === true)}
                           aria-describedby={nameId}
                           aria-label={t('admin.employees.activeSwitch')}
-                          onChange={() => {
-                            if (active) return ask('disable', e)
-                            act.reset()
-                            setNotice(null)
-                            run(() => enable(e.id))
-                          }}
+                          onChange={() => toggleActive(e)}
                         />
                         <span className="employee-pill-text">
                           {t(`admin.employees.pill_${stateOf(e)}`)}
@@ -326,82 +544,7 @@ export function EmployeesTab({ adding, onAdding }: { adding: boolean; onAdding: 
         />
       )}
 
-      <Dialog
-        open={pending !== null}
-        title={pending ? titles[pending.kind] : ''}
-        onClose={() => setPending(null)}
-        actions={
-          <>
-            <Button variant="quiet" onClick={() => setPending(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant={dangerous ? 'danger' : 'primary'}
-              busy={act.isPending}
-              disabled={deleteBlocked}
-              onClick={confirm}
-            >
-              {pending ? confirmLabels[pending.kind] : ''}
-            </Button>
-          </>
-        }
-      >
-        {pending?.kind === 'link' && (
-          <p className="dialog-text">
-            {t(unset ? 'admin.employees.resendLinkBody' : 'admin.employees.sendLinkBody', { email: who?.email })}
-          </p>
-        )}
-        {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
-        {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
-        {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
-        {pending?.kind === 'makePlatformAdmin' && (
-          <p className="dialog-text">{t('admin.employees.makePlatformAdminBody')}</p>
-        )}
-        {pending?.kind === 'removePlatformAdmin' && (
-          <p className="dialog-text">{t('admin.employees.removePlatformAdminBody')}</p>
-        )}
-        {pending?.kind === 'deleteAvatar' && <p className="dialog-text">{t('admin.employees.deleteAvatarBody')}</p>}
-        {pending?.kind === 'delete' && (
-          <>
-            <p className="dialog-text">{t('admin.employees.deleteBody')}</p>
-            <ul className="dialog-list">
-              <li>{t('admin.employees.deleteSignIn')}</li>
-              <li>{t('admin.employees.deleteTeams')}</li>
-              <li>{t('admin.employees.deleteMessages')}</li>
-            </ul>
-            <TextField
-              label={t('admin.employees.deleteType', { email: who?.email })}
-              value={typed}
-              autoComplete="off"
-              onChange={(ev) => setTyped(ev.target.value)}
-            />
-          </>
-        )}
-        <ErrorNotice error={act.error} />
-      </Dialog>
-
-      <AddEmployeeDialog
-        open={adding}
-        onClose={() => onAdding(false)}
-        onDone={(r) =>
-          setNotice(
-            r.mailSent
-              ? { text: t('admin.addEmployee.added', { name: r.employee.displayName, email: r.employee.email }), tone: 'ok' }
-              : { text: t('admin.addEmployee.mailFailed', { name: r.employee.displayName }), tone: 'error' },
-          )
-        }
-      />
-      <ChangeEmailDialog
-        employee={emailOf}
-        onClose={() => setEmailOf(null)}
-        onDone={(r) =>
-          setNotice(
-            r.mailSent
-              ? { text: t('admin.changeEmail.done', { email: r.employee.email }), tone: 'ok' }
-              : { text: t('admin.changeEmail.mailFailed', { email: r.employee.email }), tone: 'error' },
-          )
-        }
-      />
+      {dialogs}
     </div>
   )
 }

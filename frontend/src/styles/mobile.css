@@ -3527,3 +3527,37 @@ html[data-keyboard] .app-mobile .m-tabs {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 搜索页：搜索框在顶部栏里（返回右边），和标签页顶上的搜索框一样高、一样的圆角和底色 */
+.m-top-slot {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-top-slot .search-form {
+  margin: 0;
+}
+
+.m-top-slot .search-field .input {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  padding-left: 38px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 16px;
+}
+
+.m-top-slot .search-field-icon {
+  left: 13px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+}
+
+/* 顶部栏上下留得和标签页一样多：点了搜索框，框不上下跳 */
+.m-top:has(> .m-top-slot) {
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-bottom: 8px;
+}

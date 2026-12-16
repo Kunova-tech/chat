@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CompanyAdmin, PlatformCompany } from '../api/platform'
 import type { Me } from '../api/types'
 import i18n from '../i18n'
+import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
 const me = (patch: Partial<Me> = {}): Me => ({
@@ -104,6 +105,8 @@ describe('companies page', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('lists companies with head counts and says what a super admin can see', async () => {
+    // 手机上是公司表，点一家进它自己的页面
+    stubViewport(true)
     renderAt(
       '/platform',
       backend({
@@ -130,11 +133,47 @@ describe('companies page', () => {
   })
 
   it('clicking a company opens its page', async () => {
+    // 手机上是公司表，点一家进它自己的页面
+    stubViewport(true)
     const { router } = renderAt('/platform', backend({ companies: [company()] }))
     fireEvent.click(within(await rowOf('Acme')).getByRole('link', { name: 'Acme' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/platform/c/c1'))
     expect(await screen.findByRole('heading', { name: 'Acme', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '所有公司' })).toHaveAttribute('href', '/platform')
+  })
+
+  it('desktop: the company list on the left, the picked company on the right', async () => {
+    const { router } = renderAt(
+      '/platform',
+      backend({
+        companies: [
+          company({ id: 'k', name: 'Kunzz', employeeCount: 40, adminCount: 2, own: true }),
+          company({ id: 'c1', name: 'Acme', employeeCount: 3 }),
+          company({ id: 'c2', name: 'Gone Ltd', disabled: true, adminCount: 0 }),
+        ],
+      }),
+    )
+
+    const nav = await screen.findByRole('navigation', { name: '公司' })
+    const kunzz = await within(nav).findByRole('link', { name: /Kunzz/ })
+    expect(kunzz).toHaveTextContent('40 人 · 你所在的公司')
+    expect(within(nav).getByRole('link', { name: /Gone Ltd/ })).toHaveTextContent('已停用')
+    expect(within(nav).getByText('超级管理员能看到每家公司的名称、人数、管理员的名字和邮箱，看不到聊天。')).toBeInTheDocument()
+    expect(document.querySelector('table')).toBeNull()
+    // 没选时右边是第一家
+    expect(kunzz).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('heading', { name: 'Kunzz', level: 1 })).toBeInTheDocument()
+
+    // 搜索，点一家：地址换了，名单（和搜索）还在，右边换成它
+    fireEvent.change(within(nav).getByRole('searchbox', { name: '找公司' }), { target: { value: 'ac' } })
+    expect(within(nav).queryByRole('link', { name: /Kunzz/ })).toBeNull()
+    fireEvent.click(within(nav).getByRole('link', { name: /Acme/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform/c/c1'))
+    expect(await screen.findByRole('heading', { name: 'Acme', level: 1 })).toBeInTheDocument()
+    expect(within(nav).getByRole('searchbox', { name: '找公司' })).toHaveValue('ac')
+    expect(within(nav).getByRole('link', { name: /Acme/ })).toHaveAttribute('aria-current', 'page')
+    // 电脑上不用「所有公司」返回
+    expect(screen.queryByRole('link', { name: '所有公司' })).toBeNull()
   })
 
   it('own company page has no disable', async () => {

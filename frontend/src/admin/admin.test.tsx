@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
 import type { DepartmentRow, Employee } from '../api/admin'
 import i18n from '../i18n'
+import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
 const me = (patch: Partial<Me> = {}): Me => ({
@@ -60,12 +61,18 @@ function backend(opts: Backend = {}) {
   }
 }
 
-/** 点某人那一行的「管理」，返回打开的管理面板 */
+/** 打开某人的管理面板：电脑上点名单里的他（面板在右边），手机上点表格那一行的「管理」（弹出来） */
 async function openPanel(name: string) {
-  const row = (await screen.findByText(name, { selector: '.admin-name-text' })).closest('tr')!
-  fireEvent.click(within(row).getByRole('button', { name: '管理' }))
-  await waitFor(() => expect(document.querySelector('dialog.employee-panel')).not.toBeNull())
-  return document.querySelector('dialog.employee-panel') as HTMLElement
+  const cell = await screen.findByText(name, { selector: '.admin-name-text' })
+  const row = cell.closest('tr')
+  if (row) {
+    fireEvent.click(within(row).getByRole('button', { name: '管理' }))
+    await waitFor(() => expect(document.querySelector('dialog.employee-panel')).not.toBeNull())
+    return document.querySelector('dialog.employee-panel') as HTMLElement
+  }
+  fireEvent.click(cell.closest('button')!)
+  await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent(name))
+  return document.querySelector('.employee-panel.is-inline') as HTMLElement
 }
 
 /** 点开部门下拉，选一项（只能选、不能打字） */
@@ -89,6 +96,8 @@ describe('admin console', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('employees show sign-in state', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     renderAt(
       '/admin?tab=employees',
       backend({
@@ -107,6 +116,8 @@ describe('admin console', () => {
   })
 
   it('disable asks first, enable is instant, and the own switch is locked', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     const base = backend({
       employees: [
         employee({ id: 'u1', displayName: 'Boss', superadmin: true }),
@@ -132,6 +143,8 @@ describe('admin console', () => {
   })
 
   it('filters and searches the list', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     renderAt(
       '/admin?tab=employees',
       backend({
@@ -157,9 +170,11 @@ describe('admin console', () => {
   })
 
   it('every edit is in the manage panel', async () => {
+    // 手机上列表只有开关和「管理」
+    stubViewport(true)
     renderAt('/admin?tab=employees', backend({ employees: [employee()] }))
 
-    await screen.findByText('Chen Chen')
+    await screen.findByText('Chen Chen', { selector: '.admin-name-text' })
     // 列表上只有开关和「管理」
     expect(screen.queryByRole('button', { name: '改名' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '改邮箱' })).not.toBeInTheDocument()
@@ -227,6 +242,8 @@ describe('admin console', () => {
   })
 
   it('edit profile: name, department and phone save together (no job title)', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     let saved = employee({ department: dept('财务部', 'Finance'), phone: null })
     const base = backend({ employees: [saved], departments: [dept('财务部', 'Finance', 1), dept('会计部', null)] })
     const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
@@ -270,6 +287,77 @@ describe('admin console', () => {
   })
 
   // 管理后台和线上一样是单独的页：设置左栏里没有它，打开管理后台也不带设置左栏
+  it('desktop: tabs on the left, the list and the picked person side by side', async () => {
+    const { fetchMock } = renderAt(
+      '/admin',
+      backend({
+        employees: [
+          employee({ id: 'u1', displayName: 'Boss', superadmin: true }),
+          employee({ id: 'u2', displayName: 'Chen Chen' }),
+          employee({ id: 'u3', displayName: 'New Kid', passwordSet: false, lastSignInAt: null }),
+          employee({ id: 'u4', displayName: 'Gone', status: 'disabled' }),
+        ],
+      }),
+    )
+
+    // 左栏：分页带人数，下面提醒还有人没设密码
+    const nav = await screen.findByRole('navigation', { name: '管理后台的分页' })
+    const tab = await within(nav).findByRole('tab', { name: '员工' })
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(tab).toHaveTextContent('员工4'))
+    expect(within(nav).getByRole('link', { name: /1 人还没设密码/ })).toHaveAttribute('href', '/admin?state=waiting')
+    // 没有大标题、数字卡片和表格
+    expect(document.querySelector('.admin-stats')).toBeNull()
+    expect(document.querySelector('table')).toBeNull()
+
+    // 名单：没点过时右边是第一个人；只有不正常的人带小标签
+    const list = screen.getByRole('region', { name: '员工名单' })
+    const items = within(list).getAllByRole('button', { name: /Boss|Chen Chen|New Kid|Gone/ })
+    expect(items).toHaveLength(4)
+    expect(items[0]).toHaveAttribute('aria-current', 'true')
+    expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Boss')
+    expect(within(items[2]).getByText('待设密码')).toBeInTheDocument()
+    expect(within(items[1]).queryByText('已启用')).toBeNull()
+
+    // 点一个人：右边换成他，停用开关在面板里，先问
+    const panel = await openPanel('Chen Chen')
+    fireEvent.click(within(panel).getByRole('switch', { name: '启用' }))
+    expect(callsTo(fetchMock, '/u2/disable')).toHaveLength(0)
+    const dialog = (await screen.findByText('停用 Chen Chen？')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认停用', hidden: true }))
+    await waitFor(() => expect(callsTo(fetchMock, '/u2/disable')).toHaveLength(1))
+  })
+
+  it('desktop: chips filter the list, and the waiting link opens only those people', async () => {
+    renderAt(
+      '/admin?state=waiting',
+      backend({
+        employees: [
+          employee({ id: 'u1', displayName: 'Boss', superadmin: true }),
+          employee({ id: 'u2', displayName: 'Chen Chen' }),
+          employee({ id: 'u3', displayName: 'New Kid', passwordSet: false, lastSignInAt: null }),
+        ],
+      }),
+    )
+
+    const list = await screen.findByRole('region', { name: '员工名单' })
+    await within(list).findByText('New Kid')
+    expect(within(list).queryByText('Chen Chen')).toBeNull()
+    expect(screen.getByRole('button', { name: /待设密码\s*1/ })).toHaveAttribute('aria-pressed', 'true')
+    // 没有停用的人：「已停用」不出现
+    expect(screen.queryByRole('button', { name: /已停用/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /管理员\s*1/ }))
+    expect(within(list).getByText('Boss')).toBeInTheDocument()
+    expect(within(list).queryByText('New Kid')).toBeNull()
+    expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Boss')
+
+    fireEvent.click(screen.getByRole('button', { name: /全部\s*3/ }))
+    fireEvent.change(screen.getByRole('searchbox', { name: '按名字或邮箱找' }), { target: { value: 'kid' } })
+    expect(within(list).getAllByRole('button', { name: /New Kid/ })).toHaveLength(1)
+    expect(within(list).queryByText('Boss')).toBeNull()
+  })
+
   it('admin is its own page, not inside settings', async () => {
     renderAt('/settings/profile', backend())
     const nav = await screen.findByRole('navigation', { name: '设置分类' })
@@ -630,6 +718,8 @@ describe('admin console', () => {
   })
 
   it('change email', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     let lists = 0
     const base = backend({ employees: [employee()] })
     const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
@@ -666,6 +756,8 @@ describe('admin console', () => {
   })
 
   it('send reset link or a new temporary password', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     const base = backend({
       employees: [
         employee({ id: 'u2', displayName: 'No Pass', passwordSet: false, lastSignInAt: null }),
@@ -700,6 +792,8 @@ describe('admin console', () => {
   })
 
   it('no usernames or superadmin wording', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     renderAt('/admin?tab=employees', backend({ employees: [employee({ id: 'u1', displayName: 'Boss', superadmin: true })] }))
 
     await screen.findByText('Boss')
@@ -711,6 +805,8 @@ describe('admin console', () => {
   })
 
   it('a super admin is marked and cannot be disabled, deleted, demoted or have their email changed', async () => {
+    // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
+    stubViewport(true)
     renderAt(
       '/admin?tab=employees',
       backend({
