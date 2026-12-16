@@ -11,6 +11,7 @@ import { Composer } from './Composer'
 import { useEditDraft } from './editDraft'
 import { IMAGE_MARK as M, alignMarks, bodyToSend, plainText, removeMark } from './inlineImages'
 import type { MemberMap } from './names'
+import { COPIED_IMAGE_TTL, useCopiedImage } from './copiedImage'
 import { useReplyDraft } from './replyDraft'
 import { send } from './sync'
 import { textDrafts } from './textDrafts'
@@ -253,5 +254,49 @@ describe('photos on a phone: a row of small tiles above the box', () => {
     expect(boxes()).toHaveLength(1)
     expect(boxes()[0].value).toBe('第一段\n第二段')
     expect(screen.getByRole('list', { name: '1 张照片' })).toBeInTheDocument()
+  })
+})
+
+describe('pasting an image copied in the chat on a phone', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    vi.clearAllMocks()
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false }
+    useAttachmentDrafts.setState({ byConversation: {} })
+    useEditDraft.setState({ byConversation: {} })
+    useReplyDraft.setState({ byConversation: {} })
+    textDrafts.set('c1', '')
+    useCopiedImage.getState().remember({ id: 'f9', fileName: '猫.png', mimeType: 'image/png', thumbnail: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob([new Uint8Array(8)], { type: 'image/png' }))))
+  })
+
+  // 安卓输入框剪贴板里只有图片时长按不给「粘贴」：输入框上方给一条，点了像粘贴一样放进来
+  it('offers the copied image above the box and adds it when tapped', async () => {
+    stubViewport(true)
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: '粘贴刚复制的图片' }))
+    await waitFor(() => expect(useAttachmentDrafts.getState().byConversation.c1).toHaveLength(1))
+    expect(useAttachmentDrafts.getState().byConversation.c1[0].name).toBe('猫.png')
+    expect(fetch).toHaveBeenCalledWith('/api/files/f9', expect.anything())
+    expect(useCopiedImage.getState().image).toBeNull()
+  })
+
+  it('can be dismissed, and is gone after two minutes', () => {
+    stubViewport(true)
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: '不粘贴' }))
+    expect(screen.queryByRole('button', { name: '粘贴刚复制的图片' })).toBeNull()
+
+    act(() => useCopiedImage.setState({ image: { id: 'f9', fileName: '猫.png', mimeType: 'image/png', thumbnail: true, at: Date.now() - COPIED_IMAGE_TTL } }))
+    expect(screen.queryByRole('button', { name: '粘贴刚复制的图片' })).toBeNull()
+  })
+
+  it('is not shown on a computer, where Ctrl V works', () => {
+    stubViewport(false)
+    setup()
+    expect(screen.queryByRole('button', { name: '粘贴刚复制的图片' })).toBeNull()
   })
 })

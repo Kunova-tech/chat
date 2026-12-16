@@ -48,6 +48,7 @@ import { isMac } from '../lib/mac'
 import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import { PasteCopiedImage } from './PasteCopiedImage'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useMessageStore } from './messageStore'
@@ -1082,6 +1083,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <CloseIcon />
           </button>
         </div>
+      )}
+      {mobile && !editingMsg && !recording && (
+        <PasteCopiedImage onPaste={(file) => attachAndPreview([file])} />
       )}
       {photoTiles.length > 0 && !editingMsg && (
         <ul className="composer-photos" aria-label={t('chat.photosCount', { count: photoTiles.length })}>
