@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, t
 import { useTranslation } from 'react-i18next'
 import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
+import { startAttachmentDrag } from './dragAttachment'
 import { useNativeInfo } from '../native/nativeInfo'
 import { MaximizeIcon, PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
@@ -38,6 +39,9 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
     <button type="button" className={`attachment-video-open${tile ? ' is-tile' : ''}`}
       aria-label={t('chat.openVideo', { name: a.fileName })}
       aria-disabled={uploading ? true : undefined}
+      // 拖到输入框是这个视频本身，不是封面图（还没播的 <video> 自己拖不起来，所以整个按钮可拖）
+      draggable={!uploading}
+      onDragStart={uploading ? undefined : (e) => startAttachmentDrag(e, a)}
       onClick={(e) => {
         e.stopPropagation()
         onOpen()

@@ -219,7 +219,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const queued = useAttachmentDrafts((s) => s.queued[c.id]) ?? NO_QUEUE
   // 刷新前还在等上传的消息放回输入框时说一声（不会自己发）
   const [queueNotice, setQueueNotice] = useState<'restored' | null>(null)
-  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | null>(null)
+  const [fileNotice, setFileNotice] = useState<'too_large' | 'too_large_gallery' | 'too_many' | 'drag_failed' | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // 贴纸面板（加贴纸、整理都在面板里）
   const [stickers, setStickers] = useState<'closed' | 'panel'>('closed')
@@ -685,7 +685,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 别的会话里拖进来的文件（ConversationPage 处理拖放）也提示超限
   useEffect(() => {
     const onNotice = (e: Event) => {
-      const detail = (e as CustomEvent<{ conversationId: string; problem: 'too_large' | 'too_many' | null }>).detail
+      const detail = (e as CustomEvent<{ conversationId: string; problem: 'too_large' | 'too_many' | 'drag_failed' | null }>).detail
       if (detail.conversationId !== c.id) return
       setFileNotice(detail.problem)
       setSavedInGallery(false)
@@ -1727,6 +1727,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <span className="composer-over" role="status">
               {fileNotice === 'too_large_gallery'
                 ? t('gallery.tooLarge', { max: formatSize(MAX_GALLERY_BYTES, i18n.language) })
+                : fileNotice === 'drag_failed'
+                ? t('chat.dragFailed')
                 : t(fileNotice === 'too_large' ? (savedInGallery ? 'chat.tooLargeSavedVideo' : 'chat.tooLarge') : 'chat.tooMany')}
             </span>
           ) : uploading ? (

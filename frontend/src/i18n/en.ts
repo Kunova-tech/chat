@@ -1136,6 +1136,7 @@ export const en: Messages = {
     tooLarge: 'Files over 2 GB weren’t added.',
     tooLargeSavedVideo: 'The video is over 2 GB and wasn’t added. The original is saved in the Chat folder of your gallery: trim it, then pick it with the paperclip.',
     tooMany: 'You can add up to 10 files to one message.',
+    dragFailed: 'Couldn’t get the dropped file. Try dragging it again.',
     sendWhenUploaded: 'Still uploading. You can send now: it goes out when the upload finishes.',
     queuedCancel: 'Don’t send, put it back in the message box',
     queuedFailed: 'Not sent: a file didn’t upload.',
@@ -1539,7 +1540,7 @@ export const en: Messages = {
       downloadHint: 'With the desktop app you get notifications even when the browser is closed and see your unread count on the Dock.',
       downloadButton: 'Download for Mac',
       firstOpen:
-        'Open the downloaded file and drag Chat into Applications. It isn’t notarized by Apple, so macOS blocks it the first time: right-click Chat in Applications and choose Open. If it still won’t open, go to System Settings → Privacy & Security and click “Open Anyway” near the bottom.',
+        'Open the downloaded file and drag Chat into Applications. It isn’t notarized by Apple, so the first time macOS says it can’t verify Chat: click Done, then go to System Settings → Privacy & Security, scroll down, click “Open Anyway” next to Chat and enter your Mac password. You only do this once.',
     },
   },
   admin: {

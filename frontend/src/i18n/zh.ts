@@ -1126,6 +1126,7 @@ export const zh = {
     tooLarge: '超过 2 GB 的文件没有加上。',
     tooLargeSavedVideo: '视频超过 2 GB，没有加上。原视频已存在相册的 Chat 文件夹里，可以剪短以后再从曲别针选。',
     tooMany: '一条消息最多 10 个文件。',
+    dragFailed: '没拿到拖进来的文件，再拖一次试试。',
     sendWhenUploaded: '文件还在传，可以先点发送，传完自动发出去',
     queuedCancel: '不发了，放回输入框',
     queuedFailed: '文件没传上，没发出去',
@@ -1533,7 +1534,7 @@ export const zh = {
       downloadHint: '装上桌面版，关掉浏览器也能收到通知，Dock 图标上能看到未读数。',
       downloadButton: '下载 Mac 版',
       firstOpen:
-        '打开下载的文件，把 Chat 拖进「应用程序」。它没经过苹果公证，第一次打开会被拦住：在「应用程序」里右键点 Chat 选「打开」；还是打不开，就去「系统设置 → 隐私与安全性」，在下面点「仍要打开」。',
+        '打开下载的文件，把 Chat 拖进「应用程序」。它没经过苹果公证，第一次打开会说「无法验证」：点「完成」，再去「系统设置 → 隐私与安全性」，往下拉点 Chat 旁边的「仍要打开」，输开机密码。只要做这一次。',
     },
   },
   admin: {

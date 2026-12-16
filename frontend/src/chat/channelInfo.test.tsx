@@ -115,6 +115,7 @@ function backend({ role = 'admin', conversation = channel(), messages = [], patc
       if (patchStatus) return { status: patchStatus, body: patchBody }
       return { status: 200, body: { ...conversation, ...JSON.parse(init!.body as string) } }
     }
+    if (url === '/api/files/v1') return { status: 200, body: 'mp4' }
     if (url.includes('/messages') && method === 'GET') {
       return { status: 200, body: { messages, hasMore: false, syncSeq: messages.length ? messages[messages.length - 1].seq : 1 } }
     }
@@ -346,6 +347,35 @@ describe('channel info, announcement mode and system lines', () => {
     expect(fireEvent.drop(convo, { dataTransfer })).toBe(false)
     expect(useAttachmentDrafts.getState().byConversation.c1 ?? []).toHaveLength(0)
     expect(document.querySelector('.convo-drop')).toBeNull()
+  })
+
+  it('dragging a video out of a message puts the video itself in the composer, not its cover', async () => {
+    const video = {
+      id: 'v1', fileName: 'clip.mp4', mimeType: 'video/mp4', size: 3, width: 720, height: 1280, image: false, thumbnail: true, videoMs: 2000,
+    }
+    const msg = { ...system(2, 'u1', null), body: '', attachments: [video] }
+    const { fetchMock } = renderAt('/t/t1/c/c1', backend({ conversation: channel(), messages: [msg] }))
+    const open = await screen.findByRole('button', { name: /clip\.mp4/ })
+    // 浏览器拖的是封面图：files 里是那张图。开始拖时记下是哪个附件
+    const data = new Map<string, string>()
+    const cover = new File(['jpg'], 'thumbnail.jpg', { type: 'image/jpeg' })
+    const dataTransfer = {
+      get types() { return ['Files', ...data.keys()] },
+      files: [cover],
+      setData: (k: string, v: string) => data.set(k, v),
+      getData: (k: string) => data.get(k) ?? '',
+      dropEffect: 'none',
+      effectAllowed: 'all',
+    }
+    fireEvent.dragStart(open, { dataTransfer })
+    const convo = document.querySelector('.convo')!
+    fireEvent.dragEnter(convo, { dataTransfer })
+    expect(fireEvent.dragOver(convo, { dataTransfer })).toBe(false)
+    expect(fireEvent.drop(convo, { dataTransfer })).toBe(false)
+    await waitFor(() => expect(useAttachmentDrafts.getState().byConversation.c1 ?? []).toHaveLength(1))
+    const [draft] = useAttachmentDrafts.getState().byConversation.c1
+    expect(draft).toMatchObject({ name: 'clip.mp4', type: 'video/mp4' })
+    expect(fetchMock.mock.calls.some(([u]) => u === '/api/files/v1')).toBe(true)
   })
 
   it('announcementActions: leaders keep the reply button', async () => {

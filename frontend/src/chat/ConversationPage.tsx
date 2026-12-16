@@ -49,6 +49,7 @@ import { Sheet } from '../ui/Sheet'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { addFiles, isPhotoDraft, isVideoDraft, useAttachmentDrafts } from './attachmentDrafts'
 import { useSendPreviewRequest } from './mediaSource'
+import { droppedAttachment, isAttachmentDrag } from './dragAttachment'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { TypingLine } from './TypingLine'
@@ -201,7 +202,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 把文件拖到会话的任何地方都能加到输入框。dragenter/leave 在子元素间也会触发，所以数一下层数
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
-  const isFileDrag = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  // 从消息里拖出来的图片、视频也算（放下时换成原文件，见 dragAttachment）
+  const isFileDrag = (e: DragEvent) => e.dataTransfer.types.includes('Files') || isAttachmentDrag(e.dataTransfer.types)
   // 公告模式下的成员没有输入框，拖进来的文件也没地方放：不接（不显示遮罩、不加文件）。
   // 但默认动作照样要拦：不拦的话浏览器（桌面版也是）会直接打开这个文件，离开聊天
   const acceptsFiles = !announcementOnly
@@ -227,13 +229,24 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       if (!acceptsFiles) return
       depth.current = 0
       setDragging(false)
-      const before = new Set((useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key))
-      const problem = addFiles(c.id, e.dataTransfer.files)
-      window.dispatchEvent(new CustomEvent('chat:file-notice', { detail: { conversationId: c.id, problem } }))
-      // 拖进来的有照片、视频：打开发图预览（像 WhatsApp），在那里写说明再发
-      const shown = (useAttachmentDrafts.getState().byConversation[c.id] ?? []).find((d) => !before.has(d.key) && (isPhotoDraft(d) || isVideoDraft(d)))
-      if (shown) useSendPreviewRequest.getState().request(c.id, shown.key)
-      window.dispatchEvent(new CustomEvent('chat:focus-composer', { detail: c.id }))
+      const add = (files: Iterable<File>) => {
+        const before = new Set((useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key))
+        const problem = addFiles(c.id, files)
+        window.dispatchEvent(new CustomEvent('chat:file-notice', { detail: { conversationId: c.id, problem } }))
+        // 拖进来的有照片、视频：打开发图预览（像 WhatsApp），在那里写说明再发
+        const shown = (useAttachmentDrafts.getState().byConversation[c.id] ?? []).find((d) => !before.has(d.key) && (isPhotoDraft(d) || isVideoDraft(d)))
+        if (shown) useSendPreviewRequest.getState().request(c.id, shown.key)
+        window.dispatchEvent(new CustomEvent('chat:focus-composer', { detail: c.id }))
+      }
+      // 消息里拖出来的：浏览器给的 files 是屏幕上那张封面、缩略图，不用它，下载原文件
+      if (isAttachmentDrag(e.dataTransfer.types)) {
+        droppedAttachment(e.dataTransfer).then(
+          (file) => file && add([file]),
+          () => window.dispatchEvent(new CustomEvent('chat:file-notice', { detail: { conversationId: c.id, problem: 'drag_failed' } })),
+        )
+        return
+      }
+      add(e.dataTransfer.files)
     },
   }
 

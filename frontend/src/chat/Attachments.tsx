@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { DownloadIcon, FileIcon } from '../ui/icons'
+import { startAttachmentDrag } from './dragAttachment'
 import { ImageGallery, isMediaAttachment } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { IMAGE_MARK } from './inlineImages'
@@ -83,6 +84,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
           e.stopPropagation()
           open(a)
         }}
+        onDragStart={upload ? undefined : (e) => startAttachmentDrag(e, a)}
       >
         <img
           src={upload ? (upload.url ?? undefined) : a.thumbnail ? thumbnailUrl(a.id) : fileUrl(a.id)}
