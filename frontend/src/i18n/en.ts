@@ -1533,7 +1533,7 @@ export const en: Messages = {
       downloadHint: 'With the desktop app you get notifications even when the browser is closed and see your unread count on the Dock.',
       downloadButton: 'Download for Mac',
       firstOpen:
-        'Open the downloaded file and drag Chat into Applications. It isn’t notarized by Apple, so macOS blocks it the first time: right-click Chat in Applications and choose Open. If it still won’t open, go to System Settings → Privacy & Security and click “Open Anyway” near the bottom.',
+        'Open the downloaded file and drag Chat into Applications. It isn’t notarized by Apple, so the first time macOS says it can’t verify Chat: click Done, then go to System Settings → Privacy & Security, scroll down, click “Open Anyway” next to Chat and enter your Mac password. You only do this once.',
     },
   },
   admin: {
