@@ -1147,7 +1147,6 @@ export const zh = {
     videoProcessingShort: '剪辑中',
     videoPause: '暂停',
     videoFullscreen: '全屏',
-    videoExitFullscreen: '退出全屏',
     videoSpeed: '播放速度：{{rate}} 倍',
     videoPip: '画中画',
     videoMute: '静音',
