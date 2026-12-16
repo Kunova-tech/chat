@@ -143,6 +143,8 @@ describe('viewer for a sent picture on a phone (like Messenger)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['png'], { type: 'image/png' }))))
     fireEvent.click(screen.getByRole('button', { name: 'Edit this picture and send it' }))
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/files/a1'))
+    // 编辑器铺满整个窗口（像看图换成了编辑），不是再浮一个框在看图上面
+    await waitFor(() => expect(document.querySelector('.image-editor-dialog')).toHaveClass('is-full'))
   })
 })
 

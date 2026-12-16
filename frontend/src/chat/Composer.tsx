@@ -56,6 +56,7 @@ import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
 import { DraftPhotoViewer } from './DraftPhotoViewer'
+import { InChatPane } from './InChatPane'
 import { useSendPreviewRequest } from './mediaSource'
 import { DraftVideoPreview, DraftVideoThumb } from './DraftVideo'
 import {
@@ -1138,21 +1139,27 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         />
       )}
       {editing && (
-        <Suspense fallback={null}>
-          <ImageEditor
-            file={editing.file}
-            initialTool={editing.tool}
-            onClose={() => {
-              setEditing(null)
-              afterEdit(editing.key)
-            }}
-            onDone={(edited) => {
-              setFileNotice(replaceDraftFile(c.id, editing.key, edited))
-              setEditing(null)
-              afterEdit(editing.key)
-            }}
-          />
-        </Suspense>
+        // 电脑上铺在聊天区域里（和发图预览同一块地方），像预览换成了编辑，不是再弹一个框
+        <InChatPane enabled={!mobile}>
+          {(pane) => (
+            <Suspense fallback={null}>
+              <ImageEditor
+                file={editing.file}
+                initialTool={editing.tool}
+                place={pane}
+                onClose={() => {
+                  setEditing(null)
+                  afterEdit(editing.key)
+                }}
+                onDone={(edited) => {
+                  setFileNotice(replaceDraftFile(c.id, editing.key, edited))
+                  setEditing(null)
+                  afterEdit(editing.key)
+                }}
+              />
+            </Suspense>
+          )}
+        </InChatPane>
       )}
       {editingVideo && (
         <Suspense fallback={null}>

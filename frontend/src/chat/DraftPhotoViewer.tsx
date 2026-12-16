@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
@@ -8,7 +8,8 @@ import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, SendIcon, SmileIcon, Tra
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import { EmojiPanel } from './EmojiPanel'
-import { ImageViewer, type PaneBounds, type ViewerInfo } from './ImageViewer'
+import { useConvoBounds } from './chatPane'
+import { ImageViewer, type ViewerInfo } from './ImageViewer'
 
 // 输入框里还没发的照片：整屏看、放大看细节，用的是看大图那一套（双指、滚轮放大，双击放大还原，放大后拖着看，左右翻，下拉关闭）。
 // 图片是选文件时就有的本地预览（blob:），不用等上传完；这里不新建地址，什么时候释放还是 attachmentDrafts 管
@@ -93,41 +94,6 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
   )
 }
 
-/**
- * 聊天区域（会话标题下面到最下面）在窗口里的位置，窗口、竖栏变了跟着变。
- * 还没量好是 'measuring'（先不画，免得闪一下整屏）；不在会话里（或手机上）是 null，照旧整屏
- */
-function useConvoBounds(marker: RefObject<HTMLElement | null>, enabled: boolean): PaneBounds | null | 'measuring' {
-  const [bounds, setBounds] = useState<PaneBounds | null | 'measuring'>(enabled ? 'measuring' : null)
-  useLayoutEffect(() => {
-    const convo = enabled ? marker.current?.closest<HTMLElement>('.convo') ?? null : null
-    const head = convo?.querySelector<HTMLElement>(':scope > .convo-head') ?? null
-    /** 现在的位置；不在会话里是 null */
-    const read = (): PaneBounds | null => {
-      if (!convo) return null
-      const r = convo.getBoundingClientRect()
-      const top = head ? head.getBoundingClientRect().bottom : r.top
-      return { top, left: r.left, width: r.width, height: r.bottom - top }
-    }
-    const measure = () => setBounds((old) => {
-      const next = read()
-      const same = next && old && old !== 'measuring' && old.top === next.top && old.left === next.left
-        && old.width === next.width && old.height === next.height
-      return same ? old : next
-    })
-    measure()
-    if (!convo) return
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    observer?.observe(convo)
-    if (head) observer?.observe(head)
-    window.addEventListener('resize', measure)
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [marker, enabled])
-  return bounds
-}
 
 function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
   attachment: Attachment

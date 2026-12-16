@@ -6436,6 +6436,107 @@ button.camera-glass:disabled {
   white-space: nowrap;
 }
 
+/* 不是浮在中间的框：在看大图里点编辑铺满整个窗口（is-full），编辑输入框里的图铺在聊天区域里（is-pane，位置写在 style 里），
+   看起来是同一个画面换成了编辑 */
+.dialog.image-editor-dialog:is(.is-full, .is-pane) {
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dialog.image-editor-dialog:is(.is-full, .is-pane)::backdrop {
+  background: transparent;
+}
+
+/* 是换个模式，不是弹出来：不要弹窗的浮起动画 */
+.dialog.image-editor-dialog:is(.is-full, .is-pane)[open] {
+  animation: none;
+}
+
+/* 左上角的 ✕：圆底，一眼看得到（和发图预览一样） */
+.image-editor-dialog.is-full .image-editor-close {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.dialog.image-editor-dialog.is-full {
+  width: 100vw;
+  height: 100dvh;
+  background: rgb(4 8 16);
+}
+
+/* 聊天区域里：颜色跟着界面主题（和发图预览一样） */
+.dialog.image-editor-dialog.is-pane {
+  right: auto;
+  bottom: auto;
+  background: var(--night);
+  color: var(--mist);
+}
+
+.image-editor-dialog.is-pane .image-editor .icon-button,
+.image-editor-dialog.is-pane .image-editor-problem {
+  color: var(--mist);
+}
+
+.image-editor-dialog.is-pane .image-editor .icon-button:hover:not(:disabled) {
+  background: var(--sel);
+  color: var(--mist);
+}
+
+.image-editor-dialog.is-pane .image-editor-tools .icon-button[aria-pressed='true'] {
+  background: var(--violet);
+  color: #fff;
+}
+
+.image-editor-dialog.is-pane .image-editor-close {
+  background: var(--tag);
+}
+
+.image-editor-dialog.is-pane .image-editor-history {
+  border-left-color: var(--line-strong);
+}
+
+.image-editor-dialog.is-pane .image-editor-side {
+  border: 1px solid var(--line);
+  background: var(--deep);
+  box-shadow: var(--shadow-float);
+}
+
+.image-editor-dialog.is-pane .image-editor-side .image-editor-group + .image-editor-group {
+  border-top-color: var(--line);
+}
+
+.image-editor-dialog.is-pane .image-editor-swatch {
+  border-color: var(--line-strong);
+}
+
+.image-editor-dialog.is-pane .image-editor-swatch[aria-pressed='true'] {
+  outline-color: var(--mist);
+}
+
+.image-editor-dialog.is-pane .image-editor .image-editor-size[aria-pressed='true'] {
+  background: var(--tag);
+}
+
+.image-editor-dialog.is-pane :is(.image-editor-ratio, .image-editor-reset) {
+  background: var(--tag);
+  color: var(--mist);
+}
+
+.image-editor-dialog.is-pane .image-editor-reset {
+  background: none;
+}
+
+.image-editor-dialog.is-pane :is(.image-editor-ratio, .image-editor-reset):hover:not(:disabled) {
+  background: var(--sel);
+}
+
+.image-editor-dialog.is-pane .image-editor-ratio[aria-pressed='true'] {
+  background: var(--violet);
+  color: #fff;
+}
+
 .image-editor {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

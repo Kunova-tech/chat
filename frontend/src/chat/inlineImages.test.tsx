@@ -154,7 +154,7 @@ describe('images inside the composer (like Teams)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('on a computer the send preview covers only the chat (under its title), like WhatsApp, not the whole window', () => {
+  it('on a computer the send preview and the editor cover only the chat (under its title), like WhatsApp, not the whole window', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(meKey, me)
     const { container } = render(
@@ -176,8 +176,11 @@ describe('images inside the composer (like Teams)', () => {
     expect(preview.style.left).toBe('300px')
     expect(preview.style.width).toBe('900px')
     expect(preview.style.height).toBe('740px')
-    fireEvent.click(within(preview).getByRole('button', { name: '关闭' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // 点顶栏的工具：编辑器铺在同一块地方（像预览换成了编辑），不是再弹一个框
+    fireEvent.click(within(preview).getByRole('button', { name: '画笔' }))
+    await waitFor(() => expect(document.querySelector('.image-editor-dialog')).toHaveClass('is-pane'))
+    const editor = document.querySelector<HTMLElement>('.image-editor-dialog')!
+    expect([editor.style.top, editor.style.left, editor.style.width, editor.style.height]).toEqual(['60px', '300px', '900px', '740px'])
   })
 })
 

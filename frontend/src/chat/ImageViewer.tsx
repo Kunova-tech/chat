@@ -8,6 +8,7 @@ import type { MediaSource } from './mediaSource'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
+import { paneStyle, type PaneBounds } from './chatPane'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
 const GAP = 20
@@ -71,14 +72,6 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
   const px = (m0.x - center.x - z0.x) / z0.s
   const py = (m0.y - center.y - z0.y) / z0.s
   return clampIn(view, { s, x: m.x - center.x - s * px, y: m.y - center.y - s * py })
-}
-
-/** 看图盖住的那块地方（窗口里的位置，像素） */
-export interface PaneBounds {
-  top: number
-  left: number
-  width: number
-  height: number
 }
 
 /**
@@ -373,7 +366,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     <dialog
       ref={ref}
       className={`viewer${pane ? ' is-pane' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
-      style={{ '--viewer-fade': fade, ...(pane && { top: pane.top, left: pane.left, width: pane.width, height: pane.height }) } as CSSProperties}
+      style={{ '--viewer-fade': fade, ...(pane && paneStyle(pane)) } as CSSProperties}
       aria-label={t('chat.imageViewer')}
       onClose={onClose}
       onCancel={(e) => {
