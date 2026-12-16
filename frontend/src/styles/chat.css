@@ -1514,14 +1514,10 @@
 .msg-tools-anchor {
   position: absolute;
   top: -28px;
-  /* 一直伸到气泡底下：长消息往下滚、气泡顶端出了屏幕时，工具栏（sticky）停在消息列表顶上跟着走，
-     不用滚回最上面才能点表情（像 Teams）；气泡底也出了屏幕它才跟着离开 */
-  bottom: 0;
   left: 0;
   right: 0;
   z-index: 4;
   display: flex;
-  align-items: flex-start;
   justify-content: safe flex-end;
   pointer-events: none;
 }
@@ -1533,8 +1529,6 @@
 }
 
 .msg-tools {
-  position: sticky;
-  top: 8px;
   direction: ltr;
   flex: none;
   display: flex;
