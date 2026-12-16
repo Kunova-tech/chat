@@ -1015,8 +1015,10 @@
   color: #fff;
 }
 
+/* 颜色也要写：不然通用的 .icon-button:hover 把图标换成文字色，浅色主题下是深色，深底上看不见 */
 .composer-inline-tools .icon-button:hover {
   background: rgb(0 0 0 / 0.8);
+  color: #fff;
 }
 
 .composer-inline-progress {

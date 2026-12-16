@@ -146,6 +146,29 @@ describe('viewer for a sent picture on a phone (like Messenger)', () => {
     // 编辑器铺满整个窗口（像看图换成了编辑），不是再浮一个框在看图上面
     await waitFor(() => expect(document.querySelector('.image-editor-dialog')).toHaveClass('is-full'))
   })
+
+  it('Esc in the editor closes only the editor; arrow keys there do not page the viewer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['png'], { type: 'image/png' }))))
+    const onClose = vi.fn()
+    const onShow = vi.fn()
+    const other = { ...photo, id: 'a2', fileName: 'b.png' }
+    wrap(
+      <ChatPeople value={people}>
+        <ImageViewer images={[photo, other]} currentId={photo.id} onShow={onShow} onClose={onClose} sourceOf={() => source} />
+      </ChatPeople>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this picture and send it' }))
+    await waitFor(() => expect(document.querySelector('.image-editor-dialog')).not.toBeNull())
+    const editor = document.querySelector<HTMLDialogElement>('.image-editor-dialog')!
+    fireEvent.keyDown(editor, { key: 'ArrowRight' })
+    expect(onShow).not.toHaveBeenCalled()
+    // 浏览器按 Esc：先发 cancel，没拦就关掉弹窗、发 close
+    fireEvent(editor, new Event('cancel', { cancelable: true }))
+    fireEvent(editor, new Event('close'))
+    await waitFor(() => expect(document.querySelector('.image-editor-dialog')).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Photos and videos' })).toBeInTheDocument()
+  })
 })
 
 describe('viewer for a sent picture on a computer (like WhatsApp Web)', () => {

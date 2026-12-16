@@ -368,12 +368,18 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       className={`viewer${pane ? ' is-pane' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
       style={{ '--viewer-fade': fade, ...(pane && paneStyle(pane)) } as CSSProperties}
       aria-label={t('chat.imageViewer')}
-      onClose={onClose}
+      // 看图里打开的编辑器（MediaTools 挂在别处的弹窗）在 React 里还算看图的子组件：它的 Esc（cancel）、关闭、按键会顺着组件树
+      // 传到这里。只认看图自己的，不然在编辑器里按 Esc 会连看图一起关掉，按左右键会在底下翻图
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         onClose()
       }}
       onKeyDown={(e) => {
+        if (!e.currentTarget.contains(e.target as Node)) return
         // 进度条上的左右键是快进快退
         // 说明框里的左右键是挪光标
         if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return
