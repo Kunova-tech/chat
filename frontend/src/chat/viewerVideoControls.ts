@@ -10,9 +10,6 @@ export type VideoControls = {
   toggle: () => void
   /** 控制条出来、重新数 3 秒（点了顶栏、右边一列的按钮） */
   keep: () => void
-  /** iPhone：横拍的整个转 90° 画着（手机没横过来时）；unturn 回到正常 */
-  turned: boolean
-  unturn: () => void
   rate: number
   nextRate: () => void
   muted: boolean

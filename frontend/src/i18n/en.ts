@@ -1156,7 +1156,6 @@ export const en: Messages = {
     videoProcessingShort: 'Editing',
     videoPause: 'Pause',
     videoFullscreen: 'Full screen',
-    videoExitFullscreen: 'Exit full screen',
     videoSpeed: 'Playback speed: {{rate}}×',
     videoPip: 'Picture in picture',
     videoMute: 'Mute',
