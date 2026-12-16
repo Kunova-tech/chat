@@ -7092,6 +7092,32 @@ button.camera-glass:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* 铺在聊天区域里（颜色跟着主题）：时间轴的底、两头压暗、留下那段的上下框、按钮和时间 */
+.image-editor-dialog.is-pane .video-editor-play {
+  background: var(--tag);
+  color: var(--mist);
+}
+
+.image-editor-dialog.is-pane .video-editor-track {
+  background: var(--tag);
+}
+
+:root[data-theme='light'] .image-editor-dialog.is-pane .video-editor-cut {
+  background: rgb(20 26 46 / 0.18);
+}
+
+.image-editor-dialog.is-pane .video-editor-range {
+  border-color: var(--violet);
+}
+
+.image-editor-dialog.is-pane .video-editor-edge::before {
+  box-shadow: 0 0 0 1px var(--line-strong), 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+.image-editor-dialog.is-pane .video-editor-times {
+  color: var(--slate);
+}
+
 .video-editor .image-editor-canvas canvas {
   cursor: default;
 }

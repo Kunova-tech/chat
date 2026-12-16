@@ -91,6 +91,21 @@ describe('ImageEditor', () => {
     expect(edited.type).toBe('image/png')
   })
 
+  it('Ctrl+Z still undoes after clicking an empty spot (focus left the editor)', async () => {
+    const { canvas } = await openEditor()
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 120, clientY: 90, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    const undo = screen.getByRole('button', { name: 'Undo' })
+    expect(undo).toBeEnabled()
+    // 点了图外面的空白：焦点落到 <body>，按键从那里来
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(undo).toBeDisabled()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true })
+    expect(undo).toBeEnabled()
+  })
+
   it('a click without dragging draws nothing', async () => {
     const { canvas } = await openEditor()
     fireEvent.click(screen.getByRole('button', { name: 'Arrow' }))

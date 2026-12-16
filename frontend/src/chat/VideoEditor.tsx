@@ -8,6 +8,7 @@ import {
 import { normalizeCrop, type Point, type Rect, type View } from '../snip/shapes'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { paneStyle, type PaneBounds } from './chatPane'
 import { CheckIcon, CloseIcon, FlipIcon, PlayIcon, RotateLeftIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
@@ -29,13 +30,15 @@ interface CropDrag {
  * 这里只定怎么剪，在本机播放原片看效果；点「完成」把剪法（VideoEdit）交出去，真正剪是上传后服务器做（后端 VideoEdits），
  * 剪掉、裁掉的在发出去的视频里一帧都不留。什么都没改交出 null（发原片）。
  */
-export function VideoEditor({ src: url, initial, onClose, onDone }: {
+export function VideoEditor({ src: url, initial, onClose, onDone, place }: {
   /** 本机原片的地址（blob:），打开的一方建、关掉后放 */
   src: string
   /** 上次的剪法（再点编辑时接着改） */
   initial?: VideoEdit
   onClose: () => void
   onDone: (edit: VideoEdit | null) => void
+  /** 给了就铺在聊天区域里（电脑上，和发图预览同一块地方，颜色跟着主题）；不给是窗口中间一个框（手机上整屏） */
+  place?: PaneBounds
 }) {
   const { t } = useTranslation()
   const video = useRef<HTMLVideoElement>(null)
@@ -214,7 +217,8 @@ export function VideoEditor({ src: url, initial, onClose, onDone }: {
   const ready = size.width > 0 && duration > 0
 
   return (
-    <Dialog open title={t('videoEditor.title')} onClose={onClose} className="image-editor-dialog">
+    <Dialog open title={t('videoEditor.title')} onClose={onClose} className={`image-editor-dialog${place ? ' is-pane' : ''}`}
+      style={place ? paneStyle(place) : undefined}>
       <div className="image-editor video-editor">
         <div className="image-editor-top">
           <button type="button" className="icon-button image-editor-close" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={onClose}>

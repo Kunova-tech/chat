@@ -22,6 +22,16 @@ function loaded() {
 }
 
 describe('VideoEditor', () => {
+  it('on a computer it lies over just the chat (where the send preview was), not a box in the middle', () => {
+    const { unmount } = render(<VideoEditor src="blob:clip" onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(document.querySelector('.image-editor-dialog')).not.toHaveClass('is-pane')
+    unmount()
+    render(<VideoEditor src="blob:clip" place={{ top: 60, left: 300, width: 900, height: 740 }} onClose={vi.fn()} onDone={vi.fn()} />)
+    const pane = document.querySelector<HTMLElement>('.image-editor-dialog')!
+    expect(pane).toHaveClass('is-pane')
+    expect([pane.style.top, pane.style.left, pane.style.width, pane.style.height]).toEqual(['60px', '300px', '900px', '740px'])
+  })
+
   it('hands back null when nothing was changed (send the original)', () => {
     const onDone = vi.fn()
     render(<VideoEditor src="blob:clip" onClose={vi.fn()} onDone={onDone} />)
