@@ -723,6 +723,7 @@ export const en: Messages = {
       title: 'Read by',
       readList: 'Read',
       unreadList: 'Unread',
+      nobodyRead: 'No one has read it yet',
     },
     justYou: 'Just you',
     nameSeparator: ', ',

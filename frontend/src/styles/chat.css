@@ -4453,16 +4453,48 @@ button.group-member:hover {
   color: inherit;
 }
 
-.readby {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  min-width: min(420px, 100%);
+/* 「谁读了」：标题「已读 6/17」，右上角 ×，一条进度，已读 / 未读分段切换，一列名单 */
+.dialog.readby-dialog {
+  width: min(380px, calc(100vw - 32px));
 }
 
-.readby-title {
-  font-size: var(--text-sm);
-  margin-bottom: 8px;
+.readby-dialog .dialog-body {
+  position: relative;
+}
+
+.readby-dialog .dialog-title {
+  margin-right: 40px;
+}
+
+/* 和标题同一行，靠右 */
+.readby-close {
+  position: absolute;
+  top: -2px;
+  right: -6px;
+}
+
+.readby-bar {
+  height: 6px;
+  margin: 4px 0 14px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.readby-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--violet);
+  transition: width 0.3s var(--ease);
+}
+
+.readby-tabs {
+  margin-bottom: 10px;
+}
+
+.readby-tabs label {
+  height: 34px;
 }
 
 .readby-count {
@@ -4472,20 +4504,30 @@ button.group-member:hover {
 
 .readby-list {
   list-style: none;
-  margin: 0;
+  margin: 0 -8px;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 50vh;
+  height: min(calc(var(--readby-rows) * 46px), 360px, 50vh);
   overflow-y: auto;
 }
 
 .readby-person {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
+  padding: 7px 8px;
+  border-radius: 10px;
+}
+
+.readby-empty {
+  display: grid;
+  place-items: center;
+  height: min(calc(var(--readby-rows) * 46px), 360px, 50vh);
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
 }
 
 /* 「最近」手动排过时标题右边的「按时间排」：小号文字按钮，点了回到按时间自动排 */

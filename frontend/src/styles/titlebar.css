@@ -257,6 +257,13 @@
   padding-top: 40px;
 }
 
+/* 管理后台的员工抽屉贴着右边整高：桌面版里从标题栏下面开始，不然右上角的「关闭」被 Windows 的按钮压住 */
+.has-titlebar .dialog.employee-panel {
+  margin-top: 40px;
+  height: calc(100dvh - 40px);
+  max-height: calc(100dvh - 40px);
+}
+
 /* ---- 2026-12 改版：进了应用以后标题栏透明，搜索框大一点 ---- */
 html.app-page .titlebar {
   background: transparent;
