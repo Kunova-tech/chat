@@ -5,6 +5,7 @@ import type { Attachment } from '../api/types'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { TOOLS } from '../snip/tools'
 import { CloseIcon, PencilIcon, PlusIcon, SendIcon, SmileIcon, TrashIcon } from '../ui/icons'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import { EmojiPanel } from './EmojiPanel'
 import { ImageViewer, type ViewerInfo } from './ImageViewer'
@@ -114,13 +115,15 @@ function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
 function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; info: ViewerInfo; preview: SendPreview }) {
   const { t } = useTranslation()
   const [emojiOpen, setEmojiOpen] = useState(false)
+  // 电脑上像 WhatsApp 网页版：最下面一整条横线，缩略图在中间，发送键在右下角
+  const mobile = useMobileShell()
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!preview.enterSends || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
     e.preventDefault()
     if (preview.canSend) preview.onSend()
   }
   return (
-    <div className="send-preview">
+    <div className={`send-preview${mobile ? '' : ' is-desktop'}`}>
       {emojiOpen && (
         <div className="viewer-emoji">
           <EmojiPanel onPick={preview.onEmoji} />

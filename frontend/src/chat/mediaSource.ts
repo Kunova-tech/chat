@@ -53,3 +53,27 @@ export function sendEditedImage(source: MediaSource, file: File): boolean {
   return true
 }
 
+
+/** 看大图时这条消息现在的样子（回应、撤回会变）；还没拉到本机时用打开时带来的那份 */
+export function useLiveMessage(source?: MediaSource): Message | undefined {
+  const live = useMessageStore((s) =>
+    source ? s.byConversation[source.conversationId]?.messages.find((m) => m.id === source.messageId) : undefined,
+  )
+  return live ?? source?.message
+}
+
+/** 把原图下载下来，交给编辑器（编辑别人发的图） */
+export async function downloadForEdit(url: string, name: string, type: string | undefined): Promise<File> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(String(res.status))
+  const blob = await res.blob()
+  return new File([blob], name, { type: blob.type || type })
+}
+
+/**
+ * 回复这张图（电脑上，像 WhatsApp 网页版）：关掉看图，输入框上面出现引用这条，光标放进输入框
+ */
+export function replyToMedia(source: MediaSource, message: Message) {
+  useReplyDraft.getState().set(source.conversationId, message)
+  window.dispatchEvent(new CustomEvent('chat:focus-composer', { detail: source.conversationId }))
+}
