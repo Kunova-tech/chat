@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment } from '../api/types'
@@ -172,9 +172,10 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   }, [images, index, srcOf])
 
   // 电脑上的滚轮（触控板双指捏合在浏览器里是按着 Ctrl 的滚轮）：以鼠标所在的地方为中心放大、缩小，缩回原样为止。
-  // React 的 onWheel 是被动的，拦不住浏览器自己按 Ctrl+滚轮缩放整页，所以自己挂。视频不缩放
+  // React 的 onWheel 是被动的，拦不住浏览器自己按 Ctrl+滚轮缩放整页，所以自己挂。视频不缩放。
+  // 翻到视频的同一刻就换掉（layout effect）：不然刚翻过去的一下滚轮还会被当成图片放大拦住
   const shown = !!image
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = stage.current
     if (!view || !shown || isVideo) return
     const onWheel = (e: WheelEvent) => {
