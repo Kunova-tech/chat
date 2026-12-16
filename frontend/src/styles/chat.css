@@ -4522,11 +4522,11 @@ button.group-member:hover {
   margin-right: 40px;
 }
 
-/* 和标题同一行，靠右 */
+/* 和标题同一行，靠右；放在弹窗的内边距里（不能伸出弹窗，不然弹窗会横向滚动，底下多一条滚动条） */
 .readby-close {
   position: absolute;
-  top: -2px;
-  right: -6px;
+  top: 26px;
+  right: 20px;
 }
 
 .readby-bar {
@@ -4564,8 +4564,11 @@ button.group-member:hover {
   padding: 0;
   display: flex;
   flex-direction: column;
-  height: min(calc(var(--readby-rows) * 46px), 360px, 50vh);
+  /* 最多露 9 行整行，再多才滚 */
+  height: min(calc(var(--readby-rows) * 46px), 414px, 55vh);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .readby-person {
@@ -4580,7 +4583,7 @@ button.group-member:hover {
 .readby-empty {
   display: grid;
   place-items: center;
-  height: min(calc(var(--readby-rows) * 46px), 360px, 50vh);
+  height: min(calc(var(--readby-rows) * 46px), 414px, 55vh);
   margin: 0;
   color: var(--slate);
   font-size: var(--text-sm);
