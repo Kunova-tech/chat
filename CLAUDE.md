@@ -46,6 +46,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   Mac 截图（ADR-0034，⌥A）：同一套框选页面，截屏、找窗口、框网页、提取文字由 `native/mac/snap.swift` 编的 `chat-snap` 做，只能在 GitHub 的 Mac 机器上编和自检，真用要在真 Mac 上试。
 - 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`
   （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`；
+  别的 App 复制的图片 `clip/ClipboardImage.java`（0.13.0，先只看剪贴板说明、点了才读，网页 `native/clipboardImage.ts` 和输入框上方的 `chat/PasteCopiedImage.tsx`；模拟器上测要用 `-no-window` 开，不然电脑的剪贴板会把图片盖掉）；
   看视频全屏 `video/VideoFullscreen.java`（Capacitor 自带的 WebChromeClient 一请求全屏就退回去，由 `CaptureChromeClient` 交给它；横拍的转横屏，网页那边全屏时 `useMediaQuery` 不跟着宽窄换外框）；
   0.5.0 起相册面板 `gallery/GallerySheet.java` 和通话画面 `call/live/`（Kotlin，LiveKit 安卓 SDK）是原生画的，ADR-0030，网页那边 `native/gallerySheet.ts`、`calls/NativeCall.tsx`；0.11.0 起相册面板的「相机」格（0.11.1 前是「拍照」「录像」两格）打开原生相机 `camera/live/`（Kotlin，CameraX，照网页 `chat/CameraDialog.tsx` 画，两边一起改；规则在 `CameraRules.java`，视频消息经 `NoteMaker` 裁成 480×480，经面板交给网页时带 `round`），
   不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。

@@ -45,6 +45,37 @@ async function loadAsPng(url: string): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'))
 }
 
+/** 能不能从剪贴板读图片：要 https 或 localhost，浏览器有 clipboard.read（手机浏览器「+」里的「粘贴图片」） */
+export function canReadImage(): boolean {
+  return window.isSecureContext !== false && typeof navigator.clipboard?.read === 'function'
+}
+
+/**
+ * 读剪贴板里的第一张图片（要在点击里调，浏览器会先问一次让不让读）。
+ * 读到给 File；剪贴板里没有图片给 'none'；浏览器不让读（没允许、被拦了）给 'denied'
+ */
+export async function readImage(): Promise<File | 'none' | 'denied'> {
+  if (!canReadImage()) return 'denied'
+  let items: ClipboardItems
+  try {
+    items = await navigator.clipboard.read()
+  } catch {
+    return 'denied'
+  }
+  for (const item of items) {
+    const type = item.types.find((ty) => ty.startsWith('image/'))
+    if (!type) continue
+    try {
+      const blob = await item.getType(type)
+      const ext = type === 'image/jpeg' ? 'jpg' : type.slice('image/'.length).replace(/[^a-z0-9]/g, '') || 'png'
+      return new File([blob], `image.${ext}`, { type })
+    } catch {
+      return 'denied'
+    }
+  }
+  return 'none'
+}
+
 /** 让浏览器把文件存到下载文件夹 */
 export function downloadFile(file: File) {
   const url = URL.createObjectURL(file)

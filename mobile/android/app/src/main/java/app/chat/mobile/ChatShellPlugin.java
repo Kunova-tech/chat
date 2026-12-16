@@ -20,6 +20,7 @@ import app.chat.mobile.call.OngoingCallService;
 import app.chat.mobile.call.live.CallLayout;
 import app.chat.mobile.call.live.CallSession;
 import app.chat.mobile.call.live.NativeCallActivity;
+import app.chat.mobile.clip.ClipboardImage;
 import app.chat.mobile.compress.CompressRules;
 import app.chat.mobile.compress.VideoCompressor;
 import app.chat.mobile.gallery.GalleryRules;
@@ -861,6 +862,35 @@ public class ChatShellPlugin extends Plugin {
             try {
                 JSObject result = new JSObject();
                 result.put("base64", ShareInbox.read(getContext(), id, offset, length));
+                call.resolve(result);
+            } catch (java.io.IOException e) {
+                call.reject("not found");
+            }
+        }).start();
+    }
+
+    /** 剪贴板里有没有图片（只看说明，不读内容，安卓 12 起不会弹「已粘贴」）：{ image, stamp } */
+    @PluginMethod
+    public void clipboardImage(PluginCall call) {
+        call.resolve(ClipboardImage.peek(getContext()));
+    }
+
+    /** 用户点了「粘贴图片」：读剪贴板里的图片复制到缓存，{ found, id, name, type, size }，再用 readClipboardFile 按段读 */
+    @PluginMethod
+    public void takeClipboardImage(PluginCall call) {
+        new Thread(() -> call.resolve(ClipboardImage.take(getContext()))).start();
+    }
+
+    /** 读 takeClipboardImage 复制好的图片的一段：{ id, offset, length } → { base64 }，读到头 base64 是空串 */
+    @PluginMethod
+    public void readClipboardFile(PluginCall call) {
+        String id = call.getString("id");
+        long offset = longArg(call, "offset", 0L);
+        int length = call.getInt("length", ClipboardImage.MAX_CHUNK);
+        new Thread(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("base64", ClipboardImage.read(getContext(), id, offset, length));
                 call.resolve(result);
             } catch (java.io.IOException e) {
                 call.reject("not found");

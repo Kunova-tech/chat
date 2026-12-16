@@ -12,8 +12,9 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
   AtIcon, BackspaceIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon,
+  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon,
 } from '../ui/icons'
+import { canReadImage, readImage } from '../snip/imageClipboard'
 import { Sheet } from '../ui/Sheet'
 import { isNativeApp, native } from '../native/bridge'
 import { nativeInfo, useNativeInfo } from '../native/nativeInfo'
@@ -337,6 +338,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const canSnip = !mobile && (desktopSnip || snipSupport !== 'unsupported')
   const [shot, setShot] = useState<File | null>(null)
   const [snipNotice, setSnipNotice] = useState<'insecure' | 'failed' | 'copied' | 'downloaded' | null>(null)
+  // 「+」里的「粘贴图片」没读到：剪贴板里没有图片，或者浏览器不让读
+  const [clipNotice, setClipNotice] = useState<'none' | 'denied' | null>(null)
   const snipping = useRef(false)
   const takeScreenshot = async () => {
     if (desktopSnip) return desktop?.startSnip?.()
@@ -448,7 +451,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const showHint = !enterIsNewLine || text.length > MAX - 500 || fileNotice !== null || uploading
     || (recording && (!mobile || voiceLocked || hintAtPress)) || voiceSending
     || voice.problem !== null || failedVoice !== null || failedRound !== null || snipNotice !== null || editError !== null || queueNotice !== null
-    || tooManyFiles
+    || tooManyFiles || clipNotice !== null
 
   const update = (value: string, at?: number) => {
     setText(value)
@@ -495,6 +498,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const before = draftKeys()
     attach(list, pos)
     previewAdded(before, false)
+  }
+
+  /** 手机浏览器「+」里的「粘贴图片」：读剪贴板里的图片，像粘贴一样放进来 */
+  const pasteFromClipboard = () => {
+    setClipNotice(null)
+    void readImage().then((got) => {
+      if (typeof got === 'string') setClipNotice(got)
+      else attachAndPreview([got])
+    })
   }
 
   /** 整段话里第 i 段从哪个位置开始 */
@@ -1341,6 +1353,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   </span>
                   <span className="attach-tile-label">{t('chat.attachFiles')}</span>
                 </button>
+                {/* 手机浏览器：输入框长按不给粘贴图片，这里读剪贴板（浏览器先问一次让不让读）。App 里由输入框上方那条管 */}
+                {!native && canReadImage() && (
+                  <button type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, pasteFromClipboard)}>
+                    <span className="attach-tile-icon is-paste">
+                      <CopyIcon />
+                    </span>
+                    <span className="attach-tile-label">{t('chat.attachPaste')}</span>
+                  </button>
+                )}
               </div>
             </Sheet>
             <input
@@ -1687,6 +1708,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   {t('snip.noticeDismiss')}
                 </button>
               )}
+            </span>
+          ) : clipNotice ? (
+            <span className="composer-over voice-notice" role="status">
+              {t(clipNotice === 'none' ? 'chat.pasteNoImage' : 'chat.pasteDenied')}
+              <button type="button" className="link-button" onClick={() => setClipNotice(null)}>
+                {t('chat.voiceDismiss')}
+              </button>
             </span>
           ) : queueNotice ? (
             <span className="composer-over voice-notice" role="alert">
