@@ -180,7 +180,7 @@ describe('message actions: desktop toolbar and menu', () => {
     show(
       message({
         body: '',
-        attachments: [{ id: 'a1', fileName: 'x.pdf', contentType: 'application/pdf', size: 3, thumbnail: false }] as never,
+        attachments: [{ id: 'a1', fileName: 'x.pdf', mimeType: 'application/pdf', size: 3, width: null, height: null, image: false, thumbnail: false }],
       }),
     )
     openMenu()
@@ -223,7 +223,22 @@ describe('message actions: desktop toolbar and menu', () => {
   it('picture message: has 复制图片 instead of 复制', () => {
     show(picture())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制图片', '添加到贴纸', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制图片', '下载', '全部下载（2 个）', '添加到贴纸', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
+  })
+
+  it('download: the picture I right-clicked, or all of them as one zip', () => {
+    const hrefs: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      hrefs.push(this.getAttribute('href') ?? '')
+    })
+    show(picture())
+    const second = screen.getByRole('button', { name: '查看大图：b.png' })
+    fireEvent.contextMenu(second.querySelector('img')!, { clientX: 50, clientY: 50 })
+    fireEvent.click(screen.getByRole('menuitem', { name: '下载' }))
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '全部下载（2 个）' }))
+    expect(hrefs).toEqual(['/api/files/p2?download=true', '/api/files/zip?ids=p1&ids=p2'])
+    click.mockRestore()
   })
 
   it('add to stickers: a GIF from the chat goes into my favorites as it is', async () => {

@@ -4,6 +4,7 @@ import app.chat.file.internal.AttachmentService.Upload;
 import app.chat.shared.security.CurrentUser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import java.io.InputStream;
 import org.springframework.core.io.AbstractResource;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
  * 上传和下载。下载的响应头防止用户上传的文件在我们的域名下被当成网页执行：
@@ -34,9 +36,11 @@ class FileController {
 
     private final AttachmentService attachments;
     private final UploadSessions uploads;
+    private final DriveDownloads downloads;
 
-    FileController(AttachmentService attachments, UploadSessions uploads) {
+    FileController(AttachmentService attachments, UploadSessions uploads, DriveDownloads downloads) {
         this.attachments = attachments;
+        this.downloads = downloads;
         this.uploads = uploads;
     }
 
@@ -74,6 +78,19 @@ class FileController {
                                         @RequestParam(defaultValue = "30") int limit,
                                         @RequestParam(required = false) String kind) {
         return attachments.shared(conversationId, user.id(), before, limit, AttachmentRepository.SharedKind.parse(kind));
+    }
+
+    /** 几个附件打成一个 zip 下载（边打边下）：消息右键「全部下载」、多选后下载 */
+    @GetMapping("/api/files/zip")
+    ResponseEntity<StreamingResponseBody> zip(@AuthenticationPrincipal CurrentUser user, @RequestParam List<UUID> ids) {
+        var plan = attachments.zipPlan(ids, user.id());
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("application/zip"))
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(plan.fileName(), StandardCharsets.UTF_8).build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .cacheControl(CacheControl.noStore())
+            .body(out -> downloads.writeZip(plan, out));
     }
 
     @GetMapping("/api/files/{attachmentId}")

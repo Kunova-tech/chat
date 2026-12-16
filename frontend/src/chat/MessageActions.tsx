@@ -8,10 +8,12 @@ import { QUICK_EMOJI, type Message } from '../api/types'
 import { fileUrl } from '../api/files'
 import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
+import { downloadable, downloadAttachments } from '../lib/download'
+import { isNativeApp } from '../native/bridge'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -321,6 +323,24 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
         void copyImageFrom(fileUrl(picture.id)).then((ok) => setNote(ok ? t('chat.copiedImage') : t('chat.copyImageFailed')))
       },
     })
+  }
+  // 下载到电脑：右键按在哪张图、哪个视频上就下那个，按在别处下第一张；有好几个文件再给「全部下载」，打成一个 zip。
+  // 安卓 App 里存文件另有一套（存到相册），这里先不给
+  if (!isNativeApp) {
+    const files = m.attachments.filter(downloadable)
+    const media = (a: Message['attachments'][number]) => a.image || a.mimeType.startsWith('video/')
+    const one = files.find((a) => a.id === props.imageId && media(a)) ?? files.find(media)
+    if (one) {
+      items.push({ key: 'download', label: t('chat.downloadOne'), icon: <DownloadIcon />, onSelect: () => downloadAttachments([one.id]) })
+    }
+    if (files.length > 1) {
+      items.push({
+        key: 'downloadAll',
+        label: t('chat.downloadAll', { count: files.length }),
+        icon: <DownloadIcon />,
+        onSelect: () => downloadAttachments(files.map((a) => a.id)),
+      })
+    }
   }
   // 添加到贴纸（ADR-0032）：贴纸收藏那一张；图片（包括 GIF）直接加进我的收藏，GIF 原样、别的缩到 512
   if (m.sticker || picture) {

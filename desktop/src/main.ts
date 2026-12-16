@@ -66,6 +66,7 @@ import {
   unreadLabel,
 } from './links'
 import { isNoticeKey, NoticeBook } from './notices'
+import { savePathFor } from './downloads'
 import { CHROMIUM_SWITCHES, newPids, parseUnthrottled } from './power'
 import { isNewerVersion, macDownloadUrl, macManifestUrl, parseMacManifest, type MacRelease } from './macUpdate'
 
@@ -105,6 +106,9 @@ let retryTimer: NodeJS.Timeout | undefined
 /** 外壳自己的几句话：跟系统语言走（网页里的语言由网页自己管） */
 const zh = () => app.getLocale().toLowerCase().startsWith('zh')
 const text = {
+  downloaded: () => (zh() ? '已保存到「下载」文件夹' : 'Saved to Downloads'),
+  downloadedBody: (name: string) => (zh() ? `${name}，点这里打开文件夹` : `${name}. Click to show it in the folder.`),
+  downloadFailed: () => (zh() ? '没能下载' : "Couldn't download"),
   open: () => (zh() ? '打开 Chat' : 'Open Chat'),
   autostart: () => (IS_MAC ? (zh() ? '登录时自动打开' : 'Open at login') : zh() ? '开机自动启动' : 'Start when Windows starts'),
   background: () => (zh() ? '开机时在后台运行' : 'Start in the background'),
@@ -194,6 +198,7 @@ function start() {
   // 开发时不注册：那样注册的是 electron.exe，装了正式版以后会抢走链接
   if (app.isPackaged) app.setAsDefaultProtocolClient('chatapp')
   lockDownPermissions()
+  saveDownloadsDirectly()
   syncAutostart()
   createWindow()
   createTray()
@@ -280,6 +285,37 @@ function lockDownPermissions() {
     },
     { useSystemPicker: process.platform === 'darwin' },
   )
+}
+
+/**
+ * 网页里的下载（消息右键「下载」「全部下载」、多选下载、看大图的下载按钮）不弹「另存为」，直接存进「下载」文件夹，
+ * 任务栏按钮上显示进度，存好了发一条通知，点了在文件夹里选中它。不是自己网页发起的下载照 Electron 默认的问存哪
+ */
+function saveDownloadsDirectly() {
+  const pending = new Set<string>()
+  session.defaultSession.on('will-download', (_event, item, contents) => {
+    if (!isFromApp(contents.getURL())) return
+    const target = savePathFor(app.getPath('downloads'), item.getFilename(), (p) => pending.has(p) || fs.existsSync(p))
+    pending.add(target)
+    item.setSavePath(target)
+    item.on('updated', () => {
+      const total = item.getTotalBytes()
+      win?.setProgressBar(total > 0 ? item.getReceivedBytes() / total : 2)
+    })
+    item.once('done', (_e, state) => {
+      pending.delete(target)
+      win?.setProgressBar(-1)
+      if (state === 'cancelled' || !Notification.isSupported()) return
+      const ok = state === 'completed'
+      const notice = new Notification({
+        title: ok ? text.downloaded() : text.downloadFailed(),
+        body: ok ? text.downloadedBody(path.basename(target)) : path.basename(target),
+        icon: path.join(ASSETS, 'icon.png'),
+      })
+      if (ok) notice.on('click', () => shell.showItemInFolder(target))
+      notice.show()
+    })
+  })
 }
 
 let pickerOpen = false

@@ -603,6 +603,34 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
+    void severalAttachmentsDownloadAsOneZip() throws Exception {
+        var t = team();
+        var conversation = dm(t);
+        var a = upload(t.admin(), conversation, "photo.png", "image/png", png(20, 10)).path("id").asString();
+        var b = upload(t.admin(), conversation, "photo.png", "image/png", png(30, 10)).path("id").asString();
+        var c = upload(t.admin(), conversation, "notes.txt", "text/plain", "hi".getBytes(StandardCharsets.UTF_8))
+            .path("id").asString();
+        sendWith(t.admin(), conversation, "三个文件", a, b, c);
+
+        var zip = t.member().download("/api/files/zip?ids=" + a + "&ids=" + b + "&ids=" + c);
+        assertThat(zip.statusCode()).isEqualTo(200);
+        assertThat(zip.headers().firstValue("Content-Type").orElse("")).isEqualTo("application/zip");
+        var entries = new java.util.ArrayList<String>();
+        try (var in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip.body()))) {
+            for (var e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                entries.add(e.getName());
+            }
+        }
+        // 同名的加「 (1)」
+        assertThat(entries).containsExactly("photo.png", "photo (1).png", "notes.txt");
+
+        // 有一个看不到就整个不给：私聊外的人 404
+        assertThat(t.outsider().download("/api/files/zip?ids=" + a).statusCode()).isEqualTo(404);
+        assertThat(t.member().download("/api/files/zip?ids=" + UUID.randomUUID()).statusCode()).isEqualTo(404);
+        assertThat(client().download("/api/files/zip?ids=" + a).statusCode()).isEqualTo(401);
+    }
+
+    @Test
     void peopleOutsideTheConversationGet404() throws Exception {
         var t = team();
         var conversation = dm(t);

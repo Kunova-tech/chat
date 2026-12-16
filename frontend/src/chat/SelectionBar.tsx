@@ -3,14 +3,17 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { useBackClose } from '../native/backStack'
-import { ArrowUpRightIcon, CloseIcon, TrashIcon } from '../ui/icons'
+import { downloadable, downloadAttachments } from '../lib/download'
+import { isNativeApp } from '../native/bridge'
+import { ArrowUpRightIcon, CloseIcon, DownloadIcon, TrashIcon } from '../ui/icons'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { ForwardDialog } from './ForwardDialog'
 import { MAX_SELECTED, useMessageSelection } from './messageSelection'
 import { useMessageStore } from './messageStore'
 
 /**
- * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「删除」「转发」。
+ * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「删除」「下载」「转发」。
+ * 「下载」把选中消息里的文件（按消息先后，语音除外）存到电脑：一个直接下，几个打成 zip；安卓 App 里不给
  * 手机上贴在屏幕底部；电脑上（inline）就放在输入框的位置，输入框先藏起来，Esc 退出多选。
  * 安卓返回键先退出多选。离开这个会话（组件没了）时也退出
  */
@@ -54,6 +57,7 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
 
   // 选中的消息被撤回、删掉了就不算了
   const picked = (loaded ?? []).filter((m) => ids?.includes(m.id) && m.deletedAt === null)
+  const files = [...picked].sort((a, b) => a.seq - b.seq).flatMap((m) => m.attachments.filter(downloadable))
 
   const content = (
     <>
@@ -75,6 +79,18 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
             <TrashIcon width={18} height={18} aria-hidden="true" />
             {t('chat.delete')}
           </button>
+          {!isNativeApp && (
+            <button
+              type="button"
+              className="msg-select-action"
+              disabled={files.length === 0}
+              title={files.length > 1 ? t('chat.downloadAll', { count: files.length }) : undefined}
+              onClick={() => downloadAttachments(files.map((a) => a.id))}
+            >
+              <DownloadIcon width={18} height={18} aria-hidden="true" />
+              {t('chat.downloadOne')}
+            </button>
+          )}
           <button type="button" className="msg-select-action" disabled={picked.length === 0} onClick={() => setForwarding(true)}>
             <ArrowUpRightIcon width={18} height={18} aria-hidden="true" />
             {t('chat.forward')}

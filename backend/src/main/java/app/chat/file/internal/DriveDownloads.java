@@ -163,7 +163,7 @@ class DriveDownloads {
     }
 
     /** 同一个文件夹里名字一样（不分大小写）的加「 (1)」 */
-    private static String unique(Set<String> taken, String name) {
+    static String unique(Set<String> taken, String name) {
         var candidate = name;
         int dot = name.lastIndexOf('.');
         for (int i = 1; !taken.add(candidate.toLowerCase(Locale.ROOT)); i++) {

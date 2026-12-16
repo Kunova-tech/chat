@@ -2355,6 +2355,22 @@ paths:
         "403": { description: not_member }
         "404": { description: file_not_found（不存在、已撤回、或者是别人还没发出去的附件） }
 
+  /api/files/zip:
+    get:
+      tags: [files]
+      summary: |
+        几个附件打成一个 zip 下载（files.zip，边打边下）：消息右键「全部下载」、多选后「下载」。视频是原片。
+        每个都按单个下载的权限查，有一个打不开就整个不给（同 /api/files/{attachmentId} 的 403 / 404）。
+        同名的自动加「 (n)」；最多 500 个、加起来 2 GB
+      parameters:
+        - { name: ids, in: query, required: true, style: form, explode: true, schema: { type: array, items: { type: string, format: uuid } } }
+      responses:
+        "200": { description: zip, content: { application/zip: { schema: { type: string, format: binary } } } }
+        "400": { description: validation_failed（没选或超过 500 个） }
+        "403": { description: not_member }
+        "404": { description: file_not_found / conversation_not_found }
+        "413": { description: zip_too_large }
+
   /api/files/{attachmentId}/play:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:

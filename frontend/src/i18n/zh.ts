@@ -849,6 +849,8 @@ export const zh = {
     copied: '已复制',
     copyFailed: '没能复制，请手动选中文字',
     copyImage: '复制图片',
+    downloadOne: '下载',
+    downloadAll: '全部下载（{{count}} 个）',
     copiedImage: '图片已复制',
     copyImageFailed: '没能复制图片，可以打开图片后保存',
     copyImageInsecure: '这个地址不是 https，浏览器不让复制图片',

@@ -860,6 +860,8 @@ export const en: Messages = {
     copied: 'Copied',
     copyFailed: 'Couldn’t copy. Select the text and copy it yourself.',
     copyImage: 'Copy image',
+    downloadOne: 'Download',
+    downloadAll: 'Download all ({{count}})',
     copiedImage: 'Image copied',
     copyImageFailed: 'Couldn’t copy the image. Open it and save it instead.',
     copyImageInsecure: 'This address isn’t https, so the browser won’t copy images.',

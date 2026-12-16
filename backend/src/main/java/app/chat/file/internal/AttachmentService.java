@@ -395,6 +395,31 @@ class AttachmentService implements MessageAttachments {
         return new SharedPage(files, rows.size() > size, total);
     }
 
+    /**
+     * 几个附件打成一个 zip 下载（右键「全部下载」、多选下载）。每个都按单个下载的权限查，有一个看不到就整个 404 / 403。
+     * 视频给原片；同名的加「 (1)」；最多 500 个、2 GB，和网盘打包一样
+     */
+    DriveDownloads.ZipPlan zipPlan(List<UUID> ids, UUID userId) {
+        var unique = new ArrayList<>(new java.util.LinkedHashSet<>(ids));
+        if (unique.isEmpty() || unique.size() > DriveDownloads.MAX_SELECTED) {
+            throw ApiException.invalidField("ids", "invalid", "Pick 1 to " + DriveDownloads.MAX_SELECTED + " files");
+        }
+        var entries = new ArrayList<DriveDownloads.ZipEntrySpec>();
+        var names = new java.util.HashSet<String>();
+        long bytes = 0;
+        for (var id : unique) {
+            var row = download(id, userId, false).row();
+            bytes += row.size();
+            if (bytes > DriveDownloads.MAX_ZIP_BYTES) {
+                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "zip_too_large",
+                    "Downloads can be at most 2 GB at once");
+            }
+            var name = row.fileName().isBlank() ? "file" : row.fileName();
+            entries.add(new DriveDownloads.ZipEntrySpec(DriveDownloads.unique(names, name), row.objectKey()));
+        }
+        return new DriveDownloads.ZipPlan("files.zip", entries, bytes);
+    }
+
     /** 下载原文件或缩略图。还没发出去的附件只有上传的人能看（输入框里的预览） */
     Download download(UUID attachmentId, UUID userId, boolean thumbnail) {
         var row = attachments.find(attachmentId).orElseThrow(AttachmentService::notFound);
