@@ -240,7 +240,8 @@ describe('videos in the viewer', () => {
     pause.mockClear()
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowLeft' })
     await waitFor(() => expect(counter()).toHaveTextContent('1 / 3'))
-    expect(pause).toHaveBeenCalled()
+    // 停下是翻页之后的 effect 做的，比画面晚一点
+    await waitFor(() => expect(pause).toHaveBeenCalled())
   })
 
   it('the full screen button puts the video itself full screen, and the system player where that is not allowed (iPhone)', async () => {
