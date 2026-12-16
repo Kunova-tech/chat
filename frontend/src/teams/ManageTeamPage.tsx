@@ -29,7 +29,6 @@ export function ManageTeamPage() {
   const [removing, setRemoving] = useState<AdminTeam | null>(null)
   const team = found ?? removing ?? undefined
   const navigate = useNavigate()
-  const mobile = useMobileShell()
 
   if (admin.isPending) return <FullPageLoading />
   if (!team) {
@@ -54,11 +53,39 @@ export function ManageTeamPage() {
         <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
         {isMember ? t('teams.manageTeam.back') : t('teams.manageTeam.backAdmin')}
       </Link>
+      <TeamManageBody
+        team={team}
+        onRemoving={() => setRemoving(team)}
+        onDeleted={() => navigate('/teams', { replace: true })}
+      />
+    </div>
+  )
+}
+
+/**
+ * 一个团队的管理内容：图标、团队名（铅笔原地改名）、人数和负责人，成员、空间、删除团队。
+ * 管理团队页（ManageTeamPage）和电脑上管理后台「团队」页的右边（inline，标题用 h2）共用
+ */
+export function TeamManageBody({
+  team,
+  onRemoving,
+  onDeleted,
+  inline = false,
+}: {
+  team: AdminTeam
+  onRemoving: () => void
+  onDeleted: () => void
+  inline?: boolean
+}) {
+  const { t } = useTranslation()
+  const mobile = useMobileShell()
+  return (
+    <>
       <div className="manage-head">
         {/* 点方块换团队图标（logo） */}
         <TeamIconPicker team={team} />
         <div className="manage-head-text">
-          <TeamNameHeading team={team} />
+          <TeamNameHeading team={team} inline={inline} />
           <p className="manage-meta">
             {/* 手机上顶部栏已经写了「管理团队」，这里不重复 */}
             {!mobile && (
@@ -80,8 +107,8 @@ export function ManageTeamPage() {
       <div className="manage-card">
         <TeamDriveQuotaSection teamId={team.id} />
       </div>
-      <DeleteTeamCard team={team} onRemoving={() => setRemoving(team)} onDeleted={() => navigate('/teams', { replace: true })} />
-    </div>
+      <DeleteTeamCard team={team} onRemoving={onRemoving} onDeleted={onDeleted} />
+    </>
   )
 }
 
@@ -89,7 +116,9 @@ export function ManageTeamPage() {
  * 顶部的团队名：旁边一支铅笔，点了在原地变成输入框（回车或「保存」存，Esc 或「取消」不改）。
  * 改名不再单独一张卡片：名字本来就写在顶部
  */
-function TeamNameHeading({ team }: { team: AdminTeam }) {
+function TeamNameHeading({ team, inline }: { team: AdminTeam; inline: boolean }) {
+  // 管理后台里页面已经有 h1（「管理后台」），团队名用 h2
+  const Heading = inline ? 'h2' : 'h1'
   const { t } = useTranslation()
   const rename = useRenameTeam()
   const [editing, setEditing] = useState(false)
@@ -126,7 +155,7 @@ function TeamNameHeading({ team }: { team: AdminTeam }) {
   if (editing) {
     return (
       <form className="manage-rename" onSubmit={submit} noValidate>
-        <h1 className="visually-hidden">{team.name}</h1>
+        <Heading className="visually-hidden">{team.name}</Heading>
         <input
           className="input manage-name-input"
           value={name}
@@ -163,7 +192,7 @@ function TeamNameHeading({ team }: { team: AdminTeam }) {
 
   return (
     <div className="manage-title-row">
-      <h1 className="manage-title name-wrap">{team.name}</h1>
+      <Heading className="manage-title name-wrap">{team.name}</Heading>
       <button
         ref={pencil}
         type="button"

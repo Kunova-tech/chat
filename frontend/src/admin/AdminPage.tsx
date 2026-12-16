@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
@@ -50,6 +50,12 @@ export function AdminPage() {
   const [creating, setCreating] = useState(false)
   const company = useMe().data?.companyName
   const mobile = useMobileShell()
+  // 手机上分页条能左右滑：当前分页（比如「贴纸」）滑进来，不藏在右边
+  const tabsRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tabsRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    // 人数到了以后前面的分页变宽，再滑一次
+  }, [tab, mobile, counts.employees, counts.departments, counts.teams])
   const addLabel =
     tab === 'teams' ? t('admin.teams.create') : tab === 'departments' ? t('admin.departments.create') : t('admin.employees.add')
   const hasAdd = tab !== 'storage' && tab !== 'stickers'
@@ -59,9 +65,9 @@ export function AdminPage() {
     tab === 'stickers' ? (
       <StickersTab />
     ) : tab === 'storage' ? (
-      <StorageTab />
+      <StorageTab split={!mobile} />
     ) : tab === 'teams' ? (
-      <TeamsTab creating={creating} onCreating={setCreating} />
+      <TeamsTab creating={creating} onCreating={setCreating} split={!mobile} />
     ) : tab === 'departments' ? (
       <DepartmentsTab creating={creating} onCreating={setCreating} split={!mobile} />
     ) : (
@@ -69,8 +75,8 @@ export function AdminPage() {
     )
 
   if (!mobile) {
-    // 员工、部门是名单加详情（「＋」在名单上面），别的分页上面一行标题和按钮
-    const split = tab === 'employees' || tab === 'departments'
+    // 员工、部门、团队、空间是名单加详情（「＋」在名单上面），贴纸上面一行标题
+    const split = tab === 'employees' || tab === 'departments' || tab === 'teams' || tab === 'storage'
     // 还没改临时密码的人（停用的不算）：左栏下面提醒一下，点了只看这些人
     const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
     return (
@@ -134,7 +140,7 @@ export function AdminPage() {
     <div className="page admin-page">
       <header className="admin-head">
         <h1 className="page-title">{t('admin.title')}</h1>
-        <div className="admin-tabs" role="tablist" aria-label={t('admin.tabs')}>
+        <div className="admin-tabs" role="tablist" aria-label={t('admin.tabs')} ref={tabsRow}>
           {TABS.map((x) => (
             <Link
               key={x}

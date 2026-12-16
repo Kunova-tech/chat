@@ -1598,6 +1598,9 @@ export const zh = {
       default: '默认',
       adjust: '调整',
       adjustTitle: '调整 {{name}} 的空间',
+      listLabel: '空间名单',
+      search: '按名字找',
+      share: '用了',
     },
     lead: '添加和管理 {{company}} 的员工、部门和团队。',
     employees: {
@@ -1739,6 +1742,7 @@ export const zh = {
       create: '新建团队',
       search: '按团队名搜索',
       noMatch: '没有找到这个团队。',
+      listLabel: '团队名单',
       createTitle: '新建团队',
       createLead: '团队里放频道。建好以后在「成员」里加人、指定负责人。自动建一个默认频道。',
       createSubmit: '创建团队',

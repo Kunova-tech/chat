@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminTeam } from '../api/teams'
 import type { Me, Member, Team } from '../api/types'
 import i18n from '../i18n'
+import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 
 const me = (patch: Partial<Me> = {}): Me => ({
@@ -82,6 +83,8 @@ describe('admin all-teams list', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('lists every team with member count, leaders and a manage link', async () => {
+    // 手机上是团队表，「管理」进管理团队页
+    stubViewport(true)
     renderAt('/admin?tab=teams', backend())
 
     expect(await screen.findByRole('tab', { name: '团队', selected: true })).toBeInTheDocument()
@@ -94,6 +97,8 @@ describe('admin all-teams list', () => {
   })
 
   it('creates a team and lands in its manage page', async () => {
+    // 手机上是团队表，「管理」进管理团队页
+    stubViewport(true)
     const { fetchMock, router } = renderAt('/admin?tab=teams', backend())
 
     fireEvent.click(await screen.findByRole('button', { name: '新建团队' }))
@@ -105,6 +110,34 @@ describe('admin all-teams list', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/t/t2/manage'))
     // 我的团队列表重新拉过：新团队（创建人是负责人）马上出现在左栏
     await waitFor(() => expect(calls(fetchMock, 'GET', '/api/teams').length).toBeGreaterThan(1))
+  })
+
+  it('desktop: the team list on the left, managing the picked team on the right', async () => {
+    renderAt('/admin?tab=teams', backend())
+
+    const list = await screen.findByRole('region', { name: '团队名单' })
+    const item = await within(list).findByRole('button', { name: /IT/ })
+    expect(item).toHaveTextContent('2 位成员 · 王芳')
+    expect(item).toHaveAttribute('aria-current', 'true')
+    expect(document.querySelector('table')).toBeNull()
+    // 右边就是管理团队的内容：名字（能改）、成员、删除
+    const detail = screen.getByRole('region', { name: 'IT' })
+    expect(within(detail).getByRole('heading', { name: 'IT', level: 2 })).toBeInTheDocument()
+    expect(within(detail).getByRole('button', { name: '改团队名' })).toBeInTheDocument()
+    expect(await within(detail).findByText('李娜')).toBeInTheDocument()
+    expect(within(detail).getByRole('button', { name: '删除团队' })).toBeInTheDocument()
+  })
+
+  it('desktop: a new team is picked right away, staying on the admin page', async () => {
+    const { fetchMock, router } = renderAt('/admin?tab=teams', backend())
+
+    fireEvent.click(await screen.findByRole('button', { name: '新建团队' }))
+    fireEvent.change(await screen.findByLabelText('团队名'), { target: { value: '财务部' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建团队', hidden: true }))
+
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams')).toHaveLength(1))
+    expect(await screen.findByRole('region', { name: '财务部' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/admin')
   })
 
   it('says so when a team with the same name exists, and stays in the dialog', async () => {

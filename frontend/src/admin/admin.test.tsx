@@ -38,6 +38,16 @@ interface Backend {
   departments?: DepartmentRow[]
 }
 
+const GB = 1024 ** 3
+/** 空间页的假数据：一个快满了的人，一个团队 */
+const storageUsage = {
+  personal: 9 * GB, people: 1, peopleNearlyFull: 1, channel: GB, teams: 1, teamsNearlyFull: 0, trashAndVersions: 0, nearlyFull: 0.9,
+  rows: [
+    { type: 'user', id: 'u5', name: 'Full Person', detail: 'full@example.com', channels: 0, used: 9.5 * GB, quota: 10 * GB, custom: false },
+    { type: 'team', id: 't1', name: 'Sales Team', detail: null, channels: 3, used: GB, quota: 20 * GB, custom: true },
+  ],
+}
+
 let deptSeq = 0
 /** 一个部门（中文名、英文名，没有的写 null） */
 const dept = (nameZh: string | null, nameEn: string | null = null, memberCount = 0): DepartmentRow => ({
@@ -56,6 +66,9 @@ function backend(opts: Backend = {}) {
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/admin/employees') return { status: 200, body: opts.employees ?? [] }
     if (url === '/api/admin/departments' && method === 'GET') return { status: 200, body: opts.departments ?? [] }
+    if (url === '/api/admin/drive-usage') return { status: 200, body: storageUsage }
+    if (url.startsWith('/api/admin/drive-quotas/') && method === 'GET') return { status: 200, body: { used: 9 * GB, trash: 0, quota: 10 * GB } }
+    if (url.startsWith('/api/admin/drive-team-quotas/') && method === 'GET') return { status: 200, body: { used: GB, trash: 0, quota: 20 * GB } }
     if (url.match(/^\/api\/admin\/employees\/[^/]+\/(disable|enable)$/) && method === 'POST') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -864,6 +877,22 @@ describe('admin console', () => {
     )
     const panel = await openPanel('Boss')
     expect(within(panel).getByRole('button', { name: '改邮箱', hidden: true })).not.toBeDisabled()
+  })
+
+  it('storage on desktop: list plus details, adjust right there', async () => {
+    renderAt('/admin?tab=storage', backend())
+    const list = await screen.findByRole('region', { name: '空间名单' })
+    // 第一个（Full Person）先选上，右边直接能调他的空间
+    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Full Person'))
+    expect(await screen.findByRole('spinbutton', { name: '空间（GB）' })).toBeInTheDocument()
+    // 筛「团队」只剩团队，右边跟着换
+    fireEvent.click(within(list).getByRole('button', { name: /^团队/ }))
+    expect(within(list).queryByText('Full Person')).toBeNull()
+    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Sales Team'))
+    expect(screen.getByText('团队 · 3 个频道')).toBeInTheDocument()
+    // 搜不到就说没有
+    fireEvent.change(within(list).getByRole('searchbox', { name: '按名字找' }), { target: { value: 'zzz' } })
+    expect(within(list).getByText('没有要显示的')).toBeInTheDocument()
   })
 
   it('sends non-admins away', async () => {

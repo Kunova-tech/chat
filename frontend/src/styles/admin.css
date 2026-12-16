@@ -1720,3 +1720,65 @@
 .employee-panel.is-inline > .employee-section:last-child {
   border-bottom: 0;
 }
+
+/* 团队页右边：管理团队页的内容（图标和名字、成员、空间、删除），放在卡片里不要页面的外边距 */
+.team-detail {
+  max-width: 760px;
+  padding: 28px 32px 32px;
+}
+
+.team-detail > .manage-card:first-of-type,
+.team-detail > .manage-head + * {
+  margin-top: 20px;
+}
+
+/* 空间页（名单加详情）：左栏上面三个总数，名单每行名字下面一条用量条 */
+.storage-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 6px;
+}
+
+.storage-total {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--hover);
+}
+
+.storage-total dt {
+  overflow: hidden;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storage-total dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.storage-item .employee-item-text {
+  gap: 4px;
+}
+
+.storage-item .admin-storage-bar,
+.employee-fact .admin-storage-bar {
+  display: block;
+  width: 100%;
+}
+
+.employee-fact .admin-storage-bar {
+  margin-top: 8px;
+}
+
+.storage-fact-note {
+  margin-left: 6px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
