@@ -236,25 +236,21 @@
   margin-bottom: 0;
 }
 
-/* 没有顶栏的页：中间一栏（日历是小月历那一栏）的大标题往右让出按钮 */
-.app.rail-collapsed.no-topbar :is(.sidebar, .cal-side) .sidebar-heading {
-  padding-left: calc(var(--rail-w) - 4px);
+/* 有顶栏：按钮和顶栏的搜索框上下居中（搜索框中心离顶上 27px），也不压住中间一栏顶上的搜索框、头像 */
+.app.rail-collapsed.has-topbar > .rail {
+  padding-top: 5px;
 }
 
 /*
- * 没有顶栏的页，中间一栏的大标题和左上角的按钮上下居中对齐（按钮中心离顶上 36px）：展开、收起都一样，收起时标题不上下跳。
- * 日历的标题本来就对齐了
+ * 没有顶栏的页收起竖栏：和桌面版一样，按钮在上面一条，中间一栏和内容卡片都从按钮下面开始（按钮底边 58px + 6px），
+ * 两边顶边还是对齐的（中间一栏没有大标题了，不往下让会被按钮压住）
  */
-.app.no-topbar .sidebar .sidebar-heading {
-  margin-top: 8px;
-}
-
-/*
- * 没有中间一栏的页（管理、公司、搜索……）：和桌面版一样，按钮在上面一条，内容卡片从按钮下面开始（按钮底边 58px + 6px），
- * 左边不留空白条
- */
-.app.rail-collapsed.no-topbar.rail-no-heading > .app-main {
+.app.rail-collapsed.no-topbar > .app-main {
   margin-top: 64px;
+}
+
+.app.rail-collapsed.no-topbar > .sidebar {
+  padding-top: 64px;
 }
 
 /* 桌面版：竖栏里只剩「新聊天」的框（打开时浮在最上层），不占位置 */
@@ -292,10 +288,18 @@
 }
 
 /* 动态、聊天、团队的左栏：不放标题（最左边一栏已经标着是哪个），内容从顶上开始 */
+/*
+ * 中间一栏（聊天、团队、动态、文件、设置）：没有大标题（2026-12），第一样东西（搜索框、卡片、按钮）的顶边
+ * 和右边内容卡片（.app-main）的顶边对齐。有顶栏时两边都从顶栏下面开始；没顶栏时内容卡片离顶上 10px
+ */
 .sidebar {
   display: flex;
   flex-direction: column;
-  padding: 4px 12px 12px 6px;
+  padding: 0 12px 12px 6px;
+}
+
+.app.no-topbar > .sidebar {
+  padding-top: 10px;
 }
 
 .sidebar-nav {
@@ -309,8 +313,9 @@
  * 电脑：头像竖着一列在卡片左边（.is-desktop）；手机：头像横着一排在卡片上面，能左右滑（.is-phone，下面单独写）
  */
 .sidebar-teams {
-  padding-bottom: 12px;
+  padding-bottom: 10px;
 }
+
 
 .sidebar-teams-none {
   display: grid;
@@ -1734,28 +1739,6 @@ dt.settings-row-label {
   min-width: 0;
 }
 
-/* ---- 中间一栏顶上的大标题（草图：「聊天」「团队」「日历」「动态」「设置」） ---- */
-.sidebar-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 12px 2px 14px;
-}
-
-.sidebar-heading h2,
-.sidebar-heading-text {
-  margin: 0;
-  font-size: var(--text-xl, 22px);
-  font-weight: 750;
-  letter-spacing: -0.01em;
-}
-
-.sidebar-heading-action {
-  background: var(--card);
-}
-
 /* ---- 设置的中间一栏（settings/SettingsSidebar.tsx） ---- */
 .settings-sidebar {
   display: flex;
@@ -1766,7 +1749,7 @@ dt.settings-row-label {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 8px 10px 12px;
+  margin: 0 10px 12px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-card);

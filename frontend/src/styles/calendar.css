@@ -1350,10 +1350,6 @@
     border-right: 0;
   }
 
-  .cal:not(.cal-mobile) .cal-side .sidebar-heading {
-    padding: 6px 4px 0;
-  }
-
   .cal:not(.cal-mobile) .cal-main {
     overflow: hidden;
     border: 1px solid var(--line);

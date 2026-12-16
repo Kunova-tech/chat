@@ -805,19 +805,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   flex: none;
 }
 
-.app-mobile .activity-group-title.has-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.app-mobile .activity-group-title .sidebar-heading-link {
-  flex: none;
-  margin-right: 4px;
-  white-space: nowrap;
-}
-
 /* 哪一行太宽也只在自己里面截断，整页不横着滚 */
 .app-mobile .activity-home-mobile {
   overflow-x: hidden;

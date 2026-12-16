@@ -38,7 +38,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar, NotesAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog, PeopleDialog } from './dialogs'
@@ -440,26 +440,38 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
 
   return (
     <div className="convo-list">
+      {/* 电脑：搜索框右边是「新聊天」的笔（中间一栏不再有「聊天」大标题，2026-12） */}
       {!mobile && (
-        <span className="chat-search-box">
-          <SearchIcon width={15} height={15} aria-hidden="true" />
-          <input
-            type="search"
-            className="input chat-search"
-            value={query}
-            maxLength={100}
-            placeholder={t('chats.search')}
-            aria-label={t('chats.search')}
-            autoComplete="off"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && query) {
-                e.preventDefault()
-                setQuery('')
-              }
-            }}
-          />
-        </span>
+        <div className="chat-search-row">
+          <span className="chat-search-box">
+            <SearchIcon width={15} height={15} aria-hidden="true" />
+            <input
+              type="search"
+              className="input chat-search"
+              value={query}
+              maxLength={100}
+              placeholder={t('chats.search')}
+              aria-label={t('chats.search')}
+              autoComplete="off"
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.preventDefault()
+                  setQuery('')
+                }
+              }}
+            />
+          </span>
+          <button
+            type="button"
+            className="icon-button chat-new-button"
+            title={t('chats.new')}
+            aria-label={t('chats.new')}
+            onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
+          >
+            <PencilIcon />
+          </button>
+        </div>
       )}
       {/* 筛选：全部、未读、群聊。电脑和手机都有（2026-12 改版前只有手机有） */}
       <div className="chat-filters" role="group" aria-label={t('mobile.filter.label')}>

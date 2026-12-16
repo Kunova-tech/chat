@@ -17,7 +17,7 @@ import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, FolderIcon, PencilIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
 import { RailMe, RailSignOut, RailToggle } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
@@ -214,7 +214,7 @@ function Rail({
   ]
   return (
     <nav className="rail" aria-label={t('teams.rail')}>
-      {/* 「新聊天」按钮在聊天列表标题旁边（发 NEW_CHAT_EVENT），框放在这里，哪一页都能打开 */}
+      {/* 「新聊天」按钮在聊天列表搜索框旁边（发 NEW_CHAT_EVENT），框放在这里，哪一页都能打开 */}
       <NewChatDialog key="new-chat" open={newChat} onClose={() => setNewChat(false)} />
       {/* 最上面：收起 / 展开竖栏自己。收起后只剩这个按钮，在左上角。桌面版这个按钮在标题栏里，这里不画 */}
       {!hasDesktopTitleBar && <RailToggle className="rail-tile rail-toggle" />}
@@ -271,23 +271,12 @@ function TeamTabs({ team }: { team: Team }) {
   )
 }
 
-/** 中间一栏的大标题（草图：「聊天」「团队」…），右边可以放一个按钮 */
-/** 「聊天」的侧栏：标题「聊天」，旁边是「新聊天」（一个按钮管私聊和建群），下面是私聊和小群 */
+/** 「聊天」的侧栏：搜索框（右边是「新聊天」的笔，一个按钮管私聊和建群）、筛选，下面是私聊和小群 */
 function ChatsSidebar() {
   const { t } = useTranslation()
   return (
     <aside className="sidebar" aria-label={t('chats.title')}>
-      <SidebarHeading title={t('chats.title')}>
-        <button
-          type="button"
-          className="icon-button icon-button-small sidebar-heading-action"
-          title={t('chats.new')}
-          aria-label={t('chats.new')}
-          onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
-        >
-          <PencilIcon />
-        </button>
-      </SidebarHeading>
+      <SidebarHeading title={t('chats.title')} />
       <ChatList />
     </aside>
   )

@@ -501,12 +501,7 @@ export function CalendarPage() {
           <div className="cal-layout">
             {!narrow && (
               <aside className="cal-side" aria-label={t('calendar.sidebar')}>
-                {/* 标题只是看的（h1 在上面藏着），不再多一个 h2 */}
-                <div className="sidebar-heading">
-                  <span className="sidebar-heading-text" aria-hidden="true">
-                    {t('calendar.title')}
-                  </span>
-                </div>
+                {/* 不画「日历」大标题（h1 在上面藏着），「新建事件」和右边日历卡片的顶边对齐 */}
                 <div className="cal-new-group">
                   <button type="button" className="cal-new" onClick={() => newEvent()} title={`${t('calendar.new')} (C)`}>
                     <PlusIcon width={18} height={18} />

@@ -20,11 +20,20 @@
 }
 
 /* 电脑左栏顶上的搜索框（按名字筛聊天），在筛选胶囊上面 */
+/* 电脑：搜索框和「新聊天」的笔一行（chat/ConversationList.tsx） */
+.chat-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px -8px 4px;
+}
+
 .chat-search-box {
   position: relative;
   display: flex;
+  flex: 1;
   align-items: center;
-  margin: 0 2px -8px 4px;
+  min-width: 0;
 }
 
 .chat-search-box > svg {
@@ -8679,6 +8688,30 @@ button.camera-glass:disabled {
 
 .sidebar-heading-link:hover {
   background: var(--hover);
+}
+
+/* 「全部标为已读」在第一个小标题（今天 / 更早）的右边 */
+.activity-group-title.has-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.activity-group-title .sidebar-heading-link {
+  flex: none;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+/* 笔和搜索框一样高，白底 */
+.chat-search-row .chat-new-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
 }
 
 /* 从「动态」点开的那条：一直有淡紫底（草图），不只是闪一下 */
