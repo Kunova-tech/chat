@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, playUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
 import type { MediaSource } from './mediaSource'
-import { MessageMediaBar, MessageMediaFooter } from './MediaTools'
+import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter } from './MediaTools'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
@@ -38,6 +39,13 @@ export interface ViewerInfo {
   images: Attachment[]
   show: (id: string) => void
   close: () => void
+}
+
+/** 放大缩小（电脑顶栏的按钮）：现在几倍、最大几倍、按中间放大 / 缩小几倍 */
+export interface ViewerZoom {
+  scale: number
+  max: number
+  by: (factor: number) => void
 }
 
 /** 舞台上正在看的那张图 */
@@ -98,6 +106,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const hasPrev = index > 0
   const hasNext = index < images.length - 1
   const isVideo = !!image && isVideoAttachment(image)
+  const mobile = useMobileShell()
   const video = useRef<ViewerVideoHandle>(null)
 
   const [offset, setOffset] = useState(0)
@@ -118,6 +127,18 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     zoomRef.current = z
     setZoomState(z)
   }
+  /** 按看图中间放大 / 缩小（电脑顶栏的按钮），缩回 1 倍就是原样 */
+  const zoomBy = useCallback((factor: number) => {
+    const view = stage.current
+    if (!view) return
+    const z0 = zoomRef.current
+    const s = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z0.s * factor))
+    const r = view.getBoundingClientRect()
+    const p = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    const z = s < 1.02 ? NO_ZOOM : zoomAroundIn(view, z0, s, p, p, centerIn(view, z0))
+    zoomRef.current = z
+    setZoomState(z)
+  }, [])
 
   // 不在清理时 close()：开发模式下效果会跑两遍，close 事件会把刚打开的看图又关掉；
   // 组件卸载时 <dialog> 从页面移除，自然就退出了
@@ -327,16 +348,20 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const slides = [-1, 0, 1].flatMap((k) => (images[index + k] ? [{ a: images[index + k], k }] : []))
   const info: ViewerInfo = { index, images, show: onShow, close: onClose }
   const source = sourceOf?.(image)
-  const custom = chrome ? chrome(image, info) : sourceOf ? {
+  // 消息里的图：手机像 Messenger，电脑（含桌面版）像 WhatsApp 网页版
+  const custom = chrome ? chrome(image, info) : sourceOf ? (mobile ? {
     bar: <MessageMediaBar attachment={image} info={info} source={source} />,
     footer: <MessageMediaFooter attachment={image} info={info} source={source} />,
-  } : null
+  } : {
+    bar: <DesktopMediaBar attachment={image} info={info} source={source} zoom={{ scale: zoom.s, max: MAX_ZOOM, by: zoomBy }} />,
+    footer: <DesktopMediaFooter info={info} />,
+  }) : null
   const zoomed = zoom.s !== 1 || zoom.x !== 0 || zoom.y !== 0
   const fade = Math.max(0.2, 1 - Math.abs(lift) / 320)
   return (
     <dialog
       ref={ref}
-      className={`viewer${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}`}
+      className={`viewer${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
       style={{ '--viewer-fade': fade } as CSSProperties}
       aria-label={t('chat.imageViewer')}
       onClose={onClose}

@@ -123,7 +123,7 @@ describe('topics have what channels have', () => {
     fireEvent.click(screen.getByRole('button', { name: '播放视频：clip.mp4' }))
     expect(await screen.findByRole('dialog', { name: '图片和视频' })).toBeInTheDocument()
     expect(screen.getByRole('status', { name: '第 2 个，共 2 个' })).toHaveTextContent('2 / 2')
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
 
     fireEvent.click(within(sections).getByRole('tab', { name: '文件' }))
     expect(await screen.findByText('plan.pdf')).toBeInTheDocument()

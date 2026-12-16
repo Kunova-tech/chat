@@ -10,6 +10,7 @@ import { ImageViewer } from './ImageViewer'
 import { sendEditedImage, useSendPreviewRequest, type MediaSource } from './mediaSource'
 import type { MemberMap } from './names'
 import { useReplyDraft } from './replyDraft'
+import { stubViewport } from '../test/media'
 
 // 看大图里的「编辑」「转发」：编辑好的图放进输入框、引用原消息、请输入框打开发图预览；转发只转这一张
 
@@ -84,7 +85,9 @@ describe('sendEditedImage', () => {
   })
 })
 
-describe('viewer for a sent picture (like Messenger)', () => {
+describe('viewer for a sent picture on a phone (like Messenger)', () => {
+  beforeEach(() => stubViewport(true))
+
   it('shows who sent it and when, Edit at the top, Forward, Save and Download below; forwarding sends just this one', () => {
     wrap(viewer(photo))
     const bar = document.querySelector<HTMLElement>('.viewer-bar')!
@@ -140,5 +143,46 @@ describe('viewer for a sent picture (like Messenger)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['png'], { type: 'image/png' }))))
     fireEvent.click(screen.getByRole('button', { name: 'Edit this picture and send it' }))
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/files/a1'))
+  })
+})
+
+describe('viewer for a sent picture on a computer (like WhatsApp Web)', () => {
+  beforeEach(() => stubViewport(false))
+
+  it('has the sender on the left and a row of icons on the right; below, only the thumbnails', () => {
+    wrap(viewer(photo))
+    const bar = document.querySelector<HTMLElement>('.viewer-bar')!
+    expect(within(bar).getByText('Wang')).toBeInTheDocument()
+    const tools = within(bar).getByRole('toolbar', { name: 'Picture actions' })
+    for (const name of ['Zoom in', 'Zoom out', 'Edit this picture and send it', 'Reply', 'Add reaction', 'Forward', 'Save to My files', 'Close']) {
+      expect(within(tools).getByRole('button', { name })).toBeInTheDocument()
+    }
+    expect(within(tools).getByRole('link', { name: 'Download' })).toBeInTheDocument()
+    // 别人发的：没有删除；不在看图里打字回复
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Reply…' })).not.toBeInTheDocument()
+    fireEvent.click(within(tools).getByRole('button', { name: 'Forward' }))
+    expect(forwardProps.current?.attachmentId).toBe('a1')
+  })
+
+  it('Reply closes the viewer and quotes the message above the composer', () => {
+    const onClose = vi.fn()
+    wrap(
+      <ChatPeople value={people}>
+        <ImageViewer images={[photo]} currentId="a1" onShow={() => {}} onClose={onClose} sourceOf={() => source} />
+      </ChatPeople>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Reply' }))
+    expect(useReplyDraft.getState().byConversation.c1?.id).toBe('m1')
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('the smiley opens quick reactions; my own picture can be deleted', () => {
+    const mine = { ...message, senderId: 'u1' } as Message
+    wrap(viewer(photo, { ...source, senderId: 'u1', message: mine }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add reaction' }))
+    expect(screen.getByRole('button', { name: 'React with 👍' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More emoji' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
   })
 })
