@@ -1130,6 +1130,7 @@ export const en: Messages = {
     tooLarge: 'Files over 2 GB weren’t added.',
     tooLargeSavedVideo: 'The video is over 2 GB and wasn’t added. The original is saved in the Chat folder of your gallery: trim it, then pick it with the paperclip.',
     tooMany: 'You can add up to 10 files to one message.',
+    dragFailed: 'Couldn’t get the dropped file. Try dragging it again.',
     sendWhenUploaded: 'Still uploading. You can send now: it goes out when the upload finishes.',
     queuedCancel: 'Don’t send, put it back in the message box',
     queuedFailed: 'Not sent: a file didn’t upload.',
