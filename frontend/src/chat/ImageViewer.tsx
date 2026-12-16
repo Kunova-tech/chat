@@ -73,6 +73,14 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
   return clampIn(view, { s, x: m.x - center.x - s * px, y: m.y - center.y - s * py })
 }
 
+/** 看图盖住的那块地方（窗口里的位置，像素） */
+export interface PaneBounds {
+  top: number
+  left: number
+  width: number
+  height: number
+}
+
 /**
  * 看大图（像相册：图片和视频排在一起）。原生 <dialog>：Esc 关闭、焦点不跑出去。
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
@@ -82,7 +90,7 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
  * chrome：整条顶栏和最下面一块换成自己的（发图预览、消息里的图）。给了 sourceOf（消息里的图）时是像 Messenger 的样子：
  * 顶栏是返回、谁什么时候发的、编辑，下面是回复框、缩略图、下载 / 转发 / 删除（见 MediaTools）
  */
-export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools, sourceOf, chrome }: {
+export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcOf = serverSrc, tools, sourceOf, chrome, pane }: {
   images: Attachment[]
   currentId: string
   /** 点开看图时点的是哪一个：是视频就直接开始播 */
@@ -96,6 +104,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   /** 这个附件是哪条消息里的（找不到给 undefined，只能下载） */
   sourceOf?: (a: Attachment) => MediaSource | undefined
   chrome?: (a: Attachment, info: ViewerInfo) => { bar: ReactNode; footer?: ReactNode }
+  /** 不铺满整个窗口，只盖住这块地方（电脑上的发图预览：像 WhatsApp 网页版，只盖聊天区域），颜色跟着界面主题 */
+  pane?: PaneBounds
 }) {
   const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -361,8 +371,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   return (
     <dialog
       ref={ref}
-      className={`viewer${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
-      style={{ '--viewer-fade': fade } as CSSProperties}
+      className={`viewer${pane ? ' is-pane' : ''}${animating ? ' is-animating' : ''}${lift !== 0 ? ' is-lifting' : ''}${zoom.s > 1 ? ' is-zoomed' : ''}${!mobile && sourceOf && !chrome ? ' is-desktop' : ''}`}
+      style={{ '--viewer-fade': fade, ...(pane && { top: pane.top, left: pane.left, width: pane.width, height: pane.height }) } as CSSProperties}
       aria-label={t('chat.imageViewer')}
       onClose={onClose}
       onCancel={(e) => {

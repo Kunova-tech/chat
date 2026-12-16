@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
@@ -8,7 +8,7 @@ import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, SendIcon, SmileIcon, Tra
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import { EmojiPanel } from './EmojiPanel'
-import { ImageViewer, type ViewerInfo } from './ImageViewer'
+import { ImageViewer, type PaneBounds, type ViewerInfo } from './ImageViewer'
 
 // 输入框里还没发的照片：整屏看、放大看细节，用的是看大图那一套（双指、滚轮放大，双击放大还原，放大后拖着看，左右翻，下拉关闭）。
 // 图片是选文件时就有的本地预览（blob:），不用等上传完；这里不新建地址，什么时候释放还是 attachmentDrafts 管
@@ -57,8 +57,12 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
     return (a: Attachment) => urls.get(a.id) ?? ''
   }, [drafts])
   const stop = (e: SyntheticEvent) => e.stopPropagation()
+  // 电脑上的发图预览像 WhatsApp 网页版：只盖住聊天区域（标题下面），不盖会话列表和整个窗口
+  const mobile = useMobileShell()
+  const marker = useRef<HTMLSpanElement>(null)
+  const pane = useConvoBounds(marker, !mobile && !!preview)
   // 挂到 <body> 下面，不吃输入框的样式；React 的事件仍会顺着组件树冒泡到输入框，所以按键、点击在这里拦住
-  return createPortal(
+  const viewer = (
     <div className="draft-photo-viewer" onKeyDown={stop} onClick={stop}>
       <ImageViewer
         images={images}
@@ -66,6 +70,7 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
         onShow={onShow}
         onClose={onClose}
         srcOf={srcOf}
+        pane={pane === 'measuring' ? undefined : pane ?? undefined}
         tools={(a) => isEditableImage(a.mimeType) && (
           <button type="button" className="icon-button" aria-label={t('snip.edit', { name: a.fileName })}
             title={t('snip.edit', { name: a.fileName })} onClick={() => onEdit(a.id)}>
@@ -77,9 +82,51 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
           footer: <PreviewFooter drafts={drafts} info={info} preview={preview} />,
         }))}
       />
-    </div>,
-    document.body,
+    </div>
   )
+  return (
+    <>
+      {/* 量聊天区域用：从这里往上找会话 */}
+      <span ref={marker} hidden />
+      {pane !== 'measuring' && createPortal(viewer, document.body)}
+    </>
+  )
+}
+
+/**
+ * 聊天区域（会话标题下面到最下面）在窗口里的位置，窗口、竖栏变了跟着变。
+ * 还没量好是 'measuring'（先不画，免得闪一下整屏）；不在会话里（或手机上）是 null，照旧整屏
+ */
+function useConvoBounds(marker: RefObject<HTMLElement | null>, enabled: boolean): PaneBounds | null | 'measuring' {
+  const [bounds, setBounds] = useState<PaneBounds | null | 'measuring'>(enabled ? 'measuring' : null)
+  useLayoutEffect(() => {
+    const convo = enabled ? marker.current?.closest<HTMLElement>('.convo') ?? null : null
+    const head = convo?.querySelector<HTMLElement>(':scope > .convo-head') ?? null
+    /** 现在的位置；不在会话里是 null */
+    const read = (): PaneBounds | null => {
+      if (!convo) return null
+      const r = convo.getBoundingClientRect()
+      const top = head ? head.getBoundingClientRect().bottom : r.top
+      return { top, left: r.left, width: r.width, height: r.bottom - top }
+    }
+    const measure = () => setBounds((old) => {
+      const next = read()
+      const same = next && old && old !== 'measuring' && old.top === next.top && old.left === next.left
+        && old.width === next.width && old.height === next.height
+      return same ? old : next
+    })
+    measure()
+    if (!convo) return
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(convo)
+    if (head) observer?.observe(head)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [marker, enabled])
+  return bounds
 }
 
 function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
@@ -93,7 +140,7 @@ function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
   const { t } = useTranslation()
   return (
     <>
-      <button type="button" className="viewer-round is-plain" onClick={onClose} aria-label={t('common.close')} title={t('common.close')} autoFocus={focusClose}>
+      <button type="button" className="viewer-round viewer-close" onClick={onClose} aria-label={t('common.close')} title={t('common.close')} autoFocus={focusClose}>
         <CloseIcon />
       </button>
       <span className="preview-tools" role="toolbar" aria-label={t('snip.tools')}>
