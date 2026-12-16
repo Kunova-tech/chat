@@ -465,6 +465,11 @@
   height: 18px;
 }
 
+/* 电脑：头像在 52px 宽的格子里居中，「＋」只有 40px 宽，往右挪 (52 - 40) / 2 和头像对齐 */
+.is-desktop .team-pick-add {
+  margin-left: 6px;
+}
+
 /* 选中团队的卡片：名字、「12 人 · 4 个频道」、⋯，电脑上「找频道」，下面是频道 */
 .team-card {
   display: flex;
