@@ -2221,13 +2221,21 @@ html[data-keyboard] .app-mobile .m-tabs {
   margin-bottom: 12px;
 }
 
+/* 分页有五个（员工、部门、团队、空间、贴纸），手机上一行放不下：在这一条里左右滑，不把整页撑宽（iPhone 上整页会左右晃） */
 .app-mobile .admin-tabs {
   flex: 1 1 auto;
   min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.app-mobile .admin-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .app-mobile .admin-tabs a {
-  flex: 1 1 0;
+  flex: none;
   justify-content: center;
   white-space: nowrap;
 }
@@ -2279,7 +2287,7 @@ html[data-keyboard] .app-mobile .m-tabs {
           部门  ● 已启用       12月9日 23:51 */
 .app-mobile .employees-table:not(.teams-table) > tbody > tr {
   display: grid;
-  grid-template-columns: 32px auto auto minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, max-content) auto minmax(72px, 1fr) auto;
   align-items: center;
   column-gap: 8px;
   row-gap: 6px;
@@ -2336,6 +2344,16 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .employees-table td.employee-dept {
   grid-column: 2;
   grid-row: 3;
+  min-width: 0;
+}
+
+/* 部门名太长（TECHNOLOGY DEPARTMENT）：缩成「…」，不把上次登录挤出卡片 */
+.app-mobile .employees-table td.employee-dept .member-dept-tag {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-mobile .employees-table td.employee-dept:empty {
@@ -2355,9 +2373,11 @@ html[data-keyboard] .app-mobile .m-tabs {
   grid-column: 4 / -1;
   grid-row: 3;
   padding-right: 4px;
+  min-width: 0;
   text-align: right;
   font-size: var(--text-xs);
-  white-space: nowrap;
+  /* 还放不下就折成两行，不出卡片 */
+  overflow-wrap: anywhere;
 }
 
 /* 团队卡片：名字一行；下面「成员 7 · 负责人 …」，「管理」在右边 */
