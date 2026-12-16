@@ -115,6 +115,18 @@ class ActivityService {
     }
 
     /**
+     * 打开会话看了（前端在看着这个会话、动态里有未读时发）：这个会话里的「回应」算已读，推 activity.read。
+     * 只动自己的条目，不是成员也只是什么都没有，所以不查成员关系。
+     */
+    @Transactional
+    void conversationViewed(UUID userId, UUID conversationId) {
+        var ids = repository.markReactionsReadInConversation(userId, conversationId);
+        if (!ids.isEmpty()) {
+            pushRead(userId, ids, false);
+        }
+    }
+
+    /**
      * 只对自己删掉了几条消息，或者清空了聊天记录到 clearedUpTo（MessagesHidden）：和这些消息有关的动态删掉，
      * 推 activity.removed 给自己的所有设备。
      */

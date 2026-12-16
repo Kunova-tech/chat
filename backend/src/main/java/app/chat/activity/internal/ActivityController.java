@@ -40,6 +40,13 @@ class ActivityController {
         activity.markRead(user.id(), id);
     }
 
+    /** 在看这个会话：里面的「回应」算已读（@ 和回复照旧按聊天里读到的位置自动已读） */
+    @PostMapping("/api/activity/conversations/{conversationId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readConversation(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId) {
+        activity.conversationViewed(user.id(), conversationId);
+    }
+
     @PostMapping("/api/activity/read-all")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void readAll(@AuthenticationPrincipal CurrentUser user) {

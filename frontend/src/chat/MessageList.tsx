@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
+import { markConversationActivityRead, useActivityUnread } from '../api/activity'
 import { ApiError } from '../api/client'
 import { markRead, patchConversation, useReads } from '../api/conversations'
 import { native } from '../native/bridge'
@@ -236,6 +237,15 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     }, 300)
     return () => clearTimeout(timer)
   }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, atBottom, me.id])
+
+  // 在看这个会话、动态里有未读：别人给我点的表情（回应）也算读了。表情不会让会话多出新消息，上面的已读管不到它。
+  // 未读数变了（又来了一条）再发一次；看别的会话的未读不会被动到，服务器只清这个会话的
+  const activityUnread = useActivityUnread()
+  useEffect(() => {
+    if (!loaded || !active || activityUnread === 0) return
+    const timer = setTimeout(() => markConversationActivityRead(c.id).catch(() => undefined), 300)
+    return () => clearTimeout(timer)
+  }, [c.id, loaded, active, activityUnread])
 
   // 离开会话时放开「标为未读」的保持
   useEffect(() => () => releaseUnread(c.id), [c.id])

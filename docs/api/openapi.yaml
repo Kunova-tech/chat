@@ -3890,6 +3890,19 @@ paths:
         "204": { description: 已读 }
         "404": { description: "activity_not_found：不存在，或不是我的" }
 
+  /api/activity/conversations/{conversationId}/read:
+    post:
+      tags: [activity]
+      summary: 在看这个会话：里面别人给我点的表情（回应）都标为已读。我的所有设备收到 activity.read
+      description: |
+        表情点在旧消息上不会让会话多出新消息，聊天里「读到的位置」不动，按位置自动已读清不到它，所以客户端在看着这个会话、
+        动态里有未读时发这个。@ 和回复不在这里清，照旧按 POST /api/conversations/{id}/read 读到的位置自动已读。
+        只动自己的条目：没有可清的（包括不是成员、会话不存在）也是 204，什么都不推。
+      parameters:
+        - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: 已读（或者没有要清的） }
+
   /api/activity/read-all:
     post:
       tags: [activity]
