@@ -65,7 +65,7 @@ export function AdminPage() {
     tab === 'stickers' ? (
       <StickersTab />
     ) : tab === 'storage' ? (
-      <StorageTab />
+      <StorageTab split={!mobile} />
     ) : tab === 'teams' ? (
       <TeamsTab creating={creating} onCreating={setCreating} split={!mobile} />
     ) : tab === 'departments' ? (
@@ -75,8 +75,8 @@ export function AdminPage() {
     )
 
   if (!mobile) {
-    // 员工、部门、团队是名单加详情（「＋」在名单上面），别的分页上面一行标题和按钮
-    const split = tab === 'employees' || tab === 'departments' || tab === 'teams'
+    // 员工、部门、团队、空间是名单加详情（「＋」在名单上面），贴纸上面一行标题
+    const split = tab === 'employees' || tab === 'departments' || tab === 'teams' || tab === 'storage'
     // 还没改临时密码的人（停用的不算）：左栏下面提醒一下，点了只看这些人
     const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
     return (

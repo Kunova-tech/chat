@@ -1598,6 +1598,9 @@ export const en: Messages = {
       default: 'Default',
       adjust: 'Adjust',
       adjustTitle: 'Adjust space for {{name}}',
+      listLabel: 'Space list',
+      search: 'Find by name',
+      share: 'Used',
     },
     lead: 'Add and manage the people, departments and teams of {{company}}.',
     employees: {

@@ -1592,6 +1592,9 @@ export const zh = {
       default: '默认',
       adjust: '调整',
       adjustTitle: '调整 {{name}} 的空间',
+      listLabel: '空间名单',
+      search: '按名字找',
+      share: '用了',
     },
     lead: '添加和管理 {{company}} 的员工、部门和团队。',
     employees: {

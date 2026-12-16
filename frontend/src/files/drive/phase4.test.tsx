@@ -350,6 +350,8 @@ describe('channel notices', () => {
 
 describe('admin storage', () => {
   it('listsUsageFullestFirstAndFiltersNearlyFull', async () => {
+    // 手机上是表格加「调整」弹窗；电脑上的名单加详情在 admin.test.tsx
+    stubViewport(true)
     const { handler } = backend()
     renderAt('/admin?tab=storage', handler)
     expect(await screen.findByText('个人网盘', { selector: '.admin-storage-label' })).toBeInTheDocument()
