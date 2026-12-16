@@ -53,7 +53,7 @@
   gap: 8px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .incoming-call {
     top: max(8px, env(safe-area-inset-top));
     right: 8px;
@@ -560,7 +560,7 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
   padding-top: 6px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .call-stage {
     padding: 0 8px;
   }
@@ -744,7 +744,7 @@ body:has(.call-view.is-strip) .app-mobile-conversation .convo-head {
   border-radius: 999px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .call-controls {
     margin-inline: 8px;
     padding-inline: 10px;

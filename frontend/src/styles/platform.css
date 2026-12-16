@@ -84,7 +84,7 @@
   font-size: var(--text-md);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .platform-head {
     flex-direction: column;
   }
@@ -291,7 +291,7 @@
 }
 
 /* 电脑上和管理后台一样：公司表在自己的圆角框里滑（框撑到页面底部），标题、说明、提示停在上面，表头停住 */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .platform-page > .admin-table-scroll {
     margin-top: 4px;
   }
@@ -327,7 +327,7 @@
 }
 
 /* ---- 公司页（电脑上，2026-12-10）：和管理后台一样居中、最宽 1240px；管理员那块撑到页面底部，只有名单自己滑 ---- */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .page.platform-company-page {
     display: flex;
     flex-direction: column;

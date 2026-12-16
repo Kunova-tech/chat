@@ -859,7 +859,7 @@
 }
 
 /* 电脑上一直是两层：上面打字，下面一排工具和发送（字少时也一样，和设计稿一致；手机上屏幕窄，还是一行） */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .composer-box {
     flex-wrap: wrap;
     row-gap: 2px;
@@ -1408,7 +1408,7 @@
   overflow: visible;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .convo-head .convo-back {
     display: grid;
   }
@@ -1504,7 +1504,7 @@
   min-width: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .msg-bubble-wrap > .msg-body {
     -webkit-touch-callout: none;
   }
@@ -2359,7 +2359,7 @@
   color: var(--violet);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .thread {
     width: 100%;
     border-left: 0;
@@ -3713,7 +3713,7 @@ button.composer-file-thumb:focus-visible {
   object-fit: contain;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .draft-video-stage {
     padding: 0 0 calc(12px + env(safe-area-inset-bottom));
   }
@@ -6961,7 +6961,7 @@ button.camera-glass:disabled {
 }
 
 /* 窄的窗口（手机、窄的电脑窗口）：图左右少留点边 */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .image-editor-stage {
     padding: 0 8px;
   }
@@ -8512,7 +8512,7 @@ button.camera-glass:disabled {
   color: var(--accent-text);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .shared-switch {
     max-width: none;
   }
@@ -8638,7 +8638,7 @@ button.camera-glass:disabled {
 }
 
 /* 电脑上「回车发送，Shift + 回车换行」放进输入框下面那一排，发送按钮左边（草图） */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .composer > .composer-hint {
     position: absolute;
     right: calc(clamp(16px, 3vw, 28px) + 58px);
@@ -8695,7 +8695,7 @@ button.camera-glass:disabled {
 }
 
 /* 置顶消息（2026-12 改版草图）：电脑上是会话里一张浮着的圆角卡片，不是贴着标题栏的一条 */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .pinned-banner {
     margin: 10px clamp(16px, 3vw, 28px) 0;
     border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);

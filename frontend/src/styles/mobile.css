@@ -1,4 +1,4 @@
-/* 手机外框（app/mobile/MobileShell.tsx）：宽度 ≤ 760px 且不是桌面版时才用。照 Teams 手机版：顶部栏、内容、底部标签栏 */
+/* 手机外框（app/mobile/MobileShell.tsx）：是手机（宽度 ≤ 760px，或触屏又矮 ≤ 500px 即手机横过来）且不是桌面版时才用。照 Teams 手机版：顶部栏、内容、底部标签栏 */
 
 /* 高度跟着可见区域（--vvh，键盘弹出时变矮，见 useVisualViewportHeight.ts），页面本身不滚，只有内容区滚 */
 .app.app-mobile {
@@ -1690,7 +1690,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* iPhone 的 Safari 一点字号小于 16px 的输入框就整页放大，打完字也不缩回去：手机宽度下输入框至少 16px。
    各处输入框的字号由很多条样式各自定（15px、13.5px），这里统一兜底，所以用 !important。
    弹窗（<dialog>）不在 .app-mobile 里面，所以按宽度判断，不挂在外框的类名上 */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
   textarea,
   select,
@@ -2123,7 +2123,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 /* 手机上的资料卡从底部升起（2026-12 改版草图），按钮一行：发消息占满，后面电话、视频、建群 */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   /* 弹窗不在手机外框里，加 dialog 提高优先级，盖过 chat.css 里电脑的宽度 */
   dialog.dialog.person-dialog {
     width: 100%;
@@ -3111,7 +3111,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 /* 手机上删除自己的消息有三个按钮，一行放不下（「取消」被挤出弹窗）：竖着排、占满宽，撤回在最上面、取消在最下面 */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .delete-message-dialog .dialog-actions {
     flex-direction: column-reverse;
     align-items: stretch;

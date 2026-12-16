@@ -148,7 +148,7 @@
   grid-column: 1 / -1;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .admin-form-two {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -372,7 +372,7 @@
 }
 
 /* 窄屏：申请卡片竖着排，员工表变成卡片列表（和成员页一样的做法） */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .admin-card {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
@@ -949,7 +949,7 @@
 }
 
 /* ---- 宽屏排版（2026-12-10）：内容在中间，不再挤在左边留一大片空；表格按比例分列，标记不换行，每行一样高 ---- */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .page.admin-page {
     max-width: 1240px;
     margin-inline: auto;
@@ -1082,7 +1082,7 @@
 }
 
 /* ---- 电脑上只有表格滑动（2026-12-10）：标题、数字卡片、搜索筛选停在上面，表头也停住 ---- */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .page.admin-page {
     display: flex;
     flex-direction: column;
@@ -1125,7 +1125,7 @@
 }
 
 /* 团队表只有四列（团队名、成员、负责人、管理），不用员工表的六列宽度，负责人一行放得下 */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .teams-table.employees-table th:nth-child(1) { width: 36%; }
   .teams-table.employees-table th:nth-child(2) { width: 14%; }
   .teams-table.employees-table th:nth-child(3) { width: auto; }
@@ -1142,7 +1142,7 @@
 }
 
 /* 部门表四列：中文名、英文名、人数、改名和删除（按钮靠右）；说明小字在搜索框右边 */
-@media (min-width: 761px) {
+@media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
   .departments-table.employees-table th:nth-child(1) { width: 34%; }
   .departments-table.employees-table th:nth-child(2) { width: auto; }
   .departments-table.employees-table th:nth-child(3) { width: 100px; }
@@ -1256,7 +1256,7 @@
   background: var(--danger);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .admin-storage-cards {
     grid-template-columns: 1fr;
   }

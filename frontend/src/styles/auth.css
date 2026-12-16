@@ -517,7 +517,7 @@
 }
 
 /* 手机登录页（2026-12 改版草图）：不要卡片框，表单直接放在背景上 */
-@media (max-width: 760px) {
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .auth-panel {
     border-color: transparent;
     background: transparent;
