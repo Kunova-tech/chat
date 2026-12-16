@@ -253,7 +253,8 @@
 }
 
 /* 桌面版里全屏的弹窗（看大图）：顶上 40px 是 Windows 画的三个按钮和拖动区，内容让开，不然下载、关闭点不到 */
-.has-titlebar .viewer {
+.has-titlebar .viewer,
+.has-titlebar .dialog.image-editor-dialog.is-full {
   padding-top: 40px;
 }
 

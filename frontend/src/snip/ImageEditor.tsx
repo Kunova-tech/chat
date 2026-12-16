@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_IMAGE_BYTES } from '../api/files'
 import { Button } from '../ui/Button'
@@ -334,8 +334,9 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   }
 
   // Ctrl+Z 撤销，Ctrl+Shift+Z / Ctrl+Y 重做（在文字框里打字时交给文字框自己）
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target instanceof HTMLTextAreaElement || !(e.ctrlKey || e.metaKey)) return
+  // Ctrl+Z / Ctrl+Y 听整个窗口：点了图外面的空白处，焦点就不在编辑器里了（落到 <body>），只听编辑器自己会没反应
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement || !(e.ctrlKey || e.metaKey)) return
     const key = e.key.toLowerCase()
     if (key === 'z' && !e.shiftKey) {
       e.preventDefault()
@@ -345,6 +346,11 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
       doRedo()
     }
   }
+
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
 
   /** 画好、裁好的图。canJpeg：太大的 PNG 可以换成 JPEG（复制只能是 PNG） */
   const output = async (final: Doc, canJpeg: boolean): Promise<File | null> => {
@@ -404,7 +410,7 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose}
       className={`image-editor-dialog${place === 'full' ? ' is-full' : place ? ' is-pane' : ''}`}
       style={place && place !== 'full' ? paneStyle(place) : undefined}>
-      <div className="image-editor" onKeyDown={onKeyDown}>
+      <div className="image-editor">
         <div className="image-editor-top">
           <button type="button" className="icon-button image-editor-close" aria-label={t('common.cancel')} title={t('common.cancel')} onClick={onClose}>
             <CloseIcon />

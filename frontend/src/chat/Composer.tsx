@@ -1162,21 +1162,27 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         </InChatPane>
       )}
       {editingVideo && (
-        <Suspense fallback={null}>
-          <VideoEditor
-            src={editingVideo.url}
-            initial={editingVideo.initial}
-            onClose={() => {
-              closeVideoEditor()
-              afterEdit(editingVideo.key)
-            }}
-            onDone={(edit) => {
-              setVideoEdit(c.id, editingVideo.key, edit)
-              closeVideoEditor()
-              afterEdit(editingVideo.key)
-            }}
-          />
-        </Suspense>
+        // 和图片编辑器一样：电脑上铺在聊天区域里
+        <InChatPane enabled={!mobile}>
+          {(pane) => (
+            <Suspense fallback={null}>
+              <VideoEditor
+                src={editingVideo.url}
+                initial={editingVideo.initial}
+                place={pane}
+                onClose={() => {
+                  closeVideoEditor()
+                  afterEdit(editingVideo.key)
+                }}
+                onDone={(edit) => {
+                  setVideoEdit(c.id, editingVideo.key, edit)
+                  closeVideoEditor()
+                  afterEdit(editingVideo.key)
+                }}
+              />
+            </Suspense>
+          )}
+        </InChatPane>
       )}
       {shot && (
         <Suspense fallback={null}>
