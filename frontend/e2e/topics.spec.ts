@@ -181,15 +181,15 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await aios.hover()
   await shot(leader.page, 'topic-expanded-hover')
 
-  // 团队也能拖着排（只影响自己）：「另一组」拖到最上面，刷新还在；拖完不会收起、展开团队
+  // 团队也能拖着排（只影响自己）：「另一组」的头像拖到最上面，刷新还在；拖完右边卡片还是原来的团队
   const teamOrder = () =>
-    leader.page.locator('.sidebar-teams .team-block').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+    leader.page.locator('.sidebar-teams .team-pick').evaluateAll((els) => els.map((e) => e.getAttribute('title')))
   await expect.poll(teamOrder).toEqual([teamName, otherTeam])
   const firstTeam = leader.page.getByRole('button', { name: new RegExp(`^${teamName}`) })
-  const expandedBefore = await firstTeam.getAttribute('aria-expanded')
+  const pressedBefore = await firstTeam.getAttribute('aria-pressed')
   await dragAbove(leader.page, leader.page.getByRole('button', { name: new RegExp(`^${otherTeam}`) }), firstTeam)
   await expect.poll(teamOrder).toEqual([otherTeam, teamName])
-  await expect(firstTeam).toHaveAttribute('aria-expanded', expandedBefore!)
+  await expect(firstTeam).toHaveAttribute('aria-pressed', pressedBefore!)
   await shot(leader.page, 'team-dragged')
   await leader.page.reload()
   await expect.poll(teamOrder).toEqual([otherTeam, teamName])

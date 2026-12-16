@@ -13,6 +13,7 @@ import {
 import {
   arrayMove,
   defaultAnimateLayoutChanges,
+  horizontalListSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -36,39 +37,83 @@ import { NewChannelDialog } from '../chat/dialogs'
 import { AddTeamMembersDialog } from './MembersPage'
 import { canCreateChannel, isManuallyOrdered } from '../chat/listRules'
 import { useListOrder } from '../chat/pinnedOrder'
+import { ChannelMatches } from './ChannelMatches'
+import { CreateTeamButton } from './CreateTeamButton'
+import { pickTeam, readCurrentTeam, writeCurrentTeam } from './currentTeam'
 import { TeamTile } from './TeamTile'
-import { ChevronDownIcon, MoreIcon, PlusIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
+import { MoreIcon, PlusIcon, SearchIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
-import { initialOpen, readOpenTeams, writeOpenTeams } from './teamsOpenState'
 
 /**
- * 我所在的团队列表：一个团队一行，点团队展开、收起它的频道，⋯ 里是成员、新建频道、管理团队。
- * 手机「团队」标签和电脑「团队」应用的左边栏共用这一份。
- * 手机的 ⋯ 是从底部升起的列表；电脑是贴着按钮的下拉菜单；当前打开的团队（focus）默认展开，也能收起
+ * 我所在的团队（2026-12 第二版草图 E）：一排团队头像，点一个，旁边的卡片就是它（名字、人数、⋯、频道）。
+ * 电脑「团队」左边栏和手机「团队」标签共用：电脑上头像竖着排在卡片左边，手机上横着排在卡片上面（能左右滑）。
+ * 选了哪个团队记在这台设备上；地址里的团队（打开了它的频道、从频道返回、点了通知）优先。
+ * 手机的 ⋯ 是从底部升起的列表；电脑是贴着按钮的下拉菜单
  */
-export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'phone' | 'desktop'; focus?: string }) {
-  const { t } = useTranslation()
+export function TeamList({
+  teams,
+  variant,
+  focus,
+  canCreate,
+}: {
+  teams: Team[]
+  variant: 'phone' | 'desktop'
+  focus?: string
+  canCreate?: boolean
+}) {
   const unread = useRailUnread(teams)
-  const [saved] = useState(readOpenTeams)
-  // 用户点过以后按用户的来；没点过时按默认（数据到了以后，有未读的团队会自己展开）
-  const [chosen, setChosen] = useState<Set<string> | null>(null)
-  // 电脑上打开了别的团队的频道（比如从搜索、动态跳过去）：那个团队展开一次；之后照样能点 ▾ 收起来
+  const [saved] = useState(readCurrentTeam)
+  const [chosen, setChosen] = useState<string | null>(null)
+  // 打开了别的团队的频道（比如从搜索、动态跳过去）：卡片跟着换成那个团队；之后照样能点别的头像
   const [seenFocus, setSeenFocus] = useState(focus)
   if (focus !== seenFocus) {
     setSeenFocus(focus)
-    if (variant === 'desktop' && focus && chosen && !chosen.has(focus)) setChosen(new Set([...chosen, focus]))
+    if (focus) setChosen(focus)
   }
-  const open = new Set(chosen ?? initialOpen(teams, unread.teams, saved, focus))
+  const currentId = pickTeam(teams, chosen ?? saved, chosen ? undefined : focus)
+  // 一开始默认的那个（第一个团队）定下来：之后把别的团队拖到最前面，卡片不跟着换
+  if (chosen === null && currentId) setChosen(currentId)
+  const current = teams.find((team) => team.id === currentId)
 
-  const toggle = (id: string) => {
-    const next = new Set(open)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setChosen(next)
-    writeOpenTeams([...next])
+  const choose = (id: string) => {
+    setChosen(id)
+    writeCurrentTeam(id)
   }
 
-  // 团队可以拖着排顺序（只影响自己）：鼠标拖团队那一行、手指长按拖、键盘空格拿起，和频道、话题一样
+  return (
+    <div className={`team-split is-${variant}`}>
+      <TeamPicker
+        teams={teams}
+        variant={variant}
+        currentId={currentId}
+        unread={unread.teams}
+        onChoose={choose}
+        canCreate={canCreate}
+      />
+      {current && <TeamCard key={current.id} team={current} allTeams={teams} variant={variant} />}
+    </div>
+  )
+}
+
+/**
+ * 团队头像那一排。团队可以拖着排顺序（只影响自己）：鼠标拖头像、手指长按拖、键盘空格拿起，和频道、话题一样
+ */
+function TeamPicker({
+  teams,
+  variant,
+  currentId,
+  unread,
+  onChoose,
+  canCreate,
+}: {
+  teams: Team[]
+  variant: 'phone' | 'desktop'
+  currentId?: string
+  unread: Record<string, number>
+  onChoose: (id: string) => void
+  canCreate?: boolean
+}) {
+  const { t } = useTranslation()
   const client = useQueryClient()
   const [failed, setFailed] = useState(false)
   const sensors = useSensors(
@@ -113,18 +158,21 @@ export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'p
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
       onDragEnd={onDragEnd}
     >
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        {teams.map((team) => (
-          <TeamSection
-            key={team.id}
-            team={team}
-            variant={variant}
-            unread={unread.teams[team.id] ?? 0}
-            expanded={open.has(team.id)}
-            onToggle={() => toggle(team.id)}
-          />
-        ))}
-      </SortableContext>
+      <div className="team-picker" role="group" aria-label={t('teams.myTeams')}>
+        <SortableContext items={ids} strategy={variant === 'desktop' ? verticalListSortingStrategy : horizontalListSortingStrategy}>
+          {teams.map((team) => (
+            <TeamPick
+              key={team.id}
+              team={team}
+              variant={variant}
+              current={team.id === currentId}
+              unread={unread[team.id] ?? 0}
+              onChoose={() => onChoose(team.id)}
+            />
+          ))}
+        </SortableContext>
+        {canCreate && <CreateTeamButton compact />}
+      </div>
       {failed && (
         <p className="convo-note" role="alert">
           {t('chat.pinMoveFailed')}
@@ -134,31 +182,62 @@ export function TeamList({ teams, variant, focus }: { teams: Team[]; variant: 'p
   )
 }
 
-interface SectionProps {
+function TeamPick({
+  team,
+  variant,
+  current,
+  unread,
+  onChoose,
+}: {
   team: Team
   variant: 'phone' | 'desktop'
+  current: boolean
   unread: number
-  expanded: boolean
-  onToggle: () => void
-}
-
-function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps) {
+  onChoose: () => void
+}) {
   const { t } = useTranslation()
-  const [actions, setActions] = useState<{ x: number; y: number } | true | null>(null)
-  const [newChannel, setNewChannel] = useState(false)
-  const [addingMembers, setAddingMembers] = useState(false)
-  const more = useRef<HTMLButtonElement>(null)
-  const listId = `team-${team.id}-channels`
-  const desktop = variant === 'desktop'
-  // 手机上团队名下面一行「12 人 · 4 个频道」（2026-12 改版草图）；频道列表和展开时用的是同一份缓存
-  const channelCount = (useConversations(team.id).data ?? []).filter((c) => !c.parentId).length
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: team.id,
     transition: { duration: 150, easing: 'ease' },
     animateLayoutChanges: (args) => !args.wasDragging && defaultAnimateLayoutChanges(args),
   })
-  // 只上下挪
-  const shift = transform ? { ...transform, x: 0, scaleY: 1 } : null
+  // 电脑上只上下挪，手机上只左右挪
+  const shift = transform ? { ...transform, ...(variant === 'desktop' ? { x: 0 } : { y: 0 }), scaleX: 1, scaleY: 1 } : null
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      className={`team-pick${current ? ' is-current' : ''}${isDragging ? ' is-dragging' : ''}`}
+      {...attributes}
+      role={undefined}
+      {...listeners}
+      aria-pressed={current}
+      title={variant === 'desktop' ? team.name : undefined}
+      style={{ transform: CSS.Transform.toString(shift) ?? undefined, transition, zIndex: isDragging ? 2 : undefined }}
+      onClick={onChoose}
+    >
+      <span className="team-pick-face">
+        <TeamTile team={team} className="team-tile" />
+        <RailBadge count={unread} />
+      </span>
+      <span className={variant === 'desktop' ? 'visually-hidden' : 'team-pick-name name-clip'}>{team.name}</span>
+      {unread > 0 && <span className="visually-hidden">{t('chat.unreadSuffix')}</span>}
+    </button>
+  )
+}
+
+/** 选中的团队：名字、「12 人 · 4 个频道」、⋯，电脑上还有「找频道」，下面是频道 */
+function TeamCard({ team, allTeams, variant }: { team: Team; allTeams: Team[]; variant: 'phone' | 'desktop' }) {
+  const { t } = useTranslation()
+  const [actions, setActions] = useState<{ x: number; y: number } | true | null>(null)
+  const [newChannel, setNewChannel] = useState(false)
+  const [addingMembers, setAddingMembers] = useState(false)
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const more = useRef<HTMLButtonElement>(null)
+  const desktop = variant === 'desktop'
+  // 频道数和频道列表用的是同一份缓存
+  const channelCount = (useConversations(team.id).data ?? []).filter((c) => c.type === 'channel' && !c.parentId).length
 
   const openActions = () => {
     const box = more.current?.getBoundingClientRect()
@@ -167,45 +246,16 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
   }
 
   return (
-    <section
-      ref={setNodeRef}
-      className={`team-block${isDragging ? ' is-dragging' : ''}`}
-      aria-label={team.name}
-      style={{ transform: CSS.Transform.toString(shift) ?? undefined, transition, zIndex: isDragging ? 2 : undefined }}
-    >
-      <div className="team-row">
-        <button
-          ref={setActivatorNodeRef}
-          type="button"
-          className="team-toggle"
-          {...attributes}
-          role={undefined}
-          {...listeners}
-          aria-expanded={expanded}
-          aria-controls={listId}
-          onClick={onToggle}
-        >
-          <TeamTile team={team} className="team-tile" />
-          {desktop ? (
-            <span className="team-name name-clip" title={team.name}>
-              {team.name}
-            </span>
-          ) : (
-            <span className="team-name-lines">
-              <span className="team-name name-clip" title={team.name}>
-                {team.name}
-              </span>
-              <span className="team-meta">
-                {t('teams.people', { count: team.memberCount })} · {t('teams.channelCount', { count: channelCount })}
-              </span>
-            </span>
-          )}
-          {unread > 0 && <span className="visually-hidden">{t('chat.unreadSuffix')}</span>}
-          {/* 电脑上团队名后面写人数（草图）；收起时有未读才显示未读数 */}
-          {desktop && <span className="team-count">{t('teams.people', { count: team.memberCount })}</span>}
-          {(!desktop || !expanded) && <RailBadge count={unread} />}
-          <ChevronDownIcon className={`team-caret${expanded ? ' is-open' : ''}`} aria-hidden="true" />
-        </button>
+    <section className="team-card" aria-label={team.name}>
+      <div className="team-card-head">
+        <div className="team-card-title">
+          <h3 className="team-name name-clip" title={team.name}>
+            {team.name}
+          </h3>
+          <span className="team-meta">
+            {t('teams.people', { count: team.memberCount })} · {t('teams.channelCount', { count: channelCount })}
+          </span>
+        </div>
         <button
           ref={more}
           type="button"
@@ -220,9 +270,26 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
           <MoreIcon />
         </button>
       </div>
-      {expanded && <TeamChannelsList team={team} id={listId} />}
+      {/* 「找频道」找的是所有团队的频道（结果后面写是哪个团队的）；手机顶部栏有全局搜索，不放 */}
+      {desktop && (
+        <label className="sidebar-find">
+          <SearchIcon aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            placeholder={t('teams.findChannel')}
+            aria-label={t('teams.findChannel')}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+          />
+        </label>
+      )}
+      <div className="team-card-body">
+        {q ? <ChannelMatches teams={allTeams} q={q} /> : <TeamChannelsList team={team} id={`team-${team.id}-channels`} />}
+      </div>
       {desktop ? (
-        actions && actions !== true && (
+        actions &&
+        actions !== true && (
           <TeamMenu
             team={team}
             at={actions}
@@ -250,7 +317,7 @@ function TeamSection({ team, variant, unread, expanded, onToggle }: SectionProps
         />
       )}
       <NewChannelDialog teamId={team.id} open={newChannel} onClose={() => setNewChannel(false)} />
-      {/* 管理员在团队 ⋯ 里直接加人：只有管理员能管团队成员（ADR-0019），菜单里也只给管理员。打开时才挂上，不然每个团队一加载就去拉成员名单 */}
+      {/* 管理员在团队 ⋯ 里直接加人：只有管理员能管团队成员（ADR-0019），菜单里也只给管理员。打开时才挂上，不然一加载就去拉成员名单 */}
       {addingMembers && (
         <AddTeamMembersDialog teamId={team.id} teamName={team.name} open onClose={() => setAddingMembers(false)} />
       )}

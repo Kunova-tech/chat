@@ -304,75 +304,230 @@
   margin-top: 14px;
 }
 
-/* 电脑「团队」应用的左边栏：团队列表（行的样式和手机共用 mobile.css 里的 team-*），这里改成紧凑的 */
+/*
+ * 「团队」（teams/TeamList.tsx，2026-12 第二版草图 E）：一排团队头像 + 选中团队的卡片。
+ * 电脑：头像竖着一列在卡片左边（.is-desktop）；手机：头像横着一排在卡片上面，能左右滑（.is-phone，下面单独写）
+ */
 .sidebar-teams {
   padding-bottom: 12px;
 }
 
-.sidebar-teams-list {
-  flex: 1;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px;
-  overflow-y: auto;
-}
-
 .sidebar-teams-none {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
   padding: 8px 10px;
   color: var(--slate);
   font-size: var(--text-sm);
   line-height: 1.5;
 }
 
-.sidebar-teams .team-block + .team-block {
-  border-top: 0;
+.sidebar-teams-none p {
+  margin: 0;
 }
 
-.sidebar-teams .team-toggle {
-  min-height: 44px;
-  padding: 4px 8px;
+.team-split {
+  display: flex;
+  min-width: 0;
+}
+
+.team-split.is-desktop {
+  flex: 1;
+  min-height: 0;
+  gap: 4px;
+}
+
+.team-picker {
+  display: flex;
+  scrollbar-width: none;
+}
+
+.team-picker::-webkit-scrollbar {
+  display: none;
+}
+
+/* 往左伸进侧栏的内边距：选中团队左边的指示条贴着侧栏左边，滚动区域也不会把它和未读数切掉 */
+.is-desktop .team-picker {
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
+  box-sizing: border-box;
+  width: 60px;
+  flex: none;
+  margin-left: -6px;
+  padding: 4px 0 4px 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
-.sidebar-teams .team-toggle:hover,
-.sidebar-teams .team-more:hover {
-  background: var(--violet-soft);
+.team-pick {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.sidebar-teams .team-tile {
-  width: 28px;
+.team-pick-face {
+  position: relative;
+  display: grid;
+}
+
+/* 没选中的团队是圆的，选中的、鼠标移上去的变成圆角方块（像 Discord），选中的外面再一圈紫色 */
+.team-pick .team-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: var(--text-sm);
+  transition: border-radius 0.15s var(--ease);
+}
+
+.team-pick.is-current .team-tile,
+.team-pick:hover .team-tile {
+  border-radius: 12px;
+}
+
+.team-pick.is-current .team-tile {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.team-pick:focus-visible {
+  outline: none;
+}
+
+.team-pick:focus-visible .team-tile {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.team-pick.is-dragging {
+  opacity: 0.85;
+}
+
+.team-pick .rail-badge {
+  top: -5px;
+  right: -7px;
+}
+
+/* 电脑：选中的团队左边一条竖的指示条，贴着侧栏左边 */
+.is-desktop .team-pick {
+  width: 52px;
+  padding: 3px 0;
+}
+
+.is-desktop .team-pick.is-current::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 4px;
   height: 28px;
-  border-radius: 8px;
+  margin-top: -14px;
+  border-radius: 0 3px 3px 0;
+  background: var(--violet);
+}
+
+/* 管理员的「＋ 创建团队」：头像那一排最后一个虚线圆 */
+.team-pick-add {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 50%;
+  background: none;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.team-pick-add:hover {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+  color: var(--accent-text);
+}
+
+.team-pick-add svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 选中团队的卡片：名字、「12 人 · 4 个频道」、⋯，电脑上「找频道」，下面是频道 */
+.team-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+}
+
+.team-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0 0 0 8px;
+}
+
+.team-card-title {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.team-card .team-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.team-meta {
+  color: var(--slate);
   font-size: var(--text-xs);
 }
 
-.sidebar-teams .team-name {
-  font-size: var(--text-sm);
-}
-
-.sidebar-teams .team-more {
-  width: 32px;
-  height: 32px;
+.team-card .team-more {
+  width: 30px;
+  height: 30px;
+  margin-top: -4px;
   border-color: transparent;
   background: transparent;
 }
 
-/* 团队那一行的 ⋯ 也是鼠标移上去才出现（像 Teams）；键盘移到它、菜单开着时一直在；触屏一直显示 */
-@media (hover: hover) {
-  .sidebar-teams .team-more {
-    opacity: 0;
-    transition: opacity 0.12s ease;
-  }
-
-  .sidebar-teams .team-row:hover .team-more,
-  .sidebar-teams .team-row:has(:focus-visible) .team-more,
-  .sidebar-teams .team-more[aria-expanded='true'] {
-    opacity: 1;
-  }
+.team-card .team-more:hover {
+  background: var(--violet-soft);
 }
 
-.sidebar-teams .team-channels {
-  margin: 0 0 6px 18px;
+.team-card .sidebar-find {
+  margin: 0 2px;
+}
+
+.team-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 2px;
+}
+
+.team-card .team-channels {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
 }
 
 .sidebar-foot {
@@ -1860,12 +2015,6 @@ dt.settings-row-label {
   color: var(--mist);
   font: inherit;
   font-size: var(--text-sm);
-}
-
-.sidebar-teams .team-count {
-  flex: none;
-  color: var(--slate);
-  font-size: var(--text-xs);
 }
 
 .channel-matches {

@@ -10,8 +10,8 @@ import { TeamList } from './TeamList'
 
 /**
  * 「团队」标签（/teams，照 Teams）：
- * 手机上我所在的团队都在这一页，点团队展开、收起它的频道，⋯ 里是成员、新建频道、管理团队；
- * 管理员最下面有「创建团队」。
+ * 手机上最上面一排团队头像（能左右滑），点一个，下面的卡片就是它的频道，⋯ 里是成员、新建频道、管理团队；
+ * 管理员在头像那一排最后有「＋」创建团队。
  * 电脑上团队列表在左边栏里（TeamsSidebar），这里只是还没打开频道时的空白提示；
  * 桌面版窗口拉窄时左边栏藏起来了，这里就显示和手机一样的列表
  */
@@ -47,12 +47,7 @@ export function TeamsPage() {
 
   return (
     <div className="teams-page">
-      <TeamList teams={list} variant="phone" focus={focus} />
-      {admin && (
-        <div className="teams-page-foot">
-          <CreateTeamButton />
-        </div>
-      )}
+      <TeamList teams={list} variant="phone" focus={focus} canCreate={admin} />
     </div>
   )
 }

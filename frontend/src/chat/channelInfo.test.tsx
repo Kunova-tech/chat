@@ -241,7 +241,7 @@ describe('channel info, announcement mode and system lines', () => {
   it('header: the line under the name shows the description, or the member count when there is none', async () => {
     renderAt('/t/t1/c/c1', backend({ conversation: channel({ topic: '例会通知' }) }))
     expect(await screen.findByText('例会通知')).toBeInTheDocument()
-    expect(screen.queryByText(/3 人 · /)).not.toBeInTheDocument()
+    expect(screen.queryByText(/3 人 · \d+ 人在线/)).not.toBeInTheDocument()
   })
 
   it('conversationChanged: the title and description follow the push event', async () => {

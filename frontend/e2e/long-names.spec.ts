@@ -165,7 +165,7 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectOnTop(page.getByRole('button', { name: '新聊天' }).first(), `${size} 聊天列表的新聊天按钮`)
     await shot(page, 'list')
 
-    // 团队首页（手机外框里去「团队」页并展开这个团队）：只有频道，⋯ 按钮没被挤走
+    // 团队首页（手机外框里去「团队」页并选中这个团队）：只有频道，⋯ 按钮没被挤走
     await page.goto(base)
     await expect(page).toHaveURL(new RegExp(`/teams\\?open=${teamId}$`))
     await expect(page.locator('.team-channels .convo-item')).toHaveCount(1)

@@ -5,7 +5,7 @@ import i18n from '../../i18n'
 import { stubViewport } from '../../test/media'
 import { renderAt } from '../../test/render'
 import { appVersion } from '../../lib/version'
-import { initialOpen } from '../../teams/teamsOpenState'
+import { pickTeam } from '../../teams/currentTeam'
 import { mobileScreen } from './screens'
 
 // 手机外框（宽度 ≤ 760px 且不是桌面版）：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单、团队页、更多页
@@ -445,21 +445,23 @@ describe('teams tab', () => {
   it('teamsTabListsTeamsAndChannels', async () => {
     stubViewport(true)
     renderAt('/teams', backend({ channels: { t1: [general, random] } }))
-    // 只有一个团队：默认展开
-    expect(await screen.findByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+    // 只有一个团队：选中它，卡片里是它的频道
+    expect(await screen.findByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
     await waitFor(() => expect(channelLinks()).toEqual(['Random', 'General']))
   })
 
-  it('teamsCollapseAndExpand', async () => {
+  it('teamsSwitchByTappingAvatars', async () => {
     stubViewport(true)
     renderAt('/teams', backend({ teams: [team(), sales], channels: { t1: [general], t2: [{ ...salesGeneral, unreadCount: 1 }] } }))
-    // 两个团队：有未读的展开，其余收起
-    expect(await screen.findByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
-    const itTeam = screen.getByRole('button', { name: /^IT/, expanded: false })
-    fireEvent.click(itTeam)
-    expect(screen.getByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
-    await waitFor(() => expect(channelLinks()).toContain('General'))
-    expect(JSON.parse(localStorage.getItem('chat:mobile:open-teams')!)).toEqual(expect.arrayContaining(['t1', 't2']))
+    // 两个团队：一开始是第一个，有未读的那个头像上有数字
+    expect(await screen.findByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
+    await waitFor(() => expect(channelLinks()).toEqual(['General']))
+    const salesPick = screen.getByRole('button', { name: /^Sales/, pressed: false })
+    await waitFor(() => expect(within(salesPick).getByTestId('rail-badge')).toHaveTextContent('1'))
+    fireEvent.click(salesPick)
+    expect(screen.getByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
+    await waitFor(() => expect(channelLinks()).toEqual([expect.stringMatching(/^Leads/)]))
+    expect(localStorage.getItem('chat:teams:current')).toBe('t2')
   })
 
   it('teamActionsSheet', async () => {
@@ -517,31 +519,32 @@ describe('teams tab', () => {
     expect(screen.queryByRole('button', { name: /创建团队/ })).not.toBeInTheDocument()
   })
 
-  it('teamsOpenStateSurvivesBrokenStorage', async () => {
+  it('currentTeamSurvivesBrokenStorage', async () => {
     stubViewport(true)
-    // 只让「团队展开状态」那一项读写出错（别的设置有自己的处理，这里只测团队页）
+    // 只让「上次看的团队」那一项读写出错（别的设置有自己的处理，这里只测团队页）
     const realGet = Storage.prototype.getItem
     const realSet = Storage.prototype.setItem
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
-      if (key === 'chat:mobile:open-teams') throw new Error('blocked')
+      if (key === 'chat:teams:current') throw new Error('blocked')
       return realGet.call(this, key)
     })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-      if (key === 'chat:mobile:open-teams') throw new Error('blocked')
+      if (key === 'chat:teams:current') throw new Error('blocked')
       realSet.call(this, key, value)
     })
-    renderAt('/teams', backend())
-    fireEvent.click(await screen.findByRole('button', { name: /^IT/, expanded: true }))
-    expect(screen.getByRole('button', { name: /^IT/, expanded: false })).toBeInTheDocument()
+    renderAt('/teams', backend({ teams: [team(), sales], channels: { t1: [general], t2: [salesGeneral] } }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Sales/, pressed: false }))
+    expect(screen.getByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
   })
 
-  it('channelBackGoesToTeamsExpanded', async () => {
+  it('channelBackGoesToTeamsShowingThatTeam', async () => {
     stubViewport(true)
+    localStorage.setItem('chat:teams:current', 't2')
     const { router } = renderAt('/t/t1/c/c1', backend({ teams: [team(), sales], channels: { t1: [general], t2: [salesGeneral] } }))
     fireEvent.click(await screen.findByRole('link', { name: '返回' }))
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/teams?open=t1'))
-    expect(await screen.findByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Sales/, expanded: false })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Sales/, pressed: false })).toBeInTheDocument()
   })
 
   it('teamHomeOnMobileGoesToTeams', async () => {
@@ -557,13 +560,15 @@ describe('teams tab', () => {
     expect(router.state.location.pathname).toBe('/teams')
   })
 
-  it('initialOpenRules', () => {
+  it('pickTeamRules', () => {
     const t1 = team()
     const t2 = sales
-    expect([...initialOpen([t1], {}, null)]).toEqual(['t1'])
-    expect([...initialOpen([t1, t2], { t2: 3 }, null)]).toEqual(['t2'])
-    expect([...initialOpen([t1, t2], {}, ['t2', 'gone'])]).toEqual(['t2'])
-    expect([...initialOpen([t1, t2], {}, [], 't1')]).toEqual(['t1'])
+    expect(pickTeam([t1, t2], null)).toBe('t1')
+    expect(pickTeam([t1, t2], 't2')).toBe('t2')
+    expect(pickTeam([t1, t2], 'gone')).toBe('t1')
+    expect(pickTeam([t1, t2], 't2', 't1')).toBe('t1')
+    expect(pickTeam([t1, t2], 't2', 'gone')).toBe('t2')
+    expect(pickTeam([], 't2')).toBeUndefined()
   })
 })
 

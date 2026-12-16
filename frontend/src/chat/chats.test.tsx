@@ -742,8 +742,8 @@ describe('company chats', () => {
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     expect(await within(rail).findByRole('link', { name: '团队' })).toHaveAttribute('aria-current', 'page')
     expect(within(rail).getByRole('link', { name: '聊天' })).not.toHaveAttribute('aria-current')
-    // 当前团队一直展开
-    expect(await screen.findByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+    // 当前团队是选中的那个
+    expect(await screen.findByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
   })
 })
 

@@ -78,26 +78,40 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('desktop teams app', () => {
-  it('listsEveryTeamAndExpandsOnClick', async () => {
+  it('listsEveryTeamAndSwitchesOnClick', async () => {
     renderAt('/teams', backend())
-    // 有未读的 Sales 一开始展开，IT 收起
-    expect(await screen.findByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
-    const itToggle = screen.getByRole('button', { name: /^IT/, expanded: false })
-    expect(screen.queryByRole('link', { name: /General/ })).not.toBeInTheDocument()
-    fireEvent.click(itToggle)
+    // 头像一列是我所有的团队；一开始是第一个（IT），卡片里是它的频道
+    expect(await screen.findByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /General/ })).toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem('chat:mobile:open-teams')!)).toEqual(expect.arrayContaining(['t1', 't2']))
-    fireEvent.click(screen.getByRole('button', { name: /^IT/, expanded: true }))
-    await waitFor(() => expect(screen.queryByRole('link', { name: /General/ })).not.toBeInTheDocument())
+    expect(screen.getByRole('region', { name: 'IT' })).toHaveTextContent('2 人 · 1 个频道')
+    fireEvent.click(screen.getByRole('button', { name: /^Sales/, pressed: false }))
+    expect(await screen.findByRole('link', { name: /Leads/ })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /General/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
+    expect(localStorage.getItem('chat:teams:current')).toBe('t2')
+  })
+
+  it('remembersTheLastTeam', async () => {
+    localStorage.setItem('chat:teams:current', 't2')
+    renderAt('/teams', backend())
+    expect(await screen.findByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Leads/ })).toBeInTheDocument()
+  })
+
+  it('unreadTeamsShowTheirCountOnTheAvatar', async () => {
+    renderAt('/teams', backend())
+    const sales = await screen.findByRole('button', { name: /^Sales/ })
+    await waitFor(() => expect(within(sales).getByTestId('rail-badge')).toHaveTextContent('2'))
+    expect(sales).toHaveAccessibleName(/未读/)
   })
 
   it('teamsCanBeDraggedIntoMyOwnOrder', async () => {
     const { fetchMock } = renderAt('/teams', backend())
     await screen.findByRole('button', { name: /^Sales/ })
-    const order = () => Array.from(document.querySelectorAll('.team-block')).map((s) => s.getAttribute('aria-label'))
+    const order = () => Array.from(document.querySelectorAll('.team-pick')).map((s) => s.getAttribute('title'))
     expect(order()).toEqual(['IT', 'Sales'])
     const calls = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/teams/order').map(([, init]) => init as RequestInit)
-    // 键盘：空格拿起 Sales、往上、空格放下；拖完团队没有被收起、展开
+    // 键盘：空格拿起 Sales、往上、空格放下；拖完卡片还是原来的团队
     await keyboardDrag(
       screen.getByRole('button', { name: /^Sales/ }),
       'ArrowUp',
@@ -105,19 +119,27 @@ describe('desktop teams app', () => {
         await waitFor(() => expect(order()).toEqual(['Sales', 'IT']))
         await waitFor(() => expect(calls()).toHaveLength(1))
       },
-      '.team-block',
+      '.team-pick',
     )
     expect(JSON.parse(calls()[0].body as string)).toEqual({ ids: ['t2', 't1'] })
-    expect(screen.getByRole('button', { name: /^Sales/, expanded: true })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
   })
 
-  it('theTeamInTheAddressStartsExpandedButCanBeCollapsed', async () => {
+  it('theTeamInTheAddressIsShownFirst', async () => {
+    localStorage.setItem('chat:teams:current', 't2')
     renderAt('/t/t1/c/c1', backend())
-    const toggle = await screen.findByRole('button', { name: /^IT/, expanded: true })
-    fireEvent.click(toggle)
-    expect(screen.getByRole('button', { name: /^IT/, expanded: false })).toBeInTheDocument()
-    fireEvent.click(toggle)
-    expect(screen.getByRole('button', { name: /^IT/, expanded: true })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^IT/, pressed: true })).toBeInTheDocument()
+    // 之后照样能点别的团队看
+    fireEvent.click(screen.getByRole('button', { name: /^Sales/ }))
+    expect(screen.getByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
+  })
+
+  it('findChannelSearchesEveryTeam', async () => {
+    renderAt('/teams', backend())
+    fireEvent.change(await screen.findByRole('searchbox', { name: '找频道' }), { target: { value: 'lea' } })
+    const match = await screen.findByRole('link', { name: /Leads/ })
+    expect(match).toHaveAttribute('href', '/t/t2/c/c9')
+    expect(match).toHaveTextContent('Sales')
   })
 
   it('employeeMenuHasMembersOnly', async () => {

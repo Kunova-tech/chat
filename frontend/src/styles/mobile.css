@@ -835,44 +835,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   padding-bottom: 88px;
 }
 
-/* 团队标签（teams/TeamsPage.tsx）：团队一行，点开是频道 */
-.teams-page {
-  padding: 6px 8px 24px;
-}
-
-.team-block + .team-block {
-  border-top: 1px solid var(--line);
-}
-
-.team-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.team-toggle {
-  position: relative;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: 56px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--r-tile);
-  background: none;
-  color: var(--mist);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.team-toggle:focus-visible {
-  outline: 2px solid var(--violet);
-  outline-offset: -2px;
-}
-
+/* 团队的方块（头像栏、管理团队页等）；尺寸、圆角在用的地方再定 */
 .team-tile {
   display: grid;
   place-items: center;
@@ -884,34 +847,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   color: var(--on-accent);
   font-size: var(--text-sm);
   font-weight: 700;
-}
-
-.team-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.team-toggle .rail-badge {
-  position: static;
-  border: 0;
-}
-
-.team-caret {
-  flex: none;
-  color: var(--slate);
-  transform: rotate(-90deg);
-  transition: transform 0.15s var(--ease);
-}
-
-.team-caret.is-open {
-  transform: none;
-}
-
-.team-channels {
-  margin: 0 0 8px 48px;
-  overflow: visible;
 }
 
 .app-mobile .convo-item {
@@ -928,12 +863,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   margin: 0 8px 8px;
   color: var(--slate);
   font-size: var(--text-sm);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .team-caret {
-    transition: none;
-  }
 }
 
 /* 更多标签：分组列表，每组上面一行小标题，下面一张圆角卡片 */
@@ -1260,20 +1189,6 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* 团队页里一个团队的频道：置顶的和其他的两份列表挨着，像一份 */
 .team-channels.convo-list {
   gap: 1px;
-}
-
-/* 团队标签最下面管理员的「创建团队」 */
-.teams-page-foot {
-  display: flex;
-  justify-content: center;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.teams-page-foot .btn {
-  width: 100%;
-  gap: 6px;
 }
 
 /* 管理团队（手机）：顶部栏已经有返回，页面里的返回链接藏起来；卡片上下排，按钮占满一行 */
@@ -2130,41 +2045,9 @@ html[data-keyboard] .app-mobile .m-tabs {
   color: var(--mist);
 }
 
-/* 手机团队页（2026-12 改版草图）：每个团队一张圆角卡片，名字下面「12 人 · 4 个频道」，展开的频道在卡片里 */
+/* 手机团队页（2026-12 第二版草图 E 手机版 2）：最上面一排团队头像（能左右滑），下面一张卡片是选中团队的频道 */
 .teams-page {
-  display: grid;
-  gap: 10px;
-  padding: 4px 12px 24px;
-}
-
-.teams-page .team-block {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
-}
-
-.teams-page .team-block + .team-block {
-  border-top: 1px solid var(--line);
-}
-
-.team-name-lines {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-}
-
-.team-name-lines .team-name {
-  font-weight: 700;
-}
-
-.team-meta {
-  color: var(--slate);
-  font-size: var(--text-xs);
-}
-
-.teams-page .team-channels {
-  border-top: 1px solid var(--line);
+  padding: 4px 10px 24px;
 }
 
 /* 手机日程上面的一周日期条 */
@@ -3540,4 +3423,66 @@ html[data-keyboard] .app-mobile .m-tabs {
 .cinfo-section .shared-grid.shared-grid {
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
+}
+
+/* 手机「团队」：头像横着一排（能左右滑），名字写在头像下面；下面的卡片占满宽度 */
+.team-split.is-phone {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.is-phone .team-picker {
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 6px 8px 2px;
+  overflow-x: auto;
+}
+
+.is-phone .team-pick {
+  width: 74px;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.is-phone .team-pick .team-tile {
+  width: 52px;
+  height: 52px;
+  font-size: var(--text-md);
+}
+
+.is-phone .team-pick.is-current .team-tile,
+.is-phone .team-pick:hover .team-tile {
+  border-radius: 16px;
+}
+
+.team-pick-name {
+  max-width: 70px;
+  font-size: var(--text-xs);
+}
+
+.team-pick.is-current .team-pick-name {
+  color: var(--mist);
+  font-weight: 700;
+}
+
+.is-phone .team-pick-add {
+  width: 52px;
+  height: 52px;
+  margin: 2px 11px;
+}
+
+.is-phone .team-card {
+  padding: 14px 6px 6px;
+  border-radius: 22px;
+}
+
+.is-phone .team-card .team-name {
+  font-size: 18px;
+}
+
+.is-phone .team-card .team-more {
+  width: 44px;
+  height: 44px;
+  margin: -10px -2px 0 0;
 }

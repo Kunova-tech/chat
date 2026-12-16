@@ -62,16 +62,16 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
     expect((await box.boundingBox())!.height, '筛选按钮太矮').toBeGreaterThanOrEqual(44)
   }
 
-  // 团队：只有一个团队，默认展开；点默认频道，返回时回到团队页且团队还展开着
+  // 团队：只有一个团队，默认选中它；点默认频道，返回时回到团队页且还是这个团队
   await tabs.getByRole('link', { name: '团队' }).click()
   const toggle = page.getByRole('button', { name: new RegExp(`^${teamName}`) })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expectNoHorizontalScroll(page, '团队页')
   await page.locator('.team-channels .convo-item').first().click()
   await expect(page).toHaveURL(new RegExp(`/t/${teamId}/c/`))
   await page.getByRole('link', { name: '返回' }).click()
   await expect(page).toHaveURL(new RegExp(`/teams\\?open=${teamId}$`))
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
 
   // ⋯ →「成员」看到乙，返回回团队页
   await page.getByRole('button', { name: `「${teamName}」的更多操作` }).click()
