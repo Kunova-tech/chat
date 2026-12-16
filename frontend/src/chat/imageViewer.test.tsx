@@ -243,6 +243,21 @@ describe('videos in the viewer', () => {
     expect(pause).toHaveBeenCalled()
   })
 
+  it('the full screen button puts the video itself full screen, and the system player where that is not allowed (iPhone)', async () => {
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+    const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+    const requestFullscreen = vi.fn(async () => undefined)
+    Object.defineProperty(video, 'requestFullscreen', { configurable: true, value: requestFullscreen })
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(requestFullscreen).toHaveBeenCalled()
+    const webkitEnterFullscreen = vi.fn()
+    Object.defineProperty(video, 'requestFullscreen', { configurable: true, value: undefined })
+    Object.defineProperty(video, 'webkitEnterFullscreen', { configurable: true, value: webkitEnterFullscreen })
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(webkitEnterFullscreen).toHaveBeenCalled()
+  })
+
   it('the progress bar fades 3 seconds into playback; tapping the screen only shows or hides it, only its button pauses', async () => {
     renderAlbum()
     fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))

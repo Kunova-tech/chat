@@ -19,6 +19,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -57,6 +58,13 @@ class FileController {
                                     @RequestParam UUID uploadId) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(attachments.upload(conversationId, user.id(), uploads.completed(uploadId, user.id()), null, null));
+    }
+
+    /** 发之前剪视频（剪头尾、裁画面、转、翻）：返回剪好的新附件，还没发出去；剪完才返回 */
+    @PostMapping("/api/files/{attachmentId}/edit")
+    ResponseEntity<Upload> editVideo(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId,
+                                     @RequestBody VideoEdits.Edit edit) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(attachments.editVideo(attachmentId, user.id(), edit));
     }
 
     /** 会话里发过的文件，新的在前；before 是上一页最后一个的 seq；kind=media 只要图片和视频，kind=files 只要别的文件 */

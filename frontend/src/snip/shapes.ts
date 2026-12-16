@@ -21,15 +21,24 @@ export type Shape =
   | { kind: 'arrow'; color: string; width: number; from: Point; to: Point }
   | { kind: 'pen'; color: string; width: number; points: Point[] }
   | { kind: 'mosaic'; width: number; points: Point[] }
-  | { kind: 'text'; color: string; size: number; at: Point; text: string }
+  | { kind: 'text'; color: string; size: number; at: Point; text: string; view?: View }
 
-export interface Doc {
-  /** 裁剪框；null 是整张图 */
+/**
+ * 图转了几下、翻没翻：turn 是顺时针转了几个 90°，flip 是转完以后再左右翻。
+ * 标注都按原图坐标存，只在显示和导出时转；文字记下写的时候图是怎么摆的（view），画的时候反着转回来，看起来永远是正的
+ */
+export interface View {
+  turn: 0 | 1 | 2 | 3
+  flip: boolean
+}
+
+export interface Doc extends View {
+  /** 裁剪框（原图坐标）；null 是整张图 */
   crop: Rect | null
   shapes: Shape[]
 }
 
-export const EMPTY_DOC: Doc = { crop: null, shapes: [] }
+export const EMPTY_DOC: Doc = { crop: null, shapes: [], turn: 0, flip: false }
 
 /** 可选的颜色：红、黄、绿、蓝、白、黑（和微信差不多，红色最常用放第一个） */
 export const COLORS = ['#f2384a', '#ffc53d', '#30a46c', '#3e8ef7', '#ffffff', '#1c2024'] as const

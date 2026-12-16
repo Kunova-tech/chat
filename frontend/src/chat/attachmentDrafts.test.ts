@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addFiles, draftFile, removeDraft, replaceDraftFile, takeDrafts, useAttachmentDrafts } from './attachmentDrafts'
+import { ApiError } from '../api/client'
+import { editVideo } from '../api/files'
+import {
+  addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, setVideoEdit, takeDrafts, useAttachmentDrafts,
+} from './attachmentDrafts'
 
 vi.mock('../api/files', async (original) => ({
   ...(await original<typeof import('../api/files')>()),
@@ -13,6 +17,10 @@ vi.mock('../api/files', async (original) => ({
     height: null,
     image: false,
     thumbnail: false,
+  })),
+  // 剪视频：返回一个新的附件
+  editVideo: vi.fn(async (id: string) => ({
+    id: `edited-${id}`, fileName: 'clip.mp4', mimeType: 'video/mp4', size: 5, width: 160, height: 180, image: false, thumbnail: true,
   })),
 }))
 
@@ -36,6 +44,41 @@ describe('attachment drafts', () => {
     return f
   }
   const GB = 1024 * 1024 * 1024
+
+  it('an edited video is cut on the server after the upload, and only the cut one is sent', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:clip')
+    URL.revokeObjectURL = vi.fn()
+    const cut = { startMs: 500, endMs: 1500, crop: null, turn: 1 as const, flip: false }
+    addFiles('c1', [new File(['v'], 'clip.mov', { type: 'video/quicktime' })])
+    const key = drafts()[0].key
+    // 还在传的时候就剪好了：传完再剪
+    setVideoEdit('c1', key, cut)
+    await vi.waitFor(() => expect(drafts()[0].status).toBe('done'))
+    expect(editVideo).toHaveBeenCalledWith('id-clip.mov', cut, expect.any(AbortSignal))
+    expect(drafts()[0].attachment?.id).toBe('edited-id-clip.mov')
+    // 剪好以后看的是剪好的那个
+    expect(drafts()[0].previewUrl).toBe('/api/files/edited-id-clip.mov')
+
+    // 不剪了：不用重传，发原片，看回本机的
+    setVideoEdit('c1', key, null)
+    expect(drafts()[0].attachment?.id).toBe('id-clip.mov')
+    expect(drafts()[0].previewUrl).toBe('blob:clip')
+    expect(takeDrafts('c1').map((a) => a.id)).toEqual(['id-clip.mov'])
+  })
+
+  it('a failed cut can be retried without uploading again', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:clip')
+    URL.revokeObjectURL = vi.fn()
+    vi.mocked(editVideo).mockRejectedValueOnce(new ApiError(503, 'video_edit_busy'))
+    addFiles('c1', [new File(['v'], 'clip.mp4', { type: 'video/mp4' })])
+    await vi.waitFor(() => expect(drafts()[0].status).toBe('done'))
+    setVideoEdit('c1', drafts()[0].key, { startMs: 0, endMs: 900, crop: null, turn: 0, flip: false })
+    await vi.waitFor(() => expect(drafts()[0].status).toBe('failed'))
+    expect(drafts()[0].errorCode).toBe('video_edit_busy')
+    retryUpload('c1', drafts()[0].key)
+    await vi.waitFor(() => expect(drafts()[0].status).toBe('done'))
+    expect(drafts()[0].attachment?.id).toBe('edited-id-clip.mp4')
+  })
 
   it('skips files over 2 GB and stops at 10 files', () => {
     expect(addFiles('c1', [sized('big.bin', '', 2 * GB + 1), file('ok.txt')])).toBe('too_large')

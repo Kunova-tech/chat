@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { TOOLS } from '../snip/tools'
-import { CloseIcon, PencilIcon, PlusIcon, SendIcon, SmileIcon, TrashIcon } from '../ui/icons'
+import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, SendIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import { EmojiPanel } from './EmojiPanel'
@@ -103,6 +103,14 @@ function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
             <Icon />
           </button>
         ))}
+        {/* 视频：剪头尾、裁画面、转（chat/VideoEditor.tsx） */}
+        {a.mimeType.startsWith('video/') && (
+          <button type="button" className="preview-tool is-labelled" aria-label={t('chat.editVideo', { name: a.fileName })}
+            title={t('chat.editVideo', { name: a.fileName })} onClick={() => onEdit(a.id)}>
+            <ScissorsIcon />
+            <span>{t('videoEditor.short')}</span>
+          </button>
+        )}
       </span>
       <button type="button" className="viewer-round is-plain" aria-label={t('chat.removeFile', { name: a.fileName })}
         title={t('chat.removeFile', { name: a.fileName })} onClick={() => onRemove(a.id)}>

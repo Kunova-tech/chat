@@ -37,7 +37,8 @@ import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, MIN_VOICE_MS, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
-  addFiles, draftFile, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, takeBackQueued,
+  addFiles, draftFile, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, setVideoEdit,
+  takeBackQueued,
   useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
@@ -62,6 +63,8 @@ import {
 
 // 图片标注编辑器用到时才下载
 const ImageEditor = lazy(() => import('../snip/ImageEditor').then((m) => ({ default: m.ImageEditor })))
+// 发之前剪视频，也是用到时才下载
+const VideoEditor = lazy(() => import('./VideoEditor').then((m) => ({ default: m.VideoEditor })))
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
@@ -267,9 +270,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }
   // 正在编辑的图片附件（草稿的 key 和原文件）
   const [editing, setEditing] = useState<{ key: string; file: File; tool?: Tool } | null>(null)
+  // 正在剪的视频（草稿的 key、本机原片的地址、上次的剪法）。地址打开时建，关掉时放
+  const [editingVideo, setEditingVideo] = useState<{ key: string; url: string; initial?: AttachmentDraft['videoEdit'] } | null>(null)
+  const closeVideoEditor = () => {
+    if (editingVideo) URL.revokeObjectURL(editingVideo.url)
+    setEditingVideo(null)
+  }
   const editDraft = (key: string, tool?: Tool) => {
     const file = draftFile(key)
-    if (file) setEditing({ key, file, tool })
+    if (!file) return
+    const draft = files.find((f) => f.key === key)
+    if (draft && isVideoDraft(draft)) setEditingVideo({ key, url: URL.createObjectURL(file), initial: draft.videoEdit })
+    else setEditing({ key, file, tool })
   }
   // 正在整屏看的待发照片（草稿的 key）
   const [viewingPhoto, setViewingPhoto] = useState<string | null>(null)
@@ -1072,7 +1084,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       {photoTiles.length > 0 && !editingMsg && (
         <ul className="composer-photos" aria-label={t('chat.photosCount', { count: photoTiles.length })}>
           {photoTiles.map((f) => (
-            <PhotoTile key={f.key} draft={f} conversationId={c.id} onView={() => setViewingPhoto(f.key)} />
+            <PhotoTile key={f.key} draft={f} conversationId={c.id} onView={() => setViewingPhoto(f.key)} onEdit={() => editDraft(f.key)} />
           ))}
         </ul>
       )}
@@ -1137,6 +1149,23 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               setFileNotice(replaceDraftFile(c.id, editing.key, edited))
               setEditing(null)
               afterEdit(editing.key)
+            }}
+          />
+        </Suspense>
+      )}
+      {editingVideo && (
+        <Suspense fallback={null}>
+          <VideoEditor
+            src={editingVideo.url}
+            initial={editingVideo.initial}
+            onClose={() => {
+              closeVideoEditor()
+              afterEdit(editingVideo.key)
+            }}
+            onDone={(edit) => {
+              setVideoEdit(c.id, editingVideo.key, edit)
+              closeVideoEditor()
+              afterEdit(editingVideo.key)
             }}
           />
         </Suspense>
@@ -1685,7 +1714,8 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
   const [seconds, setSeconds] = useState(0)
   const percent = Math.round(f.progress * 100)
   const meta =
-    f.status === 'uploading'
+    f.processing ? t('chat.videoProcessing')
+    : f.status === 'uploading'
       ? t('chat.uploading', { percent })
       : f.status === 'failed'
         ? t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })
@@ -1707,19 +1737,24 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
           {f.previewUrl ? <img src={f.previewUrl} alt="" /> : <FileIcon width={20} height={20} />}
         </span>
       )}
-      {watching && f.previewUrl && <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} />}
+      {watching && f.previewUrl && (
+        <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} onEdit={() => {
+          setWatching(false)
+          onEdit()
+        }} />
+      )}
       <span className="composer-file-text">
         <span className="composer-file-name">{f.name}</span>
         <span className="composer-file-meta" role={f.status === 'failed' ? 'alert' : undefined}>
           {meta}
         </span>
       </span>
-      {isEditableImage(f.type) && f.previewUrl && (
+      {((isEditableImage(f.type) && f.previewUrl) || isVideoDraft(f)) && (
         <button
           type="button"
           className="icon-button icon-button-small"
-          aria-label={t('snip.edit', { name: f.name })}
-          title={t('snip.edit', { name: f.name })}
+          aria-label={t(isVideoDraft(f) ? 'chat.editVideo' : 'snip.edit', { name: f.name })}
+          title={t(isVideoDraft(f) ? 'chat.editVideo' : 'snip.edit', { name: f.name })}
           onClick={onEdit}
         >
           <PencilIcon />
@@ -1757,7 +1792,13 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
  * 手机上输入框上面那排待发照片里的一张：小方块，右上角 × 去掉；照片点一下整屏看（能放大看细节，顶栏有「编辑」），视频点了先看一遍。
  * 上传中底下有进度条，传失败了盖一层，点了重试
  */
-function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraft; conversationId: string; onView: () => void }) {
+function PhotoTile({ draft: f, conversationId, onView, onEdit }: {
+  draft: AttachmentDraft
+  conversationId: string
+  onView: () => void
+  /** 视频：预览里的「剪辑」 */
+  onEdit: () => void
+}) {
   const { t } = useTranslation()
   const [watching, setWatching] = useState(false)
   const percent = Math.round(f.progress * 100)
@@ -1795,10 +1836,16 @@ function PhotoTile({ draft: f, conversationId, onView }: { draft: AttachmentDraf
       >
         <CloseIcon width={12} height={12} />
       </button>
-      {watching && f.previewUrl && <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} />}
+      {watching && f.previewUrl && (
+        <DraftVideoPreview name={f.name} url={f.previewUrl} onClose={() => setWatching(false)} onEdit={() => {
+          setWatching(false)
+          onEdit()
+        }} />
+      )}
+      {f.processing && <span className="composer-photo-processing">{t('chat.videoProcessingShort')}</span>}
       {f.status === 'uploading' && (
         <span className="composer-photo-progress" role="progressbar"
-          aria-label={t('chat.uploading', { percent })}
+          aria-label={f.processing ? t('chat.videoProcessing') : t('chat.uploading', { percent })}
           aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <span style={{ width: `${percent}%` }} />
         </span>

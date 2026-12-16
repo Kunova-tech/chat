@@ -3206,6 +3206,21 @@ html[data-keyboard] .app-mobile .m-tabs {
   inset: -8px;
 }
 
+/* 服务器在剪视频：进度条上面写「剪辑中」 */
+.composer-photo-processing {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .composer-photo-progress {
   position: absolute;
   left: 6px;

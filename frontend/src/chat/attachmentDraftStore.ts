@@ -1,6 +1,7 @@
 // 输入框里还没发的图片和文件，连同文件本身存在这台设备上（IndexedDB），刷新页面后放回原来的位置。
 // 记着是谁的：只恢复当前登录的人的，别人的顺手删掉；退出登录全清。
 // 浏览器不让用 IndexedDB（无痕模式、禁用网站数据）时什么都不存，和以前一样刷新就没了。
+import type { VideoEdit } from '../api/files'
 import type { Attachment, Message } from '../api/types'
 
 const DB = 'chat-drafts'
@@ -18,6 +19,9 @@ export interface StoredDraft {
   /** 已经传好的：服务器上的文件。没发出去的上传服务器 24 小时后会删 */
   attachment?: Attachment
   uploadedAt?: number
+  /** 剪过的视频：怎么剪的、剪之前传好的原片（AttachmentDraft 里的同名字段） */
+  videoEdit?: VideoEdit
+  source?: Attachment
   /** 已经点了发送、在等上传的那条消息（StoredQueuedSend.id）；刷新后和那条的字一起放回输入框 */
   queueId?: string
 }

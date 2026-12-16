@@ -1,5 +1,6 @@
 // 把图和标注画到 canvas 上。编辑时画在屏幕上的画布，导出时画在裁好大小的画布上，用的是同一套画法。
-import { arrowHead, mosaicBlock, type Doc, type Rect, type Shape } from './shapes'
+import { rectToView, viewMatrix, viewSize } from './crop'
+import { arrowHead, mosaicBlock, type Doc, type Shape } from './shapes'
 
 export const FONT_FAMILY = '"DM Sans Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'
 export const LINE_HEIGHT = 1.25
@@ -96,10 +97,16 @@ export function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, layers: L
       ctx.strokeStyle = isLight(shape.color) ? 'rgb(0 0 0 / 55%)' : 'rgb(255 255 255 / 70%)'
       ctx.lineWidth = Math.max(2, shape.size / 8)
       ctx.lineJoin = 'round'
+      ctx.translate(shape.at.x, shape.at.y)
+      if (shape.view) {
+        // 写字时图是转过、翻过的：反着转回来，摆好以后字是正的（转 90° 的倍数，反过来就是转置）
+        const [a, b, c, d] = viewMatrix(shape.view, 1, 1)
+        ctx.transform(a, c, b, d, 0, 0)
+      }
       shape.text.split('\n').forEach((line, i) => {
-        const y = shape.at.y + i * shape.size * LINE_HEIGHT
-        ctx.strokeText(line, shape.at.x, y)
-        ctx.fillText(line, shape.at.x, y)
+        const y = i * shape.size * LINE_HEIGHT
+        ctx.strokeText(line, 0, y)
+        ctx.fillText(line, 0, y)
       })
       break
     }
@@ -141,21 +148,7 @@ export function drawDoc(ctx: CanvasRenderingContext2D, image: CanvasImageSource,
   for (const shape of shapes) drawShape(ctx, shape, layers)
 }
 
-/** 裁剪框外面压暗，框上一圈白线 */
-export function drawCropShade(ctx: CanvasRenderingContext2D, crop: Rect, width: number, height: number, lineWidth: number) {
-  ctx.save()
-  ctx.fillStyle = 'rgb(0 0 0 / 55%)'
-  ctx.beginPath()
-  ctx.rect(0, 0, width, height)
-  ctx.rect(crop.x, crop.y, crop.w, crop.h)
-  ctx.fill('evenodd')
-  ctx.strokeStyle = '#fff'
-  ctx.lineWidth = lineWidth
-  ctx.strokeRect(crop.x, crop.y, crop.w, crop.h)
-  ctx.restore()
-}
-
-/** 导出：裁好、画好标注，变成图片文件的内容。画不了（极少见：内存不够）返回 null */
+/** 导出：画好标注、转好、翻好、裁好，变成图片文件的内容。画不了（极少见：内存不够）返回 null */
 export async function exportDoc(
   image: CanvasImageSource,
   width: number,
@@ -163,7 +156,8 @@ export async function exportDoc(
   doc: Doc,
   type: 'image/png' | 'image/jpeg',
 ): Promise<Blob | null> {
-  const crop = doc.crop ?? { x: 0, y: 0, w: width, h: height }
+  const shown = viewSize(doc, width, height)
+  const crop = doc.crop ? rectToView(doc.crop, doc, width, height) : { x: 0, y: 0, w: shown.width, h: shown.height }
   const out = canvas(crop.w, crop.h)
   const ctx = out.getContext('2d')
   if (!ctx) return null
@@ -173,6 +167,7 @@ export async function exportDoc(
     ctx.fillRect(0, 0, crop.w, crop.h)
   }
   ctx.translate(-crop.x, -crop.y)
+  ctx.transform(...viewMatrix(doc, width, height))
   const needsMosaic = doc.shapes.some((s) => s.kind === 'mosaic')
   const layers: Layers = {
     pixelated: needsMosaic ? pixelate(image, width, height) : null,

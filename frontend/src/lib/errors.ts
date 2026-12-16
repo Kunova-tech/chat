@@ -2,6 +2,10 @@ import type { TFunction } from 'i18next'
 import { ApiError } from '../api/client'
 
 const KNOWN = new Set([
+  'video_edit_unavailable',
+  'video_edit_busy',
+  'video_edit_failed',
+  'invalid_video_edit',
   'invalid_credentials',
   'unauthenticated',
   'invite_not_found',

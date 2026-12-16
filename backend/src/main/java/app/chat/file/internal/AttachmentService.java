@@ -63,9 +63,11 @@ class AttachmentService implements MessageAttachments {
     private final RateLimiter limiter;
     private final VideoPosters posters;
     private final VideoPlays plays;
+    private final VideoEdits edits;
 
     AttachmentService(AttachmentRepository attachments, FileStorage storage, ConversationAccess access,
-                      RateLimiter limiter, VideoPosters posters, VideoPlays plays) {
+                      RateLimiter limiter, VideoPosters posters, VideoPlays plays, VideoEdits edits) {
+        this.edits = edits;
         this.attachments = attachments;
         this.storage = storage;
         this.access = access;
@@ -198,6 +200,86 @@ class AttachmentService implements MessageAttachments {
             created.forEach(k -> deleteQuietly(k, null));
             throw e;
         }
+    }
+
+    /**
+     * 剪一个还没发出去的视频（发之前的「编辑」）：剪头尾、裁画面、转、翻，做成一个新的、还没发出去的附件返回（文件名换成 .mp4）。
+     * 原来那个不动（还没发出去，24 小时后照常被清掉；网页改主意重新剪时还从它剪）。
+     * 只有上传的人能剪、而且还没发出去，不然 404；不是视频、参数不对 400 invalid_video_edit；
+     * 服务器没有 ffmpeg 503 video_edit_unavailable，排队太久 503 video_edit_busy，剪不出来（坏视频）422 video_edit_failed。
+     * 要等剪完才返回（几秒到几分钟）
+     */
+    Upload editVideo(UUID attachmentId, UUID userId, VideoEdits.Edit edit) {
+        var row = attachments.find(attachmentId).orElseThrow(AttachmentService::notFound);
+        if (row.messageId() != null || !row.uploaderId().equals(userId)) {
+            throw notFound();
+        }
+        // 结束时间不能超过视频的长度（量得出的话，多留一秒余量）
+        if (!row.video() || row.round() || edit == null || !edit.valid()
+            || row.videoMs() != null && edit.endMs() > row.videoMs() + 1000) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_video_edit", "This video edit is not valid");
+        }
+        var source = storage.localPath(row.objectKey());
+        if (!edits.available() || source == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "video_edit_unavailable", "Videos cannot be edited here");
+        }
+        long wait = limiter.acquire("upload:" + userId, UPLOADS_PER_HOUR, Duration.ofHours(1));
+        if (wait > 0) {
+            throw ApiException.tooManyAttempts(wait);
+        }
+        java.nio.file.Path made;
+        try {
+            made = edits.make(source, edit);
+        } catch (VideoEdits.BusyException e) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "video_edit_busy", "Too many videos are being edited, try again");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "video_edit_busy", "The server is shutting down");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        if (made == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "video_edit_failed", "This video could not be edited");
+        }
+        var key = storage.newKey();
+        String thumbKey = null;
+        try {
+            long size = java.nio.file.Files.size(made);
+            storage.storeFile(key, made, MAX_BYTES);
+            var poster = posters.poster(storage.localPath(key));
+            if (poster != null) {
+                thumbKey = storage.newKey();
+                storage.store(thumbKey, new ByteArrayInputStream(poster.jpeg()), MAX_IMAGE_BYTES);
+            }
+            var name = mp4Name(row.fileName());
+            var videoMs = poster != null && poster.durationMs() != null ? poster.durationMs() : edit.endMs() - edit.startMs();
+            var copy = new AttachmentRow(UUID.randomUUID(), row.teamId(), row.conversationId(), null, userId, key, thumbKey,
+                name, "video/mp4", size, poster == null ? null : poster.width(), poster == null ? null : poster.height(),
+                null, null, videoMs, false, Instant.now());
+            attachments.insert(copy);
+            plays.queue(copy.id());
+            log.info("attachment.video_edited id={} from={} size={}", copy.id(), row.id(), size);
+            return new Upload(copy.id(), name, copy.mimeType(), size, copy.width(), copy.height(), false, thumbKey != null,
+                null, null, videoMs, false);
+        } catch (IOException e) {
+            deleteQuietly(key, thumbKey);
+            throw new UncheckedIOException(e);
+        } catch (RuntimeException e) {
+            deleteQuietly(key, thumbKey);
+            throw e;
+        } finally {
+            try {
+                java.nio.file.Files.deleteIfExists(made);
+            } catch (IOException ignored) {
+                // 工作目录里的临时文件，重启时会清
+            }
+        }
+    }
+
+    /** 剪过的视频都是 MP4：原来的名字换个扩展名 */
+    static String mp4Name(String name) {
+        int dot = name.lastIndexOf('.');
+        return (dot > 0 ? name.substring(0, dot) : name.isEmpty() ? "video" : name) + ".mp4";
     }
 
     /** 能看的一个附件（「存到我的文件」用）：权限和下载一样，看不到的 404 / 403 */

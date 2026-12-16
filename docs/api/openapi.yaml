@@ -2370,6 +2370,49 @@ paths:
         "403": { description: not_member }
         "404": { description: file_not_found }
 
+  /api/files/{attachmentId}/edit:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    post:
+      tags: [files]
+      summary: |
+        发之前剪视频：自己上传、还没发出去的视频，剪掉头尾、裁画面、转、翻，用 ffmpeg 重新编码成一个新的、还没发出去的附件
+        （H.264 MP4，长边最多 1920，文件名换成 .mp4），之后发消息带新的 id。剪掉、裁掉的部分新文件里没有。
+        原来那个不动，没发出去的照常 24 小时后清掉。坐标按浏览器里看到的画面（按拍的方向转正后），先裁、再顺时针转 turn 个 90°、最后左右翻。
+        剪完才返回（几秒到几分钟），同时只剪一个、别的排队
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startMs, endMs, turn, flip]
+              properties:
+                startMs: { type: integer, minimum: 0 }
+                endMs: { type: integer, description: 至少比 startMs 多 300，不超过视频长度（多留 1 秒） }
+                crop:
+                  type: object
+                  nullable: true
+                  description: 要留的那块；不带或 null 是整个画面
+                  required: [x, y, w, h]
+                  properties:
+                    x: { type: integer, minimum: 0 }
+                    y: { type: integer, minimum: 0 }
+                    w: { type: integer, minimum: 16 }
+                    h: { type: integer, minimum: 16 }
+                turn: { type: integer, minimum: 0, maximum: 3 }
+                flip: { type: boolean }
+      responses:
+        "201":
+          description: 剪好的新附件（还没发出去）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Attachment" }
+        "400": { description: invalid_video_edit（不是视频、是视频消息、时间或框不对） }
+        "404": { description: file_not_found（不存在、不是自己传的、已经发出去了） }
+        "422": { description: video_edit_failed（ffmpeg 剪不出来，比如文件坏了） }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { description: video_edit_unavailable（服务器没有 ffmpeg）；video_edit_busy（排队太久） }
+
   /api/files/{attachmentId}/thumbnail:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:

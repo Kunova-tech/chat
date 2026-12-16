@@ -19,6 +19,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     频道文件库、预览、打包下载、最近打开、按名字搜索（ADR-0028，`drive_items.channel_id`，团队空间表 `drive_team_quotas`，`/files/team/:teamId`、`/files/channel/:channelId`，
     视频上传时由 ffmpeg 截封面、量时长（`VideoPosters`，`attachments.video_ms`，API 字段 `videoMs`，不占语音用的 `durationMs`；本机没装 ffmpeg 就没有封面，封面测试会跳过，CI 和镜像里装了）；
     视频传原片，服务器在后台一次一个转 720p 播放版（`VideoPlays`，`attachments.play_*` V57、`drive_items.play_*` V58），聊天里播放走 `/api/files/{id}/play`（前端 `playUrl`），网盘预览走 `/api/drive/items/{id}/play`（`drivePlayUrl`），下载还是原片；前端不再在本机压视频；
+    发之前剪视频：前端 `chat/VideoEditor.tsx` 只定剪法（`VideoEdit`，草稿的 `videoEdit`），原片传完后 `POST /api/files/{id}/edit` 由 `VideoEdits` 用 ffmpeg 同步重新编码成一个新的未发附件，草稿发的是剪好的那个（`attachmentDrafts.ts` 的 `settle`）；裁剪、旋转的几何和图片编辑器共用 `snip/crop.ts`；
     Office 文件经 `docs` 容器（Gotenberg）转 PDF，`DocumentPreviews` / `DriveDownloads`，前端预览 `files/drive/DrivePreview.tsx` 用 pdf.js；开发时 `docker compose -f deploy/compose.dev.yml up -d docs`）；
     版本历史、文件评论、频道里的文件更新提醒、收藏、管理后台「空间」页（ADR-0029，表 `drive_versions`、`drive_comments`、`drive_stars`、`drive_channel_settings`，`DriveVersions` / `DriveComments` / `DriveAdmin`；
     提醒是系统消息 `file_updated`，file 经 conversation 的 `FileNotices` 写；评论 @ 经 `DriveEvents.Commented` 进「动态」的 `file_comment`；前端 `files/drive/VersionsPanel.tsx`、`CommentsPanel.tsx`、`SameNameDialog.tsx`、`chat/FileNoticeCard.tsx`、`admin/StorageTab.tsx`）；search：只读 SQL 搜索；

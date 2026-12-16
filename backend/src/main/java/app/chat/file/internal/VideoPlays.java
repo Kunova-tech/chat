@@ -362,11 +362,11 @@ class VideoPlays {
         return command;
     }
 
-    private record Result(int exit, String output) {
+    record Result(int exit, String output) {
     }
 
     /** 跑一个命令，收集屏幕输出（最多 256 KB）；超时杀掉返回 null */
-    private static Result run(List<String> command, long timeoutSeconds, boolean keepOutput)
+    static Result run(List<String> command, long timeoutSeconds, boolean keepOutput)
         throws IOException, InterruptedException {
         var process = new ProcessBuilder(command).redirectErrorStream(true).start();
         process.getOutputStream().close();
