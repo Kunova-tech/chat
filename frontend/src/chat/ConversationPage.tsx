@@ -143,11 +143,14 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const fromActivity = useMatch('/activity/*') !== null
   // 话题返回点开它的那一页（比如手机「团队」页），没记下就回所属频道
   const location = useLocation()
-  const channelPath = c.parentId ? (topicBackOf(location.state) ?? `/t/${c.teamId}/c/${c.parentId}`) : null
+  // 上面那行「# 频道 的话题」写的是所属频道，点了就去所属频道（不管从哪一页点进来的：
+  // 电脑上从别的频道点左边的话题进来时，记下的是那个频道，不能跳过去）
+  const channelPath = c.parentId ? `/t/${c.teamId}/c/${c.parentId}` : null
+  const topicBack = c.parentId ? (topicBackOf(location.state) ?? channelPath) : null
   const home = fromActivity
     ? '/activity'
-    : channelPath
-      ? channelPath
+    : topicBack
+      ? topicBack
       : !c.teamId
         ? '/chat'
         : mobile
