@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, t
 import { useTranslation } from 'react-i18next'
 import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
+import { useNativeInfo } from '../native/nativeInfo'
 import { MaximizeIcon, PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
@@ -91,6 +92,9 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   handle?: Ref<ViewerVideoHandle>
 }) {
   const { t } = useTranslation()
+  // 浏览器里都能全屏；App 里要外壳接得住（0.12.0 起），旧外壳按了没反应就不显示
+  const shell = useNativeInfo()
+  const canFullscreen = shell === null || !!shell?.videoFullscreen
   const ref = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
@@ -175,13 +179,15 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
             }}
           />
           <span>{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
-          <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoFullscreen')} title={t('chat.videoFullscreen')}
-            onClick={() => {
-              keep()
-              if (ref.current) enterFullscreen(ref.current)
-            }}>
-            <MaximizeIcon />
-          </button>
+          {canFullscreen && (
+            <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoFullscreen')} title={t('chat.videoFullscreen')}
+              onClick={() => {
+                keep()
+                if (ref.current) enterFullscreen(ref.current)
+              }}>
+              <MaximizeIcon />
+            </button>
+          )}
         </div>
       )}
     </>

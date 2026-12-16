@@ -129,6 +129,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("nativeCompress", true);
         // 相册面板里有「拍照」「录像」两格（0.8.1 起）：输入框旁边不再单放相机按钮
         result.put("sheetCamera", true);
+        // 0.12.0 起看视频能全屏（video/VideoFullscreen）：网页这才显示全屏键
+        result.put("videoFullscreen", true);
         call.resolve(result);
     }
 
@@ -414,8 +416,10 @@ public class ChatShellPlugin extends Plugin {
     private void applyTheme() {
         Window window = getActivity().getWindow();
         View decor = window.getDecorView();
-        // 老 WebView 上系统栏的位置是外壳留出来的边，露出来的是窗口底色
-        window.setBackgroundDrawable(new ColorDrawable(light ? LIGHT_BACKGROUND : DARK_BACKGROUND));
+        // 老 WebView 上系统栏的位置是外壳留出来的边，露出来的是窗口底色。
+        // 看视频全屏时（转横屏也会走到这里）保持黑的：横屏时摄像头那一条露出来的也是窗口底色；退出全屏转回竖屏时再走一次，换回主题色
+        boolean videoFullscreen = getActivity() instanceof MainActivity && ((MainActivity) getActivity()).isVideoFullscreen();
+        window.setBackgroundDrawable(new ColorDrawable(videoFullscreen ? Color.BLACK : light ? LIGHT_BACKGROUND : DARK_BACKGROUND));
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
         controller.setAppearanceLightStatusBars(light);
         controller.setAppearanceLightNavigationBars(light);
