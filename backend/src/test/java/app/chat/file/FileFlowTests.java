@@ -426,6 +426,48 @@ class FileFlowTests extends IntegrationTest {
     }
 
 
+    /** 发之前剪视频：剪头尾、裁画面、转、翻，得到一个新的、还没发出去的 MP4；只有上传的人、只在发出去之前能剪。要装了 ffmpeg */
+    @Test
+    void aVideoCanBeTrimmedCroppedAndTurnedBeforeItIsSent(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+        throws Exception {
+        assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
+        var t = team();
+        byte[] video;
+        try (var in = FileFlowTests.class.getResourceAsStream("/video/portrait.mp4")) {
+            video = in.readAllBytes();
+        }
+        var id = upload(t.admin(), t.general(), "竖着拍.mov", "video/mp4", video).path("id").asString();
+        // 竖的 180×320：留上半截（180×160）、往右转一下（160×180）、翻过来，0.5 秒到 1.5 秒
+        var edit = Map.of("startMs", 500, "endMs", 1500, "crop", Map.of("x", 0, "y", 0, "w", 180, "h", 160), "turn", 1, "flip", true);
+
+        // 别人剪不了（看不到还没发出去的附件）
+        assertThat(t.member().post("/api/files/" + id + "/edit", edit).status()).isEqualTo(404);
+        // 时间倒着、转 5 下：不行
+        assertThat(t.admin().post("/api/files/" + id + "/edit", Map.of("startMs", 1500, "endMs", 500, "turn", 0, "flip", false))
+            .status()).isEqualTo(400);
+        assertThat(t.admin().post("/api/files/" + id + "/edit", Map.of("startMs", 0, "endMs", 9000, "turn", 0, "flip", false))
+            .status()).isEqualTo(400);
+
+        var res = t.admin().post("/api/files/" + id + "/edit", edit);
+        assertThat(res.status()).as(res.body()).isEqualTo(201);
+        var edited = res.json();
+        var editedId = edited.path("id").asString();
+        assertThat(editedId).isNotEqualTo(id);
+        assertThat(edited.path("fileName").asString()).isEqualTo("竖着拍.mp4");
+        assertThat(edited.path("mimeType").asString()).isEqualTo("video/mp4");
+        assertThat(edited.path("width").asInt()).isEqualTo(160);
+        assertThat(edited.path("height").asInt()).isEqualTo(180);
+        assertThat(edited.path("videoMs").asInt()).isBetween(900, 1100);
+        assertThat(edited.path("thumbnail").asBoolean()).isTrue();
+        var content = t.admin().download("/api/files/" + editedId).body();
+        assertThat(codecAndSize(dir, content)).contains("Video: h264").contains("160x180");
+
+        // 发出去以后：别人看到的是剪好的；发出去的就不能再剪了
+        sendWith(t.admin(), t.general(), "", editedId);
+        assertThat(t.member().download("/api/files/" + editedId).body()).isEqualTo(content);
+        assertThat(t.admin().post("/api/files/" + editedId + "/edit", edit).status()).isEqualTo(404);
+    }
+
     @Test
     void aVideoGetsAPosterWithItsSizeAndDurationWhenFfmpegIsThere() throws Exception {
         assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");

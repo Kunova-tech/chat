@@ -1,24 +1,38 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_IMAGE_BYTES } from '../api/files'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { CheckIcon, CloseIcon, RedoIcon, UndoIcon } from '../ui/icons'
+import { CheckIcon, CloseIcon, FlipIcon, RedoIcon, RotateLeftIcon, UndoIcon } from '../ui/icons'
+import {
+  RATIOS, dragCrop, drawCrop, fitRatio, flipView, fromView, ratioValue, rectFromView, rectToView, rotateLeft, toView, turnRatio,
+  viewMatrix, viewSize, type Handle, type Ratio,
+} from './crop'
 import { push, redo, start, undo, type History } from './history'
 import { TOOLS } from './tools'
 import { canCopyImage, copyImage, downloadFile } from './imageClipboard'
 import { loadForEditing, type EditableImage } from './loadImage'
-import { FONT_FAMILY, LINE_HEIGHT, drawCropShade, drawDoc, drawShape, exportDoc, pixelate } from './render'
+import { FONT_FAMILY, LINE_HEIGHT, drawDoc, drawShape, exportDoc, pixelate } from './render'
 import {
-  COLORS, EMPTY_DOC, SIZES, addPoint, editedName, fontSize, isMeaningful, normalizeCrop, outputType, rectFrom,
-  strokeWidth, toImagePoint, type Doc, type Point, type Rect, type Shape, type Size, type Tool,
+  COLORS, EMPTY_DOC, SIZES, addPoint, clampPoint, editedName, fontSize, isMeaningful, normalizeCrop, outputType,
+  strokeWidth, type Doc, type Point, type Rect, type Shape, type Size, type Tool,
 } from './shapes'
 
 
 const COLOR_NAMES = ['red', 'yellow', 'green', 'blue', 'white', 'black'] as const
 
 /** 正在拖的那一笔（还没放进历史） */
-type Drawing = { kind: 'shape'; shape: Shape } | { kind: 'crop'; from: Point; to: Point }
+type Drawing = { kind: 'shape'; shape: Shape }
+
+/** 正在拖裁剪框：handle 是拖的哪里，null 是在空白处拉新框；start 是按下时的框，from 是按下的点（都是摆好的图的坐标） */
+interface CropDrag {
+  handle: Handle | null
+  start: Rect
+  from: Point
+}
+
+/** 裁剪框上能拖的八个地方：四个角、四条边 */
+const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 interface TextDraft {
   at: Point
@@ -28,7 +42,8 @@ interface TextDraft {
 }
 
 /**
- * 图片标注编辑器：裁剪，画框、箭头、画笔、文字、马赛克，能撤销重做。点「完成」把画好的图交给 onDone。
+ * 图片标注编辑器：裁剪（拖四角、锁比例、往左转、左右翻，像手机相册），画框、箭头、画笔、文字、马赛克，能撤销重做。
+ * 点「完成」把画好的图交给 onDone。不在裁剪时只显示裁好的部分。
  * 打开时才挂上（关掉就卸掉，下次打开从头来）。
  */
 export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopied, initialTool }: {
@@ -60,15 +75,35 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   const [saving, setSaving] = useState(false)
   // 图在屏幕上显示的大小 ÷ 原图大小：决定线有多粗、文字框放哪
   const [scale, setScale] = useState(1)
+  // 裁剪的比例（不进历史）；拖着的裁剪框（摆好的图的坐标，松手才进历史）
+  const [ratio, setRatio] = useState<Ratio>('free')
+  const [cropDraft, setCropDraft] = useState<Rect | null>(null)
+  const cropDrag = useRef<CropDrag | null>(null)
   const view = useRef<HTMLCanvasElement>(null)
   const textBox = useRef<HTMLTextAreaElement>(null)
   // 已经放进历史的标注先画在 base 上；拖动时每一帧只要贴 base 再画正在拖的那一笔
   const base = useRef<HTMLCanvasElement | null>(null)
-  const mask = useRef<HTMLCanvasElement | null>(null)
+  const masks = useRef<Record<'base' | 'view', HTMLCanvasElement | null>>({ base: null, view: null })
   const pixelated = useRef<HTMLCanvasElement | null>(null)
   const drawing = useRef<Drawing | null>(null)
   const frame = useRef(0)
   const doc = history.present
+  // 原图多大、摆好（转过、翻过）以后多大、裁剪框摆好以后在哪
+  const W = image?.width ?? 1
+  const H = image?.height ?? 1
+  const shown = viewSize(doc, W, H)
+  const whole: Rect = { x: 0, y: 0, w: shown.width, h: shown.height }
+  const shownCrop = doc.crop ? rectToView(doc.crop, doc, W, H) : null
+  // 画布上显示哪一块：裁剪时整张图（好往外拉），别的工具只显示裁好的部分
+  const [fx, fy, fw, fh] = useMemo(() => {
+    if (tool === 'crop' || !doc.crop) {
+      const size = viewSize(doc, W, H)
+      return [0, 0, size.width, size.height]
+    }
+    const r = rectToView(doc.crop, doc, W, H)
+    return [r.x, r.y, r.w, r.h]
+  }, [tool, doc, W, H])
+  const ratioNumber = ratioValue(ratio, shown.width, shown.height)
 
   useEffect(() => {
     let live = true
@@ -80,29 +115,35 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     }
   }, [file])
 
-  /** 马赛克用的两张画布，第一次用到时才做 */
-  const layers = useCallback(() => {
+  /** 马赛克用的画布，第一次用到时才做。mask 要和画上去的那张画布一样大：base 是原图大小，屏幕上的画布是显示的那块 */
+  const layers = useCallback((which: 'base' | 'view', width: number, height: number) => {
     if (!image) return { pixelated: null, mask: null }
     pixelated.current ??= pixelate(image.source, image.width, image.height)
-    if (!mask.current) {
-      mask.current = document.createElement('canvas')
-      mask.current.width = image.width
-      mask.current.height = image.height
+    let mask = masks.current[which]
+    if (!mask || mask.width !== width || mask.height !== height) {
+      mask = document.createElement('canvas')
+      mask.width = width
+      mask.height = height
+      masks.current[which] = mask
     }
-    return { pixelated: pixelated.current, mask: mask.current }
+    return { pixelated: pixelated.current, mask }
   }, [image])
 
-  /** 把 base、正在拖的那一笔、裁剪框画到屏幕上的画布 */
+  /** 把 base（转好、翻好，只取显示的那块）和正在拖的那一笔画到屏幕上的画布 */
   const paint = useCallback(() => {
     const ctx = view.current?.getContext('2d')
     if (!ctx || !image || !base.current) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, fw, fh)
+    ctx.translate(-fx, -fy)
+    ctx.transform(...viewMatrix({ turn: doc.turn, flip: doc.flip }, image.width, image.height))
     ctx.drawImage(base.current, 0, 0)
     const now = drawing.current
-    if (now?.kind === 'shape') drawShape(ctx, now.shape, now.shape.kind === 'mosaic' ? layers() : { pixelated: null, mask: null })
-    const crop: Rect | null = now?.kind === 'crop' ? rectFrom(now.from, now.to) : doc.crop
-    if (crop) drawCropShade(ctx, crop, image.width, image.height, Math.max(1, 1.5 / scale))
-  }, [image, doc.crop, layers, scale])
+    if (now) drawShape(ctx, now.shape, now.shape.kind === 'mosaic' ? layers('view', fw, fh) : { pixelated: null, mask: null })
+  }, [image, doc.turn, doc.flip, fx, fy, fw, fh, layers])
+
+  // 换了显示的那块（换工具、转图）：画布大小变了会被清空，重画
+  useLayoutEffect(() => paint(), [paint])
 
   // 历史变了（加了一笔、撤销、重做）：重画 base
   useLayoutEffect(() => {
@@ -117,7 +158,7 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, image.width, image.height)
     const mosaic = doc.shapes.some((s) => s.kind === 'mosaic')
-    drawDoc(ctx, image.source, doc.shapes, mosaic ? layers() : { pixelated: null, mask: null })
+    drawDoc(ctx, image.source, doc.shapes, mosaic ? layers('base', image.width, image.height) : { pixelated: null, mask: null })
     paint()
   }, [image, doc.shapes, layers, paint])
 
@@ -127,14 +168,14 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     if (!canvas || !image) return
     const measure = () => {
       const width = canvas.getBoundingClientRect().width
-      if (width > 0) setScale(width / image.width)
+      if (width > 0) setScale(width / fw)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [image])
+  }, [image, fw])
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
@@ -160,20 +201,79 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     const draft = textRef.current
     if (!draft) return doc
     setText(null)
-    const shape: Shape = { kind: 'text', color: draft.color, size: draft.size, at: draft.at, text: draft.value.replace(/\s+$/, '') }
+    const shape: Shape = {
+      kind: 'text', color: draft.color, size: draft.size, at: draft.at, text: draft.value.replace(/\s+$/, ''),
+      // 图转过、翻过：记下来，画的时候把字摆正
+      ...(doc.turn || doc.flip ? { view: { turn: doc.turn, flip: doc.flip } } : {}),
+    }
     if (!isMeaningful(shape)) return doc
     const next = { ...doc, shapes: [...doc.shapes, shape] }
     commit(next)
     return next
   }
 
-  const pointAt = (e: PointerEvent<HTMLCanvasElement>): Point => {
-    const box = e.currentTarget.getBoundingClientRect()
-    return toImagePoint(e.clientX, e.clientY, { x: box.left, y: box.top, w: box.width, h: box.height }, image!.width, image!.height)
+  /** 屏幕上的点在摆好的图上在哪（画布显示的是 frame 那一块） */
+  const viewPointAt = (e: { clientX: number; clientY: number }): Point => {
+    const box = view.current?.getBoundingClientRect()
+    const k = box && box.width > 0 ? fw / box.width : 1
+    const local = clampPoint({ x: (e.clientX - (box?.left ?? 0)) * k, y: (e.clientY - (box?.top ?? 0)) * k }, fw, fh)
+    return { x: local.x + fx, y: local.y + fy }
   }
+  /** 屏幕上的点在原图上在哪（标注按原图存） */
+  const pointAt = (e: { clientX: number; clientY: number }): Point => fromView(viewPointAt(e), doc, W, H)
+
+  // ---- 裁剪框：拖四角、四边、框里面，或者在框外拉新框 ----
+  const cropNow = cropDraft ?? shownCrop ?? whole
+  const startCrop = (e: PointerEvent<HTMLElement>, handle: Handle | null) => {
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    // 还没裁过（框是整张图）：在框里按下是拉新框（截图时直接框要的那块）
+    const fresh = handle === 'move' && !shownCrop
+    cropDrag.current = { handle: fresh ? null : handle, start: cropNow, from: viewPointAt(e) }
+  }
+  const moveCrop = (e: PointerEvent<HTMLElement>) => {
+    const drag = cropDrag.current
+    if (!drag) return
+    const p = viewPointAt(e)
+    // 框最小在屏幕上 32 像素
+    const min = Math.min(32 / Math.max(scale, 0.01), shown.width, shown.height)
+    setCropDraft(drag.handle === null
+      ? drawCrop(drag.from, p, shown.width, shown.height, ratioNumber)
+      : dragCrop(drag.start, drag.handle, p.x - drag.from.x, p.y - drag.from.y, shown.width, shown.height, ratioNumber, min))
+  }
+  const endCrop = () => {
+    const drag = cropDrag.current
+    cropDrag.current = null
+    const r = cropDraft
+    setCropDraft(null)
+    // 只是点了一下（没拖出框）：裁剪框不变
+    if (!drag || !r || r.w < 8 || r.h < 8) return
+    setCrop(r)
+  }
+  /** 裁剪框（摆好的图的坐标）放进历史；和原来一样就不放 */
+  const setCrop = (r: Rect) => {
+    const crop = normalizeCrop(rectFromView(r, doc, W, H), W, H)
+    if (JSON.stringify(crop) !== JSON.stringify(doc.crop)) commit({ ...doc, crop })
+  }
+  const pickRatio = (next: Ratio) => {
+    setRatio(next)
+    const value = ratioValue(next, shown.width, shown.height)
+    if (value) setCrop(fitRatio(value, shownCrop ?? whole, shown.width, shown.height))
+  }
+  const turnLeft = () => {
+    commit({ ...doc, ...rotateLeft(doc) })
+    setRatio(turnRatio)
+  }
+  const reset = () => {
+    commit({ ...doc, crop: null, turn: 0, flip: false })
+    setRatio('free')
+  }
+  const changedFrame = doc.crop !== null || doc.turn !== 0 || doc.flip
 
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (!image || e.button !== 0) return
+    if (tool === 'crop') return startCrop(e, null)
     e.preventDefault()
     const p = pointAt(e)
     if (text) {
@@ -188,35 +288,30 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     e.currentTarget.setPointerCapture?.(e.pointerId)
     const width = strokeWidth(size, scale, tool)
     drawing.current =
-      tool === 'crop' ? { kind: 'crop', from: p, to: p }
-        : tool === 'pen' ? { kind: 'shape', shape: { kind: 'pen', color, width, points: [p] } }
-          : tool === 'mosaic' ? { kind: 'shape', shape: { kind: 'mosaic', width, points: [p] } }
-            : { kind: 'shape', shape: { kind: tool, color, width, from: p, to: p } }
+      tool === 'pen' ? { kind: 'shape', shape: { kind: 'pen', color, width, points: [p] } }
+        : tool === 'mosaic' ? { kind: 'shape', shape: { kind: 'mosaic', width, points: [p] } }
+          : { kind: 'shape', shape: { kind: tool, color, width, from: p, to: p } }
     paint()
   }
 
   const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (cropDrag.current) return moveCrop(e)
     const now = drawing.current
     if (!now || !image) return
     const p = pointAt(e)
-    if (now.kind === 'crop') now.to = p
-    else if (now.shape.kind === 'pen' || now.shape.kind === 'mosaic') now.shape = { ...now.shape, points: addPoint(now.shape.points, p) }
+    if (now.shape.kind === 'pen' || now.shape.kind === 'mosaic') now.shape = { ...now.shape, points: addPoint(now.shape.points, p) }
     else if (now.shape.kind === 'rect' || now.shape.kind === 'arrow') now.shape = { ...now.shape, to: p }
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(paint)
   }
 
   const onPointerUp = () => {
+    if (cropDrag.current) return endCrop()
     const now = drawing.current
     drawing.current = null
     cancelAnimationFrame(frame.current)
     if (!now || !image) return
-    if (now.kind === 'crop') {
-      const r = rectFrom(now.from, now.to)
-      // 只是点了一下（没拖出框）：裁剪框不变
-      if (r.w < 8 || r.h < 8) return paint()
-      commit({ ...doc, crop: normalizeCrop(r, image.width, image.height) })
-    } else if (isMeaningful(now.shape)) {
+    if (isMeaningful(now.shape)) {
       commit({ ...doc, shapes: [...doc.shapes, now.shape] })
     } else {
       paint()
@@ -262,7 +357,7 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   const finish = async () => {
     if (!image) return
     const final = commitText()
-    const unchanged = final.crop === null && final.shapes.length === 0
+    const unchanged = final.crop === null && final.shapes.length === 0 && final.turn === 0 && !final.flip
     if (unchanged) return screenshot ? onDone(file) : onClose()
     setSaving(true)
     setProblem(null)
@@ -295,6 +390,8 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   const canUndo = history.past.length > 0
   const canRedo = history.future.length > 0
   const colorTool = tool !== 'crop' && tool !== 'mosaic'
+  // 正在写的字在画布上的位置（原图坐标 → 摆好的图 → 显示的那块）
+  const textAt = text ? toView(text.at, doc, W, H) : null
 
 
   return (
@@ -342,8 +439,8 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
             <div className="image-editor-canvas">
               <canvas
                 ref={view}
-                width={image.width}
-                height={image.height}
+                width={fw}
+                height={fh}
                 className={`is-${tool}`}
                 role="img"
                 aria-label={t('snip.canvas')}
@@ -361,8 +458,8 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
                   rows={1}
                   value={text.value}
                   style={{
-                    left: text.at.x * scale,
-                    top: text.at.y * scale,
+                    left: (textAt!.x - fx) * scale,
+                    top: (textAt!.y - fy) * scale,
                     color: text.color,
                     fontSize: text.size * scale,
                     lineHeight: LINE_HEIGHT,
@@ -384,6 +481,31 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
                     }
                   }}
                 />
+              )}
+              {tool === 'crop' && (
+                <div className="image-editor-crop-layer">
+                  <div
+                    className="image-editor-crop"
+                    style={{
+                      left: `${(cropNow.x / shown.width) * 100}%`,
+                      top: `${(cropNow.y / shown.height) * 100}%`,
+                      width: `${(cropNow.w / shown.width) * 100}%`,
+                      height: `${(cropNow.h / shown.height) * 100}%`,
+                    }}
+                    onPointerDown={(e) => e.button === 0 && startCrop(e, 'move')}
+                    onPointerMove={moveCrop}
+                    onPointerUp={endCrop}
+                    onPointerCancel={endCrop}
+                  >
+                    {HANDLES.map((h) => (
+                      <span key={h} className={`image-editor-crop-handle is-${h}`} aria-hidden="true"
+                        onPointerDown={(e) => e.button === 0 && startCrop(e, h)}
+                        onPointerMove={moveCrop}
+                        onPointerUp={endCrop}
+                        onPointerCancel={endCrop} />
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -435,6 +557,28 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
             {problem === 'save' ? t('snip.saveFailed') : problem === 'copy' ? t('snip.copyFailed') : t(`snip.hint.${tool}`)}
           </p>
         </div>
+        {/* 裁剪时下面多一排：往左转、左右翻、比例、还原（像手机相册） */}
+        {tool === 'crop' && image && (
+          <div className="image-editor-cropbar">
+            <button type="button" className="icon-button" aria-label={t('snip.rotateLeft')} title={t('snip.rotateLeft')} onClick={turnLeft}>
+              <RotateLeftIcon />
+            </button>
+            <button type="button" className="icon-button" aria-label={t('snip.flip')} title={t('snip.flip')}
+              onClick={() => commit({ ...doc, ...flipView(doc) })}>
+              <FlipIcon />
+            </button>
+            <span className="image-editor-ratios" role="group" aria-label={t('snip.ratio')}>
+              {RATIOS.map((r) => (
+                <button key={r} type="button" className="image-editor-ratio" aria-pressed={ratio === r} onClick={() => pickRatio(r)}>
+                  {r === 'free' || r === 'original' ? t(`snip.ratios.${r}`) : r}
+                </button>
+              ))}
+            </span>
+            <button type="button" className="image-editor-reset" disabled={!changedFrame} onClick={reset}>
+              {t('snip.reset')}
+            </button>
+          </div>
+        )}
         <div className="image-editor-bottom">
           {onCopied && (
             <button type="button" className="image-editor-copy" disabled={!image || saving} onClick={() => void copy()}>

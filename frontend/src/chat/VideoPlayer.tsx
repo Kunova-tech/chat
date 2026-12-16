@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, t
 import { useTranslation } from 'react-i18next'
 import { playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
-import { PlayIcon } from '../ui/icons'
+import { MaximizeIcon, PlayIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
 
@@ -125,8 +125,10 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   useEffect(() => {
     const v = ref.current
     if (!v) return
-    if (!current) v.pause()
-    else if (autoPlay) void Promise.resolve(v.play()).catch(() => undefined)
+    if (!current) {
+      v.pause()
+      if (document.fullscreenElement === v) void document.exitFullscreen?.().catch(() => undefined)
+    } else if (autoPlay) void Promise.resolve(v.play()).catch(() => undefined)
   }, [current, autoPlay])
   return (
     <>
@@ -173,10 +175,44 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
             }}
           />
           <span>{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+          <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoFullscreen')} title={t('chat.videoFullscreen')}
+            onClick={() => {
+              keep()
+              if (ref.current) enterFullscreen(ref.current)
+            }}>
+            <MaximizeIcon />
+          </button>
         </div>
       )}
     </>
   )
+}
+
+type FullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
+type LockableOrientation = ScreenOrientation & { lock?: (o: string) => Promise<void> }
+
+/**
+ * 视频全屏（像别的 App 进度条右边那个键）：把 video 本身放满屏，浏览器在全屏里会给它自己的控制条，按 Esc、返回键退出；
+ * 横拍的视频在手机上顺便转成横屏（浏览器不让转就算了）。iPhone 的网页不能让元素全屏，用系统的播放器
+ */
+function enterFullscreen(video: HTMLVideoElement) {
+  const v = video as FullscreenVideo
+  const native = () => v.webkitEnterFullscreen?.()
+  if (!v.requestFullscreen || document.fullscreenEnabled === false) return native()
+  v.requestFullscreen()
+    .then(() => {
+      if (v.videoWidth <= v.videoHeight) return
+      const orientation = screen.orientation as LockableOrientation | undefined
+      void orientation?.lock?.('landscape')?.catch(() => undefined)
+      // 退出全屏时放开方向，回到跟着手机转
+      const off = () => {
+        if (document.fullscreenElement) return
+        document.removeEventListener('fullscreenchange', off)
+        orientation?.unlock?.()
+      }
+      document.addEventListener('fullscreenchange', off)
+    })
+    .catch(native)
 }
 
 /** 播放时进度条没人碰多久藏起来 */

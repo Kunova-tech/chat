@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { ApiError } from '../api/client'
-import { MAX_FILE_BYTES, MAX_FILES, uploadFile } from '../api/files'
+import { MAX_FILE_BYTES, MAX_FILES, editVideo, fileUrl, uploadFile, type VideoEdit } from '../api/files'
 import type { Attachment, Message } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
@@ -30,6 +30,15 @@ export interface AttachmentDraft {
   progress: number
   attachment?: Attachment
   errorCode?: string
+  /**
+   * 发之前剪过的视频（chat/VideoEditor.tsx）：怎么剪的。原片传完以后服务器照这个剪出一个新视频（这时 processing），
+   * attachment 是剪好的那个，发出去的就是它；剪好以后 previewUrl 换成剪好的（服务器上的地址）
+   */
+  videoEdit?: VideoEdit
+  /** 传好的原片（没剪的）：换个剪法时从它再剪，不用重传 */
+  source?: Attachment
+  /** 服务器正在剪（status 还是 uploading） */
+  processing?: boolean
 }
 
 /** 点发送那一刻输入框里的东西 */
@@ -109,6 +118,9 @@ const localPreview = (file: File | ShellFile) =>
   file instanceof File && /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : null
 const drafts = (conversationId: string) => useAttachmentDrafts.getState().byConversation[conversationId] ?? []
 const queuedIn = (conversationId: string) => useAttachmentDrafts.getState().queued[conversationId] ?? []
+/** 输入框里的，或者已经点了发送、在等上传的消息里的 */
+const findDraft = (conversationId: string, key: string) =>
+  [...drafts(conversationId), ...queuedIn(conversationId).flatMap((q) => q.drafts)].find((d) => d.key === key)
 
 /** 服务器 24 小时后删掉没发出去的上传；留点余量，超过 20 小时的恢复时重传 */
 export const REUPLOAD_AFTER_MS = 20 * 60 * 60_000
@@ -133,7 +145,9 @@ function persist(conversationId: string) {
       return {
         key: d.key, owner: owner!, conversationId, order, name: d.name, type: d.type, file,
         attachment: d.status === 'done' ? d.attachment : undefined,
-        uploadedAt: d.status === 'done' ? uploadedAt.get(d.key) : undefined,
+        uploadedAt: d.source || d.status === 'done' ? uploadedAt.get(d.key) : undefined,
+        ...(d.videoEdit ? { videoEdit: d.videoEdit } : {}),
+        ...(d.source ? { source: d.source } : {}),
         ...(queueId ? { queueId } : {}),
       }
     })
@@ -184,17 +198,21 @@ export function restoreAttachmentDrafts(userId: string): Promise<void> {
         .map((d): [AttachmentDraft, string | undefined] => {
           const file = d.file instanceof File ? d.file : new File([d.file], d.name, { type: d.type })
           files.set(d.key, file)
-          const ok = d.attachment !== undefined && (d.uploadedAt ?? 0) > fresh
-          if (ok) uploadedAt.set(d.key, d.uploadedAt!)
+          const recent = (d.uploadedAt ?? 0) > fresh
+          const ok = d.attachment !== undefined && recent
+          if (ok || (recent && d.source)) uploadedAt.set(d.key, d.uploadedAt!)
           const draft: AttachmentDraft = {
             key: d.key,
             name: d.name,
             size: file.size,
             type: d.type,
-            previewUrl: localPreview(file),
+            // 剪好的视频：看剪好的那个
+            previewUrl: ok && d.videoEdit ? fileUrl(d.attachment!.id) : localPreview(file),
             status: ok ? 'done' : 'uploading',
             progress: ok ? 1 : 0,
             attachment: ok ? d.attachment : undefined,
+            videoEdit: d.videoEdit,
+            source: recent ? d.source : undefined,
           }
           return [draft, d.queueId !== undefined && metaIds.has(d.queueId) ? d.queueId : undefined]
         })
@@ -209,7 +227,12 @@ export function restoreAttachmentDrafts(userId: string): Promise<void> {
         byConversation: { ...s.byConversation, [conversationId]: [...plain, ...(s.byConversation[conversationId] ?? [])] },
         queued: { ...s.queued, [conversationId]: [...back, ...(s.queued[conversationId] ?? [])] },
       }))
-      for (const [d] of restored) if (d.status === 'uploading') start(conversationId, d.key)
+      // 原片传好了、只差剪：接着剪，不用重传
+      for (const [d] of restored) {
+        if (d.status !== 'uploading') continue
+        if (d.source) settle(conversationId, d.key)
+        else start(conversationId, d.key)
+      }
     }
     persistQueue()
   })
@@ -284,7 +307,9 @@ function start(conversationId: string, key: string) {
   if (!file) return
   const controller = new AbortController()
   uploads.set(key, controller)
-  useAttachmentDrafts.getState().update(conversationId, key, { status: 'uploading', progress: 0, errorCode: undefined })
+  useAttachmentDrafts.getState().update(conversationId, key, {
+    status: 'uploading', progress: 0, errorCode: undefined, source: undefined, attachment: undefined, processing: false,
+  })
   upload(conversationId, key, file, controller)
 }
 
@@ -299,9 +324,8 @@ function upload(conversationId: string, key: string, file: File | ShellFile, con
       // 编辑过换了新文件：旧文件的上传结果不要了
       if (controller.signal.aborted) return
       uploadedAt.set(key, Date.now())
-      update(conversationId, key, { status: 'done', progress: 1, attachment })
-      persist(conversationId)
-      advance(conversationId)
+      update(conversationId, key, { source: attachment, progress: 1 })
+      settle(conversationId, key)
     })
     .catch((e: unknown) => {
       if (controller.signal.aborted) return
@@ -313,8 +337,67 @@ function upload(conversationId: string, key: string, file: File | ShellFile, con
     })
 }
 
+/**
+ * 原片传好了：没剪过就是它；剪过的让服务器剪（剪的时候还算「上传中」，发不出去），剪好的才是要发的。
+ * 停掉（移除草稿、换了剪法）也用 uploads 里的 controller
+ */
+function settle(conversationId: string, key: string) {
+  const d = findDraft(conversationId, key)
+  if (!d?.source) return
+  const { update } = useAttachmentDrafts.getState()
+  if (!d.videoEdit) {
+    update(conversationId, key, { status: 'done', progress: 1, attachment: d.source, processing: false })
+    persist(conversationId)
+    advance(conversationId)
+    return
+  }
+  const controller = new AbortController()
+  uploads.set(key, controller)
+  update(conversationId, key, { status: 'uploading', progress: 1, processing: true, attachment: undefined, errorCode: undefined })
+  persist(conversationId)
+  editVideo(d.source.id, d.videoEdit, controller.signal)
+    .then((edited) => {
+      if (controller.signal.aborted) return
+      const now = findDraft(conversationId, key)
+      if (now?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(now.previewUrl)
+      update(conversationId, key, { status: 'done', processing: false, attachment: edited, previewUrl: fileUrl(edited.id) })
+      persist(conversationId)
+      advance(conversationId)
+    })
+    .catch((e: unknown) => {
+      if (controller.signal.aborted) return
+      update(conversationId, key, { status: 'failed', processing: false, errorCode: e instanceof ApiError ? e.code : 'unknown' })
+      advance(conversationId)
+    })
+    .finally(() => {
+      if (uploads.get(key) === controller) uploads.delete(key)
+    })
+}
+
+/** 重试：原片已经传好、是剪的时候出错就只重剪；原片也没了（服务器清掉了）或者是上传出错就从头传 */
 export function retryUpload(conversationId: string, key: string) {
-  start(conversationId, key)
+  const d = findDraft(conversationId, key)
+  if (d?.source && d.videoEdit && d.errorCode !== 'file_not_found') settle(conversationId, key)
+  else start(conversationId, key)
+}
+
+/**
+ * 换一个剪法（null 是不剪了，发原片）：剪到一半的停掉，原片传好了就马上按新的剪，还在传就等传完。
+ * 重新剪的时候先看本机的原片
+ */
+export function setVideoEdit(conversationId: string, key: string, edit: VideoEdit | null) {
+  const d = findDraft(conversationId, key)
+  const file = files.get(key)
+  if (!d) return
+  if (d.source) {
+    uploads.get(key)?.abort()
+    uploads.delete(key)
+  }
+  let previewUrl = d.previewUrl
+  if (previewUrl && !previewUrl.startsWith('blob:') && file) previewUrl = localPreview(file)
+  useAttachmentDrafts.getState().update(conversationId, key, { videoEdit: edit ?? undefined, previewUrl })
+  if (d.source) settle(conversationId, key)
+  else persist(conversationId)
 }
 
 /** 草稿对应的本地文件（编辑图片时要用原文件）。已经发出去或移除了返回 undefined */

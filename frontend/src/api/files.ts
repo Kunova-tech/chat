@@ -1,5 +1,5 @@
 // 上传和打开附件。上传用 XMLHttpRequest：fetch 拿不到上传进度
-import { ApiError, csrfToken, ensureCsrf, post } from './client'
+import { ApiError, api, csrfToken, ensureCsrf, post } from './client'
 import type { Attachment } from './types'
 import { finishUpload, sendInParts, SINGLE_REQUEST_MAX } from './uploads'
 
@@ -18,6 +18,22 @@ export const fileUrl = (id: string, download = false) => `/api/files/${id}${down
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
 /** 在页面里播放的视频：服务器转好了是 720p 的播放版，没转好、不用转的是原片（下载还是 fileUrl，原片） */
 export const playUrl = (id: string) => `/api/files/${id}/play`
+
+/**
+ * 发之前剪视频（chat/VideoEditor.tsx）：从 startMs 剪到 endMs；crop 是要留的那块（按浏览器里看到的画面的像素，null 是整个画面）；
+ * 裁完再顺时针转 turn 个 90°，最后左右翻（flip）
+ */
+export interface VideoEdit {
+  startMs: number
+  endMs: number
+  crop: { x: number; y: number; w: number; h: number } | null
+  turn: 0 | 1 | 2 | 3
+  flip: boolean
+}
+
+/** 让服务器剪一个还没发出去的视频，返回剪好的新附件（也还没发出去）。要等剪完（几秒到几分钟） */
+export const editVideo = (attachmentId: string, edit: VideoEdit, signal?: AbortSignal) =>
+  api<Attachment>(`/api/files/${attachmentId}/edit`, { method: 'POST', body: JSON.stringify(edit), signal })
 
 /** 语音消息上传时多带的：时长（毫秒）和波形（每格一个 0–9 的数字） */
 export interface VoiceMeta {

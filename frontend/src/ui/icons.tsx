@@ -601,6 +601,21 @@ export const CropIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 裁剪时往左转 90°：一个方块加一条往左弯的箭头 */
+export const RotateLeftIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="9" y="10" width="11" height="11" rx="1.5" />
+    <path d="M4 10V6.5A3.5 3.5 0 0 1 7.5 3H12M6.5 7.5 4 10 1.5 7.5" />
+  </svg>
+)
+
+/** 左右翻转：中间一条虚线，两边一对三角 */
+export const FlipIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 3v2M12 9v2M12 13v2M12 19v2M9 6 3 18h6V6ZM15 6l6 12h-6V6Z" />
+  </svg>
+)
+
 export const SquareIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <rect x="4" y="5" width="16" height="14" rx="1.5" />

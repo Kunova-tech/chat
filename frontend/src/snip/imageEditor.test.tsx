@@ -114,6 +114,41 @@ describe('ImageEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
+
+  it('crop can rotate, flip and pick a ratio; reset puts it back', async () => {
+    const { canvas, onDone } = await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Crop' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    expect(reset).toBeDisabled()
+    // 800×600 的图往左转：画布变成竖的 600×800
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate left' }))
+    expect(canvas).toHaveAttribute('width', '600')
+    expect(canvas).toHaveAttribute('height', '800')
+    fireEvent.click(screen.getByRole('button', { name: 'Flip' }))
+    fireEvent.click(screen.getByRole('button', { name: '1:1' }))
+    expect(screen.getByRole('button', { name: '1:1' })).toHaveAttribute('aria-pressed', 'true')
+    // 换到别的工具：只显示裁好的那块（600×600）
+    fireEvent.click(screen.getByRole('button', { name: 'Box' }))
+    expect(canvas).toHaveAttribute('width', '600')
+    expect(canvas).toHaveAttribute('height', '600')
+    fireEvent.click(screen.getByRole('button', { name: 'Crop' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(canvas).toHaveAttribute('width', '800')
+    expect(screen.getByRole('button', { name: 'Free' })).toHaveAttribute('aria-pressed', 'true')
+    // 撤销一步回到转过、翻过、裁成方的样子
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(canvas).toHaveAttribute('width', '600')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+  })
+
+  it('a rotation alone counts as a change', async () => {
+    const { onDone } = await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Crop' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate left' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+  })
 })
 
 describe('ImageEditor for a fresh screenshot', () => {

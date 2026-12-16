@@ -3410,6 +3410,18 @@
   cursor: pointer;
 }
 
+/* 视频的「剪辑」：图标加字的胶囊 */
+.preview-tool.is-labelled {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  font: inherit;
+  font-weight: 600;
+}
+
 /* 回复哪条：说明框上面，左边一道紫线（和输入框上面的引用条一个样子） */
 .send-preview-reply {
   display: flex;
@@ -6512,6 +6524,150 @@ button.camera-glass:disabled {
   cursor: text;
 }
 
+/* 裁剪框（像手机相册）：框外压暗（一圈很大的阴影，由外面这层裁掉），四角四边能拖，框里三等分线，拖框里面挪位置 */
+.image-editor-crop-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.image-editor-crop {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+}
+
+.image-editor-crop::before,
+.image-editor-crop::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  border: 0 solid rgb(255 255 255 / 0.45);
+}
+
+.image-editor-crop::before {
+  inset: 0 33.333%;
+  border-width: 0 1px;
+}
+
+.image-editor-crop::after {
+  inset: 33.333% 0;
+  border-width: 1px 0;
+}
+
+/* 能拖的地方比看得见的大（36px），手指好按；看得见的是 ::before 画的角和短杠 */
+.image-editor-crop-handle {
+  position: absolute;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  touch-action: none;
+}
+
+.image-editor-crop-handle::before {
+  content: '';
+  position: absolute;
+  border: 0 solid #fff;
+}
+
+.image-editor-crop-handle.is-nw { top: -18px; left: -18px; cursor: nwse-resize; }
+.image-editor-crop-handle.is-ne { top: -18px; right: -18px; cursor: nesw-resize; }
+.image-editor-crop-handle.is-se { right: -18px; bottom: -18px; cursor: nwse-resize; }
+.image-editor-crop-handle.is-sw { bottom: -18px; left: -18px; cursor: nesw-resize; }
+.image-editor-crop-handle.is-n { top: -18px; right: 18px; left: 18px; width: auto; cursor: ns-resize; }
+.image-editor-crop-handle.is-s { right: 18px; bottom: -18px; left: 18px; width: auto; cursor: ns-resize; }
+.image-editor-crop-handle.is-e { top: 18px; right: -18px; bottom: 18px; height: auto; cursor: ew-resize; }
+.image-editor-crop-handle.is-w { top: 18px; bottom: 18px; left: -18px; height: auto; cursor: ew-resize; }
+
+/* 四个角：框里面一个粗的 L */
+.image-editor-crop-handle:is(.is-nw, .is-ne, .is-se, .is-sw)::before {
+  width: 18px;
+  height: 18px;
+}
+
+.image-editor-crop-handle.is-nw::before { top: 17px; left: 17px; border-width: 4px 0 0 4px; }
+.image-editor-crop-handle.is-ne::before { top: 17px; right: 17px; border-width: 4px 4px 0 0; }
+.image-editor-crop-handle.is-se::before { right: 17px; bottom: 17px; border-width: 0 4px 4px 0; }
+.image-editor-crop-handle.is-sw::before { bottom: 17px; left: 17px; border-width: 0 0 4px 4px; }
+
+/* 四条边：中间一根短杠 */
+.image-editor-crop-handle:is(.is-n, .is-s)::before {
+  left: 50%;
+  width: 22px;
+  border-top-width: 4px;
+  transform: translateX(-50%);
+}
+
+.image-editor-crop-handle.is-n::before { top: 17px; }
+.image-editor-crop-handle.is-s::before { bottom: 17px; }
+
+.image-editor-crop-handle:is(.is-e, .is-w)::before {
+  top: 50%;
+  height: 22px;
+  border-left-width: 4px;
+  transform: translateY(-50%);
+}
+
+.image-editor-crop-handle.is-e::before { right: 17px; }
+.image-editor-crop-handle.is-w::before { left: 17px; }
+
+/* 裁剪时下面一排：往左转、左右翻，比例（太多时左右滑），还原 */
+.image-editor-cropbar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 12px 0;
+}
+
+.image-editor-ratios {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.image-editor-ratio,
+.image-editor-reset {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.image-editor-ratio:hover,
+.image-editor-reset:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.image-editor-ratio[aria-pressed='true'] {
+  background: var(--violet);
+}
+
+.image-editor-reset {
+  background: none;
+}
+
+.image-editor-reset:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* 右边竖着一列：颜色、粗细，浮在画布区右边 */
 .image-editor-side {
   position: absolute;
@@ -6697,6 +6853,146 @@ button.camera-glass:disabled {
   .image-editor-stage {
     padding: 0 8px;
   }
+}
+
+/* ---- 发之前剪视频（chat/VideoEditor.tsx）：和图片编辑器同一个外框，多一条时间轴 ---- */
+.video-editor-heading {
+  flex: 1;
+  font-weight: 600;
+}
+
+/* 播放用的 video 不显示（画面画在画布上），但要留在页面里，有的浏览器才肯解码 */
+.video-editor-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.video-editor-timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 10px 16px 0;
+  box-sizing: border-box;
+}
+
+.video-editor-play {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+
+.video-editor-play:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 一整条是整个视频，亮的是要留的那段，两头的白把手能拖 */
+.video-editor-track {
+  position: relative;
+  height: 44px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.08);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.video-editor-cut,
+.video-editor-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.video-editor-cut {
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.video-editor-range {
+  box-sizing: border-box;
+  border-top: 3px solid #fff;
+  border-bottom: 3px solid #fff;
+  background: rgb(124 92 255 / 0.28);
+}
+
+.video-editor-head {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #ffc53d;
+  pointer-events: none;
+}
+
+/* 把手：看得见的是 14px 宽的白条，能按的地方 32px */
+.video-editor-edge {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 32px;
+  margin-left: -16px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.video-editor-edge::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 9px;
+  width: 14px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}
+
+.video-editor-edge::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 15px;
+  width: 2px;
+  height: 14px;
+  border-radius: 1px;
+  background: #8a8fa3;
+  transform: translateY(-50%);
+}
+
+.video-editor-edge:focus-visible {
+  outline: none;
+}
+
+.video-editor-edge:focus-visible::before {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.video-editor-times {
+  grid-column: 2;
+  min-height: 1.4em;
+  color: rgb(255 255 255 / 0.75);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-editor .image-editor-canvas canvas {
+  cursor: default;
 }
 
 /* 消息里的视频：第一帧当封面，中间播放键、右下角时长，点了进整屏看图 */

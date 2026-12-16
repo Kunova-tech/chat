@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { CloseIcon, PlayIcon } from '../ui/icons'
+import { CloseIcon, PlayIcon, ScissorsIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
 
@@ -51,7 +51,13 @@ export function DraftVideoThumb({ url, showTime, onDuration }: {
  * 发之前看一遍视频：整屏黑底（和看大图一样），用浏览器自带的播放条，打开就开始播（是用户点的，可以带声音）。
  * 原生 <dialog>：Esc、安卓返回键、右上角 ×、点视频外面都能关
  */
-export function DraftVideoPreview({ name, url, onClose }: { name: string; url: string; onClose: () => void }) {
+export function DraftVideoPreview({ name, url, onClose, onEdit }: {
+  name: string
+  url: string
+  onClose: () => void
+  /** 给了就在关闭左边多一个「剪辑」（关掉预览、打开 chat/VideoEditor.tsx） */
+  onEdit?: () => void
+}) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   // 和看大图一样不在清理时 close()：组件卸载时 <dialog> 从页面移除，自然就退出了
@@ -79,6 +85,13 @@ export function DraftVideoPreview({ name, url, onClose }: { name: string; url: s
     >
       <div className="viewer-bar">
         <span className="viewer-name">{name}</span>
+        {onEdit && (
+          <button type="button" className="preview-tool is-labelled" aria-label={t('chat.editVideo', { name })}
+            title={t('chat.editVideo', { name })} onClick={onEdit}>
+            <ScissorsIcon />
+            <span>{t('videoEditor.short')}</span>
+          </button>
+        )}
         <button type="button" className="icon-button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}
           autoFocus>
           <CloseIcon />
