@@ -621,18 +621,31 @@ describe('message actions: phone', () => {
     expect(within(group).getByRole('button', { name: '🙏' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('long press on a reaction tag lists who reacted', () => {
-    show(message({ senderId: 'u2', reactions: [{ emoji: '👍', userIds: ['u2', 'u3'] }] }))
-    const tag = screen.getByRole('button', { name: /回应了 👍/ })
+  it('long press on a reaction tag opens the Reactions panel: everyone with their emojis, tabs per emoji', () => {
+    show(message({ senderId: 'u2', reactions: [{ emoji: '👍', userIds: ['u2', 'u3'] }, { emoji: '❤️', userIds: ['u2'] }] }))
+    const tag = screen.getByRole('button', { name: /回应了 ❤️/ })
     fireEvent.touchStart(tag, touch(1, 1))
     act(() => void vi.advanceTimersByTime(450))
     fireEvent.touchEnd(tag)
     fireEvent.click(tag)
     // 长按之后松手的那一下点击不能算成点了标签
     expect(toggleReaction).not.toHaveBeenCalled()
-    const box = screen.getByRole('dialog', { name: /谁回应了/ })
-    expect(box).toHaveTextContent('王芳')
-    expect(box).toHaveTextContent('同事3')
+    const box = screen.getByRole('dialog', { name: '回应', hidden: true })
+    expect(box).toHaveClass('sheet-bottom')
+    // 全部：每人一行，带头像，右边是他点的所有表情
+    const rows = () => [...box.querySelectorAll('.reactions-sheet-list li')]
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toHaveTextContent('王芳')
+    expect(rows()[0].querySelector('.avatar')).not.toBeNull()
+    expect(rows()[0].querySelectorAll('.reactions-sheet-emojis > *')).toHaveLength(2)
+    expect(rows()[1]).toHaveTextContent('同事3')
+    expect(within(box).getByRole('button', { name: '全部', hidden: true })).toHaveAttribute('aria-pressed', 'true')
+    // 切到 ❤️：只剩点了 ❤️ 的人
+    fireEvent.click(within(box).getByRole('button', { name: '❤️ 1', hidden: true }))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toHaveTextContent('王芳')
+    fireEvent.click(within(box).getByRole('button', { name: '关闭', hidden: true }))
+    expect(box.querySelector('.reactions-sheet-list')).toBeNull()
   })
 
   it('long press lifts a copy of the bubble with the emoji bar above it and an icon menu below', () => {

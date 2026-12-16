@@ -1052,6 +1052,115 @@ html[data-keyboard] .app-mobile .m-tabs {
   min-height: 52px;
 }
 
+/* 长按表情标签：「回应」面板（像 Messenger），四边留一点空、四个角都圆，浮在底部 */
+.sheet.reactions-sheet {
+  inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px;
+  width: auto;
+  height: min(62dvh, 560px);
+  border: 1px solid var(--line-strong);
+  border-radius: 26px;
+}
+
+.reactions-sheet .sheet-body {
+  padding: 14px 6px 12px;
+}
+
+.reactions-sheet .sheet-handle {
+  display: none;
+}
+
+.reactions-sheet-head {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  margin-bottom: 6px;
+}
+
+.reactions-sheet-head h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.reactions-sheet-close {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--field);
+}
+
+.reactions-sheet-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.reactions-sheet-list li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 14px;
+  font-size: var(--text-md);
+}
+
+.reactions-sheet-list .reactor-name {
+  flex: 1;
+}
+
+.reactions-sheet-emojis {
+  display: flex;
+  gap: 4px;
+}
+
+.reactions-sheet-emojis .emoji {
+  width: 30px;
+  height: 30px;
+}
+
+/* 底下一排：「全部」和每个表情，选中的垫一块底色 */
+.reactions-sheet-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 10px;
+  overflow-x: auto;
+}
+
+.reactions-sheet-tabs button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.reactions-sheet-tabs button[aria-pressed='true'] {
+  background: var(--field);
+  color: var(--mist);
+}
+
+.reactions-sheet-tabs .emoji {
+  width: 24px;
+  height: 24px;
+}
+
 /* 子页面、搜索页自己的大标题：顶部栏已经写着了，画面上藏起来（读屏软件还能读到） */
 .app-mobile-sub .page > .page-title,
 .app-mobile-sub .page > .page-title-row .page-title,
