@@ -45,8 +45,7 @@ public class ChatShellPlugin: CAPPlugin, CAPBridgedPlugin {
         ])
     }
 
-    /// 网页的深浅色：状态栏（时间、电量）的字跟着变。整个窗口跟着网页的深浅色走，键盘也一样。
-    /// 状态栏和底部横条那两条是网页外面的底色，配成网页的 theme-color（frontend/src/lib/theme.ts 的 THEME_COLOR）
+    /// 网页的深浅色：状态栏（时间、电量）的字跟着变。整个窗口跟着网页的深浅色走，键盘也一样
     @objc func setTheme(_ call: CAPPluginCall) {
         let dark = call.getString("theme") == "dark"
         DispatchQueue.main.async {
@@ -56,15 +55,6 @@ public class ChatShellPlugin: CAPPlugin, CAPBridgedPlugin {
                     window.overrideUserInterfaceStyle = dark ? .dark : .light
                 }
             }
-            let color = dark
-                ? UIColor(red: 0x0c / 255.0, green: 0x16 / 255.0, blue: 0x28 / 255.0, alpha: 1)
-                : UIColor(red: 0xf4 / 255.0, green: 0xf5 / 255.0, blue: 0xfa / 255.0, alpha: 1)
-            if let web = self.bridge?.webView {
-                web.isOpaque = false
-                web.backgroundColor = color
-                web.scrollView.backgroundColor = color
-            }
-            self.bridge?.viewController?.view.backgroundColor = color
             call.resolve()
         }
     }

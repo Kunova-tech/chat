@@ -34,10 +34,8 @@ const config: CapacitorConfig = {
   },
   ios: {
     appendUserAgent: `ChatApp/${version}`,
-    // 网页的 viewport 没有 viewport-fit=cover，env(safe-area-inset-*) 在 iPhone 上都是 0，
-    // 所以由外壳把网页放在状态栏（刘海）下面、底部横条上面；空出来的两条颜色跟着网页的深浅色（ChatShell.setTheme）
-    contentInset: 'always',
-    backgroundColor: '#0c1628',
+    // 网页自己用 env(safe-area-inset-*) 让开刘海和底部横条
+    contentInset: 'never',
   },
 }
 
