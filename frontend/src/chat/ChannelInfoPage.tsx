@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Link, Navigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useAddChannelMembers, useConversations, useRemoveChannelMember, useTransferChannel } from '../api/conversations'
@@ -36,6 +37,9 @@ export function ChannelInfoPage() {
   const [cardFor, setCardFor] = useState<string | null>(null)
 
   const heading = c ? t(manage ? 'chat.manageChannelTitle' : 'chat.channelDialogTitle', { name: c.name ?? '' }) : ''
+  // 手机顶栏和别的子页面一样只写这一页是什么（「管理频道」），频道名在下面大字写一次；浏览器标签页还是带名字的那句
+  const mobile = useMobileShell()
+  const barTitle = mobile ? t(manage ? 'chat.manageChannel' : 'chat.channelMembers') : heading
   useEffect(() => {
     if (!heading) return
     const previous = document.title
@@ -56,13 +60,13 @@ export function ChannelInfoPage() {
         <Link to={back} className="icon-button icon-button-small group-info-back" data-app-back aria-label={t('common.back')}>
           <ArrowLeftIcon />
         </Link>
-        <h1 className="convo-title name-clip">{heading}</h1>
+        <h1 className="convo-title name-clip">{barTitle}</h1>
       </header>
       <div className="group-info-scroll">
         <div className="group-info-content">
           <div className="group-hero">
             <ChannelHeroIcon conversation={c} editable={manage} />
-            <h2 className="group-hero-name name-wrap"># {c.name}</h2>
+            <h2 className="group-hero-name name-wrap">{mobile ? c.name : `# ${c.name}`}</h2>
             <p className="group-hero-sub">
               {t('teams.memberCount', { count: c.memberIds.length })}
               {team && ` · ${team.name}`}

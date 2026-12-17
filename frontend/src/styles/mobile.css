@@ -3137,6 +3137,14 @@ html[data-keyboard] .app-mobile .m-tabs {
   max-height: calc(7.5em + 14px);
 }
 
+/* 字多到要在框里滚动时：上下各留 4px，再淡出一点，最上、最下那行不会被胶囊的边切掉一半（像 Telegram） */
+.app-mobile .composer-box .composer-editor {
+  margin: 4px 0;
+  scroll-padding-block: 8px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
+}
+
 .app-mobile .composer-box.is-tall .composer-send {
   margin-left: 4px;
 }
@@ -3387,17 +3395,23 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 
 /* ---- 手机上频道的资料页（点 ⋯ 进来，像 Telegram）：chat/ChannelProfile.tsx ---- */
-.channel-profile .cinfo-head {
-  gap: 8px;
+/* 资料页的顶栏和「设置」「成员」这些子页面同一个样子：56px 高，22px 粗标题，返回键在同一个位置 */
+.app-mobile .convo-head.cinfo-head {
+  gap: 10px;
+  min-height: 56px;
+  padding: max(6px, env(safe-area-inset-top)) 14px 6px;
 }
 
 .cinfo-head-title {
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: var(--mist);
-  font-size: var(--text-md);
-  font-weight: 600;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cinfo-scroll {
@@ -3967,4 +3981,64 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .settings-row-value.muted {
   color: var(--slate);
+}
+
+/* 手机上每一行前面的小图标都是一种样子（和「更多」页一样）：34px 浅紫小方块、紫色图标。
+   设置页（通知、外观、安全）原来只有灰线条，资料页原来是红绿蓝实心方块 */
+.app-mobile .settings-row-icon,
+.app-mobile .cinfo-row-icon:is(.is-notify, .is-members, .is-topics) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--violet-soft);
+  color: var(--accent-text);
+}
+
+.app-mobile .settings-row-icon svg,
+.app-mobile .cinfo-row-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* 退出、删除那几行：不垫底，红色图标，和上面的方块一样宽，字对齐 */
+.app-mobile .cinfo-row.is-danger .cinfo-row-icon {
+  width: 34px;
+}
+
+/* 手机「管理频道」「群信息」：卡片的标题放到卡片上面，灰色小字（和个人资料、通知这些设置页一样），卡片里只放内容 */
+.app-mobile .group-info-page .group-card:has(> .group-card-title) {
+  position: relative;
+  margin-top: 30px;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+.app-mobile .group-info-page .group-card > .group-card-title {
+  position: absolute;
+  top: -24px;
+  left: 4px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* 手机上的分段按钮（语言、安全锁的时间…）：选中是浅紫底、紫字，没有边框（和筛选小圆片、工作日一样） */
+.app-mobile .segmented {
+  border: 0;
+  background: var(--deep-2);
+}
+
+.app-mobile .segmented label:has(input:checked) {
+  background: var(--sel);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+
+/* 成员页：邮箱只占一行，太长用「…」 */
+.app-mobile .member-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

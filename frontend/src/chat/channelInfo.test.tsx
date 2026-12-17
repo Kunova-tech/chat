@@ -137,7 +137,8 @@ const CHANNEL_PAGE = /^管理「.*」$|^「.*」频道$/
 /** 点频道名：去管理频道页（整页），返回「设置」那块卡片 */
 const openInfo = async (name = '综合') => {
   fireEvent.click(await screen.findByRole('button', { name }))
-  expect(await screen.findByRole('heading', { level: 1, name: CHANNEL_PAGE })).toBeInTheDocument()
+  // 手机顶栏只写这一页是什么（「频道成员」/「管理频道」），电脑上带频道名
+  expect(await screen.findByRole('heading', { level: 1, name: /^管理「.*」$|^「.*」频道$|^频道成员$|^管理频道$/ })).toBeInTheDocument()
   return screen.findByRole('region', { name: '设置' })
 }
 
