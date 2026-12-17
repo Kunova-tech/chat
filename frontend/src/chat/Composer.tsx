@@ -623,12 +623,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       navigator.replace(`${location.pathname}${location.search}`, rest)
     }
     pushedExpand.current = false
+    // 收起后框只有 5 行高：光标在最后就滚到最后，看得到接着打的地方
+    requestAnimationFrame(() => {
+      const el = input()
+      if (el && el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight
+    })
   }
 
   useLayoutEffect(() => {
     fitHeights(segRefs.current)
     const el = editorEl.current
-    setOverflowing(!!el && el.scrollHeight > el.clientHeight + 4)
+    // 外面那层装不下，或者（手机上一段字时）textarea 自己装不下
+    const over = (x: HTMLElement | null) => !!x && x.scrollHeight > x.clientHeight + 4
+    setOverflowing(over(el) || segRefs.current.some((t) => t?.isConnected && over(t)))
   }, [text, tall, expanded])
 
   // 开始编辑：框里换成那条消息的内容，原来 @ 的人算选过的（正文里还留着名字的保存时照样 @）
@@ -1599,6 +1606,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                       update([...segments.slice(0, i), value, ...segments.slice(i + 1)].join(IMAGE_MARK), start + e.target.selectionStart)
                     }}
                     onSelect={(e) => setCaret(start + e.currentTarget.selectionStart)}
+                    onScroll={(e) => syncMirror(e.currentTarget)}
                     onKeyDown={(e) => onKeyDown(e, i)}
                     onPaste={(e) => onPaste(e, i)}
                     onBlur={() => query && setDismissed(query.start)}
@@ -1950,14 +1958,29 @@ function PhotoTile({ draft: f, conversationId, onView, onEdit }: {
 }
 
 /** 输入框的每一段跟着内容长高 */
+/** 每一段上次量高度时的字数和宽度：字变少或宽度变了才要先设 auto 量（会变矮），否则只往高里长，不动滚动位置 */
+const fitted = new WeakMap<HTMLTextAreaElement, { length: number; width: number }>()
+
 function fitHeights(list: (HTMLTextAreaElement | null)[]) {
   for (const el of list) {
     if (!el?.isConnected) continue
-    // 先设 auto 量高度时输入区会瞬间变矮，外面能滚的那一层（字多时出滚动条）会被拉回上面：量完把滚动位置放回去
+    // 先设 auto 量高度时输入区会瞬间变矮，外面能滚的那一层（字多时出滚动条）会被拉回上面：量完把滚动位置放回去。
+    // 手机上一段字时 textarea 自己滚（样式里有 max-height），它自己的滚动位置也要放回去。
+    // 只在字变少时这样量：每打一个字都缩一下再撑开、挪滚动位置，安卓的输入法会把光标画到别的地方
     const box = el.closest<HTMLElement>('.composer-editor')
     const top = box?.scrollTop ?? 0
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
+    const ownTop = el.scrollTop
+    const last = fitted.get(el)
+    const shrunk = !last || el.value.length < last.length || el.clientWidth !== last.width || el.style.height === ''
+    fitted.set(el, { length: el.value.length, width: el.clientWidth })
+    if (shrunk) {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+      if (el.scrollTop !== ownTop) el.scrollTop = ownTop
+    } else if (el.scrollHeight > el.offsetHeight) {
+      el.style.height = `${el.scrollHeight}px`
+    }
+    syncMirror(el)
     if (!box) continue
     if (box.scrollTop !== top) box.scrollTop = top
     // 在最后打字（光标在这一段末尾）：新长出来的一行要露出来，不被下边挡住
@@ -1966,6 +1989,12 @@ function fitHeights(list: (HTMLTextAreaElement | null)[]) {
       if (below > 0) box.scrollTop += below
     }
   }
+}
+
+/** 表情那一层（textarea 前面）跟着 textarea 自己的滚动走 */
+function syncMirror(el: HTMLTextAreaElement) {
+  const mirror = el.previousElementSibling
+  if (mirror instanceof HTMLElement && mirror.scrollTop !== el.scrollTop) mirror.scrollTop = el.scrollTop
 }
 
 /** 输入框里夹在字中间的一张待发图片：直接显示本地预览，点了整屏放大看；鼠标移上去（手机上一直）有编辑、删除；上传中有进度条 */

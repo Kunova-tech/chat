@@ -4162,3 +4162,25 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 
+
+/* 手机上只有一段字（没夹图片）、没展开时：textarea 自己滚，最多 5 行高（和外面那层一样高，外面不再滚）。
+   光标、拖动点由浏览器自己跟着，不靠代码挪外面那层的滚动位置（安卓上那样光标会跑） */
+/* 外面那层不限高、不滚（高度由 textarea 定），免得两层差几 px 外面又滚一点 */
+.app-mobile .composer:not(.is-expanded) .composer-editor:has(> .composer-field:only-child) {
+  max-height: none;
+  overflow: visible;
+}
+
+.app-mobile .composer:not(.is-expanded) .composer-editor > .composer-field:only-child textarea {
+  max-height: calc(7.5em + 14px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.app-mobile .composer:not(.is-expanded) .composer-editor > .composer-field:only-child textarea::-webkit-scrollbar {
+  display: none;
+}
+
+.app-mobile .composer:not(.is-expanded) .composer-editor > .composer-field:only-child .composer-mirror {
+  max-height: calc(7.5em + 14px);
+}
