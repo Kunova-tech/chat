@@ -19,4 +19,7 @@ public interface Presence {
      * 不用再给浏览器推送（同一台电脑上会弹两条，点浏览器那条还会另开一个 Chat 窗口）。
      */
     Set<UUID> onDesktopAmong(Collection<UUID> userIds);
+
+    /** 这些人里自己设了「请勿打扰」的（不管连没连着）：消息通知、来电响铃都静音 */
+    Set<UUID> doNotDisturbAmong(Collection<UUID> userIds);
 }

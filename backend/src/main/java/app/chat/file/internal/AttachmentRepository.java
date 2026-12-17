@@ -152,7 +152,7 @@ class AttachmentRepository {
         return keys;
     }
 
-    // ---- 视频的播放版（VideoPlays）、图片的屏幕版（ImageViews，V65）：都记在 play_* 里 ----
+    // ---- 视频的播放版（VideoPlays）、图片的屏幕版（ImageViews，V66）：都记在 play_* 里 ----
 
     /** 一个附件的播放版（图片是屏幕版）：做好了 key、size 有值；state 见 V57（不用做的是 null） */
     record Play(String key, Long size, String state) {

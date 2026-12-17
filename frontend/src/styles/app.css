@@ -1190,6 +1190,53 @@
   outline-offset: 3px;
 }
 
+/* 头像和右下角的状态按钮（点了选在线、忙碌、请勿打扰……）。按钮比标记大一圈，好点；标记本身照头像角上的样子 */
+.rail-me-box {
+  position: relative;
+  display: grid;
+}
+
+/* 前面加 .rail-me-box：悬浮提示（[data-tip]）的样式会把 position 改成 relative */
+.rail-me-box .rail-presence {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.rail-presence .presence-dot {
+  position: static;
+  border-color: var(--night);
+}
+
+.rail-presence:hover .presence-dot {
+  transform: scale(1.12);
+}
+
+.rail-presence:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 0;
+}
+
+/* 菜单开着时不出悬浮提示，免得压在菜单下面 */
+.rail-presence[aria-expanded='true']::before,
+.rail-presence[aria-expanded='true']::after {
+  display: none;
+}
+
+/* 状态菜单：每项左边是状态标记 */
+.presence-menu {
+  min-width: 220px;
+}
+
 .profile-card {
   display: flex;
   align-items: center;

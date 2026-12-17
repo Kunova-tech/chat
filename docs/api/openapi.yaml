@@ -3611,7 +3611,7 @@ paths:
   /api/presence:
     get:
       tags: [teams]
-      summary: 全公司现在在线的同事 ID（在职账号里有连接的，离开的也算），任何登录的人都能看
+      summary: 全公司现在在线的同事 ID（在职账号里有连接的，离开的也算；自己设了「显示为离线」的不算），任何登录的人都能看
       responses:
         "200":
           description: OK
@@ -3626,7 +3626,8 @@ paths:
       summary: 全公司现在在线的同事各自的状态，任何登录的人都能看
       description: |
         和 /api/presence 是同一批人，但给出状态：有一个连接在用是 online，连接全都报了离开是 away（WebSocket `SEND /app/presence`，见 events.md）。
-        不在线的人不出现。
+        自己设了状态（PUT /api/me/presence）的人，连着时给设的那个：busy、dnd（请勿打扰）、brb（马上回来）、away（显示为离开）；
+        设了「显示为离线」的和不在线的人一样不出现。
       responses:
         "200":
           description: 用户 ID → 状态
@@ -3636,8 +3637,37 @@ paths:
                 type: object
                 additionalProperties:
                   type: string
-                  enum: [online, away]
+                  enum: [online, away, busy, dnd, brb]
               example: { "4f0c2b6e-1d2a-4c3b-9e8f-0a1b2c3d4e5f": "away" }
+  /api/me/presence:
+    get:
+      tags: [teams]
+      summary: 我自己设的状态（像 Teams），没设过是 auto
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyPresence" }
+    put:
+      tags: [teams]
+      summary: 设我自己的状态
+      description: |
+        auto 是「在线」：按有没有在用自动显示在线或离开；busy 忙碌、dnd 请勿打扰、brb 马上回来、away 显示为离开、offline 显示为离线。
+        连着的时候同事看到设的那个（推 presence.changed），一个连接都没有照样是离线；自己所有的连接收到 presence.chosen。
+        dnd 时消息通知（浏览器、桌面、手机）不弹，来电不响铃（窗口照样弹）。offline 时不记「最后在线」时间。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MyPresence" }
+      responses:
+        "200":
+          description: 设好了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyPresence" }
+        "400": { description: 不认识的状态（invalid_status） }
   /api/presence/{userId}/last-seen:
     get:
       tags: [teams]
@@ -4438,6 +4468,13 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    MyPresence:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [auto, busy, dnd, brb, away, offline]
     CalendarSettings:
       type: object
       required: [timeZone, workDays, workStart, workEnd]

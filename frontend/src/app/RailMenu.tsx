@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useMatch, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../api/account'
+import { RailPresence } from '../chat/PresencePicker'
 import { Avatar } from '../ui/Avatar'
 import { LogOutIcon, SidebarToggleIcon } from '../ui/icons'
 import { toggleRail, useRailCollapsed } from './railCollapse'
@@ -14,16 +15,20 @@ export function RailMe() {
   const me = useMe().data
   const current = useMatch('/settings/*') !== null
   if (!me) return null
+  // 头像角上的状态是单独的按钮（点了选状态），盖在头像右下角，不在链接里面
   return (
-    <Link
-      to="/settings/profile"
-      className={`rail-me${current ? ' is-current' : ''}`}
-      data-tip={t('settings.title')}
-      aria-label={t('settings.title')}
-      aria-current={current ? 'page' : undefined}
-    >
-      <Avatar name={me.displayName} seed={me.id} size={36} src={me.avatarUrl} />
-    </Link>
+    <div className="rail-me-box">
+      <Link
+        to="/settings/profile"
+        className={`rail-me${current ? ' is-current' : ''}`}
+        data-tip={t('settings.title')}
+        aria-label={t('settings.title')}
+        aria-current={current ? 'page' : undefined}
+      >
+        <Avatar name={me.displayName} seed={me.id} size={36} src={me.avatarUrl} />
+      </Link>
+      <RailPresence />
+    </div>
   )
 }
 

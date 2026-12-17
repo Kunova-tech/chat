@@ -35,6 +35,7 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 /**
  * 记录每个用户有哪些 WebSocket 连接，每个连接是不是「离开」（页面说没人在用）。
  * 一个人的状态：有一个连接在用就是 online，连接全都离开是 away，一个连接都没有是 offline。
+ * 自己设了状态（PresenceChoices：忙碌、请勿打扰、马上回来、显示为离开、显示为离线）时，连着就显示设的那个；一个连接都没有照样是 offline。
  * 状态变了才推 presence.changed，发给在线的在职同事（不含他自己）；推送晚 PUSH_DELAY 发、同一个人的合并成一条。
  * 离开也算在线（isOnline 照旧）。isOnline、onlineAmong、statusAmong 读的都是现在的状态，不等推送。
  * 变成离线的那一刻记进 last_seen（最后在线时间，资料卡上显示）；服务器关的时候还连着的人也记一下。
@@ -43,7 +44,7 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 class PresenceTracker implements Presence {
 
     enum Status {
-        ONLINE, AWAY, OFFLINE;
+        ONLINE, AWAY, BUSY, DND, BRB, OFFLINE;
 
         String value() {
             return name().toLowerCase();
@@ -81,11 +82,28 @@ class PresenceTracker implements Presence {
     private final UserDirectory users;
     private final EventPusher pusher;
     private final LastSeenRepository lastSeen;
+    private final PresenceChoices choices;
 
-    PresenceTracker(UserDirectory users, EventPusher pusher, LastSeenRepository lastSeen) {
+    PresenceTracker(UserDirectory users, EventPusher pusher, LastSeenRepository lastSeen, PresenceChoices choices) {
         this.users = users;
         this.pusher = pusher;
         this.lastSeen = lastSeen;
+        this.choices = choices;
+    }
+
+    /** 自己设的状态（null 是「有空」）。状态变了照样过 PUSH_DELAY 推给同事 */
+    void choose(UUID userId, PresenceChoices.Choice choice) {
+        choices.set(userId, choice);
+        if (pending.add(userId)) {
+            schedule(userId, false);
+        }
+        // 自己别的设备上的菜单也跟着变
+        pusher.push(Set.of(userId), RealtimeEvent.of("presence.chosen", null, null,
+            Map.of("status", choice == null ? "auto" : choice.value())));
+    }
+
+    PresenceChoices.Choice choiceOf(UUID userId) {
+        return choices.of(userId).orElse(null);
     }
 
     @EventListener
@@ -154,6 +172,16 @@ class PresenceTracker implements Presence {
     }
 
     @Override
+    public Set<UUID> doNotDisturbAmong(Collection<UUID> userIds) {
+        return userIds.stream().filter(id -> choices.of(id).orElse(null) == PresenceChoices.Choice.DND).collect(Collectors.toSet());
+    }
+
+    /** 同事看得到在线的人：设了「显示为离线」的不算（isOnline、onlineAmong 照旧按真的连接算，推送要用） */
+    Set<UUID> visibleOnlineAmong(Collection<UUID> userIds) {
+        return userIds.stream().filter(id -> statusOf(id, sessions.get(id)) != Status.OFFLINE).collect(Collectors.toSet());
+    }
+
+    @Override
     public Set<UUID> onDesktopAmong(Collection<UUID> userIds) {
         return userIds.stream().filter(id -> {
             var connections = sessions.get(id);
@@ -161,11 +189,11 @@ class PresenceTracker implements Presence {
         }).collect(Collectors.toSet());
     }
 
-    /** 这些人里不是 offline 的，各自是 online 还是 away。 */
+    /** 这些人里不是 offline 的，各自是什么状态（online、away、busy、dnd、brb）。 */
     Map<UUID, String> statusAmong(Collection<UUID> userIds) {
         var result = new LinkedHashMap<UUID, String>();
         for (var id : userIds) {
-            var status = statusOf(sessions.get(id));
+            var status = statusOf(id, sessions.get(id));
             if (status != Status.OFFLINE) {
                 result.put(id, status.value());
             }
@@ -183,11 +211,12 @@ class PresenceTracker implements Presence {
         sessions.compute(userId, (id, current) -> {
             var old = current == null ? Map.<String, Conn>of() : current;
             var next = change.apply(old);
-            changed[0] = statusOf(old) != statusOf(next);
+            changed[0] = statusOf(id, old) != statusOf(id, next);
             wentOffline[0] = changed[0] && next.isEmpty();
             return next.isEmpty() ? null : next;
         });
-        if (wentOffline[0]) {
+        // 「显示为离线」的人不留最后在线时间：不然同事从「最后在线 2 分钟前」看出他其实刚才在
+        if (wentOffline[0] && choices.of(userId).orElse(null) != PresenceChoices.Choice.OFFLINE) {
             recordLastSeen(userId);
         }
         if (changed[0] && pending.add(userId)) {
@@ -213,7 +242,7 @@ class PresenceTracker implements Presence {
      */
     private void flush(UUID userId, boolean retry) {
         pending.remove(userId);
-        var current = statusOf(sessions.get(userId));
+        var current = statusOf(userId, sessions.get(userId));
         var last = lastPushed.getOrDefault(userId, Status.OFFLINE);
         if (current == last) {
             return;
@@ -267,9 +296,19 @@ class PresenceTracker implements Presence {
         return Map.copyOf(next);
     }
 
-    private static Status statusOf(Map<String, Conn> connections) {
+    private Status statusOf(UUID userId, Map<String, Conn> connections) {
         if (connections == null || connections.isEmpty()) {
             return Status.OFFLINE;
+        }
+        var choice = choices.of(userId).orElse(null);
+        if (choice != null) {
+            return switch (choice) {
+                case BUSY -> Status.BUSY;
+                case DND -> Status.DND;
+                case BRB -> Status.BRB;
+                case AWAY -> Status.AWAY;
+                case OFFLINE -> Status.OFFLINE;
+            };
         }
         return connections.values().stream().anyMatch(c -> !c.away()) ? Status.ONLINE : Status.AWAY;
     }

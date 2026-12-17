@@ -19,11 +19,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 图片的屏幕版（2026-12-17，V65）：手机拍的原图常常 3–8 MB，在聊天里点开要等很久。这里在后台缩一份最长边 2560 的 JPEG，
+ * 图片的屏幕版（2026-12-17，V66）：手机拍的原图常常 3–8 MB，在聊天里点开要等很久。这里在后台缩一份最长边 2560 的 JPEG，
  * 聊天里点开看这份（/api/files/{id}/play，和视频的播放版共用 play_* 字段），下载、放大细看还是原图。像 Telegram、WhatsApp 那样。
  *
  * <p>一次做一张（解码大图要几十 MB 内存）。比原图小不到两成的不用，直接看原图。有透明通道的、gif、webp 不做。
- * 排队记在数据库里（play_state = 'pending'），重启、部署后接着做；以前发的图由 V65 排进队里慢慢补。日志不记文件名（ADR-0011）。
+ * 排队记在数据库里（play_state = 'pending'），重启、部署后接着做；以前发的图由 V66 排进队里慢慢补。日志不记文件名（ADR-0011）。
  */
 @Component
 class ImageViews {
@@ -32,7 +32,7 @@ class ImageViews {
 
     /** 屏幕版的最长边：手机屏幕（三倍屏）和电脑全屏看都够清楚 */
     static final int LONG_SIDE = 2560;
-    /** 原图小于这个不做（V65 里也是这个数）：本来就不大，省不了多少 */
+    /** 原图小于这个不做（V66 里也是这个数）：本来就不大，省不了多少 */
     static final long MIN_BYTES = 512 * 1024;
     /** 整张解码最多这么多像素（约 48 MB 内存），再大的隔行隔列读 */
     static final long MAX_DECODE_PIXELS = 16_000_000L;
@@ -72,7 +72,7 @@ class ImageViews {
         }
     }
 
-    /** 重启、部署前没做完的和 V65 排进去的老图片，过一会儿接着做；平时有新的会马上叫醒 */
+    /** 重启、部署前没做完的和 V66 排进去的老图片，过一会儿接着做；平时有新的会马上叫醒 */
     @Scheduled(initialDelayString = "PT30S", fixedDelayString = "PT5M")
     void resume() {
         wake();

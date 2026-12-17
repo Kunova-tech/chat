@@ -234,4 +234,37 @@ class PresenceStatusTests extends IntegrationTest {
         assertThat(ben.get("/api/presence/" + java.util.UUID.randomUUID() + "/last-seen").status()).isEqualTo(404);
         assertThat(client().get(path).status()).isEqualTo(401);
     }
+
+    /** 自己设状态（像 Teams）：同事看到设的那个，「显示为离线」看着不在线，回到 auto 又按在用算；乱填的值 400 */
+    @Test
+    void aChosenStatusIsWhatColleaguesSee() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        assertThat(ann.get("/api/me/presence").json().path("status").asString()).isEqualTo("auto");
+        try (var benSocket = StompTestClient.connect(port, ben); var annSocket = StompTestClient.connect(port, ann)) {
+            assertStatus(nextPresence(benSocket, annId), "online");
+
+            var res = ann.put("/api/me/presence", Map.of("status", "dnd"));
+            assertThat(res.status()).isEqualTo(200);
+            assertThat(res.json().path("status").asString()).isEqualTo("dnd");
+            assertStatus(nextPresence(benSocket, annId), "dnd");
+            assertThat(statusOf(ben, annId)).isEqualTo("dnd");
+            // 自己的连接收到 presence.chosen，别的设备上的菜单跟着变
+            assertThat(annSocket.await(e -> "presence.chosen".equals(e.path("type").asString()))
+                .path("data").path("status").asString()).isEqualTo("dnd");
+
+            ann.put("/api/me/presence", Map.of("status", "offline"));
+            assertStatus(nextPresence(benSocket, annId), "offline");
+            assertThat(statusOf(ben, annId)).isNull();
+            assertThat(ben.get("/api/presence").json().toString()).doesNotContain(annId);
+
+            ann.put("/api/me/presence", Map.of("status", "auto"));
+            assertStatus(nextPresence(benSocket, annId), "online");
+            assertThat(ann.get("/api/me/presence").json().path("status").asString()).isEqualTo("auto");
+
+            assertThat(ann.put("/api/me/presence", Map.of("status", "sleeping")).status()).isEqualTo(400);
+        }
+        assertThat(client().get("/api/me/presence").status()).isEqualTo(401);
+    }
 }

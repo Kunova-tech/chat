@@ -61,7 +61,7 @@ class PresenceTrackerTests {
             }
             delivered.add(event);
         };
-        var tracker = new PresenceTracker(directory(), pusher, mock(LastSeenRepository.class));
+        var tracker = new PresenceTracker(directory(), pusher, mock(LastSeenRepository.class), PresenceChoices.inMemory());
         try {
             tracker.connected(connectedEvent(ann, "s1"));
             tracker.connected(connectedEvent(ben, "s2"));
@@ -76,7 +76,7 @@ class PresenceTrackerTests {
 
     @Test
     void aConnectionAfterShutdownDoesNotThrow() {
-        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class));
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class), PresenceChoices.inMemory());
         tracker.shutdown();
         assertThatCode(() -> tracker.connected(connectedEvent(ann, "s1"))).doesNotThrowAnyException();
         assertThat(tracker.isOnline(ann)).isTrue();
@@ -97,7 +97,7 @@ class PresenceTrackerTests {
     /** 桌面版的连接（CONNECT 带 chat-client: desktop）记下来；离开、回来的上报不会把它弄丢，断开就没了 */
     @Test
     void desktopConnectionsAreKnown() {
-        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class));
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class), PresenceChoices.inMemory());
         try {
             tracker.connected(connectedEvent(ann, "web"));
             tracker.connected(desktopConnectedEvent(ben, "app"));
@@ -110,6 +110,55 @@ class PresenceTrackerTests {
                 MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
                 "app", CloseStatus.NORMAL, ben::toString));
             assertThat(tracker.onDesktopAmong(List.of(ben))).isEmpty();
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    /** 自己设的状态：连着时显示设的那个，「显示为离线」的同事看着是离线；一个连接都没有照样离线；回到「有空」又按在用算 */
+    @Test
+    void aChosenStatusShowsWhileConnected() {
+        var lastSeen = mock(LastSeenRepository.class);
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, lastSeen, PresenceChoices.inMemory());
+        try {
+            tracker.choose(ann, PresenceChoices.Choice.BUSY);
+            assertThat(tracker.statusAmong(List.of(ann))).isEmpty();
+
+            tracker.connected(connectedEvent(ann, "s1"));
+            assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "busy");
+
+            tracker.choose(ann, PresenceChoices.Choice.DND);
+            assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "dnd");
+            assertThat(tracker.doNotDisturbAmong(List.of(ann, ben))).containsExactly(ann);
+
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
+            assertThat(tracker.statusAmong(List.of(ann))).isEmpty();
+            assertThat(tracker.visibleOnlineAmong(List.of(ann))).isEmpty();
+            // 推送、通知还是按真的连接算
+            assertThat(tracker.isOnline(ann)).isTrue();
+
+            tracker.choose(ann, null);
+            assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "online");
+            tracker.report(ann::toString, "s1", true, 1L);
+            assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "away");
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    /** 设了状态马上推给同事，自己别的设备也收到 presence.chosen */
+    @Test
+    void choosingAStatusIsPushed() throws Exception {
+        var delivered = new CopyOnWriteArrayList<RealtimeEvent>();
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> delivered.add(event), mock(LastSeenRepository.class),
+            PresenceChoices.inMemory());
+        try {
+            tracker.connected(connectedEvent(ann, "s1"));
+            awaitSize(delivered, 1, 5_000);
+            tracker.choose(ann, PresenceChoices.Choice.BRB);
+            awaitSize(delivered, 3, 5_000);
+            assertThat(delivered).extracting(RealtimeEvent::type).contains("presence.chosen");
+            assertThat(delivered.stream().filter(e -> e.type().equals("presence.changed")).toList()).hasSize(2);
         } finally {
             tracker.shutdown();
         }

@@ -30,6 +30,8 @@ function backend(who: Me = me()) {
     if (url === '/api/teams') return { status: 200, body: [] }
     if (url === '/api/chats') return { status: 200, body: [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/me/presence' && method === 'PUT') return { status: 200, body: JSON.parse(String(init?.body)) }
+    if (url === '/api/me/presence') return { status: 200, body: { status: 'auto' } }
     return { status: 404, body: { code: 'unknown' } }
   }
 }
@@ -167,5 +169,35 @@ describe('rail collapse', () => {
     fireEvent.click(within(rail).getByRole('button', { name: '展开侧栏' }))
     expect(within(rail).getByRole('link', { name: '聊天' })).toBeInTheDocument()
     expect(localStorage.getItem('chat.railCollapsed')).toBe('0')
+  })
+})
+
+describe('rail status', () => {
+  // 像 Teams：头像右下角的状态是单独的按钮，点了选状态；头像本身照旧进设置
+  it('theMarkOnTheAvatarSetsMyStatus', async () => {
+    const { fetchMock, router } = renderAt('/chat', backend())
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    const mark = await within(rail).findByRole('button', { name: '设置状态：在线' })
+    fireEvent.click(mark)
+    const menu = await screen.findByRole('menu', { name: '设置状态' })
+    expect(within(menu).getAllByRole('menuitemradio').map((x) => x.textContent)).toEqual([
+      '在线',
+      '忙碌',
+      '请勿打扰',
+      '马上回来',
+      '显示为离开',
+      '显示为离线',
+    ])
+    expect(within(menu).getByRole('menuitemradio', { name: '在线' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: '请勿打扰' }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/me/presence' && init?.method === 'PUT' && init.body === JSON.stringify({ status: 'dnd' }),
+        ),
+      ).toBe(true),
+    )
+    expect(await within(rail).findByRole('button', { name: '设置状态：请勿打扰' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/chat')
   })
 })
