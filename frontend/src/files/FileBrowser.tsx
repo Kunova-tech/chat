@@ -24,6 +24,7 @@ export function FileBrowser({
   filter: base,
   fixedType,
   heading = 'h2',
+  section = false,
 }: {
   title: string
   filter: Omit<FileFilter, 'type' | 'q'>
@@ -31,6 +32,8 @@ export function FileBrowser({
   fixedType?: FileType
   /** 这张表是页面的主标题（h1）还是首页里的一段（h2） */
   heading?: 'h1' | 'h2'
+  /** 标题和手机顶上一排分区里的某一个一样（全部、收到的……）：手机上只留给读屏，分区已经标着在哪 */
+  section?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const narrow = useMediaQuery(MOBILE)
@@ -97,7 +100,7 @@ export function FileBrowser({
   return (
     <section className="files-browser" aria-label={title}>
       <div className="files-toolbar">
-        <Heading className="files-heading">{title}</Heading>
+        <Heading className={`files-heading${section ? ' is-section' : ''}`}>{title}</Heading>
         {!fixedType && (
           <div className="files-chips" role="group" aria-label={t('files.types.label')}>
             <button type="button" className="files-chip" aria-pressed={type === null} onClick={() => setType(null)}>

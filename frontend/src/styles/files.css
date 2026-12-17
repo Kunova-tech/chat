@@ -2241,6 +2241,8 @@ h1.files-heading {
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
   .files-mobile-nav {
     gap: 20px;
+    /* 当前分区滑进来时两边留出和页面一样的边距，不贴着屏幕边 */
+    scroll-padding-inline: 14px;
     padding-bottom: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -2264,7 +2266,10 @@ h1.files-heading {
     row-gap: 12px;
   }
 
-  .files-page .files-toolbar .files-heading {
+  /*
+   * 只藏和顶上分区一样的标题（is-section）。网盘的路径、某个团队 / 同事 / 聊天的文件，标题是唯一说明在看谁的，要留着
+   */
+  .files-page .files-heading.is-section {
     position: absolute;
     width: 1px;
     height: 1px;

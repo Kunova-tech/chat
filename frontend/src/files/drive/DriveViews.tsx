@@ -723,7 +723,7 @@ export function SharedWithMeView() {
   return (
     <section className="files-browser" aria-labelledby="drive-shared-title">
       <div className="files-toolbar">
-        <h1 id="drive-shared-title" className="files-heading">{t('drive.sharedWithMe')}</h1>
+        <h1 id="drive-shared-title" className="files-heading is-section">{t('drive.sharedWithMe')}</h1>
       </div>
       <p className="files-meta drive-lead">{t('drive.sharedWithMeLead')}</p>
       {shared.isError ? (
@@ -873,7 +873,7 @@ export function TrashView() {
   return (
     <section className="files-browser" aria-labelledby="drive-trash-title">
       <div className="files-toolbar">
-        <h1 id="drive-trash-title" className="files-heading">{t('drive.trash')}</h1>
+        <h1 id="drive-trash-title" className="files-heading is-section">{t('drive.trash')}</h1>
         {list.length > 0 && (
           <Button variant="danger" size="small" className="drive-empty-trash" onClick={() => setConfirm('all')}>
             <TrashIcon />

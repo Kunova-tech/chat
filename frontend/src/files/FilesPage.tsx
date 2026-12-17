@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, useParams, useSearchParams } from 'react-router'
+import { Link, NavLink, useLocation, useParams, useSearchParams } from 'react-router'
 import { useFileOverview, type FileScope } from '../api/fileCenter'
 import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
 import { Avatar } from '../ui/Avatar'
@@ -73,22 +74,22 @@ function FilesContent({ view }: { view: FilesView }) {
         <>
           <RecentOpened count={4} />
           <RecentFiles count={narrow ? 6 : 4} />
-          <FileBrowser title={t('files.all')} filter={{ scope: 'all' }} />
+          <FileBrowser title={t('files.all')} filter={{ scope: 'all' }} section />
         </>
       )
     case 'starred':
       return (
         <>
           <StarredDrive />
-          <FileBrowser key={view} title={t('files.scopes.starred')} filter={{ scope: 'starred' }} heading="h1" />
+          <FileBrowser key={view} title={t('files.scopes.starred')} filter={{ scope: 'starred' }} heading="h1" section />
         </>
       )
     case 'received':
     case 'mine':
-      return <FileBrowser key={view} title={t(`files.scopes.${view}`)} filter={{ scope: view as FileScope }} heading="h1" />
+      return <FileBrowser key={view} title={t(`files.scopes.${view}`)} filter={{ scope: view as FileScope }} heading="h1" section />
     case 'images':
     case 'videos':
-      return <FileBrowser key={view} title={t(`files.${view}`)} filter={{ scope: 'all' }} fixedType={view} heading="h1" />
+      return <FileBrowser key={view} title={t(`files.${view}`)} filter={{ scope: 'all' }} fixedType={view} heading="h1" section />
     case 'person': {
       const name = overview?.senders.find((s) => s.userId === userId)?.displayName ?? t('files.people')
       return <FileBrowser key={userId} title={t('files.fromPerson', { name })} filter={{ scope: 'all', sender: userId }} heading="h1" />
@@ -123,7 +124,7 @@ function PeopleList() {
   const senders = overview.data?.senders ?? []
   return (
     <section className="files-browser" aria-labelledby="files-people-title">
-      <h1 id="files-people-title" className="files-heading">{t('files.people')}</h1>
+      <h1 id="files-people-title" className="files-heading is-section">{t('files.people')}</h1>
       {overview.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : senders.length === 0 ? (
@@ -158,7 +159,7 @@ function ChatList() {
   const chats = overview.data?.conversations ?? []
   return (
     <section className="files-browser" aria-labelledby="files-chats-title">
-      <h1 id="files-chats-title" className="files-heading">{t('files.chats')}</h1>
+      <h1 id="files-chats-title" className="files-heading is-section">{t('files.chats')}</h1>
       {overview.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : chats.length === 0 ? (
@@ -187,6 +188,12 @@ function ChatList() {
 /** 窄屏（手机）顶上一排：全部、收到的、我发的、收藏、图片、视频、同事、聊天 */
 function MobileNav() {
   const { t } = useTranslation()
+  // 一排放不下、能左右滑：当前分区（比如靠右的「回收站」「同事」）滑进来，不藏在右边看不到
+  const row = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    row.current?.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [pathname])
   const links: [string, string][] = [
     ['/files/drive', t('drive.mine')],
     ['/files/shared', t('drive.sharedWithMe')],
@@ -201,7 +208,7 @@ function MobileNav() {
     ['/files/trash', t('drive.trash')],
   ]
   return (
-    <nav className="files-mobile-nav" aria-label={t('files.nav')}>
+    <nav className="files-mobile-nav" aria-label={t('files.nav')} ref={row}>
       {links.map(([to, label]) => (
         <NavLink key={to} to={to} end={to === '/files'} className="files-chip">
           {label}
