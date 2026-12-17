@@ -825,8 +825,6 @@ export const zh = {
     unpin: '取消置顶',
     expandComposer: '展开，整屏写',
     collapseComposer: '收起',
-    longMessage: '写长消息',
-    writtenCount: '已写 {{count}} 字',
     pinShort: '置顶',
     dangerActions: '退出和删除',
     pinMoveFailed: '没保存上，顺序已恢复',

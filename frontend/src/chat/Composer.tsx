@@ -1040,18 +1040,6 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     <>
     {/* 不用 <form>：iPhone 的 Safari 看到表单里的输入框，会在键盘上面多出一条自动填充（密码、银行卡、地址），聊天用不着 */}
     <div className={`composer${expanded ? ' is-expanded' : ''}`}>
-      {expanded && (
-        <div className="composer-expanded-head">
-          <button type="button" className="icon-button composer-collapse" aria-label={t('chat.collapseComposer')} title={t('chat.collapseComposer')}
-            onMouseDown={(e) => e.preventDefault()} onClick={collapse}>
-            <MinimizeIcon />
-          </button>
-          <span className="composer-expanded-title">
-            <span>{t('chat.longMessage')}</span>
-            <span className="composer-expanded-count">{t('chat.writtenCount', { count: text.replaceAll(IMAGE_MARK, '').length })}</span>
-          </span>
-        </div>
-      )}
       {showList && (
         <ul className="mention-list" id={listId} role="listbox" aria-label={t('chat.mentionSomeone')}>
           {suggestions.map((s, i) => (
@@ -1543,6 +1531,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <label htmlFor={`${id}-input`} className="visually-hidden">
           {placeholder}
         </label>
+        {expanded && (
+          // 展开后没有标题栏，字占满整屏；收起在卡片右下角，表情旁边
+          <button type="button" className="composer-collapse" aria-label={t('chat.collapseComposer')} title={t('chat.collapseComposer')}
+            onMouseDown={(e) => e.preventDefault()} onClick={collapse}>
+            <MinimizeIcon />
+          </button>
+        )}
         {mobile && overflowing && !expanded && !recording && !!navigator && (
           <button type="button" className="composer-expand" aria-label={t('chat.expandComposer')} title={t('chat.expandComposer')}
             onMouseDown={(e) => e.preventDefault()} onClick={expand}>

@@ -836,8 +836,6 @@ export const en: Messages = {
     unpin: 'Unpin',
     expandComposer: 'Expand to full screen',
     collapseComposer: 'Collapse',
-    longMessage: 'Long message',
-    writtenCount: '{{count}} characters',
     pinShort: 'Pin',
     dangerActions: 'Leave and delete',
     pinMoveFailed: "Couldn't save; order restored",

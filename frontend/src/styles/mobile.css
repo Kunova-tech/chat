@@ -4057,9 +4057,9 @@ html[data-keyboard] .app-mobile .m-tabs {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--sel);
+  /* 不透明：浅紫叠在实心的卡片色上，胶囊的边不会从按钮后面透出来 */
+  background: linear-gradient(var(--sel), var(--sel)), var(--card-solid);
   color: var(--accent-text);
-  box-shadow: 0 0 0 3px var(--night);
   cursor: pointer;
 }
 
@@ -4080,39 +4080,32 @@ html[data-keyboard] .app-mobile .m-tabs {
   flex-direction: column;
   height: var(--vvh, 100dvh);
   max-width: none;
-  padding: max(6px, env(safe-area-inset-top)) 10px 8px;
+  padding: max(10px, env(safe-area-inset-top)) 10px 8px;
   box-sizing: border-box;
   background: var(--night);
 }
 
-.composer-expanded-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  min-height: 50px;
-  padding: 0 4px 6px;
-}
-
+/* 收起：卡片右下角，表情左边 */
 .app-mobile .composer-collapse {
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--glass-strong);
-  color: var(--mist);
-}
-
-.composer-expanded-title {
+  position: absolute;
+  z-index: 2;
+  right: 84px;
+  bottom: 6px;
   display: grid;
-  font-size: 17px;
-  font-weight: 700;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sel);
+  color: var(--accent-text);
+  cursor: pointer;
 }
 
-.composer-expanded-count {
-  color: var(--slate);
-  font-size: var(--text-xs);
-  font-weight: 500;
+.app-mobile .composer-collapse svg {
+  width: 17px;
+  height: 17px;
 }
 
 .app-mobile .composer.is-expanded .composer-box {
@@ -4129,8 +4122,10 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .composer.is-expanded .composer-box .composer-editor {
   align-self: stretch;
   max-height: none;
-  height: 100%;
   margin: 8px 0;
+  /* 表情挪到右下角，字一直写到右边；下面留出表情那一格 */
+  padding-right: 14px;
+  padding-bottom: 40px;
   font-size: 16px;
   -webkit-mask-image: none;
   mask-image: none;
@@ -4152,3 +4147,21 @@ html[data-keyboard] .app-mobile .m-tabs {
     }
   }
 }
+
+/* 展开后表情放在卡片右下角，不再占右边一整列 */
+.app-mobile .composer.is-expanded .composer-box > :is(.composer-emoji, .composer-sticker) {
+  position: absolute;
+  right: 50px;
+  bottom: 4px;
+}
+
+/* 手机上输入框里不画滚动条（像 Telegram），手指照样能滚 */
+.app-mobile .composer-box .composer-editor {
+  scrollbar-width: none;
+}
+
+.app-mobile .composer-box .composer-editor::-webkit-scrollbar {
+  display: none;
+}
+
+
