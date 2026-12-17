@@ -20,7 +20,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useMediaQuery } from '../chat/useMediaQuery'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from '../ui/icons'
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PlusIcon } from '../ui/icons'
 import { SelectMenu, type SelectOption } from '../ui/SelectMenu'
 import { rectOf, type AnchorRect } from './anchor'
 import { WeekStrip } from './WeekStrip'
@@ -53,6 +53,7 @@ import { WeekGrid } from './WeekGrid'
 import { useSwipe } from './useSwipe'
 import { MonthPills } from './MonthPills'
 import '../styles/calendar.css'
+import { ListEmpty } from '../ui/ListEmpty'
 
 interface NewEvent {
   kind: 'new'
@@ -590,7 +591,7 @@ export function CalendarPage() {
                 />
               ) : view === 'agenda' ? (
                 <div className="cal-agenda-scroll">
-                  {!ranged.isPending && events.length === 0 && <p className="cal-status">{t('calendar.emptyAgenda')}</p>}
+                  {!ranged.isPending && events.length === 0 && <ListEmpty icon={<CalendarIcon />}>{t('calendar.emptyAgenda')}</ListEmpty>}
                   <AgendaList events={events} from={range.from} now={now} onOpen={open} />
                 </div>
               ) : (

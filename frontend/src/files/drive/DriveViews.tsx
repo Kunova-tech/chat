@@ -24,28 +24,7 @@ import { ConvoMenu, type ConvoMenuItem } from '../../chat/ConvoMenu'
 import { MOBILE, useMediaQuery } from '../../chat/useMediaQuery'
 import { Button } from '../../ui/Button'
 import { ErrorNotice } from '../../ui/ErrorNotice'
-import {
-  ArrowUpRightIcon,
-  BellIcon,
-  CommentIcon,
-  HistoryIcon,
-  StarIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  CloseIcon,
-  DownloadIcon,
-  FolderIcon,
-  HashIcon,
-  LockIcon,
-  MinusIcon,
-  MoreIcon,
-  SendIcon,
-  TrashIcon,
-  UndoIcon,
-  UploadIcon,
-  UsersIcon,
-  ZipIcon,
-} from '../../ui/icons'
+import { ArrowUpRightIcon, BellIcon, CheckIcon, ChevronRightIcon, CloseIcon, CommentIcon, DownloadIcon, FolderIcon, HashIcon, HistoryIcon, LockIcon, MinusIcon, MoreIcon, SendIcon, ShareIcon, StarIcon, TrashIcon, UndoIcon, UploadIcon, UsersIcon, ZipIcon } from '../../ui/icons'
 import { Sheet } from '../../ui/Sheet'
 import { fileTime } from '../fileKind'
 import { DriveArt } from '../parts'
@@ -55,6 +34,7 @@ import { permissions, useItemActions, usePreviewer, type Pending } from './itemA
 import { shareSummary } from './shareText'
 import { SameNameDialog } from './SameNameDialog'
 import { enqueueUploads, fromDrop } from './uploads'
+import { ListEmpty } from '../../ui/ListEmpty'
 
 function ItemBadge({ item }: { item: DriveItem }) {
   if (item.folder) {
@@ -362,8 +342,9 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
     if (files.length) enqueueUploads(files, openId, refresh, openId ? null : space, items)
   }
 
+  // 「我的文件」最上一层：手机上分区标签已经写着「我的文件」，标题只留给读屏（is-section）；进了子文件夹照常显示路径
   const crumbs = (
-    <h1 id="drive-title" className="files-heading drive-crumbs">
+    <h1 id="drive-title" className={`files-heading drive-crumbs${!channel && !data?.id ? ' is-section' : ''}`}>
       {channel ? (
         <>
           {!embedded && channel.teamId ? (
@@ -518,7 +499,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
       {folder.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="files-status">{t(channel ? 'drive.emptyChannel' : writable ? 'drive.emptyFolder' : 'drive.emptyShared')}</p>
+        <ListEmpty icon={<FolderIcon />}>{t(channel ? 'drive.emptyChannel' : writable ? 'drive.emptyFolder' : 'drive.emptyShared')}</ListEmpty>
       ) : narrow ? (
         <ul className="files-rows">
           {items.map((item) => (
@@ -731,7 +712,7 @@ export function SharedWithMeView() {
       ) : shared.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : list.length === 0 ? (
-        <p className="files-status">{t('drive.emptySharedWithMe')}</p>
+        <ListEmpty icon={<ShareIcon />}>{t('drive.emptySharedWithMe')}</ListEmpty>
       ) : narrow ? (
         <ul className="files-rows">
           {list.map((s) => (
@@ -892,7 +873,7 @@ export function TrashView() {
       ) : trash.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : list.length === 0 ? (
-        <p className="files-status">{t('drive.emptyTrashText')}</p>
+        <ListEmpty icon={<TrashIcon />}>{t('drive.emptyTrashText')}</ListEmpty>
       ) : narrow ? (
         <ul className="files-rows">
           {list.map((x) => (

@@ -955,3 +955,34 @@
   background: var(--accent);
   color: #fff;
 }
+
+/* 列表空着时（ui/ListEmpty.tsx）：图标加一句话放在中间，和聊天、动态右边空着时（.pane-empty）一个样子，小一号 */
+.list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 24px;
+  color: var(--slate);
+  text-align: center;
+}
+
+.list-empty p {
+  max-width: 26em;
+  margin: 0;
+}
+
+.list-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.list-empty-icon svg {
+  width: 22px;
+  height: 22px;
+}

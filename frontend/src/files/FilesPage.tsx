@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation, useParams, useSearchParams } from 'react-ro
 import { useFileOverview, type FileScope } from '../api/fileCenter'
 import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
 import { Avatar } from '../ui/Avatar'
-import { ChevronRightIcon } from '../ui/icons'
+import { ChevronRightIcon, FileIcon } from '../ui/icons'
 import { FileBrowser } from './FileBrowser'
 import { fileTime } from './fileKind'
 import { WhereLabel } from './parts'
@@ -17,6 +17,7 @@ import { RecentFiles } from './RecentFiles'
 import { ChannelLibraryRoute, RecentOpened, StarredDrive, TeamLibraryView } from './drive/TeamFiles'
 import { useWhere } from './useWhere'
 import '../styles/files.css'
+import { ListEmpty } from '../ui/ListEmpty'
 
 export type FilesView =
   | 'home' | 'received' | 'mine' | 'starred' | 'people' | 'person' | 'chats' | 'chat' | 'images' | 'videos' | 'drive' | 'shared' | 'trash' | 'team' | 'channel'
@@ -128,7 +129,7 @@ function PeopleList() {
       {overview.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : senders.length === 0 ? (
-        <p className="files-status">{t('files.empty.received')}</p>
+        <ListEmpty icon={<FileIcon />}>{t('files.empty.received')}</ListEmpty>
       ) : (
         <ul className="files-groups">
           {senders.map((s) => (
@@ -163,7 +164,7 @@ function ChatList() {
       {overview.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : chats.length === 0 ? (
-        <p className="files-status">{t('files.empty.all')}</p>
+        <ListEmpty icon={<FileIcon />}>{t('files.empty.all')}</ListEmpty>
       ) : (
         <ul className="files-groups">
           {chats.map((c) => (

@@ -5,12 +5,13 @@ import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ChatIcon, DownloadIcon, FilterIcon, StarIcon } from '../ui/icons'
+import { ChatIcon, DownloadIcon, FileIcon, FilterIcon, SearchIcon, StarIcon } from '../ui/icons'
 import { fileTime } from './fileKind'
 import { useFileOpener, useJumpToMessage } from './opening'
 import { SaveToDrive } from './drive/SaveToDrive'
 import { FileArt, WhereLabel } from './parts'
 import { useWhere } from './useWhere'
+import { ListEmpty } from '../ui/ListEmpty'
 
 /**
  * 一张文件表（「文件」页的「全部文件」、收到的、我发的、收藏、某个人的、某个聊天的）：
@@ -135,7 +136,7 @@ export function FileBrowser({
       ) : list.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : files.length === 0 ? (
-        <p className="files-status">{empty}</p>
+        <ListEmpty icon={q || type ? <SearchIcon /> : <FileIcon />}>{empty}</ListEmpty>
       ) : album ? (
         <ul className="files-album">
           {files.map((f) => (

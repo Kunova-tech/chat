@@ -1948,42 +1948,72 @@ html[data-keyboard] .app-mobile .m-tabs {
   border-radius: 22px;
 }
 
-/* 会话页标题栏右边的按钮（像 WhatsApp）：收进一个半透明的胶囊里，返回键是同样的圆按钮 */
-.app-mobile .convo-head .convo-back {
+/* 手机上所有返回键（像 WhatsApp）：半透明的圆按钮，和会话页右边的按钮胶囊一样的底和边。
+   顶部栏、会话页、频道资料、群信息、设置里的子页面都是这一种 */
+.app-mobile .icon-button[data-app-back] {
+  display: grid;
+  place-items: center;
+  flex: none;
   width: 38px;
   height: 38px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--glass-strong);
   color: var(--mist);
 }
 
-.app-mobile .convo-head .convo-actions {
-  align-items: center;
-  gap: 0;
-  height: 38px;
-  padding: 0 3px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--glass-strong);
+.app-mobile .icon-button[data-app-back] svg {
+  width: 20px;
+  height: 20px;
 }
 
-.app-mobile .convo-head .convo-actions:empty {
-  display: none;
+/* 会话页标题栏（像 WhatsApp）：右边的按钮各是一个圆按钮（和返回键一样），中间空开 10px，手指不会点到旁边那个；
+   话题的个数是按钮右上角的小角标。标题栏本身不画底线，和下面的消息连在一起 */
+.app-mobile .convo-head {
+  gap: 10px;
+  border-bottom-color: transparent;
+}
+
+.app-mobile .convo-head .convo-title {
+  font-size: 17px;
+}
+
+.app-mobile .convo-head .convo-actions {
+  align-items: center;
+  gap: 10px;
 }
 
 .app-mobile .convo-head .convo-actions .icon-button,
 .app-mobile .convo-head .convo-actions .convo-people {
-  width: auto;
-  min-width: 34px;
-  height: 32px;
-  padding: 0 7px;
-  border-radius: 999px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-width: 0;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--glass-strong);
   color: var(--mist);
 }
 
-.app-mobile .convo-head .convo-actions .convo-people {
-  gap: 3px;
+.app-mobile .convo-head .convo-actions .convo-people .convo-people-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--card-solid);
+  border-radius: 999px;
+  background: var(--violet);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
 }
 
 .sheet {
