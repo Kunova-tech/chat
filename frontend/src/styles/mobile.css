@@ -1694,7 +1694,9 @@ html[data-keyboard] .app-mobile .m-tabs {
   input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
   textarea,
   select,
-  [contenteditable='true'] {
+  [contenteditable='true'],
+  /* 输入框里画表情的那一层（字透明的 textarea 下面）：字号必须和 textarea 一样，不然光标和看到的字对不上，字越长差得越远 */
+  .composer-mirror {
     font-size: 16px !important;
   }
 }
