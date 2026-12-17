@@ -2,6 +2,7 @@ package app.chat.notification.internal;
 
 import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
+import app.chat.conversation.UnreadTotals;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import app.chat.realtime.EventPusher;
@@ -54,11 +55,13 @@ class PushNotifier {
     private final QuietLookup quiet;
     private final WebPushTargets webTargets;
     private final RecentNotices recent;
+    private final UnreadTotals unread;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
-                 EventPusher pusher, QuietLookup quiet, RecentNotices recent, WebPushTargets webTargets) {
+                 EventPusher pusher, QuietLookup quiet, RecentNotices recent, WebPushTargets webTargets, UnreadTotals unread) {
+        this.unread = unread;
         this.webTargets = webTargets;
         this.quiet = quiet;
         this.recent = recent;
@@ -156,9 +159,14 @@ class PushNotifier {
             var desktop = recent.record(userId, event.conversationId(), payload);
             pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, desktop));
         }
+        // 浏览器推送多带一项 badge：这个人现在一共多少未读，iPhone 主屏幕图标上的数字（页面没开着也能更新）
+        var badges = webSubscriptions.isEmpty() ? Map.<UUID, Long>of()
+            : unread.totals(webSubscriptions.stream().map(NotificationRepository.Subscription::userId).distinct().toList());
         for (var subscription : webSubscriptions) {
             var userId = subscription.userId();
-            var bytes = JSON.writeValueAsString(payloads.get(userId)).getBytes(StandardCharsets.UTF_8);
+            var web = new LinkedHashMap<String, Object>(payloads.get(userId));
+            web.put("badge", badges.getOrDefault(userId, 0L));
+            var bytes = JSON.writeValueAsString(web).getBytes(StandardCharsets.UTF_8);
             var push = new PushGateway.Push(bytes, topic(event.conversationId()),
                 mentioned(event, userId) || "dm".equals(event.conversationType()));
             send(subscription, push);

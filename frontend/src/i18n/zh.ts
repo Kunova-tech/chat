@@ -1447,6 +1447,20 @@ export const zh = {
     denied: '浏览器拦下了通知。点地址栏左边的图标，把「通知」改成允许，再回来打开。',
     iosHomeScreen: 'iPhone 上要先把 Chat 放到主屏幕才能收通知：在 Safari 里点「分享」→「添加到主屏幕」，从主屏幕的图标打开后再回到这里打开通知（要 iOS 16.4 以上）。',
     iosDenied: '通知被关掉了：打开 iPhone 的「设置 → 通知 → Chat」，允许通知，再回来打开。',
+    // 顶部的一行提示（notifications/IosPushBanner.tsx）
+    iosBanner: {
+      install: '把 Chat 加到主屏幕，就能收到新消息通知',
+      how: '怎么加',
+      enable: '打开通知，有新消息时提醒你',
+      enableNow: '打开',
+      denied: '通知被关掉了：在 iPhone 的「设置 → 通知 → Chat」里允许。',
+      later: '先不用',
+      guideTitle: '加到主屏幕',
+      guideLead: 'iPhone 只给主屏幕上的网页发通知（要 iOS 16.4 以上）。加一次就行：',
+      step1: '点浏览器的「分享」按钮（Safari 在屏幕下方）',
+      step2: '往下滑，点「添加到主屏幕」，再点「添加」',
+      step3: '回到主屏幕点 Chat 图标打开，登录一次，再点顶部的「打开」',
+    },
     app: {
       denied: '你没有允许 Chat 发通知。点下面的按钮再问一次；没有弹出询问的话，到手机的「设置 → 应用 → Chat → 通知」里打开。',
       'no-services': '这台手机没有谷歌服务，也没有华为服务，收不到推送。App 开着时消息照常收到。',

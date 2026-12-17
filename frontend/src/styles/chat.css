@@ -1149,6 +1149,44 @@
   border-bottom: 1px solid var(--line-strong);
 }
 
+/* iPhone：加到主屏幕、打开通知的提示（notifications/IosPushBanner.tsx）。手机上字多，左对齐、能换行，× 靠右 */
+.ios-push-banner {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 6px 8px 6px 16px;
+}
+
+.ios-push-banner > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.ios-push-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.ios-push-banner .btn {
+  flex: none;
+}
+
+.ios-push-steps {
+  margin: 12px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 10px;
+  color: var(--mist);
+}
+
+.ios-push-steps svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  vertical-align: -3px;
+  color: var(--violet);
+}
+
 .connection-banner[hidden] {
   display: none;
 }

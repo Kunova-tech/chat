@@ -14,6 +14,11 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(
     (async () => {
+      // 主屏幕图标上的未读数（iPhone 16.4 起从主屏幕打开的网页、装成应用的 Chrome / Edge）：消息推送带着服务器算好的总数
+      if (typeof data.badge === 'number' && self.navigator.setAppBadge) {
+        const badge = data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()
+        await badge.catch(() => undefined)
+      }
       // 页面开着并且正在看的时候不弹：未读数和提醒在页面里已经有了（测试通知照样弹）
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const watching = windows.some((w) => w.focused && w.visibilityState === 'visible')
