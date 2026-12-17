@@ -106,7 +106,7 @@ describe('group chat header', () => {
     expect(await screen.findByRole('dialog', { name: '添加成员' })).toBeInTheDocument()
   })
 
-  it('phone: ⋯ opens the group info page with members; adding people is in its menu', async () => {
+  it('phone: ⋯ then 群资料 opens the group info page with members; adding people is in its menu', async () => {
     stubViewport(true)
     renderAt('/chat/c/g1', backend(group()))
 
@@ -114,6 +114,7 @@ describe('group chat header', () => {
     const more = await screen.findByRole('button', { name: '更多操作' })
     expect(screen.queryByRole('button', { name: '成员（3）' })).not.toBeInTheDocument()
     fireEvent.click(more)
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '更多操作' })).getByRole('button', { name: '群资料' }))
     await screen.findByRole('heading', { name: '群资料' })
     expect(screen.getByRole('button', { name: /成员.*3/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /通知/ })).toBeInTheDocument()
@@ -123,11 +124,12 @@ describe('group chat header', () => {
     expect(await screen.findByRole('dialog', { name: '添加成员' })).toBeInTheDocument()
   })
 
-  it('phone: ⋯ in a direct chat opens its info page with the person, notifications and the four tabs', async () => {
+  it('phone: ⋯ then 聊天资料 in a direct chat opens its info page with the person, notifications and the four tabs', async () => {
     stubViewport(true)
     renderAt('/chat/c/g1', backend(group({ type: 'dm', name: null, memberIds: ['u1', 'u2'] })))
 
     fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '更多操作' })).getByRole('button', { name: '聊天资料' }))
     await screen.findByRole('heading', { name: '聊天资料' })
     expect(screen.getByRole('button', { name: /个人资料/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /通知/ })).toBeInTheDocument()

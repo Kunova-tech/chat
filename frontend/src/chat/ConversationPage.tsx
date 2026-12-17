@@ -35,6 +35,7 @@ import {
   CheckIcon,
   DoorIcon,
   FileIcon,
+  InfoIcon,
   MoreIcon,
   PanelIcon,
   PaperclipIcon,
@@ -548,8 +549,13 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       if (o.value !== notifyValue) changeNotify(o.value)
     },
   }))
+  // 手机：⋯ 直接打开这份菜单（和电脑一样，不先跳到资料页），资料页放在第一项
+  const profileKind = c.type === 'channel' ? (c.parentId ? 'topic' : 'channel') : c.type
   const otherItems: ConvoMenuItem[] = [
-    ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: true, onSelect: onFiles }] : []),
+    ...(mobile && onProfile && !inProfile
+      ? [{ key: 'profile', label: t(`chat.profile.${profileKind}`), icon: <InfoIcon />, separated: true, onSelect: onProfile }]
+      : []),
+    ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: !onProfile || inProfile, onSelect: onFiles }] : []),
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
     ...workgroupItem,
     // 话题也能置顶：置顶了就出现在团队栏最上面的「置顶」里（没置顶的话题还是挂在频道下面）
@@ -677,7 +683,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         onPointerDown={(e) => {
           if (menuAt) e.stopPropagation()
         }}
-        onClick={mobile ? (onProfile ?? (() => setSheet(true))) : openMenu}
+        onClick={mobile ? () => setSheet(true) : openMenu}
       >
         <MoreIcon />
       </button>

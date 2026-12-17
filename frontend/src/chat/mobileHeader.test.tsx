@@ -123,10 +123,11 @@ describe('conversation header on the phone', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  /** 手机上点头部的 ⋯：打开整页的频道资料（像 Telegram） */
+  /** 手机上点头部的 ⋯：从底部升起菜单（和电脑一样），第一项「频道资料」打开整页的资料（像 Telegram） */
   async function openProfile() {
     const more = await screen.findByRole('button', { name: '更多操作' })
     fireEvent.click(more)
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '更多操作' })).getByRole('button', { name: '频道资料' }))
     await screen.findByRole('heading', { name: '频道资料' })
   }
   /** 资料页右上角的 ⋯：离开、删除这些不常用的 */
@@ -136,7 +137,7 @@ describe('conversation header on the phone', () => {
     return screen.findByRole('dialog', { name: '更多操作' })
   }
 
-  it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the channel info page', async () => {
+  it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the menu with the channel info page first', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel()))
 
@@ -161,6 +162,18 @@ describe('conversation header on the phone', () => {
     // 返回回到聊天
     fireEvent.click(screen.getByRole('link', { name: '返回' }))
     expect(await screen.findByPlaceholderText('发消息到 #运维')).toBeInTheDocument()
+  })
+
+  it('phoneHeader: one tap on ⋯ shows the same actions as the desktop menu, no detour through the info page', async () => {
+    stubViewport(true)
+    renderAt('/t/t1/c/c1', backend(channel()))
+
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
+    // 还在聊天里（没跳到资料页），菜单里直接就是通知、置顶、频道成员 / 管理、退出
+    expect(screen.queryByRole('heading', { name: '频道资料' })).not.toBeInTheDocument()
+    for (const name of ['频道资料', '所有消息', '置顶这个会话', '退出']) expect(within(sheet).getByRole('button', { name })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: /^(管理频道|频道成员)$/ })).toBeInTheDocument()
   })
 
   it('phoneHeader: the info page menu has pin and leave; notifications and members are on the page itself', async () => {
