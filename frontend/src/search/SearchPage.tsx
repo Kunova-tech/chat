@@ -8,6 +8,7 @@ import type { SearchHit, SearchPage as Page } from '../api/types'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { SearchIcon } from '../ui/icons'
+import { ListEmpty } from '../ui/ListEmpty'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { SearchSlot } from '../app/mobile/searchSlot'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -94,14 +95,16 @@ export function SearchPage() {
       {/* 和别的页面一样不放大标题：顶上的搜索框就说明了这是哪儿（标题留给读屏） */}
       <h1 className="visually-hidden">{t('search.title')}</h1>
       {/* 桌面版顶部的标题栏里已经有搜索框，这里不再放第二个 */}
-      {hasDesktopTitleBar ? (
-        !q && <p className="search-status">{t('titlebar.searchHint')}</p>
-      ) : mobile ? (
+      {hasDesktopTitleBar ? null : mobile ? (
         slot && createPortal(form, slot)
       ) : (
         form
       )}
 
+      {/* 还没输入时和别的空页面一样：图标加一句说明（手机上以前是一片空白） */}
+      {!q && (
+        <ListEmpty icon={<SearchIcon />}>{hasDesktopTitleBar ? t('titlebar.searchHint') : t('search.idle')}</ListEmpty>
+      )}
       {q && <PeopleResults q={q} />}
       {q && <DriveResults q={q} />}
       {q && <h2 className="search-group-title">{t('search.messages')}</h2>}

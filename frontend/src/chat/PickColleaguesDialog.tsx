@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { statusOf, usePresence } from '../api/conversations'
 import { useColleagues } from '../api/users'
 import type { Person } from '../api/types'
 import { Avatar } from '../ui/Avatar'
@@ -9,6 +10,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { CheckIcon } from '../ui/icons'
 import { departmentLabel } from '../profile/details'
 import { PeopleChipField } from './PeopleChipField'
+import { presenceDotClass } from './presence'
 
 interface Props {
   open: boolean
@@ -52,6 +54,7 @@ export function PickColleaguesDialog(props: Props) {
     props
   const { t, i18n } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
+  const presence = usePresence().data
   const [query, setQuery] = useState('')
   // 选中的人记下整条资料：换了搜索词他不在列表里了，框里还能显示他
   const [picked, setPicked] = useState<Person[]>(() => initial ?? [])
@@ -155,7 +158,11 @@ export function PickColleaguesDialog(props: Props) {
                 aria-pressed={selected}
                 onClick={() => pick(p)}
               >
-                <Avatar name={p.displayName} seed={p.id} size={34} src={p.avatarUrl} />
+                {/* 头像角上的状态，和聊天列表、群成员名单一样（在线、忙碌、请勿打扰……） */}
+                <span className="convo-avatar">
+                  <Avatar name={p.displayName} seed={p.id} size={34} src={p.avatarUrl} />
+                  <span className={presenceDotClass(statusOf(presence, p.id))} aria-hidden="true" />
+                </span>
                 {/* 两行：名字和部门小标签，下面是邮箱（分清同名的人） */}
                 <span className="pick-lines" title={`${p.displayName} ${p.email}`}>
                   <span className="pick-line name-clip">
