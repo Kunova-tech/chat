@@ -62,7 +62,7 @@ const hit = {
 }
 
 // 桌面版的桥在模块加载时读取（bridge.ts），所以先放好（或拿掉）桥，再重新加载路由
-async function renderApp(path: string, desktop = false) {
+async function renderApp(path: string, desktop = false, phone = false) {
   if (desktop) {
     vi.stubGlobal('chatDesktop', {
       setUnreadCount: vi.fn(),
@@ -75,7 +75,7 @@ async function renderApp(path: string, desktop = false) {
     })
   }
   // jsdom 没有 matchMedia，团队首页要用（手机 / 电脑布局）
-  stubViewport(false)
+  stubViewport(phone)
   vi.resetModules()
   const i18n = (await import('../i18n')).default
   await i18n.changeLanguage('zh')
@@ -178,8 +178,19 @@ describe('long names', () => {
     expectClipped(await findName('.titlebar-option-text'))
   })
 
-  it('members page wraps', async () => {
+  it('members page on desktop: the list shortens, the person card shows the whole name', async () => {
     await renderApp('/t/123/members')
+    // 名单里一行放不下就省略（鼠标停上去看全名），选上以后右边资料卡里换行显示全名
+    const item = await findName('.members-split .admin-name-text')
+    expect(item).toHaveClass('name-clip')
+    fireEvent.click(item.closest('button')!)
+    const card = await findName('.person-details .person-card-name')
+    expect(card).toHaveClass('name-wrap')
+  })
+
+  it('members page wraps', async () => {
+    // 手机上还是成员表格
+    await renderApp('/t/123/members', false, true)
     const name = await findName('table.rows .name-wrap')
     expect(name).not.toHaveClass('name-clip')
     // 表格里写着名字的地方都不省略

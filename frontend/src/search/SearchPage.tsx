@@ -91,8 +91,8 @@ export function SearchPage() {
   )
   return (
     <div className="page search-page">
-      <h1 className="page-title">{t('search.title')}</h1>
-      {!mobile && <p className="page-lead">{t('search.lead')}</p>}
+      {/* 和别的页面一样不放大标题：顶上的搜索框就说明了这是哪儿（标题留给读屏） */}
+      <h1 className="visually-hidden">{t('search.title')}</h1>
       {/* 桌面版顶部的标题栏里已经有搜索框，这里不再放第二个 */}
       {hasDesktopTitleBar ? (
         !q && <p className="search-status">{t('titlebar.searchHint')}</p>

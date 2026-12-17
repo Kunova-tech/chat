@@ -282,6 +282,7 @@ export const zh = {
     sidebarMeta: '{{role}}，{{count}} 位成员',
     members: {
       title: '成员',
+      listLabel: '{{team}} 的成员',
       name: '名字',
       role: '角色',
       joined: '加入时间',
@@ -1348,7 +1349,6 @@ export const zh = {
     title: '搜索',
     label: '搜索同事、消息和文件名',
     placeholder: '搜索同事、消息和文件名',
-    lead: '按名字或邮箱找公司里的同事，点一下就能私聊；也搜你所在的频道、私聊和小群里的消息，以及附件的文件名。',
     people: '同事',
     files: '文件',
     openChat: '和 {{name}} 私聊',

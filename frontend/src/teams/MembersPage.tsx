@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Navigate } from 'react-router'
 import { useMe } from '../api/account'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useAddMembers, useChangeRole, useMembers, useRemoveMember } from '../api/teams'
 import type { Member, Role } from '../api/types'
 import { ConvoMenu } from '../chat/ConvoMenu'
+import { PersonDetails } from '../chat/PersonCard'
 import { TeamPeoplePicker } from '../chat/dialogs'
 import { formatDate } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
@@ -18,16 +21,88 @@ const ROLES: Role[] = ['admin', 'member']
 /** 角色前面的小圆点：负责人紫色，成员绿色 */
 const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--ok)' }
 
-/** 团队页的「成员」：大家都能看；公司管理员在这里也能移人、设负责人 */
+/**
+ * 团队页的「成员」：大家都能看；公司管理员在这里也能移人、设负责人。
+ * 电脑上和别的页一样不放大标题：左边成员名单（搜索，负责人带小标签），右边是选中那个人的资料卡（发消息、通话都在上面）；
+ * 管理员在电脑上直接去管理后台的「团队」页（选中这个团队），成员也在那里管。手机上还是原来的一张成员卡片
+ */
 export function MembersPage() {
   const { t } = useTranslation()
   const team = useCurrentTeam()!
   const me = useMe().data!
+  const mobile = useMobileShell()
+  if (!mobile && me.role === 'superadmin') return <Navigate to={`/admin?tab=teams&team=${encodeURIComponent(team.id)}`} replace />
+  if (!mobile) return <MembersSplit teamId={team.id} teamName={team.name} />
   return (
     <div className="page manage-page">
       <h1 className="page-title">{t('teams.members.title')}</h1>
       <p className="page-lead">{t('teams.memberCount', { count: team.memberCount })}</p>
       <TeamMembers teamId={team.id} teamName={team.name} manage={me.role === 'superadmin'} />
+    </div>
+  )
+}
+
+/** 电脑上的成员页：名单加资料卡 */
+function MembersSplit({ teamId, teamName }: { teamId: string; teamName: string }) {
+  const { t } = useTranslation()
+  const me = useMe().data!
+  const members = useMembers(teamId)
+  const [query, setQuery] = useState('')
+  const [pickedId, setPickedId] = useState<string | null>(null)
+  const list = members.data ?? []
+  const q = query.trim().toLowerCase()
+  const shown = q
+    ? list.filter((m) => m.displayName.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q))
+    : list
+  // 没选过时先选第一个
+  const picked = shown.find((m) => m.userId === pickedId) ?? shown[0] ?? null
+  return (
+    <div className="employee-split members-split">
+      <h1 className="visually-hidden">{t('teams.members.title')}</h1>
+      <section className="employee-list-pane" aria-label={t('teams.members.listLabel', { team: teamName })}>
+        <div className="employee-list-tools">
+          <span className="employee-search-box">
+            <SearchIcon width={16} height={16} aria-hidden="true" />
+            <input
+              type="search"
+              className="input employee-search"
+              value={query}
+              placeholder={t('teams.members.search')}
+              aria-label={t('teams.members.search')}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </span>
+        </div>
+        <p className="members-split-count">{t('teams.memberCount', { count: list.length })}</p>
+        <ErrorNotice error={members.error} />
+        {members.isSuccess && list.length === 0 && <p className="empty">{t('teams.members.empty')}</p>}
+        {list.length > 0 && shown.length === 0 && <p className="empty">{t('teams.members.noMatch', { query: query.trim() })}</p>}
+        <ul className="employee-list">
+          {shown.map((m) => (
+            <li key={m.userId}>
+              <button
+                type="button"
+                className="employee-item"
+                aria-current={picked?.userId === m.userId ? 'true' : undefined}
+                onClick={() => setPickedId(m.userId)}
+              >
+                <Avatar name={m.displayName} seed={m.userId} size={36} src={m.avatarUrl} />
+                <span className="employee-item-text">
+                  <span className="employee-item-name">
+                    <span className="admin-name-text name-clip" title={m.displayName}>
+                      {m.displayName}
+                    </span>
+                    {m.userId === me.id && <span className="muted">{t('common.you')}</span>}
+                  </span>
+                  {m.email && <span className="employee-item-sub name-clip">{m.email}</span>}
+                </span>
+                {m.role === 'admin' && <span className="employee-tag is-admin">{t('teams.role.admin')}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <div className="employee-detail-pane">{picked && <PersonDetails key={picked.userId} userId={picked.userId} />}</div>
     </div>
   )
 }

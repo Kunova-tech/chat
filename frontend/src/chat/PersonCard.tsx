@@ -58,6 +58,19 @@ export function PersonCard({ userId, open, onClose }: { userId: string; open: bo
   )
 }
 
+/**
+ * 资料卡的内容直接放在页面里（电脑上团队「成员」页右边）：和弹出来的资料卡一模一样，「建群聊」照样打开选人弹窗
+ */
+export function PersonDetails({ userId }: { userId: string }) {
+  const [groupWith, setGroupWith] = useState<Person | null>(null)
+  return (
+    <div className="person-details">
+      <CardBody userId={userId} onClose={() => {}} onNewGroup={setGroupWith} />
+      {groupWith && <NewChatDialog open withPerson={groupWith} onClose={() => setGroupWith(null)} />}
+    </div>
+  )
+}
+
 /** 现在的时间，running 时每分钟更新一次 */
 function useMinuteClock(running: boolean) {
   const [now, setNow] = useState(() => new Date())

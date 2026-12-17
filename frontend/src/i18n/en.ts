@@ -285,6 +285,7 @@ export const en: Messages = {
     sidebarMeta: '{{role}}, {{count}} members',
     members: {
       title: 'Members',
+      listLabel: 'Members of {{team}}',
       name: 'Name',
       role: 'Role',
       joined: 'Joined',
@@ -1356,7 +1357,6 @@ export const en: Messages = {
     title: 'Search',
     label: 'Search people, messages and file names',
     placeholder: 'Search people, messages and file names',
-    lead: 'Find anyone in the company by name or email and start a chat with one click. Also searches messages in your channels, direct messages and groups, plus attachment file names.',
     people: 'People',
     files: 'Files',
     openChat: 'Chat with {{name}}',

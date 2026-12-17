@@ -163,7 +163,8 @@ describe('desktop teams app', () => {
     expect(within(menu).queryByRole('menuitem', { name: '成员' })).not.toBeInTheDocument()
     expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName('管理团队')
     fireEvent.click(within(menu).getByRole('menuitem', { name: '管理团队' }))
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/t/t1/manage'))
+    // 电脑上「管理团队」就是管理后台的「团队」页，选中这个团队
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=teams&team=t1'))
   })
 
   it('adminAddsMembersStraightFromTheTeamMenu', async () => {

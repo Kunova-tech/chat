@@ -164,9 +164,10 @@ function PlatformTable() {
   return (
     <div className="page admin-page platform-page">
       <div className="platform-head">
+        {/* 手机上只有这张表：说明去掉了，隐私小字放在「开新公司」左边 */}
         <div>
           <h1 className="page-title">{t('platform.title')}</h1>
-          <p className="page-lead">{t('platform.lead')}</p>
+          <p className="field-hint platform-privacy">{t('platform.privacy')}</p>
         </div>
         <Button
           onClick={() => {
@@ -177,7 +178,6 @@ function PlatformTable() {
           {t('platform.create.open')}
         </Button>
       </div>
-      <p className="field-hint platform-privacy">{t('platform.privacy')}</p>
 
       <div role="status">{notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}</div>
       <ErrorNotice error={companies.error} />

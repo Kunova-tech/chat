@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { DeleteTeamDialog } from '../admin/DeleteTeamDialog'
 import { useAdminTeams, useRenameTeam, useTeams, type AdminTeam } from '../api/teams'
 import { FullPageLoading } from '../app/FullPageLoading'
@@ -17,7 +17,8 @@ import { TeamDriveQuotaSection } from '../admin/DriveQuotaSection'
 /**
  * 管理团队（/t/:teamId/manage，只有管理员，路由上由 RequireSuperadmin 挡住）：
  * 顶部是团队名（铅笔点了原地改名），下面两张卡片：成员（设负责人、移出团队；加人在频道里）、删除团队。
- * 管理员不一定是这个团队的成员，所以这一页不走 TeamGate，团队从管理员的团队列表里按 id 找
+ * 管理员不一定是这个团队的成员，所以这一页不走 TeamGate，团队从管理员的团队列表里按 id 找。
+ * 电脑上管理后台的「团队」页就是名单加这些内容，所以电脑上直接跳过去（选中这个团队），只在手机上用这一页
  */
 export function ManageTeamPage() {
   const { t } = useTranslation()
@@ -29,7 +30,9 @@ export function ManageTeamPage() {
   const [removing, setRemoving] = useState<AdminTeam | null>(null)
   const team = found ?? removing ?? undefined
   const navigate = useNavigate()
+  const mobile = useMobileShell()
 
+  if (!mobile) return <Navigate to={`/admin?tab=teams&team=${encodeURIComponent(teamId)}`} replace />
   if (admin.isPending) return <FullPageLoading />
   if (!team) {
     return (

@@ -3581,3 +3581,17 @@ html[data-keyboard] .app-mobile .m-tabs {
   padding-top: max(10px, env(safe-area-inset-top));
   padding-bottom: 8px;
 }
+
+/* 管理后台：有人没设密码时分页下面一条黄色提醒（和电脑左栏下面那条一样），取代原来的说明和三张数字卡片 */
+.app-mobile .admin-page .admin-nav-waiting {
+  margin: 0 0 12px;
+}
+
+/* 「公司」页：说明去掉了，隐私小字在左、「开新公司」在右，一行 */
+.app-mobile .platform-head {
+  margin-bottom: 14px;
+}
+
+.app-mobile .platform-head .platform-privacy {
+  margin: 0;
+}

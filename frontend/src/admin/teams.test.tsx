@@ -160,17 +160,27 @@ describe('admin all-teams list', () => {
 })
 
 describe('manage team page', () => {
+  // 这一页只在手机上用；电脑上跳到管理后台的「团队」页（最后一个测试）
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    stubViewport(true)
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('on desktop goes to the admin teams tab with that team picked', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/t/t1/manage', backend())
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=teams&team=t1'))
+    expect(await screen.findByRole('region', { name: 'IT' })).toBeInTheDocument()
+  })
 
   it('opens for a team the admin is not a member of', async () => {
     renderAt('/t/t1/manage', backend())
 
     expect(await screen.findByRole('heading', { name: 'IT', level: 1 })).toBeInTheDocument()
-    expect(document.querySelector('.manage-meta')).toHaveTextContent('管理团队 · 2 位成员 · 1 位负责人')
+    // 手机上页头写的是人数（「管理团队」这几个字在返回那一行里）
+    expect(document.querySelector('.manage-meta')).toHaveTextContent('2 位成员 · 1 位负责人')
     expect(await screen.findByText('李娜')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '回到管理后台' })).toHaveAttribute('href', '/admin?tab=teams')
     // 顶部团队名带铅笔，下面是成员和删除团队，没有分页、没有单独的团队名卡片。成员卡片上有「添加成员」
@@ -193,7 +203,7 @@ describe('manage team page', () => {
     expect(screen.getByLabelText('选团队图标的图片')).toHaveAttribute('type', 'file')
   })
 
-  it('with a logo the tile and the sidebar show it, and the menu removes it', async () => {
+  it('with a logo the tile shows it, and the menu removes it', async () => {
     const icon = '/api/teams/t1/icon/18f2a'
     const base = backend(me(), [{ ...itMine, iconUrl: icon }])
     const { fetchMock } = renderAt('/t/t1/manage', (url, init) => {
@@ -205,7 +215,6 @@ describe('manage team page', () => {
 
     const tile = await screen.findByRole('button', { name: '更换团队图标' })
     expect(tile.querySelector('img')).toHaveAttribute('src', icon)
-    await waitFor(() => expect(document.querySelector('.sidebar-teams .team-tile img')).toHaveAttribute('src', icon))
 
     fireEvent.click(tile)
     const menu = await screen.findByRole('menu', { name: '更换团队图标' })

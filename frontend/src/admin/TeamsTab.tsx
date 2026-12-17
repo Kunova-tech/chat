@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAdminTeams, type AdminTeam } from '../api/teams'
 import { TeamManageBody } from '../teams/ManageTeamPage'
 import { Avatar } from '../ui/Avatar'
@@ -13,7 +13,8 @@ import { TeamDialog } from './TeamDialog'
  * 管理后台的「所有团队」页：只是一张清单（名字、成员数、负责人），每行一个「管理」，进 /t/:id/manage。
  * 改名、删除、管成员都在那个页面里。管理员不用是团队成员也能管，但看不到频道和消息。
  * split（电脑，和员工、部门一样的名单加详情）：左边团队名单（搜索、＋新建团队、人数和负责人），
- * 右边直接是选中团队的管理内容（TeamManageBody）；新建的团队建好就选中它
+ * 右边直接是选中团队的管理内容（TeamManageBody）；新建的团队建好就选中它。
+ * 地址里的 ?team=<id>（电脑上团队「⋯ → 管理团队」跳过来）先选上那个团队
  */
 export function TeamsTab({
   creating,
@@ -28,7 +29,8 @@ export function TeamsTab({
   const teams = useAdminTeams()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [pickedId, setPickedId] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [pickedId, setPickedId] = useState<string | null>(() => params.get('team'))
   // 删团队时列表先刷新、团队先消失：这一小段时间右边还显示删之前的样子
   const [removing, setRemoving] = useState<AdminTeam | null>(null)
   const q = query.trim().toLowerCase()

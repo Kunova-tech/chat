@@ -7,7 +7,6 @@ import { useAdminTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Button } from '../ui/Button'
 import { BuildingIcon, FolderIcon, PlusIcon, StickerIcon, UserIcon, UsersIcon } from '../ui/icons'
-import { AdminStats } from './AdminStats'
 import { DepartmentsTab } from './DepartmentsTab'
 import { EmployeesTab } from './EmployeesTab'
 import { StickersTab } from './StickersTab'
@@ -50,6 +49,14 @@ export function AdminPage() {
   const [creating, setCreating] = useState(false)
   const company = useMe().data?.companyName
   const mobile = useMobileShell()
+  // 还没改临时密码的人（停用的不算）：电脑在左栏下面、手机在分页下面提醒一下，点了只看这些人
+  const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
+  const waitingNote = waiting > 0 && (
+    <Link to="/admin?state=waiting" className="admin-nav-waiting" replace>
+      <span className="admin-nav-waiting-title">{t('admin.waitingNote', { count: waiting })}</span>
+      <span className="admin-nav-waiting-sub">{t('admin.stats.waitingSub')}</span>
+    </Link>
+  )
   // 手机上分页条能左右滑：当前分页（比如「贴纸」）滑进来，不藏在右边
   const tabsRow = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -76,8 +83,6 @@ export function AdminPage() {
 
   if (!mobile) {
     // 每个分页都是名单加详情（「＋」在名单上面，各分页自己画）
-    // 还没改临时密码的人（停用的不算）：左栏下面提醒一下，点了只看这些人
-    const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
     return (
       <div className="admin-shell">
         <nav className="admin-nav" aria-label={t('admin.tabs')}>
@@ -105,12 +110,7 @@ export function AdminPage() {
               </Link>
             ))}
           </div>
-          {waiting > 0 && (
-            <Link to="/admin?state=waiting" className="admin-nav-waiting" replace>
-              <span className="admin-nav-waiting-title">{t('admin.waitingNote', { count: waiting })}</span>
-              <span className="admin-nav-waiting-sub">{t('admin.stats.waitingSub')}</span>
-            </Link>
-          )}
+          {waitingNote}
         </nav>
         <div
           className={`admin-body is-${tab} is-split`}
@@ -155,9 +155,8 @@ export function AdminPage() {
           <span className="admin-add-label">{addLabel}</span>
         </Button>
       </header>
-      {/* 管的是哪家公司（线上原来就有这一行；超级管理员在几家公司之间来回时尤其要看清） */}
-      {company && <p className="page-lead admin-lead">{t('admin.lead', { company })}</p>}
-      <AdminStats />
+      {/* 和电脑一样不放说明和数字卡片；有人没设密码时分页下面一条提醒（只在员工页） */}
+      {tab === 'employees' && waitingNote}
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
         {content}
       </div>

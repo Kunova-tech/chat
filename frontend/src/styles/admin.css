@@ -1780,3 +1780,20 @@
   margin-top: 8px;
   font-weight: 600;
 }
+
+/* 电脑上团队的「成员」页：名单加资料卡（资料卡和弹出来的那张一样，放在右边中间） */
+.members-split {
+  height: 100%;
+}
+
+.members-split-count {
+  margin: 0 8px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.person-details {
+  max-width: 420px;
+  margin: 24px auto;
+  padding: 0 16px;
+}
