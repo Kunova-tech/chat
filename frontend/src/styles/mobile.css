@@ -3419,17 +3419,20 @@ html[data-keyboard] .app-mobile .m-tabs {
 .cinfo-icon {
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 84px;
+  width: 96px;
+  height: 96px;
   margin-bottom: 8px;
   overflow: hidden;
-  border-radius: 50%;
+  /* 和「管理频道」页的图标一样是圆角方块 */
+  border-radius: 28px;
   background: var(--violet-soft);
   color: var(--violet);
 }
 
 /* 私聊、小群、我的笔记：头像本身就是圆的，不再垫底色 */
 .cinfo-icon.is-avatar {
+  width: auto;
+  height: auto;
   overflow: visible;
   background: none;
 }
@@ -3546,6 +3549,11 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .cinfo-actions {
   display: contents;
+}
+
+/* 退出、删除那张卡片在 .cinfo-actions 里（display: contents），也是这一列的一项：不许被压扁（不然「删除频道」被切掉一半） */
+.cinfo-actions > * {
+  flex: none;
 }
 
 .cinfo-hero {

@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { setNotifyLevel, upsertConversation, useConversationList, usePinnedMessages } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
-import { ArrowLeftIcon, BellIcon, BellOffIcon, CheckIcon, ChevronRightIcon, TopicsIcon, UserIcon, UsersIcon } from '../ui/icons'
+import { ArrowLeftIcon, BellIcon, BellOffIcon, CheckIcon, ChevronRightIcon, HashIcon, LockIcon, TopicsIcon, UserIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { ChannelIcon } from './ChannelIcon'
 import { ConversationAvatar } from './ConversationAvatar'
@@ -77,7 +77,12 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
           <div className="cinfo-hero">
             <span className={`cinfo-icon${isChannelLike ? '' : ' is-avatar'}`} aria-hidden="true">
               {isChannelLike ? (
-                <ChannelIcon conversation={c} className="cinfo-icon-glyph" />
+                // 和「管理频道」页同一个图标：私密频道是锁，别的是 #（话题有自己的表情或图标）
+                <ChannelIcon
+                  conversation={c}
+                  className="cinfo-icon-glyph"
+                  fallback={channelRoot ? (c.isPrivate && !c.isDefault ? <LockIcon width={40} height={40} /> : <HashIcon width={44} height={44} />) : undefined}
+                />
               ) : (
                 <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={84} />
               )}
