@@ -574,10 +574,12 @@ describe('company chats', () => {
     expect(within(list).queryByText('李娜')).toBeNull()
   })
 
-  it('members page on desktop: the company admin goes to the admin teams tab', async () => {
-    const { handler } = backend({ me: me({ role: 'superadmin' }), teams: [team()], members: [member('u1')] })
+  it('members page on desktop: the company admin stays here and gets the manage card', async () => {
+    const { handler } = backend({ me: me({ role: 'superadmin' }), teams: [team()], members: [member('u1'), member('u2')] })
     const { router } = renderAt('/t/t1/members', handler)
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=teams&team=t1'))
+    expect(await screen.findByRole('button', { name: /修改 王芳 的角色/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加成员' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/t/t1/members')
   })
 
   it('membersPageAdminControls: a normal member only reads', async () => {

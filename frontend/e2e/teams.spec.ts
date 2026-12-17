@@ -20,7 +20,7 @@ test('the admin adds people in the General channel, the leader makes a channel f
   const userL = await newEmployee(request, nameL)
   const userM = await newEmployee(request, nameM)
 
-  // 管理员在「团队」里点「创建团队」（只填名字），直接进它的「管理团队」（电脑上是管理后台的「团队」页，选中它）
+  // 管理员在「团队」里点「创建团队」（只填名字），直接进它的「管理团队」
   const admin = await newDevice(browser)
   await signInThroughUi(admin.page, DEV_ADMIN, devAdminPassword())
   await admin.page.goto('/teams')
@@ -28,9 +28,8 @@ test('the admin adds people in the General channel, the leader makes a channel f
   const createDialog = admin.page.getByRole('dialog', { name: '新建团队' })
   await createDialog.getByLabel('团队名').fill(teamName)
   await createDialog.getByRole('button', { name: '创建团队' }).click()
-  await admin.page.waitForURL(/\/admin\?tab=teams&team=/)
-  await expect(admin.page.getByRole('heading', { name: teamName, level: 2 })).toBeVisible()
-  const teamId = new URL(admin.page.url()).searchParams.get('team')!
+  await expect(admin.page.getByRole('heading', { name: teamName, level: 1 })).toBeVisible()
+  const teamId = new URL(admin.page.url()).pathname.split('/')[2]
 
   // 管理团队页的「添加成员」：从全公司选两个人进团队
   await admin.page.getByRole('button', { name: '添加成员' }).click()
@@ -50,9 +49,7 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await shot(admin.page, 'add-to-team')
   await addToTeam.getByRole('button', { name: '添加 2 人' }).click()
   await expect(addToTeam).toBeHidden()
-  // 右边是选中团队的管理内容（名单里也可能出现名字，所以只在这一块里找）
-  const detail = admin.page.getByRole('region', { name: teamName })
-  await expect(detail.getByText(nameL)).toBeVisible()
+  await expect(admin.page.getByText(nameL)).toBeVisible()
 
   // 进「综合」：⋯ → 管理频道。普通成员不会自动进「综合」，只有建团队的管理员（负责人）在里面；
   // 「添加成员」只列团队里还没进来的人，团队外的同事搜也搜不到
@@ -86,8 +83,8 @@ test('the admin adds people in the General channel, the leader makes a channel f
 
   // 回到管理团队：两个人都在，把一个人设为负责人
   await admin.page.goto(`/t/${teamId}/manage`)
-  await expect(detail.getByText(nameL)).toBeVisible()
-  await expect(detail.getByText(nameM)).toBeVisible()
+  await expect(admin.page.getByText(nameL)).toBeVisible()
+  await expect(admin.page.getByText(nameM)).toBeVisible()
   await admin.page.getByRole('button', { name: new RegExp(`修改 ${escape(nameL)} 的角色`) }).click()
   await admin.page.getByRole('option', { name: /负责人/ }).click()
   await expect(admin.page.locator('.manage-meta')).toContainText('3 位成员 · 2 位负责人')
@@ -97,7 +94,7 @@ test('the admin adds people in the General channel, the leader makes a channel f
   await expect(admin.page.getByLabel('团队名')).toHaveValue(teamName)
   await shot(admin.page, 'rename-team')
   await admin.page.getByLabel('团队名').press('Escape')
-  await expect(admin.page.getByRole('heading', { name: teamName, level: 2 })).toBeVisible()
+  await expect(admin.page.getByRole('heading', { name: teamName, level: 1 })).toBeVisible()
   // 点团队方块换图标（logo）：选一张图，裁好保存，方块和左栏都换成图片
   const logo = await admin.page.evaluate(() => {
     const canvas = document.createElement('canvas')

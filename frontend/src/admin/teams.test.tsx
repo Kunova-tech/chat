@@ -160,7 +160,7 @@ describe('admin all-teams list', () => {
 })
 
 describe('manage team page', () => {
-  // 这一页只在手机上用；电脑上跳到管理后台的「团队」页（最后一个测试）
+  // 下面按手机宽度测；电脑上同一页，留在团队里打开，不跳管理后台（第一个测试）
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -168,11 +168,12 @@ describe('manage team page', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('on desktop goes to the admin teams tab with that team picked', async () => {
+  it('on desktop stays on the team manage page, not the admin console', async () => {
     stubViewport(false)
     const { router } = renderAt('/t/t1/manage', backend())
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=teams&team=t1'))
-    expect(await screen.findByRole('region', { name: 'IT' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'IT', level: 1 })).toBeInTheDocument()
+    expect(document.querySelector('.manage-meta')).toHaveTextContent('管理团队 · 2 位成员 · 1 位负责人')
+    expect(router.state.location.pathname).toBe('/t/t1/manage')
   })
 
   it('opens for a team the admin is not a member of', async () => {

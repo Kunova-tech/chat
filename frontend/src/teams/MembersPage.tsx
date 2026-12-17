@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from 'react-router'
 import { useMe } from '../api/account'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useAddMembers, useChangeRole, useMembers, useRemoveMember } from '../api/teams'
@@ -23,16 +22,16 @@ const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--
 
 /**
  * 团队页的「成员」：大家都能看；公司管理员在这里也能移人、设负责人。
- * 电脑上和别的页一样不放大标题：左边成员名单（搜索，负责人带小标签），右边是选中那个人的资料卡（发消息、通话都在上面）；
- * 管理员在电脑上直接去管理后台的「团队」页（选中这个团队），成员也在那里管。手机上还是原来的一张成员卡片
+ * 普通员工在电脑上和别的页一样不放大标题：左边成员名单（搜索，负责人带小标签），右边是选中那个人的资料卡（发消息、通话都在上面）；
+ * 管理员（电脑和手机）和手机上的所有人还是原来的一张成员卡片，管理员在卡片上加人、移人、设负责人，不跳管理后台
  */
 export function MembersPage() {
   const { t } = useTranslation()
   const team = useCurrentTeam()!
   const me = useMe().data!
   const mobile = useMobileShell()
-  if (!mobile && me.role === 'superadmin') return <Navigate to={`/admin?tab=teams&team=${encodeURIComponent(team.id)}`} replace />
-  if (!mobile) return <MembersSplit teamId={team.id} teamName={team.name} />
+  // 管理员要能在这里管人，电脑上也用原来的成员卡片（不跳管理后台）
+  if (!mobile && me.role !== 'superadmin') return <MembersSplit teamId={team.id} teamName={team.name} />
   return (
     <div className="page manage-page">
       <h1 className="page-title">{t('teams.members.title')}</h1>
