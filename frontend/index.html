@@ -7,9 +7,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0c1628" />
     <title>Chat</title>
+    <!-- 网页还在下载时的 logo 画面（和安卓 App 的启动画面一样）：React 一画出来就把 #root 里的它换掉 -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0c1628;
+      }
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #0c1628;
+      }
+      .boot-splash svg {
+        width: 96px;
+        height: 96px;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+          <defs>
+            <linearGradient id="boot-g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#A78BFA" />
+              <stop offset="1" stop-color="#6650CB" />
+            </linearGradient>
+          </defs>
+          <path d="M13 6h12a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-1v4l-5-4h-6a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5Z" fill="none" stroke="#8C94A8" stroke-width="1.8" />
+          <path d="M7 2h10a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-6l-5 4v-4.2A5 5 0 0 1 2 12V7a5 5 0 0 1 5-5Z" fill="url(#boot-g)" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
