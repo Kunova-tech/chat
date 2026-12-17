@@ -497,7 +497,12 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 7.5rem);
   align-items: center;
-  gap: 10px 10px;
+  gap: 16px 10px;
+}
+
+/* 「开始」「结束」和右边的框对齐：框不要表单里那 16px 的下边距（不然框比字高半截），上下两行的间距由 .cal-when 的 gap 给 */
+.cal-when > .field {
+  margin: 0;
 }
 
 .cal-when.is-all-day {
@@ -1465,4 +1470,20 @@
 
 .cal-side .cal-prefs {
   margin: 0 4px;
+}
+
+/* 电脑日历顶上的「今天」：圆角胶囊、浅底、没有边框（和手机日历、旁边的日 / 周 / 月一样） */
+.cal-head .cal-today-btn.btn {
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--deep-2);
+  color: var(--mist);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.cal-head .cal-today-btn.btn:hover {
+  background: var(--sel);
+  color: var(--accent-text);
 }

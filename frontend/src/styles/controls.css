@@ -111,6 +111,13 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+/* 下拉框的箭头和时间框（TimeField）那个小箭头一样，不用浏览器自带的 */
+select.select {
+  padding-right: 38px;
+  appearance: none;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238C94A8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center / 15px;
+}
+
 /* 日期、时间框：放在并排的一行里时可以缩到比自己的内容窄 */
 .field-control:has(> .input[type='date'], > .input[type='time']) {
   min-width: 0;
@@ -314,15 +321,15 @@
   flex: none;
 }
 
+/* 分段按钮（语言、日历的日/周/月…）：选中是浅紫底、紫字，没有边框（和筛选小圆片、工作日一样；电脑、手机一样） */
 .segmented {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-control);
-  background: var(--field);
+  background: var(--deep-2);
 }
 
 .segmented label {
@@ -344,9 +351,8 @@
 }
 
 .segmented label:has(input:checked) {
-  color: var(--mist);
-  background: var(--violet-soft);
-  box-shadow: inset 0 0 0 1px var(--violet);
+  color: var(--accent-text);
+  background: var(--sel);
 }
 
 .segmented label:has(input:focus-visible) {

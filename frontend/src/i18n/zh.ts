@@ -596,7 +596,7 @@ export const zh = {
     title: '聊天',
     new: '新聊天',
     newTitle: '新聊天',
-    newLead: '按名字或邮箱找同事。选 1 个人开私聊；选 2 个或更多人就是新建群组，可以起群名。',
+    newLead: '选 1 人开私聊，选多人建群。',
     recent: '最近',
     sortByTime: '按时间排',
     search: '搜索聊天',

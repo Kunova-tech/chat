@@ -4030,18 +4030,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   font-weight: 600;
 }
 
-/* 手机上的分段按钮（语言、安全锁的时间…）：选中是浅紫底、紫字，没有边框（和筛选小圆片、工作日一样） */
-.app-mobile .segmented {
-  border: 0;
-  background: var(--deep-2);
-}
-
-.app-mobile .segmented label:has(input:checked) {
-  background: var(--sel);
-  color: var(--accent-text);
-  box-shadow: none;
-}
-
 /* 成员页：邮箱只占一行，太长用「…」 */
 .app-mobile .member-email {
   overflow: hidden;

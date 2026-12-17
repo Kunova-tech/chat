@@ -82,29 +82,26 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   // 有上一页就后退，所以回到点进来时的地址（带着展开的团队）
   await expect(page).toHaveURL(/\/teams(\?open=.*)?$/)
 
-  // 更多：分组设置列表，行够高；语言在底部升起的选择里，换成英文标签栏跟着变，再换回中文
+  // 更多：分组设置列表，行够高；语言在「外观」里换（「更多」里不再重复一行），换成英文标签栏跟着变，再换回中文
   await tabs.getByRole('link', { name: '更多' }).click()
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '管理' })).toHaveCount(0)
   await expectNoHorizontalScroll(page, '更多页')
   for (const row of [
     page.getByRole('link', { name: '通知', exact: true }),
-    page.getByRole('button', { name: /深浅色/ }),
-    page.getByRole('button', { name: /语言/ }),
+    page.getByRole('link', { name: '外观', exact: true }),
     page.getByRole('button', { name: '退出登录' }),
   ]) {
     expect((await row.boundingBox())!.height, '更多里的行太矮').toBeGreaterThanOrEqual(44)
   }
-  await page.getByRole('button', { name: /语言/ }).click()
-  const langSheet = page.getByRole('dialog', { name: '语言' })
-  for (const name of ['中文', 'English']) {
-    expect((await langSheet.getByRole('button', { name }).boundingBox())!.height, `${name} 按钮太矮`).toBeGreaterThanOrEqual(44)
-  }
-  await langSheet.getByRole('button', { name: 'English' }).click()
+  await page.getByRole('link', { name: '外观', exact: true }).click()
+  await page.getByText('English', { exact: true }).click()
+  await page.getByRole('link', { name: 'Back' }).click()
   const enTabs = page.getByRole('navigation', { name: 'Main navigation' })
   await expect(enTabs.getByRole('link', { name: 'Teams' })).toBeVisible()
-  await page.getByRole('button', { name: /Language/ }).click()
-  await page.getByRole('dialog', { name: 'Language' }).getByRole('button', { name: '中文' }).click()
+  await page.getByRole('link', { name: 'Appearance', exact: true }).click()
+  await page.getByText('中文', { exact: true }).click()
+  await page.getByRole('link', { name: '返回' }).click()
   await expect(tabs.getByRole('link', { name: '团队' })).toBeVisible()
 
   // 更多 → 通知（子页面，没有标签栏；免打扰在同一页下半），返回回「更多」

@@ -587,8 +587,9 @@ describe('more tab', () => {
     const about = screen.getByRole('link', { name: /关于/ })
     expect(about).toHaveAttribute('href', '/settings/about')
     expect(about).toHaveTextContent(`版本 ${appVersion.commit}`)
-    expect(screen.getByRole('button', { name: /深浅色/ })).toHaveTextContent('跟随系统')
-    expect(screen.getByRole('button', { name: /语言/ })).toHaveTextContent('中文')
+    // 深浅色、语言在「外观」里设，「更多」里不再重复一行
+    expect(screen.queryByRole('button', { name: /深浅色/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /语言/ })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: '发送已读回执' })).toBeChecked()
     expect(screen.getByRole('heading', { name: '管理' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
@@ -620,28 +621,6 @@ describe('more tab', () => {
     stubViewport(true)
     renderAt('/more', backend({ me: me({ role: 'employee', platformAdmin: true }) }))
     expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
-  })
-
-  it('moreTabThemeSheetKeepsFollowSystemAndSaves', async () => {
-    stubViewport(true)
-    const { fetchMock } = renderAt('/more', backend())
-    fireEvent.click(await screen.findByRole('button', { name: /深浅色/ }))
-    const sheet = await screen.findByRole('dialog', { name: '深浅色' })
-    expect(within(sheet).getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(within(sheet).getByRole('button', { name: '浅色' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /深浅色/ })).toHaveTextContent('浅色'))
-    expect(
-      fetchMock.mock.calls.some(([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"theme":"light"}'),
-    ).toBe(true)
-  })
-
-  it('moreTabLanguageSheetSwitchesTheTabs', async () => {
-    stubViewport(true)
-    renderAt('/more', backend())
-    fireEvent.click(await screen.findByRole('button', { name: /语言/ }))
-    const sheet = await screen.findByRole('dialog', { name: '语言' })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'English' }))
-    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
   })
 
   it('moreTabReadReceiptsSwitchSaves', async () => {

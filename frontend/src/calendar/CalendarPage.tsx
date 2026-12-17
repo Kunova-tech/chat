@@ -535,7 +535,13 @@ export function CalendarPage() {
                 {(view === 'week' || view === 'day') && (
                   <span className="cal-week-no">{t('calendar.weekNumber', { n: isoWeek(date) })}</span>
                 )}
-                <Button variant="quiet" size="small" title={`${t('calendar.today')} (T)`} onClick={() => go(new Date())}>
+                <Button
+                  variant="quiet"
+                  size="small"
+                  className="cal-today-btn"
+                  title={`${t('calendar.today')} (T)`}
+                  onClick={() => go(new Date())}
+                >
                   {t('calendar.today')}
                 </Button>
                 <div className="cal-step">

@@ -608,7 +608,7 @@ export const en: Messages = {
     title: 'Chat',
     new: 'New chat',
     newTitle: 'New chat',
-    newLead: 'Find colleagues by name or email. Pick one for a direct message, or two or more to create a group you can name.',
+    newLead: 'Pick one person to chat, or several for a group.',
     recent: 'Recent',
     sortByTime: 'Sort by time',
     search: 'Search chats',
