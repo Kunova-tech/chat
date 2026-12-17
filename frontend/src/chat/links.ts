@@ -38,3 +38,18 @@ export function splitLinks(text: string): LinkPart[] {
   if (last < text.length) parts.push(text.slice(last))
   return parts.length === 0 ? [text] : parts
 }
+
+/** 正文里的网址，按出现的先后，重复的只留一个 */
+export function findLinks(text: string): string[] {
+  const urls = splitLinks(text).flatMap((p) => (typeof p === 'string' ? [] : [p.url]))
+  return [...new Set(urls)]
+}
+
+/** 卡片上显示的域名：去掉 www. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}

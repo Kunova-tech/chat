@@ -51,6 +51,8 @@ import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { PasteCopiedImage } from './PasteCopiedImage'
+import { ComposerLinkPreview } from './LinkCard'
+import { useLinkPreviewDraft } from './linkPreviewDraft'
 import { isIOS } from '../lib/ios'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useMessageStore } from './messageStore'
@@ -205,6 +207,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     })
   const id = useId()
   const body = bodyToSend(text)
+  // 正文里有网址：输入框上面先显示卡片的样子，点 × 这条就不带卡片（编辑消息时不显示，卡片跟着网址变）
+  const link = useLinkPreviewDraft(body, !editingMsg)
   const tooLong = text.length > MAX
   const editingId = editingMsg?.id
   const [saving, setSaving] = useState(false)
@@ -892,7 +896,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     // 只记正文里还留着名字的 @。附件传好了马上发；还在传就整条收起来，传完自动发（正文里记了图片位置时，这些图排在附件最前面）
     const keep = [...picked.current].filter(([, label]) => body.includes(label))
     const all = pickedAll.current !== null && body.includes(pickedAll.current) ? pickedAll.current : null
-    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: all })
+    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: all, ...(link.skip ? { noLinkPreview: true } : {}) })
+    link.reset()
     if (!auto) setFileNotice(null)
     setQueueNotice(null)
     picked.current.clear()
@@ -1136,6 +1141,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <CloseIcon />
           </button>
         </div>
+      )}
+      {!editingMsg && !recording && (
+        <ComposerLinkPreview preview={link.preview} loading={link.loading} onDismiss={() => {
+          link.dismiss()
+          input()?.focus()
+        }} />
       )}
       {mobile && !editingMsg && !recording && (
         <PasteCopiedImage onPaste={(file) => attachAndPreview([file])} />

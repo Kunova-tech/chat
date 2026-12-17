@@ -913,6 +913,8 @@ export const zh = {
     reply: '回复',
     replyingTo: '回复 {{name}}',
     cancelReply: '取消回复',
+    removeLinkPreview: '不要预览',
+    linkPreviewLoading: '正在获取链接预览',
     quoteOf: '回复 {{name}}',
     quoteDeleted: '原消息已撤回',
     quotePhoto: '图片',

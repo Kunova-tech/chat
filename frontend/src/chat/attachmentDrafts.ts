@@ -50,6 +50,8 @@ export interface OutgoingDraft {
   picked: [string, string][]
   /** @频道 用的那个写法，没 @ 是 null */
   pickedAll: string | null
+  /** 点了链接卡片的 ×：这条不带卡片 */
+  noLinkPreview?: boolean
 }
 
 /**
@@ -493,6 +495,7 @@ function post(conversationId: string, message: OutgoingDraft, list: AttachmentDr
     mentionIds: message.picked.map(([userId]) => userId),
     mentionsAll: message.pickedAll !== null,
     attachments,
+    ...(message.noLinkPreview ? { linkPreview: false } : {}),
   }
   const clientMsgId = queued
     ? (send(conversationId, outgoing, { clientMsgId: queued.id, createdAt: queued.createdAt }), queued.id)

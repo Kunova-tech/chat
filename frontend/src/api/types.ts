@@ -292,6 +292,20 @@ export interface Message {
   forwardedFrom?: { senderId: string; conversationId: string } | null
   /** 贴纸消息才有（body 是空的，不能编辑）；普通消息是 null 或没有这个字段，撤回后也是 null */
   sticker?: StickerInfo | null
+  /**
+   * 正文里网址的卡片（服务器抓的网页标题、简介、图）。没有网址、发的人点了 ×、网页拿不到预览时是 null；
+   * 刚发出时可能还没有，服务器抓到了再推 message.updated 补上
+   */
+  linkPreview?: LinkPreview | null
+}
+
+/** 链接卡片。title、description 至少有一个；image 是服务器缩小过的图（最长边 720） */
+export interface LinkPreview {
+  url: string
+  title: string | null
+  description: string | null
+  siteName: string | null
+  image: { url: string; width: number; height: number } | null
 }
 
 export type CallKind = 'voice' | 'video' | 'meeting'
