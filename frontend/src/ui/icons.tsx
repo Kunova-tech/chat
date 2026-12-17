@@ -324,6 +324,14 @@ export const WindowsIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 安卓的机器人头（实心，眼睛挖空），用在「下载安卓 App」按钮上 */
+export const AndroidIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" {...p}>
+    <path d="M3.5 18.5a8.5 8.5 0 0 1 17 0Z M8.6 14.9a1.2 1.2 0 1 0 0 .01Z M15.4 14.9a1.2 1.2 0 1 0 0 .01Z" />
+    <path d="M5.7 6.9l1-.6 2 3.3-1 .6Z M18.3 6.9l-1-.6-2 3.3 1 .6Z" />
+  </svg>
+)
+
 /** 苹果标志（实心），用在「下载 Mac 版」按钮上 */
 export const AppleIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...p}>

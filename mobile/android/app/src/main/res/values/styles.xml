@@ -20,5 +20,7 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- 安卓 12 以上系统自己画启动画面：启动图标放在这个底色上（默认是白的），和网页的深色底一样 -->
+        <item name="windowSplashScreenBackground">@color/chat_night</item>
     </style>
 </resources>

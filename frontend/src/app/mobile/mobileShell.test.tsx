@@ -122,12 +122,12 @@ describe('mobile shell', () => {
     await waitFor(() => expect(within(nav).getByRole('link', { name: '团队 条未读' })).toHaveTextContent('3'))
     expect(within(nav).getByRole('link', { name: '日历' })).toHaveAttribute('href', '/calendar')
     expect(within(nav).getByRole('link', { name: '更多' })).toBeInTheDocument()
-    // 五项：动态 / 聊天 / 团队 / 日历 / 更多
+    // 五项，顺序和电脑竖栏一样：聊天 / 团队 / 日历 / 动态 / 更多
     expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
-      '/activity',
       '/chat',
       '/teams',
       '/calendar',
+      '/activity',
       '/more',
     ])
     expect(screen.queryByRole('navigation', { name: '聊天和团队' })).not.toBeInTheDocument()
@@ -493,7 +493,7 @@ describe('teams tab', () => {
     // 员工不在任何团队里：底部没有「团队」，直接打开 /teams 回到聊天
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
     const nav = await screen.findByRole('navigation', { name: '主导航' })
-    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/activity', '/chat', '/calendar', '/more'])
+    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/chat', '/calendar', '/activity', '/more'])
   })
 
   it('teamsTabWithoutTeamsForAdminOffersCreate', async () => {

@@ -299,7 +299,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   border-radius: var(--r-tile);
 }
 
-/* 五个标签（动态 / 聊天 / 团队 / 日历 / 更多）：每个平分宽度，名字太长就省略，不把别的挤歪 */
+/* 五个标签（聊天 / 团队 / 日历 / 动态 / 更多）：每个平分宽度，名字太长就省略，不把别的挤歪 */
 .m-tab {
   min-width: 0;
 }
@@ -1844,9 +1844,17 @@ html[data-keyboard] .app-mobile .m-tabs {
   box-shadow: var(--shadow-float);
 }
 
+.m-tabs {
+  position: relative;
+  isolation: isolate;
+}
+
 .m-tab {
+  position: relative;
   min-height: 52px;
   border-radius: 20px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.25s ease;
 }
 
 .m-tab.is-active {
@@ -1854,8 +1862,28 @@ html[data-keyboard] .app-mobile .m-tabs {
   font-weight: 650;
 }
 
-.m-tab.is-active .m-tab-icon {
-  border-radius: 999px;
+/*
+ * 选中那格的浅紫底（草图 A）：盖住图标和文字一整块。只有一块，按 --tab-at 横着滑过去，
+ * 弹簧一样的曲线收尾时稍微冲过一点再回来，像 Telegram 的底栏
+ */
+.m-tabs-pill {
+  position: absolute;
+  z-index: -1;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--tab-count));
+  padding: 0 4px;
+  box-sizing: border-box;
+  transform: translateX(calc(100% * var(--tab-at)));
+  transition: transform 0.42s cubic-bezier(0.34, 1.36, 0.5, 1);
+}
+
+.m-tabs-pill::before {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: 20px;
   background: var(--sel);
 }
 
@@ -1864,10 +1892,50 @@ html[data-keyboard] .app-mobile .m-tabs {
   height: 28px;
 }
 
+/* 选中的图标里面填上浅浅一层颜色（线条图标看起来像实心），换过来时轻轻弹一下 */
+.m-tab-icon svg {
+  transition: fill 0.25s ease;
+}
+
+.m-tab.is-active .m-tab-icon svg {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+  animation: m-tab-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes m-tab-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.m-tab:active .m-tab-icon svg {
+  transform: scale(0.9);
+  transition: transform 0.1s ease;
+}
+
+/* 未读数贴在图标右上角，白边小圆，不压在底色边上 */
 .m-tab-icon .rail-badge {
-  top: -4px;
-  right: 0;
-  border-color: transparent;
+  top: -5px;
+  right: 2px;
+  border-color: var(--glass-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-tabs-pill,
+  .m-tab,
+  .m-tab-icon svg {
+    transition: none;
+  }
+
+  .m-tab.is-active .m-tab-icon svg {
+    animation: none;
+  }
 }
 
 /* 会话页里的标题栏和输入框：贴边铺满，不要电脑上的圆角卡片阴影那么重 */

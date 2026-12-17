@@ -36,7 +36,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   聊天在 `/chat`、`/chat/c/:id`（私聊和小群，不属于团队，`team_id` 为空；「我的笔记」是 `type = self` 的聊天，只有自己，V53，`POST /api/chats/self`，还没建时列表里画占位的 `NotesRow`），频道在 `/t/:teamId/c/:id`，日历 `/calendar`，全局搜索 `/search`，管理后台的「团队」页 `admin/TeamsTab.tsx`。
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
-  PWA 的 PNG 图标由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
+  PWA 的 PNG 图标、安卓 App 的启动图标（`mipmap-*`）和启动画面（`drawable*/splash.png`）都由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
   表情显示成自己的图片（所有设备一样）：`public/emoji/<码位>.webp` 和清单 `chat/emojiImages.ts` 由 `scripts/make-fluent-emoji.mjs` 从 Fluent Emoji 和 flag-icons 生成（用法在脚本开头）；
   界面里显示表情用 `chat/EmojiImg.tsx` 的 `Emoji` / `EmojiText`，不要直接写表情字符。测试里看表情文字用 `test/emojiText.ts` 的 `seenText`。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。

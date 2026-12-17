@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DownloadIcon } from '../ui/icons'
+import { AndroidIcon, DownloadIcon } from '../ui/icons'
 import { isComputer, useAndroidDownload } from './androidDownload'
 
 /**
@@ -9,11 +9,33 @@ import { isComputer, useAndroidDownload } from './androidDownload'
  * 登录页在电脑上也有：下载到电脑再传到手机，小字里说怎么在手机上直接下。
  * 安装包不在应用商店里，第一次装手机会问要不要允许浏览器「安装未知应用」，说明写在小字里。
  */
-export function DownloadAppLink({ variant = 'button', className }: { variant?: 'button' | 'row'; className?: string }) {
+export function DownloadAppLink({
+  variant = 'button',
+  className,
+}: {
+  /** badge：登录页卡片下面的小牌子（安卓机器人 + 「安卓 App」，下面一行版本），和桌面版那块并排 */
+  variant?: 'button' | 'row' | 'badge'
+  className?: string
+}) {
   const { t } = useTranslation()
   const metaId = useId()
-  const download = useAndroidDownload(variant === 'button' ? 'anywhere' : 'phone')
+  const download = useAndroidDownload(variant === 'row' ? 'phone' : 'anywhere')
   if (!download) return null
+  if (variant === 'badge') {
+    return (
+      <div className={className ? `download-badge-cell ${className}` : 'download-badge-cell'}>
+        <a className="download-badge" href={download.url} download aria-label={t('androidApp.download')} aria-describedby={metaId}>
+          <AndroidIcon className="download-badge-logo" />
+          <span className="download-badge-text">
+            <span className="download-badge-name">{t('androidApp.badgeName')}</span>
+            <span className="download-badge-meta" id={metaId}>
+              {t('androidApp.badgeMeta', { version: download.version })}
+            </span>
+          </span>
+        </a>
+      </div>
+    )
+  }
   const meta = t(isComputer(navigator.userAgent) ? 'androidApp.metaComputer' : 'androidApp.meta', { version: download.version })
   if (variant === 'row') {
     return (

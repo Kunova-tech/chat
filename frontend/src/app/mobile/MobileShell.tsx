@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
@@ -139,17 +139,25 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
   const teamsUnread = Object.values(unread.teams).reduce((sum, n) => sum + n, 0)
   // 「团队」：管理员一直有；员工要被加进团队才有
   const admin = useMe().data?.role === 'superadmin'
+  // 顺序和电脑竖栏一样：聊天、团队、日历、动态（电脑上还有「文件」，手机收在「更多」里）
   const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
-    { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <BellIcon /> },
     { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
     ...(admin || teams.length > 0
       ? [{ tab: 'teams' as const, to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> }]
       : []),
     { tab: 'calendar', to: '/calendar', label: t('mobile.tabs.calendar'), count: 0, icon: <CalendarIcon /> },
+    { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <BellIcon /> },
     { tab: 'more', to: '/more', label: t('mobile.tabs.more'), count: 0, icon: <MoreIcon /> },
   ]
+  const at = tabs.findIndex((item) => item.tab === active)
   return (
-    <nav className="m-tabs" aria-label={t('mobile.tabs.label')}>
+    <nav
+      className="m-tabs"
+      aria-label={t('mobile.tabs.label')}
+      style={{ '--tab-count': tabs.length, '--tab-at': Math.max(at, 0) } as CSSProperties}
+    >
+      {/* 选中那格的浅紫底：只有一块，点别的格子时滑过去（像 Telegram） */}
+      {at >= 0 && <span className="m-tabs-pill" aria-hidden="true" />}
       {tabs.map((item) => (
         <Link
           key={item.tab}

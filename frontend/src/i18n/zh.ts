@@ -21,6 +21,7 @@ export const zh = {
   },
   auth: {
     headline: '团队的对话，\n都在这里。',
+    getApp: '下载客户端',
     tagline: '频道、私聊、文件和搜索，网页、手机、Windows 和 Mac 都能用。',
     email: '邮箱',
     emailPlaceholder: 'name@company.com',
@@ -1375,6 +1376,8 @@ export const zh = {
   },
   androidApp: {
     download: '下载安卓 App',
+    badgeName: '安卓 App',
+    badgeMeta: '版本 {{version}} · 安卓 8 及以上',
     meta: '版本 {{version}} · 安卓 8 及以上 · 第一次安装要允许浏览器「安装未知应用」',
     metaComputer: '版本 {{version}} · 安卓 8 及以上 · 下载后发到安卓手机上安装，或者用手机浏览器打开本网站下载',
     title: '安卓 App',
@@ -1533,6 +1536,9 @@ export const zh = {
     downloadTitle: 'Windows 桌面版',
     downloadHint: '装上桌面版，关掉浏览器也能收到通知，任务栏图标上能看到未读数，开机自动在托盘里运行。',
     downloadButton: '下载 Windows 版',
+    badgeName: 'Windows 版',
+    badgeMeta: '版本 {{version}} · {{size}}',
+    badgeMetaNoSize: '版本 {{version}}',
     downloadShort: '下载',
     // Mac 版（ADR-0033）：桌面版设置里换掉说 Windows 的那几句，网页上的「下载 Mac 版」
     mac: {
@@ -1556,6 +1562,8 @@ export const zh = {
       downloadTitle: 'Mac 桌面版',
       downloadHint: '装上桌面版，关掉浏览器也能收到通知，Dock 图标上能看到未读数。',
       downloadButton: '下载 Mac 版',
+      badgeName: 'Mac 版',
+      firstOpenShort: 'Mac 版第一次打开：系统设置 → 隐私与安全性，点「仍要打开」',
       firstOpen:
         '打开下载的文件，把 Chat 拖进「应用程序」。它没经过苹果公证，第一次打开会说「无法验证」：点「完成」，再去「系统设置 → 隐私与安全性」，往下拉点 Chat 旁边的「仍要打开」，输开机密码。只要做这一次。',
     },

@@ -22,6 +22,7 @@ export const en: Messages = {
   },
   auth: {
     headline: 'Every team\nconversation, here.',
+    getApp: 'Get the app',
     tagline: 'Channels, direct messages, files and search, on the web, your phone, Windows and Mac.',
     email: 'Email',
     emailPlaceholder: 'name@company.com',
@@ -1382,6 +1383,8 @@ export const en: Messages = {
   },
   androidApp: {
     download: 'Download the Android app',
+    badgeName: 'Android',
+    badgeMeta: 'Version {{version}} · Android 8+',
     meta: 'Version {{version}} · Android 8 or later · the first time, allow your browser to install unknown apps',
     metaComputer: 'Version {{version}} · Android 8 or later · send it to your Android phone to install, or open this site in the phone\'s browser',
     title: 'Android app',
@@ -1539,6 +1542,9 @@ export const en: Messages = {
     downloadTitle: 'Windows desktop app',
     downloadHint: 'With the desktop app you get notifications even when the browser is closed, see your unread count on the taskbar, and Chat starts in the tray when Windows starts.',
     downloadButton: 'Download for Windows',
+    badgeName: 'Windows',
+    badgeMeta: 'Version {{version}} · {{size}}',
+    badgeMetaNoSize: 'Version {{version}}',
     downloadShort: 'Download',
     mac: {
       notifyTitle: 'Mac notifications',
@@ -1561,6 +1567,8 @@ export const en: Messages = {
       downloadTitle: 'Mac desktop app',
       downloadHint: 'With the desktop app you get notifications even when the browser is closed and see your unread count on the Dock.',
       downloadButton: 'Download for Mac',
+      badgeName: 'Mac',
+      firstOpenShort: 'First time on a Mac: System Settings → Privacy & Security → Open Anyway',
       firstOpen:
         'Open the downloaded file and drag Chat into Applications. It isn’t notarized by Apple, so the first time macOS says it can’t verify Chat: click Done, then go to System Settings → Privacy & Security, scroll down, click “Open Anyway” next to Chat and enter your Mac password. You only do this once.',
     },

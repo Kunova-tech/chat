@@ -1,6 +1,7 @@
-// 从 public/favicon.svg 生成手机要用的 PNG 图标（装到主屏幕、PWA 安装）。换图标时跑一次：node scripts/make-icons.mjs
+// 从 public/favicon.svg 生成手机要用的 PNG 图标（装到主屏幕、PWA 安装），也生成安卓 App 的启动图标
+// （mobile/android/.../res/mipmap-*）。换图标时跑一次：node scripts/make-icons.mjs
 // 用 Playwright 打开浏览器把 SVG 画出来截图；Windows 上用系统自带的 Edge，不用另外下载浏览器
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
@@ -9,33 +10,64 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const svg = readFileSync(join(root, 'public/favicon.svg'), 'utf8')
 const out = join(root, 'public/icons')
 mkdirSync(out, { recursive: true })
+const androidRes = join(root, '../mobile/android/app/src/main/res')
 
 // 和页面深色底一样（tokens.css 的 --night）
 const BACKGROUND = '#0c1628'
 
-/** name：文件名；size：边长；background：底色（null 是透明）；scale：图案占多大（maskable 要留安全区） */
+/**
+ * path：输出到哪；size：边长；background：底色（null 是透明）；scale：图案占多大（maskable 要留安全区）；
+ * shape：底色的形状（square 铺满，rounded 圆角方块，circle 圆形）
+ */
 const ICONS = [
-  { name: 'icon-192.png', size: 192, background: null, scale: 1 },
-  { name: 'icon-512.png', size: 512, background: null, scale: 1 },
-  { name: 'maskable-512.png', size: 512, background: BACKGROUND, scale: 0.7 },
-  { name: 'apple-touch-icon.png', size: 180, background: BACKGROUND, scale: 0.72 },
+  { path: join(out, 'icon-192.png'), size: 192, background: null, scale: 1 },
+  { path: join(out, 'icon-512.png'), size: 512, background: null, scale: 1 },
+  { path: join(out, 'maskable-512.png'), size: 512, background: BACKGROUND, scale: 0.7 },
+  { path: join(out, 'apple-touch-icon.png'), size: 180, background: BACKGROUND, scale: 0.72 },
 ]
+
+// 安卓启动图标：8.0 以上用 adaptive icon（深色底 values/ic_launcher_background.xml + 透明的前景），
+// 前景 108dp、桌面只露中间 72dp 左右，图案缩到 0.55 才不会被圆形 / 圆角裁掉；旧系统用整张的方块和圆形
+const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
+for (const [density, k] of Object.entries(DENSITIES)) {
+  const dir = join(androidRes, `mipmap-${density}`)
+  ICONS.push(
+    { path: join(dir, 'ic_launcher_foreground.png'), size: 108 * k, background: null, scale: 0.55 },
+    { path: join(dir, 'ic_launcher.png'), size: 48 * k, background: BACKGROUND, scale: 0.62, shape: 'rounded' },
+    { path: join(dir, 'ic_launcher_round.png'), size: 48 * k, background: BACKGROUND, scale: 0.6, shape: 'circle' },
+  )
+}
+// 安卓启动画面（drawable*/splash.png，横竖各一套）：深色底，中间小小的图标；尺寸照原来那张
+for (const dir of readdirSync(androidRes).filter((d) => d.startsWith('drawable'))) {
+  const file = join(androidRes, dir, 'splash.png')
+  if (!existsSync(file)) continue
+  const head = readFileSync(file).subarray(16, 24)
+  const width = head.readUInt32BE(0)
+  const height = head.readUInt32BE(4)
+  ICONS.push({ path: file, size: width, height, background: BACKGROUND, scale: (Math.min(width, height) * 0.28) / width })
+}
 
 const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined })
 try {
   for (const icon of ICONS) {
-    const page = await browser.newPage({ viewport: { width: icon.size, height: icon.size } })
+    const height = icon.height ?? icon.size
+    const page = await browser.newPage({ viewport: { width: icon.size, height } })
     const inner = Math.round(icon.size * icon.scale)
+    const radius = icon.shape === 'circle' ? '50%' : icon.shape === 'rounded' ? '22%' : '0'
+    // 圆角、圆形的底画在 div 上，body 透明，裁掉的角是透明的
+    const clipped = icon.shape === 'rounded' || icon.shape === 'circle'
     await page.setContent(
-      `<html><body style="margin:0;display:grid;place-items:center;width:${icon.size}px;height:${icon.size}px;` +
-        `background:${icon.background ?? 'transparent'}"><div style="width:${inner}px;height:${inner}px">${svg.replace(
+      `<html><body style="margin:0;background:${clipped ? 'transparent' : icon.background ?? 'transparent'}">` +
+        `<div style="display:grid;place-items:center;width:${icon.size}px;height:${height}px;border-radius:${radius};` +
+        `background:${clipped ? icon.background : 'transparent'}"><div style="width:${inner}px;height:${inner}px">${svg.replace(
           '<svg ',
           '<svg width="100%" height="100%" ',
-        )}</div></body></html>`,
+        )}</div></div></body></html>`,
     )
-    await page.screenshot({ path: join(out, icon.name), omitBackground: icon.background === null })
+    mkdirSync(dirname(icon.path), { recursive: true })
+    await page.screenshot({ path: icon.path, omitBackground: icon.background === null || clipped })
     await page.close()
-    console.log(`public/icons/${icon.name}`)
+    console.log(icon.path.slice(root.length - 'frontend'.length))
   }
 } finally {
   await browser.close()

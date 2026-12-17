@@ -31,10 +31,17 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
         </Link>
         {children}
       </main>
-      <div className="auth-downloads">
-        <DesktopDownload />
-        <DownloadAppLink className="auth-download" />
-      </div>
+      {/* 两块下载牌一排；一块都没有（手机外的其他系统、服务器上没安装包）时整块不显示，见 auth.css */}
+      <section className="auth-downloads" aria-labelledby="auth-downloads-title">
+        <p className="auth-downloads-title" id="auth-downloads-title">
+          {t('auth.getApp')}
+        </p>
+        <div className="auth-downloads-row">
+          <DesktopDownload />
+          <DownloadAppLink variant="badge" />
+        </div>
+        <MacFirstOpen />
+      </section>
       <footer className="auth-foot">
         <span>© {YEAR} Chat</span>
         <Link to="/privacy">{t('privacy.title')}</Link>
@@ -47,7 +54,15 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
 function DesktopDownload() {
   const download = useDesktopDownload()
   if (!download) return null
-  return <DownloadButton download={download} className="auth-download" />
+  return <DownloadButton download={download} badge />
+}
+
+/** Mac 版没经过苹果公证：牌子下面一行短提示，完整的步骤在「设置 → 关于」里 */
+function MacFirstOpen() {
+  const { t } = useTranslation()
+  const download = useDesktopDownload()
+  if (download?.platform !== 'mac') return null
+  return <p className="auth-downloads-note">{t('desktop.mac.firstOpenShort')}</p>
 }
 
 /** 面板里的标题和一句说明 */

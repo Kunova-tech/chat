@@ -309,7 +309,7 @@ describe('activity', () => {
     expect(screen.getByRole('link', { name: /提到了你/ })).not.toHaveClass('is-unread')
   })
 
-  it('theMobileTabBarHasActivityFirstWithTheBadgeAndBackComesBack', async () => {
+  it('theMobileTabBarOrdersLikeTheDesktopRailWithTheBadgeAndBackComesBack', async () => {
     stubViewport(true)
     const { handler } = backend([mention, invite])
     const { router } = renderAt('/activity', handler)
@@ -317,7 +317,7 @@ describe('activity', () => {
     // 「团队」等团队列表回来、知道在团队里才出现
     await within(nav).findByRole('link', { name: '团队' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((l) => l.textContent?.replace(/\d+/, ''))).toEqual(['动态', '聊天', '团队', '日历', '更多'])
+    expect(links.map((l) => l.textContent?.replace(/\d+/, ''))).toEqual(['聊天', '团队', '日历', '动态', '更多'])
     await waitFor(() => expect(within(nav).getByRole('link', { name: '动态 条未读' })).toHaveTextContent('2'))
     expect(within(nav).getByRole('link', { name: '动态 条未读' })).toHaveAttribute('aria-current', 'page')
 
