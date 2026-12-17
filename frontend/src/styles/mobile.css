@@ -4090,12 +4090,12 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .composer-collapse {
   position: absolute;
   z-index: 2;
-  right: 104px;
+  right: 102px;
   bottom: 6px;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -4105,8 +4105,8 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 .app-mobile .composer-collapse svg {
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
 }
 
 .app-mobile .composer.is-expanded .composer-box {
@@ -4148,15 +4148,23 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 /* 展开后表情放在卡片右下角，不再占右边一整列 */
+/* 展开后右下角两个一样的圆按钮：收起、表情，都是 40px 浅紫圆、同一高度、空开 10px */
 .app-mobile .composer.is-expanded .composer-box > :is(.composer-emoji, .composer-sticker) {
   position: absolute;
   z-index: 2;
-  right: 48px;
-  bottom: 2px;
-  /* 手指好点：整块 44px，和收起之间空开 */
-  width: 44px;
-  height: 44px;
+  right: 52px;
+  bottom: 6px;
+  width: 40px;
+  height: 40px;
   margin: 0;
+  border-radius: 50%;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.app-mobile .composer.is-expanded .composer-box > :is(.composer-emoji, .composer-sticker) svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* 手机上输入框里不画滚动条（像 Telegram），手指照样能滚 */
