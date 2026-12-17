@@ -19,6 +19,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     频道文件库、预览、打包下载、最近打开、按名字搜索（ADR-0028，`drive_items.channel_id`，团队空间表 `drive_team_quotas`，`/files/team/:teamId`、`/files/channel/:channelId`，
     视频上传时由 ffmpeg 截封面、量时长（`VideoPosters`，`attachments.video_ms`，API 字段 `videoMs`，不占语音用的 `durationMs`；本机没装 ffmpeg 就没有封面，封面测试会跳过，CI 和镜像里装了）；
     视频传原片，服务器在后台一次一个转 1080p 播放版（`VideoPlays`，`attachments.play_*` V57、`drive_items.play_*` V58），聊天里播放走 `/api/files/{id}/play`（前端 `playUrl`），网盘预览走 `/api/drive/items/{id}/play`（`drivePlayUrl`），下载还是原片；前端不再在本机压视频；
+    图片也一样：512 KB 以上的 JPEG、PNG 由 `ImageViews` 在后台缩一份最长边 2560 的屏幕版，存在同样的 `play_*` 里（V66 把老图片排进队），查看器 `chat/ImageViewer.tsx` 的 `ViewerImage` 先垫缩略图、再换屏幕版、放大细看时换原图；
     发之前剪视频：前端 `chat/VideoEditor.tsx` 只定剪法（`VideoEdit`，草稿的 `videoEdit`），原片传完后 `POST /api/files/{id}/edit` 由 `VideoEdits` 用 ffmpeg 同步重新编码成一个新的未发附件，草稿发的是剪好的那个（`attachmentDrafts.ts` 的 `settle`）；裁剪、旋转的几何和图片编辑器共用 `snip/crop.ts`；
     Office 文件经 `docs` 容器（Gotenberg）转 PDF，`DocumentPreviews` / `DriveDownloads`，前端预览 `files/drive/DrivePreview.tsx` 用 pdf.js；开发时 `docker compose -f deploy/compose.dev.yml up -d docs`）；
     版本历史、文件评论、频道里的文件更新提醒、收藏、管理后台「空间」页（ADR-0029，表 `drive_versions`、`drive_comments`、`drive_stars`、`drive_channel_settings`，`DriveVersions` / `DriveComments` / `DriveAdmin`；

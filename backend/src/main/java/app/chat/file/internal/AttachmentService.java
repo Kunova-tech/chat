@@ -63,10 +63,13 @@ class AttachmentService implements MessageAttachments {
     private final RateLimiter limiter;
     private final VideoPosters posters;
     private final VideoPlays plays;
+    private final ImageViews views;
     private final VideoEdits edits;
 
     AttachmentService(AttachmentRepository attachments, FileStorage storage, ConversationAccess access,
-                      RateLimiter limiter, VideoPosters posters, VideoPlays plays, VideoEdits edits) {
+                      RateLimiter limiter, VideoPosters posters, VideoPlays plays, VideoEdits edits,
+                      ImageViews views) {
+        this.views = views;
         this.edits = edits;
         this.attachments = attachments;
         this.storage = storage;
@@ -147,9 +150,7 @@ class AttachmentService implements MessageAttachments {
                 stored.thumbKey(), stored.name(), stored.mimeType(), stored.size(), stored.width(), stored.height(),
                 stored.durationMs(), stored.waveform(), videoMs, round, Instant.now());
             attachments.insert(row);
-            if (row.video()) {
-                plays.queue(row.id());
-            }
+            queueVersion(row);
             log.info("attachment.uploaded id={} size={} image={} thumbnail={} voice={}", row.id(), stored.size(),
                 row.image(), stored.thumbKey() != null, row.voice());
             return new Upload(row.id(), stored.name(), stored.mimeType(), stored.size(), stored.width(),
@@ -187,9 +188,7 @@ class AttachmentService implements MessageAttachments {
                 null, userId, key, thumbKey, file.name(), file.mimeType(), file.size(), file.width(), file.height(),
                 null, null, null, false, Instant.now());
             attachments.insert(row);
-            if (row.video()) {
-                plays.queue(row.id());
-            }
+            queueVersion(row);
             log.info("attachment.from_drive id={} size={}", row.id(), row.size());
             return new Upload(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
                 row.image(), thumbKey != null || row.image(), null, null, null, false);
@@ -443,12 +442,24 @@ class AttachmentService implements MessageAttachments {
         throw notFound();
     }
 
-    /** 在页面里播放的视频（权限和下载一样）：转好了是播放版（video/mp4），不然是原片。不是视频的也给原文件 */
+    /** 视频排进转播放版的队，大图排进做屏幕版的队 */
+    private void queueVersion(AttachmentRow row) {
+        if (row.video()) {
+            plays.queue(row.id());
+        } else if (ImageViews.wanted(row.mimeType(), row.size())) {
+            views.queue(row.id());
+        }
+    }
+
+    /**
+     * 在页面里看的那份（权限和下载一样）：视频转好了是播放版（video/mp4），图片做好了是屏幕版（image/jpeg），不然是原文件。
+     * 别的文件也给原文件
+     */
     Play play(UUID attachmentId, UUID userId) {
         var row = download(attachmentId, userId, false).row();
-        var play = row.video() ? attachments.play(attachmentId) : AttachmentRepository.Play.NONE;
+        var play = row.video() || row.image() ? attachments.play(attachmentId) : AttachmentRepository.Play.NONE;
         if (play.ready()) {
-            return new Play(row, play.key(), "video/mp4", play.size(), true);
+            return new Play(row, play.key(), row.image() ? "image/jpeg" : "video/mp4", play.size(), true);
         }
         return new Play(row, row.objectKey(), row.mimeType(), row.size(), !"pending".equals(play.state()));
     }
@@ -505,13 +516,17 @@ class AttachmentService implements MessageAttachments {
                 attachments.insertAttached(new AttachmentRow(id, teamId, toConversationId, toMessageId,
                     uploaderId, key, thumbKey, source.fileName(), source.mimeType(), source.size(), source.width(),
                     source.height(), source.durationMs(), source.waveform(), source.videoMs(), source.round(), Instant.now()), i);
-                // 视频的播放版跟着原来的：转好的也复制一份；还在排队的新的这条也排上（不等原来那条）
+                // 视频的播放版、图片的屏幕版跟着原来的：转好的也复制一份；还在排队的新的这条也排上（不等原来那条）
                 var play = attachments.play(source.id());
                 if (play.ready()) {
                     attachments.setPlay(id, new AttachmentRepository.Play(copyFile(play.key(), created), play.size(),
                         play.state()));
                 } else if ("pending".equals(play.state())) {
-                    plays.queue(id);
+                    if (source.image()) {
+                        views.queue(id);
+                    } else {
+                        plays.queue(id);
+                    }
                 } else if (play.state() != null) {
                     attachments.setPlay(id, new AttachmentRepository.Play(null, null, play.state()));
                 }

@@ -116,6 +116,45 @@ class ImagesTests {
         assertThat(result.getHeight()).isEqualTo(160);
     }
 
+    @Test
+    void screenVersionsShrinkTheLongSideAndTurnUpright() throws Exception {
+        // 3000×1500 的横图，左上角红块；方向 6 转正后是竖的，长边缩到 2000，红块在右上角
+        var image = new BufferedImage(3000, 1500, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        g.setColor(Color.BLUE);
+        g.fillRect(0, 0, 3000, 1500);
+        g.setColor(Color.RED);
+        g.fillRect(0, 0, 600, 600);
+        g.dispose();
+        var jpeg = encode(image, "jpeg");
+
+        var view = Images.screenJpeg(new ByteArrayInputStream(jpeg), new Images.Size(3000, 1500), 6, 2000, 16_000_000L);
+        assertThat(Images.sniff(view, view.length)).isEqualTo("image/jpeg");
+        var result = ImageIO.read(new ByteArrayInputStream(view));
+        assertThat(result.getWidth()).isEqualTo(1000);
+        assertThat(result.getHeight()).isEqualTo(2000);
+        var topRight = new Color(result.getRGB(900, 100));
+        assertThat(topRight.getRed()).isGreaterThan(200);
+        assertThat(topRight.getBlue()).isLessThan(80);
+
+        // 像素超过上限时隔行隔列读，大小还是对的
+        var stepped = ImageIO.read(new ByteArrayInputStream(
+            Images.screenJpeg(new ByteArrayInputStream(jpeg), new Images.Size(3000, 1500), 1, 2000, 1_000_000L)));
+        assertThat(stepped.getWidth()).isEqualTo(Math.min(2000, 3000 / 3));
+    }
+
+    @Test
+    void screenVersionsDoNotGrowSmallImagesOrTouchTransparentOnes() throws Exception {
+        var small = encode(new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB), "jpeg");
+        var view = ImageIO.read(new ByteArrayInputStream(
+            Images.screenJpeg(new ByteArrayInputStream(small), new Images.Size(800, 600), 1, 2560, 16_000_000L)));
+        assertThat(view.getWidth()).isEqualTo(800);
+
+        var transparent = encode(new BufferedImage(3000, 1000, BufferedImage.TYPE_INT_ARGB), "png");
+        assertThat(Images.screenJpeg(new ByteArrayInputStream(transparent), new Images.Size(3000, 1000), 1, 2560,
+            16_000_000L)).isNull();
+    }
+
     private static byte[] encode(BufferedImage image, String format) throws Exception {
         var out = new ByteArrayOutputStream();
         ImageIO.write(image, format, out);
