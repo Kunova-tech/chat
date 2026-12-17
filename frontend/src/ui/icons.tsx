@@ -345,6 +345,13 @@ export const UploadIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** iPhone Safari 的「分享」按钮：方框上面伸出一个向上的箭头。教人「添加到主屏幕」时照着画 */
+export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 15V3m0 0L8 7m4-4 4 4M8 10H6v10h12V10h-2" />
+  </svg>
+)
+
 /** 收藏。实心的星：给 fill="currentColor" */
 export const StarIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>

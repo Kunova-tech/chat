@@ -2,6 +2,7 @@ package app.chat.conversation.internal;
 
 import app.chat.conversation.ConversationAccess;
 import app.chat.conversation.ConversationAccess.ConversationBrief;
+import app.chat.conversation.UnreadTotals;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -16,7 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class ConversationRepository implements ConversationAccess {
+class ConversationRepository implements ConversationAccess, UnreadTotals {
 
     /** 一个会话，以某个人的视角：lastReadSeq 和 unreadCount 是他的（不是成员时为 0）。 */
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
@@ -235,6 +236,30 @@ class ConversationRepository implements ConversationAccess {
     public List<UUID> conversationIdsOf(UUID userId) {
         return jdbc.sql("SELECT conversation_id FROM conversation_members WHERE user_id = :user")
             .param("user", userId).query(UUID.class).list();
+    }
+
+    /** 条件和上面 SELECT 里的 unread_count 一样，只是把一个人所有会话（不算「不通知」的）加起来 */
+    @Override
+    public Map<UUID, Long> totals(Collection<UUID> userIds) {
+        var result = new HashMap<UUID, Long>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        jdbc.sql("""
+                SELECT m.user_id, count(*) AS unread
+                FROM conversation_members m
+                JOIN messages x ON x.conversation_id = m.conversation_id AND x.seq > m.last_read_seq
+                WHERE m.user_id IN (:users) AND coalesce(m.notify_level, 'all') <> 'none'
+                  AND x.sender_id <> m.user_id AND x.deleted_at IS NULL AND x.system_event IS NULL
+                  AND (x.unread_for IS NULL OR m.user_id = ANY (x.unread_for))
+                  AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = m.user_id AND h.message_id = x.id)
+                GROUP BY m.user_id
+                """)
+            .param("users", userIds)
+            .query(rs -> {
+                result.put(rs.getObject("user_id", UUID.class), rs.getLong("unread"));
+            });
+        return result;
     }
 
     @Override

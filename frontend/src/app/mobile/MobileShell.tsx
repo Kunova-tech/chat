@@ -11,6 +11,7 @@ import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
 import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, PencilIcon, SearchIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
+import { IosPushBanner } from '../../notifications/IosPushBanner'
 import { useRailUnread } from '../useRailUnread'
 import { MeDrawer } from './MeDrawer'
 import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
@@ -41,6 +42,8 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
       <main className="app-main" id="main" ref={main}>
         <UpdateBanner />
         <ConnectionBanner />
+        {/* 在会话里不出，免得挤掉聊天的地方：回到列表时再提示 */}
+        {screen.kind === 'tab' && <IosPushBanner />}
         <SearchSlot.Provider value={searchSlot}>
           <Outlet context={current} />
         </SearchSlot.Provider>

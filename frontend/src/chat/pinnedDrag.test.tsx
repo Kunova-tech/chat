@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Conversation, Me } from '../api/types'
 import i18n from '../i18n'
 import { longPressPoint } from './longPress'
@@ -294,7 +294,11 @@ describe('pinned chats: order and menu', () => {
 
   it('a touch long-press picks the item up with a short vibration', async () => {
     const vibrate = vi.fn(() => true)
-    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { vibrate }))
+    // 直接加在 navigator 上：换成以它为原型的对象的话，读 userAgent 这类 getter 会报 Illegal invocation
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate })
+    onTestFinished(() => {
+      delete (navigator as { vibrate?: unknown }).vibrate
+    })
     open()
     const second = await screen.findByRole('link', { name: /李娜/ })
     fireEvent.touchStart(second, { touches: [{ clientX: 10, clientY: 10 }] })

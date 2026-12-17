@@ -113,7 +113,8 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   "messageId": "…",
   "senderId": "…",
   "senderAvatarUrl": "/api/users/{senderId}/avatar/{版本}",
-  "sound": "chime"
+  "sound": "chime",
+  "badge": 3
 }
 ```
 
@@ -124,6 +125,9 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - `senderId`、`senderAvatarUrl`：发消息的人和他的头像照片地址（桌面版拿来当通知图标）；他没有照片时 `senderAvatarUrl` 是 `null`。
 - `sound`：收件人在「设置 → 通知 → 声音」里选的消息提示音（`chime` / `drop` / `tap` / `off`）。`off` 时 service worker 发静音通知，
   安卓用不响的渠道；网页和桌面版收到 `notification` 事件时放这个声音（谁来响见 `frontend/src/notifications/messageSound.ts`）。
+- `badge`：收件人现在一共多少未读（所有会话加起来，设成「不通知」的不算，和网页、桌面版的角标一样）。
+  service worker 用它设主屏幕图标上的数字（iPhone 16.4 起从主屏幕打开的网页、装成应用的 Chrome / Edge），页面关着也能更新。
+  只有新消息的推送带，安卓原生推送不带。
 - 什么时候发：
   - 会话通知级别是「不通知」：不发。
   - 频道：只有 @我 或 @频道 才发。

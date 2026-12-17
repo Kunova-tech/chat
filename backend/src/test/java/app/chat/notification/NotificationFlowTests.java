@@ -277,6 +277,24 @@ class NotificationFlowTests extends IntegrationTest {
     }
 
     @Test
+    void browserPushesCarryTheUnreadTotalForTheIconBadge() throws Exception {
+        var t = team();
+        var memberDevice = subscribe(t.member(), "web.push.apple.com");
+        var conversation = dm(t);
+
+        send(t.admin(), conversation, "一", List.of());
+        assertThat(pushes.await(memberDevice, 1).getLast().payload().path("badge").asLong()).isEqualTo(1);
+        send(t.admin(), t.general(), "频道里一条", List.of());
+        assertThat(pushes.await(memberDevice, 2).getLast().payload().path("badge").asLong()).isEqualTo(2);
+
+        // 设成「不通知」的频道不算进角标，和网页、桌面版一样
+        var muted = t.member().put("/api/conversations/" + t.general() + "/notifications", Map.of("level", "none"));
+        assertThat(muted.status()).isEqualTo(200);
+        send(t.admin(), conversation, "二", List.of());
+        assertThat(pushes.await(memberDevice, 3).getLast().payload().path("badge").asLong()).isEqualTo(2);
+    }
+
+    @Test
     void directMessagesNotifyButNotTheSenderAndNotWhenMuted() throws Exception {
         var t = team();
         var memberDevice = subscribe(t.member(), "wns2-by3p.notify.windows.com");
