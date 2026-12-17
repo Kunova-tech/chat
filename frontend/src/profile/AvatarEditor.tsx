@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { useTranslation } from 'react-i18next'
 import { useDeleteAvatar, useUploadAvatar } from '../api/account'
 import type { Me } from '../api/types'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Avatar } from '../ui/Avatar'
+import { CameraIcon } from '../ui/icons'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -32,6 +34,7 @@ function moveBy(crop: Crop, dx: number, dy: number): Crop {
  */
 export function AvatarEditor({ me, children }: { me: Me; children: ReactNode }) {
   const { t } = useTranslation()
+  const mobile = useMobileShell()
   const input = useRef<HTMLInputElement>(null)
   const [pickError, setPickError] = useState<string | null>(null)
   const [crop, setCrop] = useState<Crop | null>(null)
@@ -105,7 +108,9 @@ export function AvatarEditor({ me, children }: { me: Me; children: ReactNode }) 
     <div className="profile-card">
       {/* 点头像也能换照片；给鼠标用，读屏软件和键盘用旁边的「换照片」按钮，免得同一个操作读两遍 */}
       <button type="button" className="avatar-pick" tabIndex={-1} aria-hidden="true" onClick={pick}>
-        <Avatar name={me.displayName} seed={me.id} size={64} src={me.avatarUrl} />
+        <Avatar name={me.displayName} seed={me.id} size={mobile ? 96 : 64} src={me.avatarUrl} />
+        {/* 手机：头像右下角一个小相机，看得出点头像能换照片 */}
+        {mobile && <span className="avatar-pick-badge"><CameraIcon /></span>}
       </button>
       <div className="profile-card-text">
         {children}

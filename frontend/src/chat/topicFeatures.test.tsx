@@ -156,7 +156,6 @@ describe('media, files and links on the phone', () => {
   it('opens from the ⋯ menu as the topic info page; back returns to the messages', async () => {
     open('/t/t1/c/tp1')
     fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    fireEvent.click(within(await screen.findByRole('dialog', { name: '更多操作' })).getByRole('button', { name: '话题资料' }))
     expect(await screen.findByRole('heading', { name: '话题资料' })).toBeInTheDocument()
     expect(screen.getByRole('tablist', { name: '文件分类' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -170,7 +169,6 @@ describe('media, files and links on the phone', () => {
     expect(await screen.findByRole('link', { name: '返回' })).toHaveAttribute('href', '/teams?open=t1')
     // 打开话题资料再回来，返回还是回「团队」页
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
-    fireEvent.click(within(await screen.findByRole('dialog', { name: '更多操作' })).getByRole('button', { name: '话题资料' }))
     await screen.findByRole('heading', { name: '话题资料' })
     fireEvent.click(screen.getByRole('link', { name: '返回' }))
     await screen.findByRole('button', { name: '更多操作' })

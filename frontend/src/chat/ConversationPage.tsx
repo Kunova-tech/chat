@@ -35,7 +35,6 @@ import {
   CheckIcon,
   DoorIcon,
   FileIcon,
-  InfoIcon,
   MoreIcon,
   PanelIcon,
   PaperclipIcon,
@@ -549,13 +548,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       if (o.value !== notifyValue) changeNotify(o.value)
     },
   }))
-  // 手机：⋯ 直接打开这份菜单（和电脑一样，不先跳到资料页），资料页放在第一项
-  const profileKind = c.type === 'channel' ? (c.parentId ? 'topic' : 'channel') : c.type
   const otherItems: ConvoMenuItem[] = [
-    ...(mobile && onProfile && !inProfile
-      ? [{ key: 'profile', label: t(`chat.profile.${profileKind}`), icon: <InfoIcon />, separated: true, onSelect: onProfile }]
-      : []),
-    ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: !onProfile || inProfile, onSelect: onFiles }] : []),
+    ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: true, onSelect: onFiles }] : []),
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
     ...workgroupItem,
     // 话题也能置顶：置顶了就出现在团队栏最上面的「置顶」里（没置顶的话题还是挂在频道下面）
@@ -604,7 +598,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   }
 
   return (
-    <div className="convo-actions">
+    <div className={inProfile ? 'cinfo-actions' : 'convo-actions'}>
       {canCall && !inProfile && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
       {/* 手机上群成员在资料页的「成员」里，头部省一个位置 */}
       {c.type === 'group' && !inProfile && !onProfile && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
@@ -671,6 +665,18 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           <span className="convo-people-count">{c.memberIds.length}</span>
         </button>
       )}
+      {inProfile ? (
+        // 资料页（手机）：不再藏在 ⋯ 里，新话题、置顶、加人、退出……排成一排按钮放在名字下面（像 Telegram、WhatsApp 的资料页）
+        <div className="cinfo-quick" role="group" aria-label={t('chat.moreOptions')}>
+          {otherItems.filter((x) => x.key !== 'files' && x.key !== 'manage').map((item) => (
+            <button key={item.key} type="button" className={`cinfo-quick-item${item.danger ? ' is-danger' : ''}`}
+              disabled={item.disabled} onClick={item.onSelect}>
+              <span className="cinfo-quick-icon" aria-hidden="true">{item.icon}</span>
+              <span className="cinfo-quick-label">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : (<>
       <button
         ref={moreButton}
         type="button"
@@ -683,7 +689,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         onPointerDown={(e) => {
           if (menuAt) e.stopPropagation()
         }}
-        onClick={mobile ? () => setSheet(true) : openMenu}
+        onClick={mobile ? (onProfile ?? (() => setSheet(true))) : openMenu}
       >
         <MoreIcon />
       </button>
@@ -719,6 +725,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           />
         )
       )}
+      </>)}
       {/* 小群加人；频道加人在「管理频道」的成员页里 */}
       {c.type === 'group' && <AddToGroupDialog conversation={c} open={dialog === 'add'} onClose={() => setDialog(null)} />}
       {channel && <DeleteChannelDialog conversation={c} home={home} open={dialog === 'delete'} onClose={() => setDialog(null)} />}

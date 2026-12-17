@@ -71,7 +71,6 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
           <ArrowLeftIcon />
         </Link>
         <h1 className="cinfo-head-title">{t(`chat.profile.${kind}`)}</h1>
-        {actions}
       </header>
       <ChatPeople value={people}>
         <div className="cinfo-scroll">
@@ -87,6 +86,8 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
             {sub && <p className="cinfo-sub">{sub}</p>}
             {c.type !== 'dm' && c.topic && <p className="cinfo-about">{c.topic}</p>}
           </div>
+          {/* 新话题、置顶、加人、退出……一排按钮（以前藏在右上角的 ⋯ 里） */}
+          {actions}
 
           {(notify || onMembers || onPerson || topics.length > 0) && (
             <div className="cinfo-card">

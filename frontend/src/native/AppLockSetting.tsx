@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { LockIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { LOCK_AFTER_CHOICES, native, type LockAfter, type LockSettings } from './bridge'
 
@@ -36,11 +37,14 @@ export function AppLockSetting() {
   }
 
   return (
-    <section className="profile-section" aria-labelledby="app-lock-title">
-      <h2 className="profile-section-title" id="app-lock-title">
+    // 和上面「账号」「电话和工作时间」一样：小标题加一张卡片
+    <section aria-labelledby="app-lock-title">
+      <h2 className="settings-group-title" id="app-lock-title">
         {t('appLock.title')}
       </h2>
+      <div className="settings-card">
       <Switch
+        icon={<LockIcon />}
         checked={settings.enabled}
         disabled={!settings.available}
         onChange={(enabled) => void save({ enabled, afterSeconds: settings.afterSeconds })}
@@ -65,6 +69,7 @@ export function AppLockSetting() {
           </div>
         </fieldset>
       )}
+      </div>
       <ErrorNotice error={error} />
     </section>
   )

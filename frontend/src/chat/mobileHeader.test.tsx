@@ -123,21 +123,19 @@ describe('conversation header on the phone', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  /** 手机上点头部的 ⋯：从底部升起菜单（和电脑一样），第一项「频道资料」打开整页的资料（像 Telegram） */
+  /** 手机上点头部的 ⋯：打开整页的频道资料（像 Telegram） */
   async function openProfile() {
     const more = await screen.findByRole('button', { name: '更多操作' })
     fireEvent.click(more)
-    fireEvent.click(within(await screen.findByRole('dialog', { name: '更多操作' })).getByRole('button', { name: '频道资料' }))
     await screen.findByRole('heading', { name: '频道资料' })
   }
-  /** 资料页右上角的 ⋯：离开、删除这些不常用的 */
+  /** 资料页名字下面那排按钮：置顶、离开、删除…（以前藏在资料页右上角的 ⋯ 里） */
   async function openProfileSheet() {
     await openProfile()
-    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
-    return screen.findByRole('dialog', { name: '更多操作' })
+    return screen.getByRole('group', { name: '更多操作' })
   }
 
-  it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the menu with the channel info page first', async () => {
+  it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the channel info page', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel()))
 
@@ -164,19 +162,7 @@ describe('conversation header on the phone', () => {
     expect(await screen.findByPlaceholderText('发消息到 #运维')).toBeInTheDocument()
   })
 
-  it('phoneHeader: one tap on ⋯ shows the same actions as the desktop menu, no detour through the info page', async () => {
-    stubViewport(true)
-    renderAt('/t/t1/c/c1', backend(channel()))
-
-    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
-    const sheet = await screen.findByRole('dialog', { name: '更多操作' })
-    // 还在聊天里（没跳到资料页），菜单里直接就是通知、置顶、频道成员 / 管理、退出
-    expect(screen.queryByRole('heading', { name: '频道资料' })).not.toBeInTheDocument()
-    for (const name of ['频道资料', '所有消息', '置顶这个会话', '退出']) expect(within(sheet).getByRole('button', { name })).toBeInTheDocument()
-    expect(within(sheet).getByRole('button', { name: /^(管理频道|频道成员)$/ })).toBeInTheDocument()
-  })
-
-  it('phoneHeader: the info page menu has pin and leave; notifications and members are on the page itself', async () => {
+  it('phoneHeader: the info page buttons have pin and leave; notifications and members are on the page itself', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel()))
 
@@ -219,14 +205,14 @@ describe('conversation header on the phone', () => {
     await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/notifications')).toEqual([{ level: 'none' }]))
   })
 
-  it('phoneHeader: leave in the menu opens the same confirm dialog', async () => {
+  it('phoneHeader: leave on the info page opens the same confirm dialog', async () => {
     stubViewport(true)
     renderAt('/t/t1/c/c1', backend(channel()))
 
     const sheet = await openProfileSheet()
     fireEvent.click(within(sheet).getByRole('button', { name: '退出' }))
-    expect(await screen.findByRole('dialog', { name: /退出/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '退出' })).toBeInTheDocument()
+    const confirm = await screen.findByRole('dialog', { name: /退出/ })
+    expect(within(confirm).getByRole('button', { name: '退出' })).toBeInTheDocument()
   })
 
   it('phoneHeader: the composer hint line is hidden on the phone', async () => {

@@ -3475,6 +3475,59 @@ html[data-keyboard] .app-mobile .m-tabs {
   overflow-wrap: anywhere;
 }
 
+/* 资料页名字下面一排按钮（新话题、置顶、加人、退出……，以前藏在右上角的 ⋯ 里）：
+   一格一个，图标在上、字在下，和下面的卡片同一种底；退出、删除是红字 */
+.cinfo-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cinfo-quick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 68px;
+  padding: 10px 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cinfo-quick-item:active {
+  background: var(--sel);
+}
+
+.cinfo-quick-item:disabled {
+  opacity: 0.5;
+}
+
+.cinfo-quick-item.is-danger {
+  color: var(--danger);
+}
+
+.cinfo-quick-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.cinfo-quick-label {
+  color: var(--mist);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.cinfo-quick-item.is-danger .cinfo-quick-label {
+  color: var(--danger);
+}
+
 .cinfo-card {
   overflow: hidden;
   margin-bottom: 14px;
@@ -3773,4 +3826,91 @@ html[data-keyboard] .app-mobile .m-tabs {
   box-shadow: none;
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+/* 手机「个人资料」：和频道资料页一样，头像、名字放在正中间；头像右下角小相机；
+   账号那几行左边灰字、右边黑字（像 iPhone 的设置）；工作日小圆片选中是浅紫底，不再一个个带边框 */
+.app-mobile .settings-card-pad > .profile-card {
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.app-mobile .profile-card .avatar-pick {
+  position: relative;
+}
+
+.app-mobile .avatar-pick-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--card-solid);
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+
+.app-mobile .avatar-pick-badge svg {
+  width: 16px;
+  height: 16px;
+}
+
+.app-mobile .profile-card-text {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+.app-mobile .profile-card .profile-name {
+  font-size: 20px;
+}
+
+.app-mobile .profile-card .avatar-actions {
+  justify-content: center;
+}
+
+.app-mobile .profile-card .field-hint {
+  max-width: 26em;
+  margin-top: 8px;
+}
+
+.app-mobile dt.settings-row-label {
+  color: var(--slate);
+  font-weight: 500;
+}
+
+.app-mobile .settings-row-value {
+  overflow: hidden;
+  color: var(--mist);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-mobile .quiet-days {
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.app-mobile .quiet-days label {
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--slate);
+}
+
+.app-mobile .quiet-days label:has(input:checked) {
+  background: var(--sel);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+
+.app-mobile .settings-row-value.muted {
+  color: var(--slate);
 }
