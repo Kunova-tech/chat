@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fileUrl, formatSize, playUrl } from '../api/files'
+import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
@@ -34,8 +34,61 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 服务器上的文件（默认）：视频是播放版（服务器转的 1080p），图片是原图 */
-const serverSrc = (a: Attachment) => (isVideoAttachment(a) ? playUrl(a.id) : fileUrl(a.id))
+/** 服务器上的文件（默认）：视频是播放版（服务器转的 1080p），图片是屏幕版（服务器缩的最长边 2560，小图就是原图） */
+const serverSrc = (a: Attachment) => playUrl(a.id)
+/** 放大到这么多倍以上，服务器上的图换成原图看细节 */
+const DETAIL_ZOOM = 1.5
+
+/** 先下载好再换上：下载完（在浏览器缓存里的一下子就好）变成 true */
+function useLoaded(src: string | null): boolean {
+  const [loaded, setLoaded] = useState<string | null>(null)
+  useEffect(() => {
+    if (!src) return
+    const img = new Image()
+    img.onload = () => setLoaded(src)
+    img.src = src
+    return () => {
+      img.onload = null
+    }
+  }, [src])
+  return !!src && loaded === src
+}
+
+/**
+ * 看图舞台上的一张图（服务器上的）：没下载完之前先把聊天里已经显示过的缩略图放大垫着（不黑屏），下载完换上屏幕版；
+ * 放大细看（detail）时再下载原图换上（原图比屏幕版大的时候）。像 Telegram、WhatsApp。
+ */
+function ViewerImage({ a, src, server, detail, alt, style }: {
+  a: Attachment
+  src: string
+  /** 是服务器上的文件（不是输入框里的本地预览）：才有缩略图垫着、原图换上 */
+  server: boolean
+  detail: boolean
+  alt: string
+  style?: CSSProperties
+}) {
+  const ref = useRef<HTMLImageElement>(null)
+  const ready = useLoaded(src)
+  // 放大过一次就一直看原图（这张翻走前）
+  const [wantOriginal, setWantOriginal] = useState(false)
+  useEffect(() => {
+    if (!server || !detail || wantOriginal) return
+    const img = ref.current
+    const long = Math.max(a.width ?? 0, a.height ?? 0)
+    // 屏幕版就是原图（小图）时不用再下载一遍
+    if (img && ready && long > Math.max(img.naturalWidth, img.naturalHeight)) setWantOriginal(true)
+  }, [server, detail, wantOriginal, ready, a.width, a.height])
+  const original = fileUrl(a.id)
+  const originalReady = useLoaded(wantOriginal ? original : null)
+
+  const placeholder = server && a.thumbnail && !!a.width && !!a.height && !ready
+  const shown = originalReady ? original : placeholder ? thumbnailUrl(a.id) : src
+  // 缩略图只有 480 像素：撑到原图在这里会有的大小（不超过原图的像素），放大的内容和换上后的一样
+  const fill: CSSProperties | undefined = placeholder
+    ? { width: '100%', height: '100%', maxWidth: `min(100%, ${a.width ?? 0}px)`, maxHeight: `min(100%, ${a.height ?? 0}px)` }
+    : undefined
+  return <img ref={ref} src={shown} alt={alt} draggable={false} className={placeholder ? 'is-placeholder' : undefined} style={{ ...fill, ...style }} />
+}
 
 /** 自己画顶栏和底下一块时能用的：第几张、一共几张、换到哪张、关掉 */
 export interface ViewerInfo {
@@ -505,10 +558,12 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
                 <ViewerVideo attachment={a} src={srcOf(a)} current={k === 0} autoPlay={k === 0 && a.id === openedId}
                   handle={k === 0 ? video : undefined} immersive={immersive} onState={k === 0 ? setVideoCtl : undefined} />
               ) : (
-                <img
+                <ViewerImage
+                  a={a}
                   src={srcOf(a)}
+                  server={srcOf === serverSrc}
+                  detail={k === 0 && zoom.s >= DETAIL_ZOOM}
                   alt={k === 0 ? a.fileName : ''}
-                  draggable={false}
                   style={k === 0 && zoomed ? { transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.s})` } : undefined}
                 />
               )}

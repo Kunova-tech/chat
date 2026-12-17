@@ -360,6 +360,51 @@ class FileFlowTests extends IntegrationTest {
         assertThat(t.member().download("/api/drive/items/" + savedId + "/content").body()).isEqualTo(original);
     }
 
+    /** 大照片：服务器在后台做一份最长边 2560 的屏幕版，聊天里点开看它；下载、转发后下载还是原图。小图一直看原图 */
+    @Test
+    void aBigPhotoGetsASmallerScreenVersionAndDownloadsStayOriginal() throws Exception {
+        // 4000×2400 的杂色照片：JPEG 压不小，几 MB
+        var image = new BufferedImage(4000, 2400, BufferedImage.TYPE_INT_RGB);
+        var random = new java.util.Random(7);
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                image.setRGB(x, y, random.nextInt(0x1000000));
+            }
+        }
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "jpeg", bytes);
+        var original = bytes.toByteArray();
+
+        var t = team();
+        var id = upload(t.admin(), t.general(), "photo.jpg", "image/jpeg", original).path("id").asString();
+        var message = sendWith(t.admin(), t.general(), "", id);
+
+        var view = waitForPlayVersion(t.member(), "/api/files/" + id + "/play", original);
+        assertThat(view.headers().firstValue("Cache-Control").orElseThrow()).contains("immutable");
+        assertThat(view.headers().firstValue("Content-Type")).hasValue("image/jpeg");
+        assertThat(view.body().length).isLessThan(original.length);
+        var shown = ImageIO.read(new ByteArrayInputStream(view.body()));
+        assertThat(shown.getWidth()).isEqualTo(2560);
+        assertThat(shown.getHeight()).isEqualTo(1536);
+        assertThat(t.member().download("/api/files/" + id).body()).isEqualTo(original);
+
+        // 转发出去的：屏幕版跟着过去
+        var forwarded = t.admin().post("/api/messages/" + message.path("id").asString() + "/forward",
+            Map.of("conversationIds", List.of(dm(t))));
+        assertThat(forwarded.status()).as(forwarded.body()).isEqualTo(200);
+        var copy = forwarded.json().path("messages").get(0).path("attachments").get(0).path("id").asString();
+        assertThat(t.member().download("/api/files/" + copy + "/play").body()).isEqualTo(view.body());
+        assertThat(t.member().download("/api/files/" + copy).body()).isEqualTo(original);
+
+        // 小图不做：play 给的就是原图，可以一直缓存
+        var small = png(300, 200);
+        var smallId = upload(t.admin(), t.general(), "small.png", "image/png", small).path("id").asString();
+        sendWith(t.admin(), t.general(), "", smallId);
+        var smallPlay = t.member().download("/api/files/" + smallId + "/play");
+        assertThat(smallPlay.body()).isEqualTo(small);
+        assertThat(smallPlay.headers().firstValue("Cache-Control").orElseThrow()).contains("immutable");
+    }
+
     /** 网盘里的视频也一样：存原片，服务器转播放版，预览放播放版；传了新版本就重新转。要装了 ffmpeg */
     @Test
     void aBigVideoInTheDriveAlsoGetsASmallerOneToPlay(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {

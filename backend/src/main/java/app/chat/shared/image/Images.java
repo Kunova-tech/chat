@@ -259,8 +259,68 @@ public final class Images {
     public record Sticker(byte[] png, int width, int height) {
     }
 
+    /**
+     * 屏幕版：在聊天里点开看的那份（原图留着下载、放大细看）。按 EXIF 方向转正，最长边缩到 maxSide（小的不放大），
+     * 存成不带元数据的 JPEG。为了文字清楚，尽量整张解码再一步步缩（隔行隔列读会让字发虚、出锯齿），
+     * 只有像素超过 maxDecodePixels 时才隔行隔列读，免得一张图占太多内存。
+     * 有透明通道的（PNG 贴图、标志）不做，返回 null；读不出来也返回 null。
+     */
+    public static byte[] screenJpeg(InputStream in, Size size, int orientation, int maxSide, long maxDecodePixels)
+        throws IOException {
+        if (tooBigToDecode(size)) {
+            return null;
+        }
+        int step = 1;
+        while ((long) (size.width() / step) * (size.height() / step) > maxDecodePixels) {
+            step++;
+        }
+        BufferedImage source = readWithStep(in, step);
+        if (source == null || source.getColorModel().hasAlpha()) {
+            return null;
+        }
+        double scale = Math.min(1.0, (double) maxSide / Math.max(source.getWidth(), source.getHeight()));
+        int w = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        // 一次缩太多 Java 的插值会漏掉像素（字发虚），先对半缩到目标的两倍以内，最后一步再缩到位
+        BufferedImage current = source;
+        while (current.getWidth() >= w * 2 && current.getHeight() >= h * 2) {
+            current = draw(current, current.getWidth() / 2, current.getHeight() / 2, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        }
+        boolean swap = swapsSides(orientation);
+        var out = new BufferedImage(swap ? h : w, swap ? w : h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.transform(orient(orientation, w, h));
+            g.drawImage(current, 0, 0, w, h, null);
+        } finally {
+            g.dispose();
+        }
+        return jpeg(out);
+    }
+
+    /** 把图画成 w×h（不转方向） */
+    private static BufferedImage draw(BufferedImage source, int w, int h, Object interpolation) {
+        var out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interpolation);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.drawImage(source, 0, 0, w, h, null);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
     /** 大图先隔行隔列读（最长边不超过 target 的两倍左右），不把几千万像素整张读进内存；不是图片时返回 null */
     private static BufferedImage readDownsampled(InputStream in, Size size, int target) throws IOException {
+        return readWithStep(in, Math.max(1, Math.max(size.width(), size.height()) / target));
+    }
+
+    /** 每隔 step 行、step 列读一个像素（1 是整张读）；不是图片时返回 null */
+    private static BufferedImage readWithStep(InputStream in, int step) throws IOException {
         try (ImageInputStream stream = ImageIO.createImageInputStream(in)) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
             if (!readers.hasNext()) {
@@ -270,7 +330,6 @@ public final class Images {
             try {
                 reader.setInput(stream, true, true);
                 ImageReadParam param = reader.getDefaultReadParam();
-                int step = Math.max(1, Math.max(size.width(), size.height()) / target);
                 param.setSourceSubsampling(step, step, 0, 0);
                 return reader.read(0, param);
             } finally {

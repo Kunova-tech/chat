@@ -437,8 +437,9 @@ class DriveService implements DriveLookup {
                 uniqueName(owner.id(), parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
                 source.width(), source.height(), userId, owner.channelId());
             drive.insert(row);
-            // 视频的播放版跟着附件的：转好的复制一份，还在排队的这边也排上
-            var play = attachments.playOf(attachmentId);
+            // 视频的播放版跟着附件的：转好的复制一份，还在排队的这边也排上（图片的屏幕版网盘里不用）
+            var play = source.mimeType().startsWith("video/") ? attachments.playOf(attachmentId)
+                : AttachmentRepository.Play.NONE;
             if (play.ready()) {
                 drive.setPlay(row.id(), new AttachmentRepository.Play(attachments.copyFile(play.key(), created),
                     play.size(), play.state()));

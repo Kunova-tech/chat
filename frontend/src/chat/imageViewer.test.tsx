@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachment } from '../api/types'
 import i18n from '../i18n'
 import { AttachmentList } from './Attachments'
+import { ImageViewer } from './ImageViewer'
 import { ImageGallery, clampPan, dragOffset, shouldDismiss, swipeTarget } from './imageGallery'
 import { stubViewport } from '../test/media'
 
@@ -569,4 +570,44 @@ describe('photo and video album in a message', () => {
       await waitFor(() => expect(counter()).toHaveTextContent(`${i} / 10`))
     }
   })
+})
+
+describe('loading a big photo', () => {
+  /** 记下页面里 new Image() 预先下载的地址，测试里手动「下载完」 */
+  class FakeImage {
+    static made: FakeImage[] = []
+    onload: (() => void) | null = null
+    src = ''
+    constructor() {
+      FakeImage.made.push(this)
+    }
+  }
+  const finish = (src: string) => act(() => {
+    FakeImage.made.filter((i) => i.src === src).forEach((i) => i.onload?.())
+  })
+  const big: Attachment = {
+    id: 'big', fileName: 'big.jpg', mimeType: 'image/jpeg', size: 8_000_000, width: 4000, height: 3000, image: true, thumbnail: true,
+  }
+
+  beforeEach(() => {
+    FakeImage.made = []
+    vi.stubGlobal('Image', FakeImage)
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+  })
+
+  it('shows the chat thumbnail stretched to size until the screen version is in, then swaps it in', () => {
+    render(<ImageViewer images={[big]} currentId="big" onShow={() => {}} onClose={() => {}} />)
+    const img = screen.getByRole('img', { name: 'big.jpg' })
+    expect(img).toHaveAttribute('src', '/api/files/big/thumbnail')
+    expect(img).toHaveClass('is-placeholder')
+    expect(img.style.maxWidth).toBe('min(100%, 4000px)')
+
+    finish('/api/files/big/play')
+    expect(img).toHaveAttribute('src', '/api/files/big/play')
+    expect(img).not.toHaveClass('is-placeholder')
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
 })

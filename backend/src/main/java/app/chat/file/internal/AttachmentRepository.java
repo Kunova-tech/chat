@@ -152,9 +152,9 @@ class AttachmentRepository {
         return keys;
     }
 
-    // ---- 视频的播放版（VideoPlays）----
+    // ---- 视频的播放版（VideoPlays）、图片的屏幕版（ImageViews，V65）：都记在 play_* 里 ----
 
-    /** 一个附件的播放版：转好了 key、size 有值；state 见 V57（不是视频是 null） */
+    /** 一个附件的播放版（图片是屏幕版）：做好了 key、size 有值；state 见 V57（不用做的是 null） */
     record Play(String key, Long size, String state) {
 
         static final Play NONE = new Play(null, null, null);
@@ -184,7 +184,17 @@ class AttachmentRepository {
     Optional<PendingPlay> nextPendingPlay() {
         return jdbc.sql("""
                 SELECT id, object_key, size_bytes FROM attachments
-                WHERE play_state = 'pending' ORDER BY created_at LIMIT 1
+                WHERE play_state = 'pending' AND mime_type NOT LIKE 'image/%' ORDER BY created_at LIMIT 1
+                """)
+            .query((rs, i) -> new PendingPlay(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)))
+            .optional();
+    }
+
+    /** 下一张要做屏幕版的图片（ImageViews）：新发的先做，再补以前的 */
+    Optional<PendingPlay> nextPendingView() {
+        return jdbc.sql("""
+                SELECT id, object_key, size_bytes FROM attachments
+                WHERE play_state = 'pending' AND mime_type LIKE 'image/%' ORDER BY created_at DESC LIMIT 1
                 """)
             .query((rs, i) -> new PendingPlay(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)))
             .optional();
