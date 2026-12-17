@@ -8,7 +8,8 @@ name: iOS
 
 on:
   push:
-    branches: [main]
+    # claude/iphone-vphone-preview：在虚拟 iPhone 上试用的分支，推上去就编无签名 ipa
+    branches: [main, claude/iphone-vphone-preview]
     paths: [mobile/**, .github/workflows/ios.yml]
   pull_request:
     paths: [mobile/**, .github/workflows/ios.yml]
@@ -42,6 +43,38 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build | tail -n 60
           test "${PIPESTATUS[0]}" -eq 0
+
+  # 真机用的无签名 ipa（不要苹果账号）：只给 vphone-windows 这类虚拟 iPhone 装来看界面，它装的时候自己签名。
+  # 没有签名就没有推送权限，来电响铃、消息推送都测不了；真手机装不上。在 Actions 这次运行的 Artifacts 里下载
+  unsigned-ipa:
+    if: github.event_name != 'schedule'
+    runs-on: macos-15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: 编译（真机，不签名）
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive | tail -n 60
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: 打成 ipa
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          cd "$RUNNER_TEMP"
+          mkdir Payload
+          cp -R App.xcarchive/Products/Applications/App.app Payload/
+          zip -qry "Chat-$version-unsigned.ipa" Payload
+          ls -l "$RUNNER_TEMP"/*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chat-ios-unsigned
+          path: ${{ runner.temp }}/*.ipa
+          retention-days: 14
 
   testflight:
     needs: build
