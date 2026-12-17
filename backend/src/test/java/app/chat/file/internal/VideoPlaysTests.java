@@ -38,16 +38,20 @@ class VideoPlaysTests {
         // iPhone 4K 60 帧一分钟约 400 MB
         var plan = VideoPlays.plan(400 * MB, new Probe("hevc", 3840, 2160, 60_000, 59.94));
         assertThat(plan).isEqualTo(new Plan(true, true));
-        // 1080p 30 帧 H.264 一分钟一百多 MB：缩小，不降帧率
-        assertThat(VideoPlays.plan(110 * MB, new Probe("h264", 1920, 1080, 60_000, 30))).isEqualTo(new Plan(true, false));
+        // 4K 30 帧 H.264 一分钟两三百 MB：缩小，不降帧率
+        assertThat(VideoPlays.plan(250 * MB, new Probe("h264", 3840, 2160, 60_000, 30))).isEqualTo(new Plan(true, false));
+        // 1080p 30 帧 H.264 一分钟一百多 MB：不用缩小，只降码率
+        assertThat(VideoPlays.plan(110 * MB, new Probe("h264", 1920, 1080, 60_000, 30))).isEqualTo(new Plan(false, false));
     }
 
     @Test
     void aSmallH264VideoIsPlayedAsItIs() {
-        // 720p、码率不高（一分钟 15 MB）：不转
+        // 1080p、码率不高（一分钟 30 MB）：不转
+        assertThat(VideoPlays.plan(30 * MB, new Probe("h264", 1920, 1080, 60_000, 30))).isNull();
+        // 720p 当然也不转
         assertThat(VideoPlays.plan(15 * MB, new Probe("h264", 1280, 720, 60_000, 30))).isNull();
-        // 画面大，但已经压得很小（一分钟 10 MB）：转了也省不到两成，不转
-        assertThat(VideoPlays.plan(10 * MB, new Probe("h264", 1920, 1080, 60_000, 30))).isNull();
+        // 4K，但已经压得很小（一分钟 30 MB）：转了也省不到两成，不转
+        assertThat(VideoPlays.plan(30 * MB, new Probe("h264", 3840, 2160, 60_000, 30))).isNull();
     }
 
     @Test

@@ -273,7 +273,7 @@ class DriveController {
         return serve(drive.content(id, user.id(), false), download);
     }
 
-    /** 预览视频：服务器转好的 720p 播放版，没转好、不用转的是原片（VideoPlays）。下载还是 content */
+    /** 预览视频：服务器转好的 1080p 播放版，没转好、不用转的是原片（VideoPlays）。下载还是 content */
     @GetMapping("/api/drive/items/{id}/play")
     ResponseEntity<Resource> play(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) throws IOException {
         var play = drive.play(id, user.id());

@@ -297,7 +297,7 @@ class FileFlowTests extends IntegrationTest {
     }
 
     /**
-     * 传原片、服务器转播放版：1080p 的 MPEG-4 视频转成 720p 的 H.264 MP4，聊天里播放它；下载、转发后下载还是原片。
+     * 传原片、服务器转播放版：1440p 的 MPEG-4 视频转成 1080p 的 H.264 MP4，聊天里播放它；下载、转发后下载还是原片。
      * 要装了 ffmpeg（CI 和正式镜像里有）
      */
     @Test
@@ -306,7 +306,7 @@ class FileFlowTests extends IntegrationTest {
         assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
         var source = dir.resolve("big.mp4");
         var made = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi",
-            "-i", "testsrc=size=1920x1080:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", "-f", "mp4", source.toString())
+            "-i", "testsrc=size=2560x1440:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", "-f", "mp4", source.toString())
             .redirectErrorStream(true).start();
         made.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
         assertThat(made.waitFor()).isZero();
@@ -336,7 +336,7 @@ class FileFlowTests extends IntegrationTest {
             .redirectErrorStream(true).start();
         var printed = new String(info.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         info.waitFor();
-        assertThat(printed).contains("Video: h264").contains("1280x720");
+        assertThat(printed).contains("Video: h264").contains("1920x1080");
 
         // 下载还是原片
         assertThat(t.member().download("/api/files/" + id).body()).isEqualTo(original);
@@ -373,7 +373,7 @@ class FileFlowTests extends IntegrationTest {
         var id = uploaded.json().path("id").asString();
         var played = waitForPlayVersion(me, "/api/drive/items/" + id + "/play", first);
         assertThat(played.headers().firstValue("Content-Type")).hasValue("video/mp4");
-        assertThat(codecAndSize(dir, played.body())).contains("Video: h264").contains("1280x720");
+        assertThat(codecAndSize(dir, played.body())).contains("Video: h264").contains("1920x1080");
         assertThat(me.download("/api/drive/items/" + id + "/content").body()).isEqualTo(first);
 
         // 传了新版本：先放新的原片，再换成新的播放版（不是旧的）
@@ -392,7 +392,7 @@ class FileFlowTests extends IntegrationTest {
     private static byte[] testVideo(java.nio.file.Path dir, String name, String pattern) throws Exception {
         var file = dir.resolve(name);
         var made = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-f", "lavfi",
-            "-i", pattern + "=size=1920x1080:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", "-f", "mp4", file.toString())
+            "-i", pattern + "=size=2560x1440:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", "-f", "mp4", file.toString())
             .redirectErrorStream(true).start();
         made.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
         assertThat(made.waitFor()).isZero();

@@ -18,7 +18,7 @@ export const fileUrl = (id: string, download = false) => `/api/files/${id}${down
 /** 几个附件打成一个 zip 下载（消息右键「全部下载」、多选后下载），视频是原片 */
 export const filesZipUrl = (ids: string[]) => `/api/files/zip?${ids.map((id) => `ids=${id}`).join('&')}`
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`
-/** 在页面里播放的视频：服务器转好了是 720p 的播放版，没转好、不用转的是原片（下载还是 fileUrl，原片） */
+/** 在页面里播放的视频：服务器转好了是 1080p 的播放版，没转好、不用转的是原片（下载还是 fileUrl，原片） */
 export const playUrl = (id: string) => `/api/files/${id}/play`
 
 /**

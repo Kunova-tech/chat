@@ -34,7 +34,7 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** 服务器上的文件（默认）：视频是播放版（服务器转的 720p），图片是原图 */
+/** 服务器上的文件（默认）：视频是播放版（服务器转的 1080p），图片是原图 */
 const serverSrc = (a: Attachment) => (isVideoAttachment(a) ? playUrl(a.id) : fileUrl(a.id))
 
 /** 自己画顶栏和底下一块时能用的：第几张、一共几张、换到哪张、关掉 */
