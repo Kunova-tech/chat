@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { useViewportFitCover } from '../app/mobile/useVisualViewportHeight'
 import { useDesktopDownload } from '../desktop/download'
 import { DownloadButton } from '../desktop/DownloadButton'
 import { DownloadAppLink } from '../native/DownloadAppLink'
@@ -18,6 +19,8 @@ const YEAR = new Date().getFullYear()
 export function AuthLayout({ children, topAction }: { children: ReactNode; topAction?: ReactNode }) {
   const { t } = useTranslation()
   useMarkAppReady()
+  // iPhone App 里网页本来就铺在状态栏下面：不铺满的话 env(safe-area-inset-*) 是 0，右上角的语言按钮被电量图标盖住
+  useViewportFitCover()
   return (
     <div className="auth">
       <header className="auth-top">

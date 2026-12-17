@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey, useLogin, useSetPasswordWithLink } from '../api/account'
@@ -55,6 +55,21 @@ describe('sign in', () => {
       expect(call).toBeDefined()
       expect(JSON.parse(call![1]!.body as string)).toEqual({ email: 'hms@kunzz.example', password: 'a-long-password' })
     })
+  })
+
+  it('covers the notch on the login page so it can pad below the status bar, and puts it back after', async () => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'viewport'
+      meta.content = 'width=device-width, initial-scale=1.0'
+      document.head.append(meta)
+    }
+    renderAt('/login', anonymous)
+    await screen.findByRole('heading', { name: '登录 Chat' })
+    expect(meta.content).toContain('viewport-fit=cover')
+    cleanup()
+    expect(meta.content).not.toContain('viewport-fit=cover')
   })
 
   it('has an email field and no sign-up link', async () => {

@@ -10,7 +10,9 @@
     'story panel'
     'foot foot';
   column-gap: clamp(32px, 7vw, 120px);
-  padding: 24px clamp(20px, 5vw, 72px);
+  /* 页面铺到刘海、状态栏和底部横条下面（viewport-fit=cover，见 AuthLayout），这里让开它们；电脑上 env() 都是 0 */
+  padding: max(24px, env(safe-area-inset-top)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-left));
   background: var(--shell);
   background-attachment: fixed;
 }
