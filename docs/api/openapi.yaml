@@ -2376,7 +2376,7 @@ paths:
     get:
       tags: [files]
       summary: |
-        在页面里播放的视频。上传的是原片，服务器在后台用 ffmpeg 转一份 720p 的 H.264 MP4（播放版）：转好了给播放版（video/mp4），
+        在页面里播放的视频。上传的是原片，服务器在后台用 ffmpeg 转一份 1080p 的 H.264 MP4（播放版）：转好了给播放版（video/mp4），
         还在排队、不用转（本来就小、码率不高的 H.264）、转不出来、没装 ffmpeg 的给原片。下载原片还是 /api/files/{attachmentId}。
         支持 Range。以后不会再变的（播放版、不用转的）浏览器私有缓存一年；还在排队的是 no-cache，转好以后再打开就是播放版。
         不是视频的和下载一样（图片 inline，别的当附件）。权限和下载一样
@@ -2582,7 +2582,7 @@ paths:
     get:
       tags: [drive]
       summary: |
-        网盘里预览视频：现在这一版转好了给服务器转的 720p 播放版（video/mp4），还在排队、不用转、转不出来的给原片（和 /api/files/{attachmentId}/play 一样）。
+        网盘里预览视频：现在这一版转好了给服务器转的 1080p 播放版（video/mp4），还在排队、不用转、转不出来的给原片（和 /api/files/{attachmentId}/play 一样）。
         下载原片还是 /content。支持 Range，no-cache（转好以后、传了新版本以后再打开就是新的）。权限和 /content 一样
       responses:
         "200": { description: 视频内容 }

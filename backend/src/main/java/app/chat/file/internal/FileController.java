@@ -108,7 +108,7 @@ class FileController {
     }
 
     /**
-     * 在页面里播放的视频：服务器转好了播放版（720p 的 MP4，VideoPlays）就给它，还没转好、不用转的给原片。
+     * 在页面里播放的视频：服务器转好了播放版（1080p 的 MP4，VideoPlays）就给它，还没转好、不用转的给原片。
      * 下载还是走上面的 /api/files/{id}（原片）。还没转好时不让浏览器缓存，转好以后再打开就是播放版
      */
     @GetMapping("/api/files/{attachmentId}/play")

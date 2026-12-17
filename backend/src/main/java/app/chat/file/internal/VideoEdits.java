@@ -28,7 +28,7 @@ class VideoEdits {
 
     private static final Logger log = LoggerFactory.getLogger(VideoEdits.class);
 
-    /** 剪出来的视频长边最多这么多像素（1080p）：发出去的就是它（下载也是它），服务器再照常转 720p 的播放版 */
+    /** 剪出来的视频长边最多这么多像素（1080p）：发出去的就是它（下载也是它），服务器再照常转 1080p 的播放版（不超过 1080p、码率不高的就直接播它） */
     static final int LONG_SIDE = 1920;
     /** 画质：x264 的 crf，数越小越清楚（20 肉眼看和原片差不多） */
     static final int CRF = 20;

@@ -299,7 +299,7 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
 }
 
 /**
- * 开始传一个草稿。什么文件都照原样传：视频也传原片（下载拿到的就是它），服务器在后台转一份 720p 的用来播放（后端 VideoPlays）。
+ * 开始传一个草稿。什么文件都照原样传：视频也传原片（下载拿到的就是它），服务器在后台转一份 1080p 的用来播放（后端 VideoPlays）。
  * 停掉（移除草稿、编辑换了文件、退出登录）用 controller
  */
 function start(conversationId: string, key: string) {

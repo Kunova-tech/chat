@@ -28,11 +28,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 视频的播放版：聊天附件和网盘文件存的都是原片（下载拿到的就是它），这里在后台用 ffmpeg 转一份 720p 的 H.264 MP4，
+ * 视频的播放版：聊天附件和网盘文件存的都是原片（下载拿到的就是它），这里在后台用 ffmpeg 转一份 1080p 的 H.264 MP4，
  * 页面里播放这份（/api/files/{id}/play、/api/drive/items/{id}/play），手机流量省很多。像 Teams 那样：看的是压缩版，下载是原片。
  *
  * <p>和别的服务共用一台服务器，转码很吃 CPU：一次只转一个，ffmpeg 只用几个线程、优先级调低（nice）。
- * 排队记在数据库里（attachments、drive_items 的 play_state），重启、部署后接着转。本来就不超过 720p、码率也不高的 H.264 视频不转，直接播原片；
+ * 排队记在数据库里（attachments、drive_items 的 play_state），重启、部署后接着转。本来就不超过 1080p、码率也不高的 H.264 视频不转，直接播原片；
  * 别的编码（iPhone 的 HEVC、webm）就算不大也转，有的浏览器放不了。没装 ffmpeg（本机开发常见）就都不转。
  * 日志不记文件名（ADR-0011）。
  */
@@ -41,11 +41,11 @@ class VideoPlays {
 
     private static final Logger log = LoggerFactory.getLogger(VideoPlays.class);
 
-    // 下面这些数和以前网页上传前压缩（chat/videoCompress.ts）一样
-    /** 长边最多这么多像素（720p） */
-    static final int LONG_SIDE = 1280;
-    /** 画面码率约 2.5 Mbps：720p 的 H.264 画面还干净，一分钟约 19 MB */
-    static final int VIDEO_BPS = 2_500_000;
+    // 2026-12-17 起是 1080p（以前 720p、2.5 Mbps，和网页上传前压缩 chat/videoCompress.ts 一样）
+    /** 长边最多这么多像素（1080p） */
+    static final int LONG_SIDE = 1920;
+    /** 画面码率约 5 Mbps：1080p 的 H.264 画面还干净，一分钟约 38 MB */
+    static final int VIDEO_BPS = 5_000_000;
     static final int AUDIO_BPS = 128_000;
     /** 帧率最多 30：60 帧、慢动作的降到 30 */
     static final int MAX_FPS = 30;
@@ -309,7 +309,7 @@ class VideoPlays {
 
     /**
      * 定怎么转，不转返回 null：时长、尺寸读不出来的不转；
-     * H.264 的只有画面大于 720p 或者码率高、而且按目标码率估算能省两成以上才转；别的编码都转（为了各个浏览器都能放）
+     * H.264 的只有画面大于 1080p 或者码率高、而且按目标码率估算能省两成以上才转；别的编码都转（为了各个浏览器都能放）
      */
     static Plan plan(long size, Probe probe) {
         if (probe.durationMs() == null || probe.durationMs() <= 0 || probe.width() <= 0 || probe.height() <= 0) {
@@ -333,7 +333,7 @@ class VideoPlays {
         return Math.max(600, seconds * 5);
     }
 
-    /** ffmpeg 的命令：按拍的方向转正（ffmpeg 默认会转），长边缩到 1280（宽高取偶数），H.264 + AAC，moov 放前面（边下边放） */
+    /** ffmpeg 的命令：按拍的方向转正（ffmpeg 默认会转），长边缩到 1920（宽高取偶数），H.264 + AAC，moov 放前面（边下边放） */
     List<String> command(Path source, Path out, Probe probe, Plan plan) {
         var filters = new ArrayList<String>();
         if (plan.scale()) {
