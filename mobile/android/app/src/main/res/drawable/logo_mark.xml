@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chat logo 的矢量版（形状照 frontend/public/favicon.svg），打开 App 的画面用：
+  以前用 ic_launcher_foreground.png（432px）拉到 288dp，手机上会糊。图案占 55%，和启动图标的前景一样大
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="58.182"
+    android:viewportHeight="58.182">
+    <group
+        android:translateX="13.091"
+        android:translateY="13.091">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF8C94A8"
+            android:strokeWidth="1.8"
+            android:pathData="M13,6h12a5,5 0,0 1,5 5v6a5,5 0,0 1,-5 5h-1v4l-5,-4h-6a5,5 0,0 1,-5 -5v-6a5,5 0,0 1,5 -5z" />
+        <path android:pathData="M7,2h10a5,5 0,0 1,5 5v5a5,5 0,0 1,-5 5h-6l-5,4v-4.2A5,5 0,0 1,2 12V7a5,5 0,0 1,5 -5z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="2"
+                    android:startY="2"
+                    android:endX="22"
+                    android:endY="21">
+                    <item android:offset="0" android:color="#FFA78BFA" />
+                    <item android:offset="1" android:color="#FF6650CB" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

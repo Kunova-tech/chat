@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 通知栏小图标：单色的聊天气泡（系统按通知颜色上色） -->
+<!-- 通知栏小图标：Chat logo 的单色版（前面实心气泡、后面空心气泡，和 favicon.svg 同样的形状；系统按通知颜色上色） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineJoin="round"
+        android:pathData="M13,6h12a5,5 0,0 1,5 5v6a5,5 0,0 1,-5 5h-1v4l-5,-4h-6a5,5 0,0 1,-5 -5v-6a5,5 0,0 1,5 -5z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M4,3h16a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2H9.5L5,21v-4H4a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2z" />
+        android:pathData="M7,2h10a5,5 0,0 1,5 5v5a5,5 0,0 1,-5 5h-6l-5,4v-4.2A5,5 0,0 1,2 12V7a5,5 0,0 1,5 -5z" />
 </vector>

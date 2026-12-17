@@ -399,7 +399,7 @@ public class ChatShellPlugin extends Plugin {
     @PluginMethod
     public void appReady(PluginCall call) {
         // 网页第一屏画好了：收起启动画面（MainActivity 里等着这个）
-        MainActivity.webReady = true;
+        MainActivity.markWebReady();
         call.resolve();
     }
 

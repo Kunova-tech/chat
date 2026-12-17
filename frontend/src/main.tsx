@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './i18n'
 import { onNewVersion, watchForUpdates } from './lib/appUpdate'
+import { isNativeApp } from './native/bridge'
 import { installAudioUnlock } from './notifications/audioUnlock'
 import './lib/theme'
 import './lib/appearance'
@@ -30,6 +31,9 @@ registerSW({
 
 // iPhone 上铃声、提示音要先在一次点按里解锁播放器才放得出来
 installAudioUnlock()
+
+// 安卓 App 里不要网页自己的加载 logo（index.html）：App 自己画了，两个位置差一点，露出来像抖一下
+if (isNativeApp) document.querySelector('.boot-splash')?.remove()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
