@@ -1,8 +1,9 @@
 import {
-  Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties,
+  Fragment, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties,
   type KeyboardEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router'
 import { lazyPanel } from '../lib/lazyPanel'
 import { useMe } from '../api/account'
 import { ApiError } from '../api/client'
@@ -11,7 +12,7 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, BackspaceIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  AtIcon, BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
   SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon,
 } from '../ui/icons'
 import { canReadImage, readImage } from '../snip/imageClipboard'
@@ -596,7 +597,39 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 折行是打字时看出来的（wrapped），清空才收回，免得变宽少折一行又缩回去、来回跳
   const [wrapped, setWrapped] = useState(false)
   const tall = text !== '' && (wrapped || text.includes(IMAGE_MARK) || text.includes('\n'))
-  useLayoutEffect(() => fitHeights(segRefs.current), [text, tall])
+
+  // 手机：字多到输入框装不下（要在框里滚动）时，右上角出现「展开」，点了整屏写（像笔记本）。
+  // 还是同一个输入框，只是撑满屏幕，草稿不会丢；展开记在这一条历史里，安卓的返回键先收起，不离开聊天
+  // 不在路由里（有的测试单独画输入框）就没有展开
+  const location = useContext(UNSAFE_LocationContext)?.location
+  const navigator = useContext(UNSAFE_NavigationContext)?.navigator
+  const expanded = mobile && !!(location?.state as { composerExpanded?: boolean } | null)?.composerExpanded
+  const pushedExpand = useRef(false)
+  const editorEl = useRef<HTMLDivElement>(null)
+  const [overflowing, setOverflowing] = useState(false)
+  const expand = () => {
+    if (!location || !navigator) return
+    pushedExpand.current = true
+    const state = (location.state && typeof location.state === 'object' ? location.state : {}) as Record<string, unknown>
+    navigator.push(`${location.pathname}${location.search}`, { ...state, composerExpanded: true })
+    requestAnimationFrame(() => input()?.focus())
+  }
+  const collapse = () => {
+    if (!expanded || !location || !navigator) return
+    if (pushedExpand.current) navigator.go(-1)
+    else {
+      // 刷新后还记着展开（这一条历史是以前推的）：原地改回不展开，不往回退出聊天
+      const { composerExpanded: _, ...rest } = (location.state ?? {}) as Record<string, unknown>
+      navigator.replace(`${location.pathname}${location.search}`, rest)
+    }
+    pushedExpand.current = false
+  }
+
+  useLayoutEffect(() => {
+    fitHeights(segRefs.current)
+    const el = editorEl.current
+    setOverflowing(!!el && el.scrollHeight > el.clientHeight + 4)
+  }, [text, tall, expanded])
 
   // 开始编辑：框里换成那条消息的内容，原来 @ 的人算选过的（正文里还留着名字的保存时照样 @）
   const namesRef = useRef({ members, t })
@@ -859,6 +892,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     pickedAll.current = null
     update('')
     setReply(c.id, undefined)
+    collapse()
   }
 
   // 没发出去的（气泡上点了取消、放回输入框，刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
@@ -1005,7 +1039,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   return (
     <>
     {/* 不用 <form>：iPhone 的 Safari 看到表单里的输入框，会在键盘上面多出一条自动填充（密码、银行卡、地址），聊天用不着 */}
-    <div className="composer">
+    <div className={`composer${expanded ? ' is-expanded' : ''}`}>
+      {expanded && (
+        <div className="composer-expanded-head">
+          <button type="button" className="icon-button composer-collapse" aria-label={t('chat.collapseComposer')} title={t('chat.collapseComposer')}
+            onMouseDown={(e) => e.preventDefault()} onClick={collapse}>
+            <MinimizeIcon />
+          </button>
+          <span className="composer-expanded-title">
+            <span>{t('chat.longMessage')}</span>
+            <span className="composer-expanded-count">{t('chat.writtenCount', { count: text.replaceAll(IMAGE_MARK, '').length })}</span>
+          </span>
+        </div>
+      )}
       {showList && (
         <ul className="mention-list" id={listId} role="listbox" aria-label={t('chat.mentionSomeone')}>
           {suggestions.map((s, i) => (
@@ -1497,7 +1543,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         <label htmlFor={`${id}-input`} className="visually-hidden">
           {placeholder}
         </label>
-        <div className="composer-editor" hidden={recording}>
+        {mobile && overflowing && !expanded && !recording && !!navigator && (
+          <button type="button" className="composer-expand" aria-label={t('chat.expandComposer')} title={t('chat.expandComposer')}
+            onMouseDown={(e) => e.preventDefault()} onClick={expand}>
+            <MaximizeIcon />
+          </button>
+        )}
+        <div className="composer-editor" ref={editorEl} hidden={recording}>
           {segments.map((segment, i) => {
             const start = segStart(i)
             const draft = editingMsg ? undefined : inlineDrafts[i - 1]
