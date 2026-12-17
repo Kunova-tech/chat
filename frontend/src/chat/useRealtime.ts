@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useMe } from '../api/account'
+import { useCallStore } from '../calls/callStore'
 import { watchActivity } from '../lib/activity'
 import { useMessageStore } from './messageStore'
 import { reportAway, startRealtime, stopRealtime } from './realtime'
@@ -12,7 +13,8 @@ export function useRealtime() {
   useEffect(() => {
     if (!meId) return
     startRealtime(client, meId)
-    const stopWatching = watchActivity(reportAway)
+    // 在通话里不算离开（说着话可能一直没碰屏幕和鼠标）
+    const stopWatching = watchActivity(reportAway, { busy: () => useCallStore.getState().current !== null })
     return () => {
       stopWatching()
       stopRealtime()

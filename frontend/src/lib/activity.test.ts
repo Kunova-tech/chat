@@ -256,4 +256,54 @@ describe('watchActivity', () => {
       stop()
     })
   })
+
+  describe('busy: in a call or a video playing counts as in use', () => {
+    it('web: no input for 3 minutes during a call stays active; after the call the 3 minutes start again', () => {
+      let inCall = true
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge: undefined, busy: () => inCall })
+      vi.advanceTimersByTime(AWAY_AFTER_MS * 3)
+      expect(changes).toEqual([])
+      inCall = false
+      vi.advanceTimersByTime(AWAY_AFTER_MS)
+      expect(changes).toEqual([true])
+      stop()
+    })
+
+    it('web: already away, a call starting without page input turns active within ~5 s', () => {
+      let inCall = false
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge: undefined, busy: () => inCall })
+      vi.advanceTimersByTime(AWAY_AFTER_MS)
+      expect(changes).toEqual([true])
+      inCall = true
+      vi.advanceTimersByTime(AWAY_POLL_MS)
+      expect(changes).toEqual([true, false])
+      stop()
+    })
+
+    it('web: a playing video on the page counts as in use', () => {
+      const video = document.createElement('video')
+      Object.defineProperty(video, 'paused', { get: () => false })
+      Object.defineProperty(video, 'readyState', { get: () => 4 })
+      document.body.append(video)
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge: undefined })
+      vi.advanceTimersByTime(AWAY_AFTER_MS * 2)
+      expect(changes).toEqual([])
+      video.remove()
+      vi.advanceTimersByTime(AWAY_AFTER_MS)
+      expect(changes).toEqual([true])
+      stop()
+    })
+
+    it('desktop: system idle over 3 minutes during a call is not away', async () => {
+      const bridge = bridgeWith(async () => ({ idleSeconds: 600, locked: false }))
+      const changes: boolean[] = []
+      const stop = watchActivity((away) => changes.push(away), { bridge, busy: () => true })
+      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS * 3)
+      expect(changes).toEqual([])
+      stop()
+    })
+  })
 })

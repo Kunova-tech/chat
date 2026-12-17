@@ -18,6 +18,16 @@ const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wh
 export interface ActivityDeps {
   /** 桌面版外壳；不传就用真的（浏览器里是 undefined）。测试里传假的 */
   bridge?: ChatDesktopBridge
+  /**
+   * 现在有没有在做「不用动也算在用」的事（在通话里，useRealtime 传进来）。
+   * 不管传不传，页面里有视频在播（通话画面、聊天里的视频、相机取景）也算在用
+   */
+  busy?: () => boolean
+}
+
+/** 页面里有没有正在播的视频：在通话、看视频、拍照时人不一定会动，但明明在用 */
+export function videoPlaying() {
+  return [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && v.readyState > 2)
 }
 
 /** 桌面版：按系统空闲时间和锁屏算是不是离开 */
@@ -32,9 +42,11 @@ export function awayFromIdle({ idleSeconds, locked }: DesktopIdle) {
  *   在页面里点、按键马上算在用，不等下一次问。外壳返回 null、或连着出错 3 次，就改用网页的规则。
  * - 网页、安卓 App、旧桌面版：页面里 3 分钟没有鼠标、键盘、触摸就算离开（页面藏起来时收不到操作，所以藏起来 3 分钟也是离开）；
  *   一动或回到前台马上算在用。
+ * - 两种都一样：在通话里、有视频在播（busy）时不算离开，人可能一直没动；已经离开时开始打电话（比如在锁屏上接了），几秒内变回在用。
  */
 export function watchActivity(onChange: (away: boolean) => void, deps: ActivityDeps = {}): () => void {
   const bridge = 'bridge' in deps ? deps.bridge : desktop
+  const busy = () => videoPlaying() || (deps.busy?.() ?? false)
   let away = false
   let stopped = false
   const set = (next: boolean) => {
@@ -43,6 +55,8 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
     onChange(next)
     // 桌面版：离开时 5 秒问一次，在用时 30 秒
     if (desktopOn) schedulePoll()
+    // 网页规则：离开时每 5 秒看一次是不是开始通话 / 看视频了
+    if (webOn) watchBusy()
   }
 
   // ---- 网页规则 ----
@@ -59,7 +73,23 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
     deadline = undefined
     const left = lastInput + AWAY_AFTER_MS - Date.now()
     if (left > 0) schedule(left)
-    else set(true)
+    // 在通话、看视频：当作刚动过，再等 3 分钟
+    else if (busy()) {
+      lastInput = Date.now()
+      schedule(AWAY_AFTER_MS)
+    } else set(true)
+  }
+  let busyTimer: ReturnType<typeof setInterval> | undefined
+  function watchBusy() {
+    clearInterval(busyTimer)
+    busyTimer = undefined
+    if (!away) return
+    busyTimer = setInterval(() => {
+      if (!busy()) return
+      lastInput = Date.now()
+      set(false)
+      schedule(AWAY_AFTER_MS)
+    }, AWAY_POLL_MS)
   }
   const onWebInput = () => {
     lastInput = Date.now()
@@ -86,6 +116,8 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
     document.removeEventListener('visibilitychange', onVisibility)
     clearTimeout(deadline)
     deadline = undefined
+    clearInterval(busyTimer)
+    busyTimer = undefined
   }
 
   // ---- 桌面规则 ----
@@ -124,7 +156,7 @@ export function watchActivity(onChange: (away: boolean) => void, deps: ActivityD
         if (stopped || !desktopOn) return
         failures = 0
         if (!idle) fallBack()
-        else if (inputs === seen) set(awayFromIdle(idle))
+        else if (inputs === seen) set(awayFromIdle(idle) && !busy())
       },
       () => {
         if (stopped || !desktopOn) return
