@@ -1948,6 +1948,44 @@ html[data-keyboard] .app-mobile .m-tabs {
   border-radius: 22px;
 }
 
+/* 会话页标题栏右边的按钮（像 WhatsApp）：收进一个半透明的胶囊里，返回键是同样的圆按钮 */
+.app-mobile .convo-head .convo-back {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  color: var(--mist);
+}
+
+.app-mobile .convo-head .convo-actions {
+  align-items: center;
+  gap: 0;
+  height: 38px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glass-strong);
+}
+
+.app-mobile .convo-head .convo-actions:empty {
+  display: none;
+}
+
+.app-mobile .convo-head .convo-actions .icon-button,
+.app-mobile .convo-head .convo-actions .convo-people {
+  width: auto;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--mist);
+}
+
+.app-mobile .convo-head .convo-actions .convo-people {
+  gap: 3px;
+}
+
 .sheet {
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--glass-blur);

@@ -56,13 +56,26 @@ export function useVisualViewportHeight() {
     const update = () => {
       if (!frame) frame = requestAnimationFrame(apply)
     }
+    // 安卓 App 里键盘收起（比如点表情、键盘换成面板）时，visualViewport 有时不发最后一次 resize：
+    // 外框停在键盘开着时的高度，面板下面空一大块。所以收起键盘、窗口变了以后，过一会儿再量几次（数没变就什么都不写）
+    let later: number[] = []
+    const settle = () => {
+      update()
+      later.forEach((x) => window.clearTimeout(x))
+      later = [120, 350, 700].map((ms) => window.setTimeout(update, ms))
+    }
     apply()
     viewport.addEventListener('resize', update)
     viewport.addEventListener('scroll', update)
+    window.addEventListener('resize', settle)
+    document.addEventListener('focusout', settle)
     return () => {
       cancelAnimationFrame(frame)
+      later.forEach((x) => window.clearTimeout(x))
       viewport.removeEventListener('resize', update)
       viewport.removeEventListener('scroll', update)
+      window.removeEventListener('resize', settle)
+      document.removeEventListener('focusout', settle)
       root.style.removeProperty('--vvh')
       root.style.removeProperty('--vvt')
       root.removeAttribute('data-keyboard')

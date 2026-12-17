@@ -114,11 +114,12 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const isVideo = !!image && isVideoAttachment(image)
   const mobile = useMobileShell()
   const video = useRef<ViewerVideoHandle>(null)
-  // 手机上看消息里的图（像 WhatsApp）：舞台铺满整屏，顶栏和下面一块浮在上面。视频铺满（竖拍的从上到下），
-  // 图片还是夹在顶栏和下面一块中间（按量出来的高度留边）；视频播着 3 秒没碰，顶栏、控制条、下面一块一起藏起来
+  // 手机上看消息里的图（像 WhatsApp）：舞台铺满整屏，图片、视频都铺满，顶栏和下面一块浮在上面。
+  // 图片点一下藏起顶栏和下面一块（只剩图），再点一下出来；视频播着 3 秒没碰，顶栏、控制条、下面一块一起藏起来
   const immersive = mobile && !!sourceOf && !chrome
   const [videoCtl, setVideoCtl] = useState<VideoControls | null>(null)
-  const bare = immersive && isVideo && !!videoCtl && !videoCtl.shown
+  const [plain, setPlain] = useState(false)
+  const bare = immersive && (isVideo ? !!videoCtl && !videoCtl.shown : plain)
   const [edges, setEdges] = useState({ top: 0, bottom: 0 })
 
   const [offset, setOffset] = useState(0)
@@ -381,6 +382,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     }
     const before = lastTap.current
     const now = performance.now()
+    window.clearTimeout(tapTimer.current)
     if (before && now - before.t < 300 && distance(before.p, p) < 30) {
       lastTap.current = null
       // 双击的第一下不算「点黑色区域关闭」
@@ -389,6 +391,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       else settle(0, zoomAround(NO_ZOOM, TAP_ZOOM, p, p, imageCenter()))
     } else {
       lastTap.current = { t: now, p }
+      // 手机上（像 WhatsApp）：点一下藏起 / 叫出顶栏和下面一块，不关看图。等 260 毫秒看是不是双击
+      if (immersive) tapTimer.current = window.setTimeout(() => setPlain((v) => !v), DOUBLE_TAP_WAIT)
     }
   }
 
@@ -449,7 +453,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           moved.current = false
           return
         }
-        // 点图片外面的黑色区域关闭
+        // 点图片外面的黑色区域关闭（手机上看消息里的图不关：图铺满了，点一下是藏起 / 叫出按钮）
+        if (immersive) return
         const target = e.target as HTMLElement
         if (target === e.currentTarget || target.classList.contains('viewer-stage') || target.classList.contains('viewer-slide')) onClose()
       }}

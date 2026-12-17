@@ -7378,8 +7378,8 @@ button.camera-glass:disabled {
   font-weight: 600;
 }
 
-/* 手机上看消息里的图（is-immersive）：舞台铺满整屏，顶栏和下面一块浮在上面。
-   视频铺满（竖拍的从上到下，横拍的在正中）；图片照旧夹在中间（--viewer-top / --viewer-bottom 是 ImageViewer 量的高度） */
+/* 手机上看消息里的图（is-immersive，像 WhatsApp）：舞台铺满整屏，图片、视频都铺满，顶栏和下面一块浮在上面；
+   点一下画面藏起它们（is-bare）。--viewer-top / --viewer-bottom 是 ImageViewer 量的高度，视频的控制条用 */
 .viewer.is-immersive .viewer-stage {
   position: absolute;
   inset: 0;
@@ -7406,11 +7406,35 @@ button.camera-glass:disabled {
 }
 
 .viewer.is-immersive .viewer-slide {
-  padding: var(--viewer-top, 0px) 0 var(--viewer-bottom, 0px);
+  padding: 0;
 }
 
-.viewer.is-immersive .viewer-slide.is-video {
+/* 一排缩略图（像 WhatsApp）：紧挨着的一条细长小图，正在看的那张宽一点、两边空一点 */
+.viewer.is-immersive .viewer-thumbs {
+  gap: 2px;
   padding: 0;
+}
+
+.viewer.is-immersive .viewer-thumb {
+  width: 30px;
+  height: 46px;
+  border: 0;
+  border-radius: 3px;
+  opacity: 0.75;
+  transition: width 0.2s ease, margin 0.2s ease, opacity 0.2s ease;
+}
+
+.viewer.is-immersive .viewer-thumb[aria-pressed='true'] {
+  width: 46px;
+  margin: 0 6px;
+  border-radius: 6px;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer.is-immersive .viewer-thumb {
+    transition: none;
+  }
 }
 
 /* 手机看视频（像 FB Reels / YouTube Shorts）：右下角一列按钮，图标下面一行小字；回复框、表情面板、提示也在这一块 */
