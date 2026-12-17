@@ -1572,6 +1572,11 @@
   margin-top: 14px;
 }
 
+/* 「关于」里的下载牌靠左（登录页上是居中的） */
+.download-badge-cell.settings-download-cta {
+  justify-items: start;
+}
+
 .settings-row-text,
 .settings-card .switch-text {
   display: grid;

@@ -60,13 +60,14 @@ describe('下载安卓 App 的入口', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('电脑浏览器里（登录页）也显示，小字说下载后传到手机', async () => {
+  it('电脑浏览器里（登录页）也显示：安卓的牌子，写着版本', async () => {
     userAgent(DESKTOP)
     serve(200)
     render(<DownloadAppLink />)
     const link = await screen.findByRole('link', { name: /Download the Android app/ })
     expect(link).toHaveAttribute('href', '/android/Chat-0.2.0.apk')
-    expect(screen.getByText(/send it to your Android phone/)).toBeInTheDocument()
+    expect(link).toHaveClass('download-badge')
+    expect(link).toHaveAccessibleDescription('Version 0.2.0 · Android 8+')
   })
 
   it('iPhone 上装不了，不显示', async () => {

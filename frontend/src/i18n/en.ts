@@ -1385,6 +1385,7 @@ export const en: Messages = {
     download: 'Download the Android app',
     badgeName: 'Android',
     badgeMeta: 'Version {{version}} · Android 8+',
+    firstInstall: 'The first time, your phone asks whether your browser may install unknown apps: turn it on, then go back and finish installing.',
     meta: 'Version {{version}} · Android 8 or later · the first time, allow your browser to install unknown apps',
     metaComputer: 'Version {{version}} · Android 8 or later · send it to your Android phone to install, or open this site in the phone\'s browser',
     title: 'Android app',

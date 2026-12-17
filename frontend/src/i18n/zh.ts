@@ -1378,6 +1378,7 @@ export const zh = {
     download: '下载安卓 App',
     badgeName: '安卓 App',
     badgeMeta: '版本 {{version}} · 安卓 8 及以上',
+    firstInstall: '第一次安装时，手机会问要不要允许浏览器「安装未知应用」，打开开关再返回继续装就行。',
     meta: '版本 {{version}} · 安卓 8 及以上 · 第一次安装要允许浏览器「安装未知应用」',
     metaComputer: '版本 {{version}} · 安卓 8 及以上 · 下载后发到安卓手机上安装，或者用手机浏览器打开本网站下载',
     title: '安卓 App',

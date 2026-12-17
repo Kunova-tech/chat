@@ -502,7 +502,7 @@
   }
 }
 
-.download-badge-cell .download-badge {
+.auth-downloads-row .download-badge {
   width: 100%;
 }
 
@@ -514,79 +514,6 @@
   text-align: center;
 }
 
-.download-badge-cell {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-}
-
-.download-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 188px;
-  height: 54px;
-  padding: 0 18px 0 16px;
-  box-sizing: border-box;
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  color: var(--mist);
-  text-decoration: none;
-  transition: border-color 0.18s var(--ease), background-color 0.18s var(--ease), transform 0.18s var(--ease);
-}
-
-.download-badge:hover {
-  text-decoration: none;
-  border-color: color-mix(in srgb, var(--violet) 55%, var(--line-strong));
-  background: color-mix(in srgb, var(--violet) 10%, var(--glass));
-  transform: translateY(-1px);
-}
-
-.download-badge:active {
-  transform: translateY(0);
-}
-
-.download-badge:focus-visible {
-  outline: 2px solid var(--violet);
-  outline-offset: 3px;
-}
-
-.download-badge-logo {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  color: var(--mist);
-}
-
-.download-badge-text {
-  display: grid;
-  gap: 1px;
-  text-align: left;
-}
-
-.download-badge-name {
-  font-size: var(--text-md);
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.download-badge-meta {
-  color: var(--slate);
-  font-size: var(--text-xs);
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .download-badge,
-  .download-badge:hover {
-    transition: none;
-    transform: none;
-  }
-}
 
 .auth-foot {
   justify-content: center;

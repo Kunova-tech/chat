@@ -38,7 +38,7 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
         </p>
         <div className="auth-downloads-row">
           <DesktopDownload />
-          <DownloadAppLink variant="badge" />
+          <DownloadAppLink />
         </div>
         <MacFirstOpen />
       </section>
@@ -54,7 +54,7 @@ export function AuthLayout({ children, topAction }: { children: ReactNode; topAc
 function DesktopDownload() {
   const download = useDesktopDownload()
   if (!download) return null
-  return <DownloadButton download={download} badge />
+  return <DownloadButton download={download} />
 }
 
 /** Mac 版没经过苹果公证：牌子下面一行短提示，完整的步骤在「设置 → 关于」里 */

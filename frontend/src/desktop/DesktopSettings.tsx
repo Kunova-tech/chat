@@ -230,7 +230,7 @@ function PermissionRow(props: { icon: ReactNode; label: string; hint: string; gr
 }
 
 /**
- * 「关于」里「下载」那一组：标题、一句说明，下面是和登录页一样的实心「下载 Windows 版」（Mac 上是「下载 Mac 版」）按钮和版本、大小。
+ * 「关于」里「下载」那一组：标题、一句说明，下面是和登录页一样的下载牌（Windows / Mac 标志、版本、大小），Mac 版再加第一次怎么打开。
  * 只在 Windows、Mac 电脑的浏览器里、服务器上有安装包时显示；桌面版、App 里不显示
  */
 export function DesktopDownloadHint({ title }: { title?: string }) {
@@ -244,6 +244,7 @@ export function DesktopDownloadHint({ title }: { title?: string }) {
         <p className="settings-download-title">{t(download.platform === 'mac' ? 'desktop.mac.downloadTitle' : 'desktop.downloadTitle')}</p>
         <p className="field-hint">{t(download.platform === 'mac' ? 'desktop.mac.downloadHint' : 'desktop.downloadHint')}</p>
         <DownloadButton download={download} className="settings-download-cta" />
+        {download.platform === 'mac' && <p className="field-hint">{t('desktop.mac.firstOpen')}</p>}
       </div>
     </>
   )
