@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 
 /**
- * 只在手机外框里让页面铺到刘海和底部横条下面（viewport-fit=cover），外框自己用 env(safe-area-inset-*) 让开；
- * 安卓键盘弹出时缩小页面（interactive-widget）。电脑布局和登录页没有处理安全区，横屏手机上不能铺进去，所以离开外框时换回原样
+ * 手机外框和登录类页面（AuthLayout）让页面铺到刘海和底部横条下面（viewport-fit=cover），它们自己用 env(safe-area-inset-*) 让开；
+ * 安卓键盘弹出时缩小页面（interactive-widget）。电脑布局没有处理安全区，横屏手机上不能铺进去，所以离开这些页面时换回原样
  */
 export function useViewportFitCover() {
   useEffect(() => {
