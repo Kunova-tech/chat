@@ -7447,6 +7447,27 @@ button.camera-glass:disabled {
   height: 24px;
 }
 
+/* 横着看（手机横过来、iPhone 上转着画）：屏幕矮，右边一列不写字、挨紧一点，不然最上面的「回应」会盖住顶栏的 ⋯ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .viewer.is-immersive .viewer-rail {
+    gap: 10px;
+  }
+
+  .viewer.is-immersive .viewer-reel {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+
+  .viewer.is-immersive .viewer-rail-button > span:not(.viewer-rail-icon) {
+    display: none;
+  }
+
+  .viewer.is-immersive .viewer-rail-icon {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+
 .viewer-rail-icon .emoji {
   width: 26px;
   height: 26px;
@@ -7480,6 +7501,7 @@ button.camera-glass:disabled {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
 }
+
 
 /* 横拍的竖着看：画面正下方正中一个「全屏」（像 YouTube）。画面按宽铺满、上下居中，高 = 宽 / 比例（--ar），
    所以画面下边在 50% + 半个画面高 */

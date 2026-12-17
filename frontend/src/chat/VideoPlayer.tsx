@@ -193,15 +193,34 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   const fullscreen = useCallback(() => {
     if (ref.current) enterFullscreen(ref.current)
   }, [])
-  // 手机竖着拿、点开的是横拍的视频：直接全屏转横屏看（像 YouTube）。只在点开的那一下（autoPlay）试一次：
-  // 浏览器只在用户刚点过的几秒里让全屏。要等真开始播了再请求：这时看图的窗口已经打开（它比视频晚一步 showModal，
-  // 之前在关着的窗口里请求全屏，浏览器不理或者被看图盖住）。退出全屏回到看图（竖着），不会再自己全屏
-  const autoFull = useRef(immersive && autoPlay)
-  const tryAutoFull = useCallback((v: HTMLVideoElement, r: number) => {
-    if (!autoFull.current || r <= 0) return
-    autoFull.current = false
-    if (r > 1 && canFullscreen && window.innerHeight > window.innerWidth) enterFullscreen(v, true)
-  }, [canFullscreen])
+  // 手机转横、看的是横拍的视频：自动全屏（像 YouTube），转回竖着自动退出。浏览器允许在「用户转了手机」那一下请求全屏
+  // （screen.orientation 的 change 事件里）。不锁方向，好让转回来时退得出去。iPhone 的网页不让全屏（Safari 只认用户点的那一下）：
+  // 横过来时马上把按钮都藏起来，只剩视频铺满屏幕，看起来就是全屏；点一下画面按钮再出来
+  const turnedFull = useRef(false)
+  useEffect(() => {
+    if (!immersive || !current || !canFullscreen) return
+    const onTurn = () => {
+      const v = ref.current
+      if (!v) return
+      const type = screen.orientation?.type
+      const sideways = type ? type.startsWith('landscape') : Math.abs(Number((window as { orientation?: number }).orientation ?? 0)) === 90
+      if (sideways) {
+        const r = v.videoHeight > 0 ? v.videoWidth / v.videoHeight : a.width && a.height ? a.width / a.height : 0
+        if (r <= 1 || document.fullscreenElement || busyInViewer()) return
+        setShown(false)
+        turnedFull.current = true
+        enterFullscreen(v, true, false)
+      } else if (turnedFull.current) {
+        turnedFull.current = false
+        if (document.fullscreenElement === v) void document.exitFullscreen?.().catch(() => undefined)
+      }
+    }
+    // 浏览器只在 screen.orientation 的 change 事件里放行全屏（window 的 orientationchange 不算）；老的 iPhone 没有 screen.orientation
+    const target: EventTarget = screen.orientation ?? window
+    const name = screen.orientation ? 'change' : 'orientationchange'
+    target.addEventListener(name, onTurn)
+    return () => target.removeEventListener(name, onTurn)
+  }, [immersive, current, canFullscreen, a.width, a.height])
   const pipNow = useCallback(() => {
     if (ref.current) togglePip(ref.current)
   }, [])
@@ -255,6 +274,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       <video
         ref={ref}
         className={`viewer-video${fill ? ' is-fill' : ''}`}
+        // 封面：服务器截的那一帧，点开就有画面；没有封面时给一张透明的，不然安卓会画一个拉大的灰色播放键
+        poster={a.thumbnail ? thumbnailUrl(a.id) : BLANK_POSTER}
         src={`${src}#t=0.1`}
         playsInline
         preload="metadata"
@@ -265,7 +286,6 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
           // videoWidth / videoHeight 已经按拍的方向转过
           if (e.currentTarget.videoHeight > 0) {
             setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)
-            if (current && !e.currentTarget.paused) tryAutoFull(e.currentTarget, e.currentTarget.videoWidth / e.currentTarget.videoHeight)
           }
           // 换了地址浏览器会把倍速还原：照着现在选的再设一次
           e.currentTarget.playbackRate = rate
@@ -273,12 +293,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-        onPlay={(e) => {
+        onPlay={() => {
           setPlaying(true)
-          const v = e.currentTarget
-          // 画面大小读到了就按它，没读到先按附件带的宽高；都没有就等 loadedmetadata
-          const r = v.videoHeight > 0 ? v.videoWidth / v.videoHeight : a.width && a.height ? a.width / a.height : 0
-          if (current) tryAutoFull(v, r)
           // 手机上一开始播就只剩画面（像 YouTube）：顶栏、右边一列、进度条都收起来，点一下画面再叫出来
           if (immersive && !busyInViewer()) setShown(false)
         }}
@@ -351,8 +367,9 @@ type LockableOrientation = ScreenOrientation & { lock?: (o: string) => Promise<v
  * 视频全屏（像别的 App 进度条右边那个键）：把 video 本身放满屏，浏览器在全屏里会给它自己的控制条，按 Esc、返回键退出；
  * 横拍的视频在手机上顺便转成横屏（浏览器不让转就算了）。iPhone 的网页不能让元素全屏，用系统的播放器
  */
-/** 全屏看；横拍的再锁成横屏。landscape：已经知道是横拍的（画面大小还没读到时由外面说） */
-function enterFullscreen(video: HTMLVideoElement, landscape?: boolean) {
+/** 全屏看；横拍的再锁成横屏。landscape：已经知道是横拍的（画面大小还没读到时由外面说）；
+ * lock 为 false：手机已经转横了才全屏的，不锁方向，转回竖着时好退出 */
+function enterFullscreen(video: HTMLVideoElement, landscape?: boolean, lock = true) {
   const v = video as FullscreenVideo
   const native = () => {
     // iPhone：自带的播放器；不是用户刚点的会被拒，那就算了，照常在看图里看
@@ -362,22 +379,30 @@ function enterFullscreen(video: HTMLVideoElement, landscape?: boolean) {
       // 不让全屏
     }
   }
-  if (!v.requestFullscreen || document.fullscreenEnabled === false) return native()
+  // iPhone：Safari 有 requestFullscreen，但不让元素全屏，会拒掉；等它拒了再开系统播放器已经晚了（Safari 只认点按当下
+  // 同步打开的），系统播放器打不开。所以不让全屏、又有系统播放器时，直接在点的这一下打开它
+  if (!v.requestFullscreen || (v.webkitEnterFullscreen && !document.fullscreenEnabled)) return native()
   v.requestFullscreen()
     .then(() => {
-      if (!(landscape ?? v.videoWidth > v.videoHeight)) return
+      // 全屏时打开视频自带的控制条（播放、进度、退出全屏键）：我们自己的按钮在全屏里看不到，不然只能按手机的返回键出来
+      v.controls = true
+      const turn = lock && (landscape ?? v.videoWidth > v.videoHeight)
       const orientation = screen.orientation as LockableOrientation | undefined
-      void orientation?.lock?.('landscape')?.catch(() => undefined)
-      // 退出全屏时放开方向，回到跟着手机转
+      if (turn) void orientation?.lock?.('landscape')?.catch(() => undefined)
+      // 退出全屏时收起自带控制条、放开方向，回到跟着手机转
       const off = () => {
         if (document.fullscreenElement) return
         document.removeEventListener('fullscreenchange', off)
-        orientation?.unlock?.()
+        v.controls = false
+        if (turn) orientation?.unlock?.()
       }
       document.addEventListener('fullscreenchange', off)
     })
     .catch(native)
 }
+
+/** 一像素透明 GIF：没有封面的视频用，盖掉安卓 WebView 自带的灰色播放键 */
+const BLANK_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
 /** 正在看图里做别的（打回复、开着表情面板、⋯ 菜单这类弹出层）：控制条先别藏 */
 function busyInViewer(): boolean {

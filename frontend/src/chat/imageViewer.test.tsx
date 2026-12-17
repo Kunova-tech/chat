@@ -258,6 +258,20 @@ describe('videos in the viewer', () => {
     Object.defineProperty(video, 'webkitEnterFullscreen', { configurable: true, value: webkitEnterFullscreen })
     fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
     expect(webkitEnterFullscreen).toHaveBeenCalled()
+    // iPhone 的 Safari 有 requestFullscreen 但不让用（fullscreenEnabled 是 false）：在点的这一下直接开系统播放器，不先去试
+    const refused = vi.fn(async () => {
+      throw new TypeError('not supported')
+    })
+    Object.defineProperty(video, 'requestFullscreen', { configurable: true, value: refused })
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false })
+    try {
+      webkitEnterFullscreen.mockClear()
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+      expect(webkitEnterFullscreen).toHaveBeenCalledTimes(1)
+      expect(refused).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: undefined })
+    }
   })
 
   it('the progress bar fades 3 seconds into playback; tapping the screen only shows or hides it, only its button pauses', async () => {
@@ -412,33 +426,55 @@ describe('videos in the viewer', () => {
     }
   })
 
-  it('on an upright phone a landscape video goes full screen as soon as it is opened; a portrait one does not', () => {
+  it('opening a video does not go full screen; turning the phone sideways does for a landscape video, and back upright exits', () => {
     stubViewport(true)
     const requestFullscreen = vi.fn(async () => undefined)
+    const exitFullscreen = vi.fn(async () => undefined)
     Object.defineProperty(HTMLVideoElement.prototype, 'requestFullscreen', { configurable: true, value: requestFullscreen })
-    const size = { w: window.innerWidth, h: window.innerHeight }
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 })
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 812 })
+    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exitFullscreen })
+    const orientation = Object.assign(new EventTarget(), { type: 'portrait-primary' })
+    Object.defineProperty(window.screen, 'orientation', { configurable: true, value: orientation })
+    const turn = (type: string) => {
+      orientation.type = type
+      act(() => {
+        orientation.dispatchEvent(new Event('change'))
+      })
+    }
     const open = (w: number, h: number) => {
       const view = renderAlbum()
       fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
       const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
       Object.defineProperty(video, 'videoWidth', { configurable: true, value: w })
       Object.defineProperty(video, 'videoHeight', { configurable: true, value: h })
-      // 真开始播了（看图的窗口已经打开）才请求全屏
-      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      fireEvent.loadedMetadata(video)
       fireEvent.play(video)
-      view.unmount()
+      return { view, video }
     }
     try {
-      open(720, 1280)
+      // 竖拍的：转横也不全屏
+      const tall = open(720, 1280)
+      turn('landscape-primary')
       expect(requestFullscreen).not.toHaveBeenCalled()
-      open(1920, 1080)
+      turn('portrait-primary')
+      tall.view.unmount()
+      // 横拍的：点开不全屏，转横才全屏，转回竖着退出
+      const { view, video } = open(1920, 1080)
+      expect(requestFullscreen).not.toHaveBeenCalled()
+      // 暂停（按钮出来了）再转横：真全屏，按钮也马上藏起来（iPhone 不让全屏时只剩画面）
+      fireEvent.pause(video)
+      expect(screen.getByRole('dialog')).not.toHaveClass('is-bare')
+      turn('landscape-primary')
       expect(requestFullscreen).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('dialog')).toHaveClass('is-bare')
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: video })
+      turn('portrait-primary')
+      expect(exitFullscreen).toHaveBeenCalledTimes(1)
+      view.unmount()
     } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: size.w })
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: size.h })
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
       Object.defineProperty(HTMLVideoElement.prototype, 'requestFullscreen', { configurable: true, value: undefined })
+      Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: undefined })
+      Object.defineProperty(window.screen, 'orientation', { configurable: true, value: undefined })
       vi.unstubAllGlobals()
     }
   })

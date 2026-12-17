@@ -71,13 +71,15 @@ jobs:
           install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
           SSH_OPTS=(-i key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
           # VPS 的 22 端口偶尔连不上（2026-12-15 连续几次 Connection timed out，有人手动重跑才出了旧版本盖新版本的事）。
-          # 先空连一下，连不上隔 15、30、45、60 秒再试，最多 5 次；连上了再跑下面的部署脚本，脚本本身只跑一次
+          # 2026-12-16 又连着好几次 5 次都连不上，手动重跑才过。现在先空连一下，连不上隔 30 秒再试，一直试到 10 分钟；
+          # 连上了再跑下面的部署脚本，脚本本身只跑一次
           # （跑到一半断了不重来：换版本跑到一半再从头跑不一定安全，失败了看日志再重跑）。
-          for i in 1 2 3 4 5; do
-            ssh "${SSH_OPTS[@]}" "$USER@$HOST" true && break
-            [ "$i" -lt 5 ] || { echo "::error::连不上服务器，试了 5 次"; exit 1; }
-            echo "::warning::第 $i 次连不上服务器，$((i * 15)) 秒后再试"
-            sleep $((i * 15))
+          i=0
+          until ssh "${SSH_OPTS[@]}" "$USER@$HOST" true; do
+            i=$((i + 1))
+            [ "$SECONDS" -lt 600 ] || { echo "::error::连不上服务器，试了 $i 次、10 分钟"; exit 1; }
+            echo "::warning::第 $i 次连不上服务器，30 秒后再试"
+            sleep 30
           done
           # VPS 上的仓库切到这次的提交（compose 文件和镜像是同一个版本），再换镜像。
           # 用哪几个 compose 文件看 deploy/.env 里的 COMPOSE_FILE，所以这里不写 -f
