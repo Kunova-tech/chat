@@ -83,10 +83,10 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.upload)
     runs-on: macos-15
     defaults: { run: { working-directory: mobile } }
-    env:
-      KEYCHAIN: ${{ runner.temp }}/signing.keychain-db
     steps:
       - uses: actions/checkout@v5
+      # job 级的 env 里不能用 runner 上下文（整个工作流会被判成写错），在这里设
+      - run: echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v5
         with: { node-version: "24", cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci
