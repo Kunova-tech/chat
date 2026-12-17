@@ -3137,12 +3137,11 @@ html[data-keyboard] .app-mobile .m-tabs {
   max-height: calc(7.5em + 14px);
 }
 
-/* 字多到要在框里滚动时：上下各留 4px，再淡出一点，最上、最下那行不会被胶囊的边切掉一半（像 Telegram） */
+/* 字多到要在框里滚动时：上下各留 4px，最上、最下那行不会被胶囊的边切掉一半。
+   不要给这一层加淡出的 mask：安卓 Chrome 在带 mask、会滚动的输入区里，光标和拖动点会画错位置（字长了光标乱跑） */
 .app-mobile .composer-box .composer-editor {
   margin: 4px 0;
   scroll-padding-block: 8px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
 }
 
 .app-mobile .composer-box.is-tall .composer-send {
@@ -4127,8 +4126,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   padding-right: 14px;
   padding-bottom: 40px;
   font-size: 16px;
-  -webkit-mask-image: none;
-  mask-image: none;
 }
 
 .app-mobile .composer.is-expanded .composer-hint {
