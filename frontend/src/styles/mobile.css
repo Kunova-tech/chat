@@ -3142,8 +3142,13 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* 字多到要在框里滚动时：上下各留 4px，最上、最下那行不会被胶囊的边切掉一半。
    不要给这一层加淡出的 mask：安卓 Chrome 在带 mask、会滚动的输入区里，光标和拖动点会画错位置（字长了光标乱跑） */
 .app-mobile .composer-box .composer-editor {
-  margin: 4px 0;
+  /* 一行时框正好 40px，和「+」、麦克风、表情一样高、同一条中线 */
+  margin: 1px 0;
   scroll-padding-block: 8px;
+}
+
+.app-mobile .composer-box.is-tall .composer-editor {
+  margin: 4px 0;
 }
 
 .app-mobile .composer-box.is-tall .composer-send {
