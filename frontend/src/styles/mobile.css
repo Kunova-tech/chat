@@ -3612,3 +3612,29 @@ html[data-keyboard] .app-mobile .m-tabs {
   font-weight: 800;
   letter-spacing: -0.02em;
 }
+
+/* 手机上的筛选胶囊（聊天、动态）和「文件」的类型按钮、电脑上的筛选一个样子：浅底、选中浅紫底紫字，不再是空心边框和实心紫 */
+.app-mobile .chat-filter::before {
+  border: 0;
+  background: var(--hover);
+}
+
+.app-mobile .chat-filter[aria-pressed='true'] {
+  color: var(--accent-text);
+}
+
+.app-mobile .chat-filter[aria-pressed='true']::before {
+  background: var(--sel);
+}
+
+/* 手机日历顶上：「今天」和旁边的视图选择一个样子（圆角胶囊、同样的底色），不再一方一圆 */
+.cal-m-bar .cal-m-today.btn {
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--deep-2);
+  color: var(--mist);
+  box-shadow: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
