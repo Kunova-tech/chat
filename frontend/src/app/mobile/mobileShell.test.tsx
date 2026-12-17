@@ -77,6 +77,8 @@ function backend(opts: Backend = {}) {
     if (url === '/api/teams' && method === 'POST') return { status: 201, body: { id: 't9', name: 'Ops', role: null, memberCount: 0 } }
     if (url === '/api/chats' && method === 'GET') return { status: 200, body: opts.chats ?? [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url === '/api/me/presence' && method === 'PUT') return { status: 200, body: JSON.parse(String(init?.body)) }
+    if (url === '/api/me/presence') return { status: 200, body: { status: 'auto' } }
     if (url === '/api/notifications/settings') {
       const quiet = { quietEnabled: false, quietFrom: '22:00', quietTo: '08:00', quietDaysEnabled: false, quietDays: [] }
       return { status: 200, body: { ...quiet, timeZone: 'UTC' } }
@@ -243,6 +245,28 @@ describe('me drawer', () => {
     expect(within(drawer).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: /深浅色/ })).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: 'English' })).not.toBeInTheDocument()
+  })
+
+  // 像 Teams：抽屉里有「状态」一行，点了从下面弹出选项，选了就设好并收起
+  it('drawerStatusRowSetsMyStatus', async () => {
+    stubViewport(true)
+    const { fetchMock } = renderAt('/chat', backend())
+    const drawer = await openDrawer()
+    fireEvent.click(await within(drawer).findByRole('button', { name: '设置状态：在线' }))
+    const sheet = await screen.findByRole('dialog', { name: '设置状态' })
+    const options = within(sheet).getAllByRole('radio')
+    expect(options).toHaveLength(6)
+    expect(within(sheet).getByRole('radio', { name: /^在线/ })).toHaveAttribute('aria-checked', 'true')
+    expect(within(sheet).getByRole('radio', { name: /请勿打扰/ })).toHaveTextContent('不弹通知，来电不响铃')
+    fireEvent.click(within(sheet).getByRole('radio', { name: /^忙碌/ }))
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url === '/api/me/presence' && init?.method === 'PUT' && init.body === JSON.stringify({ status: 'busy' }),
+        ),
+      ).toBe(true),
+    )
+    expect(await within(drawer).findByRole('button', { name: '设置状态：忙碌' })).toBeInTheDocument()
   })
 
   it('drawerSettingsGoesToMoreAndCloses', async () => {

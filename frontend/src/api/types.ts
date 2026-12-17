@@ -461,8 +461,10 @@ export type RealtimeEvent =
       seq: null
       occurredAt: string
       /** online 就是 status 不是 offline（离开也算在线） */
-      data: { userId: string; online: boolean; status?: 'online' | 'away' | 'offline' }
+      data: { userId: string; online: boolean; status?: 'online' | 'away' | 'busy' | 'dnd' | 'brb' | 'offline' }
     }
+  /** 自己设的状态变了（发给自己所有的连接，别的设备上的菜单跟着变） */
+  | { type: 'presence.chosen'; conversationId: null; seq: null; occurredAt: string; data: { status: 'auto' | 'busy' | 'dnd' | 'brb' | 'away' | 'offline' } }
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } & ProfileDetails }
   | { type: 'team.updated'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }

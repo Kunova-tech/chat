@@ -321,6 +321,22 @@ class NotificationFlowTests extends IntegrationTest {
         assertThat(invalid.status()).isEqualTo(400);
     }
 
+    /** 自己把状态设成「请勿打扰」（像 Teams）：和免打扰时间一样不推，设回在线又推 */
+    @Test
+    void doNotDisturbStatusHoldsBackPushes() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        assertThat(t.member().put("/api/me/presence", Map.of("status", "dnd")).status()).isEqualTo(200);
+
+        send(t.admin(), dm(t), "请勿打扰时", List.of());
+        Thread.sleep(500);
+        assertThat(pushes.to(endpoint)).isEmpty();
+
+        t.member().put("/api/me/presence", Map.of("status", "auto"));
+        send(t.admin(), dm(t), "回来了", List.of());
+        assertThat(pushes.await(endpoint, 1).getFirst().payload().path("body").asString()).isEqualTo("回来了");
+    }
+
     @Test
     void quietHoursHoldBackPushes() throws Exception {
         var t = team();

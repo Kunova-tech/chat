@@ -230,6 +230,19 @@ html[data-keyboard] .app-mobile .m-tabs {
   cursor: pointer;
 }
 
+/* 顶栏自己头像右下角的状态标记 */
+.m-top-me {
+  position: relative;
+}
+
+.m-top-me .presence-dot {
+  right: 3px;
+  bottom: 3px;
+  width: 12px;
+  height: 12px;
+  border-color: var(--night);
+}
+
 .m-top-me:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 1px;
@@ -4191,4 +4204,61 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .composer:not(.is-expanded) .composer-editor > .composer-field:only-child .composer-mirror {
   max-height: calc(7.5em + 14px);
+}
+
+/* 头像菜单里的「状态」一行和弹出来的选项 */
+.presence-row .presence-dot.is-inline {
+  width: 18px;
+  height: 18px;
+  margin: 0 1px;
+}
+
+.presence-options {
+  display: grid;
+  gap: 2px;
+}
+
+.presence-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.presence-option:hover,
+.presence-option[aria-checked='true'] {
+  background: var(--deep-2);
+}
+
+.presence-option .presence-dot.is-inline {
+  width: 20px;
+  height: 20px;
+}
+
+.presence-option-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.presence-option-text small {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.presence-option-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent-text);
 }

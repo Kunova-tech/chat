@@ -189,9 +189,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       else copy.set('tab', next)
       return copy
     }, { state: location.state })
-  // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算）
+  // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算；忙碌、请勿打扰的人也在用，算在线）
   const presence = usePresence().data
-  const onlineCount = c.memberIds.filter((id) => statusOf(presence, id) === 'online').length
+  const onlineCount = c.memberIds.filter((id) => ['online', 'busy', 'dnd'].includes(statusOf(presence, id))).length
   // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页
   const infoPath = c.parentId
     ? `/t/${c.teamId}/c/${c.parentId}/info`

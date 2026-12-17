@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lastSeenKey, presenceKey, type PresenceMap } from '../api/conversations'
+import { lastSeenKey, myPresenceKey, presenceKey, type PresenceMap } from '../api/conversations'
 
 // 假的 STOMP 客户端：记下配置和发出去的帧，测试里手动触发连上 / 断开
 const fake = vi.hoisted(() => {
@@ -118,7 +118,7 @@ describe('reporting my away state', () => {
 })
 
 describe('presence.changed', () => {
-  const event = (data: { userId: string; online: boolean; status?: 'online' | 'away' | 'offline' }) =>
+  const event = (data: { userId: string; online: boolean; status?: 'online' | 'away' | 'busy' | 'dnd' | 'brb' | 'offline' }) =>
     ({ type: 'presence.changed', conversationId: null, seq: null, occurredAt: '2026-12-07T08:00:00Z', data }) as const
 
   it('keeps each person status: away, online, offline', () => {
@@ -130,6 +130,23 @@ describe('presence.changed', () => {
     expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'away', u3: 'online' })
     handle(qc, 'u1', event({ userId: 'u2', online: false, status: 'offline' }))
     expect(qc.getQueryData(presenceKey)).toEqual({ u3: 'online' })
+  })
+
+  it('keeps a status the person chose: busy, do not disturb, be right back', () => {
+    const qc = new QueryClient()
+    qc.setQueryData<PresenceMap>(presenceKey, { u2: 'online' })
+    handle(qc, 'u1', event({ userId: 'u2', online: true, status: 'dnd' }))
+    expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'dnd' })
+    handle(qc, 'u1', event({ userId: 'u3', online: true, status: 'busy' }))
+    handle(qc, 'u1', event({ userId: 'u4', online: true, status: 'brb' }))
+    expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'dnd', u3: 'busy', u4: 'brb' })
+  })
+
+  it('presence.chosen updates my own chosen status (set on another device)', () => {
+    const qc = new QueryClient()
+    qc.setQueryData(myPresenceKey, 'auto')
+    handle(qc, 'u1', { type: 'presence.chosen', conversationId: null, seq: null, occurredAt: '2026-12-17T08:00:00Z', data: { status: 'dnd' } })
+    expect(qc.getQueryData(myPresenceKey)).toBe('dnd')
   })
 
   it('going offline refreshes that person last-seen time, going away does not', () => {

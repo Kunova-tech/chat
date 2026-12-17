@@ -212,23 +212,47 @@
   border-radius: 50%;
 }
 
+/* 头像角上的在线状态（像 Teams）：在线是绿底白勾，离开是黄底白色钟针，离线是灰色空心圆加叉；里面的符号随圆点一起缩放 */
 .presence-dot {
   position: absolute;
   right: -3px;
   bottom: -3px;
-  width: 11px;
-  height: 11px;
+  box-sizing: content-box;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  border: 2.5px solid var(--card-solid);
-  background: var(--slate);
+  border: 2px solid var(--card-solid);
+  background: var(--card-solid) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%278%27%20cy%3D%278%27%20r%3D%276.6%27%20stroke%3D%27%238C94A8%27%20stroke-width%3D%271.8%27%2F%3E%3Cpath%20d%3D%27M5.9%205.9l4.2%204.2M10.1%205.9l-4.2%204.2%27%20stroke%3D%27%238C94A8%27%20stroke-width%3D%271.6%27%2F%3E%3C%2Fsvg%3E") center / 100% no-repeat;
 }
 
 .presence-dot.is-away {
-  background: var(--away);
+  background: var(--away) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M8%204.4v3.9l2.5%201.5%27%20stroke%3D%27white%27%20stroke-width%3D%271.8%27%2F%3E%3C%2Fsvg%3E") center / 100% no-repeat;
 }
 
 .presence-dot.is-online {
-  background: var(--ok);
+  background: var(--ok) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4.6%208.3l2.2%202.2%204.6-4.8%27%20stroke%3D%27white%27%20stroke-width%3D%271.9%27%2F%3E%3C%2Fsvg%3E") center / 100% no-repeat;
+}
+
+/* 自己设的状态：马上回来和离开一样是黄底小钟；忙碌是红点；请勿打扰是红底一道白横（像 Teams） */
+.presence-dot.is-brb {
+  background: var(--away) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M8%204.4v3.9l2.5%201.5%27%20stroke%3D%27white%27%20stroke-width%3D%271.8%27%2F%3E%3C%2Fsvg%3E") center / 100% no-repeat;
+}
+
+.presence-dot.is-busy {
+  background: var(--danger);
+}
+
+.presence-dot.is-dnd {
+  background: var(--danger) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4.8%208h6.4%27%20stroke%3D%27white%27%20stroke-width%3D%272.2%27%2F%3E%3C%2Fsvg%3E") center / 100% no-repeat;
+}
+
+/* 放在文字旁边的状态（状态菜单、资料卡上）：不压着头像，没有描边 */
+.presence-dot.is-inline {
+  position: static;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 0;
 }
 
 /* 一行省略号来自 .name-clip */
@@ -664,10 +688,8 @@
 
 /* 圆点的中心落在头像圆边上（右下 45° 那一点），像 Teams 一样压着头像 */
 .msg-avatar-box .presence-dot {
-  right: -1px;
-  bottom: -1px;
-  width: 12px;
-  height: 12px;
+  right: -2px;
+  bottom: -2px;
   border-color: var(--deep);
 }
 
@@ -4493,8 +4515,8 @@ button.composer-file-thumb:focus-visible {
 .person-card-avatar .presence-dot {
   right: 1px;
   bottom: 1px;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-width: 3px;
   border-color: var(--deep);
 }

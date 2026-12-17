@@ -6,6 +6,7 @@ import { useActivityUnread } from '../../api/activity'
 import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
+import { MyPresenceDot } from '../../chat/PresencePicker'
 import { Avatar } from '../../ui/Avatar'
 import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
 import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, PencilIcon, SearchIcon, UsersIcon } from '../../ui/icons'
@@ -72,6 +73,7 @@ function TopBar({
   const meButton = (
     <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
       {me && <Avatar name={me.displayName} seed={me.id} size={34} src={me.avatarUrl} />}
+      {me && <MyPresenceDot />}
     </button>
   )
   return (

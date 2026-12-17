@@ -13,6 +13,7 @@ import {
   lastSeenKey,
   listKeyOf,
   patchConversation,
+  myPresenceKey,
   presenceKey,
   upsertConversation,
   type PresenceMap,
@@ -492,6 +493,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       if ((event.data.status ?? (event.data.online ? 'online' : 'offline')) === 'offline') {
         void queryClient.invalidateQueries({ queryKey: lastSeenKey(event.data.userId) })
       }
+      return
+    case 'presence.chosen':
+      queryClient.setQueryData(myPresenceKey, event.data.status)
       return
     case 'user.updated': {
       // 改名、换头像、改资料卡：成员缓存里这个人的名字和照片地址换掉，查人的缓存里连部门、电话一起换

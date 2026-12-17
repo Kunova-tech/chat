@@ -90,8 +90,42 @@ export function keepNewerMessages(fetched: Conversation[], cached: Conversation[
 
 export const useConversations = (teamId: string) => useConversationList(teamId)
 
-/** 一个人的在线状态：在线（绿）、离开（黄）、不在线（灰） */
-export type PresenceStatus = 'online' | 'away' | 'offline'
+/**
+ * 一个人的在线状态：在线（绿勾）、离开和马上回来（黄色小钟）、忙碌（红）、请勿打扰（红底白横）、不在线（灰）。
+ * 忙碌、请勿打扰、马上回来是他自己设的（像 Teams），离开可能是自己设的，也可能是没人在用自动变的
+ */
+export type PresenceStatus = 'online' | 'away' | 'busy' | 'dnd' | 'brb' | 'offline'
+/** 自己设的状态：auto 是按有没有在用自动算（在线 / 离开），away 是「显示为离开」，offline 是「显示为离线」 */
+export type PresenceChoice = 'auto' | 'busy' | 'dnd' | 'brb' | 'away' | 'offline'
+export const PRESENCE_CHOICES: PresenceChoice[] = ['auto', 'busy', 'dnd', 'brb', 'away', 'offline']
+export const myPresenceKey = ['me', 'presence'] as const
+
+/** 我自己设的状态。别的设备上改了，推送 presence.chosen 时更新 */
+export function useMyPresence() {
+  return useQuery({
+    queryKey: myPresenceKey,
+    queryFn: () => api<{ status: PresenceChoice }>('/api/me/presence').then((r) => r.status),
+  })
+}
+
+/** 设自己的状态：菜单上马上换，失败了换回去 */
+export function useSetMyPresence() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (status: PresenceChoice) => put<{ status: PresenceChoice }>('/api/me/presence', { status }).then((r) => r.status),
+    onMutate: (status) => {
+      const old = client.getQueryData<PresenceChoice>(myPresenceKey)
+      client.setQueryData(myPresenceKey, status)
+      return { old }
+    },
+    onError: (_error, _status, context) => client.setQueryData(myPresenceKey, context?.old),
+    onSuccess: (status) => client.setQueryData(myPresenceKey, status),
+  })
+}
+
+/** 自己头像角上显示的状态：自动的时候我正在用，就是在线 */
+export const shownStatusOf = (choice: PresenceChoice | undefined): PresenceStatus =>
+  !choice || choice === 'auto' ? 'online' : choice
 /** 在线同事 id → 状态。不在线的人不在里面 */
 export type PresenceMap = Partial<Record<string, Exclude<PresenceStatus, 'offline'>>>
 
