@@ -42,7 +42,8 @@ export function useMembers(teamId: string) {
   })
 }
 
-export const useAdminTeams = () => useQuery({ queryKey: adminTeamsKey, queryFn: () => api<AdminTeam[]>('/api/admin/teams') })
+export const useAdminTeams = (enabled = true) =>
+  useQuery({ queryKey: adminTeamsKey, queryFn: () => api<AdminTeam[]>('/api/admin/teams'), enabled })
 
 /** 团队管理（只有公司管理员）：改完让我的团队列表、管理后台的团队列表和这个团队的成员都重新拉 */
 function useTeamAdmin<TArg, TResult>(fn: (arg: TArg) => Promise<TResult>) {

@@ -39,6 +39,14 @@ export function RequireSuperadmin({ children }: { children: ReactNode }) {
   return children
 }
 
+/** 管理后台：公司管理员或超级管理员（只是超级管理员的人只看到「所有公司」）；别的人和未知地址一样处理 */
+export function RequireAdminConsole({ children }: { children: ReactNode }) {
+  const me = useMe()
+  if (me.isPending) return <FullPageLoading />
+  if (me.data?.role !== 'superadmin' && !me.data?.platformAdmin) return <HomeRedirect />
+  return children
+}
+
 /** 「公司」页：不是超级管理员就和未知地址一样处理（服务器对这些人也是 404） */
 export function RequirePlatformAdmin({ children }: { children: ReactNode }) {
   const me = useMe()

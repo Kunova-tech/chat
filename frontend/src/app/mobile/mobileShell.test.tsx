@@ -608,11 +608,18 @@ describe('more tab', () => {
     expect(screen.queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
   })
 
-  it('moreTabShowsCompaniesOnlyToSuperAdmins', async () => {
+  it('moreTabHasOneAdminRowForAdminsAndSuperAdmins', async () => {
+    // 「公司」放进了管理后台（最后一个分页「所有公司」），「更多」里只有一行「管理后台」
     stubViewport(true)
     renderAt('/more', backend({ me: me({ role: 'superadmin', platformAdmin: true }) }))
-    expect(await screen.findByRole('link', { name: '公司' })).toHaveAttribute('href', '/platform')
-    expect(screen.getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+    expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
+    expect(screen.queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
+  })
+
+  it('moreTabShowsAdminToASuperAdminWhoIsNotACompanyAdmin', async () => {
+    stubViewport(true)
+    renderAt('/more', backend({ me: me({ role: 'employee', platformAdmin: true }) }))
+    expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
   })
 
   it('moreTabThemeSheetKeepsFollowSystemAndSaves', async () => {

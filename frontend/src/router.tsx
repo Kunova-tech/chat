@@ -3,7 +3,7 @@ import { Navigate, type RouteObject } from 'react-router'
 import { AppShell } from './app/AppShell'
 import { AdminPage, PlatformPage } from './app/lazyPages'
 import { RootLayout } from './app/RootLayout'
-import { GuestOnly, HomeRedirect, RequireAuth, RequirePlatformAdmin, RequireSuperadmin } from './app/guards'
+import { GuestOnly, HomeRedirect, RequireAdminConsole, RequireAuth, RequirePlatformAdmin, RequireSuperadmin } from './app/guards'
 import { ActivityPage } from './activity/ActivityPage'
 import { CalendarPage } from './calendar/CalendarPage'
 import { ChatHome } from './chat/ChatHome'
@@ -94,7 +94,7 @@ export const routes: RouteObject[] = [
           { path: '/profile', element: <OldProfileRedirect /> },
           // 安卓 App：别的 App 分享进来时选个会话
           { path: '/share', element: <SharePage /> },
-          { path: '/admin', element: <RequireSuperadmin><Suspense fallback={null}><AdminPage /></Suspense></RequireSuperadmin> },
+          { path: '/admin', element: <RequireAdminConsole><Suspense fallback={null}><AdminPage /></Suspense></RequireAdminConsole> },
           // 超级管理员的「公司」页：开公司、停用公司、管各家公司的管理员（看不到员工和聊天）
           { path: '/platform', element: <RequirePlatformAdmin><Suspense fallback={null}><PlatformPage /></Suspense></RequirePlatformAdmin> },
           { path: '/platform/c/:companyId', element: <RequirePlatformAdmin><Suspense fallback={null}><PlatformPage /></Suspense></RequirePlatformAdmin> },

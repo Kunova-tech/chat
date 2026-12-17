@@ -17,7 +17,7 @@ import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
-import { BellIcon, BuildingIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { BellIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
 import { RailMe, RailSignOut, RailToggle } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
@@ -205,11 +205,9 @@ function Rail({
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
     { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
     { key: 'files', to: '/files', label: t('files.title'), icon: <FolderIcon />, current: inFiles, unread: 0 },
-    // 管理员：「管理」照旧在竖栏上（改版前就在这里），设置左栏里也能进
-    ...(admin ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin, unread: 0 }] : []),
-    // 「公司」：只有超级管理员有，放在管理后台下面
-    ...(platformAdmin
-      ? [{ key: 'platform', to: '/platform', label: t('platform.rail'), icon: <BuildingIcon />, current: inPlatform, unread: 0 }]
+    // 管理员和超级管理员：「管理」（超级管理员的「所有公司」也在里面）
+    ...(admin || platformAdmin
+      ? [{ key: 'admin', to: '/admin', label: t('admin.rail'), icon: <ShieldIcon />, current: inAdmin || inPlatform, unread: 0 }]
       : []),
   ]
   return (

@@ -46,9 +46,10 @@ export function SettingsPage({ part }: { part: SettingsPart }) {
       </div>
     )
   }
-  // 电脑上：左边是设置的中间一栏（settings/SettingsSidebar.tsx，在外框里），这里是标题和内容
+  // 电脑上：左边是设置的中间一栏（settings/SettingsSidebar.tsx，在外框里），这里是标题和内容。
+  // 标题大小、离卡片边的距离和「文件」页一样（2026-12 统一），不再是一个大标题加挤在中间的一条
   return (
-    <div className="page page-narrow settings-page">
+    <div className="page page-narrow settings-page is-desk">
       <h1 className="page-title settings-title">{t(TITLE[part])}</h1>
       {body}
     </div>

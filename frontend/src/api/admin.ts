@@ -34,8 +34,9 @@ export interface EmployeeMail {
 
 export const employeesKey = ['admin', 'employees'] as const
 
-export const useEmployees = () =>
-  useQuery({ queryKey: employeesKey, queryFn: () => api<Employee[]>('/api/admin/employees') })
+/** enabled 为 false 时不查（只是超级管理员、不是公司管理员的人在管理后台里） */
+export const useEmployees = (enabled = true) =>
+  useQuery({ queryKey: employeesKey, queryFn: () => api<Employee[]>('/api/admin/employees'), enabled })
 
 const employeePath = (id: string, tail = '') => `/api/admin/employees/${encodeURIComponent(id)}${tail}`
 
@@ -104,8 +105,8 @@ export interface DepartmentRow extends Department {
 
 export const departmentsKey = ['admin', 'departments'] as const
 
-export const useDepartments = () =>
-  useQuery({ queryKey: departmentsKey, queryFn: () => api<DepartmentRow[]>('/api/admin/departments') })
+export const useDepartments = (enabled = true) =>
+  useQuery({ queryKey: departmentsKey, queryFn: () => api<DepartmentRow[]>('/api/admin/departments'), enabled })
 
 /** 中文名、英文名，空的当没填；至少要有一个 */
 export interface DepartmentNames {

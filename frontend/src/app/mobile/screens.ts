@@ -31,7 +31,7 @@ export function mobileScreen(pathname: string): MobileScreen {
   if (pathname.startsWith('/files')) return { kind: 'sub', titleKey: 'files.title', back: '/more' }
   if (pathname.startsWith('/admin')) return { kind: 'sub', titleKey: 'admin.title', back: '/more' }
   // 一家公司的页面返回所有公司
-  if (pathname.startsWith('/platform/c/')) return { kind: 'sub', titleKey: 'platform.title', back: '/platform' }
+  if (pathname.startsWith('/platform/c/')) return { kind: 'sub', titleKey: 'platform.title', back: '/admin?tab=companies' }
   if (pathname.startsWith('/platform')) return { kind: 'sub', titleKey: 'platform.title', back: '/more' }
   return { kind: 'tab', tab: 'chats', titleKey: 'mobile.tabs.chats' }
 }

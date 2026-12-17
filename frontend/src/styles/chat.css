@@ -9781,3 +9781,56 @@ label.workgroup-candidate:hover {
 .workgroup-add-title {
   margin-top: 16px;
 }
+
+/* 电脑上「动态」：筛选排成一行，放不下就左右滑（手机上照旧折行，见 mobile.css） */
+.activity-filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.activity-filters::-webkit-scrollbar {
+  display: none;
+}
+
+/* 还没点开一条动态：提示在卡片正中间 */
+.activity-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+.activity-pick .page-lead {
+  margin: 0;
+}
+
+.activity-pick-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.activity-bar > .activity-filters {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 电脑上六个筛选正好放进左栏的宽度（放不下时上面那条规则让它左右滑） */
+@media (min-width: 761px) {
+  .activity-bar > .activity-filters {
+    gap: 2px;
+  }
+
+  .activity-bar > .activity-filters .chat-filter {
+    padding-inline: 8px;
+  }
+}

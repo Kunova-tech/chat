@@ -6,7 +6,8 @@ import { useDepartments, useEmployees } from '../api/admin'
 import { useAdminTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Button } from '../ui/Button'
-import { BuildingIcon, FolderIcon, PlusIcon, StickerIcon, UserIcon, UsersIcon } from '../ui/icons'
+import { BuildingIcon, FolderIcon, GlobeIcon, PlusIcon, StickerIcon, UserIcon, UsersIcon } from '../ui/icons'
+import { CompaniesTab } from '../platform/PlatformPage'
 import { DepartmentsTab } from './DepartmentsTab'
 import { EmployeesTab } from './EmployeesTab'
 import { StickersTab } from './StickersTab'
@@ -14,8 +15,9 @@ import { StorageTab } from './StorageTab'
 import { TeamsTab } from './TeamsTab'
 import '../styles/admin.css'
 
-const TABS = ['employees', 'departments', 'teams', 'storage', 'stickers'] as const
-type Tab = (typeof TABS)[number]
+/** 自己公司的分页（公司管理员） */
+const COMPANY_TABS = ['employees', 'departments', 'teams', 'storage', 'stickers'] as const
+type Tab = (typeof COMPANY_TABS)[number] | 'companies'
 
 const TAB_ICONS: Record<Tab, ReactNode> = {
   employees: <UserIcon />,
@@ -23,6 +25,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
   teams: <UsersIcon />,
   storage: <FolderIcon />,
   stickers: <StickerIcon />,
+  companies: <GlobeIcon />,
 }
 
 /**
@@ -30,24 +33,32 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
  * ?tab=storage 是空间（ADR-0029），?tab=stickers 是贴纸编辑（ADR-0032）；别的 tab 值当作员工。
  * 电脑上（2026-12 草图「管理 B」）：左边一栏是分页（带人数）和「还有几人没设密码」，右边一张卡片是分页内容；
  * 员工页是名单加详情（EmployeesTab 的 split）。手机上还是一行分页加数字卡片、员工表。
- * 新人不能自己申请，都在员工页由管理员添加（以前的「申请」页去掉了）
+ * 新人不能自己申请，都在员工页由管理员添加（以前的「申请」页去掉了）。
+ * 超级管理员多一个「所有公司」（?tab=companies，原来单独的「公司」页），电脑上在左栏一条分隔线下面：上面的分页只管自己公司，
+ * 它管的是所有公司，分开放免得搞混。只是超级管理员、不是公司管理员的人只有这一项（自己公司的数据也不去查，查了是 404）
  */
 export function AdminPage() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
   const asked = params.get('tab')
-  const tab: Tab = TABS.find((x) => x === asked) ?? 'employees'
-  const employees = useEmployees().data
+  const me = useMe().data
+  const companyAdmin = me?.role === 'superadmin'
+  const platformAdmin = me?.platformAdmin === true
+  const ownTabs: readonly Tab[] = companyAdmin ? COMPANY_TABS : []
+  const tabs: Tab[] = [...ownTabs, ...(platformAdmin ? (['companies'] as const) : [])]
+  const tab: Tab = tabs.find((x) => x === asked) ?? tabs[0] ?? 'employees'
+  const employees = useEmployees(companyAdmin).data
   const counts: Record<Tab, number | undefined> = {
     employees: employees?.length,
-    departments: useDepartments().data?.length,
-    teams: useAdminTeams().data?.length,
+    departments: useDepartments(companyAdmin).data?.length,
+    teams: useAdminTeams(companyAdmin).data?.length,
     storage: undefined,
     stickers: undefined,
+    companies: undefined,
   }
   const [adding, setAdding] = useState(false)
   const [creating, setCreating] = useState(false)
-  const company = useMe().data?.companyName
+  const company = me?.companyName
   const mobile = useMobileShell()
   // 还没改临时密码的人（停用的不算）：电脑在左栏下面、手机在分页下面提醒一下，点了只看这些人
   const waiting = employees?.filter((e) => e.status === 'active' && !e.passwordSet).length ?? 0
@@ -65,11 +76,13 @@ export function AdminPage() {
   }, [tab, mobile, counts.employees, counts.departments, counts.teams])
   const addLabel =
     tab === 'teams' ? t('admin.teams.create') : tab === 'departments' ? t('admin.departments.create') : t('admin.employees.add')
-  const hasAdd = tab !== 'storage' && tab !== 'stickers'
+  const hasAdd = tab !== 'storage' && tab !== 'stickers' && tab !== 'companies'
   const add = () => (tab === 'employees' ? setAdding(true) : setCreating(true))
 
   const content =
-    tab === 'stickers' ? (
+    tab === 'companies' ? (
+      <CompaniesTab split={!mobile} />
+    ) : tab === 'stickers' ? (
       <StickersTab split={!mobile} />
     ) : tab === 'storage' ? (
       <StorageTab split={!mobile} />
@@ -87,9 +100,9 @@ export function AdminPage() {
       <div className="admin-shell">
         <nav className="admin-nav" aria-label={t('admin.tabs')}>
           <h1 className="visually-hidden">{t('admin.title')}</h1>
-          {company && <p className="admin-nav-company">{company}</p>}
+          {companyAdmin && company && <p className="admin-nav-company">{company}</p>}
           <div className="admin-nav-tabs" role="tablist" aria-orientation="vertical" aria-label={t('admin.tabs')}>
-            {TABS.map((x) => (
+            {tabs.map((x) => (
               <Link
                 key={x}
                 to={x === 'employees' ? '/admin' : `/admin?tab=${x}`}
@@ -97,7 +110,9 @@ export function AdminPage() {
                 id={`admin-tab-${x}`}
                 aria-selected={tab === x}
                 aria-controls="admin-panel"
-                className={`settings-nav-item admin-nav-tab${tab === x ? ' active' : ''}`}
+                className={`settings-nav-item admin-nav-tab${tab === x ? ' active' : ''}${
+                  x === 'companies' && companyAdmin ? ' is-platform' : ''
+                }`}
                 replace
               >
                 {TAB_ICONS[x]}
@@ -110,7 +125,7 @@ export function AdminPage() {
               </Link>
             ))}
           </div>
-          {waitingNote}
+          {companyAdmin && waitingNote}
         </nav>
         <div
           className={`admin-body is-${tab} is-split`}
@@ -129,7 +144,7 @@ export function AdminPage() {
       <header className="admin-head">
         <h1 className="page-title">{t('admin.title')}</h1>
         <div className="admin-tabs" role="tablist" aria-label={t('admin.tabs')} ref={tabsRow}>
-          {TABS.map((x) => (
+          {tabs.map((x) => (
             <Link
               key={x}
               to={x === 'employees' ? '/admin' : `/admin?tab=${x}`}
@@ -156,7 +171,7 @@ export function AdminPage() {
         </Button>
       </header>
       {/* 和电脑一样不放说明和数字卡片；有人没设密码时分页下面一条提醒（只在员工页） */}
-      {tab === 'employees' && waitingNote}
+      {tab === 'employees' && companyAdmin && waitingNote}
       <div id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
         {content}
       </div>

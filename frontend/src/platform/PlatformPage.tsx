@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
 import { useCompanies } from '../api/platform'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatDateTime } from '../lib/format'
@@ -15,19 +15,20 @@ import '../styles/admin.css'
 import '../styles/platform.css'
 
 /**
- * 超级管理员的「公司」页（ADR-0025）：所有公司的名字、人数、状态，开新公司。看不到员工名单，也进不去任何聊天。
- * /platform 和 /platform/c/:companyId 都画这个组件（换公司时名单和搜索不重来）：
- * 电脑上（2026-12 草图「公司 B」）左边一栏是公司名单（搜索、＋开新公司、隐私说明），右边卡片是选中公司的详情（CompanyDetail），
- * /platform 时选名单第一家；手机上 /platform 是公司表，/platform/c/:id 是那家公司自己的页面（CompanyPage）
+ * 超级管理员的「公司」（ADR-0025）：所有公司的名字、人数、状态，开新公司。看不到员工名单，也进不去任何聊天。
+ * 2026-12 起放进管理后台，是那里的一个分页「所有公司」（/admin?tab=companies，CompaniesTab；?company=<id> 选中一家）。
+ * 旧地址 /platform 跳过去；/platform/c/:companyId 电脑上也跳过去，手机上还是那家公司自己的页面（CompanyPage）
  */
 export function PlatformPage() {
   const mobile = useMobileShell()
   const { companyId } = useParams()
-  if (!mobile) return <PlatformSplit companyId={companyId} />
-  return companyId ? <CompanyPage /> : <PlatformTable />
+  const location = useLocation()
+  if (companyId && mobile) return <CompanyPage />
+  const to = companyId ? `/admin?tab=companies&company=${encodeURIComponent(companyId)}` : '/admin?tab=companies'
+  return <Navigate to={to} replace state={location.state} />
 }
 
-/** 删掉一家公司回到 /platform：说一声删了哪家（电脑上页面不重新挂载，跟着地址换） */
+/** 删掉一家公司回到所有公司：说一声删了哪家（电脑上页面不重新挂载，跟着地址换） */
 function useDeletedNotice() {
   const { t } = useTranslation()
   const location = useLocation()
@@ -42,9 +43,19 @@ function useDeletedNotice() {
   return [notice, setNotice] as const
 }
 
-function PlatformSplit({ companyId }: { companyId?: string }) {
+/**
+ * 管理后台的「所有公司」分页（只有超级管理员）。split（电脑）：左边公司名单（搜索、＋开新公司、隐私说明），右边选中那家的详情；
+ * 不是 split（手机）：公司表，点一家进它自己的页面
+ */
+export function CompaniesTab({ split = false }: { split?: boolean }) {
+  return split ? <CompaniesSplit /> : <CompaniesTable />
+}
+
+function CompaniesSplit() {
   const { t } = useTranslation()
   const companies = useCompanies()
+  const [params] = useSearchParams()
+  const companyId = params.get('company')
   const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useDeletedNotice()
@@ -54,10 +65,9 @@ function PlatformSplit({ companyId }: { companyId?: string }) {
   const picked = companyId ? all.find((c) => c.id === companyId) : all[0]
 
   return (
-    <div className="admin-shell platform-shell">
-      <nav className="admin-nav platform-nav" aria-label={t('platform.title')}>
-        <h1 className="visually-hidden">{t('platform.title')}</h1>
-        <div className="employee-list-tools platform-tools">
+    <div className="employee-split">
+      <section className="employee-list-pane" aria-label={t('platform.title')}>
+        <div className="employee-list-tools">
           <span className="employee-search-box">
             <SearchIcon width={16} height={16} aria-hidden="true" />
             <input
@@ -90,7 +100,8 @@ function PlatformSplit({ companyId }: { companyId?: string }) {
           {shown.map((c) => (
             <li key={c.id}>
               <Link
-                to={`/platform/c/${c.id}`}
+                to={`/admin?tab=companies&company=${c.id}`}
+                replace
                 className={`platform-item${c.disabled ? ' is-disabled' : ''}`}
                 aria-current={picked?.id === c.id ? 'page' : undefined}
               >
@@ -116,8 +127,8 @@ function PlatformSplit({ companyId }: { companyId?: string }) {
           <LockIcon width={14} height={14} aria-hidden="true" />
           {t('platform.privacy')}
         </p>
-      </nav>
-      <div className="admin-body platform-body">
+      </section>
+      <div className="employee-detail-pane">
         {picked ? (
           <div className="platform-detail">
             <CompanyDetail key={picked.id} company={picked} />
@@ -155,20 +166,17 @@ function CreateDialog({ open, onClose, onNotice }: { open: boolean; onClose: () 
 }
 
 /** 手机上的公司表：点一家进它自己的页面 */
-function PlatformTable() {
+function CompaniesTable() {
   const { t, i18n } = useTranslation()
   const companies = useCompanies()
   const [creating, setCreating] = useState(false)
   const [notice, setNotice] = useDeletedNotice()
 
   return (
-    <div className="page admin-page platform-page">
+    <div className="platform-page">
       <div className="platform-head">
-        {/* 手机上只有这张表：说明去掉了，隐私小字放在「开新公司」左边 */}
-        <div>
-          <h1 className="page-title">{t('platform.title')}</h1>
-          <p className="field-hint platform-privacy">{t('platform.privacy')}</p>
-        </div>
+        {/* 隐私小字放在「开新公司」左边 */}
+        <p className="field-hint platform-privacy">{t('platform.privacy')}</p>
         <Button
           onClick={() => {
             setNotice(null)

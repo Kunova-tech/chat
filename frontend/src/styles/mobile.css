@@ -3595,3 +3595,20 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .platform-head .platform-privacy {
   margin: 0;
 }
+
+/* 频道资料、群资料（手机）：顶上一条和别的子页面（成员、关于……）一样：透明、没有底线，返回和标题的位置、大小都一样 */
+.app-mobile .group-info-page > .convo-head {
+  gap: 10px;
+  min-height: 56px;
+  padding: max(6px, env(safe-area-inset-top)) 10px 6px 14px;
+  border-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app-mobile .group-info-page > .convo-head .convo-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}

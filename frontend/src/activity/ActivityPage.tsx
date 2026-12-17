@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { MOBILE, useMediaQuery } from '../chat/useMediaQuery'
+import { BellIcon } from '../ui/icons'
 import { ActivityList } from './ActivityList'
 
 /**
@@ -17,7 +18,11 @@ export function ActivityPage() {
     )
   }
   return (
-    <div className="page page-narrow page-centered activity-pick">
+    // 没点开一条时：图标和一句提示放在卡片正中间
+    <div className="activity-pick">
+      <span className="activity-pick-icon" aria-hidden="true">
+        <BellIcon width={26} height={26} />
+      </span>
       <p className="page-lead">{t('activity.pickOne')}</p>
     </div>
   )

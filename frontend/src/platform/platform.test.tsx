@@ -118,7 +118,8 @@ describe('companies page', () => {
       }),
     )
 
-    expect(await screen.findByRole('heading', { name: '公司' })).toBeInTheDocument()
+    // 旧地址 /platform 进管理后台的「所有公司」分页
+    expect(await screen.findByRole('tab', { name: '所有公司' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('超级管理员能看到每家公司的名称、人数、管理员的名字和邮箱，看不到聊天。')).toBeInTheDocument()
     const own = await rowOf('Kunzz')
     expect(within(own).getByText('你所在的公司')).toBeInTheDocument()
@@ -139,7 +140,7 @@ describe('companies page', () => {
     fireEvent.click(within(await rowOf('Acme')).getByRole('link', { name: 'Acme' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/platform/c/c1'))
     expect(await screen.findByRole('heading', { name: 'Acme', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '所有公司' })).toHaveAttribute('href', '/platform')
+    expect(screen.getByRole('link', { name: '所有公司' })).toHaveAttribute('href', '/admin?tab=companies')
   })
 
   it('desktop: the company list on the left, the picked company on the right', async () => {
@@ -154,7 +155,10 @@ describe('companies page', () => {
       }),
     )
 
-    const nav = await screen.findByRole('navigation', { name: '公司' })
+    // 在管理后台的「所有公司」分页里：左边名单，右边详情
+    const nav = await screen.findByRole('region', { name: '公司' })
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=companies'))
+    expect(screen.getByRole('tab', { name: '所有公司' })).toHaveAttribute('aria-selected', 'true')
     const kunzz = await within(nav).findByRole('link', { name: /Kunzz/ })
     expect(kunzz).toHaveTextContent('40 人 · 你所在的公司')
     expect(within(nav).getByRole('link', { name: /Gone Ltd/ })).toHaveTextContent('已停用')
@@ -168,7 +172,7 @@ describe('companies page', () => {
     fireEvent.change(within(nav).getByRole('searchbox', { name: '找公司' }), { target: { value: 'ac' } })
     expect(within(nav).queryByRole('link', { name: /Kunzz/ })).toBeNull()
     fireEvent.click(within(nav).getByRole('link', { name: /Acme/ }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/platform/c/c1'))
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=companies&company=c1'))
     expect(await screen.findByRole('heading', { name: 'Acme', level: 1 })).toBeInTheDocument()
     expect(within(nav).getByRole('searchbox', { name: '找公司' })).toHaveValue('ac')
     expect(within(nav).getByRole('link', { name: /Acme/ })).toHaveAttribute('aria-current', 'page')
@@ -219,7 +223,7 @@ describe('companies page', () => {
     expect(confirm).toBeEnabled()
     fireEvent.click(confirm)
     await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c2', 'DELETE')).toHaveLength(1))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'))
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=companies'))
     expect(await screen.findByText('已删除「Gone Ltd」')).toBeInTheDocument()
   })
 

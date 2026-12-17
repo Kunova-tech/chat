@@ -2067,3 +2067,34 @@ dt.settings-row-label {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* 电脑上的设置页：和「文件」页一样，标题 20px、离卡片边 20/24px，内容从左边开始 */
+.page.settings-page.is-desk {
+  max-width: 720px;
+  padding: 20px 24px 32px;
+}
+
+.settings-page.is-desk > .settings-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+/* 成员卡片没有标题时（手机的成员页）头一行写「3 位成员」 */
+.member-card-total {
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* 只是看（不能改角色）：手机竖屏上「负责人」小标签和名字在同一行，不再单独占一行 */
+@media (max-width: 480px) {
+  .members-rows.is-view td:first-child {
+    grid-column: auto;
+  }
+
+  .members-rows.is-view td:nth-child(2) {
+    padding-left: 0;
+  }
+}

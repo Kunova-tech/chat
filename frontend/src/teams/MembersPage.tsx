@@ -36,7 +36,7 @@ export function MembersPage() {
   return (
     <div className="page manage-page">
       <h1 className="page-title">{t('teams.members.title')}</h1>
-      <p className="page-lead">{t('teams.memberCount', { count: team.memberCount })}</p>
+      {/* 人数在下面卡片的头一行（「3 位成员」），这里不再写一遍 */}
       <TeamMembers teamId={team.id} teamName={team.name} manage={me.role === 'superadmin'} />
     </div>
   )
@@ -147,7 +147,13 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
             {title}
           </h2>
         )}
-        {members.isSuccess && <span className="member-card-count">{list.length}</span>}
+        {/* 有标题时标题旁边一个小数字；没有标题（手机的成员页）写成「3 位成员」，光一个数字看不懂 */}
+        {members.isSuccess &&
+          (title ? (
+            <span className="member-card-count">{list.length}</span>
+          ) : (
+            <span className="member-card-total">{t('teams.memberCount', { count: list.length })}</span>
+          ))}
         <span className="member-card-gap" />
         {canJoinMyself && (
           <Button
@@ -192,7 +198,7 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
       )}
 
       {shown.length > 0 && (
-        <table className="rows members-rows">
+        <table className={`rows members-rows${manage ? '' : ' is-view'}`}>
           <thead className="visually-hidden">
             <tr>
               <th scope="col">{t('teams.members.name')}</th>

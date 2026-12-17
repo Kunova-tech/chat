@@ -406,7 +406,6 @@ export const en: Messages = {
       light: 'Light',
       language: 'Language',
       admin: 'Admin console',
-      platform: 'Companies',
     },
     more: { settings: 'Settings', manage: 'Admin', app: 'App' },
     tabs: { label: 'Main navigation', activity: 'Activity', chats: 'Chat', teams: 'Teams', calendar: 'Calendar', more: 'More' },
@@ -1569,7 +1568,7 @@ export const en: Messages = {
     open: 'Admin',
     rail: 'Admin',
     tabs: 'Admin sections',
-    tab: { employees: 'Employees', departments: 'Departments', teams: 'Teams', storage: 'Storage', stickers: 'Stickers' },
+    tab: { employees: 'Employees', departments: 'Departments', teams: 'Teams', storage: 'Storage', stickers: 'Stickers', companies: 'All companies' },
     waitingNote_one: '{{count}} person hasn\'t set a password',
     waitingNote_other: '{{count}} people haven\'t set a password',
     stickers: {
@@ -1797,7 +1796,6 @@ export const en: Messages = {
   },
   platform: {
     title: 'Companies',
-    rail: 'Companies',
     lead: 'Open new companies, disable companies and manage each company’s admins.',
     privacy: 'Super admins can see each company’s name, head count, and its admins’ names and emails. They can’t see chats.',
     empty: 'No companies yet',

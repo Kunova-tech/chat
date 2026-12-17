@@ -403,7 +403,6 @@ export const zh = {
       light: '浅色',
       language: '语言',
       admin: '管理后台',
-      platform: '公司',
     },
     more: { settings: '设置', manage: '管理', app: 'App' },
     tabs: { label: '主导航', activity: '动态', chats: '聊天', teams: '团队', calendar: '日历', more: '更多' },
@@ -1563,7 +1562,7 @@ export const zh = {
     open: '管理后台',
     rail: '管理',
     tabs: '管理后台的分页',
-    tab: { employees: '员工', departments: '部门', teams: '团队', storage: '空间', stickers: '贴纸' },
+    tab: { employees: '员工', departments: '部门', teams: '团队', storage: '空间', stickers: '贴纸', companies: '所有公司' },
     waitingNote_one: '{{count}} 人还没设密码',
     waitingNote_other: '{{count}} 人还没设密码',
     stickers: {
@@ -1791,7 +1790,6 @@ export const zh = {
   },
   platform: {
     title: '公司',
-    rail: '公司',
     lead: '开新公司、停用公司、管各家公司的管理员。',
     privacy: '超级管理员能看到每家公司的名称、人数、管理员的名字和邮箱，看不到聊天。',
     empty: '还没有公司',

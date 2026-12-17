@@ -113,16 +113,24 @@ describe('rail avatar', () => {
     expect(within(rail).queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
   })
 
-  it('companiesSitUnderAdminForSuperAdminsOnly', async () => {
+  it('companiesLiveInsideAdminForSuperAdmins', async () => {
+    // 「公司」不再单独占竖栏一格：在「管理」里，是最后一个分页「所有公司」
     const { router } = renderAt('/chat', backend(me({ role: 'superadmin', platformAdmin: true })))
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
-    await within(rail).findByRole('link', { name: '公司' })
-    const names = within(rail)
-      .getAllByRole('listitem')
-      .map((li) => li.querySelector('a')?.getAttribute('data-tip'))
-    expect(names.slice(-3)).toEqual(['文件', '管理', '公司'])
-    fireEvent.click(within(rail).getByRole('link', { name: '公司' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/platform'))
+    await within(rail).findByRole('link', { name: '管理' })
+    expect(within(rail).queryByRole('link', { name: '公司' })).not.toBeInTheDocument()
+    // 旧地址 /platform 跳进管理后台的「所有公司」
+    await router.navigate('/platform')
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=companies'))
+  })
+
+  it('a super admin who is not a company admin still gets into admin, companies only', async () => {
+    const { router } = renderAt('/chat', backend(me({ role: 'employee', platformAdmin: true })))
+    const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
+    fireEvent.click(await within(rail).findByRole('link', { name: '管理' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+    const tabs = await screen.findByRole('tablist', { name: '管理后台的分页' })
+    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['所有公司'])
   })
 
   it('companyAdminsHaveNoCompaniesPage', async () => {

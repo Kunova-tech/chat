@@ -14,8 +14,8 @@ import '../styles/admin.css'
 import '../styles/platform.css'
 
 /**
- * 一家公司的页面（/platform/c/:companyId，超级管理员，手机上）：左上角回到所有公司，下面是 CompanyDetail。
- * 电脑上这个地址由 PlatformPage 画成公司名单加详情（2026-12 草图「公司 B」）
+ * 一家公司的页面（/platform/c/:companyId，超级管理员，手机上）：左上角回到管理后台的「所有公司」，下面是 CompanyDetail。
+ * 电脑上这个地址跳到管理后台的「所有公司」并选中这家
  */
 export function CompanyPage() {
   const { t } = useTranslation()
@@ -24,7 +24,7 @@ export function CompanyPage() {
   const company = companies.data?.find((c) => c.id === companyId)
 
   const back = (
-    <Link to="/platform" className="manage-back" data-app-back>
+    <Link to="/admin?tab=companies" className="manage-back" data-app-back>
       <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
       {t('platform.back')}
     </Link>
@@ -230,7 +230,7 @@ function DeleteCompanyCard({ company }: { company: PlatformCompany }) {
               busy={remove.isPending}
               onClick={() =>
                 remove.mutate(undefined, {
-                  onSuccess: () => navigate('/platform', { replace: true, state: { deleted: company.name } }),
+                  onSuccess: () => navigate('/admin?tab=companies', { replace: true, state: { deleted: company.name } }),
                 })
               }
             >

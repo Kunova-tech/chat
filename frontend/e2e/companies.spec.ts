@@ -17,13 +17,14 @@ test('super admin opens a company, whose admin adds an employee and cannot find 
   // kunzz 里的一个人，新公司那边不该找得到他
   const kunzzPerson = await newEmployee(request, `kunzz 同事 ${Date.now()}`)
 
-  // 超级管理员：左边栏「公司」→「开新公司」，填公司名称和第一位管理员
+  // 超级管理员：左边栏「管理」→「所有公司」→「开新公司」，填公司名称和第一位管理员
   const companyName = `e2e 公司 ${Date.now()}`
   const bossEmail = uniqueEmail('e2e-boss')
   const top = await newDevice(browser)
   await signInThroughUi(top.page, DEV_ADMIN, devAdminPassword())
-  await top.page.getByRole('link', { name: '公司', exact: true }).click()
-  await expect(top.page.getByRole('navigation', { name: '公司' })).toBeVisible()
+  await top.page.getByRole('link', { name: '管理', exact: true }).click()
+  await top.page.getByRole('tab', { name: '所有公司' }).click()
+  await expect(top.page.getByRole('region', { name: '公司' })).toBeVisible()
   await expect(top.page.getByText('超级管理员能看到每家公司的名称、人数、管理员的名字和邮箱，看不到聊天。')).toBeVisible()
   await top.page.getByRole('button', { name: '开新公司' }).click()
   const dialog = top.page.getByRole('dialog', { name: '开一家新公司' })
@@ -44,15 +45,15 @@ test('super admin opens a company, whose admin adds an employee and cannot find 
   await expect(boss.page.getByRole('heading', { name: '隐私说明更新了' })).toBeVisible({ timeout: 15_000 })
   await boss.page.getByRole('button', { name: '同意并继续' }).click()
   await expect(boss.page).toHaveURL(/\/chat/)
-  // 他是自己公司的管理员，不是超级管理员：有「管理」，没有「公司」
+  // 他是自己公司的管理员，不是超级管理员：有「管理」，里面没有「所有公司」
   await expect(boss.page.getByRole('link', { name: '管理', exact: true })).toBeVisible()
-  await expect(boss.page.getByRole('link', { name: '公司', exact: true })).toHaveCount(0)
 
   // 管理后台里添加一个员工
   const staffName = `新公司员工 ${Date.now()}`
   const staffEmail = uniqueEmail('e2e')
   await boss.page.getByRole('link', { name: '管理', exact: true }).click()
-  await expect(boss.page.getByText(`添加和管理 ${companyName} 的员工、部门和团队。`)).toBeVisible()
+  await expect(boss.page.getByText(companyName, { exact: true })).toBeVisible()
+  await expect(boss.page.getByRole('tab', { name: '所有公司' })).toHaveCount(0)
   await boss.page.getByRole('button', { name: '添加员工' }).click()
   const add = boss.page.getByRole('dialog')
   await add.getByLabel('显示名称').fill(staffName)
@@ -115,10 +116,11 @@ test('super admin adds a second admin on the company page, then removes them; th
   const company = await platformCreatesCompany(request)
   const top = await newDevice(browser)
   await signInThroughUi(top.page, DEV_ADMIN, devAdminPassword())
-  await top.page.getByRole('link', { name: '公司', exact: true }).click()
-  // 点公司进这家公司自己的页面
+  await top.page.getByRole('link', { name: '管理', exact: true }).click()
+  await top.page.getByRole('tab', { name: '所有公司' }).click()
+  // 点公司，右边换成这家公司
   await top.page.getByRole('link', { name: company.name }).click()
-  await expect(top.page).toHaveURL(new RegExp(`/platform/c/${company.companyId}$`))
+  await expect(top.page).toHaveURL(new RegExp(`/admin\\?tab=companies&company=${company.companyId}$`))
 
   // 只有一个管理员：他那一行没有「⋯」，取消不了
   const firstAdmin = `${company.name} 管理员`

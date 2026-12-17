@@ -1797,3 +1797,18 @@
   margin: 24px auto;
   padding: 0 16px;
 }
+
+/* 「所有公司」（超级管理员）：上面的分页只管自己公司，它管所有公司，中间一条分隔线 */
+.admin-nav-tab.is-platform {
+  position: relative;
+  margin-top: 17px;
+}
+
+.admin-nav-tab.is-platform::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  left: 8px;
+  border-top: 1px solid var(--line);
+}
