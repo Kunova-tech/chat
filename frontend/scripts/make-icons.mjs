@@ -50,28 +50,26 @@ for (const dir of readdirSync(androidRes).filter((d) => d.startsWith('drawable')
 // iPhone 加到主屏幕后打开时的启动画面（apple-touch-startup-image，index.html 里按屏幕尺寸一张张列出来）：
 // 深色底，正中间 96px 的 logo，和 index.html 里网页自己的加载画面一模一样大、一样位置，换过去时看不出来。
 // iOS 只认尺寸完全对上的图，没有就是一片空白；新 iPhone 出来时在这里和 index.html 各加一行。
-// 启动图铺满整个屏幕，网页却从状态栏下面开始（还没设 viewport-fit=cover），网页的 logo 在「屏幕减状态栏」的正中间，
-// 所以启动图上的 logo 往下挪半个状态栏高（第四个数，状态栏高，单位和宽高一样是 CSS 像素），换过去时才不跳
+// 主屏幕上的 Chat 网页铺满整个屏幕（连状态栏下面也是网页），网页的 logo 在整个屏幕的正中间，启动图也一样放正中间
 const IPHONES = [
-  [440, 956, 3, 62], // 16 Pro Max
-  [430, 932, 3, 59], // 14 Pro Max、15 Plus、15 Pro Max、16 Plus
-  [402, 874, 3, 62], // 16 Pro
-  [393, 852, 3, 59], // 14 Pro、15、15 Pro、16
-  [428, 926, 3, 47], // 12 Pro Max、13 Pro Max、14 Plus
-  [390, 844, 3, 47], // 12、12 Pro、13、13 Pro、14、16e
-  [375, 812, 3, 47], // X、XS、11 Pro（44）、12 mini、13 mini（50）
-  [414, 896, 3, 44], // XS Max、11 Pro Max
-  [414, 896, 2, 48], // XR、11
-  [375, 667, 2, 20], // 8、SE 第 2、3 代
+  [440, 956, 3], // 16 Pro Max
+  [430, 932, 3], // 14 Pro Max、15 Plus、15 Pro Max、16 Plus
+  [402, 874, 3], // 16 Pro
+  [393, 852, 3], // 14 Pro、15、15 Pro、16
+  [428, 926, 3], // 12 Pro Max、13 Pro Max、14 Plus
+  [390, 844, 3], // 12、12 Pro、13、13 Pro、14、16e
+  [375, 812, 3], // X、XS、11 Pro、12 mini、13 mini
+  [414, 896, 3], // XS Max、11 Pro Max
+  [414, 896, 2], // XR、11
+  [375, 667, 2], // 8、SE 第 2、3 代
 ]
-for (const [w, h, k, bar] of IPHONES) {
+for (const [w, h, k] of IPHONES) {
   ICONS.push({
     path: join(root, `public/splash/iphone-${w * k}x${h * k}.png`),
     size: w * k,
     height: h * k,
     background: BACKGROUND,
     scale: 96 / w,
-    shiftY: (bar / 2) * k,
   })
 }
 
@@ -89,7 +87,7 @@ try {
     await page.setContent(
       `<html><body style="margin:0;background:${clipped ? 'transparent' : icon.background ?? 'transparent'}">` +
         `<div style="display:grid;place-items:center;width:${icon.size}px;height:${height}px;border-radius:${radius};` +
-        `background:${clipped ? icon.background : 'transparent'}"><div style="width:${inner}px;height:${inner}px;transform:translateY(${icon.shiftY ?? 0}px)">${svg.replace(
+        `background:${clipped ? icon.background : 'transparent'}"><div style="width:${inner}px;height:${inner}px">${svg.replace(
           '<svg ',
           '<svg width="100%" height="100%" ',
         )}</div></div></body></html>`,
