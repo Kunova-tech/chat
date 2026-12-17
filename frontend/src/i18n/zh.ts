@@ -2005,6 +2005,7 @@ export const zh = {
     listLabel: '# {{channel}} 的话题',
     listTitle: '这个频道的话题',
     listButton: '话题（{{count}} 个）',
+    listButtonUnread: '话题（{{count}} 个，{{unread}} 条未读）',
     inChannel: '，# {{channel}} 里的话题',
     count_one: ' · {{count}} 个话题',
     count: ' · {{count}} 个话题',

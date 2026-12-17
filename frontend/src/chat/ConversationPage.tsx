@@ -503,6 +503,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const parent = isTopic ? siblings.find((x) => x.id === c.parentId) : undefined
   const topicActions = useTopicActions(isTopic ? c : undefined, parent, canManage)
   const topics = channel ? topicsOf(siblings, c.id) : []
+  // 话题里还没看的消息加起来：话题按钮角上的未读数
+  const topicsUnread = topics.reduce((sum, x) => sum + x.unreadCount, 0)
   const canOpen = channel && canOpenTopic(c, team, me ?? undefined)
   const canOpenGroup = channel && canOpenWorkgroup(c, team, me ?? undefined)
   const [newTopic, setNewTopic] = useState(false)
@@ -609,7 +611,11 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           type="button"
           className="convo-people convo-topics"
           title={t('topics.listTitle')}
-          aria-label={t('topics.listButton', { count: topics.length })}
+          aria-label={
+            topicsUnread > 0
+              ? t('topics.listButtonUnread', { count: topics.length, unread: topicsUnread })
+              : t('topics.listButton', { count: topics.length })
+          }
           aria-haspopup="menu"
           aria-expanded={topicsAt !== null}
           onPointerDown={(e) => {
@@ -622,7 +628,8 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           }}
         >
           <TopicsIcon />
-          <span className="convo-people-count">{topics.length}</span>
+          {/* 角上的紫色数字只给未读（像别的未读数），不是话题有几个：以前显示话题数，用户以为有新消息 */}
+          {topicsUnread > 0 && <span className="convo-people-count convo-topics-unread">{topicsUnread > 99 ? '99+' : topicsUnread}</span>}
         </button>
       )}
       {topicsAt && (

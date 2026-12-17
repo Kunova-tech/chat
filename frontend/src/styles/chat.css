@@ -5121,6 +5121,20 @@ button.group-member:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* 话题按钮上的未读数：和别处的未读数一样是紫色小胶囊（电脑上跟在图标后面；手机上贴在圆按钮右上角，见 mobile.css） */
+.convo-topics-unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--violet);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 /* 成员名单：一行一个人，不用名片那么高；名字太长省略 */
 .convo-menu.group-people-menu {
   width: 260px;

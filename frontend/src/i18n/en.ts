@@ -2011,6 +2011,7 @@ export const en: Messages = {
     listLabel: 'Topics in # {{channel}}',
     listTitle: 'Topics in this channel',
     listButton: 'Topics ({{count}})',
+    listButtonUnread: 'Topics ({{count}}, {{unread}} unread)',
     inChannel: ', a topic in # {{channel}}',
     count_one: ' · {{count}} topic',
     count: ' · {{count}} topics',

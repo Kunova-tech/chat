@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation } from '../api/types'
 import i18n from '../i18n'
@@ -41,7 +41,7 @@ const channel = (patch: Partial<Conversation> = {}): Conversation => ({
   ...patch,
 })
 
-function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'member') {
+function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'member', topics: Conversation[] = []) {
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (url === '/api/me') {
@@ -63,7 +63,7 @@ function backend(conversation: Conversation, teamRole: 'admin' | 'member' = 'mem
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
     if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: teamRole, memberCount: 2 }] }
-    if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: [conversation] }
+    if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: [conversation, ...topics] }
     if (url.startsWith('/api/teams/t1/members')) {
       return {
         status: 200,
@@ -135,6 +135,20 @@ describe('conversation header on the phone', () => {
     // 常用的一行（置顶…）和下面红字的一张卡片（退出、删除）都在资料页上
     return document.querySelector<HTMLElement>('.channel-profile')!
   }
+
+  // 话题按钮角上的紫色数字只给未读；以前显示话题有几个，用户以为有新消息
+  it('phoneHeader: the topics button shows a badge only for unread topic messages', async () => {
+    stubViewport(true)
+    const topic = (id: string, unreadCount: number) => channel({ id, name: id, parentId: 'c1', unreadCount, lastSeq: unreadCount })
+    renderAt('/t/t1/c/c1', backend(channel(), 'member', [topic('t-a', 0), topic('t-b', 0)]))
+    const quiet = await screen.findByRole('button', { name: '话题（2 个）' })
+    expect(quiet).toHaveTextContent('')
+    cleanup()
+
+    renderAt('/t/t1/c/c1', backend(channel(), 'member', [topic('t-a', 3), topic('t-b', 1)]))
+    const busy = await screen.findByRole('button', { name: '话题（2 个，4 条未读）' })
+    expect(busy).toHaveTextContent('4')
+  })
 
   it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the channel info page', async () => {
     stubViewport(true)
