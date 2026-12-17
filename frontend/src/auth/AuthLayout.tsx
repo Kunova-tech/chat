@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useDesktopDownload } from '../desktop/download'
 import { DownloadButton } from '../desktop/DownloadButton'
 import { DownloadAppLink } from '../native/DownloadAppLink'
+import { useMarkAppReady } from '../native/appReady'
 import { LogoMark } from '../ui/Logo'
 import { LanguageSwitch, ThemeToggle } from '../ui/Preferences'
 import '../styles/auth.css'
@@ -16,6 +17,7 @@ const YEAR = new Date().getFullYear()
  */
 export function AuthLayout({ children, topAction }: { children: ReactNode; topAction?: ReactNode }) {
   const { t } = useTranslation()
+  useMarkAppReady()
   return (
     <div className="auth">
       <header className="auth-top">

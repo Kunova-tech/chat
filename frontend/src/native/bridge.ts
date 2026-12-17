@@ -120,6 +120,8 @@ export interface ChatNativeBridge {
   getInfo(): Promise<NativeInfo>
   /** 网页的深浅色：外壳给状态栏、底部手势条配色 */
   setTheme(options: { theme: 'dark' | 'light' }): Promise<void>
+  /** 第一屏画好了：外壳收起启动画面（0.13.2 起有，旧外壳没有） */
+  appReady?(): Promise<void>
   /** 点了通知、链接打开 App、分享进来时外壳让网页跳到站内路径 */
   addListener(event: 'navigate', callback: (event: { url: string }) => void): Promise<ListenerHandle> | ListenerHandle
   /**

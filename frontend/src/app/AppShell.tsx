@@ -36,6 +36,7 @@ import { useTopSearchHere } from './topSearch'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
+import { useMarkAppReady } from '../native/appReady'
 
 /**
  * 进入应用后的布局（和 Teams 一样）：最左边一栏是一列应用（动态、聊天、团队、日历），中间是动态列表、聊天列表或团队列表（点开是频道），右边是内容。
@@ -43,6 +44,7 @@ import '../styles/chat.css'
  */
 export function AppShell() {
   const { t } = useTranslation()
+  useMarkAppReady()
   const { teamId } = useParams()
   const inChats = useMatch('/chat/*') !== null
   // 「动态」应用：/activity 和它下面打开的会话（/activity/t/:teamId/c/:id 里也有 teamId，不算团队）

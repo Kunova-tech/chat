@@ -397,6 +397,13 @@ public class ChatShellPlugin extends Plugin {
 
     /** 状态栏、底部手势条：背景跟页面底色一样，图标深浅反过来 */
     @PluginMethod
+    public void appReady(PluginCall call) {
+        // 网页第一屏画好了：收起启动画面（MainActivity 里等着这个）
+        MainActivity.webReady = true;
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setTheme(PluginCall call) {
         light = "light".equals(call.getString("theme"));
         // 记下来：App 被关掉时外壳自己弹的来电界面也用网页的深浅色

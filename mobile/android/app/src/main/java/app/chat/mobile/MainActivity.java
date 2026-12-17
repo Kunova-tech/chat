@@ -2,9 +2,11 @@ package app.chat.mobile;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import app.chat.mobile.call.IncomingCall;
 import app.chat.mobile.camera.CaptureChromeClient;
@@ -16,6 +18,12 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.PluginHandle;
 
 public class MainActivity extends BridgeActivity {
+
+    /** 启动画面（Chat 图标）留到网页画好第一屏（网页调 ChatShell.appReady），不再露出网页还在下载时的空白页；最多留这么久 */
+    private static final long SPLASH_MAX_MS = 8000;
+
+    /** 网页说第一屏画好了（ChatShellPlugin.appReady 设） */
+    static volatile boolean webReady = false;
 
     /** 打开 App 时验证身份（网页「个人资料」里开关） */
     LockScreen lockScreen;
@@ -35,6 +43,17 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 要在 super.onCreate 之前：系统的启动画面一直留着，直到网页画好第一屏，或者等太久（连不上服务器时有「连不上」页）
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        webReady = false;
+        long keepUntil = SystemClock.uptimeMillis() + SPLASH_MAX_MS;
+        splash.setKeepOnScreenCondition(() -> !webReady && SystemClock.uptimeMillis() < keepUntil);
+        // 收起时淡出，不是一下子跳到网页
+        splash.setOnExitAnimationListener(view -> view.getView().animate()
+            .alpha(0f)
+            .setDuration(180)
+            .withEndAction(view::remove)
+            .start());
         registerPlugin(ChatShellPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
