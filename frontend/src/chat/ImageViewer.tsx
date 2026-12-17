@@ -10,6 +10,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 import { ViewerVideoControls, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
+import { useImageLoaded } from '../lib/useImageLoaded'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
 const GAP = 20
@@ -39,21 +40,6 @@ const serverSrc = (a: Attachment) => playUrl(a.id)
 /** 放大到这么多倍以上，服务器上的图换成原图看细节 */
 const DETAIL_ZOOM = 1.5
 
-/** 先下载好再换上：下载完（在浏览器缓存里的一下子就好）变成 true */
-function useLoaded(src: string | null): boolean {
-  const [loaded, setLoaded] = useState<string | null>(null)
-  useEffect(() => {
-    if (!src) return
-    const img = new Image()
-    img.onload = () => setLoaded(src)
-    img.src = src
-    return () => {
-      img.onload = null
-    }
-  }, [src])
-  return !!src && loaded === src
-}
-
 /**
  * 看图舞台上的一张图（服务器上的）：没下载完之前先把聊天里已经显示过的缩略图放大垫着（不黑屏），下载完换上屏幕版；
  * 放大细看（detail）时再下载原图换上（原图比屏幕版大的时候）。像 Telegram、WhatsApp。
@@ -68,7 +54,7 @@ function ViewerImage({ a, src, server, detail, alt, style }: {
   style?: CSSProperties
 }) {
   const ref = useRef<HTMLImageElement>(null)
-  const ready = useLoaded(src)
+  const ready = useImageLoaded(src)
   // 放大过一次就一直看原图（这张翻走前）
   const [wantOriginal, setWantOriginal] = useState(false)
   useEffect(() => {
@@ -79,7 +65,7 @@ function ViewerImage({ a, src, server, detail, alt, style }: {
     if (img && ready && long > Math.max(img.naturalWidth, img.naturalHeight)) setWantOriginal(true)
   }, [server, detail, wantOriginal, ready, a.width, a.height])
   const original = fileUrl(a.id)
-  const originalReady = useLoaded(wantOriginal ? original : null)
+  const originalReady = useImageLoaded(wantOriginal ? original : null)
 
   const placeholder = server && a.thumbnail && !!a.width && !!a.height && !ready
   const shown = originalReady ? original : placeholder ? thumbnailUrl(a.id) : src
