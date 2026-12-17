@@ -132,7 +132,8 @@ describe('conversation header on the phone', () => {
   /** 资料页名字下面那排按钮：置顶、离开、删除…（以前藏在资料页右上角的 ⋯ 里） */
   async function openProfileSheet() {
     await openProfile()
-    return screen.getByRole('group', { name: '更多操作' })
+    // 常用的一行（置顶…）和下面红字的一张卡片（退出、删除）都在资料页上
+    return document.querySelector<HTMLElement>('.channel-profile')!
   }
 
   it('phoneHeader: keeps the meeting button (icon only) and one more-button, which opens the channel info page', async () => {
@@ -167,7 +168,7 @@ describe('conversation header on the phone', () => {
     renderAt('/t/t1/c/c1', backend(channel()))
 
     const sheet = await openProfileSheet()
-    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '置顶' })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: '退出' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '管理频道' })).not.toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '所有消息' })).not.toBeInTheDocument()
@@ -178,7 +179,7 @@ describe('conversation header on the phone', () => {
     renderAt('/t/t1/c/c1', backend(channel({ isDefault: true, isPrivate: false, createdBy: 'u2' })))
 
     const sheet = await openProfileSheet()
-    expect(within(sheet).getByRole('button', { name: '置顶这个会话' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '置顶' })).toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: '退出' })).not.toBeInTheDocument()
   })
@@ -188,7 +189,7 @@ describe('conversation header on the phone', () => {
     const { fetchMock } = renderAt('/t/t1/c/c1', backend(channel()))
 
     const sheet = await openProfileSheet()
-    fireEvent.click(within(sheet).getByRole('button', { name: '置顶这个会话' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: '置顶' }))
     await waitFor(() => expect(puts(fetchMock, '/api/conversations/c1/pin')).toEqual([{ pinned: true }]))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
   })

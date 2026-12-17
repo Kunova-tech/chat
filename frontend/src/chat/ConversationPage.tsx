@@ -666,16 +666,28 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
         </button>
       )}
       {inProfile ? (
-        // 资料页（手机）：不再藏在 ⋯ 里，新话题、置顶、加人、退出……排成一排按钮放在名字下面（像 Telegram、WhatsApp 的资料页）
-        <div className="cinfo-quick" role="group" aria-label={t('chat.moreOptions')}>
-          {otherItems.filter((x) => x.key !== 'files' && x.key !== 'manage').map((item) => (
-            <button key={item.key} type="button" className={`cinfo-quick-item${item.danger ? ' is-danger' : ''}`}
-              disabled={item.disabled} onClick={item.onSelect}>
-              <span className="cinfo-quick-icon" aria-hidden="true">{item.icon}</span>
-              <span className="cinfo-quick-label">{item.label}</span>
-            </button>
-          ))}
-        </div>
+        // 资料页（手机，像 Telegram、WhatsApp 的资料页）：常用的（新话题、工作组、置顶、加人）在名字下面排一行，
+        // 字短一点（「置顶」）；退出、删除这些红字的放在下面一张卡片里，不和常用的挤在一起
+        <>
+          <div className="cinfo-quick" role="group" aria-label={t('chat.moreOptions')}>
+            {otherItems.filter((x) => !x.danger && x.key !== 'files' && x.key !== 'manage').map((item) => (
+              <button key={item.key} type="button" className="cinfo-quick-item" disabled={item.disabled} onClick={item.onSelect}>
+                <span className="cinfo-quick-icon" aria-hidden="true">{item.icon}</span>
+                <span className="cinfo-quick-label">{item.key === 'pin' ? t(c.pinned ? 'chat.unpin' : 'chat.pinShort') : item.label}</span>
+              </button>
+            ))}
+          </div>
+          {otherItems.some((x) => x.danger) && (
+            <div className="cinfo-card cinfo-danger" role="group" aria-label={t('chat.dangerActions')}>
+              {otherItems.filter((x) => x.danger).map((item) => (
+                <button key={item.key} type="button" className="cinfo-row is-danger" disabled={item.disabled} onClick={item.onSelect}>
+                  <span className="cinfo-row-icon" aria-hidden="true">{item.icon}</span>
+                  <span className="cinfo-row-label">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       ) : (<>
       <button
         ref={moreButton}

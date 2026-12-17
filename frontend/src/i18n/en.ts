@@ -834,6 +834,8 @@ export const en: Messages = {
     pinned: 'Pinned',
     pin: 'Pin this conversation',
     unpin: 'Unpin',
+    pinShort: 'Pin',
+    dangerActions: 'Leave and delete',
     pinMoveFailed: "Couldn't save; order restored",
     pinDropHere: 'Drop here to pin',
     sortByName: 'Sort by name',

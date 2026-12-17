@@ -823,6 +823,8 @@ export const zh = {
     pinned: '已置顶',
     pin: '置顶这个会话',
     unpin: '取消置顶',
+    pinShort: '置顶',
+    dangerActions: '退出和删除',
     pinMoveFailed: '没保存上，顺序已恢复',
     pinDropHere: '放到这里置顶',
     sortByName: '按名字排',

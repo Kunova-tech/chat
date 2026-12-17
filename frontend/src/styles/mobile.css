@@ -3479,9 +3479,16 @@ html[data-keyboard] .app-mobile .m-tabs {
    一格一个，图标在上、字在下，和下面的卡片同一种底；退出、删除是红字 */
 .cinfo-quick {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  /* 一格最宽 92px，放在中间：只有一两个时不会拉成一长条 */
+  grid-auto-columns: minmax(0, 92px);
+  justify-content: center;
+  grid-auto-flow: column;
   gap: 8px;
   margin-bottom: 14px;
+}
+
+.cinfo-quick:empty {
+  display: none;
 }
 
 .cinfo-quick-item {
@@ -3489,11 +3496,12 @@ html[data-keyboard] .app-mobile .m-tabs {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 68px;
-  padding: 10px 6px;
+  gap: 4px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 4px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--card);
   color: var(--accent-text);
   font: inherit;
@@ -3508,23 +3516,61 @@ html[data-keyboard] .app-mobile .m-tabs {
   opacity: 0.5;
 }
 
-.cinfo-quick-item.is-danger {
-  color: var(--danger);
-}
-
 .cinfo-quick-icon svg {
   width: 22px;
   height: 22px;
 }
 
 .cinfo-quick-label {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--mist);
   font-size: var(--text-xs);
   line-height: 1.25;
   text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.cinfo-quick-item.is-danger .cinfo-quick-label {
+/* 资料页的顺序：名字、常用按钮、通知和成员、退出和删除，然后才是媒体、文件那几页
+   （退出、删除和常用按钮是同一个组件画的，所以用 order 排，不改 DOM） */
+.cinfo-scroll {
+  display: flex;
+  flex-direction: column;
+}
+
+.cinfo-scroll > * {
+  flex: none;
+}
+
+.cinfo-actions {
+  display: contents;
+}
+
+.cinfo-hero {
+  order: -4;
+}
+
+.cinfo-quick {
+  order: -3;
+}
+
+.cinfo-card {
+  order: -2;
+}
+
+.cinfo-card.cinfo-danger {
+  order: -1;
+}
+
+.cinfo-row.is-danger,
+.cinfo-row.is-danger .cinfo-row-label {
+  color: var(--danger);
+}
+
+.cinfo-row.is-danger .cinfo-row-icon {
+  background: none;
   color: var(--danger);
 }
 
