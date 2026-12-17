@@ -1905,7 +1905,7 @@ export const en: Messages = {
     language: 'Language',
     languageHint: 'Language of the app',
     fontHint: 'Text size of messages and lists',
-    lead: 'Applies to this device only, so phone and computer can differ. Theme and language follow your account.',
+    lead: 'Theme and language follow your account on every device. Text size and the switches above apply to this device only, so phone and computer can differ.',
     compact: 'Compact list',
     compactHint: 'Shorter rows in the chat list, so more chats fit on screen',
     effects: 'Effects',

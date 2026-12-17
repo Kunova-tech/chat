@@ -1848,7 +1848,11 @@ dt.settings-row-label {
 }
 
 .theme-card {
+  position: relative;
   display: grid;
+  /* 窄屏上三张卡片很窄：里面的东西不能把卡片撑宽（以前「跟随系统」的预览伸到卡片外面） */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
   padding: 10px;
   border: 1.5px solid var(--line);
@@ -1873,6 +1877,7 @@ dt.settings-row-label {
 
 .theme-card-preview {
   display: flex;
+  min-width: 0;
   height: 86px;
   overflow: hidden;
   border-radius: 10px;
@@ -1885,6 +1890,7 @@ dt.settings-row-label {
 .theme-card-main {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 7px;
   padding: 12px 10px;
@@ -1946,6 +1952,8 @@ dt.settings-row-label {
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
+  line-height: 1.25;
   font-size: var(--text-sm);
   font-weight: 600;
 }
@@ -1954,12 +1962,16 @@ dt.settings-row-label {
   color: var(--slate);
 }
 
+/* 勾放在卡片右上角，压着预览图，不占名字那一行（窄卡片上名字要折行时不会把勾挤出去） */
 .theme-card-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--card-solid);
   border-radius: 50%;
   background: var(--accent);
   color: #fff;

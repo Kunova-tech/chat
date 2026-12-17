@@ -2,10 +2,18 @@ package app.chat.mobile;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import app.chat.mobile.call.IncomingCall;
@@ -25,6 +33,10 @@ public class MainActivity extends BridgeActivity {
     /** 网页说第一屏画好了（ChatShellPlugin.appReady 设） */
     static volatile boolean webReady = false;
 
+    /** 我们自己盖在网页上的 logo 画面（有的手机不画系统的启动画面，比如小米） */
+    private View bootCover;
+    private final Handler bootHandler = new Handler(Looper.getMainLooper());
+
     /** 打开 App 时验证身份（网页「个人资料」里开关） */
     LockScreen lockScreen;
 
@@ -43,20 +55,15 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // 要在 super.onCreate 之前：系统的启动画面一直留着，直到网页画好第一屏，或者等太久（连不上服务器时有「连不上」页）
+        // 要在 super.onCreate 之前。系统的启动画面（有的手机牌子不画）一出来就换成我们自己盖的 logo 画面：
+        // 两个用同一张图、同样大小、同一个位置，看起来是同一个画面；我们这个留到网页画好第一屏
         SplashScreen splash = SplashScreen.installSplashScreen(this);
         webReady = false;
-        long keepUntil = SystemClock.uptimeMillis() + SPLASH_MAX_MS;
-        splash.setKeepOnScreenCondition(() -> !webReady && SystemClock.uptimeMillis() < keepUntil);
-        // 收起时淡出，不是一下子跳到网页
-        splash.setOnExitAnimationListener(view -> view.getView().animate()
-            .alpha(0f)
-            .setDuration(180)
-            .withEndAction(view::remove)
-            .start());
+        splash.setOnExitAnimationListener(view -> view.remove());
         registerPlugin(ChatShellPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        showBootCover();
         // 网页默认深色（窗口底色在 styles.xml）；网页加载完会用 setTheme 告诉外壳实际的深浅色
         var controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(false);
@@ -76,6 +83,51 @@ public class MainActivity extends BridgeActivity {
         lockScreen = new LockScreen(this, getBridge().getWebView());
         updateCheck = new UpdateCheck(this, getBridge().getServerUrl());
         handleIntent(getIntent());
+    }
+
+    /**
+     * 盖一层深色底、正中间 Chat 图标的画面（和系统启动画面一样：图 288dp，图案在中间 192dp 里），
+     * 网页说第一屏画好了（webReady）就淡出；最多等 SPLASH_MAX_MS，连不上服务器时露出「连不上」页
+     */
+    private void showBootCover() {
+        ViewGroup root = findViewById(android.R.id.content);
+        FrameLayout cover = new FrameLayout(this);
+        cover.setBackgroundColor(ContextCompat.getColor(this, R.color.chat_night));
+        // 盖着的时候点不到下面的网页
+        cover.setClickable(true);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher_foreground);
+        int size = Math.round(288 * getResources().getDisplayMetrics().density);
+        cover.addView(logo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        root.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bootCover = cover;
+        long until = SystemClock.uptimeMillis() + SPLASH_MAX_MS;
+        bootHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (bootCover == null) {
+                    return;
+                }
+                if (webReady || SystemClock.uptimeMillis() >= until) {
+                    hideBootCover();
+                } else {
+                    bootHandler.postDelayed(this, 50);
+                }
+            }
+        });
+    }
+
+    private void hideBootCover() {
+        View cover = bootCover;
+        bootCover = null;
+        if (cover == null) {
+            return;
+        }
+        cover.animate().alpha(0f).setDuration(180).withEndAction(() -> {
+            if (cover.getParent() instanceof ViewGroup parent) {
+                parent.removeView(cover);
+            }
+        }).start();
     }
 
     @Override

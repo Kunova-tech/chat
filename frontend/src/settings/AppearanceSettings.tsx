@@ -66,7 +66,6 @@ export function AppearanceSettings() {
         ))}
       </div>
       {/* 和「通知」页一样，说明写在那一组下面的小字里，标题下面不再单独一段 */}
-      <p className="settings-foot">{t('appearance.lead')}</p>
 
       <p className="settings-group-title">{t('appearance.display')}</p>
       <div className="settings-card">
@@ -110,6 +109,8 @@ export function AppearanceSettings() {
           hint={t('appearance.reduceMotionHint')}
         />
       </div>
+      {/* 放在最后：说的是哪些跟着账号、哪些只在这台设备 */}
+      <p className="settings-foot">{t('appearance.lead')}</p>
       <ErrorNotice error={prefs.error} />
     </div>
   )
