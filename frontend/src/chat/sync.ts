@@ -209,6 +209,7 @@ export function send(
     mentionsAll: message.mentionsAll ?? false,
     attachments: message.attachments ?? [],
     sticker: message.sticker ?? null,
+    ...(message.linkPreview === false ? { noLinkPreview: true } : {}),
     createdAt: options.createdAt ?? new Date().toISOString(),
     status: 'sending',
   }
@@ -248,6 +249,7 @@ async function attempt(p: PendingMessage) {
       mentionsAll: p.mentionsAll,
       attachmentIds: p.attachments.map((a) => a.id),
       ...(p.sticker ? { stickerId: p.sticker.id } : {}),
+      ...(p.noLinkPreview ? { linkPreview: false } : {}),
     })
     accept(message)
     if (queryClient) {

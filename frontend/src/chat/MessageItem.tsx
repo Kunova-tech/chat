@@ -37,6 +37,7 @@ import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { departmentLabel } from '../profile/details'
 import { FileNoticeCard } from './FileNoticeCard'
 import { MeetingCard } from './MeetingCard'
+import { LinkCard } from './LinkCard'
 
 interface BubbleProps {
   /** 有 id 的才能被引用跳转过来 */
@@ -61,6 +62,8 @@ interface BubbleProps {
   bare?: boolean
   /** 贴纸消息（也是 bare，引用和「转发自」照样显示在贴纸上面） */
   sticker?: boolean
+  /** 带链接卡片：气泡定宽、边距变小，卡片在文字上面 */
+  card?: boolean
   mentioned?: boolean
   /** 正在底部输入框里编辑这条 */
   editing?: boolean
@@ -88,11 +91,11 @@ function PresenceDot({ userId }: { userId: string }) {
 /** 一条消息的外观。内容按纯文本显示（React 会转义），不解析 HTML */
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
-  const { quote, below, tools, dim, bare, sticker, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
+  const { quote, below, tools, dim, bare, sticker, card, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
   const { rowProps, selected } = props
   const selecting = selected !== undefined
   const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
-    dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker',
+    dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker', card && 'has-card',
     mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active',
     selecting && 'is-selectable', selected && 'is-selected']
   return (
@@ -507,6 +510,8 @@ export function MessageItem({
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
+  // 链接卡片：撤回了、正文里已经没有网址（服务器还没来得及推新版本）就不画
+  const showCard = !!m.linkPreview && !m.deletedAt && m.body.includes(m.linkPreview.url)
   // 整行的事件：多选时点哪里都是选上 / 取消，气泡里的图片、链接、引用都不响应；
   // 没在多选时，手机上长按空白处进入多选（按在气泡上的交给气泡自己），
   // 电脑上右键一行（气泡或旁边的空白）在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
@@ -600,6 +605,7 @@ export function MessageItem({
         editing={editing}
         bare={m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
         sticker={!!m.sticker}
+        card={showCard}
         active={active}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? { ...press, onTouchStartCapture: (e) => notePressedImage(e.target) } : undefined}
@@ -608,7 +614,15 @@ export function MessageItem({
         selected={selecting ? selected : undefined}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
-        {m.body !== '' && !m.body.includes(IMAGE_MARK) && <MessageText body={m.body} tokens={tokens} />}
+        {showCard && <LinkCard preview={m.linkPreview!} />}
+        {m.body !== '' && !m.body.includes(IMAGE_MARK) &&
+          (showCard ? (
+            <div className="msg-card-text">
+              <MessageText body={m.body} tokens={tokens} />
+            </div>
+          ) : (
+            <MessageText body={m.body} tokens={tokens} />
+          ))}
         <AttachmentList attachments={m.attachments ?? []} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}

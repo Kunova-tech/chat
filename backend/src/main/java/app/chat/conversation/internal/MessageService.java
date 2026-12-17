@@ -68,11 +68,15 @@ class MessageService implements MeetingCards, FileNotices {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final MessageProperties limits;
+    private final LinkPreviewService previews;
+    private final LinkPreviewRepository previewRows;
 
     MessageService(ConversationService conversations, ConversationRepository conversationRows,
                    MessageRepository messages, EventPusher pusher, MessageAttachments attachments,
                    StickerService stickers, ApplicationEventPublisher events, TransactionTemplate tx,
-                   MessageProperties limits) {
+                   MessageProperties limits, LinkPreviewService previews, LinkPreviewRepository previewRows) {
+        this.previews = previews;
+        this.previewRows = previewRows;
         this.conversations = conversations;
         this.conversationRows = conversationRows;
         this.messages = messages;
@@ -99,6 +103,17 @@ class MessageService implements MeetingCards, FileNotices {
      */
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId) {
+        return send(conversationId, senderId, clientMsgId, body, replyToId, mentionIds, mentionsAll, attachmentIds,
+            stickerId, true);
+    }
+
+    /**
+     * linkPreview：正文里有网址时带不带卡片（{@link LinkPreviewService#choose} 定用哪个网址）。
+     * 网址还没抓过的先发出去，抓到了再推 message.updated 补上卡片。
+     */
+    SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
+                    Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId,
+                    boolean linkPreview) {
         var files = attachmentIds.stream().distinct().toList();
         if (stickerId != null && (!body.isBlank() || !files.isEmpty())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed",
@@ -138,10 +153,19 @@ class MessageService implements MeetingCards, FileNotices {
                 if (!files.isEmpty()) {
                     attachments.attach(row.id(), conversationId, senderId, files);
                 }
+                String previewUrl = null;
                 if (sticker == null) {
                     saveMentions(row, conversation, senderId, mentionIds);
+                    previewUrl = linkPreview ? previews.choose(body) : null;
+                    if (!linkPreview || previewUrl != null) {
+                        previewRows.setForMessage(row.id(), linkPreview, previewUrl);
+                    }
                 }
-                return new SendResult(announcePosted(conversation, row, files.size(), replyToSenderId), true);
+                var message = announcePosted(conversation, row, files.size(), replyToSenderId);
+                if (previewUrl != null && message.linkPreview() == null) {
+                    previews.fetchLater(previewUrl);
+                }
+                return new SendResult(message, true);
             });
         } catch (DuplicateKeyException e) {
             var row = messages.findByClientId(senderId, clientMsgId).orElseThrow(() -> e);
@@ -222,6 +246,9 @@ class MessageService implements MeetingCards, FileNotices {
                     one ? "" : source.body(), null, false, null, origin, one ? null : source.sticker());
                 if (fileCount > 0) {
                     attachments.copyToMessage(messageId, row.id(), conversation.id(), userId, attachmentId);
+                }
+                if (!one) {
+                    previewRows.copy(messageId, row.id());
                 }
                 sent.put(conversation.id(), announcePosted(conversation, row, fileCount, null));
             }
@@ -509,8 +536,20 @@ class MessageService implements MeetingCards, FileNotices {
             }
             messages.updateBody(messageId, body, all, seq);
             messages.replaceMentions(messageId, current.teamId(), current.conversationId(), wanted);
+            // 卡片：原来的网址还在就留着；换了网址就换一张；发的时候点了 × 的一直不要
+            String previewUrl = null;
+            if (!current.body().equals(body) && previewRows.wanted(messageId)) {
+                var oldUrl = previewRows.urlOf(messageId);
+                previewUrl = oldUrl != null && Links.find(body).contains(oldUrl) ? oldUrl : previews.choose(body);
+                if (!Objects.equals(oldUrl, previewUrl)) {
+                    previewRows.setForMessage(messageId, true, previewUrl);
+                }
+            }
             var members = conversationRows.memberIds(current.conversationId());
             var updated = pushUpdated(members, messageId, seq);
+            if (previewUrl != null && updated.linkPreview() == null) {
+                previews.fetchLater(previewUrl);
+            }
             if (messages.isPinned(messageId)) {
                 // 置顶横幅里的摘录是正文的开头，改了要让所有人刷新
                 pushPins(current.conversationId(), members);
@@ -715,12 +754,30 @@ class MessageService implements MeetingCards, FileNotices {
         // 被回复的消息的附件也一起查：引用里显示第一张图片的小图
         var files = attachments.forMessages(Stream.concat(ids.stream(), originals.keySet().stream())
             .collect(Collectors.toSet()));
+        var cards = previewRows.forMessages(ids);
         return rows.stream().map(r -> {
             var original = r.replyToId() == null ? null : originals.get(r.replyToId());
             return Message.of(r, original == null ? null : ReplyPreview.of(original, files.get(original.id())),
                 mentions.get(r.id()),
-                reactions.get(r.id()), files.get(r.id()), deadlines(r));
+                reactions.get(r.id()), files.get(r.id()), deadlines(r), cards.get(r.id()));
         }).toList();
+    }
+
+    /**
+     * 后台抓到了一个网址的预览：最近 {@link LinkPreviewService#LATE_WINDOW} 内带这个网址的消息补上卡片，
+     * 占一个号（updated_seq），推 message.updated，断线的设备补拉时也能拿到。
+     */
+    @EventListener
+    void on(LinkPreviewService.Ready ready) {
+        var since = Instant.now().minus(LinkPreviewService.LATE_WINDOW);
+        for (var ref : previewRows.recentWith(ready.url(), since)) {
+            tx.executeWithoutResult(status -> {
+                messages.lockConversation(ref.conversationId());
+                long seq = messages.nextChangeSeq(ref.conversationId());
+                messages.setUpdatedSeq(ref.id(), seq);
+                pushUpdated(conversationRows.memberIds(ref.conversationId()), ref.id(), seq);
+            });
+        }
     }
 
     /** 消息里有语音就是它的时长（通知里写「语音 0:12」），没有是 null */

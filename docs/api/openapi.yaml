@@ -1966,6 +1966,13 @@ paths:
                   description: |
                     发贴纸（任何一个包里的贴纸都行，不用先加到自己的面板）。这时 body 要是空字符串、不能带附件（400 validation_failed），
                     提及会被忽略；可以带 replyToId。贴纸按现在的样子存进消息（Message.sticker），以后被删也照样显示。贴纸不在了：400 invalid_sticker
+                linkPreview:
+                  type: boolean
+                  default: true
+                  description: |
+                    正文里有网址时带不带链接卡片（Message.linkPreview）。不写就是带；输入框里点了卡片的 × 就是 false，
+                    这条以后编辑也不再加卡片。用哪个网址由服务器定：前 3 个网址里先挑已经拿到预览的，再挑还没抓过的。
+                    还没抓过的先照常发出去，服务器在后台抓，10 分钟内抓到了推 message.updated 补上卡片
       responses:
         "201":
           description: 已发送
@@ -2184,6 +2191,44 @@ paths:
         "403": { description: not_member（频道） }
         "404": { description: conversation_not_found（不存在，或不是成员的聊天） }
 
+  /api/link-previews:
+    get:
+      tags: [messages]
+      summary: |
+        输入框里贴了网址时先看卡片的样子：服务器去打开这个网页，读标题、简介、网站名和一张图（og:*，没有就用 title、description）。
+        结果按网址缓存（拿到的 7 天、拿不到的 1 天），缓存里有就直接给。只抓公网地址（内网、本机、云服务器内部地址一律当拿不到）；
+        最多等十几秒。每人每小时最多让服务器抓 300 个新网址（缓存里有的不算），超了 429
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema: { type: string, maxLength: 2000 }
+          description: 一个完整的 http:// 或 https:// 网址，不是的话 400 invalid_url
+      responses:
+        "200":
+          description: 拿到了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkPreview" }
+        "204": { description: 拿不到预览（网站不让抓、超时、不是网页、没有标题、内网地址） }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/link-previews/images/{imageId}:
+    get:
+      tags: [messages]
+      summary: 链接卡片上的图（服务器缩小过、去掉了元数据，JPEG 或 PNG）。每抓一次换一个 id，内容不变，可以一直缓存
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: 图片
+          content:
+            image/jpeg: {}
+            image/png: {}
+        "404": { description: 没有这张图 }
   /api/conversations/{conversationId}/links:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     get:
@@ -4953,6 +4998,33 @@ components:
           description: |
             贴纸消息才有（body 为空字符串）；普通消息为 null，撤回后也是 null。贴纸消息能回复、加表情、置顶、转发（转发的还是这张贴纸）、撤回，
             不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
+        linkPreview:
+          oneOf:
+            - $ref: "#/components/schemas/LinkPreview"
+            - type: "null"
+          description: |
+            正文里网址的卡片。没有网址、发的人不要卡片（发送时 linkPreview: false）、网页拿不到预览、撤回了，都是 null。
+            刚发出时网址还没抓过的也是 null，服务器抓到了推 message.updated 补上。编辑后原来的网址还在就不变，换了网址就换卡片。
+            转发照抄原消息的卡片
+
+    LinkPreview:
+      type: object
+      description: 链接卡片：服务器从网页上读到的东西。title、description 至少有一个
+      required: [url, title, description, siteName, image]
+      properties:
+        url: { type: string, description: 卡片对应的网址（正文里出现的原样） }
+        title: { type: [string, "null"], maxLength: 200 }
+        description: { type: [string, "null"], maxLength: 300 }
+        siteName: { type: [string, "null"], description: 网页自己写的网站名（og:site_name），没写是 null }
+        image:
+          oneOf:
+            - type: object
+              required: [url, width, height]
+              properties:
+                url: { type: string, description: "/api/link-previews/images/{imageId}" }
+                width: { type: integer, description: 缩小后的宽（最长边 720） }
+                height: { type: integer }
+            - type: "null"
 
     StickerInfo:
       type: object

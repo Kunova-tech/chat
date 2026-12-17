@@ -49,10 +49,21 @@ final class ConversationDtos {
     /**
      * body 可以为空，但这时至少要有一个附件（在 MessageService 里检查）。
      * 带 stickerId 就是发贴纸：正文要为空、不能带附件。
+     * linkPreview：正文里有网址时要不要带卡片，不写就是要（输入框里点了 × 就是 false）。
      */
     record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = 4000) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll,
-                       @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId) {
+                       @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId, Boolean linkPreview) {
+    }
+
+    /**
+     * 链接卡片（消息里的 linkPreview，也是 GET /api/link-previews 的结果）：服务器从网页上读到的标题、简介、网站名和一张图。
+     * title、description 至少有一个；siteName、image 可能是 null。image.url 是缩小过的图（最长边 720）
+     */
+    record LinkPreview(String url, String title, String description, String siteName, Image image) {
+
+        record Image(String url, int width, int height) {
+        }
     }
 
     /** 贴纸消息里的贴纸：发出时的样子，贴纸后来被删、包被删也照样显示。 */
@@ -329,7 +340,8 @@ final class ConversationDtos {
                    String body, UUID replyToId, ReplyPreview replyTo, List<UUID> mentionIds,
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
                    Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent,
-                   ForwardedFrom forwardedFrom, StickerInfo sticker, Instant editableUntil, Instant recallableUntil) {
+                   ForwardedFrom forwardedFrom, StickerInfo sticker, Instant editableUntil, Instant recallableUntil,
+                   LinkPreview linkPreview) {
 
         /** 发出后到这个时间为止还能编辑、撤回（服务器时间）。null：不能改（系统消息、已撤回）或不限时 */
         record Deadlines(Instant edit, Instant recall) {
@@ -337,13 +349,13 @@ final class ConversationDtos {
         }
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
-                          List<Attachment> attachments, Deadlines deadlines) {
+                          List<Attachment> attachments, Deadlines deadlines, LinkPreview linkPreview) {
             return new Message(row.id(), row.conversationId(), row.seq(), row.updatedSeq(), row.senderId(),
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
                 row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent(),
-                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall());
+                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall(), linkPreview);
         }
     }
 

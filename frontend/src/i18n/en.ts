@@ -924,6 +924,8 @@ export const en: Messages = {
     reply: 'Reply',
     replyingTo: 'Replying to {{name}}',
     cancelReply: 'Cancel reply',
+    removeLinkPreview: 'Remove link preview',
+    linkPreviewLoading: 'Loading link preview',
     quoteOf: 'Reply to {{name}}',
     quoteDeleted: 'Original message was recalled',
     quotePhoto: 'Photo',

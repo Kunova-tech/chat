@@ -151,12 +151,17 @@ public final class Images {
      * 大图先隔行隔列读（subsampling），不把几千万像素整张读进内存。
      */
     public static Thumbnail thumbnail(InputStream in, Size size, int orientation) throws IOException {
-        BufferedImage source = readDownsampled(in, size, THUMB * 2);
+        return thumbnail(in, size, orientation, THUMB);
+    }
+
+    /** 同上，最长边缩到 maxSide（链接预览的大图要清楚一点） */
+    public static Thumbnail thumbnail(InputStream in, Size size, int orientation, int maxSide) throws IOException {
+        BufferedImage source = readDownsampled(in, size, maxSide * 2);
         if (source == null) {
             return null;
         }
         boolean alpha = source.getColorModel().hasAlpha();
-        double scale = Math.min(1.0, (double) THUMB / Math.max(source.getWidth(), source.getHeight()));
+        double scale = Math.min(1.0, (double) maxSide / Math.max(source.getWidth(), source.getHeight()));
         int w = Math.max(1, (int) Math.round(source.getWidth() * scale));
         int h = Math.max(1, (int) Math.round(source.getHeight() * scale));
         boolean swap = swapsSides(orientation);

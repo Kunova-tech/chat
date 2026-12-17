@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
-import type { Conversation, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy, TopicPolicy } from './types'
+import type { Conversation, LinkPreview, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy, TopicPolicy } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
 /** 我所在的私聊和小群（不属于任何团队） */
@@ -301,7 +301,13 @@ export interface Outgoing {
   attachmentIds?: string[]
   /** 发贴纸：body 要是空的，不能带附件 */
   stickerId?: string
+  /** 正文里有网址时带不带卡片，不写就是带（输入框里点了 × 就是 false） */
+  linkPreview?: boolean
 }
+
+/** 输入框里贴了网址：服务器去抓网页，拿到了是卡片，拿不到是 null（204） */
+export const fetchLinkPreview = async (url: string): Promise<LinkPreview | null> =>
+  (await api<LinkPreview | undefined>(`/api/link-previews?url=${encodeURIComponent(url)}`)) ?? null
 
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>
   post<Message>(`/api/conversations/${conversationId}/messages`, { clientMsgId, ...message })
