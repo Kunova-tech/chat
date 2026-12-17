@@ -4090,7 +4090,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .composer-collapse {
   position: absolute;
   z-index: 2;
-  right: 84px;
+  right: 104px;
   bottom: 6px;
   display: grid;
   place-items: center;
@@ -4126,7 +4126,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   margin: 8px 0;
   /* 表情挪到右下角，字一直写到右边；下面留出表情那一格 */
   padding-right: 14px;
-  padding-bottom: 40px;
+  padding-bottom: 48px;
   font-size: 16px;
 }
 
@@ -4150,8 +4150,13 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* 展开后表情放在卡片右下角，不再占右边一整列 */
 .app-mobile .composer.is-expanded .composer-box > :is(.composer-emoji, .composer-sticker) {
   position: absolute;
-  right: 50px;
-  bottom: 4px;
+  z-index: 2;
+  right: 48px;
+  bottom: 2px;
+  /* 手指好点：整块 44px，和收起之间空开 */
+  width: 44px;
+  height: 44px;
+  margin: 0;
 }
 
 /* 手机上输入框里不画滚动条（像 Telegram），手指照样能滚 */
