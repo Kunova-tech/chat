@@ -9793,8 +9793,8 @@ label.workgroup-candidate:hover {
   display: none;
 }
 
-/* 还没点开一条动态：提示在卡片正中间 */
-.activity-pick {
+/* 右边卡片空着时（还没点开一条动态、一个聊天都没有）：图标、一句话（和按钮）放在正中间 */
+.pane-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -9805,11 +9805,21 @@ label.workgroup-candidate:hover {
   text-align: center;
 }
 
-.activity-pick .page-lead {
+.pane-empty .page-lead {
   margin: 0;
 }
 
-.activity-pick-icon {
+.pane-empty .btn {
+  margin-top: 6px;
+}
+
+.pane-empty-title {
+  margin: 4px 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.pane-empty-icon {
   display: grid;
   place-items: center;
   width: 56px;

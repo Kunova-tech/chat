@@ -121,3 +121,10 @@
 .search-person:disabled {
   cursor: progress;
 }
+
+/* 电脑上的搜索页：离卡片边和「文件」「设置」一样（上 20、左右 24），顶上不空一大块 */
+@media (min-width: 761px) {
+  .page.search-page {
+    padding: 20px 24px 32px;
+  }
+}

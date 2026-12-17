@@ -19,8 +19,8 @@ export function ActivityPage() {
   }
   return (
     // 没点开一条时：图标和一句提示放在卡片正中间
-    <div className="activity-pick">
-      <span className="activity-pick-icon" aria-hidden="true">
+    <div className="pane-empty activity-pick">
+      <span className="pane-empty-icon" aria-hidden="true">
         <BellIcon width={26} height={26} />
       </span>
       <p className="page-lead">{t('activity.pickOne')}</p>

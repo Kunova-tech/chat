@@ -38,7 +38,6 @@ export function AppearanceSettings() {
 
   return (
     <div className="settings-section">
-      <p className="settings-lead">{t('appearance.lead')}</p>
       <p className="settings-group-title" id="theme-label">
         {t('appearance.theme')}
       </p>
@@ -66,6 +65,8 @@ export function AppearanceSettings() {
           </label>
         ))}
       </div>
+      {/* 和「通知」页一样，说明写在那一组下面的小字里，标题下面不再单独一段 */}
+      <p className="settings-foot">{t('appearance.lead')}</p>
 
       <p className="settings-group-title">{t('appearance.display')}</p>
       <div className="settings-card">

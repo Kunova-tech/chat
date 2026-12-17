@@ -1828,12 +1828,6 @@ dt.settings-row-label {
   margin-bottom: 4px;
 }
 
-.settings-lead {
-  margin: 0 0 18px;
-  color: var(--slate);
-  font-size: var(--text-sm);
-}
-
 .settings-row-hint {
   color: var(--slate);
   font-size: var(--text-xs);

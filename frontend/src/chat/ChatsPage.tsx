@@ -4,6 +4,7 @@ import { useChats } from '../api/chats'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { Button } from '../ui/Button'
+import { ChatIcon } from '../ui/icons'
 import { ChatList, NEW_CHAT_EVENT } from './ConversationList'
 import { lastOpened } from './lastOpened'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
@@ -45,8 +46,12 @@ export function ChatsPage() {
   const target = list.find((c) => c.id === lastOpened(null)) ?? recent[0]
   if (target) return <Navigate to={`/chat/c/${target.id}`} replace />
   return (
-    <div className="page page-narrow page-centered chats-empty">
-      <h2 className="page-title">{t('chats.startTitle')}</h2>
+    // 和「动态」没点开一条时一样：图标、一句话、按钮，放在卡片正中间
+    <div className="pane-empty chats-empty">
+      <span className="pane-empty-icon" aria-hidden="true">
+        <ChatIcon width={26} height={26} />
+      </span>
+      <h2 className="pane-empty-title">{t('chats.startTitle')}</h2>
       <p className="page-lead">{t('chats.startLead')}</p>
       <Button onClick={() => window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT))}>{t('chats.new')}</Button>
     </div>
