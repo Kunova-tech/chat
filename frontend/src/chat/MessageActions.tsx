@@ -468,20 +468,30 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
     const top = 12 + (parseFloat(insets?.paddingTop ?? '') || 0)
     const bottom = (dialog?.clientHeight || window.innerHeight) - 12 - (parseFloat(insets?.paddingBottom ?? '') || 0)
     const room = bottom - top
+    // 左右：整块铺满屏幕（两边各留 8px），里面每一块（表情条、气泡、菜单或表情面板）各自尽量对齐原来那条气泡，
+    // 太宽放不下就往回挪，不超出屏幕（别人的消息在左边，常用表情条和表情面板比气泡宽，以前会伸出右边）
+    box.style.left = '8px'
+    box.style.right = '8px'
+    const span = box.clientWidth
+    const offset = mine ? window.innerWidth - 8 - rect.right : rect.left - 8
+    for (const child of box.children) {
+      if (!(child instanceof HTMLElement)) continue
+      child.style.marginLeft = ''
+      child.style.marginRight = ''
+      const shift = `${Math.max(0, Math.min(offset, span - child.offsetWidth))}px`
+      if (mine) child.style.marginRight = shift
+      else child.style.marginLeft = shift
+    }
     host.style.maxHeight = ''
     const extra = box.offsetHeight - host.offsetHeight
     if (box.offsetHeight > room) host.style.maxHeight = `${Math.max(64, room - extra)}px`
     const height = box.offsetHeight
     const wanted = rect.top - host.offsetTop
     box.style.top = `${Math.max(top, Math.min(wanted, bottom - height))}px`
-    if (mine) {
-      box.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`
-      box.style.left = ''
-    } else {
-      box.style.left = `${Math.max(8, rect.left)}px`
-      box.style.right = ''
-    }
   }, [anchor, mine, all])
+
+  // 算不算点在暗处：这一层本身，或者里面那一整块的空白（它铺满屏幕宽度，表情条、面板旁边、中间的缝都是它）
+  const onBackdrop = (target: EventTarget) => target === ref.current || target === stack.current
 
   // 先关掉再做事：关的时候焦点才会回到原来的地方
   const done = (action: () => void) => {
@@ -501,11 +511,11 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       // 手指重新按下之前的点击一律不算，免得一打开就点中了什么
       onPointerDown={(e) => {
         touched.current = true
-        downOnBackdrop.current = e.target === ref.current
+        downOnBackdrop.current = onBackdrop(e.target)
       }}
       // 点暗处松手就关：不等 click（安卓上手指还按着时层就出来了，接着的长按、选字会把那个 click 吞掉，点空白关不掉）
       onPointerUp={(e) => {
-        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) done(() => {})
       }}
       // 层里不弹系统的长按菜单（选字、复制）
       onContextMenu={(e) => e.preventDefault()}
@@ -517,7 +527,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       }}
       // 点暗处关掉（在暗处按下又在暗处松开的才算）
       onClick={(e) => {
-        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) done(() => {})
         downOnBackdrop.current = false
       }}
       onKeyDown={(e) => {
