@@ -234,6 +234,16 @@ function onVisibility() {
   }, RESUME_GRACE_MS)
 }
 
+/**
+ * 手机上下拉刷新：连接看着不对（没连上、或者一个心跳周期里没听到服务器）就马上重连，连上后照常补拉；
+ * 再把这一页正在用的数据都重新拉一遍（聊天列表、未读、团队、动态……），拉完才返回（转圈转到这时）
+ */
+export async function pullRefresh(queryClient: QueryClient) {
+  const c = client
+  if (c && !(c.connected && Date.now() - lastHeard <= HEARTBEAT_MS + RESUME_GRACE_MS)) void reconnectNow(c)
+  await queryClient.refetchQueries({ type: 'active' })
+}
+
 /** 丢掉现在的连接马上重连（不等库里的重连间隔）；连上后照常补拉漏掉的消息 */
 async function reconnectNow(c: Client) {
   quietClose = c.connected

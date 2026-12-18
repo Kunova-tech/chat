@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
@@ -6,6 +7,7 @@ import { useActivityUnread } from '../../api/activity'
 import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
+import { pullRefresh } from '../../chat/realtime'
 import { MyPresenceDot } from '../../chat/PresencePicker'
 import { Avatar } from '../../ui/Avatar'
 import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
@@ -15,6 +17,7 @@ import { UpdateBanner } from '../UpdateBanner'
 import { IosPushBanner } from '../../notifications/IosPushBanner'
 import { useRailUnread } from '../useRailUnread'
 import { MeDrawer } from './MeDrawer'
+import { PullToRefresh } from './PullToRefresh'
 import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
 import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
 import { SearchSlot } from './searchSlot'
@@ -36,6 +39,9 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
   useScrollMemory(main, screen.kind === 'conversation' ? null : pathname)
   useVisualViewportHeight()
   useViewportFitCover()
+  const queryClient = useQueryClient()
+  // 下拉刷新：聊天、团队、动态这三页（像 Teams 手机版）
+  const pullable = screen.kind === 'tab' && (screen.tab === 'chats' || screen.tab === 'teams' || screen.tab === 'activity')
 
   return (
     <div className={`app app-mobile app-mobile-${screen.kind}${screen.kind === 'tab' ? ` app-mobile-${screen.tab}` : ''}`}>
@@ -49,6 +55,7 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
           <Outlet context={current} />
         </SearchSlot.Provider>
       </main>
+      <PullToRefresh scroller={main} enabled={pullable} onRefresh={() => pullRefresh(queryClient)} />
       {screen.kind === 'tab' && <TabBar teams={teams} active={screen.tab} />}
       <IncomingCall />
       <MeDrawer open={menuOpen} onClose={() => setMenuOpen(false)} />

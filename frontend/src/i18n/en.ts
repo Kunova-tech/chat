@@ -389,6 +389,7 @@ export const en: Messages = {
   },
   mobile: {
     openMenu: 'Open my menu',
+    refreshing: 'Refreshing',
     teams: {
       none: 'Teams are created by your admin. Once you are added, they show up here.',
       noneAdmin: 'You are not in any team yet. You can create one, or manage them under “All teams” in the admin area.',
