@@ -2283,7 +2283,8 @@ h1.files-heading {
   /*
    * 只藏和顶上分区一样的标题（is-section）。网盘的路径、某个团队 / 同事 / 聊天的文件，标题是唯一说明在看谁的，要留着
    */
-  .files-page .files-heading.is-section {
+  .files-page .files-heading.is-section,
+  .channel-files .files-heading.is-section {
     position: absolute;
     width: 1px;
     height: 1px;

@@ -290,8 +290,11 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
 
   const folders = items.filter((i) => i.folder).length
   const counts = t('drive.counts', { folders, files: items.length - folders })
+  // 手机上资料页里的频道文件：上面的切换已经写着「频道文件」，长长的权限说明不放（只留几个文件夹、几个文件）
   const lead = channel
-    ? t('drive.channelLead')
+    ? embedded && narrow
+      ? null
+      : t('drive.channelLead')
     : data?.id && !owner
       ? t(`drive.sharedLead.${role}`)
       : data?.shares.length
@@ -344,7 +347,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
 
   // 「我的文件」最上一层：手机上分区标签已经写着「我的文件」，标题只留给读屏（is-section）；进了子文件夹照常显示路径
   const crumbs = (
-    <h1 id="drive-title" className={`files-heading drive-crumbs${!channel && !data?.id ? ' is-section' : ''}`}>
+    <h1 id="drive-title" className={`files-heading drive-crumbs${(!channel || (embedded && narrow)) && !data?.id ? ' is-section' : ''}`}>
       {channel ? (
         <>
           {!embedded && channel.teamId ? (
@@ -401,6 +404,23 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
     </h1>
   )
 
+  const uploadButton = (
+    <label className="btn btn-primary btn-small drive-upload-btn">
+      <UploadIcon />
+      {t('drive.upload')}
+      <input
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          const list = Array.from(e.target.files ?? []).map((file) => ({ file, path: null }))
+          if (list.length) enqueueUploads(list, openId, refresh, openId ? null : space, items)
+          e.target.value = ''
+        }}
+      />
+    </label>
+  )
+
   const selectionBar = (
     <div className="drive-selection" role="toolbar" aria-label={t('drive.selection', { count: picked.length })}>
       <button type="button" className="files-act" aria-label={t('drive.clearSelection')} onClick={() => setSelected(new Set())}>
@@ -454,22 +474,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
             {t('drive.newFolder')}
           </Button>
         )}
-        {embedded && writable && !narrow && (
-          <label className="btn btn-primary btn-small drive-upload-btn">
-            <UploadIcon />
-            {t('drive.upload')}
-            <input
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                const list = Array.from(e.target.files ?? []).map((file) => ({ file, path: null }))
-                if (list.length) enqueueUploads(list, openId, refresh, openId ? null : space, items)
-                e.target.value = ''
-              }}
-            />
-          </label>
-        )}
+        {embedded && writable && !narrow && uploadButton}
         {owner && !channel && data?.id && !narrow && (
           <Button variant="quiet" size="small" onClick={() => setPending({ kind: 'share', item: { ...asItem(data) } })}>
             <UsersIcon />
@@ -484,8 +489,14 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
             {lead && ` · ${lead}`}
             {data.sharedAbove && ` · ${t('drive.sharedAbove')}`}
           </p>
-          {channel && data.notices != null && !data.id && <NoticesSwitch channelId={channel.id} on={data.notices} canChange={owner} />}
+          {channel && data.notices != null && !data.id && !narrow && <NoticesSwitch channelId={channel.id} on={data.notices} canChange={owner} />}
+          {/* 手机上没有拖放，上传按钮放在这一行右边 */}
+          {embedded && writable && narrow && uploadButton}
         </div>
+      )}
+      {/* 手机上「文件更新提醒」单独一行，像设置里的开关行 */}
+      {data && channel && data.notices != null && !data.id && narrow && (
+        <NoticesSwitch channelId={channel.id} on={data.notices} canChange={owner} />
       )}
       {picked.length > 0 && !narrow
         ? selectionBar
@@ -499,7 +510,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
       {folder.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <ListEmpty icon={<FolderIcon />}>{t(channel ? 'drive.emptyChannel' : writable ? 'drive.emptyFolder' : 'drive.emptyShared')}</ListEmpty>
+        <ListEmpty icon={<FolderIcon />}>{t(channel ? (narrow ? 'drive.emptyChannelPhone' : 'drive.emptyChannel') : writable ? 'drive.emptyFolder' : 'drive.emptyShared')}</ListEmpty>
       ) : narrow ? (
         <ul className="files-rows">
           {items.map((item) => (
