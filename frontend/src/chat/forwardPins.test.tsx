@@ -441,31 +441,19 @@ describe('pinned banner', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/chat/c/c1?m=p2&seq=20')
   })
 
-  it('with several pins shows the count and expands to all of them', async () => {
-    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(3), pin(2), pin(1)] }) })
-    setup(banner())
-    const more = await screen.findByRole('button', { name: '共 3 条' })
-    expect(more).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(more)
-    expect(more).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(screen.getByRole('button', { name: /第 1 条置顶/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
-    // 跳过去以后列表收起
-    expect(more).toHaveAttribute('aria-expanded', 'false')
+  it('the button on the right opens the pinned page (like Telegram), with one pin too', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(1)] }) })
+    const onOpenAll = vi.fn()
+    setup(<PinnedBanner conversationId="c1" members={members} onOpenAll={onOpenAll} />)
+    fireEvent.click(await screen.findByRole('button', { name: '全部置顶消息' }))
+    expect(onOpenAll).toHaveBeenCalledOnce()
   })
 
-  it('Esc closes the expanded list and returns focus; clicking elsewhere closes it too', async () => {
-    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(3), pin(2), pin(1)] }) })
+  it('without onOpenAll (opened from Activity) there is no button', async () => {
+    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(2), pin(1)] }) })
     setup(banner())
-    const more = await screen.findByRole('button', { name: '共 3 条' })
-    fireEvent.click(more)
-    fireEvent.keyDown(screen.getByRole('button', { name: /第 1 条置顶/ }), { key: 'Escape' })
-    expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(more).toHaveFocus()
-    fireEvent.click(more)
-    expect(more).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.pointerDown(document.body)
-    expect(more).toHaveAttribute('aria-expanded', 'false')
+    await screen.findByRole('button', { name: /第 2 条置顶/ })
+    expect(screen.queryByRole('button', { name: '全部置顶消息' })).not.toBeInTheDocument()
   })
 
   it('follows conversation.pins events', async () => {
@@ -482,7 +470,7 @@ describe('pinned banner', () => {
       }),
     )
     expect(await screen.findByRole('button', { name: /第 2 条置顶/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '共 2 条' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /第 2 条置顶/ })).toHaveTextContent('置顶 1/2')
     act(() =>
       handle(client, 'u1', {
         type: 'conversation.pins',
@@ -527,29 +515,6 @@ describe('pinned banner', () => {
     expect(bar()).toHaveAttribute('aria-hidden', 'true')
     expect(segments).toHaveLength(3)
     expect([...segments].map((s) => s.classList.contains('is-current'))).toEqual([false, true, false])
-  })
-
-  it('picking one from the list shows it on the banner; the next banner click goes to the one after it', async () => {
-    fakeServer({ 'GET /api/conversations/c1': conv({ pinnedMessages: [pin(3), pin(2), pin(1)] }) })
-    setup(banner())
-    fireEvent.click(await screen.findByRole('button', { name: '共 3 条' }))
-    const list = region().querySelector('.pinned-banner-list') as HTMLElement
-    fireEvent.click(within(list).getByRole('button', { name: /第 2 条置顶/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('m=p2&seq=20')
-    expect(seenText(shown())).toContain('第 2 条置顶')
-    expect(shown()).toHaveTextContent('置顶 2/3')
-    fireEvent.click(shown())
-    expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
-    expect(seenText(shown())).toContain('第 1 条置顶')
-    // 列表里点最后一条，再点横幅：回到最新的
-    fireEvent.click(screen.getByRole('button', { name: '共 3 条' }))
-    const again = region().querySelector('.pinned-banner-list') as HTMLElement
-    fireEvent.click(within(again).getByRole('button', { name: /第 1 条置顶/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('m=p1&seq=10')
-    expect(shown()).toHaveTextContent('置顶 3/3')
-    fireEvent.click(shown())
-    expect(screen.getByTestId('where')).toHaveTextContent('m=p3&seq=30')
-    expect(shown()).toHaveTextContent('置顶 1/3')
   })
 
   it('a new pin from conversation.pins starts again at the newest', async () => {

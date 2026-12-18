@@ -428,7 +428,7 @@ function dayLabel(iso: string, t: TFunction, lang: string) {
   return formatDate(iso, lang)
 }
 
-function DayDivider({ iso }: { iso: string }) {
+export function DayDivider({ iso }: { iso: string }) {
   const { t, i18n } = useTranslation()
   const label = dayLabel(iso, t, i18n.language)
   return (

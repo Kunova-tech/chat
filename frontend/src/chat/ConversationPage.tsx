@@ -14,6 +14,7 @@ import {
   usePresence,
   usePresenceOf,
   statusOf,
+  usePinnedMessages,
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
@@ -33,6 +34,7 @@ import {
   BellIcon,
   BellOffIcon,
   CheckIcon,
+  CloseIcon,
   DoorIcon,
   FileIcon,
   MoreIcon,
@@ -165,9 +167,12 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
   const [params, setParams] = useSearchParams()
   const tab = activityView ? 'messages' : tabOf(params.get('tab'))
-  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」（手机上的在资料页里；旧地址 ?tab=files 还能整页看文件）
-  const showPanel = tab !== 'messages' && (!mobile || tab === 'files')
-  // 手机上点 ⋯ 打开整页的资料（像 Telegram：通知、成员、话题，媒体 / 文件 / 链接 / 置顶），地址 ?tab=profile。
+  // 换成分页的内容（不是消息列表）：电脑上「文件 / 置顶 / 日程」（手机上的在资料页里；旧地址 ?tab=files 还能整页看文件）。
+  // 置顶页手机上也有：从聊天顶部置顶横幅右边的按钮进来（像 Telegram），整屏、头部是「×  N 条置顶消息」
+  const showPanel = tab !== 'messages' && (!mobile || tab === 'files' || tab === 'pins')
+  const mobilePins = mobile && tab === 'pins'
+  const pinCount = usePinnedMessages(c.id, true).length
+  // 手机上点 ⋯ 打开整页的资料（像 Telegram：通知、成员、话题，媒体 / 文件 / 链接），地址 ?tab=profile。
   // 频道、话题、小群、私聊、「我的笔记」都一样；原来频道头部下面那排「聊天 / 文件 / 置顶」也收进这一页
   const canProfile = mobile && !activityView
   const profileOpen = canProfile && params.get('tab') === 'profile'
@@ -308,6 +313,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           <span>{t('chat.dropHere')}</span>
         </div>
       )}
+      {mobilePins ? (
+        // 手机上的置顶页（像 Telegram）：左边 × 回到聊天，中间「N 条置顶消息」
+        <header className="convo-head pins-head">
+          <Link to={realPath} state={location.state} replace className="icon-button icon-button-small" data-app-back aria-label={t('common.close')}>
+            <CloseIcon />
+          </Link>
+          <h1 className="pins-head-title">{t('chat.pinnedTitle', { count: pinCount })}</h1>
+        </header>
+      ) : (
       <header className="convo-head">
         {/* 手机上开着「媒体、文件和链接」时，返回回到这个会话的消息 */}
         <Link to={mobile && showPanel ? realPath : home} state={mobile && showPanel ? location.state : undefined} className="icon-button icon-button-small convo-back" data-app-back aria-label={t('common.back')}>
@@ -384,15 +398,21 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           </button>
         )}
       </header>
+      )}
       {!inactive && <ActiveCallBar conversation={c} meId={me.id} />}
       {c.type === 'dm' && infoFor && <PersonCard userId={infoFor} open={info} onClose={() => setInfo(false)} />}
       {isTopic && parent && <TopicDialog channel={parent} topic={c} open={editTopic} onClose={() => setEditTopic(false)} />}
       {showPanel ? (
-        <ConvoTabPanel conversation={c} tab={tab} members={members} />
+        <ConvoTabPanel conversation={c} tab={tab} members={members} canPin={!announcementOnly} />
       ) : (
         <>
           {/* key：换了会话从最新的置顶重新开始 */}
-          <PinnedBanner key={c.id} conversationId={c.id} members={members} />
+          <PinnedBanner
+            key={c.id}
+            conversationId={c.id}
+            members={members}
+            onOpenAll={activityView ? undefined : () => setTab('pins')}
+          />
           {/* key：换了会话重新开始（滚到最新、重新算「新消息」分隔线），不带上一个会话滚到哪里 */}
           <MessageList
             key={c.id}

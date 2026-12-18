@@ -57,6 +57,8 @@ interface BubbleProps {
   below?: ReactNode
   /** 鼠标移上去出现的操作 */
   tools?: ReactNode
+  /** 气泡旁边（外侧）的一个按钮，比如「置顶」页里鼠标移上去出现的「跳到这条消息」 */
+  aside?: ReactNode
   dim?: boolean
   /** 只有附件、没有文字：不画气泡底色，图片直接露出来 */
   bare?: boolean
@@ -92,7 +94,7 @@ function PresenceDot({ userId }: { userId: string }) {
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
   const { quote, below, tools, dim, bare, sticker, card, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
-  const { rowProps, selected } = props
+  const { rowProps, selected, aside } = props
   const selecting = selected !== undefined
   const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker', card && 'has-card',
@@ -155,6 +157,7 @@ export function Bubble(props: BubbleProps) {
             {quote}
             {children}
           </div>
+          {aside}
           {tools}
         </div>
         {below}
@@ -371,6 +374,8 @@ interface ItemProps {
   highlighted?: boolean
   /** 这条消息下面要画的已读回执（MessageList 算好的） */
   receipt?: Receipt
+  /** 气泡旁边的按钮（「置顶」页的「跳到这条消息」） */
+  aside?: ReactNode
 }
 
 export function MessageItem({
@@ -383,6 +388,7 @@ export function MessageItem({
   canReply = true,
   receipt,
   highlighted = false,
+  aside,
 }: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
@@ -602,6 +608,7 @@ export function MessageItem({
         createdAt={m.createdAt}
         lang={i18n.language}
         tools={tools}
+        aside={aside}
         below={below}
         mentioned={mentionsMe(m, me.id)}
         editing={editing}

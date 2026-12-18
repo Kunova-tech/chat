@@ -4886,28 +4886,28 @@ button.group-member:hover {
 }
 
 .pinned-banner-main:focus-visible,
-.pinned-banner-count:focus-visible {
+.pinned-banner-all:focus-visible {
   outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
 
-.pinned-banner-count {
+/* 右边的「全部置顶」：打开置顶页（像 Telegram 横幅右边的那个） */
+.pinned-banner-all {
   flex: none;
-  padding: 2px 8px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-right: -6px;
   border: 0;
   border-radius: 10px;
-  background: var(--deep-2);
-  color: var(--mist);
-  font: inherit;
-  font-size: var(--text-xs);
+  background: none;
+  color: var(--violet);
   cursor: pointer;
 }
 
-.pinned-banner-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 12px 4px;
-  border-top: 1px solid var(--line);
+.pinned-banner-all:hover {
+  background: var(--sel);
 }
 
 /* 已读回执：我发的消息下面的一行小字，靠右跟着气泡 */
@@ -8947,6 +8947,138 @@ button.camera-glass:disabled {
 .convo-tab-more {
   display: block;
   margin: 12px auto 0;
+}
+
+/* 「置顶」分页：照 Telegram 的置顶消息页，就是一段只有置顶消息的聊天，最下面浮着一颗「取消全部置顶」 */
+.convo-tab-panel.is-pins {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.pins-tab {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 下面留出浮着的按钮的位置，最后一条不被盖住 */
+.pins-column {
+  padding-bottom: 88px;
+}
+
+/* 日期是居中的一颗小胶囊（像 Telegram），不画横线 */
+.pins-column .day-divider {
+  justify-content: center;
+  margin: 16px 0 6px;
+}
+
+.pins-column .day-divider::before,
+.pins-column .day-divider::after {
+  display: none;
+}
+
+.pins-column .day-divider span {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--mist);
+}
+
+/* 气泡旁边的圆形「→」：电脑上鼠标移到这条消息上才出现，手机上一直在（像 Telegram） */
+.pin-goto {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  color: var(--mist);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.msg:hover .pin-goto,
+.pin-goto:focus-visible {
+  opacity: 1;
+}
+
+.pin-goto:hover {
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+@media (hover: none) {
+  .pin-goto {
+    opacity: 1;
+  }
+}
+
+.pins-error {
+  margin: 12px 0 0;
+  color: var(--danger);
+  text-align: center;
+}
+
+/* 浮在消息上面、居中的一颗毛玻璃胶囊 */
+.pins-footer {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 5;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 12px 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  color: var(--mist);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.pins-footer:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.pins-footer:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 手机上的置顶页头部（像 Telegram）：左边 ×，中间「N 条置顶消息」 */
+.pins-head {
+  position: relative;
+  justify-content: center;
+}
+
+.pins-head > .icon-button {
+  position: absolute;
+  left: 12px;
+}
+
+.pins-head-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
 }
 
 /* ---- 「文件」分页里的「媒体 / 文件 / 链接」（chat/SharedContent.tsx） ---- */

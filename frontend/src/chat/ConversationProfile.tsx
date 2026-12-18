@@ -3,26 +3,27 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
-import { setNotifyLevel, upsertConversation, useConversationList, usePinnedMessages } from '../api/conversations'
+import { setNotifyLevel, upsertConversation, useConversationList } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { ArrowLeftIcon, BellIcon, BellOffIcon, CheckIcon, ChevronRightIcon, HashIcon, LockIcon, TopicsIcon, UserIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { ChannelIcon } from './ChannelIcon'
 import { ConversationAvatar } from './ConversationAvatar'
-import { ChannelFiles, PinsTab } from './ConvoTabs'
+import { ChannelFiles } from './ConvoTabs'
 import { ChatPeople } from './imageGallery'
 import { topicsOf } from './listRules'
 import type { MemberMap } from './names'
 import { FileRows, LinkRows, MediaGrid } from './SharedContent'
 
-type Section = 'media' | 'files' | 'links' | 'pins'
-const SECTIONS: Section[] = ['media', 'files', 'links', 'pins']
+type Section = 'media' | 'files' | 'links'
+// 置顶不在这里：在聊天顶部的置顶横幅右边打开（像 Telegram）
+const SECTIONS: Section[] = ['media', 'files', 'links']
 const LEVELS: NotifyLevel[] = ['all', 'mentions', 'none']
 
 /**
  * 手机上点会话头部 ⋯ 进来的资料页（像 Telegram）：频道、话题、小群、私聊、「我的笔记」都是这一页。
  * 上面是头像和名字，一张设置卡（通知；频道和小群有成员，频道有话题，私聊能看对方资料），
- * 下面分页看媒体、文件、链接、置顶。整页换掉聊天（地址 ?tab=profile），返回回到聊天。
+ * 下面分页看媒体、文件、链接（置顶消息在聊天顶部的横幅里打开）。整页换掉聊天（地址 ?tab=profile），返回回到聊天。
  * 置顶、退出、删除这些不常用的放在右上角（actions，和电脑上 ⋯ 是同一份菜单）
  */
 export function ConversationProfile({ conversation: c, members, title, sub, back, backState, actions, onMembers, onPerson }: {
@@ -51,7 +52,6 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
   const isChannelLike = c.type === 'channel'
   const siblings = useConversationList(channelRoot ? c.teamId : null).data
   const topics = channelRoot ? topicsOf(siblings ?? [], c.id) : []
-  const pins = usePinnedMessages(c.id, true).length
   const [section, setSection] = useState<Section>('media')
   const [sheet, setSheet] = useState<'notify' | 'topics' | null>(null)
   const kind = c.type === 'channel' ? (c.parentId ? 'topic' : 'channel') : c.type
@@ -141,7 +141,6 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
                 onClick={() => setSection(key)}
               >
                 {sectionLabel(key, t)}
-                {key === 'pins' && pins > 0 && <span className="cinfo-switch-count">{pins}</span>}
               </button>
             ))}
           </div>
@@ -151,7 +150,6 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
               ? <ChannelFiles conversation={c} members={members} onlyFiles />
               : <FileRows conversation={c} members={members} kind="files" />)}
             {section === 'links' && <LinkRows conversation={c} members={members} />}
-            {section === 'pins' && <PinsTab conversation={c} members={members} />}
           </div>
         </div>
       </ChatPeople>
@@ -205,4 +203,4 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
   )
 }
 
-const sectionLabel = (section: Section, t: (k: string) => string) => (section === 'pins' ? t('chat.tabs.pins') : t(`shared.${section}`))
+const sectionLabel = (section: Section, t: (k: string) => string) => t(`shared.${section}`)

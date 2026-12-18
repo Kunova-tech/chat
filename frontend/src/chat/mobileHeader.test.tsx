@@ -171,7 +171,9 @@ describe('conversation header on the phone', () => {
     expect(screen.getByText('运维')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /通知.*所有消息/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /成员.*2/ })).toBeInTheDocument()
-    for (const name of ['媒体', '文件', '链接', '置顶']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+    for (const name of ['媒体', '文件', '链接']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+    // 置顶消息不在资料页里，在聊天顶部的置顶横幅右边打开（像 Telegram）
+    expect(screen.queryByRole('tab', { name: '置顶' })).not.toBeInTheDocument()
     // 返回回到聊天
     fireEvent.click(screen.getByRole('link', { name: '返回' }))
     expect(await screen.findByPlaceholderText('发消息到 #运维')).toBeInTheDocument()
@@ -228,6 +230,24 @@ describe('conversation header on the phone', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '退出' }))
     const confirm = await screen.findByRole('dialog', { name: /退出/ })
     expect(within(confirm).getByRole('button', { name: '退出' })).toBeInTheDocument()
+  })
+
+  // 像 Telegram：置顶页从聊天顶部的置顶横幅进来，整屏，头部是「×  N 条置顶消息」，× 回到聊天
+  it('phoneHeader: the pinned banner opens the pinned page, and × goes back to the chat', async () => {
+    stubViewport(true)
+    const pinned = { messageId: 'p1', seq: 1, senderId: 'u2', excerpt: '周五评审', createdAt: '2026-12-07T09:00:00Z', pinnedBy: 'u1' }
+    const base = backend(channel())
+    renderAt('/t/t1/c/c1', (url: string, init?: RequestInit) =>
+      url === '/api/conversations/c1' && (init?.method ?? 'GET') === 'GET'
+        ? { status: 200, body: { ...channel(), pinnedMessages: [pinned] } }
+        : base(url, init),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: '全部置顶消息' }))
+    expect(await screen.findByRole('heading', { name: '1 条置顶消息' })).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('发消息到 #运维')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: '关闭' }))
+    expect(await screen.findByPlaceholderText('发消息到 #运维')).toBeInTheDocument()
   })
 
   it('phoneHeader: the composer hint line is hidden on the phone', async () => {
