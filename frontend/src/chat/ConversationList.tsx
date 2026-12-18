@@ -1065,11 +1065,13 @@ export const ConversationItem = memo(function ConversationItem({ conversation: c
   const mobile = useMobileShell()
   const topicState = useContext(TopicsContext)
   // 别的项让开时 150ms 平滑滑过去。刚放下的那一项不做位置动画：它是自己跟着手走的，dnd-kit 记的起点不对，
-  // 会先跳到别处再滑回来；放下时它已经在落点附近，直接落位就好
+  // 会先跳到别处再滑回来；放下时它已经在落点附近，直接落位就好。
+  // 手机上（phoneDrag）完全不要 dnd-kit 的这个动画：拖着时别的项已经挪到新位置了，dnd-kit 却从拖之前记的位置滑过来，
+  // 从置顶拖下来松手时那一帧所有方块回到拖之前的样子（用户说的「跳闪一下」）
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: c.id,
     transition: { duration: 150, easing: 'ease' },
-    animateLayoutChanges: (args) => !args.wasDragging && defaultAnimateLayoutChanges(args),
+    animateLayoutChanges: (args) => !mobile && !args.wasDragging && defaultAnimateLayoutChanges(args),
   })
   const loose = useLooseShift(dnd?.shift, c.id)
   const phoneDragged = useIsPhoneDragged(dnd?.phone, c.id)

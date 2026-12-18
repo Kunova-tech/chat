@@ -145,3 +145,68 @@ test('on a phone, the dragged chat stays under the finger, pinned tiles never co
   await expect(pinnedList.nth(2)).toContainText(names[6])
   await context.close()
 })
+
+// 用户反馈：从置顶拖下来松手时「跳闪一下」。原因是每一行挂上来时把整个聊天列表重拉一次，这次拉的比「取消置顶」的请求先回来，
+// 带着旧的「还在置顶」盖掉刚改好的列表，那一帧它回到置顶、别的方块也退回拖之前的位置
+test('on a phone, dropping a pinned chat into Recent does not flash back into Pinned', async ({ browser, request }) => {
+  test.setTimeout(120_000)
+  const stamp = Date.now()
+  const me = await newEmployee(request, `闪 ${stamp}`)
+  const names = ['一', '二', '三', '四', '五', '六'].map((n) => `闪${n} ${stamp}`)
+  const people = await Promise.all(names.map((n) => newEmployee(request, n)))
+  const ids: string[] = []
+  for (const p of people) ids.push(await chatWith(p, me.id))
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await signInThroughUi(page, me.email, me.password)
+  for (const id of ids.slice(0, 5)) await api(page, 'PUT', `/api/conversations/${id}/pin`, { pinned: true })
+  await page.goto('/chat')
+  const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
+  await expect(pinnedList).toHaveCount(5)
+
+  const from = (await pinnedList.nth(1).boundingBox())!
+  const heading = (await page.getByRole('heading', { name: '最近' }).boundingBox())!
+  const cdp = await context.newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+  const a = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  const b = { x: a.x, y: heading.y + 160 }
+  await send('touchStart', a)
+  await page.waitForTimeout(450)
+  for (let i = 1; i <= 20; i++) {
+    await send('touchMove', { x: a.x, y: a.y + ((b.y - a.y) * i) / 20 })
+    await page.waitForTimeout(16)
+  }
+  await page.waitForTimeout(300)
+
+  // 松手后每一帧记下每一项在哪
+  await page.evaluate(() => {
+    const w = window as unknown as { after_: string[][] }
+    w.after_ = []
+    const tick = () => {
+      w.after_.push(
+        [...document.querySelectorAll<HTMLElement>('.convo-list [data-drag-id]')]
+          .filter((el) => el.style.display !== 'none')
+          .map((el) => {
+            const r = el.getBoundingClientRect()
+            return `${el.dataset.dragId}@${Math.round(r.left)},${Math.round(r.top)}`
+          }),
+      )
+      if (w.after_.length < 60) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await send('touchEnd')
+  await expect(page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasText: names[3] })).toBeVisible()
+  await page.waitForTimeout(1200)
+  const frames = await page.evaluate(() => (window as unknown as { after_: string[][] }).after_)
+  const final = frames.at(-1)!
+  // 放下以后（这一项出现在「最近」里那一帧起）每一项都一直在最后的位置上，没有哪一帧跳回去
+  const dropped = frames.findIndex((f) => f.length === final.length)
+  expect(dropped).toBeGreaterThanOrEqual(0)
+  const jumps = frames.slice(dropped).filter((f) => f.join(' ') !== final.join(' '))
+  expect(jumps, '松手后有几帧位置不对').toEqual([])
+  await expect(pinnedList).toHaveCount(4)
+  await context.close()
+})

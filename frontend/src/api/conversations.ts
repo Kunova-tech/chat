@@ -71,11 +71,13 @@ const memberKey = (list: Conversation[]) => [...new Set(list.flatMap((c) => c.me
 
 /**
  * 我所有聊天里出现过的人的 id。只关心「有哪些人」时用它：聊天列表别的变化（新消息、未读数、拖着排序）不会让用它的组件重画
- * （聊天列表每一行都要查人名，以前每一行都跟着整个列表重画）
+ * （聊天列表每一行都要查人名，以前每一行都跟着整个列表重画）。
+ * 只读缓存、不自己拉：每一行挂上来时都会用到它，以前一行一挂上（比如从置顶拖到「最近」）就把整个列表重拉一次，
+ * 这次拉的回来得比「取消置顶」的请求早，带着旧的「还在置顶」盖掉刚改好的列表，那一帧它跳回置顶（「跳闪一下」）
  */
 export function useChatMemberIds(): string[] {
   const client = useQueryClient()
-  const key = useQuery({ queryKey: listKeyOf(null), queryFn: () => fetchList(client, null), select: memberKey }).data
+  const key = useQuery({ queryKey: listKeyOf(null), queryFn: () => fetchList(client, null), select: memberKey, refetchOnMount: false }).data
   return useMemo(() => (key ? key.split(',') : []), [key])
 }
 
