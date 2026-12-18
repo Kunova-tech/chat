@@ -109,5 +109,12 @@ for (const group of [0.05, 0.65]) {
 }
 save('call-bright', bright)
 
+// ---- 界面音 ----
+
+// 下拉刷新松手：很轻、很短的「啵」往上一挑（手机上 PullToRefresh 放，跟着消息提示音的开关）
+const refresh = track(0.2)
+tone(refresh, { start: 0.005, length: 0.16, freq: (t) => 620 + 520 * Math.min(1, t / 0.045), volume: 0.28, decay: 24, harmonics: [1, 0.15] })
+save('ui-refresh', refresh)
+
 // 静音（0.1 秒）：页面第一次被点时用它「解锁」播放器，iPhone 上以后铃声、提示音才放得出来（notifications/audioUnlock.ts）
 save('silence', track(0.1))

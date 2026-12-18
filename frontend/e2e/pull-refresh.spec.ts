@@ -35,9 +35,21 @@ test('on a phone, pulling down the chat list refreshes it; a short pull springs 
   page.on('request', (r) => {
     if (new URL(r.url()).pathname === '/api/chats' && r.method() === 'GET') refetched++
   })
+  // 松手刷新时放的「啵」：记下真的放出来没有（第一次碰页面时还会放 silence.wav 解锁播放器，不算）
+  await page.evaluate(() => {
+    const w = window as unknown as { played: string[] }
+    w.played = []
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      w.played.push(new URL(this.src).pathname)
+      return play.call(this)
+    }
+  })
+  const played = () => page.evaluate(() => (window as unknown as { played: string[] }).played.filter((url) => url.includes('ui-')))
   await pull(50)
   await expect(badge).toHaveClass(/is-idle/)
   expect(refetched).toBe(0)
+  expect(await played()).toEqual([])
 
   // 拉够了：拿着的时候是「松手就刷新」，松手转圈、重新拉聊天列表，转完收回去
   await pull(220, async () => {
@@ -47,6 +59,7 @@ test('on a phone, pulling down the chat list refreshes it; a short pull springs 
   await expect(badge).toHaveClass(/is-refreshing/)
   await shot(page, 'pull-refreshing')
   await expect.poll(() => refetched).toBeGreaterThan(0)
+  expect(await played()).toEqual(['/sounds/ui-refresh.wav'])
   await expect(badge).toHaveClass(/is-idle/)
 
   // 「日历」没有下拉刷新

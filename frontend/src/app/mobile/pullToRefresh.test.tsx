@@ -5,7 +5,7 @@ import i18n from '../../i18n'
 import { PullToRefresh } from './PullToRefresh'
 import { PULL_READY, rubber } from './pullDistance'
 
-function Page({ onRefresh, enabled = true }: { onRefresh: () => Promise<unknown>; enabled?: boolean }) {
+function Page({ onRefresh, enabled = true, sound = false }: { onRefresh: () => Promise<unknown>; enabled?: boolean; sound?: boolean }) {
   const main = useRef<HTMLElement>(null)
   return (
     <>
@@ -14,7 +14,7 @@ function Page({ onRefresh, enabled = true }: { onRefresh: () => Promise<unknown>
           <li>聊天</li>
         </ul>
       </main>
-      <PullToRefresh scroller={main} enabled={enabled} onRefresh={onRefresh} />
+      <PullToRefresh scroller={main} enabled={enabled} sound={sound} onRefresh={onRefresh} />
     </>
   )
 }
@@ -129,5 +129,48 @@ describe('pull to refresh (phone)', () => {
       await vi.advanceTimersByTimeAsync(800)
     })
     expect(badge()).toHaveClass('is-idle')
+  })
+
+  it('pops a short sound when letting go to refresh, only if sounds are on and only for a real refresh', async () => {
+    const play = vi.fn(() => Promise.resolve())
+    const made: string[] = []
+    vi.stubGlobal(
+      'Audio',
+      class {
+        preload = ''
+        currentTime = 0
+        play = play
+        constructor(url: string) {
+          made.push(url)
+        }
+      },
+    )
+    try {
+      const onRefresh = vi.fn(() => Promise.resolve())
+      const { unmount } = render(<Page onRefresh={onRefresh} sound />)
+      const main = screen.getByTestId('main')
+      // 拉不够：不响
+      pull(main, 40)
+      expect(play).not.toHaveBeenCalled()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300)
+      })
+      // 拉够松手：响一下
+      pull(main, fingerFor(PULL_READY) + 20)
+      expect(play).toHaveBeenCalledTimes(1)
+      expect(made.every((url) => url === '/sounds/ui-refresh.wav')).toBe(true)
+      unmount()
+
+      // 消息提示音关了：不响
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(800)
+      })
+      render(<Page onRefresh={onRefresh} sound={false} />)
+      pull(screen.getAllByTestId('main').at(-1)!, fingerFor(PULL_READY) + 20)
+      expect(onRefresh).toHaveBeenCalledTimes(2)
+      expect(play).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
