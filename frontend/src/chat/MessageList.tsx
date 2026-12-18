@@ -310,9 +310,15 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     return () => clearTimeout(timer)
   }, [jumpMissed])
 
+  // 右下角的「↓」（像 Telegram）：回到最新消息。离得很远（点置顶、搜索跳到很早的消息）时先一下跳到快到底的地方，
+  // 再平滑滚完最后一段，不用看着几百条消息慢慢滚过去
   const jumpToBottom = () => {
     const el = scroller.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    if (el) {
+      const bottom = el.scrollHeight - el.clientHeight
+      if (bottom - el.scrollTop > el.clientHeight * 3) el.scrollTop = bottom - el.clientHeight
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    }
     setNewBelow(false)
   }
 
@@ -406,10 +412,17 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
             ))}
           </div>
         </div>
-        {newBelow && (
-          <button type="button" className="jump-new" onClick={jumpToBottom}>
-            <ArrowDownIcon width={16} height={16} />
-            {t('chat.jumpToNew')}
+        {/* 不在最底下就有（像 Telegram）；下面来了新消息时角上亮一个紫点 */}
+        {(newBelow || !atBottom) && (
+          <button
+            type="button"
+            className="jump-latest"
+            title={t(newBelow ? 'chat.jumpToNew' : 'chat.jumpToLatest')}
+            aria-label={t(newBelow ? 'chat.jumpToNew' : 'chat.jumpToLatest')}
+            onClick={jumpToBottom}
+          >
+            <ArrowDownIcon width={20} height={20} aria-hidden />
+            {newBelow && <span className="jump-latest-dot" aria-hidden="true" />}
           </button>
         )}
       </div>

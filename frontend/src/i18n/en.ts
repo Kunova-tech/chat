@@ -832,6 +832,7 @@ export const en: Messages = {
     typingTwo: '{{a}} and {{b}} are typing…',
     typingMany: 'Several people are typing…',
     jumpToNew: 'New messages',
+    jumpToLatest: 'Go to latest messages',
     today: 'Today',
     yesterday: 'Yesterday',
     reconnecting: 'Connection lost. Reconnecting; messages from the gap will fill in automatically.',

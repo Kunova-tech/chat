@@ -175,6 +175,29 @@ describe('message list when images at the bottom finish loading', () => {
     expect(top).toBe(400)
   })
 
+  // 像 Telegram：不在最底下（比如点置顶跳到了很早的消息）右下角就有「↓」，点了回到最新
+  it('scrolled up shows the go-to-latest button, which goes back to the bottom', () => {
+    const scrolls: number[] = []
+    Element.prototype.scrollTo = function (this: Element, options?: ScrollToOptions | number) {
+      const to = typeof options === 'number' ? options : (options?.top ?? 0)
+      scrolls.push(top)
+      this.scrollTop = to
+    } as Element['scrollTo']
+    const { container, getByRole, queryByRole } = show()
+    const list = container.querySelector('.msg-scroll')!
+    expect(queryByRole('button', { name: '回到最新消息' })).toBeNull()
+    content = 20000
+    top = 0
+    fireEvent.scroll(list)
+    fireEvent.click(getByRole('button', { name: '回到最新消息' }))
+    // 离得很远：先一下跳到只差一屏的地方，再平滑滚完
+    expect(scrolls).toEqual([20000 - HEIGHT * 2])
+    expect(top).toBe(20000 - HEIGHT)
+    fireEvent.scroll(list)
+    expect(queryByRole('button', { name: '回到最新消息' })).toBeNull()
+    delete (Element.prototype as Partial<Element>).scrollTo
+  })
+
   it('stays at the new-messages line when opened there', () => {
     // 有两条没读：打开时停在「新消息」分隔线（jsdom 不排版，算出来是 0），下面的图片加载完不能把人拉到最底下
     const { container } = show(2)
