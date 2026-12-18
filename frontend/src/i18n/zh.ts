@@ -2302,6 +2302,7 @@ export const zh = {
     channelFiles: '频道文件',
     sentInChat: '聊天里发过的',
     channelLead: '频道成员都能看、上传、改名和移动；删别人传的文件要团队负责人',
+    emptyChannelPhone: '这个频道还没有文件。点「上传」放第一个。',
     emptyChannel: '这个频道还没有文件。把文件拖到这里，或者点「上传」。',
     deleteChannelText: '删掉的文件进你的回收站，放 30 天；频道里的人就看不到了。',
     upload: '上传',

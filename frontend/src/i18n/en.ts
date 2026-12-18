@@ -2306,6 +2306,7 @@ export const en: Messages = {
     channelFiles: 'Channel files',
     sentInChat: 'Sent in chat',
     channelLead: 'Everyone in the channel can view, upload, rename and move; deleting someone else’s file needs a team owner',
+    emptyChannelPhone: 'No files in this channel yet. Tap Upload to add the first one.',
     emptyChannel: 'No files in this channel yet. Drop files here or click Upload.',
     deleteChannelText: 'Deleted files go to your trash for 30 days. People in the channel won’t see them any more.',
     upload: 'Upload',
