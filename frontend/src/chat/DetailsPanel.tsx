@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useCalendarEvents, useRespondToEvent, type CalendarEvent } from '../api/calendar'
-import { conversationPath } from '../api/conversations'
+import { conversationPath, usePinnedMessages } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
@@ -11,6 +11,7 @@ import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { CloseIcon, FileIcon, PlusIcon } from '../ui/icons'
 import { setDetailsOpen, useSharedFiles } from './detailsPanelState'
+import { DmProfile, PinnedSection, SharedFileRow } from './DetailsProfile'
 import { displayName, type MemberMap } from './names'
 import { PersonCard } from './PersonCard'
 
@@ -25,7 +26,9 @@ const FILES_SHOWN = 4
 /**
  * 会话右边可以收起的详情面板（电脑上，2026-12 改版草图）：
  * 「接下来」是两周内关联这里的第一个会议（参加的人、「加入」），下面是成员（右边写部门）和最近文件。
- * 改名字、加人、通知这些设置还在群信息 / 管理频道页，「添加」链接过去
+ * 改名字、加人、通知这些设置还在群信息 / 管理频道页，「添加」链接过去。
+ * 私聊不一样（像 Teams 的 Employee Profile）：标题「个人资料」，最上面是对方的资料（部门、邮箱、电话，语音视频按钮），
+ * 然后「共享的文件」（带类型、大小和下载按钮）、「置顶消息」；不列成员，「接下来」有会议时才出现
  */
 export function DetailsPanel({ conversation: c, members, infoPath }: {
   conversation: Conversation
@@ -54,6 +57,9 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
   const events = useCalendarEvents(range.from, range.to)
   const next = (events.data ?? []).find((e) => e.conversation?.id === c.id && new Date(e.end).getTime() > now)
 
+  const isDm = c.type === 'dm'
+  const other = isDm ? (c.memberIds.find((id) => id !== me.id) ?? null) : null
+  const pins = usePinnedMessages(c.id, isDm)
   const people = c.memberIds.slice(0, MEMBERS_SHOWN)
   const lang = i18n.language
   const openEvent = (e: CalendarEvent) => navigate(`/calendar?event=${e.eventId}&date=${e.start.slice(0, 10)}`)
@@ -61,7 +67,7 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
   return (
     <aside className="details-panel" aria-label={t('details.title')}>
       <div className="details-head">
-        <h2 className="details-heading">{t(c.type === 'channel' ? 'details.channelPanelTitle' : 'details.panelTitle')}</h2>
+        <h2 className="details-heading">{t(c.type === 'channel' ? 'details.channelPanelTitle' : isDm ? 'details.profileTitle' : 'details.panelTitle')}</h2>
         <button
           type="button"
           className="icon-button icon-button-small"
@@ -73,7 +79,9 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
         </button>
       </div>
 
-      <section className="details-section">
+      {other && <DmProfile userId={other} conversationId={c.id} onOpenCard={() => setCardFor(other)} />}
+
+      {(!isDm || next) && <section className="details-section">
         <div className="details-section-head">
           <h3 className="details-section-title">{t('details.upNext')}</h3>
           <button
@@ -91,10 +99,10 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
         ) : (
           <p className="details-empty">{t('details.noSchedule')}</p>
         )}
-      </section>
+      </section>}
 
-      {/* 「我的笔记」只有自己，不列成员 */}
-      {c.type !== 'self' && <section className="details-section">
+      {/* 「我的笔记」只有自己，私聊上面是对方的资料，都不列成员 */}
+      {c.type !== 'self' && !isDm && <section className="details-section">
         <div className="details-section-head">
           <h3 className="details-section-title">{t('details.members', { count: c.memberIds.length })}</h3>
           {infoPath && (
@@ -123,10 +131,10 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
 
       <section className="details-section">
         <div className="details-section-head">
-          <h3 className="details-section-title">{t('details.files')}</h3>
+          <h3 className="details-section-title">{t(isDm ? 'details.sharedFiles' : 'details.files')}</h3>
           {fileTotal > 0 && (
             <button type="button" className="details-link" onClick={() => setParams({ tab: 'files' })}>
-              {t('details.allFiles', { count: fileTotal })}
+              {isDm ? t('details.viewAll') : t('details.allFiles', { count: fileTotal })}
             </button>
           )}
         </div>
@@ -134,7 +142,14 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
           <p className="details-empty">{t('details.noFiles')}</p>
         ) : (
           <ul className="details-list">
-            {recentFiles.map((f) => (
+            {recentFiles.map((f) => isDm ? (
+              <SharedFileRow
+                key={f.id}
+                file={f}
+                when={shortDay(f.createdAt, lang, t('chat.today'))}
+                onOpen={() => navigate(`${conversationPath(c)}?m=${f.messageId}&seq=${f.seq}`)}
+              />
+            ) : (
               <li key={f.id}>
                 <button
                   type="button"
@@ -162,6 +177,8 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
           </ul>
         )}
       </section>
+
+      {isDm && <PinnedSection pins={pins} members={members} lang={lang} />}
 
       <PersonCard userId={cardFor ?? ''} open={cardFor !== null} onClose={() => setCardFor(null)} />
       {newEvent && (

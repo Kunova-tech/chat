@@ -665,6 +665,12 @@ export const en: Messages = {
     channelPanelTitle: 'Channel details',
     going: '{{count}} going',
     join: 'Join',
+    profileTitle: 'Profile',
+    department: 'Department',
+    sharedFiles: 'Shared files',
+    viewAll: 'View all',
+    pinned: 'Pinned messages',
+    download: 'Download {{name}}',
   },
   chat: {
     meeting: { online: 'Video meeting', join: 'Add to calendar', joined: 'Going', view: 'View', gone: 'Cancelled' },
