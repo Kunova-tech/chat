@@ -715,7 +715,7 @@ describe('message actions: phone', () => {
     act(() => useEditDraft.getState().set('c1', undefined))
   })
 
-  it('tapping the blank space beside the emoji panel closes the layer', () => {
+  it('tapping the blank space first folds the emoji panel back to the menu, then closes the layer', () => {
     show(message())
     fireEvent.touchStart(body(), touch(100, 100))
     act(() => void vi.advanceTimersByTime(401))
@@ -723,8 +723,16 @@ describe('message actions: phone', () => {
     fireEvent.pointerDown(within(layer).getByRole('button', { name: '加表情' }))
     fireEvent.click(within(layer).getByRole('button', { name: '加表情' }), { detail: 1 })
     expect(within(layer).getByRole('group', { name: '加表情' })).toBeInTheDocument()
-    // 整块铺满屏幕宽度：面板旁边的空白点下去落在这一块上，也算点暗处
+    // 整块铺满屏幕宽度：面板旁边的空白点下去落在这一块上，也算点暗处。
+    // 第一次只收起全部表情（松手后跟来的 click 不再算一次），回到菜单
     const stack = layer.querySelector<HTMLElement>('.msg-focus-stack')!
+    fireEvent.pointerDown(stack)
+    fireEvent.pointerUp(stack)
+    fireEvent.click(stack, { detail: 1 })
+    expect(screen.getByRole('dialog', { name: '消息操作' })).toBeInTheDocument()
+    expect(within(layer).queryByRole('group', { name: '加表情' })).not.toBeInTheDocument()
+    expect(within(layer).getByRole('menuitem', { name: '编辑' })).toBeInTheDocument()
+    // 再点一次空白才整层关掉
     fireEvent.pointerDown(stack)
     fireEvent.pointerUp(stack)
     expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
