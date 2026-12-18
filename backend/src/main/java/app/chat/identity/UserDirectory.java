@@ -33,9 +33,6 @@ public interface UserDirectory {
     /** 两个账号是不是同一家公司的（不管能不能用）。 */
     boolean sameCompany(UUID a, UUID b);
 
-    /** 这些人里开着「发送已读回执」的（默认开）。关了的人别人看不到他读没读，他也看不到别人的。 */
-    Set<UUID> sharingReadReceipts(Collection<UUID> userIds);
-
     /** 是不是公司管理员（company_role = superadmin，只管自己公司）。 */
     boolean isAdmin(UUID userId);
 }

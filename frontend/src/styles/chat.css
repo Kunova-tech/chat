@@ -9134,6 +9134,182 @@ button.camera-glass:disabled {
   min-width: 0;
 }
 
+/* 私聊的详情面板最上面：对方的资料（chat/DetailsProfile.tsx，像 Teams 的 Employee Profile） */
+.details-profile {
+  padding-top: 8px;
+}
+
+.details-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.details-profile-avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.details-profile-avatar .avatar {
+  border-radius: 50%;
+}
+
+.details-profile-avatar .presence-dot {
+  right: -1px;
+  bottom: -1px;
+}
+
+.details-profile-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.details-profile-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.details-profile-name:hover {
+  text-decoration: underline;
+}
+
+.details-profile-status {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.details-profile-status.is-online {
+  color: var(--ok);
+}
+
+.details-profile-calls {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.details-profile-call {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: none;
+  color: var(--mist);
+  cursor: pointer;
+}
+
+.details-profile-call:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.details-profile-call svg {
+  width: 17px;
+  height: 17px;
+}
+
+.details-facts {
+  display: grid;
+  /* 长邮箱不撑宽面板：列宽不跟着内容走，dd 里自己省略号 */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0 0 10px;
+}
+
+.details-fact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: var(--text-sm);
+}
+
+.details-fact dt {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 92px;
+  color: var(--slate);
+}
+
+.details-fact dt svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.details-fact dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--mist);
+  text-align: right;
+}
+
+.details-fact dd a {
+  color: inherit;
+  font-weight: inherit;
+}
+
+/* 共享的文件：行右边一个下载按钮 */
+.details-file-item {
+  display: flex;
+  align-items: center;
+}
+
+.details-file-item > .details-row {
+  flex: 1;
+}
+
+.details-file-download {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--slate);
+}
+
+.details-file-download:hover {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.details-file-download svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* 置顶消息：图钉对齐第一行 */
+.details-pin {
+  align-items: flex-start;
+}
+
+.details-pin > svg {
+  margin-top: 2px;
+}
+
 .details-upnext {
   display: grid;
   gap: 8px;

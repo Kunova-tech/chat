@@ -507,6 +507,8 @@ export function MessageItem({
       contextAt={menuAt}
       imageId={pressedImage}
       onContextClose={() => setMenuAt(null)}
+      conversationType={conversationType}
+      members={members}
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)

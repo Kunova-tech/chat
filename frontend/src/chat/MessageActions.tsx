@@ -3,8 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
-import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
-import { QUICK_EMOJI, type Message } from '../api/types'
+import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages, useReads } from '../api/conversations'
+import { QUICK_EMOJI, type ConversationType, type Message } from '../api/types'
 import { fileUrl } from '../api/files'
 import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
@@ -13,7 +13,7 @@ import { isNativeApp } from '../native/bridge'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -28,6 +28,9 @@ import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 import { startSelecting } from './messageSelection'
 import { useCopiedImage } from './copiedImage'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import type { MemberMap } from './names'
+import { ReadByDialog } from './ReadByDialog'
+import { readByFor, type Receipt } from './readReceipts'
 
 interface Props {
   message: Message
@@ -51,6 +54,10 @@ interface Props {
   onContextClose?: () => void
   /** 右键（长按）按在哪张图上：「复制图片」复制它；没有就复制第一张 */
   imageId?: string | null
+  /** 「我的笔记」只有自己，没有「已读 n/m」 */
+  conversationType: ConversationType
+  /** 「已读 n/m」点开的名单要名字和头像 */
+  members: MemberMap
 }
 
 /**
@@ -66,6 +73,8 @@ export function MessageActions(props: Props) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
   const [forwarding, setForwarding] = useState(false)
+  // 「已读 n/m」点开的名单：点的那一刻谁读了（之后再有人读，关了重新点开）
+  const [readBy, setReadBy] = useState<Receipt | null>(null)
   const plus = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
 
@@ -76,7 +85,7 @@ export function MessageActions(props: Props) {
     return () => window.clearTimeout(id)
   }, [note])
 
-  const items = useActionItems(props, setNote, () => setForwarding(true))
+  const items = useActionItems(props, setNote, () => setForwarding(true), setReadBy)
   // 用过的表情记进面板的「最近用过」
   const onReact = (emoji: string) => {
     useRecentEmoji.getState().use(emoji)
@@ -256,6 +265,7 @@ export function MessageActions(props: Props) {
           }}
         />
       )}
+      {readBy && <ReadByDialog open onClose={() => setReadBy(null)} receipt={readBy} members={props.members} />}
       {/* 一直在页面里（里面的字才会被读屏软件念出来）；绝对定位，不占消息的位置 */}
       <span className="msg-note" role="status">
         {note}
@@ -268,11 +278,18 @@ export function MessageActions(props: Props) {
  * 「更多」菜单和手机面板里的文字项，按情况排好：回复、复制、转发、置顶 / 取消置顶、标为未读、编辑、撤回。
  * 只有普通消息会走到这里（系统消息、通话记录、撤回的消息不是气泡，没有菜单），所以转发、置顶、标为未读不用再判断消息种类。
  */
-function useActionItems(props: Props, setNote: (text: string) => void, openForward: () => void): ConvoMenuItem[] {
+function useActionItems(
+  props: Props,
+  setNote: (text: string) => void,
+  openForward: () => void,
+  openReadBy: (receipt: Receipt) => void,
+): ConvoMenuItem[] {
   const { t } = useTranslation()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const { message: m, mine, canReply, onEdit, onDelete } = props
+  const { message: m, mine, canReply, onEdit, onDelete, conversationType } = props
+  // 和消息列表共用一份缓存（打开会话时已经拉过），这里不会多发请求
+  const reads = useReads(m.conversationId).data
   // 只读缓存里的置顶（横幅负责拉）：这条已经置顶就给「取消置顶」；满 3 条时点置顶只给提示
   const pins = usePinnedMessages(m.conversationId, false)
   const pinned = pins.some((p) => p.messageId === m.id)
@@ -393,6 +410,16 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       onSelect: () => void togglePin(),
     })
   }
+  // 像 Teams：我发的每一条都能看谁读了（「已读 3/5」，点开是名单）。别人打开会话就算读了。「我的笔记」只有自己，不给
+  if (mine && conversationType !== 'self' && reads && reads.length > 0) {
+    const receipt = readByFor(m, reads)
+    items.push({
+      key: 'readBy',
+      label: t('chat.receipt.count', { read: receipt.readers.length, total: receipt.total }),
+      icon: <EyeIcon />,
+      onSelect: () => openReadBy(receipt),
+    })
+  }
   // 自己的消息不算未读（服务器的未读数跳过自己发的），标了也没有变化，所以不给
   if (!mine) items.push({ key: 'unread', label: t('chat.markUnread'), icon: <EyeOffIcon />, onSelect: () => void markAsUnread() })
   // 只有附件、没有文字的消息没什么可编辑的
@@ -468,25 +495,41 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
     const top = 12 + (parseFloat(insets?.paddingTop ?? '') || 0)
     const bottom = (dialog?.clientHeight || window.innerHeight) - 12 - (parseFloat(insets?.paddingBottom ?? '') || 0)
     const room = bottom - top
+    // 左右：整块铺满屏幕（两边各留 8px），里面每一块（表情条、气泡、菜单或表情面板）各自尽量对齐原来那条气泡，
+    // 太宽放不下就往回挪，不超出屏幕（别人的消息在左边，常用表情条和表情面板比气泡宽，以前会伸出右边）
+    box.style.left = '8px'
+    box.style.right = '8px'
+    const span = box.clientWidth
+    const offset = mine ? window.innerWidth - 8 - rect.right : rect.left - 8
+    for (const child of box.children) {
+      if (!(child instanceof HTMLElement)) continue
+      child.style.marginLeft = ''
+      child.style.marginRight = ''
+      const shift = `${Math.max(0, Math.min(offset, span - child.offsetWidth))}px`
+      if (mine) child.style.marginRight = shift
+      else child.style.marginLeft = shift
+    }
     host.style.maxHeight = ''
     const extra = box.offsetHeight - host.offsetHeight
     if (box.offsetHeight > room) host.style.maxHeight = `${Math.max(64, room - extra)}px`
     const height = box.offsetHeight
     const wanted = rect.top - host.offsetTop
     box.style.top = `${Math.max(top, Math.min(wanted, bottom - height))}px`
-    if (mine) {
-      box.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`
-      box.style.left = ''
-    } else {
-      box.style.left = `${Math.max(8, rect.left)}px`
-      box.style.right = ''
-    }
   }, [anchor, mine, all])
+
+  // 算不算点在暗处：这一层本身，或者里面那一整块的空白（它铺满屏幕宽度，表情条、面板旁边、中间的缝都是它）
+  const onBackdrop = (target: EventTarget) => target === ref.current || target === stack.current
 
   // 先关掉再做事：关的时候焦点才会回到原来的地方
   const done = (action: () => void) => {
     ref.current?.close?.()
     action()
+  }
+
+  // 点暗处、按 Esc：开着全部表情时先收起来，回到常用表情和菜单；再来一次才整层关掉
+  const back = () => {
+    if (all) setAll(false)
+    else done(() => {})
   }
 
   return (
@@ -501,11 +544,13 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       // 手指重新按下之前的点击一律不算，免得一打开就点中了什么
       onPointerDown={(e) => {
         touched.current = true
-        downOnBackdrop.current = e.target === ref.current
+        downOnBackdrop.current = onBackdrop(e.target)
       }}
       // 点暗处松手就关：不等 click（安卓上手指还按着时层就出来了，接着的长按、选字会把那个 click 吞掉，点空白关不掉）
+      // 处理过了就清掉标记：跟着来的 click 不再算一次（不然收起表情面板后马上又整层关掉）
       onPointerUp={(e) => {
-        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) back()
+        downOnBackdrop.current = false
       }}
       // 层里不弹系统的长按菜单（选字、复制）
       onContextMenu={(e) => e.preventDefault()}
@@ -517,13 +562,13 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       }}
       // 点暗处关掉（在暗处按下又在暗处松开的才算）
       onClick={(e) => {
-        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) back()
         downOnBackdrop.current = false
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault()
-          done(() => {})
+          back()
         }
       }}
     >

@@ -3381,8 +3381,8 @@ paths:
       responses:
         "204": { description: 已记录 }
       description: |
-        私聊和小群里，读的位置变大了、而且读的人开着已读回执，就给会话里其他开着回执的在职成员推 read.receipt
-        （见 docs/events.md）。频道不推，位置没变大不推。
+        私聊、小群、频道、话题里，读的位置变大了就给会话里其他在职成员推 read.receipt
+        （见 docs/events.md）。位置没变大不推。客户端打开会话就把读到的位置报到最新一条（不用滚到底）。
 
   /api/conversations/{conversationId}/typing:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -3413,8 +3413,7 @@ paths:
       summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
         列出除我以外、现在的成员里账号在职的每个人（「已读 n/m」的 m 就是条数）。
-        关了「发送已读回执」的人也列出来，但 hidden 为 true、lastReadSeq 一律 0（看不到他读到哪，客户端当没读；私聊里不画回执）。
-        我自己关了回执也看不到别人的：返回空列表。不是成员 404。
+        已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」）。不是成员 404。
       responses:
         "200":
           description: 其他人读到哪
@@ -3428,11 +3427,10 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [userId, lastReadSeq, hidden]
+                      required: [userId, lastReadSeq]
                       properties:
                         userId: { type: string, format: uuid }
                         lastReadSeq: { type: integer, format: int64 }
-                        hidden: { type: boolean, description: 这个人关了已读回执，只算进人数 }
         "404": { description: 不是会话成员 }
 
   /api/conversations/{conversationId}/unread:
@@ -4700,7 +4698,6 @@ components:
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
-        shareReadReceipts: { type: boolean, description: 发送已读回执（默认开）。关了别人看不到我读没读，我也看不到别人的 }
         phone:
           type: string
           maxLength: 32
@@ -4709,7 +4706,7 @@ components:
 
     Me:
       type: object
-      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, shareReadReceipts, mustChangePassword, platformAdmin]
+      required: [id, email, displayName, locale, theme, policyAccepted, companyName, role, avatarUrl, mustChangePassword, platformAdmin]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, description: 也是登录用的 }
@@ -4725,7 +4722,6 @@ components:
           enum: [superadmin, employee]
           description: superadmin 是本公司的管理员（界面叫「管理员」，能添加和管理本公司的员工、团队），其余是 employee。和超级管理员（platformAdmin）无关
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
-        shareReadReceipts: { type: boolean, description: 是否发送已读回执（默认 true） }
         department: { $ref: "#/components/schemas/Department" }
         phone: { $ref: "#/components/schemas/Phone" }
         mustChangePassword:

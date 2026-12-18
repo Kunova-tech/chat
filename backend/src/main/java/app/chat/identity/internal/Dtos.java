@@ -104,13 +104,12 @@ final class Dtos {
     }
 
     /**
-     * 自己能改语言、深浅色、已读回执开关和电话；不传的不改，电话传空字符串是清空。
+     * 自己能改语言、深浅色和电话；不传的不改，电话传空字符串是清空。
      * 请求里多出来的字段（比如 displayName、部门：只有管理员能改）不管。
      */
     record UpdateMeRequest(
         @Pattern(regexp = "zh-CN|en") String locale,
         @Pattern(regexp = "system|dark|light") String theme,
-        Boolean shareReadReceipts,
         @Size(max = 32) @Pattern(regexp = PHONE_RULE) String phone) {
 
         UpdateMeRequest {
@@ -132,7 +131,7 @@ final class Dtos {
      * platformAdmin 为真是超级管理员：能开公司、停用公司、管各家公司的管理员（ADR-0025），和 role 无关。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
-              String companyName, String role, String avatarUrl, boolean shareReadReceipts,
+              String companyName, String role, String avatarUrl,
               Department department, String phone, boolean mustChangePassword, boolean platformAdmin) {
     }
 
