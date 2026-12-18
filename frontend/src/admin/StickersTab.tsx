@@ -135,7 +135,12 @@ export function StickersTab({ split = false }: { split?: boolean }) {
                 {picked.superadmin ? (
                   <p className="admin-meta">{t('admin.stickers.adminAlready')}</p>
                 ) : (
-                  <label className="admin-stickers-toggle stickers-detail-toggle">
+                  <label className="switch-row stickers-detail-toggle">
+                    <span className="switch-text">
+                      <span className="switch-label">
+                        {chosen.has(picked.id) ? t('admin.stickers.isEditor') : t('admin.stickers.notEditor')}
+                      </span>
+                    </span>
                     <input
                       type="checkbox"
                       role="switch"
@@ -145,7 +150,6 @@ export function StickersTab({ split = false }: { split?: boolean }) {
                       aria-label={t('admin.stickers.editorFor', { name: picked.displayName })}
                       onChange={(ev) => void toggle(picked.id, ev.target.checked)}
                     />
-                    <span>{chosen.has(picked.id) ? t('admin.stickers.isEditor') : t('admin.stickers.notEditor')}</span>
                   </label>
                 )}
               </section>

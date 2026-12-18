@@ -467,7 +467,12 @@
   overflow-y: auto;
 }
 
+/* 所有公司右边的详情：和员工页一样跟着右栏宽，管理员名单宽了排两列 */
 .platform-detail {
-  max-width: 760px;
-  padding: 8px 12px;
+  max-width: 1180px;
+  padding: 28px 32px 32px;
+}
+
+.platform-detail .platform-admins {
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
 }
