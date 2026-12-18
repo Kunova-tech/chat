@@ -39,12 +39,19 @@ function QuotaForm({ id, title, usage, save }: {
   return (
     <section className="employee-section" aria-labelledby={id}>
       <h3 id={id}>{title}</h3>
+      {/* 用了多少：一条用量条加一行字 */}
       {usage.data && (
-        <p className="field-hint">
-          {t('drive.quotaUsed', { used: formatSize(usage.data.used, i18n.language), quota: formatSize(usage.data.quota, i18n.language) })}
-        </p>
+        <div className="quota-usage">
+          <span className="quota-bar" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, usage.data.quota ? (usage.data.used / usage.data.quota) * 100 : 0)}%` }} />
+          </span>
+          <span className="field-hint">
+            {t('drive.quotaUsed', { used: formatSize(usage.data.used, i18n.language), quota: formatSize(usage.data.quota, i18n.language) })}
+          </span>
+        </div>
       )}
-      <form className="employee-line" onSubmit={submit}>
+      {/* 一行：空间（GB）输入框、保存、改回默认 */}
+      <form className="quota-form" onSubmit={submit}>
         <TextField
           label={t('drive.quotaGb')}
           type="number"
