@@ -9173,7 +9173,9 @@ button.camera-glass:disabled {
   min-width: 0;
 }
 
+/* 名字长（「LEW ZHEN CHEN-LZC」这类）换行显示全，不省略 */
 .details-profile-name {
+  overflow-wrap: anywhere;
   padding: 0;
   border: 0;
   background: none;
@@ -9235,11 +9237,13 @@ button.camera-glass:disabled {
   margin: 0 0 10px;
 }
 
+/* 每一项两行：上面图标和名称（小字），下面是内容，左对齐、长了换行。
+   面板窄，左右两栏时部门名、长邮箱会被省略掉 */
 .details-fact {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
   font-size: var(--text-sm);
 }
 
@@ -9248,8 +9252,8 @@ button.camera-glass:disabled {
   flex: none;
   align-items: center;
   gap: 8px;
-  width: 92px;
   color: var(--slate);
+  font-size: var(--text-xs);
 }
 
 .details-fact dt svg {
@@ -9259,11 +9263,11 @@ button.camera-glass:disabled {
 }
 
 .details-fact dd {
-  flex: 1;
   min-width: 0;
   margin: 0;
+  padding-left: 24px;
   color: var(--mist);
-  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .details-fact dd a {

@@ -36,7 +36,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
           {!inactive && <span className={presenceDotClass(status)} aria-hidden="true" />}
         </button>
         <div className="details-profile-text">
-          <button type="button" className="details-profile-name name-clip" title={person.displayName} onClick={onOpenCard}>
+          <button type="button" className="details-profile-name" title={person.displayName} onClick={onOpenCard}>
             {person.displayName}
           </button>
           <span className={`details-profile-status is-${inactive ? 'inactive' : status}`}>
@@ -66,7 +66,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
               <BuildingIcon aria-hidden="true" />
               {t('details.department')}
             </dt>
-            <dd className="name-clip" title={dept}>{dept}</dd>
+            <dd>{dept}</dd>
           </div>
         )}
         <div className="details-fact">
@@ -74,7 +74,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
             <MailIcon aria-hidden="true" />
             {t('chat.cardEmail')}
           </dt>
-          <dd className="name-clip">
+          <dd>
             <a href={`mailto:${person.email}`} title={person.email}>{person.email}</a>
           </dd>
         </div>
@@ -84,7 +84,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
               <PhoneIcon aria-hidden="true" />
               {t('chat.cardPhone')}
             </dt>
-            <dd className="name-clip">
+            <dd>
               <a href={telHref(phone)}>{phone}</a>
             </dd>
           </div>
