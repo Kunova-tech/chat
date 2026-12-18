@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, waitFor } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
@@ -105,6 +105,17 @@ describe('mark unread hold in MessageList', () => {
 
   it('normally reads the conversation after a moment', async () => {
     show()
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3))
+  })
+
+  // 2026-12-18 起：打开会话就算读了，往上翻着看旧消息也一样（以前要滚到底）
+  it('reads the conversation even when scrolled up', async () => {
+    const { container } = show()
+    const list = container.querySelector<HTMLElement>('.msg-scroll')!
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 3000 })
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 500 })
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => 0, set: () => {} })
+    fireEvent.scroll(list)
     await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3))
   })
 

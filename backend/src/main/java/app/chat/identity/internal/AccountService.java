@@ -208,11 +208,11 @@ class AccountService {
     }
 
     /**
-     * 改自己的语言、深浅色、已读回执开关和电话（不填的不改，电话传空字符串是清空）。
+     * 改自己的语言、深浅色和电话（不填的不改，电话传空字符串是清空）。
      * 名字、部门自己不能改，只有管理员能改（AdminService）。电话变了同事也收到 user.updated。
      */
     @Transactional
-    Me updatePreferences(UUID userId, String locale, String theme, Boolean shareReadReceipts, String phone) {
+    Me updatePreferences(UUID userId, String locale, String theme, String phone) {
         var user = users.findById(userId).orElseThrow();
         var newLocale = locale == null ? user.locale() : locale;
         var newTheme = theme == null ? user.theme() : theme;
@@ -229,9 +229,6 @@ class AccountService {
             events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, false,
                 AvatarService.url(user.id(), user.avatarKey()), false, phoneChanged));
         }
-        if (shareReadReceipts != null && shareReadReceipts != user.shareReadReceipts()) {
-            users.updateShareReadReceipts(userId, shareReadReceipts);
-        }
         return me(userId);
     }
 
@@ -241,7 +238,7 @@ class AccountService {
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
-            user.shareReadReceipts(), user.department(), user.phone(), user.mustChangePassword(),
+            user.department(), user.phone(), user.mustChangePassword(),
             user.platformAdmin());
     }
 

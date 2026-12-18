@@ -4,13 +4,12 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import { readsKey, type ReadEntry } from '../api/conversations'
-import type { Conversation, Message, Me } from '../api/types'
+import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
-import { renderAt } from '../test/render'
 import { stubViewport } from '../test/media'
 import { MessageList } from './MessageList'
 import { useMessageStore } from './messageStore'
-import { readReceiptsFor } from './readReceipts'
+import { readByFor, readReceiptsFor } from './readReceipts'
 import { handle, resync } from './realtime'
 
 vi.mock('./sync', () => ({
@@ -138,15 +137,13 @@ describe('readReceiptsFor', () => {
     ])
   })
 
-  it('channel: someone with receipts off counts in m but never as read', () => {
-    const reads = [read('u2', 2), { userId: 'u3', lastReadSeq: 0, hidden: true }]
-    expect(readReceiptsFor([msg(1)], 'u1', reads, 'channel')).toEqual([
-      { messageId: 'm1', kind: 'group', readers: ['u2'], unreaders: ['u3'], total: 2 },
-    ])
-  })
+})
 
-  it('dm: draws nothing when the partner turned receipts off', () => {
-    expect(readReceiptsFor([msg(1)], 'u1', [{ userId: 'u2', lastReadSeq: 0, hidden: true }], 'dm')).toEqual([])
+describe('readByFor', () => {
+  it('counts who reached this message, for any of my messages', () => {
+    const reads = [read('u2', 3), read('u3', 1), read('u4', 2)]
+    expect(readByFor(msg(2), reads)).toEqual({ messageId: 'm2', kind: 'group', readers: ['u2', 'u4'], unreaders: ['u3'], total: 3 })
+    expect(readByFor(msg(1), reads).readers).toEqual(['u2', 'u3', 'u4'])
   })
 })
 
@@ -271,15 +268,33 @@ describe('read receipts in the message list', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('channel: the dialog lists who turned read receipts off as unread, without a note', async () => {
-    load([msg(1)])
-    show('channel', [read('u2', 1), { userId: 'u3', lastReadSeq: 0, hidden: true }])
-    fireEvent.click(await screen.findByRole('button', { name: '已读 1/2' }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('radio', { name: '未读 1' }))
-    const unreadCol = within(dialog).getByRole('list', { name: '未读' })
-    expect(within(unreadCol).getAllByRole('listitem')).toHaveLength(1)
-    expect(within(dialog).queryByText('关了已读回执')).not.toBeInTheDocument()
+  // 像 Teams：我发的每一条（不只是最新的）在「更多」菜单里都有「已读 n/m」，点开是这一条的名单
+  it('group: an older message of mine has read n/m in its menu and opens its own list', async () => {
+    load([msg(1), msg(2), msg(3)])
+    show('group', [read('u2', 3), read('u3', 1), read('u4', 2)])
+    await screen.findByRole('button', { name: '已读 1/3' })
+    fireEvent.click(within(document.getElementById('msg-m2')!).getByRole('button', { name: '更多' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '已读 2/3' }))
+    const dialog = await screen.findByRole('dialog', { name: '已读 2/3' })
+    const readCol = within(dialog).getByRole('list', { name: '已读' })
+    expect(within(readCol).getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it('dm: the menu shows read 1/1 once the partner opened the chat', async () => {
+    load([msg(1), msg(2)])
+    show('dm', [read('u2', 2)])
+    await screen.findAllByText('已读')
+    fireEvent.click(within(document.getElementById('msg-m1')!).getByRole('button', { name: '更多' }))
+    expect(await screen.findByRole('menuitem', { name: '已读 1/1' })).toBeInTheDocument()
+  })
+
+  it('no read n/m in the menu of someone else\'s message', async () => {
+    load([msg(1), msg(2, 'u2')])
+    show('group', [read('u2', 2), read('u3', 2), read('u4', 2)])
+    await screen.findByRole('button', { name: '全部已读' })
+    fireEvent.click(within(document.getElementById('msg-m2')!).getByRole('button', { name: '更多' }))
+    await screen.findByRole('menuitem', { name: '回复' })
+    expect(screen.queryByRole('menuitem', { name: /已读/ })).not.toBeInTheDocument()
   })
 
   it('group: everyone read', async () => {
@@ -324,60 +339,5 @@ describe('read receipts in the message list', () => {
     resync(client)
     const predicates = spy.mock.calls.map(([f]) => (f as { predicate?: (q: unknown) => boolean }).predicate).filter(Boolean)
     expect(predicates.some((p) => p!({ queryKey: readsKey('c1') }))).toBe(true)
-  })
-})
-
-describe('read receipts switch on the profile page', () => {
-  beforeEach(() => i18n.changeLanguage('zh'))
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-  })
-
-  const profile = (share: boolean): Me =>
-    ({
-      id: 'u1',
-      email: 'a@k.example',
-      displayName: 'Ana',
-      companyName: 'Kunzz',
-      role: 'employee',
-      locale: 'zh-CN',
-      theme: 'system',
-      policyAccepted: true,
-      avatarUrl: null,
-      shareReadReceipts: share,
-    }) as Me
-
-  it('toggles and sends only shareReadReceipts, then invalidates reads', async () => {
-    let current = profile(true)
-    const { fetchMock, client } = renderAt('/profile', (url, init) => {
-      const method = init?.method ?? 'GET'
-      if (url === '/api/me' && method === 'PATCH') {
-        current = { ...current, ...JSON.parse(init!.body as string) }
-        return { status: 200, body: current }
-      }
-      if (url === '/api/me') return { status: 200, body: current }
-      if (url === '/api/teams') return { status: 200, body: [] }
-      if (url === '/api/auth/csrf') return { status: 204 }
-      return { status: 404, body: { code: 'unknown' } }
-    })
-    client.setQueryData(readsKey('c1'), [read('u2', 1)])
-    const toggle = await screen.findByRole('switch', { name: /发送已读回执/ })
-    expect(toggle).toBeChecked()
-    expect(screen.getByText('偏好')).toBeInTheDocument()
-    fireEvent.click(toggle)
-    await waitFor(() => expect(screen.getByRole('switch', { name: /发送已读回执/ })).not.toBeChecked())
-    const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')!
-    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ shareReadReceipts: false })
-    expect(client.getQueryState(readsKey('c1'))?.isInvalidated).toBe(true)
-  })
-
-  it('has English text', async () => {
-    await i18n.changeLanguage('en')
-    renderAt('/profile', (url) =>
-      url === '/api/me' ? { status: 200, body: { ...profile(true), locale: 'en' } } : url === '/api/teams' ? { status: 200, body: [] } : { status: 204 },
-    )
-    expect(await screen.findByRole('switch', { name: /Send read receipts/ })).toBeInTheDocument()
-    expect(screen.getByText('Preferences')).toBeInTheDocument()
   })
 })

@@ -3,8 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
-import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages } from '../api/conversations'
-import { QUICK_EMOJI, type Message } from '../api/types'
+import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages, useReads } from '../api/conversations'
+import { QUICK_EMOJI, type ConversationType, type Message } from '../api/types'
 import { fileUrl } from '../api/files'
 import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
@@ -13,7 +13,7 @@ import { isNativeApp } from '../native/bridge'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -28,6 +28,9 @@ import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 import { startSelecting } from './messageSelection'
 import { useCopiedImage } from './copiedImage'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import type { MemberMap } from './names'
+import { ReadByDialog } from './ReadByDialog'
+import { readByFor, type Receipt } from './readReceipts'
 
 interface Props {
   message: Message
@@ -51,6 +54,10 @@ interface Props {
   onContextClose?: () => void
   /** 右键（长按）按在哪张图上：「复制图片」复制它；没有就复制第一张 */
   imageId?: string | null
+  /** 「我的笔记」只有自己，没有「已读 n/m」 */
+  conversationType: ConversationType
+  /** 「已读 n/m」点开的名单要名字和头像 */
+  members: MemberMap
 }
 
 /**
@@ -66,6 +73,8 @@ export function MessageActions(props: Props) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
   const [forwarding, setForwarding] = useState(false)
+  // 「已读 n/m」点开的名单：点的那一刻谁读了（之后再有人读，关了重新点开）
+  const [readBy, setReadBy] = useState<Receipt | null>(null)
   const plus = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
 
@@ -76,7 +85,7 @@ export function MessageActions(props: Props) {
     return () => window.clearTimeout(id)
   }, [note])
 
-  const items = useActionItems(props, setNote, () => setForwarding(true))
+  const items = useActionItems(props, setNote, () => setForwarding(true), setReadBy)
   // 用过的表情记进面板的「最近用过」
   const onReact = (emoji: string) => {
     useRecentEmoji.getState().use(emoji)
@@ -256,6 +265,7 @@ export function MessageActions(props: Props) {
           }}
         />
       )}
+      {readBy && <ReadByDialog open onClose={() => setReadBy(null)} receipt={readBy} members={props.members} />}
       {/* 一直在页面里（里面的字才会被读屏软件念出来）；绝对定位，不占消息的位置 */}
       <span className="msg-note" role="status">
         {note}
@@ -268,11 +278,18 @@ export function MessageActions(props: Props) {
  * 「更多」菜单和手机面板里的文字项，按情况排好：回复、复制、转发、置顶 / 取消置顶、标为未读、编辑、撤回。
  * 只有普通消息会走到这里（系统消息、通话记录、撤回的消息不是气泡，没有菜单），所以转发、置顶、标为未读不用再判断消息种类。
  */
-function useActionItems(props: Props, setNote: (text: string) => void, openForward: () => void): ConvoMenuItem[] {
+function useActionItems(
+  props: Props,
+  setNote: (text: string) => void,
+  openForward: () => void,
+  openReadBy: (receipt: Receipt) => void,
+): ConvoMenuItem[] {
   const { t } = useTranslation()
   const client = useQueryClient()
   const mobile = useMobileShell()
-  const { message: m, mine, canReply, onEdit, onDelete } = props
+  const { message: m, mine, canReply, onEdit, onDelete, conversationType } = props
+  // 和消息列表共用一份缓存（打开会话时已经拉过），这里不会多发请求
+  const reads = useReads(m.conversationId).data
   // 只读缓存里的置顶（横幅负责拉）：这条已经置顶就给「取消置顶」；满 3 条时点置顶只给提示
   const pins = usePinnedMessages(m.conversationId, false)
   const pinned = pins.some((p) => p.messageId === m.id)
@@ -391,6 +408,16 @@ function useActionItems(props: Props, setNote: (text: string) => void, openForwa
       label: pinned ? t('chat.unpinMessage') : t('chat.pinMessage'),
       icon: <PinIcon />,
       onSelect: () => void togglePin(),
+    })
+  }
+  // 像 Teams：我发的每一条都能看谁读了（「已读 3/5」，点开是名单）。别人打开会话就算读了。「我的笔记」只有自己，不给
+  if (mine && conversationType !== 'self' && reads && reads.length > 0) {
+    const receipt = readByFor(m, reads)
+    items.push({
+      key: 'readBy',
+      label: t('chat.receipt.count', { read: receipt.readers.length, total: receipt.total }),
+      icon: <EyeIcon />,
+      onSelect: () => openReadBy(receipt),
     })
   }
   // 自己的消息不算未读（服务器的未读数跳过自己发的），标了也没有变化，所以不给
