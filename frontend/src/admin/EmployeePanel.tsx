@@ -96,10 +96,9 @@ export function EmployeePanel({
       {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
     </>
   )
-  const sections = (
+  const noticeEl = notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>
+  const profileSection = (
     <>
-      {notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}
-
       <section className="employee-section" aria-labelledby="ep-profile">
         <h3 id="ep-profile">{t('admin.employees.profileSection')}</h3>
         <form
@@ -149,7 +148,10 @@ export function EmployeePanel({
           </div>
         </form>
       </section>
-
+    </>
+  )
+  const signInSection = (
+    <>
       <section className="employee-section" aria-labelledby="ep-sign-in">
         <h3 id="ep-sign-in">{t('admin.employees.signInSection')}</h3>
         <div className="employee-line">
@@ -179,7 +181,10 @@ export function EmployeePanel({
           </Button>
         </div>
       </section>
-
+    </>
+  )
+  const accessSection = (
+    <>
       <section className="employee-section" aria-labelledby="ep-access">
         <h3 id="ep-access">{t('admin.employees.accessSection')}</h3>
         <Switch
@@ -205,9 +210,15 @@ export function EmployeePanel({
           />
         )}
       </section>
-
+    </>
+  )
+  const driveSection = (
+    <>
       <DriveQuotaSection userId={e.id} />
-
+    </>
+  )
+  const photoSection = (
+    <>
       <section className="employee-section" aria-labelledby="ep-photo">
         <h3 id="ep-photo">{t('admin.employees.photoSection')}</h3>
         <div className="employee-line">
@@ -220,7 +231,10 @@ export function EmployeePanel({
           </Button>
         </div>
       </section>
-
+    </>
+  )
+  const dangerSection = (
+    <>
       {!isMe && !guarded && (
         <section className="employee-danger" aria-labelledby="ep-delete">
           <h3 id="ep-delete">{t('admin.employees.delete')}</h3>
@@ -230,6 +244,17 @@ export function EmployeePanel({
           </Button>
         </section>
       )}
+    </>
+  )
+  const sections = (
+    <>
+      {noticeEl}
+      {profileSection}
+      {signInSection}
+      {accessSection}
+      {driveSection}
+      {photoSection}
+      {dangerSection}
     </>
   )
 
@@ -284,8 +309,20 @@ export function EmployeePanel({
             <dd>{formatDateTime(e.createdAt, i18n.language)}</dd>
           </div>
         </dl>
-        {/* 面板宽时分两栏：左边资料，右边登录、权限、照片（样式见 admin.css 的 .employee-sections） */}
-        <div className="employee-sections">{sections}</div>
+        {/* 面板宽时分两栏，各栏自己从上往下排：左边资料、头像，右边登录、权限、网盘空间（样式见 admin.css 的 .employee-sections） */}
+        {noticeEl}
+        <div className="employee-sections">
+          <div className="employee-col">
+            {profileSection}
+            {photoSection}
+          </div>
+          <div className="employee-col">
+            {signInSection}
+            {accessSection}
+            {driveSection}
+          </div>
+        </div>
+        {dangerSection}
       </section>
     )
   }
