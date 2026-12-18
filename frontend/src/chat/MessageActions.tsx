@@ -499,6 +499,12 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
     action()
   }
 
+  // 点暗处、按 Esc：开着全部表情时先收起来，回到常用表情和菜单；再来一次才整层关掉
+  const back = () => {
+    if (all) setAll(false)
+    else done(() => {})
+  }
+
   return (
     <dialog
       ref={ref}
@@ -514,8 +520,10 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
         downOnBackdrop.current = onBackdrop(e.target)
       }}
       // 点暗处松手就关：不等 click（安卓上手指还按着时层就出来了，接着的长按、选字会把那个 click 吞掉，点空白关不掉）
+      // 处理过了就清掉标记：跟着来的 click 不再算一次（不然收起表情面板后马上又整层关掉）
       onPointerUp={(e) => {
-        if (onBackdrop(e.target) && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) back()
+        downOnBackdrop.current = false
       }}
       // 层里不弹系统的长按菜单（选字、复制）
       onContextMenu={(e) => e.preventDefault()}
@@ -527,13 +535,13 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       }}
       // 点暗处关掉（在暗处按下又在暗处松开的才算）
       onClick={(e) => {
-        if (onBackdrop(e.target) && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) back()
         downOnBackdrop.current = false
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault()
-          done(() => {})
+          back()
         }
       }}
     >
