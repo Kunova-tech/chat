@@ -8882,8 +8882,10 @@ button.camera-glass:disabled {
   height: 16px;
 }
 
+/* 列宽跟着外面走：不写的话列按内容最宽算，一条没有空格的长链接会把整页撑宽、横着滚 */
 .convo-tab-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   max-width: 760px;
   margin: 0;
@@ -9222,6 +9224,8 @@ button.camera-glass:disabled {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -9229,6 +9233,11 @@ button.camera-glass:disabled {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* 摘录里也可能是一长串链接，没有空格也要能断开 */
+.shared-link-jump .convo-tab-excerpt {
+  overflow-wrap: anywhere;
 }
 
 .shared-link-jump:hover .convo-tab-excerpt {
