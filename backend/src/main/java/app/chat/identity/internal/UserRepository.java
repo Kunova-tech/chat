@@ -20,7 +20,7 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, share_read_receipts, department_id, phone, platform_admin,
+        avatar_key, department_id, phone, platform_admin,
         (SELECT d.name_zh FROM departments d WHERE d.id = users.department_id) AS department_zh,
         (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en
         """;
@@ -453,25 +453,6 @@ class UserRepository {
             .update();
     }
 
-    /** 改「发送已读回执」的开关。 */
-    void updateShareReadReceipts(UUID id, boolean share) {
-        jdbc.sql("UPDATE users SET share_read_receipts = :share, updated_at = now() WHERE id = :id")
-            .param("id", id)
-            .param("share", share)
-            .update();
-    }
-
-    /** 这些人里开着已读回执的。 */
-    Set<UUID> sharingReadReceipts(Collection<UUID> ids) {
-        if (ids.isEmpty()) {
-            return Set.of();
-        }
-        return Set.copyOf(jdbc.sql("SELECT id FROM users WHERE id IN (:ids) AND share_read_receipts")
-            .param("ids", ids)
-            .query(UUID.class)
-            .list());
-    }
-
     private static OffsetDateTime timestamp(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
     }
@@ -504,7 +485,6 @@ class UserRepository {
             instant(rs, "last_sign_in_at"),
             instant(rs, "created_at"),
             rs.getString("avatar_key"),
-            rs.getBoolean("share_read_receipts"),
             department(rs),
             rs.getString("phone"),
             rs.getBoolean("platform_admin"));

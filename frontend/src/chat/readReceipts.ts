@@ -14,11 +14,22 @@ export interface Receipt {
   total: number
 }
 
+/** 这一条谁读了、谁没读（「已读 n/m」和名单）：读到的位置到了这条的号就算读了 */
+export function readByFor(m: Message, reads: ReadEntry[]): Receipt {
+  return {
+    messageId: m.id,
+    kind: 'group',
+    readers: reads.filter((r) => r.lastReadSeq >= m.seq).map((r) => r.userId),
+    unreaders: reads.filter((r) => r.lastReadSeq < m.seq).map((r) => r.userId),
+    total: reads.length,
+  }
+}
+
 /** 能算「我发的」的消息：撤回的、通话记录、系统消息不算 */
 const isMyPlain = (m: Message, myId: string) => m.senderId === myId && m.deletedAt === null && !m.call && !m.systemEvent
 
 /**
- * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（我或对方关了回执）不画。
+ * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（还没拉到、或者只剩我一个）不画。
  * 不再每条都画（一长串「已读」太占地方），像 iMessage 那样只标最新的：
  * 私聊在对方读到的我最后一条下面画「已读」，后面还有没读到的，只在我最新一条下面画「已发送」；
  * 小群、频道、话题只在我最新一条下面画「已读 n/m」
@@ -28,21 +39,9 @@ export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEn
   if (reads.length === 0 || type === 'self') return []
   const mine = messages.filter((m) => isMyPlain(m, myId))
 
-  if (type !== 'dm') {
-    // 关了回执的人算进 m，但永远算没读（名单上不再注明）
-    return mine.slice(-1).map((m) => ({
-      messageId: m.id,
-      kind: 'group',
-      readers: reads.filter((r) => !r.hidden && r.lastReadSeq >= m.seq).map((r) => r.userId),
-      unreaders: reads.filter((r) => r.hidden || r.lastReadSeq < m.seq).map((r) => r.userId),
-      total: reads.length,
-    }))
-  }
+  if (type !== 'dm') return mine.slice(-1).map((m) => readByFor(m, reads))
 
-  // 私聊对方关了回执：什么都不画
-  const visible = reads.filter((r) => !r.hidden)
-  if (visible.length === 0) return []
-  const reached = Math.max(...visible.map((r) => r.lastReadSeq))
+  const reached = Math.max(...reads.map((r) => r.lastReadSeq))
   const lastRead = mine.filter((m) => m.seq <= reached).at(-1)
   const last = mine.at(-1)
   const out: Receipt[] = []
@@ -57,8 +56,7 @@ export function mergeRead(client: QueryClient, conversationId: string, userId: s
     if (!list) return list
     const known = list.find((r) => r.userId === userId)
     if (!known) return [...list, { userId, lastReadSeq }]
-    // 原来关着回执的人又打开了：换成他真的读到的位置
-    if (!known.hidden && known.lastReadSeq >= lastReadSeq) return list
-    return list.map((r) => (r.userId === userId ? { userId, lastReadSeq: Math.max(r.hidden ? 0 : r.lastReadSeq, lastReadSeq) } : r))
+    if (known.lastReadSeq >= lastReadSeq) return list
+    return list.map((r) => (r.userId === userId ? { userId, lastReadSeq } : r))
   })
 }

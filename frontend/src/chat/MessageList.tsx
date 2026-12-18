@@ -223,10 +223,10 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     if (near) setNewBelow(false)
   }
 
-  // 在看着最新消息、窗口在前台时，标记已读（稍等一下，避免连续的消息每条都发一次请求）
+  // 打开了这个会话、窗口在前台，就算全读了（不用滚到底，2026-12-18 起）。稍等一下，避免连续的消息每条都发一次请求
   const lastSeq = Math.max(c.lastSeq, all?.at(-1)?.seq ?? 0)
   useEffect(() => {
-    if (!loaded || !active || !atBottom || lastSeq <= c.lastReadSeq) return
+    if (!loaded || !active || lastSeq <= c.lastReadSeq) return
     // 刚「标为未读」：留在未读状态，离开这个会话再进来才算已读
     if (isUnreadHeld(c.id)) return
     const timer = setTimeout(() => {
@@ -236,7 +236,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       native?.clearNotifications?.({ conversationId: c.id }).catch(() => undefined)
     }, 300)
     return () => clearTimeout(timer)
-  }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, atBottom, me.id])
+  }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, me.id])
 
   // 在看这个会话、动态里有未读：别人给我点的表情（回应）也算读了。表情不会让会话多出新消息，上面的已读管不到它。
   // 未读数变了（又来了一条）再发一次；看别的会话的未读不会被动到，服务器只清这个会话的

@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
-/** 已读回执：开关、查别人读到哪、read.receipt 推送。 */
+/** 已读回执：查别人读到哪、read.receipt 推送（人人都有，没有开关）。 */
 class ReadReceiptsTests extends IntegrationTest {
 
     @Autowired
@@ -32,33 +32,12 @@ class ReadReceiptsTests extends IntegrationTest {
             .isEqualTo(204);
     }
 
-    private static void share(ApiClient client, boolean on) {
-        var res = client.patch("/api/me", Map.of("shareReadReceipts", on));
-        assertThat(res.status()).as(res.body()).isEqualTo(200);
-    }
-
-    /** 看得到读到哪的人（关了回执的不算） */
+    /** 列出来的人（其他在职成员） */
     private static List<String> readers(ApiClient client, String conversation) {
-        return reads(client, conversation, false);
-    }
-
-    /** 关了回执、只算进人数的人 */
-    private static List<String> hidden(ApiClient client, String conversation) {
-        return reads(client, conversation, true);
-    }
-
-    private static List<String> reads(ApiClient client, String conversation, boolean hidden) {
         var res = client.get("/api/conversations/" + conversation + "/reads");
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         var ids = new ArrayList<String>();
-        res.json().path("reads").forEach(r -> {
-            if (r.path("hidden").asBoolean() == hidden) {
-                ids.add(r.path("userId").asString());
-                if (hidden) {
-                    assertThat(r.path("lastReadSeq").asLong()).isZero();
-                }
-            }
-        });
+        res.json().path("reads").forEach(r -> ids.add(r.path("userId").asString()));
         return ids;
     }
 
@@ -67,18 +46,16 @@ class ReadReceiptsTests extends IntegrationTest {
     }
 
     @Test
-    void meReturnsAndPatchChangesTheSwitch() {
+    void theOldSwitchIsGoneAndIgnored() {
         var a = employee("Alice");
-        assertThat(a.get("/api/me").json().path("shareReadReceipts").asBoolean()).isTrue();
-        var off = a.patch("/api/me", Map.of("shareReadReceipts", false));
-        assertThat(off.json().path("shareReadReceipts").asBoolean()).isFalse();
-        // 不传不改，别的设置一起改也行
-        var theme = a.patch("/api/me", Map.of("theme", "dark"));
-        assertThat(theme.json().path("shareReadReceipts").asBoolean()).isFalse();
-        assertThat(a.get("/api/me").json().path("shareReadReceipts").asBoolean()).isFalse();
-        var on = a.patch("/api/me", Map.of("shareReadReceipts", true, "theme", "light"));
-        assertThat(on.json().path("shareReadReceipts").asBoolean()).isTrue();
-        assertThat(on.json().path("theme").asString()).isEqualTo("light");
+        assertThat(a.get("/api/me").json().has("shareReadReceipts")).isFalse();
+        // 旧客户端还会发这个字段：不报错，也不起作用
+        var res = a.patch("/api/me", Map.of("shareReadReceipts", false));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        assertThat(readers(b, dm)).containsExactly(idOf(a));
+        assertThat(readers(a, dm)).containsExactly(idOf(b));
     }
 
     @Test
@@ -104,38 +81,8 @@ class ReadReceiptsTests extends IntegrationTest {
         assertThat(reads).hasSize(1);
         assertThat(reads.get(0).path("userId").asString()).isEqualTo(idOf(b));
         assertThat(reads.get(0).path("lastReadSeq").asLong()).isEqualTo(seq);
-        // b 看 a：a 发消息时自己读到了，也开着回执
+        // b 看 a：a 发消息时自己读到了
         assertThat(readers(b, dm)).containsExactly(idOf(a));
-    }
-
-    @Test
-    void readerWhoTurnedItOffIsInvisibleAndBlind() throws Exception {
-        var a = employee("Alice");
-        var b = employee("Bob");
-        var dm = dm(a, b);
-        var m = send(a, dm, "你好");
-        share(b, false);
-        assertThat(readers(a, dm)).isEmpty();
-        assertThat(readers(b, dm)).isEmpty();
-        try (var socket = StompTestClient.connect(port, a)) {
-            read(b, dm, m.path("seq").asLong());
-            assertThat(socket.withinOneSecond("read.receipt")).isNull();
-        }
-        share(b, true);
-        assertThat(readers(a, dm)).containsExactly(idOf(b));
-    }
-
-    @Test
-    void receiverWhoTurnedItOffGetsNoEvent() throws Exception {
-        var a = employee("Alice");
-        var b = employee("Bob");
-        var dm = dm(a, b);
-        var m = send(a, dm, "你好");
-        share(a, false);
-        try (var socket = StompTestClient.connect(port, a)) {
-            read(b, dm, m.path("seq").asLong());
-            assertThat(socket.withinOneSecond("read.receipt")).isNull();
-        }
     }
 
     @Test
@@ -174,13 +121,6 @@ class ReadReceiptsTests extends IntegrationTest {
             assertThat(event.path("data").path("userId").asString()).isEqualTo(idOf(c));
         }
         assertThat(readers(a, topic)).contains(idOf(b), idOf(c));
-
-        // 关了回执的人在频道里一样看不到、也不被看到读到哪，但还算在人数里（「已读 n/m」的 m）
-        share(c, false);
-        assertThat(readers(a, channel)).contains(idOf(b)).doesNotContain(idOf(c));
-        assertThat(hidden(a, channel)).containsExactly(idOf(c));
-        assertThat(readers(c, channel)).isEmpty();
-        assertThat(hidden(c, channel)).isEmpty();
     }
 
     @Test
@@ -204,9 +144,6 @@ class ReadReceiptsTests extends IntegrationTest {
         }
         assertThat(readers(a, group)).containsExactlyInAnyOrder(idOf(b), idOf(c));
         assertThat(readers(c, group)).containsExactlyInAnyOrder(idOf(a), idOf(b));
-        // 关了回执的 c 不在 a 的列表里
-        share(c, false);
-        assertThat(readers(a, group)).containsExactly(idOf(b));
     }
 
     @Test

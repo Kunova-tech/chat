@@ -18,7 +18,6 @@ export interface Me {
   /** 头像照片地址（带版本号，换了照片地址就变）；没有照片是 null */
   avatarUrl: string | null
   /** 发送已读回执（默认开，老服务器没有这个字段就当开着）：关了别人看不到我读没读，我也看不到别人的 */
-  shareReadReceipts?: boolean
   /** 资料卡：部门由管理员定，电话自己填；没填是 null（老服务器没有这几个字段） */
   department?: Department | null
   phone?: string | null

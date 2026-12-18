@@ -1,10 +1,6 @@
 import { departmentLabel } from './details'
 import { useTranslation } from 'react-i18next'
-import { useMobileShell } from '../app/mobile/useMobileShell'
-import { useMe, useUpdateMe } from '../api/account'
-import { ErrorNotice } from '../ui/ErrorNotice'
-import { EyeIcon } from '../ui/icons'
-import { Switch } from '../ui/Switch'
+import { useMe } from '../api/account'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { AvatarEditor } from './AvatarEditor'
@@ -13,13 +9,11 @@ import { WorkHoursSetting } from './WorkHoursSetting'
 
 /**
  * 「设置 → 个人资料」（/settings/profile）：头像、账号信息（只读，管理员填）、电话、工作时间，
- * 电脑上还有深浅色、语言、已读回执（手机上这几样在「更多」里；退出登录在左边栏头像上面）。排成一组组卡片，和「通知」「关于」一样
+ * 退出登录在左边栏头像上面。排成一组组卡片，和「通知」「关于」一样。已读回执人人都有，没有开关（2026-12-18 去掉了）
  */
 export function ProfileSettings() {
   const { t, i18n } = useTranslation()
   const me = useMe().data
-  const privacy = useUpdateMe()
-  const mobile = useMobileShell()
   // 退出登录后账号数据马上清掉，页面还没跳走的这一下什么也不画
   if (!me) return null
 
@@ -55,23 +49,6 @@ export function ProfileSettings() {
         <WorkHoursSetting />
       </div>
 
-      {!mobile && (
-        <>
-          <p className="settings-group-title">{t('profile.preferences')}</p>
-          <div className="settings-card">
-            <Switch
-              icon={<EyeIcon />}
-              checked={me.shareReadReceipts !== false}
-              disabled={privacy.isPending}
-              onChange={(shareReadReceipts) => privacy.mutate({ shareReadReceipts })}
-              label={t('profile.readReceipts')}
-              hint={t('profile.readReceiptsHint')}
-            />
-          </div>
-          <p className="settings-foot">{t('profile.syncHint')}</p>
-          <ErrorNotice error={privacy.error} />
-        </>
-      )}
       <AppLockSetting />
       <DebugCallButton />
     </div>

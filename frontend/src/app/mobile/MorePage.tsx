@@ -2,7 +2,7 @@ import { departmentLabel } from '../../profile/details'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { useLogout, useMe, useUpdateMe } from '../../api/account'
+import { useLogout, useMe } from '../../api/account'
 import { appVersion } from '../../lib/version'
 import { useAndroidDownload } from '../../native/androidDownload'
 import { AppUpdateRow } from '../../native/AppUpdateRow'
@@ -12,7 +12,6 @@ import { Avatar } from '../../ui/Avatar'
 import {
   BellIcon,
   ChevronRightIcon,
-  EyeIcon,
   FolderIcon,
   TextIcon,
   InfoIcon,
@@ -29,7 +28,6 @@ export function MorePage() {
   const { t, i18n } = useTranslation()
   const mobile = useMobileShell()
   const me = useMe().data
-  const update = useUpdateMe()
   const logout = useLogout()
   const navigate = useNavigate()
   const download = useAndroidDownload()
@@ -74,20 +72,6 @@ export function MorePage() {
             {t('appearance.title')}
             <ChevronRightIcon className="more-chevron" />
           </Link>
-        </li>
-        <li>
-          <label className="me-row more-switch">
-            <EyeIcon />
-            <span className="more-switch-label">{t('profile.readReceipts')}</span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="switch"
-              checked={me?.shareReadReceipts !== false}
-              disabled={!me || update.isPending}
-              onChange={(e) => update.mutate({ shareReadReceipts: e.target.checked })}
-            />
-          </label>
         </li>
       </Group>
 

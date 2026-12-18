@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 已读回执：私聊「已发送」→「已读」，对方关掉回执后一直是「已发送」，小群「已读 1/2」点开看名单。
+// 已读回执：私聊「已发送」→「已读」（打开会话就算读了），消息菜单里的「已读 n/m」，小群「已读 1/2」点开看名单。没有开关。
 
 test.use({ viewport: { width: 1280, height: 800 } })
 
@@ -20,7 +20,7 @@ const shot = async (page: Page, name: string) => {
   }
 }
 
-test('read receipts: dm sent/read, privacy switch, group list', async ({ browser, request }) => {
+test('read receipts: dm sent/read, read n/m in the menu, group list', async ({ browser, request }) => {
   const stamp = Date.now()
   const nameA = `甲 ${stamp}`
   const nameB = `乙 ${stamp}`
@@ -46,39 +46,27 @@ test('read receipts: dm sent/read, privacy switch, group list', async ({ browser
   await expect(firstRow.getByText('已发送', { exact: true })).toBeHidden()
   await shot(a, '1-dm-read')
 
-  // 2. 乙在个人资料里关掉回执，甲再发一条，乙打开看了，甲这条一直是「已发送」
-  await b.goto('/profile')
-  const sw = b.getByRole('switch', { name: '发送已读回执' })
-  await expect(sw).toBeChecked()
-  await sw.click()
-  await expect(sw).not.toBeChecked()
-  await b.reload()
-  await expect(b.getByRole('switch', { name: '发送已读回执' })).not.toBeChecked()
-  await b.goto('/chat')
-  await b.locator('.convo-item', { hasText: nameA }).click()
-
+  // 2. 乙开着这个私聊、往上翻着看旧消息，甲再发一条：打开着会话就算读了（不用滚到底）
+  await b.locator('.msg-scroll').evaluate((el) => (el.scrollTop = 0))
   const second = `第二条 ${stamp}`
   await send(a, `发消息给 ${nameB}`, second)
   const secondRow = a.locator('.msg', { hasText: second })
-  await expect(b.locator('.msg', { hasText: second })).toBeVisible({ timeout: 15_000 })
-  await expect(secondRow.getByText('已发送', { exact: true })).toBeVisible()
-  await a.waitForTimeout(3000)
-  await expect(secondRow.getByText('已发送', { exact: true })).toBeVisible()
-  await expect(secondRow.getByText('已读', { exact: true })).toBeHidden()
+  await expect(secondRow.getByText('已读', { exact: true })).toBeVisible({ timeout: 15_000 })
 
-  // 3. 小群：甲、乙、丙。乙打开 → 甲看到「已读 1/2」，点开：乙在已读、丙在未读
+  // 3. 像 Teams：旧的那条在「更多」菜单里也有「已读 1/1」，点开是名单
+  await firstRow.hover()
+  await firstRow.getByRole('button', { name: '更多' }).click()
+  await a.getByRole('menuitem', { name: '已读 1/1' }).click()
+  const dmDialog = a.getByRole('dialog', { name: '全部已读' })
+  await expect(dmDialog.getByRole('list', { name: '已读' }).getByText(nameB)).toBeVisible()
+  await dmDialog.getByRole('button', { name: '关闭' }).click()
+  await expect(dmDialog).toBeHidden()
+
+  // 4. 小群：甲、乙、丙。乙打开 → 甲看到「已读 1/2」，点开：乙在已读、丙在未读
   const c = (await newDevice(browser)).page
   await signInThroughUi(c, userC.email, userC.password)
   // 丙停在个人资料页：/chat 会自动打开最近的聊天，那样新群一出现就被丙读了
   await c.goto('/profile')
-  // 乙的回执开关保持关着会让群里也读不出来，先打开
-  await b.goto('/profile')
-  await b.getByRole('switch', { name: '发送已读回执' }).click()
-  await expect(b.getByRole('switch', { name: '发送已读回执' })).toBeChecked()
-  await b.goto('/chat')
-  // 乙停在和甲的私聊上，不靠 /chat 自动打开最近的聊天
-  await b.locator('.convo-item', { hasText: nameA }).click()
-  await expect(b.locator('.msg', { hasText: second })).toBeVisible()
 
   await startChatThroughUi(a, [userB.email, userC.email])
   const groupText = `群消息 ${stamp}`
@@ -93,8 +81,9 @@ test('read receipts: dm sent/read, privacy switch, group list', async ({ browser
   const count = groupRow.getByRole('button', { name: '已读 1/2' })
   await expect(count).toBeVisible({ timeout: 15_000 })
   await count.click()
-  const dialog = a.getByRole('dialog', { name: '谁读了' })
+  const dialog = a.getByRole('dialog', { name: '已读 1/2' })
   await expect(dialog.getByRole('list', { name: '已读' }).getByText(nameB)).toBeVisible()
+  await dialog.getByRole('radio', { name: /未读/ }).click()
   await expect(dialog.getByRole('list', { name: '未读' }).getByText(nameC)).toBeVisible()
   await shot(a, '2-group-readby')
   await dialog.getByRole('button', { name: '关闭' }).click()

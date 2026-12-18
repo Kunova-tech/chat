@@ -315,10 +315,12 @@ describe('profile has no notification settings', () => {
     expect(screen.queryByRole('heading', { name: '免打扰' })).not.toBeInTheDocument()
   })
 
-  it('desktopProfileHasPreferencesButNoNotifications', async () => {
+  it('desktopProfileHasNoNotificationsAndNoReadReceiptSwitch', async () => {
     stubViewport(false)
     renderAt('/profile', backend())
-    expect(await screen.findByRole('switch', { name: /已读回执/ })).toBeInTheDocument()
+    expect(await screen.findByText('ana@kunzz.example')).toBeInTheDocument()
+    // 已读回执人人都有，没有开关（2026-12-18 去掉了）
+    expect(screen.queryByRole('switch', { name: /已读回执/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '通知' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '免打扰' })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
@@ -614,7 +616,7 @@ describe('more tab', () => {
     // 深浅色、语言在「外观」里设，「更多」里不再重复一行
     expect(screen.queryByRole('button', { name: /深浅色/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /语言/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: '发送已读回执' })).toBeChecked()
+    expect(screen.queryByRole('switch', { name: /已读回执/ })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '管理' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
     expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument()
@@ -645,19 +647,6 @@ describe('more tab', () => {
     stubViewport(true)
     renderAt('/more', backend({ me: me({ role: 'employee', platformAdmin: true }) }))
     expect(await screen.findByRole('link', { name: '管理后台' })).toHaveAttribute('href', '/admin')
-  })
-
-  it('moreTabReadReceiptsSwitchSaves', async () => {
-    stubViewport(true)
-    const { fetchMock } = renderAt('/more', backend())
-    fireEvent.click(await screen.findByRole('switch', { name: '发送已读回执' }))
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          ([url, init]) => url === '/api/me' && init?.method === 'PATCH' && init.body === '{"shareReadReceipts":false}',
-        ),
-      ).toBe(true),
-    )
   })
 
   it('moreTabSignOutGoesToLogin', async () => {

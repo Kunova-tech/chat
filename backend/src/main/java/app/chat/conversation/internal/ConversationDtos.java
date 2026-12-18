@@ -521,12 +521,11 @@ final class ConversationDtos {
 
     /**
      * 其他人读到哪：所有在职的现任成员（「已读 n/m」的 m 算上每个人）。
-     * hidden 是这个人关了已读回执：看不到他读到哪，lastReadSeq 一律 0。
      */
     record ReadsResponse(List<ReadEntry> reads) {
     }
 
-    record ReadEntry(UUID userId, long lastReadSeq, boolean hidden) {
+    record ReadEntry(UUID userId, long lastReadSeq) {
     }
 
     record MembersChanged(List<UUID> memberIds) {

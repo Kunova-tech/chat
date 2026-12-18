@@ -114,7 +114,7 @@ cd mobile; npm run android:test                                  # 安卓外壳�
   设密码链接（72 小时、只能用一次，打开不算用掉，提交才算）只给没有密码的老账号和第一个管理员。开发邮件进 Mailpit，
   e2e 从那里读临时密码（`tempPasswordFromMail`）。后端第一次启动自动建 kunzz 里的管理员 `admin@chat.test`，它也是超级管理员，
   密码在 `backend/data/dev-admin.properties`（删了重启会重新生成，不要写进任何地方）；e2e 和种子脚本靠它登录。
-  `username`、`users.job_title`（职位已去掉）还在库里但不用了，不要再用它们。
+  `username`、`users.job_title`（职位已去掉）、`users.share_read_receipts`（已读回执开关 2026-12-18 去掉了，人人都有回执）还在库里但不用了，不要再用它们。
   e2e 的新人都在 kunzz 里，每次跑会留下几个 e2e 的账号；`platformCreatesCompany` 开的 e2e 公司也留着（要清可以在管理后台「所有公司」里停用后永久删除）。开发库里旧的 `dev` 等公司 V46 停用了，是测试数据，不用管。
   正式环境要设 `PLATFORM_ADMIN_EMAIL`、`PLATFORM_ADMIN_NAME`（只在 kunzz 没有管理员、或者哪里都没有超级管理员时用，也是被锁在外面时的恢复办法）和 `prod` 配置，发信 SMTP 见 `docs/runbook.md`。
 - 冲刺 5 之后桌面版的 `npm run dist` 第一次会从 GitHub 下载 NSIS 等打包工具（已经下载过，在 electron-builder 的缓存里）。
