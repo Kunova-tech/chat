@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import type { TFunction } from 'i18next'
 import { useMe } from '../api/account'
 import { api } from '../api/client'
-import { useConversationList } from '../api/conversations'
+import { useChatMemberIds } from '../api/conversations'
 import { usePeople } from '../api/users'
 import type { Conversation, Department, Member } from '../api/types'
 
@@ -30,8 +30,9 @@ export function usePeopleMap(teamId: string | null): MemberMap {
     queryFn: () => api<Member[]>(`/api/teams/${teamId}/members`),
     enabled: teamId !== null,
   })
-  const chats = useConversationList(null)
-  const ids = teamId === null && me ? [me.id, ...(chats.data ?? []).flatMap((c) => c.memberIds)] : []
+  // 只订阅「聊天里有哪些人」：聊天列表的新消息、未读、排序变了，用它的每一行不跟着重画
+  const chatMembers = useChatMemberIds()
+  const ids = teamId === null && me ? [me.id, ...chatMembers] : []
   const people = usePeople(ids)
 
   return useMemo(() => {
