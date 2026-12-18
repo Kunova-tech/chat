@@ -7,7 +7,7 @@ import { useMe } from '../api/account'
 import { markConversationActivityRead, useActivityUnread } from '../api/activity'
 import { ApiError } from '../api/client'
 import { markRead, patchConversation, useReads } from '../api/conversations'
-import { native } from '../native/bridge'
+import { closeNotices } from '../notifications/closeNotices'
 import type { Attachment, Conversation, Message } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { formatDate } from '../lib/format'
@@ -232,11 +232,17 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     const timer = setTimeout(() => {
       patchConversation(client, c.id, (conv) => readUpTo(conv, lastSeq, me.id))
       markRead(c.id, lastSeq).catch(() => undefined)
-      // 安卓 App：通知栏里这个会话的通知也清掉
-      native?.clearNotifications?.({ conversationId: c.id }).catch(() => undefined)
+      // 通知栏里这个会话的通知也收掉（安卓 App、Windows 版、网页推送）
+      closeNotices(c.id)
     }, 300)
     return () => clearTimeout(timer)
   }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, atBottom, me.id])
+
+  // 打开了这个会话、正看着：它在通知栏里的通知就没用了，收掉。不等读到底，也不管是不是早就读过了
+  // （从中间的「新消息」处往下看、或者在别的设备上读过时，上面的已读不会发，通知会一直挂着）
+  useEffect(() => {
+    if (active) closeNotices(c.id)
+  }, [c.id, active])
 
   // 在看这个会话、动态里有未读：别人给我点的表情（回应）也算读了。表情不会让会话多出新消息，上面的已读管不到它。
   // 未读数变了（又来了一条）再发一次；看别的会话的未读不会被动到，服务器只清这个会话的

@@ -59,9 +59,10 @@ self.addEventListener('notificationclick', (event) => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin)
       if (open) {
-        // 已经开着就切过去，让页面自己跳到会话（不整页刷新）
-        await open.focus()
+        // 已经开着就切过去，让页面自己跳到会话（不整页刷新）。先叫页面跳、再切过去：
+        // 有的浏览器（iPhone）不让 focus()，报错的话以前连跳转也没发，页面停在原处像是一直没加载出来
         open.postMessage({ type: 'chat:navigate', url: path })
+        await open.focus().catch(() => undefined)
         return
       }
       await self.clients.openWindow(new URL(path, self.location.origin).href)

@@ -38,6 +38,7 @@ import { useCallStore } from '../calls/callStore'
 import { desktop } from '../desktop/bridge'
 import { catchUpNotices, noteNotice } from '../desktop/missedNotices'
 import { iconFor } from '../desktop/notifyIcon'
+import { closeNotices } from '../notifications/closeNotices'
 import { isNativeApp } from '../native/bridge'
 import { playMessageSound } from '../notifications/messageSound'
 import { applyAccountPreferences } from '../lib/accountPreferences'
@@ -379,9 +380,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         return
       }
       patchConversation(queryClient, event.conversationId, (x) => readUpTo(x, event.data.lastReadSeq, meId))
-      // 我看过了这个会话（这台或别的设备上）：Windows 版把它在通知中心里的通知收掉，像 Teams
+      // 我看过了这个会话（这台或别的设备上）：把它在通知栏里的通知收掉，像 Teams（Windows 版、安卓 App、网页推送）
       pendingNotices.delete(event.conversationId)
-      desktop?.clearNotices?.(event.conversationId)
+      closeNotices(event.conversationId)
       return
     }
     case 'read.receipt':
