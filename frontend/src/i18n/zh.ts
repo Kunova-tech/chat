@@ -821,6 +821,7 @@ export const zh = {
     typingTwo: '{{a}}、{{b}} 正在输入…',
     typingMany: '几个人正在输入…',
     jumpToNew: '有新消息',
+    jumpToLatest: '回到最新消息',
     today: '今天',
     yesterday: '昨天',
     reconnecting: '连接断开了，正在重新连接。恢复后会自动补上这段时间的消息。',

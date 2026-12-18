@@ -13,6 +13,16 @@ export function formatDateTime(iso: string, lang: string) {
   }).format(new Date(iso))
 }
 
+// 列表里每一行都要格式化一次时间：新建 Intl.DateTimeFormat 很慢（拖动排序时一帧要几十个），建一次重复用
+const clocks = new Map<string, Intl.DateTimeFormat>()
+const listClock = (locale: string) => {
+  let f = clocks.get(locale)
+  if (!f) clocks.set(locale, (f = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })))
+  return f
+}
+let monthDay: Intl.DateTimeFormat | undefined
+const listMonthDay = () => (monthDay ??= new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }))
+
 /**
  * 聊天列表右边的时间：今天显示时刻（HH:mm），昨天显示「昨天」，今年显示月日，更早显示年月日。
  * yesterday 是已经翻译好的「昨天」；now 只给测试用
@@ -24,12 +34,12 @@ export function formatListTime(iso: string, lang: string, yesterday: string, now
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const diffDays = Math.round((day(now) - day(d)) / 86_400_000)
   if (diffDays === 0) {
-    return new Intl.DateTimeFormat(en ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+    return listClock(en ? 'en' : 'zh-CN').format(d)
   }
   if (diffDays === 1) return yesterday
   if (d.getFullYear() === now.getFullYear()) {
     return en
-      ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(d)
+      ? listMonthDay().format(d)
       : `${d.getMonth() + 1}月${d.getDate()}日`
   }
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`

@@ -25,7 +25,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch, useNavigate } from 'react-router'
 import { useTopicBackState } from './topicBack'
@@ -1095,8 +1095,11 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
 const rowClass = (c: Conversation) =>
   `convo-item${c.type !== 'channel' ? ' is-chat' : ''}${c.unreadCount > 0 ? ' is-unread' : ''}${c.mentionCount > 0 ? ' needs-you' : ''}${c.notifyLevel === 'none' ? ' is-muted' : ''}`
 
-/** 一项里面的东西：图标或头像（私聊带在线状态点）、名字、通话中、免打扰、@、未读数 */
-function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
+/**
+ * 一项里面的东西：图标或头像（私聊带在线状态点）、名字、通话中、免打扰、@、未读数。
+ * 用 memo 包着：拖动排序时 dnd-kit 每换一次落点，列表里每一行都要重新渲染一遍，行里的内容没变就跳过（手机上拖着不卡）
+ */
+const ConvoRowContent = memo(function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
   conversation: Conversation
   pinMark?: boolean
   /** 频道下面有几个话题（名字后面小字「· 3 个话题」） */
@@ -1191,4 +1194,4 @@ function ConvoRowContent({ conversation: c, pinMark = false, topicCount = 0 }: {
       )}
     </>
   )
-}
+})
