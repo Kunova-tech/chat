@@ -1449,8 +1449,11 @@
   justify-content: center;
 }
 
+/* 状态小胶囊和部门筛选：放不下时换到第二行。flex: none 不让它被下面的名单压扁，
+   不然第二行（选了长部门名时）会盖住名单第一个人 */
 .employee-chips {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
@@ -1493,7 +1496,15 @@
 }
 
 .employee-chips .employee-dept-filter {
+  max-width: 100%;
   margin-left: auto;
+}
+
+/* 部门名太长时省略号，不把筛选框撑出左栏 */
+.employee-chips .employee-dept-filter .select-menu-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .employee-list-pane > [role='status']:empty {
