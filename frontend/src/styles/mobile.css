@@ -4368,3 +4368,73 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .channel-files .drive-toolbar:has(> .is-section:only-child) {
   display: none;
 }
+
+/*
+ * 下拉刷新（聊天、团队、动态）：顶上落下来的圆圈。--pull 是拉下来多少像素（PullToRefresh 跟着手指改），
+ * 里面的弧线跟着变长（拉到 70px 是满的 80%），拉够了变成紫色，刷新时转圈。只是盖在列表上面，列表本身不动
+ */
+.m-ptr {
+  --pull: 0;
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-top: -46px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.35);
+  color: var(--slate);
+  opacity: clamp(0, calc(var(--pull) / 30), 1);
+  pointer-events: none;
+  transform: translate3d(-50%, calc(var(--pull) * 1px), 0);
+}
+
+.m-ptr.is-settling {
+  transition:
+    transform 200ms ease,
+    opacity 200ms ease;
+}
+
+.m-ptr svg {
+  transform: rotate(calc(var(--pull) * 2.4deg - 90deg));
+}
+
+.m-ptr-arc {
+  stroke-dasharray: min(80, calc(var(--pull) * 80 / 70)) 100;
+}
+
+.m-ptr.is-ready,
+.m-ptr.is-refreshing {
+  color: var(--violet);
+}
+
+.m-ptr.is-refreshing svg {
+  animation: m-ptr-spin 0.8s linear infinite;
+}
+
+.m-ptr.is-refreshing .m-ptr-arc {
+  stroke-dasharray: 70 100;
+}
+
+@keyframes m-ptr-spin {
+  from {
+    transform: rotate(-90deg);
+  }
+
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-ptr.is-refreshing svg {
+    animation-duration: 2.4s;
+  }
+}

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
 import type { Conversation, LinkPreview, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy, TopicPolicy } from './types'
@@ -57,13 +58,25 @@ export const conversationPath = (c: Pick<Conversation, 'id' | 'teamId'>) =>
 /** 某个地方（团队或聊天）的会话列表。teamId 是 null 时是聊天 */
 export function useConversationList(teamId: string | null) {
   const client = useQueryClient()
-  return useQuery({
-    queryKey: listKeyOf(teamId),
-    queryFn: async () => {
-      const fetched = await api<Conversation[]>(teamId ? `/api/teams/${teamId}/conversations` : '/api/chats')
-      return keepNewerMessages(fetched, client.getQueryData<Conversation[]>(listKeyOf(teamId)))
-    },
-  })
+  return useQuery({ queryKey: listKeyOf(teamId), queryFn: () => fetchList(client, teamId) })
+}
+
+const fetchList = async (client: QueryClient, teamId: string | null) => {
+  const fetched = await api<Conversation[]>(teamId ? `/api/teams/${teamId}/conversations` : '/api/chats')
+  return keepNewerMessages(fetched, client.getQueryData<Conversation[]>(listKeyOf(teamId)))
+}
+
+/** 我所有聊天里有哪些人（去重、排好、逗号连起来） */
+const memberKey = (list: Conversation[]) => [...new Set(list.flatMap((c) => c.memberIds))].sort().join(',')
+
+/**
+ * 我所有聊天里出现过的人的 id。只关心「有哪些人」时用它：聊天列表别的变化（新消息、未读数、拖着排序）不会让用它的组件重画
+ * （聊天列表每一行都要查人名，以前每一行都跟着整个列表重画）
+ */
+export function useChatMemberIds(): string[] {
+  const client = useQueryClient()
+  const key = useQuery({ queryKey: listKeyOf(null), queryFn: () => fetchList(client, null), select: memberKey }).data
+  return useMemo(() => (key ? key.split(',') : []), [key])
 }
 
 /**

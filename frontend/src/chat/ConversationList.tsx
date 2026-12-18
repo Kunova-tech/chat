@@ -12,6 +12,8 @@ import {
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
+  type DraggableAttributes,
+  type DraggableSyntheticListeners,
   type Over,
   type UniqueIdentifier,
 } from '@dnd-kit/core'
@@ -66,7 +68,7 @@ import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { ConvoPreview } from './ConvoPreview'
 import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
-import { byPinPosition, useListOrder, useMovePinned, useUnpin } from './pinnedOrder'
+import { byPinPosition, rightAway, useListOrder, useMovePinned, useUnpin } from './pinnedOrder'
 
 /** 页面别处（比如「聊天」首页的空白提示）要打开「新聊天」时发这个事件，侧栏的聊天列表接住 */
 export const NEW_CHAT_EVENT = 'chat:new-chat'
@@ -225,7 +227,8 @@ function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conve
     // 先在这台设备上排好，存不了再退回去
     const key = listKeyOf(channel.teamId)
     const before = client.getQueryData<Conversation[]>(key)
-    applyTopicOrder(client, channel.id, order)
+    // 和松手在同一帧画出新顺序，不先弹回原位
+    rightAway(() => applyTopicOrder(client, channel.id, order))
     saveTopicOrder(channel.id, order).catch(() => {
       client.setQueryData(key, before)
       void client.invalidateQueries({ queryKey: key })
@@ -569,6 +572,8 @@ interface DndState {
   move: (id: string, afterId: string | null) => void
   unpin: (id: string) => void
   shift: ShiftStore
+  /** 给每一行用的：置顶、取消置顶（不随渲染变），和「在拖吗」 */
+  row: DndRow
   /**
    * 拖着一项去另一组时，那一组落点往下的项让开多少：list 是哪一组，by 多高，at 它会落在第几个位置。
    * 从下面拖进置顶（置顶里已经有项）时是 pinned：只靠位移让开（会盖住一点「最近」的标题），不加空位，免得「最近」被推下去、
@@ -584,6 +589,33 @@ type ShiftStore = ReturnType<typeof shiftStore>
  * 拖着的那一项离起点多远。dnd-kit 只在目标和它在同一个排序列表里时才给它位移（从「最近」拖进置顶、置顶拖进「最近」就不动了），
  * 所以拖着的项一律自己记、自己跟着手走。用订阅而不是 state：手每动一下只有拖着的那一项重画，整个列表不跟着重画。
  */
+/** 每一行的菜单要用的东西，整个拖动区里不变：行里面那层（RowBody）靠它不随拖动重画 */
+interface DndRow {
+  move: (id: string, afterId: string | null) => void
+  unpin: (id: string) => void
+  dragging: FlagStore
+}
+
+type FlagStore = ReturnType<typeof flagStore>
+
+/** 正在拖吗：只有菜单开着的那一行去听（开始拖就收起菜单） */
+function flagStore() {
+  let value = false
+  const listeners = new Set<() => void>()
+  return {
+    get: () => value,
+    set: (next: boolean) => {
+      if (next === value) return
+      value = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => void listeners.delete(l)
+    },
+  }
+}
+
 function shiftStore() {
   let value: Shift | null = null
   const listeners = new Set<() => void>()
@@ -670,6 +702,7 @@ function PinnedDnd({
   }, [activeId])
   const reset = () => {
     setActiveId(null)
+    row.dragging.set(false)
     shift.set(null)
     setRoom(null)
     lifted.current = null
@@ -684,6 +717,16 @@ function PinnedDnd({
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const move = useMovePinned(teamId, onError)
   const unpin = useUnpin(teamId, onError)
+  // 给每一行的置顶、取消置顶包一层不变的函数（里面调最新的），行里面那层才能不随拖动重画
+  const latest = useRef({ move, unpin })
+  useLayoutEffect(() => {
+    latest.current = { move, unpin }
+  })
+  const [row] = useState<DndRow>(() => ({
+    move: (id, afterId) => latest.current.move(id, afterId),
+    unpin: (id) => latest.current.unpin(id),
+    dragging: flagStore(),
+  }))
   const recentOrder = useListOrder(teamId, onError)
 
   const sensors = useSensors(
@@ -761,6 +804,7 @@ function PinnedDnd({
     if (node && !fromPinned && pinned.length > 0) setRoom({ list: 'pinned', by, at: null })
     else if (node && fromPinned && restOrder && manual && rest.length > 0) setRoom({ list: 'rest', by, at: null })
     setActiveId(active.id)
+    row.dragging.set(true)
     // 手指长按拿起时震一下，知道已经拿起来了（鼠标、键盘不震；没有震动的设备就算了）
     if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) navigator.vibrate?.(15)
   }
@@ -825,7 +869,7 @@ function PinnedDnd({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, restOrder, activeId, menuRequest, move, unpin, shift, room }}>
+      <DndStateContext.Provider value={{ pinned, restOrder, activeId, menuRequest, move, unpin, shift, row, room }}>
         <SortableContext items={pinnedIds} strategy={tiles ? rectSortingStrategy : verticalListSortingStrategy}>
           {children}
         </SortableContext>
@@ -901,24 +945,15 @@ function RestList({ list }: { list: Conversation[] }) {
   )
 }
 
-/** pinMark：在名字后面画个图钉（手机「团队」页里置顶的频道和其他频道排在一起，靠它区分） */
+/**
+ * pinMark：在名字后面画个图钉（手机「团队」页里置顶的频道和其他频道排在一起，靠它区分）。
+ * 分两层：外面这层只管拖动（位置、放大、样式），dnd-kit 每换一次落点、拿起、放下都会重画它；
+ * 里面的链接、内容、菜单、弹窗在 RowBody 里，用 memo 包着，拖动时不跟着重画（安卓上拖着卡、松手跳闪的一部分原因）
+ */
 export function ConversationItem({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
-  const { t } = useTranslation()
-  const me = useMe().data
   const dnd = useContext(DndStateContext)
-  const link = useRef<HTMLAnchorElement>(null)
-  // 置顶的话题也在列表里：记下从哪一页点开的，返回回这里
-  const backState = useTopicBackState()
-  const more = useRef<HTMLButtonElement>(null)
   const mobile = useMobileShell()
-  const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
   const topicState = useContext(TopicsContext)
-  const [newTopic, setNewTopic] = useState(false)
-  const [newWorkgroup, setNewWorkgroup] = useState(false)
-  const [adding, setAdding] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const navigate = useNavigate()
-  const openId = useMatch('/chat/c/:id/*')?.params.id
   // 别的项让开时 150ms 平滑滑过去。刚放下的那一项不做位置动画：它是自己跟着手走的，dnd-kit 记的起点不对，
   // 会先跳到别处再滑回来；放下时它已经在落点附近，直接落位就好
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -927,13 +962,97 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     animateLayoutChanges: (args) => !args.wasDragging && defaultAnimateLayoutChanges(args),
   })
   const loose = useLooseShift(dnd?.shift, c.id)
-  const dragging = dnd?.activeId != null
-  // 开始拖就收起菜单；长按没动就松开时，请求来了再打开（在渲染里对比上一次的请求，免得用 effect）
-  const request = dnd?.menuRequest ?? null
+
+  const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
+  const restOrder = dnd?.restOrder ?? null
+  const restIndex = restOrder ? restOrder.indexOf(c.id) : -1
+  // 拖着的那一项自己跟着手走；同一组里别的项用 dnd-kit 算好的位移；拖去另一组时，那一组落点往下的项让进底下空出的那一格
+  const room = dnd?.room
+  const roomIndex = room?.list === 'pinned' ? index : restIndex
+  const makeRoom = room != null && room.at != null && roomIndex >= 0 && roomIndex >= room.at
+  const floatAt = loose
+    ? `translate3d(${loose.x}px, ${loose.y}px, 0)`
+    : makeRoom
+      ? `translate3d(0, ${room.by}px, 0)`
+      : CSS.Transform.toString(transform)
+  // 能拖着排序的项（置顶的、「聊天」页「最近」里的）鼠标移上去左边出现 ⋮⋮ 把手
+  const sortable = dnd != null && (index >= 0 || restIndex >= 0)
+  const hasTopics = !!topicState && c.type === 'channel' && !c.parentId && topicsOf(topicState.all, c.id).length > 0
+  // 只把给这一项的菜单请求传进去：给别的项的请求来了，这一项不用重画
+  const request = dnd?.menuRequest?.id === c.id ? dnd.menuRequest : null
+
+  return (
+    <li
+      ref={setNodeRef}
+      // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
+      style={{
+        transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined,
+        transition: room && roomIndex >= 0 ? 'transform 150ms ease' : transition,
+      }}
+      className={
+        `${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}${dnd && !mobile ? ' has-more' : ''}${hasTopics ? ' has-topics' : ''}` ||
+        undefined
+      }
+    >
+      <RowBody
+        conversation={c}
+        pinMark={pinMark}
+        sortable={sortable}
+        dnd={dnd ? dnd.row : null}
+        dragAttributes={dnd ? attributes : null}
+        dragListeners={dnd ? listeners : undefined}
+        setActivatorNodeRef={setActivatorNodeRef}
+        menuRequest={request}
+      />
+    </li>
+  )
+}
+
+/** 一行里面的东西（链接、内容、⋯、菜单、弹窗）。拖动时外层每帧重画，这里只在自己的东西变了才重画 */
+const RowBody = memo(function RowBody({
+  conversation: c,
+  pinMark,
+  sortable,
+  dnd,
+  dragAttributes,
+  dragListeners,
+  setActivatorNodeRef,
+  menuRequest: request,
+}: {
+  conversation: Conversation
+  pinMark: boolean
+  sortable: boolean
+  /** 在能拖的列表里：置顶、取消置顶，和「开始拖了」（菜单开着时收起来）；别处（转发、搜索之类）是 null */
+  dnd: DndRow | null
+  dragAttributes: DraggableAttributes | null
+  dragListeners: DraggableSyntheticListeners
+  setActivatorNodeRef: (el: HTMLElement | null) => void
+  /** 触屏长按没动就松开：请这一项把菜单打开（每次是新对象） */
+  menuRequest: { id: string; x: number; y: number } | null
+}) {
+  const { t } = useTranslation()
+  const me = useMe().data
+  const link = useRef<HTMLAnchorElement>(null)
+  // 置顶的话题也在列表里：记下从哪一页点开的，返回回这里
+  const backState = useTopicBackState()
+  const more = useRef<HTMLButtonElement>(null)
+  const mobile = useMobileShell()
+  const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
+  const topicState = useContext(TopicsContext)
+  // 弹窗第一次打开时才放进页面（null：还没开过）；开过以后留着，关的时候焦点能回到打开它的按钮
+  const [newTopic, setNewTopic] = useState<boolean | null>(null)
+  const [newWorkgroup, setNewWorkgroup] = useState<boolean | null>(null)
+  const [adding, setAdding] = useState<boolean | null>(null)
+  const [removing, setRemoving] = useState<boolean | null>(null)
+  const navigate = useNavigate()
+  const openId = useMatch('/chat/c/:id/*')?.params.id
+  // 开始拖就收起菜单：只有菜单开着的那一行去看「在拖吗」，别的行不因为拿起、放下重画
+  const dragging = useSyncExternalStore(dnd?.dragging.subscribe ?? noSubscribe, () => menu != null && !!dnd?.dragging.get())
+  // 长按没动就松开时，请求来了再打开（在渲染里对比上一次的请求，免得用 effect）
   const [seen, setSeen] = useState(request)
   if (request !== seen) {
     setSeen(request)
-    if (request?.id === c.id) setMenu({ x: request.x, y: request.y })
+    if (request) setMenu({ x: request.x, y: request.y })
   } else if (dragging && menu) setMenu(null)
   if (!me) return null
 
@@ -950,20 +1069,6 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
       }
     : c
 
-  const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
-  const restOrder = dnd?.restOrder ?? null
-  const restIndex = restOrder ? restOrder.indexOf(c.id) : -1
-  // 拖着的那一项自己跟着手走；同一组里别的项用 dnd-kit 算好的位移；拖去另一组时，那一组落点往下的项让进底下空出的那一格
-  const room = dnd?.room
-  const roomIndex = room?.list === 'pinned' ? index : restIndex
-  const makeRoom = room != null && room.at != null && roomIndex >= 0 && roomIndex >= room.at
-  const floatAt = loose
-    ? `translate3d(${loose.x}px, ${loose.y}px, 0)`
-    : makeRoom
-      ? `translate3d(0, ${room.by}px, 0)`
-      : CSS.Transform.toString(transform)
-  // 能拖着排序的项（置顶的、「聊天」页「最近」里的）鼠标移上去左边出现 ⋮⋮ 把手
-  const sortable = dnd != null && (index >= 0 || restIndex >= 0)
   const openMenu = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!dnd) return
     e.preventDefault()
@@ -983,19 +1088,18 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     setMenu(null)
     if (restoreFocus) (fromMore ? more : link).current?.focus()
   }
-  // 菜单里只有置顶 / 取消置顶；排顺序用拖的（键盘也能拖：空格拿起、方向键移动、空格放下）
-  const pinItems: ConvoMenuItem[] = !dnd
-    ? []
-    : c.pinned
-      ? [{ key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) }]
-      : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]
   // 团队里的频道，能管的人在菜单里直接「添加成员」（和管理频道页一样：默认频道加人就是加进团队）
   const canAdd =
     !!topicState && c.type === 'channel' && !c.parentId && (c.isPrivate || c.isDefault) && canManageChannel(c, topicState.team, me)
   // 「聊天」列表里的私聊和小群能「删除聊天」（只对自己：清空记录、从列表拿掉，有人再发消息时回来）
   const canRemove = !!dnd && !topicState && c.type !== 'channel'
-  const items: ConvoMenuItem[] = [
-    ...pinItems,
+  // 菜单里只有置顶 / 取消置顶；排顺序用拖的（键盘也能拖：空格拿起、方向键移动、空格放下）。菜单开着才算这些
+  const items = (): ConvoMenuItem[] => [
+    ...(!dnd
+      ? []
+      : c.pinned
+        ? [{ key: 'unpin', label: t('chat.unpin'), icon: <PinIcon />, onSelect: () => dnd.unpin(c.id) }]
+        : [{ key: 'pin', label: t('chat.menuPin'), icon: <PinIcon />, onSelect: () => dnd.move(c.id, null) }]),
     ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }] : []),
     // 频道主在选人的频道里开工作组：只有选进来的人看得到（ADR-0035）
     ...(canOpenGroup
@@ -1008,18 +1112,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   ]
 
   return (
-    <li
-      ref={setNodeRef}
-      // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
-      style={{
-        transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined,
-        transition: room && roomIndex >= 0 ? 'transform 150ms ease' : transition,
-      }}
-      className={
-        `${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}${dnd && !mobile ? ' has-more' : ''}${topics.length > 0 ? ' has-topics' : ''}` ||
-        undefined
-      }
-    >
+    <>
       {topics.length > 0 && topicState && (
         <button
           type="button"
@@ -1046,7 +1139,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         state={c.parentId ? backState : undefined}
         draggable={false}
         // 只有在能拖的列表里才加拖动的无障碍属性，不然别处（转发、搜索之类）的链接会被读成「可排序」
-        {...(dnd ? { ...attributes, role: undefined, ...listeners } : {})}
+        {...(dnd ? { ...dragAttributes, role: undefined, ...dragListeners } : {})}
         onContextMenu={openMenu}
         className={rowClass(c)}
       >
@@ -1070,15 +1163,19 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
         </button>
       )}
       {menu && (
-        <ConvoMenu x={menu.x} y={menu.y} alignRight={menu.fromMore} label={t('chat.menuLabel')} items={items} onClose={closeMenu} />
+        <ConvoMenu x={menu.x} y={menu.y} alignRight={menu.fromMore} label={t('chat.menuLabel')} items={items()} onClose={closeMenu} />
       )}
       {topics.length > 0 && !collapsed && (
         <TopicBranch channel={c} topics={topics} />
       )}
-      {canOpen && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
-      {canOpenGroup && <TopicDialog channel={c} workgroup open={newWorkgroup} onClose={() => setNewWorkgroup(false)} />}
-      {canAdd && c.teamId && <PeopleDialog teamId={c.teamId} conversation={c} open={adding} onClose={() => setAdding(false)} />}
-      {canRemove && (
+      {canOpen && newTopic !== null && <TopicDialog channel={c} open={newTopic} onClose={() => setNewTopic(false)} />}
+      {canOpenGroup && newWorkgroup !== null && (
+        <TopicDialog channel={c} workgroup open={newWorkgroup} onClose={() => setNewWorkgroup(false)} />
+      )}
+      {canAdd && c.teamId && adding !== null && (
+        <PeopleDialog teamId={c.teamId} conversation={c} open={adding} onClose={() => setAdding(false)} />
+      )}
+      {canRemove && removing !== null && (
         <ClearHistoryDialog
           conversationId={c.id}
           mode="remove"
@@ -1088,9 +1185,9 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
           onCleared={() => openId === c.id && navigate('/chat', { replace: true })}
         />
       )}
-    </li>
+    </>
   )
-}
+}, sameButOrder)
 
 const rowClass = (c: Conversation) =>
   `convo-item${c.type !== 'channel' ? ' is-chat' : ''}${c.unreadCount > 0 ? ' is-unread' : ''}${c.mentionCount > 0 ? ' needs-you' : ''}${c.notifyLevel === 'none' ? ' is-muted' : ''}`
@@ -1194,4 +1291,19 @@ const ConvoRowContent = memo(function ConvoRowContent({ conversation: c, pinMark
       )}
     </>
   )
-})
+}, sameButOrder)
+
+/**
+ * 两份 props 除了 conversation 都一样，conversation 只差排序位置：拖完存新顺序时每一项的 recentPosition 都会变（每一项都是新对象），
+ * 行里显示的东西、菜单都不看位置，不用重画
+ */
+function sameButOrder<P extends { conversation: Conversation }>(a: P, b: P) {
+  for (const k of Object.keys(a) as (keyof P)[]) if (k !== 'conversation' && a[k] !== b[k]) return false
+  if (Object.keys(a).length !== Object.keys(b).length) return false
+  if (a.conversation === b.conversation) return true
+  const x = a.conversation as unknown as Record<string, unknown>
+  const y = b.conversation as unknown as Record<string, unknown>
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)])
+  for (const k of keys) if (k !== 'pinPosition' && k !== 'recentPosition' && x[k] !== y[k]) return false
+  return true
+}

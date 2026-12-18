@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { notifyManager, useQueryClient } from '@tanstack/react-query'
 import { applyListOrder, clearListOrder, listKeyOf, pinConversation, saveListOrder, upsertConversation } from '../api/conversations'
 import type { Conversation } from '../api/types'
 
@@ -8,6 +8,19 @@ export function byPinPosition(a: Conversation, b: Conversation): number {
   if (a.pinPosition === null) return 1
   if (b.pinPosition === null) return -1
   return a.pinPosition - b.pinPosition
+}
+
+/**
+ * 马上把缓存的改动通知给界面。react-query 平时等 setTimeout(0) 才通知，松手时就会先画一帧「拖动状态清掉了、新顺序还没来」：
+ * 每一项先弹回原位、下一拍才跳到新位置，安卓上看得出一闪（用户反馈「跳闪」）。在这里同步通知，和清掉拖动状态在同一次渲染里画出来
+ */
+export function rightAway(change: () => void) {
+  notifyManager.setScheduler((run) => run())
+  try {
+    change()
+  } finally {
+    notifyManager.setScheduler((run) => setTimeout(run, 0))
+  }
 }
 
 /** 先在本地算一个临时位置：放到 afterId 后面（null 是最上面），夹在前后两个之间。服务器的答案回来再覆盖 */
@@ -32,7 +45,7 @@ function useOptimisticPin(teamId: string | null, onError?: () => void) {
   ) => {
     const before = client.getQueryData<Conversation[]>(key)
     const target = before && optimistic(before)
-    if (before && target) client.setQueryData<Conversation[]>(key, before.map((c) => (c.id === conversationId ? target : c)))
+    if (before && target) rightAway(() => client.setQueryData<Conversation[]>(key, before.map((c) => (c.id === conversationId ? target : c))))
     pinConversation(conversationId, pinned, afterId)
       .then((saved) => upsertConversation(client, saved))
       .catch(() => {
@@ -84,7 +97,7 @@ export function useListOrder(teamId: string | null, onError?: () => void) {
   const key = listKeyOf(teamId)
   const run = (ids: string[], call: () => Promise<unknown>) => {
     const before = client.getQueryData<Conversation[]>(key)
-    applyListOrder(client, teamId, ids)
+    rightAway(() => applyListOrder(client, teamId, ids))
     call().catch(() => {
       client.setQueryData(key, before)
       void client.invalidateQueries({ queryKey: key })

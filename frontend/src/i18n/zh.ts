@@ -386,6 +386,7 @@ export const zh = {
   // 手机外框（app/mobile/）
   mobile: {
     openMenu: '打开我的菜单',
+    refreshing: '正在刷新',
     teams: {
       none: '团队由管理员建，加进去后会出现在这里。',
       noneAdmin: '你还不在任何团队里。可以创建团队，或者在管理后台的「所有团队」里管理。',

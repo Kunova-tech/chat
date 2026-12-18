@@ -25,8 +25,23 @@ if (typeof document !== 'undefined') {
   })
 }
 
+// 每次渲染都要读一次：window.matchMedia 每次都重新解析条件、建对象，列表里每一行都读（拖动排序时一帧几十次），
+// 建一次留着用（.matches 是活的，跟着屏幕变）。测试里会换掉 matchMedia，换了就重新建
+const lists = new Map<string, MediaQueryList>()
+let listsFor: typeof window.matchMedia | undefined
+
+function mediaList(query: string) {
+  if (listsFor !== window.matchMedia) {
+    lists.clear()
+    listsFor = window.matchMedia
+  }
+  let list = lists.get(query)
+  if (!list) lists.set(query, (list = window.matchMedia(query)))
+  return list
+}
+
 function read(query: string) {
-  const now = window.matchMedia(query).matches
+  const now = mediaList(query).matches
   if (frozen() && before.has(query)) return before.get(query)!
   before.set(query, now)
   return now
