@@ -3693,14 +3693,8 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 .shared-switch.cinfo-switch {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   max-width: none;
-}
-
-.cinfo-switch-count {
-  margin-left: 4px;
-  opacity: 0.75;
-  font-size: var(--text-xs);
 }
 
 /* 分页里的列表照会话「文件」分页的样子，只是不再另外滚：整页一起滚 */

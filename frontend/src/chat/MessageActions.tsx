@@ -13,7 +13,7 @@ import { isNativeApp } from '../native/bridge'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -406,7 +406,7 @@ function useActionItems(
     items.push({
       key: 'pin',
       label: pinned ? t('chat.unpinMessage') : t('chat.pinMessage'),
-      icon: <PinIcon />,
+      icon: pinned ? <PinOffIcon /> : <PinIcon />,
       onSelect: () => void togglePin(),
     })
   }

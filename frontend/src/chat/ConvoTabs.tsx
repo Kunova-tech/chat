@@ -2,18 +2,17 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useCalendarEvents } from '../api/calendar'
-import { conversationPath, usePinnedMessages } from '../api/conversations'
+import { usePinnedMessages } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
-import { Avatar } from '../ui/Avatar'
 import { CalendarIcon, ChatIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
-import { EmojiText } from './EmojiImg'
 import { useSharedFiles } from './detailsPanelState'
 import { FileRows, SharedContent } from './SharedContent'
 import { DriveBrowser } from '../files/drive/DriveViews'
 import '../styles/files.css'
-import { displayName, type MemberMap } from './names'
+import type { MemberMap } from './names'
+import { PinsTab } from './PinsTab'
 import { CONVO_TABS, type ConvoTab } from './convoTab'
 
 
@@ -95,46 +94,19 @@ export function ChannelFiles({ conversation: c, members, onlyFiles = false }: { 
 }
 
 /** 选了「文件」「置顶」「日程」时，消息列表的位置换成这一页 */
-export function ConvoTabPanel({ conversation: c, tab, members }: { conversation: Conversation; tab: ConvoTab; members: MemberMap }) {
+export function ConvoTabPanel({ conversation: c, tab, members, canPin = true }: {
+  conversation: Conversation
+  tab: ConvoTab
+  members: MemberMap
+  /** 公告模式下的成员不能取消置顶 */
+  canPin?: boolean
+}) {
   return (
-    <div className="convo-tab-panel" role="tabpanel">
+    <div className={`convo-tab-panel${tab === 'pins' ? ' is-pins' : ''}`} role="tabpanel">
       {tab === 'files' && (c.type === 'channel' && !c.parentId ? <ChannelFiles conversation={c} members={members} /> : <SharedContent conversation={c} members={members} />)}
-      {tab === 'pins' && <PinsTab conversation={c} members={members} />}
+      {tab === 'pins' && <PinsTab conversation={c} members={members} canPin={canPin} />}
       {tab === 'schedule' && <ScheduleTab conversation={c} />}
     </div>
-  )
-}
-
-/** 回到「消息」并跳到那一条 */
-function useJump(c: Conversation) {
-  const navigate = useNavigate()
-  return (messageId: string, seq: number) => navigate(`${conversationPath(c)}?m=${messageId}&seq=${seq}`)
-}
-
-export function PinsTab({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
-  const { t, i18n } = useTranslation()
-  const pins = usePinnedMessages(c.id, true)
-  const jump = useJump(c)
-  if (pins.length === 0) return <p className="convo-tab-empty">{t('details.noPins')}</p>
-  return (
-    <ul className="convo-tab-list">
-      {pins.map((p) => (
-        <li key={p.messageId}>
-          <button type="button" className="convo-tab-row" onClick={() => jump(p.messageId, p.seq)}>
-            <Avatar name={displayName(members, p.senderId, t)} seed={p.senderId} size={36} src={members.get(p.senderId)?.avatarUrl ?? null} />
-            <span className="convo-tab-text">
-              <span className="convo-tab-meta">
-                <PinIcon width={12} height={12} /> {displayName(members, p.senderId, t)} ·{' '}
-                {new Date(p.createdAt).toLocaleDateString(i18n.language)}
-              </span>
-              <span className="convo-tab-excerpt">
-                <EmojiText text={p.excerpt} />
-              </span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
   )
 }
 
