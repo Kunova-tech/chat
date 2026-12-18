@@ -1606,10 +1606,45 @@
   color: var(--slate);
 }
 
-/* 右边的管理面板（不弹出来） */
+/* 右边的管理面板（不弹出来）：跟着右栏的宽度走；够宽时下面的内容分两栏，不在右边空一大片 */
 .employee-panel.is-inline {
-  max-width: 720px;
+  max-width: 1180px;
   padding: 28px 32px 32px;
+  container-type: inline-size;
+}
+
+@container (min-width: 860px) {
+  .employee-sections {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-auto-flow: dense;
+    column-gap: 40px;
+    align-items: start;
+  }
+
+  /* 提示和「删除员工」占满两栏；左栏资料、头像，右栏登录、权限、网盘空间 */
+  .employee-sections > .notice,
+  .employee-sections > .employee-danger {
+    grid-column: 1 / -1;
+  }
+
+  .employee-sections > .employee-section {
+    grid-column: 2;
+  }
+
+  .employee-sections > [aria-labelledby='ep-profile'] {
+    grid-column: 1;
+    grid-row: span 2;
+  }
+
+  .employee-sections > [aria-labelledby='ep-photo'] {
+    grid-column: 1;
+  }
+
+  .employee-sections > [aria-labelledby='ep-photo'],
+  .employee-sections > [aria-labelledby='ep-drive'] {
+    border-bottom: 0;
+  }
 }
 
 .employee-panel-head {
@@ -1688,8 +1723,11 @@
   align-self: flex-start;
 }
 
+/* 部门里的人：宽的时候排几列，不在左边排成长长一列 */
 .department-members {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  column-gap: 8px;
   gap: 2px;
   margin: 8px -10px 0;
   padding: 0;
@@ -1700,13 +1738,14 @@
   text-decoration: none;
 }
 
-.employee-panel.is-inline > .employee-section:last-child {
+.employee-panel.is-inline > .employee-section:last-child,
+.employee-sections > .employee-section:last-child {
   border-bottom: 0;
 }
 
 /* 团队页右边：管理团队页的内容（图标和名字、成员、空间、删除），放在卡片里不要页面的外边距 */
 .team-detail {
-  max-width: 760px;
+  max-width: 1180px;
   padding: 28px 32px 32px;
 }
 
@@ -1773,12 +1812,13 @@
   color: var(--accent-text);
 }
 
+/* 贴纸页右边：「是不是贴纸编辑」一行放在小卡片里，开关在右边（和设置页的开关行一样），不单独挂在左上角 */
 .stickers-detail-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-  font-weight: 600;
+  max-width: 560px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--hover);
 }
 
 /* 电脑上团队的「成员」页：名单加资料卡（资料卡和弹出来的那张一样，放在右边中间） */
@@ -1811,4 +1851,52 @@
   right: 8px;
   left: 8px;
   border-top: 1px solid var(--line);
+}
+
+/* 网盘空间、团队空间（admin/DriveQuotaSection.tsx）：上面一条用量条和「已用 x / y」，
+   下面一行：窄的数字框、保存、改回默认，按钮和输入框底边对齐 */
+.quota-usage {
+  max-width: 560px;
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.quota-bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--hover);
+}
+
+.quota-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--violet);
+}
+
+.employee-section .quota-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.employee-section .quota-form .field {
+  flex: 0 1 140px;
+  margin: 0;
+}
+
+.employee-section .quota-form .field-control input,
+.employee-section .quota-form .btn {
+  height: 44px;
+}
+
+/* 管理团队里的「团队空间」已经在卡片里：不要员工面板那种上下留白和底线 */
+.manage-card .employee-section {
+  padding: 0;
+  border-bottom: 0;
 }

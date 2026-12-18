@@ -131,7 +131,7 @@ describe('group chat header', () => {
     expect(screen.getByRole('button', { name: /个人资料/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /通知/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^成员/ })).not.toBeInTheDocument()
-    for (const name of ['媒体', '文件', '链接', '置顶']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+    for (const name of ['媒体', '文件', '链接']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
     const sheet = screen.getByRole('group', { name: '更多操作' })
     expect(within(sheet).getByRole('button', { name: '置顶' })).toBeInTheDocument()
   })

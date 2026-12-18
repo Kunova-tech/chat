@@ -198,6 +198,12 @@ export const ArrowLeftIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+export const ArrowRightIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+)
+
 export const CompassIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="12" r="9" />
@@ -267,6 +273,20 @@ export const GripIcon = (p: SVGProps<SVGSVGElement>) => (
 export const PinIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M9 4h6M10 4v5.5L6.5 13h11L14 9.5V4M12 13v7" />
+  </svg>
+)
+
+/** 全部置顶消息：几行横线（像 Telegram 置顶横幅右边的那个） */
+export const PinListIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 6h16M4 12h10M4 18h16M18 10v4" />
+  </svg>
+)
+
+/** 取消置顶：图钉加一道斜线（像 Telegram） */
+export const PinOffIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M9 4h6M10 4v5.5L6.5 13h11L14 9.5V4M12 13v7M4 4l16 16" />
   </svg>
 )
 
