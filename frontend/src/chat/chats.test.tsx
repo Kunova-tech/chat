@@ -314,6 +314,17 @@ describe('company chats', () => {
     expect(router.state.location.pathname).toBe('/chat/c/d2')
   })
 
+  // 电脑上一打开就能打字；手机上不自动进输入状态（不弹键盘挡住名单），想搜再点
+  // （浏览器打开弹窗时自己把焦点给第一个输入框；手机上改成给弹窗本身。jsdom 不会自己给，这里只测手机）
+  it('newChatSearchFocus: on the phone the dialog itself gets focus, not the search box', async () => {
+    stubViewport(true)
+    renderAt('/chat', backend().handler)
+    fireEvent.click(await screen.findByRole('button', { name: '新聊天' }))
+    await screen.findByLabelText('搜索同事（名字或邮箱）')
+    expect(screen.getByLabelText('搜索同事（名字或邮箱）')).not.toHaveFocus()
+    expect(screen.getByRole('dialog', { name: '新聊天', hidden: true })).toHaveFocus()
+  })
+
   it('newChatPicksColleagues: one colleague opens a dm', async () => {
     const { handler } = backend()
     const { fetchMock, router } = renderAt('/chat', (url, init) => {

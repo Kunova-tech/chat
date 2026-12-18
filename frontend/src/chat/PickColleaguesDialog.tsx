@@ -8,9 +8,9 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CheckIcon } from '../ui/icons'
-import { departmentLabel } from '../profile/details'
 import { PeopleChipField } from './PeopleChipField'
 import { presenceDotClass } from './presence'
+import { MOBILE, useMediaQuery } from './useMediaQuery'
 
 interface Props {
   open: boolean
@@ -52,8 +52,13 @@ interface Props {
 export function PickColleaguesDialog(props: Props) {
   const { open, title, lead, max, min = 1, initial, exclude, submitLabel, summary, header, footer, selectAll = false, ready = true, busy, error, onSubmit, onClose } =
     props
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
+  // 手机上一打开不进输入状态（不弹键盘、不挡住名单），想搜再点搜索框；电脑上照旧直接能打字
+  const phone = useMediaQuery(MOBILE)
+  const focusSearch = () => {
+    if (!phone) inputRef.current?.focus()
+  }
   const presence = usePresence().data
   const [query, setQuery] = useState('')
   // 选中的人记下整条资料：换了搜索词他不在列表里了，框里还能显示他
@@ -71,7 +76,7 @@ export function PickColleaguesDialog(props: Props) {
       const more = candidates.filter((c) => !list.some((p) => p.id === c.id))
       return [...list, ...more].slice(0, Math.max(max, list.length))
     })
-    inputRef.current?.focus()
+    focusSearch()
   }
 
   const shownLead = typeof lead === 'function' ? lead(picked) : lead
@@ -96,7 +101,7 @@ export function PickColleaguesDialog(props: Props) {
   const pick = (person: Person) => {
     toggle(person)
     if (query) setQuery('')
-    inputRef.current?.focus()
+    focusSearch()
   }
 
   return (
@@ -104,6 +109,7 @@ export function PickColleaguesDialog(props: Props) {
       open={open}
       title={typeof title === 'function' ? title(picked) : title}
       className="pick-dialog"
+      initialFocus={phone ? 'dialog' : undefined}
       onClose={close}
       actions={
         <>
@@ -131,7 +137,7 @@ export function PickColleaguesDialog(props: Props) {
         picked={picked.map((p) => ({ id: p.id, name: p.displayName }))}
         onUnpick={(id) => setPicked((list) => list.filter((p) => p.id !== id))}
         inputRef={inputRef}
-        autoFocus
+        autoFocus={!phone}
       />
       {picked.length >= max && (
         <p className="dialog-text pick-note" role="status">
@@ -163,13 +169,10 @@ export function PickColleaguesDialog(props: Props) {
                   <Avatar name={p.displayName} seed={p.id} size={34} src={p.avatarUrl} />
                   <span className={presenceDotClass(statusOf(presence, p.id))} aria-hidden="true" />
                 </span>
-                {/* 两行：名字和部门小标签，下面是邮箱（分清同名的人） */}
+                {/* 两行：名字，下面是邮箱（分清同名的人）。部门不放：两列时挤不下，名单只是用来选人 */}
                 <span className="pick-lines" title={`${p.displayName} ${p.email}`}>
                   <span className="pick-line name-clip">
                     <span className="pick-name">{p.displayName}</span>
-                    {departmentLabel(p.department, i18n.language) && (
-                      <span className="member-dept-tag">{departmentLabel(p.department, i18n.language)}</span>
-                    )}
                   </span>
                   <span className="pick-meta name-clip">{p.email}</span>
                 </span>

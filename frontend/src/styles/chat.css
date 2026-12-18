@@ -1486,9 +1486,24 @@
   height: 44px;
 }
 
-/* 选同事的弹窗比一般弹窗宽：名字和邮箱放得下，选上的小标签一行多放几个 */
+/* 选同事的弹窗比一般弹窗宽：名单排两列，一屏看到的人多一倍；选上的小标签一行多放几个 */
 .dialog.pick-dialog {
-  width: min(600px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 32px));
+}
+
+/* 名单两列（手机上和窄窗口一列，见下面） */
+.pick-dialog .pick-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+  align-content: start;
+  max-height: min(420px, 55vh);
+}
+
+@media (max-width: 760px) {
+  .pick-dialog .pick-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* 名单上面一行：找到几个人，右边「全选 / 全不选」 */
