@@ -58,7 +58,7 @@ test('Recent can be reordered by dragging; new messages do not move chats, new c
   }
   await page.goto('/chat')
 
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   const item = (name: string) => recentList.filter({ hasText: name })
   const sortByTime = page.getByRole('button', { name: '按时间排' })
   await expect(recentList).toHaveText([new RegExp(nameC), new RegExp(nameB), new RegExp(nameA)])
@@ -113,7 +113,7 @@ test('after ordering Recent, dragging a pinned chat down lands where it is dropp
   await page.goto('/chat')
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   await expect(pinnedList).toHaveText([new RegExp(nameC)])
 
   // 先手动排一次「最近」：戊在上
@@ -164,7 +164,7 @@ test('on a phone, long-press and drag reorders Recent', async ({ browser, reques
   await signInThroughUi(page, me.email, me.password)
   await page.goto('/chat')
 
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
 
   await touchDrag(page, recentList.filter({ hasText: nameA }), recentList.filter({ hasText: nameB }))

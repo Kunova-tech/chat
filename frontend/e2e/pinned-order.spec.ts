@@ -40,7 +40,7 @@ test('pinned chats can be reordered by dragging, and dropping on Recent unpins',
   await page.goto('/chat')
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   const item = (list: Locator, name: string) => list.filter({ hasText: name })
 
   // 开两个私聊，各自点头部的图钉置顶：后置顶的在最上面
@@ -105,7 +105,7 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   await page.goto('/chat')
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   await expect(page.getByRole('region', { name: '已置顶' })).toHaveCount(0)
 
   // 拖丙往上：拿起后才出现「置顶」的空框（把列表往下推），拖着的项还得在手底下
@@ -165,10 +165,14 @@ async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: 
   await send('touchEnd', [])
 }
 
-// 聊天头部只剩 ⋯，置顶在 ⋯ 的菜单里（手机上是升起的列表）
+// 手机上点聊天头部的 ⋯ 打开「聊天资料」页，「置顶」是那里的一个按钮；点完回到聊天
 async function pinFromMenu(page: Page) {
-  await pickFromMoreMenu(page, '置顶这个会话')
-  await expect(page.getByRole('dialog', { name: '更多操作' })).toBeHidden()
+  await page.locator('.convo-head').getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByRole('heading', { name: '聊天资料', level: 1 })).toBeVisible()
+  await page.getByRole('group', { name: '更多操作' }).getByRole('button', { name: '置顶', exact: true }).click()
+  await expect(page.getByRole('group', { name: '更多操作' }).getByRole('button', { name: '取消置顶' })).toBeVisible()
+  await page.getByRole('link', { name: '返回' }).click()
+  await expect(page.getByRole('heading', { name: '聊天资料', level: 1 })).toHaveCount(0)
 }
 
 test('on a phone, long-press then drag reorders pinned chats; long-press without moving opens the menu', async ({
@@ -247,7 +251,7 @@ test('on a phone, long-press a chat in Recent and drag it into Pinned', async ({
   await page.getByRole('link', { name: '返回' }).click()
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   await expect(pinnedList).toHaveText([new RegExp(nameA)])
   await expect(recentList.filter({ hasText: nameB })).toBeVisible()
 

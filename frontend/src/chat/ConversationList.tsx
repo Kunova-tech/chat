@@ -27,7 +27,8 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch, useNavigate } from 'react-router'
 import { useTopicBackState } from './topicBack'
@@ -69,6 +70,7 @@ import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { ConvoPreview } from './ConvoPreview'
 import { landingOn } from './dropPlacement'
 import { longPressPoint } from './longPress'
+import { useIsPhoneDragged, usePhoneDrag, usePhoneDragState, withSlot, type DragList, type DragSpot, type PhoneDragStore } from './phoneDrag'
 import { byPinPosition, rightAway, useListOrder, useMovePinned, useUnpin } from './pinnedOrder'
 
 /** 页面别处（比如「聊天」首页的空白提示）要打开「新聊天」时发这个事件，侧栏的聊天列表接住 */
@@ -97,10 +99,10 @@ export function ConversationList({ team }: { team: Team }) {
   return (
     <div className="convo-list">
       <TopicsContext.Provider value={topics}>
-      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={channels} restOrderable manual={manual}>
+      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={channels} restOrderable manual={manual} restSort={byChannelDefault}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy="channels-heading">
-          <div className="convo-section-head">
+          <div className="convo-section-head" data-drag-flip="">
             <h2 id="channels-heading">{t('chat.channels')}</h2>
             <span className="convo-section-actions">
               {manual && (
@@ -154,13 +156,9 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
   return (
     <div className="convo-list team-channels" id={id}>
       <TopicsContext.Provider value={topics}>
-      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={rest} restOrderable manual={manual}>
+      <PinnedDnd teamId={team.id} all={all} pinned={pinned} rest={rest} restOrderable manual={manual} restSort={byChannelDefault}>
         {pinned.length > 0 && (
-          <ul aria-label={t('chat.pinned')}>
-            {pinned.map((c) => (
-              <ConversationItem key={c.id} conversation={c} pinMark />
-            ))}
-          </ul>
+          <PhonePinnedRows list={pinned} label={t('chat.pinned')} />
         )}
         <DropZone id={RECENT_ZONE} label={t('chat.channels')}>
           <SortableContext items={rest.map((c) => c.id)} strategy={verticalListSortingStrategy}>
@@ -497,10 +495,10 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
           </button>
         ))}
       </div>
-      <PinnedDnd teamId={null} all={all} pinned={pinned} rest={list} restOrderable={orderable} manual={manual}>
+      <PinnedDnd teamId={null} all={all} pinned={pinned} rest={list} restOrderable={orderable} manual={manual} restSort={byRecentDefault}>
         <PinnedSection list={pinned} />
         <DropZone id={RECENT_ZONE} labelledBy={headingId}>
-          <div className="convo-section-head">
+          <div className="convo-section-head" data-drag-flip="">
             <h2 id={headingId}>{t('chats.recent')}</h2>
             {manual && (
               <button type="button" className="convo-sort-reset" onClick={recentOrder.clear}>
@@ -542,7 +540,7 @@ function NotesRow() {
   }
   return (
     <ul className="convo-notes">
-      <li>
+      <li data-drag-flip="">
         <button type="button" className="convo-item is-chat convo-notes-row" aria-busy={open.isPending || undefined} onClick={go}>
           <span className="convo-icon">
             <span className="convo-avatar">
@@ -581,6 +579,8 @@ interface DndState {
    * 拿着的项对不上位置；手动排过「最近」、把置顶的拖下去时是 rest：「最近」底下加一格空位（在最下面，推不到别的）
    */
   room: { list: 'pinned' | 'rest'; by: number; at: number | null } | null
+  /** 手机上正长按拖着的那一项（phoneDrag）：它藏起来，落点是一个空位，浮着的那份跟着手指 */
+  phone: PhoneDragStore
 }
 
 type Shift = { id: string; x: number; y: number }
@@ -659,6 +659,7 @@ function PinnedDnd({
   rest,
   restOrderable = false,
   manual = false,
+  restSort,
   children,
 }: {
   teamId: string | null
@@ -667,13 +668,16 @@ function PinnedDnd({
   rest: Conversation[]
   restOrderable?: boolean
   manual?: boolean
+  /** 下面那一组没手动排过时的默认顺序：手机上把置顶的拖下去，空位画在它取消置顶后真正会在的地方 */
+  restSort: (list: Conversation[]) => Conversation[]
   children: ReactNode
 }) {
   const { t } = useTranslation()
   const me = useMe().data
   const members = usePeopleMap(teamId)
   // 手机「聊天」首页的置顶是一排方块（一行四个，styles/mobile.css）：别的方块左右让开，不是上下
-  const tiles = useMobileShell() && teamId === null
+  const mobile = useMobileShell()
+  const tiles = mobile && teamId === null
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
   // 这一次手势里手指离起点最远的距离：长按没动才算「长按」，拖出去又拖回来不算
   const maxMove = useRef({ x: 0, y: 0 })
@@ -730,10 +734,12 @@ function PinnedDnd({
   }))
   const recentOrder = useListOrder(teamId, onError)
 
+  const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } })
   const sensors = useSensors(
     // 鼠标和触屏分开配：用 PointerSensor 的话触屏的 pointerdown 先被它拿走，TouchSensor 就永远不会启动
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
+    // 手机外框里的触屏不走 dnd-kit，走 phoneDrag（为什么见那个文件开头）
+    mobile ? null : touchSensor,
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
       // 只有空格拿起：回车要留给链接，照旧打开聊天
@@ -743,6 +749,52 @@ function PinnedDnd({
 
   const pinnedIds = pinned.map((c) => c.id)
   const restOrder = restOrderable ? rest.map((c) => c.id) : null
+
+  // ---- 手机：长按拖动（phoneDrag） ----
+  // 用 state 记这个元素（不是 ref）：渲染时要拿它挂浮着的那份
+  const [area, setArea] = useState<HTMLDivElement | null>(null)
+  const ghost = useRef<HTMLDivElement>(null)
+  /** 手机上松手：和电脑上松手同样的规则，只是落点直接是「那一组的第几个」 */
+  const dropOnPhone = (id: string, from: DragList, to: DragSpot) => {
+    if (to.list === 'pinned') {
+      const others = pinnedIds.filter((x) => x !== id)
+      // 放回原处：什么都不做
+      if (from === 'pinned' && pinnedIds.indexOf(id) === to.index) return
+      move(id, others[to.index - 1] ?? null)
+      return
+    }
+    if (from === 'rest') {
+      if (!restOrder) return
+      const others = restOrder.filter((x) => x !== id)
+      const next = [...others.slice(0, to.index), id, ...others.slice(to.index)]
+      if (next.some((x, i) => x !== restOrder[i])) recentOrder.save(next)
+      return
+    }
+    // 置顶的拖下来：手动排过就落在放下的位置，没排过只是取消置顶（照旧按默认顺序排）
+    if (restOrder && manual) recentOrder.save([...restOrder.slice(0, to.index), id, ...restOrder.slice(to.index)])
+    else unpin(id)
+  }
+  const phone = usePhoneDrag({
+    enabled: mobile,
+    area,
+    ghost,
+    pinnedIds,
+    restIds: rest.map((c) => c.id),
+    tiles,
+    restReorder: restOrder !== null,
+    unpinnedAt: (id) => {
+      if (restOrder && manual) return null
+      const c = all.find((x) => x.id === id)
+      return c ? restSort([...rest.filter((x) => x.id !== id), { ...c, pinned: false }]).findIndex((x) => x.id === id) : 0
+    },
+    onPickUp: () => {
+      row.dragging.set(true)
+      haptic('press')
+    },
+    onDrop: dropOnPhone,
+    onLongPress: (id, x, y) => setMenuRequest({ id, x, y }),
+    onEnd: () => row.dragging.set(false),
+  })
   const titleOf = (id: UniqueIdentifier) => {
     const c = all.find((x) => x.id === id)
     return c && me ? conversationTitle(c, members, me.id, t) : ''
@@ -870,9 +922,13 @@ function PinnedDnd({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <DndStateContext.Provider value={{ pinned, restOrder, activeId, menuRequest, move, unpin, shift, row, room }}>
+      <DndStateContext.Provider value={{ pinned, restOrder, activeId, menuRequest, move, unpin, shift, row, room, phone }}>
         <SortableContext items={pinnedIds} strategy={tiles ? rectSortingStrategy : verticalListSortingStrategy}>
-          {children}
+          {/* 不占位置的一层（display: contents）：手机拖动在它里面找项，浮着的那份也画在这里（要用列表的样式） */}
+          <div ref={setArea} className="convo-dnd">
+            {children}
+            {area && createPortal(<DragGhost store={phone} all={all} ghostRef={ghost} />, area)}
+          </div>
         </SortableContext>
       </DndStateContext.Provider>
       {failed && (
@@ -888,7 +944,7 @@ function PinnedDnd({
 function DropZone({ id, labelledBy, label, children }: { id: string; labelledBy?: string; label?: string; children: ReactNode }) {
   const { setNodeRef } = useDroppable({ id })
   return (
-    <section ref={setNodeRef} aria-labelledby={labelledBy} aria-label={label}>
+    <section ref={setNodeRef} aria-labelledby={labelledBy} aria-label={label} data-drag-zone={id === RECENT_ZONE ? 'rest' : undefined}>
       {children}
     </section>
   )
@@ -901,14 +957,20 @@ function PinnedSection({ list }: { list: Conversation[] }) {
   const { t } = useTranslation()
   const headingId = useId()
   const dnd = useContext(DndStateContext)
+  const phone = usePhoneDragState(dnd?.phone)
   const { setNodeRef } = useDroppable({ id: PINNED_ZONE })
   // 置顶是空的时候不显示；但正在拖别的项过来，要有个地方可以放。这个框叠在「最近」的标题上，不占位置：
   // 拖动中列表一动，拿着的项就对不上下面的位置了（拖着排「最近」时尤其明显）
   if (list.length === 0) {
-    if (dnd?.activeId == null) return null
+    if (dnd?.activeId == null && !phone) return null
     return (
       <div className="convo-pin-drop-anchor">
-        <section ref={setNodeRef} aria-labelledby={headingId} className="convo-drop-empty">
+        <section
+          ref={setNodeRef}
+          aria-labelledby={headingId}
+          className={`convo-drop-empty${phone?.to.list === 'pinned' ? ' is-over' : ''}`}
+          data-drag-drop="pinned"
+        >
           <PinIcon width={13} height={13} />
           <h2 id={headingId}>{t('chat.pinDropHere')}</h2>
         </section>
@@ -924,9 +986,9 @@ function PinnedSection({ list }: { list: Conversation[] }) {
         </h2>
       </div>
       <InPinnedCards.Provider value>
-        <ul>
-          {list.map((c) => (
-            <ConversationItem key={c.id} conversation={c} />
+        <ul data-drag-list="pinned">
+          {withSlot(list, phone, 'pinned', (c) => <ConversationItem key={c.id} conversation={c} />, () => (
+            <DragSlot key="drag-slot" height={phone?.slotHeight ?? 0} />
           ))}
         </ul>
       </InPinnedCards.Provider>
@@ -937,12 +999,58 @@ function PinnedSection({ list }: { list: Conversation[] }) {
 /** 「最近」的列表：拖着置顶的项下来时，底下空出一格 */
 function RestList({ list }: { list: Conversation[] }) {
   const dnd = useContext(DndStateContext)
+  const phone = usePhoneDragState(dnd?.phone)
   return (
-    <ul style={dnd?.room?.list === 'rest' ? { paddingBottom: dnd.room.by } : undefined}>
-      {list.map((c) => (
-        <ConversationItem key={c.id} conversation={c} />
+    <ul data-drag-list="rest" style={dnd?.room?.list === 'rest' ? { paddingBottom: dnd.room.by } : undefined}>
+      {withSlot(list, phone, 'rest', (c) => <ConversationItem key={c.id} conversation={c} />, () => (
+        <DragSlot key="drag-slot" height={phone?.slotHeight ?? 0} />
       ))}
     </ul>
+  )
+}
+
+/** 下面那一组没手动排过时的默认顺序（手机上把置顶的拖下去，空位画在取消置顶后真正会在的地方） */
+const byRecentDefault = (list: Conversation[]) => sortRecent(list, false)
+const byChannelDefault = (list: Conversation[]) => sortChannels(list, false)
+
+/** 手机「团队」页里置顶的频道：和下面的频道一样是一行一行的，名字后面带图钉 */
+function PhonePinnedRows({ list, label }: { list: Conversation[]; label: string }) {
+  const dnd = useContext(DndStateContext)
+  const phone = usePhoneDragState(dnd?.phone)
+  return (
+    <ul aria-label={label} data-drag-list="pinned">
+      {withSlot(list, phone, 'pinned', (c) => <ConversationItem key={c.id} conversation={c} pinMark />, () => (
+        <DragSlot key="drag-slot" height={phone?.slotHeight ?? 0} />
+      ))}
+    </ul>
+  )
+}
+
+/** 手机上拖着时，会落下的那个空位：和那一组的一项一样大，虚线框 */
+function DragSlot({ height }: { height: number }) {
+  return <li className="drag-slot" data-drag-slot="" aria-hidden="true" style={{ height }} />
+}
+
+/**
+ * 手机上拖着的那一项浮着的那份：fixed 定位，位置由 phoneDrag 每一帧直接改（不经过 React）。
+ * 在置顶区上方画成置顶的方块（手机聊天首页），在下面画成一行：看得出放下后是什么样
+ */
+function DragGhost({ store, all, ghostRef }: { store: PhoneDragStore; all: Conversation[]; ghostRef: RefObject<HTMLDivElement | null> }) {
+  const drag = usePhoneDragState(store)
+  const c = drag ? all.find((x) => x.id === drag.id) : undefined
+  if (!drag || !c) return null
+  return (
+    <div ref={ghostRef} className={`drag-ghost is-dragging${drag.tile ? ' convo-pinned is-tile' : ''}`} style={{ width: drag.width }} aria-hidden="true">
+      <ul>
+        <li>
+          <span className={rowClass(c)}>
+            <InPinnedCards.Provider value={drag.tile}>
+              <ConvoRowContent conversation={c} />
+            </InPinnedCards.Provider>
+          </span>
+        </li>
+      </ul>
+    </div>
   )
 }
 
@@ -951,7 +1059,8 @@ function RestList({ list }: { list: Conversation[] }) {
  * 分两层：外面这层只管拖动（位置、放大、样式），dnd-kit 每换一次落点、拿起、放下都会重画它；
  * 里面的链接、内容、菜单、弹窗在 RowBody 里，用 memo 包着，拖动时不跟着重画（安卓上拖着卡、松手跳闪的一部分原因）
  */
-export function ConversationItem({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
+/** memo：手机上拖着换落点时两组列表会重画，没变的项（会话对象没换）不跟着重画 */
+export const ConversationItem = memo(function ConversationItem({ conversation: c, pinMark = false }: { conversation: Conversation; pinMark?: boolean }) {
   const dnd = useContext(DndStateContext)
   const mobile = useMobileShell()
   const topicState = useContext(TopicsContext)
@@ -963,6 +1072,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
     animateLayoutChanges: (args) => !args.wasDragging && defaultAnimateLayoutChanges(args),
   })
   const loose = useLooseShift(dnd?.shift, c.id)
+  const phoneDragged = useIsPhoneDragged(dnd?.phone, c.id)
 
   const index = dnd ? dnd.pinned.findIndex((x) => x.id === c.id) : -1
   const restOrder = dnd?.restOrder ?? null
@@ -985,10 +1095,13 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
   return (
     <li
       ref={setNodeRef}
+      // 手机拖动（phoneDrag）靠它认出是哪一项；正拖着的那一项藏起来（手指的事件还发给它，所以不拿掉），落点是一个空位
+      data-drag-id={dnd ? c.id : undefined}
       // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
       style={{
         transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined,
         transition: room && roomIndex >= 0 ? 'transform 150ms ease' : transition,
+        display: phoneDragged ? 'none' : undefined,
       }}
       className={
         `${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}${dnd && !mobile ? ' has-more' : ''}${hasTopics ? ' has-topics' : ''}` ||
@@ -1007,7 +1120,7 @@ export function ConversationItem({ conversation: c, pinMark = false }: { convers
       />
     </li>
   )
-}
+})
 
 /** 一行里面的东西（链接、内容、⋯、菜单、弹窗）。拖动时外层每帧重画，这里只在自己的东西变了才重画 */
 const RowBody = memo(function RowBody({

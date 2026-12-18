@@ -4333,6 +4333,76 @@ button.composer-file-thumb:focus-visible {
   background: var(--violet-soft);
 }
 
+/*
+ * 手机长按拖动（chat/phoneDrag.ts）：包住置顶和下面那一组的一层不占位置；
+ * 找手指下面是第几项时用 offsetTop，要以每一组的列表为准
+ */
+.convo-dnd {
+  display: contents;
+}
+
+.convo-list [data-drag-list] {
+  position: relative;
+}
+
+/* 会落下的地方：和那一组的一项一样大的虚线空位 */
+.convo-list li.drag-slot {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--violet-soft);
+  /* 空位一出现就在新位置，下面的标题还要 160ms 才滑下去：先透明，跟着一起淡进来，不会盖在标题上 */
+  animation: drag-slot-in 160ms ease both;
+}
+
+@keyframes drag-slot-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.app-mobile .chat-home-mobile .convo-pinned li.drag-slot {
+  border-radius: 18px;
+}
+
+/* 浮着的那份：fixed，跟着手指（位置每一帧由 phoneDrag 直接改），在置顶上方是方块、下面是一行 */
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--deep);
+  box-shadow:
+    0 16px 32px -12px rgb(0 0 0 / 0.5),
+    0 0 0 1px var(--line-strong);
+  pointer-events: none;
+  will-change: transform;
+  /* 未读的那一行自己有方角的底色：按浮着的这份的圆角裁掉（阴影在外面，不受影响） */
+  overflow: hidden;
+}
+
+.convo-list .drag-ghost > ul,
+.app-mobile .chat-home-mobile .convo-pinned.drag-ghost > ul {
+  display: block;
+  padding: 0;
+}
+
+.drag-ghost .convo-item {
+  border-radius: inherit;
+  background: var(--violet-soft);
+  color: var(--mist);
+}
+
+.drag-ghost.is-tile {
+  border-radius: 18px;
+}
+
+.convo-drop-empty.is-over {
+  border-color: var(--violet);
+  color: var(--mist);
+}
+
 /* 置顶是空的、正在拖别的项时：「放到这里置顶」的虚线框叠在「最近」的标题上，不占位置（不把列表往下推） */
 .convo-pin-drop-anchor {
   position: relative;
