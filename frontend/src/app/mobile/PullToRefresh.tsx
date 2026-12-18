@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { native } from '../../native/bridge'
 import { haptic } from '../../native/haptic'
 import { HOLD, MIN_SPIN_MS, PULL_READY, rubber, SETTLE_MS, SLOP } from './pullDistance'
 
@@ -146,22 +147,42 @@ export function PullToRefresh({
   )
 }
 
-/** 松手刷新的「啵」（scripts/make-sounds.mjs 生成）。只建一个播放器反复用，第一次拉的时候就先载好，松手时马上能响 */
+/**
+ * 松手刷新的「啵」（scripts/make-sounds.mjs 生成），跟着手机的铃声和静音走：
+ * 安卓 App（0.13.6 起）交给 App 放，静音、振动、铃声为 0 时不响；
+ * iPhone 浏览器把这一声设成「环境音」，侧面的静音开关拨到静音时不响；
+ * 安卓浏览器和旧 App 读不到手机的铃声设置，只能按媒体音量放。
+ * 网页自己放时只建一个播放器反复用，第一次拉的时候就先载好，松手时马上能响
+ */
 let player: HTMLAudioElement | null = null
 
+type AudioSessionNavigator = Navigator & { audioSession?: { type: string } }
+
 function refreshSound(play: boolean) {
+  if (native?.playUiSound) {
+    if (play) void native.playUiSound({ name: 'refresh' }).catch(() => {})
+    return
+  }
   if (typeof Audio === 'undefined') return
   if (!player) {
     player = new Audio('/sounds/ui-refresh.wav')
     player.preload = 'auto'
   }
   if (!play) return
+  const session = (navigator as AudioSessionNavigator).audioSession
+  const before = session?.type
   try {
+    // iPhone（Safari 16.4 起）：这一声跟静音开关走，放完换回去，别的声音（来电铃声）照旧
+    if (session) {
+      session.type = 'ambient'
+      player.addEventListener('ended', () => (session.type = before ?? 'auto'), { once: true })
+    }
     player.currentTime = 0
     // 松手算一次点击，手机浏览器也让放；还是被拦了就算了
-    void Promise.resolve(player.play()).catch(() => {})
+    void Promise.resolve(player.play()).catch(() => {
+      if (session) session.type = before ?? 'auto'
+    })
   } catch {
     // 放不了（比如没有声音设备）：不管
   }
 }
-

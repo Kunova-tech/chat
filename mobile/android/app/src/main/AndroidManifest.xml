@@ -143,6 +143,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 长按、下拉刷新时轻震一下（ChatShellPlugin.haptic）：普通权限，装的时候自动给，不弹窗 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 自己更新：下载新版安装包后弹系统的安装界面（第一次要用户在设置里允许） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
