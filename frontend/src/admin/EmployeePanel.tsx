@@ -284,7 +284,8 @@ export function EmployeePanel({
             <dd>{formatDateTime(e.createdAt, i18n.language)}</dd>
           </div>
         </dl>
-        {sections}
+        {/* 面板宽时分两栏：左边资料，右边登录、权限、照片（样式见 admin.css 的 .employee-sections） */}
+        <div className="employee-sections">{sections}</div>
       </section>
     )
   }
