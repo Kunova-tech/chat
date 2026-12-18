@@ -9107,14 +9107,8 @@ button.camera-glass:disabled {
   text-decoration: none;
 }
 
-.details-dept {
-  flex: none;
-  margin-left: auto;
-  color: var(--slate);
-  font-size: var(--text-xs);
-}
-
-.details-row > .name-clip {
+.details-row > .name-clip,
+.details-member-text {
   flex: 1;
   min-width: 0;
 }

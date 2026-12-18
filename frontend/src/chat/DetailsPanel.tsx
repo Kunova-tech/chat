@@ -115,9 +115,14 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
           {people.map((id) => (
             <li key={id}>
               <button type="button" className="details-row" onClick={() => setCardFor(id)}>
-                <Avatar name={displayName(members, id, t)} seed={id} size={28} src={members.get(id)?.avatarUrl ?? null} />
-                <span className="name-clip">{id === me.id ? t('details.you', { name: me.displayName }) : displayName(members, id, t)}</span>
-                <span className="details-dept">{departmentLabel(members.get(id)?.department, lang)}</span>
+                <Avatar name={displayName(members, id, t)} seed={id} size={32} src={members.get(id)?.avatarUrl ?? null} />
+                {/* 名字一行、部门在下面一行小字：部门很长（「TECHNOLOGY DEPARTMENT」）时也不把名字挤成「HON…」 */}
+                <span className="details-event-text details-member-text">
+                  <span className="name-clip">{id === me.id ? t('details.you', { name: me.displayName }) : displayName(members, id, t)}</span>
+                  {departmentLabel(members.get(id)?.department, lang) && (
+                    <span className="details-meta name-clip">{departmentLabel(members.get(id)?.department, lang)}</span>
+                  )}
+                </span>
               </button>
             </li>
           ))}
