@@ -490,6 +490,9 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
     box.style.top = `${Math.max(top, Math.min(wanted, bottom - height))}px`
   }, [anchor, mine, all])
 
+  // 算不算点在暗处：这一层本身，或者里面那一整块的空白（它铺满屏幕宽度，表情条、面板旁边、中间的缝都是它）
+  const onBackdrop = (target: EventTarget) => target === ref.current || target === stack.current
+
   // 先关掉再做事：关的时候焦点才会回到原来的地方
   const done = (action: () => void) => {
     ref.current?.close?.()
@@ -508,11 +511,11 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       // 手指重新按下之前的点击一律不算，免得一打开就点中了什么
       onPointerDown={(e) => {
         touched.current = true
-        downOnBackdrop.current = e.target === ref.current
+        downOnBackdrop.current = onBackdrop(e.target)
       }}
       // 点暗处松手就关：不等 click（安卓上手指还按着时层就出来了，接着的长按、选字会把那个 click 吞掉，点空白关不掉）
       onPointerUp={(e) => {
-        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) done(() => {})
       }}
       // 层里不弹系统的长按菜单（选字、复制）
       onContextMenu={(e) => e.preventDefault()}
@@ -524,7 +527,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       }}
       // 点暗处关掉（在暗处按下又在暗处松开的才算）
       onClick={(e) => {
-        if (e.target === ref.current && downOnBackdrop.current) done(() => {})
+        if (onBackdrop(e.target) && downOnBackdrop.current) done(() => {})
         downOnBackdrop.current = false
       }}
       onKeyDown={(e) => {
