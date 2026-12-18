@@ -21,6 +21,8 @@ async function dragAbove(page: Page, from: Locator, to: Locator, holding?: () =>
   await page.mouse.move(x, b.y + 3, { steps: 15 })
   await holding?.()
   await page.mouse.up()
+  // dnd-kit 放下后 50ms 内会吞掉所有点击（防止松手被当成点了这一项）：等它撤掉，下一步马上点别的按钮才点得到
+  await page.waitForTimeout(80)
 }
 
 test('channels can be reordered by dragging, only for me; reload keeps it, Sort by name goes back', async ({ browser, request }) => {
