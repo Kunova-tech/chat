@@ -34,18 +34,43 @@ export function bindQueryClient(client: QueryClient | null) {
 
 const store = () => useMessageStore.getState()
 
+/** 正在拉第一页的会话：提前拉（warmConversation）和打开会话时拉的是同一个请求 */
+const firstPages = new Map<string, Promise<void>>()
+
+function loadFirstPage(conversationId: string): Promise<void> {
+  const current = firstPages.get(conversationId)
+  if (current) return current
+  const run = (async () => {
+    try {
+      const page = await fetchMessages(conversationId, { limit: PAGE })
+      store().merge(conversationId, page.messages, {
+        loaded: true,
+        hasOlder: page.hasMore,
+        syncSeq: page.syncSeq ?? 0,
+        clearedSeq: page.clearedSeq ?? 0,
+      })
+    } finally {
+      firstPages.delete(conversationId)
+    }
+  })()
+  firstPages.set(conversationId, run)
+  return run
+}
+
 /** 打开会话时：第一次拉最新一页，之前打开过就只补齐 */
 export async function loadLatest(conversationId: string) {
-  if (!store().byConversation[conversationId]?.loaded) {
-    const page = await fetchMessages(conversationId, { limit: PAGE })
-    store().merge(conversationId, page.messages, {
-      loaded: true,
-      hasOlder: page.hasMore,
-      syncSeq: page.syncSeq ?? 0,
-      clearedSeq: page.clearedSeq ?? 0,
-    })
-  }
+  if (!store().byConversation[conversationId]?.loaded) await loadFirstPage(conversationId)
+  // 第一页在路上时来的新消息、改动推送不存（还没打开），补一轮把它们拿回来。第一页到了就先画，不等这一轮
   await catchUp(conversationId)
+}
+
+/**
+ * 地址里已经有会话 id（点了通知、冷启动打开）：马上开始拉它的第一页，不等会话列表、团队列表一层层回来。
+ * 之后打开会话时接着用这个请求。没权限、不存在的 id 拉不到就算了，会话页自己会说
+ */
+export function warmConversation(conversationId: string) {
+  if (store().byConversation[conversationId]?.loaded) return
+  loadFirstPage(conversationId).catch(() => undefined)
 }
 
 /** 往上翻历史 */

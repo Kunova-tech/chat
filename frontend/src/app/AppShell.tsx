@@ -23,6 +23,8 @@ import { RailMe, RailSignOut, RailToggle } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
 import { TeamsSidebar } from '../teams/TeamsSidebar'
 import { usePushSubscriptionRefresh } from '../notifications/push'
+import { useCloseReadNotices } from '../notifications/closeNotices'
+import { useWarmConversation } from '../chat/useWarmConversation'
 import { useAppBadge } from '../notifications/appBadge'
 import { IosPushBanner } from '../notifications/IosPushBanner'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
@@ -62,6 +64,8 @@ export function AppShell() {
   useRealtime()
   useAccountPreferences()
   usePushSubscriptionRefresh()
+  useCloseReadNotices()
+  useWarmConversation()
   useDesktopIntegration(teams.data ?? [])
   useNativeIntegration()
   // 主屏幕图标上的未读数（iPhone 从主屏幕打开的网页等）：和竖栏「聊天」「团队」的数字加起来一样

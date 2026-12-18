@@ -715,6 +715,21 @@ describe('message actions: phone', () => {
     act(() => useEditDraft.getState().set('c1', undefined))
   })
 
+  it('tapping the blank space beside the emoji panel closes the layer', () => {
+    show(message())
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const layer = screen.getByRole('dialog', { name: '消息操作' })
+    fireEvent.pointerDown(within(layer).getByRole('button', { name: '加表情' }))
+    fireEvent.click(within(layer).getByRole('button', { name: '加表情' }), { detail: 1 })
+    expect(within(layer).getByRole('group', { name: '加表情' })).toBeInTheDocument()
+    // 整块铺满屏幕宽度：面板旁边的空白点下去落在这一块上，也算点暗处
+    const stack = layer.querySelector<HTMLElement>('.msg-focus-stack')!
+    fireEvent.pointerDown(stack)
+    fireEvent.pointerUp(stack)
+    expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
+  })
+
   it('swiping right past 60px replies; the bubble follows the finger and springs back', () => {
     const m = message({ senderId: 'u2' })
     show(m)
