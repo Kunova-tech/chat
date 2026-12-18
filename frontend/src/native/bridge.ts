@@ -53,6 +53,8 @@ export interface NativeInfo {
    * 旧外壳没有这一项：Capacitor 一请求就退回来，全屏键按了没反应，所以不显示
    */
   videoFullscreen?: boolean
+  /** 0.13.5 起有 haptic（系统触感）。没有这一项的旧外壳：网页的 navigator.vibrate 不震（App 没有震动权限） */
+  haptics?: boolean
 }
 
 /** 外壳那边的文件从哪来：相册面板里选的、分享进来的、外壳压好的视频（compressVideo） */
@@ -122,6 +124,8 @@ export interface ChatNativeBridge {
   setTheme(options: { theme: 'dark' | 'light' }): Promise<void>
   /** 第一屏画好了：外壳收起启动画面（0.13.2 起有，旧外壳没有） */
   appReady?(): Promise<void>
+  /** 轻震一下（0.13.5 起，网页用 native/haptic.ts）：press 是长按拿起，ready 是下拉刷新拉够了 */
+  haptic?(options: { kind: 'press' | 'ready' }): Promise<void>
   /** 点了通知、链接打开 App、分享进来时外壳让网页跳到站内路径 */
   addListener(event: 'navigate', callback: (event: { url: string }) => void): Promise<ListenerHandle> | ListenerHandle
   /**

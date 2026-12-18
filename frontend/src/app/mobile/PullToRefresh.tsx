@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { haptic } from '../../native/haptic'
 import { HOLD, MIN_SPIN_MS, PULL_READY, rubber, SETTLE_MS, SLOP } from './pullDistance'
 
 type Phase = 'idle' | 'pulling' | 'ready' | 'refreshing'
@@ -83,7 +84,7 @@ export function PullToRefresh({
         ready = nowReady
         setPhase(ready ? 'ready' : 'pulling')
         // 拉够了轻震一下（没有震动的设备就算了）
-        if (ready) navigator.vibrate?.(10)
+        if (ready) haptic('ready')
       }
     }
     const onEnd = (e: TouchEvent) => {

@@ -42,6 +42,7 @@ import { Button } from '../ui/Button'
 import { ConversationAvatar, NotesAvatar } from './ConversationAvatar'
 import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
+import { haptic } from '../native/haptic'
 import { swallowNextClick } from './swallowClick'
 import { NewChannelDialog, PeopleDialog } from './dialogs'
 import { conversationTitle, othersIn, usePeopleMap } from './names'
@@ -806,7 +807,7 @@ function PinnedDnd({
     setActiveId(active.id)
     row.dragging.set(true)
     // 手指长按拿起时震一下，知道已经拿起来了（鼠标、键盘不震；没有震动的设备就算了）
-    if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) navigator.vibrate?.(15)
+    if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) haptic('press')
   }
 
   const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {

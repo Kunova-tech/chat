@@ -9,6 +9,7 @@ import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import androidx.core.view.WindowCompat;
@@ -132,6 +133,7 @@ public class ChatShellPlugin extends Plugin {
         result.put("sheetCamera", true);
         // 0.12.0 起看视频能全屏（video/VideoFullscreen）：网页这才显示全屏键
         result.put("videoFullscreen", true);
+        result.put("haptics", true);
         call.resolve(result);
     }
 
@@ -396,6 +398,20 @@ public class ChatShellPlugin extends Plugin {
     }
 
     /** 状态栏、底部手势条：背景跟页面底色一样，图标深浅反过来 */
+    /**
+     * 轻震一下（0.13.5 起）：用系统的触感反馈，不用震动权限，跟着系统「触摸反馈」的开关走。
+     * kind：press 是长按拿起、选中（长按的感觉），ready 是下拉刷新拉够了（越过门槛的感觉）
+     */
+    @PluginMethod
+    public void haptic(PluginCall call) {
+        int feedback = HapticRules.feedbackFor(call.getString("kind"), Build.VERSION.SDK_INT);
+        getActivity().runOnUiThread(() -> {
+            View view = getBridge().getWebView();
+            if (view != null) view.performHapticFeedback(feedback);
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void appReady(PluginCall call) {
         // 网页第一屏画好了：收起启动画面（MainActivity 里等着这个）
