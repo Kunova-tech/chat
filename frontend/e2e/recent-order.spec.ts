@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiDevice, newEmployee, newDevice, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 「最近」也能拖着排顺序：排过以后新消息不跳，新聊天在最上面，「按时间排」回到自动排序
+// 「最近」也能拖着排顺序：排过以后有新消息的聊天和新聊天都到最上面，没新消息的留在拖过的位置，「按时间排」回到自动排序
 
 /** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
 const shot = async (page: Page, name: string) => {
@@ -37,7 +37,7 @@ async function messageFrom(person: { email: string; password: string }, meId: st
   await device.dispose()
 }
 
-test('Recent can be reordered by dragging; new messages do not move chats, new chats go on top, Sort by time goes back', async ({
+test('Recent can be reordered by dragging; a chat with a new message and a new chat go on top, Sort by time goes back', async ({
   browser,
   request,
 }) => {
@@ -80,14 +80,15 @@ test('Recent can be reordered by dragging; new messages do not move chats, new c
   await page.reload()
   await expect(recentList).toHaveText([new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])
 
-  // 乙发来新消息：乙不跳到最上面，只是变成未读
+  // 乙发来新消息：乙跳到最上面、变成未读（2026-12-14 起手动排过也一样，e4f3c22）；没新消息的甲、丙留在拖过的位置
   await messageFrom(b, me.id, '有空吗')
   await expect(item(nameB).locator('.convo-item')).toHaveClass(/is-unread/)
-  await expect(recentList).toHaveText([new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])
+  await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameA), new RegExp(nameC)])
+  await expect(sortByTime).toBeVisible()
 
-  // 丁新开一个聊天找我：放在最上面
+  // 丁新开一个聊天找我：也放在最上面（比乙新，排在乙前面）
   await messageFrom(d, me.id, '我是新来的')
-  await expect(recentList).toHaveText([new RegExp(nameD), new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])
+  await expect(recentList).toHaveText([new RegExp(nameD), new RegExp(nameB), new RegExp(nameA), new RegExp(nameC)])
 
   // 按时间排：回到最新消息在前（丁、乙、丙、甲），按钮不见了
   await sortByTime.click()
