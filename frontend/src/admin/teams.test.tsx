@@ -145,7 +145,7 @@ describe('admin all-teams list', () => {
     expect(within(wall).getByText('负责人')).toBeInTheDocument()
     // 「设置」里是原来的管理团队：改名、成员、删除
     fireEvent.click(screen.getByRole('button', { name: '设置' }))
-    const dialog = (await screen.findByText('IT 的设置')).closest('dialog')!
+    const dialog = (await screen.findByText('团队设置')).closest('dialog')!
     expect(within(dialog).getByRole('button', { name: '改团队名', hidden: true })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: '删除团队', hidden: true })).toBeInTheDocument()
   })

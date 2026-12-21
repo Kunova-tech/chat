@@ -64,6 +64,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await channelDialog.getByRole('button', { name: '频道图标' }).click()
   await expect(channelDialog.getByRole('button', { name: '上传图片' })).toBeVisible()
   await channelDialog.getByRole('searchbox').fill('rocket')
+  // 表情是用到时才加载的：等搜到了再回车
+  await expect(channelDialog.getByRole('region', { name: '搜索结果' }).getByRole('button', { name: '🚀', exact: true })).toBeVisible()
   await channelDialog.getByRole('searchbox').press('Enter')
   await expect(channelDialog.getByRole('button', { name: '频道图标' }).locator('img')).toHaveAttribute('alt', '🚀')
   await channelDialog.getByRole('button', { name: '下一步' }).click()
@@ -220,7 +222,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await shot(member.page, 'topic-sidebar')
 
   // 频道顶部的「话题」按钮列出这个频道的话题
-  await member.page.getByRole('button', { name: '话题（2 个）' }).click()
+  // 「需求讨论」有 1 条未读，按钮的名字里带上未读数
+  await member.page.getByRole('button', { name: '话题（2 个，1 条未读）' }).click()
   await expect(member.page.getByRole('menuitem', { name: /需求讨论/ })).toBeVisible()
   await shot(member.page, 'topic-list-menu')
   await member.page.getByRole('menuitem', { name: /需求讨论/ }).click()

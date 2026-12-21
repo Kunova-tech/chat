@@ -7,6 +7,7 @@ import { useAddChannelMembers, useCreateChannel } from '../api/conversations'
 import { useMembers } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { useColleagues } from '../api/users'
+import { departmentLabel } from '../profile/details'
 import { fieldError } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -165,7 +166,7 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
   picked: string[]
   onChange: (picked: string[]) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const me = useMe().data
   const members = useMembers(teamId)
   const [query, setQuery] = useState('')
@@ -183,7 +184,10 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
           id: p.id,
           name: p.displayName,
           avatarUrl: p.avatarUrl,
-          meta: roles.has(p.id) ? t(`teams.role.${roles.get(p.id)}`) : t('chat.notInTeam'),
+          // 不在团队里的人写部门和邮箱，好分清同名的人（「会一起加进团队」弹窗上面已经说了）
+          meta: roles.has(p.id)
+            ? t(`teams.role.${roles.get(p.id)}`)
+            : [departmentLabel(p.department, i18n.language), p.email].filter(Boolean).join(' · ') || t('chat.notInTeam'),
         }))
     : (members.data ?? [])
         .filter((m) => m.displayName.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q))

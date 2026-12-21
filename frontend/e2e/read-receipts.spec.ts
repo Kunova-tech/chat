@@ -83,7 +83,8 @@ test('read receipts: dm sent/read, read n/m in the menu, group list', async ({ b
   await count.click()
   const dialog = a.getByRole('dialog', { name: '已读 1/2' })
   await expect(dialog.getByRole('list', { name: '已读' }).getByText(nameB)).toBeVisible()
-  await dialog.getByRole('radio', { name: /未读/ }).click()
+  // 「已读 / 未读」是分段按钮：圆点藏起来了，点的是字
+  await dialog.locator('.readby-tabs label', { hasText: '未读' }).click()
   await expect(dialog.getByRole('list', { name: '未读' }).getByText(nameC)).toBeVisible()
   await shot(a, '2-group-readby')
   await dialog.getByRole('button', { name: '关闭' }).click()

@@ -6,7 +6,8 @@ import { statusOf, usePresence } from '../api/conversations'
 import { useAdminTeamFiles, type TeamFile } from '../api/drive'
 import { formatSize } from '../api/files'
 import { useAddMembers, useAdminTeamStats, useMembers, type AdminTeam, type TeamChannelStat } from '../api/teams'
-import { formatListTime, teamInitials } from '../lib/format'
+import { formatListTime } from '../lib/format'
+import { TeamIconPicker } from '../teams/TeamIconPicker'
 import { TeamManageBody } from '../teams/ManageTeamPage'
 import { AddTeamMembersDialog } from '../teams/MembersPage'
 import { Avatar } from '../ui/Avatar'
@@ -97,9 +98,10 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
   return (
     <>
       <header className="td-head">
-        <span className="td-icon">
-          <Avatar name={team.name} text={teamInitials(team.name)} seed={team.id} size={72} src={team.iconUrl} />
-        </span>
+        {/* 点图标就能换（和「设置」里一样），右下角一个相机 */}
+        <div className="td-icon">
+          <TeamIconPicker team={team} />
+        </div>
         <div className="td-head-text">
           <h2 className="td-title name-wrap">{team.name}</h2>
           <p className="dash-lead">
@@ -280,7 +282,7 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
       </div>
 
       {settings && (
-        <Dialog open wide title={t('admin.teams.dash.settingsTitle', { name: team.name })} onClose={() => setSettings(false)}>
+        <Dialog open wide className="td-settings-dialog" title={t('admin.teams.dash.settingsTitle')} onClose={() => setSettings(false)}>
           <div className="team-detail td-settings">
             <TeamManageBody
               team={team}

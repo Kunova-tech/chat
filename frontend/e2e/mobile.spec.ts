@@ -44,17 +44,21 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   await page.getByPlaceholder(/发消息给/).fill(text)
   await page.getByRole('button', { name: '发送' }).click()
   await bDevice.page.goto('/chat')
-  await bDevice.page.locator('.convo-item').first().click()
+  // 列表里还有「我的笔记」那一行：按名字点甲的私聊
+  await bDevice.page.locator('.convo-item', { hasText: `手机甲 ${stamp}` }).click()
   await expect(bDevice.page.locator('.msg-scroll').getByText(text)).toBeVisible({ timeout: 1_000 + 5_000 })
   await expectNoHorizontalScroll(page, '私聊')
 
   // 返回到聊天列表
   await page.getByRole('link', { name: '返回' }).click()
   await expect(page).toHaveURL(/\/chat$/)
-  await expect(page.locator('.convo-item')).toHaveCount(1)
+  // 和乙的私聊，加上「我的笔记」那一行
+  const chatRow = page.locator('.convo-item', { hasText: `手机乙 ${stamp}` })
+  await expect(page.locator('.convo-item')).toHaveCount(2)
+  await expect(page.locator('.convo-item', { hasText: '我的笔记' })).toHaveCount(1)
   // 有聊天了：行 60px 高、右边有时间；手指好点：筛选按钮（看起来 32px 的胶囊）点击区域至少 44px 高
-  expect((await page.locator('.convo-item').boundingBox())!.height, '聊天行高').toBe(60)
-  await expect(page.locator('.convo-item .convo-time')).toHaveText(/^\d{2}:\d{2}$/)
+  expect((await chatRow.boundingBox())!.height, '聊天行高').toBe(60)
+  await expect(chatRow.locator('.convo-time')).toHaveText(/^\d{2}:\d{2}$/)
   const filterButtons = await page.getByRole('group', { name: '筛选聊天' }).getByRole('button').all()
   // 全部、未读、@我、群聊
   expect(filterButtons).toHaveLength(4)
@@ -136,7 +140,7 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   await bDevice.context.close()
 })
 
-test('phone channel header: title stays readable, extra actions are in the ⋯ sheet', async ({ browser, request }) => {
+test('phone channel header: title stays readable, extra actions are on the ⋯ info page', async ({ browser, request }) => {
   const stamp = Date.now()
   const a = await newEmployee(request, `手机丙 ${stamp}`)
   const teamId = await adminCreatesTeam(`手机频道团队 ${stamp}`, [a.id])
@@ -162,13 +166,13 @@ test('phone channel header: title stays readable, extra actions are in the ⋯ s
   // 手机上输入框下面没有「回车发送」那一行
   await expect(page.getByText(/回车发送/)).toHaveCount(0)
 
-  // ⋯ → 置顶，再打开能看到「取消置顶」
+  // ⋯ 打开整页的「频道资料」（像 Telegram）：常用操作是一排按钮。点「置顶」，按钮变成「取消置顶」
   await head.getByRole('button', { name: '更多操作' }).click()
-  const sheet = page.getByRole('dialog', { name: '更多操作' })
-  await sheet.getByRole('button', { name: '置顶这个会话' }).click()
-  await expect(sheet).toBeHidden()
-  await head.getByRole('button', { name: '更多操作' }).click()
-  await expect(sheet.getByRole('button', { name: '取消置顶' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '频道资料', level: 1 })).toBeVisible()
+  const actions = page.getByRole('group', { name: '更多操作' })
+  await actions.getByRole('button', { name: '置顶', exact: true }).click()
+  await expect(actions.getByRole('button', { name: '取消置顶' })).toBeVisible()
+  await expectNoHorizontalScroll(page, '频道资料')
 
   await device.context.close()
 })
