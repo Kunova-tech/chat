@@ -2125,6 +2125,7 @@ export const en: Messages = {
     edit: 'Edit',
     add: 'Add',
     doneEditing: 'Done',
+    editPhone: 'Edit phone',
     phoneEmpty: 'No phone number yet',
     emailManaged: 'Sign-in email, ask an admin to change it',
     locked: 'Only admins can change this',

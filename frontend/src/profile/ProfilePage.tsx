@@ -9,7 +9,7 @@ import { hintOf } from '../chat/presence'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { Button } from '../ui/Button'
-import { BuildingIcon, ClockIcon, EyeIcon, LockIcon, MailIcon, PhoneIcon } from '../ui/icons'
+import { BuildingIcon, ClockIcon, EyeIcon, PencilIcon, LockIcon, MailIcon, PhoneIcon } from '../ui/icons'
 import { AvatarEditor } from './AvatarEditor'
 import { CoverEditor } from './CoverEditor'
 import { departmentLabel } from './details'
@@ -145,6 +145,20 @@ function AboutMe({ me, lang }: { me: Me; lang: string }) {
         <span className="profile-about-text">
           <PhoneSetting me={me} />
         </span>
+        {/* 右边一支笔：看得出这一行能改，点了光标进输入框 */}
+        <button
+          type="button"
+          className="profile-about-edit"
+          aria-label={t('profile.editPhone')}
+          title={t('profile.editPhone')}
+          onClick={() => {
+            const box = document.getElementById('profile-phone-input') as HTMLInputElement | null
+            box?.focus()
+            box?.select()
+          }}
+        >
+          <PencilIcon width={15} height={15} aria-hidden="true" />
+        </button>
       </div>
       <AboutRow icon={<MailIcon />} sub={t('profile.emailManaged')} end={<LockIcon className="profile-about-lock" aria-label={t('profile.locked')} />}>
         {me.email}

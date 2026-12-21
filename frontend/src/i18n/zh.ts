@@ -2119,6 +2119,7 @@ export const zh = {
     edit: '改',
     add: '添加',
     doneEditing: '收起',
+    editPhone: '改电话',
     phoneEmpty: '还没填电话',
     emailManaged: '登录邮箱，找管理员改',
     locked: '只有管理员能改',
