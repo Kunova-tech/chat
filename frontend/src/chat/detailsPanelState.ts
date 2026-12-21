@@ -79,44 +79,16 @@ export function useSharedLinks(conversationId: string, enabled = true) {
 // ---- 面板开着还是收着：存在这台设备上，所有会话一样 ----
 const KEY = 'detailsPanel'
 const listeners = new Set<() => void>()
-// 没选过时默认收着（和改版前一样），点了头部的按钮才打开，之后记住
-let open = readStored(KEY) === '1'
+// 没选过时：窗口宽（1240px 以上，放得下不用盖住聊天）开着，窄的收着；点了头部的按钮以后记住。
+// 2026-12 成员栏并进详情面板前开过成员栏（membersPanel）的，当作开着
+const stored = readStored(KEY) ?? readStored('membersPanel')
+let open = stored !== null ? stored === '1' : typeof window !== 'undefined' && window.innerWidth > 1240
 
 export function setDetailsOpen(next: boolean) {
   open = next
   writeStored(KEY, next ? '1' : '0')
-  // 详情和成员栏在同一个位置，开一个就收另一个
-  if (next && membersOpen) {
-    membersOpen = false
-    writeStored(MEMBERS_KEY, '0')
-  }
   for (const listener of listeners) listener()
 }
-
-// 成员栏（频道和群右边，chat/MembersColumn.tsx）：没选过时宽屏（1240px 以上，放得下不用盖住聊天）开着，
-// 窄屏收着；开过、关过以后记住
-const MEMBERS_KEY = 'membersPanel'
-const storedMembers = readStored(MEMBERS_KEY)
-let membersOpen = storedMembers !== null ? storedMembers === '1' : typeof window !== 'undefined' && window.innerWidth > 1240
-
-export function setMembersOpen(next: boolean) {
-  membersOpen = next
-  writeStored(MEMBERS_KEY, next ? '1' : '0')
-  if (next && open) {
-    open = false
-    writeStored(KEY, '0')
-  }
-  for (const listener of listeners) listener()
-}
-
-export const useMembersOpen = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => membersOpen && !open,
-  )
 
 export const useDetailsOpen = () =>
   useSyncExternalStore(
