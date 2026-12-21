@@ -159,7 +159,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     // 聊天列表（窄窗口下 /chat 就是列表）：小群的名字是几个长名字拼起来。聊天的名字放不下先换到第二行，
     // 两行还放不下才出省略号，所以宽一点的窗口里可能刚好两行放得下：只要求不超出、最多两行
     await page.goto('/chat')
-    await expect(page.locator('.chat-home-mobile .convo-item')).toHaveCount(3)
+    // 三个聊天，另外还有「我的笔记」那一行
+    await expect(page.locator('.chat-home-mobile .convo-item').filter({ hasNotText: '我的笔记' })).toHaveCount(3)
     await expectNoHorizontalOverflow(page, `${size} 聊天列表`)
     await expectAtMostTwoLines(page.locator('.chat-home-mobile .convo-name'), `${size} 聊天列表`)
     await expectOnTop(page.getByRole('button', { name: '新聊天' }).first(), `${size} 聊天列表的新聊天按钮`)
@@ -181,7 +182,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expect(authors.filter({ hasText: nameC })).toHaveAttribute('title', nameC)
     await expect(page.locator('.msg-scroll .quote-author')).toContainText(nameC)
     await expectNoHorizontalOverflow(page, `${size} 频道`)
-    await expectSomeClipped(authors, `${size} 频道的发送人`)
+    // 720 宽时 80 个字母的名字刚好放得下（约 560px），不一定有省略号；375 宽一定放不下
+    if (viewport.width < 500) await expectSomeClipped(authors, `${size} 频道的发送人`)
     // 没打字时右下角是录音按钮（像 Telegram），打了字才换成发送：看的是同一个位置
     await expectOnTop(page.locator('.composer-send'), `${size} 频道的发送（没打字时是录音）按钮`)
     await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 频道的 ⋯ 按钮`)
@@ -254,11 +256,11 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
 
     // 个人资料：A（有空格的长名字）和 C（没有空格的长串）都完整显示
     await page.goto('/profile')
-    await expect(page.locator('.profile-name')).toHaveText(nameA)
+    await expect(page.locator('.profile-hero-name')).toHaveText(nameA)
     await expectNoHorizontalOverflow(page, `${size} 个人资料`)
     await shot(page, 'profile')
     await cPage.page.goto('/profile')
-    await expect(cPage.page.locator('.profile-name')).toHaveText(nameC)
+    await expect(cPage.page.locator('.profile-hero-name')).toHaveText(nameC)
     await expectNoHorizontalOverflow(cPage.page, `${size} 个人资料（没有空格的名字）`)
     await shot(cPage.page, 'profile-nospace')
   }

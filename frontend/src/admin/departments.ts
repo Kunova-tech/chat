@@ -25,3 +25,9 @@ export function useDepartmentOptions(): string[] {
   const departments = useDepartments().data
   return useMemo(() => departmentOptions(departments, language), [departments, language])
 }
+
+/** 当前界面语言以外的那个名字；只填了一个的返回空（上面已经显示它了） */
+export function otherName(d: Department, language: string) {
+  if (!d.nameZh || !d.nameEn) return ''
+  return language.startsWith('zh') ? d.nameEn : d.nameZh
+}

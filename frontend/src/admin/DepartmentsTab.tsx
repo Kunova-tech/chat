@@ -1,21 +1,21 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { deleteDepartment, useAdminAction, useDepartments, useEmployees, type DepartmentRow } from '../api/admin'
 import { departmentLabel } from '../profile/details'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { Avatar } from '../ui/Avatar'
-import { BuildingIcon, PlusIcon, SearchIcon } from '../ui/icons'
+import { PlusIcon, SearchIcon, WarnIcon } from '../ui/icons'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { DepartmentDialog } from './DepartmentDialog'
+import { AssignDialog, DepartmentDetail, DepartmentIcon } from './DepartmentParts'
+import { otherName } from './departments'
 
 /**
  * 管理后台的「部门」页（ADR-0026）：本公司的部门，每个有中文名、英文名（至少一个）和人数。
  * 中文界面显示中文名、英文界面显示英文名，缺的那个用另一个顶上，所以两种名字都填好最好。
  * 改名马上在资料卡、员工列表里生效；还有人的部门删不了（按钮灰着，写明原因）。
- * split（电脑，和员工页一样的名单加详情）：左边名单（搜索、＋新建部门），右边是选中的部门：两个名字、人数、修改、删除，
- * 下面是部门里的人（点了去员工页看他）
+ * split（电脑，和员工页一样的名单加详情，照设计系统里的部门页画）：左边名单（搜索、＋新建部门、A–Z / 人数最多、
+ * 有人没部门时一条提醒加「分配」），右边是选中的部门（DepartmentParts.tsx）：图标、两个名字、人数、负责人、成员（设负责人、移到别的部门、加人）
  */
 export function DepartmentsTab({
   creating,
@@ -34,11 +34,18 @@ export function DepartmentsTab({
   const [editing, setEditing] = useState<DepartmentRow | null>(null)
   const [query, setQuery] = useState('')
   const [deleting, setDeleting] = useState<DepartmentRow | null>(null)
+  const [assigning, setAssigning] = useState(false)
+  // 名单排序：A–Z（按界面语言的名字）或人数多的在前
+  const [sort, setSort] = useState<'az' | 'largest'>('az')
   const remove = useAdminAction((id: string) => deleteDepartment(id))
   const words = query.trim().toLowerCase()
   const rows = [...(departments.data ?? [])]
     .filter((d) => !words || [d.nameZh, d.nameEn].some((n) => n?.toLowerCase().includes(words)))
-    .sort((a, b) => departmentLabel(a, i18n.language).localeCompare(departmentLabel(b, i18n.language), i18n.language))
+    .sort(
+      (a, b) =>
+        (sort === 'largest' ? b.memberCount - a.memberCount : 0) ||
+        departmentLabel(a, i18n.language).localeCompare(departmentLabel(b, i18n.language), i18n.language),
+    )
 
   const askDelete = (d: DepartmentRow) => {
     remove.reset()
@@ -78,13 +85,13 @@ export function DepartmentsTab({
   if (split) {
     // 选的部门被搜掉了就看第一个
     const picked = rows.find((d) => d.id === pickedId) ?? rows[0] ?? null
-    const members = picked
-      ? (employees.data ?? [])
-          .filter((e) => e.department?.id === picked.id)
-          .sort((a, b) => a.displayName.localeCompare(b.displayName, i18n.language))
-      : []
-    // 名单第二行写另一种语言的名字；只填了一个的，上面已经显示它了，不重复
-    const otherName = (d: DepartmentRow) => (d.nameZh && d.nameEn ? (i18n.language.startsWith('zh') ? d.nameEn : d.nameZh) : '')
+    const staff = employees.data ?? []
+    const members = picked ? staff.filter((e) => e.department?.id === picked.id) : []
+    const unassigned = staff
+      .filter((e) => !e.department)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, i18n.language))
+    // 「有 N 人没有部门」：数字单独加粗，所以按占位符切开
+    const [before, after] = t('admin.departments.unassigned', { count: unassigned.length, n: '\u0001' }).split('\u0001')
     return (
       <div className="employee-split">
         <section className="employee-list-pane" aria-label={t('admin.departments.listLabel')}>
@@ -109,6 +116,32 @@ export function DepartmentsTab({
               <PlusIcon width={17} height={17} />
             </Button>
           </div>
+          <div className="employee-chips" role="group" aria-label={t('admin.departments.sortLabel')}>
+            {(['az', 'largest'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className="employee-chip"
+                aria-pressed={sort === key}
+                onClick={() => setSort(key)}
+              >
+                {key === 'az' ? t('admin.departments.sortAz') : t('admin.departments.sortLargest')}
+              </button>
+            ))}
+          </div>
+          {unassigned.length > 0 && departments.data && departments.data.length > 0 && (
+            <div className="dept-notice" role="status">
+              <WarnIcon width={16} height={16} aria-hidden="true" />
+              <span>
+                {before}
+                <b>{unassigned.length}</b>
+                {after}
+              </span>
+              <button type="button" className="dept-notice-link" onClick={() => setAssigning(true)}>
+                {t('admin.departments.assign')}
+              </button>
+            </div>
+          )}
           <ErrorNotice error={departments.error} />
           {departments.isPending && <p className="empty">{t('common.loading')}</p>}
           {departments.data?.length === 0 && <p className="empty">{t('admin.departments.empty')}</p>}
@@ -120,20 +153,23 @@ export function DepartmentsTab({
               <li key={d.id}>
                 <button
                   type="button"
-                  className="employee-item"
+                  className="employee-item dept-item"
                   aria-current={picked?.id === d.id ? 'true' : undefined}
                   onClick={() => setPickedId(d.id)}
                 >
-                  <span className="department-icon" aria-hidden="true">
-                    <BuildingIcon width={18} height={18} />
-                  </span>
+                  <DepartmentIcon department={d} />
                   <span className="employee-item-text">
                     <span className="employee-item-name">
                       <span className="admin-name-text name-clip">{departmentLabel(d, i18n.language)}</span>
                     </span>
                     <span className="employee-item-sub name-clip">
-                      {[t('admin.departments.people', { count: d.memberCount }), otherName(d)].filter(Boolean).join(' · ')}
+                      {[otherName(d, i18n.language), d.headName && t('admin.departments.headOf', { name: d.headName })]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
+                  </span>
+                  <span className="dept-count" aria-label={t('admin.departments.people', { count: d.memberCount })}>
+                    {d.memberCount}
                   </span>
                 </button>
               </li>
@@ -141,72 +177,21 @@ export function DepartmentsTab({
           </ul>
         </section>
         <div className="employee-detail-pane">
-          {picked ? (
-            <section className="employee-panel is-inline" aria-labelledby="dp-name">
-              <header className="employee-panel-head">
-                <span className="department-icon is-big" aria-hidden="true">
-                  <BuildingIcon width={30} height={30} />
-                </span>
-                <div className="employee-panel-who">
-                  <h2 id="dp-name" className="name-wrap">
-                    {departmentLabel(picked, i18n.language)}
-                  </h2>
-                  <p className="employee-panel-sub">{t('admin.departments.lead')}</p>
-                </div>
-                <div className="department-actions">
-                  <Button variant="quiet" size="small" onClick={() => setEditing(picked)}>
-                    {t('admin.departments.edit')}
-                  </Button>
-                  <Button
-                    variant="quiet"
-                    size="small"
-                    disabled={picked.memberCount > 0}
-                    title={picked.memberCount > 0 ? t('admin.departments.inUse') : undefined}
-                    onClick={() => askDelete(picked)}
-                  >
-                    {t('admin.departments.delete')}
-                  </Button>
-                </div>
-              </header>
-              <dl className="employee-facts">
-                <div className="employee-fact">
-                  <dt>{t('admin.departments.nameZh')}</dt>
-                  <dd className={picked.nameZh ? undefined : 'muted'}>{picked.nameZh || t('admin.departments.missing')}</dd>
-                </div>
-                <div className="employee-fact">
-                  <dt>{t('admin.departments.nameEn')}</dt>
-                  <dd className={picked.nameEn ? undefined : 'muted'}>{picked.nameEn || t('admin.departments.missing')}</dd>
-                </div>
-                <div className="employee-fact">
-                  <dt>{t('admin.departments.members')}</dt>
-                  <dd>{picked.memberCount}</dd>
-                </div>
-              </dl>
-              <section className="employee-section" aria-labelledby="dp-members">
-                <h3 id="dp-members">{t('admin.departments.membersSection')}</h3>
-                {members.length === 0 ? (
-                  <p className="field-hint">{t('admin.departments.noMembers')}</p>
-                ) : (
-                  <ul className="department-members">
-                    {members.map((e) => (
-                      <li key={e.id}>
-                        <Link to={`/admin?person=${e.id}`} className="employee-item" replace>
-                          <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
-                          <span className="employee-item-text">
-                            <span className="employee-item-name">
-                              <span className="name-clip">{e.displayName}</span>
-                            </span>
-                            <span className="employee-item-sub name-clip">{e.email}</span>
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </section>
-          ) : null}
+          {picked && (
+            <DepartmentDetail
+              key={picked.id}
+              department={picked}
+              departments={departments.data ?? []}
+              members={members}
+              employees={staff}
+              onEdit={() => setEditing(picked)}
+              onDelete={() => askDelete(picked)}
+            />
+          )}
         </div>
+        {assigning && (
+          <AssignDialog people={unassigned} departments={departments.data ?? []} onClose={() => setAssigning(false)} />
+        )}
         {dialogs}
       </div>
     )

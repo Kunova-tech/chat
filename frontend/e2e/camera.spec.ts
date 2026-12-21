@@ -41,7 +41,8 @@ test('take a photo and record a video in the chat, the other person sees and pla
   await shutter.hover()
   await a.page.mouse.down()
   await expect(dialog.getByRole('status')).toContainText('0:01', { timeout: 5_000 })
-  await expect(dialog.getByText('往上滑锁定，松手就停')).toBeVisible()
+  // 录着的时候下面的说明收起来（没有「往上滑锁定」了）
+  await expect(dialog.getByText('点一下拍照，按住录视频')).toBeHidden()
   if (process.env.E2E_SHOTS) await a.page.screenshot({ path: 'test-results/camera-recording.png' })
   await a.page.waitForTimeout(1_200)
   await a.page.mouse.up()

@@ -117,9 +117,14 @@ export function useAdminAction<TArg, TResult>(fn: (arg: TArg) => Promise<TResult
   })
 }
 
-/** 管理后台「部门」页的一行：部门和现在有几个人在里面（ADR-0026） */
+/** 管理后台「部门」页的一行：部门、图标、负责人和现在有几个人在里面（ADR-0026） */
 export interface DepartmentRow extends Department {
   memberCount: number
+  /** 部门图标，一个表情；没有是 null（画默认的楼） */
+  icon: string | null
+  /** 负责人（还在这个部门里的人），没有是 null */
+  headId: string | null
+  headName: string | null
 }
 
 export const departmentsKey = ['admin', 'departments'] as const
@@ -127,16 +132,25 @@ export const departmentsKey = ['admin', 'departments'] as const
 export const useDepartments = (enabled = true) =>
   useQuery({ queryKey: departmentsKey, queryFn: () => api<DepartmentRow[]>('/api/admin/departments'), enabled })
 
-/** 中文名、英文名，空的当没填；至少要有一个 */
+/** 中文名、英文名，空的当没填；至少要有一个。icon 空的是没有图标 */
 export interface DepartmentNames {
   nameZh: string
   nameEn: string
+  icon: string
 }
 
 export const createDepartment = (names: DepartmentNames) => post<DepartmentRow>('/api/admin/departments', names)
 
 export const updateDepartment = (id: string, names: DepartmentNames) =>
   put<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}`, names)
+
+/** 指定负责人（必须是部门里的人，不然 400 head_not_member）；null 是不要负责人 */
+export const setDepartmentHead = (id: string, userId: string | null) =>
+  put<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/head`, { userId })
+
+/** 把这些员工放进这个部门：加人、分配没有部门的人、从别的部门移过来都用它 */
+export const moveToDepartment = (id: string, userIds: string[]) =>
+  post<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/members`, { userIds })
 
 /** 还有人的部门删不了：409 department_in_use */
 export const deleteDepartment = (id: string) => del<void>(`/api/admin/departments/${encodeURIComponent(id)}`)

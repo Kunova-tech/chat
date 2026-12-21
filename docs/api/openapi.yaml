@@ -487,9 +487,10 @@ paths:
         schema: { type: string, format: uuid }
     put:
       tags: [admin]
-      summary: 改部门的中文名、英文名
+      summary: 改部门的中文名、英文名和图标
       description: |
-        规则同新建。部门里的人的资料马上变：给每个人推 me.updated（本人的设备）和 user.updated（在线的同事），docs/events.md。
+        规则同新建。icon 不交或空的是去掉图标。名字变了时部门里的人的资料马上变：给每个人推 me.updated（本人的设备）和 user.updated（在线的同事），docs/events.md；
+        只换图标不推。
       requestBody:
         required: true
         content:
@@ -530,6 +531,78 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: department_in_use：部门里还有能用或停用的员工，先把他们换到别的部门
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+
+  /api/admin/departments/{departmentId}/head:
+    parameters:
+      - name: departmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [admin]
+      summary: 指定部门负责人（userId 为 null 是不要负责人）
+      description: 负责人必须是这个部门里的人。他换到别的部门以后就不再是负责人；删了的员工不算。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId: { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: 改好的部门
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepartmentRow" }
+        "400":
+          description: head_not_member：这个人不在这个部门里（或不是本公司的人）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found；不是公司管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/admin/departments/{departmentId}/members:
+    parameters:
+      - name: departmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [admin]
+      summary: 把员工放进这个部门（加人、分配没有部门的人、从别的部门移过来）
+      description: |
+        已经在这个部门的人不动。每个真的换了部门的人和管理员改资料卡一样：记操作 edit_profile，推 me.updated 和 user.updated（docs/events.md）；
+        他在原部门当负责人的话不再是。有一个 id 不是本公司能用或停用的员工，整批不动、回 404 employee_not_found。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 这个部门现在的样子（人数已经算上新来的）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepartmentRow" }
+        "400": { description: validation_failed（空的或超过 500 个）, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found 或 employee_not_found；不是公司管理员是 not_found
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -4737,15 +4810,19 @@ components:
       allOf:
         - $ref: "#/components/schemas/Department"
         - type: object
-          required: [memberCount]
+          required: [memberCount, icon, headId, headName]
           properties:
             memberCount: { type: integer, description: 部门里能用的和停用的员工人数 }
+            icon: { type: [string, "null"], description: 部门图标，一个表情；没有是 null }
+            headId: { type: [string, "null"], format: uuid, description: 负责人（还在这个部门里的人），没有是 null }
+            headName: { type: [string, "null"], description: 负责人的显示名称 }
     DepartmentRequest:
       type: object
-      description: 中文名、英文名，各自去掉前后空格、最多 64 字、不能有控制字符；空的当没填，至少要有一个
+      description: 中文名、英文名，各自去掉前后空格、最多 64 字、不能有控制字符；空的当没填，至少要有一个。icon 是一个表情，空的或不交是没有图标
       properties:
         nameZh: { type: [string, "null"], maxLength: 64 }
         nameEn: { type: [string, "null"], maxLength: 64 }
+        icon: { type: [string, "null"], maxLength: 32 }
     Phone:
       type: [string, "null"]
       maxLength: 32

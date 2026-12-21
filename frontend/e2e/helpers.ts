@@ -231,12 +231,15 @@ export async function startChatThroughUi(page: Page, emails: string[]) {
   await expect(dialog).toBeHidden()
 }
 
-/** 会话头部的 ⋯：点开后选一项（电脑上是下拉菜单，手机上是底部升起的列表），选完菜单关掉 */
+/**
+ * 会话头部的 ⋯：点开后选一项，选完菜单关掉。电脑上是下拉菜单；手机上群和频道的 ⋯ 打开整页资料，
+ * 操作是「更多操作」「退出和删除」两组按钮（别的会话还是底部升起的列表）
+ */
 export async function pickFromMoreMenu(page: Page, name: string) {
   await page.locator('.convo-head').getByRole('button', { name: '更多操作' }).click()
   const item = page.getByRole('menuitem', { name }).or(page.getByRole('menuitemradio', { name })).or(
     page.getByRole('dialog', { name: '更多操作' }).getByRole('button', { name }),
-  )
+  ).or(page.getByRole('group', { name: /^(更多操作|退出和删除)$/ }).getByRole('button', { name, exact: true }))
   await item.click()
   await expect(page.getByRole('menu')).toBeHidden()
 }

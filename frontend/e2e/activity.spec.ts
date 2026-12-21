@@ -76,7 +76,8 @@ test('activity: a mention shows up in the rail, opens the message and clears; ph
   const p = await phone.newPage()
   await signInThroughUi(p, b.email, b.password)
   const tabs = p.getByRole('navigation', { name: '主导航' })
-  const names = ['动态', '聊天', '团队', '日历', '更多']
+  // 从左到右：聊天、团队、日历、动态、更多
+  const names = ['聊天', '团队', '日历', '动态', '更多']
   for (const name of names) await expect(tabs.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible()
   const boxes = []
   for (const name of names) boxes.push((await tabs.getByRole('link', { name: new RegExp(`^${name}`) }).boundingBox())!)
