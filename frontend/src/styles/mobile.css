@@ -3356,12 +3356,20 @@ html[data-keyboard] .app-mobile .m-tabs {
   background: var(--card-solid);
   box-shadow: 0 -8px 24px -12px rgb(0 0 0 / 0.4);
   animation: focus-in 0.15s var(--ease);
+  container-type: inline-size;
+}
+
+/* 按钮不被挤扁；挤的只有中间的「已选 n 条」，也不折行 */
+.msg-select-bar > * {
+  flex-shrink: 0;
 }
 
 .msg-select-count {
   display: grid;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--mist);
   font-weight: 650;
 }
@@ -3384,6 +3392,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   color: var(--on-accent);
   font: inherit;
   font-weight: 650;
+  white-space: nowrap;
 }
 
 /* 删除是次要的：不填底色，红字 */
@@ -3395,6 +3404,37 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .msg-select-action:disabled {
   opacity: 0.45;
+}
+
+/* 窄了（手机竖着、字调大了）：「删除」「下载」只留圆图标，「转发」留字 */
+@container (max-width: 520px) {
+  .msg-select-action:not(:last-child) {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+
+  .msg-select-action:not(:last-child) .msg-select-label {
+    display: none;
+  }
+
+  .msg-select-action:not(:last-child):not(.is-danger) {
+    background: var(--violet-soft);
+    color: var(--violet);
+  }
+}
+
+/* 再窄（iPhone 竖着又调了大字）：「转发」也只留图标，把位置让给「已选 n 条」 */
+@container (max-width: 440px) {
+  .msg-select-action {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+
+  .msg-select-action .msg-select-label {
+    display: none;
+  }
 }
 
 .msg-select-note {
