@@ -194,6 +194,18 @@ describe('company chats', () => {
     expect(screen.queryByText('开始一个新聊天')).not.toBeInTheDocument()
   })
 
+  it('a long chat list draws its first screen first, then every chat, in order', async () => {
+    // 第一次只画前 30 行（ConversationList 的 FIRST_ROWS），剩下的页面出来以后接着画；最后一行不能丢
+    const chats = Array.from({ length: 45 }, (_, i) =>
+      conversation({ id: `g${i + 1}`, type: 'group', name: `群 ${i + 1}`, memberIds: ['u1', 'u2', 'u3'], lastMessageAt: new Date(2020, 0, 1, 0, 60 - i).toISOString() }),
+    )
+    renderAt('/chat', backend({ chats }).handler)
+    expect(await screen.findByText('群 1')).toBeInTheDocument()
+    expect(await screen.findByText('群 45')).toBeInTheDocument()
+    const names = [...document.querySelectorAll('[data-drag-list="rest"] .convo-item .convo-name')].map((n) => n.getAttribute('title'))
+    expect(names).toEqual(chats.map((c) => c.name))
+  })
+
   it('railShowsNoBadgeWithoutUnread', async () => {
     const { handler } = backend({ teams: [team()], chats: [conversation({ id: 'd1' })], channels: [general] })
     renderAt('/chat', handler)
