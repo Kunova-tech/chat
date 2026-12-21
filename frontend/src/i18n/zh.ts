@@ -1901,7 +1901,7 @@ export const zh = {
         workgroup_other: '工作组 · {{count}} 位成员',
         channelMembers_one: '{{count}} 位成员',
         channelMembers_other: '{{count}} 位成员',
-        perWeek: '{{count}} 条/周',
+        perWeek: '这周 {{count}} 条',
         noChannels: '你还没加入这个团队的频道。',
         notMember: '你不是这个团队的成员，频道和文件只有成员看得到。',
         joinMyself: '把我加进团队',

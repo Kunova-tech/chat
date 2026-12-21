@@ -1906,7 +1906,7 @@ export const en: Messages = {
         workgroup_other: 'Workgroup · {{count}} members',
         channelMembers_one: '{{count}} member',
         channelMembers_other: '{{count}} members',
-        perWeek: '{{count}}/wk',
+        perWeek: '{{count}} this week',
         noChannels: 'You have not joined any channel in this team.',
         notMember: 'You are not in this team. Only members see its channels and files.',
         joinMyself: 'Add me to the team',

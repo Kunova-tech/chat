@@ -32,7 +32,7 @@ class TeamStats {
     record Stats(List<Long> days, int channels, int activeChannels, List<ChannelStat> channelList) {
     }
 
-    /** parentName 是工作组所在的频道；members 是频道里几个人；weekMessages 是最近 7 天几条 */
+    /** parentName 是工作组所在的频道；members 是频道里几个人；weekMessages 是最近 7 天几条（含它下面的话题，工作组自己算） */
     record ChannelStat(UUID id, String name, String parentName, boolean workgroup, boolean isDefault,
                        boolean isPrivate, int members, long weekMessages, UUID createdBy, Instant createdAt) {
     }
@@ -98,8 +98,10 @@ class TeamStats {
                     SELECT c.id, c.name, p.name AS parent_name, c.workgroup, c.is_default, c.is_private, c.created_by,
                            c.created_at,
                            (SELECT count(*) FROM conversation_members x WHERE x.conversation_id = c.id) AS members,
-                           (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id AND m.deleted_at IS NULL
-                              AND m.system_event IS NULL AND m.created_at >= :since) AS week
+                           -- 频道自己的加上它下面话题里的（工作组单独一行，不算进来）
+                           (SELECT count(*) FROM messages m JOIN conversations mc ON mc.id = m.conversation_id
+                            WHERE (mc.id = c.id OR (mc.parent_id = c.id AND NOT mc.workgroup))
+                              AND m.deleted_at IS NULL AND m.system_event IS NULL AND m.created_at >= :since) AS week
                     FROM conversations c
                     JOIN conversation_members me ON me.conversation_id = c.id AND me.user_id = :viewer
                     LEFT JOIN conversations p ON p.id = c.parent_id

@@ -3205,7 +3205,7 @@ paths:
                         isDefault: { type: boolean }
                         isPrivate: { type: boolean }
                         members: { type: integer }
-                        weekMessages: { type: integer, format: int64 }
+                        weekMessages: { type: integer, format: int64, description: 最近 7 天几条，含它下面话题里的（工作组单独一行） }
                         createdBy: { type: [string, "null"], format: uuid }
                         createdAt: { type: string, format: date-time }
         "404": { description: 不是管理员（AdminGate），或别家公司的团队（team_not_found） }
