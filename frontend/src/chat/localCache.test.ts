@@ -227,6 +227,27 @@ describe('local cache', () => {
     await expect(page.openConversation('c1')).rejects.toMatchObject({ status: 404 })
   })
 
+  it('who I am taken from this device: unsent messages and drafts are claimed at once, not after the server is asked again', async () => {
+    await firstVisit(3)
+    const after = await reload()
+    const adopt = vi.fn()
+    after.startLocalCache(after.client, adopt)
+    // 「我是谁」一分钟内不再问服务器：只靠这一下把没发出去的、草稿放回来
+    await vi.waitFor(() => expect(adopt).toHaveBeenCalledWith('u1'))
+    expect(after.client.getQueryData(['me'])).toMatchObject({ id: 'u1' })
+  })
+
+  it('the server already said it is someone else: what is saved here is not claimed for them', async () => {
+    await firstVisit(3)
+    const after = await reload()
+    const adopt = vi.fn()
+    after.client.setQueryData(['me'], { id: 'u9' })
+    after.keepLocalCacheFor('u9')
+    after.startLocalCache(after.client, adopt)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(adopt).not.toHaveBeenCalled()
+  })
+
   it('signing out clears it', async () => {
     const first = await firstVisit(3)
     first.clearLocalCache()
