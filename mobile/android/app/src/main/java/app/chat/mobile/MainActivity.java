@@ -93,7 +93,8 @@ public class MainActivity extends BridgeActivity {
         });
         lockScreen = new LockScreen(this, getBridge().getWebView());
         updateCheck = new UpdateCheck(this, getBridge().getServerUrl());
-        handleIntent(getIntent());
+        // 冷启动（点通知、点链接打开 App）：直接打开那个地址，不先打开首页再跳（重建时不算，那次的地址早就跳过了）
+        handleIntent(getIntent(), savedInstanceState == null);
     }
 
     /**
@@ -143,7 +144,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        handleIntent(intent);
+        handleIntent(intent, false);
     }
 
     @Override
@@ -158,7 +159,11 @@ public class MainActivity extends BridgeActivity {
         AppState.setForeground(false);
     }
 
-    private void handleIntent(Intent intent) {
+    /**
+     * @param coldStart 刚打开 App、网页还没开始加载：通知、链接的地址直接交给 WebView 打开。
+     *     以前先打开首页，等「我是谁」、聊天列表都回来、网页挂上监听后才跳过去，再开始拉那个会话的消息，手机网络上要等好几秒
+     */
+    private void handleIntent(Intent intent, boolean coldStart) {
         if (intent == null) {
             return;
         }
@@ -194,9 +199,8 @@ public class MainActivity extends BridgeActivity {
             // 点了聊天室的链接：换成站内地址让网页跳（开发版也认正式网站的链接，跳到它自己加载的开发网站里）
             String path = UrlPolicy.pathForAppLink(intent.getData().toString(), BuildConfig.PUBLIC_SITE);
             intent.setAction(null);
-            ChatShellPlugin plugin = shell();
-            if (plugin != null && path != null) {
-                plugin.navigate(path);
+            if (path != null) {
+                open(path, coldStart);
             }
             return;
         }
@@ -206,9 +210,21 @@ public class MainActivity extends BridgeActivity {
         String url = intent.getStringExtra(EXTRA_URL);
         // 同一个通知不要在转屏重建时再跳一次
         intent.setAction(null);
+        if (url != null) {
+            open(url, coldStart);
+        }
+    }
+
+    /** 跳到站内地址：冷启动时直接让 WebView 打开（首页那次加载刚发出去，换掉它不费什么），已经开着时交给网页跳 */
+    private void open(String path, boolean coldStart) {
+        String start = coldStart && getBridge() != null ? UrlPolicy.startUrl(getBridge().getServerUrl(), path) : null;
+        if (start != null) {
+            getBridge().getWebView().loadUrl(start);
+            return;
+        }
         ChatShellPlugin plugin = shell();
-        if (plugin != null && url != null) {
-            plugin.navigate(url);
+        if (plugin != null) {
+            plugin.navigate(path);
         }
     }
 

@@ -61,6 +61,19 @@ export function useConversationList(teamId: string | null) {
   return useQuery({ queryKey: listKeyOf(teamId), queryFn: () => fetchList(client, teamId) })
 }
 
+/**
+ * 提前把会话列表拉起来（页面一打开就在会话地址上时），会话页挂上后接着用。
+ * 拉不到（还没登录、断网）就当没拉过，不留下「出错」的状态：不然登录后会话页先显示一下「找不到这个会话」
+ */
+export function prefetchConversationList(client: QueryClient, teamId: string | null) {
+  const queryKey = listKeyOf(teamId)
+  client.fetchQuery({ queryKey, queryFn: () => fetchList(client, teamId) }).catch(() => {
+    const query = client.getQueryCache().find({ queryKey, exact: true })
+    // 会话页已经在用它了就别拿掉：让会话页自己重试、显示出错
+    if (query?.state.status === 'error' && query.getObserversCount() === 0) client.removeQueries({ queryKey, exact: true })
+  })
+}
+
 const fetchList = async (client: QueryClient, teamId: string | null) => {
   const fetched = await api<Conversation[]>(teamId ? `/api/teams/${teamId}/conversations` : '/api/chats')
   return keepNewerMessages(fetched, client.getQueryData<Conversation[]>(listKeyOf(teamId)))

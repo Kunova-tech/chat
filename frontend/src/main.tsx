@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './i18n'
+import { warmFromAddress } from './chat/useWarmConversation'
 import { onNewVersion, watchForUpdates } from './lib/appUpdate'
 import { isNativeApp } from './native/bridge'
 import { installAudioUnlock } from './notifications/audioUnlock'
@@ -19,6 +20,9 @@ import './styles/appearance.css'
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
 })
+
+// 一打开就是某个会话（点通知打开 App、打开会话链接）：消息和会话列表现在就开始拉，不等登录检查
+warmFromAddress(queryClient, location.pathname)
 
 // service worker：离线缓存、浏览器推送。新版本上线后定时发现、换上（见 lib/appUpdate.ts）
 registerSW({
