@@ -755,6 +755,14 @@ export const InfoIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 三角感叹号：要处理的提醒（例如「有人没有部门」） */
+export const WarnIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 4 21 19.5H3z" />
+    <path d="M12 10v4.5M12 17.2v.1" />
+  </svg>
+)
+
 /** 电源：开机自动启动 */
 export const PowerIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>

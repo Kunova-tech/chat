@@ -19,6 +19,7 @@ import {
 import type { Attachment, Message, StickerInfo } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { withNewMessage } from './lastMessage'
+import { dropCachedConversation, mayHaveCached, takeCachedConversation } from './localCache'
 import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
 import { useRecentStickers } from './recentStickers'
 
@@ -42,6 +43,8 @@ function loadFirstPage(conversationId: string): Promise<void> {
   if (current) return current
   const run = (async () => {
     try {
+      // 本机存着这个会话：先显示存着的，从它同步到的位置补齐就行
+      if (mayHaveCached(conversationId) && (await fromCache(conversationId))) return
       const page = await fetchMessages(conversationId, { limit: PAGE })
       store().merge(conversationId, page.messages, {
         loaded: true,
@@ -57,11 +60,65 @@ function loadFirstPage(conversationId: string): Promise<void> {
   return run
 }
 
+/** 从本机缓存显示、断网还没补齐的会话：连上以后补（catchUpStale） */
+const stale = new Set<string>()
+/** 网络问题（不是服务器明确拒绝） */
+const offline = (e: unknown) => !(e instanceof ApiError) || e.status === 0
+
+/** 第一次连上服务器时（realtime）：断网时从本机缓存打开的会话补到最新 */
+export function catchUpStale() {
+  for (const id of [...stale]) void catchUp(id).catch(() => undefined)
+}
+
+/**
+ * 本机缓存（localCache）里有这个会话：放进来马上显示，再从它的 syncSeq 补拉一页。补拉一页还没补完（存着的太旧，中间差太多）：
+ * 不用存着的，拉最新一页（不然中间会缺一段）。不再是成员（404 / 403）：删掉存着的。断网：先看存着的，连上后 resyncAll 补齐。
+ * 用上了返回 true
+ */
+async function fromCache(conversationId: string): Promise<boolean> {
+  if (store().byConversation[conversationId]?.loaded) return true
+  const cached = await takeCachedConversation(conversationId)
+  if (!cached || store().byConversation[conversationId]?.loaded) return !!cached
+  store().merge(conversationId, cached.messages, {
+    loaded: true,
+    hasOlder: cached.hasOlder,
+    syncSeq: cached.syncSeq,
+    clearedSeq: cached.clearedSeq,
+    hidden: cached.hidden,
+  })
+  let page: Awaited<ReturnType<typeof fetchMessages>>
+  try {
+    page = await fetchMessages(conversationId, { after: cached.syncSeq, limit: CATCH_UP_PAGE })
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+      dropCachedConversation(conversationId)
+      store().forget(conversationId)
+      throw e
+    }
+    // 断网、服务器出错：先看着存着的，连上以后补
+    stale.add(conversationId)
+    return true
+  }
+  if (page.hasMore) {
+    dropCachedConversation(conversationId)
+    store().forget(conversationId)
+    return false
+  }
+  applyCatchUp(conversationId, page)
+  return true
+}
+
 /** 打开会话时：第一次拉最新一页，之前打开过就只补齐 */
 export async function loadLatest(conversationId: string) {
   if (!store().byConversation[conversationId]?.loaded) await loadFirstPage(conversationId)
   // 第一页在路上时来的新消息、改动推送不存（还没打开），补一轮把它们拿回来。第一页到了就先画，不等这一轮
-  await catchUp(conversationId)
+  try {
+    await catchUp(conversationId)
+  } catch (e) {
+    // 断网时从本机缓存打开的：存着的已经在显示了，不报错（顶上的连接状态会说断网），连上后补
+    if (offline(e) && stale.has(conversationId)) return
+    throw e
+  }
 }
 
 /**
@@ -113,12 +170,17 @@ async function catchUpOnce(conversationId: string) {
     const entry = store().byConversation[conversationId]
     if (!entry?.loaded) return
     const page = await fetchMessages(conversationId, { after: entry.syncSeq, limit: CATCH_UP_PAGE })
-    // 别的设备只对自己删掉的、清空的，补拉时一起带回来（删除不占号，推送漏了就靠这里）
-    if (page.hiddenIds?.length) store().hide(conversationId, page.hiddenIds)
-    if (page.clearedSeq) store().clearUpTo(conversationId, page.clearedSeq)
-    store().merge(conversationId, page.messages, page.syncSeq === null ? undefined : { syncSeq: page.syncSeq })
+    applyCatchUp(conversationId, page)
+    stale.delete(conversationId)
     if (!page.hasMore) return
   }
+}
+
+function applyCatchUp(conversationId: string, page: Awaited<ReturnType<typeof fetchMessages>>) {
+  // 别的设备只对自己删掉的、清空的，补拉时一起带回来（删除不占号，推送漏了就靠这里）
+  if (page.hiddenIds?.length) store().hide(conversationId, page.hiddenIds)
+  if (page.clearedSeq) store().clearUpTo(conversationId, page.clearedSeq)
+  store().merge(conversationId, page.messages, page.syncSeq === null ? undefined : { syncSeq: page.syncSeq })
 }
 
 /**
@@ -205,6 +267,7 @@ export async function removeChat(conversationId: string, onGone?: () => void) {
   onGone?.()
   if (queryClient) dropConversation(queryClient, conversationId)
   store().forget(conversationId)
+  dropCachedConversation(conversationId)
 }
 
 export async function toggleReaction(message: Message, emoji: string, meId: string) {

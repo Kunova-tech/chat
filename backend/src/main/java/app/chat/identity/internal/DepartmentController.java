@@ -2,6 +2,7 @@ package app.chat.identity.internal;
 
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -24,21 +25,36 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class DepartmentController {
 
-    /** 中文名、英文名，各自去掉前后空格，空的当没填；至少要有一个（400 department_name_required）。 */
+    /**
+     * 中文名、英文名，各自去掉前后空格，空的当没填；至少要有一个（400 department_name_required）。
+     * icon 是一个表情，空的或不交是没有图标。
+     */
     record DepartmentRequest(
         @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String nameZh,
-        @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String nameEn) {
+        @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String nameEn,
+        @Size(max = 32) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String icon) {
 
         DepartmentRequest {
             nameZh = Dtos.strip(nameZh);
             nameEn = Dtos.strip(nameEn);
+            icon = Dtos.strip(icon);
         }
     }
 
-    private final DepartmentService departments;
+    /** 负责人：部门里的一个人，null 是不要负责人。 */
+    record HeadRequest(UUID userId) {
+    }
 
-    DepartmentController(DepartmentService departments) {
+    /** 要放进这个部门的员工，一次最多 500 个。 */
+    record MembersRequest(@NotNull @Size(min = 1, max = 500) List<@NotNull UUID> userIds) {
+    }
+
+    private final DepartmentService departments;
+    private final AdminService admin;
+
+    DepartmentController(DepartmentService departments, AdminService admin) {
         this.departments = departments;
+        this.admin = admin;
     }
 
     @GetMapping("/api/admin/departments")
@@ -49,13 +65,26 @@ class DepartmentController {
     @PostMapping("/api/admin/departments")
     @ResponseStatus(HttpStatus.CREATED)
     DepartmentRepository.Row create(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody DepartmentRequest body) {
-        return departments.create(user.id(), body.nameZh(), body.nameEn());
+        return departments.create(user.id(), body.nameZh(), body.nameEn(), body.icon());
     }
 
     @PutMapping("/api/admin/departments/{id}")
     DepartmentRepository.Row update(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                                     @Valid @RequestBody DepartmentRequest body) {
-        return departments.update(user.id(), departmentId(id), body.nameZh(), body.nameEn());
+        return departments.update(user.id(), departmentId(id), body.nameZh(), body.nameEn(), body.icon());
+    }
+
+    @PutMapping("/api/admin/departments/{id}/head")
+    DepartmentRepository.Row head(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
+                                  @RequestBody HeadRequest body) {
+        return departments.setHead(user.id(), departmentId(id), body.userId());
+    }
+
+    /** 加人、分配没有部门的人、从别的部门移过来：都是把人放进这个部门。 */
+    @PostMapping("/api/admin/departments/{id}/members")
+    DepartmentRepository.Row members(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
+                                     @Valid @RequestBody MembersRequest body) {
+        return admin.moveToDepartment(user.id(), departmentId(id), body.userIds());
     }
 
     @DeleteMapping("/api/admin/departments/{id}")

@@ -51,6 +51,10 @@ interface State {
   /** 清空到 seq：号不超过它的都拿掉（只往前走） */
   clearUpTo: (conversationId: string, seq: number) => void
   forget: (conversationId: string) => void
+  /** 拿掉所有没发出去的（退出登录、换了人登录：outbox） */
+  dropAllPending: () => void
+  /** 断开连接（退出登录、登录过期）时清掉拉下来的消息；没发出去的留着，同一个人回来接着发（outbox 管什么时候丢） */
+  resetMessages: () => void
   reset: () => void
 }
 
@@ -152,6 +156,8 @@ export const useMessageStore = create<State>()((set) => ({
       const { [conversationId]: _, ...rest } = state.byConversation
       return { byConversation: rest }
     }),
+  dropAllPending: () => set({ pending: {} }),
+  resetMessages: () => set({ byConversation: {} }),
   reset: () => set({ byConversation: {}, pending: {} }),
 }))
 

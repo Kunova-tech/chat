@@ -4,6 +4,8 @@ import type { Me, Theme } from './types'
 import { disablePush } from '../notifications/push'
 import { unregisterNativePush } from '../native/nativePush'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
+import { forgetOutbox, keepOutboxFor } from '../chat/outbox'
+import { clearLocalCache, keepLocalCacheFor } from '../chat/localCache'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
 import { forgetReplyDrafts, keepReplyDraftsFor } from '../chat/replyDraft'
 import { forgetEditDrafts, keepEditDraftsFor } from '../chat/editDraft'
@@ -37,6 +39,8 @@ export function useMe() {
         keepReplyDraftsFor(me.id)
         keepEditDraftsFor(me.id)
         void restoreAttachmentDrafts(me.id)
+        keepOutboxFor(me.id)
+        keepLocalCacheFor(me.id)
         return me
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
@@ -78,6 +82,8 @@ export function rememberSignedIn(client: QueryClient, me: Me) {
   keepReplyDraftsFor(me.id)
   keepEditDraftsFor(me.id)
   void restoreAttachmentDrafts(me.id)
+  keepOutboxFor(me.id)
+  keepLocalCacheFor(me.id)
   client.setQueryData(meKey, me)
   void client.invalidateQueries({ queryKey: ['teams'] })
 }
@@ -125,6 +131,8 @@ export function useLogout() {
       forgetReplyDrafts()
       forgetEditDrafts()
       void forgetAttachmentDrafts()
+      forgetOutbox()
+      clearLocalCache()
       client.clear()
       client.setQueryData(meKey, null)
     },
@@ -181,7 +189,11 @@ function useCoverMutation<TArg>(fn: (arg: TArg) => Promise<string | null>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: (coverUrl) => client.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, coverUrl } : me)),
+    onSuccess: (coverUrl) => {
+      client.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, coverUrl } : me))
+      // 「同事看到的样子」（自己的资料卡）按 id 查人拿封面，重新拿一次
+      void client.invalidateQueries({ queryKey: ['users'] })
+    },
   })
 }
 

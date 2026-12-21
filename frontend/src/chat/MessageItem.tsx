@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { usePresenceOf } from '../api/conversations'
@@ -378,7 +378,31 @@ interface ItemProps {
   aside?: ReactNode
 }
 
-export function MessageItem({
+/** 回执每次都是 MessageList 新算出来的对象：按内容比，没变就算同一个 */
+function sameReceipt(a: Receipt | undefined, b: Receipt | undefined) {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.messageId === b.messageId && a.kind === b.kind && a.total === b.total &&
+    a.readers.join() === b.readers.join() && a.unreaders.join() === b.unreaders.join()
+}
+
+/**
+ * 列表里的一条消息。来一条新消息、发一条、加个表情时 MessageList 会整个重画，
+ * 没变的消息（同一个 message 对象、同样的 props）直接跳过，不然几千条时每次都要几百毫秒（docs/perf/baseline-2026-12-21.md）
+ */
+export const MessageItem = memo(MessageItemView, (prev, next) =>
+  prev.message === next.message &&
+  prev.grouped === next.grouped &&
+  prev.members === next.members &&
+  prev.active === next.active &&
+  prev.onActivate === next.onActivate &&
+  prev.conversationType === next.conversationType &&
+  prev.canReply === next.canReply &&
+  prev.highlighted === next.highlighted &&
+  prev.aside === next.aside &&
+  sameReceipt(prev.receipt, next.receipt))
+
+function MessageItemView({
   message: m,
   grouped,
   members,
@@ -399,7 +423,8 @@ export function MessageItem({
   const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
   // 长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没长按是 null
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  // 删除确认：第一次点「删除」才挂上（和编辑记录一样），不然每条消息都带一个藏着的 <dialog>
+  const [confirmDelete, setConfirmDelete] = useState<'never' | 'open' | 'closed'>('never')
   // 电脑上右键这一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单；没弹是 null
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   // 右键（手机上长按）按在哪张图上：菜单里「复制图片」复制这张；按在别处是 null（复制第一张）
@@ -408,6 +433,9 @@ export function MessageItem({
     const id = target instanceof Element ? target.closest<HTMLElement>('[data-attachment-id]')?.dataset.attachmentId : undefined
     setPressedImage(id ?? null)
   }
+  // 电脑上的悬停工具栏只给鼠标在上面、键盘聚焦在这一条里的那条挂上（见 MessageActions 的 toolbar）
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -508,13 +536,14 @@ export function MessageItem({
       onSheetClose={() => setSheet(null)}
       onReact={react}
       onEdit={() => startEdit(m)}
-      onDelete={() => setConfirmDelete(true)}
+      onDelete={() => setConfirmDelete('open')}
       onHistory={() => setHistory('open')}
       contextAt={menuAt}
       imageId={pressedImage}
       onContextClose={() => setMenuAt(null)}
       conversationType={conversationType}
       members={members}
+      toolbar={hovered || focused || active}
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
@@ -542,6 +571,19 @@ export function MessageItem({
               e.preventDefault()
               notePressedImage(e.target)
               setMenuAt({ x: e.clientX, y: e.clientY })
+            },
+            // 工具栏是这一行的子元素（压在上一条上面也算），鼠标移到工具栏上不算离开
+            onPointerEnter: (e) => {
+              // 触屏点一下不算（点了会变成 active，另算）
+              if (e.pointerType !== 'touch') setHovered(true)
+            },
+            onPointerLeave: () => setHovered(false),
+            // 只算键盘过来的焦点（和以前的 :focus-visible 一样）：鼠标点过 👍 焦点留在按钮上，移开后工具栏照样收掉
+            onFocus: (e) => {
+              if (keyboardFocus(e.target)) setFocused(true)
+            },
+            onBlur: (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
             },
           }
       : {
@@ -638,7 +680,18 @@ export function MessageItem({
       {history !== 'never' && (
         <EditHistoryDialog message={m} open={history === 'open'} onClose={() => setHistory('closed')} />
       )}
-      <DeleteMessageDialog messages={[m]} meId={me.id} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
+      {confirmDelete !== 'never' && (
+        <DeleteMessageDialog messages={[m]} meId={me.id} open={confirmDelete === 'open'} onClose={() => setConfirmDelete('closed')} />
+      )}
     </>
   )
+}
+
+/** 这个焦点是不是键盘带过来的。不认识 :focus-visible 的环境（老浏览器、测试）当成是 */
+function keyboardFocus(el: Element) {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return true
+  }
 }

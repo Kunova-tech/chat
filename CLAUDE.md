@@ -14,7 +14,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 
 - 后端模块（Spring Modulith，边界由 `ModularityTests` 检查）：`backend/src/main/java/app/chat/<模块>/`，
   模块对外的东西放模块根包，其他放 `internal/`。模块之间用事件（`TeamEvents`、`UserEvents`），不直接调对方 internal。
-  - identity：账号、公司和超级管理员的「公司」页（ADR-0025）、个人资料的头像和封面照片（`AvatarService`、`CoverService`，`users.cover_key` V67，文件都在头像目录）、管理后台（添加员工、临时密码；「部门」页，表 `departments`、`users.department_id`，中英文名按界面语言显示，ADR-0026，`users.department` 文字列不用了）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@、频道里的话题和工作组（工作组 ADR-0035：`conversations.workgroup`，成员由频道主单独选，前端 `chat/workgroups.tsx`）、贴纸（ADR-0032：每人一个收藏、公司贴纸包和贴纸编辑、每个包「谁能用」，`StickerService`，前端 `chat/StickerPanel.tsx`、`StickerPackDialogs.tsx`、`stickerUploads.ts`，管理后台在员工详情里 `admin/StickerEditorSwitch.tsx`）；realtime：推送、在线（自己设的状态像 Teams：表 `presence_choices`，`PresenceChoices`，`GET/PUT /api/me/presence`，前端 `chat/PresencePicker.tsx`；「请勿打扰」经 `Presence.doNotDisturbAmong` 让 `QuietLookup` 静音）。
+  - identity：账号、公司和超级管理员的「公司」页（ADR-0025）、个人资料的头像和封面照片（`AvatarService`、`CoverService`，`users.cover_key` V67，文件都在头像目录）、管理后台（添加员工、临时密码；「部门」页，表 `departments`、`users.department_id`，中英文名按界面语言显示，ADR-0026，`users.department` 文字列不用了；部门图标、负责人 V68，前端 `admin/DepartmentParts.tsx`）、登录、设密码链接、邮件；team：团队、成员（团队只能管理员建、管，没有邀请，ADR-0019）；conversation：会话、消息、表情、@、频道里的话题和工作组（工作组 ADR-0035：`conversations.workgroup`，成员由频道主单独选，前端 `chat/workgroups.tsx`）、贴纸（ADR-0032：每人一个收藏、公司贴纸包和贴纸编辑、每个包「谁能用」，`StickerService`，前端 `chat/StickerPanel.tsx`、`StickerPackDialogs.tsx`、`stickerUploads.ts`，管理后台在员工详情里 `admin/StickerEditorSwitch.tsx`）；realtime：推送、在线（自己设的状态像 Teams：表 `presence_choices`，`PresenceChoices`，`GET/PUT /api/me/presence`，前端 `chat/PresencePicker.tsx`；「请勿打扰」经 `Presence.doNotDisturbAmong` 让 `QuietLookup` 静音）。
   - file：上传下载、缩略图（实现 conversation 的 `MessageAttachments`）；「文件」页（`/files`，所有会话里发过的文件，`FileCenterController`，收藏表 `file_stars`，前端在 `frontend/src/files/`）；个人网盘（ADR-0027，`/files/drive`、`/files/shared`、`/files/trash`，`DriveService` / `DriveRepository`，表 `drive_items`、`drive_shares`、`drive_quotas`，前端 `frontend/src/files/drive/`；分享经 `DriveEvents.Shared` 进「动态」的 `file_shared`，activity 经 `DriveLookup` 现查；默认空间 `CHAT_DRIVE_DEFAULT_QUOTA`）；
     频道文件库、预览、打包下载、最近打开、按名字搜索（ADR-0028，`drive_items.channel_id`，团队空间表 `drive_team_quotas`，`/files/team/:teamId`、`/files/channel/:channelId`，
     视频上传时由 ffmpeg 截封面、量时长（`VideoPosters`，`attachments.video_ms`，API 字段 `videoMs`，不占语音用的 `durationMs`；本机没装 ffmpeg 就没有封面，封面测试会跳过，CI 和镜像里装了）；
@@ -53,6 +53,10 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。
   原生推送后端在 notification 模块（`NativePushSender` → 每家一个 `NativePushGateway`，ADR-0021），表 `native_push_devices`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
+  没发出去的消息（`pending`）由 `chat/outbox.ts` 存在 localStorage（`chat:outbox`，记着是谁的），刷新后放回来、用原来的 clientMsgId 接着发；
+  断开连接时 `useRealtime` 只清拉下来的消息（`resetMessages`），没发的只在退出登录（`forgetOutbox`）或换人登录时丢。
+  本地缓存 `chat/localCache.ts`（IndexedDB `chat-cache`）：会话列表那几个查询和最近 30 个会话的最新 50 条，打开时先显示、再从 `syncSeq` 补拉（`sync.ts` 的 `fromCache`）；
+  「我是谁」本机有时守卫不显示「连不上服务器」（断网能看）；退出登录 `clearLocalCache`，换人 `keepLocalCacheFor` 全丢。
 
 ## 写代码的规矩
 
