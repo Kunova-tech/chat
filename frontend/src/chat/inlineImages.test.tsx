@@ -155,6 +155,43 @@ describe('images inside the composer (like Teams)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('Ctrl+V with the send preview open adds the next picture there (wherever the focus is); pasted words still go in the caption', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const preview = screen.getByRole('dialog')
+    // 焦点在关闭键上（预览刚打开时）也接得住
+    fireEvent.paste(within(preview).getByRole('button', { name: '关闭' }), { clipboardData: { files: [png('b.png')], types: ['Files'] } })
+    expect(useAttachmentDrafts.getState().byConversation.c1?.map((d) => d.name)).toEqual(['a.png', 'b.png'])
+    // 翻到新粘的那张
+    expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'b.png' })).toBeInTheDocument()
+    const caption = within(screen.getByRole('dialog')).getByRole('textbox', { name: '添加说明…' })
+    expect(fireEvent.paste(caption, { clipboardData: { files: [], types: ['text/plain'] } })).toBe(true)
+    expect(useAttachmentDrafts.getState().byConversation.c1).toHaveLength(2)
+  })
+
+  it('closing the send preview puts the cursor back in the box, so Enter right away sends the picture alone', async () => {
+    // 像真的模态弹窗：弹窗开着时外面的东西拿不到焦点
+    const focus = HTMLElement.prototype.focus
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      const open = [...document.querySelectorAll('dialog')].find((d) => d.open)
+      if (open && !open.contains(this)) return
+      focus.call(this, options)
+    })
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    // 粘贴后排着的那一帧（把光标放回输入框）在浏览器里预览开着时就跑了，被弹窗挡住：先让它跑掉
+    await act(() => new Promise((done) => requestAnimationFrame(() => done(undefined))))
+    // 浏览器打开模态弹窗时焦点进到弹窗里
+    const close = within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' })
+    act(() => close.focus())
+    fireEvent.click(close)
+    const box = boxes().at(-1)!
+    await waitFor(() => expect(boxes()).toContain(document.activeElement))
+    await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled())
+    fireEvent.keyDown(document.activeElement ?? box, { key: 'Enter' })
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '', attachments: [expect.objectContaining({ id: 'id-a.png' })] }))
+  })
+
   it('on a computer the send preview and the editor cover only the chat (under its title), like WhatsApp, not the whole window', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(meKey, me)

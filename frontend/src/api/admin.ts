@@ -40,6 +40,23 @@ export const useEmployees = (enabled = true) =>
 
 const employeePath = (id: string, tail = '') => `/api/admin/employees/${encodeURIComponent(id)}${tail}`
 
+/** 员工详情「最近动态」的一条：管理员对他做了什么（管理记录），新的在前 */
+export interface EmployeeActivity {
+  action: string
+  at: string
+  actorId: string
+  actorName: string
+  /** 团队操作才有 */
+  teamId?: string | null
+}
+
+/** 放在 ['admin', …] 下面：管理员做了什么操作以后跟着刷新（useAdminAction） */
+export const useEmployeeActivity = (id: string) =>
+  useQuery({
+    queryKey: [...employeesKey, id, 'activity'],
+    queryFn: () => api<EmployeeActivity[]>(employeePath(id, '/activity')),
+  })
+
 export const renameEmployee = (id: string, displayName: string) => patch<Employee>(employeePath(id), { displayName })
 
 /** 改资料卡：两项一起交，空的是清空 */
@@ -47,6 +64,8 @@ export const editEmployeeProfile = (id: string, profile: { department: string; p
   put<Employee>(employeePath(id, '/profile'), profile)
 
 export const disable = (id: string) => post<void>(employeePath(id, '/disable'))
+/** 退出他所有设备，账号照常能用 */
+export const signOutEmployee = (id: string) => post<void>(employeePath(id, '/sign-out'))
 
 export const enable = (id: string) => post<void>(employeePath(id, '/enable'))
 

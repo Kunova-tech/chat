@@ -7762,6 +7762,13 @@ button.camera-glass:disabled {
   inset: 0;
 }
 
+/* 长按图片弹自己的复制、下载：iPhone 不要再弹系统的「存储图像 / 拷贝」 */
+.viewer.is-immersive .viewer-slide img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .viewer.is-immersive .viewer-bar,
 .viewer.is-immersive .viewer-foot {
   position: absolute;
@@ -10597,4 +10604,66 @@ label.workgroup-candidate:hover {
   .activity-bar > .activity-filters .chat-filter {
     padding-inline: 8px;
   }
+}
+
+/*
+ * 详情面板里的成员（chat/MemberGroups.tsx，2026-12 照「频道页」草图，原来单独的成员栏并进来了）：
+ * 组名小号大写字距（「负责人 — 2」），每人一行头像带状态点，名字下面一行状态或部门；离线的淡一点
+ */
+.members-group + .members-group {
+  margin-top: 14px;
+}
+
+.members-group-title {
+  margin: 6px 4px 4px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.members-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.members-row:hover {
+  background: var(--hover);
+}
+
+.members-row.is-offline {
+  opacity: 0.5;
+}
+
+.members-row-text {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.members-row-status {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 400;
 }

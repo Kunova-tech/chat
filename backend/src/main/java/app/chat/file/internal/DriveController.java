@@ -407,6 +407,12 @@ class DriveController {
         return drive.teamQuotaFor(user.id(), teamId);
     }
 
+    /** 管理后台「团队」页：团队有几个文件、按类型各占多少、最近的文件（管理员在团队里才有） */
+    @GetMapping("/api/admin/teams/{teamId}/files")
+    DriveService.TeamFiles teamFiles(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId) {
+        return drive.teamFiles(user.id(), teamId);
+    }
+
     /** bytes 为 null 是改回默认 */
     @PutMapping("/api/admin/drive-team-quotas/{teamId}")
     DriveService.Usage setTeamQuota(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID teamId,

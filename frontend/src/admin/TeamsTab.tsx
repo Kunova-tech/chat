@@ -2,18 +2,17 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAdminTeams, type AdminTeam } from '../api/teams'
-import { TeamManageBody } from '../teams/ManageTeamPage'
 import { Avatar } from '../ui/Avatar'
-import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { PlusIcon, SearchIcon } from '../ui/icons'
+import { SearchIcon } from '../ui/icons'
+import { TeamDashboard } from './TeamDashboard'
 import { TeamDialog } from './TeamDialog'
 
 /**
- * 管理后台的「所有团队」页：只是一张清单（名字、成员数、负责人），每行一个「管理」，进 /t/:id/manage。
- * 改名、删除、管成员都在那个页面里。管理员不用是团队成员也能管，但看不到频道和消息。
- * split（电脑，和员工、部门一样的名单加详情）：左边团队名单（搜索、＋新建团队、人数和负责人），
- * 右边直接是选中团队的管理内容（TeamManageBody）；新建的团队建好就选中它。
+ * 管理后台的「所有团队」页。手机上只是一张清单（名字、成员数、负责人），每行一个「管理」，进 /t/:id/manage。
+ * 电脑上（split）是看板（TeamDashboard，2026-12 设计稿）：上面一排团队小胶囊，下面是选中团队的数字、频道、文件、成员、空间、动态；
+ * 改名、删除、管成员在看板的「设置」里（原来的 TeamManageBody）。新建的团队建好就选中它。
+ * 管理员不用是团队成员也能管，但看不到频道和消息（ADR-0019），看板上只有数字。
  * 地址里的 ?team=<id>（电脑上团队「⋯ → 管理团队」跳过来）先选上那个团队
  */
 export function TeamsTab({
@@ -39,85 +38,28 @@ export function TeamsTab({
     team.leaders.length ? team.leaders.map((l) => l.displayName).join(t('chat.nameSeparator')) : t('admin.teams.noLeader')
 
   if (split) {
-    const picked = shown.find((x) => x.id === pickedId) ?? (removing?.id === pickedId ? removing : null) ?? shown[0] ?? null
     return (
-      <div className="employee-split">
-        <section className="employee-list-pane" aria-label={t('admin.teams.listLabel')}>
-          <div className="employee-list-tools">
-            <span className="employee-search-box">
-              <SearchIcon width={16} height={16} aria-hidden="true" />
-              <input
-                type="search"
-                className="input employee-search"
-                value={query}
-                placeholder={t('admin.teams.search')}
-                aria-label={t('admin.teams.search')}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </span>
-            <Button
-              className="employee-add"
-              aria-label={t('admin.teams.create')}
-              title={t('admin.teams.create')}
-              onClick={() => onCreating(true)}
-            >
-              <PlusIcon width={17} height={17} />
-            </Button>
-          </div>
-          <ErrorNotice error={teams.error} />
-          {teams.isPending && <p className="empty">{t('common.loading')}</p>}
-          {teams.data?.length === 0 && <p className="empty">{t('admin.teams.empty')}</p>}
-          {teams.data && teams.data.length > 0 && shown.length === 0 && <p className="empty">{t('admin.teams.noMatch')}</p>}
-          <ul className="employee-list">
-            {shown.map((team) => (
-              <li key={team.id}>
-                <button
-                  type="button"
-                  className="employee-item"
-                  aria-current={picked?.id === team.id ? 'true' : undefined}
-                  onClick={() => setPickedId(team.id)}
-                >
-                  <Avatar name={team.name} seed={team.id} size={36} src={team.iconUrl ?? undefined} />
-                  <span className="employee-item-text">
-                    <span className="employee-item-name">
-                      <span className="admin-name-text name-clip">{team.name}</span>
-                    </span>
-                    <span className="employee-item-sub name-clip">
-                      {t('teams.memberCount', { count: team.memberCount })} · {leadersOf(team)}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <div className="employee-detail-pane">
-          {picked && (
-            <div className="team-detail" role="region" aria-label={picked.name}>
-              <TeamManageBody
-                key={picked.id}
-                team={picked}
-                inline
-                onRemoving={() => setRemoving(picked)}
-                onDeleted={() => {
-                  setRemoving(null)
-                  setPickedId(null)
-                }}
-              />
-            </div>
-          )}
-        </div>
-        {creating && (
-          <TeamDialog
-            team={null}
-            onClose={() => onCreating(false)}
-            onCreated={(created) => {
-              setQuery('')
-              setPickedId(created.id)
+      <>
+        <ErrorNotice error={teams.error} />
+        {teams.isPending ? (
+          <p className="empty">{t('common.loading')}</p>
+        ) : (
+          <TeamDashboard
+            teams={(teams.data ?? []).concat(removing && !teams.data?.some((x) => x.id === removing.id) ? [removing] : [])}
+            pickedId={removing?.id ?? pickedId}
+            onPick={setPickedId}
+            onCreate={() => onCreating(true)}
+            onRemoving={setRemoving}
+            onDeleted={() => {
+              setRemoving(null)
+              setPickedId(null)
             }}
           />
         )}
-      </div>
+        {creating && (
+          <TeamDialog team={null} onClose={() => onCreating(false)} onCreated={(created) => setPickedId(created.id)} />
+        )}
+      </>
     )
   }
 

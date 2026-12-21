@@ -7,7 +7,7 @@ import { LogOutIcon, SidebarToggleIcon } from '../ui/icons'
 import { toggleRail, useRailCollapsed } from './railCollapse'
 
 /**
- * 电脑版左边栏最下面的头像：点了直接进「设置」（左边一栏目录：个人资料、通知、外观……）。
+ * 电脑版左边栏最下面的头像：点了直接进「设置」（个人资料、通知、外观、关于在同一页）。
  * 退出登录是头像上面的小按钮；管理后台在左边栏上（管理员）
  */
 export function RailMe() {
@@ -19,7 +19,7 @@ export function RailMe() {
   return (
     <div className="rail-me-box">
       <Link
-        to="/settings/profile"
+        to="/settings"
         className={`rail-me${current ? ' is-current' : ''}`}
         data-tip={t('settings.title')}
         aria-label={t('settings.title')}

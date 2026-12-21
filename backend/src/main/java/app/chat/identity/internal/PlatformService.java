@@ -180,6 +180,7 @@ class PlatformService {
                 }
                 var userIds = users.allIdsOf(companyId);
                 users.avatarKeysOf(companyId).forEach(avatars::discardFile);
+                users.coverKeysOf(companyId).forEach(avatars::discardFile);
                 // 账号还在的时候通知别的模块：团队、会话、文件、通话各自删掉自己的
                 events.publishEvent(new CompanyDeleting(companyId, userIds));
                 actions.deleteForCompany(companyId, userIds);

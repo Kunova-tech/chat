@@ -32,7 +32,11 @@ function moveBy(crop: Crop, dx: number, dy: number): Crop {
  * 个人资料上面那张卡片：头像（点它换照片）、名字（children）、换照片和删除照片按钮。
  * 选好图片后在弹窗里拖动、缩放选一个正方形，浏览器裁成 512×512 JPEG 再上传
  */
-export function AvatarEditor({ me, children }: { me: Me; children: ReactNode }) {
+/**
+ * hero：个人资料页上面的大头像（2026-12 改版，压在封面上）：头像本身就是「换照片」按钮，右下角一直有相机；
+ * 下面只留「删除照片」，不写提示
+ */
+export function AvatarEditor({ me, children, hero = false, actions }: { me: Me; children: ReactNode; hero?: boolean; actions?: ReactNode }) {
   const { t } = useTranslation()
   const mobile = useMobileShell()
   const input = useRef<HTMLInputElement>(null)
@@ -105,19 +109,29 @@ export function AvatarEditor({ me, children }: { me: Me; children: ReactNode }) 
   const shownError = saveError ?? (upload.error ? uploadError(upload.error, t) : null)
 
   return (
-    <div className="profile-card">
-      {/* 点头像也能换照片；给鼠标用，读屏软件和键盘用旁边的「换照片」按钮，免得同一个操作读两遍 */}
-      <button type="button" className="avatar-pick" tabIndex={-1} aria-hidden="true" onClick={pick}>
-        <Avatar name={me.displayName} seed={me.id} size={mobile ? 96 : 64} src={me.avatarUrl} />
-        {/* 手机：头像右下角一个小相机，看得出点头像能换照片 */}
-        {mobile && <span className="avatar-pick-badge"><CameraIcon /></span>}
+    <div className={`profile-card${hero ? ' is-hero' : ''}`}>
+      {/* 点头像也能换照片；给鼠标用，读屏软件和键盘用旁边的「换照片」按钮，免得同一个操作读两遍（hero 时头像就是那个按钮） */}
+      <button
+        type="button"
+        className="avatar-pick"
+        tabIndex={hero ? undefined : -1}
+        aria-hidden={hero ? undefined : true}
+        aria-label={hero ? t(me.avatarUrl ? 'profile.avatar.change' : 'profile.avatar.upload') : undefined}
+        onClick={pick}
+      >
+        <Avatar name={me.displayName} seed={me.id} size={hero ? (mobile ? 88 : 108) : mobile ? 96 : 64} src={me.avatarUrl} />
+        {/* 手机和 hero：头像右下角一个小相机，看得出点头像能换照片 */}
+        {(mobile || hero) && <span className="avatar-pick-badge"><CameraIcon /></span>}
       </button>
       <div className="profile-card-text">
         {children}
         <div className="avatar-actions">
-          <Button variant="quiet" size="small" onClick={pick}>
-            {me.avatarUrl ? t('profile.avatar.change') : t('profile.avatar.upload')}
-          </Button>
+          {actions}
+          {!hero && (
+            <Button variant="quiet" size="small" onClick={pick}>
+              {me.avatarUrl ? t('profile.avatar.change') : t('profile.avatar.upload')}
+            </Button>
+          )}
           {me.avatarUrl && (
             <Button
               variant="quiet"
@@ -131,7 +145,7 @@ export function AvatarEditor({ me, children }: { me: Me; children: ReactNode }) 
             </Button>
           )}
         </div>
-        <p className="field-hint">{t('profile.avatar.hint')}</p>
+        {!hero && <p className="field-hint">{t('profile.avatar.hint')}</p>}
         <div role="alert">{pickError && <div className="notice notice-error">{pickError}</div>}</div>
       </div>
       <input

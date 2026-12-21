@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 import { editEmployeeProfile, renameEmployee, useAdminAction, type Employee } from '../api/admin'
+import { useOpenChat } from '../api/chats'
+import { conversationPath } from '../api/conversations'
 import { fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
@@ -10,10 +13,13 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
+import { ChatIcon, LockIcon, LogOutIcon, MailIcon } from '../ui/icons'
 import { departmentLabel } from '../profile/details'
 import { formatDateTime } from '../lib/format'
 import { useDepartmentOptions } from './departments'
 import { DriveQuotaSection } from './DriveQuotaSection'
+import { EmployeeActivity } from './EmployeeActivity'
+import { StickerEditorSwitch } from './StickerEditorSwitch'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
 export type PanelAsk =
@@ -23,6 +29,7 @@ export type PanelAsk =
   | 'makePlatformAdmin'
   | 'removePlatformAdmin'
   | 'deleteAvatar'
+  | 'signOut'
   | 'delete'
 
 /**
@@ -96,12 +103,16 @@ export function EmployeePanel({
       {!active && <span className="badge">{t('admin.employees.disabled')}</span>}
     </>
   )
+  const navigate = useNavigate()
+  const openChat = useOpenChat()
+  const message = () => openChat.mutate([e.id], { onSuccess: (c) => navigate(conversationPath(c)) })
   const noticeEl = notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>
   const profileSection = (
     <>
       <section className="employee-section" aria-labelledby="ep-profile">
         <h3 id="ep-profile">{t('admin.employees.profileSection')}</h3>
         <form
+          className="employee-profile-form"
           onSubmit={(ev) => {
             ev.preventDefault()
             save.mutate(undefined, { onSuccess: () => setSaved(true) })
@@ -131,7 +142,19 @@ export function EmployeePanel({
             error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(save.error, 'phone', t)}
             onChange={(ev) => edit({ phone: ev.target.value })}
           />
-          <p className="field-hint">{t('admin.employees.profileHint')}</p>
+          {inline && (
+            <div className="field employee-photo-field">
+              <span className="field-label">{t('admin.employees.photoSection')}</span>
+              <div className="employee-photo-line">
+                <Avatar name={e.displayName} seed={e.id} size={36} src={e.avatarUrl} />
+                <span className="field-hint">{t(e.avatarUrl ? 'admin.employees.photoHint' : 'admin.employees.noPhoto')}</span>
+                <Button variant="quiet" size="small" disabled={!e.avatarUrl} onClick={() => onAsk('deleteAvatar')}>
+                  {t('admin.employees.deleteAvatar')}
+                </Button>
+              </div>
+            </div>
+          )}
+          <p className="field-hint employee-profile-hint">{t('admin.employees.profileHint')}</p>
           <ErrorNotice error={save.error} />
           <div className="employee-section-end">
             <span role="status" className="muted">
@@ -209,6 +232,7 @@ export function EmployeePanel({
             onChange={(on) => onAsk(on ? 'makePlatformAdmin' : 'removePlatformAdmin')}
           />
         )}
+        <StickerEditorSwitch employee={e} />
       </section>
     </>
   )
@@ -262,67 +286,153 @@ export function EmployeePanel({
     // 自己不能停用自己；超级管理员在这里也停用不了（恢复可以）
     const switchLocked = isMe || (active && e.platformAdmin === true)
     const state = !active ? 'disabled' : e.passwordSet ? 'active' : 'waiting'
+    // 角色：成员 / 管理员 二选一（超级管理员是另一个开关，和管理员各管各的）
+    const roleLocked = isMe || (guarded && e.superadmin)
+    const roleHint = isMe
+      ? 'admin.employees.adminSelfHint'
+      : guarded && e.superadmin
+        ? 'admin.employees.platformAdminHint'
+        : 'admin.employees.adminHint'
+    const roleSection = (
+      <section className="employee-section" aria-labelledby="ep-role">
+        <h3 id="ep-role" className="employee-card-title">
+          {t('admin.employees.roleSection')}
+          {roleLocked && (
+            <span className="employee-locked">
+              <LockIcon />
+              {t('admin.employees.locked')}
+            </span>
+          )}
+        </h3>
+        <div className="segmented employee-role" role="radiogroup" aria-labelledby="ep-role">
+          {(['member', 'admin'] as const).map((role) => (
+            <label key={role}>
+              <input
+                type="radio"
+                name={`ep-role-${e.id}`}
+                checked={(role === 'admin') === e.superadmin}
+                disabled={roleLocked || (!active && role === 'admin' && !e.superadmin)}
+                onChange={() => onAsk(role === 'admin' ? 'makeAdmin' : 'removeAdmin')}
+              />
+              {t(role === 'admin' ? 'admin.employees.admin' : 'admin.employees.member')}
+            </label>
+          ))}
+        </div>
+        <p className="field-hint">{t(roleHint)}</p>
+        {canGrantPlatformAdmin && (
+          <Switch
+            label={t('admin.employees.platformAdmin')}
+            hint={t(isMe ? 'admin.employees.platformAdminSelfHint' : 'admin.employees.platformAdminSwitchHint')}
+            checked={e.platformAdmin === true}
+            disabled={isMe || (!active && e.platformAdmin !== true)}
+            onChange={(on) => onAsk(on ? 'makePlatformAdmin' : 'removePlatformAdmin')}
+          />
+        )}
+        <StickerEditorSwitch employee={e} />
+      </section>
+    )
     return (
       <section className="employee-panel is-inline" aria-labelledby="ep-name">
-        <header className="employee-panel-head">
-          <Avatar name={e.displayName} seed={e.id} size={64} src={e.avatarUrl} />
-          <div className="employee-panel-who">
-            <h2 id="ep-name" className="name-wrap">
-              {e.displayName}
-            </h2>
-            <p className="employee-panel-sub">
-              {e.email}
-              {badges}
-            </p>
-          </div>
-        </header>
-        <dl className="employee-facts">
-          <div className="employee-fact">
-            <dt>{t('admin.employees.state')}</dt>
-            <dd>
-              <label className={`employee-switch employee-pill is-${state}`} title={guarded ? t('admin.employees.platformAdminHint') : undefined}>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="switch"
-                  checked={active}
-                  disabled={switchLocked}
-                  aria-label={t('admin.employees.activeSwitch')}
-                  onChange={() => onToggleActive?.()}
-                />
-                <span className="employee-pill-text">{t(`admin.employees.pill_${state}`)}</span>
-              </label>
-            </dd>
-          </div>
-          <div className="employee-fact">
-            <dt>{t('admin.employees.lastSignInColumn')}</dt>
-            <dd className="employee-seen">
-              {!e.passwordSet
-                ? t('admin.employees.noPassword')
-                : e.lastSignInAt === null
-                  ? t('admin.employees.neverSignedIn')
-                  : formatDateTime(e.lastSignInAt, i18n.language)}
-            </dd>
-          </div>
-          <div className="employee-fact">
-            <dt>{t('admin.employees.joined')}</dt>
-            <dd>{formatDateTime(e.createdAt, i18n.language)}</dd>
-          </div>
-        </dl>
-        {/* 面板宽时分两栏，各栏自己从上往下排：左边资料、头像，右边登录、权限、网盘空间（样式见 admin.css 的 .employee-sections） */}
-        {noticeEl}
-        <div className="employee-sections">
-          <div className="employee-col">
+        {/* 面板宽时分两栏：左边名字和资料、角色、网盘空间、删除；右边从最上面开始放快捷操作和登录（样式见 admin.css 的 .employee-layout） */}
+        <div className="employee-layout">
+          <div className="employee-main">
+            <header className="employee-panel-head">
+              <Avatar name={e.displayName} seed={e.id} size={84} src={e.avatarUrl} />
+              <div className="employee-panel-who">
+                <h2 id="ep-name" className="name-wrap">
+                  {e.displayName}
+                </h2>
+                <div className="employee-panel-sub">
+                  <label className={`employee-switch employee-pill is-${state}`} title={guarded ? t('admin.employees.platformAdminHint') : undefined}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="switch"
+                      checked={active}
+                      disabled={switchLocked}
+                      aria-label={t('admin.employees.activeSwitch')}
+                      onChange={() => onToggleActive?.()}
+                    />
+                    <span className="employee-pill-text">{t(`admin.employees.pill_${state}`)}</span>
+                  </label>
+                  {e.superadmin && <span className="badge badge-admin">{t('admin.employees.admin')}</span>}
+                  {e.platformAdmin && <span className="badge badge-admin">{t('admin.employees.platformAdmin')}</span>}
+                  <span className="name-wrap">{e.email}</span>
+                </div>
+              </div>
+            </header>
+            {noticeEl}
             {profileSection}
-            {photoSection}
-          </div>
-          <div className="employee-col">
-            {signInSection}
-            {accessSection}
+            {roleSection}
             {driveSection}
+            {dangerSection}
           </div>
+          <aside className="employee-side" aria-label={t('admin.employees.quickActions')}>
+            <h3 className="employee-side-title">{t('admin.employees.quickActions')}</h3>
+            <div className="employee-quick">
+              <button type="button" className="employee-quick-btn" disabled={isMe || !active || openChat.isPending} onClick={message}>
+                <ChatIcon />
+                {t('admin.employees.message')}
+              </button>
+              <button type="button" className="employee-quick-btn" disabled={!active} onClick={() => onAsk('link')}>
+                <LockIcon />
+                {t(e.passwordSet ? 'admin.employees.resetPassword' : 'admin.employees.resendLink')}
+              </button>
+              <button
+                type="button"
+                className="employee-quick-btn"
+                disabled={guarded}
+                title={guarded ? t('admin.employees.platformAdminHint') : undefined}
+                onClick={onChangeEmail}
+              >
+                <MailIcon />
+                {t('admin.employees.changeEmail')}
+              </button>
+              <button
+                type="button"
+                className="employee-quick-btn"
+                disabled={isMe || guarded}
+                title={guarded ? t('admin.employees.platformAdminHint') : undefined}
+                onClick={() => onAsk('signOut')}
+              >
+                <LogOutIcon />
+                {t('admin.employees.signOut')}
+              </button>
+            </div>
+            <ErrorNotice error={openChat.error} />
+            <h3 className="employee-side-title">{t('admin.employees.signInSection')}</h3>
+            {/* 一行：上次登录 · 加入时间（像草图的 Last … · Joined …） */}
+            <p className="employee-side-when">
+              <span>{t('admin.employees.lastSignInColumn')}</span>{' '}
+              <strong>
+                {!e.passwordSet
+                  ? t('admin.employees.noPassword')
+                  : e.lastSignInAt === null
+                    ? t('admin.employees.neverSignedIn')
+                    : formatDateTime(e.lastSignInAt, i18n.language)}
+              </strong>
+              <span aria-hidden="true"> · </span>
+              <span>{t('admin.employees.joined')}</span> <strong>{formatDateTime(e.createdAt, i18n.language)}</strong>
+            </p>
+            <dl className="employee-side-facts">
+              <div>
+                <dt>{t('admin.employees.signInEmail')}</dt>
+                <dd className="name-wrap">{e.email}</dd>
+              </div>
+              <div>
+                <dt>{t('admin.employees.password')}</dt>
+                <dd>
+                  {!active
+                    ? t('admin.employees.enableFirst')
+                    : e.passwordSet
+                      ? t('admin.employees.passwordSet')
+                      : t('admin.employees.tempPasswordHint')}
+                </dd>
+              </div>
+            </dl>
+            <EmployeeActivity employee={e} />
+          </aside>
         </div>
-        {dangerSection}
       </section>
     )
   }

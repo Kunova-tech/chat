@@ -7,6 +7,7 @@ import {
   deleteEmployee,
   deleteEmployeeAvatar,
   disable,
+  signOutEmployee,
   enable,
   sendPasswordLink,
   setPlatformAdmin,
@@ -16,6 +17,7 @@ import {
   useEmployees,
   type Employee,
 } from '../api/admin'
+import { useStickerEditors } from '../api/stickers'
 import { formatDateTime } from '../lib/format'
 import { MoreIcon, PlusIcon, SearchIcon } from '../ui/icons'
 import { Avatar } from '../ui/Avatar'
@@ -31,14 +33,14 @@ import { EmployeePanel, type PanelAsk } from './EmployeePanel'
 /** 要先问一下的操作：会改权限、发邮件、收回访问或删东西（改资料在面板里直接保存，改邮箱和添加员工有自己的弹窗） */
 type Pending = { kind: PanelAsk | 'disable'; employee: Employee }
 
-type Filter = 'all' | 'active' | 'waiting' | 'disabled' | 'admins'
-const FILTERS: Filter[] = ['all', 'active', 'waiting', 'disabled', 'admins']
+type Filter = 'all' | 'active' | 'waiting' | 'disabled' | 'admins' | 'stickers'
+const FILTERS: Filter[] = ['all', 'active', 'waiting', 'disabled', 'admins', 'stickers']
 
 /**
  * 管理后台的「员工」（2026-12 改版草图）：一张表，姓名、邮箱、部门小标签、状态小胶囊、上次登录、⋯（管理）。
  * 状态胶囊就是「启用」开关：点一下停用（先问）或恢复。别的编辑都在管理面板（EmployeePanel）里。
  * 上面能按名字、邮箱找人，按部门、状态筛。「添加员工」按钮在页面标题那一行（AdminPage），这里管弹窗。
- * split（电脑，2026-12 草图「管理 B」）：左边是名单（搜索、＋、全部 / 管理员 / 待设密码 / 已停用、部门），右边是选中那个人的管理面板，
+ * split（电脑，2026-12 草图「管理 B」）：左边是名单（搜索、＋、全部 / 管理员 / 贴纸编辑 / 待设密码 / 已停用、部门），右边是选中那个人的管理面板，
  * 启用开关也在面板里；没选过时选名单第一个。地址里 ?state=waiting 打开时只看待设密码的人（左栏的提醒链到这里）
  */
 export function EmployeesTab({
@@ -55,6 +57,8 @@ export function EmployeesTab({
   const askedState = FILTERS.find((f) => f === params.get('state')) ?? null
   const me = useMe().data!
   const employees = useEmployees()
+  // 贴纸编辑（原来单独的「贴纸」分页，ADR-0032）：名单上能筛出来，开关在面板的「角色」里
+  const stickerEditors = new Set(useStickerEditors().data ?? [])
   // 先把部门列表拉好，打开「添加员工」时下拉里马上有选项
   useDepartments()
   const [pending, setPending] = useState<Pending | null>(null)
@@ -113,6 +117,11 @@ export function EmployeesTab({
         )
       case 'disable':
         return run(() => disable(e.id))
+      case 'signOut':
+        return run(
+          () => signOutEmployee(e.id),
+          () => setNotice({ text: t('admin.employees.signedOut', { name: e.displayName }), tone: 'ok' }),
+        )
       case 'makeAdmin':
         return run(() => setSuperadmin(e.id, true))
       case 'removeAdmin':
@@ -141,6 +150,7 @@ export function EmployeesTab({
   const titles: Record<Pending['kind'], string> = {
     link: t(unset ? 'admin.employees.resendLinkTitle' : 'admin.employees.sendLinkTitle', { name }),
     disable: t('admin.employees.disableTitle', { name }),
+    signOut: t('admin.employees.signOutTitle', { name }),
     makeAdmin: t('admin.employees.makeAdminTitle', { name }),
     removeAdmin: t('admin.employees.removeAdminTitle', { name }),
     makePlatformAdmin: t('admin.employees.makePlatformAdminTitle', { name }),
@@ -151,6 +161,7 @@ export function EmployeesTab({
   const confirmLabels: Record<Pending['kind'], string> = {
     link: t('admin.employees.sendLinkConfirm'),
     disable: t('admin.employees.disableConfirm'),
+    signOut: t('admin.employees.signOutConfirm'),
     makeAdmin: t('admin.employees.makeAdminConfirm'),
     removeAdmin: t('admin.employees.removeAdminConfirm'),
     makePlatformAdmin: t('admin.employees.makePlatformAdminConfirm'),
@@ -158,7 +169,7 @@ export function EmployeesTab({
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
     delete: t('admin.employees.deleteConfirm'),
   }
-  const dangerous = pending && ['disable', 'removeAdmin', 'removePlatformAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
+  const dangerous = pending && ['disable', 'signOut', 'removeAdmin', 'removePlatformAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
   // 删除要先输入他的邮箱（不分大小写）
   const deleteBlocked = pending?.kind === 'delete' && typed.trim().toLowerCase() !== who?.email.toLowerCase()
 
@@ -171,10 +182,11 @@ export function EmployeesTab({
 
   const q = query.trim().toLowerCase()
   const deptOf = (e: Employee) => departmentLabel(e.department, i18n.language)
-  const stateOf = (e: Employee): Exclude<Filter, 'all' | 'admins'> =>
+  const stateOf = (e: Employee): Exclude<Filter, 'all' | 'admins' | 'stickers'> =>
     e.status !== 'active' ? 'disabled' : e.passwordSet ? 'active' : 'waiting'
   const isAdmin = (e: Employee) => e.superadmin || e.platformAdmin === true
-  const matches = (e: Employee, f: Filter) => f === 'all' || (f === 'admins' ? isAdmin(e) : stateOf(e) === f)
+  const matches = (e: Employee, f: Filter) =>
+    f === 'all' || (f === 'admins' ? isAdmin(e) : f === 'stickers' ? stickerEditors.has(e.id) : stateOf(e) === f)
   const shown = (employees.data ?? []).filter(
     (e) =>
       matches(e, filter) &&
@@ -222,6 +234,7 @@ export function EmployeesTab({
           </p>
         )}
         {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
+        {pending?.kind === 'signOut' && <p className="dialog-text">{t('admin.employees.signOutBody')}</p>}
         {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
         {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
         {pending?.kind === 'makePlatformAdmin' && (
@@ -276,7 +289,7 @@ export function EmployeesTab({
   )
 
   if (split) {
-    const chips: Filter[] = ['all', 'admins', 'waiting', 'disabled']
+    const chips: Filter[] = ['all', 'admins', 'stickers', 'waiting', 'disabled']
     const countOf = (f: Filter) => (employees.data ?? []).filter((e) => matches(e, f)).length
     return (
       <div className="employee-split">
@@ -300,8 +313,8 @@ export function EmployeesTab({
           <div className="employee-chips" role="group" aria-label={t('admin.employees.state')}>
             {chips.map((f) => {
               const n = countOf(f)
-              // 待设密码、已停用：没有人就不显示（正在看的除外）
-              if ((f === 'waiting' || f === 'disabled') && n === 0 && filter !== f) return null
+              // 贴纸编辑、待设密码、已停用：没有人就不显示（正在看的除外）
+              if ((f === 'stickers' || f === 'waiting' || f === 'disabled') && n === 0 && filter !== f) return null
               return (
                 <button key={f} type="button" className="employee-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
                   {t(`admin.employees.filter_${f}`)}
@@ -330,9 +343,8 @@ export function EmployeesTab({
           <ul className="employee-list">
             {shown.map((e) => {
               const state = stateOf(e)
-              const sub = [deptOf(e), e.platformAdmin ? t('admin.employees.platformAdmin') : e.superadmin ? t('admin.employees.admin') : '']
-                .filter(Boolean)
-                .join(' · ')
+              const sub = deptOf(e)
+              const role = e.platformAdmin ? 'platform' : e.superadmin ? 'admin' : null
               return (
                 <li key={e.id}>
                   <button
@@ -354,6 +366,11 @@ export function EmployeesTab({
                       {sub && <span className="employee-item-sub name-clip">{sub}</span>}
                     </span>
                     {state !== 'active' && <span className={`employee-tag is-${state}`}>{t(`admin.employees.pill_${state}`)}</span>}
+                    {role && (
+                      <span className={`employee-role-chip is-${role}`} title={t(role === 'platform' ? 'admin.employees.platformAdmin' : 'admin.employees.admin')}>
+                        {t(role === 'platform' ? 'admin.employees.roleShortPlatform' : 'admin.employees.roleShortAdmin')}
+                      </span>
+                    )}
                   </button>
                 </li>
               )

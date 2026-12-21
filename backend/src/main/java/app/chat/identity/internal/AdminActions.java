@@ -1,6 +1,8 @@
 package app.chat.identity.internal;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Repository;
  * bootstrap_mail_sent（设密码链接发出去了）。
  * 团队管理（JdbcAdminAuditLog 写，team_id 列记团队）：team_create、team_rename、team_delete、team_add_member、
  * team_remove_member、team_change_role。
+ * 管理后台员工详情的「最近动态」（forTarget）只给看 SHOWN 里的几种。
  */
 @Repository
 class AdminActions {
@@ -38,6 +41,34 @@ class AdminActions {
             .param("target", targetUserId)
             .param("action", action)
             .update();
+    }
+
+    /** 「最近动态」里给管理员看的几种（建公司、启动时这些不是对员工做的，不放） */
+    static final List<String> SHOWN = List.of(
+        "add_employee", "rename", "edit_profile", "change_email", "send_password_link", "send_temp_password",
+        "disable", "enable", "grant_superadmin", "revoke_superadmin", "grant_platform_admin", "revoke_platform_admin",
+        "delete_avatar", "sign_out_everywhere", "add_company_admin", "team_add_member", "team_remove_member", "team_change_role");
+
+    /** 一条动态：做了什么、什么时候、谁做的（名字现查，删了的人是 Deleted user）、哪个团队（团队操作才有） */
+    record Entry(String action, Instant at, UUID actorId, String actorName, UUID teamId) {
+    }
+
+    /** 对这个人做过的事，新的在前，最多 limit 条；只看这家公司记下的 */
+    List<Entry> forTarget(UUID companyId, UUID targetUserId, int limit) {
+        return jdbc.sql("""
+                SELECT a.action, a.created_at, a.actor_id, u.display_name, a.team_id
+                FROM admin_actions a JOIN users u ON u.id = a.actor_id
+                WHERE a.target_user_id = :target AND a.company_id = :company AND a.action IN (:shown)
+                ORDER BY a.id DESC
+                LIMIT :limit
+                """)
+            .param("target", targetUserId)
+            .param("company", companyId)
+            .param("shown", SHOWN)
+            .param("limit", limit)
+            .query((rs, i) -> new Entry(rs.getString(1), rs.getTimestamp(2).toInstant(), rs.getObject(3, UUID.class),
+                rs.getString(4), rs.getObject(5, UUID.class)))
+            .list();
     }
 
     /** 永久删除公司：这家公司的记录，和这些人做过、被做过的记录（不然账号删不掉）。 */

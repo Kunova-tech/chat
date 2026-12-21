@@ -302,6 +302,32 @@ class AdminService {
         });
     }
 
+    /**
+     * 退出他所有设备（管理后台「快捷操作」的「全部退出」）：会话作废、WebSocket 断开、浏览器推送订阅删掉；账号照常能用，密码不变，
+     * 重新登录就行。不能对自己用（409 cannot_target_self），不能对超级管理员用（409 cannot_target_platform_admin）。
+     */
+    void signOutEverywhere(UUID actorId, UUID employeeId) {
+        var companyId = access.requireSuperadmin(actorId);
+        if (actorId.equals(employeeId)) {
+            throw cannotTargetSelf();
+        }
+        tx.executeWithoutResult(status -> {
+            var user = lockEmployee(companyId, employeeId);
+            requireNotPlatformAdmin(user);
+            actions.record(companyId, actorId, user.id(), "sign_out_everywhere");
+            revoker.revoke(user.id());
+        });
+    }
+
+    /** 员工详情「最近动态」：管理员对他做过的事，新的在前，最多 50 条。不是本公司能用或停用的员工：404 employee_not_found。 */
+    List<AdminActions.Entry> activity(UUID actorId, UUID employeeId) {
+        var companyId = access.requireSuperadmin(actorId);
+        users.findById(employeeId)
+            .filter(u -> companyId.equals(u.companyId()) && EMPLOYEE_STATUSES.contains(u.status()))
+            .orElseThrow(AdminService::employeeNotFound);
+        return actions.forTarget(companyId, employeeId, 50);
+    }
+
     /** 恢复：能重新登录（密码还是原来的）。 */
     void enable(UUID actorId, UUID employeeId) {
         var companyId = access.requireSuperadmin(actorId);
@@ -332,7 +358,11 @@ class AdminService {
             if (user.superadmin() && user.status() == AccountStatus.active && admins.size() <= 1) {
                 throw lastSuperadmin();
             }
+            var cover = users.coverKeyOf(user.id());
             users.markDeleted(user.id(), DELETED_NAME);
+            if (cover != null) {
+                avatars.discardFile(cover);
+            }
             if (user.avatarKey() != null) {
                 avatars.discardFile(user.avatarKey());
             }

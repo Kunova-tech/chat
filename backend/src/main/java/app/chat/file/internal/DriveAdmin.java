@@ -20,9 +20,12 @@ class DriveAdmin {
     static final double NEARLY_FULL = 0.9;
     static final int MAX_ROWS = 2000;
 
-    /** 一行：type 是 user 或 team；detail 是部门名（个人）；channels 是频道数（团队）；custom 是管理员单独调过 */
+    /**
+     * 一行：type 是 user 或 team；detail 是部门名（个人）；channels 是频道数（团队）；custom 是管理员单独调过；
+     * avatarUrl 是个人的头像照片地址（没有照片、团队是 null，团队图标前端从团队名单里拿）
+     */
     record UsageEntry(String type, UUID id, String name, String detail, int channels, long used, long quota,
-                      boolean custom) {
+                      boolean custom, String avatarUrl) {
     }
 
     /** personal、channel 是一共用了多少；trashAndVersions 是其中回收站和旧版本占的 */
@@ -53,13 +56,16 @@ class DriveAdmin {
         int peopleFull = 0;
         int teamsFull = 0;
         var people = versions.people(admin.companyId(), english);
+        var faces = directory.findAll(people.stream().map(DriveVersionRepository.UsageRow::id).toList());
         for (var p : people) {
             long quota = p.quota() == null ? service.defaultQuota() : p.quota();
             personal += p.used();
             if (full(p.used(), quota)) {
                 peopleFull++;
             }
-            rows.add(new UsageEntry("user", p.id(), p.name(), p.detail(), 0, p.used(), quota, p.quota() != null));
+            var face = faces.get(p.id());
+            rows.add(new UsageEntry("user", p.id(), p.name(), p.detail(), 0, p.used(), quota, p.quota() != null,
+                face == null ? null : face.avatarUrl()));
         }
         var teams = versions.teams(admin.companyId());
         for (var t : teams) {
@@ -68,7 +74,7 @@ class DriveAdmin {
             if (full(t.used(), quota)) {
                 teamsFull++;
             }
-            rows.add(new UsageEntry("team", t.id(), t.name(), null, t.channels(), t.used(), quota, t.quota() != null));
+            rows.add(new UsageEntry("team", t.id(), t.name(), null, t.channels(), t.used(), quota, t.quota() != null, null));
         }
         rows.sort(Comparator.comparingDouble((UsageEntry e) -> ratio(e.used(), e.quota())).reversed()
             .thenComparing(Comparator.comparingLong(UsageEntry::used).reversed())

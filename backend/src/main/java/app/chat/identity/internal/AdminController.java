@@ -85,6 +85,19 @@ class AdminController {
         admin.disable(user.id(), employeeId(id));
     }
 
+    /** 员工详情右栏的「最近动态」 */
+    @GetMapping("/api/admin/employees/{id}/activity")
+    List<AdminActions.Entry> activity(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        return admin.activity(user.id(), employeeId(id));
+    }
+
+    /** 退出他所有设备，账号照常能用 */
+    @PostMapping("/api/admin/employees/{id}/sign-out")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void signOut(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        admin.signOutEverywhere(user.id(), employeeId(id));
+    }
+
     @PostMapping("/api/admin/employees/{id}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void enable(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {

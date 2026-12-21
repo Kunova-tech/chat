@@ -7,19 +7,19 @@ import { conversationPath, usePinnedMessages } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
-import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { CloseIcon, FileIcon, PlusIcon } from '../ui/icons'
 import { setDetailsOpen, useSharedFiles } from './detailsPanelState'
 import { DmProfile, PinnedSection, SharedFileRow } from './DetailsProfile'
 import { displayName, type MemberMap } from './names'
+import { MemberGroups } from './MemberGroups'
 import { PersonCard } from './PersonCard'
 
 const DAY = 24 * 60 * 60_000
 /** 「接下来」看今天起两周内的 */
 const AHEAD_DAYS = 14
-/** 成员先列这么多，多的去群信息 / 管理频道页看 */
-const MEMBERS_SHOWN = 8
+/** 成员先列这么多（在线的在前），多的去群信息 / 管理频道页看 */
+const MEMBERS_SHOWN = 12
 /** 最近文件列几个，多的点「全部 N」切到「文件」分页 */
 const FILES_SHOWN = 4
 
@@ -60,7 +60,6 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
   const isDm = c.type === 'dm'
   const other = isDm ? (c.memberIds.find((id) => id !== me.id) ?? null) : null
   const pins = usePinnedMessages(c.id, isDm)
-  const people = c.memberIds.slice(0, MEMBERS_SHOWN)
   const lang = i18n.language
   const openEvent = (e: CalendarEvent) => navigate(`/calendar?event=${e.eventId}&date=${e.start.slice(0, 10)}`)
 
@@ -111,22 +110,8 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
             </Link>
           )}
         </div>
-        <ul className="details-list">
-          {people.map((id) => (
-            <li key={id}>
-              <button type="button" className="details-row" onClick={() => setCardFor(id)}>
-                <Avatar name={displayName(members, id, t)} seed={id} size={32} src={members.get(id)?.avatarUrl ?? null} />
-                {/* 名字一行、部门在下面一行小字：部门很长（「TECHNOLOGY DEPARTMENT」）时也不把名字挤成「HON…」 */}
-                <span className="details-event-text details-member-text">
-                  <span className="name-clip">{id === me.id ? t('details.you', { name: me.displayName }) : displayName(members, id, t)}</span>
-                  {departmentLabel(members.get(id)?.department, lang) && (
-                    <span className="details-meta name-clip">{departmentLabel(members.get(id)?.department, lang)}</span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {/* 按角色分组、带在线状态（2026-12 把单独的成员栏并进来了） */}
+        <MemberGroups conversation={c} members={members} limit={MEMBERS_SHOWN} onOpen={setCardFor} />
         {infoPath && c.memberIds.length > MEMBERS_SHOWN && (
           <Link to={infoPath} className="details-more">
             {t('details.allMembers')}

@@ -177,6 +177,30 @@ function useAvatarMutation<TArg>(fn: (arg: TArg) => Promise<string | null>) {
 
 export const useUploadAvatar = () => useAvatarMutation(async (blob: Blob) => (await uploadAvatar(blob)).avatarUrl)
 
+/** 上传封面照片（浏览器里已经裁好的 1500×500 JPEG），返回新地址 */
+export function uploadCover(blob: Blob) {
+  const form = new FormData()
+  form.append('file', blob, 'cover.jpg')
+  return api<{ coverUrl: string }>('/api/me/cover', { method: 'PUT', body: form })
+}
+
+/** 换封面、删封面后马上改缓存里的自己（封面只在自己的个人资料页显示，不推送） */
+function useCoverMutation<TArg>(fn: (arg: TArg) => Promise<string | null>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (coverUrl) => client.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, coverUrl } : me)),
+  })
+}
+
+export const useUploadCover = () => useCoverMutation(async (blob: Blob) => (await uploadCover(blob)).coverUrl)
+
+export const useDeleteCover = () =>
+  useCoverMutation(async () => {
+    await del('/api/me/cover')
+    return null
+  })
+
 export const useDeleteAvatar = () =>
   useAvatarMutation(async () => {
     await deleteAvatar()

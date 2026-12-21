@@ -25,6 +25,8 @@ export interface Me {
   mustChangePassword?: boolean
   /** 超级管理员：能开公司、停用公司、管各家公司的管理员（和 role 无关；老服务器没有这个字段就当不是） */
   platformAdmin?: boolean
+  /** 个人资料页的封面照片地址（带版本号）；没有封面是 null（老服务器没有这个字段） */
+  coverUrl?: string | null
 }
 
 /** 资料卡上的两项（部门、电话），没填是 null；老服务器没有这几个字段 */

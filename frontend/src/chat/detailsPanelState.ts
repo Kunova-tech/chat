@@ -79,8 +79,10 @@ export function useSharedLinks(conversationId: string, enabled = true) {
 // ---- 面板开着还是收着：存在这台设备上，所有会话一样 ----
 const KEY = 'detailsPanel'
 const listeners = new Set<() => void>()
-// 没选过时默认收着（和改版前一样），点了头部的按钮才打开，之后记住
-let open = readStored(KEY) === '1'
+// 没选过时：窗口宽（1240px 以上，放得下不用盖住聊天）开着，窄的收着；点了头部的按钮以后记住。
+// 2026-12 成员栏并进详情面板前开过成员栏（membersPanel）的，当作开着
+const stored = readStored(KEY) ?? readStored('membersPanel')
+let open = stored !== null ? stored === '1' : typeof window !== 'undefined' && window.innerWidth > 1240
 
 export function setDetailsOpen(next: boolean) {
   open = next
