@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
-import { PRESENCE_CHOICES, shownStatusOf, useMyPresence, useSetMyPresence } from '../api/conversations'
 import type { Me } from '../api/types'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { PersonCard } from '../chat/PersonCard'
-import { PresenceMark } from '../chat/PresencePicker'
-import { hintOf } from '../chat/presence'
+import { StatusPill } from '../chat/PresencePicker'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { Button } from '../ui/Button'
@@ -18,8 +17,8 @@ import { WorkHoursSetting } from './WorkHoursSetting'
 
 /**
  * 「设置 → 个人资料」（/settings/profile，2026-12 照设计稿 A 改版）：
- * 上面一条紫色封面，大头像压在封面边上（点了换照片），旁边是名字、角色、公司和现在的状态，「同事看到的样子」打开自己的资料卡；
- * 下面左边「状态」（六个选项两行三列，和竖栏头像角上的菜单是同一个状态）和「关于我」（电话点了能改，邮箱、部门管理员填），
+ * 上面一条封面，大头像压在封面边上（点了换照片），旁边是名字、角色、公司和现在的状态（「● 在线 ▾」点了就能换，和竖栏头像角上的是同一个），
+ * 「同事看到的样子」打开自己的资料卡；下面左边「关于我」（电话点了能改，邮箱、部门管理员填），
  * 右边「工作时间」（一周七天的横条，红线是现在，「改工作时间」展开原来的表单）。手机上一栏从上往下排。
  * 退出登录在左边栏头像上面；已读回执人人都有，没有开关
  */
@@ -27,6 +26,7 @@ export function ProfileSettings() {
   const { t, i18n } = useTranslation()
   const me = useMe().data
   const [preview, setPreview] = useState(false)
+  const mobile = useMobileShell()
   // 退出登录后账号数据马上清掉，页面还没跳走的这一下什么也不画
   if (!me) return null
   const role = me.platformAdmin ? 'profile.rolePlatform' : me.role === 'superadmin' ? 'profile.roleAdmin' : null
@@ -49,17 +49,13 @@ export function ProfileSettings() {
         <p className="profile-hero-meta">
           {role && <span className="profile-role">{t(role)}</span>}
           <span>{me.companyName}</span>
-          <MyStatusLabel />
+          <StatusPill mobile={mobile} />
         </p>
       </AvatarEditor>
       <PersonCard userId={me.id} open={preview} onClose={() => setPreview(false)} />
 
       <div className="profile-grid">
         <div className="profile-col">
-          <section className="settings-card profile-panel" aria-labelledby="profile-status-title">
-            <h3 id="profile-status-title" className="profile-panel-title">{t('profile.statusTitle')}</h3>
-            <StatusGrid />
-          </section>
           <section className="settings-card profile-panel" aria-labelledby="profile-about-title">
             <h3 id="profile-about-title" className="profile-panel-title">{t('profile.aboutTitle')}</h3>
             <AboutMe me={me} lang={i18n.language} />
@@ -74,47 +70,6 @@ export function ProfileSettings() {
       <AppLockSetting />
       <DebugCallButton />
     </div>
-  )
-}
-
-/** 名字下面那行最后的「● 在线」：菜单上选的叫什么就写什么 */
-function MyStatusLabel() {
-  const { t } = useTranslation()
-  const choice = useMyPresence().data ?? 'auto'
-  return (
-    <span className="profile-hero-status">
-      <PresenceMark status={shownStatusOf(choice)} />
-      {t(`presence.${choice}`)}
-    </span>
-  )
-}
-
-/** 六个状态两行三列（手机两列三行），选中的浅紫底；选中的那个有说明时写在下面 */
-function StatusGrid() {
-  const { t } = useTranslation()
-  const choice = useMyPresence().data ?? 'auto'
-  const set = useSetMyPresence()
-  const hint = hintOf(choice)
-  return (
-    <>
-      <div className="profile-status-grid" role="radiogroup" aria-label={t('presence.title')}>
-        {PRESENCE_CHOICES.map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={c === choice}
-            className="profile-status-option"
-            onClick={() => c !== choice && set.mutate(c)}
-          >
-            <PresenceMark status={shownStatusOf(c)} />
-            {t(`presence.${c}`)}
-          </button>
-        ))}
-      </div>
-      {hint && <p className="profile-panel-foot">{t(hint)}</p>}
-      {set.isError && <p className="field-warning" role="alert">{t('presence.failed')}</p>}
-    </>
   )
 }
 

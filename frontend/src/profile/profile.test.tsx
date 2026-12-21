@@ -108,13 +108,15 @@ describe('profile page', () => {
     expect(await screen.findByText(/已保存/)).toBeInTheDocument()
   })
 
-  it('status grid sets my status', async () => {
+  it('the status under my name sets my status', async () => {
     const { fetchMock } = renderAt('/profile', backend(me()))
-    const group = await screen.findByRole('radiogroup', { name: '设置状态' })
-    expect(within(group).getAllByRole('radio')).toHaveLength(6)
-    fireEvent.click(within(group).getByRole('radio', { name: '请勿打扰' }))
+    const pill = await screen.findByRole('button', { name: /设置状态/ })
+    fireEvent.click(pill)
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(6)
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: /请勿打扰/ }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/api/me/presence') && (init as RequestInit | undefined)?.method === 'PUT')).toBe(true))
-    expect(within(group).getByRole('radio', { name: '请勿打扰' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('radiogroup', { name: '设置状态' })).not.toBeInTheDocument()
   })
 
   it('has no username row', async () => {

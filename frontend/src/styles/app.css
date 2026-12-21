@@ -2849,3 +2849,36 @@ dt.settings-row-label {
 .profile-about-row:hover .profile-inline-input:not(:focus) {
   background: var(--hover);
 }
+
+/* 名字下面的状态胶囊「● 在线 ▾」：点了选状态 */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-solid);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-pill:hover {
+  border-color: var(--accent);
+  background: var(--violet-soft);
+}
+
+.status-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.status-pill-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--slate);
+}
