@@ -202,6 +202,55 @@ describe('viewer for a sent picture on a computer (like WhatsApp Web)', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  /** 能写剪贴板的浏览器：记下写了几次，原图下载回来是一张 PNG */
+  function stubClipboard() {
+    const png = new Blob(['x'], { type: 'image/png' })
+    const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
+      expect(await items[0].data['image/png']).toBe(png)
+    })
+    vi.stubGlobal('ClipboardItem', class {
+      data: Record<string, Promise<Blob>>
+      constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data
+      }
+    })
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { write } })
+    const fetchMock = vi.fn(async () => new Response(png))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(Response.prototype, 'blob').mockResolvedValue(png)
+    return { write, fetchMock }
+  }
+
+  it('right-clicking the picture opens Copy image / Download inside the viewer; Copy image copies the original', async () => {
+    const { write, fetchMock } = stubClipboard()
+    wrap(viewer(photo))
+    const img = document.querySelector<HTMLImageElement>('.viewer-slide.is-current img')!
+    expect(fireEvent.contextMenu(img, { clientX: 40, clientY: 40 })).toBe(false)
+    const menu = screen.getByRole('menu')
+    // 挂在看图的弹窗里：挂到 body 会被打开的弹窗盖住
+    expect(menu.closest('dialog.viewer')).not.toBeNull()
+    expect(within(menu).getByRole('menuitem', { name: 'Download' })).toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy image' }))
+    expect(await screen.findByText('Image copied')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/files/a1', { credentials: 'same-origin' })
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('Copy image is also in the top bar and on Ctrl+C', async () => {
+    const { write } = stubClipboard()
+    wrap(viewer(photo))
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Picture actions' })).getByRole('button', { name: 'Copy image' }))
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+    fireEvent.keyDown(document.querySelector('.viewer-stage')!, { key: 'c', ctrlKey: true })
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2))
+  })
+
+  it('a video has no Copy image', () => {
+    wrap(viewer(clip))
+    expect(screen.queryByRole('button', { name: 'Copy image' })).not.toBeInTheDocument()
+  })
+
   it('the smiley opens quick reactions; my own picture can be deleted', () => {
     const mine = { ...message, senderId: 'u1' } as Message
     wrap(viewer(photo, { ...source, senderId: 'u1', message: mine }))

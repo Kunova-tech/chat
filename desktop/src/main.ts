@@ -138,6 +138,7 @@ const text = {
   paste: () => (zh() ? '粘贴' : 'Paste'),
   selectAll: () => (zh() ? '全选' : 'Select all'),
   copyLink: () => (zh() ? '复制链接' : 'Copy link'),
+  copyImage: () => (zh() ? '复制图片' : 'Copy image'),
   snip: () => (zh() ? '截图' : 'Screenshot'),
   snipShortcutTaken: () => (zh() ? '截图快捷键被别的软件占用了' : 'Screenshot shortcut is taken'),
   screenTitle: () => (zh() ? '截图要先打开「屏幕录制」权限' : 'Screenshots need Screen Recording permission'),
@@ -429,7 +430,7 @@ function createWindow() {
     retryTimer = setTimeout(() => void win?.loadURL(APP_URL), 30_000)
   })
 
-  // 右键菜单：输入框里剪切、复制、粘贴，选中文字时复制，链接上复制链接
+  // 右键菜单：输入框里剪切、复制、粘贴，选中文字时复制，图片上复制图片，链接上复制链接
   win.webContents.on('context-menu', (_event, params) => {
     const items: MenuItemConstructorOptions[] = []
     if (params.isEditable) {
@@ -442,6 +443,10 @@ function createWindow() {
       )
     } else if (params.selectionText.trim()) {
       items.push({ label: text.copy(), role: 'copy' })
+    }
+    // 图片上（看大图时、没有自己菜单的图）：复制屏幕上的这张（看大图时是屏幕版，最长边 2560）
+    if (params.mediaType === 'image' && params.hasImageContents) {
+      items.push({ label: text.copyImage(), click: () => win?.webContents.copyImageAt(params.x, params.y) })
     }
     if (params.linkURL && isSafeExternalUrl(params.linkURL)) {
       items.push({ label: text.copyLink(), click: () => clipboard.writeText(params.linkURL) })
