@@ -48,6 +48,7 @@ export function ProfileSettings() {
         <PhoneSetting me={me} />
         <WorkHoursSetting />
       </div>
+      <p className="settings-foot">{t('profile.autoSave')}</p>
 
       <AppLockSetting />
       <DebugCallButton />

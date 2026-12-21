@@ -17,8 +17,9 @@ const me = (patch: Partial<Me> = {}): Me => ({
   ...patch,
 })
 
-/** 假后端：PATCH /api/me 原样返回合并后的用户 */
+/** 假后端：PATCH /api/me 原样返回合并后的用户；工作时间 PUT 后 GET 拿到的是新的 */
 function backend(current: Me) {
+  let hours = { timeZone: 'Asia/Kuala_Lumpur', workDays: [1, 2, 3, 4, 5], workStart: '09:00', workEnd: '18:00' }
   return (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (url === '/api/me/avatar' && method === 'PUT') return { status: 200, body: { avatarUrl: '/api/users/u1/avatar/0123456789' } }
@@ -26,6 +27,11 @@ function backend(current: Me) {
     if (url === '/api/me' && method === 'PATCH') return { status: 200, body: { ...current, ...JSON.parse(init!.body as string) } }
     if (url === '/api/me') return { status: 200, body: current }
     if (url === '/api/teams') return { status: 200, body: [] }
+    if (url === '/api/calendar/settings') return { status: 200, body: hours }
+    if (url === '/api/calendar/settings/work-hours' && method === 'PUT') {
+      hours = { ...hours, ...JSON.parse(init!.body as string) }
+      return { status: 200, body: hours }
+    }
     if (url === '/api/auth/csrf') return { status: 204 }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -54,26 +60,46 @@ describe('profile page', () => {
     expect(screen.getByText('名字由公司管理员管理')).toBeInTheDocument()
   })
 
-  it('shows the department read-only, and saves the phone', async () => {
+  // 2026-12：电话没有保存按钮，离开输入框（或回车）就存；格式不对不存
+  it('shows the department read-only, and saves the phone when leaving the box', async () => {
     const { fetchMock } = renderAt('/profile', backend(me({ department: { id: 'd1', nameZh: '财务部', nameEn: 'Finance' }, phone: null })))
 
     expect(await within(await screen.findByRole('main')).findByText('财务部')).toBeInTheDocument()
     expect(screen.getByText('部门由公司管理员填写')).toBeInTheDocument()
     const phone = screen.getByLabelText('电话')
-    const save = screen.getByRole('button', { name: '保存电话' })
-    expect(save).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /保存/ })).not.toBeInTheDocument()
+    const patched = () => fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
 
     fireEvent.change(phone, { target: { value: '12#3' } })
     expect(screen.getByText('电话只能有数字、空格和 + - ( )')).toBeInTheDocument()
-    expect(save).toBeDisabled()
+    fireEvent.blur(phone)
+    expect(patched()).toBe(false)
 
     fireEvent.change(phone, { target: { value: ' +60 12-345 678 ' } })
-    fireEvent.click(save)
+    fireEvent.blur(phone)
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(true))
     const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')!
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ phone: '+60 12-345 678' })
     expect(await screen.findByText('已保存')).toBeInTheDocument()
     expect(phone).toHaveValue('+60 12-345 678')
+  })
+
+  // 2026-12：工作时间也没有保存按钮，改了停一下就存；下班早于上班不存
+  it('saves work hours by itself after a change', async () => {
+    const { fetchMock } = renderAt('/profile', backend(me()))
+    const puts = () => fetchMock.mock.calls.filter(([url, init]) => url === '/api/calendar/settings/work-hours' && (init as RequestInit)?.method === 'PUT')
+
+    const end = await screen.findByLabelText('下班')
+    fireEvent.change(end, { target: { value: '08:00' } })
+    expect(screen.getByText('下班时间要晚于上班时间')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 800))
+    expect(puts()).toHaveLength(0)
+
+    fireEvent.change(end, { target: { value: '17:30' } })
+    fireEvent.click(screen.getByLabelText('周六'))
+    await waitFor(() => expect(puts()).toHaveLength(1))
+    expect(JSON.parse((puts()[0][1] as RequestInit).body as string)).toEqual({ workDays: [1, 2, 3, 4, 5, 6], workStart: '09:00', workEnd: '17:30' })
+    expect(await screen.findByText('已保存')).toBeInTheDocument()
   })
 
   it('has no username row', async () => {

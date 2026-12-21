@@ -42,9 +42,10 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   await signInThroughUi(b.page, userB.email, userB.password)
   await b.page.goto('/profile')
   await expect(b.page.locator('#main').getByText('财务部')).toBeVisible()
+  // 没有保存按钮：按回车（或离开输入框）自动保存
   await b.page.getByLabel('电话').fill('+60 12-345 6789')
-  await b.page.getByRole('button', { name: '保存电话' }).click()
-  await expect(b.page.getByText('已保存')).toBeVisible()
+  await b.page.getByLabel('电话').press('Enter')
+  await expect(b.page.getByRole('status').filter({ hasText: '已保存' })).toBeVisible()
   await shot(b.page, 'profile-page-phone')
 
   // 3. 甲和乙私聊，点标题打开资料卡：一页放全，没有滚动条

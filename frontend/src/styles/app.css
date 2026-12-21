@@ -1431,12 +1431,12 @@
   margin: 8px 0 32px;
 }
 
-/* 电话：输入框下面「保存电话」和保存好的提示 */
-.profile-phone-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* 电话、工作时间自动保存后下面的小字「正在保存…」「已保存」：先占好一行高，出现时下面不跳 */
+.save-status {
+  display: block;
+  min-height: 18px;
   margin-top: 4px;
+  font-size: var(--text-xs);
 }
 
 .profile-facts {
