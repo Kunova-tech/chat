@@ -10,6 +10,11 @@ body,
   height: 100%;
 }
 
+/* 整页底色跟着主题（index.html 里写死的深色只管网页还没下载好时）：新版 iPhone Safari 按页面底色给状态栏上色 */
+:root {
+  background: var(--night);
+}
+
 /* 应用里（AppShell 加的 class）整页不滚、不回弹，只有内容区自己滚；登录这些页面照常整页滚 */
 html.app-page,
 html.app-page body {

@@ -16,6 +16,7 @@ import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { IosPushBanner } from '../../notifications/IosPushBanner'
 import { useRailUnread } from '../useRailUnread'
+import { useNotificationSettings } from '../../notifications/sounds'
 import { MeDrawer } from './MeDrawer'
 import { PullToRefresh } from './PullToRefresh'
 import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
@@ -41,6 +42,8 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
   useViewportFitCover()
   const queryClient = useQueryClient()
   // 下拉刷新：聊天、团队、动态这三页（像 Teams 手机版）
+  // 下拉刷新松手的「啵」：消息提示音关了就不响
+  const pullSound = useNotificationSettings().data?.messageSound !== 'off'
   const pullable = screen.kind === 'tab' && (screen.tab === 'chats' || screen.tab === 'teams' || screen.tab === 'activity')
 
   return (
@@ -55,7 +58,7 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
           <Outlet context={current} />
         </SearchSlot.Provider>
       </main>
-      <PullToRefresh scroller={main} enabled={pullable} onRefresh={() => pullRefresh(queryClient)} />
+      <PullToRefresh scroller={main} enabled={pullable} sound={pullSound} onRefresh={() => pullRefresh(queryClient)} />
       {screen.kind === 'tab' && <TabBar teams={teams} active={screen.tab} />}
       <IncomingCall />
       <MeDrawer open={menuOpen} onClose={() => setMenuOpen(false)} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type TouchEvent } from 'react'
+import { haptic } from '../native/haptic'
 
 /** 按住不动多久算长按（毫秒） */
 export const LONG_PRESS_MS = 400
@@ -87,7 +88,7 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, enabled
       armed.current = nowArmed
       msg?.classList.toggle('is-swipe-armed', nowArmed)
       // 过门槛时轻震一下，知道松手就会回复（没有震动的设备就算了）
-      if (nowArmed) navigator.vibrate?.(10)
+      if (nowArmed) haptic('ready')
     }
   }
 

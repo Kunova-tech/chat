@@ -2,7 +2,7 @@
 // 名字和后端 Sounds.java、前端 notifications/sounds.ts 一样：message-<名字>.wav、call-<名字>.wav。
 // 来电铃声循环播放，头尾都是静音，循环不爆音。
 // 用法：node scripts/make-sounds.mjs（改了参数才需要重新生成，生成的文件提交进仓库）
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const rate = 22050
 
@@ -108,6 +108,15 @@ for (const group of [0.05, 0.65]) {
   }
 }
 save('call-bright', bright)
+
+// ---- 界面音 ----
+
+// 下拉刷新松手：很轻、很短的「啵」往上一挑（手机上 PullToRefresh 放，跟着手机的铃声和静音、消息提示音的开关）
+const refresh = track(0.2)
+tone(refresh, { start: 0.005, length: 0.16, freq: (t) => 620 + 520 * Math.min(1, t / 0.045), volume: 0.28, decay: 24, harmonics: [1, 0.15] })
+save('ui-refresh', refresh)
+// 安卓 App 自己放（跟着手机铃声、静音走），安装包里放一份一样的
+writeFileSync(new URL('../../mobile/android/app/src/main/res/raw/ui_refresh.wav', import.meta.url), readFileSync(new URL('../public/sounds/ui-refresh.wav', import.meta.url)))
 
 // 静音（0.1 秒）：页面第一次被点时用它「解锁」播放器，iPhone 上以后铃声、提示音才放得出来（notifications/audioUnlock.ts）
 save('silence', track(0.1))

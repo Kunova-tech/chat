@@ -40,6 +40,27 @@ public final class UrlPolicy {
         }
     }
 
+    /**
+     * 冷启动时直接打开的完整地址：网站的「协议 + 主机 + 端口」接上站内地址。不是站内地址（不以 / 开头、// 开头、带反斜杠）、
+     * 网站地址写错的返回 null，照旧先打开首页再让网页跳
+     *
+     * @param appOrigin 外壳加载的网站，比如 https://chat.kunzzgroup.com（带不带路径都行，只取前面）
+     */
+    public static String startUrl(String appOrigin, String path) {
+        if (appOrigin == null || path == null || !path.startsWith("/") || path.startsWith("//") || path.contains("\\")) {
+            return null;
+        }
+        try {
+            URI site = new URI(appOrigin);
+            if (site.getScheme() == null || site.getRawAuthority() == null) {
+                return null;
+            }
+            return site.getScheme() + "://" + site.getRawAuthority() + path;
+        } catch (URISyntaxException e) {
+            return null;
+        }
+    }
+
     private static int port(URI uri) {
         if (uri.getPort() != -1) {
             return uri.getPort();

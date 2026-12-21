@@ -43,6 +43,8 @@ function useOptimisticPin(teamId: string | null, onError?: () => void) {
     pinned: boolean,
     afterId?: string | null,
   ) => {
+    // 正在拉的列表先取消：它是改之前发出去的，回来会把刚改好的顺序盖回去（闪一下）
+    void client.cancelQueries({ queryKey: key })
     const before = client.getQueryData<Conversation[]>(key)
     const target = before && optimistic(before)
     if (before && target) rightAway(() => client.setQueryData<Conversation[]>(key, before.map((c) => (c.id === conversationId ? target : c))))
@@ -96,6 +98,7 @@ export function useListOrder(teamId: string | null, onError?: () => void) {
   const client = useQueryClient()
   const key = listKeyOf(teamId)
   const run = (ids: string[], call: () => Promise<unknown>) => {
+    void client.cancelQueries({ queryKey: key })
     const before = client.getQueryData<Conversation[]>(key)
     rightAway(() => applyListOrder(client, teamId, ids))
     call().catch(() => {

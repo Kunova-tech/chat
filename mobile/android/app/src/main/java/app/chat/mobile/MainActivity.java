@@ -9,10 +9,12 @@ import android.view.View;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import app.chat.mobile.call.IncomingCall;
 import app.chat.mobile.camera.CaptureChromeClient;
+import app.chat.mobile.download.WebDownloads;
 import app.chat.mobile.lock.LockScreen;
 import app.chat.mobile.share.ShareInbox;
 import app.chat.mobile.update.UpdateCheck;
@@ -53,6 +55,7 @@ public class MainActivity extends BridgeActivity {
 
     /** 看视频全屏（网页的 video.requestFullscreen） */
     private VideoFullscreen videoFullscreen;
+    private WebDownloads downloads;
 
     /** 打开时、后台回来超过 4 小时时检查新版本 */
     private UpdateCheck updateCheck;
@@ -84,6 +87,10 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().setWebChromeClient(capture);
         videoFullscreen = new VideoFullscreen(this, getBridge().getWebView());
         capture.setFullscreen(videoFullscreen);
+        // 网页里点「下载」：WebView 自己不存文件，交给系统下载（图片进相册）
+        downloads = new WebDownloads(this, registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+            granted -> downloads.onStorageAnswer(granted)));
+        getBridge().getWebView().setDownloadListener(downloads);
         // 返回键：要在锁屏、必须更新之前登记（后登记的先处理，它们盖着时由它们处理）
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -93,7 +100,8 @@ public class MainActivity extends BridgeActivity {
         });
         lockScreen = new LockScreen(this, getBridge().getWebView());
         updateCheck = new UpdateCheck(this, getBridge().getServerUrl());
-        handleIntent(getIntent());
+        // 冷启动（点通知、点链接打开 App）：直接打开那个地址，不先打开首页再跳（重建时不算，那次的地址早就跳过了）
+        handleIntent(getIntent(), savedInstanceState == null);
     }
 
     /**
@@ -143,7 +151,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        handleIntent(intent);
+        handleIntent(intent, false);
     }
 
     @Override
@@ -158,7 +166,11 @@ public class MainActivity extends BridgeActivity {
         AppState.setForeground(false);
     }
 
-    private void handleIntent(Intent intent) {
+    /**
+     * @param coldStart 刚打开 App、网页还没开始加载：通知、链接的地址直接交给 WebView 打开。
+     *     以前先打开首页，等「我是谁」、聊天列表都回来、网页挂上监听后才跳过去，再开始拉那个会话的消息，手机网络上要等好几秒
+     */
+    private void handleIntent(Intent intent, boolean coldStart) {
         if (intent == null) {
             return;
         }
@@ -194,9 +206,8 @@ public class MainActivity extends BridgeActivity {
             // 点了聊天室的链接：换成站内地址让网页跳（开发版也认正式网站的链接，跳到它自己加载的开发网站里）
             String path = UrlPolicy.pathForAppLink(intent.getData().toString(), BuildConfig.PUBLIC_SITE);
             intent.setAction(null);
-            ChatShellPlugin plugin = shell();
-            if (plugin != null && path != null) {
-                plugin.navigate(path);
+            if (path != null) {
+                open(path, coldStart);
             }
             return;
         }
@@ -206,9 +217,21 @@ public class MainActivity extends BridgeActivity {
         String url = intent.getStringExtra(EXTRA_URL);
         // 同一个通知不要在转屏重建时再跳一次
         intent.setAction(null);
+        if (url != null) {
+            open(url, coldStart);
+        }
+    }
+
+    /** 跳到站内地址：冷启动时直接让 WebView 打开（首页那次加载刚发出去，换掉它不费什么），已经开着时交给网页跳 */
+    private void open(String path, boolean coldStart) {
+        String start = coldStart && getBridge() != null ? UrlPolicy.startUrl(getBridge().getServerUrl(), path) : null;
+        if (start != null) {
+            getBridge().getWebView().loadUrl(start);
+            return;
+        }
         ChatShellPlugin plugin = shell();
-        if (plugin != null && url != null) {
-            plugin.navigate(url);
+        if (plugin != null) {
+            plugin.navigate(path);
         }
     }
 

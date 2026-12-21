@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { haptic } from '../native/haptic'
 
 /**
  * 手机上的多选（像 Telegram）：长按消息旁边的空白处，或者长按菜单里点「多选」，进入多选；
@@ -37,6 +38,6 @@ export const useMessageSelection = create<Selection>((set) => ({
 /** 进入多选、选上这一条；输入框的键盘先收起来，底部换成多选的操作条 */
 export function startSelecting(m: { conversationId: string; id: string }) {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  navigator.vibrate?.(10)
+  haptic('press')
   useMessageSelection.getState().start(m.conversationId, m.id)
 }

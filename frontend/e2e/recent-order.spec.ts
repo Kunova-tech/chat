@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiDevice, newEmployee, newDevice, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 「最近」也能拖着排顺序：排过以后新消息不跳，新聊天在最上面，「按时间排」回到自动排序
+// 「最近」也能拖着排顺序：排过以后有新消息的聊天和新聊天都到最上面，没新消息的留在拖过的位置，「按时间排」回到自动排序
 
 /** 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件） */
 const shot = async (page: Page, name: string) => {
@@ -24,6 +24,8 @@ async function dragAbove(page: Page, from: Locator, to: Locator, holding?: () =>
   await page.mouse.move(x, b.y + 3, { steps: 15 })
   await holding?.()
   await page.mouse.up()
+  // dnd-kit 放下后 50ms 内会吞掉所有点击（防止松手被当成点了这一项）：等它撤掉，下一步马上点别的按钮才点得到
+  await page.waitForTimeout(80)
 }
 
 /** 以这个同事的身份给我发一条消息（没有私聊就开一个） */
@@ -35,7 +37,7 @@ async function messageFrom(person: { email: string; password: string }, meId: st
   await device.dispose()
 }
 
-test('Recent can be reordered by dragging; new messages do not move chats, new chats go on top, Sort by time goes back', async ({
+test('Recent can be reordered by dragging; a chat with a new message and a new chat go on top, Sort by time goes back', async ({
   browser,
   request,
 }) => {
@@ -58,7 +60,7 @@ test('Recent can be reordered by dragging; new messages do not move chats, new c
   }
   await page.goto('/chat')
 
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   const item = (name: string) => recentList.filter({ hasText: name })
   const sortByTime = page.getByRole('button', { name: '按时间排' })
   await expect(recentList).toHaveText([new RegExp(nameC), new RegExp(nameB), new RegExp(nameA)])
@@ -78,14 +80,15 @@ test('Recent can be reordered by dragging; new messages do not move chats, new c
   await page.reload()
   await expect(recentList).toHaveText([new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])
 
-  // 乙发来新消息：乙不跳到最上面，只是变成未读
+  // 乙发来新消息：乙跳到最上面、变成未读（2026-12-14 起手动排过也一样，e4f3c22）；没新消息的甲、丙留在拖过的位置
   await messageFrom(b, me.id, '有空吗')
   await expect(item(nameB).locator('.convo-item')).toHaveClass(/is-unread/)
-  await expect(recentList).toHaveText([new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])
+  await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameA), new RegExp(nameC)])
+  await expect(sortByTime).toBeVisible()
 
-  // 丁新开一个聊天找我：放在最上面
+  // 丁新开一个聊天找我：也放在最上面（比乙新，排在乙前面）
   await messageFrom(d, me.id, '我是新来的')
-  await expect(recentList).toHaveText([new RegExp(nameD), new RegExp(nameA), new RegExp(nameC), new RegExp(nameB)])
+  await expect(recentList).toHaveText([new RegExp(nameD), new RegExp(nameB), new RegExp(nameA), new RegExp(nameC)])
 
   // 按时间排：回到最新消息在前（丁、乙、丙、甲），按钮不见了
   await sortByTime.click()
@@ -113,7 +116,7 @@ test('after ordering Recent, dragging a pinned chat down lands where it is dropp
   await page.goto('/chat')
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   await expect(pinnedList).toHaveText([new RegExp(nameC)])
 
   // 先手动排一次「最近」：戊在上
@@ -164,7 +167,7 @@ test('on a phone, long-press and drag reorders Recent', async ({ browser, reques
   await signInThroughUi(page, me.email, me.password)
   await page.goto('/chat')
 
-  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem')
+  const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
   await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameA)])
 
   await touchDrag(page, recentList.filter({ hasText: nameA }), recentList.filter({ hasText: nameB }))

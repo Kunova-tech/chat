@@ -143,6 +143,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 长按、下拉刷新时轻震一下（ChatShellPlugin.haptic）：普通权限，装的时候自动给，不弹窗 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 自己更新：下载新版安装包后弹系统的安装界面（第一次要用户在设置里允许） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -163,6 +165,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- 网页里点「下载」存进相册、下载文件夹（WebDownloads）：安卓 10 起不用权限，9 及以前第一次下载时问 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

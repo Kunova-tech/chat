@@ -25,10 +25,24 @@ export function resolveTheme(theme: Theme | null | undefined): Resolved {
 /** 手机浏览器顶部状态栏、装到主屏幕后的标题栏颜色：和页面底色一样（tokens.css 的 --night） */
 const THEME_COLOR: Record<Resolved, string> = { dark: '#0c1628', light: '#f4f5fa' }
 
+/**
+ * iPhone 的 Safari 只改 content 常常不重画状态栏（夜间切日间、日间切夜间后，顶上还是原来的颜色），
+ * 换成一个新的 <meta> 它才重新读
+ */
+function setThemeColor(color: string) {
+  const old = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (old?.content === color) return
+  const meta = document.createElement('meta')
+  meta.name = 'theme-color'
+  meta.content = color
+  if (old) old.replaceWith(meta)
+  else document.head.append(meta)
+}
+
 function render() {
   const resolved = resolveTheme(chosen)
   document.documentElement.dataset.theme = resolved
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[resolved])
+  setThemeColor(THEME_COLOR[resolved])
   // 安卓 App：状态栏和底部手势条跟着变
   native?.setTheme({ theme: resolved }).catch(() => undefined)
   for (const listener of listeners) listener()

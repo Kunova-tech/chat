@@ -9,6 +9,11 @@ import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.content.Context;
 import android.view.View;
 import android.view.Window;
 import androidx.core.view.WindowCompat;
@@ -33,6 +38,7 @@ import app.chat.mobile.push.MessageNotifications;
 import app.chat.mobile.push.PushData;
 import app.chat.mobile.push.PushProviders;
 import app.chat.mobile.share.ShareInbox;
+import app.chat.mobile.sound.UiSounds;
 import app.chat.mobile.upload.ShellUpload;
 import app.chat.mobile.call.CallDecline;
 import com.getcapacitor.JSObject;
@@ -90,6 +96,8 @@ public class ChatShellPlugin extends Plugin {
         current = new WeakReference<>(this);
         // 上次打开 App 时压好、没用上的视频（网页刷新了、App 被关了）
         VideoCompressor.clearLeftovers(getContext());
+        // 下拉刷新的「啵」先载好，第一次松手就能响
+        UiSounds.preload(getContext());
     }
 
     /**
@@ -132,6 +140,8 @@ public class ChatShellPlugin extends Plugin {
         result.put("sheetCamera", true);
         // 0.12.0 起看视频能全屏（video/VideoFullscreen）：网页这才显示全屏键
         result.put("videoFullscreen", true);
+        result.put("haptics", true);
+        result.put("uiSounds", true);
         call.resolve(result);
     }
 
@@ -393,6 +403,36 @@ public class ChatShellPlugin extends Plugin {
             result.put("status", status);
             call.resolve(result);
         }));
+    }
+
+    /**
+     * 轻震一下：直接让马达震（0.13.6 起；0.13.5 用系统的触摸反馈，很多手机那个开关关着，不震）。
+     * kind：press 是长按拿起、选中，ready 是下拉刷新拉够了、划过回复的门槛（轻一点）
+     */
+    @PluginMethod
+    public void haptic(PluginCall call) {
+        Vibrator vibrator = Build.VERSION.SDK_INT >= 31
+            ? ((VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()
+            : (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null && vibrator.hasVibrator()) {
+            VibrationEffect effect = VibrationEffect.createOneShot(HapticRules.millisFor(call.getString("kind")), VibrationEffect.DEFAULT_AMPLITUDE);
+            // 安卓 13 起不写用途的短震会被当成「触摸反馈」，那个开关关着就整个丢掉（模拟器 dumpsys 里是 ignored_for_settings）：
+            // 标成「媒体」的震动，跟着「媒体振动」的开关走（默认开着）
+            if (Build.VERSION.SDK_INT >= 33) vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA));
+            else vibrator.vibrate(effect);
+        }
+        call.resolve();
+    }
+
+    /**
+     * 放一个界面音（0.13.6 起）：跟着手机的铃声走，静音、振动、铃声为 0 时不响（sound/UiSounds）。
+     * 返回 { played }：false 是没响（网页不再自己放，免得静音时用媒体音量响出来）
+     */
+    @PluginMethod
+    public void playUiSound(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("played", UiSounds.play(getContext(), call.getString("name")));
+        call.resolve(result);
     }
 
     /** 状态栏、底部手势条：背景跟页面底色一样，图标深浅反过来 */

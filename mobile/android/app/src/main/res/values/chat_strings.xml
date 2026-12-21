@@ -108,4 +108,8 @@
     <string name="cam_failed">Couldn’t open the camera. Another app (such as a meeting) may be using it.</string>
     <string name="cam_too_short">Too short, record a little longer</string>
     <string name="cam_saving">Saving…</string>
+    <string name="download_started">Downloading… it will be in Downloads</string>
+    <string name="download_started_gallery">Downloading… it will be in your gallery</string>
+    <string name="download_failed">Couldn’t download this file</string>
+    <string name="download_no_permission">Chat needs storage access to save downloads</string>
 </resources>
