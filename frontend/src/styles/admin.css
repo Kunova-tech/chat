@@ -1451,9 +1451,38 @@
   color: inherit;
 }
 
-.employee-chips .employee-dept-filter {
+/* 部门筛选做成和旁边一样的小胶囊，跟在「全部 / 管理员 / 贴纸编辑」后面，不单独靠右占一行；选了部门时浅紫底 */
+.employee-chips .select-menu.employee-dept-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   max-width: 100%;
-  margin-left: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 0 8px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: none;
+  color: var(--mist);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.employee-chips .select-menu.employee-dept-filter:hover {
+  background: var(--hover);
+}
+
+.employee-chips .select-menu.employee-dept-filter.is-set {
+  border-color: color-mix(in srgb, var(--violet) 55%, transparent);
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.employee-chips .employee-dept-filter .select-menu-chevron {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--slate);
 }
 
 /* 部门名太长时省略号，不把筛选框撑出左栏 */
