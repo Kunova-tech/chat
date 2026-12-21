@@ -28,7 +28,7 @@ import { displayName, type MemberMap } from './names'
 import { ChannelIcon } from './ChannelIcon'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
-import { catchUp, loadLatest, loadOlder, retry } from './sync'
+import { loadOlder, openConversation, retry } from './sync'
 import { StickerMessage } from './StickerMessage'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
 import { SelectionBar } from './SelectionBar'
@@ -94,8 +94,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const [active, setActive] = useState(isActive)
 
   const load = () => {
-    const run = useMessageStore.getState().byConversation[c.id]?.loaded ? catchUp(c.id) : loadLatest(c.id)
-    run.catch(setLoadError)
+    openConversation(c.id).catch(setLoadError)
   }
 
   // 打开会话：第一次拉最新一页，之前打开过就只补齐

@@ -56,7 +56,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   没发出去的消息（`pending`）由 `chat/outbox.ts` 存在 localStorage（`chat:outbox`，记着是谁的），刷新后放回来、用原来的 clientMsgId 接着发；
   断开连接时 `useRealtime` 只清拉下来的消息（`resetMessages`），没发的只在退出登录（`forgetOutbox`）或换人登录时丢。
   本地缓存 `chat/localCache.ts`（IndexedDB `chat-cache`）：会话列表那几个查询和最近 30 个会话的最新 50 条，打开时先显示、再从 `syncSeq` 补拉（`sync.ts` 的 `fromCache`）；
-  「我是谁」本机有时守卫不显示「连不上服务器」（断网能看）；退出登录 `clearLocalCache`，换人 `keepLocalCacheFor` 全丢。
+  「我是谁」本机有时守卫不显示「连不上服务器」（断网能看）；退出登录、被服务器请出去（「我是谁」变 null）`clearLocalCache`，换人 `keepLocalCacheFor` 全丢。存什么、什么时候清见 ADR-0036。
 
 ## 写代码的规矩
 
@@ -70,7 +70,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 
 ```powershell
 cd frontend; npx tsc -b --noEmit; npx oxlint src e2e; npx vitest run
-cd frontend; npx tsc -p tsconfig.e2e.json --noEmit; npm run e2e   # 需要 Docker 服务和后端在跑
+cd frontend; npx tsc -p tsconfig.e2e.json --noEmit; npm run e2e   # 需要 Docker 服务和后端在跑；GitHub 上每天半夜由 .github/workflows/e2e.yml 跑一次全部（Actions 页「E2E」也能手动跑）
 cd backend; ./gradlew test                                       # 约 1 分钟
 cd mobile; npm run android:test                                  # 安卓外壳的单元测试
 ```

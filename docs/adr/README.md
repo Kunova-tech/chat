@@ -39,3 +39,4 @@
 | [0034](0034-mac-screenshot.md) | Mac 版截图：同一套框选页面，截屏（ScreenCaptureKit）、找窗口、框浏览器网页（辅助功能）、提取文字（Vision）换成 Swift 小程序 chat-snap；快捷键 ⌥A；没签名的 App 每个版本可能要重新给「屏幕录制」 |
 | [0033](0033-mac-desktop-without-apple-account.md) | Mac 桌面版不用苹果开发者账号：同一个 Electron 外壳打 universal dmg（ad-hoc 签名、不公证），在 GitHub 的 Mac 机器上打包，不自动更新只提示去下载；截图第一版只有 Windows |
 | [0035](0035-channel-workgroups.md) | 频道里的「工作组」（Workgroups）：和话题一样挂在频道下面，但成员由频道主单独选，员工只看得到自己的工作组，频道主看得到全部 |
+| [0036](0036-data-on-the-device.md) | 存在用户设备上的聊天数据（本地缓存、发件箱）：存最近 30 个会话各 50 条，退出登录、被服务器请出去、换人登录时清掉 |
