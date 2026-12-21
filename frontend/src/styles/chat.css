@@ -335,13 +335,11 @@
 }
 
 /* 右边开着详情面板：会话和面板左右排 */
-.app-main:has(> .details-panel),
-.app-main:has(> .members-column) {
+.app-main:has(> .details-panel) {
   flex-direction: row;
 }
 
-.app-main:has(> .details-panel) > .convo,
-.app-main:has(> .members-column) > .convo {
+.app-main:has(> .details-panel) > .convo {
   min-width: 0;
 }
 
@@ -475,13 +473,11 @@
 
 /* 窄屏（小于 1240px）面板会把聊天挤得太窄（剩不到 570px）：浮在右边盖住一部分 */
 @media (max-width: 1240px) {
-  .app-main:has(> .details-panel),
-  .app-main:has(> .members-column) {
+  .app-main:has(> .details-panel) {
     position: relative;
   }
 
-  .details-panel,
-  .members-column {
+  .details-panel {
     position: absolute;
     top: 0;
     right: 0;
@@ -9606,8 +9602,7 @@ button.camera-glass:disabled {
 }
 
 /* 开着详情面板时头部放不下：成员按钮去掉（成员就在面板里） */
-.app-main:has(> .details-panel) .convo-people,
-.app-main:has(> .members-column) .convo-people {
+.app-main:has(> .details-panel) .convo-people {
   display: none;
 }
 
@@ -10612,27 +10607,15 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 频道、群右边的成员栏（chat/MembersColumn.tsx，2026-12 照「频道页」草图）：和详情面板同一个位置、同样宽；
- * 组名小号大写字距（「负责人 — 2」），每人一行头像带状态点，名字下面一行状态；离线的淡一点
+ * 详情面板里的成员（chat/MemberGroups.tsx，2026-12 照「频道页」草图，原来单独的成员栏并进来了）：
+ * 组名小号大写字距（「负责人 — 2」），每人一行头像带状态点，名字下面一行状态或部门；离线的淡一点
  */
-.members-column {
-  flex: none;
-  width: 248px;
-  overflow-y: auto;
-  border-left: 1px solid var(--line);
-  padding: 10px 10px 20px;
-}
-
-.members-column .details-head {
-  padding: 0 4px;
-}
-
 .members-group + .members-group {
   margin-top: 14px;
 }
 
 .members-group-title {
-  margin: 8px 8px 6px;
+  margin: 6px 4px 4px;
   color: var(--slate);
   font-size: var(--text-xs);
   font-weight: 700;
@@ -10654,7 +10637,7 @@ label.workgroup-candidate:hover {
   gap: 10px;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 10px;
   background: none;

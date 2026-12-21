@@ -131,9 +131,9 @@ describe('long names', () => {
 
   it('reactions list the full names in the hover card', async () => {
     await renderApp('/t/123/c/c1')
-    // 发送人的名字现在也是按钮（点开资料卡），右边成员栏里也有他；这里要的是下面的表情按钮
+    // 发送人的名字现在也是按钮（点开资料卡），右边详情面板的成员里也有他；这里要的是下面的表情按钮
     const button = await waitFor(() => {
-      const found = screen.getAllByRole('button', { name: new RegExp(`${LONG}`) }).find((b) => !b.closest('.msg-author') && !b.closest('.members-column'))
+      const found = screen.getAllByRole('button', { name: new RegExp(`${LONG}`) }).find((b) => !b.closest('.msg-author') && !b.closest('.member-groups'))
       if (!found) throw new Error('reaction not shown yet')
       return found
     })

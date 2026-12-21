@@ -21,8 +21,7 @@ import { DetailsPanel } from './DetailsPanel'
 import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
 import { ConversationProfile } from './ConversationProfile'
 import { tabOf, type ConvoTab } from './convoTab'
-import { setDetailsOpen, setMembersOpen, useDetailsOpen, useMembersOpen } from './detailsPanelState'
-import { MembersColumn } from './MembersColumn'
+import { setDetailsOpen, useDetailsOpen } from './detailsPanelState'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
@@ -165,9 +164,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const realPath = c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
   // 右边的详情面板（电脑上）：开着还是收着存在这台设备上
   const detailsOpen = useDetailsOpen() && !mobile && !activityView
-  // 频道（含话题）和群右边的成员栏，和详情面板在同一个位置
-  const hasMemberColumn = c.type === 'channel' || c.type === 'group'
-  const membersOpen = useMembersOpen() && hasMemberColumn && !mobile && !activityView
   // 头部的分页（消息 / 文件 / 置顶 / 日程），记在 ?tab= 里
   const [params, setParams] = useSearchParams()
   const tab = activityView ? 'messages' : tabOf(params.get('tab'))
@@ -389,18 +385,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           onFiles={() => setTab('files')}
           onProfile={canProfile ? () => setTab('profile') : undefined}
         />
-        {!mobile && !activityView && hasMemberColumn && (
-          <button
-            type="button"
-            className={`icon-button icon-button-small convo-details-toggle${membersOpen ? ' is-on' : ''}`}
-            aria-pressed={membersOpen}
-            aria-label={t('membersColumn.toggle')}
-            title={t('membersColumn.toggle')}
-            onClick={() => setMembersOpen(!membersOpen)}
-          >
-            <UsersIcon />
-          </button>
-        )}
         {!mobile && !activityView && (
           <button
             type="button"
@@ -470,7 +454,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       </HideWhileSelecting>
     </div>
     {detailsOpen && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
-    {membersOpen && <MembersColumn conversation={c} members={members} />}
     </>
   )
 }

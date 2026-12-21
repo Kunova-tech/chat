@@ -642,9 +642,6 @@ export const en: Messages = {
     jumpTo: 'Go to the message from {{name}}',
   },
   membersColumn: {
-    title: 'Members',
-    toggle: 'Member list',
-    close: 'Hide member list',
     leads: 'Owners',
     owner: 'Owner',
     admins: 'Admins',
