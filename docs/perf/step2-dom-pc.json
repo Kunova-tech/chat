@@ -1,0 +1,192 @@
+{
+  "switch.firstOpenMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 93.4,
+    "p95": 104.2,
+    "max": 116.4,
+    "min": 85.5
+  },
+  "switch.cachedMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 51,
+    "p95": 68.2,
+    "max": 77.2,
+    "min": 45.9
+  },
+  "switch.afterReloadMs": {
+    "n": 20,
+    "fail": 0,
+    "p50": 102.8,
+    "p95": 120.5,
+    "max": 143.5,
+    "min": 98.6
+  },
+  "switch.longChatFirstOpenMs": {
+    "n": 10,
+    "fail": 0,
+    "p50": 110.5,
+    "p95": 175.2,
+    "max": 175.2,
+    "min": 101.3
+  },
+  "dom.medium.loaded50": {
+    "domNodes": 6669,
+    "msgRows": 50,
+    "heapMB": 637
+  },
+  "typing.loaded50.keyToPaintMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 4.8,
+    "p95": 8.6,
+    "max": 10.8,
+    "min": 3.7
+  },
+  "send.loaded50.localBubbleMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 9.7,
+    "p95": 11.3,
+    "max": 15.7,
+    "min": 8.5
+  },
+  "send.loaded50.serverConfirmedMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 40,
+    "p95": 43.3,
+    "max": 80.2,
+    "min": 38.2
+  },
+  "incoming.loaded50.postToPaintMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 38,
+    "p95": 41,
+    "max": 48.7,
+    "min": 35.2
+  },
+  "scroll.medium.loaded50": {
+    "frames": 1646,
+    "medianFrameMs": 6.1,
+    "p95FrameMs": 6.2,
+    "worstFrameMs": 24,
+    "droppedPct": 0
+  },
+  "paging.medium.upTo2000.pageMs": {
+    "n": 39,
+    "fail": 0,
+    "p50": 46,
+    "p95": 71.3,
+    "max": 72.5,
+    "min": 32.6
+  },
+  "paging.medium.upTo2000.anchorTopPx": {
+    "n": 39,
+    "fail": 0,
+    "p50": 23.2,
+    "p95": 26.3,
+    "max": 26.3,
+    "min": 0.1
+  },
+  "dom.medium.loaded2000": {
+    "domNodes": 23601,
+    "msgRows": 2000,
+    "heapMB": 143
+  },
+  "typing.loaded2000.keyToPaintMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 8.4,
+    "p95": 9.8,
+    "max": 13.8,
+    "min": 7.2
+  },
+  "send.loaded2000.localBubbleMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 26.4,
+    "p95": 30.8,
+    "max": 33.9,
+    "min": 23.8
+  },
+  "send.loaded2000.serverConfirmedMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 63.2,
+    "p95": 69.4,
+    "max": 73.3,
+    "min": 59.5
+  },
+  "incoming.loaded2000.postToPaintMs": {
+    "n": 30,
+    "fail": 0,
+    "p50": 54.2,
+    "p95": 59.1,
+    "max": 60.4,
+    "min": 51
+  },
+  "scroll.medium.loaded2000": {
+    "frames": 3297,
+    "medianFrameMs": 6.1,
+    "p95FrameMs": 6.1,
+    "worstFrameMs": 24,
+    "droppedPct": 0
+  },
+  "paging.long.upTo1000.pageMs": {
+    "n": 19,
+    "fail": 0,
+    "p50": 47.9,
+    "p95": 58,
+    "max": 58,
+    "min": 42.6
+  },
+  "dom.long.loaded1000": {
+    "domNodes": 16777,
+    "msgRows": 1000,
+    "heapMB": 172
+  },
+  "paging.long.upTo3000.pageMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 77.4,
+    "p95": 85.5,
+    "max": 90.5,
+    "min": 56.6
+  },
+  "dom.long.loaded3000": {
+    "domNodes": 37691,
+    "msgRows": 3000,
+    "heapMB": 226
+  },
+  "paging.long.upTo5000.pageMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 108.8,
+    "p95": 137.2,
+    "max": 151.6,
+    "min": 84.8
+  },
+  "dom.long.loaded5000": {
+    "domNodes": 58613,
+    "msgRows": 5000,
+    "heapMB": 277
+  },
+  "scroll.long.loaded5000": {
+    "frames": 1482,
+    "medianFrameMs": 12.1,
+    "p95FrameMs": 30.3,
+    "worstFrameMs": 85,
+    "droppedPct": 7.1
+  },
+  "typing.long5000.keyToPaintMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 19.3,
+    "p95": 26,
+    "max": 34.6,
+    "min": 15.1
+  }
+}

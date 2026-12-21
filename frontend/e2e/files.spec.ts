@@ -37,11 +37,11 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   const chips = a.page.locator('.composer-file')
   await expect(a.page.locator('.composer-inline.is-done')).toHaveCount(1)
   await expect(a.page.locator('.composer-file.is-done')).toHaveCount(1)
-  // 在图片后面那段打字（fill 会把整个输入框连图片一起换掉）
-  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` }).last()
-  await composer.click()
-  await composer.pressSequentially('设计稿和计划在这里')
-  await composer.press('Enter')
+  // 电脑上选好图先打开发图预览（像 WhatsApp 网页版）盖住输入框：字写在预览下面的说明框里，回车一起发
+  const caption = a.page.getByRole('textbox', { name: '添加说明…' })
+  await caption.click()
+  await caption.pressSequentially('设计稿和计划在这里')
+  await caption.press('Enter')
   await expect(chips).toHaveCount(0)
   await expect(inline).toHaveCount(0)
 
@@ -99,10 +99,11 @@ test('a big video goes up in parts and the other person gets all of it', async (
   await expect(a.page.locator('.composer-file.is-done, .composer-inline.is-done')).toHaveCount(1, { timeout: 30_000 })
   expect(parts.length).toBeGreaterThan(1)
 
-  const composer = a.page.getByRole('combobox', { name: `发消息给 ${nameB}` }).last()
-  await composer.click()
-  await composer.pressSequentially('总结视频')
-  await composer.press('Enter')
+  // 视频也先打开发送预览：字写在说明框里，回车一起发
+  const caption = a.page.getByRole('textbox', { name: '添加说明…' })
+  await caption.click()
+  await caption.pressSequentially('总结视频')
+  await caption.press('Enter')
 
   // 周婷那边收到能播的视频，下载下来一个字节不少
   await b.page.locator('.convo-item', { hasText: nameA }).click()

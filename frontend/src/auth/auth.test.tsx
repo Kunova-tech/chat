@@ -483,6 +483,19 @@ describe('server down', () => {
     expect(await screen.findByRole('heading', { name: '登录 Chat' })).toBeInTheDocument()
   })
 
+  it('with who I am remembered on this device (local cache), no server still opens the app instead of the error page', async () => {
+    const { client } = renderAt('/settings/profile', (url) => {
+      if (url === '/api/me') return { status: 503 }
+      return anonymous(url)
+    })
+    // chat/localCache.ts 在页面打开时把存着的「我是谁」放进来（标成旧的，照常去问服务器）
+    act(() => client.setQueryData(meKey, me(), { updatedAt: 1 }))
+    expect(await screen.findByRole('heading', { name: '个人资料' })).toBeInTheDocument()
+    await waitFor(() => expect(client.getQueryState(meKey)?.status).toBe('error'))
+    expect(screen.queryByText('连不上服务器')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '登录 Chat' })).not.toBeInTheDocument()
+  })
+
   it('a moment of 502 (the server restarting for an update) is retried quietly, no error page', async () => {
     let failures = 2
     const { fetchMock } = renderAt('/t/123', (url) => {

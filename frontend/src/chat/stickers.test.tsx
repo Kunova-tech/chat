@@ -16,6 +16,7 @@ import { useReplyDraft } from './replyDraft'
 import { moveTo, moveToFront, stickerLayout, stickerSize } from './stickerImage'
 import { useStickerUploads } from './stickerUploads'
 import { send } from './sync'
+import { hoverMessages } from '../test/messageTools'
 
 vi.mock('./sync', () => ({
   send: vi.fn(),
@@ -145,6 +146,7 @@ describe('stickers', () => {
     expect(img.getAttribute('width')).toBe('160')
     expect(img.getAttribute('height')).toBe('80')
     expect(img.closest('.msg')!.className).toContain('is-bare')
+    hoverMessages()
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     const items = screen.getAllByRole('menuitem').map((b) => b.textContent)
     expect(items).not.toContain('编辑')
@@ -293,6 +295,7 @@ describe('stickers', () => {
   it('a picture in a chat can be added to stickers from its menu', async () => {
     const calls = fakeServer({ 'GET /api/stickers': stickers(), 'POST /api/stickers/s1/saved': fav(cat) })
     setup(<MessageItem message={message()} grouped={false} members={members} active={false} onActivate={() => {}} />)
+    hoverMessages()
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '添加到贴纸' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/api/stickers/s1/saved' }))

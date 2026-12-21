@@ -117,10 +117,12 @@ test('the admin adds people in the General channel, the leader makes a channel f
 
   // 管理后台「所有团队」里能看到负责人和人数（建团队的管理员自己 + 两个人）
   await admin.page.goto('/admin?tab=teams')
-  await admin.page.getByRole('searchbox', { name: '按团队名搜索' }).fill(teamName)
-  const row = admin.page.getByRole('region', { name: '团队名单' }).getByRole('button', { name: new RegExp(escape(teamName)) })
-  await expect(row).toContainText(nameL)
-  await expect(row).toContainText('3 位成员')
+  // 电脑上是看板：上面一排团队按钮，点一个，下面标题处写人数和负责人
+  await admin.page.getByRole('navigation', { name: '选团队' }).getByRole('button', { name: teamName, exact: true }).click()
+  const head = admin.page.locator('.td-head')
+  await expect(head.getByRole('heading', { name: teamName, level: 2 })).toBeVisible()
+  await expect(head).toContainText(nameL)
+  await expect(head).toContainText('3 位成员')
 
   // 负责人：新建频道 →「下一步」→ 只选成员
   const leader = await newDevice(browser)

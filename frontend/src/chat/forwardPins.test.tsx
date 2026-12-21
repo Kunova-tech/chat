@@ -13,6 +13,7 @@ import type { MemberMap } from './names'
 import { PinnedBanner } from './PinnedBanner'
 import { handle } from './realtime'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
+import { hoverMessages } from '../test/messageTools'
 
 vi.mock('./sync', () => ({ toggleReaction: vi.fn(async () => {}), edit: vi.fn(async () => {}), recall: vi.fn(async () => {}) }))
 
@@ -142,7 +143,10 @@ const item = (m: Message, canReply = true) => (
   <MessageItem message={m} grouped={false} members={members} active={false} onActivate={() => {}} canReply={canReply} />
 )
 const menuNames = () => screen.getAllByRole('menuitem').map((b) => b.textContent)
-const openMenu = () => fireEvent.click(screen.getByRole('button', { name: '更多' }))
+const openMenu = () => {
+  hoverMessages()
+  fireEvent.click(screen.getByRole('button', { name: '更多' }))
+}
 const pick = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }))
 
 beforeEach(async () => {

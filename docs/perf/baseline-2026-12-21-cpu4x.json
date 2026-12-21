@@ -1,0 +1,88 @@
+{
+  "cold.cached.listReadyMs": {
+    "n": 20,
+    "fail": 0,
+    "p50": 1611.2,
+    "p95": 1781.1,
+    "max": 1911.8,
+    "min": 1555
+  },
+  "cold.cached.apiRequestsIn1.5s": {
+    "n": 20,
+    "fail": 0,
+    "p50": 21,
+    "p95": 21,
+    "max": 21,
+    "min": 21
+  },
+  "cold.noCache.listReadyMs": {
+    "n": 10,
+    "fail": 0,
+    "p50": 1969.5,
+    "p95": 2240.4,
+    "max": 2240.4,
+    "min": 1851.6
+  },
+  "cold.noCache.transferKB": 721,
+  "switch.firstOpenMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 819.4,
+    "p95": 1091.6,
+    "max": 1216.4,
+    "min": 661.1
+  },
+  "switch.cachedMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 577.1,
+    "p95": 719,
+    "max": 771.4,
+    "min": 520.6
+  },
+  "switch.afterReloadMs": {
+    "n": 20,
+    "fail": 0,
+    "p50": 863.7,
+    "p95": 1245.7,
+    "max": 2245.4,
+    "min": 788.8
+  },
+  "switch.longChatFirstOpenMs": {
+    "n": 10,
+    "fail": 0,
+    "p50": 1159,
+    "p95": 1402.7,
+    "max": 1402.7,
+    "min": 1081.5
+  },
+  "dom.medium.loaded50": {
+    "domNodes": 8019,
+    "msgRows": 50,
+    "heapMB": 314
+  },
+  "typing.loaded50.keyToPaintMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 30.5,
+    "p95": 46.6,
+    "max": 220.2,
+    "min": 25.1
+  },
+  "send.loaded50.localBubbleMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 197.2,
+    "p95": 449.5,
+    "max": 486.2,
+    "min": 100.4
+  },
+  "send.loaded50.serverConfirmedMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 540.3,
+    "p95": 788.3,
+    "max": 832.8,
+    "min": 340.2
+  }
+}

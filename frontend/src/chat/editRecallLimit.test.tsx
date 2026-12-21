@@ -8,6 +8,7 @@ import { noteServerDate, passed, resetServerClock } from '../lib/serverClock'
 import { stubViewport } from '../test/media'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
+import { hoverMessages } from '../test/messageTools'
 
 vi.mock('./sync', () => ({ toggleReaction: vi.fn(async () => {}), edit: vi.fn(async () => {}), recall: vi.fn(async () => {}) }))
 
@@ -60,7 +61,10 @@ function show(m: Message) {
 }
 
 const menuNames = () => screen.getAllByRole('menuitem').map((b) => b.textContent)
-const openMenu = () => fireEvent.click(screen.getByRole('button', { name: '更多' }))
+const openMenu = () => {
+  hoverMessages()
+  fireEvent.click(screen.getByRole('button', { name: '更多' }))
+}
 
 describe('edit and recall time limit', () => {
   beforeEach(async () => {

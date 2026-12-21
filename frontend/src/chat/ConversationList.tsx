@@ -27,7 +27,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { createContext, memo, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useMatch, useNavigate } from 'react-router'
@@ -1000,13 +1000,32 @@ function PinnedSection({ list }: { list: Conversation[] }) {
 function RestList({ list }: { list: Conversation[] }) {
   const dnd = useContext(DndStateContext)
   const phone = usePhoneDragState(dnd?.phone)
+  const drawn = useRowsToDraw(list.length)
   return (
     <ul data-drag-list="rest" style={dnd?.room?.list === 'rest' ? { paddingBottom: dnd.room.by } : undefined}>
-      {withSlot(list, phone, 'rest', (c) => <ConversationItem key={c.id} conversation={c} />, () => (
+      {withSlot(drawn < list.length ? list.slice(0, drawn) : list, phone, 'rest', (c) => <ConversationItem key={c.id} conversation={c} />, () => (
         <DragSlot key="drag-slot" height={phone?.slotHeight ?? 0} />
       ))}
     </ul>
   )
+}
+
+/** 列表第一次出来时先画几行：够铺满屏幕（电脑一行约 56px、手机约 72px） */
+export const FIRST_ROWS = 30
+
+/**
+ * 第一次画列表时只画前 FIRST_ROWS 行，剩下的等页面出来以后接着画（startTransition：低优先级，点击、打字会先处理）。
+ * 每一行都不便宜（拖动排序、链接、在线状态、通话等好几个订阅），200 个聊天一次画完，慢手机上打开要多等 1 秒多（docs/perf「第三步：冷启动」）。
+ * 画全以后就一直是全的（搜索、筛选、来了新聊天都不再分两次）
+ */
+function useRowsToDraw(total: number) {
+  const [all, setAll] = useState(false)
+  useEffect(() => {
+    if (all || total <= FIRST_ROWS) return
+    const timer = window.setTimeout(() => startTransition(() => setAll(true)), 0)
+    return () => window.clearTimeout(timer)
+  }, [all, total])
+  return all ? total : Math.min(total, FIRST_ROWS)
 }
 
 /** 下面那一组没手动排过时的默认顺序（手机上把置顶的拖下去，空位画在取消置顶后真正会在的地方） */

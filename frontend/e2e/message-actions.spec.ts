@@ -70,9 +70,9 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await expect(tagOnB).toContainText('👍')
   await expect(tagOnB).toContainText('1')
   await expect(a.locator('.msg', { hasText: bText }).locator('.reaction')).toHaveAttribute('aria-pressed', 'true')
-  // 点过一下、鼠标移开以后，这条消息的工具栏要收起来（不能因为留着焦点一直亮着）
+  // 点过一下、鼠标移开以后，这条消息的工具栏要收起来（不能因为留着焦点一直挂着；没在用的消息不带工具栏）
   await a.mouse.move(700, 120)
-  await expect(a.locator('.msg', { hasText: bText }).getByRole('toolbar', { name: '消息操作' })).toHaveCSS('opacity', '0')
+  await expect(a.locator('.msg', { hasText: bText }).getByRole('toolbar', { name: '消息操作' })).toHaveCount(0)
   await hoverMessage(a, mineText)
   await shot(a, '2-toolbar-mine')
 
@@ -93,7 +93,7 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await a.locator('.convo-item', { hasText: nameB }).click()
   const menu = await openMore(a, bText)
   await shot(a, '3-more-menu')
-  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '删除'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
   await menu.getByRole('menuitem', { name: '转发' }).click()
   const forward = a.getByRole('dialog', { name: '转发到…' })
   await forward.getByLabel('搜索聊天或频道').fill(nameC)
