@@ -8,6 +8,7 @@ import app.chat.identity.internal.AdminDtos.MailResult;
 import app.chat.identity.internal.UserTokenRepository.Purpose;
 import app.chat.shared.mail.MailMessage;
 import app.chat.shared.web.ApiException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -110,6 +111,9 @@ class AdminService {
                 return false;
             }
             users.updateProfile(user.id(), newDepartment, newPhone);
+            if (!Objects.equals(oldDepartment, newDepartment)) {
+                departments.movedOut(user.id(), newDepartment);
+            }
             actions.record(companyId, actorId, user.id(), "edit_profile");
             return true;
         });
@@ -119,6 +123,35 @@ class AdminService {
                 AvatarService.url(after.id(), after.avatarKey()), false, true));
         }
         return employee(after);
+    }
+
+    /**
+     * 「部门」页的加人、分配、移到别的部门：把这些员工都放进这个部门（已经在里面的不动），
+     * 每个真的换了的人记 edit_profile、推 ProfileChanged，和改资料卡一样；他在原部门当负责人的话不再是。
+     * 别家公司的、删掉的员工 404 employee_not_found，整批不动。
+     */
+    DepartmentRepository.Row moveToDepartment(UUID actorId, UUID departmentId, List<UUID> employeeIds) {
+        var companyId = access.requireSuperadmin(actorId);
+        var moved = tx.execute(status -> {
+            departments.require(companyId, departmentId);
+            var changed = new ArrayList<UUID>();
+            for (var id : employeeIds.stream().distinct().sorted().toList()) {
+                var user = lockEmployee(companyId, id);
+                if (user.department() != null && user.department().id().equals(departmentId)) {
+                    continue;
+                }
+                users.updateProfile(user.id(), departmentId, user.phone());
+                departments.movedOut(user.id(), departmentId);
+                actions.record(companyId, actorId, user.id(), "edit_profile");
+                changed.add(user.id());
+            }
+            return changed;
+        });
+        for (var id : moved) {
+            users.findById(id).ifPresent(u -> events.publishEvent(new ProfileChanged(u.id(), u.displayName(), u.locale(),
+                u.theme(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
+        }
+        return departments.row(companyId, departmentId);
     }
 
     /**

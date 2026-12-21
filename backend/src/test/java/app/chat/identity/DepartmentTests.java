@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import app.chat.support.StompTestClient;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,60 @@ class DepartmentTests extends IntegrationTest {
             assertThat(seen).isNotNull();
             assertThat(seen.path("data").path("department").path("nameZh").asString()).isEqualTo("法务部" + tag);
         }
+    }
+
+    @Test
+    void iconHeadAndMovingPeople() {
+        var admin = admin();
+        var a = person("Mover A");
+        var b = person("Mover B");
+        var tag = tag();
+        var design = admin.client().post("/api/admin/departments", Map.of("nameEn", "Design " + tag, "icon", "🎨"));
+        assertThat(design.status()).as(design.body()).isEqualTo(201);
+        assertThat(design.json().path("icon").asString()).isEqualTo("🎨");
+        assertThat(design.json().path("headId").isNull()).isTrue();
+        var designId = design.json().path("id").asString();
+        var ops = admin.client().post("/api/admin/departments", Map.of("nameEn", "Ops " + tag)).json().path("id").asString();
+
+        // 两个人放进设计部；再交一次不重复算
+        var moved = admin.client().post("/api/admin/departments/" + designId + "/members", Map.of("userIds", List.of(a.id(), b.id())));
+        assertThat(moved.status()).as(moved.body()).isEqualTo(200);
+        assertThat(moved.json().path("memberCount").asInt()).isEqualTo(2);
+        assertThat(admin.client().post("/api/admin/departments/" + designId + "/members", Map.of("userIds", List.of(a.id())))
+            .json().path("memberCount").asInt()).isEqualTo(2);
+        assertThat(a.client().get("/api/me").json().path("department").path("id").asString()).isEqualTo(designId);
+
+        // 负责人必须是部门里的人
+        var outsider = person("Outsider");
+        var bad = admin.client().put("/api/admin/departments/" + designId + "/head", Map.of("userId", outsider.id()));
+        assertThat(bad.status()).isEqualTo(400);
+        assertThat(bad.json().path("code").asString()).isEqualTo("head_not_member");
+        var head = admin.client().put("/api/admin/departments/" + designId + "/head", Map.of("userId", a.id()));
+        assertThat(head.status()).as(head.body()).isEqualTo(200);
+        assertThat(head.json().path("headId").asString()).isEqualTo(a.id().toString());
+        assertThat(head.json().path("headName").asString()).startsWith("Mover A");
+
+        // 只换图标：名字不变，图标去掉
+        var renamed = admin.client().put("/api/admin/departments/" + designId, Map.of("nameEn", "Design " + tag, "icon", ""));
+        assertThat(renamed.json().path("icon").isNull()).isTrue();
+        assertThat(renamed.json().path("headId").asString()).isEqualTo(a.id().toString());
+
+        // 负责人移到别的部门：设计部没有负责人了，移回来也不会自动变回负责人
+        admin.client().post("/api/admin/departments/" + ops + "/members", Map.of("userIds", List.of(a.id())));
+        assertThat(find(admin.client().get("/api/admin/departments").json(), designId).path("headId").isNull()).isTrue();
+        admin.client().post("/api/admin/departments/" + designId + "/members", Map.of("userIds", List.of(a.id())));
+        var after = find(admin.client().get("/api/admin/departments").json(), designId);
+        assertThat(after.path("headId").isNull()).isTrue();
+        assertThat(after.path("memberCount").asInt()).isEqualTo(2);
+
+        // 有一个不认识的人整批不动
+        var unknown = admin.client().post("/api/admin/departments/" + ops + "/members",
+            Map.of("userIds", List.of(b.id(), UUID.randomUUID())));
+        assertThat(unknown.status()).isEqualTo(404);
+        assertThat(unknown.json().path("code").asString()).isEqualTo("employee_not_found");
+        assertThat(b.client().get("/api/me").json().path("department").path("id").asString()).isEqualTo(designId);
+        assertThat(admin.client().post("/api/admin/departments/" + ops + "/members", Map.of("userIds", List.of())).status())
+            .isEqualTo(400);
     }
 
     @Test

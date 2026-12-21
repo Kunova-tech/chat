@@ -1839,44 +1839,448 @@
   margin: -2px 0;
 }
 
-/* 部门页（名单加详情）：部门的小图标、右上角修改和删除、部门里的人 */
+/*
+ * 部门页（名单加详情，2026-12 照设计系统里的部门页画）：部门图标（底色按部门取色相，和头像一样）、
+ * 名单右边的人数、「有人没有部门」提醒，右边的详情：大图标、两张数字卡、名称卡片、成员卡片
+ */
 .department-icon {
   display: grid;
   flex: none;
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background: var(--sel);
-  color: var(--accent-text);
+  border-radius: var(--r-sm);
+  background: hsl(var(--hue, 258) var(--av-s) var(--av-l));
+  color: hsl(var(--hue, 258) 70% var(--av-text-l));
+  font-size: 19px;
+  line-height: 1;
+}
+
+.department-icon .emoji {
+  width: 1em;
+  height: 1em;
+  vertical-align: 0;
+}
+
+.department-icon.is-mid {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  font-size: 26px;
 }
 
 .department-icon.is-big {
   width: 64px;
   height: 64px;
   border-radius: 18px;
+  font-size: 34px;
 }
 
 .department-actions {
   display: flex;
   flex: none;
-  gap: 6px;
+  gap: 8px;
   align-self: flex-start;
 }
 
-/* 部门里的人：宽的时候排几列，不在左边排成长长一列 */
-.department-members {
+.department-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dept-delete:not(:disabled) {
+  color: var(--danger);
+}
+
+.dept-item {
+  min-height: 56px;
+}
+
+.dept-count {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--tag);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.employee-item[aria-current='true'] .dept-count {
+  background: var(--violet-soft);
+  color: var(--accent-text);
+}
+
+.dept-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  font-size: var(--text-sm);
+}
+
+.dept-notice > svg,
+.dept-notice b {
+  flex: none;
+  color: var(--warn);
+}
+
+.dept-notice b {
+  font-weight: 650;
+}
+
+.dept-notice-link {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--warn);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.dept-notice-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dept-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1100px;
+  padding: 24px 28px 32px;
+}
+
+.dept-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.dept-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.dept-head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.dept-head p {
+  margin: 2px 0 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+/* 大图标是个按钮：点了换图标，鼠标移上来、键盘选中时右下角出一个笑脸 */
+.dept-icon-button {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  cursor: pointer;
+}
+
+.dept-icon-button .manage-tile-badge {
+  right: -5px;
+  bottom: -5px;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.dept-icon-button:hover .manage-tile-badge,
+.dept-icon-button:focus-visible .manage-tile-badge {
+  opacity: 1;
+}
+
+.dept-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  column-gap: 8px;
-  gap: 2px;
-  margin: 8px -10px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.dept-stat {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.dept-stat dt {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.dept-stat dd {
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dept-stat dd.is-off {
+  color: var(--slate);
+  font-weight: 600;
+}
+
+.dept-card {
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.dept-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 32px;
+  margin-bottom: 12px;
+}
+
+.dept-card-head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.dept-card-head > :last-child:not(h3) {
+  margin-left: auto;
+}
+
+.dept-card-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dept-hint {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.dept-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dept-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--tag);
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.dept-name b {
+  color: var(--mist);
+  font-weight: 600;
+}
+
+.dept-name.is-missing b {
+  color: var(--slate);
+  font-weight: 400;
+}
+
+.dept-lang {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--mist);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.dept-members,
+.dept-people {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.department-members .employee-item:hover {
-  text-decoration: none;
+.dept-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.dept-member + .dept-member {
+  border-top: 1px solid var(--line);
+}
+
+.dept-member-text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dept-member-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.dept-member-name a {
+  color: inherit;
+}
+
+.dept-sub {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.dept-badge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--sel);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* 「设为负责人」平时藏着，鼠标移到这一行或键盘走到它时才出来；负责人那行的「取消负责人」也一样 */
+.dept-head-toggle {
+  flex: none;
+  opacity: 0;
+}
+
+.dept-member:hover .dept-head-toggle,
+.dept-head-toggle:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .dept-head-toggle {
+    opacity: 1;
+  }
+}
+
+.dept-move {
+  flex: none;
+  width: 180px;
+}
+
+.dept-icon-field {
+  display: grid;
+  gap: 8px;
+}
+
+.dept-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dept-people-search {
+  display: flex;
+  margin-bottom: 8px;
+}
+
+.dept-people-search .employee-search {
+  flex: 1;
+}
+
+.dept-people {
+  max-height: min(52vh, 440px);
+  margin: 0 -8px;
+  overflow-y: auto;
+}
+
+.dept-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+}
+
+label.dept-person {
+  cursor: pointer;
+}
+
+label.dept-person:hover {
+  background: var(--hover);
+}
+
+label.dept-person.is-on {
+  background: var(--sel);
+}
+
+/* 勾选框藏起来，右边画一个圆勾（键盘选中时整行一圈焦点环） */
+label.dept-person > input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+label.dept-person:has(> input:focus-visible) {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.dept-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+label.dept-person.is-on .dept-check {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dept-icon-button .manage-tile-badge {
+    transition: none;
+  }
 }
 
 .employee-panel.is-inline > .employee-section:last-child {

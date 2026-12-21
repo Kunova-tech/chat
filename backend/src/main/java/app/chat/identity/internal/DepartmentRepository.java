@@ -13,8 +13,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 class DepartmentRepository {
 
-    /** 管理后台的一行：部门和现在有几个人（能用的和停用的员工）在里面。 */
-    record Row(UUID id, String nameZh, String nameEn, int memberCount) {
+    /**
+     * 管理后台的一行：部门、图标（一个表情，没有是 null）、负责人（还在这个部门里才算，没有是 null）
+     * 和现在有几个人（能用的和停用的员工）在里面。
+     */
+    record Row(UUID id, String nameZh, String nameEn, String icon, UUID headId, String headName, int memberCount) {
     }
 
     private final JdbcClient jdbc;
@@ -26,16 +29,17 @@ class DepartmentRepository {
     /** 本公司的部门和人数，按中文名（没有就英文名）排。 */
     List<Row> list(UUID companyId) {
         return jdbc.sql("""
-                SELECT d.id, d.name_zh, d.name_en,
+                SELECT d.id, d.name_zh, d.name_en, d.icon, h.id AS head_id, h.display_name AS head_name,
                        (SELECT count(*) FROM users u
                          WHERE u.department_id = d.id AND u.status IN ('active', 'disabled')) AS members
                   FROM departments d
+                  LEFT JOIN users h ON h.id = d.head_id AND h.department_id = d.id AND h.status IN ('active', 'disabled')
                  WHERE d.company_id = :company
                  ORDER BY lower(coalesce(d.name_zh, d.name_en)), d.id
                 """)
             .param("company", companyId)
             .query((rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("name_zh"), rs.getString("name_en"),
-                rs.getInt("members")))
+                rs.getString("icon"), rs.getObject("head_id", UUID.class), rs.getString("head_name"), rs.getInt("members")))
             .list();
     }
 
@@ -72,11 +76,30 @@ class DepartmentRepository {
         return id;
     }
 
-    void update(UUID id, String nameZh, String nameEn) {
-        jdbc.sql("UPDATE departments SET name_zh = :zh, name_en = :en, updated_at = now() WHERE id = :id")
+    void update(UUID id, String nameZh, String nameEn, String icon) {
+        jdbc.sql("UPDATE departments SET name_zh = :zh, name_en = :en, icon = :icon, updated_at = now() WHERE id = :id")
             .param("id", id)
             .param("zh", nameZh)
             .param("en", nameEn)
+            .param("icon", icon)
+            .update();
+    }
+
+    void setHead(UUID id, UUID headId) {
+        jdbc.sql("UPDATE departments SET head_id = :head, updated_at = now() WHERE id = :id")
+            .param("id", id)
+            .param("head", headId)
+            .update();
+    }
+
+    /** 这个人换到了别的部门（或不在任何部门）：他原来当负责人的部门不再有负责人。 */
+    void dropHead(UUID userId, UUID keepDepartmentId) {
+        jdbc.sql("""
+                UPDATE departments SET head_id = NULL, updated_at = now()
+                 WHERE head_id = :user AND id IS DISTINCT FROM :keep
+                """)
+            .param("user", userId)
+            .param("keep", keepDepartmentId)
             .update();
     }
 

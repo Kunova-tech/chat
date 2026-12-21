@@ -7,13 +7,18 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
+import { BuildingIcon } from '../ui/icons'
+import { EmojiPanel } from '../chat/EmojiPanel'
+import { Emoji } from '../chat/EmojiImg'
 
-/** 新建或修改部门：中文名、英文名两格，至少填一个（ADR-0026） */
+/** 新建或修改部门：中文名、英文名两格，至少填一个（ADR-0026）；上面一个图标（表情），点了在下面展开表情面板 */
 export function DepartmentDialog({ department, onClose }: { department: DepartmentRow | null; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const [nameZh, setNameZh] = useState(department?.nameZh ?? '')
   const [nameEn, setNameEn] = useState(department?.nameEn ?? '')
-  const names = { nameZh: nameZh.trim(), nameEn: nameEn.trim() }
+  const [icon, setIcon] = useState(department?.icon ?? '')
+  const [picking, setPicking] = useState(false)
+  const names = { nameZh: nameZh.trim(), nameEn: nameEn.trim(), icon }
   const save = useAdminAction(() => (department ? updateDepartment(department.id, names) : createDepartment(names)))
   const empty = !names.nameZh && !names.nameEn
 
@@ -37,6 +42,33 @@ export function DepartmentDialog({ department, onClose }: { department: Departme
     >
       <form className="admin-form" onSubmit={submit} noValidate>
         <p className="dialog-text">{t('admin.departments.dialogLead')}</p>
+        <div className="dept-icon-field">
+          <span className="field-label">{t('admin.departments.icon')}</span>
+          <div className="dept-icon-row">
+            <span className="department-icon is-mid" aria-hidden="true">
+              {icon ? <Emoji emoji={icon} /> : <BuildingIcon width={22} height={22} />}
+            </span>
+            <Button type="button" variant="quiet" size="small" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>
+              {icon ? t('admin.departments.iconChange') : t('admin.departments.iconPick')}
+            </Button>
+            {icon && (
+              <Button type="button" variant="text" size="small" onClick={() => setIcon('')}>
+                {t('admin.departments.iconClear')}
+              </Button>
+            )}
+          </div>
+          {picking && (
+            <div className="topic-icon-panel">
+              <EmojiPanel
+                isPressed={(e) => e === icon}
+                onPick={(e) => {
+                  setIcon(e)
+                  setPicking(false)
+                }}
+              />
+            </div>
+          )}
+        </div>
         <TextField
           label={t('admin.departments.nameZh')}
           placeholder={t('admin.departments.nameZhPlaceholder')}

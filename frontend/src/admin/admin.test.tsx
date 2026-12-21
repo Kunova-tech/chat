@@ -56,6 +56,9 @@ const dept = (nameZh: string | null, nameEn: string | null = null, memberCount =
   nameZh,
   nameEn,
   memberCount,
+  icon: null,
+  headId: null,
+  headName: null,
 })
 
 /** 假后端 */
@@ -543,10 +546,10 @@ describe('admin console', () => {
       renderAt('/admin?tab=departments', backend({ departments: [used, empty] }))
 
       expect(await screen.findByRole('tab', { name: '部门', selected: true })).toBeInTheDocument()
-      // 左边名单：显示的名字、人数和另一种名字；右边是选中的部门（没点过是第一个）
+      // 左边名单：显示的名字、另一种名字和人数；右边是选中的部门（没点过是第一个）
       const list = await screen.findByRole('region', { name: '部门名单' })
       const items = within(list).getAllByRole('listitem').map((li) => within(li).getByRole('button'))
-      expect(items.map((b) => b.textContent)).toEqual(['财务部3 人 · Finance', 'Logistics0 人'])
+      expect(items.map((b) => b.textContent)).toEqual(['财务部Finance3', 'Logistics0'])
       fireEvent.click(items[0])
       const detail = screen.getByRole('region', { name: '财务部' })
       expect(within(detail).getByText('Finance')).toBeInTheDocument()
@@ -568,6 +571,57 @@ describe('admin console', () => {
       const ann = await within(detail).findByRole('link', { name: /Ann/ })
       expect(ann).toHaveAttribute('href', '/admin?person=u7')
       expect(within(detail).queryByText('Chen Chen')).toBeNull()
+    })
+
+    it('sorts by size, shows the head and assigns people without a department', async () => {
+      const small = { ...dept('采购部', 'Purchasing', 1), headId: 'u7', headName: 'Ann' }
+      const big = dept('技术部', 'Technology', 5)
+      const loose = employee({ id: 'u9', displayName: 'Loose', department: null })
+      const base = backend({ departments: [small, big], employees: [employee({ id: 'u7', displayName: 'Ann', department: small }), loose] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url === `/api/admin/departments/${big.id}/members`) return { status: 200, body: big }
+        return base(url, init)
+      })
+      const list = await screen.findByRole('region', { name: '部门名单' })
+      const names = () => within(list).getAllByRole('listitem').map((li) => li.querySelector('.admin-name-text')?.textContent)
+      await waitFor(() => expect(names()).toEqual(['采购部', '技术部']))
+      expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('负责人 Ann')
+      fireEvent.click(within(list).getByRole('button', { name: '人数最多' }))
+      expect(names()).toEqual(['技术部', '采购部'])
+
+      // 有一个人没有部门：提醒条，点「分配」给他选部门
+      const notice = await within(list).findByRole('status')
+      expect(notice).toHaveTextContent('有 1 人没有部门')
+      fireEvent.click(within(notice).getByRole('button', { name: '分配' }))
+      const dialog = (await screen.findByText('给没有部门的人选部门')).closest('dialog')!
+      fireEvent.click(within(dialog).getByRole('button', { name: /^给 Loose 选部门/, hidden: true }))
+      fireEvent.click(await screen.findByRole('option', { name: '技术部', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${big.id}/members`)).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, `/departments/${big.id}/members`)[0])).toEqual({ userIds: ['u9'] })
+    })
+
+    it('makes someone head and moves people to another department', async () => {
+      const finance = dept('财务部', 'Finance', 2)
+      const sales = dept('销售部', 'Sales', 0)
+      const staff = [
+        employee({ id: 'u7', displayName: 'Ann', department: finance }),
+        employee({ id: 'u8', displayName: 'Bob', email: 'bob@example.com', department: finance }),
+      ]
+      const base = backend({ departments: [finance, sales], employees: staff })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url.endsWith('/head') || url.endsWith('/members')) return { status: 200, body: finance }
+        return base(url, init)
+      })
+      const detail = await screen.findByRole('region', { name: '财务部' })
+      await within(detail).findByRole('link', { name: 'Bob' })
+      fireEvent.click(within(detail).getAllByRole('button', { name: '设为负责人' })[1])
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}/head`)).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}/head`)[0])).toEqual({ userId: 'u8' })
+
+      fireEvent.click(within(detail).getByRole('button', { name: /^把 Ann 移到别的部门/ }))
+      fireEvent.click(await screen.findByRole('option', { name: '销售部', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${sales.id}/members`)).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, `/departments/${sales.id}/members`)[0])).toEqual({ userIds: ['u7'] })
     })
 
     it('a person link opens the employees tab with them picked', async () => {
@@ -592,7 +646,7 @@ describe('admin console', () => {
 
       const created = () => fetchMock.mock.calls.filter(([url, init]) => url === '/api/admin/departments' && (init as RequestInit)?.method === 'POST')
       await waitFor(() => expect(created()).toHaveLength(1))
-      expect(bodyOf(created()[0])).toEqual({ nameZh: '采购部', nameEn: 'Purchasing' })
+      expect(bodyOf(created()[0])).toEqual({ nameZh: '采购部', nameEn: 'Purchasing', icon: '' })
     })
 
     it('renames a department', async () => {
@@ -611,7 +665,7 @@ describe('admin console', () => {
       fireEvent.change(within(dialog).getByLabelText('英文名'), { target: { value: 'Finance' } })
       fireEvent.click(within(dialog).getByRole('button', { name: '保存', hidden: true }))
       await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}`)).toHaveLength(1))
-      expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}`)[0])).toEqual({ nameZh: '财务部', nameEn: 'Finance' })
+      expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}`)[0])).toEqual({ nameZh: '财务部', nameEn: 'Finance', icon: '' })
     })
   })
 
