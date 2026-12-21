@@ -101,9 +101,17 @@ class DailyReportTests extends IntegrationTest {
         clock.set(LocalDateTime.of(2027, 1, 13, 9, 1).atZone(ZONE).toInstant());
         job.remind();
         assertThat(pushes.await(device, 2)).hasSize(2);
+        // 当天改了时间：按新时间再提醒一次（19:42 改的，19:43 到）；同一个时间不再发
+        admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "19:42"));
+        clock.set(LocalDateTime.of(2027, 1, 13, 19, 43).atZone(ZONE).toInstant());
+        job.remind();
+        assertThat(pushes.await(device, 3)).hasSize(3);
+        clock.advance(Duration.ofMinutes(5));
+        job.remind();
+        assertThat(pushes.to(device)).hasSize(3);
         // 只开关、不带时间：时间不变
         var off = admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", false));
-        assertThat(off.json().path("dailyReportAt").asString()).isEqualTo("09:00");
+        assertThat(off.json().path("dailyReportAt").asString()).isEqualTo("19:42");
     }
 
     private static String channel(ApiClient leader, String teamId, String name, List<String> memberIds) {
