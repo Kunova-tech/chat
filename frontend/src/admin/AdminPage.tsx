@@ -6,17 +6,16 @@ import { useDepartments, useEmployees } from '../api/admin'
 import { useAdminTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Button } from '../ui/Button'
-import { BuildingIcon, FolderIcon, GlobeIcon, PlusIcon, StickerIcon, UserIcon, UsersIcon } from '../ui/icons'
+import { BuildingIcon, FolderIcon, GlobeIcon, PlusIcon, UserIcon, UsersIcon } from '../ui/icons'
 import { CompaniesTab } from '../platform/PlatformPage'
 import { DepartmentsTab } from './DepartmentsTab'
 import { EmployeesTab } from './EmployeesTab'
-import { StickersTab } from './StickersTab'
 import { StorageTab } from './StorageTab'
 import { TeamsTab } from './TeamsTab'
 import '../styles/admin.css'
 
 /** 自己公司的分页（公司管理员） */
-const COMPANY_TABS = ['employees', 'departments', 'teams', 'storage', 'stickers'] as const
+const COMPANY_TABS = ['employees', 'departments', 'teams', 'storage'] as const
 type Tab = (typeof COMPANY_TABS)[number] | 'companies'
 
 const TAB_ICONS: Record<Tab, ReactNode> = {
@@ -24,13 +23,12 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
   departments: <BuildingIcon />,
   teams: <UsersIcon />,
   storage: <FolderIcon />,
-  stickers: <StickerIcon />,
   companies: <GlobeIcon />,
 }
 
 /**
  * 管理后台。分页记在地址里：/admin 是员工（老链接 ?tab=employees 也是），?tab=departments 是部门，?tab=teams 是团队，
- * ?tab=storage 是空间（ADR-0029），?tab=stickers 是贴纸编辑（ADR-0032）；别的 tab 值当作员工。
+ * ?tab=storage 是空间（ADR-0029）；别的 tab 值当作员工（老链接 ?tab=stickers 也是：贴纸编辑的开关并进了员工详情的「角色」）。
  * 电脑上（2026-12 草图「管理 B」）：左边一栏是分页（带人数）和「还有几人没设密码」，右边一张卡片是分页内容；
  * 员工页是名单加详情（EmployeesTab 的 split）。手机上还是一行分页加数字卡片、员工表。
  * 新人不能自己申请，都在员工页由管理员添加（以前的「申请」页去掉了）。
@@ -53,7 +51,6 @@ export function AdminPage() {
     departments: useDepartments(companyAdmin).data?.length,
     teams: useAdminTeams(companyAdmin).data?.length,
     storage: undefined,
-    stickers: undefined,
     companies: undefined,
   }
   const [adding, setAdding] = useState(false)
@@ -68,7 +65,7 @@ export function AdminPage() {
       <span className="admin-nav-waiting-sub">{t('admin.stats.waitingSub')}</span>
     </Link>
   )
-  // 手机上分页条能左右滑：当前分页（比如「贴纸」）滑进来，不藏在右边
+  // 手机上分页条能左右滑：当前分页（比如「空间」）滑进来，不藏在右边
   const tabsRow = useRef<HTMLDivElement>(null)
   useEffect(() => {
     tabsRow.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
@@ -76,14 +73,12 @@ export function AdminPage() {
   }, [tab, mobile, counts.employees, counts.departments, counts.teams])
   const addLabel =
     tab === 'teams' ? t('admin.teams.create') : tab === 'departments' ? t('admin.departments.create') : t('admin.employees.add')
-  const hasAdd = tab !== 'storage' && tab !== 'stickers' && tab !== 'companies'
+  const hasAdd = tab !== 'storage' && tab !== 'companies'
   const add = () => (tab === 'employees' ? setAdding(true) : setCreating(true))
 
   const content =
     tab === 'companies' ? (
       <CompaniesTab split={!mobile} />
-    ) : tab === 'stickers' ? (
-      <StickersTab split={!mobile} />
     ) : tab === 'storage' ? (
       <StorageTab split={!mobile} />
     ) : tab === 'teams' ? (

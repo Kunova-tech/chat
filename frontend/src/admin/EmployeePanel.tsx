@@ -19,6 +19,7 @@ import { formatDateTime } from '../lib/format'
 import { useDepartmentOptions } from './departments'
 import { DriveQuotaSection } from './DriveQuotaSection'
 import { EmployeeActivity } from './EmployeeActivity'
+import { StickerEditorSwitch } from './StickerEditorSwitch'
 
 /** 面板里要先问一下的操作，由员工页弹确认框 */
 export type PanelAsk =
@@ -231,6 +232,7 @@ export function EmployeePanel({
             onChange={(on) => onAsk(on ? 'makePlatformAdmin' : 'removePlatformAdmin')}
           />
         )}
+        <StickerEditorSwitch employee={e} />
       </section>
     </>
   )
@@ -326,6 +328,7 @@ export function EmployeePanel({
             onChange={(on) => onAsk(on ? 'makePlatformAdmin' : 'removePlatformAdmin')}
           />
         )}
+        <StickerEditorSwitch employee={e} />
       </section>
     )
     return (

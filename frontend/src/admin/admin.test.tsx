@@ -198,7 +198,7 @@ describe('admin console', () => {
     for (const name of ['改邮箱', '发重设密码链接', '删除照片', '删除 Chen Chen…']) {
       expect(within(panel).getByRole('button', { name, hidden: true })).toBeInTheDocument()
     }
-    expect(within(panel).getByRole('switch', { name: /管理员/, hidden: true })).not.toBeChecked()
+    expect(within(panel).getByRole('switch', { name: /^管理员/, hidden: true })).not.toBeChecked()
     expect(within(panel).getByRole('button', { name: '删除照片', hidden: true })).toBeDisabled()
   })
 
@@ -913,7 +913,7 @@ describe('admin console', () => {
     const panel = await openPanel('Top')
     expect(within(panel).getByText('超级管理员', { selector: '.badge' })).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: '改邮箱', hidden: true })).toBeDisabled()
-    expect(within(panel).getByRole('switch', { name: /管理员/, hidden: true })).toBeDisabled()
+    expect(within(panel).getByRole('switch', { name: /^管理员/, hidden: true })).toBeDisabled()
     expect(within(panel).queryByRole('button', { name: /^删除 Top/, hidden: true })).not.toBeInTheDocument()
     // 名字、部门、电话照样能改
     expect(within(panel).getByLabelText('显示名称')).not.toBeDisabled()
@@ -947,7 +947,7 @@ describe('admin console', () => {
     expect(within(list).getByText('没有要显示的')).toBeInTheDocument()
   })
 
-  it('stickers on desktop: list plus details, switch on the right', async () => {
+  it('sticker editor is a switch in the employee role section; the old stickers tab opens employees', async () => {
     const { fetchMock } = renderAt(
       '/admin?tab=stickers',
       backend({
@@ -959,22 +959,27 @@ describe('admin console', () => {
         stickerEditors: ['u2'],
       }),
     )
-    const list = await screen.findByRole('region', { name: '贴纸编辑名单' })
-    // 编辑排前面，先选上；名单里编辑、管理员带小标签
-    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Amy Editor'))
-    expect(within(list).getByText('编辑', { selector: '.employee-tag' })).toBeInTheDocument()
-    expect(within(list).getByText('管理员', { selector: '.employee-tag' })).toBeInTheDocument()
-    // 管理员不用开关
-    fireEvent.click(within(list).getByText('Cat Boss'))
-    expect(await screen.findByText('管理员，本来就能管')).toBeInTheDocument()
-    // 选 Bob，在右边打开开关
-    fireEvent.click(within(list).getByText('Bob Plain'))
-    fireEvent.click(await screen.findByRole('switch', { name: 'Bob Plain 是贴纸编辑' }))
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('u3') && (init as RequestInit | undefined)?.method)).toBe(true))
-    // 筛「管理员」只剩 Cat
-    fireEvent.click(within(list).getByRole('button', { name: /^管理员/ }))
-    expect(within(list).queryByText('Amy Editor')).toBeNull()
-    expect(within(list).getByText('Cat Boss')).toBeInTheDocument()
+    // 没有单独的「贴纸」分页了，旧地址落在员工页
+    const list = await screen.findByRole('region', { name: '员工名单' })
+    expect(screen.queryByRole('tab', { name: /贴纸/ })).toBeNull()
+    // 名单上能筛出贴纸编辑
+    fireEvent.click(await within(list).findByRole('button', { name: /贴纸编辑\s*1/ }))
+    expect(within(list).getByText('Amy Editor')).toBeInTheDocument()
+    expect(within(list).queryByText('Bob Plain')).toBeNull()
+    fireEvent.click(within(list).getByRole('button', { name: /全部\s*3/ }))
+    // 管理员本来就能管：开着、拨不动
+    let panel = await openPanel('Cat Boss')
+    const bossSwitch = within(panel).getByRole('switch', { name: /贴纸编辑/ })
+    expect(bossSwitch).toBeChecked()
+    expect(bossSwitch).toBeDisabled()
+    expect(within(panel).getByText('管理员，本来就能管')).toBeInTheDocument()
+    // Bob 不是编辑，打开开关
+    panel = await openPanel('Bob Plain')
+    const bobSwitch = within(panel).getByRole('switch', { name: /贴纸编辑/ })
+    expect(bobSwitch).not.toBeChecked()
+    fireEvent.click(bobSwitch)
+    await waitFor(() => expect(callsTo(fetchMock, '/api/stickers/editors/u3')).toHaveLength(1))
+    expect((callsTo(fetchMock, '/api/stickers/editors/u3')[0][1] as RequestInit).method).toBe('PUT')
   })
 
   it('sends non-admins away', async () => {
