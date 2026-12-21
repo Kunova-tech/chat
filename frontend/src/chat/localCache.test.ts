@@ -79,6 +79,29 @@ describe('local cache', () => {
     expect(after.client.getQueryState(['chats'])!.dataUpdatedAt).toBeLessThan(Date.now())
   })
 
+  it('people looked up anywhere are remembered together; any group of them is there after a reload', async () => {
+    const first = await reload()
+    first.startLocalCache(first.client)
+    first.keepLocalCacheFor('u1')
+    first.client.setQueryData(['me'], { id: 'u1', displayName: '我' })
+    // 聊天列表问的是 u1,u2，资料面板问的是 u2,u3
+    first.client.setQueryData(['users', 'ids', 'u1,u2'], [{ id: 'u1', displayName: '我' }, { id: 'u2', displayName: '乙' }])
+    first.client.setQueryData(['users', 'ids', 'u2,u3'], [{ id: 'u2', displayName: '乙' }, { id: 'u3', displayName: '丙' }])
+    await new Promise((r) => setTimeout(r, 800))
+
+    const after = await reload()
+    after.startLocalCache(after.client)
+    await vi.waitFor(() => expect(after.client.getQueryData(['me'])).toBeDefined())
+    // 读出来以后才问的一组（页面后来才画到的地方）
+    after.client.getQueryCache().build(after.client, { queryKey: ['users', 'ids', 'u1,u2'] })
+    expect(after.client.getQueryData(['users', 'ids', 'u1,u2'])).toEqual([{ id: 'u1', displayName: '我' }, { id: 'u2', displayName: '乙' }])
+    after.client.getQueryCache().build(after.client, { queryKey: ['users', 'ids', 'u1,u3'] })
+    expect(after.client.getQueryData(['users', 'ids', 'u1,u3'])).toEqual([{ id: 'u1', displayName: '我' }, { id: 'u3', displayName: '丙' }])
+    // 有不认识的人：不填（不然那个人会显示成「已离开的成员」），等服务器
+    after.client.getQueryCache().build(after.client, { queryKey: ['users', 'ids', 'u1,u9'] })
+    expect(after.client.getQueryData(['users', 'ids', 'u1,u9'])).toBeUndefined()
+  })
+
   it('opening a conversation shows the saved messages at once, then only fetches what changed since', async () => {
     await firstVisit(3)
     const after = await reload()

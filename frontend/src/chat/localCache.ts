@@ -37,14 +37,25 @@ export interface CachedConversation {
   hidden: string[]
 }
 
-/** 存哪些查询，存的时候用什么名字（聊天里的人的 key 跟着人数变，只留最新的一份） */
+/**
+ * 存哪些查询，存的时候用什么名字。按 id 找人的查询（usePeople，key 是这一组人的 id）各处各问各的一组，
+ * 不一份份存：合成一份「认识的人」（PEOPLE），哪组人都在里面就拿它填上（seedPeople）
+ */
 function storageName(key: QueryKey): string | null {
   const [a, b, c] = key as unknown[]
   if (key.length === 1 && (a === 'me' || a === 'teams' || a === 'chats')) return `query:${a}`
   if (a === 'teams' && typeof b === 'string' && (c === 'conversations' || c === 'members') && key.length === 3) return `query:teams:${b}:${c}`
-  if (a === 'users' && b === 'ids' && key.length === 3) return 'query:users-ids'
+  if (a === 'users' && b === 'ids' && key.length === 3) return PEOPLE
   return null
 }
+
+const PEOPLE = 'people'
+/** 最多记多少个人 */
+const MAX_PEOPLE = 3000
+type Person = { id: string }
+/** 读出来的「认识的人」，和存的时间 */
+let people = new Map<string, Person>()
+let peopleSavedAt = 0
 
 let opening: Promise<IDBDatabase | null> | null = null
 /** 打开好了的库（有了就不再等一轮：页面关掉时存，要当场开始，晚一点页面就没了） */
@@ -140,10 +151,16 @@ export function startLocalCache(client: QueryClient) {
     }
     owner = who
     for (const e of entries) {
+      if (e.key === PEOPLE && Array.isArray(e.data)) {
+        people = new Map((e.data as Person[]).map((x) => [x.id, x]))
+        peopleSavedAt = e.savedAt
+        continue
+      }
       if (e.queryKey && e.data !== undefined && client.getQueryData(e.queryKey) === undefined) {
         client.setQueryData(e.queryKey, e.data, { updatedAt: e.savedAt })
       }
     }
+    for (const q of client.getQueryCache().findAll({ queryKey: ['users', 'ids'] })) seedPeople(client, q.queryKey)
     const byTime = entries.filter((e) => e.conversation).sort((a, b) => a.savedAt - b.savedAt)
     for (const e of byTime) {
       const id = e.key.slice('messages:'.length)
@@ -174,6 +191,7 @@ export function clearLocalCache() {
 }
 
 function dropAll() {
+  people = new Map()
   dirtyQueries.clear()
   messagesDirty = false
   conversations.clear()
@@ -233,9 +251,11 @@ function flush() {
   const me = client.getQueryData<{ id: string } | null>(['me'])
   if (me && me.id === who) {
     for (const [key, queryKey] of dirtyQueries) {
+      if (key === PEOPLE) continue
       const data = client.getQueryData(queryKey)
       if (data !== undefined) entries.push({ key, owner: who, savedAt: now, queryKey, data })
     }
+    if (dirtyQueries.has(PEOPLE)) entries.push({ key: PEOPLE, owner: who, savedAt: now, data: knownPeople(client) })
   }
   dirtyQueries.clear()
   let evicted: string[] = []
@@ -258,9 +278,37 @@ function flush() {
   })
 }
 
+/** 这一组人（按 id 找人的查询）还没有数据、又都在本机认识的人里：先用存着的填上（标成旧的，照常去问服务器） */
+function seedPeople(client: QueryClient, key: QueryKey) {
+  const [a, b, ids] = key as unknown[]
+  if (a !== 'users' || b !== 'ids' || typeof ids !== 'string' || !ids || people.size === 0) return
+  if (client.getQueryData(key) !== undefined) return
+  const list: Person[] = []
+  for (const id of ids.split(',')) {
+    const found = people.get(id)
+    if (!found) return
+    list.push(found)
+  }
+  client.setQueryData(key, list, { updatedAt: peopleSavedAt })
+}
+
+/** 内存里所有按 id 找人的查询里的人，加上本机原来认识的（这次没问到的人不丢），最多 MAX_PEOPLE 个 */
+function knownPeople(client: QueryClient): Person[] {
+  const all = new Map(people)
+  for (const [, list] of client.getQueriesData<Person[]>({ queryKey: ['users', 'ids'] })) {
+    for (const x of list ?? []) {
+      all.delete(x.id)
+      all.set(x.id, x)
+    }
+  }
+  people = all
+  return [...all.values()].slice(-MAX_PEOPLE)
+}
+
 function watchQueries(client: QueryClient) {
   boundClient = client
   client.getQueryCache().subscribe((event) => {
+    if (event.type === 'added') return seedPeople(client, event.query.queryKey)
     if (event.type !== 'updated' || event.action.type !== 'success') return
     const name = storageName(event.query.queryKey)
     if (!name) return
