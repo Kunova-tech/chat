@@ -148,7 +148,7 @@ export function CoverEditor({ me }: { me: Me }) {
       <div className="profile-cover-actions">
         <button type="button" className="profile-cover-btn" onClick={() => input.current?.click()} disabled={busy}>
           <CameraIcon width={15} height={15} aria-hidden="true" />
-          {t('profile.cover.change')}
+          <span className="profile-cover-btn-text">{t('profile.cover.change')}</span>
         </button>
         {me.coverUrl && (
           <button

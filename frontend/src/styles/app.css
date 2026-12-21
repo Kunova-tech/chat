@@ -2820,12 +2820,14 @@ dt.settings-row-label {
 }
 
 /* 电话那一行右边的笔（和邮箱那行的锁同一个位置） */
+/* 按钮比图标宽，往右挪 8px：笔和下面那行的锁竖着对齐 */
 .profile-about-edit {
   display: grid;
   flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
+  margin-right: -8px;
   border: 0;
   border-radius: 9px;
   background: none;
