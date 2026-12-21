@@ -2674,16 +2674,38 @@
   padding: 4px 0 8px;
 }
 
+/* 团队图标：72 的圆角方块，一圈细边加一点影子，像一块 App 图标；点了换图标 */
 .td-icon {
-  display: inline-grid;
-  padding: 3px;
-  border: 2px solid var(--warn);
-  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.td-icon .avatar,
-.td-icon .avatar-photo {
-  border-radius: 18px;
+.td-icon .manage-tile-button {
+  border-radius: 20px;
+}
+
+.td-icon .manage-tile {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / 0.28);
+  font-size: 26px;
+}
+
+.td-icon .manage-tile-badge {
+  right: -5px;
+  bottom: -5px;
+  width: 26px;
+  height: 26px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+/* 相机只在鼠标移上来、键盘选中时出来，平时就是干净的图标 */
+.td-icon .manage-tile-button:hover .manage-tile-badge,
+.td-icon .manage-tile-button:focus-visible .manage-tile-badge {
+  opacity: 1;
 }
 
 .td-head-text {
@@ -2987,7 +3009,32 @@
   font-size: var(--text-sm);
 }
 
-.td-settings {
-  max-height: 70vh;
-  overflow-y: auto;
+/* 「设置」弹窗：宽一些，名字、角色、加入时间一行放得下；只有弹窗自己一条滚动条 */
+.td-settings-dialog {
+  width: min(940px, calc(100vw - 32px));
+}
+
+.team-detail.td-settings {
+  max-width: none;
+  padding: 0;
+}
+
+.td-settings .members-rows .member-cell {
+  width: 100%;
+  max-width: 0;
+}
+
+.td-settings .row-person {
+  min-width: 0;
+}
+
+.td-settings .member-who {
+  overflow: hidden;
+}
+
+.td-settings .member-who .name-wrap,
+.td-settings .member-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
