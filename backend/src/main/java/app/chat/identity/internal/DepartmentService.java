@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 添加员工、改资料时交的是部门的名字（中文名或英文名都行）：有这个名字的部门就用它，没有就新建一个
  * （名字里有中文字的当中文名，否则当英文名），另一种语言的名字以后在「部门」页补。
  * 改名以后部门里的人的资料马上推给同事（和改资料卡一样）。还有人的部门不能删：409 department_in_use。
- * 每个部门可以有一个图标（表情）和一个负责人；负责人必须是部门里的人（400 head_not_member），换走了就不再是负责人。
+ * 每个部门可以有一个图标（表情）。
  */
 @Service
 class DepartmentService {
@@ -87,24 +87,6 @@ class DepartmentService {
                 u.locale(), u.theme(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
         }
         return row(companyId, id);
-    }
-
-    /** 指定负责人（headId 为 null 是不要负责人）：必须是这个部门里的人，不然 400 head_not_member。 */
-    DepartmentRepository.Row setHead(UUID actorId, UUID id, UUID headId) {
-        var companyId = access.requireSuperadmin(actorId);
-        tx.executeWithoutResult(status -> {
-            departments.find(companyId, id).orElseThrow(DepartmentService::notFound);
-            if (headId != null && !departments.memberIds(id).contains(headId)) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "head_not_member", "The head must be in this department");
-            }
-            departments.setHead(id, headId);
-        });
-        return row(companyId, id);
-    }
-
-    /** 有人换了部门（在调用方的事务里）：他原来当负责人的部门不再有负责人。 */
-    void movedOut(UUID userId, UUID newDepartmentId) {
-        departments.dropHead(userId, newDepartmentId);
     }
 
     /** 本公司的这个部门（在调用方的事务里），没有就 404。 */

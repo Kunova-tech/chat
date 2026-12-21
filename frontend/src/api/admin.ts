@@ -122,9 +122,6 @@ export interface DepartmentRow extends Department {
   memberCount: number
   /** 部门图标，一个表情；没有是 null（画默认的楼） */
   icon: string | null
-  /** 负责人（还在这个部门里的人），没有是 null */
-  headId: string | null
-  headName: string | null
 }
 
 export const departmentsKey = ['admin', 'departments'] as const
@@ -144,11 +141,7 @@ export const createDepartment = (names: DepartmentNames) => post<DepartmentRow>(
 export const updateDepartment = (id: string, names: DepartmentNames) =>
   put<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}`, names)
 
-/** 指定负责人（必须是部门里的人，不然 400 head_not_member）；null 是不要负责人 */
-export const setDepartmentHead = (id: string, userId: string | null) =>
-  put<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/head`, { userId })
-
-/** 把这些员工放进这个部门：加人、分配没有部门的人、从别的部门移过来都用它 */
+/** 把这些员工放进这个部门：加人、从别的部门移过来都用它 */
 export const moveToDepartment = (id: string, userIds: string[]) =>
   post<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/members`, { userIds })
 

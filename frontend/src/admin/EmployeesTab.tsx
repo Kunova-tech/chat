@@ -324,7 +324,7 @@ export function EmployeesTab({
             })}
             {depts.length > 0 && (
               <SelectMenu
-                className="employee-filter employee-dept-filter"
+                className={`employee-filter employee-dept-filter${dept ? ' is-set' : ''}`}
                 label={t('admin.employees.department')}
                 value={dept}
                 onChange={setDept}
