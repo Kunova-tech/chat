@@ -4,7 +4,7 @@ import { deleteDepartment, useAdminAction, useDepartments, useEmployees, type De
 import { departmentLabel } from '../profile/details'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { PlusIcon, SearchIcon, WarnIcon } from '../ui/icons'
+import { PlusIcon, SearchIcon, SortIcon, WarnIcon } from '../ui/icons'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { DepartmentDialog } from './DepartmentDialog'
 import { AssignDialog, DepartmentDetail, DepartmentIcon } from './DepartmentParts'
@@ -37,6 +37,7 @@ export function DepartmentsTab({
   const [assigning, setAssigning] = useState(false)
   // 名单排序：A–Z（按界面语言的名字）或人数多的在前
   const [sort, setSort] = useState<'az' | 'largest'>('az')
+  const sortName = sort === 'az' ? t('admin.departments.sortAz') : t('admin.departments.sortLargest')
   const remove = useAdminAction((id: string) => deleteDepartment(id))
   const words = query.trim().toLowerCase()
   const rows = [...(departments.data ?? [])]
@@ -107,6 +108,16 @@ export function DepartmentsTab({
                 aria-label={t('admin.departments.search')}
               />
             </span>
+            <button
+              type="button"
+              className="dept-sort"
+              title={t('admin.departments.sortSwitch')}
+              aria-label={`${t('admin.departments.sortLabel')}: ${sortName}`}
+              onClick={() => setSort(sort === 'az' ? 'largest' : 'az')}
+            >
+              <SortIcon width={15} height={15} aria-hidden="true" />
+              {sortName}
+            </button>
             <Button
               className="employee-add"
               aria-label={t('admin.departments.create')}
@@ -115,19 +126,6 @@ export function DepartmentsTab({
             >
               <PlusIcon width={17} height={17} />
             </Button>
-          </div>
-          <div className="employee-chips" role="group" aria-label={t('admin.departments.sortLabel')}>
-            {(['az', 'largest'] as const).map((key) => (
-              <button
-                key={key}
-                type="button"
-                className="employee-chip"
-                aria-pressed={sort === key}
-                onClick={() => setSort(key)}
-              >
-                {key === 'az' ? t('admin.departments.sortAz') : t('admin.departments.sortLargest')}
-              </button>
-            ))}
           </div>
           {unassigned.length > 0 && departments.data && departments.data.length > 0 && (
             <div className="dept-notice" role="status">

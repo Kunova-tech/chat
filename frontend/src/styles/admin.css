@@ -2087,45 +2087,30 @@
   font-size: var(--text-xs);
 }
 
-.dept-names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dept-name {
+.dept-sort {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: var(--r-sm);
-  background: var(--tag);
-  color: var(--slate);
+  gap: 5px;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--mist);
+  font: inherit;
   font-size: var(--text-sm);
-}
-
-.dept-name b {
-  color: var(--mist);
   font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.dept-name.is-missing b {
+.dept-sort:hover {
+  background: var(--tag);
+}
+
+.dept-sort svg {
   color: var(--slate);
-  font-weight: 400;
-}
-
-.dept-lang {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 18px;
-  padding: 0 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  color: var(--mist);
-  font-size: 11px;
-  font-weight: 650;
 }
 
 .dept-members,
@@ -2221,6 +2206,15 @@
 
 .dept-people-search .employee-search {
   flex: 1;
+}
+
+/* 加人、分配的弹窗宽一点：名字和右边的部门下拉放得下 */
+.dialog.dept-people-dialog {
+  width: min(580px, calc(100vw - 32px));
+}
+
+.dept-people-dialog .dept-move {
+  width: 160px;
 }
 
 .dept-people {

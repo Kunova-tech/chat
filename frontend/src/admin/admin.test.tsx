@@ -552,11 +552,11 @@ describe('admin console', () => {
       expect(items.map((b) => b.textContent)).toEqual(['财务部Finance3', 'Logistics0'])
       fireEvent.click(items[0])
       const detail = screen.getByRole('region', { name: '财务部' })
-      expect(within(detail).getByText('Finance')).toBeInTheDocument()
+      // 标题下面一行写另一种语言的名字和人数
+      expect(within(detail).getByText('Finance · 3 人')).toBeInTheDocument()
       expect(within(detail).getByRole('button', { name: '删除' })).toBeDisabled()
       fireEvent.click(items[1])
       const other = screen.getByRole('region', { name: 'Logistics' })
-      expect(within(other).getByText('未填')).toBeInTheDocument()
       expect(within(other).getByRole('button', { name: '删除' })).toBeEnabled()
       expect(within(other).getByText(/这个部门里还没有人/)).toBeInTheDocument()
     })
@@ -586,8 +586,13 @@ describe('admin console', () => {
       const names = () => within(list).getAllByRole('listitem').map((li) => li.querySelector('.admin-name-text')?.textContent)
       await waitFor(() => expect(names()).toEqual(['采购部', '技术部']))
       expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('负责人 Ann')
-      fireEvent.click(within(list).getByRole('button', { name: '人数最多' }))
+      // 一个排序按钮：写着现在的排法，点一下换成人数最多，再点换回来
+      const sort = within(list).getByRole('button', { name: '排序: A–Z' })
+      fireEvent.click(sort)
+      expect(sort).toHaveAccessibleName('排序: 人数最多')
       expect(names()).toEqual(['技术部', '采购部'])
+      fireEvent.click(sort)
+      expect(names()).toEqual(['采购部', '技术部'])
 
       // 有一个人没有部门：提醒条，点「分配」给他选部门
       const notice = await within(list).findByRole('status')

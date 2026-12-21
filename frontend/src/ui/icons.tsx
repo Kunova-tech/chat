@@ -763,6 +763,14 @@ export const WarnIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 上下两个箭头：排序方式（点一下换一种） */
+export const SortIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M8 19V5M4.5 8.5 8 5l3.5 3.5" />
+    <path d="M16 5v14M12.5 15.5 16 19l3.5-3.5" />
+  </svg>
+)
+
 /** 电源：开机自动启动 */
 export const PowerIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>

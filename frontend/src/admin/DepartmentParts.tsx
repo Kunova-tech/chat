@@ -149,29 +149,6 @@ export function DepartmentDetail({
         </div>
       </dl>
 
-      <section className="dept-card" aria-labelledby="dp-names">
-        <div className="dept-card-head">
-          <h3 id="dp-names">{t('admin.departments.names')}</h3>
-          <span className="dept-hint">{t('admin.departments.namesHint')}</span>
-        </div>
-        <div className="dept-names">
-          <span className={d.nameZh ? 'dept-name' : 'dept-name is-missing'}>
-            <span className="dept-lang" aria-hidden="true">
-              中
-            </span>
-            {t('admin.departments.zhUi')}
-            <b>{d.nameZh || t('admin.departments.missing')}</b>
-          </span>
-          <span className={d.nameEn ? 'dept-name' : 'dept-name is-missing'}>
-            <span className="dept-lang" aria-hidden="true">
-              EN
-            </span>
-            {t('admin.departments.enUi')}
-            <b>{d.nameEn || t('admin.departments.missing')}</b>
-          </span>
-        </div>
-      </section>
-
       <section className="dept-card" aria-labelledby="dp-members">
         <div className="dept-card-head">
           <h3 id="dp-members">{t('admin.departments.people')}</h3>
@@ -361,8 +338,12 @@ export function AssignDialog({
             <li key={e.id} className="dept-person">
               <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
               <span className="dept-member-text">
-                <span className="dept-member-name name-clip">{e.displayName}</span>
-                <span className="dept-sub name-clip">{e.email}</span>
+                <span className="dept-member-name name-clip" title={e.displayName}>
+                  {e.displayName}
+                </span>
+                <span className="dept-sub name-clip" title={e.email}>
+                  {e.email}
+                </span>
               </span>
               <SelectMenu
                 className="dept-move"

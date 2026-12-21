@@ -54,12 +54,16 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
     if (!field || !rect) return
     // 在毛玻璃弹窗里 fixed 按弹窗算：坐标从弹窗左上角算，能放的地方只到弹窗的边
     const frame = popupFrame(field)
-    const height = list.current?.offsetHeight ?? 0
+    // 量的是整个列表的高度（已经限过高、在滚的也算全部）
+    const full = list.current ? list.current.scrollHeight + 2 : 0
     const below = frame.bottom - rect.bottom
-    const up = below < height + GAP + 8 && rect.top - frame.top > below
+    const up = below < full + GAP + 8 && rect.top - frame.top > below
+    // 两边都放不下（矮的弹窗里选项多）：限高、列表自己滚，不会被弹窗的边裁掉
+    const room = Math.max(0, (up ? rect.top - frame.top : below) - GAP - 8)
+    const height = Math.min(full, room)
     const left = Math.max(frame.left + 8, Math.min(rect.left, frame.right - MENU_WIDTH - 8)) - frame.origin.x
     const top = (up ? rect.top - GAP - height : rect.bottom + GAP) - frame.origin.y
-    setStyle({ left, top })
+    setStyle({ left, top, maxHeight: room, overflowY: 'auto', boxSizing: 'border-box' })
   }
 
   // 打开时先量好位置再显示，避免闪一下
@@ -92,6 +96,11 @@ export function SelectMenu<T extends string>({ value, options, onChange, label, 
       window.removeEventListener('resize', onMove)
     }
   }, [open])
+
+  // 列表在滚的时候，键盘移到的那项要露出来
+  useEffect(() => {
+    if (open) (list.current?.children[active] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, active])
 
   const show = () => {
     setActive(Math.max(0, options.findIndex((o) => o.value === value)))
