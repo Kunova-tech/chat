@@ -32,7 +32,7 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   await pickDepartment(edit, '财务部')
   await expect(edit.getByLabel('职位')).toHaveCount(0)
   await shot(admin.page, 'profile-admin-edit')
-  await edit.getByRole('button', { name: '保存' }).click()
+  await edit.getByRole('button', { name: '保存', exact: true }).click()
   await expect(edit.getByText('已保存')).toBeVisible()
   await expect(item).toContainText('财务部')
 
@@ -42,9 +42,11 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   await signInThroughUi(b.page, userB.email, userB.password)
   await b.page.goto('/profile')
   await expect(b.page.locator('#main').getByText('财务部')).toBeVisible()
+  // 电话收在「添加」后面；没有保存按钮：按回车（或离开输入框）自动保存
+  await b.page.getByRole('button', { name: '添加' }).click()
   await b.page.getByLabel('电话').fill('+60 12-345 6789')
-  await b.page.getByRole('button', { name: '保存电话' }).click()
-  await expect(b.page.getByText('已保存')).toBeVisible()
+  await b.page.getByLabel('电话').press('Enter')
+  await expect(b.page.getByRole('status').filter({ hasText: '已保存' })).toBeVisible()
   await shot(b.page, 'profile-page-phone')
 
   // 3. 甲和乙私聊，点标题打开资料卡：一页放全，没有滚动条

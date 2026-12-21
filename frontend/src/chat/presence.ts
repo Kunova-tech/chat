@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { PresenceStatus } from '../api/conversations'
+import type { PresenceChoice, PresenceStatus } from '../api/conversations'
 
 /** 状态的文字：在线 / 离开 / 忙碌 / 请勿打扰 / 马上回来 / 离线（读屏软件也读这个，不只靠点的颜色） */
 export const presenceLabel = (status: PresenceStatus, t: TFunction) => t(`chat.${status}`)
@@ -25,3 +25,7 @@ export function lastSeenLabel(iso: string, t: TFunction, now = new Date()) {
 
 /** 头像角上的状态：绿勾 is-online，黄钟 is-away / is-brb，红 is-busy，红底白横 is-dnd，灰（离线）什么都不加 */
 export const presenceDotClass = (status: PresenceStatus) => `presence-dot${status === 'offline' ? '' : ` is-${status}`}`
+
+/** 菜单里一项下面的小字说明：在线（自动）、请勿打扰、显示为离线要说清楚是什么意思 */
+export const hintOf = (choice: PresenceChoice) =>
+  choice === 'auto' ? 'presence.autoHint' : choice === 'dnd' ? 'presence.dndHint' : choice === 'offline' ? 'presence.offlineHint' : null

@@ -5,22 +5,17 @@ import {
   shownStatusOf,
   useMyPresence,
   useSetMyPresence,
-  type PresenceChoice,
   type PresenceStatus,
 } from '../api/conversations'
 import { CheckIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { ConvoMenu } from './ConvoMenu'
-import { presenceDotClass } from './presence'
+import { hintOf, presenceDotClass } from './presence'
 
 /** 文字旁边的状态标记（菜单里、名片上）：和头像角上的一样，只是不压着头像 */
 export function PresenceMark({ status }: { status: PresenceStatus }) {
   return <span className={`${presenceDotClass(status)} is-inline`} aria-hidden="true" />
 }
-
-/** 菜单里一项下面的小字说明：在线（自动）、请勿打扰、显示为离线要说清楚是什么意思 */
-const hintOf = (choice: PresenceChoice) =>
-  choice === 'auto' ? 'presence.autoHint' : choice === 'dnd' ? 'presence.dndHint' : choice === 'offline' ? 'presence.offlineHint' : null
 
 /** 我现在的状态：标记用的状态、读屏读的文字 */
 function useMine() {

@@ -1,15 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCalendarSettings, useSaveWorkHours, type CalendarSettings } from '../api/calendar'
-import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { SaveStatus } from './PhoneSetting'
 
 /** 周一到周日，按界面语言显示「周一」「Mon」 */
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
+/** 改时间后停多久再存 */
+const DELAY = 600
 const dayName = (day: number, lang: string) =>
   new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, day)) // 2024-01-01 是周一
 
-/** 个人资料里设工作时间：哪几天、几点到几点。同事的资料卡上看得到（像 Teams 的 Work hours） */
+/**
+ * 个人资料里设工作时间：哪几天、几点到几点。同事的资料卡上看得到（像 Teams 的 Work hours）。
+ * 没有保存按钮（2026-12）：改了停 0.6 秒就存（连着点几天、时间框按上下键连着变，都只存一次）。下班早于上班时不存
+ */
 export function WorkHoursSetting() {
   const settings = useCalendarSettings()
   if (!settings.data) return null
@@ -27,6 +32,36 @@ function WorkHoursForm({ saved }: { saved: CalendarSettings }) {
   const unchanged = days.join() === saved.workDays.join() && start === saved.workStart && end === saved.workEnd
   const invalid = backwards || start === '' || end === ''
 
+  // 等着存的那一份：停顿到点、或者离开页面时发出去
+  const pending = useRef<{ workDays: number[]; workStart: string; workEnd: string } | null>(null)
+  // useMutation 的 mutate 不会变，effect 里直接用
+  const mutate = save.mutate
+  const flush = () => {
+    if (pending.current) mutate(pending.current)
+    pending.current = null
+  }
+
+  useEffect(() => {
+    if (invalid || unchanged) {
+      pending.current = null
+      return
+    }
+    pending.current = { workDays: days, workStart: start, workEnd: end }
+    const timer = window.setTimeout(() => {
+      if (pending.current) mutate(pending.current)
+      pending.current = null
+    }, DELAY)
+    return () => window.clearTimeout(timer)
+  }, [days, start, end, invalid, unchanged, mutate])
+
+  // 改完马上离开设置页：没等到点的那一份也存上
+  useEffect(
+    () => () => {
+      if (pending.current) mutate(pending.current)
+    },
+    [mutate],
+  )
+
   const toggle = (day: number) => {
     save.reset()
     setDays((current) => (current.includes(day) ? current.filter((d) => d !== day) : [...current, day].sort((a, b) => a - b)))
@@ -37,7 +72,7 @@ function WorkHoursForm({ saved }: { saved: CalendarSettings }) {
       className="work-hours"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!invalid && !unchanged) save.mutate({ workDays: days, workStart: start, workEnd: end })
+        flush()
       }}
     >
       <fieldset className="quiet-body">
@@ -83,14 +118,7 @@ function WorkHoursForm({ saved }: { saved: CalendarSettings }) {
           <p className="field-hint">{t('profile.workHoursHint')}</p>
         )}
       </fieldset>
-      <div className="profile-phone-actions">
-        <Button type="submit" size="small" busy={save.isPending} disabled={invalid || unchanged}>
-          {t('profile.workHoursSave')}
-        </Button>
-        <span role="status" className="muted">
-          {save.isSuccess && unchanged ? t('profile.phoneSaved') : ''}
-        </span>
-      </div>
+      <SaveStatus pending={save.isPending} done={save.isSuccess && unchanged} />
       <ErrorNotice error={save.error} />
     </form>
   )

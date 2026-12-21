@@ -4438,3 +4438,43 @@ html[data-keyboard] .app-mobile .m-tabs {
     animation-duration: 2.4s;
   }
 }
+
+/* 手机「个人资料」（设计稿 A 的手机版）：封面矮一点，头像名字居中，状态两列三行 */
+.app-mobile .profile-cover {
+  height: 96px;
+}
+
+.app-mobile .profile-a > .profile-card.is-hero {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: -44px 0 16px;
+  padding: 0;
+  text-align: center;
+}
+
+.app-mobile .profile-card.is-hero .profile-card-text {
+  justify-items: center;
+  padding-top: 0;
+}
+
+.app-mobile .profile-hero {
+  flex-direction: column;
+  align-items: center;
+}
+
+.app-mobile .profile-hero-name {
+  font-size: 20px;
+}
+
+.app-mobile .profile-hero-meta {
+  justify-content: center;
+}
+
+.app-mobile .profile-status-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-mobile .profile-panel {
+  padding: 14px;
+}
