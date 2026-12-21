@@ -2,9 +2,13 @@ import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import {
+  linkDepartmentChannel,
   moveToDepartment,
+  useDepartmentChannels,
   updateDepartment,
   useAdminAction,
+  type DepartmentChannelLink,
+  type DepartmentChannelOption,
   type DepartmentRow,
   type Employee,
 } from '../api/admin'
@@ -17,12 +21,22 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ArrowRightIcon, BuildingIcon, CheckIcon, ChevronDownIcon, PencilIcon, PlusIcon, SearchIcon, SmileIcon } from '../ui/icons'
+import {
+  ArrowRightIcon,
+  BuildingIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  HashIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  SmileIcon,
+} from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
 
 /*
  * 「部门」页（电脑上名单加详情）的小零件，照设计系统里的部门页画（2026-12）：
- * 部门图标、右边的详情（大图标、成员）、选图标、加人
+ * 部门图标、右边的详情（大图标、部门频道、成员）、选图标、加人
  */
 
 /** 部门图标：有表情画表情，没有画一栋楼；底色按部门 id 取一个色相，和头像一样 */
@@ -133,6 +147,8 @@ export function DepartmentDetail({
         </div>
       </header>
 
+      <DepartmentChannel department={d} />
+
       <section className="dept-card" aria-labelledby="dp-members">
         <div className="dept-card-head">
           <h3 id="dp-members">{t('admin.departments.people')}</h3>
@@ -184,6 +200,102 @@ export function DepartmentDetail({
       {picking && <DepartmentIconDialog department={d} onClose={() => setPicking(false)} />}
       {adding && (
         <AddPeopleDialog department={d} departments={departments} employees={employees} onClose={() => setAdding(false)} />
+      )}
+    </section>
+  )
+}
+
+/**
+ * 部门频道：一行，左边说明，右边是连着的频道和「换频道」菜单（没连是「选频道」）。
+ * 选了新频道而部门里有人：先问一句（这些人会加进频道和团队），再连；连好写「加进了 N 人」
+ */
+function DepartmentChannel({ department: d }: { department: DepartmentRow }) {
+  const { t, i18n } = useTranslation()
+  const lang = i18n.language
+  const channels = useDepartmentChannels()
+  const link = useAdminAction((channelId: string | null) => linkDepartmentChannel(d.id, channelId))
+  const [asking, setAsking] = useState<DepartmentChannelOption | null>(null)
+  const current: DepartmentChannelLink | undefined = channels.data?.links.find((l) => l.departmentId === d.id)
+  const options = channels.data?.options ?? []
+  const name = departmentLabel(d, lang)
+  const kind = (o: { isDefault: boolean }) => (o.isDefault ? t('admin.departments.channelDefault') : t('admin.departments.channelPrivate'))
+
+  const choose = (channelId: string) => {
+    if (!channelId) {
+      link.mutate(null)
+      return
+    }
+    const picked = options.find((o) => o.channelId === channelId)
+    if (!picked) return
+    if (d.memberCount > 0) setAsking(picked)
+    else link.mutate(channelId)
+  }
+  const added = link.data && link.data.link && link.data.link.channelId === current?.channelId ? link.data.added : null
+
+  return (
+    <section className="dept-card dept-channel" aria-labelledby="dp-channel">
+      <span className="dept-channel-icon" aria-hidden="true">
+        <HashIcon width={18} height={18} />
+      </span>
+      <span className="dept-channel-text">
+        <h3 id="dp-channel">{t('admin.departments.channel')}</h3>
+        <span className="dept-sub">
+          {options.length === 0 && channels.data && !current ? t('admin.departments.channelNoOptions') : t('admin.departments.channelHint')}
+        </span>
+      </span>
+      {current ? (
+        <span className="dept-channel-current">
+          <span className="dept-channel-name name-clip" title={`# ${current.channelName} · ${current.teamName}`}>
+            # {current.channelName}
+          </span>
+          <span className="dept-sub name-clip">
+            {added != null && added > 0 ? t('admin.departments.channelAdded', { count: added }) : current.teamName}
+          </span>
+        </span>
+      ) : (
+        channels.data && <span className="dept-channel-current is-off">{t('admin.departments.channelNone')}</span>
+      )}
+      {options.length > 0 && (
+        <SelectMenu
+          className="dept-move"
+          value={current?.channelId ?? ''}
+          label={t('admin.departments.channelLabel', { name })}
+          options={[
+            ...(current ? [{ value: '', label: t('admin.departments.channelUnlink') }] : []),
+            ...options.map((o) => ({ value: o.channelId, label: `# ${o.name}`, hint: `${o.teamName} · ${kind(o)}` })),
+          ]}
+          onChange={choose}
+          disabled={link.isPending}
+          trigger={
+            <>
+              {current ? t('admin.departments.channelChange') : t('admin.departments.channelPick')}
+              <ChevronDownIcon width={13} height={13} aria-hidden="true" className="dept-move-chevron" />
+            </>
+          }
+        />
+      )}
+      <ErrorNotice error={link.error ?? channels.error} />
+      {asking && (
+        <Dialog
+          open
+          title={t('admin.departments.channelConfirmTitle', { channel: asking.name })}
+          onClose={() => setAsking(null)}
+          actions={
+            <>
+              <Button variant="quiet" onClick={() => setAsking(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button busy={link.isPending} onClick={() => link.mutate(asking.channelId, { onSuccess: () => setAsking(null) })}>
+                {t('admin.departments.channelConfirm')}
+              </Button>
+            </>
+          }
+        >
+          <p className="dialog-text">
+            {t('admin.departments.channelConfirmText', { count: d.memberCount, team: asking.teamName })}
+          </p>
+          <ErrorNotice error={link.error} />
+        </Dialog>
       )}
     </section>
   )

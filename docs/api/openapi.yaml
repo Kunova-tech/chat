@@ -536,6 +536,78 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
 
 
+  /api/admin/department-channels:
+    get:
+      tags: [admin]
+      summary: 部门频道一览：哪个部门连着哪个频道，和能连的频道
+      description: >-
+        能连的频道是本公司每个团队的默认频道和选人的频道（私密频道），默认频道在前、再按名字；标准频道、话题、工作组不在里面。
+        不是公司管理员是 not_found（管理接口一律这样）。
+      responses:
+        "200":
+          description: 连接和能选的频道
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links, options]
+                properties:
+                  links: { type: array, items: { $ref: "#/components/schemas/DepartmentChannelLink" } }
+                  options: { type: array, items: { $ref: "#/components/schemas/DepartmentChannelOption" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: 不是公司管理员
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/admin/departments/{departmentId}/channel:
+    parameters:
+      - name: departmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [admin]
+      summary: 给部门连频道（channelId 为 null 是取消连接）
+      description: >-
+        连上时部门里现在在职的人都加进这个频道和它的话题（不在频道所在团队里的先当普通成员加进团队，和管理员加成员一样记操作、发事件）。
+        之后有人进了这个部门（部门页加人、移到，员工资料改部门，添加员工时填了部门）就自动加入；离开部门就退出这个频道（团队不动，
+        频道主和默认频道里的团队负责人不退）。换频道、取消连接时已经在旧频道里的人不动。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channelId: { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: 现在连着的频道（取消是 null）和这次加进频道的人数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link, added]
+                properties:
+                  link:
+                    oneOf:
+                      - $ref: "#/components/schemas/DepartmentChannelLink"
+                      - type: "null"
+                  added: { type: integer }
+        "400":
+          description: channel_not_linkable：标准频道、话题、工作组不能连
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found / channel_not_found（不是本公司的）；不是公司管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/admin/departments/{departmentId}/members:
     parameters:
       - name: departmentId
@@ -4778,6 +4850,29 @@ components:
           properties:
             memberCount: { type: integer, description: 部门里能用的和停用的员工人数 }
             icon: { type: [string, "null"], description: 部门图标，一个表情；没有是 null }
+    DepartmentChannelLink:
+      type: object
+      description: 部门连着的频道（部门频道）
+      required: [departmentId, channelId, channelName, teamId, teamName, isDefault, isPrivate]
+      properties:
+        departmentId: { type: string, format: uuid }
+        channelId: { type: string, format: uuid }
+        channelName: { type: string }
+        teamId: { type: string, format: uuid }
+        teamName: { type: string }
+        isDefault: { type: boolean }
+        isPrivate: { type: boolean }
+    DepartmentChannelOption:
+      type: object
+      description: 能连的频道：团队的默认频道或选人的频道
+      required: [channelId, name, teamId, teamName, isDefault, isPrivate]
+      properties:
+        channelId: { type: string, format: uuid }
+        name: { type: string }
+        teamId: { type: string, format: uuid }
+        teamName: { type: string }
+        isDefault: { type: boolean }
+        isPrivate: { type: boolean }
     DepartmentRequest:
       type: object
       description: 中文名、英文名，各自去掉前后空格、最多 64 字、不能有控制字符；空的当没填，至少要有一个。icon 是一个表情，空的或不交是没有图标

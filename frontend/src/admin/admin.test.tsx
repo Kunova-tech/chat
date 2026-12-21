@@ -68,6 +68,7 @@ function backend(opts: Backend = {}) {
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/admin/employees') return { status: 200, body: opts.employees ?? [] }
     if (url === '/api/admin/departments' && method === 'GET') return { status: 200, body: opts.departments ?? [] }
+    if (url === '/api/admin/department-channels') return { status: 200, body: { links: [], options: [] } }
     if (url === '/api/stickers/editors') return { status: 200, body: { userIds: opts.stickerEditors ?? [] } }
     if (url.startsWith('/api/stickers/editors/') && method !== 'GET') return { status: 204 }
     if (url === '/api/admin/drive-usage') return { status: 200, body: storageUsage }
@@ -615,6 +616,34 @@ describe('admin console', () => {
       fireEvent.click(options[0])
       await waitFor(() => expect(callsTo(fetchMock, `/departments/${sales.id}/members`)).toHaveLength(1))
       expect(bodyOf(callsTo(fetchMock, `/departments/${sales.id}/members`)[0])).toEqual({ userIds: ['u7'] })
+    })
+
+    it('links a channel to the department after saying who joins it', async () => {
+      const finance = dept('财务部', 'Finance', 2)
+      const option = { channelId: 'c1', name: '财务群', teamId: 't1', teamName: '总部', isDefault: false, isPrivate: true }
+      const linked = { departmentId: finance.id, channelId: 'c1', channelName: '财务群', teamId: 't1', teamName: '总部', isDefault: false, isPrivate: true }
+      let links: unknown[] = []
+      const base = backend({ departments: [finance] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url === '/api/admin/department-channels') return { status: 200, body: { links, options: [option] } }
+        if (url === `/api/admin/departments/${finance.id}/channel`) {
+          links = [linked]
+          return { status: 200, body: { link: linked, added: 2 } }
+        }
+        return base(url, init)
+      })
+      const detail = await screen.findByRole('region', { name: '财务部' })
+      expect(await within(detail).findByText('还没连频道')).toBeInTheDocument()
+      fireEvent.click(within(detail).getByRole('button', { name: '财务部 的部门频道' }))
+      fireEvent.click(await screen.findByRole('option', { name: /# 财务群/, hidden: true }))
+      // 部门里有人：先问一句，说清楚谁会加进去
+      const dialog = (await screen.findByText('连上 #财务群？')).closest('dialog')!
+      expect(dialog).toHaveTextContent('部门里现在的 2 人会加进这个频道')
+      fireEvent.click(within(dialog).getByRole('button', { name: '连上', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}/channel`)).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}/channel`)[0])).toEqual({ channelId: 'c1' })
+      expect(await within(detail).findByText('# 财务群')).toBeInTheDocument()
+      expect(await within(detail).findByText('加进了 2 人')).toBeInTheDocument()
     })
 
     it('a person link opens the employees tab with them picked', async () => {

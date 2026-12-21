@@ -15,9 +15,11 @@ import org.springframework.stereotype.Component;
 class JdbcUserDirectory implements UserDirectory {
 
     private final UserRepository users;
+    private final DepartmentRepository departments;
 
-    JdbcUserDirectory(UserRepository users) {
+    JdbcUserDirectory(UserRepository users, DepartmentRepository departments) {
         this.users = users;
+        this.departments = departments;
     }
 
     @Override
@@ -60,6 +62,16 @@ class JdbcUserDirectory implements UserDirectory {
     @Override
     public boolean isAdmin(UUID userId) {
         return users.findById(userId).map(UserRow::superadmin).orElse(false);
+    }
+
+    @Override
+    public Optional<UUID> departmentCompany(UUID departmentId) {
+        return departments.companyOf(departmentId);
+    }
+
+    @Override
+    public java.util.List<UUID> departmentMembers(UUID departmentId) {
+        return departments.activeMemberIds(departmentId);
     }
 
     private static UserSummary summary(UserRow row) {

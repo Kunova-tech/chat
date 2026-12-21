@@ -141,6 +141,41 @@ export const createDepartment = (names: DepartmentNames) => post<DepartmentRow>(
 export const updateDepartment = (id: string, names: DepartmentNames) =>
   put<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}`, names)
 
+/** 部门连着的频道（部门频道，V69） */
+export interface DepartmentChannelLink {
+  departmentId: string
+  channelId: string
+  channelName: string
+  teamId: string
+  teamName: string
+  isDefault: boolean
+  isPrivate: boolean
+}
+
+/** 能连的频道：每个团队的默认频道和选人的频道 */
+export interface DepartmentChannelOption {
+  channelId: string
+  name: string
+  teamId: string
+  teamName: string
+  isDefault: boolean
+  isPrivate: boolean
+}
+
+export const useDepartmentChannels = (enabled = true) =>
+  useQuery({
+    queryKey: ['admin', 'department-channels'],
+    queryFn: () =>
+      api<{ links: DepartmentChannelLink[]; options: DepartmentChannelOption[] }>('/api/admin/department-channels'),
+    enabled,
+  })
+
+/** 给部门连频道（null 是取消）：部门里现在的人加进去，返回加进去几个人 */
+export const linkDepartmentChannel = (id: string, channelId: string | null) =>
+  put<{ link: DepartmentChannelLink | null; added: number }>(`/api/admin/departments/${encodeURIComponent(id)}/channel`, {
+    channelId,
+  })
+
 /** 把这些员工放进这个部门：加人、从别的部门移过来都用它 */
 export const moveToDepartment = (id: string, userIds: string[]) =>
   post<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/members`, { userIds })

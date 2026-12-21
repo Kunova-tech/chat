@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.UserEvents.DepartmentChanged;
 import app.chat.identity.UserEvents.ProfileChanged;
 import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.identity.internal.AdminDtos.Employee;
@@ -112,6 +113,9 @@ class AdminService {
             }
             users.updateProfile(user.id(), newDepartment, newPhone);
             actions.record(companyId, actorId, user.id(), "edit_profile");
+            if (!Objects.equals(oldDepartment, newDepartment)) {
+                events.publishEvent(new DepartmentChanged(user.id(), oldDepartment, newDepartment, actorId));
+            }
             return true;
         });
         var after = users.findById(employeeId).orElseThrow();
@@ -124,7 +128,7 @@ class AdminService {
 
     /**
      * 「部门」页的加人、分配、移到别的部门：把这些员工都放进这个部门（已经在里面的不动），
-     * 每个真的换了的人记 edit_profile、推 ProfileChanged，和改资料卡一样；他在原部门当负责人的话不再是。
+     * 每个真的换了的人记 edit_profile、推 ProfileChanged，和改资料卡一样；在事务里发 DepartmentChanged（部门频道跟着进出）。
      * 别家公司的、删掉的员工 404 employee_not_found，整批不动。
      */
     DepartmentRepository.Row moveToDepartment(UUID actorId, UUID departmentId, List<UUID> employeeIds) {
@@ -139,6 +143,8 @@ class AdminService {
                 }
                 users.updateProfile(user.id(), departmentId, user.phone());
                 actions.record(companyId, actorId, user.id(), "edit_profile");
+                events.publishEvent(new DepartmentChanged(user.id(),
+                    user.department() == null ? null : user.department().id(), departmentId, actorId));
                 changed.add(user.id());
             }
             return changed;
@@ -200,6 +206,9 @@ class AdminService {
                 }
                 var outgoing = issueTempPassword(users.findById(id).orElseThrow());
                 actions.record(companyId, actorId, id, "add_employee");
+                if (newDepartment != null) {
+                    events.publishEvent(new DepartmentChanged(id, null, newDepartment, actorId));
+                }
                 return new Added(users.findById(id).orElseThrow(), outgoing);
             });
             boolean sent = mail.sendIfAllowed(added.outgoing()::message);

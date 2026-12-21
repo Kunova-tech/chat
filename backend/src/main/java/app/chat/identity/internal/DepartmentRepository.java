@@ -26,6 +26,20 @@ class DepartmentRepository {
         this.jdbc = jdbc;
     }
 
+    /** 部门属于哪家公司。 */
+    Optional<UUID> companyOf(UUID id) {
+        return jdbc.sql("SELECT company_id FROM departments WHERE id = :id").param("id", id).query(UUID.class).optional();
+    }
+
+    /** 部门里在职的人（能登录、没停用），按名字排。 */
+    List<UUID> activeMemberIds(UUID id) {
+        return jdbc.sql("""
+                SELECT id FROM users WHERE department_id = :id AND status = 'active'
+                 ORDER BY lower(display_name), id
+                """)
+            .param("id", id).query(UUID.class).list();
+    }
+
     /** 本公司的部门和人数，按中文名（没有就英文名）排。 */
     List<Row> list(UUID companyId) {
         return jdbc.sql("""
