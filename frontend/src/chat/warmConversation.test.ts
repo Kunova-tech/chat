@@ -84,11 +84,14 @@ describe('一打开就在会话地址上：和「我是谁」同时拉消息和�
     await vi.waitFor(() => expect(client.getQueryData(['chats'])).toEqual([]))
   })
 
-  it('频道地址拉那个团队的会话列表；别的地址什么也不拉', () => {
+  it('频道地址拉那个团队的会话列表和成员（名字、头像）；别的地址什么也不拉', async () => {
     vi.mocked(fetchMessages).mockResolvedValue(empty)
     vi.mocked(api).mockResolvedValue([])
-    warmFromAddress(new QueryClient(), `/t/${TEAM}/c/${ID}`)
+    const client = new QueryClient()
+    warmFromAddress(client, `/t/${TEAM}/c/${ID}`)
     expect(api).toHaveBeenCalledWith(`/api/teams/${TEAM}/conversations`)
+    expect(api).toHaveBeenCalledWith(`/api/teams/${TEAM}/members`)
+    await vi.waitFor(() => expect(client.getQueryData(['teams', TEAM, 'members'])).toEqual([]))
     vi.mocked(api).mockClear()
     vi.mocked(fetchMessages).mockClear()
     warmFromAddress(new QueryClient(), '/chat')
