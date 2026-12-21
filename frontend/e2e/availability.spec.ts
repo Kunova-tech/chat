@@ -31,11 +31,14 @@ test('availability: the profile card shows busy, work hours and local time of a 
 
   // 甲在个人资料里把工作时间改成周一到周六 08:30–17:30
   await a.goto('/profile')
+  await a.getByRole('button', { name: '改工作时间' }).click()
   await a.locator('.work-hours label').filter({ hasText: '周六' }).click()
   await a.getByLabel('上班').fill('08:30')
   await a.getByLabel('下班').fill('17:30')
-  await a.getByRole('button', { name: '保存工作时间' }).click()
+  // 没有保存按钮：改完停一下自动保存
   await expect(a.getByRole('status').filter({ hasText: '已保存' })).toBeVisible()
+  // 中途可能先存过一版（只改了上班时），等最后一版存好
+  await expect.poll(() => api<{ workEnd: string }>(a, 'GET', '/api/calendar/settings').then((s) => s.workEnd)).toBe('17:30')
   await shot(a, 'availability-profile')
 
   // 甲正在开一个会（开始于 10 分钟前，50 分钟后结束）

@@ -72,6 +72,7 @@ export function ProfileSettings() {
           <WorkHoursPanel />
         </section>
       </div>
+      <p className="settings-foot">{t('profile.autoSave')}</p>
 
       <AppLockSetting />
       <DebugCallButton />
