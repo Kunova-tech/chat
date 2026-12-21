@@ -11,6 +11,8 @@ import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 import { ViewerVideoControls, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
 import { useImageLoaded } from '../lib/useImageLoaded'
+import { haptic } from '../native/haptic'
+import { LONG_PRESS_MS } from './useLongPress'
 
 /** 相邻两张图之间的空隙（像素），左右拖动时看得到 */
 const GAP = 20
@@ -176,6 +178,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const timer = useRef<number | undefined>(undefined)
   // 手机上点视频：等一下看是不是双击（双击是铺满 / 完整），不是才播放 / 暂停
   const tapTimer = useRef<number | undefined>(undefined)
+  // 手机上按住图片不动：到时间就发「viewer-hold」，下面一块（MessageMediaFooter）弹出复制、下载
+  const holdTimer = useRef<number | undefined>(undefined)
 
   const setZoom = (z: Zoom) => {
     zoomRef.current = z
@@ -203,6 +207,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   useEffect(() => () => {
     window.clearTimeout(timer.current)
     window.clearTimeout(tapTimer.current)
+    window.clearTimeout(holdTimer.current)
   }, [])
 
   // 量顶栏和下面一块有多高（回复框、缩略图会变）：图片在中间留出这么多，视频的控制条放在顶栏下面
@@ -312,10 +317,22 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       // 指针已经不在了（极少见）：不抓也能用
     }
     setAnimating(false)
+    window.clearTimeout(holdTimer.current)
     if (pointers.current.size === 1) {
       moved.current = false
       const mode = zoomRef.current.s > 1 ? 'pan' : 'pending'
       gesture.current = { mode, start: p, last: p, lastT: e.timeStamp, v: { x: 0, y: 0 }, zoom0: zoomRef.current }
+      // 手机上按住正在看的图片不动（像长按消息一样 400 毫秒）：轻震一下，弹出复制、下载。这一下松手不算点
+      const dialog = ref.current
+      if (immersive && !isVideo && (e.target as Element).closest('.viewer-slide.is-current img')) {
+        holdTimer.current = window.setTimeout(() => {
+          if (moved.current || pointers.current.size !== 1) return
+          moved.current = true
+          gesture.current = { mode: 'none' }
+          haptic('press')
+          dialog?.dispatchEvent(new CustomEvent('viewer-hold', { bubbles: true, detail: image.id }))
+        }, LONG_PRESS_MS)
+      }
     } else if (pointers.current.size === 2 && isVideo) {
       // 视频不缩放：两根手指当作没在拖，放回原位
       moved.current = true
@@ -369,6 +386,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (!pointers.current.has(e.pointerId)) return
     pointers.current.delete(e.pointerId)
+    window.clearTimeout(holdTimer.current)
     const g = gesture.current
     if (g.mode === 'pinch') {
       const left = [...pointers.current.values()][0]
@@ -528,6 +546,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        // 手机上长按图片由上面自己弹复制、下载：不要浏览器自己的长按菜单（安卓 Chrome 会弹它的，两个叠在一起）
+        onContextMenu={immersive ? (e) => e.preventDefault() : undefined}
       >
         <div className="viewer-track" style={{ transform: offset ? `translate3d(${offset}px, 0, 0)` : undefined }}>
           {slides.map(({ a, k }) => (

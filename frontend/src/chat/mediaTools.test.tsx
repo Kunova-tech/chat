@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachment, Message } from '../api/types'
 import i18n from '../i18n'
 import { useAttachmentDrafts } from './attachmentDrafts'
+import { useCopiedImage } from './copiedImage'
 import { ChatPeople } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { sendEditedImage, useSendPreviewRequest, type MediaSource } from './mediaSource'
@@ -101,6 +102,42 @@ describe('viewer for a sent picture on a phone (like Messenger)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
     expect(forwardProps.current?.messages.map((m) => m.id)).toEqual(['m1'])
     expect(forwardProps.current?.attachmentId).toBe('a1')
+  })
+
+  it('holding a finger on the picture opens Copy image / Download; Copy image remembers it and says so', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      useCopiedImage.getState().clear()
+      wrap(viewer(photo))
+      const img = document.querySelector<HTMLImageElement>('.viewer-slide.is-current img')!
+      fireEvent.pointerDown(img, { pointerId: 1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch' })
+      act(() => vi.advanceTimersByTime(399))
+      expect(screen.queryByRole('button', { name: 'Copy image' })).not.toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(1))
+      fireEvent.pointerUp(img, { pointerId: 1, clientX: 100, clientY: 100, pointerType: 'touch' })
+      const sheet = screen.getByRole('dialog', { name: 'Picture actions' })
+      expect(within(sheet).getByRole('link', { name: 'Download' })).toBeInTheDocument()
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Copy image' }))
+      expect(useCopiedImage.getState().image?.id).toBe('a1')
+      expect(screen.getByText('Image copied')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a finger that moves (swipe, drag to close) does not open the copy sheet; the browser’s own long-press menu is off', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      wrap(viewer(photo))
+      const img = document.querySelector<HTMLImageElement>('.viewer-slide.is-current img')!
+      fireEvent.pointerDown(img, { pointerId: 1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch' })
+      fireEvent.pointerMove(img, { pointerId: 1, clientX: 100, clientY: 160, pointerType: 'touch' })
+      act(() => vi.advanceTimersByTime(600))
+      expect(screen.queryByRole('button', { name: 'Copy image' })).not.toBeInTheDocument()
+      expect(fireEvent.contextMenu(img)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a reply typed under the picture goes out quoting that message; quick reactions are right there', () => {
