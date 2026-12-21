@@ -1,7 +1,7 @@
 import type { Messages } from './zh'
 
 export const en: Messages = {
-  app: { name: 'Chat', updateReady: 'A new version is ready.', updateNow: 'Refresh', reloadToUse: 'Refresh the page to use this. Unsent text and images stay after refreshing.' },
+  app: { name: 'Chat', updateReady: 'A new version is ready.', updateNow: 'Refresh', tryAgain: 'Try again', reloadToUse: 'Refresh the page to use this. Unsent text and images stay after refreshing.' },
   common: {
     back: 'Back',
     cancel: 'Cancel',
