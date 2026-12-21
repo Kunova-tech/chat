@@ -10,6 +10,7 @@ import { stubViewport } from '../test/media'
 import { useMessageStore } from './messageStore'
 import type { MemberMap } from './names'
 import { PinsTab } from './PinsTab'
+import { hoverMessages } from '../test/messageTools'
 
 vi.mock('./sync', () => ({ toggleReaction: vi.fn(async () => {}), edit: vi.fn(async () => {}), recall: vi.fn(async () => {}) }))
 
@@ -169,6 +170,7 @@ describe('pinned tab', () => {
     setup([pin(1), pin(2)])
     await screen.findByText('第 1 条完整的消息正文')
     const entry = screen.getByText('第 1 条完整的消息正文').closest('.pin-entry') as HTMLElement
+    hoverMessages(entry)
     fireEvent.click(within(entry).getByRole('button', { name: '更多' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '取消置顶' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/messages/p1/pin')).toBe(true))

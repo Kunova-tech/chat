@@ -6,6 +6,7 @@ import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 import { useAttachmentDrafts } from './attachmentDrafts'
 import { handle } from './realtime'
+import { hoverMessages } from '../test/messageTools'
 
 // jsdom 没有 showModal：补一个（加 open、关的时候发 close 事件）。管理频道是整页，这里给别的弹窗用
 beforeEach(() => {
@@ -332,6 +333,7 @@ describe('channel info, announcement mode and system lines', () => {
     renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ postPolicy: 'leaders' }), messages: [normal] }))
     expect(await screen.findByText('下午开会')).toBeInTheDocument()
     // 能加表情，但「更多」菜单里没有「回复」
+    hoverMessages()
     expect(screen.getByRole('button', { name: '加表情' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     expect(screen.getByRole('menuitem', { name: '复制' })).toBeInTheDocument()
@@ -383,6 +385,7 @@ describe('channel info, announcement mode and system lines', () => {
     const normal = { ...system(2, 'u2', null), body: '下午开会' }
     renderAt('/t/t1/c/c1', backend({ role: 'admin', conversation: channel({ postPolicy: 'leaders' }), messages: [normal] }))
     expect(await screen.findByText('下午开会')).toBeInTheDocument()
+    hoverMessages()
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     expect(screen.getByRole('menuitem', { name: '回复' })).toBeInTheDocument()
   })

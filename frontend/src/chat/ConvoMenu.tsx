@@ -39,6 +39,9 @@ interface Props {
   onClose: (restoreFocus: boolean) => void
 }
 
+/** 菜单刚打开的这段时间里的滚动不算（见下面） */
+const SETTLE_MS = 200
+
 /**
  * 会话列表项的右键菜单（role="menu"）。上下键移动（跳过灰的）、Home / End 到头尾、Esc 关掉并让焦点回到那一项。
  * 放在 body 下面，免得被列表的滚动区域裁掉，也不受拖动时的 transform 影响。
@@ -79,12 +82,18 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, h
       if (!menu.current?.contains(e.target as Node)) onClose(false)
     }
     const away = () => onClose(false)
+    // 滚动就关；但刚打开的一小会儿不算：打开菜单时页面可能跟着挪一两像素（浏览器自己的滚动校正），
+    // 那会让菜单一出来就没了（点「更多」没反应）。人真要滚动不会这么快
+    const opened = performance.now()
+    const scrolled = () => {
+      if (performance.now() - opened > SETTLE_MS) away()
+    }
     document.addEventListener('pointerdown', onDown)
-    window.addEventListener('scroll', away, true)
+    window.addEventListener('scroll', scrolled, true)
     window.addEventListener('resize', away)
     return () => {
       document.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('scroll', away, true)
+      window.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('resize', away)
     }
     // 只在打开时跑一次

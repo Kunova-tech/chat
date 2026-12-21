@@ -46,7 +46,7 @@ import { useMessageStore } from './messageStore'
 import { withChangedMessage, withNewMessage } from './lastMessage'
 import { mergeRead } from './readReceipts'
 import { applyTyping, clearTyping } from './typing'
-import { bindQueryClient, receive, resyncAll } from './sync'
+import { bindQueryClient, catchUpStale, receive, resyncAll } from './sync'
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline'
 
@@ -169,8 +169,10 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
       // 服务器把新连接当作在用：离开着就马上再报一次
       reported = false
       sendAway()
-      // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉
+      // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉。
+      // 断网时从本机缓存打开的会话（chat/localCache.ts）第一次连上就要补
       if (everConnected) resync(queryClient)
+      else catchUpStale()
       // 每次连上都问一下有没有电话在打给我：点了来电通知才打开的页面、断线期间打来的电话，都收不到那次 call.ringing
       void useCallStore.getState().catchUpRinging()
       // 桌面版：断线（节能模式、睡眠）期间的通知补弹；第一次连上只记起点

@@ -78,6 +78,22 @@ describe('EmojiPanel', () => {
     expect(screen.getByText('没找到这样的表情')).toBeInTheDocument()
   })
 
+  it('Enter in the search never submits the form around it, even with nothing found', async () => {
+    const submit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault())
+    const onPick = vi.fn()
+    render(
+      <form onSubmit={submit}>
+        <EmojiPanel onPick={onPick} />
+      </form>,
+    )
+    await screen.findByRole('region', { name: '笑脸和心情' })
+    const search = screen.getByRole('searchbox', { name: '找个表情' })
+    fireEvent.change(search, { target: { value: 'zzzqqq' } })
+    // jsdom 不会因为回车自己提交表单：看回车的默认动作有没有被拦下
+    expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false)
+    expect(onPick).not.toHaveBeenCalled()
+  })
+
   it('remembers what I used, newest first, at most 24', () => {
     useRecentEmoji.setState({ list: [] })
     for (let i = 0; i < 30; i++) useRecentEmoji.getState().use(String.fromCodePoint(0x1f600 + i))

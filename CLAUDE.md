@@ -53,6 +53,10 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   不依赖安卓的逻辑有 JUnit 测试（`npm run android:test`）。网页里只在 App 才有的东西在 `frontend/src/native/`。
   原生推送后端在 notification 模块（`NativePushSender` → 每家一个 `NativePushGateway`，ADR-0021），表 `native_push_devices`。
 - 消息同步：`chat/messageStore.ts`（按 id 合并、updatedSeq 大的赢）和 `chat/sync.ts`（拉取、补拉、发送队列）。
+  没发出去的消息（`pending`）由 `chat/outbox.ts` 存在 localStorage（`chat:outbox`，记着是谁的），刷新后放回来、用原来的 clientMsgId 接着发；
+  断开连接时 `useRealtime` 只清拉下来的消息（`resetMessages`），没发的只在退出登录（`forgetOutbox`）或换人登录时丢。
+  本地缓存 `chat/localCache.ts`（IndexedDB `chat-cache`）：会话列表那几个查询和最近 30 个会话的最新 50 条，打开时先显示、再从 `syncSeq` 补拉（`sync.ts` 的 `fromCache`）；
+  「我是谁」本机有时守卫不显示「连不上服务器」（断网能看）；退出登录 `clearLocalCache`，换人 `keepLocalCacheFor` 全丢。
 
 ## 写代码的规矩
 

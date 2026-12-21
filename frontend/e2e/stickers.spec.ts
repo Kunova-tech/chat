@@ -70,6 +70,10 @@ test('add stickers with ＋, send one, and the other person adds just that one',
   await expect(cells).toHaveCount(2, { timeout: 15_000 })
   await shot(a.page, 'sticker-favorites')
   await cells.first().click()
+  // 发了面板不关，可以接着发（像微信、Telegram）；按 Esc 关
+  await expect(a.page.locator('.msg.is-sticker')).toHaveCount(1)
+  await expect(panel).toBeVisible()
+  await a.page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
 
   // 两边都看到这张贴纸，没有气泡
@@ -96,7 +100,9 @@ test('add stickers with ＋, send one, and the other person adds just that one',
   // 甲：整理，删掉一张
   const again = await openPanel(a.page)
   await again.getByRole('tab', { name: '收藏' }).click()
-  await again.getByRole('button', { name: '整理' }).click()
+  // 整理收在 ⋯ 里
+  await again.getByRole('button', { name: '整理和管理这个包' }).click()
+  await again.getByRole('button', { name: '整理', exact: true }).click()
   await again.getByRole('button', { name: '贴纸', exact: true }).last().click()
   await again.getByRole('button', { name: '删除' }).click()
   await expect(again.getByRole('button', { name: '贴纸', exact: true })).toHaveCount(1)
@@ -128,7 +134,9 @@ test('a sticker editor publishes a company pack just for chosen people', async (
     await (await chooser).setFiles({ name: 'pack.png', mimeType: 'image/png', buffer: await makeFace(e.page, '#e76f51') })
     await expect(panel.getByRole('button', { name: '贴纸', exact: true })).toHaveCount(1, { timeout: 15_000 })
 
-    await panel.getByRole('button', { name: '谁能用' }).click()
+    // 谁能用、发布都收在包名右边的 ⋯ 里
+    await panel.getByRole('button', { name: '整理和管理这个包' }).click()
+    await panel.getByRole('button', { name: '谁能用：全公司' }).click()
     const audience = e.page.getByRole('dialog', { name: `谁能用「${name}」` })
     await audience.getByLabel('只给选的人、部门、团队').check()
     await audience.getByLabel('按名字找').fill(tag)
