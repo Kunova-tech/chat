@@ -18,6 +18,7 @@ vi.mock('../api/conversations', async (importOriginal) => ({
 vi.mock('./sync', () => ({
   loadLatest: vi.fn(async () => {}),
   catchUp: vi.fn(async () => {}),
+  openConversation: vi.fn(async () => {}),
   loadOlder: vi.fn(async () => {}),
   retry: vi.fn(),
   toggleReaction: vi.fn(),

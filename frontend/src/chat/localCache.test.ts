@@ -159,7 +159,7 @@ describe('local cache', () => {
     const { ApiError } = await import('../api/client')
     const { fetchMessages } = await import('../api/conversations')
     vi.mocked(fetchMessages).mockRejectedValueOnce(new ApiError(0, 'network')).mockRejectedValueOnce(new ApiError(0, 'network'))
-    await expect(after.loadLatest('c1')).resolves.toBeUndefined()
+    await expect(after.openConversation('c1')).resolves.toBeUndefined()
     expect(bodies(after)).toEqual(['第 1 条', '第 2 条'])
     // 连上了（realtime 第一次连上时叫 catchUpStale）
     server.catchUp = { messages: [message(3, { body: '断网时来的' })], syncSeq: 3 }
@@ -198,6 +198,33 @@ describe('local cache', () => {
     await after.loadLatest('c1')
     expect(bodies(after)).toEqual(['第 1 条'])
     expect(server.calls[0].after).toBe(1)
+  })
+
+  it('signed out by the server (disabled, password reset, expired): cleared at once, not left for the next person', async () => {
+    const first = await firstVisit(3)
+    // 守卫、401 处理、重连时问的「还登录着吗」都是这样把人请出去的
+    first.client.setQueryData(['me'], null)
+    await new Promise((r) => setTimeout(r, 50))
+    const after = await reload()
+    after.startLocalCache(after.client)
+    await after.loadLatest('c1')
+    expect(after.client.getQueryData(['chats'])).toBeUndefined()
+    expect(server.calls[0].after).toBeUndefined()
+  })
+
+  it('a conversation already on screen that cannot catch up (offline): no error, caught up once connected', async () => {
+    const page = await reload()
+    page.store().merge('c1', [message(1)], { loaded: true, hasOlder: false, syncSeq: 1 })
+    const { ApiError } = await import('../api/client')
+    const { fetchMessages } = await import('../api/conversations')
+    vi.mocked(fetchMessages).mockRejectedValueOnce(new ApiError(0, 'network'))
+    await expect(page.openConversation('c1')).resolves.toBeUndefined()
+    server.catchUp = { messages: [message(2)], syncSeq: 2 }
+    page.catchUpStale()
+    await vi.waitFor(() => expect(bodies(page)).toEqual(['第 1 条', '第 2 条']))
+    // 服务器明确拒绝（不再是成员）照样报出来
+    vi.mocked(fetchMessages).mockRejectedValueOnce(new ApiError(404, 'not_found'))
+    await expect(page.openConversation('c1')).rejects.toMatchObject({ status: 404 })
   })
 
   it('signing out clears it', async () => {

@@ -108,17 +108,29 @@ async function fromCache(conversationId: string): Promise<boolean> {
   return true
 }
 
+/**
+ * 会话页打开、或者点「重新加载」时：没拉过就拉（loadLatest），拉过就补齐（catchUp）。
+ * 连不上（断网、服务器停了）而消息已经在屏幕上（之前拉过，或者本机缓存的）：不报错，记下来连上后补（catchUpStale）；
+ * 顶上的连接状态已经说了断网，消息上面再盖一条「连不上服务器」是多余的
+ */
+export async function openConversation(conversationId: string) {
+  const loaded = () => !!store().byConversation[conversationId]?.loaded
+  try {
+    await (loaded() ? catchUp(conversationId) : loadLatest(conversationId))
+  } catch (e) {
+    if (offline(e) && loaded()) {
+      stale.add(conversationId)
+      return
+    }
+    throw e
+  }
+}
+
 /** 打开会话时：第一次拉最新一页，之前打开过就只补齐 */
 export async function loadLatest(conversationId: string) {
   if (!store().byConversation[conversationId]?.loaded) await loadFirstPage(conversationId)
   // 第一页在路上时来的新消息、改动推送不存（还没打开），补一轮把它们拿回来。第一页到了就先画，不等这一轮
-  try {
-    await catchUp(conversationId)
-  } catch (e) {
-    // 断网时从本机缓存打开的：存着的已经在显示了，不报错（顶上的连接状态会说断网），连上后补
-    if (offline(e) && stale.has(conversationId)) return
-    throw e
-  }
+  await catchUp(conversationId)
 }
 
 /**

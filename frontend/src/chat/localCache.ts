@@ -4,7 +4,7 @@
 //
 // 存什么：我是谁、团队列表、每个团队的频道列表和成员、聊天列表、聊天里的人（react-query 的这几个查询，见 QUERIES）；
 // 最近打开过的 MAX_CONVERSATIONS 个会话，每个最新 MESSAGES_PER_CONVERSATION 条。
-// 记着是谁的：换了人登录就全丢掉，退出登录全清（keepLocalCacheFor / clearLocalCache）。
+// 记着是谁的：换了人登录就全丢掉；退出登录、被服务器请出去（停用、重设密码、登录过期）全清（keepLocalCacheFor / clearLocalCache）。
 // 浏览器不让用 IndexedDB（无痕模式、禁用网站数据）时什么都不存，和以前一样。
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import type { Message } from '../api/types'
@@ -142,6 +142,11 @@ export function startLocalCache(client: QueryClient) {
     // 没有「我是谁」，或者混着别人的（不该有）：都不用
     if (!who || entries.some((e) => e.owner !== who)) {
       if (entries.length > 0) await write((store) => store.clear())
+      return
+    }
+    // 读的过程中服务器已经说了没登录：不用，清掉
+    if (client.getQueryData(['me']) === null) {
+      await write((store) => store.clear())
       return
     }
     // 读的过程中已经知道登录的是别人了：不用，也从本机删掉（不然下次打开会先显示一下上一个人的）
@@ -305,11 +310,16 @@ function knownPeople(client: QueryClient): Person[] {
   return [...all.values()].slice(-MAX_PEOPLE)
 }
 
+const isMe = (key: QueryKey) => key.length === 1 && key[0] === 'me'
+
 function watchQueries(client: QueryClient) {
   boundClient = client
   client.getQueryCache().subscribe((event) => {
     if (event.type === 'added') return seedPeople(client, event.query.queryKey)
     if (event.type !== 'updated' || event.action.type !== 'success') return
+    // 服务器说没登录了（被停用、被重设密码、登录过期，各处都是把「我是谁」设成 null）：这台设备上存的全清掉，
+    // 不等下一个人登录（公用电脑、交回的电脑上不留着上一个人的聊天）
+    if (isMe(event.query.queryKey) && event.query.state.data === null) return clearLocalCache()
     const name = storageName(event.query.queryKey)
     if (!name) return
     dirtyQueries.set(name, event.query.queryKey)
