@@ -358,7 +358,11 @@ class AdminService {
             if (user.superadmin() && user.status() == AccountStatus.active && admins.size() <= 1) {
                 throw lastSuperadmin();
             }
+            var cover = users.coverKeyOf(user.id());
             users.markDeleted(user.id(), DELETED_NAME);
+            if (cover != null) {
+                avatars.discardFile(cover);
+            }
             if (user.avatarKey() != null) {
                 avatars.discardFile(user.avatarKey());
             }

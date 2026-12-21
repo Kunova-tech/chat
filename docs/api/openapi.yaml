@@ -732,6 +732,75 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { description: avatar_not_found }
 
+  /api/me/cover:
+    put:
+      tags: [me]
+      summary: 换自己个人资料页的封面照片
+      description: |
+        multipart，字段名 file，最大 10 MB，每人每小时 20 次。只认 JPEG 和 PNG（看文件头）；按 EXIF 转正，最长边缩到 1600，
+        存成不带元数据的 JPEG。浏览器先裁成 3:1（1500×500）再传。旧封面文件在事务提交后删掉。不推送事件（只在自己的个人资料页显示）。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 已换好
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [coverUrl]
+                properties:
+                  coverUrl: { type: string, example: /api/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/cover/0a1b2c3d4e }
+        "400":
+          description: invalid_image：不是 JPEG / PNG 或解不开
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413":
+          description: file_too_large：超过 10 MB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [me]
+      summary: 删掉自己的封面照片，退回默认的紫色
+      description: 本来就没有封面也是 204。
+      responses:
+        "204": { description: 已删除 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/users/{userId}/cover/{version}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: version
+        in: path
+        required: true
+        description: 封面的版本号（coverUrl 最后一段），每次换都变
+        schema: { type: string, pattern: "^[0-9a-f]{10}$" }
+    get:
+      tags: [me]
+      summary: 某人现在的封面照片（JPEG，最长边 1600）
+      description: |
+        只有同一家公司的已登录员工能看。别家公司的人、版本不是现在的、没有封面、地址写错：一律 404 cover_not_found。
+        响应头和头像一样（nosniff、CSP sandbox、Cache-Control: private, max-age=31536000, immutable）。
+      responses:
+        "200":
+          description: 照片
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: cover_not_found }
+
   /api/me/password:
     post:
       tags: [me]
@@ -4773,6 +4842,7 @@ components:
           type: string
           enum: [superadmin, employee]
           description: superadmin 是本公司的管理员（界面叫「管理员」，能添加和管理本公司的员工、团队），其余是 employee。和超级管理员（platformAdmin）无关
+        coverUrl: { type: [string, "null"], description: "个人资料页封面照片的地址（GET /api/users/{userId}/cover/{version}），没有封面为 null" }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         department: { $ref: "#/components/schemas/Department" }
         phone: { $ref: "#/components/schemas/Phone" }

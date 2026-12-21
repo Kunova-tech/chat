@@ -1995,6 +1995,7 @@ export const en: Messages = {
     title: 'Profile',
     roleAdmin: 'Admin',
     rolePlatform: 'Super admin',
+    cover: { change: 'Change cover', remove: 'Remove cover', saving: 'Uploading…' },
     preview: 'View as colleague',
     statusTitle: 'Status',
     aboutTitle: 'About me',

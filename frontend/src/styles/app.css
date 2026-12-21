@@ -1803,7 +1803,7 @@ dt.settings-row-label {
 /* ---- 电脑上的设置页（settings/SettingsPage.tsx 的 SettingsOverview，2026-12 设计稿「二-1」）：
  * 个人资料、通知、外观、关于四块在同一页，排成两行两列，同一行一样高。内容区窄时一列 ---- */
 .page.settings-overview {
-  max-width: 1320px;
+  max-width: none;
   padding: 20px 24px 32px;
   container-type: inline-size;
 }
@@ -2220,6 +2220,59 @@ dt.settings-row-label {
     linear-gradient(110deg, #5b3fc4, #7c5cf0 55%, #a77bf2);
 }
 
+.profile-cover-wrap {
+  position: relative;
+}
+
+/* 换过的封面：自己的照片铺满（上面压一层很淡的暗色，按钮的白字看得清） */
+.profile-cover.has-photo {
+  background: linear-gradient(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2)), var(--cover-photo) center / cover no-repeat, var(--card-solid);
+}
+
+.profile-cover-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.profile-cover-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 999px;
+  background: rgb(20 16 48 / 0.42);
+  color: #fff;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.profile-cover-btn.is-icon {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.profile-cover-btn:hover:not(:disabled) {
+  background: rgb(20 16 48 / 0.6);
+}
+
+.profile-cover-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.profile-cover-error {
+  margin-top: 8px;
+}
+
 .profile-a > .profile-card.is-hero {
   align-items: flex-start;
   gap: 18px;
@@ -2232,7 +2285,8 @@ dt.settings-row-label {
 .profile-card.is-hero .avatar-pick {
   position: relative;
   border-radius: 50%;
-  box-shadow: 0 0 0 5px var(--card-solid);
+  /* 一圈浅紫的边，压在封面上也分得清（深色、浅色都一样） */
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--violet) 45%, var(--card-solid));
 }
 
 .profile-card.is-hero .avatar-pick:focus-visible {
@@ -2248,7 +2302,7 @@ dt.settings-row-label {
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 3px solid var(--card-solid);
+  border: 3px solid color-mix(in srgb, var(--violet) 45%, var(--card-solid));
   border-radius: 50%;
   background: var(--accent);
   color: #fff;
@@ -2266,26 +2320,16 @@ dt.settings-row-label {
 }
 
 .profile-card.is-hero .avatar-actions {
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 .profile-card.is-hero .avatar-actions:empty {
   display: none;
 }
 
-.profile-hero {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.profile-hero-text {
-  flex: 1;
-  min-width: 0;
-}
-
 .profile-hero-name {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
+  line-height: 1.2;
   font-size: 26px;
   font-weight: 720;
   letter-spacing: -0.01em;
@@ -2585,4 +2629,19 @@ dt.settings-row-label {
   .profile-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 个人资料放在设置页 2×2 的一格里：分组不套卡片，和别的格子一样只用细线隔开 */
+.settings-tile .profile-a .profile-panel {
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings-tile .profile-a .profile-grid,
+.settings-tile .profile-a .profile-col {
+  gap: 18px;
+}
+
+.settings-tile .profile-a > .profile-card.is-hero {
+  margin-bottom: 18px;
 }

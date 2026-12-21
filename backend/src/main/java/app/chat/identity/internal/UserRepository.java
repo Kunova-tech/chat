@@ -175,6 +175,32 @@ class UserRepository {
     }
 
     /** 公司里所有人的头像文件 key（没有头像的不算）。 */
+    /** 这家公司所有人的封面照片文件名（删公司时一起删） */
+    List<String> coverKeysOf(UUID companyId) {
+        return jdbc.sql("SELECT cover_key FROM users WHERE company_id = :company AND cover_key IS NOT NULL")
+            .param("company", companyId)
+            .query(String.class)
+            .list();
+    }
+
+    /** 某人现在的封面照片文件名，没有是 null */
+    String coverKeyOf(UUID id) {
+        return jdbc.sql("SELECT cover_key FROM users WHERE id = :id").param("id", id).query((rs, row) -> rs.getString(1)).optional().orElse(null);
+    }
+
+    /** 换封面（null 是删掉），先锁住这一行，返回原来的文件名；和 setAvatarKey 一样 */
+    String setCoverKey(UUID id, String key) {
+        var old = jdbc.sql("SELECT cover_key FROM users WHERE id = :id FOR UPDATE")
+            .param("id", id)
+            .query((rs, row) -> rs.getString(1))
+            .list();
+        jdbc.sql("UPDATE users SET cover_key = :key, updated_at = now() WHERE id = :id")
+            .param("id", id)
+            .param("key", key)
+            .update();
+        return old.isEmpty() ? null : old.getFirst();
+    }
+
     List<String> avatarKeysOf(UUID companyId) {
         return jdbc.sql("SELECT avatar_key FROM users WHERE company_id = :company AND avatar_key IS NOT NULL")
             .param("company", companyId)
@@ -316,7 +342,7 @@ class UserRepository {
     void markDeleted(UUID id, String displayName) {
         jdbc.sql("""
                 UPDATE users SET status = 'deleted', email = :email, display_name = :name, password_hash = NULL,
-                    company_role = NULL, platform_admin = false, avatar_key = NULL, department = NULL, department_id = NULL, job_title = NULL, phone = NULL,
+                    company_role = NULL, platform_admin = false, avatar_key = NULL, cover_key = NULL, department = NULL, department_id = NULL, job_title = NULL, phone = NULL,
                     updated_at = now()
                 WHERE id = :id
                 """)

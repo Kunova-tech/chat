@@ -14,6 +14,7 @@ import { DebugCallButton } from '../native/DebugCallButton'
 import { Button } from '../ui/Button'
 import { BuildingIcon, ClockIcon, PencilIcon, EyeIcon, LockIcon, MailIcon, PhoneIcon } from '../ui/icons'
 import { AvatarEditor } from './AvatarEditor'
+import { CoverEditor } from './CoverEditor'
 import { departmentLabel } from './details'
 import { PhoneSetting } from './PhoneSetting'
 import { WorkHoursSetting } from './WorkHoursSetting'
@@ -35,22 +36,24 @@ export function ProfileSettings() {
 
   return (
     <div className="settings-section profile profile-a">
-      <div className="profile-cover" aria-hidden="true" />
-      <AvatarEditor me={me} hero>
-        <div className="profile-hero">
-          <div className="profile-hero-text">
-            <h2 className="profile-hero-name name-wrap">{me.displayName}</h2>
-            <p className="profile-hero-meta">
-              {role && <span className="profile-role">{t(role)}</span>}
-              <span>{me.companyName}</span>
-              <MyStatusLabel />
-            </p>
-          </div>
+      <CoverEditor me={me} />
+      {/* 名字占满头像右边一整行，下面一行角色、公司、状态，再下面一排小按钮（同事看到的样子、删除照片） */}
+      <AvatarEditor
+        me={me}
+        hero
+        actions={
           <Button variant="quiet" size="small" onClick={() => setPreview(true)}>
             <EyeIcon width={15} height={15} />
             {t('profile.preview')}
           </Button>
-        </div>
+        }
+      >
+        <h2 className="profile-hero-name name-wrap">{me.displayName}</h2>
+        <p className="profile-hero-meta">
+          {role && <span className="profile-role">{t(role)}</span>}
+          <span>{me.companyName}</span>
+          <MyStatusLabel />
+        </p>
       </AvatarEditor>
       <PersonCard userId={me.id} open={preview} onClose={() => setPreview(false)} />
 

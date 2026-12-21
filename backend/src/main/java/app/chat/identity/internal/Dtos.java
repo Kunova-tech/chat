@@ -132,7 +132,11 @@ final class Dtos {
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
               String companyName, String role, String avatarUrl,
-              Department department, String phone, boolean mustChangePassword, boolean platformAdmin) {
+              Department department, String phone, boolean mustChangePassword, boolean platformAdmin, String coverUrl) {
+    }
+
+    /** 换了封面以后的新地址。 */
+    record Cover(String coverUrl) {
     }
 
     /** 换了头像以后的新地址。 */
