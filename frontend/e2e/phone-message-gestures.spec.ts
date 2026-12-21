@@ -48,7 +48,8 @@ test('on a phone, swiping a message right replies to it; long-press opens the em
   // 手机上回车是换行，点发送键才发
   await page.getByRole('button', { name: '发送' }).click()
   // 等它发出去（发送中的那一份会被换掉）
-  const body = page.locator('.msg:not(.is-pending):not(.msg-focus-bubble)', { hasText: text }).locator('.msg-body')
+  // 只找消息列表里的：长按时操作层里有一份气泡的拷贝，关掉以后还要一会儿才拿掉
+  const body = page.getByRole('log').locator('.msg:not(.is-pending)', { hasText: text }).locator('.msg-body')
   await expect(body).toBeVisible()
   await page.waitForTimeout(300)
 

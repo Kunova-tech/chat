@@ -129,9 +129,11 @@ const valid = (e: unknown): e is Entry =>
 
 /**
  * 页面一打开就叫（main.tsx）：读出本机存着的，查询还没有数据的先填上（照常马上去服务器拉新的），会话的消息留着等打开时用；
- * 之后查询、消息一变就存。不挡页面：读出来之前问到了服务器的，就不用存着的
+ * 之后查询、消息一变就存。不挡页面：读出来之前问到了服务器的，就不用存着的。
+ * 用存着的「我是谁」时叫 onCachedMe（main.tsx 传 api/account 的 adoptUser）：「我是谁」一分钟内不再问服务器，
+ * 没发出去的消息、草稿是在问到以后才认领、放回来的，不叫的话刷新后一分钟内它们不见、也不发
  */
-export function startLocalCache(client: QueryClient) {
+export function startLocalCache(client: QueryClient, onCachedMe?: (userId: string) => void) {
   if (started) return
   started = true
   reading = true
@@ -166,6 +168,8 @@ export function startLocalCache(client: QueryClient) {
       }
     }
     for (const q of client.getQueryCache().findAll({ queryKey: ['users', 'ids'] })) seedPeople(client, q.queryKey)
+    const shown = client.getQueryData<{ id: string } | null>(['me'])
+    if (shown?.id === who) onCachedMe?.(who)
     const byTime = entries.filter((e) => e.conversation).sort((a, b) => a.savedAt - b.savedAt)
     for (const e of byTime) {
       const id = e.key.slice('messages:'.length)
@@ -189,10 +193,15 @@ export function keepLocalCacheFor(userId: string) {
   owner = userId
 }
 
-/** 退出登录：这台设备上存的全清掉 */
+/** 退出登录、被服务器请出去：这台设备上存的全清掉 */
 export function clearLocalCache() {
   owner = null
   dropAll()
+  // 拉下来的消息也不留在内存里（没发出去的在 pending 里，由 outbox 管）。等这一轮画完再清：「我是谁」刚变成空，
+  // 聊天页还没撤下来，这时清消息会让它马上重画、读空的「我是谁」，整页报错
+  setTimeout(() => {
+    if (owner === null) useMessageStore.getState().resetMessages()
+  })
 }
 
 function dropAll() {

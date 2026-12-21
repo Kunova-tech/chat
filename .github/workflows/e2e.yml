@@ -43,10 +43,18 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
-      # 前端开发服务器由 playwright.config.ts 自己开（5173）。一次跑一个：几个一起跑时机器忙，个别测试会偶尔超时
+      # 用正式构建（和用户拿到的一样，带 service worker，断网打开的测试要它）；vite preview 把 /api 转给 8080 的后端
+      - name: Build and serve the frontend
+        working-directory: frontend
+        run: |
+          npx vite build
+          nohup npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done
+          echo "前端预览没起来"; cat "$RUNNER_TEMP/preview.log"; exit 1
+      # 一次跑一个：几个一起跑时机器忙，个别测试会偶尔超时
       - run: npx playwright test --workers=1
         working-directory: frontend
-        env: { E2E_CHANNEL: chromium }
+        env: { E2E_CHANNEL: chromium, E2E_BASE_URL: "http://localhost:4173" }
 
       - if: failure()
         run: cp "$RUNNER_TEMP/backend.log" frontend/test-results/ 2>/dev/null || true

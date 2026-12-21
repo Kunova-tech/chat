@@ -27,6 +27,19 @@ const transient = (e: unknown) =>
   !(e instanceof ApiError) || (e.status === 0 && e.code !== 'timeout') || e.status >= 500
 
 /** 当前用户。没登录时 data 是 null，不算错误；服务器出错或没回答时（再试几次还不行）是 error，页面显示「连不上服务器」 */
+/**
+ * 知道登录的是谁了（服务器回了「我是谁」、登录成功、本机缓存里存着的）：本机存的草稿、没发出去的消息、本地缓存只给存它的那个人，
+ * 是这个人的就放回来（没发的接着发），不是就丢掉。叫几次都行
+ */
+export function adoptUser(userId: string) {
+  keepTextDraftsFor(userId)
+  keepReplyDraftsFor(userId)
+  keepEditDraftsFor(userId)
+  void restoreAttachmentDrafts(userId)
+  keepOutboxFor(userId)
+  keepLocalCacheFor(userId)
+}
+
 export function useMe() {
   return useQuery({
     queryKey: meKey,
@@ -34,13 +47,7 @@ export function useMe() {
       const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ME_TIMEOUT_MS) : undefined
       try {
         const me = await api<Me>('/api/me', { signal })
-        // 本机存的草稿只给存它的那个人
-        keepTextDraftsFor(me.id)
-        keepReplyDraftsFor(me.id)
-        keepEditDraftsFor(me.id)
-        void restoreAttachmentDrafts(me.id)
-        keepOutboxFor(me.id)
-        keepLocalCacheFor(me.id)
+        adoptUser(me.id)
         return me
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
@@ -78,12 +85,7 @@ export const checkSetupLink = (token: string) => post<{ displayName: string }>('
 export function rememberSignedIn(client: QueryClient, me: Me) {
   const before = client.getQueryData<Me | null>(meKey)
   if (before?.id !== me.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
-  keepTextDraftsFor(me.id)
-  keepReplyDraftsFor(me.id)
-  keepEditDraftsFor(me.id)
-  void restoreAttachmentDrafts(me.id)
-  keepOutboxFor(me.id)
-  keepLocalCacheFor(me.id)
+  adoptUser(me.id)
   client.setQueryData(meKey, me)
   void client.invalidateQueries({ queryKey: ['teams'] })
 }

@@ -70,7 +70,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
 
 ```powershell
 cd frontend; npx tsc -b --noEmit; npx oxlint src e2e; npx vitest run
-cd frontend; npx tsc -p tsconfig.e2e.json --noEmit; npm run e2e   # 需要 Docker 服务和后端在跑；GitHub 上每天半夜由 .github/workflows/e2e.yml 跑一次全部（Actions 页「E2E」也能手动跑）
+cd frontend; npx tsc -p tsconfig.e2e.json --noEmit; npm run e2e   # 需要 Docker 服务和后端在跑；GitHub 上每天半夜由 .github/workflows/e2e.yml 用正式构建跑一次全部（Actions 页「E2E」也能手动跑）。`local-cache` 的断网打开只在正式构建上跑（`npx vite build` 后 `vite preview`，设 `E2E_BASE_URL`），开发服务器上会跳过
 cd backend; ./gradlew test                                       # 约 1 分钟
 cd mobile; npm run android:test                                  # 安卓外壳的单元测试
 ```
