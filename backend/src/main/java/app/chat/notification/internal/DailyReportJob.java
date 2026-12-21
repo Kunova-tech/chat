@@ -20,16 +20,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 日报提醒（V70）：开了日报的部门，部门里的人每个工作日（周一到周五）17:30 收到「该写日报了」，点开是部门频道。
- * 时间按每个人自己的时区（通知设置里的，没存过的用默认时区）。每分钟看一次，17:30 到 18:30 之间还没提醒过的发一次
- * （服务器 17:30 正好在重启也不会漏；过了 18:30 就不补了）。一天只发一次，记在 daily_report_sent。
+ * 日报提醒（V70）：开了日报的部门，部门里的人每个工作日（周一到周五）到点收到「该写日报了」，点开是部门频道。
+ * 几点由部门定（V71，默认 17:30），按每个人自己的时区（通知设置里的，没存过的用默认时区）。每分钟看一次，到点后一小时内
+ * 还没提醒过的发一次（服务器到点时正好在重启也不会漏；过了一小时就不补了，跨不过半夜）。一天只发一次，记在 daily_report_sent。
  * 遵守免打扰：那会儿在免打扰的人今天就不提醒了。
  */
 @Component
 class DailyReportJob {
-
-    static final LocalTime AT = LocalTime.of(17, 30);
-    static final LocalTime UNTIL = LocalTime.of(18, 30);
 
     private static final Logger log = LoggerFactory.getLogger(DailyReportJob.class);
 
@@ -80,7 +77,7 @@ class DailyReportJob {
                 continue;
             }
             var settings = quiet.getOrDefault(r.userId(), QuietHours.DEFAULT);
-            var today = dueOn(now, zone(settings.timeZone()));
+            var today = dueOn(now, zone(settings.timeZone()), r.at());
             if (today == null || !claim(r.userId(), today) || settings.quietAt(now)) {
                 continue;
             }
@@ -94,14 +91,16 @@ class DailyReportJob {
         return payloads.size();
     }
 
-    /** 这个时区现在是不是工作日的 17:30–18:30：是就返回当地的日期，不是返回 null。 */
-    static LocalDate dueOn(Instant now, ZoneId zone) {
+    /** 这个时区现在是不是工作日的 at 到 at 后一小时（到半夜为止）：是就返回当地的日期，不是返回 null。 */
+    static LocalDate dueOn(Instant now, ZoneId zone, LocalTime at) {
         var local = now.atZone(zone);
         if (local.getDayOfWeek() == DayOfWeek.SATURDAY || local.getDayOfWeek() == DayOfWeek.SUNDAY) {
             return null;
         }
         var time = local.toLocalTime();
-        return !time.isBefore(AT) && time.isBefore(UNTIL) ? local.toLocalDate() : null;
+        var until = at.plusHours(1);
+        var inWindow = !time.isBefore(at) && (until.isBefore(at) || time.isBefore(until));
+        return inWindow ? local.toLocalDate() : null;
     }
 
     /** 记下今天提醒过了；已经记过（别的实例或上一分钟发过）返回 false。 */

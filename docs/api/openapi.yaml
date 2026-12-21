@@ -524,6 +524,11 @@ paths:
       responses:
         "204": { description: 已删除 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "400":
+          description: invalid_time：时间不是 HH:mm
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: department_not_found；不是公司管理员是 not_found
           content:
@@ -539,9 +544,9 @@ paths:
   /api/admin/department-channels:
     get:
       tags: [admin]
-      summary: 部门频道一览：哪个部门连着哪个频道，和能连的频道
+      summary: 部门频道一览：哪个部门用哪个频道写日报，和能选的频道
       description: >-
-        能连的频道是本公司每个团队的默认频道和选人的频道（私密频道），默认频道在前、再按名字；标准频道、话题、工作组不在里面。
+        能选的频道是本公司每个团队的频道本身（默认频道在前、再按名字），话题、工作组不在里面。
         不是公司管理员是 not_found（管理接口一律这样）。
       responses:
         "200":
@@ -569,11 +574,10 @@ paths:
         schema: { type: string, format: uuid }
     put:
       tags: [admin]
-      summary: 给部门连频道（channelId 为 null 是取消连接）
+      summary: 给部门选频道（channelId 为 null 是取消）
       description: >-
-        连上时部门里现在在职的人都加进这个频道和它的话题（不在频道所在团队里的先当普通成员加进团队，和管理员加成员一样记操作、发事件）。
-        之后有人进了这个部门（部门页加人、移到，员工资料改部门，添加员工时填了部门）就自动加入；离开部门就退出这个频道（团队不动，
-        频道主和默认频道里的团队负责人不退）。换频道、取消连接时已经在旧频道里的人不动。
+        只记下这个部门的日报写在哪个频道，不把任何人加进频道或团队，也不把人移出去；谁在频道里由频道自己管。
+        日报提醒只发给部门里、并且在这个频道里的人（DepartmentChannelLink.notInChannel 是收不到的人数）。
       requestBody:
         required: true
         content:
@@ -584,26 +588,20 @@ paths:
                 channelId: { type: [string, "null"], format: uuid }
       responses:
         "200":
-          description: 现在连着的频道（取消是 null）和这次加进频道的人数
+          description: 现在连着的频道（取消是 null）
           content:
             application/json:
               schema:
                 type: object
-                required: [link, added]
+                required: [link]
                 properties:
                   link:
                     oneOf:
                       - $ref: "#/components/schemas/DepartmentChannelLink"
                       - type: "null"
-                  added: { type: integer }
-        "400":
-          description: channel_not_linkable：标准频道、话题、工作组不能连
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
-          description: department_not_found / channel_not_found（不是本公司的）；不是公司管理员是 not_found
+          description: department_not_found / channel_not_found（不是本公司的，或者是话题、工作组）；不是公司管理员是 not_found
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -616,9 +614,10 @@ paths:
         schema: { type: string, format: uuid }
     put:
       tags: [admin]
-      summary: 开关部门的日报
+      summary: 开关部门的日报、改提醒时间
       description: >-
-        开了以后，部门里（还在部门频道里）的人每个工作日 17:30（按各人时区）收到一次「该写日报了」，点开是部门频道（见 events.md「日报提醒」）。
+        开了以后，部门里（还在部门频道里）的人每个工作日到点（at，按各人时区，默认 17:30）收到一次「该写日报了」，点开是部门频道（见 events.md「日报提醒」）。
+        不带 at 是只开关、时间不变。
         换频道时开关不变；取消连接后开关跟着没了。
       requestBody:
         required: true
@@ -629,6 +628,7 @@ paths:
               required: [on]
               properties:
                 on: { type: boolean }
+                at: { type: string, example: "09:00", description: 提醒时间 HH:mm；不传是不改 }
       responses:
         "200":
           description: 现在的连接
@@ -4891,8 +4891,8 @@ components:
             icon: { type: [string, "null"], description: 部门图标，一个表情；没有是 null }
     DepartmentChannelLink:
       type: object
-      description: 部门连着的频道（部门频道）
-      required: [departmentId, channelId, channelName, teamId, teamName, isDefault, isPrivate, dailyReport]
+      description: 部门用来写日报的频道（部门频道）
+      required: [departmentId, channelId, channelName, teamId, teamName, isDefault, isPrivate, dailyReport, dailyReportAt, notInChannel]
       properties:
         departmentId: { type: string, format: uuid }
         channelId: { type: string, format: uuid }
@@ -4901,10 +4901,12 @@ components:
         teamName: { type: string }
         isDefault: { type: boolean }
         isPrivate: { type: boolean }
-        dailyReport: { type: boolean, description: 日报：工作日 17:30 提醒部门里的人在这个频道写日报 }
+        dailyReport: { type: boolean, description: 日报：工作日到点提醒部门里的人在这个频道写日报 }
+        dailyReportAt: { type: string, example: "17:30", description: 几点提醒（HH:mm，按收提醒的人自己的时区），默认 17:30 }
+        notInChannel: { type: integer, description: 部门里（在职的）不在这个频道里的人数，他们收不到日报提醒（不会被自动加进去） }
     DepartmentChannelOption:
       type: object
-      description: 能连的频道：团队的默认频道或选人的频道
+      description: 能选的频道：团队的频道本身（不含话题、工作组）
       required: [channelId, name, teamId, teamName, isDefault, isPrivate]
       properties:
         channelId: { type: string, format: uuid }

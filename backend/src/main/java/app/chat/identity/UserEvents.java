@@ -18,13 +18,6 @@ public final class UserEvents {
                                  String avatarUrl, boolean avatarChanged, boolean detailsChanged) {
     }
 
-    /**
-     * 管理员改了这个人的部门（「部门」页的加人、移到，员工详情改部门，添加员工时填了部门）。
-     * 在改部门的事务里同步发出：会话模块按部门频道把他加进新部门的频道（和它的团队）、移出旧部门的频道。
-     * fromDepartmentId / toDepartmentId 为 null 是没有部门；actorId 是管理员。
-     */
-    public record DepartmentChanged(UUID userId, UUID fromDepartmentId, UUID toDepartmentId, UUID actorId) {
-    }
 
     /**
      * 这个人的访问被收回了：账号停用、公司停用。
