@@ -43,6 +43,23 @@ public class UrlPolicyTest {
     }
 
     @Test
+    public void startUrlJoinsSiteAndPath() {
+        assertEquals("https://chat.kunzzgroup.com/chat/c/1", UrlPolicy.startUrl(SITE, "/chat/c/1"));
+        assertEquals("https://chat.kunzzgroup.com/t/t1/c/c1?m=9", UrlPolicy.startUrl(SITE + "/", "/t/t1/c/c1?m=9"));
+        assertEquals("http://10.0.2.2:5173/chat/c/1", UrlPolicy.startUrl("http://10.0.2.2:5173", "/chat/c/1"));
+    }
+
+    @Test
+    public void startUrlOnlyTakesSitePaths() {
+        assertNull(UrlPolicy.startUrl(SITE, "//evil.example/x"));
+        assertNull(UrlPolicy.startUrl(SITE, "https://evil.example/x"));
+        assertNull(UrlPolicy.startUrl(SITE, "/a\\b"));
+        assertNull(UrlPolicy.startUrl(SITE, null));
+        assertNull(UrlPolicy.startUrl(null, "/chat"));
+        assertNull(UrlPolicy.startUrl("not a url", "/chat"));
+    }
+
+    @Test
     public void devSiteOnLanWorksToo() {
         assertEquals("/chat/c/1", UrlPolicy.pathForAppLink("http://10.0.2.2:5173/chat/c/1", "http://10.0.2.2:5173"));
     }
