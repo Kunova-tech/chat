@@ -26,6 +26,12 @@ afterEach(async () => {
   resetRailForTests()
 })
 
+// 拉下来的消息是整个模块共用的：每个测试后清掉（页面里只有退出登录、换人才清，卸载组件不清，见 chat/useRealtime.ts）
+afterEach(async () => {
+  const { useMessageStore } = await import('../chat/messageStore')
+  useMessageStore.getState().resetMessages()
+})
+
 // 问「你是谁」连不上时会隔几秒再试几次（上线时后端重启那几秒）：测试里不等，马上再试
 beforeAll(async () => {
   const { meRetry } = await import('../api/account')
