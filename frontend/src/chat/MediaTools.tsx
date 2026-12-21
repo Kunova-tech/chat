@@ -14,6 +14,7 @@ import {
   PlayIcon, PlusIcon, ReplyIcon, SendIcon, SmileIcon, SpeakerIcon, TrashIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
+import { ConvoMenu } from './ConvoMenu'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -567,7 +568,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
     return () => document.removeEventListener('pointerdown', away)
   }, [reacting])
 
-  // 复制图片：顶栏的按钮和 Ctrl+C（桌面版右键菜单里也有，在外壳里）。剪贴板只认 PNG，下载原图转好再放进去
+  // 复制图片：顶栏的按钮、Ctrl+C、右键图片的菜单。剪贴板只认 PNG，下载原图转好再放进去
   const copyable = !video && a.image
   const copy = () => {
     if (!canCopyImage()) return setNote(t('chat.copyImageInsecure'))
@@ -577,6 +578,20 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
   useEffect(() => {
     copyRef.current = copy
   })
+  // 右键菜单（自己画，桌面版的外壳旧版本右键图片什么都不出）：挂在看图的弹窗里
+  const [imageMenu, setImageMenu] = useState<{ x: number; y: number; host: Element } | null>(null)
+  useEffect(() => {
+    if (!copyable) return
+    const onMenu = (e: MouseEvent) => {
+      const img = (e.target as Element).closest?.('.viewer-slide.is-current img')
+      const host = img?.closest('dialog.viewer')
+      if (!img || !host) return
+      e.preventDefault()
+      setImageMenu({ x: e.clientX, y: e.clientY, host })
+    }
+    document.addEventListener('contextmenu', onMenu)
+    return () => document.removeEventListener('contextmenu', onMenu)
+  }, [copyable])
   useEffect(() => {
     if (!copyable) return
     const onKey = (e: KeyboardEvent) => {
@@ -685,6 +700,19 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
         </button>
       </span>
       {note && <span className="viewer-note" role="status">{note}</span>}
+      {imageMenu && copyable && (
+        <ConvoMenu x={imageMenu.x} y={imageMenu.y} container={imageMenu.host} label={t('chat.viewerTools')}
+          onClose={() => setImageMenu(null)}
+          items={[
+            { key: 'copy', label: t('chat.copyImage'), icon: <CopyIcon />, onSelect: copy },
+            { key: 'download', label, icon: <DownloadIcon />, onSelect: () => {
+              const link = document.createElement('a')
+              link.href = fileUrl(a.id, true)
+              link.download = a.fileName
+              link.click()
+            } },
+          ]} />
+      )}
       {edit.editor}
       <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={forwarding} deleting={deleting}
         onForwarded={(count) => setNote(t('chat.forwarded', { count }))}
