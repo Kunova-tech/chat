@@ -1886,6 +1886,8 @@ export const zh = {
       channelAdded_other: '加进了 {{count}} 人',
       channelDefault: '默认频道',
       channelPrivate: '选人的频道',
+      dailyReport: '日报提醒',
+      dailyReportHint: '工作日 17:30 提醒部门里的人在 #{{channel}} 写今天做了什么',
       moveToLabel: '把 {{name}} 移到别的部门',
       icon: '图标',
       iconPick: '选图标',

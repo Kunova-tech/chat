@@ -608,6 +608,45 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/admin/departments/{departmentId}/daily-report:
+    parameters:
+      - name: departmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [admin]
+      summary: 开关部门的日报
+      description: >-
+        开了以后，部门里（还在部门频道里）的人每个工作日 17:30（按各人时区）收到一次「该写日报了」，点开是部门频道（见 events.md「日报提醒」）。
+        换频道时开关不变；取消连接后开关跟着没了。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on: { type: boolean }
+      responses:
+        "200":
+          description: 现在的连接
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepartmentChannelLink" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found；不是公司管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: no_department_channel：部门还没连频道
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/admin/departments/{departmentId}/members:
     parameters:
       - name: departmentId
@@ -4853,7 +4892,7 @@ components:
     DepartmentChannelLink:
       type: object
       description: 部门连着的频道（部门频道）
-      required: [departmentId, channelId, channelName, teamId, teamName, isDefault, isPrivate]
+      required: [departmentId, channelId, channelName, teamId, teamName, isDefault, isPrivate, dailyReport]
       properties:
         departmentId: { type: string, format: uuid }
         channelId: { type: string, format: uuid }
@@ -4862,6 +4901,7 @@ components:
         teamName: { type: string }
         isDefault: { type: boolean }
         isPrivate: { type: boolean }
+        dailyReport: { type: boolean, description: 日报：工作日 17:30 提醒部门里的人在这个频道写日报 }
     DepartmentChannelOption:
       type: object
       description: 能连的频道：团队的默认频道或选人的频道

@@ -18,6 +18,10 @@ class DepartmentChannelController {
     record LinkRequest(UUID channelId) {
     }
 
+    /** 日报开还是关。 */
+    record DailyReportRequest(boolean on) {
+    }
+
     private final DepartmentChannels channels;
 
     DepartmentChannelController(DepartmentChannels channels) {
@@ -33,5 +37,11 @@ class DepartmentChannelController {
     ResponseEntity<DepartmentChannels.Linked> link(@AuthenticationPrincipal CurrentUser user,
                                                    @PathVariable UUID departmentId, @RequestBody LinkRequest body) {
         return ResponseEntity.ok(channels.link(user.id(), departmentId, body.channelId()));
+    }
+
+    @PutMapping("/api/admin/departments/{departmentId}/daily-report")
+    DepartmentChannels.Link dailyReport(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID departmentId,
+                                        @RequestBody DailyReportRequest body) {
+        return channels.dailyReport(user.id(), departmentId, body.on());
     }
 }

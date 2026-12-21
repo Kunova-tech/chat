@@ -1891,6 +1891,8 @@ export const en: Messages = {
       channelAdded_other: 'Added {{count}} people',
       channelDefault: 'Default channel',
       channelPrivate: 'Picked members',
+      dailyReport: 'Daily report reminder',
+      dailyReportHint: 'On weekdays at 17:30, remind the department to post what they did today in #{{channel}}',
       moveToLabel: 'Move {{name}} to another department',
       icon: 'Icon',
       iconPick: 'Choose icon',

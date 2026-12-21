@@ -25,6 +25,11 @@ public class MutableClock extends Clock {
         return Instant.now().truncatedTo(ChronoUnit.SECONDS);
     }
 
+    /** 拨到某个时刻（日报提醒要在工作日 17:30 测）。 */
+    public void set(Instant instant) {
+        now = instant;
+    }
+
     public void advance(Duration duration) {
         now = now.plus(duration);
     }

@@ -646,6 +646,30 @@ describe('admin console', () => {
       expect(await within(detail).findByText('加进了 2 人')).toBeInTheDocument()
     })
 
+    it('turns the daily report on for a linked channel', async () => {
+      const finance = dept('财务部', 'Finance', 2)
+      const linked = { departmentId: finance.id, channelId: 'c1', channelName: '财务群', teamId: 't1', teamName: '总部', isDefault: false, isPrivate: true, dailyReport: false }
+      const option = { channelId: 'c1', name: '财务群', teamId: 't1', teamName: '总部', isDefault: false, isPrivate: true }
+      let link = linked
+      const base = backend({ departments: [finance] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url === '/api/admin/department-channels') return { status: 200, body: { links: [link], options: [option] } }
+        if (url === `/api/admin/departments/${finance.id}/daily-report`) {
+          link = { ...linked, dailyReport: true }
+          return { status: 200, body: link }
+        }
+        return base(url, init)
+      })
+      const detail = await screen.findByRole('region', { name: '财务部' })
+      const toggle = await within(detail).findByRole('switch', { name: /日报提醒/ })
+      expect(toggle).not.toBeChecked()
+      expect(within(detail).getByText('工作日 17:30 提醒部门里的人在 #财务群 写今天做了什么')).toBeInTheDocument()
+      fireEvent.click(toggle)
+      await waitFor(() => expect(callsTo(fetchMock, '/daily-report')).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, '/daily-report')[0])).toEqual({ on: true })
+      await waitFor(() => expect(within(detail).getByRole('switch', { name: /日报提醒/ })).toBeChecked())
+    })
+
     it('a person link opens the employees tab with them picked', async () => {
       renderAt('/admin?person=u3', backend({ employees: [employee(), employee({ id: 'u3', displayName: 'Picked' })] }))
       await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Picked'))
