@@ -32,7 +32,7 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   await pickDepartment(edit, '财务部')
   await expect(edit.getByLabel('职位')).toHaveCount(0)
   await shot(admin.page, 'profile-admin-edit')
-  await edit.getByRole('button', { name: '保存' }).click()
+  await edit.getByRole('button', { name: '保存', exact: true }).click()
   await expect(edit.getByText('已保存')).toBeVisible()
   await expect(item).toContainText('财务部')
 
