@@ -43,8 +43,8 @@ test('profile card: admin sets the department, employee sets phone, colleague se
   await b.page.goto('/profile')
   await expect(b.page.locator('#main').getByText('财务部')).toBeVisible()
   // 电话那一行本身就是输入框；没有保存按钮：按回车（或离开输入框）自动保存
-  await b.page.getByLabel('电话').fill('+60 12-345 6789')
-  await b.page.getByLabel('电话').press('Enter')
+  await b.page.getByRole('textbox', { name: '电话' }).fill('+60 12-345 6789')
+  await b.page.getByRole('textbox', { name: '电话' }).press('Enter')
   await expect(b.page.getByRole('status').filter({ hasText: '已保存' })).toBeVisible()
   await shot(b.page, 'profile-page-phone')
 

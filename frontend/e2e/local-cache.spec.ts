@@ -20,6 +20,9 @@ test('after seeing a chat, a reload without network still shows it; what came me
   const userB = await newEmployee(request, nameB)
 
   const a = await newDevice(browser)
+  // 断网打开页面要正式构建的 service worker：开发服务器的页面（一个个模块现编）断网打不开。GitHub 上每天跑的 e2e 用正式构建
+  await a.page.goto('/')
+  test.skip(await a.page.evaluate(() => !!document.querySelector('script[src="/@vite/client"]')), '要用正式构建跑（npm run build 后 vite preview，设 E2E_BASE_URL）')
   const b = (await newDevice(browser)).page
   await signInThroughUi(a.page, userA.email, userA.password)
   await signInThroughUi(b, userB.email, userB.password)

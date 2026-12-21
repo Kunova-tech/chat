@@ -231,6 +231,8 @@ describe('local cache', () => {
     const first = await firstVisit(3)
     first.clearLocalCache()
     await new Promise((r) => setTimeout(r, 50))
+    // 内存里拉下来的也清掉（等页面撤下来以后）；没发出去的（pending）留给 outbox 管
+    expect(first.store().byConversation.c1).toBeUndefined()
     const after = await reload()
     after.startLocalCache(after.client)
     await after.loadLatest('c1')

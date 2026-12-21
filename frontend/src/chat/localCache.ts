@@ -189,10 +189,15 @@ export function keepLocalCacheFor(userId: string) {
   owner = userId
 }
 
-/** 退出登录：这台设备上存的全清掉 */
+/** 退出登录、被服务器请出去：这台设备上存的全清掉 */
 export function clearLocalCache() {
   owner = null
   dropAll()
+  // 拉下来的消息也不留在内存里（没发出去的在 pending 里，由 outbox 管）。等这一轮画完再清：「我是谁」刚变成空，
+  // 聊天页还没撤下来，这时清消息会让它马上重画、读空的「我是谁」，整页报错
+  setTimeout(() => {
+    if (owner === null) useMessageStore.getState().resetMessages()
+  })
 }
 
 function dropAll() {
