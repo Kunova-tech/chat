@@ -631,9 +631,6 @@ export const zh = {
     jumpTo: '跳到 {{name}} 发的那条消息',
   },
   membersColumn: {
-    title: '成员',
-    toggle: '成员栏',
-    close: '收起成员栏',
     leads: '负责人',
     owner: '群主',
     admins: '管理员',
