@@ -152,9 +152,13 @@ export interface DepartmentChannelLink {
   isPrivate: boolean
   /** 日报：工作日 17:30 提醒部门里的人在这个频道写日报 */
   dailyReport: boolean
+  /** 几点提醒，"HH:mm"，按收提醒的人自己的时区 */
+  dailyReportAt: string
+  /** 部门里不在这个频道里的人数：他们收不到日报提醒（不会自动加进去） */
+  notInChannel: number
 }
 
-/** 能连的频道：每个团队的默认频道和选人的频道 */
+/** 能选的频道：每个团队的频道（不含话题、工作组） */
 export interface DepartmentChannelOption {
   channelId: string
   name: string
@@ -172,15 +176,15 @@ export const useDepartmentChannels = (enabled = true) =>
     enabled,
   })
 
-/** 给部门连频道（null 是取消）：部门里现在的人加进去，返回加进去几个人 */
+/** 给部门选频道（null 是取消）：只记下用哪个频道，不加人 */
 export const linkDepartmentChannel = (id: string, channelId: string | null) =>
-  put<{ link: DepartmentChannelLink | null; added: number }>(`/api/admin/departments/${encodeURIComponent(id)}/channel`, {
+  put<{ link: DepartmentChannelLink | null }>(`/api/admin/departments/${encodeURIComponent(id)}/channel`, {
     channelId,
   })
 
 /** 开关部门的日报（要先连部门频道） */
-export const setDailyReport = (id: string, on: boolean) =>
-  put<DepartmentChannelLink>(`/api/admin/departments/${encodeURIComponent(id)}/daily-report`, { on })
+export const setDailyReport = (id: string, on: boolean, at?: string) =>
+  put<DepartmentChannelLink>(`/api/admin/departments/${encodeURIComponent(id)}/daily-report`, at ? { on, at } : { on })
 
 /** 把这些员工放进这个部门：加人、从别的部门移过来都用它 */
 export const moveToDepartment = (id: string, userIds: string[]) =>

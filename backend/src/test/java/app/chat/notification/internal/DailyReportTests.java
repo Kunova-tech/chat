@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 日报（V70）：部门频道上开了日报，部门里的人工作日 17:30（自己的时区）收到一次「该写日报了」，点开是部门频道；
+ * 日报（V70、V71）：部门频道上开了日报，部门里的人工作日到点（部门定，默认 17:30，按自己的时区）收到一次「该写日报了」，点开是部门频道；
  * 周末不提醒，一天只一次，关了就不提醒。没连频道开不了日报。
  */
 class DailyReportTests extends IntegrationTest {
@@ -33,8 +33,11 @@ class DailyReportTests extends IntegrationTest {
     @Test
     void departmentPeopleAreRemindedOnWeekdaysAtHalfPastFive() throws Exception {
         var leader = employee("Leader");
-        var teamId = createTeam("Daily", leader);
-        var channel = channel(leader, teamId, "日报");
+        var worker = employee("Worker");
+        var bystander = employee("Bystander");
+        var teamId = createTeam("Daily", leader, worker);
+        // 只提醒部门里、并且在频道里的人：Worker 在频道里；Bystander 在部门里但不在频道里（不会被加进去，也不提醒）
+        var channel = channel(leader, teamId, "日报", List.of(idOf(worker)));
         var admin = companyAdmin();
         var department = department(admin, "Daily " + UUID.randomUUID().toString().substring(0, 8));
 
@@ -47,12 +50,13 @@ class DailyReportTests extends IntegrationTest {
         assertThat(on.status()).as(on.body()).isEqualTo(200);
         assertThat(on.json().path("dailyReport").asBoolean()).isTrue();
 
-        var worker = employee("Worker");
         var res = admin.post("/api/admin/departments/" + department + "/members",
-            Map.of("userIds", List.of(idOf(worker))));
+            Map.of("userIds", List.of(idOf(worker), idOf(bystander))));
         assertThat(res.status()).isEqualTo(200);
         var device = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
         subscribeAt(worker, device);
+        var bystanderDevice = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
+        subscribeAt(bystander, bystanderDevice);
 
         // 周一 17:00 还没到
         clock.set(LocalDateTime.of(2027, 1, 4, 17, 0).atZone(ZONE).toInstant());
@@ -66,6 +70,8 @@ class DailyReportTests extends IntegrationTest {
         assertThat(pushed.path("title").asString()).isEqualTo("该写日报了");
         assertThat(pushed.path("body").asString()).contains("#日报");
         assertThat(pushed.path("url").asString()).isEqualTo("/t/" + teamId + "/c/" + channel);
+        assertThat(pushes.to(bystanderDevice)).isEmpty();
+        assertThat(bystander.get("/api/conversations/" + channel).status()).isEqualTo(404);
 
         // 同一天不再发
         clock.advance(Duration.ofMinutes(5));
@@ -83,13 +89,28 @@ class DailyReportTests extends IntegrationTest {
         clock.set(LocalDateTime.of(2027, 1, 11, 17, 31).atZone(ZONE).toInstant());
         job.remind();
         assertThat(pushes.to(device)).hasSize(1);
+
+        // 部门自己定时间：改成 9 点，17:31 不提醒，9:01 提醒
+        assertThat(admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "9点"))
+            .code()).isEqualTo("invalid_time");
+        var nine = admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "09:00"));
+        assertThat(nine.json().path("dailyReportAt").asString()).isEqualTo("09:00");
+        clock.set(LocalDateTime.of(2027, 1, 12, 17, 31).atZone(ZONE).toInstant());
+        job.remind();
+        assertThat(pushes.to(device)).hasSize(1);
+        clock.set(LocalDateTime.of(2027, 1, 13, 9, 1).atZone(ZONE).toInstant());
+        job.remind();
+        assertThat(pushes.await(device, 2)).hasSize(2);
+        // 只开关、不带时间：时间不变
+        var off = admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", false));
+        assertThat(off.json().path("dailyReportAt").asString()).isEqualTo("09:00");
     }
 
-    private static String channel(ApiClient leader, String teamId, String name) {
+    private static String channel(ApiClient leader, String teamId, String name, List<String> memberIds) {
         var body = new HashMap<String, Object>();
         body.put("name", name);
         body.put("isPrivate", true);
-        body.put("memberIds", List.of());
+        body.put("memberIds", memberIds);
         var res = leader.post("/api/teams/" + teamId + "/channels", body);
         assertThat(res.status()).as(res.body()).isEqualTo(201);
         return res.json().path("id").asString();

@@ -2065,12 +2065,60 @@
   color: var(--mist);
 }
 
-/* 日报开关：连了频道才有，占部门频道卡片的最后一整行 */
+/* 日报提醒：连了频道才有，占部门频道卡片的最后一整行；图标、说明和上面「部门频道」对齐，右边是时间和开关 */
 .dept-daily {
+  display: flex;
   flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
   margin-top: 6px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+
+.dept-channel-icon.is-quiet {
+  background: var(--card-solid);
+  color: var(--slate);
+}
+
+.dept-daily-label {
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.dept-daily-time {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card-solid);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
+[data-theme='light'] .dept-daily-time {
+  color-scheme: light;
+}
+
+.dept-daily-time:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 部门里有人不在频道里：收不到提醒，单起一行提醒管理员（不会自动加人） */
+.dept-daily-missing {
+  display: block;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.dept-daily > .notice {
+  flex-basis: 100%;
 }
 
 .dept-channel > .notice {

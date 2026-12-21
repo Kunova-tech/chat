@@ -8,7 +8,6 @@ import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
-import app.chat.team.TeamJoining;
 import app.chat.team.TeamEvents.MemberJoined;
 import app.chat.team.TeamEvents.MemberRemoved;
 import app.chat.team.TeamEvents.TeamChanged;
@@ -41,7 +40,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 成员也只能是同公司的在职账号，团队名只在公司里不能重名。
  */
 @Service
-class TeamService implements TeamJoining {
+class TeamService {
 
     private final TeamRepository teams;
     private final UserDirectory users;
@@ -231,16 +230,6 @@ class TeamService implements TeamJoining {
         teams.removeMember(teamId, userId);
         audit.recordTeamAction(actorId, teamId, userId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, userId));
-    }
-
-    @Override
-    public boolean joinAsMember(UUID teamId, UUID userId, UUID actorId) {
-        teams.lock(teamId);
-        if (teams.roleOf(teamId, userId).isPresent()) {
-            return false;
-        }
-        join(teamId, actorId, List.of(userId), Role.MEMBER, false);
-        return true;
     }
 
     /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */
