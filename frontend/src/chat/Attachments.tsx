@@ -1,16 +1,17 @@
-import { Fragment, useContext, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useContext, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
 import { DownloadIcon, FileIcon } from '../ui/icons'
 import { startAttachmentDrag } from './dragAttachment'
-import { ImageGallery, isMediaAttachment } from './imageGallery'
+import { ImageGallery, isAudioFile, isMediaAttachment } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { IMAGE_MARK } from './inlineImages'
 import { localPreview } from './localPreviews'
 import { messageWithAttachment, sourceOfMessage, type MediaSource } from './mediaSource'
 import { VideoPlayer } from './VideoPlayer'
 import { VoicePlayer } from './VoicePlayer'
+import { AudioFile } from './AudioFile'
 import { RoundVideo } from './RoundVideo'
 
 /** 文件类型的简短标记，显示在文件图标上：PDF、ZIP、DOCX… */
@@ -36,7 +37,7 @@ const sourceOf = (a: Attachment): MediaSource | undefined => {
 const keyOf = (a: Attachment) => localPreview(a.id)?.key ?? a.id
 
 /**
- * 消息里的附件：图片和视频按发的顺序排成一个相册（最多露 4 格，点开看大图、能翻到全部），其他文件是一张张能下载的卡片。
+ * 消息里的附件：图片和视频按发的顺序排成一个相册（最多露 4 格，点开看大图、能翻到全部），其他文件是一张张能下载的卡片（音频文件的卡片能直接放，见 AudioFile）。
  * 正文里记了图片位置（图文穿插，见 inlineImages.ts）时，传 body 和 renderText：字和前几张图按顺序排，剩下的附件照旧排在下面。
  * uploads：还在上传的那条消息（附件的 id 是草稿的 key），图片、视频用本机预览，上面画进度，文件卡片写百分比，点不开
  */
@@ -140,6 +141,10 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
   uploads?: Map<string, UploadState>
 }) {
   const { t } = useTranslation()
+  // 一条消息里发了几首歌：一首放完接着放下一首（记着该谁放）
+  const [autoPlay, setAutoPlay] = useState<string | null>(null)
+  const autoPlayed = useCallback(() => setAutoPlay(null), [])
+  const playable = files.filter((a) => isAudioFile(a) && !uploads?.has(a.id))
   const video = (a: Attachment, tile: boolean) => {
     const upload = uploads?.get(a.id)
     // 自己刚发的视频用本机的文件画第一帧（不用再从服务器拿，也不会先黑一下、再变高）
@@ -184,6 +189,13 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
       )}
       {files.map((a) => {
         const upload = uploads?.get(a.id)
+        const track = playable.indexOf(a)
+        if (track >= 0) {
+          return (
+            <AudioFile key={keyOf(a)} attachment={a} lang={lang} autoPlay={autoPlay === a.id} onAutoPlayed={autoPlayed}
+              onEnded={() => setAutoPlay(playable[track + 1]?.id ?? null)} />
+          )
+        }
         return (
           <a key={keyOf(a)} className={`attachment-file${upload ? ' is-uploading' : ''}`} href={upload ? undefined : fileUrl(a.id, true)}
             download={upload ? undefined : a.fileName} title={upload ? undefined : t('chat.download')}>
