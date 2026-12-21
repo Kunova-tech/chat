@@ -852,6 +852,40 @@ class ConversationService implements ChannelPosting {
         }
     }
 
+    /**
+     * 部门频道（V69）：替管理员把这些人加进频道和它的话题（工作组不自动进），已经在里面的不动。
+     * 频道所在的团队由调用方先加好。返回真的加进去的人。
+     */
+    List<UUID> departmentJoined(UUID channelId, UUID teamId, Collection<UUID> userIds) {
+        var added = userIds.stream().filter(user -> conversations.addMember(channelId, teamId, user)).toList();
+        if (!added.isEmpty()) {
+            announceAdded(channelId, added);
+            announceMembers(channelId, added);
+            topicsJoined(channelId, teamId, added);
+            managersJoinWorkgroups(channelId);
+        }
+        return added;
+    }
+
+    /**
+     * 部门频道：离开部门就退出这个频道（和它的话题、工作组），人还在团队里。
+     * 频道主、默认频道里的团队负责人不动（他们本来就该在里面）。本来就不在里面的什么都不做。
+     */
+    void departmentLeft(UUID channelId, UUID userId) {
+        var row = conversations.find(channelId, userId).orElse(null);
+        if (row == null || !row.member() || userId.equals(row.ownerId())) {
+            return;
+        }
+        if (row.isDefault() && teams.roleOf(row.teamId(), userId).filter(role -> role == Role.ADMIN).isPresent()) {
+            return;
+        }
+        if (conversations.removeMember(channelId, userId)) {
+            announceRemoved(channelId, userId);
+            topicsLeft(channelId, userId);
+            managersJoinWorkgroups(channelId);
+        }
+    }
+
     /** 团队信息变了（加入、改名、角色变）：这些人的页面重新问一次团队列表。 */
     void teamChanged(UUID teamId, Collection<UUID> userIds) {
         if (!userIds.isEmpty()) {
