@@ -58,6 +58,12 @@ interface Props {
   conversationType: ConversationType
   /** 「已读 n/m」点开的名单要名字和头像 */
   members: MemberMap
+  /**
+   * 电脑上的悬停工具栏挂不挂上。消息列表里只给鼠标在上面、键盘聚焦到、点过的那一条（MessageItem 管），
+   * 不然几千条消息每条都带一整套按钮，页面元素多了好几倍，打字、滚动都慢（docs/perf）。
+   * 自己的表情面板、「更多」菜单开着时不管它，一直挂着。不传就是一直挂着
+   */
+  toolbar?: boolean
 }
 
 /**
@@ -100,7 +106,17 @@ export function MessageActions(props: Props) {
 
   return (
     <>
-      {!phone && (
+      {/* 工具栏不常挂的时候（消息列表里），给键盘留一个看不见的入口：Tab 到这里工具栏就挂上、亮出来，
+          再按 Tab 或回车进工具栏。鼠标点不到它，不抢输入框的焦点 */}
+      {!phone && props.toolbar !== undefined && (
+        <button
+          type="button"
+          className="visually-hidden"
+          aria-label={t('chat.messageActions')}
+          onClick={(e) => e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.msg-tools button')?.focus()}
+        />
+      )}
+      {!phone && (props.toolbar !== false || picker || menuAt !== null) && (
         // 外面这层和气泡一样宽，只管把工具栏摆在气泡角上（见 chat.css 的 .msg-tools-anchor）
         <div className="msg-tools-anchor">
           <div className="msg-tools" role="toolbar" aria-label={t('chat.messageActions')}>

@@ -919,9 +919,11 @@ select.select {
   user-select: text;
 }
 
+/* 只闪三下：图片是 loading="lazy"，在屏幕外（聊天列表、很早的消息里）的根本不会开始下载，
+   一直闪的话整页每一帧都要重画，消息多时滚动、打字都卡（docs/perf）。三下以后停成一个灰点，正常的表情早就出来了 */
 .emoji.is-loading {
   background: radial-gradient(circle, var(--line-strong) 0 55%, transparent 58%);
-  animation: emoji-loading 1.2s ease-in-out infinite;
+  animation: emoji-loading 1.2s ease-in-out 3;
 }
 
 @keyframes emoji-loading {

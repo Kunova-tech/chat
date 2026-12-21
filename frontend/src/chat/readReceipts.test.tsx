@@ -11,6 +11,7 @@ import { MessageList } from './MessageList'
 import { useMessageStore } from './messageStore'
 import { readByFor, readReceiptsFor } from './readReceipts'
 import { handle, resync } from './realtime'
+import { hoverMessages } from '../test/messageTools'
 
 vi.mock('./sync', () => ({
   loadLatest: vi.fn(async () => {}),
@@ -273,6 +274,7 @@ describe('read receipts in the message list', () => {
     load([msg(1), msg(2), msg(3)])
     show('group', [read('u2', 3), read('u3', 1), read('u4', 2)])
     await screen.findByRole('button', { name: '已读 1/3' })
+    hoverMessages(document.getElementById('msg-m2')!)
     fireEvent.click(within(document.getElementById('msg-m2')!).getByRole('button', { name: '更多' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: '已读 2/3' }))
     const dialog = await screen.findByRole('dialog', { name: '已读 2/3' })
@@ -284,6 +286,7 @@ describe('read receipts in the message list', () => {
     load([msg(1), msg(2)])
     show('dm', [read('u2', 2)])
     await screen.findAllByText('已读')
+    hoverMessages(document.getElementById('msg-m1')!)
     fireEvent.click(within(document.getElementById('msg-m1')!).getByRole('button', { name: '更多' }))
     expect(await screen.findByRole('menuitem', { name: '已读 1/1' })).toBeInTheDocument()
   })
@@ -292,6 +295,7 @@ describe('read receipts in the message list', () => {
     load([msg(1), msg(2, 'u2')])
     show('group', [read('u2', 2), read('u3', 2), read('u4', 2)])
     await screen.findByRole('button', { name: '全部已读' })
+    hoverMessages(document.getElementById('msg-m2')!)
     fireEvent.click(within(document.getElementById('msg-m2')!).getByRole('button', { name: '更多' }))
     await screen.findByRole('menuitem', { name: '回复' })
     expect(screen.queryByRole('menuitem', { name: /已读/ })).not.toBeInTheDocument()

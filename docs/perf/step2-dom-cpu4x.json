@@ -1,0 +1,138 @@
+{
+  "switch.firstOpenMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 611,
+    "p95": 682.5,
+    "max": 745.2,
+    "min": 555.4
+  },
+  "switch.cachedMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 495.9,
+    "p95": 535.2,
+    "max": 596.7,
+    "min": 456.7
+  },
+  "switch.afterReloadMs": {
+    "n": 20,
+    "fail": 0,
+    "p50": 1022.9,
+    "p95": 1119.3,
+    "max": 1144.5,
+    "min": 805.1
+  },
+  "switch.longChatFirstOpenMs": {
+    "n": 10,
+    "fail": 0,
+    "p50": 1094.5,
+    "p95": 1202.7,
+    "max": 1202.7,
+    "min": 969.6
+  },
+  "dom.medium.loaded50": {
+    "domNodes": 6669,
+    "msgRows": 50,
+    "heapMB": 317
+  },
+  "typing.loaded50.keyToPaintMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 27.7,
+    "p95": 36.5,
+    "max": 43.1,
+    "min": 19.1
+  },
+  "send.loaded50.localBubbleMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 52.8,
+    "p95": 73.6,
+    "max": 116.1,
+    "min": 46.3
+  },
+  "send.loaded50.serverConfirmedMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 192.1,
+    "p95": 322.1,
+    "max": 327.7,
+    "min": 171.9
+  },
+  "incoming.loaded50.postToPaintMs": {
+    "n": 50,
+    "fail": 0,
+    "p50": 142.5,
+    "p95": 198,
+    "max": 214.5,
+    "min": 131.1
+  },
+  "scroll.medium.loaded50": {
+    "frames": 1518,
+    "medianFrameMs": 6.1,
+    "p95FrameMs": 12.1,
+    "worstFrameMs": 176,
+    "droppedPct": 0.1
+  },
+  "paging.medium.upTo2000.pageMs": {
+    "n": 39,
+    "fail": 0,
+    "p50": 222.8,
+    "p95": 362.6,
+    "max": 504.8,
+    "min": 150
+  },
+  "paging.medium.upTo2000.anchorTopPx": {
+    "n": 39,
+    "fail": 0,
+    "p50": 23.2,
+    "p95": 26.3,
+    "max": 26.3,
+    "min": 0
+  },
+  "dom.medium.loaded2000": {
+    "domNodes": 23031,
+    "msgRows": 2000,
+    "heapMB": 111
+  },
+  "typing.loaded2000.keyToPaintMs": {
+    "n": 100,
+    "fail": 0,
+    "p50": 44.9,
+    "p95": 55.6,
+    "max": 86.6,
+    "min": 37.9
+  },
+  "send.loaded2000.localBubbleMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 226.8,
+    "p95": 266.1,
+    "max": 334.1,
+    "min": 177.5
+  },
+  "send.loaded2000.serverConfirmedMs": {
+    "n": 40,
+    "fail": 0,
+    "p50": 528.2,
+    "p95": 605.4,
+    "max": 660.8,
+    "min": 392
+  },
+  "incoming.loaded2000.postToPaintMs": {
+    "n": 30,
+    "fail": 0,
+    "p50": 410.6,
+    "p95": 580,
+    "max": 596.7,
+    "min": 315.7
+  },
+  "scroll.medium.loaded2000": {
+    "frames": 1768,
+    "medianFrameMs": 6.1,
+    "p95FrameMs": 42.4,
+    "worstFrameMs": 73,
+    "droppedPct": 8.5
+  }
+}

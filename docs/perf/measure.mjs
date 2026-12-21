@@ -143,7 +143,7 @@ async function loadUpTo(p, max) {
     if (info.n >= max || !info.more) return { times, n: info.n }
     const t = await p.evaluate(async (before) => {
       const sc = document.querySelector('.msg-scroll')
-      const first = document.querySelector('.msg-scroll .msg')
+      const first = document.querySelector('.msg-scroll .msg .msg-body')
       const wait = window.__perf.waitFor(() => document.querySelectorAll('.msg-scroll .msg').length > before, 20000)
       const t0 = performance.now()
       sc.scrollTop = 0

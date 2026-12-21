@@ -13,6 +13,7 @@ import type { MemberMap } from './names'
 import { useEditDraft } from './editDraft'
 import { useReplyDraft } from './replyDraft'
 import { hideForMe, recall, toggleReaction } from './sync'
+import { hoverMessages } from '../test/messageTools'
 
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
 // 编辑记录：不发请求，给一份固定的（现在、原文）
@@ -80,18 +81,24 @@ const message = (patch: Partial<Message> = {}): Message =>
     ...patch,
   }) as Message
 
-function show(m: Message, canReply = true) {
+/** 画一条消息。hover：鼠标移上去（工具栏这时才挂上）；测「没移上去」时传 false */
+function show(m: Message, canReply = true, hover = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(meKey, me)
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <MessageItem message={m} grouped={false} members={members} active={false} onActivate={() => {}} canReply={canReply} />
     </QueryClientProvider>,
   )
+  if (hover) hoverMessages()
+  return result
 }
 
 const menuNames = () => screen.getAllByRole('menuitem').map((b) => b.textContent)
-const openMenu = () => fireEvent.click(screen.getByRole('button', { name: '更多' }))
+const openMenu = () => {
+  hoverMessages()
+  fireEvent.click(screen.getByRole('button', { name: '更多' }))
+}
 const touch = (x: number, y: number) => ({ touches: [{ clientX: x, clientY: y }] })
 
 describe('message actions: desktop toolbar and menu', () => {
@@ -109,6 +116,36 @@ describe('message actions: desktop toolbar and menu', () => {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
     expect(names).toEqual(['👍', '❤️', '😆', '😮', '😢', '😡', '加表情', '回复', '更多'])
+  })
+
+  it('toolbar: only there while the mouse is on the message (thousands of messages would each carry one)', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+    const row = document.getElementById('msg-m1')!
+    fireEvent.pointerOver(row)
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    fireEvent.pointerOut(row)
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+  })
+
+  it('toolbar: stays while its more menu is open, even after the mouse leaves', () => {
+    show(message({ senderId: 'u2' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.pointerOut(document.getElementById('msg-m1')!)
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
+  })
+
+  it('keyboard: one hidden stop per message; focusing it brings the toolbar, Enter goes into it', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    const entry = screen.getByRole('button', { name: '消息操作' })
+    act(() => entry.focus())
+    const bar = screen.getByRole('toolbar', { name: '消息操作' })
+    fireEvent.click(entry)
+    expect(within(bar).getByRole('button', { name: '👍' })).toHaveFocus()
+    // 焦点离开这一条，工具栏收掉
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
   })
 
   it('toolbar: no reply button when replying is not possible', () => {

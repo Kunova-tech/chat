@@ -433,6 +433,9 @@ function MessageItemView({
     const id = target instanceof Element ? target.closest<HTMLElement>('[data-attachment-id]')?.dataset.attachmentId : undefined
     setPressedImage(id ?? null)
   }
+  // 电脑上的悬停工具栏只给鼠标在上面、键盘聚焦在这一条里的那条挂上（见 MessageActions 的 toolbar）
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
@@ -540,6 +543,7 @@ function MessageItemView({
       onContextClose={() => setMenuAt(null)}
       conversationType={conversationType}
       members={members}
+      toolbar={hovered || focused || active}
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
@@ -567,6 +571,19 @@ function MessageItemView({
               e.preventDefault()
               notePressedImage(e.target)
               setMenuAt({ x: e.clientX, y: e.clientY })
+            },
+            // 工具栏是这一行的子元素（压在上一条上面也算），鼠标移到工具栏上不算离开
+            onPointerEnter: (e) => {
+              // 触屏点一下不算（点了会变成 active，另算）
+              if (e.pointerType !== 'touch') setHovered(true)
+            },
+            onPointerLeave: () => setHovered(false),
+            // 只算键盘过来的焦点（和以前的 :focus-visible 一样）：鼠标点过 👍 焦点留在按钮上，移开后工具栏照样收掉
+            onFocus: (e) => {
+              if (keyboardFocus(e.target)) setFocused(true)
+            },
+            onBlur: (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
             },
           }
       : {
@@ -668,4 +685,13 @@ function MessageItemView({
       )}
     </>
   )
+}
+
+/** 这个焦点是不是键盘带过来的。不认识 :focus-visible 的环境（老浏览器、测试）当成是 */
+function keyboardFocus(el: Element) {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return true
+  }
 }
