@@ -9902,6 +9902,12 @@ button.camera-glass:disabled {
   background: linear-gradient(120deg, #6d4fe0 0%, #8b6cf6 55%, #4f46e5 100%);
 }
 
+/* 换过封面：用他自己的照片，高一点 */
+.person-card-banner.has-photo {
+  height: 104px;
+  background: var(--cover-photo) center / cover no-repeat, var(--card-solid);
+}
+
 .person-card-top {
   display: flex;
   align-items: flex-end;
@@ -9941,12 +9947,15 @@ button.camera-glass:disabled {
   vertical-align: 1px;
 }
 
+/* 名字占满一整行（长名字也完整显示），部门标签放在名字下面一行 */
 .person-dialog .person-card-name {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   margin-top: 8px;
   font-size: var(--text-xl);
+  line-height: 1.25;
 }
 
 .person-dialog .person-card-role {

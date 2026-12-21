@@ -30,7 +30,10 @@ record UserRow(
     String avatarKey,
     Department department,
     String phone,
-    boolean platformAdmin) {
+    boolean platformAdmin,
+    /** 个人资料页的封面照片文件名（V67），没有是 null */
+    String coverKey
+) {
 
     boolean verified() {
         return emailVerifiedAt != null;

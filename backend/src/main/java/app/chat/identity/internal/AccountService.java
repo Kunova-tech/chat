@@ -239,7 +239,7 @@ class AccountService {
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
             user.department(), user.phone(), user.mustChangePassword(),
-            user.platformAdmin(), CoverService.url(user.id(), users.coverKeyOf(user.id())));
+            user.platformAdmin(), CoverService.url(user.id(), user.coverKey()));
     }
 
     /** 找到的账号和它的公司。 */

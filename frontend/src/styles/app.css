@@ -2212,8 +2212,11 @@ dt.settings-row-label {
  * 「设置 → 个人资料」（profile/ProfilePage.tsx，2026-12 设计稿 A）：上面一条紫色封面，大头像压在封面下边，
  * 名字、角色、公司、状态在头像右边；下面两栏：左边「状态」「关于我」，右边「工作时间」。手机上一栏，头像名字居中
  */
+/* 4:1，和换封面时的裁剪框一样：选的哪块显示的就是哪块 */
 .profile-cover {
-  height: 150px;
+  aspect-ratio: 4 / 1;
+  max-height: 260px;
+  width: 100%;
   border-radius: var(--r-panel);
   background:
     radial-gradient(420px 180px at 75% 70%, rgb(236 160 255 / 0.55), transparent 70%),
@@ -2526,11 +2529,29 @@ dt.settings-row-label {
   gap: 12px;
 }
 
+/* 星期是按钮：点了在上班、休息之间切换 */
 .profile-hours-day {
-  width: 34px;
+  width: 40px;
   flex: none;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-hours-day:hover {
+  color: var(--accent-text);
+}
+
+.profile-hours-day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .profile-hours-days li.is-off .profile-hours-day {
@@ -2541,8 +2562,17 @@ dt.settings-row-label {
   position: relative;
   flex: 1;
   height: 22px;
+  padding: 0;
+  border: 0;
   border-radius: 7px;
   background: var(--hover);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-hours-track:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong, var(--line));
 }
 
 .profile-hours-bar {
@@ -2570,6 +2600,22 @@ dt.settings-row-label {
   margin-left: -1px;
   border-radius: 1px;
   background: #ff7a6b;
+}
+
+/* 竖线上方写「现在 15:04」，看得懂这条线是什么 */
+.profile-hours-now-label {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #ff7a6b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 .profile-hours-ticks {
@@ -2644,4 +2690,160 @@ dt.settings-row-label {
 
 .settings-tile .profile-a > .profile-card.is-hero {
   margin-bottom: 18px;
+}
+
+/* 换封面的裁剪框：4:1，拖动移动，滑块缩放 */
+.cover-crop {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.cover-crop-frame {
+  border-radius: 14px;
+  background: var(--card-solid);
+  cursor: grab;
+  touch-action: none;
+}
+
+.cover-crop-frame:active {
+  cursor: grabbing;
+}
+
+.cover-crop-frame:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.cover-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 360px);
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.cover-crop-zoom input {
+  flex: 1;
+}
+
+/* 工作时间标题右边的两个时间框：看着像文字，点了就能改 */
+.work-hours-times {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--slate);
+}
+
+.work-hours-time {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card-solid);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.work-hours-time:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.work-hours-time[aria-invalid='true'] {
+  border-color: var(--danger, #e5484d);
+}
+
+/* 第一行（周一）上面留出「现在 15:04」的位置 */
+.work-hours-edit .profile-hours-days {
+  padding-top: 18px;
+}
+
+.profile-hours-tip {
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
+}
+
+/* 关于我里的电话：输入框没有框，看着和别的行一样，点了才显出框 */
+.profile-phone-inline {
+  display: grid;
+  gap: 2px;
+}
+
+.profile-inline-input {
+  width: calc(100% + 8px);
+  margin: -3px 0 -3px -8px;
+  padding: 2px 8px;
+  line-height: 1.35;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-md, 15px);
+  font-weight: 500;
+}
+
+.profile-inline-input::placeholder {
+  color: var(--slate);
+  font-weight: 400;
+}
+
+.profile-inline-input:hover {
+  background: var(--hover);
+}
+
+.profile-inline-input:focus {
+  border-color: var(--accent);
+  background: var(--card-solid);
+  outline: none;
+}
+
+.profile-about-sub.is-error {
+  color: var(--danger, #e5484d);
+}
+
+/* 「电话 · 已保存」：小字跟在同一行后面，不另起一行 */
+.profile-about-sub .save-status,
+.profile-hours-tip .save-status {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  font-size: inherit;
+}
+
+.profile-phone-inline {
+  margin: 0;
+}
+
+/* 电话那一行右边的笔（和邮箱那行的锁同一个位置） */
+.profile-about-edit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.profile-about-edit:hover {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.profile-about-edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 鼠标放在电话这一行上：输入框淡淡显出底色，看得出能点 */
+.profile-about-row:hover .profile-inline-input:not(:focus) {
+  background: var(--hover);
 }

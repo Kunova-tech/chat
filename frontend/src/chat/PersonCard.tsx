@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
@@ -130,7 +130,12 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   return (
     <>
       <div className="person-card">
-        <div className="person-card-banner" aria-hidden="true" />
+        {/* 上面那条：他换过封面就是他的封面照片，没换过是紫色渐变 */}
+        <div
+          className={person.coverUrl ? 'person-card-banner has-photo' : 'person-card-banner'}
+          style={person.coverUrl ? ({ '--cover-photo': `url("${person.coverUrl}")` } as CSSProperties) : undefined}
+          aria-hidden="true"
+        />
         <div className="person-card-top">
           <div className="person-card-avatar">
             <Avatar name={person.displayName} seed={person.id} size={72} src={person.avatarUrl} />

@@ -41,6 +41,9 @@ class TeamOverviewTests extends IntegrationTest {
         var general = defaultChannel(lead, teamId);
         say(lead, general, "hi");
         say(amy, general, "hello");
+        // 话题里的消息算进它所在的频道
+        var topic = lead.post("/api/conversations/" + general + "/topics", Map.of("name", "需求")).json().path("id").asString();
+        say(lead, topic, "in a topic");
         var up = lead.upload("/api/drive/files?channelId=" + general, "plan.pdf", "application/pdf", new byte[12]);
         assertThat(up.status()).as(up.body()).isEqualTo(201);
 
@@ -54,7 +57,7 @@ class TeamOverviewTests extends IntegrationTest {
         assertThat(stats.status()).as(stats.body()).isEqualTo(200);
         var days = stats.json().path("days");
         assertThat(days.size()).isEqualTo(7);
-        assertThat(days.get(6).asLong()).isEqualTo(2);
+        assertThat(days.get(6).asLong()).isEqualTo(3);
         assertThat(stats.json().path("channels").asInt()).isEqualTo(1);
         assertThat(stats.json().path("activeChannels").asInt()).isEqualTo(1);
         assertThat(stats.json().path("channelList").isNull()).isTrue();
@@ -79,7 +82,7 @@ class TeamOverviewTests extends IntegrationTest {
         var list = boss.get("/api/admin/teams/" + teamId + "/stats").json().path("channelList");
         assertThat(list.size()).isEqualTo(1);
         assertThat(list.get(0).path("isDefault").asBoolean()).isTrue();
-        assertThat(list.get(0).path("weekMessages").asLong()).isEqualTo(2);
+        assertThat(list.get(0).path("weekMessages").asLong()).isEqualTo(3);
         var recent = boss.get("/api/admin/teams/" + teamId + "/files").json().path("recent");
         assertThat(recent.size()).isEqualTo(1);
         assertThat(recent.get(0).path("name").asString()).isEqualTo("plan.pdf");

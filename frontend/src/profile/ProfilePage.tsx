@@ -2,17 +2,14 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { PRESENCE_CHOICES, shownStatusOf, useMyPresence, useSetMyPresence } from '../api/conversations'
-import { useCalendarSettings, type CalendarSettings } from '../api/calendar'
 import type { Me } from '../api/types'
-import { useMobileShell } from '../app/mobile/useMobileShell'
-import { useNow } from '../calendar/useNow'
 import { PersonCard } from '../chat/PersonCard'
 import { PresenceMark } from '../chat/PresencePicker'
 import { hintOf } from '../chat/presence'
 import { AppLockSetting } from '../native/AppLockSetting'
 import { DebugCallButton } from '../native/DebugCallButton'
 import { Button } from '../ui/Button'
-import { BuildingIcon, ClockIcon, PencilIcon, EyeIcon, LockIcon, MailIcon, PhoneIcon } from '../ui/icons'
+import { BuildingIcon, ClockIcon, EyeIcon, PencilIcon, LockIcon, MailIcon, PhoneIcon } from '../ui/icons'
 import { AvatarEditor } from './AvatarEditor'
 import { CoverEditor } from './CoverEditor'
 import { departmentLabel } from './details'
@@ -137,26 +134,32 @@ function AboutRow({ icon, children, sub, end }: { icon: ReactNode; children: Rea
 /** 关于我：电话（点「改」展开表单），登录邮箱和部门只能看（管理员填） */
 function AboutMe({ me, lang }: { me: Me; lang: string }) {
   const { t } = useTranslation()
-  const [editPhone, setEditPhone] = useState(false)
   const dept = departmentLabel(me.department, lang)
   return (
     <div className="profile-about">
-      <AboutRow
-        icon={<PhoneIcon />}
-        sub={t('profile.phone')}
-        end={
-          <button type="button" className="profile-about-action" aria-expanded={editPhone} onClick={() => setEditPhone(!editPhone)}>
-            {editPhone ? t('profile.doneEditing') : me.phone ? t('profile.edit') : t('profile.add')}
-          </button>
-        }
-      >
-        {me.phone || <span className="muted">{t('profile.phoneEmpty')}</span>}
-      </AboutRow>
-      {editPhone && (
-        <div className="profile-about-form">
+      {/* 电话那一行本身就是输入框：点了直接改，离开就存 */}
+      <div className="profile-about-row">
+        <span className="settings-row-icon" aria-hidden="true">
+          <PhoneIcon />
+        </span>
+        <span className="profile-about-text">
           <PhoneSetting me={me} />
-        </div>
-      )}
+        </span>
+        {/* 右边一支笔：看得出这一行能改，点了光标进输入框 */}
+        <button
+          type="button"
+          className="profile-about-edit"
+          aria-label={t('profile.editPhone')}
+          title={t('profile.editPhone')}
+          onClick={() => {
+            const box = document.getElementById('profile-phone-input') as HTMLInputElement | null
+            box?.focus()
+            box?.select()
+          }}
+        >
+          <PencilIcon width={15} height={15} aria-hidden="true" />
+        </button>
+      </div>
       <AboutRow icon={<MailIcon />} sub={t('profile.emailManaged')} end={<LockIcon className="profile-about-lock" aria-label={t('profile.locked')} />}>
         {me.email}
       </AboutRow>
@@ -167,95 +170,16 @@ function AboutMe({ me, lang }: { me: Me; lang: string }) {
   )
 }
 
-/** 横条从 06 点画到 24 点 */
-const FROM = 6
-const TO = 24
-const pct = (hours: number) => `${((Math.min(Math.max(hours, FROM), TO) - FROM) / (TO - FROM)) * 100}%`
-const hoursOf = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number)
-  return h + (m || 0) / 60
-}
-
-/** 工作时间：一周七天的横条（休息的天写「休息」），今天那条上一根红线是现在；「改工作时间」展开原来的表单 */
+/** 工作时间：直接在图上改（WorkHoursSetting），下面一行浅紫的说明 */
 function WorkHoursPanel() {
-  const { t, i18n } = useTranslation()
-  const settings = useCalendarSettings()
-  const [editing, setEditing] = useState(false)
-  const mobile = useMobileShell()
-  const s = settings.data
+  const { t } = useTranslation()
   return (
     <>
-      <div className="profile-panel-head">
-        <h3 id="profile-hours-title" className="profile-panel-title">{t('profile.workHours')}</h3>
-        {s && <span className="profile-panel-note">{zoneLabel(s, i18n.language)} · {s.workStart} – {s.workEnd}</span>}
-      </div>
-      {s && <HoursBars settings={s} lang={i18n.language} compact={mobile} />}
-      <div className="profile-hours-actions">
-        <Button variant="quiet" size="small" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-          <PencilIcon width={15} height={15} />
-          {editing ? t('profile.doneEditing') : t('profile.editWorkHours')}
-        </Button>
-      </div>
-      {editing && (
-        <div className="profile-hours-form">
-          <WorkHoursSetting />
-        </div>
-      )}
+      <WorkHoursSetting />
       <p className="profile-hours-note">
         <ClockIcon width={15} height={15} aria-hidden="true" />
         {t('profile.workHoursHint')}
       </p>
     </>
-  )
-}
-
-const zoneLabel = (s: CalendarSettings, lang: string) => {
-  const zone = s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  try {
-    return new Intl.DateTimeFormat(lang, { timeZone: zone, timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value ?? zone
-  } catch {
-    return zone
-  }
-}
-
-function HoursBars({ settings: s, lang, compact }: { settings: CalendarSettings; lang: string; compact: boolean }) {
-  const { t } = useTranslation()
-  const now = new Date(useNow())
-  const today = now.getDay() === 0 ? 7 : now.getDay()
-  const nowHours = now.getHours() + now.getMinutes() / 60
-  const start = hoursOf(s.workStart)
-  const end = hoursOf(s.workEnd)
-  const dayName = (day: number) => new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(new Date(2024, 0, day))
-  const ticks = compact ? [6, 12, 18, 24] : [6, 9, 12, 15, 18, 21, 24]
-  return (
-    <div className="profile-hours">
-      <ul className="profile-hours-days">
-        {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-          const on = s.workDays.includes(day)
-          return (
-            <li key={day} className={on ? '' : 'is-off'}>
-              <span className="profile-hours-day">{dayName(day)}</span>
-              <span className="profile-hours-track">
-                {on ? (
-                  <span className="profile-hours-bar" style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }}>
-                    <span className="visually-hidden">
-                      {s.workStart} – {s.workEnd}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="profile-hours-off">{t('profile.dayOff')}</span>
-                )}
-                {day === today && nowHours >= FROM && <span className="profile-hours-now" style={{ left: pct(nowHours) }} aria-hidden="true" />}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <div className="profile-hours-ticks" aria-hidden="true">
-        {ticks.map((h) => (
-          <span key={h} style={{ left: pct(h) }}>{String(h).padStart(2, '0')}</span>
-        ))}
-      </div>
-    </div>
   )
 }

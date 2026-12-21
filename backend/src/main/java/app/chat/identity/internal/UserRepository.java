@@ -20,7 +20,7 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, department_id, phone, platform_admin,
+        avatar_key, department_id, phone, platform_admin, cover_key,
         (SELECT d.name_zh FROM departments d WHERE d.id = users.department_id) AS department_zh,
         (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en
         """;
@@ -513,6 +513,7 @@ class UserRepository {
             rs.getString("avatar_key"),
             department(rs),
             rs.getString("phone"),
-            rs.getBoolean("platform_admin"));
+            rs.getBoolean("platform_admin"),
+            rs.getString("cover_key"));
     }
 }

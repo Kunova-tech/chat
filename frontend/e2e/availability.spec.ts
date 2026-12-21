@@ -31,8 +31,8 @@ test('availability: the profile card shows busy, work hours and local time of a 
 
   // 甲在个人资料里把工作时间改成周一到周六 08:30–17:30
   await a.goto('/profile')
-  await a.getByRole('button', { name: '改工作时间' }).click()
-  await a.locator('.work-hours label').filter({ hasText: '周六' }).click()
+  // 直接在图上改：点「周六」设成工作日，标题右边两个时间框
+  await a.getByRole('button', { name: '周六', exact: true }).click()
   await a.getByLabel('上班').fill('08:30')
   await a.getByLabel('下班').fill('17:30')
   // 没有保存按钮：改完停一下自动保存

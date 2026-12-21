@@ -189,7 +189,11 @@ function useCoverMutation<TArg>(fn: (arg: TArg) => Promise<string | null>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: (coverUrl) => client.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, coverUrl } : me)),
+    onSuccess: (coverUrl) => {
+      client.setQueryData<Me | null>(meKey, (me) => (me ? { ...me, coverUrl } : me))
+      // 「同事看到的样子」（自己的资料卡）按 id 查人拿封面，重新拿一次
+      void client.invalidateQueries({ queryKey: ['users'] })
+    },
   })
 }
 
