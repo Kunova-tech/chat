@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App.tsx'
 import './i18n'
+import { startLocalCache } from './chat/localCache'
 import { warmFromAddress } from './chat/useWarmConversation'
 import { onNewVersion, watchForUpdates } from './lib/appUpdate'
 import { isNativeApp } from './native/bridge'
@@ -20,6 +21,9 @@ import './styles/appearance.css'
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
 })
+
+// 本机存着的会话列表、最近的消息：读出来先显示，同时照常去服务器拉（chat/localCache.ts）。要在下面提前拉消息之前开始
+startLocalCache(queryClient)
 
 // 一打开就是某个会话（点通知打开 App、打开会话链接）：消息和会话列表现在就开始拉，不等登录检查
 warmFromAddress(queryClient, location.pathname)

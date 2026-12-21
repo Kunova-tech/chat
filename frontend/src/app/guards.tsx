@@ -4,8 +4,11 @@ import { useMe } from '../api/account'
 import { safeNext } from '../lib/format'
 import { BootLogo, FullPageError } from './FullPageLoading'
 
-/** 问「你是谁」失败过、还没成功过：显示「连不上服务器」。重试的时候也留在这一页（按钮转圈），不跳回空白的转圈页 */
-const serverDown = (me: ReturnType<typeof useMe>) => me.isError || (me.isPending && me.errorUpdateCount > 0)
+/**
+ * 问「你是谁」失败过、还没成功过：显示「连不上服务器」。重试的时候也留在这一页（按钮转圈），不跳回空白的转圈页。
+ * 有数据（这次打开问到过，或者本机缓存里存着，chat/localCache.ts）就照常进去：断网时也能看存着的聊天
+ */
+const serverDown = (me: ReturnType<typeof useMe>) => !me.data && (me.isError || (me.isPending && me.errorUpdateCount > 0))
 
 /**
  * 需要登录的页面：没登录去登录页（带上回来的地址）；还在用临时密码的先去改密码页（服务器在这之前也不让做别的事），

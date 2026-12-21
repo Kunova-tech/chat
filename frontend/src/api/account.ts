@@ -5,6 +5,7 @@ import { disablePush } from '../notifications/push'
 import { unregisterNativePush } from '../native/nativePush'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
 import { forgetOutbox, keepOutboxFor } from '../chat/outbox'
+import { clearLocalCache, keepLocalCacheFor } from '../chat/localCache'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
 import { forgetReplyDrafts, keepReplyDraftsFor } from '../chat/replyDraft'
 import { forgetEditDrafts, keepEditDraftsFor } from '../chat/editDraft'
@@ -39,6 +40,7 @@ export function useMe() {
         keepEditDraftsFor(me.id)
         void restoreAttachmentDrafts(me.id)
         keepOutboxFor(me.id)
+        keepLocalCacheFor(me.id)
         return me
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
@@ -81,6 +83,7 @@ export function rememberSignedIn(client: QueryClient, me: Me) {
   keepEditDraftsFor(me.id)
   void restoreAttachmentDrafts(me.id)
   keepOutboxFor(me.id)
+  keepLocalCacheFor(me.id)
   client.setQueryData(meKey, me)
   void client.invalidateQueries({ queryKey: ['teams'] })
 }
@@ -129,6 +132,7 @@ export function useLogout() {
       forgetEditDrafts()
       void forgetAttachmentDrafts()
       forgetOutbox()
+      clearLocalCache()
       client.clear()
       client.setQueryData(meKey, null)
     },
