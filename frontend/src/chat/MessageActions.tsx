@@ -549,7 +549,12 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
       // 点暗处松手就关：不等 click（安卓上手指还按着时层就出来了，接着的长按、选字会把那个 click 吞掉，点空白关不掉）
       // 处理过了就清掉标记：跟着来的 click 不再算一次（不然收起表情面板后马上又整层关掉）
       onPointerUp={(e) => {
-        if (onBackdrop(e.target) && downOnBackdrop.current) back()
+        if (onBackdrop(e.target) && downOnBackdrop.current) {
+          // 这一下要整层关掉时：手指松开后浏览器还会补一个 click，层已经没了，它会落到下面的东西上
+          // （比如顶上的聊天标题，点了就弹出对方的资料卡）。手指点的才有这个 click，吞掉它
+          if (!all && (e.pointerType === 'touch' || e.pointerType === 'pen')) swallowNextClick()
+          back()
+        }
         downOnBackdrop.current = false
       }}
       // 层里不弹系统的长按菜单（选字、复制）
@@ -630,6 +635,21 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
 }
 
 /** 面板大小，和 chat.css 的 .emoji-picker 一样 */
+/** 吞掉接下来很快到的那一个 click（手指松开后浏览器补的那个）；过一会儿没来就不管了 */
+function swallowNextClick() {
+  const swallow = (e: MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    stop()
+  }
+  const stop = () => {
+    window.removeEventListener('click', swallow, true)
+    clearTimeout(timer)
+  }
+  window.addEventListener('click', swallow, true)
+  const timer = setTimeout(stop, 500)
+}
+
 const PICKER_W = 360
 const PICKER_H = 440
 

@@ -55,12 +55,12 @@ test('notes to self: create from the list, send text and a photo, see it on anot
   // 自己发给自己没有「已发送 / 已读」
   await expect(a.locator('.msg', { hasText: text }).getByText(/已读|已发送/)).toHaveCount(0)
 
-  // 发一张图给自己：传完插在输入框里，回车发出去
+  // 发一张图给自己：电脑上选好图先打开发图预览（像 WhatsApp 网页版），在说明框里回车发出去
   const chooser = a.waitForEvent('filechooser')
   await a.getByRole('button', { name: '添加文件' }).click()
   await (await chooser).setFiles({ name: `photo-${stamp}.png`, mimeType: 'image/png', buffer: PNG })
   await expect(a.locator('.composer-inline.is-done')).toHaveCount(1)
-  await box.press('Enter')
+  await a.getByRole('textbox', { name: '添加说明…' }).press('Enter')
   await expect(a.locator('.composer-inline')).toHaveCount(0)
   await expect(a.locator('.msg-scroll .attachment-image img').first()).toBeVisible({ timeout: 15_000 })
 

@@ -116,10 +116,10 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false, phone }: Pr
           if (body.current) body.current.scrollTop = 0
         }}
         onKeyDown={(e) => {
-          // 回车选第一个搜到的
-          if (e.key === 'Enter' && results?.length) {
+          // 回车选第一个搜到的；没搜到（或表情还没加载完）也不能把外面的表单（比如「新建频道」）提交了
+          if (e.key === 'Enter') {
             e.preventDefault()
-            onPick(results[0].emoji)
+            if (results?.length) onPick(results[0].emoji)
           }
           // 手机上 Esc 收起搜索框，回到分类（面板不关）
           if (e.key === 'Escape' && phone) {

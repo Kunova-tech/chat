@@ -738,6 +738,30 @@ describe('message actions: phone', () => {
     expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
   })
 
+  it('closing with a finger tap on the blank space does not let that tap hit what is underneath', () => {
+    show(message())
+    const behind = vi.fn()
+    const under = document.createElement('button')
+    under.addEventListener('click', behind)
+    document.body.append(under)
+    try {
+      fireEvent.touchStart(body(), touch(100, 100))
+      act(() => void vi.advanceTimersByTime(401))
+      const layer = screen.getByRole('dialog', { name: '消息操作' })
+      fireEvent.pointerDown(layer, { pointerType: 'touch' })
+      fireEvent.pointerUp(layer, { pointerType: 'touch' })
+      expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
+      // 松手后浏览器补的 click 落在下面的按钮上：吞掉
+      fireEvent.click(under, { detail: 1 })
+      expect(behind).not.toHaveBeenCalled()
+      // 之后再点就照常
+      fireEvent.click(under, { detail: 1 })
+      expect(behind).toHaveBeenCalledTimes(1)
+    } finally {
+      under.remove()
+    }
+  })
+
   it('swiping right past 60px replies; the bubble follows the finger and springs back', () => {
     const m = message({ senderId: 'u2' })
     show(m)

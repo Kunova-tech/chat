@@ -9601,8 +9601,8 @@ button.camera-glass:disabled {
   min-width: 120px;
 }
 
-/* 开着详情面板时头部放不下：成员按钮去掉（成员就在面板里） */
-.app-main:has(> .details-panel) .convo-people {
+/* 开着详情面板时头部放不下：成员按钮去掉（成员就在面板里）。话题按钮也用 .convo-people 的样子，但面板里没有话题，要留着 */
+.app-main:has(> .details-panel) .convo-people:not(.convo-topics) {
   display: none;
 }
 
