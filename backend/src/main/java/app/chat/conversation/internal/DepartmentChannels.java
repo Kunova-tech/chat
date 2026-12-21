@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.DailyReports;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserEvents.DepartmentChanged;
 import app.chat.shared.web.ApiException;
@@ -23,13 +24,15 @@ import org.springframework.transaction.annotation.Transactional;
  * - 只能连默认频道或选人的频道（私密频道）：标准频道本来就是团队全员，不能单独进出；话题、工作组不行。
  * - 换成别的频道、取消连接时，已经在旧频道里的人不动（管理员自己去频道里移）。
  * 部门属于账号模块，这里只存连接，部门是不是管理员公司的经 UserDirectory 问。
+ * 日报（V70）是连接上的开关：开了的部门，通知模块每个工作日 17:30 提醒部门里的人去频道里写（DailyReports）。
+ * 换频道时开关不变，取消连接开关跟着没了。
  */
 @Service
-class DepartmentChannels {
+class DepartmentChannels implements DailyReports {
 
     /** 一个部门连着的频道。 */
     record Link(UUID departmentId, UUID channelId, String channelName, UUID teamId, String teamName,
-                boolean isDefault, boolean isPrivate) {
+                boolean isDefault, boolean isPrivate, boolean dailyReport) {
     }
 
     /** 能连的频道：公司里每个团队的默认频道和选人的频道。 */
@@ -69,11 +72,12 @@ class DepartmentChannels {
         channels.forEach(c -> byId.put(c.id(), c));
         var links = new ArrayList<Link>();
         if (!byId.isEmpty()) {
-            jdbc.sql("SELECT department_id, channel_id FROM department_channels WHERE channel_id IN (:ids)")
+            jdbc.sql("SELECT department_id, channel_id, daily_report FROM department_channels WHERE channel_id IN (:ids)")
                 .param("ids", byId.keySet())
-                .query((rs, n) -> new UUID[] {rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)})
+                .query((rs, n) -> link(rs.getObject(1, UUID.class), byId.get(rs.getObject(2, UUID.class)), teamNames,
+                    rs.getBoolean(3)))
                 .list()
-                .forEach(pair -> links.add(link(pair[0], byId.get(pair[1]), teamNames)));
+                .forEach(links::add);
         }
         var options = channels.stream()
             .map(c -> new Option(c.id(), c.name(), c.teamId(), teamNames.get(c.teamId()), c.isDefault(), c.isPrivate()))
@@ -111,7 +115,51 @@ class DepartmentChannels {
         for (var userId : users.departmentMembers(departmentId)) {
             added += join(channel, userId, adminId) ? 1 : 0;
         }
-        return new Linked(link(departmentId, channel, teamNames), added);
+        return new Linked(link(departmentId, channel, teamNames, dailyReport(departmentId)), added);
+    }
+
+    /** 开关日报。部门没连频道 409 no_department_channel（日报写在部门频道里）。返回现在的连接。 */
+    @Transactional
+    Link dailyReport(UUID adminId, UUID departmentId, boolean on) {
+        var companyId = requireAdmin(adminId);
+        if (!users.departmentCompany(departmentId).map(companyId::equals).orElse(false)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "department_not_found", "No such department in this company");
+        }
+        var channel = channelOf(departmentId).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
+            "no_department_channel", "Link a department channel first"));
+        jdbc.sql("UPDATE department_channels SET daily_report = :on WHERE department_id = :d")
+            .param("on", on).param("d", departmentId).update();
+        return link(departmentId, channel, teams.companyTeams(companyId), on);
+    }
+
+    @Override
+    public List<Recipient> recipients() {
+        var rows = jdbc.sql("""
+                SELECT dc.department_id, c.id, c.team_id, c.name FROM department_channels dc
+                  JOIN conversations c ON c.id = dc.channel_id
+                 WHERE dc.daily_report
+                """)
+            .query((rs, n) -> new Object[] {rs.getObject(1, UUID.class), new Recipient(null, rs.getObject(2, UUID.class),
+                rs.getObject(3, UUID.class), rs.getString(4))})
+            .list();
+        var result = new ArrayList<Recipient>();
+        for (var row : rows) {
+            var channel = (Recipient) row[1];
+            var members = users.departmentMembers((UUID) row[0]);
+            if (members.isEmpty()) {
+                continue;
+            }
+            var inChannel = jdbc.sql("SELECT user_id FROM conversation_members WHERE conversation_id = :c AND user_id IN (:u)")
+                .param("c", channel.channelId()).param("u", members).query(UUID.class).set();
+            members.stream().filter(inChannel::contains).forEach(userId ->
+                result.add(new Recipient(userId, channel.channelId(), channel.teamId(), channel.channelName())));
+        }
+        return result;
+    }
+
+    private boolean dailyReport(UUID departmentId) {
+        return jdbc.sql("SELECT daily_report FROM department_channels WHERE department_id = :d")
+            .param("d", departmentId).query(Boolean.class).optional().orElse(false);
     }
 
     /** 有人换了部门（在改部门的事务里）：退出旧部门的频道，进新部门的频道。两个部门连着同一个频道就不动。 */
@@ -174,8 +222,8 @@ class DepartmentChannels {
             .list();
     }
 
-    private static Link link(UUID departmentId, ChannelRow c, Map<UUID, String> teamNames) {
+    private static Link link(UUID departmentId, ChannelRow c, Map<UUID, String> teamNames, boolean dailyReport) {
         return new Link(departmentId, c.id(), c.name(), c.teamId(), teamNames.get(c.teamId()), c.isDefault(),
-            c.isPrivate());
+            c.isPrivate(), dailyReport);
     }
 }

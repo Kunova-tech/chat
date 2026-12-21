@@ -215,6 +215,24 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 - `startsAt` 是这一次（重复事件里的某一次）的开始时间。点通知打开 `url`。
 - 提醒晚了超过 10 分钟（服务停过）就不发了。
 
+### 日报提醒
+
+部门频道开了日报的部门（管理后台「部门」页，V70），部门里还在那个频道里的人每个工作日（周一到周五）17:30 收到一次，
+时间按这个人通知设置里的时区（没存过的用默认时区）。和日历提醒一样走三条路、遵守免打扰（那会儿在免打扰就当天不发）、
+停用的账号不发；17:30 到 18:30 之间每分钟看一次，一天只发一次，过了 18:30 不补。内容（桌面版 `notification` 事件的 `conversationId` 为空）：
+
+```json
+{
+  "title": "该写日报了",
+  "body": "在 #频道名 里写下今天做了什么",
+  "url": "/t/{teamId}/c/{channelId}",
+  "tag": "daily-report",
+  "conversationId": "{channelId}"
+}
+```
+
+英文界面的人是 `Time for your daily report` / `Post what you did today in #频道名`。
+
 ### 桌面版用 `notification` 事件
 
 Electron 里没有浏览器推送，桌面版靠 WebSocket 上的 `notification` 事件提醒：服务器在发浏览器推送的同时，
@@ -222,7 +240,7 @@ Electron 里没有浏览器推送，桌面版靠 WebSocket 上的 `notification`
 `mention` 为 true 时任务栏图标还会闪。浏览器里打开的网页忽略这个事件（提醒交给 service worker）。
 
 桌面版连 `/ws` 时在 STOMP `CONNECT` 帧里带头 `chat-client: desktop`。一个人只要有一个桌面版连着，
-新消息、来电、日历提醒就不给他发浏览器推送（安卓推送照发，测试推送照发）：不然同一台电脑上会弹两条，
+新消息、来电、日历提醒、日报提醒就不给他发浏览器推送（安卓推送照发，测试推送照发）：不然同一台电脑上会弹两条，
 点了浏览器那条，浏览器里没开着 Chat 就会另开一个 Chat 窗口。桌面版断线时算不在线，浏览器推送照常发。
 
 这个事件不排队，只发给当时连着的设备。Windows 开着节能模式、电脑睡眠过、网络晃一下时桌面版会断线一会儿，

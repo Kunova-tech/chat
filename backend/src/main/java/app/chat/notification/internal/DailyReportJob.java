@@ -1,0 +1,135 @@
+package app.chat.notification.internal;
+
+import app.chat.conversation.DailyReports;
+import app.chat.identity.UserDirectory;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * 日报提醒（V70）：开了日报的部门，部门里的人每个工作日（周一到周五）17:30 收到「该写日报了」，点开是部门频道。
+ * 时间按每个人自己的时区（通知设置里的，没存过的用默认时区）。每分钟看一次，17:30 到 18:30 之间还没提醒过的发一次
+ * （服务器 17:30 正好在重启也不会漏；过了 18:30 就不补了）。一天只发一次，记在 daily_report_sent。
+ * 遵守免打扰：那会儿在免打扰的人今天就不提醒了。
+ */
+@Component
+class DailyReportJob {
+
+    static final LocalTime AT = LocalTime.of(17, 30);
+    static final LocalTime UNTIL = LocalTime.of(18, 30);
+
+    private static final Logger log = LoggerFactory.getLogger(DailyReportJob.class);
+
+    private final DailyReports reports;
+    private final UserDirectory users;
+    private final NotificationRepository repository;
+    private final DirectNotices notices;
+    private final JdbcClient jdbc;
+    private final Clock clock;
+
+    DailyReportJob(DailyReports reports, UserDirectory users, NotificationRepository repository, DirectNotices notices,
+                   JdbcClient jdbc, Clock clock) {
+        this.reports = reports;
+        this.users = users;
+        this.repository = repository;
+        this.notices = notices;
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    @Scheduled(initialDelayString = "PT20S", fixedDelayString = "PT60S")
+    void run() {
+        try {
+            int sent = remind();
+            if (sent > 0) {
+                log.info("daily_report.reminders sent={}", sent);
+            }
+        } catch (RuntimeException e) {
+            log.error("Daily report reminder job failed", e);
+        }
+    }
+
+    /** 给现在到点、今天还没提醒过的人发提醒，返回发了几个人。 */
+    int remind() {
+        var recipients = reports.recipients();
+        if (recipients.isEmpty()) {
+            return 0;
+        }
+        var now = clock.instant();
+        var ids = recipients.stream().map(DailyReports.Recipient::userId).toList();
+        var active = new HashSet<>(users.activeAmong(ids));
+        var quiet = repository.quietHours(ids);
+        var sounds = repository.sounds(ids);
+        var names = users.findAll(active);
+        var payloads = new LinkedHashMap<UUID, Map<String, Object>>();
+        for (var r : recipients) {
+            if (!active.contains(r.userId()) || payloads.containsKey(r.userId())) {
+                continue;
+            }
+            var settings = quiet.getOrDefault(r.userId(), QuietHours.DEFAULT);
+            var today = dueOn(now, zone(settings.timeZone()));
+            if (today == null || !claim(r.userId(), today) || settings.quietAt(now)) {
+                continue;
+            }
+            var recipient = names.get(r.userId());
+            boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
+            var payload = payload(r, english);
+            payload.put("sound", sounds.getOrDefault(r.userId(), Sounds.DEFAULT).message());
+            payloads.put(r.userId(), payload);
+        }
+        notices.send(payloads, "daily-report", "daily-report");
+        return payloads.size();
+    }
+
+    /** 这个时区现在是不是工作日的 17:30–18:30：是就返回当地的日期，不是返回 null。 */
+    static LocalDate dueOn(Instant now, ZoneId zone) {
+        var local = now.atZone(zone);
+        if (local.getDayOfWeek() == DayOfWeek.SATURDAY || local.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            return null;
+        }
+        var time = local.toLocalTime();
+        return !time.isBefore(AT) && time.isBefore(UNTIL) ? local.toLocalDate() : null;
+    }
+
+    /** 记下今天提醒过了；已经记过（别的实例或上一分钟发过）返回 false。 */
+    private boolean claim(UUID userId, LocalDate today) {
+        return jdbc.sql("""
+                INSERT INTO daily_report_sent (user_id, sent_on) VALUES (:user, :day)
+                ON CONFLICT (user_id) DO UPDATE SET sent_on = EXCLUDED.sent_on
+                 WHERE daily_report_sent.sent_on < EXCLUDED.sent_on
+                """)
+            .param("user", userId).param("day", today).update() > 0;
+    }
+
+    private static ZoneId zone(String id) {
+        try {
+            return ZoneId.of(id);
+        } catch (DateTimeException | NullPointerException e) {
+            return ZoneId.of(QuietHours.DEFAULT.timeZone());
+        }
+    }
+
+    /** 标题「该写日报了」；正文说去哪个频道写；点开是部门频道；tag 让今天的提醒替换昨天没点掉的。 */
+    static Map<String, Object> payload(DailyReports.Recipient r, boolean english) {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("title", english ? "Time for your daily report" : "该写日报了");
+        body.put("body", english ? "Post what you did today in #" + r.channelName() : "在 #" + r.channelName() + " 里写下今天做了什么");
+        body.put("url", "/t/" + r.teamId() + "/c/" + r.channelId());
+        body.put("tag", "daily-report");
+        body.put("conversationId", r.channelId().toString());
+        return body;
+    }
+}

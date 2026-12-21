@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import {
   linkDepartmentChannel,
+  setDailyReport,
   moveToDepartment,
   useDepartmentChannels,
   updateDepartment,
@@ -26,6 +27,7 @@ import {
   BuildingIcon,
   CheckIcon,
   ChevronDownIcon,
+  ClockIcon,
   HashIcon,
   PencilIcon,
   PlusIcon,
@@ -33,6 +35,7 @@ import {
   SmileIcon,
 } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
+import { Switch } from '../ui/Switch'
 
 /*
  * 「部门」页（电脑上名单加详情）的小零件，照设计系统里的部门页画（2026-12）：
@@ -214,6 +217,7 @@ function DepartmentChannel({ department: d }: { department: DepartmentRow }) {
   const lang = i18n.language
   const channels = useDepartmentChannels()
   const link = useAdminAction((channelId: string | null) => linkDepartmentChannel(d.id, channelId))
+  const daily = useAdminAction((on: boolean) => setDailyReport(d.id, on))
   const [asking, setAsking] = useState<DepartmentChannelOption | null>(null)
   const current: DepartmentChannelLink | undefined = channels.data?.links.find((l) => l.departmentId === d.id)
   const options = channels.data?.options ?? []
@@ -274,7 +278,19 @@ function DepartmentChannel({ department: d }: { department: DepartmentRow }) {
           }
         />
       )}
-      <ErrorNotice error={link.error ?? channels.error} />
+      {current && (
+        <div className="dept-daily">
+          <Switch
+            icon={<ClockIcon width={16} height={16} aria-hidden="true" />}
+            label={t('admin.departments.dailyReport')}
+            hint={t('admin.departments.dailyReportHint', { channel: current.channelName })}
+            checked={daily.isPending ? daily.variables === true : current.dailyReport}
+            disabled={daily.isPending}
+            onChange={(on) => daily.mutate(on)}
+          />
+        </div>
+      )}
+      <ErrorNotice error={link.error ?? daily.error ?? channels.error} />
       {asking && (
         <Dialog
           open

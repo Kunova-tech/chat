@@ -2065,6 +2065,14 @@
   color: var(--mist);
 }
 
+/* 日报开关：连了频道才有，占部门频道卡片的最后一整行 */
+.dept-daily {
+  flex-basis: 100%;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 .dept-channel > .notice {
   flex-basis: 100%;
 }

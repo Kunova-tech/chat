@@ -150,6 +150,8 @@ export interface DepartmentChannelLink {
   teamName: string
   isDefault: boolean
   isPrivate: boolean
+  /** 日报：工作日 17:30 提醒部门里的人在这个频道写日报 */
+  dailyReport: boolean
 }
 
 /** 能连的频道：每个团队的默认频道和选人的频道 */
@@ -175,6 +177,10 @@ export const linkDepartmentChannel = (id: string, channelId: string | null) =>
   put<{ link: DepartmentChannelLink | null; added: number }>(`/api/admin/departments/${encodeURIComponent(id)}/channel`, {
     channelId,
   })
+
+/** 开关部门的日报（要先连部门频道） */
+export const setDailyReport = (id: string, on: boolean) =>
+  put<DepartmentChannelLink>(`/api/admin/departments/${encodeURIComponent(id)}/daily-report`, { on })
 
 /** 把这些员工放进这个部门：加人、从别的部门移过来都用它 */
 export const moveToDepartment = (id: string, userIds: string[]) =>
