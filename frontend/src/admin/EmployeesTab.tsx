@@ -7,6 +7,7 @@ import {
   deleteEmployee,
   deleteEmployeeAvatar,
   disable,
+  signOutEmployee,
   enable,
   sendPasswordLink,
   setPlatformAdmin,
@@ -113,6 +114,11 @@ export function EmployeesTab({
         )
       case 'disable':
         return run(() => disable(e.id))
+      case 'signOut':
+        return run(
+          () => signOutEmployee(e.id),
+          () => setNotice({ text: t('admin.employees.signedOut', { name: e.displayName }), tone: 'ok' }),
+        )
       case 'makeAdmin':
         return run(() => setSuperadmin(e.id, true))
       case 'removeAdmin':
@@ -141,6 +147,7 @@ export function EmployeesTab({
   const titles: Record<Pending['kind'], string> = {
     link: t(unset ? 'admin.employees.resendLinkTitle' : 'admin.employees.sendLinkTitle', { name }),
     disable: t('admin.employees.disableTitle', { name }),
+    signOut: t('admin.employees.signOutTitle', { name }),
     makeAdmin: t('admin.employees.makeAdminTitle', { name }),
     removeAdmin: t('admin.employees.removeAdminTitle', { name }),
     makePlatformAdmin: t('admin.employees.makePlatformAdminTitle', { name }),
@@ -151,6 +158,7 @@ export function EmployeesTab({
   const confirmLabels: Record<Pending['kind'], string> = {
     link: t('admin.employees.sendLinkConfirm'),
     disable: t('admin.employees.disableConfirm'),
+    signOut: t('admin.employees.signOutConfirm'),
     makeAdmin: t('admin.employees.makeAdminConfirm'),
     removeAdmin: t('admin.employees.removeAdminConfirm'),
     makePlatformAdmin: t('admin.employees.makePlatformAdminConfirm'),
@@ -158,7 +166,7 @@ export function EmployeesTab({
     deleteAvatar: t('admin.employees.deleteAvatarConfirm'),
     delete: t('admin.employees.deleteConfirm'),
   }
-  const dangerous = pending && ['disable', 'removeAdmin', 'removePlatformAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
+  const dangerous = pending && ['disable', 'signOut', 'removeAdmin', 'removePlatformAdmin', 'deleteAvatar', 'delete'].includes(pending.kind)
   // 删除要先输入他的邮箱（不分大小写）
   const deleteBlocked = pending?.kind === 'delete' && typed.trim().toLowerCase() !== who?.email.toLowerCase()
 
@@ -222,6 +230,7 @@ export function EmployeesTab({
           </p>
         )}
         {pending?.kind === 'disable' && <p className="dialog-text">{t('admin.employees.disableBody')}</p>}
+        {pending?.kind === 'signOut' && <p className="dialog-text">{t('admin.employees.signOutBody')}</p>}
         {pending?.kind === 'makeAdmin' && <p className="dialog-text">{t('admin.employees.makeAdminBody')}</p>}
         {pending?.kind === 'removeAdmin' && <p className="dialog-text">{t('admin.employees.removeAdminBody')}</p>}
         {pending?.kind === 'makePlatformAdmin' && (
@@ -330,9 +339,8 @@ export function EmployeesTab({
           <ul className="employee-list">
             {shown.map((e) => {
               const state = stateOf(e)
-              const sub = [deptOf(e), e.platformAdmin ? t('admin.employees.platformAdmin') : e.superadmin ? t('admin.employees.admin') : '']
-                .filter(Boolean)
-                .join(' · ')
+              const sub = deptOf(e)
+              const role = e.platformAdmin ? 'platform' : e.superadmin ? 'admin' : null
               return (
                 <li key={e.id}>
                   <button
@@ -354,6 +362,11 @@ export function EmployeesTab({
                       {sub && <span className="employee-item-sub name-clip">{sub}</span>}
                     </span>
                     {state !== 'active' && <span className={`employee-tag is-${state}`}>{t(`admin.employees.pill_${state}`)}</span>}
+                    {role && (
+                      <span className={`employee-role-chip is-${role}`} title={t(role === 'platform' ? 'admin.employees.platformAdmin' : 'admin.employees.admin')}>
+                        {t(role === 'platform' ? 'admin.employees.roleShortPlatform' : 'admin.employees.roleShortAdmin')}
+                      </span>
+                    )}
                   </button>
                 </li>
               )

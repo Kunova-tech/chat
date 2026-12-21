@@ -1617,46 +1617,219 @@
   color: var(--slate);
 }
 
-/* 右边的管理面板（不弹出来）：跟着右栏的宽度走；够宽时下面的内容分两栏，不在右边空一大片 */
+/*
+ * 右边的管理面板（不弹出来，2026-12 照「员工详情」草图）：上面头像、名字、状态和角色；
+ * 下面左边是一张张卡片（资料、角色、网盘空间、删除），右边一窄栏放快捷操作和登录信息。窄的时候一栏，快捷操作在最下面
+ */
 .employee-panel.is-inline {
-  max-width: 1180px;
+  max-width: 1320px;
   padding: 28px 32px 32px;
   container-type: inline-size;
 }
 
-/* 窄的时候一栏，照原来的顺序：资料、登录、权限、网盘空间、头像（两栏的 div 不占位） */
-.employee-sections {
+.employee-panel.is-inline .employee-panel-head {
+  margin-bottom: 10px;
+}
+
+.employee-panel.is-inline .employee-panel-sub {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
 }
 
-.employee-col {
-  display: contents;
+.employee-layout {
+  display: grid;
+  gap: 24px;
 }
 
-.employee-sections [aria-labelledby='ep-profile'] { order: 1; }
-.employee-sections [aria-labelledby='ep-sign-in'] { order: 2; }
-.employee-sections [aria-labelledby='ep-access'] { order: 3; }
-.employee-sections [aria-labelledby='ep-drive'] { order: 4; }
-.employee-sections [aria-labelledby='ep-photo'] { order: 5; border-bottom: 0; }
+@container (min-width: 900px) {
+  .employee-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 32px;
+    align-items: start;
+  }
+}
 
-@container (min-width: 860px) {
-  /* 两栏各自从上往下排，不共用行高：左边资料再高，右边几块之间也不会空出一大截 */
-  .employee-sections {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    column-gap: 40px;
+.employee-main {
+  display: grid;
+  gap: 14px;
+}
+
+.employee-main > .employee-section {
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.employee-main > .employee-danger {
+  margin-top: 0;
+}
+
+/* 卡片标题：小号、大写字距，像草图；「锁定」挂在后面 */
+.employee-main .employee-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.employee-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  letter-spacing: 0.06em;
+}
+
+.employee-locked svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 资料：表单宽时两列（显示名称、部门 / 电话、头像），说明和保存占满一行 */
+@container (min-width: 620px) {
+  .employee-main .employee-profile-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
     align-items: start;
   }
 
-  .employee-col {
-    display: block;
+  .employee-profile-form > .notice,
+  .employee-profile-form > .employee-profile-hint,
+  .employee-profile-form > .employee-section-end {
+    grid-column: 1 / -1;
   }
+}
 
-  /* 每栏最后一块不要底线 */
-  .employee-col > .employee-section:last-child {
-    border-bottom: 0;
-  }
+.employee-photo-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+
+.employee-photo-line .field-hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* 角色：成员 / 管理员 两格，下面一句说明；超级管理员开关在说明下面 */
+.employee-role {
+  max-width: 320px;
+}
+
+.employee-role + .field-hint {
+  margin: 10px 0 0;
+}
+
+.employee-role ~ .switch-row {
+  margin-top: 16px;
+}
+
+/* 右栏：快捷操作是两列的方块按钮，下面是登录信息 */
+.employee-side {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.employee-side-title {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.employee-side-title:not(:first-child) {
+  margin-top: 14px;
+}
+
+.employee-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.employee-quick-btn {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.employee-quick-btn svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent-text);
+}
+
+.employee-quick-btn:hover:not(:disabled) {
+  border-color: var(--violet-soft);
+  background: var(--hover);
+}
+
+.employee-quick-btn:disabled {
+  color: var(--slate);
+  cursor: default;
+  opacity: 0.55;
+}
+
+.employee-side-facts {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.employee-side-facts > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.employee-side-facts > div:last-child {
+  border-bottom: 0;
+}
+
+.employee-side-facts dt {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.employee-side-facts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* 名单右边的角色小标（像草图的 SA / A） */
+.employee-role-chip {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: var(--violet-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 700;
 }
 
 .employee-panel-head {
@@ -1750,8 +1923,7 @@
   text-decoration: none;
 }
 
-.employee-panel.is-inline > .employee-section:last-child,
-.employee-sections > .employee-section:last-child {
+.employee-panel.is-inline > .employee-section:last-child {
   border-bottom: 0;
 }
 
@@ -1865,13 +2037,28 @@
   border-top: 1px solid var(--line);
 }
 
-/* 网盘空间、团队空间（admin/DriveQuotaSection.tsx）：上面一条用量条和「已用 x / y」，
-   下面一行：窄的数字框、保存、改回默认，按钮和输入框底边对齐 */
+/* 网盘空间、团队空间（admin/DriveQuotaSection.tsx）：上面一行「已用 x」「共 y」、一条用量条；
+   下面一行：左边窄的数字框（后面写 GB），右边改回默认、保存。输入框的标签只留给读屏 */
 .quota-usage {
-  max-width: 560px;
   display: grid;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.quota-usage-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quota-used {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.quota-usage-line .field-hint {
+  margin: 0;
 }
 
 .quota-bar {
@@ -1885,7 +2072,7 @@
 .quota-bar > span {
   display: block;
   height: 100%;
-  min-width: 2px;
+  min-width: 6px;
   border-radius: inherit;
   background: var(--violet);
 }
@@ -1893,22 +2080,170 @@
 .employee-section .quota-form {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
 }
 
 .employee-section .quota-form .field {
-  flex: 0 1 140px;
+  flex: 0 1 110px;
   margin: 0;
+}
+
+.employee-section .quota-form .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.quota-unit {
+  margin-right: auto;
+  color: var(--slate);
+  font-size: var(--text-sm);
 }
 
 .employee-section .quota-form .field-control input,
 .employee-section .quota-form .btn {
-  height: 44px;
+  height: 42px;
 }
 
 /* 管理团队里的「团队空间」已经在卡片里：不要员工面板那种上下留白和底线 */
 .manage-card .employee-section {
   padding: 0;
   border-bottom: 0;
+}
+
+/* 员工详情（2026-12 照草图再调）：大一点的头像和名字；卡片里字段名用细一点的灰字，输入框更显眼 */
+.employee-panel.is-inline .employee-panel-head {
+  gap: 20px;
+}
+
+.employee-panel.is-inline .employee-panel-who h2 {
+  font-size: 26px;
+  letter-spacing: -0.01em;
+}
+
+.employee-main .field .field-label {
+  color: var(--mist);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.employee-main .employee-profile-hint {
+  margin: 0;
+}
+
+/* 删除员工：不再是一大块红框，一行说明加右边的红字按钮 */
+.employee-main > .employee-danger {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 4px;
+  padding: 16px 20px;
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  border-radius: 16px;
+}
+
+.employee-main > .employee-danger h3 {
+  grid-column: 1;
+  font-size: var(--text-sm);
+}
+
+.employee-main > .employee-danger .field-hint {
+  grid-column: 1;
+  margin: 0;
+}
+
+.employee-main > .employee-danger .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  background: transparent;
+  color: var(--danger);
+}
+
+.employee-main > .employee-danger .btn:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+/* 右栏：上次登录 · 加入时间一行 */
+.employee-side-when {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.employee-side-when strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 员工详情右栏「最近动态」（admin/EmployeeActivity.tsx）：左边一条竖线，每条一个紫点，标题下面是谁 · 什么时候 */
+.employee-activity {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.employee-timeline {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 2px 0 2px 20px;
+  list-style: none;
+}
+
+.employee-timeline::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.employee-timeline > li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+.employee-timeline > li::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: -20px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--violet);
+  box-shadow: 0 0 0 3px var(--card);
+}
+
+.employee-timeline-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.employee-timeline-sub {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.employee-timeline-more {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
 }

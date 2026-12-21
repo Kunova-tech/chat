@@ -119,6 +119,59 @@ class AdminEmployeesTests extends IntegrationTest {
     }
 
     @Test
+    void signOutEverywhereKicksSessionsButKeepsTheAccount() {
+        var admin = superadmin();
+        var worker = person("Sign Out Worker");
+        var phone = signedIn(worker.email());
+        var laptop = signedIn(worker.email());
+
+        var out = admin.client().post("/api/admin/employees/" + worker.id() + "/sign-out", null);
+
+        assertThat(out.status()).as(out.body()).isEqualTo(204);
+        assertThat(phone.get("/api/me").status()).isEqualTo(401);
+        assertThat(laptop.get("/api/me").status()).isEqualTo(401);
+        // 账号还能用，密码不变
+        assertThat(signedIn(worker.email()).get("/api/me").status()).isEqualTo(200);
+        assertThat(find(admin.client().get("/api/admin/employees").json(), worker.id()).path("status").asString()).isEqualTo("active");
+        assertThat(actions(worker.id())).containsExactly("sign_out_everywhere:" + admin.id());
+
+        // 不能对自己用；不是管理员不能用
+        var self = admin.client().post("/api/admin/employees/" + admin.id() + "/sign-out", null);
+        assertThat(self.status()).isEqualTo(409);
+        assertThat(self.code()).isEqualTo("cannot_target_self");
+        assertThat(phone.post("/api/admin/employees/" + admin.id() + "/sign-out", null).status()).isEqualTo(401);
+        assertNotFound(admin.client().post("/api/admin/employees/" + UUID.randomUUID() + "/sign-out", null));
+    }
+
+    @Test
+    void activityListsWhatAdminsDidNewestFirst() {
+        var admin = superadmin();
+        var worker = person("Activity Worker");
+        var base = "/api/admin/employees/" + worker.id();
+        assertThat(admin.client().put(base + "/superadmin", Map.of("superadmin", true)).status()).isEqualTo(204);
+        assertThat(admin.client().patch(base, Map.of("displayName", "Activity Renamed")).status()).isEqualTo(200);
+        assertThat(admin.client().post(base + "/sign-out", null).status()).isEqualTo(204);
+
+        var res = admin.client().get(base + "/activity");
+
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        var actions = new java.util.ArrayList<String>();
+        res.json().forEach(e -> actions.add(e.path("action").asString()));
+        assertThat(actions).containsExactly("sign_out_everywhere", "rename", "grant_superadmin");
+        var first = res.json().get(0);
+        assertThat(first.path("actorId").asString()).isEqualTo(admin.id().toString());
+        assertThat(first.path("actorName").asString()).startsWith("Admin ");
+        assertThat(first.path("at").asString()).isNotBlank();
+
+        // 不是管理员不行；不存在的、写错的 id 是 404
+        var plain = person("Plain Worker");
+        var self = signedIn(plain.email());
+        assertThat(self.get("/api/admin/employees/" + admin.id() + "/activity").status()).isIn(403, 404);
+        assertNotFound(admin.client().get("/api/admin/employees/" + UUID.randomUUID() + "/activity"));
+        assertNotFound(admin.client().get("/api/admin/employees/not-a-uuid/activity"));
+    }
+
+        @Test
     void disablingKicksOpenSockets() throws Exception {
         var admin = superadmin().client();
         var worker = person("Socket Worker");

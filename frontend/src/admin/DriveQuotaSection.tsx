@@ -39,18 +39,23 @@ function QuotaForm({ id, title, usage, save }: {
   return (
     <section className="employee-section" aria-labelledby={id}>
       <h3 id={id}>{title}</h3>
-      {/* 用了多少：一条用量条加一行字 */}
+      {/* 用了多少：上面一行「已用 … / 共 …」，下面一条用量条 */}
       {usage.data && (
-        <div className="quota-usage">
+        <div
+          className="quota-usage"
+          aria-label={t('drive.quotaUsed', { used: formatSize(usage.data.used, i18n.language), quota: formatSize(usage.data.quota, i18n.language) })}
+          role="group"
+        >
+          <div className="quota-usage-line" aria-hidden="true">
+            <span className="quota-used">{t('drive.quotaUsedNow', { used: formatSize(usage.data.used, i18n.language) })}</span>
+            <span className="field-hint">{t('drive.quotaOf', { quota: formatSize(usage.data.quota, i18n.language) })}</span>
+          </div>
           <span className="quota-bar" aria-hidden="true">
             <span style={{ width: `${Math.min(100, usage.data.quota ? (usage.data.used / usage.data.quota) * 100 : 0)}%` }} />
           </span>
-          <span className="field-hint">
-            {t('drive.quotaUsed', { used: formatSize(usage.data.used, i18n.language), quota: formatSize(usage.data.quota, i18n.language) })}
-          </span>
         </div>
       )}
-      {/* 一行：空间（GB）输入框、保存、改回默认 */}
+      {/* 一行：左边空间输入框（后面写 GB），右边改回默认、保存 */}
       <form className="quota-form" onSubmit={submit}>
         <TextField
           label={t('drive.quotaGb')}
@@ -61,11 +66,12 @@ function QuotaForm({ id, title, usage, save }: {
           value={value}
           onChange={(e) => setTyped(e.target.value)}
         />
-        <Button type="submit" size="small" disabled={!valid || value === current} busy={save.isPending}>
-          {t('drive.quotaSave')}
-        </Button>
+        <span className="quota-unit" aria-hidden="true">GB</span>
         <Button type="button" variant="quiet" size="small" onClick={() => save.mutate(null, { onSuccess: () => setTyped(null) })}>
           {t('drive.quotaDefault')}
+        </Button>
+        <Button type="submit" size="small" disabled={!valid || value === current} busy={save.isPending}>
+          {t('drive.quotaSave')}
         </Button>
       </form>
       <ErrorNotice error={usage.error ?? save.error} />

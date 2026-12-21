@@ -248,13 +248,17 @@ describe('admin console', () => {
     expect(document.querySelector('dialog.employee-panel')).toBeNull()
   })
 
-  it('own panel has no delete and the admin switch is locked', async () => {
+  it('own panel has no delete and the role choice is locked', async () => {
     renderAt('/admin?tab=employees', backend({ employees: [employee({ id: 'u1', displayName: 'Boss', superadmin: true })] }))
 
     const panel = await openPanel('Boss')
     expect(within(panel).queryByRole('button', { name: /^删除 Boss/, hidden: true })).not.toBeInTheDocument()
-    expect(within(panel).getByRole('switch', { name: /管理员/, hidden: true })).toBeDisabled()
-    expect(within(panel).getByRole('button', { name: '发重设密码链接', hidden: true })).toBeInTheDocument()
+    expect(within(panel).getByRole('radio', { name: '管理员', hidden: true })).toBeDisabled()
+    expect(within(panel).getByRole('radio', { name: '成员', hidden: true })).toBeDisabled()
+    expect(within(panel).getByText('锁定')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: '重设密码', hidden: true })).toBeInTheDocument()
+    // 不能给自己发消息
+    expect(within(panel).getByRole('button', { name: '发消息', hidden: true })).toBeDisabled()
   })
 
   it('edit profile: name, department and phone save together (no job title)', async () => {
@@ -395,6 +399,51 @@ describe('admin console', () => {
     expect(screen.queryByRole('tab', { name: '申请' })).not.toBeInTheDocument()
   })
 
+  it('recent activity lists admin actions with team names, newest first, under the last sign-in', async () => {
+    const base = backend({ employees: [employee({ lastSignInAt: '2026-12-21T02:32:00Z' })] })
+    renderAt('/admin?tab=employees', (url, init) => {
+      if (url === '/api/admin/teams') return { status: 200, body: [{ id: 't1', name: 'Tokyo Group', memberCount: 3, owner: null }] }
+      if (url.endsWith('/u2/activity')) {
+        return {
+          status: 200,
+          body: [
+            { action: 'team_add_member', at: '2026-12-20T02:00:00Z', actorId: 'u9', actorName: 'Wang Fang', teamId: 't1' },
+            { action: 'grant_superadmin', at: '2026-12-04T02:00:00Z', actorId: 'u1', actorName: 'Boss', teamId: null },
+          ],
+        }
+      }
+      return base(url, init)
+    })
+
+    const panel = await openPanel('Chen Chen')
+    // 上次登录在最上面（12 月 21 日），下面是管理记录，新的在前
+    const items = await waitFor(() => {
+      const found = panel.querySelectorAll('.employee-timeline > li')
+      expect(found).toHaveLength(3)
+      return [...found].map((li) => li.textContent)
+    })
+    expect(items[0]).toContain('登录')
+    expect(items[1]).toContain('加入团队 Tokyo Group')
+    expect(items[1]).toContain('Wang Fang')
+    expect(items[2]).toContain('成为管理员')
+  })
+
+  it('quick action Message opens a one-on-one chat with the employee', async () => {
+    const base = backend({ employees: [employee()] })
+    const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+      if (url.endsWith('/api/chats') && init?.method === 'POST') {
+        return { status: 200, body: { id: 'c9', type: 'direct', teamId: null, name: null, members: [] } }
+      }
+      return base(url, init)
+    })
+
+    const panel = await openPanel('Chen Chen')
+    fireEvent.click(within(panel).getByRole('button', { name: '发消息', hidden: true }))
+    const posts = () => callsTo(fetchMock, '/api/chats').filter(([, init]) => (init as RequestInit).method === 'POST')
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    expect(JSON.parse(String((posts()[0][1] as RequestInit).body))).toEqual({ userIds: ['u2'] })
+  })
+
   it('make admin asks first', async () => {
     const base = backend({ employees: [employee()] })
     const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
@@ -403,7 +452,7 @@ describe('admin console', () => {
     })
 
     const panel = await openPanel('Chen Chen')
-    fireEvent.click(within(panel).getByRole('switch', { name: /管理员/, hidden: true }))
+    fireEvent.click(within(panel).getByRole('radio', { name: '管理员', hidden: true }))
     expect(callsTo(fetchMock, '/u2/superadmin')).toHaveLength(0)
 
     const dialog = (await screen.findByText('把 Chen Chen 设为管理员？')).closest('dialog')!

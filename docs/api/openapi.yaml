@@ -310,6 +310,58 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/admin/employees/{employeeId}/activity:
+    parameters:
+      - $ref: "#/components/parameters/EmployeeId"
+    get:
+      tags: [admin]
+      summary: 员工的最近动态
+      description: |
+        管理后台员工详情右栏「最近动态」：管理员对他做过的事（管理记录 admin_actions），新的在前，最多 50 条。
+        只给看这些 action：add_employee、rename、edit_profile、change_email、send_password_link、send_temp_password、
+        disable、enable、grant_superadmin、revoke_superadmin、grant_platform_admin、revoke_platform_admin、delete_avatar、
+        sign_out_everywhere、add_company_admin、team_add_member、team_remove_member、team_change_role。
+        actorName 是操作人现在的名字（删了的人是 Deleted user）；teamId 只有团队操作才有，名字由前端从团队列表里找。
+      responses:
+        "200":
+          description: 动态
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [action, at, actorId, actorName]
+                  properties:
+                    action: { type: string }
+                    at: { type: string, format: date-time }
+                    actorId: { type: string, format: uuid }
+                    actorName: { type: string }
+                    teamId: { type: string, format: uuid, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/EmployeeNotFound" }
+
+  /api/admin/employees/{employeeId}/sign-out:
+    parameters:
+      - $ref: "#/components/parameters/EmployeeId"
+    post:
+      tags: [admin]
+      summary: 退出员工所有设备
+      description: |
+        管理后台员工详情「快捷操作」里的「全部退出」：他所有设备马上退出、开着的 WebSocket 断开、浏览器推送订阅删掉。
+        账号照常能用，密码不变，重新登录就行。记一条 sign_out_everywhere 管理记录。
+      responses:
+        "204": { description: 已退出 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/EmployeeNotFound" }
+        "409":
+          description: |
+            cannot_target_self：不能对自己用；
+            cannot_target_platform_admin：他是超级管理员（ADR-0025）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/admin/employees/{employeeId}/disable:
     parameters:
       - $ref: "#/components/parameters/EmployeeId"
