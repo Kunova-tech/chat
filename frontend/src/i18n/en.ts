@@ -641,6 +641,15 @@ export const en: Messages = {
     moreLinks: 'Older links',
     jumpTo: 'Go to the message from {{name}}',
   },
+  membersColumn: {
+    title: 'Members',
+    toggle: 'Member list',
+    close: 'Hide member list',
+    leads: 'Owners',
+    owner: 'Owner',
+    admins: 'Admins',
+    members: 'Members',
+  },
   details: {
     title: 'Details',
     toggle: 'Details panel',

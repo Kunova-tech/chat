@@ -335,11 +335,13 @@
 }
 
 /* 右边开着详情面板：会话和面板左右排 */
-.app-main:has(> .details-panel) {
+.app-main:has(> .details-panel),
+.app-main:has(> .members-column) {
   flex-direction: row;
 }
 
-.app-main:has(> .details-panel) > .convo {
+.app-main:has(> .details-panel) > .convo,
+.app-main:has(> .members-column) > .convo {
   min-width: 0;
 }
 
@@ -473,11 +475,13 @@
 
 /* 窄屏（小于 1240px）面板会把聊天挤得太窄（剩不到 570px）：浮在右边盖住一部分 */
 @media (max-width: 1240px) {
-  .app-main:has(> .details-panel) {
+  .app-main:has(> .details-panel),
+  .app-main:has(> .members-column) {
     position: relative;
   }
 
-  .details-panel {
+  .details-panel,
+  .members-column {
     position: absolute;
     top: 0;
     right: 0;
@@ -9595,7 +9599,8 @@ button.camera-glass:disabled {
 }
 
 /* 开着详情面板时头部放不下：成员按钮去掉（成员就在面板里） */
-.app-main:has(> .details-panel) .convo-people {
+.app-main:has(> .details-panel) .convo-people,
+.app-main:has(> .members-column) .convo-people {
   display: none;
 }
 
@@ -10597,4 +10602,78 @@ label.workgroup-candidate:hover {
   .activity-bar > .activity-filters .chat-filter {
     padding-inline: 8px;
   }
+}
+
+/*
+ * 频道、群右边的成员栏（chat/MembersColumn.tsx，2026-12 照「频道页」草图）：和详情面板同一个位置、同样宽；
+ * 组名小号大写字距（「负责人 — 2」），每人一行头像带状态点，名字下面一行状态；离线的淡一点
+ */
+.members-column {
+  flex: none;
+  width: 248px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  padding: 10px 10px 20px;
+}
+
+.members-column .details-head {
+  padding: 0 4px;
+}
+
+.members-group + .members-group {
+  margin-top: 14px;
+}
+
+.members-group-title {
+  margin: 8px 8px 6px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.members-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.members-row:hover {
+  background: var(--hover);
+}
+
+.members-row.is-offline {
+  opacity: 0.5;
+}
+
+.members-row-text {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.members-row-status {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 400;
 }

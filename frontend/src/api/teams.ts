@@ -35,10 +35,11 @@ export function applyTeamOrder(client: QueryClient, ids: string[]) {
   })
 }
 
-export function useMembers(teamId: string) {
+export function useMembers(teamId: string, enabled = true) {
   return useQuery({
     queryKey: ['teams', teamId, 'members'],
     queryFn: () => api<Member[]>(`/api/teams/${teamId}/members`),
+    enabled,
   })
 }
 
