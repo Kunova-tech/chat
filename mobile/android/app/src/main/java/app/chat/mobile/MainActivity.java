@@ -9,10 +9,12 @@ import android.view.View;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import app.chat.mobile.call.IncomingCall;
 import app.chat.mobile.camera.CaptureChromeClient;
+import app.chat.mobile.download.WebDownloads;
 import app.chat.mobile.lock.LockScreen;
 import app.chat.mobile.share.ShareInbox;
 import app.chat.mobile.update.UpdateCheck;
@@ -53,6 +55,7 @@ public class MainActivity extends BridgeActivity {
 
     /** 看视频全屏（网页的 video.requestFullscreen） */
     private VideoFullscreen videoFullscreen;
+    private WebDownloads downloads;
 
     /** 打开时、后台回来超过 4 小时时检查新版本 */
     private UpdateCheck updateCheck;
@@ -84,6 +87,10 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().setWebChromeClient(capture);
         videoFullscreen = new VideoFullscreen(this, getBridge().getWebView());
         capture.setFullscreen(videoFullscreen);
+        // 网页里点「下载」：WebView 自己不存文件，交给系统下载（图片进相册）
+        downloads = new WebDownloads(this, registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+            granted -> downloads.onStorageAnswer(granted)));
+        getBridge().getWebView().setDownloadListener(downloads);
         // 返回键：要在锁屏、必须更新之前登记（后登记的先处理，它们盖着时由它们处理）
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

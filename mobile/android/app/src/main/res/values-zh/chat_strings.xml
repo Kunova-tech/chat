@@ -105,4 +105,8 @@
     <string name="cam_failed">摄像头打不开，可能被别的 App 占着（比如正在开的会议）。</string>
     <string name="cam_too_short">太短了，再录长一点</string>
     <string name="cam_saving">正在保存…</string>
+    <string name="download_started">正在下载，存到「下载」里</string>
+    <string name="download_started_gallery">正在下载，存到相册里</string>
+    <string name="download_failed">下载不了这个文件</string>
+    <string name="download_no_permission">Chat 没有存储权限，存不了下载的文件</string>
 </resources>
