@@ -16,6 +16,9 @@ export const ChatPeople = createContext<{ members: MemberMap; meId: string } | n
 
 /** 视频附件（后端按文件头认出来的 video/*）；语音带时长，不算 */
 export const isVideoAttachment = (a: Attachment) => !a.image && !a.durationMs && (a.mimeType ?? '').startsWith('video/')
+
+/** 当成普通文件发的音乐、录音（mp3、m4a、wav、ogg）：能在文件卡片里直接放（AudioFile）。语音消息（有 durationMs）不算，它有自己的播放条 */
+export const isAudioFile = (a: Attachment) => !a.image && !a.durationMs && !a.round && (a.mimeType ?? '').startsWith('audio/')
 /** 看大图时能翻到的：图片和视频，像相册一样排在一起（圆形视频消息不算，它在消息里自己放） */
 export const isMediaAttachment = (a: Attachment) => a.image || (isVideoAttachment(a) && !a.round)
 
