@@ -136,6 +136,20 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
   })
 
+  it('more menu: a nudge of the list as it opens does not close it; scrolling afterwards does', () => {
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    show(message({ senderId: 'u2' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    // 打开时浏览器校正滚动位置挪了两像素
+    fireEvent.scroll(window)
+    expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
+    now += 1000
+    fireEvent.scroll(window)
+    expect(screen.queryByRole('menu', { name: '消息操作' })).toBeNull()
+    vi.restoreAllMocks()
+  })
+
   it('keyboard: one hidden stop per message; focusing it brings the toolbar, Enter goes into it', () => {
     show(message({ senderId: 'u2' }), true, false)
     const entry = screen.getByRole('button', { name: '消息操作' })
