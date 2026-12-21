@@ -67,7 +67,9 @@ test('group avatar from members, people button and group icon', async ({ browser
   await expect(a.page.locator('.group-avatar.is-grid')).toBeVisible()
   await shot(a.page, 'group-list-light')
 
-  // 顶部的「人」按钮：人数，点开是「添加人员」和成员
+  // 顶部的「人」按钮：人数，点开是「添加人员」和成员。
+  // 右边的详情面板开着时（窗口宽默认开着）成员就在面板里、这个按钮不显示：先收起面板
+  await a.page.getByRole('button', { name: '详情面板', pressed: true }).click()
   const people = a.page.getByRole('button', { name: '成员（5）' })
   await expect(people).toContainText('5')
   await people.click()
@@ -108,7 +110,11 @@ test('group avatar from members, people button and group icon', async ({ browser
   // 五个人的大群：没起名，默认群名取前三个人加「…」（林雨、李明、张伟…）
   await b.page.locator('.convo-item', { hasText: /张伟…/ }).first().click()
   await shot(b.page, 'group-phone-header')
-  await b.page.locator('.convo-people').click()
+  // 手机上头部没有「人」按钮：⋯ 打开整页的「群资料」，里面有「成员 5」和「添加成员」
+  await b.page.locator('.convo-head').getByRole('button', { name: '更多操作' }).click()
+  await expect(b.page.getByRole('heading', { name: '群资料', level: 1 })).toBeVisible()
+  await expect(b.page.getByRole('button', { name: '成员 5' })).toBeVisible()
+  await expect(b.page.getByRole('group', { name: '更多操作' }).getByRole('button', { name: '添加成员' })).toBeVisible()
   await shot(b.page, 'group-phone-sheet')
 
   for (const device of [a, b]) await device.context.close()
