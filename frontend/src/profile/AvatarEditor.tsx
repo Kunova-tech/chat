@@ -36,7 +36,7 @@ function moveBy(crop: Crop, dx: number, dy: number): Crop {
  * hero：个人资料页上面的大头像（2026-12 改版，压在封面上）：头像本身就是「换照片」按钮，右下角一直有相机；
  * 下面只留「删除照片」，不写提示
  */
-export function AvatarEditor({ me, children, hero = false }: { me: Me; children: ReactNode; hero?: boolean }) {
+export function AvatarEditor({ me, children, hero = false, actions }: { me: Me; children: ReactNode; hero?: boolean; actions?: ReactNode }) {
   const { t } = useTranslation()
   const mobile = useMobileShell()
   const input = useRef<HTMLInputElement>(null)
@@ -126,6 +126,7 @@ export function AvatarEditor({ me, children, hero = false }: { me: Me; children:
       <div className="profile-card-text">
         {children}
         <div className="avatar-actions">
+          {actions}
           {!hero && (
             <Button variant="quiet" size="small" onClick={pick}>
               {me.avatarUrl ? t('profile.avatar.change') : t('profile.avatar.upload')}

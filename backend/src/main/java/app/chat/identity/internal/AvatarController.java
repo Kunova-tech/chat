@@ -1,6 +1,7 @@
 package app.chat.identity.internal;
 
 import app.chat.identity.internal.Dtos.Avatar;
+import app.chat.identity.internal.Dtos.Cover;
 import app.chat.shared.security.CurrentUser;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
@@ -25,9 +26,11 @@ import org.springframework.web.multipart.MultipartFile;
 class AvatarController {
 
     private final AvatarService avatars;
+    private final CoverService covers;
 
-    AvatarController(AvatarService avatars) {
+    AvatarController(AvatarService avatars, CoverService covers) {
         this.avatars = avatars;
+        this.covers = covers;
     }
 
     @PutMapping(path = "/api/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -50,6 +53,31 @@ class AvatarController {
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "sandbox; default-src 'none'")
             // 同一个地址的内容永远不变（换照片地址就变），浏览器可以一直缓存（只缓存在自己的设备上）
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=31536000, immutable")
+            .body(new InputStreamResource(in));
+    }
+
+    // ---- 个人资料页的封面照片（2026-12）：和头像一样的规矩 ----
+
+    @PutMapping(path = "/api/me/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    Cover uploadCover(@AuthenticationPrincipal CurrentUser user, @RequestParam("file") MultipartFile file) {
+        return new Cover(covers.upload(user.id(), file));
+    }
+
+    @DeleteMapping("/api/me/cover")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteCover(@AuthenticationPrincipal CurrentUser user) {
+        covers.delete(user.id());
+    }
+
+    @GetMapping("/api/users/{userId}/cover/{version}")
+    ResponseEntity<InputStreamResource> cover(@AuthenticationPrincipal CurrentUser user, @PathVariable String userId,
+                                              @PathVariable String version) {
+        var in = covers.open(user.id(), userId, version);
+        return ResponseEntity.ok()
+            .contentType(MediaType.IMAGE_JPEG)
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox; default-src 'none'")
             .header(HttpHeaders.CACHE_CONTROL, "private, max-age=31536000, immutable")
             .body(new InputStreamResource(in));
     }

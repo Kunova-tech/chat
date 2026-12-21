@@ -2064,6 +2064,7 @@ export const zh = {
     title: '个人资料',
     roleAdmin: '管理员',
     rolePlatform: '超级管理员',
+    cover: { change: '换封面', remove: '删除封面', saving: '正在上传…' },
     preview: '同事看到的样子',
     statusTitle: '状态',
     aboutTitle: '关于我',

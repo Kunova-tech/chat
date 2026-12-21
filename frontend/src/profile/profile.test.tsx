@@ -24,6 +24,8 @@ function backend(current: Me) {
     const method = init?.method ?? 'GET'
     if (url === '/api/me/avatar' && method === 'PUT') return { status: 200, body: { avatarUrl: '/api/users/u1/avatar/0123456789' } }
     if (url === '/api/me/avatar' && method === 'DELETE') return { status: 204 }
+    if (url === '/api/me/cover' && method === 'PUT') return { status: 200, body: { coverUrl: '/api/users/u1/cover/abcdef0123' } }
+    if (url === '/api/me/cover' && method === 'DELETE') return { status: 204 }
     if (url === '/api/me' && method === 'PATCH') return { status: 200, body: { ...current, ...JSON.parse(init!.body as string) } }
     if (url === '/api/me') return { status: 200, body: current }
     if (url === '/api/teams') return { status: 200, body: [] }
@@ -197,6 +199,31 @@ describe('profile page', () => {
     expect(await screen.findByRole('button', { name: '换照片' })).toBeInTheDocument()
   })
 
+  it('changes and removes the cover photo', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 1200, height: 900, close: vi.fn() })))
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => ({ drawImage, fillRect: vi.fn(), clearRect: vi.fn() }) as unknown as CanvasRenderingContext2D,
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done: BlobCallback, type?: string) =>
+      done(new Blob(['jpeg'], { type })),
+    )
+    const { fetchMock } = renderAt('/profile', backend(me()))
+    const cover = (method: string) => fetchMock.mock.calls.filter(([u, i]) => u === '/api/me/cover' && (i?.method ?? 'GET') === method)
+
+    await screen.findByRole('button', { name: '换封面' })
+    expect(screen.queryByRole('button', { name: '删除封面' })).not.toBeInTheDocument()
+    const input = document.querySelector<HTMLInputElement>('.profile-cover-wrap input[type="file"]')!
+    fireEvent.change(input, { target: { files: [new File(['png'], 'c.png', { type: 'image/png' })] } })
+
+    await waitFor(() => expect(cover('PUT')).toHaveLength(1))
+    // 取中间 3:1 的一块（1200×400，从第 250 行起），画成 1500×500
+    expect(drawImage.mock.calls.at(-1)!.slice(1)).toEqual([0, 250, 1200, 400, 0, 0, 1500, 500])
+    fireEvent.click(await screen.findByRole('button', { name: '删除封面' }))
+    await waitFor(() => expect(cover('DELETE')).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '删除封面' })).not.toBeInTheDocument())
+  })
+
   it('shows what the server says is wrong with the picture', async () => {
     vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 800, height: 600, close: vi.fn() })))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
@@ -240,7 +267,7 @@ describe('profile page', () => {
   })
 })
 
-const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!
+const fileInput = () => document.querySelector<HTMLInputElement>('.profile-card input[type="file"]')!
 
 const avatarCalls = (fetchMock: ReturnType<typeof renderAt>['fetchMock'], method?: string) =>
   fetchMock.mock.calls.filter(([url, init]) => {

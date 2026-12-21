@@ -4458,9 +4458,8 @@ html[data-keyboard] .app-mobile .m-tabs {
   padding-top: 0;
 }
 
-.app-mobile .profile-hero {
-  flex-direction: column;
-  align-items: center;
+.app-mobile .profile-card.is-hero .avatar-actions {
+  justify-content: center;
 }
 
 .app-mobile .profile-hero-name {
