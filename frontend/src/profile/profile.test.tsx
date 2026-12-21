@@ -48,17 +48,18 @@ describe('profile page', () => {
     for (const text of ['Kunzz Holdings Sdn.Bhd', 'hms@example.com']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
-    // 唯一能填的是电话
-    expect(screen.getAllByRole('textbox').map((box) => box.getAttribute('type'))).toEqual(['tel'])
+    // 2026-12 改版：一进来没有输入框，电话点「改」「添加」才展开；邮箱带锁，名字不能改
+    expect(screen.queryAllByRole('textbox')).toEqual([])
     expect(screen.queryByRole('button', { name: '保存名字' })).not.toBeInTheDocument()
-    expect(screen.getByText('名字由公司管理员管理')).toBeInTheDocument()
+    expect(screen.getByLabelText('只有管理员能改')).toBeInTheDocument()
   })
 
   it('shows the department read-only, and saves the phone', async () => {
     const { fetchMock } = renderAt('/profile', backend(me({ department: { id: 'd1', nameZh: '财务部', nameEn: 'Finance' }, phone: null })))
 
     expect(await within(await screen.findByRole('main')).findByText('财务部')).toBeInTheDocument()
-    expect(screen.getByText('部门由公司管理员填写')).toBeInTheDocument()
+    expect(screen.getByText('还没填电话')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
     const phone = screen.getByLabelText('电话')
     const save = screen.getByRole('button', { name: '保存电话' })
     expect(save).toBeDisabled()
@@ -74,6 +75,15 @@ describe('profile page', () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ phone: '+60 12-345 678' })
     expect(await screen.findByText('已保存')).toBeInTheDocument()
     expect(phone).toHaveValue('+60 12-345 678')
+  })
+
+  it('status grid sets my status', async () => {
+    const { fetchMock } = renderAt('/profile', backend(me()))
+    const group = await screen.findByRole('radiogroup', { name: '设置状态' })
+    expect(within(group).getAllByRole('radio')).toHaveLength(6)
+    fireEvent.click(within(group).getByRole('radio', { name: '请勿打扰' }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/api/me/presence') && (init as RequestInit | undefined)?.method === 'PUT')).toBe(true))
+    expect(within(group).getByRole('radio', { name: '请勿打扰' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('has no username row', async () => {

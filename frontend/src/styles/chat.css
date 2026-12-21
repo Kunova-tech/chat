@@ -10634,7 +10634,7 @@ label.workgroup-candidate:hover {
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--ink);
+  color: var(--mist);
   font: inherit;
   text-align: left;
   cursor: pointer;
