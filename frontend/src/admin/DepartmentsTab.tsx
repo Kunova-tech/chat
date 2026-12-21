@@ -4,10 +4,10 @@ import { deleteDepartment, useAdminAction, useDepartments, useEmployees, type De
 import { departmentLabel } from '../profile/details'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { PlusIcon, SearchIcon, SortIcon, WarnIcon } from '../ui/icons'
+import { PlusIcon, SearchIcon, SortIcon } from '../ui/icons'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { DepartmentDialog } from './DepartmentDialog'
-import { AssignDialog, DepartmentDetail, DepartmentIcon } from './DepartmentParts'
+import { DepartmentDetail, DepartmentIcon } from './DepartmentParts'
 import { otherName } from './departments'
 
 /**
@@ -34,7 +34,6 @@ export function DepartmentsTab({
   const [editing, setEditing] = useState<DepartmentRow | null>(null)
   const [query, setQuery] = useState('')
   const [deleting, setDeleting] = useState<DepartmentRow | null>(null)
-  const [assigning, setAssigning] = useState(false)
   // 名单排序：A–Z（按界面语言的名字）或人数多的在前
   const [sort, setSort] = useState<'az' | 'largest'>('az')
   const sortName = sort === 'az' ? t('admin.departments.sortAz') : t('admin.departments.sortLargest')
@@ -88,11 +87,6 @@ export function DepartmentsTab({
     const picked = rows.find((d) => d.id === pickedId) ?? rows[0] ?? null
     const staff = employees.data ?? []
     const members = picked ? staff.filter((e) => e.department?.id === picked.id) : []
-    const unassigned = staff
-      .filter((e) => !e.department)
-      .sort((a, b) => a.displayName.localeCompare(b.displayName, i18n.language))
-    // 「有 N 人没有部门」：数字单独加粗，所以按占位符切开
-    const [before, after] = t('admin.departments.unassigned', { count: unassigned.length, n: '\u0001' }).split('\u0001')
     return (
       <div className="employee-split">
         <section className="employee-list-pane" aria-label={t('admin.departments.listLabel')}>
@@ -127,19 +121,6 @@ export function DepartmentsTab({
               <PlusIcon width={17} height={17} />
             </Button>
           </div>
-          {unassigned.length > 0 && departments.data && departments.data.length > 0 && (
-            <div className="dept-notice" role="status">
-              <WarnIcon width={16} height={16} aria-hidden="true" />
-              <span>
-                {before}
-                <b>{unassigned.length}</b>
-                {after}
-              </span>
-              <button type="button" className="dept-notice-link" onClick={() => setAssigning(true)}>
-                {t('admin.departments.assign')}
-              </button>
-            </div>
-          )}
           <ErrorNotice error={departments.error} />
           {departments.isPending && <p className="empty">{t('common.loading')}</p>}
           {departments.data?.length === 0 && <p className="empty">{t('admin.departments.empty')}</p>}
@@ -161,9 +142,7 @@ export function DepartmentsTab({
                       <span className="admin-name-text name-clip">{departmentLabel(d, i18n.language)}</span>
                     </span>
                     <span className="employee-item-sub name-clip">
-                      {[otherName(d, i18n.language), d.headName && t('admin.departments.headOf', { name: d.headName })]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {otherName(d, i18n.language)}
                     </span>
                   </span>
                   <span className="dept-count" aria-label={t('admin.departments.people', { count: d.memberCount })}>
@@ -187,9 +166,6 @@ export function DepartmentsTab({
             />
           )}
         </div>
-        {assigning && (
-          <AssignDialog people={unassigned} departments={departments.data ?? []} onClose={() => setAssigning(false)} />
-        )}
         {dialogs}
       </div>
     )

@@ -755,14 +755,6 @@ export const InfoIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-/** 三角感叹号：要处理的提醒（例如「有人没有部门」） */
-export const WarnIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base} {...p}>
-    <path d="M12 4 21 19.5H3z" />
-    <path d="M12 10v4.5M12 17.2v.1" />
-  </svg>
-)
-
 /** 上下两个箭头：排序方式（点一下换一种） */
 export const SortIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>

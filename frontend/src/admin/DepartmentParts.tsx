@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import {
   moveToDepartment,
-  setDepartmentHead,
   updateDepartment,
   useAdminAction,
   type DepartmentRow,
@@ -18,12 +17,12 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { BuildingIcon, CheckIcon, PencilIcon, PlusIcon, SearchIcon, SmileIcon } from '../ui/icons'
+import { ArrowRightIcon, BuildingIcon, CheckIcon, ChevronDownIcon, PencilIcon, PlusIcon, SearchIcon, SmileIcon } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
 
 /*
  * 「部门」页（电脑上名单加详情）的小零件，照设计系统里的部门页画（2026-12）：
- * 部门图标、右边的详情（大图标、两张数字卡、名称、成员）、选图标、加人、给没有部门的人分配部门
+ * 部门图标、右边的详情（大图标、成员）、选图标、加人
  */
 
 /** 部门图标：有表情画表情，没有画一栋楼；底色按部门 id 取一个色相，和头像一样 */
@@ -87,7 +86,6 @@ export function DepartmentDetail({
   const lang = i18n.language
   const [picking, setPicking] = useState(false)
   const [adding, setAdding] = useState(false)
-  const head = useAdminAction((userId: string | null) => setDepartmentHead(d.id, userId))
   const move = useAdminAction(({ to, userId }: { to: string; userId: string }) => moveToDepartment(to, [userId]))
   const name = departmentLabel(d, lang)
   const other = otherName(d, lang)
@@ -95,10 +93,7 @@ export function DepartmentDetail({
     .filter((x) => x.id !== d.id)
     .map((x) => ({ value: x.id, label: departmentLabel(x, lang) }))
     .sort((a, b) => a.label.localeCompare(b.label, lang))
-  // 负责人排最前，其余按名字
-  const sorted = [...members].sort(
-    (a, b) => Number(b.id === d.headId) - Number(a.id === d.headId) || a.displayName.localeCompare(b.displayName, lang),
-  )
+  const sorted = [...members].sort((a, b) => a.displayName.localeCompare(b.displayName, lang))
 
   return (
     <section className="dept-detail" aria-labelledby="dp-name">
@@ -138,17 +133,6 @@ export function DepartmentDetail({
         </div>
       </header>
 
-      <dl className="dept-stats">
-        <div className="dept-stat">
-          <dt>{t('admin.departments.statPeople')}</dt>
-          <dd>{d.memberCount}</dd>
-        </div>
-        <div className="dept-stat">
-          <dt>{t('admin.departments.statHead')}</dt>
-          <dd className={d.headName ? undefined : 'is-off'}>{d.headName ?? '—'}</dd>
-        </div>
-      </dl>
-
       <section className="dept-card" aria-labelledby="dp-members">
         <div className="dept-card-head">
           <h3 id="dp-members">{t('admin.departments.people')}</h3>
@@ -157,46 +141,42 @@ export function DepartmentDetail({
             {t('admin.departments.addPeople')}
           </Button>
         </div>
-        <ErrorNotice error={head.error ?? move.error} />
+        <ErrorNotice error={move.error} />
         {sorted.length === 0 ? (
           <p className="dept-hint">{t('admin.departments.noMembers')}</p>
         ) : (
           <ul className="dept-members">
-            {sorted.map((e) => {
-              const isHead = e.id === d.headId
-              return (
-                <li key={e.id} className="dept-member">
-                  <Avatar name={e.displayName} seed={e.id} size={40} src={e.avatarUrl} />
-                  <span className="dept-member-text">
-                    <span className="dept-member-name">
-                      <Link to={`/admin?person=${e.id}`} replace className="name-clip">
-                        {e.displayName}
-                      </Link>
-                      {isHead && <span className="dept-badge">{t('admin.departments.head')}</span>}
-                    </span>
-                    <span className="dept-sub name-clip">{e.email}</span>
+            {sorted.map((e) => (
+              <li key={e.id} className="dept-member">
+                <Avatar name={e.displayName} seed={e.id} size={40} src={e.avatarUrl} />
+                <span className="dept-member-text">
+                  <span className="dept-member-name">
+                    <Link to={`/admin?person=${e.id}`} replace className="name-clip">
+                      {e.displayName}
+                    </Link>
                   </span>
-                  <Button
-                    variant="text"
-                    size="small"
-                    className="dept-head-toggle"
-                    busy={head.isPending && head.variables === (isHead ? null : e.id)}
-                    onClick={() => head.mutate(isHead ? null : e.id)}
-                  >
-                    {isHead ? t('admin.departments.unsetHead') : t('admin.departments.makeHead')}
-                  </Button>
-                  {elsewhere.length > 0 && (
-                    <SelectMenu
-                      className="dept-move"
-                      value=""
-                      label={t('admin.departments.moveToLabel', { name: e.displayName })}
-                      options={[{ value: '', label: t('admin.departments.moveTo') }, ...elsewhere]}
-                      onChange={(to) => to && move.mutate({ to, userId: e.id })}
-                    />
-                  )}
-                </li>
-              )
-            })}
+                  <span className="dept-sub name-clip">{e.email}</span>
+                </span>
+                {elsewhere.length > 0 && (
+                  // 一个小按钮「移到 ›」，点开是别的部门；移的时候按钮转圈
+                  <SelectMenu
+                    className="dept-move"
+                    value=""
+                    label={t('admin.departments.moveToLabel', { name: e.displayName })}
+                    options={elsewhere}
+                    onChange={(to) => to && move.mutate({ to, userId: e.id })}
+                    disabled={move.isPending && move.variables?.userId === e.id}
+                    trigger={
+                      <>
+                        <ArrowRightIcon width={14} height={14} aria-hidden="true" />
+                        {t('admin.departments.moveTo')}
+                        <ChevronDownIcon width={13} height={13} aria-hidden="true" className="dept-move-chevron" />
+                      </>
+                    }
+                  />
+                )}
+              </li>
+            ))}
           </ul>
         )}
       </section>
@@ -301,62 +281,6 @@ function AddPeopleDialog({
         </>
       )}
       <ErrorNotice error={add.error} />
-    </Dialog>
-  )
-}
-
-/** 给没有部门的人选部门：一人一行，选了马上放进去，那一行就走了 */
-export function AssignDialog({
-  people,
-  departments,
-  onClose,
-}: {
-  people: Employee[]
-  departments: DepartmentRow[]
-  onClose: () => void
-}) {
-  const { t, i18n } = useTranslation()
-  const lang = i18n.language
-  const move = useAdminAction(({ to, userId }: { to: string; userId: string }) => moveToDepartment(to, [userId]))
-  const options = departments
-    .map((x) => ({ value: x.id, label: departmentLabel(x, lang) }))
-    .sort((a, b) => a.label.localeCompare(b.label, lang))
-  return (
-    <Dialog
-      open
-      title={t('admin.departments.assignTitle')}
-      onClose={onClose}
-      className="dept-people-dialog"
-      actions={<Button onClick={onClose}>{t('admin.departments.assignClose')}</Button>}
-    >
-      <p className="dialog-text">{t('admin.departments.assignLead')}</p>
-      {people.length === 0 ? (
-        <p className="dept-hint">{t('admin.departments.assignDone')}</p>
-      ) : (
-        <ul className="dept-people">
-          {people.map((e) => (
-            <li key={e.id} className="dept-person">
-              <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
-              <span className="dept-member-text">
-                <span className="dept-member-name name-clip" title={e.displayName}>
-                  {e.displayName}
-                </span>
-                <span className="dept-sub name-clip" title={e.email}>
-                  {e.email}
-                </span>
-              </span>
-              <SelectMenu
-                className="dept-move"
-                value=""
-                label={t('admin.departments.pickDepartmentFor', { name: e.displayName })}
-                options={[{ value: '', label: t('admin.departments.pickDepartment') }, ...options]}
-                onChange={(to) => to && move.mutate({ to, userId: e.id })}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      <ErrorNotice error={move.error} />
     </Dialog>
   )
 }

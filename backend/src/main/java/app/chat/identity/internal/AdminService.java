@@ -111,9 +111,6 @@ class AdminService {
                 return false;
             }
             users.updateProfile(user.id(), newDepartment, newPhone);
-            if (!Objects.equals(oldDepartment, newDepartment)) {
-                departments.movedOut(user.id(), newDepartment);
-            }
             actions.record(companyId, actorId, user.id(), "edit_profile");
             return true;
         });
@@ -141,7 +138,6 @@ class AdminService {
                     continue;
                 }
                 users.updateProfile(user.id(), departmentId, user.phone());
-                departments.movedOut(user.id(), departmentId);
                 actions.record(companyId, actorId, user.id(), "edit_profile");
                 changed.add(user.id());
             }

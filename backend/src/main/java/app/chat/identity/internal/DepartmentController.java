@@ -41,10 +41,6 @@ class DepartmentController {
         }
     }
 
-    /** 负责人：部门里的一个人，null 是不要负责人。 */
-    record HeadRequest(UUID userId) {
-    }
-
     /** 要放进这个部门的员工，一次最多 500 个。 */
     record MembersRequest(@NotNull @Size(min = 1, max = 500) List<@NotNull UUID> userIds) {
     }
@@ -72,12 +68,6 @@ class DepartmentController {
     DepartmentRepository.Row update(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                                     @Valid @RequestBody DepartmentRequest body) {
         return departments.update(user.id(), departmentId(id), body.nameZh(), body.nameEn(), body.icon());
-    }
-
-    @PutMapping("/api/admin/departments/{id}/head")
-    DepartmentRepository.Row head(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
-                                  @RequestBody HeadRequest body) {
-        return departments.setHead(user.id(), departmentId(id), body.userId());
     }
 
     /** 加人、分配没有部门的人、从别的部门移过来：都是把人放进这个部门。 */
