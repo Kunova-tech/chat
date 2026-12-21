@@ -380,9 +380,9 @@ describe('admin console', () => {
 
   it('admin is its own page, not inside settings', async () => {
     renderAt('/settings/profile', backend())
-    const nav = await screen.findByRole('navigation', { name: '设置分类' })
-    const links = await within(nav).findAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
+    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    const tiles = [...document.querySelectorAll('.settings-tile > h2')].map((h) => h.textContent)
+    expect(tiles).toEqual(['个人资料', '通知', '外观', '关于'])
   })
 
   it('admin page has no settings column', async () => {

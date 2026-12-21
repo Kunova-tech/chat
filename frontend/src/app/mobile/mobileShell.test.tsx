@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Me, Team } from '../../api/types'
 import i18n from '../../i18n'
@@ -315,24 +315,21 @@ describe('profile has no notification settings', () => {
     expect(screen.queryByRole('heading', { name: '免打扰' })).not.toBeInTheDocument()
   })
 
-  it('desktopProfileHasNoNotificationsAndNoReadReceiptSwitch', async () => {
+  it('desktopProfileHasNoReadReceiptSwitch', async () => {
     stubViewport(false)
     renderAt('/profile', backend())
     expect(await screen.findByText('ana@kunzz.example')).toBeInTheDocument()
     // 已读回执人人都有，没有开关（2026-12-18 去掉了）
     expect(screen.queryByRole('switch', { name: /已读回执/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '通知' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '免打扰' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
     // 开头那句说明去掉了
     expect(screen.queryByText(/改了以后你的其他设备马上跟着变/)).not.toBeInTheDocument()
   })
 
-  // 2026-12 改版：电脑上设置是竖栏里的一个应用（左栏是目录），没有返回按钮，点竖栏别的应用就走了
+  // 电脑上设置是一整页（四块排成 2×2，没有中间一栏目录），没有返回按钮，点竖栏别的应用就走了
   it('desktopSettingsHasNoBackButtonAndTheRailLeaves', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings/profile', backend())
-    expect(await screen.findByRole('heading', { name: '个人资料', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '返回' })).not.toBeInTheDocument()
     const rail = screen.getByRole('navigation', { name: '聊天和团队' })
     fireEvent.click(within(rail).getByRole('link', { name: '日历' }))
@@ -368,24 +365,28 @@ describe('settings pages', () => {
     expect(screen.getByRole('link', { name: '返回' })).toHaveAttribute('href', '/more')
   })
 
-  it('desktopSettingsColumnListsProfileNotificationsAppearanceAbout', async () => {
+  // 2026-12 设计稿「二-1」：电脑上四块在同一页，顺序 个人资料、通知、外观、关于（2×2），没有中间一栏目录
+  it('desktopSettingsShowsAllFourPartsOnOnePage', async () => {
     stubViewport(false)
-    const { router } = renderAt('/settings/notifications', backend())
-    const nav = await screen.findByRole('navigation', { name: '设置分类' })
-    expect(within(nav).getAllByRole('link').map((x) => x.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
-    expect(within(nav).getByRole('link', { name: '通知' })).toHaveAttribute('aria-current', 'page')
+    renderAt('/settings/notifications', backend())
     expect(await screen.findByRole('switch', { name: /每天定时免打扰/ })).toBeInTheDocument()
-
-    fireEvent.click(within(nav).getByRole('link', { name: '关于' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
+    const tiles = [...document.querySelectorAll('.settings-tile > h2')].map((h) => h.textContent)
+    expect(tiles).toEqual(['个人资料', '通知', '外观', '关于'])
+    expect(screen.getByText('ana@kunzz.example')).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: '主题' })).toBeInTheDocument()
     expect(await screen.findByText(appVersion.commit)).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: /每天定时免打扰/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: '设置分类' })).not.toBeInTheDocument()
   })
 
-  it('bareSettingsOpensProfile', async () => {
+  it('bareSettingsIsTheWholePageOnDesktopAndProfileOnPhones', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings', backend())
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
+    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/settings')
+    cleanup()
+    stubViewport(true)
+    const phone = renderAt('/settings', backend())
+    await waitFor(() => expect(phone.router.state.location.pathname).toBe('/settings/profile'))
   })
 })
 

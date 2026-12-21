@@ -12,7 +12,6 @@ import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateBanner } from './UpdateBanner'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
-import { SettingsSidebar } from '../settings/SettingsSidebar'
 import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
@@ -57,8 +56,6 @@ export function AppShell() {
   const inFiles = useMatch('/files/*') !== null
   const inTeams = !inActivity && !inFiles && (onTeamsPage || teamId !== undefined)
   const inCalendar = useMatch('/calendar') !== null
-  // 「设置」只管设置的几页；管理后台、「公司」是单独的页（竖栏上进），不带设置左栏
-  const inSettings = useMatch('/settings/*') !== null
   const teams = useTeams()
   const current = inFiles ? undefined : teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -106,7 +103,7 @@ export function AppShell() {
     setRailInShell(true)
     return () => setRailInShell(false)
   }, [mobile])
-  const hasSidebar = inActivity || inChats || inTeams || inSettings || inFiles
+  const hasSidebar = inActivity || inChats || inTeams || inFiles
   const webTopBar = !hasDesktopTitleBar && topSearch
   return (
     <>
@@ -133,7 +130,6 @@ export function AppShell() {
           {inActivity && <ActivitySidebar />}
           {inChats && <ChatsSidebar />}
           {inTeams && <TeamsSidebar />}
-          {inSettings && <SettingsSidebar />}
           {inFiles && <FilesSidebar />}
           <main className="app-main" id="main">
             <UpdateBanner />

@@ -1800,38 +1800,98 @@ dt.settings-row-label {
   min-width: 0;
 }
 
-/* ---- 设置的中间一栏（settings/SettingsSidebar.tsx） ---- */
-.settings-sidebar {
-  display: flex;
-  flex-direction: column;
+/* ---- 电脑上的设置页（settings/SettingsPage.tsx 的 SettingsOverview，2026-12 设计稿「二-1」）：
+ * 个人资料、通知、外观、关于四块在同一页，排成两行两列，同一行一样高。内容区窄时一列 ---- */
+.page.settings-overview {
+  max-width: 1320px;
+  padding: 20px 24px 32px;
+  container-type: inline-size;
 }
 
-.settings-me {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 10px 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
+.settings-overview > .settings-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: normal;
 }
 
-.settings-me .avatar {
-  border-radius: 50%;
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
-.settings-me-text {
+@container (min-width: 880px) {
+  .settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.settings-tile {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-weight: 650;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+  scroll-margin-top: 16px;
 }
 
-.settings-me-sub {
-  color: var(--slate);
-  font-size: var(--text-xs);
-  font-weight: 400;
+.settings-tile-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 4px;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.settings-tile-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--violet-soft);
+  color: var(--accent-text);
+}
+
+.settings-tile-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* 格子里的分组不再套一层卡片：去掉框和底色，行和行之间还是一条细线 */
+.settings-tile .settings-card {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
+.settings-tile .settings-row,
+.settings-tile .settings-card .switch-row {
+  padding-inline: 0;
+}
+
+.settings-tile .settings-card-pad {
+  padding: 8px 0;
+}
+
+.settings-tile .settings-row-group > .quiet-body {
+  padding: 0 0 14px 42px;
+}
+
+.settings-tile .settings-section {
+  margin-top: 0;
+}
+
+.settings-tile .settings-group-title,
+.settings-tile .settings-foot,
+.settings-tile .settings-update {
+  margin-left: 0;
 }
 
 .settings-nav {
@@ -2128,19 +2188,6 @@ dt.settings-row-label {
   margin-top: 10px;
   overflow-wrap: anywhere;
   user-select: text;
-}
-
-/* 电脑上的设置页：和「文件」页一样，标题 20px、离卡片边 20/24px，内容从左边开始 */
-.page.settings-page.is-desk {
-  max-width: 720px;
-  padding: 20px 24px 32px;
-}
-
-.settings-page.is-desk > .settings-title {
-  margin-bottom: 16px;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: normal;
 }
 
 /* 成员卡片没有标题时（手机的成员页）头一行写「3 位成员」 */
