@@ -382,7 +382,9 @@ select.select {
 }
 
 /* 个人资料里能点的头像（点它换照片） */
+/* flex：里面的头像不按文字基线排，按钮和头像一样大（不然有照片时下面多出几像素，外圈套歪） */
 .avatar-pick {
+  display: flex;
   flex: none;
   padding: 0;
   border: 0;

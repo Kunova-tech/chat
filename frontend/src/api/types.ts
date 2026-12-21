@@ -63,6 +63,8 @@ export interface Person extends ProfileDetails {
   email: string
   avatarUrl: string | null
   active: boolean
+  /** 个人资料页的封面照片（资料卡上面那条也用它）；没有是 null（老服务器没有这个字段） */
+  coverUrl?: string | null
 }
 
 export interface Member {

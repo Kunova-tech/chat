@@ -40,6 +40,9 @@ class CoverTests extends IntegrationTest {
         var url = first.json().path("coverUrl").asString();
         assertThat(url).matches("/api/users/" + me.id() + "/cover/[0-9a-f]{10}");
         assertThat(me.client().get("/api/me").json().path("coverUrl").asString()).isEqualTo(url);
+        // 同事打开我的资料卡（按 id 查人）也拿得到封面
+        var people = colleague.client().get("/api/users?ids=" + me.id()).json();
+        assertThat(people.get(0).path("coverUrl").asString()).isEqualTo(url);
 
         var photo = colleague.client().download(url);
         assertThat(photo.statusCode()).isEqualTo(200);

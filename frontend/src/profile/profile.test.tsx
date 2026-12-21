@@ -56,8 +56,8 @@ describe('profile page', () => {
     for (const text of ['Kunzz Holdings Sdn.Bhd', 'hms@example.com']) {
       expect(screen.getByText(text)).toBeInTheDocument()
     }
-    // 2026-12 改版：一进来没有输入框，电话点「改」「添加」才展开；邮箱带锁，名字不能改
-    expect(screen.queryAllByRole('textbox')).toEqual([])
+    // 2026-12 改版：唯一的输入框是电话（那一行本身就能改）；邮箱带锁，名字不能改
+    expect(screen.queryAllByRole('textbox').map((box) => box.getAttribute('aria-label'))).toEqual(['电话'])
     expect(screen.queryByRole('button', { name: '保存名字' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('只有管理员能改')).toBeInTheDocument()
   })
@@ -67,8 +67,7 @@ describe('profile page', () => {
     const { fetchMock } = renderAt('/profile', backend(me({ department: { id: 'd1', nameZh: '财务部', nameEn: 'Finance' }, phone: null })))
 
     expect(await within(await screen.findByRole('main')).findByText('财务部')).toBeInTheDocument()
-    expect(screen.getByText('还没填电话')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    expect(screen.getByPlaceholderText('还没填电话')).toBeInTheDocument()
     const phone = screen.getByLabelText('电话')
     expect(screen.queryByRole('button', { name: /保存/ })).not.toBeInTheDocument()
     const patched = () => fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
@@ -83,7 +82,7 @@ describe('profile page', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(true))
     const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')!
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ phone: '+60 12-345 678' })
-    expect(await screen.findByText('已保存')).toBeInTheDocument()
+    expect(await screen.findByText(/已保存/)).toBeInTheDocument()
     expect(phone).toHaveValue('+60 12-345 678')
   })
 
@@ -92,8 +91,7 @@ describe('profile page', () => {
     const { fetchMock } = renderAt('/profile', backend(me()))
     const puts = () => fetchMock.mock.calls.filter(([url, init]) => url === '/api/calendar/settings/work-hours' && (init as RequestInit)?.method === 'PUT')
 
-    // 2026-12 改版：工作时间表单收在「改工作时间」后面
-    fireEvent.click(await screen.findByRole('button', { name: '改工作时间' }))
+    // 2026-12 改版：直接在图上改：标题右边两个时间框，点星期切换上班、休息
     const end = await screen.findByLabelText('下班')
     fireEvent.change(end, { target: { value: '08:00' } })
     expect(screen.getByText('下班时间要晚于上班时间')).toBeInTheDocument()
@@ -101,10 +99,13 @@ describe('profile page', () => {
     expect(puts()).toHaveLength(0)
 
     fireEvent.change(end, { target: { value: '17:30' } })
-    fireEvent.click(screen.getByLabelText('周六'))
+    const saturday = screen.getByRole('button', { name: '周六' })
+    expect(saturday).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(saturday)
+    expect(saturday).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(puts()).toHaveLength(1))
     expect(JSON.parse((puts()[0][1] as RequestInit).body as string)).toEqual({ workDays: [1, 2, 3, 4, 5, 6], workStart: '09:00', workEnd: '17:30' })
-    expect(await screen.findByText('已保存')).toBeInTheDocument()
+    expect(await screen.findByText(/已保存/)).toBeInTheDocument()
   })
 
   it('status grid sets my status', async () => {
@@ -216,9 +217,12 @@ describe('profile page', () => {
     const input = document.querySelector<HTMLInputElement>('.profile-cover-wrap input[type="file"]')!
     fireEvent.change(input, { target: { files: [new File(['png'], 'c.png', { type: 'image/png' })] } })
 
+    // 弹窗里先是盖满框（4:1）的中间一块，点保存才传
+    const dialog = (await screen.findByText('调整封面')).closest('dialog')!
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存', hidden: true }))
     await waitFor(() => expect(cover('PUT')).toHaveLength(1))
-    // 取中间 3:1 的一块（1200×400，从第 250 行起），画成 1500×500
-    expect(drawImage.mock.calls.at(-1)!.slice(1)).toEqual([0, 250, 1200, 400, 0, 0, 1500, 500])
+    // 1200×900 的图取中间 4:1 的一块（1200×300，从第 300 行起），画成 1600×400
+    expect(drawImage.mock.calls.at(-1)!.slice(1)).toEqual([0, 300, 1200, 300, 0, 0, 1600, 400])
     fireEvent.click(await screen.findByRole('button', { name: '删除封面' }))
     await waitFor(() => expect(cover('DELETE')).toHaveLength(1))
     await waitFor(() => expect(screen.queryByRole('button', { name: '删除封面' })).not.toBeInTheDocument())

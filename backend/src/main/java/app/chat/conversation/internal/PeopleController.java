@@ -30,7 +30,7 @@ class PeopleController {
 
     /** 资料卡上的部门、电话没填时为 null；停用的人不给电话（部门照旧给）。 */
     record Person(UUID id, String displayName, String email, String avatarUrl, boolean active, Department department,
-                  String phone) {
+                  String phone, String coverUrl) {
     }
 
     private final UserDirectory directory;
@@ -75,7 +75,7 @@ class PeopleController {
             .map(found -> {
                 var isActive = active.contains(found.id());
                 return new Person(found.id(), found.displayName(), found.email(), found.avatarUrl(), isActive,
-                    found.department(), isActive ? found.phone() : null);
+                    found.department(), isActive ? found.phone() : null, found.coverUrl());
             })
             .sorted(Comparator.comparing(Person::displayName))
             .toList();

@@ -1813,6 +1813,7 @@ paths:
                     email: { type: string }
                     avatarUrl: { type: [string, "null"] }
                     active: { type: boolean, description: 是不是同公司的在职账号；query 的结果总是 true }
+                    coverUrl: { type: [string, "null"], description: 个人资料封面照片的地址（资料卡上面那条用它），没有封面为 null }
                     department: { $ref: "#/components/schemas/Department" }
                     phone:
                       type: [string, "null"]
