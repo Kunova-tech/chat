@@ -4444,7 +4444,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  margin: -44px 0 16px;
+  margin: -34px 0 16px;
   padding: 0;
   text-align: center;
 }
@@ -4472,4 +4472,32 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .profile-panel {
   padding: 14px;
+}
+
+/* 手机上的封面：高一点（照片多露出来，左右各裁掉一点），头像只压住下边一小截；
+   右上角的按钮只剩圆形图标，不挡照片（文字留给读屏） */
+.app-mobile .profile-cover {
+  aspect-ratio: 2.6 / 1;
+  border-radius: 18px;
+}
+
+.app-mobile .profile-cover-actions {
+  top: 10px;
+  right: 10px;
+}
+
+.app-mobile .profile-cover-btn {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.app-mobile .profile-cover-btn-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
