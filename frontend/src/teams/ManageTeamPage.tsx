@@ -88,8 +88,8 @@ export function TeamManageBody({
         <div className="manage-head-text">
           <TeamNameHeading team={team} inline={inline} />
           <p className="manage-meta">
-            {/* 手机上顶部栏已经写了「管理团队」，这里不重复 */}
-            {!mobile && (
+            {/* 手机上顶部栏已经写了「管理团队」，管理后台的「设置」弹窗标题写了「团队设置」，这里都不重复 */}
+            {!mobile && !inline && (
               <>
                 {t('teams.manageTeam.kicker')}
                 <span aria-hidden="true"> · </span>

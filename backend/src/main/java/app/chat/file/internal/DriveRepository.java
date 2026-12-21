@@ -662,4 +662,55 @@ class DriveRepository {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM conversations WHERE id = :c AND parent_id IS NOT NULL)")
             .param("c", conversationId).query(Boolean.class).single();
     }
+
+    // ---- 管理后台「团队」页（团队概况） ----
+
+    /** 团队里一个频道的一个文件：给「最近的文件」用；parentName 是工作组所在的频道 */
+    record TeamFileRow(UUID id, String name, String mimeType, long size, UUID channelId, String channelName,
+                       String parentName, UUID createdBy, Instant createdAt) {
+    }
+
+    /** 团队频道文件库里的文件（不算文件夹和回收站里的）按类型分：kind → {个数, 字节} */
+    Map<String, long[]> teamFileKinds(UUID teamId) {
+        var result = new HashMap<String, long[]>();
+        jdbc.sql("""
+                SELECT CASE
+                         WHEN i.mime_type LIKE 'video/%' THEN 'video'
+                         WHEN i.mime_type LIKE 'image/%' THEN 'image'
+                         WHEN i.mime_type = 'application/pdf' OR i.mime_type LIKE 'text/%'
+                              OR i.mime_type LIKE 'application/msword%' OR i.mime_type LIKE 'application/vnd.ms-%'
+                              OR i.mime_type LIKE 'application/vnd.openxmlformats-officedocument.%'
+                              OR i.mime_type LIKE 'application/vnd.oasis.opendocument.%' THEN 'document'
+                         ELSE 'other' END AS kind,
+                       count(*) AS n, coalesce(sum(i.size), 0) AS bytes
+                FROM drive_items i JOIN conversations c ON c.id = i.channel_id
+                WHERE c.team_id = :team AND NOT i.folder AND i.deleted_at IS NULL
+                GROUP BY 1
+                """)
+            .param("team", teamId)
+            .query((rs, n) -> result.put(rs.getString("kind"), new long[] {rs.getLong("n"), rs.getLong("bytes")}))
+            .list();
+        return result;
+    }
+
+    /** 团队里 viewer 在的频道最近传的文件，新的在前 */
+    List<TeamFileRow> recentTeamFiles(UUID teamId, UUID viewer, int limit) {
+        return jdbc.sql("""
+                SELECT i.id, i.name, i.mime_type, i.size, i.channel_id, c.name AS channel_name, p.name AS parent_name,
+                       coalesce(i.created_by, i.owner_id) AS created_by, i.created_at
+                FROM drive_items i
+                JOIN conversations c ON c.id = i.channel_id
+                JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :viewer
+                LEFT JOIN conversations p ON p.id = c.parent_id
+                WHERE c.team_id = :team AND NOT i.folder AND i.deleted_at IS NULL
+                ORDER BY i.created_at DESC
+                LIMIT :limit
+                """)
+            .param("team", teamId).param("viewer", viewer).param("limit", limit)
+            .query((rs, n) -> new TeamFileRow(rs.getObject("id", UUID.class), rs.getString("name"),
+                rs.getString("mime_type"), rs.getLong("size"), rs.getObject("channel_id", UUID.class),
+                rs.getString("channel_name"), rs.getString("parent_name"), rs.getObject("created_by", UUID.class),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+            .list();
+    }
 }

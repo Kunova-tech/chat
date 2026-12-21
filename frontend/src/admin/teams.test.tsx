@@ -42,6 +42,14 @@ function backend(who: Me = me(), mine: Team[] = []) {
     if (url === '/api/chats') return { status: 200, body: [] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
     if (url === '/api/admin/teams') return { status: 200, body: teams }
+    // 看板的数字：管理员（u1）不在 IT 里，频道列表和最近的文件是 null
+    if (/^\/api\/admin\/teams\/t\d\/stats$/.test(u.pathname)) {
+      return { status: 200, body: { days: [0, 1, 0, 2, 0, 3, 4], channels: 3, activeChannels: 2, channelList: null } }
+    }
+    if (/^\/api\/admin\/teams\/t\d\/files$/.test(u.pathname)) {
+      const kinds = { video: 0, image: 0, document: 2048, other: 0 }
+      return { status: 200, body: { files: 5, used: 2048, quota: 10 * 1024 ** 3, custom: false, kinds, recent: null } }
+    }
     if (url === '/api/teams' && method === 'POST') {
       const name = JSON.parse(init!.body as string).name
       if (name.toLowerCase() === 'it') return { status: 409, body: { code: 'team_name_taken' } }
@@ -112,20 +120,34 @@ describe('admin all-teams list', () => {
     await waitFor(() => expect(calls(fetchMock, 'GET', '/api/teams').length).toBeGreaterThan(1))
   })
 
-  it('desktop: the team list on the left, managing the picked team on the right', async () => {
-    renderAt('/admin?tab=teams', backend())
+  it('desktop: a dashboard of the picked team; an admin outside the team sees only numbers', async () => {
+    const { fetchMock } = renderAt('/admin?tab=teams', backend())
 
-    const list = await screen.findByRole('region', { name: '团队名单' })
-    const item = await within(list).findByRole('button', { name: /IT/ })
-    expect(item).toHaveTextContent('2 位成员 · 王芳')
-    expect(item).toHaveAttribute('aria-current', 'true')
+    // 上面一排团队小胶囊，第一个先选上；没有表格
+    const tabs = await screen.findByRole('navigation', { name: '选团队' })
+    expect(within(tabs).getByRole('button', { name: 'IT' })).toHaveAttribute('aria-pressed', 'true')
     expect(document.querySelector('table')).toBeNull()
-    // 右边就是管理团队的内容：名字（能改）、成员、删除
-    const detail = screen.getByRole('region', { name: 'IT' })
-    expect(within(detail).getByRole('heading', { name: 'IT', level: 2 })).toBeInTheDocument()
-    expect(within(detail).getByRole('button', { name: '改团队名' })).toBeInTheDocument()
-    expect(await within(detail).findByText('李娜')).toBeInTheDocument()
-    expect(within(detail).getByRole('button', { name: '删除团队' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'IT', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText(/2 位成员 · 负责人 王芳/)).toBeInTheDocument()
+    // 四个数字：7 天一共 10 条消息、3 个频道（这周 2 个有人说话）、5 个文件
+    const stats = screen.getByRole('region', { name: '概况' })
+    expect(await within(stats).findByText('10')).toBeInTheDocument()
+    expect(within(stats).getByText('这周 2 个有人说话')).toBeInTheDocument()
+    expect(within(stats).getByText('5')).toBeInTheDocument()
+    // 不在团队里：频道和文件的位置只有说明，能把自己加进去
+    expect(screen.getAllByText('你不是这个团队的成员，频道和文件只有成员看得到。')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: '把我加进团队' }))
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams/t1/members')).toHaveLength(1))
+    expect(bodyOf(calls(fetchMock, 'POST', '/api/teams/t1/members')[0]).userIds).toEqual(['u1'])
+    // 成员头像墙：负责人带标签
+    const wall = screen.getByRole('region', { name: '成员' })
+    expect(await within(wall).findByText('李娜')).toBeInTheDocument()
+    expect(within(wall).getByText('负责人')).toBeInTheDocument()
+    // 「设置」里是原来的管理团队：改名、成员、删除
+    fireEvent.click(screen.getByRole('button', { name: '设置' }))
+    const dialog = (await screen.findByText('团队设置')).closest('dialog')!
+    expect(within(dialog).getByRole('button', { name: '改团队名', hidden: true })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '删除团队', hidden: true })).toBeInTheDocument()
   })
 
   it('desktop: a new team is picked right away, staying on the admin page', async () => {
@@ -136,7 +158,8 @@ describe('admin all-teams list', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建团队', hidden: true }))
 
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/teams')).toHaveLength(1))
-    expect(await screen.findByRole('region', { name: '财务部' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '财务部', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '财务部' })).toHaveAttribute('aria-pressed', 'true')
     expect(router.state.location.pathname).toBe('/admin')
   })
 

@@ -139,6 +139,18 @@ class DriveService implements DriveLookup {
     record SharedView(ItemView item, String role, UUID sharedBy, String sharedByName, Instant sharedAt) {
     }
 
+    /**
+     * 管理后台「团队」页的文件部分：files 是频道文件库里有几个文件，used、quota 是团队空间，custom 是管理员单独调过，
+     * kinds 是按类型（video、image、document、other）分的字节数。recent 是最近的文件，只有管理员自己在这个团队里时才有
+     * （只列他在的频道里的），不在团队里是 null：不是成员看不到频道和文件（ADR-0019），只看数字
+     */
+    record TeamFiles(long files, long used, long quota, boolean custom, Map<String, Long> kinds, List<TeamFile> recent) {
+    }
+
+    record TeamFile(UUID id, String name, String mimeType, long size, UUID channelId, String channelName,
+                    String parentName, UUID createdBy, String createdByName, Instant createdAt) {
+    }
+
     record Usage(long used, long trash, long quota) {
     }
 
@@ -1144,6 +1156,32 @@ class DriveService implements DriveLookup {
         if (!drive.teamInCompanyOf(teamId, adminId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found");
         }
+    }
+
+    @Transactional(readOnly = true)
+    TeamFiles teamFiles(UUID adminId, UUID teamId) {
+        requireAdminOfTeam(adminId, teamId);
+        var kinds = drive.teamFileKinds(teamId);
+        long files = 0;
+        var bytes = new java.util.LinkedHashMap<String, Long>();
+        for (var kind : List.of("video", "image", "document", "other")) {
+            var row = kinds.get(kind);
+            files += row == null ? 0 : row[0];
+            bytes.put(kind, row == null ? 0 : row[1]);
+        }
+        var usage = teamUsage(teamId);
+        List<TeamFile> recent = null;
+        if (teams.roleOf(teamId, adminId).isPresent()) {
+            var rows = drive.recentTeamFiles(teamId, adminId, 6);
+            var people = directory.findAll(rows.stream().map(DriveRepository.TeamFileRow::createdBy)
+                .filter(java.util.Objects::nonNull).distinct().toList());
+            recent = rows.stream().map(r -> {
+                var by = r.createdBy() == null ? null : people.get(r.createdBy());
+                return new TeamFile(r.id(), r.name(), r.mimeType(), r.size(), r.channelId(), r.channelName(),
+                    r.parentName(), r.createdBy(), by == null ? null : by.displayName(), r.createdAt());
+            }).toList();
+        }
+        return new TeamFiles(files, usage.used(), usage.quota(), drive.teamQuota(teamId).isPresent(), bytes, recent);
     }
 
     static ApiException notFound() {
