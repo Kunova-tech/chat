@@ -48,60 +48,76 @@ jobs:
           push: true
           tags: ${{ steps.tag.outputs.registry }}/chat-frontend:${{ steps.tag.outputs.tag }}
 
+  # VPS 的 22 端口偶尔连不上：2026-12-15、16、21 都有过一台 GitHub 机器连着 10 分钟都连不上，换一台马上就好
+  # （服务器的防火墙、fail2ban 没拦，连接根本没到服务器，见 .github/actions/ssh-deploy）。
+  # 所以每台机器试 3 分钟，连不上就交给下一台（新的机器、新的 IP），最多三台。连上了但部署脚本失败的不交给下一台
   deploy:
     needs: images
     runs-on: ubuntu-latest
     environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+    outputs:
+      reached: ${{ steps.deploy.outputs.reached }}
     steps:
-      - name: Deploy over SSH
-        env:
-          PROD_HOST: ${{ secrets.PROD_SSH_HOST }}
-          STAGING_HOST: ${{ secrets.STAGING_SSH_HOST }}
-          USER: ${{ secrets.DEPLOY_SSH_USER }}
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          TAG: ${{ needs.images.outputs.tag }}
-          SHA: ${{ github.sha }}
+      # 只为了拿到 .github/actions/ssh-deploy（部署用的是镜像，不在这台机器上编译）
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: .github/actions }
+      - id: deploy
+        uses: ./.github/actions/ssh-deploy
+        with:
+          host-prod: ${{ secrets.PROD_SSH_HOST }}
+          host-staging: ${{ secrets.STAGING_SSH_HOST }}
+          user: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          tag: ${{ needs.images.outputs.tag }}
           # 镜像包是私有的：用这次运行自带的 GITHUB_TOKEN（运行结束就失效）在服务器上登录 ghcr 拉镜像
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # 标签部署到正式环境，推 main 部署到 staging；对应的主机没设就失败，不会退回去部署到另一台
-          if [ "$GITHUB_REF_TYPE" = tag ]; then HOST="$PROD_HOST"; FORWARD_ONLY=0; else HOST="$STAGING_HOST"; FORWARD_ONLY=1; fi
-          [ -n "$HOST" ] || { echo "::error::没有设置这次部署的主机（标签用 PROD_SSH_HOST，main 用 STAGING_SSH_HOST）"; exit 1; }
-          install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
-          SSH_OPTS=(-i key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
-          # VPS 的 22 端口偶尔连不上（2026-12-15 连续几次 Connection timed out，有人手动重跑才出了旧版本盖新版本的事）。
-          # 2026-12-16 又连着好几次 5 次都连不上，手动重跑才过。现在先空连一下，连不上隔 30 秒再试，一直试到 10 分钟；
-          # 连上了再跑下面的部署脚本，脚本本身只跑一次
-          # （跑到一半断了不重来：换版本跑到一半再从头跑不一定安全，失败了看日志再重跑）。
-          i=0
-          until ssh "${SSH_OPTS[@]}" "$USER@$HOST" true; do
-            i=$((i + 1))
-            [ "$SECONDS" -lt 600 ] || { echo "::error::连不上服务器，试了 $i 次、10 分钟"; exit 1; }
-            echo "::warning::第 $i 次连不上服务器，30 秒后再试"
-            sleep 30
-          done
-          # VPS 上的仓库切到这次的提交（compose 文件和镜像是同一个版本），再换镜像。
-          # 用哪几个 compose 文件看 deploy/.env 里的 COMPOSE_FILE，所以这里不写 -f
-          ssh "${SSH_OPTS[@]}" "$USER@$HOST" bash -s <<EOF
-          set -euo pipefail
-          cd /opt/chat
-          git fetch -q origin "$SHA"
-          # 推 main 的部署只往前走：服务器上已经是比这次更新的提交，说明这是重跑的旧部署，跳过（见文件开头）
-          CURRENT="\$(git rev-parse HEAD)"
-          if [ "$FORWARD_ONLY" = 1 ] && [ "\$CURRENT" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "\$CURRENT"; then
-            echo "::notice::服务器上已经是更新的提交 \$CURRENT，跳过这次 $SHA 的部署（不会把新版本换回旧的）"
-            exit 0
-          fi
-          git checkout -q --detach "$SHA"
-          cd deploy
-          grep -q '^COMPOSE_FILE=' .env || { echo "deploy/.env 里没有 COMPOSE_FILE"; exit 1; }
-          if grep -q '^APP_TAG=' .env; then sed -i "s/^APP_TAG=.*/APP_TAG=$TAG/" .env; else echo "APP_TAG=$TAG" >> .env; fi
-          # 登录信息只写进一个临时的 Docker 配置目录，拉完就删，服务器上不留凭证
-          export DOCKER_CONFIG="\$(mktemp -d)"
-          trap 'rm -rf "\$DOCKER_CONFIG"' EXIT
-          printf '%s' '$GHCR_TOKEN' | docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null
-          docker compose pull
-          # 不停机换版本：新的后端、网页服务起来并通过检查了再停旧的（docs/runbook.md「部署怎么做到不停机」）
-          bash rollout.sh
-          EOF
+          ghcr-user: ${{ github.actor }}
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+          last: false
+
+  deploy-2:
+    needs: [images, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.reached == 'false' }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+    outputs:
+      reached: ${{ steps.deploy.outputs.reached }}
+    steps:
+      # 只为了拿到 .github/actions/ssh-deploy（部署用的是镜像，不在这台机器上编译）
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: .github/actions }
+      - id: deploy
+        uses: ./.github/actions/ssh-deploy
+        with:
+          host-prod: ${{ secrets.PROD_SSH_HOST }}
+          host-staging: ${{ secrets.STAGING_SSH_HOST }}
+          user: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          tag: ${{ needs.images.outputs.tag }}
+          # 镜像包是私有的：用这次运行自带的 GITHUB_TOKEN（运行结束就失效）在服务器上登录 ghcr 拉镜像
+          ghcr-user: ${{ github.actor }}
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+          last: false
+
+  deploy-3:
+    needs: [images, deploy-2]
+    if: ${{ !cancelled() && needs.deploy-2.result == 'success' && needs.deploy-2.outputs.reached == 'false' }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+    outputs:
+      reached: ${{ steps.deploy.outputs.reached }}
+    steps:
+      # 只为了拿到 .github/actions/ssh-deploy（部署用的是镜像，不在这台机器上编译）
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: .github/actions }
+      - id: deploy
+        uses: ./.github/actions/ssh-deploy
+        with:
+          host-prod: ${{ secrets.PROD_SSH_HOST }}
+          host-staging: ${{ secrets.STAGING_SSH_HOST }}
+          user: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          tag: ${{ needs.images.outputs.tag }}
+          # 镜像包是私有的：用这次运行自带的 GITHUB_TOKEN（运行结束就失效）在服务器上登录 ghcr 拉镜像
+          ghcr-user: ${{ github.actor }}
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+          last: true
