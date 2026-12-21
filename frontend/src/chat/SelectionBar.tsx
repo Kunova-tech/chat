@@ -15,6 +15,7 @@ import { useMessageStore } from './messageStore'
  * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「删除」「下载」「转发」。
  * 「下载」把选中消息里的文件（按消息先后，语音除外）存到电脑：一个直接下，几个打成 zip；安卓 App 里不给
  * 手机上贴在屏幕底部；电脑上（inline）就放在输入框的位置，输入框先藏起来，Esc 退出多选。
+ * 窄的时候（手机竖着、字调大了）「删除」「下载」只剩图标，「转发」留着字，免得挤成两行、被切掉。
  * 安卓返回键先退出多选。离开这个会话（组件没了）时也退出
  */
 export function SelectionBar({ conversationId, inline = false }: { conversationId: string; inline?: boolean }) {
@@ -74,21 +75,24 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
             type="button"
             className="msg-select-action is-danger"
             disabled={picked.length === 0}
+            aria-label={t('chat.delete')}
+            title={t('chat.delete')}
             onClick={() => setDeleting(true)}
           >
             <TrashIcon width={18} height={18} aria-hidden="true" />
-            {t('chat.delete')}
+            <span className="msg-select-label">{t('chat.delete')}</span>
           </button>
           {!isNativeApp && (
             <button
               type="button"
               className="msg-select-action"
               disabled={files.length === 0}
-              title={files.length > 1 ? t('chat.downloadAll', { count: files.length }) : undefined}
+              aria-label={t('chat.downloadOne')}
+              title={files.length > 1 ? t('chat.downloadAll', { count: files.length }) : t('chat.downloadOne')}
               onClick={() => downloadAttachments(files.map((a) => a.id))}
             >
               <DownloadIcon width={18} height={18} aria-hidden="true" />
-              {t('chat.downloadOne')}
+              <span className="msg-select-label">{t('chat.downloadOne')}</span>
             </button>
           )}
           <button type="button" className="msg-select-action" disabled={picked.length === 0} onClick={() => setForwarding(true)}>
