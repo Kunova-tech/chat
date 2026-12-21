@@ -650,7 +650,6 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
   )
 }
 
-/** 面板大小，和 chat.css 的 .emoji-picker 一样 */
 /** 吞掉接下来很快到的那一个 click（手指松开后浏览器补的那个）；过一会儿没来就不管了 */
 function swallowNextClick() {
   const swallow = (e: MouseEvent) => {
@@ -666,6 +665,7 @@ function swallowNextClick() {
   const timer = setTimeout(stop, 500)
 }
 
+/** 面板大小，和 chat.css 的 .emoji-picker 一样 */
 const PICKER_W = 360
 const PICKER_H = 440
 
