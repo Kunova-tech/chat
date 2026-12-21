@@ -3103,6 +3103,89 @@ paths:
       responses:
         "200": { description: 改好了, content: { application/json: { schema: { $ref: "#/components/schemas/DriveUsage" } } } }
 
+  /api/admin/teams/{teamId}/stats:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: zone, in: query, required: false, description: 浏览器的时区（IANA 名字），按它分天；不认识的按 UTC, schema: { type: string } }
+    get:
+      tags: [admin]
+      summary: 管理后台「团队」页的消息数字：最近 7 天每天几条（今天在最后）、几个频道、这周几个频道有人说话；只是条数，不碰内容
+      description: channelList（频道名、每周几条）只有管理员自己在这个团队里时才有，而且只列他在的频道；不在团队里是 null（ADR-0019）
+      responses:
+        "200":
+          description: 数字
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, channels, activeChannels, channelList]
+                properties:
+                  days: { type: array, items: { type: integer, format: int64 }, minItems: 7, maxItems: 7 }
+                  channels: { type: integer, description: 频道个数（不算话题、工作组） }
+                  activeChannels: { type: integer, description: 最近 7 天有人说话的频道（话题、工作组里说话算它所在的频道） }
+                  channelList:
+                    type: [array, "null"]
+                    items:
+                      type: object
+                      required: [id, name, workgroup, isDefault, isPrivate, members, weekMessages, createdAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        parentName: { type: [string, "null"], description: 工作组所在的频道 }
+                        workgroup: { type: boolean }
+                        isDefault: { type: boolean }
+                        isPrivate: { type: boolean }
+                        members: { type: integer }
+                        weekMessages: { type: integer, format: int64 }
+                        createdBy: { type: [string, "null"], format: uuid }
+                        createdAt: { type: string, format: date-time }
+        "404": { description: 不是管理员（AdminGate），或别家公司的团队（team_not_found） }
+
+  /api/admin/teams/{teamId}/files:
+    parameters: [{ name: teamId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [admin]
+      summary: 管理后台「团队」页的文件部分：频道文件库有几个文件、团队空间、按类型分的字节数
+      description: recent（最近的文件，最多 6 个）只有管理员自己在这个团队里时才有，只列他在的频道里的；不在团队里是 null（ADR-0019）
+      responses:
+        "200":
+          description: 文件
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files, used, quota, custom, kinds, recent]
+                properties:
+                  files: { type: integer, format: int64 }
+                  used: { type: integer, format: int64 }
+                  quota: { type: integer, format: int64 }
+                  custom: { type: boolean }
+                  kinds:
+                    type: object
+                    required: [video, image, document, other]
+                    properties:
+                      video: { type: integer, format: int64 }
+                      image: { type: integer, format: int64 }
+                      document: { type: integer, format: int64 }
+                      other: { type: integer, format: int64 }
+                  recent:
+                    type: [array, "null"]
+                    items:
+                      type: object
+                      required: [id, name, size, channelId, createdAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        mimeType: { type: [string, "null"] }
+                        size: { type: integer, format: int64 }
+                        channelId: { type: string, format: uuid }
+                        channelName: { type: [string, "null"] }
+                        parentName: { type: [string, "null"] }
+                        createdBy: { type: [string, "null"], format: uuid }
+                        createdByName: { type: [string, "null"] }
+                        createdAt: { type: string, format: date-time }
+        "404": { description: 不是管理员（AdminGate），或别家公司的团队（team_not_found） }
+
   /api/admin/drive-usage:
     get:
       tags: [admin]
@@ -5345,6 +5428,7 @@ components:
               used: { type: integer, format: int64 }
               quota: { type: integer, format: int64 }
               custom: { type: boolean, description: 管理员单独调过 }
+              avatarUrl: { type: [string, "null"], description: 个人的头像照片地址；没有照片、团队是 null（团队图标看 /api/admin/teams） }
 
     DriveChannelRef:
       type: object

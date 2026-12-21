@@ -931,20 +931,28 @@ describe('admin console', () => {
     expect(within(panel).getByRole('button', { name: '改邮箱', hidden: true })).not.toBeDisabled()
   })
 
-  it('storage on desktop: list plus details, adjust right there', async () => {
+  it('storage on desktop: a dashboard with totals, nearly full, how full, and every row adjustable', async () => {
     renderAt('/admin?tab=storage', backend())
-    const list = await screen.findByRole('region', { name: '空间名单' })
-    // 第一个（Full Person）先选上，右边直接能调他的空间
-    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Full Person'))
-    expect(await screen.findByRole('spinbutton', { name: '空间（GB）' })).toBeInTheDocument()
-    // 筛「团队」只剩团队，右边跟着换
-    fireEvent.click(within(list).getByRole('button', { name: /^团队/ }))
-    expect(within(list).queryByText('Full Person')).toBeNull()
-    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Sales Team'))
-    expect(screen.getByText('团队 · 3 个频道')).toBeInTheDocument()
-    // 搜不到就说没有
-    fireEvent.change(within(list).getByRole('searchbox', { name: '按名字找' }), { target: { value: 'zzz' } })
-    expect(within(list).getByText('没有要显示的')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '空间', level: 2 })).toBeInTheDocument()
+    // 快满了：Full Person 用了 95%，标红，有「调整」
+    const attention = screen.getByRole('region', { name: '快满了' })
+    expect(within(attention).getByText('Full Person')).toBeInTheDocument()
+    expect(within(attention).getByText('95%')).toHaveClass('is-full')
+    expect(within(attention).queryByText('Sales Team')).toBeNull()
+    // 用量分布：一个 90% 以上
+    const buckets = screen.getByRole('region', { name: '用量分布' })
+    expect(within(buckets).getByText('90% 以上').parentElement).toHaveTextContent('1')
+    // 所有人和团队：筛「团队」只剩团队，搜不到就说没有
+    const all = screen.getByRole('region', { name: '所有人和团队' })
+    expect(within(all).getByText('团队 · 3 个频道')).toBeInTheDocument()
+    fireEvent.click(within(all).getByRole('button', { name: /^团队/ }))
+    expect(within(all).queryByText('Full Person')).toBeNull()
+    expect(within(all).getByText('Sales Team')).toBeInTheDocument()
+    fireEvent.change(within(all).getByRole('searchbox', { name: '按名字找' }), { target: { value: 'zzz' } })
+    expect(within(all).getByText('没有要显示的')).toBeInTheDocument()
+    // 调整：弹窗里是原来的空间表单
+    fireEvent.click(within(attention).getByRole('button', { name: '调整 Full Person 的空间' }))
+    expect(await screen.findByRole('spinbutton', { name: '空间（GB）', hidden: true })).toBeInTheDocument()
   })
 
   it('sticker editor is a switch in the employee role section; the old stickers tab opens employees', async () => {

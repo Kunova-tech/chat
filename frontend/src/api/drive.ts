@@ -200,6 +200,8 @@ export interface UsageEntry {
   used: number
   quota: number
   custom: boolean
+  /** 个人的头像照片地址；没有照片、团队是 null（团队图标从 useAdminTeams 拿） */
+  avatarUrl?: string | null
 }
 
 export interface AdminDriveUsage {
@@ -489,6 +491,35 @@ export function useSetTeamDriveQuota(teamId: string) {
     onSuccess: (usage) => {
       client.setQueryData(['drive', 'team-quota', teamId], usage)
       void client.invalidateQueries({ queryKey: ['drive', 'admin-usage'] })
+      void client.invalidateQueries({ queryKey: ['drive', 'team-files', teamId] })
     },
   })
+}
+
+/** 管理后台「团队」页最近的文件里的一个（只有管理员自己在团队里才有）；parentName 是工作组所在的频道 */
+export interface TeamFile {
+  id: string
+  name: string
+  mimeType?: string | null
+  size: number
+  channelId: string
+  channelName?: string | null
+  parentName?: string | null
+  createdBy?: string | null
+  createdByName?: string | null
+  createdAt: string
+}
+
+/** 管理后台「团队」页的文件部分：kinds 是按类型分的字节数；recent 不在团队里时是 null（只看数字，ADR-0019） */
+export interface TeamFiles {
+  files: number
+  used: number
+  quota: number
+  custom: boolean
+  kinds: Record<'video' | 'image' | 'document' | 'other', number>
+  recent: TeamFile[] | null
+}
+
+export function useAdminTeamFiles(teamId: string) {
+  return useQuery({ queryKey: ['drive', 'team-files', teamId], queryFn: () => api<TeamFiles>(`/api/admin/teams/${teamId}/files`) })
 }

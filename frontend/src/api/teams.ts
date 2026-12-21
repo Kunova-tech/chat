@@ -43,6 +43,44 @@ export function useMembers(teamId: string, enabled = true) {
   })
 }
 
+/** 管理后台「团队」页频道列表里的一个（只列管理员自己在的频道）；parentName 是工作组所在的频道 */
+export interface TeamChannelStat {
+  id: string
+  name: string
+  parentName?: string | null
+  workgroup: boolean
+  isDefault: boolean
+  isPrivate: boolean
+  members: number
+  weekMessages: number
+  createdBy?: string | null
+  createdAt: string
+}
+
+/** days 是最近 7 天每天几条消息（今天在最后）；channelList 管理员不在团队里时是 null（只看数字，ADR-0019） */
+export interface TeamStats {
+  days: number[]
+  channels: number
+  activeChannels: number
+  channelList: TeamChannelStat[] | null
+}
+
+/** 浏览器的时区：按它分天 */
+const zone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function useAdminTeamStats(teamId: string) {
+  return useQuery({
+    queryKey: ['admin', 'teams', teamId, 'stats'],
+    queryFn: () => api<TeamStats>(`/api/admin/teams/${teamId}/stats?zone=${encodeURIComponent(zone())}`),
+  })
+}
+
 export const useAdminTeams = (enabled = true) =>
   useQuery({ queryKey: adminTeamsKey, queryFn: () => api<AdminTeam[]>('/api/admin/teams'), enabled })
 
@@ -52,7 +90,12 @@ function useTeamAdmin<TArg, TResult>(fn: (arg: TArg) => Promise<TResult>) {
   return useMutation({
     mutationFn: fn,
     onSuccess: () =>
-      Promise.all([client.invalidateQueries({ queryKey: ['teams'] }), client.invalidateQueries({ queryKey: adminTeamsKey })]),
+      // 管理后台团队看板的数字和最近的文件也跟着变（比如管理员把自己加进了团队）
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['teams'] }),
+        client.invalidateQueries({ queryKey: adminTeamsKey }),
+        client.invalidateQueries({ queryKey: ['drive', 'team-files'] }),
+      ]),
   })
 }
 
