@@ -2774,9 +2774,10 @@ dt.settings-row-label {
 }
 
 .profile-inline-input {
-  width: 100%;
-  margin: -4px 0 -2px -8px;
-  padding: 4px 8px;
+  width: calc(100% + 8px);
+  margin: -3px 0 -3px -8px;
+  padding: 2px 8px;
+  line-height: 1.35;
   border: 1px solid transparent;
   border-radius: 9px;
   background: none;
@@ -2803,4 +2804,46 @@ dt.settings-row-label {
 
 .profile-about-sub.is-error {
   color: var(--danger, #e5484d);
+}
+
+/* 「电话 · 已保存」：小字跟在同一行后面，不另起一行 */
+.profile-about-sub .save-status,
+.profile-hours-tip .save-status {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  font-size: inherit;
+}
+
+.profile-phone-inline {
+  margin: 0;
+}
+
+/* 电话那一行右边的笔（和邮箱那行的锁同一个位置） */
+.profile-about-edit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--slate);
+  cursor: pointer;
+}
+
+.profile-about-edit:hover {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.profile-about-edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 鼠标放在电话这一行上：输入框淡淡显出底色，看得出能点 */
+.profile-about-row:hover .profile-inline-input:not(:focus) {
+  background: var(--hover);
 }

@@ -37,6 +37,7 @@ export function PhoneSetting({ me }: { me: Me }) {
       }}
     >
       <input
+        id="profile-phone-input"
         className="profile-inline-input"
         type="tel"
         inputMode="tel"
