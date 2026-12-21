@@ -23,7 +23,12 @@ const hoverMessage = async (page: Page, text: string) => {
 
 const openMore = async (page: Page, text: string) => {
   const { row } = await hoverMessage(page, text)
-  await row.getByRole('button', { name: '更多' }).click()
+  // 点之前先把「更多」整个滚进来、等一帧：不然 Playwright 点的时候自己滚那一两像素，
+  // 滚动事件晚一点到，正好把刚打开的菜单关掉（菜单一滚就关）
+  const more = row.getByRole('button', { name: '更多' })
+  await more.scrollIntoViewIfNeeded()
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await more.click()
   return page.getByRole('menu', { name: '消息操作' })
 }
 
@@ -93,7 +98,7 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await a.locator('.convo-item', { hasText: nameB }).click()
   const menu = await openMore(a, bText)
   await shot(a, '3-more-menu')
-  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '置顶到聊天顶部', '标为未读', '删除'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
   await menu.getByRole('menuitem', { name: '转发' }).click()
   const forward = a.getByRole('dialog', { name: '转发到…' })
   await forward.getByLabel('搜索聊天或频道').fill(nameC)

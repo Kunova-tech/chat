@@ -48,6 +48,8 @@ test('a leader makes a private channel for some people, removes one, then delete
   await expect(otherDevice.page.getByRole('link', { name: new RegExp(channelName) })).toHaveCount(0)
 
   // 负责人：顶部人数按钮打开管理频道页（整页），在「成员」里把被选的人移出去；他那边频道马上消失。返回频道
+  // 右边的详情面板开着时（窗口宽默认开着）成员就在面板里、人数按钮不显示：先收起面板
+  await lead.page.getByRole('button', { name: '详情面板', pressed: true }).click()
   await lead.page.getByRole('button', { name: '频道成员（2）' }).click()
   await expect(lead.page.getByRole('heading', { name: `管理「${channelName}」`, level: 1 })).toBeVisible()
   const members = lead.page.getByRole('region', { name: '成员（2）' })
