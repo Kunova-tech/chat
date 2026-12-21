@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
@@ -29,6 +29,8 @@ export interface SendPreview {
   onRemove: (key: string) => void
   /** 再加几张（关掉预览、打开选图，选好回到预览） */
   onAdd?: () => void
+  /** 预览开着时 Ctrl+V 粘贴的图片、文件：接着加进来（像 WhatsApp 网页版），加好翻到新的那张 */
+  onPasteFiles?: (files: File[]) => void
   onSend: () => void
   canSend: boolean
   /** 电脑上回车发送（Shift+回车换行）；手机上回车换行 */
@@ -62,6 +64,21 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
   const mobile = useMobileShell()
   const marker = useRef<HTMLSpanElement>(null)
   const pane = useConvoBounds(marker, !mobile && !!preview)
+  // 粘贴：焦点在哪（说明框、关闭键、哪都不在）都接。剪贴板里有字（说明框里粘贴文字）照常粘字
+  const onPasteFiles = preview?.onPasteFiles
+  useEffect(() => {
+    if (!onPasteFiles) return
+    const onPaste = (e: ClipboardEvent) => {
+      const data = e.clipboardData
+      if (e.defaultPrevented || !data) return
+      const pasted = [...data.files]
+      if (pasted.length === 0 || data.types.includes('text/plain')) return
+      e.preventDefault()
+      onPasteFiles(pasted)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [onPasteFiles])
   // 挂到 <body> 下面，不吃输入框的样式；React 的事件仍会顺着组件树冒泡到输入框，所以按键、点击在这里拦住
   const viewer = (
     <div className="draft-photo-viewer" onKeyDown={stop} onClick={stop}>

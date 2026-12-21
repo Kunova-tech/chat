@@ -7762,6 +7762,13 @@ button.camera-glass:disabled {
   inset: 0;
 }
 
+/* 长按图片弹自己的复制、下载：iPhone 不要再弹系统的「存储图像 / 拷贝」 */
+.viewer.is-immersive .viewer-slide img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .viewer.is-immersive .viewer-bar,
 .viewer.is-immersive .viewer-foot {
   position: absolute;

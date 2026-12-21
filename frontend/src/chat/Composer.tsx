@@ -326,13 +326,21 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!editingId && pick) openSendPreview(pick.key)
     else if (sendIfNone) sendAfterAttach.current = true
   }
+  // 关了看图 / 发图预览后要把焦点放回输入框：不放回的话焦点掉到页面上，没打字直接按回车发不出去
+  const refocusAfterPhoto = useRef(false)
   const closePhoto = useCallback(() => {
     setViewingPhoto(null)
     setSendPreview(false)
     // 手机上不把焦点放回输入框：键盘会弹出来
-    if (!mobile) input()?.focus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
+    refocusAfterPhoto.current = !mobile
   }, [mobile])
+  // 等预览真的关掉再放：关之前它是打开的模态弹窗，外面的输入框拿不到焦点，弹窗一拿掉焦点又掉到页面上
+  useEffect(() => {
+    if (viewingPhoto || !refocusAfterPhoto.current) return
+    refocusAfterPhoto.current = false
+    input()?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
+  }, [viewingPhoto])
 
   // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
   // 手机上没有截屏接口，不显示剪刀。新版桌面版由外壳盖全屏框选（不弹选择窗口），框好的图经 pendingShot 回到这里
@@ -1196,6 +1204,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               closePhoto()
               onPlus()
             } : undefined,
+            // 预览里接着粘贴：加在最后（说明框里不显示图的位置，发出去图在上、字在下），预览翻到新粘的那张
+            onPasteFiles: (list) => attachAndPreview(list, text.length),
             onSend: () => {
               closePhoto()
               submitRef.current()

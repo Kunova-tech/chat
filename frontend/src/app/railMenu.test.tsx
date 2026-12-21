@@ -59,10 +59,12 @@ describe('rail avatar', () => {
     expect(avatar).toHaveClass('rail-me')
     expect(screen.queryByRole('link', { name: '我的资料和设置' })).not.toBeInTheDocument()
     fireEvent.click(avatar)
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
     expect(await within(rail).findByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page')
-    const nav = await screen.findByRole('navigation', { name: '设置分类' })
-    expect(within(nav).getAllByRole('link').map((x) => x.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
+    // 个人资料、通知、外观、关于在同一页（2×2），没有中间一栏目录
+    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    expect([...document.querySelectorAll('.settings-tile > h2')].map((h) => h.textContent)).toEqual(['个人资料', '通知', '外观', '关于'])
+    expect(screen.queryByRole('navigation', { name: '设置分类' })).not.toBeInTheDocument()
   })
 
   it('signOutSitsAboveTheAvatarOnTheRail', async () => {
@@ -87,10 +89,8 @@ describe('rail avatar', () => {
 
   it('onlyOneSignOutButtonInSettings', async () => {
     renderAt('/settings/profile', backend())
-    const column = await screen.findByRole('complementary', { name: '设置' })
-    await within(column).findByRole('link', { name: '个人资料' })
-    expect(within(column).queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument()
-    // 竖栏上那一个还在
+    await screen.findByRole('heading', { name: '设置', level: 1 })
+    // 设置页里没有，只有竖栏上那一个
     expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1)
   })
 
@@ -150,8 +150,10 @@ describe('rail avatar', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/about'))
     await router.navigate('/settings/quiet')
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'))
+    // 电脑上 /settings 就是设置页本身（四块在一页）
     await router.navigate('/settings')
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
+    expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/settings')
   })
 })
 
