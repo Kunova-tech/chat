@@ -697,15 +697,18 @@ describe('more tab', () => {
 
 describe('status bar colour', () => {
   it('themeColorFollowsTheTheme', async () => {
+    const { applyTheme } = await import('../../lib/theme')
+    // iPhone Safari 要换新的 <meta> 才重画状态栏，所以每次重新找
+    const current = () => document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+    current().forEach((m) => m.remove())
     const meta = document.createElement('meta')
     meta.name = 'theme-color'
     document.head.append(meta)
-    const { applyTheme } = await import('../../lib/theme')
     applyTheme('light')
-    expect(meta.content).toBe('#f4f5fa')
+    expect([...current()].map((m) => m.content)).toEqual(['#f4f5fa'])
     applyTheme('dark')
-    expect(meta.content).toBe('#0c1628')
-    meta.remove()
+    expect([...current()].map((m) => m.content)).toEqual(['#0c1628'])
+    current().forEach((m) => m.remove())
   })
 })
 
