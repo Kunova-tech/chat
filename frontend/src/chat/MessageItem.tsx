@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { usePresenceOf } from '../api/conversations'
@@ -378,7 +378,31 @@ interface ItemProps {
   aside?: ReactNode
 }
 
-export function MessageItem({
+/** 回执每次都是 MessageList 新算出来的对象：按内容比，没变就算同一个 */
+function sameReceipt(a: Receipt | undefined, b: Receipt | undefined) {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.messageId === b.messageId && a.kind === b.kind && a.total === b.total &&
+    a.readers.join() === b.readers.join() && a.unreaders.join() === b.unreaders.join()
+}
+
+/**
+ * 列表里的一条消息。来一条新消息、发一条、加个表情时 MessageList 会整个重画，
+ * 没变的消息（同一个 message 对象、同样的 props）直接跳过，不然几千条时每次都要几百毫秒（docs/perf/baseline-2026-12-21.md）
+ */
+export const MessageItem = memo(MessageItemView, (prev, next) =>
+  prev.message === next.message &&
+  prev.grouped === next.grouped &&
+  prev.members === next.members &&
+  prev.active === next.active &&
+  prev.onActivate === next.onActivate &&
+  prev.conversationType === next.conversationType &&
+  prev.canReply === next.canReply &&
+  prev.highlighted === next.highlighted &&
+  prev.aside === next.aside &&
+  sameReceipt(prev.receipt, next.receipt))
+
+function MessageItemView({
   message: m,
   grouped,
   members,
@@ -399,7 +423,8 @@ export function MessageItem({
   const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
   // 长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没长按是 null
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  // 删除确认：第一次点「删除」才挂上（和编辑记录一样），不然每条消息都带一个藏着的 <dialog>
+  const [confirmDelete, setConfirmDelete] = useState<'never' | 'open' | 'closed'>('never')
   // 电脑上右键这一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单；没弹是 null
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   // 右键（手机上长按）按在哪张图上：菜单里「复制图片」复制这张；按在别处是 null（复制第一张）
@@ -508,7 +533,7 @@ export function MessageItem({
       onSheetClose={() => setSheet(null)}
       onReact={react}
       onEdit={() => startEdit(m)}
-      onDelete={() => setConfirmDelete(true)}
+      onDelete={() => setConfirmDelete('open')}
       onHistory={() => setHistory('open')}
       contextAt={menuAt}
       imageId={pressedImage}
@@ -638,7 +663,9 @@ export function MessageItem({
       {history !== 'never' && (
         <EditHistoryDialog message={m} open={history === 'open'} onClose={() => setHistory('closed')} />
       )}
-      <DeleteMessageDialog messages={[m]} meId={me.id} open={confirmDelete} onClose={() => setConfirmDelete(false)} />
+      {confirmDelete !== 'never' && (
+        <DeleteMessageDialog messages={[m]} meId={me.id} open={confirmDelete === 'open'} onClose={() => setConfirmDelete('closed')} />
+      )}
     </>
   )
 }
