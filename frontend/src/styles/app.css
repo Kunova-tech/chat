@@ -2212,10 +2212,6 @@ dt.settings-row-label {
  * 「设置 → 个人资料」（profile/ProfilePage.tsx，2026-12 设计稿 A）：上面一条紫色封面，大头像压在封面下边，
  * 名字、角色、公司、状态在头像右边；下面两栏：左边「状态」「关于我」，右边「工作时间」。手机上一栏，头像名字居中
  */
-.page.settings-page.is-desk:has(.profile-a) {
-  max-width: 1080px;
-}
-
 .profile-cover {
   height: 150px;
   border-radius: var(--r-panel);
@@ -2580,8 +2576,12 @@ dt.settings-row-label {
   margin-top: 1px;
 }
 
-/* 窄一点（设置页中间放不下两栏）：一栏从上往下排 */
-@media (max-width: 1100px) {
+/* 放个人资料的地方窄（设置页 2×2 的一格、窄窗口）：一栏从上往下排 */
+.profile-a {
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
   .profile-grid {
     grid-template-columns: minmax(0, 1fr);
   }
