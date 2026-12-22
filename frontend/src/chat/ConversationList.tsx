@@ -140,7 +140,7 @@ export function ConversationList({ team }: { team: Team }) {
  * 和「聊天」页一样长按拖着排、拖进拖出置顶，长按不动弹出菜单。置顶是空的时候没有「放到这里置顶」的框
  * （这里没有分组标题，框会盖住第一个频道），要置顶用菜单
  */
-export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
+export function TeamChannelsList({ team, id, onNewChannel }: { team: Team; id: string; onNewChannel?: () => void }) {
   const { t } = useTranslation()
   const conversations = useConversations(team.id)
   const everything = conversations.data ?? []
@@ -160,6 +160,14 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
         {pinned.length > 0 && (
           <PhonePinnedRows list={pinned} label={t('chat.pinned')} />
         )}
+        <div className="channel-head">
+          <span aria-hidden="true">{t('chat.channels')}</span>
+          {onNewChannel && (
+            <button type="button" className="channel-head-add" title={t('chat.newChannel')} aria-label={t('chat.newChannel')} onClick={onNewChannel}>
+              <PlusIcon />
+            </button>
+          )}
+        </div>
         <DropZone id={RECENT_ZONE} label={t('chat.channels')}>
           <SortableContext items={rest.map((c) => c.id)} strategy={verticalListSortingStrategy}>
             <RestList list={rest} />
@@ -168,6 +176,27 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
       </PinnedDnd>
       </TopicsContext.Provider>
     </div>
+  )
+}
+
+/** 频道、话题右边只有一个标记：有人 @ 我是红色「@2」（几条 @ 我的），只是有新消息是紫色的未读数 */
+function ChannelBadge({ conversation: c }: { conversation: Conversation }) {
+  const { t } = useTranslation()
+  const short = (n: number) => (n > 99 ? '99+' : n)
+  if (c.mentionCount > 0) {
+    return (
+      <span className="convo-badge is-mention" title={t('chat.needsYou')}>
+        <span aria-hidden="true">@{short(c.mentionCount)}</span>
+        <span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>
+      </span>
+    )
+  }
+  if (c.unreadCount === 0) return null
+  return (
+    <span className="convo-badge">
+      {short(c.unreadCount)}
+      <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
+    </span>
   )
 }
 
@@ -187,7 +216,7 @@ function useTopicsState(team: Team, all: Conversation[]): TopicsState {
 }
 
 /**
- * 频道下面的分支：一条竖线挂着每个话题（图标、名字、未读），最下面「＋ 新话题」（能开的话）。
+ * 频道下面的分支：每个话题一行，往里缩一格（图标、名字、未读），最下面「＋ 新话题」（能开的话）。
  * 话题那一行电脑上鼠标移上去右边出现 ⋯（能管的人：编辑、关闭、删除）
  */
 /**
@@ -333,17 +362,7 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
             <span className="visually-hidden">{t('chat.muted')}</span>
           </span>
         )}
-        {topic.mentionCount > 0 && (
-          <span className="convo-mention" title={t('chat.needsYou')}>
-            @<span className="visually-hidden">{t('chat.needsYouCount', { count: topic.mentionCount })}</span>
-          </span>
-        )}
-        {unread && (
-          <span className="convo-badge">
-            {topic.unreadCount > 99 ? '99+' : topic.unreadCount}
-            <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
-          </span>
-        )}
+        <ChannelBadge conversation={topic} />
       </NavLink>
       {showMore && (
         <button
@@ -1373,12 +1392,13 @@ const ConvoRowContent = memo(function ConvoRowContent({ conversation: c, pinMark
           <span className="visually-hidden">{t('chat.muted')}</span>
         </span>
       )}
-      {needsYou && (
+      {!isChat && <ChannelBadge conversation={c} />}
+      {isChat && needsYou && (
         <span className="convo-mention" title={t('chat.needsYou')}>
           @<span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>
         </span>
       )}
-      {unread && (
+      {isChat && unread && (
         <span className="convo-badge">
           {c.unreadCount > 99 ? '99+' : c.unreadCount}
           <span className="visually-hidden">{t('chat.unreadSuffix')}</span>

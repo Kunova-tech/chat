@@ -8559,7 +8559,7 @@ button.camera-glass:disabled {
 }
 
 /*
- * 频道下面的话题（频道的分支）：一条竖线从频道的 # 下面挂下来，每个话题一个小横线接着。
+ * 频道下面的话题（频道的分支）：往里缩一格，不画线（2026-12 按用户要求去掉树状线）。
  * 有话题的频道在行的右边一个箭头收起、展开（和团队名右边的箭头一样：收起朝右、展开朝下），
  * 电脑上鼠标移上去 ⋯ 出来时箭头往左让一格。不再显示拖动把手（整行照样能拖）；
  * ⋯ 和箭头对着频道那一行，不是整块（下面还挂着话题）的中间
@@ -8649,28 +8649,6 @@ button.camera-glass:disabled {
 .topic-branch > li {
   position: relative;
   padding-left: 14px;
-}
-
-.topic-branch > li::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  bottom: 0;
-  left: 0;
-  border-left: 1.5px solid var(--line-strong);
-}
-
-.topic-branch > li:last-child::before {
-  bottom: 50%;
-}
-
-.topic-branch > li::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 10px;
-  border-top: 1.5px solid var(--line-strong);
 }
 
 .topic-item {
@@ -10769,4 +10747,142 @@ label.workgroup-candidate:hover {
   color: var(--slate);
   font-size: var(--text-xs);
   font-weight: 400;
+}
+
+/*
+ * 团队的频道栏（2026-12 照用户给的参考图改外观）：行更紧凑，小标题配「＋」，
+ * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
+ */
+.convo-list .convo-item .convo-badge.is-mention,
+.convo-list .convo-badge.is-mention {
+  background: var(--mention);
+  color: #fff;
+}
+
+.channel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.channel-head-add {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.channel-head-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+.channel-head-add:hover {
+  color: var(--mist);
+  background: var(--hover);
+}
+
+.team-channels :is(.convo-item, .topic-item) {
+  border-radius: 8px;
+}
+
+.team-channels :is(.convo-item, .topic-item).active::before {
+  display: none;
+}
+
+.team-channels.convo-list li.has-more:hover:not(:has(.topic-branch:hover)) > :is(.convo-item, .topic-item):not(.active),
+.team-channels .topic-item:hover:not(.active) {
+  background: var(--hover);
+}
+
+.team-channels.convo-list li.has-more > :is(.convo-item, .topic-item).active {
+  color: var(--mist);
+  font-weight: 650;
+  background: var(--sel);
+}
+
+.is-desktop .team-channels .convo-item {
+  height: 32px;
+  gap: 8px;
+  font-size: calc(var(--text-md) - 1px);
+}
+
+/*
+ * 对齐成几列（照参考图）：图标一列、名字一列、右边的数字一列，话题和频道一样高、一样大的字，
+ * 图标落在频道名那一列；收起话题的箭头放在最左边，不占数字那一列
+ */
+.team-channels.convo-list ul.topic-branch {
+  margin: 1px 0 6px;
+}
+
+.team-channels .topic-branch > li {
+  padding-left: 0;
+}
+
+.team-channels .topic-item {
+  font-size: inherit;
+}
+
+.team-channels .topic-item:is(.is-unread, .active) .topic-icon svg {
+  color: inherit;
+}
+
+.team-channels li.has-topics > .topic-toggle {
+  left: 0;
+}
+
+.is-desktop .team-channels .convo-item {
+  padding-left: 16px;
+}
+
+.is-desktop .team-channels .channel-head {
+  padding-left: 20px;
+}
+
+.is-desktop .team-channels .topic-item {
+  height: 32px;
+  padding-left: 46px;
+  font-size: calc(var(--text-md) - 1px);
+}
+
+.team-channels.convo-list li.has-topics > .convo-item {
+  padding-right: 8px;
+}
+
+.is-desktop .team-channels .topic-toggle {
+  width: 18px;
+}
+
+.team-channels .topic-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+
+.is-desktop .team-channels .convo-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.is-desktop .team-channels .convo-badge {
+  min-width: 22px;
+  height: 18px;
+  border-radius: 9px;
+  line-height: 18px;
+}
+
+.is-desktop .team-channels li.has-topics > :is(.convo-more, .topic-toggle) {
+  top: 16px;
 }

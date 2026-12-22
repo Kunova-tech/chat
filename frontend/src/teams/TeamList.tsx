@@ -41,7 +41,7 @@ import { ChannelMatches } from './ChannelMatches'
 import { CreateTeamButton } from './CreateTeamButton'
 import { pickTeam, readCurrentTeam, writeCurrentTeam } from './currentTeam'
 import { TeamTile } from './TeamTile'
-import { MoreIcon, PlusIcon, SearchIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
+import { ChevronDownIcon, MoreIcon, PlusIcon, SearchIcon, ShieldIcon, UndoIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 
 /**
@@ -233,6 +233,7 @@ function TeamCard({ team, allTeams, variant }: { team: Team; allTeams: Team[]; v
   const [newChannel, setNewChannel] = useState(false)
   const [addingMembers, setAddingMembers] = useState(false)
   const [query, setQuery] = useState('')
+  const me = useMe().data
   const q = query.trim().toLowerCase()
   const more = useRef<HTMLButtonElement>(null)
   const desktop = variant === 'desktop'
@@ -267,7 +268,7 @@ function TeamCard({ team, allTeams, variant }: { team: Team; allTeams: Team[]; v
           onPointerDown={(e) => desktop && actions && e.stopPropagation()}
           onClick={() => (actions && desktop ? setActions(null) : openActions())}
         >
-          <MoreIcon />
+          {desktop ? <ChevronDownIcon /> : <MoreIcon />}
         </button>
       </div>
       {/* 「找频道」找的是所有团队的频道（结果后面写是哪个团队的）；手机顶部栏有全局搜索，不放 */}
@@ -285,7 +286,13 @@ function TeamCard({ team, allTeams, variant }: { team: Team; allTeams: Team[]; v
         </label>
       )}
       <div className="team-card-body">
-        {q ? <ChannelMatches teams={allTeams} q={q} /> : <TeamChannelsList team={team} id={`team-${team.id}-channels`} />}
+        {q ? <ChannelMatches teams={allTeams} q={q} /> : (
+          <TeamChannelsList
+            team={team}
+            id={`team-${team.id}-channels`}
+            onNewChannel={canCreateChannel(team, me?.role) ? () => setNewChannel(true) : undefined}
+          />
+        )}
       </div>
       {desktop ? (
         actions &&

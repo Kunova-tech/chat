@@ -34,6 +34,11 @@ self.addEventListener('push', (event) => {
       }
       // 来电（type=call）：页面里已经在弹来电界面时也不用再弹。通知一直留着、直到点掉，点开后页面自己找到还在响的电话
       const call = data.type === 'call'
+      // iPhone 不认 renotify：同一个 tag 的旧通知先收掉再弹，当成新的一条，才会再响一声（来电响铃期间服务器隔几秒发一次）
+      if (applePush && data.tag) {
+        const old = await self.registration.getNotifications({ tag: data.tag })
+        old.forEach((n) => n.close())
+      }
       await self.registration.showNotification(data.title || 'Chat', {
         body: data.body || '',
         // 同一个会话只留最新一条，不会堆满通知中心（没接的话，随后的「未接来电」会换掉这条「来电」）

@@ -143,6 +143,7 @@ class HmsPushGatewayTests {
             var android = (Map<?, ?>) message.get("android");
             assertThat(android.containsKey("notification")).isFalse();
             assertThat(android.get("urgency")).isEqualTo("HIGH");
+            assertThat(android.get("ttl")).isEqualTo("30s");
             assertThat(message.get("data").toString()).contains("k1");
         }
     }

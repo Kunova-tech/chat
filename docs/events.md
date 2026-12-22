@@ -160,10 +160,11 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 ```
 
 - `title`、`body` 按被叫的界面语言写（英文是「张伟 is calling」「Multimedia · Voice call」）；主叫没有部门时 `body` 只有「语音通话」/「视频通话」。
-- 高优先级，Topic 是去掉横线的 `callId`。service worker 弹的通知一直留着（`requireInteraction`），有一个正在看的窗口时不弹（页面里有来电界面）。
+- iPhone（推送地址是 `web.push.apple.com` 的）没接之前每 5 秒再发一条同样的，最多 5 次，接了、拒了、挂了就停；选了不响的人（`sound` 是 `off`）不重复。
+- 高优先级，30 秒没送到就作废，Topic 是去掉横线的 `callId`。service worker 弹的通知一直留着（`requireInteraction`），有一个正在看的窗口时不弹（页面里有来电界面）。
 - 浏览器推送收不回来，不发取消：`tag` 是会话 id，没接时随后的「未接来电」消息推送换掉它；页面打开后（可见时）收起所有「来电」通知。
 - 点开后页面连上 WebSocket 时调 `GET /api/calls/ringing`，电话还在响就弹来电界面（`callStore.catchUpRinging`）。
-- iPhone 的网页推送没有「接听 / 拒绝」按钮，也不会一直响铃（只响一下通知声）；真正的系统来电界面要等原生 iPhone App（ADR-0031 第三期）。
+- iPhone 的网页推送没有「接听 / 拒绝」按钮，一条只响一下通知声（所以要重复发）；真正的系统来电界面要等原生 iPhone App（ADR-0031 第三期）。
 
 
 ### 原生推送（安卓）
@@ -181,7 +182,8 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   `callerDepartmentZh` / `callerDepartmentEn`（主叫的部门，没有的不放；外壳按手机语言挑，缺的用另一个顶上，显示在名字下面）、
   `url`（点开后去的站内路径，私聊和小群是 `/chat/c/{conversationId}`）。后端在私聊、小群发起通话时发给被叫（频道会议不响铃，不发），
   照样发、不受免打扰影响（ADR-0022），但被叫在免打扰（或专注时间）里、或者把来电铃声关了时带 `silent=true`，
-  外壳（0.8.0 起）用不响、不震动的渠道，来电界面照样弹。高优先级、collapseKey=`call-{callId}`（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`）。
+  外壳（0.8.0 起）用不响、不震动的渠道，来电界面照样弹。高优先级（FCM `android.priority=HIGH`，华为透传消息 `urgency=HIGH`），30 秒没送到就作废（`ttl`）。
+  FCM 不带 collapse_key：每台手机同时只留 4 个，带了会和消息的互相挤掉。
   App 在后台或没开时外壳弹系统来电界面（锁屏时亮屏全屏显示），30 秒没接自己消失；App 在前台时不弹，网页收到 `call.ringing` 自己响铃。
   点「接听」打开 App，跳到 `url`，网页收到外壳的 `call` 事件 `{ action: 'accept', callId, conversationId }`，
   调 `callStore.accept(callId)`（`call.ringing` 先到后到都只 join 一次）。点「拒绝」不打开 App，外壳自己用 WebView 的 Cookie
@@ -189,8 +191,7 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   App 开着时网页还会收到 `action: 'decline'`，只停止响铃、不再调接口。
   开发版 App 的个人资料页有「模拟来电」按钮（`debugIncomingCall`，callId 以 `debug-` 开头），不经过后端，接听、拒绝都不调接口。
 - 取消来电 `type=call_cancel`：`callId` 必填。被叫不用再响了（接了、拒了、超时、主叫取消、
-  在别的设备上处理了，对应通话模块的 `RingingStopped` 事件）时发给他的安卓设备，高优先级，collapseKey=`call-{callId}`
-  （替换还没送达的来电）；外壳收起这个 callId 的来电界面，已经收起的忽略。
+  在别的设备上处理了，对应通话模块的 `RingingStopped` 事件）时发给他的安卓设备，高优先级，30 秒没送到就作废；外壳收起这个 callId 的来电界面，已经收起的忽略。
 
 推送服务说 token 没了（FCM 的 UNREGISTERED）时删掉这台设备。日志只记状态码，不记 token 和内容（ADR-0011）。
 
@@ -240,7 +241,7 @@ Electron 里没有浏览器推送，桌面版靠 WebSocket 上的 `notification`
 `mention` 为 true 时任务栏图标还会闪。浏览器里打开的网页忽略这个事件（提醒交给 service worker）。
 
 桌面版连 `/ws` 时在 STOMP `CONNECT` 帧里带头 `chat-client: desktop`。一个人只要有一个桌面版连着，
-新消息、来电、日历提醒、日报提醒就不给他发浏览器推送（安卓推送照发，测试推送照发）：不然同一台电脑上会弹两条，
+新消息、来电、日历提醒、日报提醒就不给他的电脑浏览器发推送（iPhone 的网页推送、安卓推送、测试推送照发）：不然同一台电脑上会弹两条，
 点了浏览器那条，浏览器里没开着 Chat 就会另开一个 Chat 窗口。桌面版断线时算不在线，浏览器推送照常发。
 
 这个事件不排队，只发给当时连着的设备。Windows 开着节能模式、电脑睡眠过、网络晃一下时桌面版会断线一会儿，

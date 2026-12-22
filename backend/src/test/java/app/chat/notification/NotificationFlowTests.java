@@ -123,6 +123,32 @@ class NotificationFlowTests extends IntegrationTest {
         assertThat(pushes.to(adminDevice)).isEmpty();
     }
 
+    /** iPhone 网页版锁屏时一条推送只响一声：没接之前隔几秒再发，接了、挂了就停。别的浏览器只发一条 */
+    @Test
+    void theIphoneKeepsBeingRemindedUntilTheCallStops() throws Exception {
+        var t = team();
+        var iphone = subscribe(t.member(), "web.push.apple.com");
+        var browser = subscribe(t.member(), "fcm.googleapis.com");
+        var res = t.admin().post("/api/conversations/" + dm(t) + "/calls", Map.of("kind", "voice"));
+        var callId = res.json().path("callId").asString();
+        pushes.await(iphone, 1);
+        Thread.sleep(3000);
+        var again = pushes.await(iphone, 2).get(1);
+        assertThat(again.payload().path("type").asString()).isEqualTo("call");
+        assertThat(again.payload().path("callId").asString()).isEqualTo(callId);
+
+        assertThat(t.member().post("/api/calls/" + callId + "/decline", Map.of()).status()).isLessThan(300);
+        Thread.sleep(500);
+        long calls = calls(iphone);
+        Thread.sleep(6000);
+        assertThat(calls(iphone)).isEqualTo(calls);
+        assertThat(calls(browser)).isEqualTo(1);
+    }
+
+    private long calls(String endpoint) {
+        return pushes.to(endpoint).stream().filter(p -> "call".equals(p.payload().path("type").asString())).count();
+    }
+
     @Test
     void answeredCallSendsNoPush() throws Exception {
         var t = team();
@@ -211,6 +237,7 @@ class NotificationFlowTests extends IntegrationTest {
     void noBrowserPushWhileTheDesktopAppIsConnected() throws Exception {
         var t = team();
         var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        var iphone = subscribe(t.member(), "web.push.apple.com");
         var chat = dm(t);
         try (var page = StompTestClient.connect(port, t.member())) {
             send(t.admin(), chat, "网页开着", List.of());
@@ -229,6 +256,9 @@ class NotificationFlowTests extends IntegrationTest {
         send(t.admin(), chat, "桌面版关了", List.of());
         var sent = pushes.await(endpoint, 2);
         assertThat(sent).extracting(s -> s.payload().path("body").asString()).containsExactly("网页开着", "桌面版关了");
+        // iPhone 是另一台设备：电脑上开着桌面版也照样收到
+        assertThat(pushes.await(iphone, 3)).extracting(s -> s.payload().path("body").asString())
+            .containsExactly("网页开着", "桌面版开着", "桌面版关了");
     }
 
     /** 桌面版断线（节能模式、睡眠）期间的通知：重新连上后用 /api/notifications/recent 补拉，读过的会话不再补 */

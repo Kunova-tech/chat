@@ -129,6 +129,9 @@ class HmsPushGateway implements NativePushGateway {
     static Map<String, Object> message(String token, NativePushSender.NativePush push) {
         var android = new LinkedHashMap<String, Object>();
         android.put("urgency", push.urgent() ? "HIGH" : "NORMAL");
+        if (push.ringing()) {
+            android.put("ttl", NativePushSender.RING_TTL_SECONDS + "s");
+        }
         if (push.kind() == NativePushSender.Kind.MESSAGE) {
             var data = push.data();
             var clickAction = new LinkedHashMap<String, Object>();

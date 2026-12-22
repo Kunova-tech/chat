@@ -9,6 +9,9 @@ import java.util.UUID;
  */
 public interface NativePushSender {
 
+    /** 来电响 30 秒（ADR-0022）：来电、取消来电的推送过了这么久还没送到就作废 */
+    int RING_TTL_SECONDS = 30;
+
     /** native_push_devices 里的一行 */
     record Device(UUID id, UUID userId, String provider, String token) {
     }
@@ -30,6 +33,11 @@ public interface NativePushSender {
      * @param urgent      @我 和私聊是高优先级，手机省电模式下也尽快送
      */
     record NativePush(Kind kind, Map<String, String> data, String collapseKey, boolean urgent) {
+
+        /** 来电和取消来电：只在响铃那一会儿有用 */
+        boolean ringing() {
+            return kind == Kind.CALL || kind == Kind.CALL_CANCEL;
+        }
     }
 
     PushGateway.Outcome send(Device device, NativePush push);
