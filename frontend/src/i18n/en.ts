@@ -2180,6 +2180,7 @@ export const en: Messages = {
     },
   },
   topics: {
+    addIn: 'New in {{channel}}',
     new: 'New topic',
     newTitle: 'New topic in # {{channel}}',
     newLead: 'A topic is a branch of # {{channel}} for one subject. Everyone in the channel can see and join in.',

@@ -233,7 +233,6 @@ function TeamCard({ team, allTeams, variant }: { team: Team; allTeams: Team[]; v
   const [newChannel, setNewChannel] = useState(false)
   const [addingMembers, setAddingMembers] = useState(false)
   const [query, setQuery] = useState('')
-  const me = useMe().data
   const q = query.trim().toLowerCase()
   const more = useRef<HTMLButtonElement>(null)
   const desktop = variant === 'desktop'
@@ -286,13 +285,7 @@ function TeamCard({ team, allTeams, variant }: { team: Team; allTeams: Team[]; v
         </label>
       )}
       <div className="team-card-body">
-        {q ? <ChannelMatches teams={allTeams} q={q} /> : (
-          <TeamChannelsList
-            team={team}
-            id={`team-${team.id}-channels`}
-            onNewChannel={canCreateChannel(team, me?.role) ? () => setNewChannel(true) : undefined}
-          />
-        )}
+        {q ? <ChannelMatches teams={allTeams} q={q} /> : <TeamChannelsList team={team} id={`team-${team.id}-channels`} />}
       </div>
       {desktop ? (
         actions &&
