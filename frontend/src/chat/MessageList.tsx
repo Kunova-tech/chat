@@ -28,6 +28,7 @@ import { displayName, type MemberMap } from './names'
 import { ChannelIcon } from './ChannelIcon'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
+import { showConversation } from './realtime'
 import { loadOlder, openConversation, retry } from './sync'
 import { StickerMessage } from './StickerMessage'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
@@ -242,6 +243,9 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   useEffect(() => {
     if (active) closeNotices(c.id)
   }, [c.id, active])
+
+  // 告诉服务器我正看着这个会话：别的设备上就不弹它的通知
+  useEffect(() => showConversation(c.id), [c.id])
 
   // 在看这个会话、动态里有未读：别人给我点的表情（回应）也算读了。表情不会让会话多出新消息，上面的已读管不到它。
   // 未读数变了（又来了一条）再发一次；看别的会话的未读不会被动到，服务器只清这个会话的

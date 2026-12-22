@@ -2473,10 +2473,9 @@
 /* 撤回的消息只留一个虚线框 */
 /* 撤回的消息：居中一行灰字，没有气泡和头像，像系统提示 */
 .msg-system {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  /* 一句话加时间当成一段字排：手机上折行时每行都居中，时间跟在最后一个字后面，不会自己挤成窄窄一栏 */
+  text-align: center;
+  text-wrap: balance;
   margin: 10px auto;
   padding: 3px 12px;
   width: fit-content;
@@ -2487,6 +2486,9 @@
 }
 
 .msg-system time {
+  display: inline-block;
+  margin-left: 6px;
+  white-space: nowrap;
   opacity: 0.75;
 }
 
@@ -10750,49 +10752,14 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 团队的频道栏（2026-12 照用户给的参考图改外观）：行更紧凑，小标题配「＋」，
+ * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（右边「＋」，有话题的左边有箭头收起，点名字照样打开它），
+ * 频道下面的话题、工作组是带图标的一行，图标、名字、数字各对齐成一列。
  * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
  */
 .convo-list .convo-item .convo-badge.is-mention,
 .convo-list .convo-badge.is-mention {
   background: var(--mention);
   color: #fff;
-}
-
-.channel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 30px;
-  padding: 0 4px 0 10px;
-  color: var(--slate);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.channel-head-add {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-
-.channel-head-add svg {
-  width: 15px;
-  height: 15px;
-}
-
-.channel-head-add:hover {
-  color: var(--mist);
-  background: var(--hover);
 }
 
 .team-channels :is(.convo-item, .topic-item) {
@@ -10814,18 +10781,9 @@ label.workgroup-candidate:hover {
   background: var(--sel);
 }
 
-.is-desktop .team-channels .convo-item {
-  height: 32px;
-  gap: 8px;
-  font-size: calc(var(--text-md) - 1px);
-}
-
-/*
- * 对齐成几列（照参考图）：图标一列、名字一列、右边的数字一列，话题和频道一样高、一样大的字，
- * 图标落在频道名那一列；收起话题的箭头放在最左边，不占数字那一列
- */
+/* 小标题下面的话题：和置顶的话题同样的左边距、图标格子、字号 */
 .team-channels.convo-list ul.topic-branch {
-  margin: 1px 0 6px;
+  margin: 1px 0 0;
 }
 
 .team-channels .topic-branch > li {
@@ -10833,45 +10791,103 @@ label.workgroup-candidate:hover {
 }
 
 .team-channels .topic-item {
+  gap: 10px;
+  padding-left: 10px;
   font-size: inherit;
+}
+
+.team-channels .topic-icon {
+  width: 24px;
+}
+
+.team-channels .topic-icon svg {
+  width: 16px;
+  height: 16px;
 }
 
 .team-channels .topic-item:is(.is-unread, .active) .topic-icon svg {
   color: inherit;
 }
 
-.team-channels li.has-topics > .topic-toggle {
-  left: 0;
+/* 小标题：没有图标，灰色粗一点的字，和话题一样大；频道和频道之间一样的间隔 */
+.team-channels > * li.is-heading:not(:first-child),
+.team-channels > * li.is-heading + li:not(.topic-branch li) {
+  margin-top: 8px;
 }
 
-.is-desktop .team-channels .convo-item {
-  padding-left: 16px;
-}
-
-.is-desktop .team-channels .channel-head {
-  padding-left: 20px;
-}
-
-.is-desktop .team-channels .topic-item {
+.team-channels.convo-list li.is-heading > .convo-item {
   height: 32px;
-  padding-left: 46px;
+  gap: 6px;
+  padding: 0 8px 0 27px;
   font-size: calc(var(--text-md) - 1px);
+  font-weight: 650;
+  letter-spacing: 0.03em;
 }
 
-.team-channels.convo-list li.has-topics > .convo-item {
-  padding-right: 8px;
+.team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
+  padding-right: 38px;
 }
 
-.is-desktop .team-channels .topic-toggle {
-  width: 18px;
+.team-channels li.is-heading > .convo-item :is(.convo-icon, .convo-topic-count) {
+  display: none;
+}
+
+.team-channels li.is-heading > .convo-item .convo-name {
+  text-transform: uppercase;
+}
+
+.team-channels li.is-heading > :is(.topic-toggle, .convo-more, .topic-add) {
+  top: 16px;
+}
+
+.team-channels li.is-heading > .topic-toggle {
+  left: 6px;
+  width: 20px;
+  height: 26px;
 }
 
 .team-channels .topic-toggle svg {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
 }
 
-.is-desktop .team-channels .convo-icon svg {
+.topic-add {
+  position: absolute;
+  right: 4px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--slate);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.topic-add:hover,
+.topic-add[aria-expanded='true'] {
+  color: var(--mist);
+  background: var(--line-strong);
+}
+
+/* 鼠标移上去出来的 ⋯ 在「＋」左边 */
+.team-channels li.is-heading:has(> .topic-add) > .convo-more {
+  right: 34px;
+  height: 26px;
+}
+
+.is-desktop .team-channels .convo-item,
+.is-desktop .team-channels .topic-item {
+  height: 32px;
+  gap: 8px;
+  font-size: calc(var(--text-md) - 1px);
+}
+
+.is-desktop .team-channels :is(.convo-icon, .topic-icon) svg {
   width: 15px;
   height: 15px;
 }
@@ -10881,8 +10897,4 @@ label.workgroup-candidate:hover {
   height: 18px;
   border-radius: 9px;
   line-height: 18px;
-}
-
-.is-desktop .team-channels li.has-topics > :is(.convo-more, .topic-toggle) {
-  top: 16px;
 }

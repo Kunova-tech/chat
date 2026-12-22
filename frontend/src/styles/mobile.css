@@ -4542,30 +4542,32 @@ html[data-keyboard] .app-mobile .m-tabs {
   white-space: nowrap;
 }
 
-/* 频道栏照电脑上那样对齐成几列；左边留出收起话题的箭头，手指点得到 */
-.app-mobile .channel-head {
-  height: 40px;
-  padding-left: 30px;
-}
-
-.app-mobile .team-channels .convo-item {
-  padding-left: 26px;
-}
-
+/* 频道栏照电脑上那样：小标题、话题都高一点，箭头和「＋」手指点得到 */
 .app-mobile .team-channels .topic-item {
-  height: 44px;
-  padding-left: 58px;
+  height: 48px;
 }
 
-.app-mobile .team-channels li.has-topics > .topic-toggle {
-  top: 24px;
-  width: 30px;
+.app-mobile .team-channels.convo-list li.is-heading > .convo-item {
+  height: 44px;
+  padding-left: 32px;
+  font-size: var(--text-md);
+}
+
+.app-mobile .team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
+  padding-right: 48px;
+}
+
+.app-mobile .team-channels li.is-heading > :is(.topic-toggle, .topic-add) {
+  top: 22px;
   height: 44px;
 }
 
-/* 「＋」 */
+.app-mobile .team-channels li.is-heading > .topic-toggle {
+  left: 0;
+  width: 32px;
+}
 
-.app-mobile .channel-head-add {
+.app-mobile .topic-add {
+  right: 0;
   width: 44px;
-  height: 40px;
 }

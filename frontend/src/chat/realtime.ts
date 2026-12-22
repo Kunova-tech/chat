@@ -55,21 +55,40 @@ export const useConnection = create<{ status: ConnectionStatus }>()(() => ({ sta
 let client: Client | null = null
 /** 我现在是不是离开（lib/activity.ts 算的），和这条连接上最后报给服务器的值 */
 let away = false
-let reported = false
+/** 屏幕上打开着的会话（MessageList 告诉的）。窗口不在前台时不算在看，见 viewingNow */
+let shown: string | null = null
+let reported: { away: boolean; viewing: string | null } = { away: false, viewing: null }
 /** 每次上报的序号，只增不减：服务器不保证同一条连接的帧按顺序处理，靠它丢掉晚到的旧上报 */
 let seq = 0
 
 /** 报我的离开状态：只在连着、且和这条连接上报过的不一样时才发。没连上时记住，连上后再发 */
 export function reportAway(next: boolean) {
   away = next
-  sendAway()
+  sendPresence()
 }
 
-function sendAway() {
-  if (!client?.connected || away === reported) return
+/**
+ * 屏幕上打开了这个会话，返回「关掉了」。我正看着的时候，服务器不给我的任何一台设备发它的通知
+ * （在电话上看着，电脑就不用再弹；iPhone 上开着时也不会闪一下）
+ */
+export function showConversation(conversationId: string) {
+  shown = conversationId
+  sendPresence()
+  return () => {
+    if (shown !== conversationId) return
+    shown = null
+    sendPresence()
+  }
+}
+
+const viewingNow = () => (document.visibilityState === 'visible' && document.hasFocus() ? shown : null)
+
+function sendPresence() {
+  const viewing = viewingNow()
+  if (!client?.connected || (away === reported.away && viewing === reported.viewing)) return
   seq += 1
-  client.publish({ destination: '/app/presence', body: JSON.stringify({ away, seq }) })
-  reported = away
+  client.publish({ destination: '/app/presence', body: JSON.stringify({ away, viewing, seq }) })
+  reported = { away, viewing }
 }
 
 /** 服务器每隔这么久发一次心跳（两边约好的），连着的话最多隔这么久总能收到点东西 */
@@ -166,9 +185,9 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
         handle(queryClient, meId, JSON.parse(frame.body) as RealtimeEvent)
       })
       useConnection.setState({ status: 'online' })
-      // 服务器把新连接当作在用：离开着就马上再报一次
-      reported = false
-      sendAway()
+      // 服务器把新连接当作在用、没在看哪个会话：不是这样就马上再报一次
+      reported = { away: false, viewing: null }
+      sendPresence()
       // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉。
       // 断网时从本机缓存打开的会话（chat/localCache.ts）第一次连上就要补
       if (everConnected) resync(queryClient)
@@ -200,12 +219,16 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
   window.addEventListener('offline', onOffline)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('focus', sendPresence)
+  window.addEventListener('blur', sendPresence)
 }
 
 export function stopRealtime() {
   window.removeEventListener('offline', onOffline)
   window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('focus', sendPresence)
+  window.removeEventListener('blur', sendPresence)
   window.clearTimeout(resumeTimer)
   hiddenAt = null
   quietClose = false
@@ -219,6 +242,8 @@ export function stopRealtime() {
  * 这期间一直显示「连接断开」、收不到新消息。回到前台时自己检查：一会儿内没收到服务器的任何东西，就当连接死了，马上重连
  */
 function onVisibility() {
+  // 锁屏、切走时页面很快会被系统冻住：马上报「没在看了」，不等画面更新
+  sendPresence()
   if (document.visibilityState === 'hidden') {
     hiddenAt = Date.now()
     return

@@ -120,6 +120,18 @@ describe('CallView', () => {
     expect(container.querySelectorAll('video').length).toBe(9)
   })
 
+  it('shows the avatar until the first frame of the video arrives', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2', { videoTrack: track() }), person('u3')])
+    const { container } = render(<CallView />)
+    const tile = container.querySelector('[data-user="u2"]')!
+    expect(tile.querySelector('.call-tile-avatar')).toBeTruthy()
+    expect(tile.querySelector('video.is-waiting')).toBeTruthy()
+    fireEvent.loadedData(tile.querySelector('video')!)
+    expect(tile.querySelector('.call-tile-avatar')).toBeNull()
+    expect(tile.querySelector('video.is-waiting')).toBeNull()
+    expect(container.querySelector('[data-user="u3"] .call-tile-avatar')).toBeTruthy()
+  })
+
   it('a shared screen takes the main spot', () => {
     room.value = fakeRoom([person('me', { isLocal: true }), person('u2'), person('u3', { screenTrack: track() })])
     const { container } = render(<CallView />)

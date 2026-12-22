@@ -2043,6 +2043,7 @@ export const en: Messages = {
       title: 'Admins of “{{name}}”',
       heading: 'Admins',
       search: 'Find an admin by name or email',
+      col: { name: 'Name', email: 'Email', lastSignIn: 'Last signed in' },
       noMatch: 'No match',
       empty: 'No admins yet',
       add: 'Add admin',
@@ -2180,6 +2181,7 @@ export const en: Messages = {
     },
   },
   topics: {
+    addIn: 'New in {{channel}}',
     new: 'New topic',
     newTitle: 'New topic in # {{channel}}',
     newLead: 'A topic is a branch of # {{channel}} for one subject. Everyone in the channel can see and join in.',

@@ -5,12 +5,10 @@ import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import app.chat.mobile.call.OngoingCallService
-import com.twilio.audioswitch.AudioDevice
 import io.livekit.android.AudioOptions
 import io.livekit.android.LiveKit
 import io.livekit.android.LiveKitOverrides
 import io.livekit.android.RoomOptions
-import io.livekit.android.audio.AudioSwitchHandler
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room
@@ -93,7 +91,8 @@ object CallSession {
         val people: List<Person> = emptyList(),
         val micOn: Boolean = true,
         val camOn: Boolean = false,
-        val speakerOn: Boolean = false,
+        /** 声音现在从哪儿出 */
+        val output: CallOutput = CallOutput.EARPIECE,
         /** 第一次连上的时间（SystemClock.elapsedRealtime），没连上过是 0 */
         val connectedAt: Long = 0,
         /** 麦克风没给权限：界面上提示去设置里开 */
@@ -113,7 +112,7 @@ object CallSession {
 
     private var scope: CoroutineScope? = null
     private var room: Room? = null
-    private var audio: AudioSwitchHandler? = null
+    private var speaker: CallSpeaker? = null
     private var appContext: Context? = null
     private var people: Map<String, PersonInfo> = emptyMap()
     private var lastIds: List<String> = emptyList()
@@ -151,30 +150,21 @@ object CallSession {
         micWanted = true
         camWanted = info.video
         front = true
-        _ui.value = Ui(info = info, camOn = false, speakerOn = info.video, beautyOn = beautyPref(context))
+        _ui.value = Ui(info = info, camOn = false, output = if (info.video) CallOutput.SPEAKER else CallOutput.EARPIECE, beautyOn = beautyPref(context))
         // 通知栏常驻「通话中」（点了回到原生通话界面），切后台、锁屏时声音和摄像头不断
         OngoingCallService.start(context, info.video, true)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        val handler = AudioSwitchHandler(context.applicationContext).apply {
-            // 和打电话一样：语音走听筒，视频走扬声器；插了耳机、连了蓝牙就走它们
-            preferredDeviceList = preferred(info.video)
-        }
-        audio = handler
+        // 和打电话一样：语音走听筒，视频走扬声器；插了耳机、连了蓝牙就走它们
+        val sound = CallSpeaker(context, info.video) { _ui.value = _ui.value.copy(output = it) }
+        speaker = sound
         room = LiveKit.create(
             context.applicationContext,
             RoomOptions(adaptiveStream = true, dynacast = true),
-            LiveKitOverrides(audioOptions = AudioOptions(audioHandler = handler)),
+            LiveKitOverrides(audioOptions = AudioOptions(audioHandler = sound.handler)),
         )
         listen()
         connect(info.url, info.token)
     }
-
-    private fun preferred(speaker: Boolean): List<Class<out AudioDevice>> =
-        if (speaker) {
-            listOf(AudioDevice.BluetoothHeadset::class.java, AudioDevice.WiredHeadset::class.java, AudioDevice.Speakerphone::class.java, AudioDevice.Earpiece::class.java)
-        } else {
-            listOf(AudioDevice.BluetoothHeadset::class.java, AudioDevice.WiredHeadset::class.java, AudioDevice.Earpiece::class.java, AudioDevice.Speakerphone::class.java)
-        }
 
     private fun listen() {
         val r = room ?: return
@@ -327,17 +317,10 @@ object CallSession {
     @JvmStatic
     fun frontCamera(): Boolean = front
 
-    /** 听筒 / 扬声器 */
+    /** 换声音出口：耳机 / 扬声器 / 听筒 */
     @JvmStatic
     fun toggleSpeaker() {
-        val handler = audio ?: return
-        val on = !_ui.value.speakerOn
-        handler.preferredDeviceList = preferred(on)
-        val wanted = handler.availableAudioDevices.firstOrNull {
-            if (on) it is AudioDevice.Speakerphone else it is AudioDevice.Earpiece
-        }
-        if (wanted != null) handler.selectDevice(wanted)
-        _ui.value = _ui.value.copy(speakerOn = on)
+        speaker?.toggle()
     }
 
     /** 连不上时点「重试」：入场券还没过期就用它再连，过期了让网页重新 join */
@@ -411,7 +394,8 @@ object CallSession {
         val old = room
         room = null
         beauty = null
-        audio = null
+        speaker?.stop()
+        speaker = null
         scope?.cancel()
         scope = null
         people = emptyMap()

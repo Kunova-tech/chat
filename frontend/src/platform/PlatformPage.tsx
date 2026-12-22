@@ -110,14 +110,18 @@ function CompaniesSplit() {
                   <span className="employee-item-name">
                     <span className="name-clip">{c.name}</span>
                   </span>
-                  <span className="employee-item-sub name-clip">
-                    {[
-                      t('platform.people', { count: c.employeeCount }),
-                      c.disabled ? t('platform.state.disabled') : c.own ? t('platform.own') : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
+                </span>
+                {/* 右边一列只放人数（停用的写「已停用」），读屏念全 */}
+                <span className="platform-item-count" aria-hidden="true">
+                  {c.disabled ? t('platform.state.disabled') : c.employeeCount}
+                </span>
+                <span className="visually-hidden">
+                  {[
+                    t('platform.people', { count: c.employeeCount }),
+                    c.disabled ? t('platform.state.disabled') : c.own ? t('platform.own') : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </Link>
             </li>
@@ -131,7 +135,7 @@ function CompaniesSplit() {
       <div className="employee-detail-pane">
         {picked ? (
           <div className="platform-detail">
-            <CompanyDetail key={picked.id} company={picked} />
+            <CompanyDetail key={picked.id} company={picked} split />
           </div>
         ) : (
           companies.data &&

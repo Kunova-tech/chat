@@ -103,13 +103,41 @@ class PresenceTrackerTests {
             tracker.connected(desktopConnectedEvent(ben, "app"));
             assertThat(tracker.onDesktopAmong(List.of(ann, ben))).containsExactly(ben);
 
-            tracker.report(ben::toString, "app", true, 1L);
+            tracker.report(ben::toString, "app", true, null, 1L);
             assertThat(tracker.onDesktopAmong(List.of(ben))).containsExactly(ben);
 
             tracker.disconnected(new SessionDisconnectEvent(this,
                 MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
                 "app", CloseStatus.NORMAL, ben::toString));
             assertThat(tracker.onDesktopAmong(List.of(ben))).isEmpty();
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    /** 正看着哪个会话：离开了、换了会话、断开了就不算；晚到的旧上报不管 */
+    @Test
+    void knowsWhoIsLookingAtAConversation() {
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, mock(LastSeenRepository.class), PresenceChoices.inMemory());
+        var chat = UUID.randomUUID();
+        try {
+            tracker.connected(connectedEvent(ann, "phone"));
+            tracker.connected(connectedEvent(ann, "pc"));
+            assertThat(tracker.viewingAmong(List.of(ann, ben), chat)).isEmpty();
+
+            tracker.report(ann::toString, "phone", false, chat, 2L);
+            assertThat(tracker.viewingAmong(List.of(ann, ben), chat)).containsExactly(ann);
+            assertThat(tracker.viewingAmong(List.of(ann), UUID.randomUUID())).isEmpty();
+            tracker.report(ann::toString, "phone", false, null, 1L);
+            assertThat(tracker.viewingAmong(List.of(ann), chat)).containsExactly(ann);
+
+            tracker.report(ann::toString, "phone", true, chat, 3L);
+            assertThat(tracker.viewingAmong(List.of(ann), chat)).isEmpty();
+            tracker.report(ann::toString, "phone", false, chat, 4L);
+            tracker.disconnected(new SessionDisconnectEvent(this,
+                MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
+                "phone", CloseStatus.NORMAL, ann::toString));
+            assertThat(tracker.viewingAmong(List.of(ann), chat)).isEmpty();
         } finally {
             tracker.shutdown();
         }
@@ -139,7 +167,7 @@ class PresenceTrackerTests {
 
             tracker.choose(ann, null);
             assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "online");
-            tracker.report(ann::toString, "s1", true, 1L);
+            tracker.report(ann::toString, "s1", true, null, 1L);
             assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "away");
         } finally {
             tracker.shutdown();

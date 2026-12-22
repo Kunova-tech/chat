@@ -20,6 +20,12 @@ public interface Presence {
      */
     Set<UUID> onDesktopAmong(Collection<UUID> userIds);
 
+    /**
+     * 这些人里正看着这个会话的：至少一台设备上打开着它、窗口在前台、人没离开（页面自己报的，见 docs/events.md）。
+     * 他们哪台设备都不用弹这个会话的通知。
+     */
+    Set<UUID> viewingAmong(Collection<UUID> userIds, UUID conversationId);
+
     /** 这些人里自己设了「请勿打扰」的（不管连没连着）：消息通知、来电响铃都静音 */
     Set<UUID> doNotDisturbAmong(Collection<UUID> userIds);
 }

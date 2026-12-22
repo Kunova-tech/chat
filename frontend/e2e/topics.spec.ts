@@ -162,7 +162,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   const topicNames = () => branch.locator('a .topic-name').evaluateAll((els) => els.map((e) => e.firstChild?.textContent ?? ''))
   await expect.poll(topicNames).toEqual(['需求讨论', 'Bug 跟进'])
   await leader.page.goto(`/t/${teamId}`)
-  await expect(leader.page).toHaveURL(/\/c\//)
+  // 先进默认频道，再跳回上次打开的话题：等跳完再记地址
+  await expect(leader.page.getByRole('heading', { name: 'Bug 跟进', level: 1 })).toBeVisible()
   const here = leader.page.url()
   await dragAbove(leader.page, branch.getByRole('link', { name: /Bug 跟进/ }), branch.getByRole('link', { name: /需求讨论/ }))
   await expect.poll(topicNames).toEqual(['Bug 跟进', '需求讨论'])
@@ -170,14 +171,14 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await leader.page.reload()
   await expect.poll(topicNames).toEqual(['Bug 跟进', '需求讨论'])
 
-  // 展开、收起话题的箭头在频道那一行的右边；收起时频道名后面写「· 2 个话题」，展开时不写
+  // 展开、收起话题的箭头在频道那一行（小标题）的最左边
   const aios = leader.page.getByRole('link', { name: /^AIOS/ })
   await expect(aios).not.toContainText('个话题')
   await leader.page.getByRole('button', { name: '收起 # AIOS 的话题' }).click()
   await expect(aios).toContainText('2 个话题')
   const arrow = (await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).boundingBox())!
   const row = (await aios.boundingBox())!
-  expect(arrow.x).toBeGreaterThan(row.x + row.width / 2)
+  expect(arrow.x + arrow.width).toBeLessThan(row.x + 40)
   await shot(leader.page, 'topic-collapsed')
   await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).click()
   await aios.hover()

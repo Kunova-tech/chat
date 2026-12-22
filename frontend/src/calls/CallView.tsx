@@ -511,6 +511,9 @@ function PersonTile({ person: p, showVideo, photo, dept, big = false, enlarged =
   onSelect?: () => void
 }) {
   const { t } = useTranslation()
+  // 画面到了没有：第一帧到之前（网络慢、摄像头刚开）先显示头像，不是一块黑的
+  const [playing, setPlaying] = useState(false)
+  const video = showVideo ? p.videoTrack : undefined
   const name = p.isLocal ? t('calls.you') : p.name
   const classes = ['call-tile', p.speaking && 'is-speaking', onSelect && 'is-clickable'].filter(Boolean).join(' ')
   const selectLabel = enlarged ? t('calls.restoreLayout') : t('calls.enlarge', { name })
@@ -530,9 +533,10 @@ function PersonTile({ person: p, showVideo, photo, dept, big = false, enlarged =
     : {}
   return (
     <div className={classes} data-user={p.userId} {...clickable}>
-      {showVideo && p.videoTrack ? (
-        <TrackVideo track={p.videoTrack} mirror={p.isLocal} fit={big ? 'auto' : 'cover'} />
-      ) : (
+      {video && (
+        <TrackVideo track={video} mirror={p.isLocal} fit={big ? 'auto' : 'cover'} waiting={!playing} onPlaying={setPlaying} />
+      )}
+      {!(video && playing) && (
         <span className="call-tile-avatar">
           <Avatar name={p.name} seed={p.userId} size={72} src={photo} />
         </span>
@@ -567,7 +571,14 @@ function ScreenTile({ person: p }: { person: CallParticipant }) {
  * 把画面接到 <video> 上；画面换了或者卸载时取下来。fit：cover 铺满（裁掉多的），contain 完整显示，
  * auto 按画面和框的方向自己选（见 wholeFrame；对方转手机、拉窗口时跟着变）
  */
-function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: MediaTrackHandle; mirror?: boolean; fit?: 'cover' | 'contain' | 'auto' }) {
+function TrackVideo({ track, mirror = false, fit = 'cover', waiting = false, onPlaying }: {
+  track: MediaTrackHandle
+  mirror?: boolean
+  fit?: 'cover' | 'contain' | 'auto'
+  /** 第一帧还没到：先不画，后面的头像露出来 */
+  waiting?: boolean
+  onPlaying?: (playing: boolean) => void
+}) {
   const ref = useRef<HTMLVideoElement>(null)
   const [whole, setWhole] = useState(false)
   useEffect(() => {
@@ -576,8 +587,9 @@ function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: MediaTrac
     track.attach(element)
     return () => {
       track.detach(element)
+      onPlaying?.(false)
     }
-  }, [track])
+  }, [track, onPlaying])
   useEffect(() => {
     const element = ref.current
     if (!element || fit !== 'auto') return
@@ -594,7 +606,7 @@ function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: MediaTrac
     }
   }, [fit, track])
   const contain = fit === 'contain' || (fit === 'auto' && whole)
-  const classes = ['call-video', mirror && 'is-mirrored', contain && 'is-contain'].filter(Boolean).join(' ')
+  const classes = ['call-video', mirror && 'is-mirrored', contain && 'is-contain', waiting && 'is-waiting'].filter(Boolean).join(' ')
   // 声音另外放（useLiveKitRoom 里的 <audio>），这里静音
-  return <video ref={ref} className={classes} autoPlay playsInline muted />
+  return <video ref={ref} className={classes} autoPlay playsInline muted onLoadedData={() => onPlaying?.(true)} />
 }

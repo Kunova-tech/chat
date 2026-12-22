@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lastSeenKey, myPresenceKey, presenceKey, type PresenceMap } from '../api/conversations'
 
 // 假的 STOMP 客户端：记下配置和发出去的帧，测试里手动触发连上 / 断开
@@ -31,7 +31,7 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('@stomp/stompjs', () => ({ Client: fake.Client, TickerStrategy: { Interval: 'interval', Worker: 'worker' } }))
 
-const { handle, reportAway, startRealtime, stopRealtime } = await import('./realtime')
+const { handle, reportAway, showConversation, startRealtime, stopRealtime } = await import('./realtime')
 
 const connect = () => {
   fake.state.connected = true
@@ -42,6 +42,57 @@ const disconnect = () => {
   fake.state.config!.onWebSocketClose()
 }
 const sent = () => fake.state.published.map((f) => ({ destination: f.destination, away: JSON.parse(f.body).away as boolean }))
+
+describe('reporting the conversation on screen', () => {
+  const viewing = () => fake.state.published.map((f) => JSON.parse(f.body).viewing as string | null)
+  let focused = true
+  let visible: DocumentVisibilityState = 'visible'
+
+  beforeEach(() => {
+    focused = true
+    visible = 'visible'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visible)
+    startRealtime(new QueryClient(), 'u1')
+  })
+  afterEach(() => {
+    stopRealtime()
+    fake.state.published = []
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('says which conversation is open, and that it is closed; again after a reconnect', () => {
+    const close = showConversation('c1')
+    connect()
+    expect(viewing()).toEqual(['c1'])
+    disconnect()
+    connect()
+    expect(viewing()).toEqual(['c1', 'c1'])
+    // 换会话：新的先打开、旧的才关，不会把新的清掉
+    const closeNext = showConversation('c2')
+    close()
+    expect(viewing()).toEqual(['c1', 'c1', 'c2'])
+    closeNext()
+    expect(viewing().at(-1)).toBeNull()
+  })
+
+  it('does not count while the window is in the background or the phone is locked', () => {
+    connect()
+    const close = showConversation('c1')
+    focused = false
+    window.dispatchEvent(new Event('blur'))
+    expect(viewing()).toEqual(['c1', null])
+    focused = true
+    window.dispatchEvent(new Event('focus'))
+    visible = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(viewing()).toEqual(['c1', null, 'c1', null])
+    close()
+    expect(viewing()).toHaveLength(4)
+  })
+})
 
 describe('reporting my away state', () => {
   afterEach(() => {

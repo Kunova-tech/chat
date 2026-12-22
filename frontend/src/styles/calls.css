@@ -126,7 +126,10 @@
 }
 
 /* 聊天里的通话记录卡片 */
-.msg-call {
+.msg-system.msg-call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--text-xs);
 }
 
@@ -300,6 +303,11 @@
 
 .call-video.is-contain {
   object-fit: contain;
+}
+
+/* 第一帧还没到：露出头像，不是一块黑的 */
+.call-video.is-waiting {
+  opacity: 0;
 }
 
 /* 自己的摄像头照镜子一样左右翻转 */
