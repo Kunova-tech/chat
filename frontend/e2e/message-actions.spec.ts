@@ -15,7 +15,7 @@ const send = async (page: Page, to: string, text: string) => {
 /** 把鼠标移到这条消息上，返回它的行和浮出来的工具栏 */
 const hoverMessage = async (page: Page, text: string) => {
   const row = page.locator('.msg', { hasText: text })
-  await row.hover()
+  await row.locator('.msg-body').hover()
   const toolbar = row.getByRole('toolbar', { name: '消息操作' })
   await expect(toolbar).toBeVisible()
   return { row, toolbar }
@@ -66,6 +66,17 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   const bText = `乙的消息 ${stamp}`
   await send(b, nameA, bText)
   await expect(a.locator('.msg', { hasText: bText })).toBeVisible()
+
+  // 0. 鼠标停在同一行右边的空白处：不出工具栏，碰到气泡才出
+  const bRow = a.locator('.msg', { hasText: bText })
+  const rowBox = (await bRow.boundingBox())!
+  const bubbleBox = (await bRow.locator('.msg-body').boundingBox())!
+  const blankX = rowBox.x + rowBox.width - 20
+  expect(blankX).toBeGreaterThan(bubbleBox.x + bubbleBox.width)
+  await a.mouse.move(blankX, bubbleBox.y + bubbleBox.height / 2)
+  await a.waitForTimeout(300)
+  await expect(bRow.getByRole('toolbar', { name: '消息操作' })).toHaveCount(0)
+  await shot(a, '0-blank-side')
 
   // 1. 甲移到乙的消息上点 👍，乙看到 👍 1
   const { toolbar } = await hoverMessage(a, bText)

@@ -82,6 +82,8 @@ interface BubbleProps {
   highlighted?: boolean
   /** 挂在整行上的事件（手机上长按空白处进入多选、多选时点一行选上） */
   rowProps?: HTMLAttributes<HTMLDivElement>
+  /** 挂在气泡（连同它的工具栏）上的事件：电脑上鼠标碰到气泡才出工具栏 */
+  wrapProps?: HTMLAttributes<HTMLDivElement>
   /** 多选时：左边画一个圆圈，选上了打勾；不在多选是 undefined */
   selected?: boolean
   /** 手机上：时间放进气泡里的哪个位置，名字那一行只写名字。电脑上不传，时间跟在名字后面 */
@@ -102,7 +104,7 @@ function PresenceDot({ userId }: { userId: string }) {
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
   const { quote, below, tools, dim, bare, sticker, card, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
-  const { rowProps, selected, aside, stamp, stampInside, nameless } = props
+  const { rowProps, wrapProps, selected, aside, stamp, stampInside, nameless } = props
   const selecting = selected !== undefined
   const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker', card && 'has-card',
@@ -155,7 +157,7 @@ export function Bubble(props: BubbleProps) {
             )}
           </div>
         )}
-        <div className="msg-bubble-wrap">
+        <div className="msg-bubble-wrap" {...wrapProps}>
           {/* 手机上没有鼠标悬停：点一下气泡显示操作 */}
           {/* 手机上往右滑回复：气泡左边慢慢出现的回复箭头（进度在 .msg 的 --swipe-p 上） */}
           {bodyProps && (
@@ -590,12 +592,6 @@ function MessageItemView({
               notePressedImage(e.target)
               setMenuAt({ x: e.clientX, y: e.clientY })
             },
-            // 工具栏是这一行的子元素（压在上一条上面也算），鼠标移到工具栏上不算离开
-            onPointerEnter: (e) => {
-              // 触屏点一下不算（点了会变成 active，另算）
-              if (e.pointerType !== 'touch') setHovered(true)
-            },
-            onPointerLeave: () => setHovered(false),
             // 只算键盘过来的焦点（和以前的 :focus-visible 一样）：鼠标点过 👍 焦点留在按钮上，移开后工具栏照样收掉
             onFocus: (e) => {
               if (keyboardFocus(e.target)) setFocused(true)
@@ -612,6 +608,18 @@ function MessageItemView({
           },
           style: undefined,
         }
+
+  // 鼠标碰到气泡才算，同一行旁边的空白、名字、下面的小字都不算（和 chat.css 的 .msg-bubble-wrap:hover 一致）。
+  // 工具栏是它的子元素（压在上一条上面也算），鼠标移到工具栏上不算离开
+  const wrapProps: HTMLAttributes<HTMLDivElement> | undefined = phone
+    ? undefined
+    : {
+        onPointerEnter: (e) => {
+          // 触屏点一下不算（点了会变成 active，另算）
+          if (e.pointerType !== 'touch') setHovered(true)
+        },
+        onPointerLeave: () => setHovered(false),
+      }
 
   const below = (
     <>
@@ -683,6 +691,7 @@ function MessageItemView({
         bodyProps={phone ? { ...press, onTouchStartCapture: (e) => notePressedImage(e.target) } : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
         rowProps={rowProps}
+        wrapProps={wrapProps}
         selected={selecting ? selected : undefined}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
