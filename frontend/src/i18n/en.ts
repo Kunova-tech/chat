@@ -414,10 +414,6 @@ export const en: Messages = {
   },
   activity: {
     title: 'Activity',
-    quickReply: 'Reply to {{name}}',
-    quickReplyShort: 'Quick reply',
-    replyPlaceholder: 'Reply to {{name}}, press Enter to send',
-    replied: 'Replied',
     openConversation: 'Open conversation',
     andOthers: '{{name}} and {{count}} others',
     filters: { label: 'Filter activity', all: 'All', unread: 'Unread', mentions: '@Mentions', reactions: 'Reactions', invites: 'Invites', teams: 'Teams' },

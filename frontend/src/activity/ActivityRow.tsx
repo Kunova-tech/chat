@@ -1,12 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { markActivityRead, readLocally, activityKey, type ActivityItem, type ActivityKind } from '../api/activity'
 import { Emoji, EmojiText } from '../chat/EmojiImg'
 import { Avatar } from '../ui/Avatar'
-import { send } from '../chat/sync'
-import { AtIcon, CalendarIcon, CommentIcon, FolderIcon, ReplyIcon, SendIcon, UsersIcon } from '../ui/icons'
+import { AtIcon, CalendarIcon, CommentIcon, FolderIcon, ReplyIcon, UsersIcon } from '../ui/icons'
 import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
 import { activityAction, activityDetail, activityPath, activityWho } from './activityText'
 
@@ -49,12 +47,6 @@ export function ActivityRow({ item, also = [], where, mobile }: {
   const time = formatListTime(item.createdAt, i18n.language, t('chat.yesterday'))
   const path = activityPath(item, mobile)
   const person = item.actor?.displayName ?? item.team?.name ?? '?'
-  // 有人 @我、回复我：不用点进会话，就在这一条下面直接回一句（引用那条消息）。
-  // 只在电脑上有：手机上按钮一直显示、就在手指点的地方，一碰就弹键盘，点哪里都是打开会话
-  const canReply = !mobile && (item.kind === 'mention' || item.kind === 'reply') && !!item.conversation && !!item.message && !item.message.deleted
-  const [replying, setReplying] = useState(false)
-  const [text, setText] = useState('')
-  const [sent, setSent] = useState(false)
 
   const open = () => {
     // 先在本地标已读，再告诉服务器；失败了就重新拉，不骗人。合并的几条一起标
@@ -95,18 +87,8 @@ export function ActivityRow({ item, also = [], where, mobile }: {
     </>
   )
   const className = `activity-item${read ? '' : ' is-unread'}`
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const body = text.trim()
-    if (!body || !item.conversation || !item.message) return
-    send(item.conversation.id, { body, replyToId: item.message.id })
-    open()
-    setText('')
-    setReplying(false)
-    setSent(true)
-  }
   return (
-    <li className="activity-entry">
+    <li>
       {path ? (
         <Link to={path} className={className} data-kind={item.kind} onClick={open}>
           {content}
@@ -115,44 +97,6 @@ export function ActivityRow({ item, also = [], where, mobile }: {
         <div className={className} data-kind={item.kind}>
           {content}
         </div>
-      )}
-      {canReply && !replying && (
-        <button
-          type="button"
-          className="activity-reply-button"
-          aria-label={t('activity.quickReply', { name: who })}
-          title={t('activity.quickReplyShort')}
-          onClick={() => {
-            setReplying(true)
-            setSent(false)
-          }}
-        >
-          <ReplyIcon width={16} height={16} />
-        </button>
-      )}
-      {replying && (
-        <form className="activity-reply" onSubmit={submit}>
-          <input
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- 点了「回复」就是要打字
-            autoFocus
-            value={text}
-            maxLength={4000}
-            placeholder={t('activity.replyPlaceholder', { name: who })}
-            aria-label={t('activity.quickReply', { name: who })}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setReplying(false)
-            }}
-          />
-          <button type="submit" className="icon-button icon-button-small" aria-label={t('chat.send')} disabled={!text.trim()}>
-            <SendIcon />
-          </button>
-        </form>
-      )}
-      {sent && (
-        <p className="activity-replied" role="status">
-          {t('activity.replied')}
-        </p>
       )}
     </li>
   )
