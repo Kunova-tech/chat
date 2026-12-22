@@ -15,7 +15,8 @@ import { useMessageStore } from './messageStore'
  * 多选时盖在输入框位置的一条（像 Telegram）：左边 ✕ 退出，中间「已选 n 条」，右边「删除」「下载」「转发」。
  * 「下载」把选中消息里的文件（按消息先后，语音除外）存到电脑：一个直接下，几个打成 zip；安卓 App 里不给
  * 手机上贴在屏幕底部；电脑上（inline）就放在输入框的位置，输入框先藏起来，Esc 退出多选。
- * 窄的时候（手机竖着、字调大了）「删除」「下载」只剩图标，「转发」留着字，免得挤成两行、被切掉。
+ * 窄的时候（手机竖着、字调大了）「删除」「下载」只剩图标，「转发」留着字；再窄（一般手机竖着）「转发」也只剩图标。
+ * 所以三个按钮的字都要包在 msg-select-label 里，不然藏不掉、会撑出圆按钮。
  * 安卓返回键先退出多选。离开这个会话（组件没了）时也退出
  */
 export function SelectionBar({ conversationId, inline = false }: { conversationId: string; inline?: boolean }) {
@@ -95,9 +96,16 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
               <span className="msg-select-label">{t('chat.downloadOne')}</span>
             </button>
           )}
-          <button type="button" className="msg-select-action" disabled={picked.length === 0} onClick={() => setForwarding(true)}>
+          <button
+            type="button"
+            className="msg-select-action"
+            disabled={picked.length === 0}
+            aria-label={t('chat.forward')}
+            title={t('chat.forward')}
+            onClick={() => setForwarding(true)}
+          >
             <ArrowUpRightIcon width={18} height={18} aria-hidden="true" />
-            {t('chat.forward')}
+            <span className="msg-select-label">{t('chat.forward')}</span>
           </button>
         </div>
       )}

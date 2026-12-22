@@ -102,6 +102,16 @@ describe('phone: select several messages and forward them', () => {
     expect(screen.getByRole('toolbar', { name: '选中的消息' })).toHaveTextContent('已选 1 条')
   })
 
+  it('every action keeps its words in a label the narrow layout can hide, and still has a name', () => {
+    show()
+    pressBlank()
+    for (const name of ['删除', '下载', '转发']) {
+      const button = screen.getByRole('button', { name })
+      expect(button.querySelector('.msg-select-label')).toHaveTextContent(name)
+      expect(button).toHaveAttribute('aria-label', name)
+    }
+  })
+
   it('while selecting, tapping a row toggles it (also on the bubble), and unselecting the last one leaves selection', () => {
     show()
     pressBlank()
