@@ -2,6 +2,7 @@ package app.chat.file.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.chat.activity.internal.ActivitySettled;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import java.util.ArrayList;
@@ -9,10 +10,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.JsonNode;
 
 /** 文件第四期（ADR-0029）：版本历史、频道里的更新提醒、评论、收藏、管理员看空间 */
 class DriveHistoryTests extends IntegrationTest {
+
+    @Autowired
+    private ApplicationContext context;
 
     private static String defaultChannel(ApiClient client, String teamId) {
         for (var c : client.get("/api/teams/" + teamId + "/conversations").json()) {
@@ -161,15 +167,18 @@ class DriveHistoryTests extends IntegrationTest {
         assertThat(first.status()).as(first.body()).isEqualTo(201);
         assertThat(first.json().path("mentions").size()).isEqualTo(1);
         assertThat(first.json().path("page").asInt()).isEqualTo(2);
+        ActivitySettled.await(context);
         var activity = amy.get("/api/activity").json().path("items");
         assertThat(activity.get(0).path("kind").asString()).isEqualTo("file_comment");
         assertThat(activity.get(0).path("file").path("name").asString()).isEqualTo("brief.pdf");
+        ActivitySettled.await(context);
         assertThat(bob.get("/api/activity").json().path("items").size()).isZero();
 
         // 能看的人也能回复；被回复的人收到
         var commentId = first.json().path("id").asString();
         var reply = amy.post("/api/drive/items/" + doc + "/comments", Map.of("body", "fixed", "parentId", commentId));
         assertThat(reply.status()).as(reply.body()).isEqualTo(201);
+        ActivitySettled.await(context);
         assertThat(owner.get("/api/activity").json().path("items").get(0).path("kind").asString())
             .isEqualTo("file_comment");
         var list = owner.get("/api/drive/items/" + doc + "/comments").json();
