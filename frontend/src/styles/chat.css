@@ -10750,8 +10750,8 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 团队的频道栏（2026-12 照用户给的参考图）：下面有话题、工作组的频道画成灰色小标题（左边箭头收起、右边「＋」，点名字照样打开它），
- * 小标题下面的行和没有话题的频道一样靠左，图标、名字、数字各对齐成一列。
+ * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（右边「＋」，有话题的左边有箭头收起，点名字照样打开它），
+ * 频道下面的话题、工作组是带图标的一行，图标、名字、数字各对齐成一列。
  * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
  */
 .convo-list .convo-item .convo-badge.is-mention,
@@ -10779,7 +10779,7 @@ label.workgroup-candidate:hover {
   background: var(--sel);
 }
 
-/* 小标题下面的话题：和普通频道同样的左边距、图标格子、字号 */
+/* 小标题下面的话题：和置顶的话题同样的左边距、图标格子、字号 */
 .team-channels.convo-list ul.topic-branch {
   margin: 1px 0 0;
 }
@@ -10807,13 +10807,13 @@ label.workgroup-candidate:hover {
   color: inherit;
 }
 
-/* 小标题：没有图标，小一号的灰字；一组和下一组、和后面的普通频道之间留一点空 */
-.team-channels > * li.has-topics:not(:first-child),
-.team-channels > * li.has-topics + li {
-  margin-top: 10px;
+/* 小标题：没有图标，小一号的灰字；频道和频道之间一样的间隔 */
+.team-channels > * li.is-heading:not(:first-child),
+.team-channels > * li.is-heading + li:not(.topic-branch li) {
+  margin-top: 8px;
 }
 
-.team-channels.convo-list li.has-topics > .convo-item {
+.team-channels.convo-list li.is-heading > .convo-item {
   height: 28px;
   gap: 6px;
   padding: 0 8px 0 27px;
@@ -10822,23 +10822,23 @@ label.workgroup-candidate:hover {
   letter-spacing: 0.05em;
 }
 
-.team-channels.convo-list li.has-topics:has(> .topic-add) > .convo-item {
+.team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
   padding-right: 38px;
 }
 
-.team-channels li.has-topics > .convo-item :is(.convo-icon, .convo-topic-count) {
+.team-channels li.is-heading > .convo-item :is(.convo-icon, .convo-topic-count) {
   display: none;
 }
 
-.team-channels li.has-topics > .convo-item .convo-name {
+.team-channels li.is-heading > .convo-item .convo-name {
   text-transform: uppercase;
 }
 
-.team-channels li.has-topics > :is(.topic-toggle, .convo-more, .topic-add) {
+.team-channels li.is-heading > :is(.topic-toggle, .convo-more, .topic-add) {
   top: 14px;
 }
 
-.team-channels li.has-topics > .topic-toggle {
+.team-channels li.is-heading > .topic-toggle {
   left: 6px;
   width: 20px;
   height: 26px;
@@ -10873,7 +10873,7 @@ label.workgroup-candidate:hover {
 }
 
 /* 鼠标移上去出来的 ⋯ 在「＋」左边 */
-.team-channels li.has-topics:has(> .topic-add) > .convo-more {
+.team-channels li.is-heading:has(> .topic-add) > .convo-more {
   right: 34px;
   height: 26px;
 }

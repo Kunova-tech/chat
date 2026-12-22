@@ -1121,7 +1121,9 @@ export const ConversationItem = memo(function ConversationItem({ conversation: c
       : CSS.Transform.toString(transform)
   // 能拖着排序的项（置顶的、「聊天」页「最近」里的）鼠标移上去左边出现 ⋮⋮ 把手
   const sortable = dnd != null && (index >= 0 || restIndex >= 0)
-  const hasTopics = !!topicState && c.type === 'channel' && !c.parentId && topicsOf(topicState.all, c.id).length > 0
+  // 团队栏里的频道都画成小标题（有没有话题都一样），话题、工作组才是带图标的一行
+  const heading = !!topicState && c.type === 'channel' && !c.parentId
+  const hasTopics = heading && topicsOf(topicState.all, c.id).length > 0
   // 只把给这一项的菜单请求传进去：给别的项的请求来了，这一项不用重画
   const request = dnd?.menuRequest?.id === c.id ? dnd.menuRequest : null
 
@@ -1137,7 +1139,7 @@ export const ConversationItem = memo(function ConversationItem({ conversation: c
         display: phoneDragged ? 'none' : undefined,
       }}
       className={
-        `${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}${dnd && !mobile ? ' has-more' : ''}${hasTopics ? ' has-topics' : ''}` ||
+        `${isDragging ? 'is-dragging' : ''}${sortable ? ' is-sortable' : ''}${dnd && !mobile ? ' has-more' : ''}${heading ? ' is-heading' : ''}${hasTopics ? ' has-topics' : ''}` ||
         undefined
       }
     >
@@ -1237,8 +1239,8 @@ const RowBody = memo(function RowBody({
     setMenu(null)
     if (restoreFocus) (fromMore ? more : link).current?.focus()
   }
-  // 有话题的频道画成小标题，右边「＋」：和菜单里的「新话题」「新工作组」一样；两样都能开就先选
-  const canAddTopic = topics.length > 0 && (canOpen || canOpenGroup)
+  // 频道是小标题，右边「＋」：和菜单里的「新话题」「新工作组」一样；两样都能开就先选
+  const canAddTopic = canOpen || canOpenGroup
   const openAdd = () => {
     if (addMenu) return setAddMenu(null)
     if (!canOpenGroup) return setNewTopic(true)
