@@ -4,7 +4,7 @@ import { FullPageLoading } from '../app/FullPageLoading'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useCurrentTeam } from '../teams/useCurrentTeam'
 import { ConversationList } from './ConversationList'
-import { lastOpened } from './lastOpened'
+import { lastOpened, waitForLastOpened } from './lastOpened'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 
 /**
@@ -27,6 +27,7 @@ export function ChatHome() {
   }
   if (conversations.isPending) return <FullPageLoading />
   const list = conversations.data ?? []
+  if (waitForLastOpened(team.id, list, conversations.isFetching)) return <FullPageLoading />
   const target = list.find((c) => c.id === lastOpened(team.id)) ?? list.find((c) => c.isDefault) ?? list[0]
   if (!target) return <ConversationList team={team} />
   return <Navigate to={`/t/${team.id}/c/${target.id}`} replace />

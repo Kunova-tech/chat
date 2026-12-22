@@ -1,14 +1,20 @@
 // 新版本上线后，开着的页面也要换上新版本，尤其是一直开着、从不刷新的桌面版窗口。
 // service worker 只在刷新页面时才去问有没有新版本，所以这里定时问；新版本接管页面后，旧页面里的代码还是旧的，要刷新一次。
 import { create } from 'zustand'
+import { useCallStore } from '../calls/callStore'
 import { useAttachmentDrafts } from '../chat/attachmentDrafts'
 import { useMessageStore } from '../chat/messageStore'
 import { hasTextDrafts } from '../chat/textDrafts'
+import { VoiceRecorder } from '../chat/voice'
+import { hasActiveUploads } from '../files/drive/uploads'
 
 /** 多久问一次服务器有没有新版本 */
 export const CHECK_EVERY_MS = 30 * 60_000
 /** 窗口回到前台时，离上次问过了这么久就再问一次 */
 export const CHECK_ON_RETURN_AFTER_MS = 5 * 60_000
+
+/** 窗口切走这么久才自己刷新：手机上选照片、拍照也会让页面「切走」一下，马上刷新会丢掉刚选的 */
+export const RELOAD_AFTER_HIDDEN_MS = 60_000
 
 /** ready：新版本已经接管了页面，等刷新 */
 export const useAppUpdate = create<{ ready: boolean }>(() => ({ ready: false }))
@@ -21,22 +27,34 @@ export function hasUnsavedWork(): boolean {
   return pending || files || hasTextDrafts()
 }
 
+/** 正在做、一刷新就断的事：通话（或正在响铃）、录音、往网盘传文件、开着弹窗（可能填了一半） */
+export function isBusy(): boolean {
+  const { current, incoming, accepting } = useCallStore.getState()
+  return !!(current || incoming || accepting) || VoiceRecorder.recording || hasActiveUploads() || !!document.querySelector('dialog[open]')
+}
+
 /**
- * 新版本接管了页面：没人在看、也没有会丢的东西，就直接刷新；
- * 不然在顶部提示（UpdateBanner），等切到别的窗口或最小化以后再悄悄刷新，不会在人打字时突然刷新。
+ * 新版本接管了页面：在顶部提示（UpdateBanner），人不点的话，等切到别的窗口或最小化满一分钟、
+ * 没有会丢的东西、也没在通话这些时悄悄刷新；有就过一分钟再看，不会在人用着的时候突然刷新。
  */
 export function onNewVersion(reload: () => void = () => window.location.reload()) {
   useAppUpdate.setState({ ready: true })
-  const tryReload = () => {
-    if (document.visibilityState !== 'hidden' || hasUnsavedWork()) return false
-    reload()
-    return true
+  let timer: ReturnType<typeof setInterval> | undefined
+  const stop = () => {
+    clearInterval(timer)
+    timer = undefined
   }
-  if (tryReload()) return
   const onVisibility = () => {
-    if (tryReload()) document.removeEventListener('visibilitychange', onVisibility)
+    if (document.visibilityState !== 'hidden') return stop()
+    timer ??= setInterval(() => {
+      if (hasUnsavedWork() || isBusy()) return
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+      reload()
+    }, RELOAD_AFTER_HIDDEN_MS)
   }
   document.addEventListener('visibilitychange', onVisibility)
+  onVisibility()
 }
 
 /** 定时问一次有没有新版本；窗口回到前台、离上次问过了一阵子，也问一次 */
@@ -63,27 +81,45 @@ export type CheckResult = 'updating' | 'latest' | 'failed'
 /** 新的 service worker 最多等这么久接管页面，等不到也照样换 */
 export const TAKEOVER_WAIT_MS = 8_000
 
-/** 页面入口脚本的地址：打包后是带内容指纹的 /assets/index-xxxx.js，换了版本就不一样 */
-function entryScript(doc: ParentNode): string | null {
-  return doc.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null
+/** 页面要的脚本和样式：打包后文件名带内容指纹（/assets/index-xxxx.js），内容变了名字就不一样 */
+const assetsOf = (doc: ParentNode) =>
+  [...doc.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href], link[rel="stylesheet"][href]')]
+    .map((el) => el.getAttribute('src') ?? el.getAttribute('href') ?? '')
+
+/**
+ * 这个地址给的页面，和手上的是不是同一份代码。只改了后端、文档的部署，页面文件一个都不变。
+ * 手上的页面可能多出用到时才下载的几个，所以只看它要的是不是手上都有。问不到抛错
+ */
+async function samePage(url: string): Promise<boolean> {
+  const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const live = assetsOf(new DOMParser().parseFromString(await res.text(), 'text/html'))
+  if (live.length === 0) throw new Error('no assets')
+  const mine = new Set(assetsOf(document))
+  return live.every((asset) => mine.has(asset))
+}
+
+/**
+ * service worker 换了新的：页面代码真的变了才提示、刷新；问不到就当变了。
+ * /index.html 由刚接管的 service worker 从它预先下好的新版本里给，不走网络：
+ * 部署时新旧两个网页服务同时在，去问服务器可能问到旧的那个，会误以为没变
+ */
+export async function onTakeover(notify: () => void = onNewVersion) {
+  if (await samePage('/index.html').catch(() => false)) return
+  notify()
 }
 
 /**
  * 关于页的「检查更新」：问服务器现在上线的页面，和手上的比一比，不一样就换上新版本、刷新。
  * 专门给 iPhone 这类把旧版本一直留在缓存里的情况：不用再去删网站数据。
- * 页面地址带上随机参数，service worker 的缓存认不出来，一定走网络。
  */
 export async function checkForUpdateNow(reload: () => void = () => window.location.reload()): Promise<CheckResult> {
-  let live: string | null
   try {
-    const res = await fetch(`/?check=${Date.now()}`, { cache: 'no-store', credentials: 'same-origin' })
-    if (!res.ok) return 'failed'
-    live = entryScript(new DOMParser().parseFromString(await res.text(), 'text/html'))
+    // 带上随机参数，service worker 的缓存认不出来，一定走网络
+    if (await samePage(`/?check=${Date.now()}`)) return 'latest'
   } catch {
     return 'failed'
   }
-  if (!live) return 'failed'
-  if (live === entryScript(document)) return 'latest'
   await takeNewVersion()
   reload()
   return 'updating'

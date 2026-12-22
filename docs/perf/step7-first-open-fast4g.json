@@ -1,0 +1,147 @@
+{
+ "没登录第一次开：登录页": [
+  {
+   "ms": 1590,
+   "kb": 575,
+   "staticKb": 575
+  },
+  {
+   "ms": 1573,
+   "kb": 575,
+   "staticKb": 575
+  },
+  {
+   "ms": 1598,
+   "kb": 573,
+   "staticKb": 573
+  },
+  {
+   "ms": 1545,
+   "kb": 575,
+   "staticKb": 575
+  },
+  {
+   "ms": 1499,
+   "kb": 575,
+   "staticKb": 575
+  }
+ ],
+ "已登录第一次开：聊天列表": [
+  {
+   "ms": 2175,
+   "kb": 599,
+   "staticKb": 587,
+   "allKb": 1040,
+   "allMs": 3996
+  },
+  {
+   "ms": 2224,
+   "kb": 599,
+   "staticKb": 587,
+   "allKb": 1040,
+   "allMs": 3955
+  },
+  {
+   "ms": 2208,
+   "kb": 599,
+   "staticKb": 587,
+   "allKb": 1040,
+   "allMs": 4034
+  },
+  {
+   "ms": 2040,
+   "kb": 599,
+   "staticKb": 587,
+   "allKb": 1040,
+   "allMs": 3970
+  },
+  {
+   "ms": 1708,
+   "kb": 585,
+   "staticKb": 573,
+   "allKb": 1040,
+   "allMs": 3878
+  }
+ ],
+ "再次打开，没有新版本": [
+  {
+   "ms": 1304,
+   "staticKb": 0,
+   "allKb": 12
+  },
+  {
+   "ms": 1275,
+   "staticKb": 0,
+   "allKb": 12
+  },
+  {
+   "ms": 1422,
+   "staticKb": 0,
+   "allKb": 12
+  },
+  {
+   "ms": 1288,
+   "staticKb": 0,
+   "allKb": 12
+  },
+  {
+   "ms": 1116,
+   "staticKb": 0,
+   "allKb": 12
+  }
+ ],
+ "部署后第一次开（先用旧版、后台下新版）": [
+  {
+   "ms": 1084,
+   "readyMs": 2382,
+   "staticKb": 682,
+   "files": 11
+  },
+  {
+   "ms": 1154,
+   "readyMs": 2571,
+   "staticKb": 682,
+   "files": 11
+  },
+  {
+   "ms": 1088,
+   "readyMs": 2401,
+   "staticKb": 682,
+   "files": 11
+  },
+  {
+   "ms": 1217,
+   "readyMs": 2548,
+   "staticKb": 682,
+   "files": 11
+  },
+  {
+   "ms": 884,
+   "readyMs": 1900,
+   "staticKb": 682,
+   "files": 11
+  }
+ ],
+ "刷新换上新版": [
+  {
+   "ms": 681,
+   "staticKb": 0
+  },
+  {
+   "ms": 641,
+   "staticKb": 0
+  },
+  {
+   "ms": 654,
+   "staticKb": 0
+  },
+  {
+   "ms": 568,
+   "staticKb": 0
+  },
+  {
+   "ms": 459,
+   "staticKb": 0
+  }
+ ]
+}

@@ -6,7 +6,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { Button } from '../ui/Button'
 import { ChatIcon } from '../ui/icons'
 import { ChatList, NEW_CHAT_EVENT } from './ConversationList'
-import { lastOpened } from './lastOpened'
+import { lastOpened, waitForLastOpened } from './lastOpened'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 
@@ -42,6 +42,7 @@ export function ChatsPage() {
   }
   // 删除了的聊天服务器不返回，也就不会自动打开它
   const list = chats.data ?? []
+  if (waitForLastOpened(null, list, chats.isFetching)) return <FullPageLoading />
   const recent = [...list].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))
   const target = list.find((c) => c.id === lastOpened(null)) ?? recent[0]
   if (target) return <Navigate to={`/chat/c/${target.id}`} replace />

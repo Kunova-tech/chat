@@ -20,17 +20,41 @@ function commit(): string {
 }
 
 export default defineConfig({
-  define: {
-    __APP_COMMIT__: JSON.stringify(commit()),
-    __APP_BUILT_AT__: JSON.stringify(new Date().toISOString()),
+  build: {
+    rolldownOptions: {
+      output: {
+        // 很少变的第三方库单独成文件：平常更新只重下我们自己的代码。
+        // 只放一打开就要用的；通话库另放一块，打开通话才执行。别的库不写在这里，跟着用它的页面走
+        codeSplitting: {
+          groups: [
+            { name: 'livekit', test: /[\\/]node_modules[\\/](livekit-client|@livekit)[\\/]/ },
+            {
+              name: 'vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack|i18next|react-i18next|zustand|@stomp|@dnd-kit)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
   plugins: [
     react(),
+    {
+      // 版本写在 index.html 里，不写进代码（原因见 lib/version.ts）
+      name: 'app-version',
+      transformIndexHtml: () => [
+        { tag: 'meta', attrs: { name: 'app-version', content: `${commit()} ${new Date().toISOString()}` }, injectTo: 'head' as const },
+      ],
+    },
     VitePWA({
       registerType: 'autoUpdate',
       // 自己在 main.tsx 里注册：要定时检查新版本，换版本时也不能在人打字时突然刷新
       injectRegister: false,
       workbox: {
+        // 新版本下载完马上接管。autoUpdate 本来会自己打开这两个，但上面 injectRegister: false 时插件不打开：
+        // 新版本会一直排队等所有窗口都关掉，刷新也换不上，「有新版本」的提示也不出来
+        skipWaiting: true,
+        clientsClaim: true,
         // 预缓存的名字（默认 workbox）。2026-12-22 改过一次：有的手机把网页当成样式文件存了下来，
         // 文件名没变就不会重新下载，换个名字让所有设备丢掉旧的、全部重下
         cacheId: 'chat',

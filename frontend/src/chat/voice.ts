@@ -78,6 +78,11 @@ export interface Recording {
  * 不管哪种结束都会关掉麦克风（浏览器标签上的红点消失）。
  */
 export class VoiceRecorder {
+  private static live = 0
+  /** 正在录音：这时不能自己刷新页面（lib/appUpdate.ts） */
+  static get recording() {
+    return VoiceRecorder.live > 0
+  }
   private readonly stream: MediaStream
   private readonly recorder: MediaRecorder
   private readonly chunks: Blob[] = []
@@ -87,6 +92,7 @@ export class VoiceRecorder {
   private timer: number | undefined
   private startedAt = 0
   private stopped = false
+  private counted = false
   /** 每 100 毫秒：录了多久、现在的音量（0–1） */
   onTick: ((elapsedMs: number, level: number) => void) | null = null
   /** 录满 2 分钟 */
@@ -128,6 +134,8 @@ export class VoiceRecorder {
   }
 
   start() {
+    VoiceRecorder.live++
+    this.counted = true
     this.startedAt = performance.now()
     this.recorder.start(1000)
     this.timer = window.setInterval(() => {
@@ -173,6 +181,7 @@ export class VoiceRecorder {
   private finish() {
     if (this.stopped) return
     this.stopped = true
+    if (this.counted) VoiceRecorder.live--
     window.clearInterval(this.timer)
     if (this.recorder.state !== 'inactive') this.recorder.stop()
     this.stream.getTracks().forEach((track) => track.stop())
