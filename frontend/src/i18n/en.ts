@@ -2043,6 +2043,7 @@ export const en: Messages = {
       title: 'Admins of “{{name}}”',
       heading: 'Admins',
       search: 'Find an admin by name or email',
+      col: { name: 'Name', email: 'Email', lastSignIn: 'Last signed in' },
       noMatch: 'No match',
       empty: 'No admins yet',
       add: 'Add admin',

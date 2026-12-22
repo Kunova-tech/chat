@@ -441,7 +441,7 @@
   background: var(--sel);
 }
 
-.platform-item.is-disabled > * {
+.platform-item.is-disabled > :not(.platform-item-count) {
   opacity: 0.55;
 }
 
@@ -467,12 +467,200 @@
   overflow-y: auto;
 }
 
-/* 所有公司右边的详情：和员工页一样跟着右栏宽，管理员名单宽了排两列 */
+/*
+ * 所有公司（电脑，2026-12-22 设计稿「方案一」，docs/mockups/companies-redesign.html）：名单窄一点，一行只有名字和人数；
+ * 右边数字并进标题那一行，管理员是对齐的表格，停用 / 恢复一行靠在最底下
+ */
+.admin-body.is-companies .employee-list-pane {
+  flex-basis: 290px;
+}
+
+.platform-item-count {
+  flex: none;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 .platform-detail {
-  max-width: 1180px;
-  padding: 28px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 26px 32px 22px;
+}
+
+.platform-detail > * {
+  flex: none;
+}
+
+.platform-detail .platform-company-head {
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 0;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.platform-detail .manage-head-text {
+  flex: 1 1 200px;
+}
+
+.platform-detail .manage-meta {
+  margin-top: 5px;
+}
+
+.platform-head-facts {
+  display: flex;
+  margin: 0;
+}
+
+.platform-head-facts > div {
+  padding: 0 22px;
+  border-left: 1px solid var(--line);
+}
+
+.platform-head-facts > div:last-child {
+  padding-right: 0;
+}
+
+.platform-head-facts dt {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.platform-head-facts dd {
+  margin: 2px 0 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.platform-detail > [role='status'] > .notice {
+  margin-top: 16px;
+}
+
+.platform-detail .platform-panel {
+  margin-bottom: 20px;
+  padding: 0;
+  border: 0;
+}
+
+.platform-detail .platform-panel-head {
+  min-height: 36px;
+  margin: 20px 0 4px;
+}
+
+.platform-detail .platform-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .platform-detail .platform-admins {
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 0;
+}
+
+/* 头像、名字、邮箱、最后登录、⋯ 各成一列；没有「⋯」的那格空着，别的列不动 */
+.platform-detail .platform-admin {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.1fr) minmax(0, 1.2fr) 200px 40px;
+  gap: 0 14px;
+  align-items: center;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.platform-detail .platform-admins-cols {
+  min-height: 36px;
+  border-top: 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.platform-admins-cols > :first-child {
+  grid-column: 2;
+}
+
+.platform-detail .platform-admin-who {
+  display: contents;
+}
+
+.platform-detail .platform-admin-who > p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.platform-detail .admin-meta.is-waiting {
+  color: var(--warn);
+}
+
+.platform-detail .platform-admin-prefix {
+  display: none;
+}
+
+.platform-detail .platform-admin-more {
+  grid-column: 5;
+}
+
+/* 停用 / 恢复：不是卡片，一条线隔开，靠在最底下 */
+.platform-detail > .manage-card {
+  margin-top: auto;
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+
+.platform-detail .manage-danger-title {
+  color: inherit;
+}
+
+.platform-detail .manage-row {
+  gap: 12px;
+}
+
+.platform-detail .manage-row-text {
+  margin-right: 12px;
+}
+
+.platform-detail > .manage-card .btn {
+  flex: none;
+  height: 38px;
+  padding: 0 15px;
+  font-size: var(--text-sm);
+}
+
+/* 窗口窄，一行放不下五列：邮箱、最后登录排到名字下面 */
+@media (max-width: 1359px) {
+  .platform-detail .platform-admins-cols {
+    display: none;
+  }
+
+  .platform-detail .platform-admins .platform-admin {
+    grid-template-columns: 36px minmax(0, 1fr) 40px;
+    padding: 10px 0;
+  }
+
+  .platform-detail .platform-admin-who {
+    display: block;
+  }
+
+  .platform-detail .platform-admin-prefix {
+    display: inline;
+  }
+
+  .platform-detail .platform-admin-more {
+    grid-column: 3;
+  }
+
+  .platform-head-facts > div:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
 }

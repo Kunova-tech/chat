@@ -33,14 +33,17 @@ const SEARCH_FROM = 7
 
 /**
  * 公司页里的管理员一块：它的管理员（名字、邮箱、登录情况），添加管理员、给还没换密码的重发临时密码。
- * 看不到别的员工，也没有改邮箱、停用这些（那是这家公司自己的管理员在管理后台做的）
+ * 看不到别的员工，也没有改邮箱、停用这些（那是这家公司自己的管理员在管理后台做的）。
+ * split（电脑）：排成表格，名字、邮箱、最后登录各一列，上面一行列名
  */
 export function CompanyAdminsPanel({
   company,
   onNotice,
+  split = false,
 }: {
   company: PlatformCompany
   onNotice: (notice: Notice | null) => void
+  split?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const admins = useCompanyAdmins(company.id)
@@ -159,6 +162,13 @@ export function CompanyAdminsPanel({
       {admins.data && admins.data.length > 0 && q && shown.length === 0 && (
         <p className="empty">{t('platform.companyAdmins.noMatch')}</p>
       )}
+      {split && shown.length > 0 && (
+        <div className="platform-admin platform-admins-cols" aria-hidden="true">
+          <span>{t('platform.companyAdmins.col.name')}</span>
+          <span>{t('platform.companyAdmins.col.email')}</span>
+          <span>{t('platform.companyAdmins.col.lastSignIn')}</span>
+        </div>
+      )}
       {shown.length > 0 && (
         <ul className="platform-admins">
           {shown.map((a) => {
@@ -173,7 +183,18 @@ export function CompanyAdminsPanel({
                     {!active && <span className="badge">{t('platform.companyAdmins.disabled')}</span>}
                   </p>
                   <p className="admin-meta">{a.email}</p>
-                  <p className="admin-meta">{state(a)}</p>
+                  {split && a.passwordSet && a.lastSignInAt !== null ? (
+                    // 列名已经写着「最后登录」，这里只写时间；读屏念全
+                    <p className="admin-meta">
+                      <span className="visually-hidden">{state(a)}</span>
+                      <span aria-hidden="true">
+                        <span className="platform-admin-prefix">{t('platform.companyAdmins.col.lastSignIn')} </span>
+                        {formatDateTime(a.lastSignInAt, i18n.language)}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className={`admin-meta${split && !a.passwordSet ? ' is-waiting' : ''}`}>{state(a)}</p>
+                  )}
                 </div>
                 {/* 重发临时密码、取消管理员都收在「⋯」里（手机上一行放不下长按钮）；两样都做不了的没有「⋯」 */}
                 {(canRemove(a) || canResend(a)) && (

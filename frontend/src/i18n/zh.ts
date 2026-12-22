@@ -2038,6 +2038,7 @@ export const zh = {
       title: '「{{name}}」的管理员',
       heading: '管理员',
       search: '按名字或邮箱找管理员',
+      col: { name: '名字', email: '邮箱', lastSignIn: '最后登录' },
       noMatch: '没有找到',
       empty: '还没有管理员',
       add: '添加管理员',
