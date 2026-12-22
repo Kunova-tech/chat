@@ -16,8 +16,6 @@ import org.springframework.stereotype.Component;
 class HttpPushGateway implements PushGateway {
 
     private static final Logger log = LoggerFactory.getLogger(HttpPushGateway.class);
-    /** 用户一天没开电脑，推送就不要了 */
-    private static final int TTL_SECONDS = 24 * 60 * 60;
 
     private final VapidKeys keys;
     private final String subject;
@@ -45,7 +43,7 @@ class HttpPushGateway implements PushGateway {
                 .header("Authorization", "vapid t=" + jwt + ", k=" + keys.publicKeyText())
                 .header("Content-Encoding", "aes128gcm")
                 .header("Content-Type", "application/octet-stream")
-                .header("TTL", Integer.toString(TTL_SECONDS))
+                .header("TTL", Integer.toString(push.ttlSeconds()))
                 .header("Urgency", push.urgent() ? "high" : "normal")
                 .header("Topic", push.topic())
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body))

@@ -1,5 +1,6 @@
 package app.chat.mobile.call;
 
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -15,6 +16,7 @@ import app.chat.mobile.AppState;
 import app.chat.mobile.ChatShellPlugin;
 import app.chat.mobile.MainActivity;
 import app.chat.mobile.R;
+import app.chat.mobile.push.NoticeRoom;
 
 /**
  * 来电：系统来电样式的通知（接听 / 拒绝），锁屏时直接亮屏打开来电界面（IncomingCallActivity）。30 秒没接自己消失。
@@ -90,8 +92,13 @@ public final class IncomingCall {
             .setFullScreenIntent(screen(context, call, name), true)
             .setContentIntent(screen(context, call, name))
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline(context, call), accept(context, call)));
+        // 通知堆满了系统会把来电这条直接丢掉（不弹、不响）：先腾出位置
+        NoticeRoom.make(context, tag(call.callId));
+        Notification notification = builder.build();
+        // 渠道的铃声默认只放一遍，短的几秒就没声了：一直重复，直到接听、拒绝、对方挂断或 30 秒没接
+        notification.flags |= Notification.FLAG_INSISTENT;
         try {
-            NotificationManagerCompat.from(context).notify(tag(call.callId), ID, builder.build());
+            NotificationManagerCompat.from(context).notify(tag(call.callId), ID, notification);
         } catch (SecurityException e) {
             // 没有通知权限：响不了。App 开着的话网页里还有来电提醒
         }

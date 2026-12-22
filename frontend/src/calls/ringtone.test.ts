@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setRingCard, stopRingtone } from './ringtone'
+import { release, resetAudioUnlock, take } from '../notifications/audioUnlock'
+import { setRingCard, startRingtone, stopRingtone } from './ringtone'
 
 // jsdom 没有 Media Session：补一个假的，记下设了什么
 class FakeMetadata {
@@ -50,4 +51,38 @@ describe('ring card on the lock screen', () => {
     Reflect.deleteProperty(navigator, 'mediaSession')
     expect(() => setRingCard({ title: 'x', subtitle: 'y' })).not.toThrow()
   })
+})
+
+// Windows 版和开着的网页：铃声循环放，响铃时来多少条消息、放多少次提示音都不影响它
+it('keeps ringing in a loop while message sounds play, until it is stopped', () => {
+  const made: { loop: boolean; paused: boolean }[] = []
+  class FakeAudio {
+    loop = false
+    paused = true
+    muted = false
+    src = ''
+    currentTime = 0
+    constructor() {
+      made.push(this)
+    }
+    play() {
+      this.paused = false
+      return Promise.resolve()
+    }
+    pause() {
+      this.paused = true
+    }
+  }
+  vi.stubGlobal('Audio', FakeAudio)
+  resetAudioUnlock()
+  startRingtone('classic')
+  const ring = made[0]
+  for (let i = 0; i < 100; i++) {
+    void take('message', '/sounds/x.wav')?.play()
+    release('message')
+  }
+  expect(ring).toMatchObject({ loop: true, paused: false })
+  stopRingtone()
+  expect(ring.paused).toBe(true)
+  resetAudioUnlock()
 })

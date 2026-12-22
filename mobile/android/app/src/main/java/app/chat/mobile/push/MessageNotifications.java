@@ -57,6 +57,7 @@ public final class MessageNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(tap);
+        NoticeRoom.make(context, push.conversationId);
         try {
             NotificationManagerCompat.from(context).notify(push.conversationId, ID, builder.build());
         } catch (SecurityException e) {
