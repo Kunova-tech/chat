@@ -94,6 +94,12 @@ async function expectAtMostTwoLines(names: Locator, where: string) {
   expect(bad, `${where}：这些名字超出了框或者超过两行`).toEqual([])
 }
 
+/** 跑马灯的名字只占一行，不把顶栏撑高 */
+async function expectOneLine(name: Locator, where: string) {
+  const height = await name.evaluate((el) => el.getBoundingClientRect().height)
+  expect(height, `${where}：名字不止一行`).toBeLessThan(32)
+}
+
 test('long names fit on narrow screens', async ({ browser, request }) => {
   test.setTimeout(240_000)
   const stamp = Date.now()
@@ -205,14 +211,15 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectNoHorizontalOverflow(page, `${size} 和 C 的私聊`)
     await shot(page, 'dm-nospace')
 
-    // 小群：头部是 B 和 C 的名字拼起来，一行省略号，⋯ 按钮不被挤走
+    // 小群：头部是 B 和 C 的名字拼起来，放不下时像跑马灯一样滑，⋯ 按钮不被挤走
     await page.goto(`/chat/c/${group.id}`)
     const title = page.locator('.convo-title')
     await expect(title).toContainText(nameB)
     await expect(title).toContainText(nameC)
     await expect(page.locator('.msg-scroll').getByText(`小群 ${word}`)).toBeVisible()
     await expectNoHorizontalOverflow(page, `${size} 小群`)
-    await expectSomeClipped(title, `${size} 小群的头部`)
+    await expect(title.locator('.marquee-name.is-running'), `${size} 小群的头部：名字没有滑`).toHaveCount(1)
+    await expectOneLine(title, `${size} 小群的头部`)
     await expectSomeClipped(page.locator('.msg-scroll .msg-author'), `${size} 小群的发送人`)
     await expectOnTop(page.locator('.composer-send'), `${size} 小群的发送（没打字时是录音）按钮`)
     await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 小群的 ⋯ 按钮`)
