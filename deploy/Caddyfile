@@ -84,6 +84,16 @@
 		respond 404
 	}
 
+	# 带内容指纹的文件，没有就是 404，不能回退成 index.html：部署时新旧两个网页服务同时在（deploy/rollout.sh），
+	# 新页面要的文件可能问到旧的那个，回一个 200 的网页会被 service worker 当成样式、脚本存下来，之后一直是坏的。
+	# 回 404 它就知道没下载成，旧版本接着用，下次再试
+	handle /assets/* {
+		root * /srv
+		@missing not file
+		header @missing Cache-Control "no-store"
+		file_server
+	}
+
 	handle {
 		# 只有 /assets/ 里的文件名带内容指纹，可以放心缓存；页面、sw.js 这些每次都要问一下服务器有没有变，
 		# 不然新版本上线后浏览器和桌面版还拿着旧的
