@@ -55,6 +55,9 @@ export default defineConfig({
         // 新版本会一直排队等所有窗口都关掉，刷新也换不上，「有新版本」的提示也不出来
         skipWaiting: true,
         clientsClaim: true,
+        // 预缓存的名字（默认 workbox）。2026-12-22 改过一次：有的手机把网页当成样式文件存了下来，
+        // 文件名没变就不会重新下载，换个名字让所有设备丢掉旧的、全部重下
+        cacheId: 'chat',
         // 浏览器推送和点通知打开会话（public/push-sw.js）
         importScripts: ['/push-sw.js'],
         // 接口和文件地址不能被换成 index.html：在新标签打开图片、下载文件都走网络

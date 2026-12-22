@@ -5440,66 +5440,6 @@ a.activity-item:hover {
   border-radius: 50%;
 }
 
-/* 直接回复：@我、回复我的那条，鼠标停上去右边出现回复按钮，点开下面一行输入框 */
-.activity-entry {
-  position: relative;
-}
-
-.activity-reply-button {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--glass-strong);
-  color: var(--accent-text);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.activity-entry:hover .activity-reply-button,
-.activity-reply-button:focus-visible {
-  opacity: 1;
-}
-
-.activity-reply {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 2px 8px 8px 52px;
-  padding: 4px 4px 4px 12px;
-  border: 1px solid var(--violet);
-  border-radius: 12px;
-  background: var(--glass-strong);
-}
-
-.activity-reply input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--mist);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.activity-replied {
-  margin: 0 8px 6px 52px;
-  color: var(--accent-text);
-  font-size: var(--text-xs);
-}
-
-@media (hover: none) {
-  .activity-reply-button {
-    opacity: 1;
-  }
-}
-
 /* 头像右下角表示种类的小圆标 */
 .activity-kind {
   position: absolute;
@@ -10809,7 +10749,7 @@ label.workgroup-candidate:hover {
   color: inherit;
 }
 
-/* 小标题：没有图标，灰色粗一点的字，和话题一样大；频道和频道之间一样的间隔 */
+/* 小标题：灰色粗一点的字，名字照原样写，和话题一样大；频道和频道之间一样的间隔 */
 .team-channels > * li.is-heading:not(:first-child),
 .team-channels > * li.is-heading + li:not(.topic-branch li) {
   margin-top: 8px;
@@ -10817,23 +10757,24 @@ label.workgroup-candidate:hover {
 
 .team-channels.convo-list li.is-heading > .convo-item {
   height: 32px;
-  gap: 6px;
+  gap: 8px;
   padding: 0 8px 0 27px;
   font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
-  letter-spacing: 0.03em;
 }
 
 .team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
   padding-right: 38px;
 }
 
-.team-channels li.is-heading > .convo-item :is(.convo-icon, .convo-topic-count) {
-  display: none;
+/* 频道自己设的图标（表情、图片）照样显示；没设的不画 # */
+.team-channels li.is-heading > .convo-item > .convo-icon {
+  width: 18px;
 }
 
-.team-channels li.is-heading > .convo-item .convo-name {
-  text-transform: uppercase;
+.team-channels li.is-heading > .convo-item > .convo-icon:has(> svg),
+.team-channels li.is-heading > .convo-item .convo-topic-count {
+  display: none;
 }
 
 .team-channels li.is-heading > :is(.topic-toggle, .convo-more, .topic-add) {

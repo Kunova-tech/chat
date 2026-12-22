@@ -2,7 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityItem } from '../api/activity'
 import type { Conversation, Me } from '../api/types'
+import { useMessageStore } from '../chat/messageStore'
 import { handle } from '../chat/realtime'
+import { useReplyDraft } from '../chat/replyDraft'
 import i18n from '../i18n'
 import { seenText } from '../test/emojiText'
 import { stubViewport } from '../test/media'
@@ -170,34 +172,35 @@ describe('activity', () => {
     expect(rows[0]).toHaveTextContent(/\d{2}:\d{2}/)
   })
 
-  it('repliesInPlaceToAMentionQuotingTheMessage', async () => {
-    const { state, handler } = backend([mention, reaction])
-    const posts: { url: string; body: { body: string; replyToId: string } }[] = []
+  it.each([['desktop', false], ['phone', true]])('hasNoQuickReply (%s)', async (_, phone) => {
+    stubViewport(phone)
+    const { handler } = backend([mention, reply])
+    renderAt('/activity', handler)
+    const list = await screen.findByRole('list', { name: '动态列表' })
+    const rows = within(list).getAllByRole('link')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(within(row.closest('li')!).queryByRole('button')).toBeNull()
+  })
+
+  it('openingAnItemDoesNotStartAReply', async () => {
+    const { handler } = backend([mention])
     renderAt('/activity', (url, init) => {
-      if (init?.method === 'POST' && url.endsWith('/messages')) {
-        const body = JSON.parse(String(init.body))
-        posts.push({ url, body })
-        return { status: 201, body: { id: 'n1', seq: 8, updatedSeq: 8, conversationId: 'c1', senderId: 'u1', clientMsgId: body.clientMsgId,
-          body: body.body, replyToId: 'm1', replyTo: null, mentionIds: [], mentionsAll: false, reactions: [], attachments: [],
-          editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } }
+      if (url.startsWith('/api/conversations/c1/messages')) {
+        const message = { id: 'm1', seq: 7, updatedSeq: 7, conversationId: 'c1', senderId: 'u2', clientMsgId: 'x1', body: '看一下设计稿',
+          replyToId: null, replyTo: null, mentionIds: ['u1'], mentionsAll: false, reactions: [], attachments: [],
+          editedAt: null, deletedAt: null, createdAt: new Date().toISOString(), systemEvent: null }
+        return { status: 200, body: { messages: [message], hasMore: false, syncSeq: 7 } }
       }
       return handler(url, init)
     })
+    const list = await screen.findByRole('list', { name: '动态列表' })
+    fireEvent.click(within(list).getByRole('link'))
 
-    // 撤回了的消息、表情那条没有回复按钮；@我 的那条有
-    const buttons = await screen.findAllByRole('button', { name: '回复 王芳' })
-    expect(buttons).toHaveLength(1)
-    fireEvent.click(buttons[0])
-    const box = screen.getByRole('textbox', { name: '回复 王芳' })
-    fireEvent.change(box, { target: { value: '马上看' } })
-    fireEvent.submit(box.closest('form')!)
-
-    await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].url).toBe('/api/conversations/c1/messages')
-    expect(posts[0].body).toMatchObject({ body: '马上看', replyToId: 'm1' })
-    expect(await screen.findByText('已回复')).toBeInTheDocument()
-    // 回了就算看过了
-    await waitFor(() => expect(state.reads).toContain('a1'))
+    // 那条消息拉下来了，但输入框是平常的样子，不带引用
+    await waitFor(() => expect(useMessageStore.getState().byConversation.c1?.messages.some((m) => m.id === 'm1')).toBe(true))
+    expect(await screen.findByRole('link', { name: '打开会话' })).toBeInTheDocument()
+    expect(useReplyDraft.getState().byConversation.c1).toBeUndefined()
+    expect(document.querySelector('.reply-bar')).toBeNull()
   })
 
   it('showsTheEmptyHintWhenThereIsNothing', async () => {

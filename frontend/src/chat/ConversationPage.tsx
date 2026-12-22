@@ -59,9 +59,7 @@ import { MessageList } from './MessageList'
 import { SelectionBar } from './SelectionBar'
 import { useMessageSelection } from './messageSelection'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
-import { conversationTitle, displayName, othersIn, partnerInactive, usePeopleMap } from './names'
-import { useMessageStore } from './messageStore'
-import { useReplyDraft } from './replyDraft'
+import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
 import { presenceLabel } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
@@ -159,7 +157,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           : `/t/${c.teamId}`
   // 点标题能打开什么：私聊对方的资料，小群群信息，频道「管理频道」；话题只有能管它的人能点（改名、图标）
   const infoFor = c.type === 'dm' ? others[0] : c.type === 'self' || (isTopic && !manage) ? undefined : c.id
-  // 电脑上从「动态」点开（草图）：头部多一个「打开会话」（通话、⋯ 这些按钮照旧在），那条消息一直标着，输入框直接回复它
+  // 电脑上从「动态」点开（草图）：头部多一个「打开会话」（通话、⋯ 这些按钮照旧在），那条消息一直标着。
+  // 输入框不自动引用那条（多半只是接着聊），要引用自己点「回复」
   const activityView = fromActivity && !mobile
   const realPath = c.teamId ? `/t/${c.teamId}/c/${c.id}` : `/chat/c/${c.id}`
   // 右边的详情面板（电脑上）：开着还是收着存在这台设备上
@@ -180,13 +179,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const linked = params.get('m')
   const [activityTarget, setActivityTarget] = useState<string | null>(linked)
   if (linked && linked !== activityTarget) setActivityTarget(linked)
-  const targetMessage = useMessageStore((s) =>
-    activityView && activityTarget ? s.byConversation[c.id]?.messages.find((m) => m.id === activityTarget) : undefined,
-  )
-  const replyTo = targetMessage && targetMessage.senderId !== me.id && targetMessage.deletedAt === null ? targetMessage : undefined
-  useEffect(() => {
-    if (replyTo && !useReplyDraft.getState().byConversation[c.id]) useReplyDraft.getState().set(c.id, replyTo)
-  }, [replyTo, c.id])
   const setTab = (next: ConvoTab | 'profile') =>
     setParams((p) => {
       const copy = new URLSearchParams(p)
@@ -443,11 +435,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           conversation={c}
           members={members}
           placeholder={
-            replyTo
-              ? t('activity.replyTo', { name: displayName(members, replyTo.senderId, t) })
-              : c.type === 'self'
-                ? t('chats.notesPlaceholder')
-                : t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })
+            c.type === 'self'
+              ? t('chats.notesPlaceholder')
+              : t(c.type === 'channel' ? 'chat.placeholderChannel' : 'chat.placeholderDirect', { name: title })
           }
         />
       )}

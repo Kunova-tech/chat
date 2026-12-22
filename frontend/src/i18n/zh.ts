@@ -411,13 +411,8 @@ export const zh = {
   },
   activity: {
     title: '动态',
-    quickReply: '回复 {{name}}',
-    quickReplyShort: '直接回复',
     openConversation: '打开会话',
     andOthers: '{{name}} 等 {{count}} 人',
-    replyTo: '直接回复 {{name}}',
-    replyPlaceholder: '回复 {{name}}，回车发送',
-    replied: '已回复',
     filters: { label: '筛选动态', all: '全部', unread: '未读', mentions: '@我', reactions: '回应', invites: '日程邀请', teams: '团队' },
     mentionsCount: '@我 {{count}}',
     today: '今天',

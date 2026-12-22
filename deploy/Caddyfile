@@ -84,13 +84,16 @@
 		respond 404
 	}
 
-	# /assets/ 里的文件名带内容指纹，内容不会变：浏览器存一年，不用回来问。
-	# 没有的文件一定要 404、不带缓存头，不能回退成 index.html：部署时新旧两个容器同时在，
-	# 新页面的文件问到旧容器上，会把首页当成 JS 存一年
+	# 带内容指纹的文件：有的，内容不会变，浏览器存一年，不用回来问。
+	# 没有的一定要 404、不缓存，不能回退成 index.html：部署时新旧两个网页服务同时在（deploy/rollout.sh），
+	# 新页面要的文件可能问到旧的那个，回一个 200 的网页会被浏览器、service worker 当成样式、脚本存下来，之后一直是坏的。
+	# 回 404 它就知道没下载成，旧版本接着用，下次再试
 	handle /assets/* {
 		root * /srv
-		@exists file {path}
+		@exists file
 		header @exists Cache-Control "public, max-age=31536000, immutable"
+		@missing not file
+		header @missing Cache-Control "no-store"
 		file_server
 	}
 

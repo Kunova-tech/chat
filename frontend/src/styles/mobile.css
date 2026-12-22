@@ -823,17 +823,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   overflow-x: hidden;
 }
 
-/* 手机上回复按钮一直显示：右边给它留出位置，不压住时间；和头像一样上下居中 */
-.app-mobile .activity-entry.can-reply .activity-item {
-  padding-right: 46px;
-}
-
-.app-mobile .activity-reply-button {
-  top: 17px;
-  right: 6px;
-  opacity: 1;
-}
-
 /* 浮动按钮不要盖住列表最后一条 */
 .app-mobile .chat-home-mobile {
   padding-bottom: 88px;

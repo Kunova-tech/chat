@@ -87,12 +87,11 @@ const assetsOf = (doc: ParentNode) =>
     .map((el) => el.getAttribute('src') ?? el.getAttribute('href') ?? '')
 
 /**
- * 服务器现在上线的页面，和手上的是不是同一份代码。只改了后端、文档的部署，页面文件一个都不变。
- * 手上的页面可能多出用到时才下载的几个，所以只看线上要的是不是手上都有。
- * 页面地址带上随机参数，service worker 的缓存认不出来，一定走网络。问不到抛错
+ * 这个地址给的页面，和手上的是不是同一份代码。只改了后端、文档的部署，页面文件一个都不变。
+ * 手上的页面可能多出用到时才下载的几个，所以只看它要的是不是手上都有。问不到抛错
  */
-async function sameAsLive(): Promise<boolean> {
-  const res = await fetch(`/?check=${Date.now()}`, { cache: 'no-store', credentials: 'same-origin' })
+async function samePage(url: string): Promise<boolean> {
+  const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const live = assetsOf(new DOMParser().parseFromString(await res.text(), 'text/html'))
   if (live.length === 0) throw new Error('no assets')
@@ -100,9 +99,13 @@ async function sameAsLive(): Promise<boolean> {
   return live.every((asset) => mine.has(asset))
 }
 
-/** service worker 换了新的：页面代码真的变了才提示、刷新；问不到就当变了 */
+/**
+ * service worker 换了新的：页面代码真的变了才提示、刷新；问不到就当变了。
+ * /index.html 由刚接管的 service worker 从它预先下好的新版本里给，不走网络：
+ * 部署时新旧两个网页服务同时在，去问服务器可能问到旧的那个，会误以为没变
+ */
 export async function onTakeover(notify: () => void = onNewVersion) {
-  if (await sameAsLive().catch(() => false)) return
+  if (await samePage('/index.html').catch(() => false)) return
   notify()
 }
 
@@ -112,7 +115,8 @@ export async function onTakeover(notify: () => void = onNewVersion) {
  */
 export async function checkForUpdateNow(reload: () => void = () => window.location.reload()): Promise<CheckResult> {
   try {
-    if (await sameAsLive()) return 'latest'
+    // 带上随机参数，service worker 的缓存认不出来，一定走网络
+    if (await samePage(`/?check=${Date.now()}`)) return 'latest'
   } catch {
     return 'failed'
   }
