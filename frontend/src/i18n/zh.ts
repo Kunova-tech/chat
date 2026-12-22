@@ -1,6 +1,6 @@
 // 界面上的所有文字都放在这里，不要直接写在组件里
 export const zh = {
-  app: { name: 'Chat', updateReady: '有新版本了。', updateNow: '刷新', reloadToUse: '这个功能要刷新页面后才能用。打了一半的字和还没发的图片刷新后还在。' },
+  app: { name: 'Chat', updateReady: '有新版本了。', updateNow: '刷新', tryAgain: '再试一次', reloadToUse: '这个功能要刷新页面后才能用。打了一半的字和还没发的图片刷新后还在。' },
   common: {
     back: '返回',
     cancel: '取消',
@@ -1105,6 +1105,10 @@ export const zh = {
     voicePause: '暂停',
     voicePosition: '语音进度',
     voiceLoadFailed: '语音加载失败',
+    audioPlay: '播放 {{name}}',
+    audioPause: '暂停 {{name}}',
+    audioPosition: '播放进度',
+    audioLoadFailed: '放不了，点播放键重试',
     camera: '拍照或录视频',
     cameraShutter: '拍照（按住录视频）',
     cameraHint: '点一下拍照，按住录视频',

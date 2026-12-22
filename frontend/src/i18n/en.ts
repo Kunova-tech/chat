@@ -1,7 +1,7 @@
 import type { Messages } from './zh'
 
 export const en: Messages = {
-  app: { name: 'Chat', updateReady: 'A new version is ready.', updateNow: 'Refresh', reloadToUse: 'Refresh the page to use this. Unsent text and images stay after refreshing.' },
+  app: { name: 'Chat', updateReady: 'A new version is ready.', updateNow: 'Refresh', tryAgain: 'Try again', reloadToUse: 'Refresh the page to use this. Unsent text and images stay after refreshing.' },
   common: {
     back: 'Back',
     cancel: 'Cancel',
@@ -1116,6 +1116,10 @@ export const en: Messages = {
     voicePause: 'Pause',
     voicePosition: 'Voice message position',
     voiceLoadFailed: 'Couldn’t load the voice message',
+    audioPlay: 'Play {{name}}',
+    audioPause: 'Pause {{name}}',
+    audioPosition: 'Playback position',
+    audioLoadFailed: 'Couldn’t play it. Press play to try again.',
     camera: 'Take a photo or video',
     cameraShutter: 'Take photo (hold to record video)',
     cameraHint: 'Tap for photo, hold for video',

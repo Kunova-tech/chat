@@ -27,3 +27,20 @@ export function NeedsRefresh({ onClose, retry }: { onClose: () => void; retry: (
     </Dialog>
   )
 }
+
+/** 整页下载不到时（lazyPage.tsx）画在页面里，不是弹窗：整页没东西可关 */
+export function PageNeedsRefresh({ retry }: { retry: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="page-needs-refresh" role="alert">
+      <p className="page-needs-refresh-title">{t('app.updateReady')}</p>
+      <p className="page-needs-refresh-text">{t('app.reloadToUse')}</p>
+      <div className="page-needs-refresh-actions">
+        <Button onClick={() => window.location.reload()}>{t('app.updateNow')}</Button>
+        <Button variant="quiet" onClick={retry}>
+          {t('app.tryAgain')}
+        </Button>
+      </div>
+    </div>
+  )
+}
