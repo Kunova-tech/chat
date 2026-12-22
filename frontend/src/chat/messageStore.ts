@@ -52,6 +52,8 @@ interface State {
   hide: (conversationId: string, messageIds: string[]) => void
   /** 清空到 seq：号不超过它的都拿掉（只往前走） */
   clearUpTo: (conversationId: string, seq: number) => void
+  /** 只留最新的 count 条，更早的放掉（以后往上翻时重新拉） */
+  keepLatest: (conversationId: string, count: number) => void
   forget: (conversationId: string) => void
   /** 拿掉所有没发出去的（退出登录、换了人登录：outbox） */
   dropAllPending: () => void
@@ -152,6 +154,13 @@ export const useMessageStore = create<State>()((set) => ({
       next.messages = visible(next, current.messages)
       // 清空的是从头到这里的全部：已经拉下来的里面有被清掉的（或者都清了），更早的也都清了，上面不用再翻
       if (next.messages.length === 0 || (current.messages[0]?.seq ?? Infinity) <= seq) next.hasOlder = false
+      return { byConversation: { ...state.byConversation, [conversationId]: next } }
+    }),
+  keepLatest: (conversationId, count) =>
+    set((state) => {
+      const current = state.byConversation[conversationId]
+      if (!current || current.messages.length <= count) return state
+      const next = { ...current, messages: current.messages.slice(-count), hasOlder: true }
       return { byConversation: { ...state.byConversation, [conversationId]: next } }
     }),
   forget: (conversationId) =>

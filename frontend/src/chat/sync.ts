@@ -25,6 +25,8 @@ import { useRecentStickers } from './recentStickers'
 
 const PAGE = 50
 const CATCH_UP_PAGE = 200
+/** 离开会话后内存里最多留最新的这么多条，翻过的更早的放掉（再往上翻时重新拉） */
+export const KEEP_AFTER_LEAVING = 50
 
 let queryClient: QueryClient | null = null
 
@@ -162,21 +164,68 @@ export function warmConversation(conversationId: string) {
 
 /**
  * 往上翻历史。拉下来的都被自己删掉了（一条也不剩）就从最新的拉起：服务器不给自己删掉的，拿到的就是接下来该看到的。
- * 拉来的一页里没有能看的（刚删、服务器还没记好）接着往前拉，不然列表空着就再也翻不动了
+ * 拉来的一页里没有能看的（刚删、服务器还没记好）接着往前拉，不然列表空着就再也翻不动了。
+ * beforeMerge：拉回来了、马上要放进列表时叫一次（列表记下眼前看着的位置）
  */
-export async function loadOlder(conversationId: string) {
-  const outdated = sinceReset()
+export async function loadOlder(conversationId: string, beforeMerge?: () => void) {
+  const reset = sinceReset()
+  const trimmed = trims.get(conversationId)
+  // 路上离开了会话、更早的已经放掉了：这一页接不上现在最早的那条，放进去中间会缺一段
+  const outdated = () => reset() || trims.get(conversationId) !== trimmed
   const entry = () => store().byConversation[conversationId]
   if (!entry()?.loaded) return
   let before = entry()?.messages[0]?.seq
-  for (;;) {
-    const page = await fetchMessages(conversationId, { before, limit: PAGE })
-    if (outdated() || !entry()?.loaded) return
-    const had = entry()?.messages[0]?.seq
-    store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
-    if (!page.hasMore || page.messages.length === 0 || entry()?.messages[0]?.seq !== had) return
-    before = Math.min(...page.messages.map((m) => m.seq))
+  const missed: Missed = { conversationId, messages: [] }
+  onTheWay.add(missed)
+  try {
+    for (;;) {
+      const page = await fetchMessages(conversationId, { before, limit: PAGE })
+      if (outdated() || !entry()?.loaded) return
+      const had = entry()?.messages[0]?.seq
+      const from = Math.min(...page.messages.map((m) => m.seq))
+      beforeMerge?.()
+      store().merge(conversationId, [...page.messages, ...missed.messages.filter((m) => m.seq >= from)], { hasOlder: page.hasMore })
+      if (!page.hasMore || page.messages.length === 0 || entry()?.messages[0]?.seq !== had) return
+      before = from
+    }
+  } finally {
+    onTheWay.delete(missed)
   }
+}
+
+interface Missed {
+  conversationId: string
+  messages: Message[]
+}
+/** 正在拉的更早的页：路上有人改了里面的消息，这一页带回来的可能是改之前的，改动先记在这里，到了一起放 */
+const onTheWay = new Set<Missed>()
+
+/** 每个会话放掉过几次更早的消息（trimOlder） */
+const trims = new Map<string, number>()
+
+/**
+ * 离开会话时：翻过很多历史的，只留最新 KEEP_AFTER_LEAVING 条。不放掉的话一直留在内存里，
+ * 下次打开这个会话要把它们全部画一遍（慢手机上很明显）
+ */
+export function trimOlder(conversationId: string) {
+  const entry = store().byConversation[conversationId]
+  if (!entry?.loaded || entry.messages.length <= KEEP_AFTER_LEAVING) return
+  trims.set(conversationId, (trims.get(conversationId) ?? 0) + 1)
+  store().keepLatest(conversationId, KEEP_AFTER_LEAVING)
+}
+
+/**
+ * 推送、补拉、自己的操作带来的消息放进列表。比拉下来的最早一条还早的（很早的消息被编辑、加了表情）不放：
+ * 中间的还没拉，放进去它就成了「最早的一条」，往上翻从它开始，中间那段再也看不到。翻到那里时拉到的就是最新的样子
+ */
+function mergeRecent(conversationId: string, messages: Message[], extra?: { syncSeq: number }) {
+  const entry = store().byConversation[conversationId]
+  const oldest = entry?.hasOlder ? entry.messages[0]?.seq : undefined
+  const kept = oldest === undefined ? messages : messages.filter((m) => m.seq >= oldest)
+  store().merge(conversationId, kept, extra)
+  if (kept.length === messages.length) return
+  for (const x of onTheWay) if (x.conversationId === conversationId) x.messages.push(...messages.filter((m) => m.seq < oldest!))
+  store().confirm(conversationId, messages.map((m) => m.clientMsgId))
 }
 
 const running = new Map<string, Promise<void>>()
@@ -233,7 +282,7 @@ function applyCatchUp(conversationId: string, page: Awaited<ReturnType<typeof fe
   // 别的设备只对自己删掉的、清空的，补拉时一起带回来（删除不占号，推送漏了就靠这里）
   if (page.hiddenIds?.length) store().hide(conversationId, page.hiddenIds)
   if (page.clearedSeq) store().clearUpTo(conversationId, page.clearedSeq)
-  store().merge(conversationId, page.messages, page.syncSeq === null ? undefined : { syncSeq: page.syncSeq })
+  mergeRecent(conversationId, page.messages, page.syncSeq === null ? undefined : { syncSeq: page.syncSeq })
 }
 
 /**
@@ -248,14 +297,14 @@ export function receive(seq: number, message: Message) {
     return
   }
   const step = syncStep(entry.syncSeq, seq)
-  store().merge(conversationId, [message])
+  mergeRecent(conversationId, [message])
   if (step === 'advance') store().advance(conversationId, seq)
   else if (step === 'gap') void catchUp(conversationId)
 }
 
 /** 自己的操作，服务器返回了消息的最新状态。不动同步位置：同一号可能还有别的变化要等推送或补拉 */
 function accept(message: Message) {
-  if (store().byConversation[message.conversationId]?.loaded) store().merge(message.conversationId, [message])
+  if (store().byConversation[message.conversationId]?.loaded) mergeRecent(message.conversationId, [message])
   else store().confirm(message.conversationId, [message.clientMsgId])
 }
 

@@ -18,6 +18,7 @@ vi.mock('./sync', () => ({
   catchUp: vi.fn(async () => {}),
   openConversation: vi.fn(async () => {}),
   loadOlder: vi.fn(async () => {}),
+  trimOlder: vi.fn(),
   retry: vi.fn(),
   toggleReaction: vi.fn(),
   edit: vi.fn(),

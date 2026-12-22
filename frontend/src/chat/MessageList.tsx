@@ -29,7 +29,7 @@ import { ChannelIcon } from './ChannelIcon'
 import { readReceiptsFor, type Receipt } from './readReceipts'
 import { readUpTo } from './realtime'
 import { showConversation } from './realtime'
-import { loadOlder, openConversation, retry } from './sync'
+import { loadOlder, openConversation, retry, trimOlder } from './sync'
 import { StickerMessage } from './StickerMessage'
 import { stampPlace } from './stampPlace'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
@@ -92,7 +92,10 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const lastTop = useRef(0)
   const [atBottom, setAtBottom] = useState(true)
   const [newBelow, setNewBelow] = useState(false)
-  const anchor = useRef<{ height: number; top: number } | null>(null)
+  /** 更早的消息放进来之前：原来最早那条在内容里的位置，和滚到了哪里 */
+  const anchor = useRef<{ id: string; at: number; top: number } | null>(null)
+  /** 上一次画完时底部是什么样（tailKey）：变了才算下面有新东西 */
+  const seenTail = useRef('')
   const positioned = useRef(false)
   const loadingOlder = useRef(false)
   const [active, setActive] = useState(isActive)
@@ -101,6 +104,33 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const stick = (el: HTMLElement) => {
     el.scrollTop = el.scrollHeight
     lastTop.current = el.scrollTop
+  }
+
+  /** 这一条的下边沿在列表内容里的位置（和滚到哪里无关）。不看上边沿：接上前文后它上面的头像、名字会收起来，自己也变矮 */
+  const placeOf = (id: string) => {
+    const el = scroller.current
+    const row = document.getElementById(`msg-${id}`)
+    return el && row ? row.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop : null
+  }
+
+  /**
+   * 拉更早的一页。放进列表的前一刻才记位置：等的时候人可能接着滚了，下面也可能来了新消息，
+   * 开始拉时记的位置那时已经不对了
+   */
+  const pullOlder = () => {
+    loadingOlder.current = true
+    return loadOlder(c.id, () => {
+      const oldest = useMessageStore.getState().byConversation[c.id]?.messages[0]
+      const at = oldest ? placeOf(oldest.id) : null
+      anchor.current = oldest && at !== null && scroller.current ? { id: oldest.id, at, top: scroller.current.scrollTop } : null
+    })
+      .catch(setLoadError)
+      .finally(() => {
+        loadingOlder.current = false
+        requestAnimationFrame(() => {
+          anchor.current = null
+        })
+      })
   }
 
   const load = () => {
@@ -143,11 +173,19 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el || !loaded) return
+    const tailChanged = seenTail.current !== tailKey
+    seenTail.current = tailKey
     if (anchor.current) {
-      // 上面插入了更早的消息：保持眼前看到的内容不动
-      el.scrollTop = el.scrollHeight - anchor.current.height + anchor.current.top
+      // 上面插入了更早的消息：原来最早那条往下挪了多少，就跟着滚多少，眼前看到的内容不动
+      const { id, at, top } = anchor.current
+      const now = placeOf(id)
       anchor.current = null
-      return
+      if (now !== null && !nearBottom.current) {
+        el.scrollTop = top + now - at
+        lastTop.current = el.scrollTop
+        if (tailChanged) setNewBelow(true)
+        return
+      }
     }
     if (!positioned.current) {
       positioned.current = true
@@ -160,7 +198,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     }
     if (nearBottom.current) {
       stick(el)
-    } else {
+    } else if (tailChanged) {
       setNewBelow(true)
     }
   }, [firstSeq, tailKey, loaded])
@@ -172,22 +210,14 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     const observer = new IntersectionObserver(
       ([hit]) => {
         if (!hit.isIntersecting || loadingOlder.current || !scroller.current) return
-        loadingOlder.current = true
-        anchor.current = { height: scroller.current.scrollHeight, top: scroller.current.scrollTop }
-        loadOlder(c.id)
-          .catch(setLoadError)
-          .finally(() => {
-            loadingOlder.current = false
-            requestAnimationFrame(() => {
-              anchor.current = null
-            })
-          })
+        void pullOlder()
       },
       { root: scroller.current, rootMargin: '200px 0px 0px 0px' },
     )
     observer.observe(el)
     return () => observer.disconnect()
     // firstSeq：把看得到的都删掉以后顶上一直在屏幕里，要重新看一次才会接着翻
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pullOlder 只看 c.id
   }, [c.id, loaded, entry?.hasOlder, firstSeq])
 
   // 列表自己变矮、变高（手机弹出、收起键盘，输入框打字长高了）：按下边对齐，紧挨输入框的那几条消息留在原处。
@@ -277,6 +307,9 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   // 离开会话时放开「标为未读」的保持
   useEffect(() => () => releaseUnread(c.id), [c.id])
 
+  // 离开会话：翻过的很早的消息不留在内存里，下次打开只画最新的（回来本来就从最新的看起）
+  useEffect(() => () => trimOlder(c.id), [c.id])
+
   // 从搜索结果打开（?m=消息id&seq=号）：往前翻到那条消息，滚过去闪一下
   const [params, setParams] = useSearchParams()
   const target = params.get('m')
@@ -306,22 +339,15 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       return
     }
     const oldest = messages[0]?.seq
-    const scrollerEl = scroller.current
-    if (entry?.hasOlder && oldest !== undefined && oldest > targetSeq && jumpPages.current.pages < MAX_JUMP_PAGES && scrollerEl) {
+    if (entry?.hasOlder && oldest !== undefined && oldest > targetSeq && jumpPages.current.pages < MAX_JUMP_PAGES) {
       jumpPages.current.pages++
-      loadingOlder.current = true
-      anchor.current = { height: scrollerEl.scrollHeight, top: scrollerEl.scrollTop }
-      loadOlder(c.id)
-        .catch(setLoadError)
-        .finally(() => {
-          loadingOlder.current = false
-          setJumpTick((n) => n + 1)
-        })
+      void pullOlder().then(() => setJumpTick((n) => n + 1))
       return
     }
     // 太早了没翻到，或者已经撤回了
     setJumpMissed(true)
     done()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pullOlder 只看 c.id
   }, [loaded, target, targetSeq, messages, entry?.hasOlder, c.id, jumpTick, setParams])
 
   // 「没翻到」的提示过几秒自己消失
