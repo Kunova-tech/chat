@@ -7,13 +7,17 @@ import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +42,12 @@ class CallPushListener {
     private static final Logger log = LoggerFactory.getLogger(CallPushListener.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final int MAX_NAME = 80;
+    /**
+     * iPhone 网页版关着、锁屏时一条推送只响一声，系统不让网页一直放铃声：响铃期间隔几秒再发一条，听起来就是一直在响。
+     * 服务器 30 秒算未接，最后一次要早一点，免得比「未接来电」还晚到
+     */
+    static final Duration REPEAT_EVERY = Duration.ofSeconds(5);
+    static final int REPEATS = 5;
 
     private final NotificationRepository repository;
     private final NativePushSender nativeSender;
@@ -46,6 +56,12 @@ class CallPushListener {
     // 一个线程按顺序发：快速拒接或取消时，取消推送不能跑到来电推送前面去
     private final ExecutorService executor =
         Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("call-push").daemon().unstarted(r));
+
+    // 重复提醒单独排：苹果的推送服务慢时不耽误上面的取消来电
+    private final ScheduledExecutorService repeater =
+        Executors.newSingleThreadScheduledExecutor(r -> Thread.ofPlatform().name("call-repeat").daemon().unstarted(r));
+    /** 正在响的通话 → 还在响的人。接了、拒了、挂了就拿掉，重复提醒跟着停 */
+    private final Map<UUID, Set<UUID>> ringing = new ConcurrentHashMap<>();
 
     private final QuietLookup quiet;
     private final WebPushTargets webTargets;
@@ -117,26 +133,51 @@ class CallPushListener {
                 deliver(silent,
                     new NativePushSender.NativePush(NativePushSender.Kind.CALL, quietData, collapseKey(event.callId()), true));
             }
-            deliverWeb(event, department, callees, silent);
+            ringing.put(event.callId(), Set.copyOf(loud));
+            deliverWeb(event, department, callees, silent, false);
+            repeat(event, department, 1);
         } catch (RuntimeException e) {
             log.error("Call push for call {} failed", event.callId(), e);
         }
     }
 
+    /** 隔几秒再提醒一次还在响的人（只有 iPhone；选了不响的人不重复） */
+    private void repeat(CallRinging event, Department department, int round) {
+        repeater.schedule(() -> {
+            var still = ringing.getOrDefault(event.callId(), Set.of());
+            if (!still.isEmpty()) {
+                try {
+                    deliverWeb(event, department, still, Set.of(), true);
+                } catch (RuntimeException e) {
+                    log.error("Call reminder push for call {} failed", event.callId(), e);
+                }
+                if (round < REPEATS) {
+                    repeat(event, department, round + 1);
+                    return;
+                }
+            }
+            ringing.remove(event.callId());
+        }, REPEAT_EVERY.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
     /** 浏览器推送：每个人按自己的界面语言写标题，来电铃声关了或免打扰里的发静音通知 */
-    private void deliverWeb(CallRinging event, Department department, Set<UUID> callees, Set<UUID> silent) {
-        var subscriptions = webTargets.of(callees);
+    private void deliverWeb(CallRinging event, Department department, Set<UUID> callees, Set<UUID> silent, boolean again) {
+        var subscriptions = webTargets.of(callees).stream().filter(s -> !again || s.target().apple()).toList();
         if (subscriptions.isEmpty()) {
             return;
         }
         Map<UUID, UserSummary> people = users.findAll(callees);
         for (var subscription : subscriptions) {
             var userId = subscription.userId();
+            // 重复提醒发到一半时接了、挂了：剩下的不发
+            if (again && !ringing.getOrDefault(event.callId(), Set.of()).contains(userId)) {
+                continue;
+            }
             var person = people.get(userId);
             boolean english = person != null && person.locale() != null && person.locale().startsWith("en");
             var payload = webPayload(event, department, english, silent.contains(userId));
             var push = new PushGateway.Push(JSON.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8),
-                event.callId().toString().replace("-", ""), true);
+                event.callId().toString().replace("-", ""), true, NativePushSender.RING_TTL_SECONDS);
             var outcome = gateway.send(subscription.target(), push);
             switch (outcome) {
                 case SENT -> repository.touch(subscription.id());
@@ -184,6 +225,11 @@ class CallPushListener {
     }
 
     private void stop(RingingStopped event) {
+        ringing.computeIfPresent(event.callId(), (id, people) -> {
+            var rest = new HashSet<>(people);
+            rest.removeAll(event.userIds());
+            return rest.isEmpty() ? null : rest;
+        });
         try {
             var data = new LinkedHashMap<String, String>();
             data.put("type", "call_cancel");
@@ -197,6 +243,7 @@ class CallPushListener {
 
     @PreDestroy
     void shutdown() {
+        repeater.shutdownNow();
         executor.close();
     }
 

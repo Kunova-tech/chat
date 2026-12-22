@@ -79,7 +79,13 @@ class FcmPushGateway implements NativePushGateway {
             }
             var android = new LinkedHashMap<String, Object>();
             android.put("priority", push.urgent() ? "HIGH" : "NORMAL");
-            android.put("collapse_key", push.collapseKey());
+            if (push.ringing()) {
+                // FCM 每台手机同时只留 4 个不同的 collapse_key，多了随便丢：来电不带它，不会被几个会话的消息挤掉。
+                // 过了响铃时间还没送到的来电就不要了
+                android.put("ttl", NativePushSender.RING_TTL_SECONDS + "s");
+            } else {
+                android.put("collapse_key", push.collapseKey());
+            }
             var message = new LinkedHashMap<String, Object>();
             message.put("token", token);
             message.put("data", push.data());

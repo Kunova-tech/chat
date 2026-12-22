@@ -1029,22 +1029,23 @@ function RestList({ list }: { list: Conversation[] }) {
   )
 }
 
-/** 列表第一次出来时先画几行：够铺满屏幕（电脑一行约 56px、手机约 72px） */
-export const FIRST_ROWS = 30
+/** 列表第一次出来时先画几行：按窗口高度算，刚好铺满多一点（电脑一行约 56px、手机约 72px，按 50 算留了余量），最多 30 行 */
+const firstRows = (height = window.innerHeight) => Math.min(30, Math.ceil(height / 50) + 1)
 
 /**
- * 第一次画列表时只画前 FIRST_ROWS 行，剩下的等页面出来以后接着画（startTransition：低优先级，点击、打字会先处理）。
+ * 第一次画列表时只画第一屏（firstRows），剩下的等页面出来以后接着画（startTransition：低优先级，点击、打字会先处理）。
  * 每一行都不便宜（拖动排序、链接、在线状态、通话等好几个订阅），200 个聊天一次画完，慢手机上打开要多等 1 秒多（docs/perf「第三步：冷启动」）。
  * 画全以后就一直是全的（搜索、筛选、来了新聊天都不再分两次）
  */
 function useRowsToDraw(total: number) {
   const [all, setAll] = useState(false)
+  const [first] = useState(() => firstRows())
   useEffect(() => {
-    if (all || total <= FIRST_ROWS) return
+    if (all || total <= first) return
     const timer = window.setTimeout(() => startTransition(() => setAll(true)), 0)
     return () => window.clearTimeout(timer)
-  }, [all, total])
-  return all ? total : Math.min(total, FIRST_ROWS)
+  }, [all, total, first])
+  return all ? total : Math.min(total, first)
 }
 
 /** 下面那一组没手动排过时的默认顺序（手机上把置顶的拖下去，空位画在取消置顶后真正会在的地方） */

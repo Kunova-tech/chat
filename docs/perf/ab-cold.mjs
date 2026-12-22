@@ -39,7 +39,7 @@ for (let i = 0; i < N; i++) {
     })
     await p.goto(`/chat/c/${A.others[104]}`)
     await p.waitForFunction(() => window.__m.list && window.__m.msgs && window.__m.all, null, { timeout: 30000 })
-    await p.waitForTimeout(3200 - 0)
+    await p.waitForTimeout(300)
     out[k].push(await p.evaluate(() => window.__m))
     await p.close()
   }
@@ -47,6 +47,9 @@ for (let i = 0; i < N; i++) {
 const q = (xs, f) => { const s = xs.map(f).sort((a, b) => a - b); return { p50: Math.round(s[Math.floor(s.length / 2)]), p95: Math.round(s[Math.min(s.length - 1, Math.ceil(0.95 * s.length) - 1)]) } }
 const sum = {}
 for (const k of ['old', 'new']) sum[k] = { list: q(out[k], (m) => m.list), msgs: q(out[k], (m) => m.msgs), all200: q(out[k], (m) => m.all), longestTask: q(out[k], (m) => m.long) }
-console.log(JSON.stringify(sum, null, 1))
+// 同一轮新旧紧挨着开，按成对的差看：电脑忙闲变化对两边一样
+const diff = out.new.map((m, i) => m.list - out.old[i].list)
+sum.paired = { newMinusOld: q(diff, (d) => d), newFaster: `${diff.filter((d) => d < 0).length}/${diff.length}` }
+console.log(JSON.stringify(sum))
 writeFileSync(`ab-cold-rate${RATE}.json`, JSON.stringify({ sum, out }, null, 1))
 await b.close()

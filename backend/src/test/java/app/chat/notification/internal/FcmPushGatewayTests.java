@@ -146,6 +146,19 @@ class FcmPushGatewayTests {
         assertThat(sends.get(1).path("message").path("android").path("priority").asString()).isEqualTo("NORMAL");
     }
 
+    /** FCM 每台手机只留 4 个 collapse_key：来电不带，免得被几个会话的消息挤掉；过了响铃时间就作废 */
+    @Test
+    void callsAreNotCollapsedWithMessagesAndExpire() {
+        var gateway = gateway();
+        for (var kind : List.of(Kind.CALL, Kind.CALL_CANCEL)) {
+            gateway.send("device-token", new NativePush(kind, Map.of("type", "call", "callId", "k1"), "call-k1", true));
+            var android = sends.getLast().path("message").path("android");
+            assertThat(android.has("collapse_key")).isFalse();
+            assertThat(android.path("ttl").asString()).isEqualTo("30s");
+            assertThat(android.path("priority").asString()).isEqualTo("HIGH");
+        }
+    }
+
     @Test
     void unregisteredTokensAreGoneAndServerErrorsAreTemporary() {
         var gateway = gateway();
