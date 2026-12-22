@@ -10807,19 +10807,19 @@ label.workgroup-candidate:hover {
   color: inherit;
 }
 
-/* 小标题：没有图标，小一号的灰字；频道和频道之间一样的间隔 */
+/* 小标题：没有图标，灰色粗一点的字，和话题一样大；频道和频道之间一样的间隔 */
 .team-channels > * li.is-heading:not(:first-child),
 .team-channels > * li.is-heading + li:not(.topic-branch li) {
   margin-top: 8px;
 }
 
 .team-channels.convo-list li.is-heading > .convo-item {
-  height: 28px;
+  height: 32px;
   gap: 6px;
   padding: 0 8px 0 27px;
-  font-size: var(--text-xs);
+  font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.03em;
 }
 
 .team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
@@ -10835,7 +10835,7 @@ label.workgroup-candidate:hover {
 }
 
 .team-channels li.is-heading > :is(.topic-toggle, .convo-more, .topic-add) {
-  top: 14px;
+  top: 16px;
 }
 
 .team-channels li.is-heading > .topic-toggle {

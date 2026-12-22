@@ -2915,7 +2915,7 @@ dt.settings-row-label {
   margin-top: 6px;
 }
 
-/* 电脑上的团队卡片（照参考图）：团队名下面一条细线隔开，右边一个向下的小箭头打开菜单 */
+/* 电脑上的团队卡片（照参考图）：团队名下面一条细线隔开 */
 .is-desktop .team-card-head {
   align-items: center;
   margin: 0 -6px;
@@ -2925,9 +2925,4 @@ dt.settings-row-label {
 
 .is-desktop .team-card .team-more {
   margin-top: 0;
-}
-
-.is-desktop .team-card .team-more svg {
-  width: 16px;
-  height: 16px;
 }

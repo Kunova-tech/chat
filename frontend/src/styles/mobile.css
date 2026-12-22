@@ -4550,7 +4550,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .team-channels.convo-list li.is-heading > .convo-item {
   height: 44px;
   padding-left: 32px;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
 }
 
 .app-mobile .team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
