@@ -1983,6 +1983,48 @@ html[data-keyboard] .app-mobile .m-tabs {
   font-size: 17px;
 }
 
+/* 会话页顶栏的名字：右边三个按钮占了大半，一行只够八九个字母，放不下时像跑马灯一样来回滑（chat/MarqueeName.tsx） */
+.convo-title:has(.marquee-name) {
+  display: flex;
+  align-items: center;
+}
+
+.convo-title:has(.marquee-name) > * {
+  min-width: 0;
+}
+
+.convo-title > .topic-closed-tag {
+  flex: none;
+}
+
+.marquee-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marquee-name.is-running {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+}
+
+/* 滑的时候才是行内块（transform 要）；不滑时是普通文字，放不下显示省略号 */
+.marquee-name.is-running .marquee-text {
+  display: inline-block;
+}
+
+/* 发送人那一行只占一行：放不下时先缩部门标签（省略号），还放不下名字才省略号 */
+.app-mobile .msg-meta .msg-dept {
+  flex: 0 9999 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .app-mobile .convo-head .convo-actions {
   align-items: center;
   gap: 10px;

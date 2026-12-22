@@ -55,6 +55,7 @@ import { droppedAttachment, isAttachmentDrag } from './dragAttachment'
 import { rememberOpened } from './lastOpened'
 import { Composer } from './Composer'
 import { TypingLine } from './TypingLine'
+import { MarqueeName } from './MarqueeName'
 import { MessageList } from './MessageList'
 import { SelectionBar } from './SelectionBar'
 import { useMessageSelection } from './messageSelection'
@@ -257,6 +258,9 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         : `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
 
   const place = team?.name ?? t('chats.title')
+  // 手机顶栏窄，长名字像跑马灯一样滑；电脑上还是省略号
+  const headName = (isTopic ? c.name : title) ?? ''
+  const headTitle = mobile ? <MarqueeName text={headName} /> : headName
   useEffect(() => {
     const previous = document.title
     document.title = `${c.type === 'channel' ? '#' : ''}${title} · ${place}`
@@ -343,15 +347,13 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
               </span>
             </Link>
           )}
-          <h1 className="convo-title name-clip" title={isTopic ? (c.name ?? '') : title}>
+          <h1 className="convo-title name-clip" title={headName}>
             {infoFor ? (
               <button type="button" className="convo-title-button" onClick={openInfo}>
-                {isTopic ? c.name : title}
+                {headTitle}
               </button>
-            ) : isTopic ? (
-              c.name
             ) : (
-              title
+              headTitle
             )}
             {isTopic && c.closed && <span className="topic-closed-tag">{t('topics.closed')}</span>}
           </h1>
