@@ -46,7 +46,7 @@ import { useMessageStore } from './messageStore'
 import { withChangedMessage, withNewMessage } from './lastMessage'
 import { mergeRead } from './readReceipts'
 import { applyTyping, clearTyping } from './typing'
-import { bindQueryClient, catchUpStale, receive, resyncAll } from './sync'
+import { bindQueryClient, catchUpStale, chatRemoved, receive, resyncAll } from './sync'
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline'
 
@@ -474,6 +474,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       applyTeamOrder(queryClient, event.data.ids)
       return
     case 'conversation.removed':
+      // 带 clearedSeq 的是我自己删了聊天；不带的是我不在里面了（被移出、解散）
+      if (event.data.clearedSeq !== undefined) return chatRemoved(event.conversationId, event.data.clearedSeq)
       dropConversation(queryClient, event.conversationId)
       useMessageStore.getState().forget(event.conversationId)
       return

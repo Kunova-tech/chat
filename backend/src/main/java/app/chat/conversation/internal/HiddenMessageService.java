@@ -84,7 +84,7 @@ class HiddenMessageService {
     /**
      * 删除聊天（只对我，私聊和小群；频道 409 cannot_remove）：清空聊天记录到 upToSeq，并从我的列表里拿掉（也取消置顶）。
      * 小群里我还是成员，只是看不到它。有人之后再发消息、我再找他聊天，聊天回到列表里（以前的记录还是清空的）。
-     * 给我的所有设备推 conversation.removed。
+     * 给我的所有设备推 conversation.removed，带清到哪（clearedSeq）：已经收到更新的消息的设备不拿掉它。
      */
     @Transactional
     void removeFromList(UUID conversationId, UUID userId, long upToSeq) {
@@ -92,10 +92,10 @@ class HiddenMessageService {
         if (row.isChannel()) {
             throw new ApiException(HttpStatus.CONFLICT, "cannot_remove", "Only chats can be deleted, not channels");
         }
-        clearUpTo(row, conversationId, userId, upToSeq);
+        var cleared = clearUpTo(row, conversationId, userId, upToSeq);
         conversationRows.unpin(conversationId, userId);
         conversationRows.setListHidden(conversationId, userId, true);
-        pusher.push(List.of(userId), RealtimeEvent.of("conversation.removed", conversationId, null, Map.of()));
+        pusher.push(List.of(userId), RealtimeEvent.of("conversation.removed", conversationId, null, cleared));
     }
 
     private Cleared clearUpTo(ConversationRepository.ConversationRow row, UUID conversationId, UUID userId, long upToSeq) {

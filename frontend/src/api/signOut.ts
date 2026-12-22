@@ -2,6 +2,8 @@
 // 断网、服务器出错时先记下「还没退成」（localStorage，刷新、关掉再开都在），页面当成已经退出，
 // 登录页上隔几秒再告诉服务器一次，直到成功。不然刷新一下又登录着，公用电脑上下一个人就看得到。
 import { create } from 'zustand'
+import { unregisterNativePush } from '../native/nativePush'
+import { disablePush } from '../notifications/push'
 import { ApiError, api } from './client'
 
 const KEY = 'chat:sign-out-pending'
@@ -39,7 +41,14 @@ let running: Promise<void> | null = null
 /** 正在登录：这时不能再发退出，会把刚登录的也退掉 */
 let signingIn = false
 
+/** 退出前的收尾（挂断、取消推送）：出错或卡住都不能耽误告诉服务器退出 */
+const CLEANUP_MS = 5_000
+export const quietly = (work: () => Promise<unknown>) =>
+  Promise.race([work().catch(() => undefined), new Promise((r) => setTimeout(r, CLEANUP_MS))])
+
 async function tellServer() {
+  // 先取消这台设备的通知（要还登录着才行），不然下一个用这台设备的人会收到你的消息推送。断网没取消成的，再退时一起再取消
+  await Promise.all([quietly(disablePush), quietly(unregisterNativePush)])
   const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(TIMEOUT_MS) : undefined
   try {
     await api<void>('/api/auth/logout', { method: 'POST', signal })

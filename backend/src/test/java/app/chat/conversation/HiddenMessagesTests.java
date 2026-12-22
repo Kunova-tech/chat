@@ -186,7 +186,10 @@ class HiddenMessagesTests extends IntegrationTest {
         try (var socket = StompTestClient.connect(port, w.b())) {
             var res = w.b().post("/api/conversations/" + w.dm() + "/remove", Map.of("upToSeq", last.path("seq").asLong()));
             assertThat(res.status()).as(res.body()).isEqualTo(204);
-            assertThat(socket.withinOneSecond("conversation.removed")).isNotNull();
+            // 带清到哪：已经收到更新的消息的设备不拿掉它
+            var removed = socket.withinOneSecond("conversation.removed");
+            assertThat(removed).isNotNull();
+            assertThat(removed.path("data").path("clearedSeq").asLong()).isEqualTo(last.path("seq").asLong());
         }
         assertThat(chatIds(w.b())).doesNotContain(w.dm());
         assertThat(bodies(w.b(), w.dm(), "")).isEmpty();

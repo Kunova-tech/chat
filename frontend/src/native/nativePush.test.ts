@@ -17,7 +17,8 @@ const { registerNativePush, unregisterNativePush } = await import('./nativePush'
 const calls: { url: string; body: unknown }[] = []
 let failRemove = false
 
-beforeEach(() => {
+beforeEach(async () => {
+  localStorage.clear()
   calls.length = 0
   failRemove = false
   vi.stubGlobal(
@@ -30,6 +31,9 @@ beforeEach(() => {
       return new Response(null, { status: 204 })
     }),
   )
+  // 上一个测试没删成的 token 还记着：先删掉
+  await unregisterNativePush()
+  calls.length = 0
 })
 
 afterEach(() => {
@@ -82,5 +86,19 @@ describe('unregisterNativePush', () => {
   it('没登记过：不调后端', async () => {
     await unregisterNativePush()
     expect(calls).toEqual([])
+  })
+
+  it('没删成（断网）：下次再退时接着删，重开 App 也记得；删成了就不再删', async () => {
+    shell.current = app({ provider: 'fcm', token: 'tok-3' })
+    await registerNativePush()
+    failRemove = true
+    await unregisterNativePush()
+    expect(localStorage.getItem('chat:native-push-token')).toBe('tok-3')
+    calls.length = 0
+    failRemove = false
+    await unregisterNativePush()
+    await unregisterNativePush()
+    expect(calls).toEqual([{ url: '/api/notifications/devices/remove', body: { token: 'tok-3' } }])
+    expect(localStorage.getItem('chat:native-push-token')).toBeNull()
   })
 })

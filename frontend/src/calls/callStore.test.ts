@@ -60,6 +60,73 @@ describe('callStore', () => {
     expect(useCallStore.getState()).toMatchObject({ current: null, incoming: null, accepting: null })
   })
 
+  /** 先不回答的 join：用通话 id 手动放行 */
+  function heldJoins() {
+    const finish: Record<string, () => void> = {}
+    vi.mocked(joinCall).mockImplementation((id) => new Promise((r) => (finish[id] = () => r(info(id)))))
+    return finish
+  }
+
+  it('aCallThatEndedWhileAnsweringDoesNotOpen', async () => {
+    const finish = heldJoins()
+    const accepting = useCallStore.getState().accept('a')
+    useCallStore.getState().ended('a')
+    finish.a()
+    await accepting
+    expect(useCallStore.getState()).toMatchObject({ current: null, accepting: null })
+    // 以后再接同一个通话（在别的设备上接过、又换回来）照常
+    const again = useCallStore.getState().accept('a')
+    finish.a()
+    await again
+    expect(useCallStore.getState().current?.joinInfo.callId).toBe('a')
+  })
+
+  it('answeringTwoCallsKeepsTheLastOneAndLeavesTheOther', async () => {
+    const finish = heldJoins()
+    const first = useCallStore.getState().accept('a')
+    const second = useCallStore.getState().accept('b')
+    finish.b()
+    await second
+    finish.a()
+    await first
+    expect(useCallStore.getState()).toMatchObject({ current: { joinInfo: { callId: 'b' } }, accepting: null })
+    expect(leaveCall).toHaveBeenCalledTimes(1)
+    expect(leaveCall).toHaveBeenCalledWith('a')
+  })
+
+  it('theEarlierAnswerComingFirstDoesNotTakeOverEither', async () => {
+    const finish = heldJoins()
+    const first = useCallStore.getState().accept('a')
+    const second = useCallStore.getState().accept('b')
+    finish.a()
+    await first
+    expect(useCallStore.getState()).toMatchObject({ current: null, accepting: 'b' })
+    finish.b()
+    await second
+    expect(useCallStore.getState().current?.joinInfo.callId).toBe('b')
+  })
+
+  it('anOldListOfRingingCallsDoesNotRingAgainWhatAlreadyStopped', async () => {
+    let answer: (list: Awaited<ReturnType<typeof ringingCalls>>) => void = () => undefined
+    vi.mocked(ringingCalls).mockReturnValue(new Promise((r) => (answer = r)))
+    const looking = useCallStore.getState().catchUpRinging()
+    useCallStore.getState().stopRinging('a')
+    answer([{ ...ringing('a'), quiet: false }, { ...ringing('b'), quiet: false }])
+    await looking
+    expect(useCallStore.getState().incoming?.callId).toBe('b')
+  })
+
+  it('declinedWhileLookingDoesNotRingAgain', async () => {
+    let answer: (list: Awaited<ReturnType<typeof ringingCalls>>) => void = () => undefined
+    vi.mocked(ringingCalls).mockReturnValue(new Promise((r) => (answer = r)))
+    useCallStore.getState().ring(ringing('a'))
+    const looking = useCallStore.getState().catchUpRinging()
+    await useCallStore.getState().decline()
+    answer([{ ...ringing('a'), quiet: false }])
+    await looking
+    expect(useCallStore.getState().incoming).toBeNull()
+  })
+
   it('ringSetsIncoming', () => {
     useCallStore.getState().ring(ringing('a'))
     expect(useCallStore.getState().incoming).toEqual(ringing('a'))

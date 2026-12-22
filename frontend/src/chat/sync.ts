@@ -268,12 +268,19 @@ export async function resyncAll() {
   await Promise.allSettled(ids.map(catchUp))
 }
 
+/** 编辑、撤回、点表情：回来时已经退出登录、换人登录了就不要（那是上一个人的） */
+async function acceptFrom(request: Promise<Message>) {
+  const outdated = sinceReset()
+  const message = await request
+  if (!outdated()) accept(message)
+}
+
 export async function edit(message: Message, change: Omit<Outgoing, 'replyToId'>) {
-  accept(await editMessage(message.id, change))
+  await acceptFrom(editMessage(message.id, change))
 }
 
 export async function recall(message: Message) {
-  accept(await recallMessage(message.id))
+  await acceptFrom(recallMessage(message.id))
 }
 
 /** 只对自己删除（一条或多选的几条，同一个会话）：先在本地拿掉，再告诉服务器（失败时抛出去，调用方提示；下次补拉会把它带回来） */
@@ -300,6 +307,10 @@ export async function clearHistory(conversationId: string) {
   const outdated = sinceReset()
   const { clearedSeq } = await clearConversation(conversationId, upTo)
   if (outdated()) return
+  historyCleared(conversationId, clearedSeq)
+}
+
+function historyCleared(conversationId: string, clearedSeq: number) {
   store().clearUpTo(conversationId, clearedSeq)
   if (queryClient) {
     patchConversation(queryClient, conversationId, (c) => ({
@@ -319,17 +330,34 @@ export async function clearHistory(conversationId: string) {
 export async function removeChat(conversationId: string, onGone?: () => void) {
   const seen = queryClient ? (findConversation(queryClient, conversationId)?.lastSeq ?? 0) : 0
   const upTo = Math.max(store().byConversation[conversationId]?.syncSeq ?? 0, seen)
+  const outdated = sinceReset()
   await removeConversation(conversationId, upTo)
   // 先离开这个聊天（开着的话），再从列表里拿掉：不然页面会先闪一下「找不到」
   onGone?.()
+  if (!outdated()) chatRemoved(conversationId, upTo)
+}
+
+/**
+ * 聊天从我的列表里删掉了，记录清到 clearedSeq（自己刚删的，或者服务器推来的）。
+ * 等回答的时候又来了新消息：服务器会把它留在列表里，这里也留着，只清旧的
+ */
+export function chatRemoved(conversationId: string, clearedSeq: number) {
+  const entry = store().byConversation[conversationId]
+  const listed = queryClient ? (findConversation(queryClient, conversationId)?.lastSeq ?? 0) : 0
+  dropCachedConversation(conversationId)
+  if (Math.max(listed, entry?.syncSeq ?? 0, entry?.messages.at(-1)?.seq ?? 0) > clearedSeq) {
+    historyCleared(conversationId, clearedSeq)
+    // 未读数、置顶以服务器的为准
+    if (queryClient) void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'chats' })
+    return
+  }
   if (queryClient) dropConversation(queryClient, conversationId)
   store().forget(conversationId)
-  dropCachedConversation(conversationId)
 }
 
 export async function toggleReaction(message: Message, emoji: string, meId: string) {
   const mine = message.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
-  accept(await (mine ? removeReaction(message.id, emoji) : addReaction(message.id, emoji)))
+  await acceptFrom(mine ? removeReaction(message.id, emoji) : addReaction(message.id, emoji))
 }
 
 const delivering = new Set<string>()

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMe } from '../api/account'
 import { put } from '../api/client'
 import type { NotificationSettings as Settings } from '../api/types'
 import { Button } from '../ui/Button'
@@ -13,7 +14,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { BellIcon, CalendarIcon, MoonIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
 import { TestRow } from './TestRow'
-import { disablePush, enablePush, pushState, sendTestPush, type PushState } from './push'
+import { enablePush, pushState, sendTestPush, turnOffPush, type PushState } from './push'
 import { settingsKey, useNotificationSettings } from './sounds'
 
 
@@ -53,6 +54,7 @@ export function QuietHoursSettings() {
 
 function DevicePush() {
   const { t } = useTranslation()
+  const meId = useMe().data?.id
   const [state, setState] = useState<PushState | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -119,7 +121,7 @@ function DevicePush() {
             icon={<BellIcon />}
             checked={state === 'on'}
             disabled={busy}
-            onChange={(on) => void run(on ? enablePush : disablePush)}
+            onChange={(on) => void run(on ? enablePush : () => turnOffPush(meId))}
             label={t('notifications.push')}
             hint={t(state === 'on' ? 'notifications.deviceOn' : 'notifications.deviceOff')}
           />

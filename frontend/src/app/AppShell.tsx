@@ -60,7 +60,7 @@ export function AppShell() {
   const current = inFiles ? undefined : teams.data?.find((team) => team.id === teamId)
   useRealtime()
   useAccountPreferences()
-  usePushSubscriptionRefresh()
+  usePushSubscriptionRefresh(useMe().data?.id)
   useCloseReadNotices()
   useWarmConversation()
   useDesktopIntegration(teams.data ?? [])

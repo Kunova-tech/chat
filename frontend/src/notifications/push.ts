@@ -46,6 +46,20 @@ function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array) {
 
 const report = (sub: PushSubscription) => post<void>('/api/notifications/subscriptions', sub.toJSON())
 
+/**
+ * 在设置里自己关掉了推送的人（用户 id，存在这台设备上）：页面打开时不替他重新订阅。
+ * 退出登录时的取消不算，下次登录照样接着收
+ */
+const OFF_KEY = 'chat:push-off'
+
+function turnedOff(userId: string | undefined) {
+  try {
+    return userId !== undefined && localStorage.getItem(OFF_KEY) === userId
+  } catch {
+    return false
+  }
+}
+
 /** 打开通知：要权限、订阅、告诉服务器。返回最后的状态 */
 export async function enablePush(): Promise<PushState> {
   const state = await pushState()
@@ -62,7 +76,22 @@ export async function enablePush(): Promise<PushState> {
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
   await report(sub)
+  try {
+    localStorage.removeItem(OFF_KEY)
+  } catch {
+    // 存不了的浏览器里也没记过
+  }
   return 'on'
+}
+
+/** 在设置里自己关掉：记住，以后打开页面也不再订阅，直到他自己打开 */
+export async function turnOffPush(userId: string | undefined): Promise<void> {
+  try {
+    if (userId) localStorage.setItem(OFF_KEY, userId)
+  } catch {
+    // 记不住：下次打开页面还会订阅，和以前一样
+  }
+  await disablePush()
 }
 
 /** 关掉这台设备的通知（退出登录时也调，免得下一个用这台电脑的人收到你的消息） */
@@ -79,7 +108,7 @@ export const sendTestPush = () => post<{ sent: number }>('/api/notifications/tes
  * 页面打开时：已经订阅了就再报给服务器一次（服务器可能删过失效的订阅，或者这台电脑换了账号登录）；
  * 点了通知、页面已经开着时，service worker 发消息让页面跳到对应的会话。
  */
-export function usePushSubscriptionRefresh() {
+export function usePushSubscriptionRefresh(userId?: string) {
   const navigate = useNavigate()
   useEffect(() => {
     if (!supported() || !window.isSecureContext) return
@@ -87,7 +116,9 @@ export function usePushSubscriptionRefresh() {
       // 允许过通知、订阅却没了（iPhone 的 Safari 会悄悄取消订阅）：重新订阅，不用用户再去设置里开一次
       void currentSubscription()
         .then(async (sub) => {
-          if (sub) await report(sub)
+          // 自己关掉的（关的时候没退订成就再退一次）
+          if (turnedOff(userId)) await disablePush()
+          else if (sub) await report(sub)
           else await enablePush()
         })
         .catch(() => undefined)
@@ -98,5 +129,5 @@ export function usePushSubscriptionRefresh() {
     }
     navigator.serviceWorker.addEventListener('message', onMessage)
     return () => navigator.serviceWorker.removeEventListener('message', onMessage)
-  }, [navigate])
+  }, [navigate, userId])
 }

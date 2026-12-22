@@ -26,6 +26,18 @@ const sinceReset = () => {
   return () => then !== epoch
 }
 
+/**
+ * 哪些通话在什么时候结束、停响了（一个只会变大的号）。接听、补查的请求回来时用它看「等的时候是不是已经结束、停响了」，
+ * 迟到的回答不能把它又打开、又响起来。之后再来的（同一个通话再接一次）不受影响
+ */
+let clock = 0
+const endedAt = new Map<string, number>()
+const quietAt = new Map<string, number>()
+const since = (when: Map<string, number>, callId: string, then: number) => (when.get(callId) ?? 0) > then
+
+/** 接听、发起共用的序号：只有最后一次能打开通话界面 */
+let latestJoin = 0
+
 interface CallState {
   incoming: IncomingCallInfo | null
   current: { joinInfo: JoinInfo; minimized: boolean } | null
@@ -72,7 +84,10 @@ export const useCallStore = create<CallState>()((set, get) => ({
     ringTimer = setTimeout(() => get().stopRinging(event.callId), LOCAL_RING_TIMEOUT_MS)
   },
 
-  stopRinging: (callId) => set((s) => (s.incoming?.callId === callId ? { incoming: null } : s)),
+  stopRinging: (callId) => {
+    quietAt.set(callId, ++clock)
+    set((s) => (s.incoming?.callId === callId ? { incoming: null } : s))
+  },
 
   clearIncoming: () => set((s) => (s.incoming ? { incoming: null } : s)),
 
@@ -80,23 +95,34 @@ export const useCallStore = create<CallState>()((set, get) => ({
     if (!callId) return
     if (get().accepting === callId || get().current?.joinInfo.callId === callId) return
     const outdated = sinceReset()
+    const my = ++latestJoin
+    const then = ++clock
+    quietAt.set(callId, then)
     set({ accepting: callId })
     try {
       // 已经在别的通话里：先挂掉那个
       if (get().current) await get().hangUp()
       const joinInfo = await joinCall(callId)
-      if (outdated()) return
+      if (outdated() || since(endedAt, callId, then)) return
+      // 等的时候又接了（或打了）别的：那个为准，这个退出来
+      if (my !== latestJoin) return leaveUnused(callId)
       set({ current: { joinInfo, minimized: false } })
     } catch {
       // 通话已经结束、满员或断网：来电窗口收起，不留在那里
     } finally {
-      if (!outdated()) set((s) => ({ accepting: null, incoming: s.incoming?.callId === callId ? null : s.incoming }))
+      if (!outdated()) {
+        set((s) => ({
+          accepting: my === latestJoin ? null : s.accepting,
+          incoming: s.incoming?.callId === callId ? null : s.incoming,
+        }))
+      }
     }
   },
 
   async decline() {
     const incoming = get().incoming
     if (!incoming) return
+    quietAt.set(incoming.callId, ++clock)
     set({ incoming: null })
     try {
       await declineCall(incoming.callId)
@@ -107,8 +133,11 @@ export const useCallStore = create<CallState>()((set, get) => ({
 
   async start(conversationId, kind) {
     const outdated = sinceReset()
+    const my = ++latestJoin
+    const then = clock
     const joinInfo = await startCall(conversationId, kind)
-    if (outdated()) return
+    if (outdated() || since(endedAt, joinInfo.callId, then)) return
+    if (my !== latestJoin) return leaveUnused(joinInfo.callId)
     set((s) => ({
       current: { joinInfo, minimized: false },
       // 发起时会话里已有通话就是加入它：那个来电不用再响
@@ -129,10 +158,14 @@ export const useCallStore = create<CallState>()((set, get) => ({
 
   setMinimized: (minimized) => set((s) => (s.current ? { current: { ...s.current, minimized } } : s)),
 
-  ended: (callId) => set((s) => (s.current?.joinInfo.callId === callId ? { current: null } : s)),
+  ended: (callId) => {
+    endedAt.set(callId, ++clock)
+    set((s) => (s.current?.joinInfo.callId === callId ? { current: null } : s))
+  },
 
   async catchUpRinging() {
     const outdated = sinceReset()
+    const then = clock
     let list
     try {
       list = await ringingCalls()
@@ -142,7 +175,8 @@ export const useCallStore = create<CallState>()((set, get) => ({
     if (outdated()) return
     // 页面在后台重连时不收：那时通知还是看到来电的唯一地方
     if (document.visibilityState === 'visible') void closeCallNotices()
-    const latest = list[0]
+    // 查的时候已经停响、接了、拒了的不算：这份名单是旧的
+    const latest = list.find((c) => !since(quietAt, c.callId, then) && !since(endedAt, c.callId, then))
     // 已经有来电在响、或者正在通话里：不打断
     if (!latest || get().incoming || get().current) return
     get().ring(latest)
@@ -159,6 +193,13 @@ export const useCallStore = create<CallState>()((set, get) => ({
   },
 }))
 
+/** 接通了却用不上的通话：离开它，不然别人看到我一直在里面。正在接、已经在里面的（同一个通话）不动 */
+function leaveUnused(callId: string) {
+  const s = useCallStore.getState()
+  if (s.accepting === callId || s.current?.joinInfo.callId === callId) return
+  void leaveCall(callId).catch(() => undefined)
+}
+
 /** 通话状态是谁的 */
 let owner: string | null = null
 
@@ -167,6 +208,8 @@ export function resetCalls() {
   owner = null
   epoch++
   clearTimeout(ringTimer)
+  endedAt.clear()
+  quietAt.clear()
   useCallStore.setState({ incoming: null, current: null, accepting: null })
 }
 

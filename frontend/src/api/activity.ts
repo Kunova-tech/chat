@@ -91,12 +91,20 @@ function cached(client: QueryClient, id: string): ActivityItem | undefined {
   return undefined
 }
 
+/** 每个筛选只看一种动态，和后端 ActivityService 的 KIND_FILTERS 一样 */
+const KIND_OF: Partial<Record<ActivityFilter, ActivityKind>> = {
+  mentions: 'mention',
+  reactions: 'reaction',
+  invites: 'calendar_invite',
+  teams: 'team_added',
+}
+
 const matches = (filter: ActivityFilter, item: ActivityItem) =>
-  filter === 'all' || (filter === 'unread' && !item.read) || (filter === 'mentions' && item.kind === 'mention')
+  filter === 'all' || (filter === 'unread' ? !item.read : KIND_OF[filter] === item.kind)
 
 /**
  * 新来了一条（WebSocket activity.created）：放到各份列表最前面（同一个 id 的旧条目先拿掉：同一个人对同一条消息换了表情就是这样），
- * 未读数加一（这一条本来就在缓存里而且没读的除外）
+ * 未读数加一（这一条本来就在缓存里而且没读的除外）。换表情时 id 不变：缓存里没有它就不知道算没算过，未读数问服务器
  */
 export function applyActivityCreated(client: QueryClient, item: ActivityItem) {
   const before = cached(client, item.id)
@@ -109,7 +117,7 @@ export function applyActivityCreated(client: QueryClient, item: ActivityItem) {
   }
   if (!item.read && !(before && !before.read)) {
     const count = client.getQueryData<{ count: number }>(activityCountKey)
-    if (count) client.setQueryData(activityCountKey, { count: count.count + 1 })
+    if (count && (before || item.kind !== 'reaction')) client.setQueryData(activityCountKey, { count: count.count + 1 })
     else void client.invalidateQueries({ queryKey: activityCountKey })
   }
 }

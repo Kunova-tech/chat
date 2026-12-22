@@ -55,7 +55,7 @@ const setVisibility = (next: DocumentVisibilityState) => {
 describe('coming back to the app checks the connection', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
     fake.state.activations = 0
     fake.state.forcedDeactivations = 0
@@ -126,7 +126,7 @@ describe('coming back to the app checks the connection', () => {
 
 describe('the network coming back', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     fake.state.activations = 0
     fake.state.forcedDeactivations = 0
     startRealtime(new QueryClient(), 'u1')
@@ -161,7 +161,7 @@ describe('the network coming back', () => {
 })
 
 it('gives every attempt a time limit, so one stuck half-way is dropped and retried', () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
   startRealtime(new QueryClient(), 'u1')
   expect((fake.state.config as unknown as { connectionTimeout: number }).connectionTimeout).toBe(CONNECT_TIMEOUT_MS)
   stopRealtime()

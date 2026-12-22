@@ -51,7 +51,7 @@ describe('reporting the conversation on screen', () => {
   beforeEach(() => {
     focused = true
     visible = 'visible'
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visible)
     startRealtime(new QueryClient(), 'u1')
@@ -102,7 +102,7 @@ describe('reporting my away state', () => {
   })
 
   it('sends only while connected and only when it changes; re-sends after a reconnect', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     const qc = new QueryClient()
     startRealtime(qc, 'u1')
     // 还没连上：记住，不发
@@ -135,7 +135,7 @@ describe('reporting my away state', () => {
   })
 
   it('every report carries a seq that only goes up, across reconnects too', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     startRealtime(new QueryClient(), 'u1')
     connect()
     reportAway(true)
@@ -151,14 +151,14 @@ describe('reporting my away state', () => {
   })
 
   it('a new connection that is not away sends nothing (server default is active)', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     startRealtime(new QueryClient(), 'u1')
     connect()
     expect(sent()).toEqual([])
   })
 
   it('logging out and in again starts as not away', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
     startRealtime(new QueryClient(), 'u1')
     reportAway(true)
     stopRealtime()

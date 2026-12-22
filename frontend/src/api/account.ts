@@ -1,10 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, api, del, patch, post } from './client'
-import { finishSignOut, signIn, signOut, signOutPending } from './signOut'
+import { finishSignOut, quietly, signIn, signOut, signOutPending } from './signOut'
 import type { Me, Theme } from './types'
 import { keepCallsFor, resetCalls, useCallStore } from '../calls/callStore'
-import { disablePush } from '../notifications/push'
-import { unregisterNativePush } from '../native/nativePush'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
 import { forgetOutbox, keepOutboxFor } from '../chat/outbox'
 import { clearLocalCache, keepLocalCacheFor } from '../chat/localCache'
@@ -127,17 +125,12 @@ export function useSetInitialPassword() {
   })
 }
 
-/** 退出前的收尾（挂断、取消推送）：出错或卡住都不能耽误告诉服务器退出 */
-const CLEANUP_MS = 5_000
-const quietly = (work: () => Promise<unknown>) =>
-  Promise.race([work().catch(() => undefined), new Promise((r) => setTimeout(r, CLEANUP_MS))])
-
 export function useLogout() {
   const client = useQueryClient()
   return useMutation({
-    // 先挂断通话、取消这台设备的通知（都要还登录着才行），不然下一个用这台电脑的人会收到你的消息推送
+    // 先挂断通话（要还登录着才行）；取消这台设备的通知在 signOut 里
     mutationFn: async () => {
-      await Promise.all([quietly(() => useCallStore.getState().hangUp()), quietly(disablePush), quietly(unregisterNativePush)])
+      await quietly(() => useCallStore.getState().hangUp())
       await signOut()
     },
     onSettled: () => {

@@ -3875,7 +3875,7 @@ paths:
         和清空一样清到 least(upToSeq, 会话的 lastSeq)、读到那里，再取消置顶、从我的 GET /api/chats 里拿掉（V52 list_hidden）。
         小群里我还是成员，只是看不到它。之后有人发新消息（lastSeq 超过 clearedSeq），或者我再 POST /api/chats 找同样的人，聊天回到列表里，
         以前的记录还是清空的。upToSeq 传客户端看到过的位置（没打开过就用列表里的 lastSeq），刚到的新消息不清，那样聊天会留在列表里。
-        给我的所有设备推 conversation.removed（清空的位置变了还有 conversation.cleared、read.updated）。别人不受影响。
+        给我的所有设备推 conversation.removed，带 clearedSeq（清空的位置变了还有 conversation.cleared、read.updated）。别人不受影响。
       requestBody:
         required: true
         content:
