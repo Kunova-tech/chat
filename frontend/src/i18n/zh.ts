@@ -2174,6 +2174,7 @@ export const zh = {
     },
   },
   topics: {
+    addIn: '在「{{channel}}」里新建',
     new: '新话题',
     newTitle: '在 # {{channel}} 里新建话题',
     newLead: '话题是 # {{channel}} 频道分出来的分支，各聊各的事。频道里的人都能看到、参与。',

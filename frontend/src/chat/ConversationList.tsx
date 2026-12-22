@@ -140,7 +140,7 @@ export function ConversationList({ team }: { team: Team }) {
  * 和「聊天」页一样长按拖着排、拖进拖出置顶，长按不动弹出菜单。置顶是空的时候没有「放到这里置顶」的框
  * （这里没有分组标题，框会盖住第一个频道），要置顶用菜单
  */
-export function TeamChannelsList({ team, id, onNewChannel }: { team: Team; id: string; onNewChannel?: () => void }) {
+export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
   const { t } = useTranslation()
   const conversations = useConversations(team.id)
   const everything = conversations.data ?? []
@@ -160,14 +160,6 @@ export function TeamChannelsList({ team, id, onNewChannel }: { team: Team; id: s
         {pinned.length > 0 && (
           <PhonePinnedRows list={pinned} label={t('chat.pinned')} />
         )}
-        <div className="channel-head">
-          <span aria-hidden="true">{t('chat.channels')}</span>
-          {onNewChannel && (
-            <button type="button" className="channel-head-add" title={t('chat.newChannel')} aria-label={t('chat.newChannel')} onClick={onNewChannel}>
-              <PlusIcon />
-            </button>
-          )}
-        </div>
         <DropZone id={RECENT_ZONE} label={t('chat.channels')}>
           <SortableContext items={rest.map((c) => c.id)} strategy={verticalListSortingStrategy}>
             <RestList list={rest} />
@@ -216,7 +208,7 @@ function useTopicsState(team: Team, all: Conversation[]): TopicsState {
 }
 
 /**
- * 频道下面的分支：每个话题一行，往里缩一格（图标、名字、未读），最下面「＋ 新话题」（能开的话）。
+ * 频道下面的分支：每个话题一行，和别的频道靠左对齐（图标、名字、未读），频道自己画成上面的小标题，最下面「＋ 新话题」（能开的话）。
  * 话题那一行电脑上鼠标移上去右边出现 ⋯（能管的人：编辑、关闭、删除）
  */
 /**
@@ -1191,8 +1183,10 @@ const RowBody = memo(function RowBody({
   // 置顶的话题也在列表里：记下从哪一页点开的，返回回这里
   const backState = useTopicBackState()
   const more = useRef<HTMLButtonElement>(null)
+  const add = useRef<HTMLButtonElement>(null)
   const mobile = useMobileShell()
   const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
   const topicState = useContext(TopicsContext)
   // 弹窗第一次打开时才放进页面（null：还没开过）；开过以后留着，关的时候焦点能回到打开它的按钮
   const [newTopic, setNewTopic] = useState<boolean | null>(null)
@@ -1242,6 +1236,15 @@ const RowBody = memo(function RowBody({
     const fromMore = menu?.fromMore
     setMenu(null)
     if (restoreFocus) (fromMore ? more : link).current?.focus()
+  }
+  // 有话题的频道画成小标题，右边「＋」：和菜单里的「新话题」「新工作组」一样；两样都能开就先选
+  const canAddTopic = topics.length > 0 && (canOpen || canOpenGroup)
+  const openAdd = () => {
+    if (addMenu) return setAddMenu(null)
+    if (!canOpenGroup) return setNewTopic(true)
+    if (!canOpen) return setNewWorkgroup(true)
+    const box = add.current?.getBoundingClientRect()
+    if (box) setAddMenu({ x: box.right, y: box.bottom + 4 })
   }
   // 团队里的频道，能管的人在菜单里直接「添加成员」（和管理频道页一样：默认频道加人就是加进团队）
   const canAdd =
@@ -1317,8 +1320,36 @@ const RowBody = memo(function RowBody({
           <MoreIcon width={16} height={16} />
         </button>
       )}
+      {canAddTopic && (
+        <button
+          ref={add}
+          type="button"
+          className="topic-add"
+          title={t('topics.addIn', { channel: c.name ?? '' })}
+          aria-label={t('topics.addIn', { channel: c.name ?? '' })}
+          aria-haspopup={canOpen && canOpenGroup ? 'menu' : 'dialog'}
+          aria-expanded={canOpen && canOpenGroup ? addMenu !== null : undefined}
+          onPointerDown={(e) => addMenu && e.stopPropagation()}
+          onClick={openAdd}
+        >
+          <PlusIcon width={15} height={15} />
+        </button>
+      )}
       {menu && (
         <ConvoMenu x={menu.x} y={menu.y} alignRight={menu.fromMore} label={t('chat.menuLabel')} items={items()} onClose={closeMenu} />
+      )}
+      {addMenu && (
+        <ConvoMenu
+          x={addMenu.x}
+          y={addMenu.y}
+          alignRight
+          label={t('topics.addIn', { channel: c.name ?? '' })}
+          items={items().filter((x) => x.key === 'new-topic' || x.key === 'new-workgroup')}
+          onClose={(restoreFocus) => {
+            setAddMenu(null)
+            if (restoreFocus) add.current?.focus()
+          }}
+        />
       )}
       {topics.length > 0 && !collapsed && (
         <TopicBranch channel={c} topics={topics} />
