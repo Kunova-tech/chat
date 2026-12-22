@@ -413,10 +413,11 @@ class DriveService implements DriveLookup {
             throw new UncheckedIOException(e);
         }
         try {
-            // 文件存好了再拿锁：传得慢的不挡着别人
+            // 文件存好了再拿锁：传得慢的不挡着别人。存下来以后才知道准确大小，再看一次空间
+            claimRoom(owner, stored.size());
             drive.lockSpace(owner.id());
-            // 存下来以后才知道准确大小，再看一次空间
-            checkRoom(owner, stored.size());
+            // 传的时候文件夹可能被移到更深的地方了
+            checkDepth(parentId, folders.size());
             var parent = parentId;
             for (var segment : folders) {
                 parent = ensureFolder(owner, parent, segment, userId);
@@ -428,6 +429,7 @@ class DriveService implements DriveLookup {
             if (row.video()) {
                 plays.queue(VideoPlays.Kind.DRIVE, row.id());
             }
+            file.recorded();
             notices.added(row, userId);
             log.info("drive.uploaded id={} size={}", row.id(), row.size());
             return view(row, 0, List.of());
@@ -447,6 +449,7 @@ class DriveService implements DriveLookup {
         try {
             var key = attachments.copyFile(source.objectKey(), created);
             var thumbKey = source.thumbKey() == null ? null : attachments.copyFile(source.thumbKey(), created);
+            claimRoom(owner, source.size());
             drive.lockSpace(owner.id());
             var row = ItemRow.created(UUID.randomUUID(), owner.ownerId(), parentId, false,
                 uniqueName(owner.id(), parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
@@ -526,6 +529,7 @@ class DriveService implements DriveLookup {
         if (drive.nameTaken(row.space(), parentId, row.name(), row.id())) {
             throw nameTaken();
         }
+        checkDepth(parentId, drive.height(itemId));
         drive.move(itemId, parentId, row.name(), userId);
         return view(drive.find(itemId).orElseThrow(), 0, List.of());
     }
@@ -549,11 +553,11 @@ class DriveService implements DriveLookup {
         drive.lockSpace(row.space());
         // 等锁的时候可能已经恢复了、彻底删掉了：重新看一次
         row = trashedRow(itemId, userId);
-        // 原来的文件夹不在了（或者也在回收站里）就放回这个空间的最上层
+        // 原来的文件夹不在了（或者也在回收站里、移到太深的地方了）就放回这个空间的最上层
         UUID parent = row.parentId();
         if (parent != null) {
             var access = drive.access(parent, userId).orElse(null);
-            if (access == null || access.hidden()) {
+            if (access == null || access.hidden() || tooDeep(parent, drive.height(itemId))) {
                 parent = null;
             }
         }
@@ -995,6 +999,13 @@ class DriveService implements DriveLookup {
         return Space.of(row);
     }
 
+    /** 入库前最后算一次空间，并且占住：到事务结束前，同一个人（团队）的别的文件要等着，不会一起挤过上限 */
+    void claimRoom(Space space, long bytes) {
+        drive.lockQuota(space.channelId() == null ? space.ownerId()
+            : conversations.teamOf(space.channelId()).orElse(space.channelId()));
+        checkRoom(space, bytes);
+    }
+
     void checkRoom(Space space, long bytes) {
         if (space.channelId() != null) {
             var team = conversations.teamOf(space.channelId()).orElse(null);
@@ -1009,9 +1020,13 @@ class DriveService implements DriveLookup {
         }
     }
 
+    /** 放进 parentId 以后会不会超过 20 层；more 是要放进去的有几层文件夹 */
+    private boolean tooDeep(UUID parentId, int more) {
+        return (parentId == null ? 0 : drive.path(parentId).size()) + more > MAX_DEPTH;
+    }
+
     private void checkDepth(UUID parentId, int more) {
-        int depth = parentId == null ? 0 : drive.path(parentId).size();
-        if (depth + more > MAX_DEPTH) {
+        if (tooDeep(parentId, more)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "drive_too_deep", "Folders can be nested at most 20 deep");
         }
     }

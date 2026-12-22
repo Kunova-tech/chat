@@ -23,7 +23,7 @@ import java.util.UUID;
 /**
  * 分享进来的东西先放在这里，等网页的 /share 页来取。
  * 文件先复制到 App 自己的缓存目录（分享方给的读权限跟着 Activity，不一定撑到网页来读），网页再一块一块读（一次读完几十 MB 会撑爆 WebView）。
- * 下一次分享进来时清掉上一次的缓存。
+ * 下一次分享进来时清掉放了一天以上的缓存（{@link SharedFolder}）：近的可能还在传。
  */
 public final class ShareInbox {
 
@@ -123,7 +123,7 @@ public final class ShareInbox {
             pending = false;
         }
         File dir = folder(context);
-        clear(dir);
+        SharedFolder.clearOld(dir, System.currentTimeMillis());
         SharedItems.Plan plan = SharedItems.plan(text, candidates, given);
         JSArray items = new JSArray();
         if (plan.text != null) {
@@ -169,7 +169,7 @@ public final class ShareInbox {
 
     /**
      * 网页把分享的东西放进输入框了：以后再取是空的。缓存里的文件先留着：大文件由外壳自己上传（{@link #open}），
-     * 这时可能还在传、传失败了还要重传；下一次分享进来时（take）再删
+     * 这时可能还在传、传失败了还要重传；放了一天以后，下一次分享进来时（take）再删
      */
     public static void finish(Context context) {
         synchronized (ShareInbox.class) {
@@ -254,14 +254,5 @@ public final class ShareInbox {
             dir.mkdirs();
         }
         return dir;
-    }
-
-    private static void clear(File dir) {
-        File[] old = dir.listFiles();
-        if (old != null) {
-            for (File f : old) {
-                f.delete();
-            }
-        }
     }
 }

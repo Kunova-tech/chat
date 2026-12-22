@@ -37,6 +37,16 @@ public interface FileStorage {
     }
 
     /**
+     * 把本机上一个已经写好的文件放一份到 key 下，返回字节数；source 留着，由调用方在入库成功以后删（入库失败还能再来一次）。
+     * 超过 maxBytes 时抛出 {@link FileTooLargeException}。默认是复制，存在本机硬盘的实现不占两份空间
+     */
+    default long storeKeeping(String key, Path source, long maxBytes) throws IOException {
+        try (InputStream in = Files.newInputStream(source)) {
+            return store(key, in, maxBytes);
+        }
+    }
+
+    /**
      * key 在本机硬盘上的位置（给 ffmpeg 读视频截封面用，它要能来回跳着读）；存在别处（对象存储）的实现返回 null，
      * 这时就不做视频封面
      */

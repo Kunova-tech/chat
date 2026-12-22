@@ -179,7 +179,8 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [c.id, loaded, entry?.hasOlder])
+    // firstSeq：把看得到的都删掉以后顶上一直在屏幕里，要重新看一次才会接着翻
+  }, [c.id, loaded, entry?.hasOlder, firstSeq])
 
   // 列表自己变矮、变高（手机弹出、收起键盘，输入框打字长高了）：按下边对齐，紧挨输入框的那几条消息留在原处。
   // 不管的话 scrollTop 不变、下面被截掉，一点输入框眼前就换成上面的旧消息，看起来像整页跳到了上面

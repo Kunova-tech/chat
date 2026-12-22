@@ -39,6 +39,14 @@ describe('会话列表的预览', () => {
     expect(withChangedMessage(c, message({ seq: 7, deletedAt: 'x' })).lastMessage?.kind).toBe('deleted')
   })
 
+  it('时间跟着预览一起换：晚到的旧消息不把时间拨回去', () => {
+    const c = {
+      lastMessage: { seq: 12, senderId: 'u2', kind: 'text', text: '新的' }, lastMessageAt: '2026-12-09T12:00:00Z',
+    } as Conversation
+    expect(withNewMessage(c, message({ seq: 11, createdAt: '2026-12-09T11:00:00Z' })).lastMessageAt).toBe('2026-12-09T12:00:00Z')
+    expect(withNewMessage(c, message({ seq: 13, createdAt: '2026-12-09T13:00:00Z' })).lastMessageAt).toBe('2026-12-09T13:00:00Z')
+  })
+
   it('私聊有新消息：拖过的「最近」位置清掉，跳到最上面；频道的位置不动', () => {
     const chat = { teamId: null, recentPosition: 3, lastMessage: null } as Conversation
     expect(withNewMessage(chat, message()).recentPosition).toBeNull()

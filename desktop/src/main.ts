@@ -66,7 +66,7 @@ import {
   unreadLabel,
 } from './links'
 import { isNoticeKey, NoticeBook } from './notices'
-import { savePathFor } from './downloads'
+import { PendingPaths, savePathFor } from './downloads'
 import { CHROMIUM_SWITCHES, newPids, parseUnthrottled } from './power'
 import { isNewerVersion, macDownloadUrl, macManifestUrl, parseMacManifest, type MacRelease } from './macUpdate'
 
@@ -293,7 +293,7 @@ function lockDownPermissions() {
  * 任务栏按钮上显示进度，存好了发一条通知，点了在文件夹里选中它。不是自己网页发起的下载照 Electron 默认的问存哪
  */
 function saveDownloadsDirectly() {
-  const pending = new Set<string>()
+  const pending = new PendingPaths()
   session.defaultSession.on('will-download', (_event, item, contents) => {
     if (!isFromApp(contents.getURL())) return
     const target = savePathFor(app.getPath('downloads'), item.getFilename(), (p) => pending.has(p) || fs.existsSync(p))

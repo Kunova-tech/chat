@@ -24,13 +24,13 @@ export function previewOf(message: Message): LastMessage {
 }
 
 /**
- * 新消息到了：比现在的预览新才换（推送可能乱序）。
+ * 新消息到了：比现在的预览新才换（推送、发送的回答可能晚到），预览和时间一起换，不然会话会按旧时间排到下面去。
  * 私聊和小群顺便清掉拖出来的「最近」位置，手动排过也跳到最上面（和服务器一样，频道不动）
  */
 export function withNewMessage(c: Conversation, message: Message): Conversation {
   if (c.lastMessage && c.lastMessage.seq > message.seq) return c
   const jump = c.teamId === null && c.recentPosition != null
-  return { ...c, lastMessage: previewOf(message), ...(jump ? { recentPosition: null } : {}) }
+  return { ...c, lastMessage: previewOf(message), lastMessageAt: message.createdAt, ...(jump ? { recentPosition: null } : {}) }
 }
 
 /** 消息改了（编辑、撤回、表情）：正好是预览的那条才跟着变 */

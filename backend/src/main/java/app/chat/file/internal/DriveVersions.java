@@ -126,8 +126,10 @@ class DriveVersions {
             throw new UncheckedIOException(e);
         }
         try {
-            service.checkRoom(space, stored.size());
-            return replace(itemId, userId, stored, clean, null);
+            service.claimRoom(space, stored.size());
+            var view = replace(itemId, userId, stored, clean, null);
+            file.recorded();
+            return view;
         } catch (RuntimeException e) {
             attachments.deleteQuietly(stored.key(), stored.thumbKey());
             throw e;
@@ -148,6 +150,7 @@ class DriveVersions {
             var thumb = version.thumbKey() == null ? null : attachments.copyFile(version.thumbKey(), created);
             var content = new AttachmentService.Stored(key, thumb, row.name(), version.mimeType(), version.size(),
                 version.width(), version.height(), null, null, null);
+            service.claimRoom(Space.of(row), version.size());
             return replace(itemId, userId, content, null, version.number());
         } catch (IOException e) {
             created.forEach(k -> attachments.deleteQuietly(k, null));

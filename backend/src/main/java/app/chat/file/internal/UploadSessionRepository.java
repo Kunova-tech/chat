@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 分片上传的记录（表 upload_sessions，V54） */
 @Repository
@@ -25,7 +26,7 @@ class UploadSessionRepository {
         this.jdbc = jdbc;
     }
 
-    void insert(UUID id, UUID userId, String fileName, long size) {
+    private void insert(UUID id, UUID userId, String fileName, long size) {
         jdbc.sql("INSERT INTO upload_sessions (id, user_id, file_name, size) VALUES (:id, :user, :name, :size)")
             .param("id", id).param("user", userId).param("name", fileName).param("size", size)
             .update();
@@ -39,8 +40,20 @@ class UploadSessionRepository {
             .optional();
     }
 
+    /** 这个人没传完的不到 max 个才记下，返回记下了没有。同一个人的一个一个来：同时开始几个也不会超过 */
+    @Transactional
+    boolean insertWithin(int max, UUID id, UUID userId, String fileName, long size) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+            .param("key", "upload_sessions:" + userId).query((rs, n) -> 1).list();
+        if (countOpen(userId) >= max) {
+            return false;
+        }
+        insert(id, userId, fileName, size);
+        return true;
+    }
+
     /** 这个人还有几个没传完的 */
-    int countOpen(UUID userId) {
+    private int countOpen(UUID userId) {
         return jdbc.sql("SELECT count(*) FROM upload_sessions WHERE user_id = :user")
             .param("user", userId).query(Integer.class).single();
     }
@@ -54,8 +67,9 @@ class UploadSessionRepository {
             .update() == 1;
     }
 
-    void delete(UUID id) {
-        jdbc.sql("DELETE FROM upload_sessions WHERE id = :id").param("id", id).update();
+    /** 删掉记录；已经没有了返回 false */
+    boolean delete(UUID id) {
+        return jdbc.sql("DELETE FROM upload_sessions WHERE id = :id").param("id", id).update() == 1;
     }
 
     /** 删掉 cutoff 以后就没动过的，返回它们的 id（好删硬盘上的内容） */

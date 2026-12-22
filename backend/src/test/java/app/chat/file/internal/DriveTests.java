@@ -158,6 +158,63 @@ class DriveTests extends IntegrationTest {
         assertThat(open(me, null).path("items")).hasSize(15);
     }
 
+    /** 剩 10 个字节，同时传两个 8 字节的：只能进一个 */
+    @Test
+    void twoFilesUploadedTogetherCannotBothTakeTheLastRoom() throws Exception {
+        var admin = companyAdmin();
+        for (int i = 0; i < 10; i++) {
+            var me = employee("Drive Room " + i);
+            admin.put("/api/admin/drive-quotas/" + idOf(me), Map.of("bytes", 10));
+            assertThat(together(
+                () -> me.upload("/api/drive/files", "a.txt", "text/plain", new byte[8]).status(),
+                () -> me.upload("/api/drive/files", "b.txt", "text/plain", new byte[8]).status()))
+                .containsExactlyInAnyOrder(201, 409);
+        }
+    }
+
+    /** 新版本也占空间：两个文件同时传新版本，只剩一个的地方时只能成一个 */
+    @Test
+    void twoNewVersionsTogetherCannotBothTakeTheLastRoom() throws Exception {
+        var admin = companyAdmin();
+        for (int i = 0; i < 10; i++) {
+            var me = employee("Version Room " + i);
+            var a = upload(me, null, null, "a.txt", 1);
+            var b = upload(me, null, null, "b.txt", 1);
+            admin.put("/api/admin/drive-quotas/" + idOf(me), Map.of("bytes", 12));
+            assertThat(together(
+                () -> me.upload("/api/drive/items/" + a + "/versions", "a.txt", "text/plain", new byte[8]).status(),
+                () -> me.upload("/api/drive/items/" + b + "/versions", "b.txt", "text/plain", new byte[8]).status()))
+                .containsExactlyInAnyOrder(201, 409);
+        }
+    }
+
+    /** 建、移动、恢复都不能超过 20 层；恢复时原来的地方太深了就放最上层 */
+    @Test
+    void movingAndRestoringKeepWithinTwentyLevels() {
+        var me = employee("Drive Deep");
+        var chain = new ArrayList<String>();
+        for (int i = 1; i <= 20; i++) {
+            chain.add(folder(me, chain.isEmpty() ? null : chain.getLast(), "L" + i));
+        }
+        var single = folder(me, null, "Single");
+        var tooDeep = me.put("/api/drive/items/" + single + "/parent", Map.of("parentId", chain.get(19)));
+        assertThat(tooDeep.status()).isEqualTo(400);
+        assertThat(tooDeep.code()).isEqualTo("drive_too_deep");
+        assertThat(me.put("/api/drive/items/" + single + "/parent", Map.of("parentId", chain.get(18))).status()).isEqualTo(200);
+        // 整棵一起算：里面还有一层的，放进第 19 层就是 21 层
+        var outer = folder(me, null, "Outer");
+        var inner = folder(me, outer, "Inner");
+        assertThat(me.put("/api/drive/items/" + outer + "/parent", Map.of("parentId", chain.get(18))).status()).isEqualTo(400);
+        // 文件不算一层
+        var file = upload(me, null, null, "note.txt", 3);
+        assertThat(me.put("/api/drive/items/" + file + "/parent", Map.of("parentId", chain.get(19))).status()).isEqualTo(200);
+
+        assertThat(me.delete("/api/drive/items/" + inner).status()).isEqualTo(204);
+        assertThat(me.put("/api/drive/items/" + outer + "/parent", Map.of("parentId", chain.get(18))).status()).isEqualTo(200);
+        assertThat(me.post("/api/drive/trash/" + inner + "/restore", Map.of()).status()).isEqualTo(200);
+        assertThat(names(open(me, null))).contains("Inner");
+    }
+
     @Test
     void sharingWithPeopleDepartmentsAndTeams() {
         var owner = employee("Owner");

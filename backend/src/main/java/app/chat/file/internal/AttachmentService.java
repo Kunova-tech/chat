@@ -26,8 +26,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -65,10 +67,12 @@ class AttachmentService implements MessageAttachments {
     private final VideoPlays plays;
     private final ImageViews views;
     private final VideoEdits edits;
+    private final TransactionTemplate tx;
 
     AttachmentService(AttachmentRepository attachments, FileStorage storage, ConversationAccess access,
                       RateLimiter limiter, VideoPosters posters, VideoPlays plays, VideoEdits edits,
-                      ImageViews views) {
+                      ImageViews views, PlatformTransactionManager transactions) {
+        this.tx = new TransactionTemplate(transactions);
         this.views = views;
         this.edits = edits;
         this.attachments = attachments;
@@ -149,8 +153,12 @@ class AttachmentService implements MessageAttachments {
             var row = new AttachmentRow(UUID.randomUUID(), teamId, conversationId, null, userId, stored.key(),
                 stored.thumbKey(), stored.name(), stored.mimeType(), stored.size(), stored.width(), stored.height(),
                 stored.durationMs(), stored.waveform(), videoMs, round, Instant.now());
-            attachments.insert(row);
-            queueVersion(row);
+            // 一起成或一起不成：没记成的话，分片传上来的内容还留着，能再来一次
+            tx.executeWithoutResult(status -> {
+                attachments.insert(row);
+                queueVersion(row);
+                file.recorded();
+            });
             log.info("attachment.uploaded id={} size={} image={} thumbnail={} voice={}", row.id(), stored.size(),
                 row.image(), stored.thumbKey() != null, row.voice());
             return new Upload(row.id(), stored.name(), stored.mimeType(), stored.size(), stored.width(),

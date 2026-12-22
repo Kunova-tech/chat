@@ -61,6 +61,11 @@ const teams: TeamLibrary[] = [
 ]
 const located = (i: DriveItem): LocatedItem => ({ item: i, place: { kind: 'channel', path: [], channel }, openedAt: now })
 
+const hit = {
+  messageId: 'm1', conversationId: 'c1', teamId: 't1',
+  seq: 3, body: '排期定在下周', senderId: 'u2', fileName: null, createdAt: now,
+}
+
 function backend() {
   const state = { calls: [] as string[] }
   const handler = (url: string, init?: RequestInit) => {
@@ -85,7 +90,7 @@ function backend() {
     if (/^\/api\/drive\/items\/[^/]+$/.test(u.pathname) && method === 'DELETE') return { status: 204 }
     if (/^\/api\/drive\/items\/[^/]+\/opened$/.test(u.pathname)) return { status: 204 }
     if (u.pathname === '/api/drive/shared') return { status: 200, body: [] }
-    if (u.pathname === '/api/search') return { status: 200, body: { hits: [], nextCursor: null } }
+    if (u.pathname === '/api/search') return { status: 200, body: { results: [hit], hasMore: false } }
     if (u.pathname.startsWith('/api/users')) return { status: 200, body: [] }
     return { status: 404, body: { code: 'unknown' } }
   }
@@ -216,5 +221,8 @@ describe('preview, recent and search', () => {
     renderAt('/search?q=排期', handler)
     const group = await screen.findByRole('region', { name: '文件' })
     expect(within(group).getByRole('button', { name: /排期\.xlsx/ })).toHaveTextContent('官网改版 › #设计')
+    // 消息那边也要正常显示，不能出错
+    expect(await screen.findByText(/定在下周/)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeInTheDocument()
   })
 })

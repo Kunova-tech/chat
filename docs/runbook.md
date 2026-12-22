@@ -400,21 +400,24 @@ V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复
 
 ## 恢复备份
 
-`sudo deploy/backup/restore.sh [快照]`（要用 root，原因见「第一次搭服务器」的备份那步）。每月在 staging 演练一次并记录用时。
+`sudo deploy/backup/restore.sh [批次]`（要用 root，原因见「第一次搭服务器」的备份那步）。每月在 staging 演练一次并记录用时。
+不写批次就恢复最近一批完整的：`backup.sh` 给同一次备份的数据库和文件打同一个 `batch-<时间>` 标签，两份都传好了才标 `complete`。
+
+两个恢复脚本（restic 的 `restore.sh`、方案 A 的 `local-restore.sh`）做法一样：先把数据库恢复到旁边的 `<库名>_restoring`，
+再补回文件，都成功了才停一下后端、两个库换名字、启动后端。前面哪一步失败，网站都没停、还在用原来的数据库。
+原来的库留着，叫 `<库名>_before_<时间>`，确认没问题再按脚本最后打印的命令删掉（占一份数据库的空间）。
+想退回去：停后端，把现在的库改个名字，再把 `_before_` 那个改回原来的名字，启动后端。
 
 ### 从本机备份恢复（方案 A）
 
-在 `/opt/chat/deploy` 里，`D=/opt/chat/data/backups`、`DAY=<要回到的那天>`。会覆盖现在的数据，先确认日期，并先手动跑一次
-`backup/local-backup.sh` 把现在的状态也留一份。
+在 `/opt/chat/deploy` 里用部署用户跑，写要回到的那天（不写就是最近一天）：
 
 ```bash
-docker compose stop app
-# 数据库
-docker compose exec -T postgres pg_restore -U chat -d chat --clean --if-exists --no-owner < $D/chat-$DAY.dump
-# 上传的文件：在后端镜像里（10001 用户）解开，属主和权限不变。只会补回和覆盖，备份之后新传的文件还在
-docker compose run --rm --no-deps -T --entrypoint tar app -C /var/lib/chat/files -xzf - < $D/files-$DAY.tar.gz
-docker compose start app
+backup/local-restore.sh 2026-12-21
 ```
+
+备份那天以后的消息会不见（原来的库还留着，能查），文件只补回和覆盖，备份之后新传的还在。
+只有 `chat-<日期>.db-only.dump` 的那天是文件没打包成（看 `local-backup.log`），脚本不会用它；真要用只能自己手动恢复数据库。
 
 只想看看备份里有什么、不动正在用的库：起一个临时的 `postgres:18-alpine` 容器（`--network none`），把 dump 用 `pg_restore` 恢复进去查，
 用完 `docker rm -f`。2026-12-05 这样演练过，用户、公司和 Flyway 版本都对得上。

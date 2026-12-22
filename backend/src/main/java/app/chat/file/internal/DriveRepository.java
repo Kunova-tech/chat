@@ -109,6 +109,29 @@ class DriveRepository {
             .param("key", "drive_space:" + space).query((rs, n) -> 1).list();
     }
 
+    /**
+     * 算空间够不够、再记进去，一个一个来（key 是个人网盘的主人，或者频道所属的团队），事务结束自动放开。
+     * 和 {@link #lockSpace}、锁文件一起用时要先拿这个，不然会互相等
+     */
+    void lockQuota(UUID key) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+            .param("key", "drive_quota:" + key).query((rs, n) -> 1).list();
+    }
+
+    /** 这个文件夹连同里面一共套了几层文件夹（自己算一层，回收站里的不算）；文件是 0 */
+    int height(UUID itemId) {
+        return jdbc.sql("""
+                WITH RECURSIVE sub AS (
+                    SELECT id, 1 AS depth FROM drive_items WHERE id = :item AND folder
+                    UNION ALL
+                    SELECT c.id, s.depth + 1 FROM drive_items c JOIN sub s ON c.parent_id = s.id
+                    WHERE c.folder AND c.deleted_at IS NULL AND s.depth < 100
+                )
+                SELECT coalesce(max(depth), 0) FROM sub
+                """)
+            .param("item", itemId).query(Integer.class).single();
+    }
+
     /** 这个人对这一项的权限（沿着上面的文件夹一直找分享）；没有这一项是 empty */
     Optional<Access> access(UUID itemId, UUID userId) {
         return jdbc.sql("""

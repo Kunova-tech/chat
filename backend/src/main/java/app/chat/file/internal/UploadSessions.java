@@ -21,11 +21,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 分片上传：大文件切成一块一块传，每块一个请求。正式环境前面的 Traefik 要求 60 秒内收完一个请求，
@@ -33,7 +36,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>流程：开始（说文件名和大小）→ 按顺序一块一块 PUT（带 offset，必须等于已经收到的字节数）→
  * 传完后把 id 交给「发到会话」或「传到网盘」的接口，由它们查权限、认类型、存起来（{@link #completed}）。
- * 传到一半的内容在文件目录的 .uploads/&lt;id&gt; 里，和正式文件在同一块盘上，传完直接改名。
+ * 传到一半的内容在文件目录的 .uploads/&lt;id&gt; 里，和正式文件在同一块盘上，入库时直接多起一个名字，不用再复制一遍。
  * 只有开始的人能继续传、查进度、拿走；别人一律 404。日志不记文件名（ADR-0011）。
  */
 @Service
@@ -58,8 +61,24 @@ class UploadSessions {
     private final UploadSessionRepository sessions;
     private final RateLimiter limiter;
     private final Path dir;
-    /** 同一个上传的几个请求一个一个来（同一时间只有一个在写） */
-    private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
+    /** 同一个上传的几个请求一个一个来（同一时间只有一个在写）。没人用了就拿掉，不会越积越多 */
+    private final Map<UUID, Held> locks = new ConcurrentHashMap<>();
+
+    /** 一个上传的锁：users 是拿着和在等的一共几个（只在 locks.compute 里改） */
+    private final class Held extends ReentrantLock implements AutoCloseable {
+        private final transient UUID id;
+        private int users;
+
+        private Held(UUID id) {
+            this.id = id;
+        }
+
+        @Override
+        public void close() {
+            unlock();
+            locks.compute(id, (k, held) -> --users == 0 ? null : held);
+        }
+    }
 
     UploadSessions(UploadSessionRepository sessions, RateLimiter limiter,
                    @Value("${chat.files.root}") Path root) throws IOException {
@@ -81,12 +100,11 @@ class UploadSessions {
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
         }
-        if (sessions.countOpen(userId) >= OPEN_PER_USER) {
+        var id = UUID.randomUUID();
+        if (!sessions.insertWithin(OPEN_PER_USER, id, userId, AttachmentService.cleanName(fileName), size)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_uploads",
                 "Too many unfinished uploads, finish or cancel some first");
         }
-        var id = UUID.randomUUID();
-        sessions.insert(id, userId, AttachmentService.cleanName(fileName), size);
         log.info("upload.started id={} size={}", id, size);
         return new Status(id, size, 0);
     }
@@ -102,7 +120,7 @@ class UploadSessions {
      * 这一块没收完（网断了）就当没收到，下次从原来的地方再传
      */
     Status write(UUID id, UUID userId, long offset, long declaredLength, InputStream body) {
-        synchronized (lock(id)) {
+        try (var held = lock(id)) {
             var row = own(id, userId);
             if (offset != row.received()) {
                 // 读完再回 409：不读完 Tomcat 会直接断开连接，网页只看到「网络错误」而不是 409
@@ -150,16 +168,16 @@ class UploadSessions {
 
     /** 不传了：删掉记录和收到的内容 */
     void cancel(UUID id, UUID userId) {
-        synchronized (lock(id)) {
+        try (var held = lock(id)) {
             own(id, userId);
             sessions.delete(id);
             deleteQuietly(partOf(id));
         }
-        locks.remove(id);
     }
 
     /**
-     * 传完的上传，交给附件或网盘去存：存好以后（{@link Incoming#storeInto}）这个上传就没了。
+     * 传完的上传，交给附件或网盘去存：入库以后（{@link Incoming#recorded}）这个上传就没了；
+     * 中途失败的话记录和内容都还在，可以再来一次。
      * 还没传完 409 upload_incomplete；不是自己的或者不存在 404 upload_not_found
      */
     Incoming completed(UUID id, UUID userId) {
@@ -181,17 +199,25 @@ class UploadSessions {
 
             @Override
             public long storeInto(FileStorage storage, String key, long maxBytes) throws IOException {
-                synchronized (lock(id)) {
+                try (var held = lock(id)) {
                     if (!Files.exists(part) || Files.size(part) != row.size()) {
-                        // 同时拿了两次，或者内容丢了
+                        // 已经拿走了，或者内容丢了
                         throw incomplete();
                     }
-                    long size = storage.storeFile(key, part, maxBytes);
-                    sessions.delete(id);
-                    locks.remove(id);
-                    log.info("upload.completed id={} size={}", id, size);
-                    return size;
+                    return storage.storeKeeping(key, part, maxBytes);
                 }
+            }
+
+            @Override
+            public void recorded() {
+                if (!sessions.delete(id)) {
+                    // 同时拿了两次，或者刚取消：只算先到的那次
+                    throw incomplete();
+                }
+                afterCommit(() -> {
+                    deleteQuietly(part);
+                    log.info("upload.completed id={} size={}", id, row.size());
+                });
             }
         };
     }
@@ -199,10 +225,7 @@ class UploadSessions {
     /** 删掉 24 小时没动静的上传；再删掉 .uploads 里没有记录的旧内容（账号删了、记录跟着没了的） */
     int cleanup() {
         var idle = sessions.deleteIdleBefore(Instant.now().minus(IDLE_FOR));
-        idle.forEach(id -> {
-            deleteQuietly(partOf(id));
-            locks.remove(id);
-        });
+        idle.forEach(id -> deleteQuietly(partOf(id)));
         var orphans = new HashMap<UUID, Path>();
         var cutoff = Instant.now().minus(IDLE_FOR.multipliedBy(2));
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
@@ -232,8 +255,34 @@ class UploadSessions {
             new ApiException(HttpStatus.NOT_FOUND, "upload_not_found", "Upload not found"));
     }
 
-    private Object lock(UUID id) {
-        return locks.computeIfAbsent(id, k -> new Object());
+    /** 等到轮到自己；用 try 拿，出来就放开 */
+    private Held lock(UUID id) {
+        var held = locks.compute(id, (k, current) -> {
+            var h = current == null ? new Held(k) : current;
+            h.users++;
+            return h;
+        });
+        held.lock();
+        return held;
+    }
+
+    /** 现在有几个上传的锁还记着（测试用） */
+    int locksHeld() {
+        return locks.size();
+    }
+
+    /** 事务提交以后再做；没有事务就马上做 */
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private Path partOf(UUID id) {

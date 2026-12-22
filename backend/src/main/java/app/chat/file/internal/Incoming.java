@@ -20,6 +20,10 @@ interface Incoming {
     /** 把内容写到 key 下，返回字节数；超过 maxBytes 抛 FileTooLargeException */
     long storeInto(FileStorage storage, String key, long maxBytes) throws IOException;
 
+    /** 文件的记录写进数据库以后叫一次（在同一个事务里）：来源可以收掉了。事务没成的话来源要还在，能再来一次 */
+    default void recorded() {
+    }
+
     static Incoming of(MultipartFile file) {
         return new Incoming() {
             @Override

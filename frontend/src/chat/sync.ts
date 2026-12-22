@@ -160,14 +160,23 @@ export function warmConversation(conversationId: string) {
   loadFirstPage(conversationId).catch(() => undefined)
 }
 
-/** 往上翻历史 */
+/**
+ * 往上翻历史。拉下来的都被自己删掉了（一条也不剩）就从最新的拉起：服务器不给自己删掉的，拿到的就是接下来该看到的。
+ * 拉来的一页里没有能看的（刚删、服务器还没记好）接着往前拉，不然列表空着就再也翻不动了
+ */
 export async function loadOlder(conversationId: string) {
-  const oldest = store().byConversation[conversationId]?.messages[0]?.seq
-  if (oldest === undefined) return
   const outdated = sinceReset()
-  const page = await fetchMessages(conversationId, { before: oldest, limit: PAGE })
-  if (outdated()) return
-  store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
+  const entry = () => store().byConversation[conversationId]
+  if (!entry()?.loaded) return
+  let before = entry()?.messages[0]?.seq
+  for (;;) {
+    const page = await fetchMessages(conversationId, { before, limit: PAGE })
+    if (outdated() || !entry()?.loaded) return
+    const had = entry()?.messages[0]?.seq
+    store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
+    if (!page.hasMore || page.messages.length === 0 || entry()?.messages[0]?.seq !== had) return
+    before = Math.min(...page.messages.map((m) => m.seq))
+  }
 }
 
 const running = new Map<string, Promise<void>>()
@@ -445,7 +454,6 @@ async function attempt(p: PendingMessage): Promise<{ status: number; code: strin
         ...withNewMessage(c, message),
         lastSeq: Math.max(c.lastSeq, message.seq),
         lastReadSeq: Math.max(c.lastReadSeq, message.seq),
-        lastMessageAt: message.createdAt,
       }))
     }
     return null

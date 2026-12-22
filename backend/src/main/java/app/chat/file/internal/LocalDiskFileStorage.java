@@ -71,6 +71,24 @@ class LocalDiskFileStorage implements FileStorage {
         return size;
     }
 
+    /** 同一块硬盘上给文件多起一个名字（硬链接）：马上好、不多占空间，删掉其中一个名字另一个还在 */
+    @Override
+    public long storeKeeping(String key, Path source, long maxBytes) throws IOException {
+        long size = Files.size(source);
+        if (size > maxBytes) {
+            throw new FileTooLargeException(maxBytes);
+        }
+        Path target = resolve(key);
+        Files.createDirectories(target.getParent());
+        try {
+            Files.createLink(target, source);
+        } catch (UnsupportedOperationException | java.nio.file.FileSystemException e) {
+            // 不在同一块盘上，或者这种硬盘格式不支持：退回复制
+            return FileStorage.super.storeKeeping(key, source, maxBytes);
+        }
+        return size;
+    }
+
     @Override
     public InputStream open(String key) throws IOException {
         return Files.newInputStream(resolve(key));

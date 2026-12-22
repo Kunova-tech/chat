@@ -379,7 +379,6 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         return {
           ...withNewMessage(c, message),
           lastSeq: Math.max(c.lastSeq, event.seq),
-          lastMessageAt: message.createdAt,
           // 自己发的普通消息算已读；系统消息和通话记录服务器不推进已读，这里也不推进
           lastReadSeq: mine && !message.systemEvent && !message.call ? Math.max(c.lastReadSeq, message.seq) : c.lastReadSeq,
           unreadCount: counts ? c.unreadCount + 1 : c.unreadCount,

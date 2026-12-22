@@ -36,6 +36,23 @@ class LocalDiskFileStorageTests {
     }
 
     @Test
+    void storeKeepingLeavesTheSourceAndEitherCanBeDeleted() throws IOException {
+        var storage = new LocalDiskFileStorage(root);
+        var source = Files.writeString(root.resolve("part"), "hello");
+        String key = storage.newKey();
+
+        assertThat(storage.storeKeeping(key, source, 100)).isEqualTo(5);
+        assertThat(source).exists();
+        Files.delete(source);
+        try (InputStream in = storage.open(key)) {
+            assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("hello");
+        }
+        var large = Files.writeString(root.resolve("large"), "too large");
+        assertThatThrownBy(() -> storage.storeKeeping(storage.newKey(), large, 3)).isInstanceOf(FileTooLargeException.class);
+        assertThat(large).exists();
+    }
+
+    @Test
     void rejectsFilesOverTheLimitAndLeavesNothingBehind() throws IOException {
         var storage = new LocalDiskFileStorage(root);
         String key = storage.newKey();

@@ -9,12 +9,21 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 分片上传传到网盘、传成新版本；没传完放着不管的会被清理 */
 class UploadSessionTests extends IntegrationTest {
@@ -24,6 +33,12 @@ class UploadSessionTests extends IntegrationTest {
 
     @Autowired
     UploadSessions uploads;
+
+    @Autowired
+    DriveService drive;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @Value("${chat.files.root}")
     Path filesRoot;
@@ -50,6 +65,85 @@ class UploadSessionTests extends IntegrationTest {
             + sent(me, "报告.docx", "第二版，长一点".getBytes()) + "&note=v2", null);
         assertThat(version.status()).as(version.body()).isEqualTo(201);
         assertThat(version.json().path("size").asLong()).isEqualTo("第二版，长一点".getBytes().length);
+    }
+
+    private Path partOf(String id) {
+        return filesRoot.toAbsolutePath().normalize().resolve(".uploads").resolve(id);
+    }
+
+    /** 文件存好了、写数据库时出错：进度和内容都还在，再来一次就行 */
+    @Test
+    void aFailedSaveCanBeTriedAgain() {
+        var me = signedUp(uniqueEmail("retry-parts"), "Retry");
+        var userId = UUID.fromString(me.get("/api/me").json().path("id").asString());
+        var id = sent(me, "a.txt", "内容".getBytes());
+        // 事务里先存，最后故意回滚
+        var file = uploads.completed(UUID.fromString(id), userId);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            drive.upload(userId, null, null, null, file);
+            status.setRollbackOnly();
+        });
+        assertThat(partOf(id)).exists();
+        assertThat(me.get("/api/drive/items").json().path("items").size()).isZero();
+
+        var again = me.post("/api/drive/files?uploadId=" + id, null);
+        assertThat(again.status()).as(again.body()).isEqualTo(201);
+        assertThat(me.download("/api/drive/items/" + again.json().path("id").asString() + "/content").body())
+            .isEqualTo("内容".getBytes());
+        assertThat(partOf(id)).doesNotExist();
+        // 用过了就没了
+        assertThat(me.post("/api/drive/files?uploadId=" + id, null).status()).isEqualTo(404);
+    }
+
+    private static List<Integer> together(int count, Callable<Integer> each) throws Exception {
+        var start = new CyclicBarrier(count);
+        try (var pool = Executors.newFixedThreadPool(count)) {
+            var running = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < count; i++) {
+                running.add(pool.submit(() -> {
+                    start.await();
+                    return each.call();
+                }));
+            }
+            var result = new ArrayList<Integer>();
+            for (var r : running) {
+                result.add(r.get(20, TimeUnit.SECONDS));
+            }
+            return result;
+        }
+    }
+
+    @Test
+    void theSameUploadTakenTwiceTogetherIsSavedOnce() throws Exception {
+        var me = signedUp(uniqueEmail("twice-parts"), "Twice");
+        for (int i = 0; i < 10; i++) {
+            var id = sent(me, "f" + i + ".txt", new byte[5]);
+            assertThat(together(2, () -> me.post("/api/drive/files?uploadId=" + id, null).status()))
+                .containsOnlyOnce(201);
+        }
+        assertThat(me.get("/api/drive/items").json().path("items").size()).isEqualTo(10);
+    }
+
+    @Test
+    void startingSeveralTogetherStaysWithinTheLimit() throws Exception {
+        var me = signedUp(uniqueEmail("many-parts"), "Many");
+        var body = Map.of("fileName", "x.bin", "size", 10);
+        for (int i = 0; i < UploadSessions.OPEN_PER_USER - 1; i++) {
+            assertThat(me.post("/api/uploads", body).status()).isEqualTo(201);
+        }
+        assertThat(together(4, () -> me.post("/api/uploads", body).status()))
+            .containsExactlyInAnyOrder(201, 429, 429, 429);
+    }
+
+    /** 取消以后迟到的块、重复的取消：不留下锁 */
+    @Test
+    void lateRequestsLeaveNoLocksBehind() {
+        var me = signedUp(uniqueEmail("late-parts"), "Late");
+        var id = me.post("/api/uploads", Map.of("fileName", "x.bin", "size", 10)).json().path("id").asString();
+        assertThat(me.delete("/api/uploads/" + id).status()).isEqualTo(204);
+        assertThat(me.delete("/api/uploads/" + id).status()).isEqualTo(404);
+        assertThat(me.putBytes("/api/uploads/" + id + "?offset=0", new byte[4]).status()).isEqualTo(404);
+        assertThat(uploads.locksHeld()).isZero();
     }
 
     @Test
