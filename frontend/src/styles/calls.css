@@ -305,6 +305,11 @@
   object-fit: contain;
 }
 
+/* 第一帧还没到：露出头像，不是一块黑的 */
+.call-video.is-waiting {
+  opacity: 0;
+}
+
 /* 自己的摄像头照镜子一样左右翻转 */
 .call-video.is-mirrored {
   transform: scaleX(-1);

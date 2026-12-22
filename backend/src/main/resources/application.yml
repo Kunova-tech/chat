@@ -118,6 +118,8 @@ chat:
     vapid-public-key: ${VAPID_PUBLIC_KEY:}
     vapid-private-key: ${VAPID_PRIVATE_KEY:}
     key-file: ${VAPID_KEY_FILE:./data/vapid.properties}
+    # 因为「正看着这个会话」没发的通知，过多久没读就补发。要比 WebSocket 发现断线（约 30 秒）久
+    unseen-delay: 40s
     # 推送服务出问题时联系我们的地址（mailto: 或 https:），正式环境写真实的
     subject: ${PUSH_SUBJECT:mailto:admin@example.com}
     # 只往这些浏览器厂商的推送服务发（防止填内网地址，SSRF）

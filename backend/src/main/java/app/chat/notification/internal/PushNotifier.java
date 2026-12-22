@@ -6,11 +6,13 @@ import app.chat.conversation.UnreadTotals;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import app.chat.realtime.EventPusher;
+import app.chat.realtime.Presence;
 import app.chat.realtime.RealtimeEvent;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -34,7 +36,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>频道（话题也是频道）、私聊、小群都是每条都发；设成「只看 @我」（mentions）的只在 @我（频道里 @频道 也算）时发；</li>
  *   <li>正在免打扰时段的人不发；</li>
  *   <li>账号停用了（或公司停用了）的人不发；</li>
- *   <li>页面开着并且在看的时候由浏览器里的 service worker 决定不弹（服务器不知道用户在不在看）。</li>
+ *   <li>正在某一台设备上看着这个会话的人，哪台设备都不发（{@link Presence#viewingAmong}）；过一会儿还没读、也不在看了再补发
+ *       （{@link UnseenLater}）；</li>
+ *   <li>页面开着、在看别的会话时照发，由那台设备自己决定不弹（service worker、安卓外壳、桌面版网页）。</li>
  * </ul>
  * 同一批人还会经 WebSocket 收到一条 {@code notification} 事件，Windows 桌面版用它弹系统通知
  * （Electron 不支持浏览器推送）；安卓 App 收原生推送（FCM / 华为），规则只在这里写一次。
@@ -56,11 +60,16 @@ class PushNotifier {
     private final WebPushTargets webTargets;
     private final RecentNotices recent;
     private final UnreadTotals unread;
+    private final Presence presence;
+    private final UnseenLater unseen;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
-                 EventPusher pusher, QuietLookup quiet, RecentNotices recent, WebPushTargets webTargets, UnreadTotals unread) {
+                 EventPusher pusher, QuietLookup quiet, RecentNotices recent, WebPushTargets webTargets, UnreadTotals unread,
+                 Presence presence, UnseenLater unseen) {
+        this.presence = presence;
+        this.unseen = unseen;
         this.unread = unread;
         this.webTargets = webTargets;
         this.quiet = quiet;
@@ -75,9 +84,13 @@ class PushNotifier {
 
     @TransactionalEventListener(fallbackExecution = true)
     void on(MessagePosted event) {
+        deliverLater(event, event.recipients().keySet());
+    }
+
+    private void deliverLater(MessagePosted event, Collection<UUID> to) {
         executor.execute(() -> {
             try {
-                deliver(event);
+                deliver(event, to);
             } catch (RuntimeException e) {
                 log.error("Push delivery for message {} failed", event.messageId(), e);
             }
@@ -88,6 +101,7 @@ class PushNotifier {
     void on(ConversationRead event) {
         // 读过了：桌面版重新连上时不再补弹这个会话的通知
         recent.read(event.userId(), event.conversationId());
+        unseen.read(event.userId(), event.conversationId(), event.lastReadSeq());
         executor.execute(() -> {
             try {
                 var devices = repository.devices(List.of(event.userId()));
@@ -120,10 +134,10 @@ class PushNotifier {
         return "all".equals(level) || mentioned(event, userId);
     }
 
-    private void deliver(MessagePosted event) {
+    private void deliver(MessagePosted event, Collection<UUID> to) {
         var wanted = new HashSet<UUID>();
         event.recipients().forEach((userId, level) -> {
-            if (wants(event, userId, level)) {
+            if (to.contains(userId) && wants(event, userId, level)) {
                 wanted.add(userId);
             }
         });
@@ -135,6 +149,10 @@ class PushNotifier {
         var now = clock.instant();
         // 免打扰时间里的不推；正在专注时间里、选了「不推送通知」的人也不推（像谷歌日历专注时间的免打扰）
         wanted.removeAll(quiet.quietAt(wanted, now));
+        // 正在哪台设备上看着这个会话：消息已经在眼前了，别的设备也不用弹
+        var viewing = presence.viewingAmong(wanted, event.conversationId());
+        viewing.forEach(userId -> unseen.hold(userId, event, (id, held) -> deliverLater(held, List.of(id))));
+        wanted.removeAll(viewing);
         if (wanted.isEmpty()) {
             return;
         }

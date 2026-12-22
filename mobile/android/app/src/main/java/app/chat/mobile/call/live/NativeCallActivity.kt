@@ -370,9 +370,17 @@ class NativeCallActivity : ComponentActivity() {
         // 美颜：开着时亮；摄像头关着时点不了
         beautyControl.show(R.drawable.ic_call_beauty, R.string.ncall_beauty, ui.beautyOn, ready && ui.camOn)
         speakerControl.show(
-            if (ui.speakerOn) R.drawable.ic_call_speaker else R.drawable.ic_call_earpiece,
-            if (ui.speakerOn) R.string.ncall_speaker else R.string.ncall_earpiece,
-            ui.speakerOn, true,
+            when (ui.output) {
+                CallOutput.HEADSET -> R.drawable.ic_call_headset
+                CallOutput.SPEAKER -> R.drawable.ic_call_speaker
+                CallOutput.EARPIECE -> R.drawable.ic_call_earpiece
+            },
+            when (ui.output) {
+                CallOutput.HEADSET -> R.string.ncall_headset
+                CallOutput.SPEAKER -> R.string.ncall_speaker
+                CallOutput.EARPIECE -> R.string.ncall_earpiece
+            },
+            ui.output == CallOutput.SPEAKER, true,
         )
     }
 
@@ -629,7 +637,8 @@ class NativeCallActivity : ComponentActivity() {
             setCorners(if (roundedCorners) activity.dp(14) else 0)
             val shown = if (allowVideo) p.video else null
             attach(shown, mirror = p.isLocal && CallSession.frontCamera(), fit = if (big) Fit.AUTO else Fit.FILL)
-            avatar.visibility = if (shown == null) View.VISIBLE else View.GONE
+            // 开着视频时也留在画面下面：第一帧到之前（对方网络慢、摄像头刚开）看到的是头像，不是一块空的
+            avatar.visibility = View.VISIBLE
             val size = activity.dp(if (big) 96 else 56)
             (avatar.layoutParams as FrameLayout.LayoutParams).let {
                 if (it.width != size) {
@@ -685,7 +694,7 @@ class NativeCallActivity : ComponentActivity() {
                 if (!CallSession.initRenderer(r)) return
                 renderer = r
                 scaling = null
-                view.addView(r, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                view.addView(r, view.indexOfChild(avatar) + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             val r = renderer ?: return
             r.setMirror(mirror)
@@ -723,10 +732,17 @@ class NativeCallActivity : ComponentActivity() {
             if (key == avatarKey) return
             avatarKey = key
             avatar.setImageDrawable(Avatars.initials(activity, p.userId, p.name.ifEmpty { "?" }))
-            val url = p.avatarUrl ?: return
+            loadPhoto(key, p.avatarUrl ?: return, PHOTO_TRIES)
+        }
+
+        /** 拿照片；没拿到（刚进通话时网络正忙）过几秒再试，不然整通电话都只有一个字 */
+        private fun loadPhoto(key: String, url: String, tries: Int) {
             Avatars.load(activity, url) { bitmap: Bitmap? ->
-                if (bitmap != null && avatarKey == key) {
+                if (avatarKey != key || activity.isDestroyed) return@load
+                if (bitmap != null) {
                     avatar.setImageDrawable(RoundedBitmapDrawableFactory.create(activity.resources, bitmap).apply { isCircular = true })
+                } else if (tries > 1) {
+                    avatar.postDelayed({ if (avatarKey == key && !activity.isDestroyed) loadPhoto(key, url, tries - 1) }, PHOTO_RETRY_MS)
                 }
             }
         }
@@ -750,6 +766,9 @@ class NativeCallActivity : ComponentActivity() {
     private enum class Fit { FILL, WHOLE, AUTO }
 
     companion object {
+        /** 头像照片没拿到：隔多久再试、一共试几次 */
+        private const val PHOTO_RETRY_MS = 3000L
+        private const val PHOTO_TRIES = 5
         private val NIGHT = Color.parseColor("#0c1628")
         private val TILE = Color.parseColor("#1c2846")
         private val VIOLET = Color.parseColor("#8a69e8")

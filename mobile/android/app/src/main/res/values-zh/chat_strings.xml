@@ -76,6 +76,7 @@
     <string name="ncall_retry">重试</string>
     <string name="ncall_speaker">扩音</string>
     <string name="ncall_earpiece">听筒</string>
+    <string name="ncall_headset">耳机</string>
     <string name="ncall_you">你</string>
     <string name="ncall_waiting">等别人加入…</string>
     <string name="ncall_screen_of">%1$s 的屏幕</string>

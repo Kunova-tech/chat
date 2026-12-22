@@ -261,6 +261,59 @@ class NotificationFlowTests extends IntegrationTest {
             .containsExactly("网页开着", "桌面版开着", "桌面版关了");
     }
 
+    private void look(StompTestClient socket, Team t, String conversation, long seq) throws InterruptedException {
+        var report = new java.util.HashMap<String, Object>();
+        report.put("away", false);
+        report.put("viewing", conversation);
+        report.put("seq", seq);
+        socket.send("/app/presence", report);
+        var member = Set.of(UUID.fromString(t.memberId()));
+        for (int i = 0; i < 50; i++) {
+            if (conversation == null || !presence.viewingAmong(member, UUID.fromString(conversation)).isEmpty()) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("the server does not know the conversation is open");
+    }
+
+    /** 在一台设备上正看着这个会话：别的设备（iPhone、桌面版）都不提醒；别的会话照常。读过了，之后也不补 */
+    @Test
+    void noDeviceIsNotifiedWhileTheConversationIsOnScreenSomewhere() throws Exception {
+        var t = team();
+        var iphone = subscribe(t.member(), "web.push.apple.com");
+        var chat = dm(t);
+        try (var phone = StompTestClient.connect(port, t.member());
+             var desktop = StompTestClient.connectDesktop(port, t.member())) {
+            look(phone, t, chat, 1);
+            var posted = t.admin().post("/api/conversations/" + chat + "/messages", Map.of(
+                "clientMsgId", UUID.randomUUID().toString(), "body", "正看着", "mentionIds", List.of()));
+            t.member().post("/api/conversations/" + chat + "/read", Map.of("seq", posted.json().path("seq").asLong()));
+            send(t.admin(), t.general(), "别的会话", List.of());
+
+            assertThat(desktop.await("notification").path("data").path("body").asString()).isEqualTo("别的会话");
+            assertThat(pushes.await(iphone, 1).getFirst().payload().path("body").asString()).isEqualTo("别的会话");
+            look(phone, t, null, 2);
+            Thread.sleep(3000);
+            assertThat(pushes.to(iphone)).hasSize(1);
+        }
+    }
+
+    /** 说着「正在看」却突然断了、消息没读到：过一会儿补上提醒，不漏 */
+    @Test
+    void anUnreadMessageIsNotifiedLaterWhenTheViewerVanished() throws Exception {
+        var t = team();
+        var iphone = subscribe(t.member(), "web.push.apple.com");
+        var chat = dm(t);
+        try (var phone = StompTestClient.connect(port, t.member())) {
+            look(phone, t, chat, 1);
+            send(t.admin(), chat, "断网前", List.of());
+            Thread.sleep(1000);
+            assertThat(pushes.to(iphone)).isEmpty();
+        }
+        assertThat(pushes.await(iphone, 1).getFirst().payload().path("body").asString()).isEqualTo("断网前");
+    }
+
     /** 桌面版断线（节能模式、睡眠）期间的通知：重新连上后用 /api/notifications/recent 补拉，读过的会话不再补 */
     @Test
     void aDesktopThatWasOfflineCatchesUpOnMissedNotifications() throws Exception {

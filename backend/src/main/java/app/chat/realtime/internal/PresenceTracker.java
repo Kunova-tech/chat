@@ -64,8 +64,9 @@ class PresenceTracker implements Presence {
 
     /**
      * 一个连接的状态：away 是否离开；seq 是页面上报带的序号（没带过是 -1），比它小或相等的上报是晚到的旧消息，丢掉。
+     * viewing 是这个连接上正看着的会话（打开着、窗口在前台），没有是 null。
      */
-    record Conn(boolean away, long seq, boolean desktop) {
+    record Conn(boolean away, long seq, boolean desktop, UUID viewing) {
     }
 
     /** 用户 → (连接 id → 连接状态)。里面的表不改，每次换一张新的，读的时候不用加锁。 */
@@ -117,7 +118,7 @@ class PresenceTracker implements Presence {
         var desktop = isDesktop(event);
         update(userId, current -> {
             var next = new HashMap<>(current);
-            next.put(sessionId, new Conn(false, -1, desktop));
+            next.put(sessionId, new Conn(false, -1, desktop, null));
             return Map.copyOf(next);
         });
     }
@@ -149,16 +150,16 @@ class PresenceTracker implements Presence {
     }
 
     /**
-     * 某个连接报告「有没有人在用」。不认识的连接（已经断开的）不管，免得留下断不掉的幽灵连接。
+     * 某个连接报告「有没有人在用、正看着哪个会话」。不认识的连接（已经断开的）不管，免得留下断不掉的幽灵连接。
      * seq 是页面带的递增序号：同一个连接的帧不保证按顺序处理（没开 Spring 的按序接收，见 WebSocketConfig），
      * 所以靠它丢掉晚到的旧上报。没带 seq 的（旧页面）照收。
      */
-    void report(Principal principal, String sessionId, boolean away, Long seq) {
+    void report(Principal principal, String sessionId, boolean away, UUID viewing, Long seq) {
         var userId = userId(principal);
         if (userId == null || sessionId == null) {
             return;
         }
-        update(userId, current -> current.containsKey(sessionId) ? with(current, sessionId, away, seq) : current);
+        update(userId, current -> current.containsKey(sessionId) ? with(current, sessionId, away, viewing, seq) : current);
     }
 
     @Override
@@ -186,6 +187,15 @@ class PresenceTracker implements Presence {
         return userIds.stream().filter(id -> {
             var connections = sessions.get(id);
             return connections != null && connections.values().stream().anyMatch(Conn::desktop);
+        }).collect(Collectors.toSet());
+    }
+
+    @Override
+    public Set<UUID> viewingAmong(Collection<UUID> userIds, UUID conversationId) {
+        return userIds.stream().filter(id -> {
+            var connections = sessions.get(id);
+            return connections != null
+                && connections.values().stream().anyMatch(c -> !c.away() && conversationId.equals(c.viewing()));
         }).collect(Collectors.toSet());
     }
 
@@ -282,12 +292,12 @@ class PresenceTracker implements Presence {
         }
     }
 
-    private static Map<String, Conn> with(Map<String, Conn> current, String sessionId, boolean away, Long seq) {
+    private static Map<String, Conn> with(Map<String, Conn> current, String sessionId, boolean away, UUID viewing, Long seq) {
         var old = current.get(sessionId);
         if (old != null && seq != null && seq <= old.seq()) {
             return current; // 晚到的旧上报
         }
-        var conn = new Conn(away, seq != null ? seq : old != null ? old.seq() : -1, old != null && old.desktop());
+        var conn = new Conn(away, seq != null ? seq : old != null ? old.seq() : -1, old != null && old.desktop(), viewing);
         if (conn.equals(old)) {
             return current;
         }
