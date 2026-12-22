@@ -126,7 +126,10 @@
 }
 
 /* 聊天里的通话记录卡片 */
-.msg-call {
+.msg-system.msg-call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--text-xs);
 }
 
