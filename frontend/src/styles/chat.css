@@ -2473,10 +2473,9 @@
 /* 撤回的消息只留一个虚线框 */
 /* 撤回的消息：居中一行灰字，没有气泡和头像，像系统提示 */
 .msg-system {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  /* 一句话加时间当成一段字排：手机上折行时每行都居中，时间跟在最后一个字后面，不会自己挤成窄窄一栏 */
+  text-align: center;
+  text-wrap: balance;
   margin: 10px auto;
   padding: 3px 12px;
   width: fit-content;
@@ -2487,6 +2486,9 @@
 }
 
 .msg-system time {
+  display: inline-block;
+  margin-left: 6px;
+  white-space: nowrap;
   opacity: 0.75;
 }
 
