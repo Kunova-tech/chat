@@ -38,8 +38,11 @@ final class CalendarDtos {
     record PersonRef(UUID id, String displayName) {
     }
 
-    /** comment：这个人开着外出 / 专注时间的自动拒绝时附上的话，别的情况为空。 */
-    record AttendeeView(UUID userId, String displayName, String response, String comment) {
+    /**
+     * comment：这个人开着外出 / 专注时间的自动拒绝时附上的话，别的情况为空。
+     * invited：明确邀请的；false 是会话成员（列出来看回复），改事件时不能写回 attendeeIds，不然就变成正式邀请了。
+     */
+    record AttendeeView(UUID userId, String displayName, String response, String comment, boolean invited) {
     }
 
     /**

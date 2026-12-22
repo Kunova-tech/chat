@@ -54,6 +54,37 @@ export function fromInputs(date: string, time: string): Date | null {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute)
 }
 
+export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** 这个时刻在某个时区里的钟面，当成 UTC 的毫秒数（用来算差几小时、是哪一天） */
+function wallClock(at: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(new Date(at))
+  const n = (type: string) => Number(parts.find((p) => p.type === type)!.value)
+  return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'))
+}
+
+/** 这个时刻在某个时区里是哪天：2026-12-08 */
+export const dateInZone = (d: Date, timeZone: string) => new Date(wallClock(d.getTime(), timeZone)).toISOString().slice(0, 10)
+
+/** 某个时区里那天的 0 点（全天事件的起止）。那天没有 0 点（夏令时正好跳过）就是那天最早的时刻，和服务器一样 */
+export function midnightInZone(date: string, timeZone: string): Date | null {
+  if (!parseDateParam(date)) return null
+  const utc = Date.parse(`${date}T00:00:00Z`)
+  const first = utc - (wallClock(utc, timeZone) - utc)
+  const second = utc - (wallClock(first, timeZone) - first)
+  const that = [first, second].filter((x) => dateInZone(new Date(x), timeZone) === date)
+  return new Date(that.length > 0 ? Math.min(...that) : second)
+}
+
 /** 月视图一共 6 行 × 7 列 */
 export const MONTH_CELLS = 42
 /** 日程视图一次看多少天（和手机上一段的长度一样） */

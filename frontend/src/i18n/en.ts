@@ -40,6 +40,7 @@ export const en: Messages = {
       passwordPlaceholder: 'Enter password',
       noAccount: 'No account? Ask your admin to add you',
       passwordUpdated: 'Password updated. Sign in with your new password.',
+      signOutPending: 'Could not reach the server, so you are not fully signed out yet. It finishes by itself once connected.',
     },
     forgot: {
       title: 'Reset your password',

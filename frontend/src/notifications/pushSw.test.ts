@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import code from '../../public/push-sw.js?raw'
 
-async function receive(userAgent: string, data: object) {
+async function receive(userAgent: string, data: object, shown: NotificationOptions[] = []) {
   const order: string[] = []
   const handlers: Record<string, (e: unknown) => void> = {}
   const old = { close: () => order.push('close') }
@@ -12,7 +12,12 @@ async function receive(userAgent: string, data: object) {
     clients: { matchAll: () => Promise.resolve([]) },
     registration: {
       getNotifications: vi.fn(() => Promise.resolve([old])),
-      showNotification: vi.fn(() => Promise.resolve(void order.push('show'))),
+      // 和浏览器一样：不出声又带振动就报错
+      showNotification: vi.fn((_title: string, options: NotificationOptions & { vibrate?: number[] }) => {
+        if (options.silent && options.vibrate !== undefined) return Promise.reject(new TypeError('silent with vibrate'))
+        shown.push(options)
+        return Promise.resolve(void order.push('show'))
+      }),
     },
     addEventListener: (type: string, fn: (e: unknown) => void) => (handlers[type] = fn),
   }
@@ -31,4 +36,15 @@ it('on iPhone, takes the old notice down first so a repeated call alerts again',
 
 it('elsewhere, the new notice simply replaces the old one', async () => {
   expect(await receive('Mozilla/5.0 (Windows NT 10.0) Chrome/140 Edg/140', call)).toEqual(['show'])
+})
+
+it('a silent call still shows, without vibration; a normal one vibrates', async () => {
+  const shown: (NotificationOptions & { vibrate?: number[] })[] = []
+  const chrome = 'Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile'
+  expect(await receive(chrome, { ...call, sound: 'off' }, shown)).toEqual(['show'])
+  expect(await receive(chrome, { ...call, sound: 'default' }, shown)).toEqual(['show'])
+  expect(shown.map((o) => [o.silent, o.vibrate !== undefined])).toEqual([
+    [true, false],
+    [false, true],
+  ])
 })

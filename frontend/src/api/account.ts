@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, api, del, patch, post } from './client'
+import { finishSignOut, signIn, signOut, signOutPending } from './signOut'
 import type { Me, Theme } from './types'
+import { keepCallsFor, resetCalls, useCallStore } from '../calls/callStore'
 import { disablePush } from '../notifications/push'
 import { unregisterNativePush } from '../native/nativePush'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
@@ -38,12 +40,18 @@ export function adoptUser(userId: string) {
   void restoreAttachmentDrafts(userId)
   keepOutboxFor(userId)
   keepLocalCacheFor(userId)
+  keepCallsFor(userId)
 }
 
 export function useMe() {
   return useQuery({
     queryKey: meKey,
     queryFn: async () => {
+      // 点过退出、服务器还没确认（断网）：Cookie 还在，问了会说还登录着。当成没登录，接着退
+      if (signOutPending()) {
+        void finishSignOut()
+        return null
+      }
       const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ME_TIMEOUT_MS) : undefined
       try {
         const me = await api<Me>('/api/me', { signal })
@@ -93,7 +101,7 @@ export function rememberSignedIn(client: QueryClient, me: Me) {
 export function useLogin() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { email: string; password: string }) => post<Me>('/api/auth/login', input),
+    mutationFn: (input: { email: string; password: string }) => signIn(() => post<Me>('/api/auth/login', input)),
     onSuccess: (me) => rememberSignedIn(client, me),
   })
 }
@@ -102,7 +110,7 @@ export function useLogin() {
 export function useSetPasswordWithLink() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { token: string; password: string }) => post<Me>('/api/auth/password/set', input),
+    mutationFn: (input: { token: string; password: string }) => signIn(() => post<Me>('/api/auth/password/set', input)),
     onSuccess: (me) => rememberSignedIn(client, me),
   })
 }
@@ -119,16 +127,21 @@ export function useSetInitialPassword() {
   })
 }
 
+/** 退出前的收尾（挂断、取消推送）：出错或卡住都不能耽误告诉服务器退出 */
+const CLEANUP_MS = 5_000
+const quietly = (work: () => Promise<unknown>) =>
+  Promise.race([work().catch(() => undefined), new Promise((r) => setTimeout(r, CLEANUP_MS))])
+
 export function useLogout() {
   const client = useQueryClient()
   return useMutation({
-    // 先取消这台设备的通知，不然下一个用这台电脑的人会收到你的消息推送
+    // 先挂断通话、取消这台设备的通知（都要还登录着才行），不然下一个用这台电脑的人会收到你的消息推送
     mutationFn: async () => {
-      await disablePush()
-      await unregisterNativePush()
-      await post<void>('/api/auth/logout')
+      await Promise.all([quietly(() => useCallStore.getState().hangUp()), quietly(disablePush), quietly(unregisterNativePush)])
+      await signOut()
     },
     onSettled: () => {
+      resetCalls()
       forgetTextDrafts()
       forgetReplyDrafts()
       forgetEditDrafts()

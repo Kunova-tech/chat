@@ -10,7 +10,7 @@ vi.mock('../api/calls', () => ({
 }))
 
 import { declineCall, joinCall, leaveCall, ringingCalls, startCall } from '../api/calls'
-import { LOCAL_RING_TIMEOUT_MS, livekitUrlFor, tokenExpired, useCallStore } from './callStore'
+import { LOCAL_RING_TIMEOUT_MS, livekitUrlFor, resetCalls, tokenExpired, useCallStore } from './callStore'
 
 const info = (callId: string): JoinInfo => ({
   callId,
@@ -48,6 +48,16 @@ describe('callStore', () => {
     vi.mocked(ringingCalls).mockRejectedValue(new Error('offline'))
     await useCallStore.getState().catchUpRinging()
     expect(useCallStore.getState().incoming).toBeNull()
+  })
+
+  it('anAnswerThatComesBackAfterSigningOutDoesNotOpenTheCall', async () => {
+    let finish: (joinInfo: JoinInfo) => void = () => undefined
+    vi.mocked(joinCall).mockReturnValue(new Promise((r) => (finish = r)))
+    const accepting = useCallStore.getState().accept('a')
+    resetCalls()
+    finish(info('a'))
+    await accepting
+    expect(useCallStore.getState()).toMatchObject({ current: null, incoming: null, accepting: null })
   })
 
   it('ringSetsIncoming', () => {

@@ -34,6 +34,8 @@ self.addEventListener('push', (event) => {
       }
       // 来电（type=call）：页面里已经在弹来电界面时也不用再弹。通知一直留着、直到点掉，点开后页面自己找到还在响的电话
       const call = data.type === 'call'
+      // 提示音选了「关」、免打扰里：不出声，也不能带振动（浏览器规定两个一起给就报错，通知整条弹不出来）
+      const silent = data.sound === 'off'
       // iPhone 不认 renotify：同一个 tag 的旧通知先收掉再弹，当成新的一条，才会再响一声（来电响铃期间服务器隔几秒发一次）
       if (applePush && data.tag) {
         const old = await self.registration.getNotifications({ tag: data.tag })
@@ -46,9 +48,9 @@ self.addEventListener('push', (event) => {
         renotify: Boolean(data.tag),
         icon: '/favicon.svg',
         requireInteraction: call || undefined,
-        vibrate: call ? [400, 200, 400, 200, 400] : undefined,
-        // 提示音选了「关」：不出声。别的时候是系统的声音（浏览器不让网页指定通知声音）
-        silent: data.sound === 'off',
+        vibrate: call && !silent ? [400, 200, 400, 200, 400] : undefined,
+        // 别的时候是系统的声音（浏览器不让网页指定通知声音）
+        silent,
         // callId：页面打开后收起这些「来电」通知（还在响的话页面里有来电界面）
         data: { url: data.url || '/', callId: call ? data.callId : undefined },
       })

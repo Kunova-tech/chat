@@ -19,6 +19,13 @@ export interface IncomingCallInfo {
 export const LOCAL_RING_TIMEOUT_MS = 40_000
 let ringTimer: ReturnType<typeof setTimeout> | undefined
 
+/** 退出登录、换人登录加一：之前发出去的接听、发起、补查回来时发现变了，结果就不要 */
+let epoch = 0
+const sinceReset = () => {
+  const then = epoch
+  return () => then !== epoch
+}
+
 interface CallState {
   incoming: IncomingCallInfo | null
   current: { joinInfo: JoinInfo; minimized: boolean } | null
@@ -72,16 +79,18 @@ export const useCallStore = create<CallState>()((set, get) => ({
   async accept(callId = get().incoming?.callId) {
     if (!callId) return
     if (get().accepting === callId || get().current?.joinInfo.callId === callId) return
+    const outdated = sinceReset()
     set({ accepting: callId })
     try {
       // 已经在别的通话里：先挂掉那个
       if (get().current) await get().hangUp()
       const joinInfo = await joinCall(callId)
+      if (outdated()) return
       set({ current: { joinInfo, minimized: false } })
     } catch {
       // 通话已经结束、满员或断网：来电窗口收起，不留在那里
     } finally {
-      set((s) => ({ accepting: null, incoming: s.incoming?.callId === callId ? null : s.incoming }))
+      if (!outdated()) set((s) => ({ accepting: null, incoming: s.incoming?.callId === callId ? null : s.incoming }))
     }
   },
 
@@ -97,7 +106,9 @@ export const useCallStore = create<CallState>()((set, get) => ({
   },
 
   async start(conversationId, kind) {
+    const outdated = sinceReset()
     const joinInfo = await startCall(conversationId, kind)
+    if (outdated()) return
     set((s) => ({
       current: { joinInfo, minimized: false },
       // 发起时会话里已有通话就是加入它：那个来电不用再响
@@ -121,12 +132,14 @@ export const useCallStore = create<CallState>()((set, get) => ({
   ended: (callId) => set((s) => (s.current?.joinInfo.callId === callId ? { current: null } : s)),
 
   async catchUpRinging() {
+    const outdated = sinceReset()
     let list
     try {
       list = await ringingCalls()
     } catch {
       return
     }
+    if (outdated()) return
     // 页面在后台重连时不收：那时通知还是看到来电的唯一地方
     if (document.visibilityState === 'visible') void closeCallNotices()
     const latest = list[0]
@@ -138,11 +151,30 @@ export const useCallStore = create<CallState>()((set, get) => ({
   async rejoin() {
     const current = get().current
     if (!current) return
+    const outdated = sinceReset()
     const joinInfo = await joinCall(current.joinInfo.callId)
+    if (outdated()) return
     // 等请求的时候挂断了，或者换到别的通话了：新入场券不用
     set((s) => (s.current?.joinInfo.callId === joinInfo.callId ? { current: { ...s.current, joinInfo } } : s))
   },
 }))
+
+/** 通话状态是谁的 */
+let owner: string | null = null
+
+/** 退出登录：通话、来电、正在接听全清掉，不然下一个人登录时会接着上一个人的通话 */
+export function resetCalls() {
+  owner = null
+  epoch++
+  clearTimeout(ringTimer)
+  useCallStore.setState({ incoming: null, current: null, accepting: null })
+}
+
+/** 知道登录的是谁了：和之前的不是同一个人（上一个人被请出去、没点退出）就清掉。叫几次都行 */
+export function keepCallsFor(userId: string) {
+  if (owner !== null && owner !== userId) resetCalls()
+  owner = userId
+}
 
 /**
  * 收起通知中心里的「某某 来电」（浏览器推送，push-sw.js 弹的）：页面开着时还在响的电话由来电界面接手，

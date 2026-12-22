@@ -36,8 +36,8 @@ export interface CalendarEvent {
   online: boolean
   conversation: CalendarConversation | null
   organizer: { id: string; displayName: string }
-  /** 不含组织者。comment：他开着外出 / 专注时间的自动拒绝时附上的话（可能是空字符串），自己回复的是 null */
-  attendees: { userId: string; displayName: string; response: AttendeeResponse; comment?: string | null }[]
+  /** 不含组织者。invited：明确邀请的；false 是会话里的成员，改事件时不能写进 attendeeIds（见 invitedOf）。comment：他开着外出 / 专注时间的自动拒绝时附上的话（可能是空字符串），自己回复的是 null */
+  attendees: { userId: string; displayName: string; response: AttendeeResponse; comment?: string | null; invited?: boolean }[]
   myResponse: MyResponse
   /** 是不是组织者 */
   canEdit: boolean
@@ -51,6 +51,36 @@ export interface CalendarEvent {
   muteNotifications: boolean
   locationKind: LocationKind | null
   locationName: string
+}
+
+/** 明确邀请的人（改事件时写回去的名单）。会话里没单独邀请的成员不算，写回去他们就变成正式邀请、退群后还看得到。旧服务器不带 invited，都算 */
+export const invitedOf = (e: Pick<CalendarEvent, 'attendees'>) => e.attendees.filter((a) => a.invited !== false)
+
+/** 只改起止时间、别的照原样写回去（PUT 要整个事件，漏了的字段服务器当成关掉） */
+export function movedInput(e: CalendarEvent, start: Date, end: Date): CalendarEventInput {
+  const input: CalendarEventInput = {
+    title: e.title,
+    notes: e.notes || undefined,
+    start: start.toISOString(),
+    end: end.toISOString(),
+    allDay: e.allDay,
+    timeZone: e.timeZone,
+    recurrence: e.recurrence,
+    reminderMinutes: e.reminderMinutes,
+    online: e.online,
+    conversationId: e.conversation?.id ?? null,
+    attendeeIds: invitedOf(e).map((a) => a.userId),
+  }
+  if (e.kind === 'out_of_office' || e.kind === 'focus') {
+    input.autoDecline = e.autoDecline
+    input.declineMessage = e.declineMessage
+  }
+  if (e.kind === 'focus') input.muteNotifications = e.muteNotifications
+  if (e.kind === 'working_location') {
+    input.locationKind = e.locationKind ?? undefined
+    input.locationName = e.locationName
+  }
+  return input
 }
 
 export interface CalendarEventInput {

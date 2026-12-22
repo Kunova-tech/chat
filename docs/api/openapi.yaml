@@ -5814,12 +5814,13 @@ components:
             明确邀请的人、回复过的人；私聊和小群里没回复的成员也列出来（pending）。频道里只列邀请的和回复过的。不含组织者
           items:
             type: object
-            required: [userId, displayName, response, comment]
+            required: [userId, displayName, response, comment, invited]
             properties:
               userId: { type: string, format: uuid }
               displayName: { type: string }
               response: { type: string, enum: [pending, accepted, declined] }
               comment: { type: string, nullable: true, description: 外出 / 专注时间自动拒绝时附上的话（可能是空字符串）；自己回复的为 null }
+              invited: { type: boolean, description: 是不是明确邀请的。false 是会话里的成员（没单独邀请）。改事件时 attendeeIds 只放 invited 的人 }
         myResponse: { type: string, enum: [organizer, pending, accepted, declined] }
         canEdit: { type: boolean, description: 是不是组织者 }
         kind: { type: string, enum: [event, task, out_of_office, focus, working_location, birthday] }

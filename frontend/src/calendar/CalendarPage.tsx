@@ -7,13 +7,13 @@ import {
   calendarEventKey,
   calendarKey,
   fetchCalendarEvent,
+  movedInput,
   useCalendarEvent,
   useCalendarEvents,
   useCalendarRanges,
   useCalendarSettings,
   useSaveEvent,
   type CalendarEvent,
-  type CalendarEventInput,
   type EventKind,
 } from '../api/calendar'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -289,19 +289,7 @@ export function CalendarPage() {
 
   /** 拖动或拉长之后：先在已经拉到的数据里改了（界面马上动），再 PUT 整个事件；失败就重新拉并提示。成功后给一个「撤销」 */
   const reschedule = (e: CalendarEvent, start: Date, end: Date, undoing = false) => {
-    const input: CalendarEventInput = {
-      title: e.title,
-      notes: e.notes || undefined,
-      start: start.toISOString(),
-      end: end.toISOString(),
-      allDay: e.allDay,
-      timeZone: e.timeZone,
-      recurrence: e.recurrence,
-      reminderMinutes: e.reminderMinutes,
-      online: e.online,
-      conversationId: e.conversation?.id ?? null,
-      attendeeIds: e.attendees.map((a) => a.userId),
-    }
+    const input = movedInput(e, start, end)
     client.setQueriesData<CalendarEvent[]>({ queryKey: [...calendarKey, 'events'] }, (old) =>
       old?.map((x) => (x.eventId === e.eventId && x.start === e.start ? { ...x, start: input.start, end: input.end } : x)),
     )

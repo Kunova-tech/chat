@@ -22,6 +22,9 @@
   被邀请的人必须是在职同事（400 `validation_failed`，`attendeeIds`: `unknown_user`）。
 - **线上会议要有会话**：通话是在会话里开的（ADR-0022），`online = true` 没有 `conversationId` 回 400 `online_needs_conversation`。
   只约了几个人的话，前端先和他们开一个聊天再把它的 id 传进来。
+- **改事件时名单和时区照旧**（2026-12-22）：`attendees` 里也列出没单独邀请的会话成员，用 `invited` 分开；改事件时 `attendeeIds` 只写回
+  `invited` 的（前端 `invitedOf`），不然只改标题也会把他们变成正式邀请。时区一直用事件自己的，不换成改的人所在的；
+  几点到几点的按改的人那边的钟点显示，全天的按事件时区的日期。时间一个都没改就把原来的时刻原样写回。PUT 要带全所有字段，拖动用 `movedInput`。
 - **改时间要重新回复**：开始、结束、时区、重复规则、全天任何一项变了，所有人的回复回到 pending（Teams 也这样）。
 - **提醒用 `next_reminder_at`**：每个事件存下一次要提醒的时间（为空没有了，有索引）。`ReminderJob` 每 30 秒跑一次
   （`chat.calendar.reminders.enabled=false` 关掉，测试里直接调 `CalendarService.remindDue()`）：在一个事务里

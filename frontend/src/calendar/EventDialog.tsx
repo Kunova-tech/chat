@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  invitedOf,
   useCalendarSettings,
   useSaveEvent,
   type CalendarEvent,
@@ -22,11 +23,14 @@ import { fieldError } from '../lib/errors'
 import { DateField } from './DateField'
 import {
   addDays,
+  browserZone,
   DEFAULT_REMINDER,
+  dateInZone,
   dateParam,
   defaultStart,
   endOptions,
   fromInputs,
+  midnightInZone,
   parseDateParam,
   RECURRENCES,
   recurrenceLabel,
@@ -103,15 +107,29 @@ export function EventDialog(props: Props) {
     const start = initialStart ?? defaultStart(new Date(), new Date())
     return { start, end: initialEnd ?? new Date(start.getTime() + (startsAllDay ? 24 * 60 : DEFAULT_MINUTES) * 60_000) }
   })
-  const allDayEnd = startsAllDay ? addDays(seed.end, -1) : seed.end
+  // 事件自己的时区：改事件时一直留着（换成我这里的，重复的会跨夏令时会差一小时，大家的回复也会清空）。
+  // 几点到几点的按我这里的钟点显示和填；全天的是事件时区里的那几天
+  const [zone] = useState(() => event?.timeZone ?? browserZone())
+  // 填在框里的原来的时间：一个都没改就把原来的时刻原样存回去
+  const [initial] = useState(() => {
+    const wholeDays = event?.allDay === true
+    const lastDay = startsAllDay ? addDays(seed.end, -1) : seed.end
+    return {
+      allDay: startsAllDay,
+      date: wholeDays ? dateInZone(seed.start, zone) : dateParam(seed.start),
+      startTime: startsAllDay ? '09:00' : timeInput(seed.start),
+      endDate: wholeDays ? dateInZone(new Date(seed.end.getTime() - 1), zone) : dateParam(lastDay),
+      endTime: startsAllDay ? '09:30' : timeInput(seed.end),
+    }
+  })
 
   const defaultTitle = kind === 'out_of_office' || kind === 'focus' ? t(`calendar.kinds.${kind}`) : ''
   const [title, setTitle] = useState(event?.title ?? initialTitle ?? defaultTitle)
   const [allDay, setAllDay] = useState(startsAllDay)
-  const [date, setDate] = useState(dateParam(seed.start))
-  const [startTime, setStartTime] = useState(startsAllDay ? '09:00' : timeInput(seed.start))
-  const [endDate, setEndDate] = useState(dateParam(allDayEnd))
-  const [endTime, setEndTime] = useState(startsAllDay ? '09:30' : timeInput(seed.end))
+  const [date, setDate] = useState(initial.date)
+  const [startTime, setStartTime] = useState(initial.startTime)
+  const [endDate, setEndDate] = useState(initial.endDate)
+  const [endTime, setEndTime] = useState(initial.endTime)
   // 事件多长（毫秒）：改开始时结束跟着挪、长短不变；只有改结束时才变
   const [durationMs, setDurationMs] = useState(startsAllDay ? DEFAULT_MINUTES * 60_000 : seed.end.getTime() - seed.start.getTime())
   // 开始、结束时间框里打的字看不懂
@@ -123,7 +141,7 @@ export function EventDialog(props: Props) {
   const [mute, setMute] = useState(event?.muteNotifications ?? kind === 'focus')
   const [locationKind, setLocationKind] = useState<LocationKind>(event?.locationKind ?? 'office')
   const [locationName, setLocationName] = useState(event?.locationName ?? '')
-  const [invitees, setInvitees] = useState<Invitee[]>(() => (event ? event.attendees.map((a) => ({ id: a.userId, displayName: a.displayName })) : []))
+  const [invitees, setInvitees] = useState<Invitee[]>(() => (event ? invitedOf(event).map((a) => ({ id: a.userId, displayName: a.displayName })) : []))
   const [conversationId, setConversationId] = useState(event?.conversation?.id ?? initialConversationId ?? '')
   const [online, setOnline] = useState(event?.online ?? !!initialConversationId)
   const [notes, setNotes] = useState(event?.notes ?? '')
@@ -239,15 +257,25 @@ export function EventDialog(props: Props) {
   }
 
   function build(): { start: Date; end: Date } | null {
-    const start = fromInputs(date, allDay ? '00:00' : startTime)
-    if (start && (oneDay || (pointInTime && allDay))) return { start, end: addDays(start, 1) }
+    const untouched =
+      allDay === initial.allDay &&
+      date === initial.date &&
+      endDate === initial.endDate &&
+      (allDay || (startTime === initial.startTime && endTime === initial.endTime))
+    if (event && untouched) return seed
+    // 全天的：事件时区里那天的 0 点，到最后一天的下一天 0 点
+    const midnight = (day: string, plus = 0) => {
+      const d = parseDateParam(day)
+      return d && midnightInZone(dateParam(addDays(d, plus)), zone)
+    }
+    const start = allDay ? midnight(date) : fromInputs(date, startTime)
+    if (start && (oneDay || (pointInTime && allDay))) return { start, end: midnight(date, 1)! }
     if (start && pointInTime) return { start, end: new Date(start.getTime() + 30 * 60_000) }
-    const lastDay = fromInputs(endDate, allDay ? '00:00' : endTime)
-    if (!start || !lastDay) {
+    const end = allDay ? midnight(endDate, 1) : fromInputs(endDate, endTime)
+    if (!start || !end) {
       setLocal({ start: 'invalid' })
       return null
     }
-    const end = allDay ? addDays(lastDay, 1) : lastDay
     if (end <= start) {
       setLocal({ end: 'before_start' })
       return null
@@ -290,7 +318,7 @@ export function EventDialog(props: Props) {
         start: range.start.toISOString(),
         end: range.end.toISOString(),
         allDay: oneDay || allDay,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: zone,
         recurrence: kind === 'birthday' ? 'yearly' : recurrence,
         reminderMinutes: kind === 'out_of_office' || kind === 'working_location' ? null : reminder,
         online: isEvent && online,

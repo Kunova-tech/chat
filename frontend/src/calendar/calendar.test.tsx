@@ -510,6 +510,60 @@ describe('calendar organizer actions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑事件' })).not.toBeInTheDocument())
   })
 
+  /** 打开「周会」的编辑表单 */
+  async function openEditor(title = '周会', form = '编辑事件') {
+    fireEvent.click(await screen.findByText(title, IN_VIEW))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: title })).getByRole('button', { name: '编辑' }))
+    return screen.findByRole('dialog', { name: form })
+  }
+  /** 改标题、保存，返回 PUT 的内容 */
+  async function rename(form: HTMLElement, calls: Calls[]) {
+    fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '改过的' } })
+    fireEvent.click(within(form).getByRole('button', { name: /^(保存|发送邀请)$/ }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+    return calls.find((c) => c.method === 'PUT')!.body!
+  }
+
+  it('changing the title does not turn members of the chat into invited people', async () => {
+    const { handler, calls } = backend([
+      event({
+        conversation: { id: 'g1', kind: 'group', title: '小群', teamId: null },
+        attendees: [
+          { userId: 'u2', displayName: '王芳', response: 'pending', invited: false },
+          { userId: 'u3', displayName: '李娜', response: 'accepted', invited: true },
+        ],
+      }),
+    ])
+    renderAt('/calendar', handler)
+    expect((await rename(await openEditor(), calls)).attendeeIds).toEqual(['u3'])
+  })
+
+  it('changing the title keeps the time and the time zone of an event made elsewhere', async () => {
+    const { handler, calls } = backend([event({ recurrence: 'weekly', timeZone: 'America/New_York' })])
+    renderAt('/calendar', handler)
+    expect(await rename(await openEditor(), calls)).toMatchObject({
+      timeZone: 'America/New_York',
+      start: at(8, 14).toISOString(),
+      end: at(8, 15).toISOString(),
+    })
+  })
+
+  it('an all-day event made elsewhere shows its own days, and new days start at midnight there', async () => {
+    // 纽约的 12-09 全天：UTC 05:00 到第二天 05:00
+    const { handler, calls } = backend([event({ allDay: true, timeZone: 'America/New_York', start: '2026-12-09T05:00:00.000Z', end: '2026-12-10T05:00:00.000Z' })])
+    renderAt('/calendar?event=e1', handler)
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '周会' })).getByRole('button', { name: '编辑' }))
+    const form = await screen.findByRole('dialog', { name: '编辑事件' })
+    expect(within(form).getByLabelText('开始日期')).toHaveValue('2026-12-09')
+    expect(within(form).getByLabelText('结束日期')).toHaveValue('2026-12-09')
+    fireEvent.change(within(form).getByLabelText('开始日期'), { target: { value: '2026-12-10' } })
+    expect(await rename(form, calls)).toMatchObject({
+      timeZone: 'America/New_York',
+      start: '2026-12-10T05:00:00.000Z',
+      end: '2026-12-11T05:00:00.000Z',
+    })
+  })
+
   it('asks before cancelling, then deletes', async () => {
     const { handler, calls } = backend([event()])
     renderAt('/calendar', handler)
@@ -1568,6 +1622,32 @@ describe('calendar drag to change times', () => {
     expect(calls.filter((c) => c.method === 'PUT')[1].body).toMatchObject({ start: at(8, 14).toISOString(), end: at(8, 15).toISOString() })
     await waitFor(() => expect(blockOf('周会').closest('.cal-col')).toBe(column(8)))
     expect(screen.queryByText('已改到', { exact: false })).not.toBeInTheDocument()
+  })
+
+  it('keeps auto-decline and mute when a focus time is dragged, also on undo', async () => {
+    const { handler, calls } = backend([event({ title: '专注', kind: 'focus', autoDecline: true, declineMessage: '在忙', muteNotifications: true })])
+    renderAt('/calendar', handler)
+    await screen.findByText('专注', IN_VIEW)
+    layoutColumns()
+    fireEvent.pointerDown(blockOf('专注'), { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 700 })
+    fireEvent.pointerUp(window, { clientX: 250, clientY: 700 })
+    fireEvent.click(within(await screen.findByRole('status')).getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+    for (const put of calls.filter((c) => c.method === 'PUT')) {
+      expect(put.body).toMatchObject({ autoDecline: true, declineMessage: '在忙', muteNotifications: true })
+    }
+  })
+
+  it('does not invite the other members of the chat when a meeting is dragged', async () => {
+    const { handler, calls } = backend([event({ attendees: [{ userId: 'u2', displayName: '王芳', response: 'pending', invited: false }] })])
+    renderAt('/calendar', handler)
+    await screen.findByText('周会', IN_VIEW)
+    layoutColumns()
+    fireEvent.pointerDown(blockOf('周会'), { clientX: 150, clientY: 700, button: 0 })
+    fireEvent.pointerMove(window, { clientX: 250, clientY: 700 })
+    fireEvent.pointerUp(window, { clientX: 250, clientY: 700 })
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ attendeeIds: [] }))
   })
 
   it('drags the bottom edge to change only the end, at least 15 minutes', async () => {

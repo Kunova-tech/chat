@@ -39,6 +39,7 @@ export const zh = {
       passwordPlaceholder: '输入密码',
       noAccount: '没有账号？请联系管理员添加',
       passwordUpdated: '密码已更新，用新密码登录。',
+      signOutPending: '没连上服务器，还没完全退出。连上后会自动退出。',
     },
     forgot: {
       title: '重设密码',

@@ -551,12 +551,13 @@ class CalendarService {
             seen.add(row.organizerId());
             for (var a : rows) {
                 if (seen.add(a.userId())) {
-                    attendees.add(new AttendeeView(a.userId(), nameOf(names, a.userId()), a.response(), a.comment()));
+                    attendees.add(new AttendeeView(a.userId(), nameOf(names, a.userId()), a.response(), a.comment(),
+                        a.invited()));
                 }
             }
             for (var memberId : members.getOrDefault(row.conversationId(), List.of())) {
                 if (seen.add(memberId)) {
-                    attendees.add(new AttendeeView(memberId, nameOf(names, memberId), "pending", null));
+                    attendees.add(new AttendeeView(memberId, nameOf(names, memberId), "pending", null, false));
                 }
             }
             String mine;

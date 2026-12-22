@@ -325,6 +325,40 @@ class CalendarFlowTests extends IntegrationTest {
     }
 
     @Test
+    void sayingWhoWasInvitedKeepsChatMembersOutOfTheInviteListWhenTheTitleChanges() {
+        var ann = person("Ann");
+        var bob = person("Bob");
+        var cy = person("Cy");
+        var chat = chat(ann, bob, cy);
+        var req = body("评审");
+        req.put("conversationId", chat);
+        req.put("attendeeIds", List.of(cy.id()));
+        var id = create(ann, req);
+
+        // 小群的成员都列出来，但说清楚谁是单独邀请的
+        var invited = new java.util.ArrayList<String>();
+        var listed = new java.util.ArrayList<String>();
+        get(ann, id).json().path("attendees").forEach(a -> {
+            listed.add(a.path("userId").asString());
+            if (a.path("invited").asBoolean()) {
+                invited.add(a.path("userId").asString());
+            }
+        });
+        assertThat(listed).containsExactlyInAnyOrder(bob.id(), cy.id());
+        assertThat(invited).containsExactly(cy.id());
+
+        // 只改标题，把 invited 的写回去：退群以后没单独邀请的看不到，单独邀请的还看得到
+        var change = new HashMap<>(req);
+        change.put("title", "评审（改）");
+        change.put("attendeeIds", invited);
+        assertThat(ann.client().put("/api/calendar/events/" + id, change).status()).isEqualTo(200);
+        jdbc.sql("DELETE FROM conversation_members WHERE conversation_id = :c AND user_id <> :u")
+            .param("c", UUID.fromString(chat)).param("u", UUID.fromString(ann.id())).update();
+        assertThat(get(bob, id).status()).isEqualTo(404);
+        assertThat(get(cy, id).status()).isEqualTo(200);
+    }
+
+    @Test
     void whoLeftTheConversationNoLongerSeesItsEvents() {
         var lead = person("Lead");
         var bob = person("Bob");
