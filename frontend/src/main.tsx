@@ -9,6 +9,7 @@ import './i18n'
 import { startLocalCache } from './chat/localCache'
 import { warmFromAddress } from './chat/useWarmConversation'
 import { onNewVersion, watchForUpdates } from './lib/appUpdate'
+import { watchStyles } from './lib/styleRepair'
 import { isNativeApp } from './native/bridge'
 import { installAudioUnlock } from './notifications/audioUnlock'
 import './lib/theme'
@@ -37,6 +38,9 @@ registerSW({
     if (registration) watchForUpdates(() => void registration.update().catch(() => {}))
   },
 })
+
+// 换新版本时样式文件偶尔没拿到，页面会变成没有样式的样子：发现了就自己重新拿（开发时样式由 Vite 插进页面，不用查）
+if (import.meta.env.PROD) watchStyles()
 
 // iPhone 上铃声、提示音要先在一次点按里解锁播放器才放得出来
 installAudioUnlock()
