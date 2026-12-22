@@ -336,7 +336,7 @@ describe('forward', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /陈晨/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: '转发（2）' }))
     await waitFor(() => expect(calls.find((c) => c.path === '/api/messages/m1/forward')).toBeTruthy())
-    expect(calls.find((c) => c.path === '/api/messages/m1/forward')!.body).toEqual({ conversationIds: ['ch1', 'c2'] })
+    expect(calls.find((c) => c.path === '/api/messages/m1/forward')!.body).toEqual({ conversationIds: ['ch1', 'c2'], batchId: expect.any(String) })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '转发到…' })).not.toBeInTheDocument())
     expect(screen.getByRole('status')).toHaveTextContent('已转发到 2 个会话')
   })

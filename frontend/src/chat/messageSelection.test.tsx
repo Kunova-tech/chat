@@ -160,7 +160,7 @@ describe('phone: select several messages and forward them', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '转发（1）' }))
     })
-    expect(vi.mocked(forwardMessage).mock.calls).toEqual([['m1', ['c9']], ['m2', ['c9']]])
+    expect(vi.mocked(forwardMessage).mock.calls.map(([id, to]) => [id, to])).toEqual([['m1', ['c9']], ['m2', ['c9']]])
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
     expect(screen.getByText('已转发到 1 个会话')).toBeInTheDocument()
   })

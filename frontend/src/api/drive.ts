@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, csrfToken, del, ensureCsrf, post, put } from './client'
 import { MAX_FILE_BYTES } from './files'
 import type { Attachment } from './types'
-import { finishUpload, sendInParts, SINGLE_REQUEST_MAX } from './uploads'
+import { finishUpload, sendInParts, SINGLE_REQUEST_MAX, stopIfAborted } from './uploads'
 
 /** 网盘里单个文件最大 2 GB（和后端、聊天附件一样；大文件分片传） */
 export const DRIVE_MAX_FILE_BYTES = MAX_FILE_BYTES
@@ -354,6 +354,7 @@ export async function uploadToDrive(
   versionOf?: { id: string; note?: string | null } | null,
 ): Promise<DriveItem> {
   await ensureCsrf()
+  stopIfAborted(signal)
   const query = new URLSearchParams()
   if (versionOf) {
     if (versionOf.note) query.set('note', versionOf.note)

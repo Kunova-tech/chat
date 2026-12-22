@@ -17,6 +17,11 @@ interface UploadStatus {
   received: number
 }
 
+/** 已经取消了就抛 ApiError(0, 'aborted')。每次等待之后都要看一下：等的时候取消，xhr 还没有，停不掉它 */
+export function stopIfAborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new ApiError(0, 'aborted')
+}
+
 /** 测试里把等待换成马上 */
 export const uploadTiming = { wait: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) }
 
@@ -26,7 +31,7 @@ export const uploadTiming = { wait: (ms: number) => new Promise<void>((resolve) 
  */
 export async function sendInParts(file: Blob & { name?: string }, onProgress: (fraction: number) => void,
   signal?: AbortSignal): Promise<string> {
-  if (signal?.aborted) throw new ApiError(0, 'aborted')
+  stopIfAborted(signal)
   const started = await post<UploadStatus>('/api/uploads', { fileName: file.name || 'file', size: file.size })
   const id = started.id
   const cancel = () => void del(`/api/uploads/${id}`).catch(() => undefined)
@@ -35,7 +40,7 @@ export async function sendInParts(file: Blob & { name?: string }, onProgress: (f
   let failures = 0
   try {
     while (received < file.size) {
-      if (signal?.aborted) throw new ApiError(0, 'aborted')
+      stopIfAborted(signal)
       const part = file.slice(received, Math.min(file.size, received + chunk))
       const begin = Date.now()
       try {
@@ -51,11 +56,14 @@ export async function sendInParts(file: Blob & { name?: string }, onProgress: (f
         // 可能是这块太大、网太慢：下次小一点
         chunk = Math.max(MIN_CHUNK, Math.floor(chunk / 2))
         await uploadTiming.wait(RETRY_WAITS[failures++])
+        stopIfAborted(signal)
         // 那一块可能其实收到了（只是回应丢了）：问一下收到哪了
         received = (await api<UploadStatus>(`/api/uploads/${id}`).catch(() => ({ received }))).received
       }
     }
     onProgress(1)
+    // 最后一块传完才取消的（回应丢了、问过才知道收齐了）也算取消
+    stopIfAborted(signal)
     return id
   } catch (e) {
     cancel()
@@ -82,6 +90,7 @@ function retryable(e: ApiError) {
 async function putPart(id: string, offset: number, part: Blob, onProgress: (loaded: number) => void,
   signal?: AbortSignal): Promise<number> {
   await ensureCsrf()
+  stopIfAborted(signal)
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', `/api/uploads/${id}?offset=${offset}`)

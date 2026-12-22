@@ -319,7 +319,8 @@ class ConversationController {
     @PostMapping("/api/messages/{messageId}/forward")
     ForwardResult forward(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
                           @Valid @RequestBody ForwardRequest body) {
-        return new ForwardResult(messages.forward(messageId, user.id(), body.conversationIds(), body.attachmentId()));
+        return new ForwardResult(messages.forward(messageId, user.id(), body.conversationIds(), body.attachmentId(),
+            body.batchId()));
     }
 
     @PutMapping("/api/messages/{messageId}/pin")

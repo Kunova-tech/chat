@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { uploadToDrive } from './drive'
 import { uploadFile } from './files'
 import { FIRST_CHUNK, MAX_CHUNK, sendInParts, uploadTiming } from './uploads'
 
@@ -124,6 +125,37 @@ describe('sendInParts', () => {
     }, controller.signal)
     await expect(sending).rejects.toMatchObject({ code: 'aborted' })
     await vi.waitFor(() => expect(calls).toContain('DELETE /api/uploads/u1'))
+  })
+})
+
+describe('cancelling at an awkward moment', () => {
+  beforeEach(() => {
+    document.cookie = 'XSRF-TOKEN=t1'
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('最后一块的回应丢了、等着重试时取消：不算传成，后端那份删掉，也不变成附件', async () => {
+    const { calls } = fakeServer({ failAt: [4 * MB], lostReply: [4 * MB] })
+    const controller = new AbortController()
+    vi.spyOn(uploadTiming, 'wait').mockImplementation(async () => controller.abort())
+    await expect(uploadFile('c1', bigFile(10 * MB), () => undefined, controller.signal)).rejects.toMatchObject({ code: 'aborted' })
+    await vi.waitFor(() => expect(calls).toContain('DELETE /api/uploads/u1'))
+    expect(calls.some((c) => c.includes('uploadId='))).toBe(false)
+  })
+
+  it.each([
+    ['聊天附件', (file: File, signal: AbortSignal) => uploadFile('c1', file, () => undefined, signal)],
+    ['网盘', (file: File, signal: AbortSignal) => uploadToDrive(file, null, null, () => undefined, signal)],
+  ])('小文件刚点上传就取消，什么也不发：%s', async (_name, upload) => {
+    const { puts } = fakeServer()
+    const controller = new AbortController()
+    const uploading = upload(new File(['x'], 'a.txt'), controller.signal)
+    controller.abort()
+    await expect(uploading).rejects.toMatchObject({ code: 'aborted' })
+    expect(puts).toEqual([])
   })
 })
 

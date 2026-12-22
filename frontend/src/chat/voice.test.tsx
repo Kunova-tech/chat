@@ -115,6 +115,49 @@ describe('useVoiceRecording', () => {
     expect(done).not.toHaveBeenCalled()
   })
 
+  it('leaving while the microphone is still opening closes it and never records', async () => {
+    secureBrowser()
+    const { recorder, open } = fakeRecorder(3_000)
+    const done = vi.fn()
+    const { result, unmount } = renderHook(() => useVoiceRecording(done))
+    act(() => void result.current.start())
+    unmount()
+    await act(async () => open())
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(recorder.cancel).toHaveBeenCalled()
+    expect(done).not.toHaveBeenCalled()
+  })
+
+  it('cancelling and starting again uses only the second microphone', async () => {
+    secureBrowser()
+    const first = fakeRecorder(3_000)
+    const { result } = renderHook(() => useVoiceRecording(vi.fn()))
+    act(() => void result.current.start())
+    act(() => result.current.cancel())
+    const second = fakeRecorder(3_000)
+    act(() => void result.current.start())
+    await act(async () => first.open())
+    expect(first.recorder.start).not.toHaveBeenCalled()
+    expect(first.recorder.cancel).toHaveBeenCalled()
+    expect(result.current.phase).toBe('starting')
+    await act(async () => second.open())
+    expect(second.recorder.start).toHaveBeenCalled()
+    expect(result.current.phase).toBe('recording')
+  })
+
+  it('closes the microphone and says so when recording cannot start', async () => {
+    secureBrowser()
+    const { recorder, open } = fakeRecorder(3_000)
+    recorder.start.mockImplementation(() => {
+      throw new DOMException('no', 'NotSupportedError')
+    })
+    const { result } = renderHook(() => useVoiceRecording(vi.fn()))
+    act(() => void result.current.start().catch(() => undefined))
+    await act(async () => open())
+    expect(recorder.cancel).toHaveBeenCalled()
+    expect(result.current).toMatchObject({ phase: 'idle', problem: 'failed' })
+  })
+
   it('explains why on an insecure address (LAN IP) and when access is blocked', async () => {
     vi.stubGlobal('isSecureContext', false)
     const { result } = renderHook(() => useVoiceRecording(vi.fn()))

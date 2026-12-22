@@ -160,7 +160,7 @@ export class VoiceRecorder {
   stop(): Promise<Recording> {
     const durationMs = Math.min(MAX_VOICE_MS, performance.now() - this.startedAt)
     return new Promise((resolve) => {
-      this.recorder.onstop = () => {
+      const done = () => {
         const mimeType = (this.recorder.mimeType || this.chunks[0]?.type || 'audio/webm').split(';')[0]
         resolve({
           blob: new Blob(this.chunks, { type: mimeType }),
@@ -169,6 +169,9 @@ export class VoiceRecorder {
           waveform: compressWaveform(this.levels),
         })
       }
+      this.recorder.onstop = done
+      // 已经自己停了（麦克风被拔掉、被别的程序拿走）：不会再有 onstop，录到的直接交出去
+      if (this.recorder.state === 'inactive') done()
       this.finish()
     })
   }

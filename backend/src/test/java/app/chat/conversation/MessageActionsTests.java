@@ -274,6 +274,29 @@ class MessageActionsTests extends IntegrationTest {
     }
 
     @Test
+    void retryingAForwardWithTheSameBatchDoesNotSendTwice() {
+        var w = world();
+        var original = send(w.a(), w.dm(), "要转发的").path("id").asString();
+        var other = w.b().post("/api/chats", Map.of("userIds", List.of(w.cId()))).json().path("id").asString();
+        var batch = UUID.randomUUID().toString();
+        var path = "/api/messages/" + original + "/forward";
+        var first = w.b().post(path, Map.of("conversationIds", List.of(other), "batchId", batch));
+        assertThat(first.status()).as(first.body()).isEqualTo(200);
+
+        // 重试时多带了一个会话：发过的返回原来那条，只发新的
+        var retry = w.b().post(path, Map.of("conversationIds", List.of(other, w.channel()), "batchId", batch));
+        assertThat(retry.status()).as(retry.body()).isEqualTo(200);
+        assertThat(retry.json().path("messages")).hasSize(2);
+        assertThat(retry.json().path("messages").get(0).path("id").asString())
+            .isEqualTo(first.json().path("messages").get(0).path("id").asString());
+        assertThat(messagesOf(w.b(), other)).hasSize(1);
+
+        // 另一次转发（新的 batchId）照常再发
+        w.b().post(path, Map.of("conversationIds", List.of(other), "batchId", UUID.randomUUID().toString()));
+        assertThat(messagesOf(w.b(), other)).hasSize(2);
+    }
+
+    @Test
     void forwardNeedsOneToTenTargets() {
         var w = world();
         var original = send(w.a(), w.dm(), "x");

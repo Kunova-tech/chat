@@ -81,7 +81,10 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
   const members = usePeopleMap(c.teamId)
   const presence = usePresence().data
   const roles = groupRoles(c, me.id)
-  const [name, setName] = useState(c.name ?? '')
+  // 正在改的群名，和开始改时的群名；没在改是 null，输入框跟着最新的群名走
+  const [draft, setDraft] = useState<{ text: string; base: string } | null>(null)
+  const latest = c.name ?? ''
+  const name = draft?.text ?? latest
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -95,7 +98,9 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
 
   const trimmed = name.trim()
   const tooLong = trimmed.length > MAX_NAME
-  const unchanged = trimmed === (c.name ?? '')
+  const unchanged = trimmed === latest
+  // 改到一半，别人先改了群名：说一声，不悄悄盖掉
+  const renamedMeanwhile = draft !== null && draft.base !== latest && !unchanged
   // 没起名时输入框里灰字提示的是成员名字连起来（清空就是恢复成这个）
   const fallback = conversationTitle({ ...c, name: null }, members, me.id, t)
   const nameOf = (id: string) => members.get(id)?.displayName ?? t('chat.formerMember')
@@ -108,6 +113,7 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
     try {
       // 存好以后留在这一页：群名跟着推送更新，「保存」按钮变灰
       upsertConversation(client, await renameChat(c.id, trimmed || null))
+      setDraft(null)
     } catch {
       setFailed(true)
     } finally {
@@ -164,7 +170,10 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
               placeholder={fallback}
               readOnly={!roles.canEdit}
               aria-invalid={tooLong || undefined}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                const text = e.target.value
+                setDraft((d) => (text === latest ? null : { text, base: d?.base ?? latest }))
+              }}
             />
             {roles.canEdit && (
               <Button type="submit" busy={saving} disabled={tooLong || unchanged}>
@@ -172,6 +181,11 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
               </Button>
             )}
           </div>
+          {renamedMeanwhile && (
+            <p className="field-hint" role="status">
+              {latest ? t('chat.groupRenamedMeanwhile', { name: latest }) : t('chat.groupUnnamedMeanwhile')}
+            </p>
+          )}
           {tooLong && <p className="field-error">{t('chat.groupNameMax')}</p>}
           {failed && (
             <p className="field-error" role="alert">

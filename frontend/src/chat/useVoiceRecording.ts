@@ -19,8 +19,9 @@ export function useVoiceRecording(onRecorded: (recording: Recording) => void) {
   const [levels, setLevels] = useState<number[]>([])
   const [problem, setProblem] = useState<VoiceProblem | null>(null)
   const recorder = useRef<VoiceRecorder | null>(null)
-  /** 还在等麦克风时用户已经松手或取消了 */
-  const abandoned = useRef(false)
+  /** 第几次开始录；到第几次为止的不要了（还在等麦克风时松手、取消、离开）。只有最新的、没不要的那次能录 */
+  const attempt = useRef(0)
+  const abandoned = useRef(0)
   const onRecordedRef = useRef(onRecorded)
   useEffect(() => {
     onRecordedRef.current = onRecorded
@@ -36,7 +37,7 @@ export function useVoiceRecording(onRecorded: (recording: Recording) => void) {
   const finish = useCallback(() => {
     const current = recorder.current
     if (!current) {
-      abandoned.current = true
+      abandoned.current = attempt.current
       return
     }
     reset()
@@ -47,7 +48,7 @@ export function useVoiceRecording(onRecorded: (recording: Recording) => void) {
   }, [])
 
   const cancel = useCallback(() => {
-    abandoned.current = true
+    abandoned.current = attempt.current
     recorder.current?.cancel()
     reset()
   }, [])
@@ -59,22 +60,23 @@ export function useVoiceRecording(onRecorded: (recording: Recording) => void) {
       return
     }
     if (recorder.current) return
-    abandoned.current = false
+    const my = ++attempt.current
     setProblem(null)
     setPhase('starting')
     let opened: VoiceRecorder
     try {
       opened = await VoiceRecorder.open()
     } catch (e) {
+      if (my !== attempt.current) return
       setPhase('idle')
       const name = e instanceof DOMException ? e.name : ''
       setProblem(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied'
         : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no_mic' : 'failed')
       return
     }
-    if (abandoned.current) {
+    if (my !== attempt.current || abandoned.current >= my) {
       opened.cancel()
-      setPhase('idle')
+      if (my === attempt.current) setPhase('idle')
       return
     }
     recorder.current = opened
@@ -83,12 +85,23 @@ export function useVoiceRecording(onRecorded: (recording: Recording) => void) {
       setLevels((old) => [...old.slice(-(LIVE_BARS - 1)), level])
     }
     opened.onLimit = finish
-    opened.start()
+    try {
+      opened.start()
+    } catch {
+      // 录不起来：麦克风关掉，别一直开着
+      opened.cancel()
+      reset()
+      setProblem('failed')
+      return
+    }
     setPhase('recording')
   }, [finish])
 
-  // 离开会话、关掉页面：录了一半的扔掉，麦克风关掉
-  useEffect(() => () => recorder.current?.cancel(), [])
+  // 离开会话、关掉页面：录了一半的扔掉，麦克风关掉；还在等授权的，拿到了也马上关
+  useEffect(() => () => {
+    abandoned.current = attempt.current
+    recorder.current?.cancel()
+  }, [])
 
   return { phase, elapsed, levels, problem, setProblem, start, finish, cancel }
 }

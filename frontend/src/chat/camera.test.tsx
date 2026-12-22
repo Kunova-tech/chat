@@ -347,6 +347,49 @@ describe('CameraDialog', () => {
     expect(shutter()).toBeEnabled()
   })
 
+  it('shows what was recorded when the recorder stops by itself, and nothing new starts while it finishes', async () => {
+    fakeCamera()
+    const made: FakeRecorder[] = []
+    let hold = false
+    vi.stubGlobal('MediaRecorder', class extends FakeRecorder {
+      constructor() {
+        super()
+        made.push(this)
+      }
+      stop() {
+        if (hold) this.state = 'inactive'
+        else super.stop()
+      }
+    })
+    render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
+    await waitFor(() => expect(shutter()).toBeEnabled())
+    fireEvent.click(screen.getByRole('radio', { name: 'Video' }))
+    await wait(50)
+    const press = () => {
+      fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
+      fireEvent.pointerUp(shutter(), { clientY: 500 })
+    }
+    // 停下后编码器还没收尾：再按快门不开始新的一段
+    press()
+    await wait(50)
+    const count = made.length
+    hold = true
+    press()
+    await wait(10)
+    press()
+    expect(made.length).toBe(count)
+    hold = false
+    act(() => made.at(-1)!.onstop?.())
+    fireEvent.click(await screen.findByRole('button', { name: 'Record again' }))
+    await waitFor(() => expect(shutter()).toBeEnabled())
+
+    // 录着录着自己停了：不用按，直接到预览
+    press()
+    await wait(50)
+    act(() => made.at(-1)!.stop())
+    expect(await screen.findByRole('button', { name: 'Record again' })).toBeInTheDocument()
+  })
+
   it('says so when nothing got recorded and can try again', async () => {
     const { getUserMedia } = fakeCamera()
     vi.stubGlobal('MediaRecorder', FakeRecorder)

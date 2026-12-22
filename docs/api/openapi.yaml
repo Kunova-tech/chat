@@ -3918,6 +3918,10 @@ paths:
                   type: string
                   format: uuid
                   description: 只转发这条消息里的这一个附件（看大图时转发一张图）：新消息不带正文和贴纸，只有这一个附件
+                batchId:
+                  type: string
+                  format: uuid
+                  description: 客户端生成，同一次转发重试时不变：已经发成的目标返回原来那条，不再发一遍。不给就每次都发新的
       responses:
         "200":
           description: 新发出的消息，顺序和 conversationIds 一致（去掉重复之后）

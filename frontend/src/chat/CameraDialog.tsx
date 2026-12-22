@@ -142,6 +142,10 @@ export function CameraDialog({
   }, [])
   const stream = useRef<MediaStream | null>(null)
   const recorder = useRef<ClipRecorder | null>(null)
+  /** 停下了、录好的那段还没拿到：这时不能开始新的 */
+  const finishing = useRef(false)
+  /** 第几次停下：等结果时又停了一次（关掉弹窗），前一次的结果不要了 */
+  const stops = useRef(0)
   const feed = useRef<ZoomFeed | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const pillTimer = useRef<number | undefined>(undefined)
@@ -339,7 +343,8 @@ export function CameraDialog({
     timer.current = window.setInterval(() => {
       const ms = r.elapsed
       setElapsed(ms)
-      if (ms >= maxMs) void stopRecording(true)
+      // 录满了，或者录像机自己停了：收尾，录到的都留着
+      if (ms >= maxMs || r.ended) void stopRecording(true)
     }, 250)
   }
 
@@ -348,8 +353,12 @@ export function CameraDialog({
     window.clearInterval(timer.current)
     const r = recorder.current
     setRecording(null)
+    const my = ++stops.current
+    finishing.current = keep && r !== null
     if (!r) return
     const result = await r.stop(keep)
+    if (my !== stops.current) return
+    finishing.current = false
     if (!keep || result === null) return
     if (result === 'empty') {
       // 电脑太忙、编码器没跟上时可能什么都没录到：说明一下，让人重录，不交出一个空文件
@@ -362,7 +371,7 @@ export function CameraDialog({
 
   /** 按下快门：录着时这一下是「停」；视频、视频消息点一下开始；拍照模式先等等，按够 HOLD_MS 就开始录 */
   const pressShutter = (y: number) => {
-    if (!ready || shownProblem || taken || shutterPress.current !== null) return
+    if (!ready || shownProblem || taken || finishing.current || shutterPress.current !== null) return
     if (recording) {
       // 先不停：按着往上拉是放大，松手时没拖才停
       shutterPress.current = { y, zoom: zoomRef.current, stop: true }

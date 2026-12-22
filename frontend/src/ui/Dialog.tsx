@@ -15,6 +15,8 @@ interface Props {
   initialFocus?: 'dialog'
   /** 弹窗本身的样式（日历的详情贴着点的那个事件时，用它定位） */
   style?: CSSProperties
+  /** 有事正在做、onClose 可能先不关：Esc 不让浏览器自己关掉，只叫 onClose */
+  holdOpen?: boolean
   /** 放在标题上面的一排按钮（日历详情的编辑、取消、关闭） */
   toolbar?: ReactNode
 }
@@ -22,7 +24,7 @@ interface Props {
 /**
  * 用原生 <dialog>：自带焦点限制和 Esc 关闭，关闭后焦点回到打开它的按钮。
  */
-export function Dialog({ open, title, onClose, children, actions, wide, className, initialFocus, style, toolbar }: Props) {
+export function Dialog({ open, title, onClose, children, actions, wide, className, initialFocus, style, holdOpen, toolbar }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   // 弹窗里再开弹窗时（管理员在成员弹窗里加人），每个标题要有自己的 id，不然里面那个弹窗的名字会变成外面的
   const titleId = useId()
@@ -47,6 +49,11 @@ export function Dialog({ open, title, onClose, children, actions, wide, classNam
       // React 里 close 事件会从里面的弹窗冒到外面的弹窗：只认自己的，不然关掉里面那个，外面的也跟着关了
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose()
+      }}
+      onCancel={(e) => {
+        if (!holdOpen || e.target !== e.currentTarget) return
+        e.preventDefault()
+        onClose()
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose()

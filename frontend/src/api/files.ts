@@ -1,7 +1,7 @@
 // 上传和打开附件。上传用 XMLHttpRequest：fetch 拿不到上传进度
 import { ApiError, api, csrfToken, ensureCsrf, post } from './client'
 import type { Attachment } from './types'
-import { finishUpload, sendInParts, SINGLE_REQUEST_MAX } from './uploads'
+import { finishUpload, sendInParts, SINGLE_REQUEST_MAX, stopIfAborted } from './uploads'
 
 /** 和后端一样：单个文件最大 2 GB，什么类型都一样（大文件分片传，见 uploads.ts）；一条消息最多 10 个 */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
@@ -60,6 +60,7 @@ export async function uploadFile(
     return finishUpload(id, () => post<Attachment>(`/api/conversations/${conversationId}/attachments?uploadId=${id}`))
   }
   await ensureCsrf()
+  stopIfAborted(signal)
   const query = voice ? `?durationMs=${Math.round(voice.durationMs)}&waveform=${voice.waveform}`
     : roundMs !== undefined ? `?roundMs=${Math.max(1, Math.round(roundMs))}` : ''
   return new Promise((resolve, reject) => {

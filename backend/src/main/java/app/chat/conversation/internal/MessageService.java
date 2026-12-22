@@ -21,6 +21,7 @@ import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -205,13 +207,33 @@ class MessageService implements MeetingCards, FileNotices {
      * 每个目标照发消息的规则查（不是成员 404 / 403，公告模式 403，对方账号停用 409），先全部查完才发，
      * 整个请求在一个事务里，任何一个出错都不会发出一半。目标按 id 排序处理，避免两个转发互相等锁。
      * 转发的转发仍指向最早的那条。结果按请求里目标的顺序返回。
+     * 给了 batchId（客户端重试时不变）：每个目标的 clientMsgId 由它算出来，已经发成的返回原来那条，不再发一遍。
      * 给了 attachmentId 就只转这一个附件（看大图时转发一张图，不带正文）；不是这条消息的附件就 400 invalid_attachment。
      */
     List<Message> forward(UUID messageId, UUID userId, List<UUID> conversationIds) {
-        return forward(messageId, userId, conversationIds, null);
+        return forward(messageId, userId, conversationIds, null, null);
     }
 
-    List<Message> forward(UUID messageId, UUID userId, List<UUID> conversationIds, UUID attachmentId) {
+    List<Message> forward(UUID messageId, UUID userId, List<UUID> conversationIds, UUID attachmentId, UUID batchId) {
+        try {
+            return forwardOnce(messageId, userId, conversationIds, attachmentId, batchId);
+        } catch (DuplicateKeyException e) {
+            if (batchId == null) {
+                throw e;
+            }
+            // 同一批的两个请求同时到：另一个先发成了，再来一遍就都找得到
+            return forwardOnce(messageId, userId, conversationIds, attachmentId, batchId);
+        }
+    }
+
+    /** 同一批、同一条消息（或其中一个附件）、同一个目标，每次算出来都一样 */
+    private static UUID forwardClientId(UUID batchId, UUID messageId, UUID attachmentId, UUID conversationId) {
+        return batchId == null ? UUID.randomUUID() : UUID.nameUUIDFromBytes(
+            (batchId + "/" + messageId + "/" + attachmentId + "/" + conversationId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private List<Message> forwardOnce(UUID messageId, UUID userId, List<UUID> conversationIds, UUID attachmentId,
+                                      UUID batchId) {
         var wanted = new ArrayList<>(new LinkedHashSet<>(conversationIds));
         if (wanted.isEmpty() || wanted.size() > MAX_FORWARD_TARGETS) {
             throw ApiException.invalidField("conversationIds", "length", "Pick 1 to 10 conversations");
@@ -241,8 +263,14 @@ class MessageService implements MeetingCards, FileNotices {
             int fileCount = one ? 1 : files.size();
             var sent = new HashMap<UUID, Message>();
             for (var conversation : targets.values()) {
+                var clientId = forwardClientId(batchId, messageId, attachmentId, conversation.id());
+                var existing = batchId == null ? Optional.<MessageRow>empty() : messages.findByClientId(userId, clientId);
+                if (existing.isPresent()) {
+                    sent.put(conversation.id(), view(existing.get()));
+                    continue;
+                }
                 long seq = messages.nextSeq(conversation.id());
-                var row = messages.insert(conversation.teamId(), conversation.id(), seq, userId, UUID.randomUUID(),
+                var row = messages.insert(conversation.teamId(), conversation.id(), seq, userId, clientId,
                     one ? "" : source.body(), null, false, null, origin, one ? null : source.sticker());
                 if (fileCount > 0) {
                     attachments.copyToMessage(messageId, row.id(), conversation.id(), userId, attachmentId);

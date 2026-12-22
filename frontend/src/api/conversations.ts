@@ -473,8 +473,9 @@ export const markUnread = (conversationId: string, messageId: string) =>
 
 /** 转发到 1–10 个会话：要么全发要么都不发 */
 /** attachmentId：只转这条消息里的这一张图（看大图时转发），不带正文 */
-export const forwardMessage = (messageId: string, conversationIds: string[], attachmentId?: string) =>
-  post<{ messages: Message[] }>(`/api/messages/${messageId}/forward`, attachmentId ? { conversationIds, attachmentId } : { conversationIds })
+/** batchId：同一次转发重试时用同一个，服务器已经发成的不再发一遍 */
+export const forwardMessage = (messageId: string, conversationIds: string[], batchId: string, attachmentId?: string) =>
+  post<{ messages: Message[] }>(`/api/messages/${messageId}/forward`, { conversationIds, batchId, ...(attachmentId ? { attachmentId } : {}) })
 
 export const pinMessage = (messageId: string) => api<void>(`/api/messages/${messageId}/pin`, { method: 'PUT' })
 
