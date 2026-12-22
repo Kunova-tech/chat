@@ -71,6 +71,11 @@ class NativeCallActivity : ComponentActivity() {
     private lateinit var retryButton: TextView
     private lateinit var permissionText: TextView
     private lateinit var controls: LinearLayout
+    private lateinit var micControl: Control
+    private lateinit var camControl: Control
+    private lateinit var switchControl: Control
+    private lateinit var beautyControl: Control
+    private lateinit var speakerControl: Control
 
     /** 每个人（和每个人共享的屏幕）一个画面格子，重用，免得视频一直重新接 */
     private val tiles = mutableMapOf<String, Tile>()
@@ -202,7 +207,7 @@ class NativeCallActivity : ComponentActivity() {
         val chrome = if (inPip) View.GONE else View.VISIBLE
         topBar.visibility = chrome
         controls.visibility = chrome
-        last?.let { render(it, force = true) }
+        last?.let { render(it) }
     }
 
     // ---------- 界面 ----------
@@ -213,7 +218,8 @@ class NativeCallActivity : ComponentActivity() {
         stage = FrameLayout(this)
         root.addView(stage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         stage.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) last?.let { render(it, force = true) }
+            // 等这一轮排版完了再画：排版中途加进去的控件没量过尺寸，大小是 0，看不见也点不到
+            if (r - l != or - ol || b - t != ob - ot) stage.post { last?.let { render(it) } }
         }
 
         // 顶上：会话名，下面「通话中 · 03:12 · 3 人在会里」；右边缩小
@@ -275,10 +281,9 @@ class NativeCallActivity : ComponentActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(12), dp(8), dp(16))
         }
+        addControls()
         bottom.addView(controls)
         root.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        // 控制条一起按 insets 留边
-        controls.tag = bottom
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -286,13 +291,13 @@ class NativeCallActivity : ComponentActivity() {
             bottomInset = bars.bottom
             topBar.setPadding(dp(20), topInset + dp(10), dp(8), dp(24))
             bottom.setPadding(0, dp(24), 0, bottomInset)
-            last?.let { render(it, force = true) }
+            last?.let { render(it) }
             WindowInsetsCompat.CONSUMED
         }
         return root
     }
 
-    private fun render(ui: CallSession.Ui, force: Boolean = false) {
+    private fun render(ui: CallSession.Ui) {
         val previous = last
         last = ui
         val info = ui.info ?: return
@@ -303,12 +308,7 @@ class NativeCallActivity : ComponentActivity() {
         if (ui.beautySlow && previous?.beautySlow != true) {
             Toast.makeText(this, strings.getString(R.string.ncall_beauty_slow), Toast.LENGTH_LONG).show()
         }
-        if (force || previous == null || previous.micOn != ui.micOn || previous.camOn != ui.camOn || previous.speakerOn != ui.speakerOn ||
-            previous.beautyOn != ui.beautyOn ||
-            previous.state != ui.state
-        ) {
-            renderControls(ui)
-        }
+        renderControls(ui)
         renderStage(ui)
     }
 
@@ -333,43 +333,55 @@ class NativeCallActivity : ComponentActivity() {
         retryButton.visibility = if (ui.state == CallSession.State.FAILED) View.VISIBLE else View.GONE
     }
 
-    private fun renderControls(ui: CallSession.Ui) {
-        controls.removeAllViews()
-        val ready = ui.state == CallSession.State.CONNECTED
-        // 名字都写在按钮下面（像手机打电话的界面）；「亮」的是：静音了、摄像头开着、扩音开着
-        controls.addView(control(
-            if (ui.micOn) R.drawable.ic_call_mic else R.drawable.ic_call_mic_off,
-            strings.getString(if (ui.micOn) R.string.ncall_mute else R.string.ncall_unmute),
-            !ui.micOn, ready,
-        ) { CallSession.toggleMic() })
-        controls.addView(control(
-            if (ui.camOn) R.drawable.ic_call_video else R.drawable.ic_call_video_off,
-            strings.getString(if (ui.camOn) R.string.ncall_camera_off else R.string.ncall_camera_on),
-            ui.camOn, ready,
-        ) {
+    /**
+     * 底下一排按钮：只建一次，之后只换图标、名字、颜色。不要拆了重建：小窗回到全屏时会在排版中途重建，
+     * 新按钮大小是 0，整排消失，连挂断都点不到（0.13.8 及以前）
+     */
+    private fun addControls() {
+        micControl = Control { CallSession.toggleMic() }
+        camControl = Control {
             if (!CallSession.toggleCam()) {
                 // 语音通话里第一次开摄像头：先要权限，给了 CallSession 自己会开
                 askPermissions.launch(arrayOf(Manifest.permission.CAMERA))
             }
-        })
-        controls.addView(control(R.drawable.ic_call_switch_camera, strings.getString(R.string.ncall_switch_camera), false, ready && ui.camOn) {
-            CallSession.switchCamera()
-        })
-        // 美颜：开着时亮；摄像头关着时点不了
-        controls.addView(control(R.drawable.ic_call_beauty, strings.getString(R.string.ncall_beauty), ui.beautyOn, ready && ui.camOn) {
-            CallSession.toggleBeauty()
-        })
-        controls.addView(control(
-            if (ui.speakerOn) R.drawable.ic_call_speaker else R.drawable.ic_call_earpiece,
-            strings.getString(if (ui.speakerOn) R.string.ncall_speaker else R.string.ncall_earpiece),
-            ui.speakerOn, true,
-        ) { CallSession.toggleSpeaker() })
-        controls.addView(control(R.drawable.ic_call_hang_up, strings.getString(R.string.ncall_hang_up), false, true, danger = true) {
-            CallSession.hangUp()
-        })
+        }
+        switchControl = Control { CallSession.switchCamera() }
+        beautyControl = Control { CallSession.toggleBeauty() }
+        speakerControl = Control { CallSession.toggleSpeaker() }
+        val hangUp = Control { CallSession.hangUp() }
+        hangUp.show(R.drawable.ic_call_hang_up, R.string.ncall_hang_up, on = false, enabled = true, danger = true)
+        for (c in listOf(micControl, camControl, switchControl, beautyControl, speakerControl, hangUp)) controls.addView(c.view)
     }
 
-    /** 画面：按排法放格子，格子重用 */
+    private fun renderControls(ui: CallSession.Ui) {
+        val ready = ui.state == CallSession.State.CONNECTED
+        // 名字都写在按钮下面（像手机打电话的界面）；「亮」的是：静音了、摄像头开着、扩音开着
+        micControl.show(
+            if (ui.micOn) R.drawable.ic_call_mic else R.drawable.ic_call_mic_off,
+            if (ui.micOn) R.string.ncall_mute else R.string.ncall_unmute,
+            !ui.micOn, ready,
+        )
+        camControl.show(
+            if (ui.camOn) R.drawable.ic_call_video else R.drawable.ic_call_video_off,
+            if (ui.camOn) R.string.ncall_camera_off else R.string.ncall_camera_on,
+            ui.camOn, ready,
+        )
+        switchControl.show(R.drawable.ic_call_switch_camera, R.string.ncall_switch_camera, false, ready && ui.camOn)
+        // 美颜：开着时亮；摄像头关着时点不了
+        beautyControl.show(R.drawable.ic_call_beauty, R.string.ncall_beauty, ui.beautyOn, ready && ui.camOn)
+        speakerControl.show(
+            if (ui.speakerOn) R.drawable.ic_call_speaker else R.drawable.ic_call_earpiece,
+            if (ui.speakerOn) R.string.ncall_speaker else R.string.ncall_earpiece,
+            ui.speakerOn, true,
+        )
+    }
+
+    /**
+     * 画面：按排法放格子，格子重用。
+     *
+     * 有人开始、停止说话都会走到这里，所以没变的东西不要再设：多设一次就让整个窗口重新排版一次。
+     * 排版太勤画面会卡，而且 LiveKit 要等 2 秒没有排版才告诉服务器画面多大、看不看得见，一直排版就一直等不到，对方的视频停住或者糊
+     */
     private fun renderStage(ui: CallSession.Ui) {
         val width = stage.width
         val height = stage.height
@@ -481,12 +493,10 @@ class NativeCallActivity : ComponentActivity() {
                 tile.view.setOnClickListener(null)
                 tile.view.isClickable = false
             }
-            tile.view.bringToFront()
         }
-        // 顶栏、中间提示、按钮永远在画面上面
-        topBar.bringToFront()
-        centerBox.bringToFront()
-        (controls.tag as? View)?.bringToFront()
+        // 顺序变了才重新叠（顶栏、中间提示、按钮在 root 里排在 stage 后面，永远在画面上面）
+        val order = wanted.keys.map { tileFor(it).view }
+        if (order.indices.any { stage.getChildAt(it) !== order[it] }) order.forEach { it.bringToFront() }
     }
 
     private fun tileFor(key: String): Tile =
@@ -501,36 +511,48 @@ class NativeCallActivity : ComponentActivity() {
 
     // ---------- 小工具 ----------
 
-    private fun control(icon: Int, label: String, on: Boolean, enabled: Boolean, danger: Boolean = false, onClick: () -> Unit): View {
-        val item = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        val background = when {
-            danger -> DANGER
-            on -> Color.WHITE
-            else -> Color.argb(46, 255, 255, 255)
-        }
-        val button = iconButton(icon, label, background, 56, 26, if (on && !danger) NIGHT else Color.WHITE, onClick)
-        button.isEnabled = enabled
-        button.alpha = if (enabled) 1f else 0.45f
-        item.addView(button)
+    /** 底下的一个按钮：圆图标，下面是名字。[show] 只改变了的 */
+    private inner class Control(onClick: () -> Unit) {
+        private val button = iconButton(R.drawable.ic_call_mic, "", Color.TRANSPARENT, 56, 26, onClick = onClick)
         // 读屏软件已经从按钮读到名字了，下面的字不再读一遍
-        val caption = text(label, 11, SOFT).apply {
+        private val caption = text("", 11, SOFT).apply {
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             maxLines = 1
         }
-        item.addView(caption, LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        item.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        return item
+        val view = LinearLayout(this@NativeCallActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(button)
+            addView(caption, LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        private var shown: List<Any>? = null
+
+        fun show(icon: Int, label: Int, on: Boolean, enabled: Boolean, danger: Boolean = false) {
+            val next = listOf(icon, label, on, enabled, danger)
+            if (next == shown) return
+            shown = next
+            button.setImageDrawable(tinted(icon, if (on && !danger) NIGHT else Color.WHITE))
+            (button.background as GradientDrawable).setColor(when {
+                danger -> DANGER
+                on -> Color.WHITE
+                else -> Color.argb(46, 255, 255, 255)
+            })
+            val name = strings.getString(label)
+            button.contentDescription = name
+            button.isEnabled = enabled
+            button.alpha = if (enabled) 1f else 0.45f
+            caption.text = name
+        }
     }
+
+    private fun tinted(icon: Int, tint: Int) =
+        ContextCompat.getDrawable(this, icon)?.mutate()?.apply { setTintList(ColorStateList.valueOf(tint)) }
 
     private fun iconButton(icon: Int, label: String, background: Int, sizeDp: Int, iconDp: Int, tint: Int = Color.WHITE, onClick: () -> Unit): ImageView {
         val view = ImageView(this)
-        val drawable = ContextCompat.getDrawable(this, icon)?.mutate()
-        drawable?.setTintList(ColorStateList.valueOf(tint))
-        view.setImageDrawable(drawable)
+        view.setImageDrawable(tinted(icon, tint))
         val padding = dp((sizeDp - iconDp) / 2)
         view.setPadding(padding, padding, padding, padding)
         view.background = GradientDrawable().apply {
@@ -570,8 +592,15 @@ class NativeCallActivity : ComponentActivity() {
         private val dept = activity.text("", 12, SOFT)
         private var avatarKey: String? = null
         private var radius = -1
+        private var scaling: Fit? = null
+        /** 说话时的一圈紫色：一直挂着，只改透明度（换 foreground 会让整个窗口重新排版） */
+        private val ring = GradientDrawable().apply {
+            setStroke(activity.dp(3), VIOLET)
+            alpha = 0
+        }
 
         init {
+            view.foreground = ring
             view.setBackgroundColor(TILE)
             view.clipToOutline = true
             val avatarSize = activity.dp(72)
@@ -610,15 +639,12 @@ class NativeCallActivity : ComponentActivity() {
                 }
             }
             val shownName = if (p.isLocal) activity.strings.getString(R.string.ncall_you) else p.name
-            name.text = shownName
-            dept.text = if (!p.isLocal && !p.dept.isNullOrEmpty()) p.dept else ""
+            setText(name, shownName)
+            setText(dept, if (p.isLocal) "" else p.dept ?: "")
             dept.visibility = if (dept.text.isNullOrEmpty()) View.GONE else View.VISIBLE
             micOff.visibility = if (p.micOn) View.GONE else View.VISIBLE
             view.contentDescription = if (p.micOn) shownName else "$shownName ${activity.strings.getString(R.string.ncall_muted)}"
-            view.foreground = if (p.speaking) GradientDrawable().apply {
-                setStroke(activity.dp(3), VIOLET)
-                cornerRadius = radius.toFloat()
-            } else null
+            ring.alpha = if (p.speaking) 255 else 0
             setAvatar(p)
         }
 
@@ -629,13 +655,18 @@ class NativeCallActivity : ComponentActivity() {
             micOff.visibility = View.GONE
             dept.visibility = View.GONE
             val who = if (p.isLocal) strings.getString(R.string.ncall_you) else p.name
-            name.text = strings.getString(R.string.ncall_screen_of, who)
-            view.foreground = null
+            setText(name, strings.getString(R.string.ncall_screen_of, who))
+            ring.alpha = 0
+        }
+
+        private fun setText(view: TextView, value: String) {
+            if (view.text.toString() != value) view.text = value
         }
 
         private fun setCorners(px: Int) {
             if (px == radius) return
             radius = px
+            ring.cornerRadius = px.toFloat()
             view.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: Outline) {
                     outline.setRoundRect(0, 0, v.width, v.height, px.toFloat())
@@ -653,17 +684,22 @@ class NativeCallActivity : ComponentActivity() {
                 val r = TextureViewRenderer(activity)
                 if (!CallSession.initRenderer(r)) return
                 renderer = r
+                scaling = null
                 view.addView(r, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             val r = renderer ?: return
             r.setMirror(mirror)
-            val fill = RendererCommon.ScalingType.SCALE_ASPECT_FILL
-            val whole = RendererCommon.ScalingType.SCALE_ASPECT_FIT
-            when (fit) {
-                Fit.FILL -> r.setScalingType(fill)
-                Fit.WHOLE -> r.setScalingType(whole)
-                // 前一个是画面和框方向一样时用的，后一个是方向不一样时用的
-                Fit.AUTO -> r.setScalingType(fill, whole)
+            // setScalingType 每次都会重新排版，变了才设
+            if (scaling != fit) {
+                scaling = fit
+                val fill = RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                val whole = RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                when (fit) {
+                    Fit.FILL -> r.setScalingType(fill)
+                    Fit.WHOLE -> r.setScalingType(whole)
+                    // 前一个是画面和框方向一样时用的，后一个是方向不一样时用的
+                    Fit.AUTO -> r.setScalingType(fill, whole)
+                }
             }
             // 控件撑满框时画面总是被裁成框的比例（完整显示不起作用）：要完整显示时控件包住画面、居中，按画面比例量大小
             val size = if (fit == Fit.FILL) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
@@ -706,6 +742,7 @@ class NativeCallActivity : ComponentActivity() {
             track = null
             r.release()
             renderer = null
+            scaling = null
         }
     }
 

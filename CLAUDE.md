@@ -147,6 +147,8 @@ cd mobile; npm run android:test                                  # 安卓外壳�
   - 相册面板 `GallerySheet` 的格子（GridView）改高度只改原来 LayoutParams 的 `height`，不要 `setLayoutParams(new …)`：
     GridView 量尺寸时先拿过第一格，换掉 LayoutParams 会冲掉它的标记，第一格画出来了却没挂进窗口，点了没反应（0.10.1–0.11.0 的「拍照点不到」）。
     测这类问题用开了 R8 的正式版（`assembleDevRelease`，调试密钥签名），`uiautomator dump` 看那一格在不在 GridView 下面。
+  - 原生通话画面 `NativeCallActivity`：有人开始、停止说话就会重画，没变的东西不要再设（`setScalingType`、`bringToFront`、换 `foreground` 都会让整个窗口重新排版），
+    LiveKit 要等 2 秒没有排版才告诉服务器画面多大，一直排版对方的视频就出不来。也不要在排版回调（`OnLayoutChange`）里加控件，大小会是 0，先 `post`。
   - 自己装的安装包会被 Google Play 保护机制拦一下（建议扫描），测自己更新时选「更多详情 → 不扫描直接安装」要验证一次锁屏密码。
 
 ## 和用户合作
