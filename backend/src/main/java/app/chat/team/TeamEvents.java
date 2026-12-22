@@ -23,7 +23,7 @@ public final class TeamEvents {
     public record MemberJoined(UUID teamId, UUID userId, Role role, boolean onCreate) {
     }
 
-    /** 团队改了名，或者某人的角色变了：userIds 是要刷新团队信息的人。 */
+    /** 团队变了（改名、换图标、进人、出人、角色变了）：userIds 是要刷新团队信息的人。一次加几个人只发一次。 */
     public record TeamChanged(UUID teamId, List<UUID> userIds) {
     }
 

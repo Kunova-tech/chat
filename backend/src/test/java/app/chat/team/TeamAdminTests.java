@@ -389,6 +389,41 @@ private List<String> teamActions(String teamId) {
         }
     }
 
+    /** 改角色、移人时团队里别的人和不在团队里的管理员也要刷新；一次加几个人只推一次；角色没变就什么都不做 */
+    @Test
+    void everyoneWatchingTheTeamIsToldOnce() throws Exception {
+        var watcher = employee("Watcher");
+        var target = employee("Target");
+        var teamId = createTeam("Watched", watcher, target);
+        var admin = companyAdmin();
+        assertThat(admin.get("/api/teams/" + teamId).status()).isEqualTo(404);
+        java.util.function.Predicate<JsonNode> updated = e -> "team.updated".equals(e.path("type").asString())
+            && teamId.equals(e.path("data").path("teamId").asString());
+        var member = "/api/teams/" + teamId + "/members/" + idOf(target);
+
+        try (var socket = StompTestClient.connect(port, watcher); var adminSocket = StompTestClient.connect(port, admin)) {
+            admin.patch(member, Map.of("role", "admin"));
+            assertThat(socket.await(updated)).isNotNull();
+            assertThat(adminSocket.await(updated)).isNotNull();
+
+            var before = teamActions(teamId);
+            var same = admin.patch(member, Map.of("role", "admin"));
+            assertThat(same.status()).isEqualTo(200);
+            assertThat(same.json().path("role").asString()).isEqualTo("admin");
+            assertThat(teamActions(teamId)).isEqualTo(before);
+            assertThat(socket.await(updated, 700)).isNull();
+
+            admin.delete(member);
+            assertThat(socket.await(updated)).isNotNull();
+            assertThat(adminSocket.await(updated)).isNotNull();
+
+            admin.post("/api/teams/" + teamId + "/members", Map.of("role", "member",
+                "userIds", List.of(idOf(employee("A")), idOf(employee("B")), idOf(employee("C")))));
+            assertThat(socket.await(updated)).isNotNull();
+            assertThat(socket.await(updated, 700)).isNull();
+        }
+    }
+
     @Test
     void invitesAreGone() {
         var leader = employee("Leader");

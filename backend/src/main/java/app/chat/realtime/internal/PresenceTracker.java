@@ -277,7 +277,10 @@ class PresenceTracker implements Presence {
     void shutdown() {
         pushes.shutdownNow();
         try {
-            lastSeen.recordAll(sessions.keySet(), Instant.now());
+            // 和平时断开一样：「显示为离线」的人不留最后在线时间
+            lastSeen.recordAll(sessions.keySet().stream()
+                .filter(id -> choices.of(id).orElse(null) != PresenceChoices.Choice.OFFLINE)
+                .collect(Collectors.toSet()), Instant.now());
         } catch (RuntimeException e) {
             log.warn("could not record last seen on shutdown: {}", e.toString());
         }

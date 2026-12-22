@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { editEmployeeProfile, renameEmployee, useAdminAction, type Employee } from '../api/admin'
+import { editEmployeeProfile, employeesKey, renameEmployee, useAdminAction, type Employee } from '../api/admin'
 import { useOpenChat } from '../api/chats'
 import { conversationPath } from '../api/conversations'
 import { fieldError } from '../lib/errors'
@@ -32,10 +33,13 @@ export type PanelAsk =
   | 'signOut'
   | 'delete'
 
+type Field = 'displayName' | 'department' | 'phone'
+
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
  * 资料（名字、部门、电话）一起保存；部门从现有的里选，也可以写新的；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
- * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始。
+ * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始；
+ * 没在改的格子跟着最新的资料走（别的管理员刚改了也不会拿旧的盖回去）。
  * inline（电脑上的名单加详情，2026-12 草图「管理 B」）：不弹出来，直接放在名单右边；上面是头像、名字、邮箱，
  * 下面一排是状态（带启用开关）、上次登录、加入时间
  */
@@ -71,30 +75,59 @@ export function EmployeePanel({
   const departments = useDepartmentOptions()
   // 部门按界面语言显示名字，交给服务器的也是这个名字（服务器认中文名、英文名）
   const currentDepartment = departmentLabel(e.department, i18n.language)
-  const [form, setForm] = useState({
-    displayName: e.displayName,
-    department: currentDepartment,
-    phone: e.phone ?? '',
-  })
+  const latest: Record<Field, string> = { displayName: e.displayName, department: currentDepartment, phone: e.phone ?? '' }
+  // 正在改的格子：写了什么、开始改时是什么
+  const [draft, setDraft] = useState<Partial<Record<Field, { text: string; base: string }>>>({})
+  const form: Record<Field, string> = {
+    displayName: draft.displayName?.text ?? latest.displayName,
+    department: draft.department?.text ?? latest.department,
+    phone: draft.phone?.text ?? latest.phone,
+  }
   const [saved, setSaved] = useState(false)
+  const client = useQueryClient()
+  // 存好了先写进名单的缓存：重新拉名单失败时也不会还是旧的
+  const keep = (next: Employee | undefined) =>
+    client.setQueryData<Employee[]>(employeesKey, (list) => list?.map((x) => (x.id === e.id ? { ...x, ...next } : x)))
   // 名字和资料卡是两个接口：只交改了的那个
-  const save = useAdminAction(async () => {
-    const name = form.displayName.trim()
-    const profile = { department: form.department.trim(), phone: form.phone.trim() }
-    if (name !== e.displayName) await renameEmployee(e.id, name)
-    if (profile.department !== currentDepartment || profile.phone !== (e.phone ?? '')) {
-      await editEmployeeProfile(e.id, profile)
+  const save = useAdminAction(async (next: Record<Field, string>) => {
+    const name = next.displayName.trim()
+    const profile = { department: next.department.trim(), phone: next.phone.trim() }
+    if (name !== latest.displayName) keep(await renameEmployee(e.id, name))
+    if (profile.department !== latest.department || profile.phone !== latest.phone) {
+      keep(await editEmployeeProfile(e.id, profile))
     }
   })
-  const edit = (patch: Partial<typeof form>) => {
+  /** 存好了：交上去的格子不算在改了；存的时候又接着打的字留着 */
+  const settle = (sent: Record<Field, string>) => {
+    setSaved(true)
+    setDraft((now) => {
+      const rest: typeof now = {}
+      for (const f of Object.keys(now) as Field[]) {
+        if (now[f]!.text !== sent[f]) rest[f] = { text: now[f]!.text, base: sent[f].trim() }
+      }
+      return rest
+    })
+  }
+  const edit = (f: Field, text: string) => {
     setSaved(false)
-    setForm({ ...form, ...patch })
+    setDraft((now) => {
+      const next = { ...now }
+      // 改回和现在一样：不算在改了
+      if (text === latest[f]) delete next[f]
+      else next[f] = { text, base: now[f]?.base ?? latest[f] }
+      return next
+    })
   }
   const phoneInvalid = !validPhone(form.phone.trim())
-  const unchanged =
-    form.displayName.trim() === e.displayName &&
-    form.department.trim() === currentDepartment &&
-    form.phone.trim() === (e.phone ?? '')
+  const changed = (f: Field) => form[f].trim() !== latest[f]
+  const unchanged = !changed('displayName') && !changed('department') && !changed('phone')
+  // 改到一半，别人先改了同一格：说一声，不悄悄盖掉
+  const labels: Record<Field, string> = {
+    displayName: t('admin.employees.renameLabel'),
+    department: t('admin.employees.department'),
+    phone: t('admin.employees.phone'),
+  }
+  const meanwhile = (Object.keys(labels) as Field[]).filter((f) => draft[f] && draft[f].base !== latest[f] && changed(f))
 
   const badges = (
     <>
@@ -115,7 +148,7 @@ export function EmployeePanel({
           className="employee-profile-form"
           onSubmit={(ev) => {
             ev.preventDefault()
-            save.mutate(undefined, { onSuccess: () => setSaved(true) })
+            save.mutate(form, { onSuccess: () => settle(form) })
           }}
         >
           <TextField
@@ -123,7 +156,7 @@ export function EmployeePanel({
             value={form.displayName}
             maxLength={80}
             error={fieldError(save.error, 'displayName', t)}
-            onChange={(ev) => edit({ displayName: ev.target.value })}
+            onChange={(ev) => edit('displayName', ev.target.value)}
           />
           <PickField
             label={t('admin.employees.department')}
@@ -131,7 +164,7 @@ export function EmployeePanel({
             options={departments}
             placeholder={t('admin.departments.none')}
             error={fieldError(save.error, 'department', t)}
-            onChange={(department) => edit({ department })}
+            onChange={(department) => edit('department', department)}
           />
           <TextField
             label={t('admin.employees.phone')}
@@ -140,7 +173,7 @@ export function EmployeePanel({
             value={form.phone}
             maxLength={PHONE_MAX}
             error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(save.error, 'phone', t)}
-            onChange={(ev) => edit({ phone: ev.target.value })}
+            onChange={(ev) => edit('phone', ev.target.value)}
           />
           {inline && (
             <div className="field employee-photo-field">
@@ -155,6 +188,15 @@ export function EmployeePanel({
             </div>
           )}
           <p className="field-hint employee-profile-hint">{t('admin.employees.profileHint')}</p>
+          {meanwhile.length > 0 && !save.isPending && (
+            <p className="field-hint" role="status">
+              {t('admin.employees.changedMeanwhile', {
+                list: meanwhile
+                  .map((f) => t('admin.employees.changedField', { field: labels[f], value: latest[f] || t('admin.employees.emptyValue') }))
+                  .join(t('chat.nameSeparator')),
+              })}
+            </p>
+          )}
           <ErrorNotice error={save.error} />
           <div className="employee-section-end">
             <span role="status" className="muted">

@@ -47,9 +47,10 @@ export function SearchPage() {
   const results = useInfiniteQuery({
     queryKey: ['search', q],
     queryFn: ({ pageParam }) =>
-      api<Page>(`/api/search?q=${encodeURIComponent(q)}${pageParam ? `&before=${pageParam}` : ''}`),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => (last.hasMore ? (last.results.at(-1)?.messageId ?? null) : null),
+      api<Page>(`/api/search?q=${encodeURIComponent(q)}${pageParam ? `&before=${pageParam.messageId}&beforeAt=${encodeURIComponent(pageParam.createdAt)}` : ''}`),
+    // 带上最后一条的时间：那条消息这时被删掉了（团队删了）也能接着翻
+    initialPageParam: null as SearchHit | null,
+    getNextPageParam: (last) => (last.hasMore ? (last.results.at(-1) ?? null) : null),
     enabled: q !== '',
   })
   const hits = results.data?.pages.flatMap((p) => p.results) ?? []

@@ -84,20 +84,32 @@ export function useAdminTeamStats(teamId: string) {
 export const useAdminTeams = (enabled = true) =>
   useQuery({ queryKey: adminTeamsKey, queryFn: () => api<AdminTeam[]>('/api/admin/teams'), enabled })
 
-/** 团队管理（只有公司管理员）：改完让我的团队列表、管理后台的团队列表和这个团队的成员都重新拉 */
-function useTeamAdmin<TArg, TResult>(fn: (arg: TArg) => Promise<TResult>) {
+/**
+ * 团队管理（只有公司管理员）：改完让我的团队列表、管理后台的团队列表和这个团队的成员都重新拉。
+ * apply 先把服务器回的结果写进缓存：存好了但重新拉失败时，页面也不会还是旧的
+ */
+function useTeamAdmin<TArg, TResult>(
+  fn: (arg: TArg) => Promise<TResult>,
+  apply?: (client: QueryClient, result: TResult, arg: TArg) => void,
+) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () =>
+    onSuccess: (result, arg) => {
+      apply?.(client, result, arg)
       // 管理后台团队看板的数字和最近的文件也跟着变（比如管理员把自己加进了团队）
-      Promise.all([
+      return Promise.all([
         client.invalidateQueries({ queryKey: ['teams'] }),
         client.invalidateQueries({ queryKey: adminTeamsKey }),
         client.invalidateQueries({ queryKey: ['drive', 'team-files'] }),
-      ]),
+      ])
+    },
   })
 }
+
+/** 改缓存里这个团队的成员名单（还没拉过就不动） */
+const patchMembers = (client: QueryClient, teamId: string, change: (list: Member[]) => Member[]) =>
+  client.setQueryData<Member[]>(['teams', teamId, 'members'], (list) => list && change(list))
 
 export const useCreateTeam = () => useTeamAdmin((name: string) => post<Team>('/api/teams', { name }))
 
@@ -118,11 +130,19 @@ export const useDeleteTeamIcon = () => useTeamAdmin((teamId: string) => del(`/ap
 export const useDeleteTeam = () => useTeamAdmin((teamId: string) => del(`/api/teams/${teamId}`))
 
 export const useAddMembers = (teamId: string) =>
-  useTeamAdmin((userIds: string[]) => post<Member[]>(`/api/teams/${teamId}/members`, { userIds, role: 'member' }))
-
-export const useChangeRole = (teamId: string) =>
-  useTeamAdmin(({ userId, role }: { userId: string; role: Role }) =>
-    patch<Member>(`/api/teams/${teamId}/members/${userId}`, { role }),
+  useTeamAdmin(
+    (userIds: string[]) => post<Member[]>(`/api/teams/${teamId}/members`, { userIds, role: 'member' }),
+    (client, all) => patchMembers(client, teamId, () => all),
   )
 
-export const useRemoveMember = (teamId: string) => useTeamAdmin((userId: string) => del(`/api/teams/${teamId}/members/${userId}`))
+export const useChangeRole = (teamId: string) =>
+  useTeamAdmin(
+    ({ userId, role }: { userId: string; role: Role }) => patch<Member>(`/api/teams/${teamId}/members/${userId}`, { role }),
+    (client, saved) => patchMembers(client, teamId, (list) => list.map((m) => (m.userId === saved.userId ? saved : m))),
+  )
+
+export const useRemoveMember = (teamId: string) =>
+  useTeamAdmin(
+    (userId: string) => del(`/api/teams/${teamId}/members/${userId}`),
+    (client, _, userId) => patchMembers(client, teamId, (list) => list.filter((m) => m.userId !== userId)),
+  )

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminTeam } from '../api/teams'
 import type { Me, Member, Team } from '../api/types'
@@ -334,6 +334,51 @@ describe('manage team page', () => {
 
     await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/teams/t1')).toHaveLength(1))
     await waitFor(() => expect(router.state.location.pathname).toBe('/teams'))
+  })
+
+  it('a saved role shows even when the list cannot be loaded again', async () => {
+    const base = backend()
+    let saved = false
+    renderAt('/t/t1/manage', (url, init) => {
+      if (init?.method === 'PATCH') saved = true
+      if (saved && url === '/api/teams/t1/members') return { status: 500, body: { code: 'unknown' } }
+      return base(url, init)
+    })
+    const role = await screen.findByRole('button', { name: /修改 李娜 的角色/ })
+    expect(role).toHaveTextContent('成员')
+    fireEvent.click(role)
+    fireEvent.click(screen.getByRole('option', { name: /^负责人/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /修改 李娜 的角色/ })).toHaveTextContent('负责人'))
+  })
+
+  it('add members says why the list is missing and can try again', async () => {
+    stubViewport(false)
+    const base = backend()
+    let down = true
+    renderAt('/admin?tab=teams', (url, init) =>
+      down && url === '/api/teams/t1/members' ? { status: 500, body: { code: 'unknown' } } : base(url, init),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '加成员' }))
+    const dialog = (await screen.findByText('从公司同事里选，他们会进这个团队和「综合」频道。')).closest('dialog')!
+    expect(await within(dialog).findByRole('alert', { hidden: true })).toBeInTheDocument()
+    // 看板也说一声，不写「0 人在线」
+    expect(screen.queryByText(/人在线/)).toBeNull()
+    down = false
+    fireEvent.click(within(dialog).getByRole('button', { name: '重试', hidden: true }))
+    expect(await within(dialog).findByText('张伟')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('alert', { hidden: true })).toBeNull()
+  })
+
+  it('a link to another team switches the dashboard already open', async () => {
+    stubViewport(false)
+    const base = backend()
+    const two: AdminTeam[] = [it1, { id: 't2', name: 'Sales', memberCount: 0, leaders: [] }]
+    const { router } = renderAt('/admin?tab=teams&team=t1', (url, init) =>
+      url === '/api/admin/teams' ? { status: 200, body: two } : base(url, init),
+    )
+    expect(await screen.findByRole('heading', { name: 'IT', level: 2 })).toBeInTheDocument()
+    await act(() => router.navigate('/admin?tab=teams&team=t2'))
+    expect(await screen.findByRole('heading', { name: 'Sales', level: 2 })).toBeInTheDocument()
   })
 
   it('manages members: search, set leader, remove from the ⋯ menu', async () => {

@@ -21,8 +21,10 @@ import app.chat.team.internal.TeamRepository.MemberRow;
 import app.chat.team.internal.TeamRepository.TeamRow;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
@@ -114,8 +116,10 @@ class TeamService {
         var id = teams.create(cleanName, adminId, admin.companyId());
         events.publishEvent(new TeamCreated(id, adminId, admin.locale()));
         audit.recordTeamAction(adminId, id, null, "team_create");
-        join(id, adminId, leaders, Role.ADMIN, true);
-        join(id, adminId, members, Role.MEMBER, true);
+        var people = new LinkedHashMap<UUID, Role>();
+        leaders.forEach(leader -> people.put(leader, Role.ADMIN));
+        members.forEach(member -> people.put(member, Role.MEMBER));
+        join(id, adminId, admin.companyId(), people, true);
         return dto(teams.find(id, adminId).orElseThrow());
     }
 
@@ -131,7 +135,7 @@ class TeamService {
         teams.rename(teamId, name.trim());
         audit.recordTeamAction(userId, teamId, null, "team_rename");
         // 团队里的人左栏的名字要跟着变
-        events.publishEvent(new TeamChanged(teamId, teams.memberIds(teamId)));
+        changed(teamId, team.companyId());
         return dto(teams.find(teamId, userId).orElseThrow());
     }
 
@@ -168,23 +172,27 @@ class TeamService {
     /** 加人（已经在里面的不动），返回现在的全部成员。 */
     @Transactional
     List<Member> addMembers(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role) {
-        requireManager(teamId, actorId);
-        var wanted = new LinkedHashSet<>(userIds);
-        requireActive(actorId, wanted);
+        var team = requireManager(teamId, actorId);
+        var wanted = new LinkedHashMap<UUID, Role>();
+        userIds.forEach(id -> wanted.put(id, role));
+        requireActive(actorId, wanted.keySet());
         teams.lock(teamId);
-        join(teamId, actorId, wanted, role, false);
+        join(teamId, actorId, team.companyId(), wanted, false);
         return members(teamId, actorId);
     }
 
+    /** 本来就是这个角色：什么都没变，不记操作记录、不推送。 */
     @Transactional
     Member changeRole(UUID teamId, UUID actorId, UUID targetId, Role role) {
-        requireManager(teamId, actorId);
+        var team = requireManager(teamId, actorId);
         teams.lock(teamId);
-        teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
-        teams.setRole(teamId, targetId, role);
-        audit.recordTeamAction(actorId, teamId, targetId, "team_change_role");
-        // 他能不能建频道变了：让他的页面重新问一次团队
-        events.publishEvent(new TeamChanged(teamId, List.of(targetId)));
+        var current = teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
+        if (current != role) {
+            teams.setRole(teamId, targetId, role);
+            audit.recordTeamAction(actorId, teamId, targetId, "team_change_role");
+            // 他能不能建频道变了，别人看到的成员名单也变了
+            changed(teamId, team.companyId());
+        }
         return members(teamId, actorId).stream()
             .filter(m -> m.userId().equals(targetId)).findFirst().orElseThrow();
     }
@@ -192,12 +200,13 @@ class TeamService {
     /** 管理员把人移出团队（成员自己不能退）。对方的私聊和小群不受影响，频道由会话模块收拾。 */
     @Transactional
     void removeMember(UUID teamId, UUID actorId, UUID targetId) {
-        requireManager(teamId, actorId);
+        var team = requireManager(teamId, actorId);
         teams.lock(teamId);
         teams.roleOf(teamId, targetId).orElseThrow(TeamService::memberNotFound);
         teams.removeMember(teamId, targetId);
         audit.recordTeamAction(actorId, teamId, targetId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, targetId));
+        changed(teamId, team.companyId());
     }
 
     /**
@@ -218,11 +227,12 @@ class TeamService {
     @EventListener
     void on(UserDeleted event) {
         for (var team : teams.findForUser(event.userId())) {
-            removeDeleted(team.id(), event.actorId(), event.userId());
+            removeDeleted(team, event.actorId(), event.userId());
         }
     }
 
-    private void removeDeleted(UUID teamId, UUID actorId, UUID userId) {
+    private void removeDeleted(TeamRow team, UUID actorId, UUID userId) {
+        var teamId = team.id();
         teams.lock(teamId);
         if (teams.roleOf(teamId, userId).isEmpty()) {
             return;
@@ -230,17 +240,33 @@ class TeamService {
         teams.removeMember(teamId, userId);
         audit.recordTeamAction(actorId, teamId, userId, "team_remove_member");
         events.publishEvent(new MemberRemoved(teamId, userId));
+        changed(teamId, team.companyId());
     }
 
-    /** 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。 */
-    private void join(UUID teamId, UUID actorId, Collection<UUID> userIds, Role role,
-                      boolean onCreate) {
-        for (var userId : userIds) {
+    /**
+     * 把人加进团队，每个真正加进去的人记一条操作记录（已经在里面的不记）。人都加好了先说一次「团队变了」
+     * （新人的左栏先出现这个团队，别人的页面也只刷新一次），再一个个进频道。
+     */
+    private void join(UUID teamId, UUID actorId, UUID companyId, Map<UUID, Role> people, boolean onCreate) {
+        var added = new LinkedHashMap<UUID, Role>();
+        people.forEach((userId, role) -> {
             if (teams.addMember(teamId, userId, role)) {
                 audit.recordTeamAction(actorId, teamId, userId, "team_add_member");
-                events.publishEvent(new MemberJoined(teamId, userId, role, onCreate));
+                added.put(userId, role);
             }
+        });
+        if (added.isEmpty()) {
+            return;
         }
+        changed(teamId, companyId);
+        added.forEach((userId, role) -> events.publishEvent(new MemberJoined(teamId, userId, role, onCreate)));
+    }
+
+    /** 团队变了：团队里的人，和不在团队里也能管它的公司管理员，页面都重新拉一次。 */
+    private void changed(UUID teamId, UUID companyId) {
+        var audience = new LinkedHashSet<>(teams.memberIds(teamId));
+        audience.addAll(users.companyAdmins(companyId));
+        events.publishEvent(new TeamChanged(teamId, List.copyOf(audience)));
     }
 
     /**

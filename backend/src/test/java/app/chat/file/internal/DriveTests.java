@@ -188,6 +188,71 @@ class DriveTests extends IntegrationTest {
         }
     }
 
+    /** 要传的文件夹和已有的文件同名：文件夹叫「名字 (1)」，一起传的都进这一个 */
+    @Test
+    void aFolderNamedLikeAFileStaysInOnePiece() {
+        var me = employee("Drive Clash");
+        upload(me, null, null, "assets", 3);
+        upload(me, null, "assets/a.png", "a.png", 3);
+        upload(me, null, "assets/b.png", "b.png", 3);
+        upload(me, null, "assets/deep/c.png", "c.png", 3);
+        var root = open(me, null);
+        assertThat(names(root)).containsExactly("assets (1)", "assets");
+        assertThat(names(open(me, root.path("items").get(0).path("id").asString()))).containsExactly("deep", "a.png", "b.png");
+    }
+
+    /** 自动加的序号不会让名字超过 200 个字，扩展名留着，表情不切成两半 */
+    @Test
+    void numberedNamesStayWithinTheLimit() {
+        assertThat(DriveService.numbered("plan.pdf", 2)).isEqualTo("plan (2).pdf");
+        assertThat(DriveService.numbered(".env", 1)).isEqualTo(".env (1)");
+        assertThat(DriveService.numbered("a".repeat(196) + ".pdf", 12)).isEqualTo("a".repeat(191) + " (12).pdf").hasSize(200);
+        assertThat(DriveService.numbered("a.".concat("b".repeat(198)), 1)).hasSize(200).endsWith(" (1)");
+        var emoji = DriveService.numbered("a" + "😀".repeat(97) + "x.pdf", 1);
+        assertThat(emoji.length()).isLessThanOrEqualTo(200);
+        assertThat(emoji).endsWith("😀 (1).pdf");
+
+        var me = employee("Drive Long");
+        var name = "a".repeat(196) + ".pdf";
+        var first = upload(me, null, null, name, 3);
+        assertThat(me.delete("/api/drive/items/" + first).status()).isEqualTo(204);
+        upload(me, null, null, name, 3);
+        var back = me.post("/api/drive/trash/" + first + "/restore", Map.of()).json().path("name").asString();
+        assertThat(back).hasSize(200).endsWith(" (1).pdf");
+        // 能原样再存一次
+        assertThat(me.put("/api/drive/items/" + first + "/name", Map.of("name", back)).status()).isEqualTo(200);
+    }
+
+    /** 改名、移动、恢复回来的和列表里的一样：里面有几项、收藏、分享给了谁 */
+    @Test
+    void changesReturnTheItemAsListed() {
+        var me = employee("Drive Same");
+        var amy = employee("Same Amy");
+        var box = folder(me, null, "Box");
+        var project = folder(me, null, "Project");
+        upload(me, project, null, "a.txt", 3);
+        upload(me, project, null, "b.txt", 3);
+        assertThat(me.put("/api/drive/items/" + project + "/star", Map.of()).status()).isEqualTo(204);
+        assertThat(me.put("/api/drive/items/" + project + "/shares", Map.of("entries",
+            List.of(Map.of("type", "user", "id", idOf(amy), "role", "editor")), "notifyPeople", false)).status()).isEqualTo(200);
+
+        var renamed = me.put("/api/drive/items/" + project + "/name", Map.of("name", "Project 2")).json();
+        var moved = me.put("/api/drive/items/" + project + "/parent", Map.of("parentId", box)).json();
+        assertThat(me.delete("/api/drive/items/" + project).status()).isEqualTo(204);
+        var restored = me.post("/api/drive/trash/" + project + "/restore", Map.of()).json();
+        for (var item : List.of(renamed, moved, restored)) {
+            assertThat(item.path("name").asString()).isEqualTo("Project 2");
+            assertThat(item.path("childCount").asInt()).isEqualTo(2);
+            assertThat(item.path("starred").asBoolean()).isTrue();
+            assertThat(item.path("shares").size()).isEqualTo(1);
+        }
+        // 能编辑的同事改名：回的是他自己的收藏，看不到分享给了谁
+        var byAmy = amy.put("/api/drive/items/" + project + "/name", Map.of("name", "Project 3")).json();
+        assertThat(byAmy.path("childCount").asInt()).isEqualTo(2);
+        assertThat(byAmy.path("starred").asBoolean()).isFalse();
+        assertThat(byAmy.path("shares").size()).isZero();
+    }
+
     /** 建、移动、恢复都不能超过 20 层；恢复时原来的地方太深了就放最上层 */
     @Test
     void movingAndRestoringKeepWithinTwentyLevels() {

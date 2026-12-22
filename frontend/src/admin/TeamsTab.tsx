@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAdminTeams, type AdminTeam } from '../api/teams'
 import { Avatar } from '../ui/Avatar'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -30,6 +30,14 @@ export function TeamsTab({
   const [query, setQuery] = useState('')
   const [params] = useSearchParams()
   const [pickedId, setPickedId] = useState<string | null>(() => params.get('team'))
+  // 已经在这一页时又点了某个团队的链接（或者后退、前进）：换成那个团队
+  const { key } = useLocation()
+  const [seenKey, setSeenKey] = useState(key)
+  if (key !== seenKey) {
+    setSeenKey(key)
+    const asked = params.get('team')
+    if (asked) setPickedId(asked)
+  }
   // 删团队时列表先刷新、团队先消失：这一小段时间右边还显示删之前的样子
   const [removing, setRemoving] = useState<AdminTeam | null>(null)
   const q = query.trim().toLowerCase()

@@ -205,7 +205,7 @@ class DriveVersions {
         var updated = drive.find(itemId).orElseThrow();
         notices.newVersion(updated, content.mimeType(), next, note, userId);
         log.info("drive.new_version id={} version={} size={}", itemId, next, content.size());
-        return DriveService.view(updated, 0, List.of());
+        return service.shown(userId, itemId);
     }
 
     private void drop(List<VersionRow> rows) {

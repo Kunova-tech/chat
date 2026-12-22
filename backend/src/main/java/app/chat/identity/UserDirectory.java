@@ -36,6 +36,9 @@ public interface UserDirectory {
     /** 是不是公司管理员（company_role = superadmin，只管自己公司）。 */
     boolean isAdmin(UUID userId);
 
+    /** 一家公司里在职的管理员。 */
+    List<UUID> companyAdmins(UUID companyId);
+
     /** 部门属于哪家公司；没有这个部门是空。部门频道检查「是不是管理员自己公司的部门」用。 */
     Optional<UUID> departmentCompany(UUID departmentId);
 

@@ -3,6 +3,7 @@ package app.chat.identity.internal;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -62,6 +63,11 @@ class JdbcUserDirectory implements UserDirectory {
     @Override
     public boolean isAdmin(UUID userId) {
         return users.findById(userId).map(UserRow::superadmin).orElse(false);
+    }
+
+    @Override
+    public List<UUID> companyAdmins(UUID companyId) {
+        return users.findAdmins(companyId).stream().filter(u -> u.status() == AccountStatus.active).map(UserRow::id).toList();
     }
 
     @Override
