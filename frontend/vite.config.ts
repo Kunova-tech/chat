@@ -20,17 +20,41 @@ function commit(): string {
 }
 
 export default defineConfig({
-  define: {
-    __APP_COMMIT__: JSON.stringify(commit()),
-    __APP_BUILT_AT__: JSON.stringify(new Date().toISOString()),
+  build: {
+    rolldownOptions: {
+      output: {
+        // 很少变的第三方库单独成文件：平常更新只重下我们自己的代码。
+        // 只放一打开就要用的；通话库另放一块，打开通话才执行。别的库不写在这里，跟着用它的页面走
+        codeSplitting: {
+          groups: [
+            { name: 'livekit', test: /[\\/]node_modules[\\/](livekit-client|@livekit)[\\/]/ },
+            {
+              name: 'vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack|i18next|react-i18next|zustand|@stomp|@dnd-kit)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
   plugins: [
     react(),
+    {
+      // 版本写在 index.html 里，不写进代码（原因见 lib/version.ts）
+      name: 'app-version',
+      transformIndexHtml: () => [
+        { tag: 'meta', attrs: { name: 'app-version', content: `${commit()} ${new Date().toISOString()}` }, injectTo: 'head' as const },
+      ],
+    },
     VitePWA({
       registerType: 'autoUpdate',
       // 自己在 main.tsx 里注册：要定时检查新版本，换版本时也不能在人打字时突然刷新
       injectRegister: false,
       workbox: {
+        // 新版本下载完马上接管。autoUpdate 本来会自己打开这两个，但上面 injectRegister: false 时插件不打开：
+        // 新版本会一直排队等所有窗口都关掉，刷新也换不上，「有新版本」的提示也不出来
+        skipWaiting: true,
+        clientsClaim: true,
         // 浏览器推送和点通知打开会话（public/push-sw.js）
         importScripts: ['/push-sw.js'],
         // 接口和文件地址不能被换成 index.html：在新标签打开图片、下载文件都走网络

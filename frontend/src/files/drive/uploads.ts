@@ -133,6 +133,9 @@ export function resolveConflict(id: string, choice: 'version' | 'copy', note?: s
   pump()
 }
 
+/** 还有文件在传、在排队、在等用户选同名怎么办 */
+export const hasActiveUploads = () => conflicts.length > 0 || uploads.some((u) => u.state === 'queued' || u.state === 'uploading')
+
 /** 不传了 */
 export function dropConflict(id: string) {
   conflicts = conflicts.filter((x) => x.id !== id)

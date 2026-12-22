@@ -8,7 +8,7 @@ import { adoptUser } from './api/account'
 import './i18n'
 import { startLocalCache } from './chat/localCache'
 import { warmFromAddress } from './chat/useWarmConversation'
-import { onNewVersion, watchForUpdates } from './lib/appUpdate'
+import { onTakeover, watchForUpdates } from './lib/appUpdate'
 import { isNativeApp } from './native/bridge'
 import { installAudioUnlock } from './notifications/audioUnlock'
 import './lib/theme'
@@ -32,7 +32,7 @@ warmFromAddress(queryClient, location.pathname)
 // service worker：离线缓存、浏览器推送。新版本上线后定时发现、换上（见 lib/appUpdate.ts）
 registerSW({
   immediate: true,
-  onNeedReload: () => onNewVersion(),
+  onNeedReload: () => void onTakeover(),
   onRegisteredSW: (_url, registration) => {
     if (registration) watchForUpdates(() => void registration.update().catch(() => {}))
   },
