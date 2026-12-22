@@ -2016,13 +2016,60 @@ html[data-keyboard] .app-mobile .m-tabs {
   display: inline-block;
 }
 
-/* 发送人那一行只占一行：放不下时先缩部门标签（省略号），还放不下名字才省略号 */
-.app-mobile .msg-meta .msg-dept {
-  flex: 0 9999 auto;
-  min-width: 48px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* 手机上的时间在气泡右下角（chat/MessageStamp.tsx，像 Telegram）：名字多长都不影响它。
+   文字后面的浮在右边：最后一行放得下就在同一行，放不下自己落到下一行 */
+.msg-stamp {
+  color: var(--slate);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.msg-stamp.is-in {
+  float: right;
+  margin: 8px -4px -3px 10px;
+}
+
+.msg.is-mine .msg-stamp.is-in {
+  color: color-mix(in srgb, var(--on-bubble-mine) 78%, transparent);
+}
+
+/* 时间浮在里面，这一块要包住它 */
+.msg-card-text {
+  display: flow-root;
+}
+
+.msg-stamp.is-under {
+  display: block;
+  margin-top: 3px;
+  text-align: right;
+}
+
+.msg.is-stamped .msg-body {
+  position: relative;
+}
+
+.msg-stamp.is-over {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  pointer-events: none;
+}
+
+/* 右下角给了时间，视频的时长换到左下角 */
+.msg.is-stamped .attachment-video-time {
+  right: auto;
+  left: 8px;
+}
+
+.msg.is-stamped .album-tile .attachment-video-time {
+  left: 6px;
 }
 
 .app-mobile .convo-head .convo-actions {

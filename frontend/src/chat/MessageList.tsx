@@ -31,6 +31,7 @@ import { readUpTo } from './realtime'
 import { showConversation } from './realtime'
 import { loadOlder, openConversation, retry } from './sync'
 import { StickerMessage } from './StickerMessage'
+import { stampPlace } from './stampPlace'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
 import { SelectionBar } from './SelectionBar'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
@@ -493,6 +494,7 @@ function uploadingView(q: QueuedSend) {
 export function PendingRow({ conversationId, clientMsgId, members }: { conversationId: string; clientMsgId: string; members: MemberMap }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
+  const phone = useMediaQuery(MOBILE)
   const p = useMessageStore((s) => s.pending[conversationId]?.find((x) => x.clientMsgId === clientMsgId))
   const q = useAttachmentDrafts((s) => s.queued[conversationId]?.find((x) => x.id === clientMsgId))
   const upload = useMemo(() => (!p && q && isShownQueued(q) ? uploadingView(q) : null), [p, q])
@@ -543,9 +545,10 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
       </button>
     </p>
   )
+  const bare = body === '' && ((!replyToId && attachments.length > 0) || !!sticker)
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p?.createdAt ?? q!.createdAt} lang={i18n.language}
-      below={status} dim bare={body === '' && ((!replyToId && attachments.length > 0) || !!sticker)} sticker={!!sticker}>
+      below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}>
       {replyToId && <Quote conversationId={conversationId} replyToId={replyToId} preview={preview} members={members} />}
       {sticker && <StickerMessage sticker={sticker} interactive={false} />}
       {!body.includes(IMAGE_MARK) && body}

@@ -19,7 +19,9 @@ import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
 import { PersonCard } from './PersonCard'
+import { MessageStamp } from './MessageStamp'
 import { ReceiptLine } from './ReadByDialog'
+import { stampPlace, type StampPlace } from './stampPlace'
 import { StickerMessage } from './StickerMessage'
 import { stickerLabel } from './stickerText'
 import { attachmentLabel, quoteThumbUrl } from './quoteMedia'
@@ -82,6 +84,12 @@ interface BubbleProps {
   rowProps?: HTMLAttributes<HTMLDivElement>
   /** 多选时：左边画一个圆圈，选上了打勾；不在多选是 undefined */
   selected?: boolean
+  /** 手机上：时间放进气泡里的哪个位置，名字那一行只写名字。电脑上不传，时间跟在名字后面 */
+  stamp?: StampPlace
+  /** 时间已经画在正文里了（链接卡片下面的文字），气泡不再画 */
+  stampInside?: boolean
+  /** 不写发送人的名字（手机上的私聊：顶栏就是对方），读屏照样念 */
+  nameless?: boolean
 }
 
 /** 别人头像右下角的在线小圆点（像 Teams）：绿是在线，黄是离开，灰是离线，跟着 presence.changed 实时变 */
@@ -94,12 +102,12 @@ function PresenceDot({ userId }: { userId: string }) {
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
   const { quote, below, tools, dim, bare, sticker, card, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
-  const { rowProps, selected, aside } = props
+  const { rowProps, selected, aside, stamp, stampInside, nameless } = props
   const selecting = selected !== undefined
   const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker', card && 'has-card',
     mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active',
-    selecting && 'is-selectable', selected && 'is-selected']
+    selecting && 'is-selectable', selected && 'is-selected', stamp && 'is-stamped']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined} {...rowProps}>
       {selecting && (
@@ -125,7 +133,8 @@ export function Bubble(props: BubbleProps) {
         </div>
       )}
       <div className="msg-main">
-        {!grouped && (
+        {/* 手机上时间在气泡里：这一行只剩别人的名字，自己的、私聊里的整行不要 */}
+        {!grouped && (!stamp || (!mine && !nameless)) && (
           <div className="msg-meta">
             {!mine && (
               <span className="msg-author name-clip" title={author}>
@@ -138,10 +147,12 @@ export function Bubble(props: BubbleProps) {
                 )}
               </span>
             )}
-            {!mine && department && <span className="msg-dept">{department}</span>}
-            <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
-              {time(createdAt, lang)}
-            </time>
+            {!mine && !stamp && department && <span className="msg-dept">{department}</span>}
+            {!stamp && (
+              <time dateTime={createdAt} title={fullTime(createdAt, lang)}>
+                {time(createdAt, lang)}
+              </time>
+            )}
           </div>
         )}
         <div className="msg-bubble-wrap">
@@ -153,9 +164,10 @@ export function Bubble(props: BubbleProps) {
             </span>
           )}
           <div className="msg-body" onClick={onTap} {...bodyProps}>
-            {mine ? <span className="visually-hidden">{author}: </span> : null}
+            {mine || nameless ? <span className="visually-hidden">{author}: </span> : null}
             {quote}
             {children}
+            {stamp && !stampInside && <MessageStamp at={createdAt} lang={lang} place={stamp} />}
           </div>
           {aside}
           {tools}
@@ -486,6 +498,8 @@ function MessageItemView({
         createdAt={m.createdAt}
         lang={i18n.language}
         bare
+        stamp={phone ? 'under' : undefined}
+        nameless={phone && conversationType === 'dm' && !mine}
         department={departmentLabel(members.get(m.senderId)?.department, i18n.language) || undefined}
       >
         <MeetingCard meeting={m.systemEvent.meeting} />
@@ -549,6 +563,10 @@ function MessageItemView({
   const tokens = mentionTokens(m, members, me.id, t)
   // 链接卡片：撤回了、正文里已经没有网址（服务器还没来得及推新版本）就不画
   const showCard = !!m.linkPreview && !m.deletedAt && m.body.includes(m.linkPreview.url)
+  const attachments = m.attachments ?? []
+  const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && attachments.length > 0) || !!m.sticker)
+  // 链接卡片下面只有文字时，时间跟在文字最后一行；还有附件的话在附件下面
+  const stampInCard = phone && showCard && attachments.length === 0
   // 整行的事件：多选时点哪里都是选上 / 取消，气泡里的图片、链接、引用都不响应；
   // 没在多选时，手机上长按空白处进入多选（按在气泡上的交给气泡自己），
   // 电脑上右键一行（气泡或旁边的空白）在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
@@ -654,7 +672,10 @@ function MessageItemView({
         below={below}
         mentioned={mentionsMe(m, me.id)}
         editing={editing}
-        bare={m.body === '' && ((!m.replyToId && !m.forwardedFrom && (m.attachments?.length ?? 0) > 0) || !!m.sticker)}
+        bare={bare}
+        stamp={phone ? stampPlace(bare, !!m.sticker, attachments) : undefined}
+        stampInside={stampInCard}
+        nameless={phone && conversationType === 'dm' && !mine}
         sticker={!!m.sticker}
         card={showCard}
         active={active}
@@ -670,11 +691,12 @@ function MessageItemView({
           (showCard ? (
             <div className="msg-card-text">
               <MessageText body={m.body} tokens={tokens} />
+              {stampInCard && <MessageStamp at={m.createdAt} lang={i18n.language} place="in" />}
             </div>
           ) : (
             <MessageText body={m.body} tokens={tokens} />
           ))}
-        <AttachmentList attachments={m.attachments ?? []} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
+        <AttachmentList attachments={attachments} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
       {history !== 'never' && (

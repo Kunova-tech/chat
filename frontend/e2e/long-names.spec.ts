@@ -220,7 +220,8 @@ test('long names fit on narrow screens', async ({ browser, request }) => {
     await expectNoHorizontalOverflow(page, `${size} 小群`)
     await expect(title.locator('.marquee-name.is-running'), `${size} 小群的头部：名字没有滑`).toHaveCount(1)
     await expectOneLine(title, `${size} 小群的头部`)
-    await expectSomeClipped(page.locator('.msg-scroll .msg-author'), `${size} 小群的发送人`)
+    // 时间不在这一行了，720 宽时 80 个字母的名字放得下
+    if (viewport.width < 500) await expectSomeClipped(page.locator('.msg-scroll .msg-author'), `${size} 小群的发送人`)
     await expectOnTop(page.locator('.composer-send'), `${size} 小群的发送（没打字时是录音）按钮`)
     await expectOnTop(page.locator('.convo-actions').getByRole('button', { name: '更多操作' }), `${size} 小群的 ⋯ 按钮`)
     await shot(page, 'group')
