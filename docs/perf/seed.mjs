@@ -1,5 +1,5 @@
 // 性能基线的测试数据：只连 chat_perf 那套后端（经 5190 的预览服务）
-// 用法：E2E_BASE_URL=http://localhost:5190 node seed.mjs
+// 用法：E2E_BASE_URL=http://localhost:5190 node seed.mjs（MEDIUM=0 不造 2000 条的那个私聊）
 import { writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 
@@ -39,9 +39,10 @@ const send = (d, cid, body) => d.post(`/api/conversations/${cid}/messages`, { cl
 const longChat = await meDev.post('/api/chats', { userIds: [people[0].id] })
 await send(meDev, longChat.id, '长私聊的第一条')
 
-// 中等私聊：2000 条，两边交替
+// 中等私聊：2000 条，两边交替（只量冷启动时 MEDIUM=0 跳过，省几分钟）
 const mediumChat = await meDev.post('/api/chats', { userIds: [people[1].id] })
-for (let i = 0; i < 2000; i++) await send(i % 3 === 0 ? meDev : devs[1], mediumChat.id, text(i))
+const MEDIUM = Number(process.env.MEDIUM ?? 2000)
+for (let i = 0; i < MEDIUM; i++) await send(i % 3 === 0 ? meDev : devs[1], mediumChat.id, text(i))
 console.log('medium ok')
 
 // 另外 4 个私聊、194 个群，每个几条

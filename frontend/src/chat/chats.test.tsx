@@ -195,7 +195,7 @@ describe('company chats', () => {
   })
 
   it('a long chat list draws its first screen first, then every chat, in order', async () => {
-    // 第一次只画前 30 行（ConversationList 的 FIRST_ROWS），剩下的页面出来以后接着画；最后一行不能丢
+    // 第一次只画第一屏（ConversationList 的 firstRows），剩下的页面出来以后接着画；最后一行不能丢
     const chats = Array.from({ length: 45 }, (_, i) =>
       conversation({ id: `g${i + 1}`, type: 'group', name: `群 ${i + 1}`, memberIds: ['u1', 'u2', 'u3'], lastMessageAt: new Date(2020, 0, 1, 0, 60 - i).toISOString() }),
     )

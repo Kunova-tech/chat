@@ -1,3 +1,29 @@
+/*
+ * 汉字直接用本机的苹方、雅黑（和原来排到最后用的是同一个字体，样子不变），不下载东西。
+ * 不这样写的话，每段汉字都要先试 DM Sans、Segoe UI、苹方，都没有才轮到雅黑：Windows 上第一次排版因此慢近一倍（docs/perf「第五步」）。
+ * 本机没有这些字体（安卓）时这几条不起作用，照 --font 后面的走。空格、英文、数字不在范围里，行高还是按 DM Sans 算。
+ */
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 100 400;
+  src: local('PingFangSC-Regular'), local('Microsoft YaHei'), local('MicrosoftYaHei');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 500;
+  src: local('PingFangSC-Medium'), local('Microsoft YaHei'), local('MicrosoftYaHei');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 600 900;
+  src: local('PingFangSC-Semibold'), local('Microsoft YaHei Bold'), local('MicrosoftYaHei-Bold');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
 /* 设计规范见 docs/design.md。组件里只用这些变量，不写死颜色。 */
 :root,
 :root[data-theme='dark'] {
@@ -33,7 +59,7 @@
     radial-gradient(48% 56% at 72% 30%, rgb(117 77 204 / 0.28), transparent 72%),
     radial-gradient(34% 30% at 94% 88%, rgb(37 23 99), transparent 70%);
 
-  --font: 'DM Sans Variable', 'DM Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font: 'Chat CJK', 'DM Sans Variable', 'DM Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --text-xs: 12px;
   --text-sm: 13.5px;
   --text-md: 15px;
