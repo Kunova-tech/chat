@@ -204,6 +204,55 @@ class ActivityFlowTests extends IntegrationTest {
         assertThat(unread(t.ann())).isEqualTo(1);
     }
 
+    /** 自己删掉的、清空了的消息，别人再点表情也不冒出动态 */
+    @Test
+    void reactionsToMessagesIHidOrClearedMakeNoItem() {
+        var t = team();
+        var chat = t.ann().client().post("/api/chats", Map.of("userIds", List.of(t.bob().id()))).json().path("id").asString();
+        var hidden = send(t.ann(), chat, "删掉的", List.of(), false, null).path("id").asString();
+        var kept = send(t.ann(), chat, "留着的", List.of(), false, null);
+        var hide = t.ann().client().post("/api/messages/hide", Map.of("messageIds", List.of(hidden)));
+        assertThat(hide.status()).as(hide.body()).isLessThan(300);
+
+        react(t.bob(), hidden, "👍");
+        assertThat(list(t.ann())).isEmpty();
+        assertThat(unread(t.ann())).isZero();
+        // 没删的照常
+        react(t.bob(), kept.path("id").asString(), "👍");
+        assertThat(list(t.ann())).hasSize(1);
+
+        var clear = t.ann().client().post("/api/conversations/" + chat + "/clear", Map.of("upToSeq", kept.path("seq").asLong()));
+        assertThat(clear.status()).as(clear.body()).isLessThan(300);
+        assertThat(list(t.ann())).isEmpty();
+        react(t.bob(), kept.path("id").asString(), "🎉");
+        assertThat(list(t.ann())).isEmpty();
+        assertThat(unread(t.ann())).isZero();
+    }
+
+    private static void react(Person who, String message, String emoji) {
+        assertThat(who.client().post("/api/messages/" + message + "/reactions", Map.of("emoji", emoji)).status()).isEqualTo(200);
+    }
+
+    /** 移出名单再邀请：还是那一条，重新算未读 */
+    @Test
+    void invitingSomeoneAgainReusesTheirItem() {
+        var ann = person("Ann");
+        var bob = person("Bob");
+        var eventId = ann.client().post("/api/calendar/events", eventBody("周会", List.of(bob.id()))).json()
+            .path("eventId").asString();
+        var first = list(bob).getFirst().path("id").asString();
+        assertThat(bob.client().post("/api/activity/" + first + "/read", Map.of()).status()).isEqualTo(204);
+
+        assertThat(ann.client().put("/api/calendar/events/" + eventId, eventBody("周会", List.of())).status()).isEqualTo(200);
+        assertThat(list(bob)).isEmpty();
+        assertThat(ann.client().put("/api/calendar/events/" + eventId, eventBody("周会", List.of(bob.id()))).status()).isEqualTo(200);
+        var again = list(bob);
+        assertThat(again).hasSize(1);
+        assertThat(again.getFirst().path("id").asString()).isEqualTo(first);
+        assertThat(again.getFirst().path("read").asBoolean()).isFalse();
+        assertThat(unread(bob)).isEqualTo(1);
+    }
+
     private static String enc(String text) {
         return java.net.URLEncoder.encode(text, java.nio.charset.StandardCharsets.UTF_8);
     }

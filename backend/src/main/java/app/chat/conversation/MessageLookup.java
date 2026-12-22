@@ -2,6 +2,7 @@ package app.chat.conversation;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -12,6 +13,9 @@ public interface MessageLookup {
 
     /** 不存在（已被删光）的消息不在结果里。撤回了的 deleted 为 true、preview 为空字符串。 */
     Map<UUID, MessageBrief> briefs(Collection<UUID> messageIds);
+
+    /** 这些消息里，这个人只对自己删掉了的、或者清空聊天记录时一起清掉了的。 */
+    Set<UUID> hiddenFrom(UUID userId, Collection<UUID> messageIds);
 
     /**
      * preview 是正文开头一段（压掉多余空白，最多 140 字符再加「…」），只有附件时为空字符串。

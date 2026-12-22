@@ -44,15 +44,19 @@ class RecentNoticesTests {
         return data;
     }
 
+    private static RecentNotices.Source message(UUID conversationId, long seq) {
+        return new RecentNotices.Source(conversationId, UUID.randomUUID(), seq);
+    }
+
     @Test
     void idsGrowAndOnlyNewerOnesComeBack() {
         var clock = new TestClock();
         var recent = new RecentNotices(clock);
         long start = recent.latest();
         var chat = UUID.randomUUID();
-        var first = recent.record(ME, chat, data("一"));
-        var second = recent.record(ME, chat, data("二"));
-        recent.record(OTHER, chat, data("别人的"));
+        var first = recent.record(ME, message(chat, 1), data("一"));
+        var second = recent.record(ME, message(chat, 1), data("二"));
+        recent.record(OTHER, message(chat, 1), data("别人的"));
 
         long firstId = (long) first.get("noticeId");
         assertThat((long) second.get("noticeId")).isGreaterThan(firstId);
@@ -66,10 +70,10 @@ class RecentNoticesTests {
     void oldOnesExpireAndThereIsACap() {
         var clock = new TestClock();
         var recent = new RecentNotices(clock);
-        recent.record(ME, UUID.randomUUID(), data("旧的"));
+        recent.record(ME, message(UUID.randomUUID(), 1), data("旧的"));
         clock.now = clock.now.plus(RecentNotices.KEEP).plusSeconds(1);
         for (int i = 0; i < RecentNotices.MAX_PER_USER + 5; i++) {
-            recent.record(ME, UUID.randomUUID(), data("新的 " + i));
+            recent.record(ME, message(UUID.randomUUID(), 1), data("新的 " + i));
         }
         var left = recent.after(ME, 0);
         assertThat(left).hasSize(RecentNotices.MAX_PER_USER);
@@ -77,15 +81,16 @@ class RecentNoticesTests {
     }
 
     @Test
-    void readingAConversationDropsItsNotices() {
+    void readingDropsNoticesUpToThatMessageOnly() {
         var recent = new RecentNotices(new TestClock());
         var read = UUID.randomUUID();
         var unread = UUID.randomUUID();
-        recent.record(ME, read, data("读过了"));
-        recent.record(ME, unread, data("还没读"));
+        recent.record(ME, message(read, 1), data("读过了"));
+        recent.record(ME, message(read, 2), data("刚到的"));
+        recent.record(ME, message(unread, 1), data("还没读"));
         recent.record(ME, null, data("日历提醒"));
-        recent.read(ME, read);
-        assertThat(recent.after(ME, 0)).extracting(n -> n.data().get("body")).containsExactly("还没读", "日历提醒");
+        recent.read(ME, read, 1);
+        assertThat(recent.after(ME, 0)).extracting(n -> n.data().get("body")).containsExactly("刚到的", "还没读", "日历提醒");
     }
 
     @Test

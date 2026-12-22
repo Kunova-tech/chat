@@ -8,6 +8,7 @@ import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.MessageEvents.MessagesHidden;
 import app.chat.conversation.MessageEvents.ReactionAdded;
 import app.chat.conversation.MessageEvents.ReactionRemoved;
+import app.chat.conversation.MessageLookup;
 import app.chat.file.DriveEvents;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
@@ -47,6 +48,7 @@ class ActivityRecorder {
     private final ActivityResolver resolver;
     private final ActivityService service;
     private final EventPusher pusher;
+    private final MessageLookup messages;
     private final TransactionTemplate transaction;
     /** 只有一条线程：先后顺序不乱（先记 @，再因为读到了标已读），最多也只占一个数据库连接 */
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
@@ -55,7 +57,8 @@ class ActivityRecorder {
     private final Map<UUID, UUID> creators = new ConcurrentHashMap<>();
 
     ActivityRecorder(ActivityRepository repository, ActivityResolver resolver, ActivityService service,
-                     EventPusher pusher, PlatformTransactionManager transactions) {
+                     EventPusher pusher, MessageLookup messages, PlatformTransactionManager transactions) {
+        this.messages = messages;
         this.repository = repository;
         this.resolver = resolver;
         this.service = service;
@@ -197,6 +200,11 @@ class ActivityRecorder {
         later("Recording activity for " + what, () -> {
             var rows = new ArrayList<Row>();
             for (var item : items) {
+                // 他自己删掉了、清空了的消息，别人再点表情也不提醒：点进去看不到那条
+                if (item.messageId() != null
+                    && !messages.hiddenFrom(item.userId(), List.of(item.messageId())).isEmpty()) {
+                    continue;
+                }
                 rows.add(repository.insert(item));
             }
             var views = resolver.freshViews(rows);

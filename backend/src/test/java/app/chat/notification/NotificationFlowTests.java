@@ -344,6 +344,57 @@ class NotificationFlowTests extends IntegrationTest {
         assertThat(t.member().get("/api/notifications/recent?after=" + start).json().path("items").size()).isZero();
     }
 
+    private static tools.jackson.databind.JsonNode post(ApiClient from, String chat, String body) {
+        var res = from.post("/api/conversations/" + chat + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", body, "mentionIds", List.of()));
+        assertThat(res.status()).isEqualTo(201);
+        return res.json();
+    }
+
+    @Test
+    void aRecalledMessageIsNotCaughtUp() throws Exception {
+        var t = team();
+        long start = t.member().get("/api/notifications/recent").json().path("latest").asLong();
+        var chat = dm(t);
+        var recalled = post(t.admin(), chat, "发错了").path("id").asString();
+        post(t.admin(), chat, "这条留着");
+        awaitRecent(t.member(), start, 2);
+        assertThat(t.admin().delete("/api/messages/" + recalled).status()).isLessThan(300);
+        var left = t.member().get("/api/notifications/recent?after=" + start);
+        assertThat(left.body()).doesNotContain("发错了");
+        assertThat(left.json().path("items").size()).isEqualTo(1);
+    }
+
+    @Test
+    void readingOnlyTheFirstMessageKeepsTheNoticeOfTheSecond() throws Exception {
+        var t = team();
+        long start = t.member().get("/api/notifications/recent").json().path("latest").asLong();
+        var chat = dm(t);
+        long first = post(t.admin(), chat, "第一条").path("seq").asLong();
+        post(t.admin(), chat, "第二条");
+        awaitRecent(t.member(), start, 2);
+        assertThat(t.member().post("/api/conversations/" + chat + "/read", Map.of("seq", first)).status()).isEqualTo(204);
+        var left = t.member().get("/api/notifications/recent?after=" + start).json().path("items");
+        assertThat(left.size()).isEqualTo(1);
+        assertThat(left.get(0).path("body").asString()).isEqualTo("第二条");
+    }
+
+    /** 因为正看着没发的，到点再发之前撤回了：哪台设备都收不到原文 */
+    @Test
+    void aMessageRecalledWhileItsNotificationIsHeldBackIsNeverSent() throws Exception {
+        var t = team();
+        var iphone = subscribe(t.member(), "web.push.apple.com");
+        var chat = dm(t);
+        String id;
+        try (var phone = StompTestClient.connect(port, t.member())) {
+            look(phone, t, chat, 1);
+            id = post(t.admin(), chat, "发错了").path("id").asString();
+            assertThat(t.admin().delete("/api/messages/" + id).status()).isLessThan(300);
+        }
+        Thread.sleep(3500); // 测试里压 2 秒
+        assertThat(pushes.to(iphone)).isEmpty();
+    }
+
     /** 推送在单独的线程里发：等到补拉的列表里有 expected 条 */
     private static List<tools.jackson.databind.JsonNode> awaitRecent(ApiClient client, long after, int expected)
         throws InterruptedException {

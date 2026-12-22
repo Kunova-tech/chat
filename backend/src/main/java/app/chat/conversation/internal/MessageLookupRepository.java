@@ -3,7 +3,9 @@ package app.chat.conversation.internal;
 import app.chat.conversation.MessageLookup;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -61,6 +63,21 @@ class MessageLookupRepository implements MessageLookup {
                     deleted ? null : voices.get(id), deleted ? null : rounds.get(id), sticker));
             });
         return result;
+    }
+
+    @Override
+    public Set<UUID> hiddenFrom(UUID userId, Collection<UUID> messageIds) {
+        if (messageIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("""
+                SELECT x.id FROM messages x
+                WHERE x.id IN (:ids) AND (
+                    EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = x.id)
+                    OR EXISTS (SELECT 1 FROM conversation_members m
+                               WHERE m.user_id = :user AND m.conversation_id = x.conversation_id AND x.seq <= m.cleared_seq))
+                """)
+            .param("ids", messageIds).param("user", userId).query(UUID.class).list());
     }
 
     /** 和推送里的预览同一个规则：压掉空白，最多 140 字符。 */

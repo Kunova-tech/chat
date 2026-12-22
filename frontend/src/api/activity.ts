@@ -104,7 +104,7 @@ const matches = (filter: ActivityFilter, item: ActivityItem) =>
 
 /**
  * 新来了一条（WebSocket activity.created）：放到各份列表最前面（同一个 id 的旧条目先拿掉：同一个人对同一条消息换了表情就是这样），
- * 未读数加一（这一条本来就在缓存里而且没读的除外）。换表情时 id 不变：缓存里没有它就不知道算没算过，未读数问服务器
+ * 未读数加一（这一条本来就在缓存里而且没读的除外）。换表情、日历重新邀请时 id 不变：缓存里没有它就不知道算没算过，未读数问服务器
  */
 export function applyActivityCreated(client: QueryClient, item: ActivityItem) {
   const before = cached(client, item.id)
@@ -117,7 +117,7 @@ export function applyActivityCreated(client: QueryClient, item: ActivityItem) {
   }
   if (!item.read && !(before && !before.read)) {
     const count = client.getQueryData<{ count: number }>(activityCountKey)
-    if (count && (before || item.kind !== 'reaction')) client.setQueryData(activityCountKey, { count: count.count + 1 })
+    if (count && (before || (item.kind !== 'reaction' && item.kind !== 'calendar_invite'))) client.setQueryData(activityCountKey, { count: count.count + 1 })
     else void client.invalidateQueries({ queryKey: activityCountKey })
   }
 }

@@ -2,6 +2,7 @@ package app.chat.notification.internal;
 
 import app.chat.conversation.MessageEvents.ConversationRead;
 import app.chat.conversation.MessageEvents.MessagePosted;
+import app.chat.conversation.MessageLookup;
 import app.chat.conversation.UnreadTotals;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
@@ -62,12 +63,14 @@ class PushNotifier {
     private final UnreadTotals unread;
     private final Presence presence;
     private final UnseenLater unseen;
+    private final MessageLookup messages;
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     PushNotifier(NotificationRepository repository, PushGateway gateway, NativePushSender nativeSender, UserDirectory users,
                  EventPusher pusher, QuietLookup quiet, RecentNotices recent, WebPushTargets webTargets, UnreadTotals unread,
-                 Presence presence, UnseenLater unseen) {
+                 Presence presence, UnseenLater unseen, MessageLookup messages) {
+        this.messages = messages;
         this.presence = presence;
         this.unseen = unseen;
         this.unread = unread;
@@ -99,8 +102,8 @@ class PushNotifier {
 
     @TransactionalEventListener(fallbackExecution = true)
     void on(ConversationRead event) {
-        // 读过了：桌面版重新连上时不再补弹这个会话的通知
-        recent.read(event.userId(), event.conversationId());
+        // 读过了：桌面版重新连上时不再补弹到这条为止的通知
+        recent.read(event.userId(), event.conversationId(), event.lastReadSeq());
         unseen.read(event.userId(), event.conversationId(), event.lastReadSeq());
         executor.execute(() -> {
             try {
@@ -156,6 +159,11 @@ class PushNotifier {
         if (wanted.isEmpty()) {
             return;
         }
+        // 等着的时候（UnseenLater 要等几十秒）撤回了：原文不再发出去
+        var message = messages.briefs(List.of(event.messageId())).get(event.messageId());
+        if (message == null || message.deleted()) {
+            return;
+        }
         var people = new HashSet<UUID>(wanted);
         people.add(event.senderId());
         Map<UUID, UserSummary> names = users.findAll(people);
@@ -174,7 +182,8 @@ class PushNotifier {
             payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
             payloads.put(userId, payload);
             // 桌面版：在线的设备经 WebSocket 收到，窗口不在前台时弹系统通知。也记一份，断线（节能模式、睡眠）的设备重连后补弹
-            var desktop = recent.record(userId, event.conversationId(), payload);
+            var desktop = recent.record(userId,
+                new RecentNotices.Source(event.conversationId(), event.messageId(), event.seq()), payload);
             pusher.push(List.of(userId), RealtimeEvent.of("notification", event.conversationId(), null, desktop));
         }
         // 浏览器推送多带一项 badge：这个人现在一共多少未读，iPhone 主屏幕图标上的数字（页面没开着也能更新）

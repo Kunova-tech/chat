@@ -1,5 +1,6 @@
 package app.chat.notification.internal;
 
+import app.chat.conversation.MessageLookup;
 import app.chat.identity.UserDirectory;
 import app.chat.shared.ratelimit.RateLimiter;
 import app.chat.shared.security.CurrentUser;
@@ -90,13 +91,16 @@ class NotificationController {
     private final NotificationRepository repository;
     private final PushNotifier notifier;
     private final RecentNotices recent;
+    private final MessageLookup messages;
     private final VapidKeys keys;
     private final UserDirectory users;
     private final RateLimiter limiter;
     private final List<String> allowedHosts;
 
     NotificationController(NotificationRepository repository, PushNotifier notifier, RecentNotices recent, VapidKeys keys,
-                           UserDirectory users, RateLimiter limiter, @Value("${chat.push.allowed-hosts}") List<String> allowedHosts) {
+                           UserDirectory users, RateLimiter limiter, MessageLookup messages,
+                           @Value("${chat.push.allowed-hosts}") List<String> allowedHosts) {
+        this.messages = messages;
         this.repository = repository;
         this.recent = recent;
         this.notifier = notifier;
@@ -161,7 +165,7 @@ class NotificationController {
     }
 
     /**
-     * 桌面版断线（节能模式、睡眠、网络晃了）又连上后来拿漏掉的通知：号比 after 大的，最多半小时内、20 条，读过的会话不算。
+     * 桌面版断线（节能模式、睡眠、网络晃了）又连上后来拿漏掉的通知：号比 after 大的，最多半小时内、20 条，读过的、撤回了的不算。
      * 不带 after 只回现在最大的号，桌面版刚连上时拿它当起点
      */
     @GetMapping("/api/notifications/recent")
@@ -170,7 +174,13 @@ class NotificationController {
         if (after == null) {
             return new Recent(latest, List.of());
         }
-        var items = recent.after(user.id(), after).stream().map(RecentNotices.Notice::withId).toList();
+        var notices = recent.after(user.id(), after);
+        // 记着的是发出那时的原文：撤回了的（不管通知是什么时候记进来的）不再给出去
+        var found = messages.briefs(notices.stream().filter(n -> n.source() != null).map(n -> n.source().messageId()).toList());
+        var items = notices.stream().filter(n -> {
+            var message = n.source() == null ? null : found.get(n.source().messageId());
+            return n.source() == null || (message != null && !message.deleted());
+        }).map(RecentNotices.Notice::withId).toList();
         return new Recent(latest, items);
     }
 

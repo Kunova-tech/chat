@@ -271,7 +271,7 @@ class CalendarService {
     // ---- 提醒 ----
 
     /**
-     * 找到点的提醒、发出去、把 next_reminder_at 挪到下一次。晚了超过 10 分钟的只挪不发。
+     * 找到点的提醒、发出去、把 next_reminder_at 挪到下一次。晚了超过 10 分钟的、任务这一次已经打勾的只挪不发。
      * 行锁加 SKIP LOCKED：两个实例同时跑，一个事件只会被一边处理。每 30 秒由 ReminderJob 调用。
      */
     @Transactional
@@ -283,12 +283,14 @@ class CalendarService {
             if (due.isEmpty()) {
                 break;
             }
+            var done = events.doneOccurrences(due.stream().filter(r -> "task".equals(r.kind())).map(EventRow::id).toList());
             for (var row : due) {
                 var series = row.series();
                 var minutes = row.reminderMinutes();
                 if (minutes != null && Duration.between(row.nextReminderAt(), now).compareTo(LATE_LIMIT) <= 0) {
                     var start = row.nextReminderAt().plus(minutes, ChronoUnit.MINUTES);
-                    var recipients = reminderRecipients(row);
+                    boolean finished = done.getOrDefault(row.id(), Set.of()).contains(start);
+                    var recipients = finished ? Set.<UUID>of() : reminderRecipients(row);
                     if (!recipients.isEmpty()) {
                         publisher.publishEvent(new ReminderDue(row.id(), row.title(), start, row.allDay(), minutes,
                             recipients));

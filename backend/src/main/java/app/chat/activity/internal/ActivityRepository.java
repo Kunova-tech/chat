@@ -59,9 +59,13 @@ class ActivityRepository {
 
     /**
      * 记一条。同一个人对同一条消息点表情只留最新的一条：已经有就换成新的表情、时间提前到现在、重新算未读。
+     * 同一个日历事件的邀请也只留一条：移出名单再邀请，更新原来那条，不会冒出两条。
      */
     Row insert(NewItem item) {
-        var conflict = REACTION.equals(item.kind()) ? """
+        var conflict = CALENDAR_INVITE.equals(item.kind()) ? """
+            ON CONFLICT (user_id, event_id) WHERE kind = 'calendar_invite'
+            DO UPDATE SET actor_id = EXCLUDED.actor_id, created_at = EXCLUDED.created_at, read_at = NULL
+            """ : REACTION.equals(item.kind()) ? """
             ON CONFLICT (user_id, message_id, actor_id) WHERE kind = 'reaction'
             DO UPDATE SET emoji = EXCLUDED.emoji, created_at = EXCLUDED.created_at, read_at = NULL
             """ : "";

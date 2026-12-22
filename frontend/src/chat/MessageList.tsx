@@ -88,12 +88,20 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const topSentinel = useRef<HTMLDivElement>(null)
   const divider = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
+  /** 上一次知道的滚动位置：比它小才是人往上翻了 */
+  const lastTop = useRef(0)
   const [atBottom, setAtBottom] = useState(true)
   const [newBelow, setNewBelow] = useState(false)
   const anchor = useRef<{ height: number; top: number } | null>(null)
   const positioned = useRef(false)
   const loadingOlder = useRef(false)
   const [active, setActive] = useState(isActive)
+
+  /** 滚到最底下，并记住滚到了哪里 */
+  const stick = (el: HTMLElement) => {
+    el.scrollTop = el.scrollHeight
+    lastTop.current = el.scrollTop
+  }
 
   const load = () => {
     openConversation(c.id).catch(setLoadError)
@@ -151,7 +159,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       }
     }
     if (nearBottom.current) {
-      el.scrollTop = el.scrollHeight
+      stick(el)
     } else {
       setNewBelow(true)
     }
@@ -193,7 +201,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       if (next === height) return
       const shrunk = height - next
       height = next
-      if (nearBottom.current) el.scrollTop = el.scrollHeight
+      if (nearBottom.current) stick(el)
       else el.scrollTop += shrunk
     })
     observer.observe(el)
@@ -211,7 +219,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
       const next = el.scrollHeight
       const grew = next > contentHeight
       contentHeight = next
-      if (grew && nearBottom.current) el.scrollTop = next
+      if (grew && nearBottom.current) stick(el)
     })
     observer.observe(column)
     return () => observer.disconnect()
@@ -220,6 +228,14 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const onScroll = () => {
     const el = scroller.current!
     const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
+    const movedUp = el.scrollTop < lastTop.current - 1
+    lastTop.current = el.scrollTop
+    // 滚到底以后，这个事件要等下一帧才来：这当中图片加载完撑高了、输入框长高了，算出来就「不在底部」了，
+    // 但人没有往上翻。不能当成在看历史，不然以后都不跟着到底，打开会话就停在中间
+    if (nearBottom.current && !near && !movedUp) {
+      stick(el)
+      return
+    }
     nearBottom.current = near
     if (near !== atBottom) setAtBottom(near)
     if (near) setNewBelow(false)

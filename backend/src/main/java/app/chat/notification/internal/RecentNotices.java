@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>只放内存，不写库、不写日志（里面有消息开头一段，ADR-0011）：每人最多 {@value #MAX_PER_USER} 条，
  * {@link #KEEP} 之后丢掉；服务重启就没了（那时候所有连接也都断了，重连后照常补拉消息，只是不补弹）。
- * 号用毫秒时间起步，重启后的号比重启前的大，桌面版手里的旧号照样能用。会话在哪台设备上读过了，它的通知就不再补弹。
+ * 号用毫秒时间起步，重启后的号比重启前的大，桌面版手里的旧号照样能用。在哪台设备上读到了哪条消息，到那条为止的通知就不再补弹；
+ * 撤回了的消息由 NotificationController 给出去之前现查、去掉。
  */
 @Component
 class RecentNotices {
@@ -30,8 +31,8 @@ class RecentNotices {
     static final int MAX_PER_USER = 20;
     static final Duration KEEP = Duration.ofMinutes(30);
 
-    /** 一条记着的通知：号、哪个会话（日历提醒为 null）、什么时候发的、发给桌面版的内容（不含号） */
-    record Notice(long id, UUID conversationId, Instant at, Map<String, Object> data) {
+    /** 一条记着的通知：号、哪条消息（日历、日报提醒为 null）、什么时候发的、发给桌面版的内容（不含号） */
+    record Notice(long id, Source source, Instant at, Map<String, Object> data) {
 
         /** 发给桌面版、补拉时返回的样子：内容加上 noticeId */
         Map<String, Object> withId() {
@@ -39,6 +40,10 @@ class RecentNotices {
             copy.put("noticeId", id);
             return copy;
         }
+    }
+
+    /** 通知说的是哪条消息：会话、消息 id、它在会话里的号 */
+    record Source(UUID conversationId, UUID messageId, long seq) {
     }
 
     private final Clock clock;
@@ -50,9 +55,9 @@ class RecentNotices {
     }
 
     /** 记下发给这个人的一条通知，返回带 noticeId 的内容（拿去发 WebSocket） */
-    Map<String, Object> record(UUID userId, UUID conversationId, Map<String, Object> data) {
+    Map<String, Object> record(UUID userId, Source source, Map<String, Object> data) {
         var now = clock.instant();
-        var notice = new Notice(nextId(now), conversationId, now, Map.copyOf(withoutNulls(data)));
+        var notice = new Notice(nextId(now), source, now, Map.copyOf(withoutNulls(data)));
         var list = byUser.computeIfAbsent(userId, id -> new ArrayDeque<>());
         synchronized (list) {
             prune(list, now);
@@ -83,14 +88,15 @@ class RecentNotices {
         return lastId;
     }
 
-    /** 这个人读过了这个会话（哪台设备都算）：它的通知不用再补弹 */
-    void read(UUID userId, UUID conversationId) {
+    /** 这个人把会话读到了 seq（哪台设备都算）：到这条为止的通知不用再补弹，更新的还留着 */
+    void read(UUID userId, UUID conversationId, long seq) {
         var list = byUser.get(userId);
         if (list == null) {
             return;
         }
         synchronized (list) {
-            list.removeIf(n -> conversationId.equals(n.conversationId()));
+            list.removeIf(n -> n.source() != null && conversationId.equals(n.source().conversationId())
+                && n.source().seq() <= seq);
         }
     }
 

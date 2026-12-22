@@ -523,6 +523,37 @@ class CalendarFlowTests extends IntegrationTest {
         assertThat(native_.to(device).getFirst().push().data().get("body")).isEqualTo("5 分钟后开始");
     }
 
+    /** 打了勾的那一次不提醒，下一次照常；提醒之前取消打勾就还提醒 */
+    @Test
+    void aFinishedTaskIsNotRemindedButItsNextOccurrenceIs() {
+        var ann = person("Ann");
+        var start = now().plus(Duration.ofMinutes(20));
+        var req = body("交周报", start, Duration.ofMinutes(30));
+        req.put("kind", "task");
+        req.put("recurrence", "daily");
+        req.put("reminderMinutes", 15);
+        var id = create(ann, req);
+        done(ann, id, start, true);
+        clock.advance(Duration.ofMinutes(5));
+        assertThat(calendar.remindDue()).isZero();
+        var next = start.plus(Duration.ofDays(1));
+        assertThat(nextReminder(id)).isEqualTo(next.minus(Duration.ofMinutes(15)));
+
+        clock.advance(Duration.ofDays(1));
+        assertThat(calendar.remindDue()).isEqualTo(1);
+
+        var third = next.plus(Duration.ofDays(1));
+        done(ann, id, third, true);
+        done(ann, id, third, false);
+        clock.advance(Duration.ofDays(1));
+        assertThat(calendar.remindDue()).isEqualTo(1);
+    }
+
+    private static void done(Person who, String id, Instant occurrence, boolean done) {
+        assertThat(who.client().put("/api/calendar/events/" + id + "/done",
+            Map.of("occurrenceStart", iso(occurrence), "done", done)).status()).isEqualTo(204);
+    }
+
     @Test
     void aReminderMoreThanTenMinutesLateIsSkippedButTheNextOneIsKept() {
         var ann = person("Ann");

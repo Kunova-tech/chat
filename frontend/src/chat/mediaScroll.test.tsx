@@ -168,6 +168,18 @@ describe('message list when images at the bottom finish loading', () => {
     expect(top).toBe(2500 - HEIGHT)
   })
 
+  // 滚到底的 scroll 事件要等下一帧才来，图片可能抢在它前面撑高了：不能当成人往上翻了
+  it('stays at the bottom when the images grow before the scroll event arrives', () => {
+    const { container, queryByRole } = show()
+    content += 600
+    fireEvent.scroll(container.querySelector('.msg-scroll')!)
+    act(() => resized.forEach((fn) => fn()))
+    expect(top).toBe(2600 - HEIGHT)
+    expect(queryByRole('button', { name: '回到最新消息' })).toBeNull()
+    imagesLoaded(300)
+    expect(top).toBe(2900 - HEIGHT)
+  })
+
   it('does not pull someone reading older messages back down', () => {
     const { container } = show()
     top = 400
