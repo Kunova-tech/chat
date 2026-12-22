@@ -494,7 +494,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
     host.replaceChildren(clone)
     // 气泡的颜色、圆角挂在 .msg 那一行的类上（自己的是紫色）：外层带上同样的类
     const row = anchor.closest('.msg')
-    const kept = ['msg', 'is-mine', 'is-grouped', 'is-bare', 'is-sticker', 'is-mentioned']
+    const kept = ['msg', 'is-mine', 'is-grouped', 'is-bare', 'is-sticker', 'is-mentioned', 'is-stamped']
     host.className = ['msg-focus-bubble', ...kept.filter((c) => row?.classList.contains(c))].join(' ')
   }, [anchor])
 
