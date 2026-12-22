@@ -100,6 +100,15 @@ class DriveRepository {
             .param("id", id).query(DriveRepository::item).optional();
     }
 
+    /**
+     * 一个空间（个人网盘或一个频道的文件库）里建、改名、移动、恢复一个一个来，事务结束自动放开。检查名字、
+     * 检查上面有哪些文件夹要在拿到锁以后做：不然两个人同时把两个文件夹移进对方里面会绕成圈，同时传进一个新文件夹会撞名字
+     */
+    void lockSpace(UUID space) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+            .param("key", "drive_space:" + space).query((rs, n) -> 1).list();
+    }
+
     /** 这个人对这一项的权限（沿着上面的文件夹一直找分享）；没有这一项是 empty */
     Optional<Access> access(UUID itemId, UUID userId) {
         return jdbc.sql("""
@@ -108,6 +117,7 @@ class DriveRepository {
                     UNION ALL
                     SELECT p.id, p.parent_id, p.owner_id, p.channel_id, p.deleted_at, c.depth + 1
                     FROM drive_items p JOIN chain c ON p.id = c.parent_id
+                    WHERE c.depth < 100
                 )
                 SELECT (SELECT owner_id FROM chain WHERE depth = 0) AS owner_id,
                        (SELECT channel_id FROM chain WHERE depth = 0) AS channel_id,
@@ -134,13 +144,14 @@ class DriveRepository {
         return sql.query((rs, n) -> new Listed(item(rs, n), rs.getInt("child_count"))).list();
     }
 
-    /** 从最上层到这一项（含这一项）的每一层：id 和名字 */
+    /** 从最上层到这一项（含这一项）的每一层：id 和名字。最多往上找 100 层（正常不超过 20 层）：数据万一绕成圈也停得下来 */
     List<Named> path(UUID itemId) {
         return jdbc.sql("""
                 WITH RECURSIVE chain AS (
                     SELECT id, parent_id, name, 0 AS depth FROM drive_items WHERE id = :item
                     UNION ALL
                     SELECT p.id, p.parent_id, p.name, c.depth + 1 FROM drive_items p JOIN chain c ON p.id = c.parent_id
+                    WHERE c.depth < 100
                 )
                 SELECT id, name FROM chain ORDER BY depth DESC
                 """)

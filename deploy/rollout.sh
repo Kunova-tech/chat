@@ -30,11 +30,11 @@ app_ready() {
   [[ $out == *'"status":"UP"'* ]]
 }
 
-# 网页服务是不是起来了：它自己能回 HTTP（单独一台机器时 80 端口会跳转到 https，跳转也算起来了）
+# 网页服务是不是准备好了：/healthz（Traefik 也看它）和首页都要回 200。4xx、5xx、超时 wget 都算失败，就接着等。
+# 只有挂在 Traefik 后面时才走到这里（自己占 80/443 的直接换，见 roll），所以 80 端口不会跳转到 https
 web_ready() {
-  local out
-  out=$(docker exec "$1" wget -q -S -T 3 -O /dev/null http://localhost:80/ 2>&1 || true)
-  [[ $out == *'HTTP/'* ]]
+  docker exec "$1" wget -q -T 3 -O /dev/null http://localhost:80/healthz 2>/dev/null \
+    && docker exec "$1" wget -q -T 3 -O /dev/null http://localhost:80/ 2>/dev/null
 }
 
 # 容器上给 Traefik 看的标签，排好序（比较新旧容器用）

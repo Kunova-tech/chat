@@ -104,6 +104,55 @@ class DriveTests extends IntegrationTest {
         assertThat(stranger.post("/api/drive/folders", Map.of("name", "x", "parentId", design)).status()).isEqualTo(404);
     }
 
+    /** 两件事同时做，返回两个的状态码 */
+    private static List<Integer> together(java.util.concurrent.Callable<Integer> a, java.util.concurrent.Callable<Integer> b)
+        throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {
+                start.await();
+                return a.call();
+            });
+            var second = pool.submit(() -> {
+                start.await();
+                return b.call();
+            });
+            return List.of(first.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                second.get(20, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    /** 网页同时传两个文件：两个都在同一个还没有的文件夹里时，文件夹只建一个，两个文件都要传上 */
+    @Test
+    void twoFilesOfANewFolderUploadedTogetherShareIt() throws Exception {
+        var me = employee("Drive Folder");
+        for (int i = 0; i < 15; i++) {
+            var name = "New " + i;
+            var url = "/api/drive/files?path=" + URLEncoder.encode(name + "/", StandardCharsets.UTF_8);
+            assertThat(together(
+                () -> me.upload(url + "a.txt", "a.txt", "text/plain", new byte[3]).status(),
+                () -> me.upload(url + "b.txt", "b.txt", "text/plain", new byte[3]).status())).containsOnly(201);
+        }
+        var root = open(me, null).path("items");
+        assertThat(root).hasSize(15);
+        root.forEach(f -> assertThat(f.path("childCount").asInt()).isEqualTo(2));
+    }
+
+    /** 同时把 A 移进 B、B 移进 A：只能成一个，不能绕成圈（绕成圈以后两个都从列表里消失） */
+    @Test
+    void twoFoldersMovedIntoEachOtherTogetherDoNotFormALoop() throws Exception {
+        var me = employee("Drive Loop");
+        for (int i = 0; i < 15; i++) {
+            var a = folder(me, null, "A" + i);
+            var b = folder(me, null, "B" + i);
+            assertThat(together(
+                () -> me.put("/api/drive/items/" + a + "/parent", Map.of("parentId", b)).status(),
+                () -> me.put("/api/drive/items/" + b + "/parent", Map.of("parentId", a)).status()))
+                .containsExactlyInAnyOrder(200, 400);
+        }
+        assertThat(open(me, null).path("items")).hasSize(15);
+    }
+
     @Test
     void sharingWithPeopleDepartmentsAndTeams() {
         var owner = employee("Owner");

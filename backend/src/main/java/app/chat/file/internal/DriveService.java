@@ -35,7 +35,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -379,6 +378,7 @@ class DriveService implements DriveLookup {
     ItemView createFolder(UUID userId, UUID parentId, UUID channelId, String name) {
         var space = writableSpace(parentId, channelId, userId);
         var clean = folderName(name);
+        drive.lockSpace(space.id());
         if (drive.nameTaken(space.id(), parentId, clean, null)) {
             throw nameTaken();
         }
@@ -413,6 +413,8 @@ class DriveService implements DriveLookup {
             throw new UncheckedIOException(e);
         }
         try {
+            // 文件存好了再拿锁：传得慢的不挡着别人
+            drive.lockSpace(owner.id());
             // 存下来以后才知道准确大小，再看一次空间
             checkRoom(owner, stored.size());
             var parent = parentId;
@@ -445,6 +447,7 @@ class DriveService implements DriveLookup {
         try {
             var key = attachments.copyFile(source.objectKey(), created);
             var thumbKey = source.thumbKey() == null ? null : attachments.copyFile(source.thumbKey(), created);
+            drive.lockSpace(owner.id());
             var row = ItemRow.created(UUID.randomUUID(), owner.ownerId(), parentId, false,
                 uniqueName(owner.id(), parentId, source.fileName()), key, thumbKey, source.mimeType(), source.size(),
                 source.width(), source.height(), userId, owner.channelId());
@@ -487,6 +490,9 @@ class DriveService implements DriveLookup {
         var row = visibleRow(itemId, userId);
         requireRole(itemId, userId, Role.EDITOR);
         var clean = row.folder() ? folderName(name) : fileName(name);
+        drive.lockSpace(row.space());
+        // 等锁的时候可能刚被别人移走、删掉：重新看一次
+        row = visibleRow(itemId, userId);
         if (drive.nameTaken(row.space(), row.parentId(), clean, row.id())) {
             throw nameTaken();
         }
@@ -502,6 +508,9 @@ class DriveService implements DriveLookup {
     ItemView move(UUID userId, UUID itemId, UUID parentId) {
         var row = visibleRow(itemId, userId);
         requireRole(itemId, userId, row.channelId() != null ? Role.EDITOR : Role.OWNER);
+        drive.lockSpace(row.space());
+        // 等锁的时候可能刚被别人移走、删掉：重新看一次
+        row = visibleRow(itemId, userId);
         if (parentId != null) {
             var target = visibleRow(parentId, userId);
             if (!target.folder() || !target.space().equals(row.space())) {
@@ -537,6 +546,9 @@ class DriveService implements DriveLookup {
     @Transactional
     ItemView restore(UUID userId, UUID itemId) {
         var row = trashedRow(itemId, userId);
+        drive.lockSpace(row.space());
+        // 等锁的时候可能已经恢复了、彻底删掉了：重新看一次
+        row = trashedRow(itemId, userId);
         // 原来的文件夹不在了（或者也在回收站里）就放回这个空间的最上层
         UUID parent = row.parentId();
         if (parent != null) {
@@ -1004,6 +1016,7 @@ class DriveService implements DriveLookup {
         }
     }
 
+    /** 调用前要先 lockSpace：两个文件同时传进同一个新文件夹时，后一个看得到前一个建好的 */
     private UUID ensureFolder(Space space, UUID parentId, String name, UUID by) {
         var existing = drive.childFolder(space.id(), parentId, name);
         if (existing.isPresent()) {
@@ -1013,11 +1026,7 @@ class DriveService implements DriveLookup {
             // 同名的是个文件：文件夹改个名字放
             return newFolder(space, parentId, uniqueName(space.id(), parentId, name), by).id();
         }
-        try {
-            return newFolder(space, parentId, name, by).id();
-        } catch (DuplicateKeyException e) {
-            return drive.childFolder(space.id(), parentId, name).orElseThrow(() -> e).id();
-        }
+        return newFolder(space, parentId, name, by).id();
     }
 
     private ItemRow newFolder(Space space, UUID parentId, String name, UUID by) {

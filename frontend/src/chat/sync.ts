@@ -324,24 +324,70 @@ export function retry(conversationId: string, clientMsgId: string) {
   if (pending) void deliver(pending)
 }
 
+/** 刚重新连上：正在等着重试的马上再试（不等间隔），还没在排队的（刷新后放回来的）排进去 */
 export function retryPending() {
+  for (const wake of [...waiting]) wake()
   for (const list of Object.values(store().pending)) {
     for (const p of list) if (p.status === 'sending') void deliver(p)
   }
 }
 
+/** 没发成（断网、服务器出错）等多久再试，之后都按最后一个 */
+const RETRY_WAITS = [2000, 4000, 8000, 15_000, 30_000]
+/** 服务器连着出错这么多次（约两分钟）就标成失败，让用户决定重试还是删掉，不一直挡着后面的。断网不算，一直等到有网 */
+export const MAX_SERVER_ERRORS = 8
+
+const waiting = new Set<() => void>()
+
+/** 等 ms 再试；重新连上了、或者这条不用发了（推送先确认了、退出登录清掉了）就不等满 */
+function pause(p: PendingMessage, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      unsubscribe()
+      waiting.delete(done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    const unsubscribe = useMessageStore.subscribe(() => {
+      if (!stillSending(p)) done()
+    })
+    waiting.add(done)
+  })
+}
+
+const stillSending = (p: PendingMessage) =>
+  !!store().pending[p.conversationId]?.some((x) => x.clientMsgId === p.clientMsgId && x.status === 'sending')
+
 function deliver(p: PendingMessage): Promise<void> {
   if (delivering.has(p.clientMsgId)) return queues.get(p.conversationId) ?? Promise.resolve()
   delivering.add(p.clientMsgId)
-  const next = (queues.get(p.conversationId) ?? Promise.resolve()).then(() => attempt(p))
+  const next = (queues.get(p.conversationId) ?? Promise.resolve()).then(() => sendUntilSettled(p))
   queues.set(p.conversationId, next)
   return next
 }
 
-async function attempt(p: PendingMessage) {
+/** 发到有结果为止：发出去了、服务器拒绝了、或者不用发了。没结果之前占着队首，后面的等它，对方看到的顺序不会乱 */
+async function sendUntilSettled(p: PendingMessage) {
   try {
-    const still = store().pending[p.conversationId]?.find((x) => x.clientMsgId === p.clientMsgId)
-    if (!still || still.status !== 'sending') return
+    let serverErrors = 0
+    for (let tries = 0; stillSending(p); tries++) {
+      const problem = await attempt(p)
+      if (!problem) return
+      if (problem.status >= 500 && ++serverErrors >= MAX_SERVER_ERRORS) {
+        store().updatePending(p.conversationId, p.clientMsgId, { status: 'failed', errorCode: problem.code })
+        return
+      }
+      await pause(p, RETRY_WAITS[Math.min(tries, RETRY_WAITS.length - 1)])
+    }
+  } finally {
+    delivering.delete(p.clientMsgId)
+  }
+}
+
+/** 发一次。有结果了（成功、被拒绝）返回 null；断网、服务器出错返回原因，由 sendUntilSettled 再试 */
+async function attempt(p: PendingMessage): Promise<{ status: number; code: string } | null> {
+  try {
     const message = await sendMessage(p.conversationId, p.clientMsgId, {
       body: p.body,
       replyToId: p.replyToId,
@@ -360,25 +406,24 @@ async function attempt(p: PendingMessage) {
         lastMessageAt: message.createdAt,
       }))
     }
+    return null
   } catch (e) {
-    const retryable = !(e instanceof ApiError) || e.status === 0 || e.status >= 500
-    // 网络问题：保持「发送中」，等重新连上再发；服务器明确拒绝：标成失败
-    if (!retryable) {
-      // 私聊的对方刚被停用：重新查一次人，输入框会换成「这个账号已停用」
-      if (e instanceof ApiError && e.code === 'recipient_inactive') void queryClient?.invalidateQueries({ queryKey: ['users'] })
-      // 频道刚开了公告模式，或者我刚不是负责人了：重新拉团队和频道，输入框会换成「只有负责人能在这里发消息」
-      if (e instanceof ApiError && e.code === 'announcement_only') {
-        void queryClient?.invalidateQueries({ queryKey: ['teams'], exact: true })
-        void queryClient?.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations' })
-      }
-      // 贴纸刚被做它的人删了：从「最近用过」里拿掉
-      if (e instanceof ApiError && e.code === 'invalid_sticker' && p.sticker) useRecentStickers.getState().forget([p.sticker.id])
-      store().updatePending(p.conversationId, p.clientMsgId, {
-        status: 'failed',
-        errorCode: e instanceof ApiError ? e.code : 'unknown',
-      })
+    // 网络问题、服务器出错：保持「发送中」，等一会儿再发；服务器明确拒绝：标成失败
+    if (!(e instanceof ApiError)) return { status: 0, code: 'unknown' }
+    if (e.status === 0 || e.status >= 500) return { status: e.status, code: e.code }
+    // 私聊的对方刚被停用：重新查一次人，输入框会换成「这个账号已停用」
+    if (e.code === 'recipient_inactive') void queryClient?.invalidateQueries({ queryKey: ['users'] })
+    // 频道刚开了公告模式，或者我刚不是负责人了：重新拉团队和频道，输入框会换成「只有负责人能在这里发消息」
+    if (e.code === 'announcement_only') {
+      void queryClient?.invalidateQueries({ queryKey: ['teams'], exact: true })
+      void queryClient?.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'teams' && q.queryKey[2] === 'conversations' })
     }
-  } finally {
-    delivering.delete(p.clientMsgId)
+    // 贴纸刚被做它的人删了：从「最近用过」里拿掉
+    if (e.code === 'invalid_sticker' && p.sticker) useRecentStickers.getState().forget([p.sticker.id])
+    store().updatePending(p.conversationId, p.clientMsgId, {
+      status: 'failed',
+      errorCode: e.code,
+    })
+    return null
   }
 }
