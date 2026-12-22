@@ -37,6 +37,8 @@ export interface ConversationMessages {
 }
 
 interface State {
+  /** 拉下来的消息整个清掉一次（退出登录、换人登录）就加一：之前发出去的请求回来时对不上，结果不要（sync） */
+  epoch: number
   byConversation: Record<string, ConversationMessages>
   pending: Record<string, PendingMessage[]>
   merge: (conversationId: string, messages: Message[], extra?: Partial<Omit<ConversationMessages, 'messages'>>) => void
@@ -81,6 +83,7 @@ function withoutConfirmed(state: State, conversationId: string, ids: Iterable<st
  * 所以不管到达顺序如何，显示的结果都一样。
  */
 export const useMessageStore = create<State>()((set) => ({
+  epoch: 0,
   byConversation: {},
   pending: {},
   merge: (conversationId, incoming, extra) =>
@@ -157,8 +160,8 @@ export const useMessageStore = create<State>()((set) => ({
       return { byConversation: rest }
     }),
   dropAllPending: () => set({ pending: {} }),
-  resetMessages: () => set({ byConversation: {} }),
-  reset: () => set({ byConversation: {}, pending: {} }),
+  resetMessages: () => set((state) => ({ byConversation: {}, epoch: state.epoch + 1 })),
+  reset: () => set((state) => ({ byConversation: {}, pending: {}, epoch: state.epoch + 1 })),
 }))
 
 export type SyncStep = 'advance' | 'applied' | 'gap'

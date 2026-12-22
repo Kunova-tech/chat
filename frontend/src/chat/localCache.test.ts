@@ -248,6 +248,40 @@ describe('local cache', () => {
     expect(adopt).not.toHaveBeenCalled()
   })
 
+  it.each(['first page', 'catch-up', 'older page'])(
+    'a request (%s) still on its way when signing out is not put back, nor saved under the next person',
+    async (kind) => {
+      const page = await firstVisit(3)
+      const { fetchMessages } = await import('../api/conversations')
+      let answer!: () => void
+      vi.mocked(fetchMessages).mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve({ messages: [message(7, { body: '上一个人的' })], hasMore: false, syncSeq: 7, clearedSeq: 0 } as never))),
+      )
+      if (kind === 'first page') page.store().forget('c1')
+      const asked = kind === 'first page' ? page.loadLatest('c1') : kind === 'catch-up' ? page.catchUp('c1') : page.loadOlder('c1')
+      await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+
+      page.clearLocalCache()
+      await new Promise((r) => setTimeout(r, 20))
+      page.keepLocalCacheFor('u2')
+      page.client.setQueryData(['me'], { id: 'u2', displayName: '乙' })
+      // 下一个人在同一个群里：自己拉，不等、也不用上一个人的那个请求
+      server.latest = [message(8, { body: '乙拉到的' })]
+      await page.loadLatest('c1')
+      expect(bodies(page)).toEqual(['乙拉到的'])
+      answer()
+      await asked
+      expect(bodies(page)).toEqual(['乙拉到的'])
+
+      await new Promise((r) => setTimeout(r, 700))
+      const after = await reload()
+      after.startLocalCache(after.client)
+      server.catchUp = { messages: [] }
+      await after.openConversation('c1')
+      expect(bodies(after)).toEqual(['乙拉到的'])
+    },
+  )
+
   it('signing out clears it', async () => {
     const first = await firstVisit(3)
     first.clearLocalCache()

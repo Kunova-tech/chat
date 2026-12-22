@@ -190,6 +190,23 @@ describe('attachment drafts after a reload', () => {
     expect(again.useAttachmentDrafts.getState().byConversation.c1.map((d) => d.name)).toEqual(['slow.png'])
   })
 
+  it('messages waiting for uploads in two tabs are both kept', async () => {
+    const one = await reload()
+    await one.restoreAttachmentDrafts('u1')
+    const two = await reload()
+    await two.restoreAttachmentDrafts('u1')
+    for (const [tab, id] of [[one, 'c1'], [two, 'c2']] as const) {
+      vi.mocked(uploadFile).mockImplementationOnce(() => new Promise(() => {}))
+      tab.addFiles(id, [image(`${id}.png`)])
+      tab.sendDrafts(id, { text: `${id} 的字`, replyTo: null, picked: [], pickedAll: null })
+    }
+    await settle()
+    const after = await reload()
+    await after.restoreAttachmentDrafts('u1')
+    expect(after.takeBackQueued('c1').map((q) => q.text)).toEqual(['c1 的字'])
+    expect(after.takeBackQueued('c2').map((q) => q.text)).toEqual(['c2 的字'])
+  })
+
   it('the words come back even when the file was too big to keep on this device; signing out forgets them', async () => {
     const before = await reload()
     await before.restoreAttachmentDrafts('u1')

@@ -35,17 +35,29 @@ export function bindQueryClient(client: QueryClient | null) {
 
 const store = () => useMessageStore.getState()
 
+/**
+ * 请求发出去之前叫一次，回来后问它：这期间退出登录、换人登录了吗。是的话结果是上一个人的，不能放进内存
+ * （放进去还会被本地缓存存到下一个人名下）
+ */
+function sinceReset() {
+  const { epoch } = store()
+  return () => store().epoch !== epoch
+}
+
 /** 正在拉第一页的会话：提前拉（warmConversation）和打开会话时拉的是同一个请求 */
 const firstPages = new Map<string, Promise<void>>()
 
 function loadFirstPage(conversationId: string): Promise<void> {
   const current = firstPages.get(conversationId)
   if (current) return current
+  const outdated = sinceReset()
   const run = (async () => {
     try {
       // 本机存着这个会话：先显示存着的，从它同步到的位置补齐就行
       if (mayHaveCached(conversationId) && (await fromCache(conversationId))) return
+      if (outdated()) return
       const page = await fetchMessages(conversationId, { limit: PAGE })
+      if (outdated()) return
       store().merge(conversationId, page.messages, {
         loaded: true,
         hasOlder: page.hasMore,
@@ -53,7 +65,7 @@ function loadFirstPage(conversationId: string): Promise<void> {
         clearedSeq: page.clearedSeq ?? 0,
       })
     } finally {
-      firstPages.delete(conversationId)
+      if (!outdated()) firstPages.delete(conversationId)
     }
   })()
   firstPages.set(conversationId, run)
@@ -77,7 +89,9 @@ export function catchUpStale() {
  */
 async function fromCache(conversationId: string): Promise<boolean> {
   if (store().byConversation[conversationId]?.loaded) return true
+  const outdated = sinceReset()
   const cached = await takeCachedConversation(conversationId)
+  if (outdated()) return false
   if (!cached || store().byConversation[conversationId]?.loaded) return !!cached
   store().merge(conversationId, cached.messages, {
     loaded: true,
@@ -90,6 +104,7 @@ async function fromCache(conversationId: string): Promise<boolean> {
   try {
     page = await fetchMessages(conversationId, { after: cached.syncSeq, limit: CATCH_UP_PAGE })
   } catch (e) {
+    if (outdated()) return false
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
       dropCachedConversation(conversationId)
       store().forget(conversationId)
@@ -99,6 +114,7 @@ async function fromCache(conversationId: string): Promise<boolean> {
     stale.add(conversationId)
     return true
   }
+  if (outdated()) return false
   if (page.hasMore) {
     dropCachedConversation(conversationId)
     store().forget(conversationId)
@@ -114,10 +130,12 @@ async function fromCache(conversationId: string): Promise<boolean> {
  * 顶上的连接状态已经说了断网，消息上面再盖一条「连不上服务器」是多余的
  */
 export async function openConversation(conversationId: string) {
+  const outdated = sinceReset()
   const loaded = () => !!store().byConversation[conversationId]?.loaded
   try {
     await (loaded() ? catchUp(conversationId) : loadLatest(conversationId))
   } catch (e) {
+    if (outdated()) return
     if (offline(e) && loaded()) {
       stale.add(conversationId)
       return
@@ -146,12 +164,23 @@ export function warmConversation(conversationId: string) {
 export async function loadOlder(conversationId: string) {
   const oldest = store().byConversation[conversationId]?.messages[0]?.seq
   if (oldest === undefined) return
+  const outdated = sinceReset()
   const page = await fetchMessages(conversationId, { before: oldest, limit: PAGE })
+  if (outdated()) return
   store().merge(conversationId, page.messages, { hasOlder: page.hasMore })
 }
 
 const running = new Map<string, Promise<void>>()
 const again = new Set<string>()
+
+// 清掉以后，还在路上的请求不能再给下一个人用（两个人可能在同一个群里）
+useMessageStore.subscribe((state, before) => {
+  if (state.epoch === before.epoch) return
+  firstPages.clear()
+  running.clear()
+  again.clear()
+  stale.clear()
+})
 
 /**
  * 从已同步的位置补拉到最新：这期间新发的、被编辑、撤回、加表情的消息都会回来。
@@ -163,14 +192,15 @@ export function catchUp(conversationId: string): Promise<void> {
     again.add(conversationId)
     return current
   }
+  const outdated = sinceReset()
   const run = (async () => {
     try {
       do {
         again.delete(conversationId)
         await catchUpOnce(conversationId)
-      } while (again.has(conversationId))
+      } while (!outdated() && again.has(conversationId))
     } finally {
-      running.delete(conversationId)
+      if (!outdated()) running.delete(conversationId)
     }
   })()
   running.set(conversationId, run)
@@ -178,10 +208,12 @@ export function catchUp(conversationId: string): Promise<void> {
 }
 
 async function catchUpOnce(conversationId: string) {
+  const outdated = sinceReset()
   for (;;) {
     const entry = store().byConversation[conversationId]
     if (!entry?.loaded) return
     const page = await fetchMessages(conversationId, { after: entry.syncSeq, limit: CATCH_UP_PAGE })
+    if (outdated()) return
     applyCatchUp(conversationId, page)
     stale.delete(conversationId)
     if (!page.hasMore) return
@@ -240,10 +272,12 @@ export async function hideForMe(messages: Message[]) {
   if (messages.length === 0) return
   const conversationId = messages[0].conversationId
   const ids = messages.map((m) => m.id)
+  const outdated = sinceReset()
   store().hide(conversationId, ids)
   try {
     await hideMessages(ids)
   } catch (e) {
+    if (outdated()) return
     // 没删成：拿回来（重新拉这个会话）
     store().forget(conversationId)
     void loadLatest(conversationId)
@@ -254,7 +288,9 @@ export async function hideForMe(messages: Message[]) {
 /** 清空聊天记录（只对自己）：清到已经同步到的位置，之后刚到的新消息不清 */
 export async function clearHistory(conversationId: string) {
   const upTo = store().byConversation[conversationId]?.syncSeq ?? 0
+  const outdated = sinceReset()
   const { clearedSeq } = await clearConversation(conversationId, upTo)
+  if (outdated()) return
   store().clearUpTo(conversationId, clearedSeq)
   if (queryClient) {
     patchConversation(queryClient, conversationId, (c) => ({
@@ -387,6 +423,7 @@ async function sendUntilSettled(p: PendingMessage) {
 
 /** 发一次。有结果了（成功、被拒绝）返回 null；断网、服务器出错返回原因，由 sendUntilSettled 再试 */
 async function attempt(p: PendingMessage): Promise<{ status: number; code: string } | null> {
+  const outdated = sinceReset()
   try {
     const message = await sendMessage(p.conversationId, p.clientMsgId, {
       body: p.body,
@@ -397,6 +434,11 @@ async function attempt(p: PendingMessage): Promise<{ status: number; code: strin
       ...(p.sticker ? { stickerId: p.sticker.id } : {}),
       ...(p.noLinkPreview ? { linkPreview: false } : {}),
     })
+    // 等回答时退出登录、登录过期了：只记下这条发出去了，不放进消息、不改下一个人的会话列表
+    if (outdated()) {
+      store().confirm(p.conversationId, [p.clientMsgId])
+      return null
+    }
     accept(message)
     if (queryClient) {
       patchConversation(queryClient, p.conversationId, (c) => ({

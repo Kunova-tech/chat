@@ -3,6 +3,7 @@
 // 浏览器不让用 IndexedDB（无痕模式、禁用网站数据）时什么都不存，和以前一样刷新就没了。
 import type { VideoEdit } from '../api/files'
 import type { Attachment, Message } from '../api/types'
+import { sharedList } from './sharedList'
 
 const DB = 'chat-drafts'
 const STORE = 'attachments'
@@ -36,47 +37,23 @@ export interface StoredQueuedSend {
   pickedAll: string | null
 }
 
-const QUEUE_KEY = 'chat:queued-sends'
+/** 几个标签页共用一份，各写各的，不会互相盖掉 */
+const queue = sharedList<StoredQueuedSend>('chat:queued-sends', 'items', (q) => q.id, (v) => {
+  const q = v as StoredQueuedSend | null
+  if (!q || typeof q.id !== 'string' || typeof q.conversationId !== 'string' || typeof q.text !== 'string') return undefined
+  return {
+    ...q,
+    replyTo: q.replyTo && typeof q.replyTo === 'object' ? q.replyTo : null,
+    picked: Array.isArray(q.picked) ? q.picked : [],
+    pickedAll: typeof q.pickedAll === 'string' ? q.pickedAll : null,
+  }
+})
 
 /** 读出这个人存着的；不是他的（换了人登录）删掉 */
-export function loadQueuedSends(owner: string): StoredQueuedSend[] {
-  try {
-    const raw = localStorage.getItem(QUEUE_KEY)
-    if (!raw) return []
-    const saved = JSON.parse(raw) as { user?: unknown; items?: unknown }
-    if (saved.user !== owner || !Array.isArray(saved.items)) {
-      localStorage.removeItem(QUEUE_KEY)
-      return []
-    }
-    return (saved.items as StoredQueuedSend[]).filter(
-      (q) => q && typeof q.id === 'string' && typeof q.conversationId === 'string' && typeof q.text === 'string',
-    ).map((q) => ({
-      ...q,
-      replyTo: q.replyTo && typeof q.replyTo === 'object' ? q.replyTo : null,
-      picked: Array.isArray(q.picked) ? q.picked : [],
-      pickedAll: typeof q.pickedAll === 'string' ? q.pickedAll : null,
-    }))
-  } catch {
-    return []
-  }
-}
-
-export function saveQueuedSends(owner: string, items: StoredQueuedSend[]) {
-  try {
-    if (items.length === 0) localStorage.removeItem(QUEUE_KEY)
-    else localStorage.setItem(QUEUE_KEY, JSON.stringify({ user: owner, items }))
-  } catch {
-    // 存不下就只在内存里
-  }
-}
-
-export function clearQueuedSends() {
-  try {
-    localStorage.removeItem(QUEUE_KEY)
-  } catch {
-    // 不让用 localStorage：本来也没存
-  }
-}
+export const loadQueuedSends = (owner: string) => queue.claim(owner)
+/** 这一页现在在等的就是 items */
+export const saveQueuedSends = (owner: string, items: StoredQueuedSend[]) => queue.save(owner, items)
+export const clearQueuedSends = () => queue.forget()
 
 let opening: Promise<IDBDatabase | null> | null = null
 

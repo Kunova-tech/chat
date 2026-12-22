@@ -1,49 +1,23 @@
 import { create } from 'zustand'
 import type { Message } from '../api/types'
+import { draftStorage } from './draftStorage'
 
 // 每个会话正在回复哪条消息（输入框上方显示引用，发出后清掉）。
-// 和打了一半的字一样存在这台设备上（localStorage），刷新页面后还在；记着是谁的，换人登录丢掉，退出登录清掉。
-// 浏览器不让用 localStorage 时只在内存里记
+// 和打了一半的字一样存在这台设备上（draftStorage），刷新页面后还在。
+// 别的标签页点了「回复」，这一页开着的输入框不跟着变（不然正打着字会突然变成回复）
 
-const KEY = 'chat:reply-drafts'
-
-type Saved = { user: string | null; replies: Record<string, Message> }
-
-let owner: string | null = null
-
-function load(): Record<string, Message | undefined> {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return {}
-    const saved = JSON.parse(raw) as Partial<Saved>
-    owner = typeof saved.user === 'string' ? saved.user : null
-    const replies = saved.replies && typeof saved.replies === 'object' ? saved.replies : {}
-    return Object.fromEntries(
-      Object.entries(replies).filter(([, m]) => m && typeof m === 'object' && typeof m.id === 'string'),
-    )
-  } catch {
-    return {}
-  }
-}
-
-function save(byConversation: Record<string, Message | undefined>) {
-  try {
-    const replies = Object.fromEntries(Object.entries(byConversation).filter((e): e is [string, Message] => e[1] !== undefined))
-    if (Object.keys(replies).length === 0 && owner === null) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, JSON.stringify({ user: owner, replies } satisfies Saved))
-  } catch {
-    // 存不下就只在内存里
-  }
-}
+const storage = draftStorage('chat:reply-drafts', 'replies', (v) =>
+  v && typeof v === 'object' && typeof (v as Message).id === 'string' ? (v as Message) : undefined,
+)
 
 export const useReplyDraft = create<{
   byConversation: Record<string, Message | undefined>
   set: (conversationId: string, message: Message | undefined) => void
-}>()((set, get) => ({
-  byConversation: load(),
+}>()((set) => ({
+  byConversation: storage.load(),
   set: (conversationId, message) => {
     set((state) => ({ byConversation: { ...state.byConversation, [conversationId]: message } }))
-    save(get().byConversation)
+    storage.put(conversationId, message)
   },
 }))
 
@@ -55,14 +29,14 @@ export function startReply(message: Message) {
 
 /** 登录成功、知道是谁：不是存草稿的那个人，就把上一个人的回复草稿丢掉 */
 export function keepReplyDraftsFor(userId: string) {
-  if (owner !== null && owner !== userId) useReplyDraft.setState({ byConversation: {} })
-  owner = userId
-  save(useReplyDraft.getState().byConversation)
+  useReplyDraft.setState((state) => ({ byConversation: storage.keepFor(userId, present(state.byConversation)) }))
 }
+
+const present = (all: Record<string, Message | undefined>) =>
+  Object.fromEntries(Object.entries(all).filter((e): e is [string, Message] => e[1] !== undefined))
 
 /** 退出登录：这台设备上的回复草稿全清掉 */
 export function forgetReplyDrafts() {
-  owner = null
+  storage.forget()
   useReplyDraft.setState({ byConversation: {} })
-  save({})
 }

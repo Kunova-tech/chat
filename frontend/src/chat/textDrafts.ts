@@ -1,77 +1,58 @@
 // 输入框里打了一半的字，按会话记着：切换会话、刷新页面、关掉再打开，草稿都还在。
-// 存在这台设备上（localStorage），记着是谁的草稿：换了人登录就丢掉上一个人的，退出登录时清掉。
+// 存在这台设备上（draftStorage）：记着是谁的，几个标签页各写各的会话不会互相盖掉。
 // 浏览器不让用 localStorage（无痕模式、禁用网站数据）时只在内存里记，和以前一样。
+import { draftStorage } from './draftStorage'
 
-const KEY = 'chat:text-drafts'
+const storage = draftStorage('chat:text-drafts', 'drafts', (v) => (typeof v === 'string' && v !== '' ? v : undefined))
 
-type Saved = { user: string | null; drafts: Record<string, string> }
-
-let owner: string | null = null
-
-function load(): Map<string, string> {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return new Map()
-    const saved = JSON.parse(raw) as Partial<Saved>
-    owner = typeof saved.user === 'string' ? saved.user : null
-    const drafts = saved.drafts && typeof saved.drafts === 'object' ? saved.drafts : {}
-    return new Map(Object.entries(drafts).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''))
-  } catch {
-    return new Map()
-  }
-}
-
-function save(map: Map<string, string>) {
-  try {
-    const drafts = Object.fromEntries([...map].filter(([, text]) => text.trim() !== ''))
-    if (Object.keys(drafts).length === 0 && owner === null) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, JSON.stringify({ user: owner, drafts } satisfies Saved))
-  } catch {
-    // 存不下就只在内存里
-  }
-}
-
-/** 和普通 Map 一样用，改了就顺手存到本机 */
+/** 和普通 Map 一样用，改了就顺手把这个会话的存到本机 */
 class StoredDrafts extends Map<string, string> {
-  private ready = false
-
-  constructor(entries: Map<string, string>) {
-    super(entries)
-    this.ready = true
-  }
-
   override set(key: string, value: string) {
     super.set(key, value)
-    if (this.ready) save(this)
+    // 只有空格的不算草稿，不存
+    storage.put(key, value.trim() === '' ? undefined : value)
     return this
   }
 
   override delete(key: string) {
-    const had = super.delete(key)
-    if (had) save(this)
-    return had
+    storage.put(key, undefined)
+    return super.delete(key)
   }
 
   override clear() {
+    for (const key of [...this.keys()]) this.delete(key)
+  }
+
+  /** 只改内存里的（本机存着的已经是这样了） */
+  remember(key: string, value: string | undefined) {
+    if (value === undefined) super.delete(key)
+    else super.set(key, value)
+  }
+
+  /** 内存里的整个换掉，不动本机存着的 */
+  replace(entries: Record<string, string>) {
     super.clear()
-    if (this.ready) save(this)
+    for (const [key, value] of Object.entries(entries)) super.set(key, value)
   }
 }
 
-export const textDrafts: Map<string, string> = new StoredDrafts(load())
+const drafts = new StoredDrafts()
+drafts.replace(storage.load())
+// 别的标签页写的、发出去清掉的：之后在这一页打开那个会话，看到的是最新的
+storage.onOtherTab((id, text) => drafts.remember(id, text))
+
+export const textDrafts: Map<string, string> = drafts
 
 /** 有没有哪个会话里打了字还没发 */
 export const hasTextDrafts = () => [...textDrafts.values()].some((text) => text.trim() !== '')
 
 /** 登录成功：登录的不是存草稿的那个人，就把上一个人的草稿丢掉 */
 export function keepTextDraftsFor(userId: string) {
-  if (owner !== null && owner !== userId) textDrafts.clear()
-  owner = userId
-  save(textDrafts)
+  drafts.replace(storage.keepFor(userId, Object.fromEntries(drafts)))
 }
 
 /** 退出登录：这台设备上的草稿全清掉，下一个人看不到 */
 export function forgetTextDrafts() {
-  owner = null
-  textDrafts.clear()
+  storage.forget()
+  drafts.replace({})
 }
