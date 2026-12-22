@@ -72,21 +72,52 @@ describe('textDrafts', () => {
     expect(Object.fromEntries((await reload()).textDrafts)).toEqual({ c2: '第二页又写' })
   })
 
+  it('two tabs saving at the very same moment: neither draft is lost', async () => {
+    const one = await reload()
+    one.keepTextDraftsFor('u1')
+    const two = await reload()
+    two.keepTextDraftsFor('u1')
+    // 第一页读完、正要写的时候，第二页整个存完了
+    const write = Storage.prototype.setItem
+    let between: (() => void) | null = () => void two.textDrafts.set('c2', '第二页写的')
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      const run = between
+      between = null
+      run?.()
+      write.call(this, key, value)
+    })
+    one.textDrafts.set('c1', '第一页写的')
+    spy.mockRestore()
+    expect(Object.fromEntries((await reload()).textDrafts)).toEqual({ c1: '第一页写的', c2: '第二页写的' })
+  })
+
+  it('drafts saved by the version before (all in one entry) are still there, only for their owner', async () => {
+    localStorage.setItem('chat:text-drafts', JSON.stringify({ user: 'u1', drafts: { c1: '旧版存的' } }))
+    const page = await reload()
+    expect(page.textDrafts.get('c1')).toBe('旧版存的')
+    expect(localStorage.getItem('chat:text-drafts')).toBeNull()
+    page.keepTextDraftsFor('u2')
+    expect(page.textDrafts.size).toBe(0)
+    expect(localStorage.length).toBe(0)
+  })
+
   it('a draft written or cleared in another tab shows up here', async () => {
     const one = await reload()
     one.keepTextDraftsFor('u1')
     one.textDrafts.set('c1', '草稿')
-    const old = localStorage.getItem('chat:text-drafts')
-    localStorage.setItem('chat:text-drafts', JSON.stringify({ user: 'u1', drafts: { c2: '那一页写的' } }))
-    tellOtherTab('chat:text-drafts', old)
+    const old = localStorage.getItem('chat:text-drafts/u1/c1')
+    localStorage.removeItem('chat:text-drafts/u1/c1')
+    tellOtherTab('chat:text-drafts/u1/c1', old)
+    localStorage.setItem('chat:text-drafts/u1/c2', JSON.stringify('那一页写的'))
+    tellOtherTab('chat:text-drafts/u1/c2', null)
     expect(Object.fromEntries(one.textDrafts)).toEqual({ c2: '那一页写的' })
   })
 
   it('a tab still on the previous person neither reads nor overwrites the drafts of who signed in elsewhere', async () => {
     const old = await reload()
     old.keepTextDraftsFor('u1')
-    localStorage.setItem('chat:text-drafts', JSON.stringify({ user: 'u2', drafts: { c1: '乙的草稿' } }))
-    tellOtherTab('chat:text-drafts', null)
+    localStorage.setItem('chat:text-drafts/u2/c1', JSON.stringify('乙的草稿'))
+    tellOtherTab('chat:text-drafts/u2/c1', null)
     old.textDrafts.set('c9', '甲又打了字')
     expect(old.textDrafts.has('c1')).toBe(false)
     // 这一页也发现换人了：甲的丢掉，乙的留着

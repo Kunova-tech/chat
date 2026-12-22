@@ -38,7 +38,7 @@ VPS 上的 compose 命令一律在 `/opt/chat/deploy` 里直接跑 `docker compo
    - VPS 商的自动备份或快照要开着（Hostinger 面板里看），整台机器坏了靠它；
    - 每晚在这台机器上导出数据库、打包上传的文件，各留 7 天，防误删和误操作。**部署用户的** crontab（`crontab -e`，不用 root）加上
      `15 2 * * * /opt/chat/deploy/backup/local-backup.sh >> /opt/chat/data/backups/local-backup.log 2>&1`，
-     手动跑一次 `deploy/backup/local-backup.sh`，看 `/opt/chat/data/backups/` 里有当天的 `chat-<日期>.dump` 和 `files-<日期>.tar.gz`。
+     手动跑一次 `deploy/backup/local-backup.sh`，看 `/opt/chat/data/backups/` 里有 `batch-<日期>_<时分秒>/`，里面是 `db.dump` 和 `files.tar.gz`。
    方案 A 和 VPS 在同一个机房，有条件时仍要换成上面的 restic。
 10. 留意硬盘：上传的文件存在这台 VPS 上，用到 70% 时考虑扩容或把文件存储切到对象存储（ADR-0008）。
     员工的头像照片也在这里：`deploy/compose.prod.yml` 里 `CHAT_AVATARS_ROOT` 设成 `/var/lib/chat/files/avatars`，就是文件卷里的
@@ -410,14 +410,15 @@ V46 会：停用所有不是 kunzz 的公司；把别的公司里和别人重复
 
 ### 从本机备份恢复（方案 A）
 
-在 `/opt/chat/deploy` 里用部署用户跑，写要回到的那天（不写就是最近一天）：
+在 `/opt/chat/deploy` 里用部署用户跑，写要回到的那天（不写就是最近一次；一天有几次时写完整的 `2026-12-21_021500` 选其中一次）：
 
 ```bash
 backup/local-restore.sh 2026-12-21
 ```
 
 备份那天以后的消息会不见（原来的库还留着，能查），文件只补回和覆盖，备份之后新传的还在。
-只有 `chat-<日期>.db-only.dump` 的那天是文件没打包成（看 `local-backup.log`），脚本不会用它；真要用只能自己手动恢复数据库。
+每次备份一个文件夹 `batch-<日期>_<时分秒>/`，两份都做好、检查过才会有这个名字；`.tmp` 结尾的是没做完的。2026-12 以前的
+`chat-<日期>.dump` 加 `files-<日期>.tar.gz` 也认。只有 `chat-….db-only.dump` 的那次是文件没打包成（看 `local-backup.log`），脚本不会用它；真要用只能自己手动恢复数据库。
 
 只想看看备份里有什么、不动正在用的库：起一个临时的 `postgres:18-alpine` 容器（`--network none`），把 dump 用 `pg_restore` 恢复进去查，
 用完 `docker rm -f`。2026-12-05 这样演练过，用户、公司和 Flyway 版本都对得上。

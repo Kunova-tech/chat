@@ -30,7 +30,8 @@
   真要防的是「别人用这台电脑」，靠下面的清除规则。
 
 输入框草稿、正在回复、正在编辑（localStorage `chat:text-drafts`、`chat:reply-drafts`、`chat:edit-drafts`）共用 `chat/draftStorage.ts`：
-几个标签页共用一份，存的时候先读最新的、只改这一个会话，不拿自己内存里的整份盖上去。发件箱和等上传的消息（`chat:queued-sends`）也一样，共用 `chat/sharedList.ts`：只加、改、删自己的几条；
+每个会话一个 key（`<前缀>/<用户 id>/<会话 id>`，`chat/storedEntries.ts`），几个标签页同时写不同的会话也不会互相盖掉。以前整份放在一个 key 里，
+先读再整份写回，两页正好同时写会丢一条；旧格式打开页面时自动拆开。发件箱和等上传的消息（`chat:queued-sends`）也是一条一个 key，共用 `chat/sharedList.ts`：只加、改、删自己的几条，按放进来的时间排；
 别的标签页发出去、删掉、退出登录的，这一页也拿掉。每一页只发自己内存里的；一页没发完就关了，要等下次打开或刷新某一页时才接着发。
 
 ### 什么时候清

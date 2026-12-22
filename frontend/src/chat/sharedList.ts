@@ -1,41 +1,55 @@
-// 几个标签页共用的一份清单（没发出去的消息、点了发送还在等上传的消息），存在 localStorage 里 { user, [field]: [...] }。
-// 每个标签页内存里只有自己的那几条：存的时候先读出最新的，只加、改、删自己的，别的标签页的原样留着。
+// 几个标签页共用的一份清单（没发出去的消息、点了发送还在等上传的消息），localStorage 里每条一个 key（storedEntries），
+// 存成 { at, item }：at 是放进来的时间，读出来按它排，先写的先发。
+// 每个标签页内存里只有自己的那几条，只加、改、删自己的；两页同时存也不会互相盖掉。
 // 自己存过、现在里面没有了的，是别的标签页拿掉的（发出去了、删掉了、退出登录了），不再放回去。
 // 浏览器不让用 localStorage 时读出来是空的、存不下就算了，只在内存里记。
+import { entryKey, entryOf, parseJson, storedEntries } from './storedEntries'
 
 export function sharedList<T>(key: string, field: string, idOf: (item: T) => string, parse: (value: unknown) => T | undefined) {
-  /** 这一页存进去过、或者读出来接手了的 */
-  let known = new Set<string>()
+  /** 这一页存进去过、或者读出来接手了的，和它们放进来的时间 */
+  let known = new Map<string, number>()
+  let lastAt = 0
+  /** 同一毫秒里放进来的几条也要分出先后 */
+  const nextAt = () => (lastAt = Math.max(Date.now(), lastAt + 1))
 
-  function decode(raw: string | null): { user: string; items: T[] } | null {
-    if (!raw) return null
-    try {
-      const saved = JSON.parse(raw) as Record<string, unknown>
-      const list = saved[field]
-      if (typeof saved.user !== 'string' || !Array.isArray(list)) return null
-      return { user: saved.user, items: list.map(parse).filter((x): x is T => x !== undefined) }
-    } catch {
-      return null
-    }
+  function decode(raw: string | null): { at: number; item: T } | null {
+    const saved = parseJson(raw) as { at?: unknown; item?: unknown } | null | undefined
+    const item = parse(saved?.item)
+    return item === undefined ? null : { at: typeof saved?.at === 'number' ? saved.at : 0, item }
   }
 
-  function write(user: string, items: T[]) {
-    if (items.length === 0) localStorage.removeItem(key)
-    else localStorage.setItem(key, JSON.stringify({ user, [field]: items }))
+  const put = (user: string, item: T, at: number) =>
+    localStorage.setItem(entryKey(key, user, idOf(item)), JSON.stringify({ at, item }))
+
+  /** 以前整份存在一个 key 里（{ user, [field]: [...] }）：拆开放好 */
+  function splitOld() {
+    const raw = localStorage.getItem(key)
+    if (raw === null) return
+    const old = parseJson(raw) as Record<string, unknown> | null | undefined
+    if (typeof old?.user === 'string' && Array.isArray(old[field])) {
+      for (const item of old[field].map(parse)) if (item !== undefined) put(old.user, item, nextAt())
+    }
+    localStorage.removeItem(key)
   }
 
   return {
     /** 知道登录的是谁了：读出这个人存着的，这一页接手；存着的是别人的（换了人登录）就删掉 */
     claim(user: string): T[] {
-      known = new Set()
+      known = new Map()
       try {
-        const saved = decode(localStorage.getItem(key))
-        if (saved?.user !== user) {
-          localStorage.removeItem(key)
-          return []
+        splitOld()
+        const mine: { at: number; item: T }[] = []
+        for (const e of storedEntries(key)) {
+          const saved = e.user === user ? decode(localStorage.getItem(e.key)) : null
+          if (saved) mine.push(saved)
+          else localStorage.removeItem(e.key)
         }
-        known = new Set(saved.items.map(idOf))
-        return saved.items
+        mine.sort((a, b) => a.at - b.at)
+        for (const { at, item } of mine) {
+          known.set(idOf(item), at)
+          lastAt = Math.max(lastAt, at)
+        }
+        return mine.map((x) => x.item)
       } catch {
         return []
       }
@@ -44,15 +58,24 @@ export function sharedList<T>(key: string, field: string, idOf: (item: T) => str
     /** 这一页现在有的就是 mine */
     save(user: string, mine: T[]) {
       try {
-        const saved = decode(localStorage.getItem(key))
-        // 别的标签页里换人登录了，这一页还没发现：不动那个人的
-        if (saved && saved.user !== user) return
-        const byId = new Map(mine.map((x) => [idOf(x), x]))
-        const kept = (saved?.items ?? []).filter((x) => byId.has(idOf(x)) || !known.has(idOf(x))).map((x) => byId.get(idOf(x)) ?? x)
-        const there = new Set(kept.map(idOf))
-        const added = mine.filter((x) => !known.has(idOf(x)) && !there.has(idOf(x)))
-        write(user, [...kept, ...added])
-        known = new Set(byId.keys())
+        // 别的标签页里换人登录了，这一页还没发现：不动那个人的，也不把上一个人的放回去
+        if (storedEntries(key).some((e) => e.user !== user)) return
+        const ids = new Set(mine.map(idOf))
+        for (const id of [...known.keys()]) {
+          if (ids.has(id)) continue
+          localStorage.removeItem(entryKey(key, user, id))
+          known.delete(id)
+        }
+        for (const item of mine) {
+          const id = idOf(item)
+          const before = known.get(id)
+          const raw = localStorage.getItem(entryKey(key, user, id))
+          // 存过、现在没有了：别的标签页拿掉的
+          if (before !== undefined && raw === null) continue
+          const at = before ?? decode(raw)?.at ?? nextAt()
+          if (raw !== JSON.stringify({ at, item })) put(user, item, at)
+          known.set(id, at)
+        }
       } catch {
         // 存不下就只在内存里
       }
@@ -60,9 +83,10 @@ export function sharedList<T>(key: string, field: string, idOf: (item: T) => str
 
     /** 退出登录：全清掉 */
     forget() {
-      known = new Set()
+      known = new Map()
       try {
         localStorage.removeItem(key)
+        for (const e of storedEntries(key)) localStorage.removeItem(e.key)
       } catch {
         // 本来就存不了
       }
@@ -71,13 +95,10 @@ export function sharedList<T>(key: string, field: string, idOf: (item: T) => str
     /** 别的标签页从 user 的清单里拿掉了这几条 */
     onRemovedElsewhere(removed: (user: string, items: T[]) => void) {
       window.addEventListener('storage', (e) => {
-        if (e.key !== key) return
-        const before = decode(e.oldValue)
-        if (!before) return
-        const after = decode(e.newValue)
-        const left = new Set(after?.user === before.user ? after.items.map(idOf) : [])
-        const gone = before.items.filter((x) => !left.has(idOf(x)))
-        if (gone.length > 0) removed(before.user, gone)
+        if (e.key === null || e.newValue !== null) return
+        const entry = entryOf(key, e.key)
+        const before = entry && decode(e.oldValue)
+        if (before) removed(entry.user, [before.item])
       })
     },
   }

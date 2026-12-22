@@ -38,6 +38,13 @@ const reload = async () => {
   return { ...outbox, ...sync, store: () => useMessageStore.getState() }
 }
 
+/** 本机发件箱里存着的，按放进来的先后 */
+const stored = () =>
+  Object.keys(localStorage).filter((k) => k.startsWith('chat:outbox/'))
+    .map((key) => ({ key, ...(JSON.parse(localStorage.getItem(key)!) as { at: number; item: { body: string; clientMsgId: string } }) }))
+    .sort((a, b) => a.at - b.at)
+const storedBodies = () => stored().map((s) => s.item.body)
+
 const settle = () => new Promise((r) => setTimeout(r, 0))
 const pendingOf = (page: Awaited<ReturnType<typeof reload>>, conversationId = 'c1') =>
   (page.store().pending[conversationId] ?? []).map((p) => [p.body, p.status])
@@ -74,7 +81,7 @@ describe('outbox: unsent messages survive a reload', () => {
     ])
     expect(net.stored.size).toBe(2)
     // 发出去了，本机也不再留着
-    expect(localStorage.getItem('chat:outbox')).toBeNull()
+    expect(stored()).toEqual([])
   })
 
   it('one that already reached the server before the reload is not sent twice', async () => {
@@ -129,7 +136,7 @@ describe('outbox: unsent messages survive a reload', () => {
     await settle()
     first.forgetOutbox()
     expect(pendingOf(first)).toEqual([])
-    expect(localStorage.getItem('chat:outbox')).toBeNull()
+    expect(stored()).toEqual([])
 
     const after = await reload()
     after.keepOutboxFor('u1')
@@ -143,7 +150,7 @@ describe('outbox: unsent messages survive a reload', () => {
     await settle()
     first.store().resetMessages()
     expect(pendingOf(first)).toEqual([['登录过期前写的', 'sending']])
-    expect(localStorage.getItem('chat:outbox')).toContain('登录过期前写的')
+    expect(storedBodies()).toEqual(['登录过期前写的'])
 
     net.online = true
     first.keepOutboxFor('u1')
@@ -152,13 +159,48 @@ describe('outbox: unsent messages survive a reload', () => {
   })
 
   // 真的浏览器只把 storage 事件发给别的标签页；这里两份模块都在一个窗口里，手动发
-  const changeStorage = (change: () => void) => {
-    const oldValue = localStorage.getItem('chat:outbox')
-    change()
-    window.dispatchEvent(new StorageEvent('storage', { key: 'chat:outbox', oldValue, newValue: localStorage.getItem('chat:outbox') }))
+  const removeElsewhere = (body: string) => {
+    const { key } = stored().find((s) => s.item.body === body)!
+    const oldValue = localStorage.getItem(key)
+    localStorage.removeItem(key)
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: null }))
   }
-  const storedBodies = () =>
-    (JSON.parse(localStorage.getItem('chat:outbox') ?? '{"pending":[]}') as { pending: { body: string }[] }).pending.map((p) => p.body)
+
+  it('two tabs saving at the very same moment: neither message is lost', async () => {
+    const one = await reload()
+    one.keepOutboxFor('u1')
+    const two = await reload()
+    two.keepOutboxFor('u1')
+    // 第一页读完、正要写的时候，第二页整个存完了
+    const write = Storage.prototype.setItem
+    let between: (() => void) | null = () => void two.send('c2', { body: '第二页' })
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      const run = between
+      between = null
+      run?.()
+      write.call(this, key, value)
+    })
+    one.send('c1', { body: '第一页' })
+    spy.mockRestore()
+    await settle()
+    expect(storedBodies().sort()).toEqual(['第一页', '第二页'].sort())
+
+    net.online = true
+    const after = await reload()
+    after.keepOutboxFor('u1')
+    await vi.waitFor(() => expect(Object.values(after.store().pending).flat()).toEqual([]))
+    expect(net.stored.size).toBe(2)
+  })
+
+  it('messages saved by the version before (all in one entry) are taken over in order', async () => {
+    const old = (body: string) => ({ clientMsgId: `id-${body}`, conversationId: 'c1', body, status: 'sending', replyToId: null })
+    localStorage.setItem('chat:outbox', JSON.stringify({ user: 'u1', pending: [old('一'), old('二'), old('三')] }))
+    const page = await reload()
+    page.keepOutboxFor('u1')
+    expect(pendingOf(page).map(([body]) => body)).toEqual(['一', '二', '三'])
+    expect(localStorage.getItem('chat:outbox')).toBeNull()
+    expect(storedBodies()).toEqual(['一', '二', '三'])
+  })
 
   it('two tabs offline: both tabs\' messages are kept and each arrives once after a reload', async () => {
     const one = await reload()
@@ -199,21 +241,22 @@ describe('outbox: unsent messages survive a reload', () => {
     one.send('c1', { body: '甲' })
     one.send('c2', { body: '乙' })
     await settle()
-    const { pending } = JSON.parse(localStorage.getItem('chat:outbox')!) as { pending: { body: string }[] }
-    changeStorage(() => localStorage.setItem('chat:outbox', JSON.stringify({ user: 'u1', pending: pending.filter((p) => p.body === '乙') })))
+    const { item } = stored()[0]
+    removeElsewhere('甲')
     expect(pendingOf(one)).toEqual([])
     expect(pendingOf(one, 'c2')).toEqual([['乙', 'sending']])
     expect(storedBodies()).toEqual(['乙'])
 
     // 那一页退出、换人登录了：这一页不能用新的登录替上一个人发，也不能动新来的人存的
-    changeStorage(() => localStorage.setItem('chat:outbox', JSON.stringify({ user: 'u2', pending: [{ ...pending[0], clientMsgId: 'z' }] })))
+    localStorage.setItem('chat:outbox/u2/z', JSON.stringify({ at: 1, item: { ...item, clientMsgId: 'z', body: '丙' } }))
+    removeElsewhere('乙')
     expect(pendingOf(one, 'c2')).toEqual([])
     net.online = true
     net.calls.length = 0
     one.retryPending()
     await settle()
     expect(net.calls).toEqual([])
-    expect(localStorage.getItem('chat:outbox')).toContain('u2')
+    expect(stored().map((s) => s.key)).toEqual(['chat:outbox/u2/z'])
   })
 
   it('broken or foreign data in storage is ignored', async () => {
