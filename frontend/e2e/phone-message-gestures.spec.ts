@@ -48,8 +48,9 @@ test('on a phone, swiping a message right replies to it; long-press opens the em
   // 手机上回车是换行，点发送键才发
   await page.getByRole('button', { name: '发送' }).click()
   // 等它发出去（发送中的那一份会被换掉）
-  // 只找消息列表里的：长按时操作层里有一份气泡的拷贝，关掉以后还要一会儿才拿掉
-  const body = page.getByRole('log').locator('.msg:not(.is-pending)', { hasText: text }).locator('.msg-body')
+  // 不算操作层（<dialog>）里那份气泡的拷贝：层就画在这条消息里面，关掉以后还要一会儿才拿掉
+  const body = page.getByRole('log').locator('.msg:not(.is-pending)', { hasText: text })
+    .locator('xpath=.//*[contains(concat(" ", @class, " "), " msg-body ")][not(ancestor::dialog)]')
   await expect(body).toBeVisible()
   await page.waitForTimeout(300)
 
@@ -79,6 +80,7 @@ test('on a phone, swiping a message right replies to it; long-press opens the em
   const layer = page.getByRole('dialog', { name: '消息操作' })
   await expect(layer).toBeVisible()
   await expect(layer.locator('.msg-focus-bubble')).toContainText(text)
+  await expect(body).toHaveCount(1)
   await expect(layer.getByRole('menuitem', { name: '回复' })).toBeVisible()
   await expect(layer.getByRole('menuitem', { name: '删除' })).toBeVisible()
 
