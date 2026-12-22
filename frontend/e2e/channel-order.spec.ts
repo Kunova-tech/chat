@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { adminCreatesTeam, apiDevice, newDevice, newEmployee, signInThroughUi } from './helpers'
+import { adminCreatesTeam, apiDevice, newDevice, newEmployee, orderSaved, signInThroughUi } from './helpers'
 
 // 团队的「频道」也能拖着排顺序：每个人排自己的，刷新还在，「按名字排」回到默认顺序
 
@@ -20,7 +20,7 @@ async function dragAbove(page: Page, from: Locator, to: Locator, holding?: () =>
   const b = (await to.boundingBox())!
   await page.mouse.move(x, b.y + 3, { steps: 15 })
   await holding?.()
-  await page.mouse.up()
+  await orderSaved(page, () => page.mouse.up())
   // dnd-kit 放下后 50ms 内会吞掉所有点击（防止松手被当成点了这一项）：等它撤掉，下一步马上点别的按钮才点得到
   await page.waitForTimeout(80)
 }
@@ -78,7 +78,7 @@ test('channels can be reordered by dragging, only for me; reload keeps it, Sort 
 
   // 按名字排：回到默认顺序，菜单里这一项不见了，刷新也一样
   await teamMore.click()
-  await sortItem.click()
+  await orderSaved(page, () => sortItem.click())
   await expect(list).toHaveText([/综合/, /a-dev/, /b-design/])
   await hasSortItem(false)
   await page.reload()
@@ -102,7 +102,7 @@ async function touchDrag(page: Page, from: Locator, to: Locator) {
     await send('touchMove', [{ x: at.x, y: at.y + ((toY - at.y) * i) / steps }])
     await page.waitForTimeout(16)
   }
-  await send('touchEnd', [])
+  await orderSaved(page, () => send('touchEnd', []))
 }
 
 test('on a phone, long-press and drag reorders channels on the Teams page; the ⋯ sheet sorts by name again', async ({

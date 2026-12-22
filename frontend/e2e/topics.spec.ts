@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi } from './helpers'
+import { adminCreatesTeam, newDevice, newEmployee, orderSaved, signInThroughUi } from './helpers'
 
 // 频道下面的话题：负责人在频道里开话题（带表情图标），左栏话题挂在频道下面；
 // 频道里的成员看到话题和未读，进去聊天；负责人关闭话题后成员不能再发言。
@@ -20,7 +20,7 @@ async function dragAbove(page: Page, from: Locator, to: Locator) {
   await page.waitForTimeout(100)
   const b = (await to.boundingBox())!
   await page.mouse.move(x, b.y + 3, { steps: 15 })
-  await page.mouse.up()
+  await orderSaved(page, () => page.mouse.up())
 }
 
 /** 画一张带字母的方块 PNG（base64），当上传的图标 */
